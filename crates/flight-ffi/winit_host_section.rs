@@ -37,12 +37,28 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_fullscreen_target",
         ),
         (
+            "get_winit_host_input_drop_file_capability",
+            "flight_get_winit_host_input_drop_file_capability",
+        ),
+        (
+            "get_winit_host_input_focus_capability",
+            "flight_get_winit_host_input_focus_capability",
+        ),
+        (
             "get_winit_host_input_ingress_capability",
             "flight_get_winit_host_input_ingress_capability",
         ),
         (
+            "get_winit_host_input_pointer_lock_capability",
+            "flight_get_winit_host_input_pointer_lock_capability",
+        ),
+        (
             "get_winit_host_input_source",
             "flight_get_winit_host_input_source",
+        ),
+        (
+            "get_winit_host_input_target",
+            "flight_get_winit_host_input_target",
         ),
         (
             "get_winit_host_lifecycle_capability",
@@ -63,6 +79,50 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
         (
             "get_winit_host_wgpu_device",
             "flight_get_winit_host_wgpu_device",
+        ),
+        (
+            "get_winit_host_window_appearance_capability",
+            "flight_get_winit_host_window_appearance_capability",
+        ),
+        (
+            "get_winit_host_window_attention_capability",
+            "flight_get_winit_host_window_attention_capability",
+        ),
+        (
+            "get_winit_host_window_capabilities",
+            "flight_get_winit_host_window_capabilities",
+        ),
+        (
+            "get_winit_host_window_focus_capability",
+            "flight_get_winit_host_window_focus_capability",
+        ),
+        (
+            "get_winit_host_window_fullscreen_capability",
+            "flight_get_winit_host_window_fullscreen_capability",
+        ),
+        (
+            "get_winit_host_window_geometry_capability",
+            "flight_get_winit_host_window_geometry_capability",
+        ),
+        (
+            "get_winit_host_window_lifecycle_capability",
+            "flight_get_winit_host_window_lifecycle_capability",
+        ),
+        (
+            "get_winit_host_window_size_constraints_capability",
+            "flight_get_winit_host_window_size_constraints_capability",
+        ),
+        (
+            "get_winit_host_window_state_capability",
+            "flight_get_winit_host_window_state_capability",
+        ),
+        (
+            "get_winit_host_window_visibility_capability",
+            "flight_get_winit_host_window_visibility_capability",
+        ),
+        (
+            "get_winit_host_window_z_order_capability",
+            "flight_get_winit_host_window_z_order_capability",
         ),
         ("pump_winit_host", "flight_pump_winit_host"),
         ("run_winit_host", "flight_run_winit_host"),
@@ -95,6 +155,18 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_winit_lent_input",
     ),
     (
+        "*const flight_sdk::HostInputDropFileCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostInputFocusCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostInputPointerLockCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
         "*const flight_sdk::HostLifecycleCapability",
         "ffi_resolve_winit_lent_lifecycle",
     ),
@@ -113,6 +185,50 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
     (
         "*const flight_sdk::HostWgpuCapability",
         "ffi_resolve_winit_lent_capability",
+    ),
+    (
+        "*const flight_sdk::HostWindowAppearanceCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowAttentionCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowCapabilities",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowFocusCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowFullscreenCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowGeometryCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowLifecycleCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowSizeConstraintsCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowStateCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowVisibilityCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostWindowZOrderCapability",
+        "ffi_resolve_winit_window_carrier",
     ),
     (
         "*const flight_sdk::InputIngressSource",
@@ -147,6 +263,7 @@ const TOKEN_NAMES: &[&str] = &[
     "FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG",
     "FFI_WINIT_SURFACE_TOKEN_TAG",
     "FFI_WINIT_WGPU_TOKEN_TAG",
+    "FFI_WINIT_WINDOW_CARRIER_TOKEN_TAG",
 ];
 
 const TRANSLATION: &[&str] = &[
@@ -177,16 +294,6 @@ const WINDOW_CONTROLS: &[&str] = &[
     "get_winit_host_surface_capabilities",
     "get_winit_host_surface_display_capability",
     "get_winit_host_surface_resize_capability",
-    "get_winit_host_window_appearance_capability",
-    "get_winit_host_window_capabilities",
-    "get_winit_host_window_focus_capability",
-    "get_winit_host_window_fullscreen_capability",
-    "get_winit_host_window_geometry_capability",
-    "get_winit_host_window_lifecycle_capability",
-    "get_winit_host_window_size_constraints_capability",
-    "get_winit_host_window_state_capability",
-    "get_winit_host_window_visibility_capability",
-    "get_winit_host_window_z_order_capability",
 ];
 
 fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
@@ -203,6 +310,10 @@ fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
             (
                 "create_winit_host_options",
                 "plain fields are arguments to flight_create_winit_host",
+            ),
+            (
+                "get_winit_host_input_capabilities",
+                "its drop-file, focus, pointer-lock and ingress leaves are lent one by one",
             ),
             (
                 "explain_winit_host_failure",

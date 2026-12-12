@@ -18,6 +18,15 @@ fn assert_borrowed_lifetimes<'host>(host: &'host WinitHost) {
         get_winit_host_element_fullscreen_capability(host);
     let _: &'host flight_entity::Ref<flight_app::FullscreenTargetHandle> =
         get_winit_host_fullscreen_target(host);
+    let _: &'host flight_input::HostInputCapabilities = get_winit_host_input_capabilities(host);
+    let _: &'host flight_input::HostInputDropFileCapability =
+        get_winit_host_input_drop_file_capability(host);
+    let _: &'host flight_input::HostInputFocusCapability =
+        get_winit_host_input_focus_capability(host);
+    let _: &'host flight_input::HostInputPointerLockCapability =
+        get_winit_host_input_pointer_lock_capability(host);
+    let _: &'host flight_entity::Ref<flight_input::InputTargetHandle> =
+        get_winit_host_input_target(host);
     let _: &'host flight_host::WgpuDevice = get_winit_host_wgpu_device(host);
     let _: Option<&'host flight_screen::HostScreenQueryCapability> =
         get_winit_host_screen_query_capability(host);
@@ -29,6 +38,8 @@ fn assert_borrowed_lifetimes<'host>(host: &'host WinitHost) {
         get_winit_host_surface_resize_capability(host);
     let _: Option<&'host flight_app::HostWindowAppearanceCapability> =
         get_winit_host_window_appearance_capability(host);
+    let _: Option<&'host flight_app::HostWindowAttentionCapability> =
+        get_winit_host_window_attention_capability(host);
     let _: Option<&'host flight_app::HostWindowFocusCapability> =
         get_winit_host_window_focus_capability(host);
     let _: Option<&'host flight_app::HostWindowFullscreenCapability> =
@@ -126,10 +137,16 @@ fn main() {
     get_winit_host_element_fullscreen_capability::verify(&mut host);
     get_winit_host_fullscreen_target::verify(&host);
     get_winit_host_lifecycle_capability::verify(&host);
+    get_winit_host_input_capabilities::verify(&host, &provider);
+    get_winit_host_input_drop_file_capability::verify(&host);
+    get_winit_host_input_focus_capability::verify(&host);
     get_winit_host_input_ingress_capability::verify(&host);
+    get_winit_host_input_pointer_lock_capability::verify(&mut host);
+    get_winit_host_input_target::verify(&host);
     get_winit_host_surface_display_capability::verify(&mut host);
     get_winit_host_surface_resize_capability::verify(&mut host);
     get_winit_host_window_appearance_capability::verify(&host);
+    get_winit_host_window_attention_capability::verify(&mut host);
     get_winit_host_window_focus_capability::verify(&host);
     get_winit_host_window_geometry_capability::verify(&mut host);
     get_winit_host_window_fullscreen_capability::verify(&mut host);
@@ -485,6 +502,76 @@ mod get_winit_host_fullscreen_target {
     fn is_verified_by_main_on_the_creator_thread() {}
 }
 
+mod get_winit_host_input_capabilities {
+    use super::*;
+
+    pub fn verify(host: &WinitHost, provider: &flight_host::ProviderRef) {
+        let input = get_winit_host_input_capabilities(host);
+        assert!(std::ptr::eq(
+            input.drop_file.as_ref().unwrap(),
+            get_winit_host_input_drop_file_capability(host)
+        ));
+        assert!(std::ptr::eq(
+            input.focus.as_ref().unwrap(),
+            get_winit_host_input_focus_capability(host)
+        ));
+        assert!(std::ptr::eq(
+            input.pointer_lock.as_ref().unwrap(),
+            get_winit_host_input_pointer_lock_capability(host)
+        ));
+        let ingress = input.ingress.as_ref().unwrap();
+        assert!(Arc::ptr_eq(&ingress.provider, provider));
+        assert!(input.gamepad_rumble.is_none() && input.target.is_none());
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_input_drop_file_capability {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        let capability = get_winit_host_input_drop_file_capability(host);
+        let target = get_winit_host_input_target(host).read().unwrap();
+        let foreign = flight_input::create_input_target_handle();
+        let received = Arc::new(AtomicU32::new(0));
+        let counter = received.clone();
+        let release = (capability.subscribe)(
+            &target,
+            Arc::new(move |path: &str| {
+                assert!(!path.is_empty());
+                counter.fetch_add(1, Ordering::AcqRel);
+            }),
+        );
+        let inert = (capability.subscribe)(&foreign.read().unwrap(), Arc::new(|_: &str| {}));
+        inert();
+        release();
+        assert_eq!(received.load(Ordering::Acquire), 0);
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_input_focus_capability {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        let capability = get_winit_host_input_focus_capability(host);
+        let target = get_winit_host_input_target(host).read().unwrap();
+        let foreign = flight_input::create_input_target_handle();
+        let release = (capability.subscribe)(&target, Arc::new(|| {}), Arc::new(|| {}));
+        let inert =
+            (capability.subscribe)(&foreign.read().unwrap(), Arc::new(|| {}), Arc::new(|| {}));
+        inert();
+        release();
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
 mod get_winit_host_input_ingress_capability {
     use super::*;
 
@@ -540,6 +627,37 @@ mod get_winit_host_input_ingress_capability {
     fn is_verified_by_main_on_the_creator_thread() {}
 }
 
+mod get_winit_host_input_pointer_lock_capability {
+    use super::*;
+
+    pub fn verify(host: &mut WinitHost) {
+        let capability = get_winit_host_input_pointer_lock_capability(host).clone();
+        let target = get_winit_host_input_target(host).clone();
+        let foreign = flight_input::create_input_target_handle();
+        let refused = futures::executor::block_on((capability.request)(&foreign.read().unwrap()));
+        assert_eq!(
+            refused.reason,
+            flight_input::InputPointerLockRequestReason::TargetNotFound
+        );
+        // A display server without a window manager may refuse the grab; either way the request
+        // settles, and a granted lock releases.
+        let granted = futures::executor::block_on((capability.request)(&target.read().unwrap()));
+        pump_for(host, Duration::from_millis(30));
+        if granted.reason == flight_input::InputPointerLockRequestReason::Ok {
+            let exit = futures::executor::block_on((capability.exit)());
+            assert_eq!(exit.reason, flight_input::InputPointerLockExitReason::Ok);
+        } else {
+            assert_eq!(
+                granted.reason,
+                flight_input::InputPointerLockRequestReason::OperationFailed
+            );
+        }
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
 mod get_winit_host_input_source {
     use super::*;
 
@@ -549,6 +667,20 @@ mod get_winit_host_input_source {
         assert!(Arc::ptr_eq(
             &source.handle,
             &get_winit_host_native_window(host).handle
+        ));
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_input_target {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        assert!(Arc::ptr_eq(
+            get_winit_host_input_target(host),
+            get_winit_host_input_target(host)
         ));
     }
 
@@ -794,6 +926,24 @@ mod get_winit_host_window_appearance_capability {
     fn is_verified_by_main_on_the_creator_thread() {}
 }
 
+mod get_winit_host_window_attention_capability {
+    use super::*;
+
+    pub fn verify(host: &mut WinitHost) {
+        let attention = get_winit_host_window_attention_capability(host)
+            .unwrap()
+            .clone();
+        assert!(attention.flash_window_frame.is_none());
+        let window = flight_app::create_app_window();
+        (attention.request_attention)(&window, true);
+        pump_for(host, Duration::from_millis(30));
+        (attention.request_attention)(&window, false);
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
 mod get_winit_host_window_capabilities {
     use super::*;
 
@@ -802,6 +952,11 @@ mod get_winit_host_window_capabilities {
         assert_leaf!(
             get_winit_host_window_appearance_capability(host),
             window.appearance,
+            provider
+        );
+        assert_leaf!(
+            get_winit_host_window_attention_capability(host),
+            window.attention,
             provider
         );
         assert_leaf!(
@@ -983,7 +1138,23 @@ mod get_winit_host_window_visibility_capability {
         if let Some(visible) = visible_x11_windows() {
             assert_eq!(visible, 1);
         }
-        assert!(visibility.subscribe_visibility.is_none());
+        let reports = Arc::new(Mutex::new(Vec::new()));
+        let received = reports.clone();
+        let release = (visibility
+            .subscribe_visibility
+            .as_ref()
+            .expect("visibility reports"))(Arc::new(move |visible| {
+            received.lock().unwrap().push(visible)
+        }));
+        (visibility.show)(&window);
+        (visibility.hide)(&window);
+        (visibility.show)(&window);
+        pump_for(host, Duration::from_millis(100));
+        release();
+        (visibility.hide)(&window);
+        (visibility.show)(&window);
+        // A repeated show is not a change; a released listener hears nothing.
+        assert_eq!(*reports.lock().unwrap(), [false, true]);
     }
 
     #[test]

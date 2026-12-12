@@ -15,11 +15,12 @@ use std::time::{Duration, Instant};
 use flight_app::{
     AppFrameCallback, AppProviderFuture, AppUnsubscribe, FullscreenTargetHandle,
     HostAppLocaleCapability, HostAppLoopCapability, HostElementFullscreenCapability,
-    HostWindowAppearanceCapability, HostWindowCapabilities, HostWindowFocusCapability,
-    HostWindowFullscreenCapability, HostWindowGeometryCapability, HostWindowLifecycleCapability,
-    HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
-    HostWindowZOrderCapability, WindowBounds, WindowCloseRequestListener, WindowMoveListener,
-    WindowOptions, WindowResizeListener,
+    HostWindowAppearanceCapability, HostWindowAttentionCapability, HostWindowCapabilities,
+    HostWindowFocusCapability, HostWindowFullscreenCapability, HostWindowGeometryCapability,
+    HostWindowLifecycleCapability, HostWindowSizeConstraintsCapability, HostWindowStateCapability,
+    HostWindowVisibilityCapability, HostWindowZOrderCapability, WindowBounds,
+    WindowCloseRequestListener, WindowMoveListener, WindowOptions, WindowResizeListener,
+    WindowVisibilityListener,
 };
 use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Vector2;
@@ -27,7 +28,13 @@ use flight_host::{
     FrameRequestHandle, HostSpawnCapability, InputIngressSource, NativeSurfaceHandle,
     NativeWindowHandle, ProviderRef, WgpuDevice,
 };
-use flight_input::{HostInputIngressCapability, InputIngressAttach, InputIngressSink};
+use flight_input::{
+    HostInputCapabilities, HostInputDropFileCapability, HostInputFocusCapability,
+    HostInputIngressCapability, HostInputPointerLockCapability, InputIngressAttach,
+    InputIngressRelease, InputIngressSink, InputPointerLockExitFuture, InputPointerLockExitOutcome,
+    InputPointerLockExitReason, InputPointerLockRequestFuture, InputPointerLockRequestOutcome,
+    InputPointerLockRequestReason, InputTargetHandle,
+};
 use flight_interaction::CursorBackend;
 use flight_lifecycle::{
     AppLaunchKind, AppLifecycleState, HostLifecycleCapability, LifecycleListener,
@@ -59,7 +66,9 @@ use winit::event::{DeviceEvent, DeviceId, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
-use winit::window::{Fullscreen, Window, WindowAttributes, WindowId, WindowLevel};
+use winit::window::{
+    CursorGrabMode, Fullscreen, UserAttentionType, Window, WindowAttributes, WindowId, WindowLevel,
+};
 
 use crate::input_translation::should_dispatch_winit_key_event;
 use crate::native_cursor::translate_winit_cursor;
@@ -178,11 +187,22 @@ struct ProviderState {
     pointer_position: Mutex<(f64, f64)>,
     pointer_buttons: AtomicU32,
     fullscreen: AtomicBool,
+    // The cursor is shown only when the cursor backend has not hidden it and the pointer is not
+    // locked; either owner restores visibility without overriding the other.
+    cursor_hidden: AtomicBool,
+    pointer_locked: AtomicBool,
+    // Reported visibility is shown-and-not-occluded; `visible_reported` deduplicates notifications.
+    shown: AtomicBool,
+    occluded: AtomicBool,
+    visible_reported: AtomicBool,
     close_listeners: Mutex<Vec<Arc<CloseSubscription>>>,
     fullscreen_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
     lifecycle_listeners: Mutex<Vec<Arc<Listener<dyn Fn() + Send + Sync>>>>,
     move_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32) + Send + Sync>>>>,
     resize_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32, f64) + Send + Sync>>>>,
+    drop_file_listeners: Mutex<Vec<Arc<Listener<dyn Fn(&str) + Send + Sync>>>>,
+    focus_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
+    visibility_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
 }
 
 struct WinitApplication {
@@ -206,6 +226,8 @@ pub struct WinitHost {
     element_fullscreen_capability: HostElementFullscreenCapability,
     fullscreen_target: Ref<FullscreenTargetHandle>,
     input_ingress_capability: HostInputIngressCapability,
+    input_capabilities: HostInputCapabilities,
+    input_target: Ref<InputTargetHandle>,
     surface_capabilities: HostSurfaceCapabilities,
     wgpu_capability: HostWgpuCapability,
     input_source: InputIngressSource,
@@ -278,6 +300,40 @@ fn create_app_loop_capability(state: &Arc<ProviderState>) -> HostAppLoopCapabili
     };
 }
 
+fn create_element_fullscreen_capability(
+    state: &Arc<ProviderState>,
+    target: &Ref<FullscreenTargetHandle>,
+) -> HostElementFullscreenCapability {
+    let exit_state = state.clone();
+    let request_state = state.clone();
+    let window_target = target.clone();
+    let subscribe_state = state.clone();
+    return HostElementFullscreenCapability {
+        provider: state.provider.clone(),
+        exit: Arc::new(move || {
+            let applied = exit_state.request_fullscreen(false);
+            return Box::pin(async move { Ok(applied) }) as AppProviderFuture<bool>;
+        }),
+        request: Arc::new(move |target| {
+            let applied =
+                Arc::ptr_eq(target, &window_target) && request_state.request_fullscreen(true);
+            return Box::pin(async move { Ok(applied) }) as AppProviderFuture<bool>;
+        }),
+        subscribe: Some(Arc::new(move |callback| {
+            if !subscribe_state.is_live() {
+                return Arc::new(|| {}) as AppUnsubscribe;
+            }
+            let (listener, release) = active_listener(callback);
+            subscribe_state
+                .fullscreen_listeners
+                .lock()
+                .unwrap()
+                .push(listener);
+            return release;
+        })),
+    };
+}
+
 fn create_gpu_resources(
     provider: ProviderRef,
     native: NativeGpu,
@@ -318,6 +374,105 @@ fn create_host_spawn(provider: ProviderRef) -> HostSpawnCapability {
     };
 }
 
+// The window is the host's one input target. A subscription or lock request names it by borrowing
+// its value, so it is matched by address; the closures hold a share of the target, which keeps that
+// address fixed while the capability can be called. Any other target subscribes to nothing.
+fn create_input_capabilities(
+    state: &Arc<ProviderState>,
+    target: &Ref<InputTargetHandle>,
+    ingress: &HostInputIngressCapability,
+) -> HostInputCapabilities {
+    let target_address = {
+        let value = target.read().unwrap();
+        &*value as *const InputTargetHandle as usize
+    };
+    let is_window = {
+        let target = target.clone();
+        move |candidate: &InputTargetHandle| {
+            let _held_target = &target;
+            candidate as *const InputTargetHandle as usize == target_address
+        }
+    };
+    let inert: InputIngressRelease = Arc::new(|| {});
+
+    let drop_state = state.clone();
+    let drop_is_window = is_window.clone();
+    let drop_inert = inert.clone();
+    let drop_file = HostInputDropFileCapability {
+        provider: state.provider.clone(),
+        subscribe: Arc::new(move |candidate, callback| {
+            if !drop_is_window(candidate) || !drop_state.is_live() {
+                return drop_inert.clone();
+            }
+            let (listener, release) = active_listener(callback);
+            drop_state
+                .drop_file_listeners
+                .lock()
+                .unwrap()
+                .push(listener);
+            return release;
+        }),
+    };
+
+    let focus_state = state.clone();
+    let focus_is_window = is_window.clone();
+    let focus = HostInputFocusCapability {
+        provider: state.provider.clone(),
+        subscribe: Arc::new(move |candidate, focus_in, focus_out| {
+            if !focus_is_window(candidate) || !focus_state.is_live() {
+                return inert.clone();
+            }
+            let callback: Arc<dyn Fn(bool) + Send + Sync> =
+                Arc::new(
+                    move |focused| {
+                        if focused { focus_in() } else { focus_out() }
+                    },
+                );
+            let (listener, release) = active_listener(callback);
+            focus_state.focus_listeners.lock().unwrap().push(listener);
+            return release;
+        }),
+    };
+
+    let request_state = state.clone();
+    let exit_state = state.clone();
+    let pointer_lock = HostInputPointerLockCapability {
+        provider: state.provider.clone(),
+        exit: Arc::new(move || -> InputPointerLockExitFuture {
+            let reason = if !exit_state.is_live() {
+                InputPointerLockExitReason::ApiUnavailable
+            } else if exit_state.lock_pointer(false) {
+                InputPointerLockExitReason::Ok
+            } else {
+                InputPointerLockExitReason::OperationFailed
+            };
+            return Box::pin(async move { InputPointerLockExitOutcome { reason } });
+        }),
+        request: Arc::new(
+            move |candidate: &InputTargetHandle| -> InputPointerLockRequestFuture {
+                let reason = if !is_window(candidate) {
+                    InputPointerLockRequestReason::TargetNotFound
+                } else if !request_state.is_live() {
+                    InputPointerLockRequestReason::ApiUnavailable
+                } else if request_state.lock_pointer(true) {
+                    InputPointerLockRequestReason::Ok
+                } else {
+                    InputPointerLockRequestReason::OperationFailed
+                };
+                return Box::pin(async move { InputPointerLockRequestOutcome { reason } });
+            },
+        ),
+    };
+
+    return HostInputCapabilities {
+        drop_file: Some(drop_file),
+        focus: Some(focus),
+        ingress: Some(ingress.clone()),
+        pointer_lock: Some(pointer_lock),
+        ..HostInputCapabilities::default()
+    };
+}
+
 fn create_input_ingress_capability(state: &Arc<ProviderState>) -> HostInputIngressCapability {
     return HostInputIngressCapability {
         provider: state.provider.clone(),
@@ -328,10 +483,6 @@ fn create_input_ingress_capability(state: &Arc<ProviderState>) -> HostInputIngre
         attach_text: attach_input(state.clone(), InputAttachmentKind::Text),
         attach_wheel: attach_input(state.clone(), InputAttachmentKind::Wheel),
     };
-}
-
-fn unavailable_input() -> InputIngressAttach {
-    return Arc::new(|_source, _sink, _options| Arc::new(|| {}));
 }
 
 fn create_lifecycle_capability(state: &Arc<ProviderState>) -> HostLifecycleCapability {
@@ -473,23 +624,6 @@ fn create_shell_external_capability(state: &Arc<ProviderState>) -> HostShellExte
             return future;
         }),
     };
-}
-
-fn open_external_url(url: &str) -> bool {
-    #[cfg(target_os = "linux")]
-    let result = std::process::Command::new("xdg-open").arg(url).status();
-    #[cfg(target_os = "macos")]
-    let result = std::process::Command::new("open").arg(url).status();
-    #[cfg(target_os = "windows")]
-    let result = std::process::Command::new("cmd")
-        .args(["/D", "/S", "/C", "start", "", url])
-        .status();
-    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-    let result: std::io::Result<std::process::ExitStatus> = {
-        let _ = url;
-        return false;
-    };
-    return result.is_ok_and(|status| status.success());
 }
 
 fn create_surface_capabilities(state: &Arc<ProviderState>) -> HostSurfaceCapabilities {
@@ -704,7 +838,11 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
             let win = win.read().unwrap();
             window.set_title(&win.title);
             window.set_resizable(win.resizable);
-            window.set_visible(win.visible);
+            drop(window);
+            open_state.set_shown(win.visible);
+            let Some(window) = open_state.window() else {
+                return false;
+            };
             window.set_minimized(win.minimized);
             window.set_maximized(win.maximized);
             window.set_fullscreen(
@@ -778,13 +916,31 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         subscribe_state: None,
     };
 
-    let hide_window = with_window(state);
-    let show_window = with_window(state);
+    let attention_window = with_window(state);
+    let attention = HostWindowAttentionCapability {
+        provider: provider.clone(),
+        flash_window_frame: None,
+        request_attention: Arc::new(move |_win, attention| {
+            attention_window(&|window| {
+                window.request_user_attention(attention.then_some(UserAttentionType::Critical));
+            });
+        }),
+    };
+
+    let hide_state = state.clone();
+    let show_state = state.clone();
     let visibility = HostWindowVisibilityCapability {
         provider: provider.clone(),
-        hide: Arc::new(move |_win| hide_window(&|window| window.set_visible(false))),
-        show: Arc::new(move |_win| show_window(&|window| window.set_visible(true))),
-        subscribe_visibility: None,
+        hide: Arc::new(move |_win| hide_state.set_shown(false)),
+        show: Arc::new(move |_win| show_state.set_shown(true)),
+        subscribe_visibility: Some(Arc::new({
+            let state = state.clone();
+            move |callback: WindowVisibilityListener| {
+                let (listener, release) = active_listener(callback);
+                state.visibility_listeners.lock().unwrap().push(listener);
+                release
+            }
+        })),
     };
 
     let level_window = with_window(state);
@@ -803,6 +959,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
 
     return HostWindowCapabilities {
         appearance: Some(appearance),
+        attention: Some(attention),
         focus: Some(focus),
         fullscreen: Some(fullscreen),
         geometry: Some(geometry),
@@ -812,40 +969,6 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         visibility: Some(visibility),
         z_order: Some(z_order),
         ..HostWindowCapabilities::default()
-    };
-}
-
-fn create_element_fullscreen_capability(
-    state: &Arc<ProviderState>,
-    target: &Ref<FullscreenTargetHandle>,
-) -> HostElementFullscreenCapability {
-    let exit_state = state.clone();
-    let request_state = state.clone();
-    let window_target = target.clone();
-    let subscribe_state = state.clone();
-    return HostElementFullscreenCapability {
-        provider: state.provider.clone(),
-        exit: Arc::new(move || {
-            let applied = exit_state.request_fullscreen(false);
-            return Box::pin(async move { Ok(applied) }) as AppProviderFuture<bool>;
-        }),
-        request: Arc::new(move |target| {
-            let applied =
-                Arc::ptr_eq(target, &window_target) && request_state.request_fullscreen(true);
-            return Box::pin(async move { Ok(applied) }) as AppProviderFuture<bool>;
-        }),
-        subscribe: Some(Arc::new(move |callback| {
-            if !subscribe_state.is_live() {
-                return Arc::new(|| {}) as AppUnsubscribe;
-            }
-            let (listener, release) = active_listener(callback);
-            subscribe_state
-                .fullscreen_listeners
-                .lock()
-                .unwrap()
-                .push(listener);
-            return release;
-        })),
     };
 }
 
@@ -900,11 +1023,19 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
             pointer_position: Mutex::new((0.0, 0.0)),
             pointer_buttons: AtomicU32::new(0),
             fullscreen: AtomicBool::new(false),
+            cursor_hidden: AtomicBool::new(false),
+            pointer_locked: AtomicBool::new(false),
+            shown: AtomicBool::new(options.visible),
+            occluded: AtomicBool::new(false),
+            visible_reported: AtomicBool::new(options.visible),
             close_listeners: Mutex::new(Vec::new()),
             fullscreen_listeners: Mutex::new(Vec::new()),
             lifecycle_listeners: Mutex::new(Vec::new()),
             move_listeners: Mutex::new(Vec::new()),
             resize_listeners: Mutex::new(Vec::new()),
+            drop_file_listeners: Mutex::new(Vec::new()),
+            focus_listeners: Mutex::new(Vec::new()),
+            visibility_listeners: Mutex::new(Vec::new()),
         };
     });
 
@@ -921,6 +1052,9 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
     let element_fullscreen_capability =
         create_element_fullscreen_capability(&state, &fullscreen_target);
     let input_ingress_capability = create_input_ingress_capability(&state);
+    let input_target: Ref<InputTargetHandle> = Arc::new(RwLock::new(allocate_entity()));
+    let input_capabilities =
+        create_input_capabilities(&state, &input_target, &input_ingress_capability);
     let surface_capabilities = create_surface_capabilities(&state);
     let wgpu_capability = create_wgpu_capability(&state);
     let input_source = InputIngressSource {
@@ -954,6 +1088,8 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
         element_fullscreen_capability,
         fullscreen_target,
         input_ingress_capability,
+        input_capabilities,
+        input_target,
         surface_capabilities,
         wgpu_capability,
         input_source,
@@ -1084,13 +1220,13 @@ fn get_opaque_window_composite_alpha_mode(
     return supported.first().copied();
 }
 
-pub fn get_winit_host_app_loop_capability(host: &WinitHost) -> &HostAppLoopCapability {
-    return &host.app_loop_capability;
-}
-
 /// Borrows the preferred-locale capability captured from the native process environment.
 pub fn get_winit_host_app_locale_capability(host: &WinitHost) -> &HostAppLocaleCapability {
     return &host.app_locale_capability;
+}
+
+pub fn get_winit_host_app_loop_capability(host: &WinitHost) -> &HostAppLoopCapability {
+    return &host.app_loop_capability;
 }
 
 /// Borrows the system-cursor backend used by an interaction manager for this window.
@@ -1110,15 +1246,43 @@ pub fn get_winit_host_fullscreen_target(host: &WinitHost) -> &Ref<FullscreenTarg
     return &host.fullscreen_target;
 }
 
+/// Borrows the input capability group: ingress, file drop, focus and pointer lock on the window.
+pub fn get_winit_host_input_capabilities(host: &WinitHost) -> &HostInputCapabilities {
+    return &host.input_capabilities;
+}
+
+/// Borrows the file-drop capability; dropped paths arrive for [`get_winit_host_input_target`].
+pub fn get_winit_host_input_drop_file_capability(host: &WinitHost) -> &HostInputDropFileCapability {
+    return host.input_capabilities.drop_file.as_ref().unwrap();
+}
+
+/// Borrows the window focus capability for [`get_winit_host_input_target`].
+pub fn get_winit_host_input_focus_capability(host: &WinitHost) -> &HostInputFocusCapability {
+    return host.input_capabilities.focus.as_ref().unwrap();
+}
+
 /// Borrows keyboard, pointer, wheel and text ingress. Gamepad attachment is inert because winit has
 /// no gamepad API.
 pub fn get_winit_host_input_ingress_capability(host: &WinitHost) -> &HostInputIngressCapability {
     return &host.input_ingress_capability;
 }
 
+/// Borrows the pointer-lock capability for [`get_winit_host_input_target`].
+pub fn get_winit_host_input_pointer_lock_capability(
+    host: &WinitHost,
+) -> &HostInputPointerLockCapability {
+    return host.input_capabilities.pointer_lock.as_ref().unwrap();
+}
+
 /// Borrows the host-owned input source used with SDK attach functions.
 pub fn get_winit_host_input_source(host: &WinitHost) -> &InputIngressSource {
     return &host.input_source;
+}
+
+/// Borrows the window's input target, the one target the drop, focus and pointer-lock capabilities
+/// accept.
+pub fn get_winit_host_input_target(host: &WinitHost) -> &Ref<InputTargetHandle> {
+    return &host.input_target;
 }
 
 /// Borrows the application lifecycle capability.
@@ -1187,6 +1351,13 @@ pub fn get_winit_host_window_appearance_capability(
     host: &WinitHost,
 ) -> Option<&HostWindowAppearanceCapability> {
     return host.window_capabilities.appearance.as_ref();
+}
+
+/// Borrows the filled window attention capability.
+pub fn get_winit_host_window_attention_capability(
+    host: &WinitHost,
+) -> Option<&HostWindowAttentionCapability> {
+    return host.window_capabilities.attention.as_ref();
 }
 
 /// Borrows the filled window capability group.
@@ -1283,6 +1454,23 @@ fn monitor_to_screen(
     return screen;
 }
 
+fn open_external_url(url: &str) -> bool {
+    #[cfg(target_os = "linux")]
+    let result = std::process::Command::new("xdg-open").arg(url).status();
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open").arg(url).status();
+    #[cfg(target_os = "windows")]
+    let result = std::process::Command::new("cmd")
+        .args(["/D", "/S", "/C", "start", "", url])
+        .status();
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    let result: std::io::Result<std::process::ExitStatus> = {
+        let _ = url;
+        return false;
+    };
+    return result.is_ok_and(|status| status.success());
+}
+
 /// Pumps pending OS events without taking ownership of the consumer's loop.
 pub fn pump_winit_host(host: &mut WinitHost) -> Result<WinitPumpStatus, WinitHostFailure> {
     require_creator_thread(host)?;
@@ -1347,6 +1535,10 @@ fn screens(state: &ProviderState) -> Vec<ScreenInfo> {
             monitor_to_screen(&monitor, primary, index)
         })
         .collect();
+}
+
+fn unavailable_input() -> InputIngressAttach {
+    return Arc::new(|_source, _sink, _options| Arc::new(|| {}));
 }
 
 impl Default for WinitHostOptions {
@@ -1441,7 +1633,10 @@ impl CursorBackend for WinitCursorBackend {
             return;
         };
         let translated = translate_winit_cursor(cursor);
-        window.set_cursor_visible(translated.is_some());
+        state
+            .cursor_hidden
+            .store(translated.is_none(), Ordering::Release);
+        state.apply_cursor_visibility(&window);
         if let Some(icon) = translated {
             window.set_cursor(icon);
         }
@@ -1458,6 +1653,12 @@ impl WinitCanvasContext {
 }
 
 impl ProviderState {
+    fn apply_cursor_visibility(&self, window: &Window) {
+        let hidden = self.cursor_hidden.load(Ordering::Acquire)
+            || self.pointer_locked.load(Ordering::Acquire);
+        window.set_cursor_visible(!hidden);
+    }
+
     fn configure_surface(&self, canvas: &WgpuCanvasConfiguration) -> bool {
         let Some(surface) = self.surface() else {
             return false;
@@ -1542,6 +1743,45 @@ impl ProviderState {
         };
     }
 
+    // Locked keeps the cursor in place and reports raw motion; a platform without it (X11, Windows)
+    // confines the cursor to the window instead, which still streams the raw device deltas.
+    fn lock_pointer(&self, locked: bool) -> bool {
+        let Some(window) = self.window() else {
+            return false;
+        };
+        let applied = if locked {
+            window
+                .set_cursor_grab(CursorGrabMode::Locked)
+                .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined))
+                .is_ok()
+        } else {
+            window.set_cursor_grab(CursorGrabMode::None).is_ok()
+        };
+        if applied {
+            self.pointer_locked.store(locked, Ordering::Release);
+            self.apply_cursor_visibility(&window);
+        }
+        return applied;
+    }
+
+    fn notify_drop_file(&self, path: &str) {
+        let listeners = self.drop_file_listeners.lock().unwrap().clone();
+        for listener in listeners {
+            if listener.active.load(Ordering::Acquire) {
+                (listener.callback)(path);
+            }
+        }
+    }
+
+    fn notify_focus(&self, focused: bool) {
+        let listeners = self.focus_listeners.lock().unwrap().clone();
+        for listener in listeners {
+            if listener.active.load(Ordering::Acquire) {
+                (listener.callback)(focused);
+            }
+        }
+    }
+
     fn notify_resize(&self, size: PhysicalSize<u32>) {
         let Some(window) = self.window() else {
             return;
@@ -1560,34 +1800,6 @@ impl ProviderState {
         return self.start.elapsed().as_secs_f64() * 1_000.0;
     }
 
-    fn refresh_fullscreen(&self) {
-        let fullscreen = self
-            .window()
-            .is_some_and(|window| window.fullscreen().is_some());
-        self.set_fullscreen(fullscreen);
-    }
-
-    fn request_fullscreen(&self, enabled: bool) -> bool {
-        let Some(window) = self.window() else {
-            return false;
-        };
-        window.set_fullscreen(enabled.then(|| Fullscreen::Borderless(window.current_monitor())));
-        self.refresh_fullscreen();
-        return true;
-    }
-
-    fn set_fullscreen(&self, fullscreen: bool) {
-        if self.fullscreen.swap(fullscreen, Ordering::AcqRel) == fullscreen {
-            return;
-        }
-        let listeners = self.fullscreen_listeners.lock().unwrap().clone();
-        for listener in listeners {
-            if listener.active.load(Ordering::Acquire) {
-                (listener.callback)(fullscreen);
-            }
-        }
-    }
-
     fn reconfigure_surface(&self, width: u32, height: u32) {
         self.physical_width.store(width, Ordering::Release);
         self.physical_height.store(height, Ordering::Release);
@@ -1603,12 +1815,41 @@ impl ProviderState {
         surface.configure(&self.gpu.native.device, &configuration);
     }
 
+    fn refresh_fullscreen(&self) {
+        let fullscreen = self
+            .window()
+            .is_some_and(|window| window.fullscreen().is_some());
+        self.set_fullscreen(fullscreen);
+    }
+
+    fn refresh_visibility(&self) {
+        let visible = self.shown.load(Ordering::Acquire) && !self.occluded.load(Ordering::Acquire);
+        if self.visible_reported.swap(visible, Ordering::AcqRel) == visible {
+            return;
+        }
+        let listeners = self.visibility_listeners.lock().unwrap().clone();
+        for listener in listeners {
+            if listener.active.load(Ordering::Acquire) {
+                (listener.callback)(visible);
+            }
+        }
+    }
+
     // Revoke window and surface access. An outstanding frame owns its surface until retirement.
     fn release_native(&self) {
         self.alive.store(false, Ordering::Release);
         self.frame_callbacks.lock().unwrap().clear();
         drop(self.surface.write().unwrap().take());
         drop(self.window.write().unwrap().take());
+    }
+
+    fn request_fullscreen(&self, enabled: bool) -> bool {
+        let Some(window) = self.window() else {
+            return false;
+        };
+        window.set_fullscreen(enabled.then(|| Fullscreen::Borderless(window.current_monitor())));
+        self.refresh_fullscreen();
+        return true;
     }
 
     // Wayland applies a requested size immediately, returns it, and may never send `Resized`, so the
@@ -1627,6 +1868,18 @@ impl ProviderState {
         self.notify_resize(size);
     }
 
+    fn set_fullscreen(&self, fullscreen: bool) {
+        if self.fullscreen.swap(fullscreen, Ordering::AcqRel) == fullscreen {
+            return;
+        }
+        let listeners = self.fullscreen_listeners.lock().unwrap().clone();
+        for listener in listeners {
+            if listener.active.load(Ordering::Acquire) {
+                (listener.callback)(fullscreen);
+            }
+        }
+    }
+
     fn set_lifecycle(&self, state: AppLifecycleState) {
         let encoded = state as u32;
         if self.lifecycle.swap(encoded, Ordering::AcqRel) == encoded {
@@ -1638,6 +1891,15 @@ impl ProviderState {
                 (listener.callback)();
             }
         }
+    }
+
+    fn set_shown(&self, shown: bool) {
+        let Some(window) = self.window() else {
+            return;
+        };
+        window.set_visible(shown);
+        self.shown.store(shown, Ordering::Release);
+        self.refresh_visibility();
     }
 
     fn surface(&self) -> Option<Arc<wgpu::Surface<'static>>> {
@@ -1866,11 +2128,21 @@ impl ApplicationHandler for WinitApplication {
         }
         match event {
             WindowEvent::CloseRequested => self.dispatch_close_request(event_loop),
-            WindowEvent::Focused(focused) => self.state.set_lifecycle(if focused {
-                AppLifecycleState::Active
-            } else {
-                AppLifecycleState::Inactive
-            }),
+            WindowEvent::Focused(focused) => {
+                self.state.set_lifecycle(if focused {
+                    AppLifecycleState::Active
+                } else {
+                    AppLifecycleState::Inactive
+                });
+                self.state.notify_focus(focused);
+            }
+            WindowEvent::DroppedFile(path) => {
+                self.state.notify_drop_file(&path.to_string_lossy());
+            }
+            WindowEvent::Occluded(occluded) => {
+                self.state.occluded.store(occluded, Ordering::Release);
+                self.state.refresh_visibility();
+            }
             WindowEvent::KeyboardInput {
                 event,
                 is_synthetic,

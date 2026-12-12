@@ -121,6 +121,7 @@ static int verify_foreign_thread(void *opaque) {
   CHECK(flight_get_winit_host_fullscreen_target(window->host) == NULL);
   CHECK(flight_get_winit_host_power_capabilities(window->host) == NULL);
   CHECK(flight_get_winit_host_power_keep_awake_capability(window->host) == NULL);
+  CHECK(flight_get_winit_host_window_attention_capability(window->host) == NULL);
   CHECK(flight_get_winit_host_shell_external_capability(window->host) == NULL);
   CHECK(flight_create_winit_host_surface(window->host) == NULL);
   CHECK(flight_create_winit_host_render_target(window->host) == NULL);
@@ -169,6 +170,74 @@ static int verify_locale(FlightWinitHost *host) {
   return 0;
 }
 
+struct pointer_lock_completion {
+  uint32_t reason;
+  bool has_error;
+  unsigned calls;
+};
+
+static void count_signal(void *opaque) { ++*(unsigned *)opaque; }
+
+static void complete_pointer_lock(void *opaque, void *value, char *error) {
+  struct pointer_lock_completion *completion = opaque;
+  completion->calls += 1;
+  completion->has_error = error != NULL;
+  if (error != NULL) {
+    flight_free_string(error);
+  }
+  if (value != NULL) {
+    completion->reason = flight_get_input_pointer_lock_request_outcome_reason(value);
+    flight_free_input_pointer_lock_request_outcome(value);
+  }
+}
+
+/* The window and input records lent by the host reach the SDK's window functions. */
+static int verify_window_controls(FlightWinitHost *host) {
+  const struct timespec delay = {0, 20000000};
+  void *visibility = flight_get_winit_host_window_visibility_capability(host);
+  void *attention = flight_get_winit_host_window_attention_capability(host);
+  void *drop_file = flight_get_winit_host_input_drop_file_capability(host);
+  void *focus = flight_get_winit_host_input_focus_capability(host);
+  void *pointer_lock = flight_get_winit_host_input_pointer_lock_capability(host);
+  void *target = flight_get_winit_host_input_target(host);
+  void *window = flight_create_app_window();
+  void *lock_state = flight_create_app_pointer_lock_state();
+  CHECK(visibility && attention && drop_file && focus && pointer_lock && target && window &&
+        lock_state);
+  CHECK(flight_get_winit_host_window_capabilities(host) != NULL);
+
+  unsigned activated = 0;
+  unsigned deactivated = 0;
+  void *activate =
+      flight_connect_app_window_on_activate(window, count_signal, &activated, NULL, 0, false, NULL);
+  void *deactivate = flight_connect_app_window_on_deactivate(window, count_signal, &deactivated,
+                                                             NULL, 0, false, NULL);
+  CHECK(activate && deactivate);
+  flight_attach_window_visibility(visibility, window);
+  flight_hide_window(visibility, window);
+  flight_show_window(visibility, window);
+  CHECK(deactivated == 1u && activated == 1u);
+  CHECK(flight_pump_winit_host(host, NULL) == 0u);
+
+  flight_attach_window_drop_file(drop_file, window, target);
+  flight_attach_window_focus(focus, window, target);
+  flight_request_window_attention(attention, window, true);
+  flight_request_window_attention(attention, window, false);
+
+  struct pointer_lock_completion locked = {0u, false, 0u};
+  flight_lock_app_input_pointer(lock_state, pointer_lock, target, complete_pointer_lock, &locked);
+  CHECK(locked.calls == 1u && !locked.has_error);
+  thrd_sleep(&delay, NULL);
+  CHECK(flight_pump_winit_host(host, NULL) == 0u);
+
+  flight_free_signal_connection(activate);
+  flight_free_signal_connection(deactivate);
+  flight_free_app_pointer_lock_state_ref(lock_state);
+  flight_free_app_window_ref(window);
+  flight_free_input_target_handle_ref(target);
+  return 0;
+}
+
 int main(void) {
   const struct timespec delay = {0, 20000000};
   CHECK(getenv("FLIGHT_FFI_PRIVATE_X11") != NULL);
@@ -209,6 +278,7 @@ int main(void) {
   flight_exit_app_window_fullscreen(fullscreen, complete_fullscreen, &left);
   CHECK(left.calls == 1 && left.value && !left.has_error);
   flight_free_fullscreen_target_handle_ref(fullscreen_target);
+  CHECK(verify_window_controls(host) == 0);
   struct surface_completion wrapped_surface = {NULL, NULL, 0};
   flight_create_wgpu_surface_from_native_handle(wgpu, surface, NULL, complete_surface,
                                                 &wrapped_surface);
@@ -320,6 +390,9 @@ int main(void) {
   CHECK(flight_get_winit_host_lifecycle_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_ingress_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_source(host) == NULL);
+  CHECK(flight_get_winit_host_window_attention_capability(host) == NULL);
+  CHECK(flight_get_winit_host_input_pointer_lock_capability(host) == NULL);
+  CHECK(flight_get_winit_host_input_target(host) == NULL);
   struct surface_completion stale_surface = {NULL, NULL, 0};
   flight_create_wgpu_surface_from_native_handle(wgpu, surface, NULL, complete_surface,
                                                 &stale_surface);

@@ -27,6 +27,9 @@ struct FfiWinitHostEntry {
     host: Option<std::cell::RefCell<flight_host_winit::WinitHost>>,
     lent: Box<[(usize, usize, FfiWinitCarrier)]>,
     target: std::cell::OnceCell<(usize, FfiWinitCarrier)>,
+    // Window and input records, each lent under its own token and found by its Rust type. The
+    // window's input target is kept here too, as the shared Ref C receives owned clones of.
+    window: std::collections::BTreeMap<usize, Box<dyn std::any::Any>>,
 }
 
 std::thread_local! {
@@ -66,6 +69,88 @@ fn ffi_resolve_winit_carrier(token: usize, tag: usize) -> Option<FfiWinitCarrier
                         let (handle, value) = entry.target.get()?;
                         return (*handle == token).then(|| value.clone());
                     })
+            })
+        })
+        .ok()
+        .flatten();
+}
+
+fn ffi_clone_winit_window_target<T: 'static>(
+    host: *mut FfiWinitHostHandle,
+) -> *mut std::ffi::c_void {
+    return ffi_find_winit_host(host.addr())
+        .and_then(|entry| {
+            entry
+                .window
+                .values()
+                .find_map(|value| value.downcast_ref::<flight_sdk::Ref<T>>().cloned())
+        })
+        .map_or(std::ptr::null_mut(), |target| {
+            Box::into_raw(Box::new(target)).cast()
+        });
+}
+
+fn ffi_collect_winit_window(
+    host: &flight_host_winit::WinitHost,
+) -> Option<std::collections::BTreeMap<usize, Box<dyn std::any::Any>>> {
+    use flight_host_winit as winit;
+
+    let mut window: std::collections::BTreeMap<usize, Box<dyn std::any::Any>> =
+        std::collections::BTreeMap::new();
+    let mut lend = |value: Box<dyn std::any::Any>| -> Option<()> {
+        let token = ffi_mint_registry_token(FFI_WINIT_WINDOW_CARRIER_TOKEN_TAG)?;
+        window.insert(token, value);
+        return Some(());
+    };
+    lend(Box::new(
+        winit::get_winit_host_input_drop_file_capability(host).clone(),
+    ))?;
+    lend(Box::new(
+        winit::get_winit_host_input_focus_capability(host).clone(),
+    ))?;
+    lend(Box::new(
+        winit::get_winit_host_input_pointer_lock_capability(host).clone(),
+    ))?;
+    lend(Box::new(winit::get_winit_host_input_target(host).clone()))?;
+    lend(Box::new(winit::get_winit_host_window_capabilities(host).clone()))?;
+    let capabilities = winit::get_winit_host_window_capabilities(host);
+    let leaves: [Option<Box<dyn std::any::Any>>; 10] = [
+        capabilities.appearance.clone().map(|value| Box::new(value) as _),
+        capabilities.attention.clone().map(|value| Box::new(value) as _),
+        capabilities.focus.clone().map(|value| Box::new(value) as _),
+        capabilities.fullscreen.clone().map(|value| Box::new(value) as _),
+        capabilities.geometry.clone().map(|value| Box::new(value) as _),
+        capabilities.lifecycle.clone().map(|value| Box::new(value) as _),
+        capabilities.size_constraints.clone().map(|value| Box::new(value) as _),
+        capabilities.state.clone().map(|value| Box::new(value) as _),
+        capabilities.visibility.clone().map(|value| Box::new(value) as _),
+        capabilities.z_order.clone().map(|value| Box::new(value) as _),
+    ];
+    for leaf in leaves.into_iter().flatten() {
+        lend(leaf)?;
+    }
+    return Some(window);
+}
+
+fn ffi_get_winit_window_carrier<T: 'static>(host: *mut FfiWinitHostHandle) -> *const T {
+    return ffi_find_winit_host(host.addr())
+        .and_then(|entry| {
+            entry
+                .window
+                .iter()
+                .find_map(|(token, value)| value.is::<T>().then_some(*token))
+        })
+        .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+fn ffi_resolve_winit_window_carrier<T: Clone + 'static>(handle: *const T) -> Option<T> {
+    if !ffi_is_registry_token(handle.addr(), FFI_WINIT_WINDOW_CARRIER_TOKEN_TAG) {
+        return None;
+    }
+    return FFI_WINIT_HOSTS
+        .try_with(|hosts| {
+            hosts.try_borrow().ok()?.values().find_map(|entry| {
+                entry.window.get(&handle.addr())?.downcast_ref::<T>().cloned()
             })
         })
         .ok()
@@ -252,6 +337,7 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
         winit::create_winit_host_options(title, f64::from(width), f64::from(height), visible);
     let host = winit::create_winit_host(&options).ok()?;
     let power = winit::get_winit_host_power_capabilities(&host);
+    let window = ffi_collect_winit_window(&host)?;
     let carriers = [
         (
             locale,
@@ -319,6 +405,7 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
         host: Some(std::cell::RefCell::new(host)),
         lent: lent.into_boxed_slice(),
         target: std::cell::OnceCell::new(),
+        window,
     });
     return FFI_WINIT_HOSTS
         .try_with(|hosts| {
@@ -426,7 +513,12 @@ pub unsafe extern "C" fn flight_create_winit_host_surface(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_destroy_winit_host(host: *mut FfiWinitHostHandle) -> bool {
     return ffi_winit_operation(|| {
-        let FfiWinitHostEntry { host, lent, target } = ffi_take_winit_host(host.addr())?;
+        let FfiWinitHostEntry {
+            host,
+            lent,
+            target,
+            window,
+        } = ffi_take_winit_host(host.addr())?;
         if let Some((
             _,
             FfiWinitCarrier::RenderTarget(flight_sdk::WgpuRenderTarget::Screen(screen)),
@@ -440,6 +532,7 @@ pub unsafe extern "C" fn flight_destroy_winit_host(host: *mut FfiWinitHostHandle
             );
         }
         drop(lent);
+        drop(window);
         return flight_host_winit::destroy_winit_host(host?.into_inner()).ok();
     })
     .is_some();
@@ -652,4 +745,154 @@ pub unsafe extern "C" fn flight_run_winit_host(
             .ok();
     })
     .is_some();
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostInputDropFileCapability for the winit host window on its creator thread. It accepts only the target from flight_get_winit_host_input_target and reports each dropped file as its absolute path; any other target subscribes to nothing. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_input_drop_file_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostInputDropFileCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostInputFocusCapability for the winit host window on its creator thread. It accepts only the target from flight_get_winit_host_input_target and reports native focus gained and lost; any other target subscribes to nothing. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_input_focus_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostInputFocusCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostInputPointerLockCapability for the winit host window on its creator thread. It accepts only the target from flight_get_winit_host_input_target; any other target reports target-not-found. A lock grabs the cursor in place where the platform allows, otherwise confines it to the window, and hides it; raw motion arrives through the relative pointer ingress. A request settles at once. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_input_pointer_lock_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostInputPointerLockCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Returns a fresh owned share of the InputTargetHandle naming the winit host window, the one target its drop-file, focus and pointer-lock capabilities accept. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_input_target_handle_ref|flight_sdk::Ref<flight_sdk::InputTargetHandle>"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_input_target(
+    host: *mut FfiWinitHostHandle,
+) -> *mut std::ffi::c_void {
+    return ffi_clone_winit_window_target::<flight_sdk::InputTargetHandle>(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostWindowAppearanceCapability for the winit host window on its creator thread; it sets the title. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_window_appearance_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostWindowAppearanceCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostWindowAttentionCapability for the winit host window on its creator thread: a critical taskbar or dock notice while attention is true, cleared when false. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_window_attention_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostWindowAttentionCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostWindowCapabilities group for the winit host window on its creator thread; absent slots are capabilities winit cannot provide. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_window_capabilities(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostWindowCapabilities {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostWindowFocusCapability for the winit host window on its creator thread. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_window_focus_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostWindowFocusCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostWindowFullscreenCapability for the winit host window on its creator thread; fullscreen is borderless on the current monitor. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_window_fullscreen_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostWindowFullscreenCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostWindowGeometryCapability for the winit host window on its creator thread, with move and resize notifications. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_window_geometry_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostWindowGeometryCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostWindowLifecycleCapability for the winit host window on its creator thread, with close requests. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_window_lifecycle_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostWindowLifecycleCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostWindowSizeConstraintsCapability for the winit host window on its creator thread. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_window_size_constraints_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostWindowSizeConstraintsCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostWindowStateCapability for the winit host window on its creator thread. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_window_state_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostWindowStateCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostWindowVisibilityCapability for the winit host window on its creator thread. Visibility notifications report the window shown and not occluded, once per change. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_window_visibility_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostWindowVisibilityCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostWindowZOrderCapability for the winit host window on its creator thread. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_window_z_order_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostWindowZOrderCapability {
+    return ffi_get_winit_window_carrier(host);
 }

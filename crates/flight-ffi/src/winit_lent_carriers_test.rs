@@ -60,6 +60,7 @@ fn headless_and_winit_carriers_resolve_together() {
                     host: None,
                     lent: Box::new(lent),
                     target: OnceCell::from((target_token, FfiWinitCarrier::RenderTarget(target))),
+                    window: std::collections::BTreeMap::new(),
                 }),
             );
         });
@@ -125,5 +126,95 @@ fn headless_and_winit_carriers_resolve_together() {
         flight_destroy_wgpu_render_state(state, proxies);
         flight_free_wgpu_render_state(state);
         flight_free_wgpu_scene_2d_render_proxies(proxies.cast());
+    }
+}
+
+#[test]
+fn winit_window_and_input_carriers_reach_the_generated_wrappers() {
+    // The registry entry stands in for a native window, so the generated wrappers are proven to
+    // accept the winit host's lent window and input records without a display.
+    unsafe {
+        let attention_calls = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let attention_record = attention_calls.clone();
+        let attention = flight_sdk::HostWindowAttentionCapability {
+            provider: Arc::new(()),
+            flash_window_frame: None,
+            request_attention: Arc::new(move |_, value| {
+                attention_record.lock().unwrap().push(value);
+            }),
+        };
+        let input_target = flight_sdk::create_input_target_handle();
+        let target_address = {
+            let value = input_target.read().unwrap();
+            &*value as *const flight_sdk::InputTargetHandle as usize
+        };
+        let subscribed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let subscribed_record = subscribed.clone();
+        let drop_file = flight_sdk::HostInputDropFileCapability {
+            provider: Arc::new(()),
+            subscribe: Arc::new(move |target, _| {
+                assert_eq!(
+                    target as *const flight_sdk::InputTargetHandle as usize,
+                    target_address
+                );
+                subscribed_record.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+                Arc::new(|| {})
+            }),
+        };
+        let mut window: std::collections::BTreeMap<usize, Box<dyn std::any::Any>> =
+            std::collections::BTreeMap::new();
+        for value in [
+            Box::new(attention) as Box<dyn std::any::Any>,
+            Box::new(drop_file),
+            Box::new(input_target.clone()),
+        ] {
+            window.insert(
+                ffi_mint_registry_token(FFI_WINIT_WINDOW_CARRIER_TOKEN_TAG).unwrap(),
+                value,
+            );
+        }
+        let winit_host = ffi_mint_registry_token(FFI_WINIT_HOST_TOKEN_TAG).unwrap();
+        FFI_WINIT_HOSTS.with(|hosts| {
+            hosts.borrow_mut().insert(
+                winit_host,
+                Rc::new(FfiWinitHostEntry {
+                    host: None,
+                    lent: Box::new([]),
+                    target: OnceCell::new(),
+                    window,
+                }),
+            );
+        });
+        let winit = without_provenance_mut(winit_host);
+        let attention = flight_get_winit_host_window_attention_capability(winit);
+        let drop_file = flight_get_winit_host_input_drop_file_capability(winit);
+        assert!(ffi_is_registry_token(
+            attention.addr(),
+            FFI_WINIT_WINDOW_CARRIER_TOKEN_TAG
+        ));
+        assert!(flight_get_winit_host_window_visibility_capability(winit).is_null());
+        let target = flight_get_winit_host_input_target(winit);
+        assert!(Arc::ptr_eq(
+            &*target.cast::<flight_sdk::Ref<flight_sdk::InputTargetHandle>>(),
+            &input_target
+        ));
+        let app_window = flight_sdk::create_app_window();
+        let win = std::ptr::from_ref(&app_window).cast::<std::ffi::c_void>();
+
+        flight_request_window_attention(attention, win, true);
+        flight_attach_window_drop_file(drop_file, win, target);
+        assert_eq!(*attention_calls.lock().unwrap(), [true]);
+        assert_eq!(subscribed.load(std::sync::atomic::Ordering::Acquire), 1);
+
+        // A forged token of the right family names no carrier, and a retired host's tokens go stale.
+        let forged = without_provenance(
+            ffi_mint_registry_token(FFI_WINIT_WINDOW_CARRIER_TOKEN_TAG).unwrap(),
+        );
+        flight_request_window_attention(forged, win, false);
+        drop(ffi_take_winit_host(winit_host).unwrap());
+        flight_request_window_attention(attention, win, false);
+        assert_eq!(*attention_calls.lock().unwrap(), [true]);
+        assert!(flight_get_winit_host_window_attention_capability(winit).is_null());
+        flight_free_input_target_handle_ref(target.cast());
     }
 }
