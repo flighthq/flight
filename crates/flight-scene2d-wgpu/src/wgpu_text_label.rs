@@ -20,7 +20,8 @@ use flight_render_wgpu::{
 };
 use flight_surface::CanvasSurface;
 use flight_text::contract::{
-    TextLabel, compute_text_format_font_string, get_text_label_runtime, get_text_layout_result,
+    TextLabel, compute_text_format_font_string, compute_text_format_letter_spacing_string,
+    get_text_label_runtime, get_text_layout_result,
 };
 use flight_textformat::create_text_format_range;
 use flight_textlayout::contract::{
@@ -160,6 +161,8 @@ pub fn draw_wgpu_text_label(
                 max_lines: None,
                 measure: Arc::new(move |value, format| {
                     measure_context.set_font(&compute_text_format_font_string(format));
+                    measure_context
+                        .set_letter_spacing(&compute_text_format_letter_spacing_string(format));
                     return measure_context.measure_text(value).width;
                 }),
                 multiline: None,
@@ -220,6 +223,7 @@ pub fn draw_wgpu_text_label(
         for group in &result.groups {
             let format = group.format.read().unwrap();
             ctx.set_font(&compute_text_format_font_string(&format));
+            ctx.set_letter_spacing(&compute_text_format_letter_spacing_string(&format));
             ctx.set_fill_style(&compute_rgba_css_string(format.color.unwrap_or(0x000000ff)));
             let slice = utf16_substring(&text, group.start_index, group.end_index);
             ctx.fill_text(

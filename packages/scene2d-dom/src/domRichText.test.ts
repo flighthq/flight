@@ -118,6 +118,29 @@ describe('drawDomRichText', () => {
     expect(div.innerHTML).toContain('rgba(0,255,0,1)');
   });
 
+  it('gives each run its own letter spacing, resetting it for a run that sets none', () => {
+    const state = makeState();
+    const node = createRichText();
+    node.data.text = 'widenarrow';
+    node.data.textFormatRanges = [createTextFormatRange({ letterSpacing: 4 }, 0, 4), createTextFormatRange({}, 4, 10)];
+    const renderProxy = getOrCreateRenderProxy2D(state, node);
+
+    const div = drawGetEl(state, () => drawDomRichText(state, renderProxy))!;
+    const runs = Array.from(div.children as HTMLCollectionOf<HTMLElement>).filter((child) => child.textContent !== '');
+    expect(runs.map((run) => run.style.letterSpacing)).toEqual(['4px', '0px']);
+  });
+
+  it('draws a bullet as the bullet character', () => {
+    const state = makeState();
+    const node = createRichText();
+    node.data.text = 'item';
+    node.data.textFormatRanges = [createTextFormatRange({ bullet: true }, 0, 4)];
+    const renderProxy = getOrCreateRenderProxy2D(state, node);
+
+    const div = drawGetEl(state, () => drawDomRichText(state, renderProxy))!;
+    expect(div.textContent).toBe('\u2022item');
+  });
+
   it('emits packed run alpha in the CSS color', () => {
     const state = makeState();
     const node = createRichText();

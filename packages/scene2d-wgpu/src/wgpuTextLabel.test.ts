@@ -19,7 +19,7 @@ import type { RenderProxy2D } from '@flighthq/render/contract';
 import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/contract';
 import { createTextLabel, TextLabelKind } from '@flighthq/text/contract';
 import * as textlayout from '@flighthq/textlayout/contract';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { registerWgpuStandardMaterial } from './wgpuStandardMaterial.ts';
 import { wgpuTextLabelRenderer, drawWgpuTextLabel } from './wgpuTextLabel.ts';
@@ -213,6 +213,33 @@ describe('drawWgpuTextLabel', () => {
     drawWgpuTextLabel(state, proxy);
 
     expect(styles).toEqual(['rgba(255, 0, 0, 0.5019607843137255)']);
+    submitWgpuFrame(state);
+  });
+
+  it('rasterizes with the letter spacing layout measured', async () => {
+    const state = await createWgpuRenderStateForTest();
+    beginWgpuScreenRenderPassForTest(state);
+    registerWgpuStandardMaterial(state);
+    const spacings: string[] = [];
+    const wrappedCreateSurface = (w: number, h: number): CanvasSurface => {
+      const surface = createTestSurface(w, h);
+      vi.spyOn(surface.context, 'fillText').mockImplementation(function (this: CanvasRenderingContext2D) {
+        spacings.push(this.letterSpacing);
+      });
+      return surface;
+    };
+    state.canvasHost = {
+      ...createTestCanvasHost(),
+      createSurface: wrappedCreateSurface,
+    } as unknown as typeof state.canvasHost;
+    state.imageHost = createTestImageHost() as unknown as typeof state.imageHost;
+    const data = wgpuTextLabelRenderer.createData!(state, createTextLabel())!;
+    const proxy = makeTextProxy('spaced', data);
+    (proxy.source as ReturnType<typeof createTextLabel>).data.textFormat = { letterSpacing: 3 };
+
+    drawWgpuTextLabel(state, proxy);
+
+    expect(spacings).toEqual(['3px']);
     submitWgpuFrame(state);
   });
 

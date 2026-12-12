@@ -15,7 +15,8 @@ use flight_render::{
 use flight_render_gl::{GlRenderState, bind_gl_image_resource_texture};
 use flight_surface::{CanvasSurface, SurfaceRef};
 use flight_text::contract::{
-    TextLabel, compute_text_format_font_string, get_text_label_runtime, get_text_layout_result,
+    TextLabel, compute_text_format_font_string, compute_text_format_letter_spacing_string,
+    get_text_label_runtime, get_text_layout_result,
 };
 use flight_textformat::TextFormat;
 use flight_textformat::create_text_format_range;
@@ -133,6 +134,7 @@ pub fn draw_gl_text_label(state: &mut GlRenderState, render_proxy: &RenderProxy2
         let measure_context = Arc::clone(&context);
         let measure: TextMeasureFunction = Arc::new(move |value: &str, format: &TextFormat| {
             measure_context.set_font(&compute_text_format_font_string(format));
+            measure_context.set_letter_spacing(&compute_text_format_letter_spacing_string(format));
             return measure_context.measure_text(value).width;
         });
 
@@ -215,6 +217,7 @@ pub fn draw_gl_text_label(state: &mut GlRenderState, render_proxy: &RenderProxy2
         for group in &result.groups {
             let format = group.format.read().unwrap();
             context.set_font(&compute_text_format_font_string(&format));
+            context.set_letter_spacing(&compute_text_format_letter_spacing_string(&format));
             context.set_fill_style(&compute_rgba_css_string(format.color.unwrap_or(0x000000ff)));
             let end = group.end_index.min(utf16.len());
             let start = group.start_index.min(end);

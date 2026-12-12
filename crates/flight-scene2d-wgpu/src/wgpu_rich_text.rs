@@ -26,8 +26,9 @@ use flight_render_wgpu::{
 use flight_surface::CanvasSurface;
 use flight_text::contract::{
     RichText, RichTextData, compute_rich_text_content, compute_text_format_font_string,
-    get_rich_text_content, get_rich_text_password_character, get_rich_text_runtime,
-    get_rich_text_scroll_y_offset, get_text_layout_result,
+    compute_text_format_letter_spacing_string, get_rich_text_content,
+    get_rich_text_password_character, get_rich_text_runtime, get_rich_text_scroll_y_offset,
+    get_text_layout_result,
 };
 use flight_textlayout::contract::{
     TextAutoSize, TextBoundsSpec, TextFormatRange, TextLayoutParams, TextLayoutResult,
@@ -118,6 +119,7 @@ fn draw_rich_text_to_canvas(
 
         let format = group.format.read().unwrap();
         context.set_font(&compute_text_format_font_string(&format));
+        context.set_letter_spacing(&compute_text_format_letter_spacing_string(&format));
         context.set_fill_style(&compute_rgba_css_string(
             format.color.unwrap_or(data.text_color),
         ));
@@ -431,6 +433,8 @@ fn layout_rich_text(
             max_lines: None,
             measure: Arc::new(move |value, format| {
                 measure_context.set_font(&compute_text_format_font_string(format));
+                measure_context
+                    .set_letter_spacing(&compute_text_format_letter_spacing_string(format));
                 return measure_context.measure_text(value).width;
             }),
             multiline: Some(data.multiline),

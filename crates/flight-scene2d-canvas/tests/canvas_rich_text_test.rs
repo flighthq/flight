@@ -37,6 +37,46 @@ mod draw_canvas_rich_text {
         assert_eq!(get_test_pixel(&canvas, 9, 15), [255, 0, 0, 255]);
         assert_eq!(get_test_pixel(&canvas, 15, 15), [0, 0, 0, 0]);
     }
+
+    #[test]
+    fn draws_glyphs_at_the_letter_spaced_advances_layout_measured() {
+        // "A" advances 12px and inks 14px at size 20. With 10px of tracking the second glyph starts
+        // 22px after the first, leaving a clear gap that drawing without tracking would fill.
+        let (canvas, _text_host) = create_test_text_canvas(80.0, 34.0);
+        let mut state = create_test_scene_render_state(&canvas);
+        let field = create_rich_text(None);
+        {
+            let mut field = field.write().unwrap();
+            field.x = 5.0;
+            field.y = 3.0;
+            field.data.width = 70.0;
+            field.data.height = 28.0;
+            let format = get_rich_text_default_text_format(&field);
+            let mut format = format.write().unwrap();
+            format.color = Some(0xff0000ff);
+            format.font = Some("square".into());
+            format.size = Some(20.0);
+            format.letter_spacing = Some(10.0);
+        }
+        set_rich_text_string(&field, "AA");
+        let root: NodeRef = field;
+        let (proxies, pass) = begin_test_proxy_pass(&canvas, &mut state, &root);
+        draw_canvas_rich_text(&mut state, proxies.entries.iter().flatten().next().unwrap());
+        end_canvas_render_pass(&mut state, pass);
+
+        let row: Vec<u8> = (0..60).map(|x| get_test_pixel(&canvas, x, 15)[0]).collect();
+        let first_ink = row.iter().position(|value| *value == 255).unwrap();
+        assert_eq!(
+            get_test_pixel(&canvas, (first_ink + 18) as u32, 15),
+            [0, 0, 0, 0],
+            "{row:?}"
+        );
+        assert_eq!(
+            get_test_pixel(&canvas, (first_ink + 26) as u32, 15),
+            [255, 0, 0, 255],
+            "{row:?}"
+        );
+    }
 }
 
 mod draw_canvas_rich_text_mask {

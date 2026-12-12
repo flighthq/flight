@@ -193,6 +193,24 @@ describe('drawGlTextLabel', () => {
     expect(styles).toEqual(['rgba(255, 0, 0, 0.5019607843137255)']);
   });
 
+  it('rasterizes with the letter spacing layout measured', () => {
+    const { state } = createGlState();
+    installTestHosts(state);
+    registerGlStandardMaterial(state);
+    const spacings: string[] = [];
+    (state.canvasHost as HostCanvasCapability).createSurface = (w: number, h: number) => {
+      const surface = createTestSurface(w, h);
+      vi.spyOn(surface.context, 'fillText').mockImplementation(() => spacings.push(surface.context.letterSpacing));
+      return surface;
+    };
+    const proxy = makeTextProxy('spaced', makeTextData());
+    (proxy.source as TextLabel).data.textFormat = { letterSpacing: 3 };
+
+    drawGlTextLabel(state, proxy);
+
+    expect(spacings).toEqual(['3px']);
+  });
+
   it('draws via drawElementsInstanced after flush', () => {
     const { state, gl } = createGlState();
     installTestHosts(state);

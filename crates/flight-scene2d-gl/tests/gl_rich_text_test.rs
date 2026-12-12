@@ -16,7 +16,8 @@ use flight_textlayout::contract::TextLayoutResult;
 
 use crate::gl_test_helper::{
     count_calls, create_gl_state, create_gl_state_with_hosts, create_test_image_host,
-    make_canvas_surface, make_scene2d_proxy, surface_calls, test_default,
+    letter_spacing_at_each_fill_text, make_canvas_surface, make_scene2d_proxy, surface_calls,
+    test_default,
 };
 
 thread_local! {
@@ -262,6 +263,26 @@ mod draw_gl_rich_text {
         ];
         draw(&mut state, &node);
         assert!(count_calls("draw_elements") > 0);
+    }
+
+    #[test]
+    fn draws_each_run_with_its_own_letter_spacing_resetting_it_for_a_run_that_sets_none() {
+        let (mut state, _host) = create_gl_state_with_hosts();
+        let node = make_rich_text_node("widenarrow");
+        let wide = TextFormat {
+            letter_spacing: Some(4.0),
+            ..test_default::<TextFormat>()
+        };
+        node.write().unwrap().data.text_format_ranges = vec![
+            create_text_format_range(Arc::new(RwLock::new(wide)), 0, 4),
+            create_text_format_range(Arc::new(RwLock::new(test_default::<TextFormat>())), 4, 10),
+        ];
+        let data = draw(&mut state, &node);
+        let surface = with_data(&data, |data| data.surface.clone()).unwrap();
+        assert_eq!(
+            letter_spacing_at_each_fill_text(&surface_calls(&surface)),
+            ["letterSpacing=4px", "letterSpacing=0px"]
+        );
     }
 
     #[test]

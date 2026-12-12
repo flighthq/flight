@@ -196,6 +196,25 @@ describe('drawGlRichText', () => {
     expect(gl.drawElements).toHaveBeenCalled();
   });
 
+  it('draws each run with its own letter spacing, resetting it for a run that sets none', () => {
+    const { state } = createGlState();
+    installTestHosts(state);
+    const spacings: string[] = [];
+    (state.canvasHost as HostCanvasCapability).createSurface = (w: number, h: number) => {
+      const surface = createTestSurface(w, h);
+      vi.spyOn(surface.context, 'fillText').mockImplementation(() => spacings.push(surface.context.letterSpacing));
+      return surface;
+    };
+    const renderProxy = makeRichTextNode();
+    const node = renderProxy.source as RichText;
+    node.data.text = 'widenarrow';
+    node.data.textFormatRanges = [createTextFormatRange({ letterSpacing: 4 }, 0, 4), createTextFormatRange({}, 4, 10)];
+
+    drawGlRichText(state, renderProxy);
+
+    expect(spacings).toEqual(['4px', '0px']);
+  });
+
   it('draws field chrome even when text is empty', () => {
     const { state, gl } = createGlState();
     installTestHosts(state);

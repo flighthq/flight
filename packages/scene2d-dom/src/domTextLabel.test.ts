@@ -57,6 +57,18 @@ describe('drawDomTextLabel', () => {
     expect(el!.tagName).toBe('DIV');
   });
 
+  it('gives the run the letter spacing layout measured', () => {
+    const state = makeState();
+    const node = createTextLabel();
+    node.data.text = 'spaced';
+    node.data.textFormat = { letterSpacing: 3 };
+    const renderProxy = getOrCreateRenderProxy2D(state, node);
+
+    const el = drawGetEl(state, () => drawDomTextLabel(state, renderProxy))!;
+    const run = el.querySelector('div') as HTMLElement;
+    expect(run.style.letterSpacing).toBe('3px');
+  });
+
   it('sets overflow:hidden on the div', () => {
     const state = makeState();
     const node = createTextLabel();

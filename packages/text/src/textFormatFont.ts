@@ -10,3 +10,14 @@ export function computeTextFormatFontString(format: Readonly<TextFormat>): strin
   const family = format.font ?? 'sans-serif';
   return `${style} ${weight} ${size}px ${family}`;
 }
+
+/**
+ * The CSS length a 2D canvas context's `letterSpacing` takes for a format's tracking, in pixels, and
+ * `0px` when the format sets none. A text measure function reports advances that include the format's
+ * tracking, so every context that measures or draws the format sets this beside its font string;
+ * contexts are reused across formats, so an unset format must still reset it.
+ */
+export function computeTextFormatLetterSpacingString(format: Readonly<TextFormat>): string {
+  const spacing = format.letterSpacing ?? 0;
+  return `${spacing}px`;
+}

@@ -1539,3 +1539,21 @@ pub fn get_registered_node_renderer(
         .get(kind)
         .copied();
 }
+
+/// The `letterSpacing` in effect at each `fillText` in a recorded call log, so a test can check every
+/// drawn run carries the tracking layout measured it with.
+pub fn letter_spacing_at_each_fill_text(calls: &[String]) -> Vec<String> {
+    return calls
+        .iter()
+        .enumerate()
+        .filter(|(_, call)| call.starts_with("fillText("))
+        .map(|(index, _)| {
+            calls[..index]
+                .iter()
+                .rev()
+                .find(|call| call.starts_with("letterSpacing="))
+                .cloned()
+                .unwrap_or_default()
+        })
+        .collect();
+}

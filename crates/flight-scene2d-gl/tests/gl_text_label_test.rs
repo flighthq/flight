@@ -12,7 +12,8 @@ use flight_textformat::TextFormat;
 
 use crate::gl_test_helper::{
     count_calls, create_gl_state, create_gl_state_with_hosts, create_test_image_host,
-    make_canvas_surface, make_scene2d_proxy, surface_calls, test_default,
+    letter_spacing_at_each_fill_text, make_canvas_surface, make_scene2d_proxy, surface_calls,
+    test_default,
 };
 
 fn make_text_node(text: &str) -> Ref<TextLabel> {
@@ -175,6 +176,28 @@ mod draw_gl_text_label {
                 "fillStyle={}",
                 flight_color::compute_rgba_css_string(0xff000080)
             )]
+        );
+    }
+
+    #[test]
+    fn rasterizes_with_the_letter_spacing_layout_measured() {
+        let (mut state, _host) = create_gl_state_with_hosts();
+        register_gl_standard_material(&mut state);
+        let data = create_data(&mut state);
+        let node = make_text_node("spaced");
+        let format = TextFormat {
+            letter_spacing: Some(3.0),
+            ..test_default::<TextFormat>()
+        };
+        node.write().unwrap().data.text_format = Arc::new(RwLock::new(format));
+        let proxy = make_text_proxy(&mut state, &node, Some(data.clone()));
+
+        draw_gl_text_label(&mut state, &proxy);
+
+        let surface = with_data(&data, |data| data.surface.clone().unwrap());
+        assert_eq!(
+            letter_spacing_at_each_fill_text(&surface_calls(&surface)),
+            ["letterSpacing=3px"]
         );
     }
 

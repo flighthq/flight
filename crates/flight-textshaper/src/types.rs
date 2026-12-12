@@ -154,7 +154,8 @@ pub struct TextShaperOptions {
     pub variations: Option<Vec<FontVariation>>,
 }
 
-/// The horizontal advance, in pixels, of `text` in `format` (TS `TextMeasureFunction`).
+/// The horizontal advance, in pixels, of `text` in `format` (TS `TextMeasureFunction`), including the
+/// format's letter spacing after every glyph. Text layout takes tracking from this advance and adds none.
 pub type TextMeasureFunction = Arc<dyn Fn(&str, &TextFormat) -> f32 + Send + Sync>;
 
 /// The host text shaper (TS `HostTextShaperCapability`). `measure_text` is required; every other

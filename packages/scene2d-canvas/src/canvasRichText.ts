@@ -4,6 +4,7 @@ import type { Scene2DRenderer, RenderProxy2D } from '@flighthq/render/contract';
 import {
   computeRichTextContent,
   computeTextFormatFontString,
+  computeTextFormatLetterSpacingString,
   getRichTextContent,
   getRichTextPasswordCharacter,
   getRichTextRuntime,
@@ -57,6 +58,7 @@ function drawCanvasRichTextField(state: CanvasRenderState, renderProxy: RenderPr
 
   const measure = (t: string, fmt: TextFormat): number => {
     context.font = computeTextFormatFontString(fmt);
+    context.letterSpacing = computeTextFormatLetterSpacingString(fmt);
     return context.measureText(t).width;
   };
 
@@ -120,6 +122,8 @@ function drawCanvasRichTextField(state: CanvasRenderState, renderProxy: RenderPr
     if (group.lineIndex < firstVisibleLine) continue;
 
     context.font = computeTextFormatFontString(group.format);
+
+    context.letterSpacing = computeTextFormatLetterSpacingString(group.format);
     context.fillStyle = computeRgbaCssString(group.format.color ?? data.textColor);
     const slice = text.substring(group.startIndex, group.endIndex);
     const x = group.offsetX - scrollXOffset;
@@ -160,7 +164,7 @@ export function registerCanvasTextInputOverlay(overlay: CanvasTextInputOverlay):
   _canvasTextInputOverlay = overlay;
 }
 
-const BULLET_CHAR = 'Ã¢â‚¬Â¢';
+const BULLET_CHAR = '•';
 const BULLET_GAP = 4;
 const SELECTION_ALPHA = 0.35;
 const SELECTION_COLOR = '#0078d7';

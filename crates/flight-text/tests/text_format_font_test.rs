@@ -52,3 +52,22 @@ mod compute_text_format_font_string {
         assert!(compute_text_format_font_string(&format).contains(" bold "));
     }
 }
+
+mod compute_text_format_letter_spacing_string {
+    use super::*;
+
+    #[test]
+    fn returns_the_tracking_as_a_css_pixel_length() {
+        let mut format = empty_text_format();
+        format.letter_spacing = Some(2.5);
+        assert_eq!(compute_text_format_letter_spacing_string(&format), "2.5px");
+    }
+
+    #[test]
+    fn resets_to_zero_when_the_format_sets_no_tracking() {
+        assert_eq!(
+            compute_text_format_letter_spacing_string(&empty_text_format()),
+            "0px"
+        );
+    }
+}

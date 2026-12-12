@@ -72,6 +72,20 @@ describe('drawCanvasTextLabel', () => {
 
     expect(fills).toEqual(['rgba(0, 0, 0, 0)']);
   });
+
+  it('draws with the letter spacing layout measured', () => {
+    const state = makeState();
+    const node = createTextLabel();
+    node.data.text = 'spaced';
+    node.data.textFormat = { letterSpacing: 3 };
+    const renderProxy = getOrCreateRenderProxy2D(state, node);
+    const spacings: string[] = [];
+    vi.spyOn(state.context, 'fillText').mockImplementation(() => spacings.push(state.context.letterSpacing));
+
+    drawCanvasTextLabel(state, renderProxy);
+
+    expect(spacings).toEqual(['3px']);
+  });
 });
 describe('initializeCanvasTextLabelData', () => {
   it('is the construction initializer of createCanvasTextLabelData', () => {

@@ -87,7 +87,7 @@ export {
   computeRichTextTextWidth,
   getRichTextScrollYOffset,
 } from './richTextMetrics.ts';
-export { computeTextFormatFontString } from './textFormatFont.ts';
+export { computeTextFormatFontString, computeTextFormatLetterSpacingString } from './textFormatFont.ts';
 export {
   appendTextLabelString,
   computeTextLabelLocalBoundsRectangle,

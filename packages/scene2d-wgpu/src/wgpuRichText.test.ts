@@ -22,8 +22,9 @@ import {
 } from '@flighthq/render/contract';
 import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/contract';
 import { createRichText, RichTextKind } from '@flighthq/text/contract';
+import { createTextFormatRange } from '@flighthq/textformat/contract';
 import { enableTextInput } from '@flighthq/textinput/contract';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { getWgpuRendererData } from './wgpuRendererData.ts';
 import {
@@ -181,6 +182,32 @@ describe('drawWgpuRichText', () => {
     expect(firstOwned.surface).not.toBe(secondOwned.surface);
     expect(firstOwned.image).not.toBe(secondOwned.image);
     expect(cache.get(firstOwned.image!)?.texture).not.toBe(cache.get(secondOwned.image!)?.texture);
+    submitWgpuFrame(state);
+  });
+
+  it('draws each run with its own letter spacing, resetting it for a run that sets none', async () => {
+    const state = await createWgpuRenderStateForTest();
+    setTestHosts(state);
+    beginWgpuScreenRenderPassForTest(state);
+    const spacings: string[] = [];
+    (state.canvasHost as HostCanvasCapability).createSurface = (w: number, h: number): CanvasSurface => {
+      const surface = createTestSurface(w, h);
+      vi.spyOn(surface.context, 'fillText').mockImplementation(() => spacings.push(surface.context.letterSpacing));
+      return surface;
+    };
+    const richText = createRichText();
+    Object.assign(richText.data, { height: 40, text: 'widenarrow', width: 200 });
+    richText.data.textFormatRanges = [
+      createTextFormatRange({ letterSpacing: 4 }, 0, 4),
+      createTextFormatRange({}, 4, 10),
+    ];
+    prepareScene2DRender(state, richText);
+    const renderProxy = getOrCreateRenderProxy2D(state, richText);
+    renderProxy.rendererData = createWgpuRichTextData(state, richText);
+
+    drawWgpuRichText(state, renderProxy);
+
+    expect(spacings).toEqual(['4px', '0px']);
     submitWgpuFrame(state);
   });
 

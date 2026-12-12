@@ -6,6 +6,7 @@ import type { RenderProxy2D, RenderState, Scene2DRenderer } from '@flighthq/rend
 import {
   computeRichTextContent,
   computeTextFormatFontString,
+  computeTextFormatLetterSpacingString,
   getRichTextContent,
   getRichTextPasswordCharacter,
   getRichTextRuntime,
@@ -86,6 +87,7 @@ function drawDomRichTextField(state: DomRenderState, renderProxy: RenderProxy2D)
 
   const measure = (t: string, fmt: TextFormat): number => {
     ctx.font = computeTextFormatFontString(fmt);
+    ctx.letterSpacing = computeTextFormatLetterSpacingString(fmt);
     return ctx.measureText(t).width;
   };
 
@@ -152,10 +154,10 @@ function drawDomRichTextField(state: DomRenderState, renderProxy: RenderProxy2D)
       const bulletSize = fmt.size ?? 12;
       const bulletX = x - bulletSize * 0.7 - DOM_BULLET_GAP;
       const bulletStyle = `position:absolute;left:${bulletX}px;top:${y}px;font:${fontStr};line-height:1;color:${computeRgbaCssString(fmt.color ?? source.data.textColor)};white-space:nowrap;`;
-      html += `<div style="${bulletStyle}">Ã¢â‚¬Â¢</div>`;
+      html += `<div style="${bulletStyle}">•</div>`;
     }
 
-    let style = `position:absolute;left:${x}px;top:${y}px;font:${fontStr};line-height:1;`;
+    let style = `position:absolute;left:${x}px;top:${y}px;font:${fontStr};letter-spacing:${computeTextFormatLetterSpacingString(fmt)};line-height:1;`;
     style += `color:${computeRgbaCssString(fmt.color ?? source.data.textColor)};white-space:nowrap;`;
     if (fmt.underline || fmt.strikethrough) {
       const decorations = [];

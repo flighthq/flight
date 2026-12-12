@@ -9,7 +9,12 @@ import type { WgpuRenderState } from '@flighthq/render-wgpu/contract';
 import { createCanvasHostSurface, destroyCanvasHostSurface, BatchFormat } from '@flighthq/render/contract';
 import type { RenderProxy2D, RenderState, Scene2DRenderer } from '@flighthq/render/contract';
 import type { CanvasSurface } from '@flighthq/surface/contract';
-import { computeTextFormatFontString, getTextLabelRuntime, getTextLayoutResult } from '@flighthq/text/contract';
+import {
+  computeTextFormatFontString,
+  computeTextFormatLetterSpacingString,
+  getTextLabelRuntime,
+  getTextLayoutResult,
+} from '@flighthq/text/contract';
 import type { TextLabel, TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import type { TextFormat } from '@flighthq/textformat/contract';
@@ -89,6 +94,7 @@ export function drawWgpuTextLabel(state: WgpuRenderState, renderProxy: RenderPro
   if (version !== textData.lastContentId || pixelRatio !== textData.lastPixelRatio) {
     const measure = (t: string, format: TextFormat): number => {
       surface!.context.font = computeTextFormatFontString(format);
+      surface!.context.letterSpacing = computeTextFormatLetterSpacingString(format);
       return surface!.context.measureText(t).width;
     };
 
@@ -136,6 +142,7 @@ export function drawWgpuTextLabel(state: WgpuRenderState, renderProxy: RenderPro
 
     for (const group of result.groups) {
       ctx.font = computeTextFormatFontString(group.format);
+      ctx.letterSpacing = computeTextFormatLetterSpacingString(group.format);
       ctx.fillStyle = computeRgbaCssString(group.format.color ?? 0x000000ff);
       const slice = text.substring(group.startIndex, group.endIndex);
       ctx.fillText(slice, group.offsetX, group.offsetY + group.ascent * 0.815);

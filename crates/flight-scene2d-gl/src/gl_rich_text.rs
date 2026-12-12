@@ -18,8 +18,9 @@ use flight_render_gl::{
 use flight_surface::{CanvasSurface, SurfaceRef};
 use flight_text::contract::{
     RichText, RichTextRuntime, compute_rich_text_content, compute_text_format_font_string,
-    get_rich_text_content, get_rich_text_password_character, get_rich_text_runtime,
-    get_rich_text_scroll_y_offset, get_text_layout_result,
+    compute_text_format_letter_spacing_string, get_rich_text_content,
+    get_rich_text_password_character, get_rich_text_runtime, get_rich_text_scroll_y_offset,
+    get_text_layout_result,
 };
 use flight_textformat::{TextFormat, TextFormatRange};
 use flight_textlayout::contract::{
@@ -292,6 +293,7 @@ fn draw_rich_text_to_canvas(
 
         let format = group.format.read().unwrap();
         context.set_font(&compute_text_format_font_string(&format));
+        context.set_letter_spacing(&compute_text_format_letter_spacing_string(&format));
         let color = format.color.unwrap_or(data.text_color);
         context.set_fill_style(&compute_rgba_css_string(color));
         let end = group.end_index.min(utf16.len());
@@ -396,6 +398,7 @@ fn layout_rich_text(
     let measure_context = Arc::clone(context);
     let measure: TextMeasureFunction = Arc::new(move |value: &str, format: &TextFormat| {
         measure_context.set_font(&compute_text_format_font_string(format));
+        measure_context.set_letter_spacing(&compute_text_format_letter_spacing_string(format));
         return measure_context.measure_text(value).width;
     });
 

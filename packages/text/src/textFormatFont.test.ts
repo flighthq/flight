@@ -9,7 +9,7 @@ import { createTextLayoutResult } from '@flighthq/textlayout/contract';
 import type { TextLayoutResult } from '@flighthq/textlayout/contract';
 import { describe, expect, it } from 'vitest';
 
-import { computeTextFormatFontString } from './contract.ts';
+import { computeTextFormatFontString, computeTextFormatLetterSpacingString } from './contract.ts';
 
 function emptyTextFormat(): TextFormat {
   return {
@@ -82,5 +82,15 @@ describe('computeTextFormatFontString', () => {
     let format = emptyTextFormat();
     format.bold = true;
     expect(computeTextFormatFontString(format).includes(' bold ')).toBe(true);
+  });
+});
+describe('computeTextFormatLetterSpacingString', () => {
+  it('returns the tracking as a css pixel length', () => {
+    let format = emptyTextFormat();
+    format.letterSpacing = 2.5;
+    expect(computeTextFormatLetterSpacingString(format)).toEqual('2.5px');
+  });
+  it('resets to zero when the format sets no tracking', () => {
+    expect(computeTextFormatLetterSpacingString(emptyTextFormat())).toEqual('0px');
   });
 });

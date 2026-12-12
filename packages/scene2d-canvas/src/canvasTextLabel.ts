@@ -4,7 +4,12 @@ import type { EntityConstruction } from '@flighthq/entity/contract';
 import { getNodeLocalContentRevision } from '@flighthq/node/contract';
 import type { NodeAny, RendererData } from '@flighthq/node/contract';
 import type { RenderProxy2D, Scene2DRenderer } from '@flighthq/render/contract';
-import { computeTextFormatFontString, getTextLabelRuntime, getTextLayoutResult } from '@flighthq/text/contract';
+import {
+  computeTextFormatFontString,
+  computeTextFormatLetterSpacingString,
+  getTextLabelRuntime,
+  getTextLayoutResult,
+} from '@flighthq/text/contract';
 import type { TextLabel, TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import type { TextFormat } from '@flighthq/textformat/contract';
@@ -44,6 +49,7 @@ export function drawCanvasTextLabel(state: CanvasRenderState, renderProxy: Rende
   if (needsLayout) {
     const measure = (t: string, format: TextFormat): number => {
       context.font = computeTextFormatFontString(format);
+      context.letterSpacing = computeTextFormatLetterSpacingString(format);
       return context.measureText(t).width;
     };
 
@@ -64,6 +70,7 @@ export function drawCanvasTextLabel(state: CanvasRenderState, renderProxy: Rende
 
   for (const group of result.groups) {
     context.font = computeTextFormatFontString(group.format);
+    context.letterSpacing = computeTextFormatLetterSpacingString(group.format);
     context.fillStyle = computeRgbaCssString(group.format.color ?? 0x000000ff);
     const slice = text.substring(group.startIndex, group.endIndex);
     const x = group.offsetX;

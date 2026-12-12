@@ -12,7 +12,8 @@ use flight_host::Canvas2DContext;
 use flight_node::{NodeRef, RendererDataFields, RendererDataRef, get_node_local_content_revision};
 use flight_render::{NodeRenderer, RenderProxy2D};
 use flight_text::contract::{
-    TextLabel, compute_text_format_font_string, get_text_label_runtime, get_text_layout_result,
+    TextLabel, compute_text_format_font_string, compute_text_format_letter_spacing_string,
+    get_text_label_runtime, get_text_layout_result,
 };
 use flight_textlayout::{TextLayoutResult, compute_text_layout, create_text_layout_result};
 
@@ -130,6 +131,7 @@ fn paint_canvas_text_label(context: &dyn Canvas2DContext, text: &str, layout: &T
         let format = group.format.read().unwrap();
         let color = compute_rgba_css_string(format.color.unwrap_or(0x000000ff));
         context.set_font(&compute_text_format_font_string(&format));
+        context.set_letter_spacing(&compute_text_format_letter_spacing_string(&format));
         context.set_fill_style(&color);
         let end = group.end_index.min(text.len());
         let start = group.start_index.min(end);

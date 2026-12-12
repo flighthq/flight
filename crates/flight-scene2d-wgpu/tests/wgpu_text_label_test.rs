@@ -132,6 +132,34 @@ mod draw_wgpu_text_label {
         submit_wgpu_frame(&mut state);
     }
 
+    #[test]
+    fn rasterizes_with_the_letter_spacing_layout_measured() {
+        let mut state = create_test_state_in_pass();
+        let record = set_test_hosts(&mut state);
+        register_wgpu_standard_material(&mut state);
+        let label = flight_text::create_text_label(None);
+        {
+            let mut label = label.write().unwrap();
+            label.data.text = "spaced".to_string();
+            let mut format: TextFormat = test_default();
+            format.letter_spacing = Some(3.0);
+            label.data.text_format = Arc::new(RwLock::new(format));
+            label.data.width = 200.0;
+            label.data.height = 100.0;
+        }
+        let node: NodeRef = label;
+        let mut proxy = create_test_proxy_for(&mut state, &node);
+        proxy.renderer_data = (WGPU_TEXT_LABEL_RENDERER.create_data)(&mut state, &node);
+
+        draw_wgpu_text_label(&mut state, &proxy);
+
+        assert_eq!(
+            letter_spacing_at_each_fill_text(&record.last_context().calls()),
+            ["letterSpacing=3px"]
+        );
+        submit_wgpu_frame(&mut state);
+    }
+
     // TS `invalidateImageResource` re-measures through the registered host resolver (module-global
     // in TS; the state's `image_resolver` here, D5). With none, the image keeps its measured size.
     #[test]

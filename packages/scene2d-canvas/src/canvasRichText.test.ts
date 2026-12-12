@@ -64,6 +64,33 @@ describe('drawCanvasRichText', () => {
     expect(spy).toHaveBeenCalledWith('bold', expect.any(Number), expect.any(Number));
   });
 
+  it('draws each run with its own letter spacing, resetting it for a run that sets none', () => {
+    const state = makeState();
+    const node = createRichText();
+    node.data.text = 'widenarrow';
+    node.data.textFormatRanges = [createTextFormatRange({ letterSpacing: 4 }, 0, 4), createTextFormatRange({}, 4, 10)];
+    const renderProxy = getOrCreateRenderProxy2D(state, node);
+    const spacings: string[] = [];
+    vi.spyOn(state.context, 'fillText').mockImplementation(() => spacings.push(state.context.letterSpacing));
+
+    drawCanvasRichText(state, renderProxy);
+
+    expect(spacings).toEqual(['4px', '0px']);
+  });
+
+  it('draws a bullet as the bullet character', () => {
+    const state = makeState();
+    const node = createRichText();
+    node.data.text = 'item';
+    node.data.textFormatRanges = [createTextFormatRange({ bullet: true }, 0, 4)];
+    const renderProxy = getOrCreateRenderProxy2D(state, node);
+    const spy = vi.spyOn(state.context, 'fillText');
+
+    drawCanvasRichText(state, renderProxy);
+
+    expect(spy.mock.calls[0][0]).toBe('\u2022');
+  });
+
   it('keeps packed run alpha separate from resolved node alpha', () => {
     const state = makeState();
     const node = createRichText();

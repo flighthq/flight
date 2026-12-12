@@ -172,6 +172,36 @@ mod draw_wgpu_rich_text {
     }
 
     #[test]
+    fn draws_each_run_with_its_own_letter_spacing_resetting_it_for_a_run_that_sets_none() {
+        let mut state = create_test_state_in_pass();
+        let record = set_test_hosts(&mut state);
+        let source = create_test_rich_text("widenarrow", 200.0, 40.0);
+        let mut wide: flight_textformat::TextFormat = test_default();
+        wide.letter_spacing = Some(4.0);
+        source.write().unwrap().data.text_format_ranges = vec![
+            flight_textformat::create_text_format_range(
+                Arc::new(std::sync::RwLock::new(wide)),
+                0,
+                4,
+            ),
+            flight_textformat::create_text_format_range(
+                Arc::new(std::sync::RwLock::new(test_default())),
+                4,
+                10,
+            ),
+        ];
+        let proxy = create_test_rich_text_proxy(&mut state, &source);
+
+        draw_wgpu_rich_text(&mut state, &proxy);
+
+        assert_eq!(
+            letter_spacing_at_each_fill_text(&record.last_context().calls()),
+            ["letterSpacing=4px", "letterSpacing=0px"]
+        );
+        submit_wgpu_frame(&mut state);
+    }
+
+    #[test]
     fn rasterizes_the_glyph_runs_background_and_border() {
         let mut state = create_test_state_in_pass();
         let record = set_test_hosts(&mut state);

@@ -17,3 +17,12 @@ pub fn compute_text_format_font_string(format: &TextFormat) -> String {
     let family = format.font.as_deref().unwrap_or("sans-serif");
     return format!("{style} {weight} {size}px {family}");
 }
+
+/// The CSS length a 2D canvas context's `letterSpacing` takes for a format's tracking, in pixels, and
+/// `0px` when the format sets none. A text measure function reports advances that include the format's
+/// tracking, so every context that measures or draws the format sets this beside its font string;
+/// contexts are reused across formats, so an unset format must still reset it.
+pub fn compute_text_format_letter_spacing_string(format: &TextFormat) -> String {
+    let spacing = format.letter_spacing.unwrap_or(0.0);
+    return format!("{spacing}px");
+}

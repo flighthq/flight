@@ -11,7 +11,8 @@ use flight_node::get_node_local_content_revision;
 use flight_render::{NodeRenderer, RenderProxy2D, noop_renderer_data};
 use flight_text::contract::{
     RichText, build_rich_text_layout_params, compute_text_format_font_string,
-    get_rich_text_runtime, get_rich_text_scroll_y_offset, get_text_layout_result,
+    compute_text_format_letter_spacing_string, get_rich_text_runtime,
+    get_rich_text_scroll_y_offset, get_text_layout_result,
 };
 use flight_textlayout::{
     TextBoundsSpec, TextLayoutResult, compute_text_bounds_height, compute_text_bounds_width,
@@ -162,6 +163,7 @@ fn paint_canvas_rich_text_runs(
         let format = group.format.read().unwrap();
         let color = compute_rgba_css_string(format.color.unwrap_or(text_color));
         context.set_font(&compute_text_format_font_string(&format));
+        context.set_letter_spacing(&compute_text_format_letter_spacing_string(&format));
         context.set_fill_style(&color);
         let end = group.end_index.min(utf16.len());
         let start = group.start_index.min(end);

@@ -99,6 +99,8 @@ export interface TextItem {
   readonly start: number;
 }
 
+// The horizontal advance, in pixels, of `text` in `format`, including the format's letter spacing after
+// every glyph. Text layout takes tracking from this advance and adds none.
 export type TextMeasureFunction = (text: string, format: TextFormat) => number;
 
 export interface TextShaperCache extends TextShaperEntity {}
