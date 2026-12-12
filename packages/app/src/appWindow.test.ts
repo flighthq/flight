@@ -10,8 +10,7 @@ import type {
   InputPointerLockRequestOutcome,
   InputTargetHandleRaw as InputTargetHandle,
 } from '@flighthq/input/contract';
-import { createScreenMode } from '@flighthq/screen/contract';
-import type { HostScreenChangeCapability, ScreenChangeEvent, ScreenInfo } from '@flighthq/screen/contract';
+import type { HostScreenChangeCapability, ScreenChangeEvent, ScreenInfo, ScreenMode } from '@flighthq/screen/contract';
 import { cancelSignal, connectSignal, emitSignal } from '@flighthq/signals/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
@@ -330,6 +329,16 @@ function recordingWindowBackend(): RecordingWindowBackend {
     visibilityListeners.add(listener);
     return () => visibilityListeners.delete(listener);
   };
+  return out;
+}
+
+function createTestScreenMode(width: number, height: number): ScreenMode {
+  const out = allocateEntity<ScreenMode>();
+  out.width = width;
+  out.height = height;
+  out.refreshRate = -1;
+  out.colorDepth = -1;
+  out.pixelFormat = '';
   return out;
 }
 
@@ -1560,9 +1569,7 @@ describe('setWindowExclusiveFullscreen', () => {
     const win = createAppWindow();
     let changed = 0;
     connectSignal(win.onFullscreenChanged, () => changed++);
-    const mode = createScreenMode();
-    mode.width = 1920;
-    mode.height = 1080;
+    const mode = createTestScreenMode(1920, 1080);
 
     expect(setWindowExclusiveFullscreen(host.window, win, 2, mode)).toBe(true);
     expect(setWindowExclusiveFullscreen(host.window, win, 2, mode)).toBe(true);
@@ -1573,7 +1580,7 @@ describe('setWindowExclusiveFullscreen', () => {
 
   it('changes nothing when refused or unsupported', () => {
     const win = createAppWindow();
-    const mode = createScreenMode();
+    const mode = createTestScreenMode(0, 0);
 
     expect(setWindowExclusiveFullscreen(host.window, win, -1, mode)).toBe(false);
     expect(setWindowExclusiveFullscreen({ setFullscreen: () => {} }, win, 2, mode)).toBe(false);

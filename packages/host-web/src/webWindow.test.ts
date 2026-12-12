@@ -184,7 +184,8 @@ describe('webHostWindowAppearance', () => {
     };
     const getContext = vi
       .spyOn(HTMLCanvasElement.prototype, 'getContext')
-      .mockReturnValue(context as unknown as CanvasRenderingContext2D);
+      // The 2D overload is the one the provider calls; the spy's type is the last overload.
+      .mockReturnValue(context as never);
     const toDataURL = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AA');
     const win = createAppWindow();
     expect(webHostWindowAttach.attach(win, window, 'host')).toBe(true);

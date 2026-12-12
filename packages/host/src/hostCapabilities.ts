@@ -147,7 +147,8 @@ export interface HostShareCapabilities {
   readonly files?: HostShareFilesCapability;
 }
 
-export type WebScreenCapabilities = Required<HostScreenCapabilities>;
+// A browser cannot list or switch display modes, so the web screen group covers every slot but displayMode.
+export type WebScreenCapabilities = Required<Omit<HostScreenCapabilities, 'displayMode'>>;
 
 export interface HostProtocolCapabilities {
   readonly default?: HostProtocolDefaultCapability;

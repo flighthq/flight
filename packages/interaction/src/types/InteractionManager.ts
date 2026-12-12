@@ -79,7 +79,14 @@ export interface InteractionManagerOptions {
 
 export type InteractionInputSource = Pick<
   InputSignals,
-  'onKeyDown' | 'onKeyUp' | 'onPointerCancel' | 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onWheel'
+  | 'onKeyDown'
+  | 'onKeyUp'
+  | 'onPointerCancel'
+  | 'onPointerDown'
+  | 'onPointerLeave'
+  | 'onPointerMove'
+  | 'onPointerUp'
+  | 'onWheel'
 >;
 
 export interface InteractionPointerOptions {

@@ -23064,6 +23064,7 @@ const VEC_HANDLE_ELEMENTS: &[&str] = &[
     "RiveWeightedPoint",
     "SceneCoverageEntry",
     "ScreenInfo",
+    "ScreenMode",
     "Scene3DHit",
     "Scene3DDocumentMaterial",
     "ShapeCommandToken",
