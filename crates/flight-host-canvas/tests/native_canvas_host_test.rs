@@ -41,6 +41,19 @@ fn covered_rows(host: &NativeCanvasHost, surface: &Ref<CanvasSurface>, x: u32) -
         .collect();
 }
 
+fn get_rightmost_covered_column(
+    host: &NativeCanvasHost,
+    surface: &Ref<CanvasSurface>,
+    y: u32,
+) -> Option<u32> {
+    let erased: SurfaceRef = surface.clone();
+    let mut pixels = Vec::new();
+    let (width, _) = read_native_canvas_surface_pixels(&mut pixels, host, &erased).unwrap();
+    return (0..width)
+        .rev()
+        .find(|x| pixels[((y * width + x) * 4 + 3) as usize] != 0);
+}
+
 fn create_surface(host: &NativeCanvasHost, width: f64, height: f64) -> Ref<CanvasSurface> {
     let capability = get_native_canvas_host_capability(host);
     return (capability.create_surface)(width, height).expect("the host allocates the surface");
@@ -438,7 +451,7 @@ mod read_native_canvas_surface_pixels {
         let host = create_native_canvas_host(Some(get_text_host_glyph_capabilities(&text)));
         let surface = create_surface(&host, 40.0, 24.0);
         let ctx = context(&surface);
-        ctx.set_font("italic bold 20px square, serif");
+        ctx.set_font("20px square, serif");
         ctx.set_fill_style("#ff0000");
         ctx.fill_text("AA", 2.0, 20.0);
         assert_eq!(pixel(&host, &surface, 5, 10), [255, 0, 0, 255]);
@@ -450,6 +463,22 @@ mod read_native_canvas_surface_pixels {
         );
         assert_eq!(ctx.measure_text("AA").width, 24.0);
         assert_eq!(ctx.measure_text("A?A").width, 24.0);
+    }
+
+    #[test]
+    fn synthesizes_bold_and_italic_when_the_registered_family_has_only_a_regular_face() {
+        let text = create_square_text_host();
+        let host = create_native_canvas_host(Some(get_text_host_glyph_capabilities(&text)));
+        let surface = create_surface(&host, 40.0, 24.0);
+        let ctx = context(&surface);
+        ctx.set_font("italic bold 20px square, serif");
+        ctx.set_fill_style("#ff0000");
+        ctx.fill_text("AA", 2.0, 20.0);
+        // Bold widens each advance and glyph by one pixel at 20px; italic leans the top row 3 pixels right
+        // of the bottom row, so the second glyph's ink ends at x 29 on the baseline row and x 32 on top.
+        assert_eq!(ctx.measure_text("AA").width, 26.0);
+        assert_eq!(get_rightmost_covered_column(&host, &surface, 19), Some(29));
+        assert_eq!(get_rightmost_covered_column(&host, &surface, 6), Some(32));
     }
 
     #[test]
