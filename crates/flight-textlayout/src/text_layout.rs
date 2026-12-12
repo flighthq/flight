@@ -304,7 +304,10 @@ fn get_format_vertical_metrics(
         let scale = format.size.unwrap_or(DEFAULT_TEXT_SIZE) / metrics.units_per_em;
         return (metrics.ascent * scale, metrics.descent * scale);
     }
-    return (get_text_format_ascent(format), get_text_format_descent(format));
+    return (
+        get_text_format_ascent(format),
+        get_text_format_descent(format),
+    );
 }
 
 fn justify_lines(
