@@ -313,6 +313,7 @@ pub fn build_sdl_touch_data(
         ctrl_key: modifiers.ctrl_key,
         delta_x: f64::from(delta_x) * logical_width,
         delta_y: f64::from(delta_y) * logical_height,
+        height: 1.0,
         is_primary,
         meta_key: modifiers.meta_key,
         pointer_id,
@@ -320,6 +321,7 @@ pub fn build_sdl_touch_data(
         pressure: pressure.clamp(0.0, 1.0),
         shift_key: modifiers.shift_key,
         time_stamp: sdl_timestamp_milliseconds(timestamp_ns),
+        width: 1.0,
         x: f64::from(x) * logical_width,
         y: f64::from(y) * logical_height,
         ..InputPointerData::default()

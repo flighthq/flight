@@ -194,6 +194,7 @@ mod build_sdl_touch_data {
         assert!((data.delta_y + 120.0).abs() < 0.000_01);
         assert_eq!((data.pointer_id, data.buttons), (9, 1));
         assert_eq!(data.pressure, 1.0);
+        assert_eq!((data.width, data.height), (1.0, 1.0));
         assert_eq!(data.pointer_type, PointerType::Touch);
         assert!(!data.is_primary);
         assert!(data.shift_key);
