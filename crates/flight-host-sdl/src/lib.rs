@@ -58,6 +58,8 @@ pub use contract::get_sdl_host_fullscreen_target;
 pub use contract::get_sdl_host_gamepad_rumble_capability;
 pub use contract::get_sdl_host_gl_capabilities;
 pub use contract::get_sdl_host_gl_capability;
+pub use contract::get_sdl_host_input_drop_file_capability;
+pub use contract::get_sdl_host_input_focus_capability;
 pub use contract::get_sdl_host_input_ingress_capability;
 pub use contract::get_sdl_host_input_pointer_lock_capability;
 pub use contract::get_sdl_host_input_source;

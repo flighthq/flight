@@ -1,3 +1,4 @@
+use std::ffi::CString;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -25,6 +26,10 @@ fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
         get_sdl_host_shell_external_capability(host);
     let _: &'host flight_input::HostInputGamepadRumbleCapability =
         get_sdl_host_gamepad_rumble_capability(host);
+    let _: &'host flight_input::HostInputDropFileCapability =
+        get_sdl_host_input_drop_file_capability(host);
+    let _: &'host flight_input::HostInputFocusCapability =
+        get_sdl_host_input_focus_capability(host);
     let _: Option<&'host flight_surface::HostSurfaceDisplayCapability> =
         get_sdl_host_surface_display_capability(host);
     let _: Option<&'host flight_surface::HostSurfaceResizeCapability> =
@@ -79,6 +84,14 @@ fn assert_common_capabilities(host: &SdlHost) {
     assert!(Arc::ptr_eq(
         provider,
         &get_sdl_host_input_ingress_capability(host).provider
+    ));
+    assert!(Arc::ptr_eq(
+        provider,
+        &get_sdl_host_input_drop_file_capability(host).provider
+    ));
+    assert!(Arc::ptr_eq(
+        provider,
+        &get_sdl_host_input_focus_capability(host).provider
     ));
     assert!(Arc::ptr_eq(
         provider,
@@ -264,6 +277,20 @@ fn display_available() -> bool {
     return std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
 }
 
+fn push_drop_file(window_id: u32, filename: &CString) {
+    use sdl3::sys::events::{SDL_DropEvent, SDL_EVENT_DROP_FILE, SDL_Event};
+    let mut event = SDL_Event {
+        drop: SDL_DropEvent {
+            r#type: SDL_EVENT_DROP_FILE,
+            windowID: sdl3::sys::video::SDL_WindowID(window_id),
+            data: filename.as_ptr(),
+            ..Default::default()
+        },
+    };
+    // SAFETY: SDL copies the event while `filename` remains live through the following pump.
+    assert!(unsafe { sdl3::sys::events::SDL_PushEvent(&mut event) });
+}
+
 fn verify_keep_awake(host: &SdlHost) -> HostPowerKeepAwakeCapability {
     let capability = get_sdl_host_power_capabilities(host)
         .keep_awake
@@ -446,6 +473,58 @@ fn main() {
         None,
     );
     let window_id = only_sdl_window_id();
+    let dropped_paths = Arc::new(Mutex::new(Vec::new()));
+    let recorded_paths = dropped_paths.clone();
+    let drop_release = (get_sdl_host_input_drop_file_capability(&host).subscribe)(
+        get_sdl_host_pointer_lock_target(&host),
+        Arc::new(move |path| recorded_paths.lock().unwrap().push(path.to_string())),
+    );
+    let focus_count = Arc::new(AtomicUsize::new(0));
+    let blur_count = Arc::new(AtomicUsize::new(0));
+    let focused = focus_count.clone();
+    let blurred = blur_count.clone();
+    let focus_release = (get_sdl_host_input_focus_capability(&host).subscribe)(
+        get_sdl_host_pointer_lock_target(&host),
+        Arc::new(move || {
+            focused.fetch_add(1, Ordering::AcqRel);
+        }),
+        Arc::new(move || {
+            blurred.fetch_add(1, Ordering::AcqRel);
+        }),
+    );
+    let foreign_target = flight_input::create_input_target_handle();
+    let ignored_focus = (get_sdl_host_input_focus_capability(&host).subscribe)(
+        &foreign_target,
+        Arc::new(|| panic!("foreign target must not receive focus")),
+        Arc::new(|| panic!("foreign target must not receive blur")),
+    );
+    for (timestamp, win_event) in [
+        (1, sdl3::event::WindowEvent::FocusLost),
+        (2, sdl3::event::WindowEvent::FocusGained),
+    ] {
+        synthetic_events
+            .push_event(sdl3::event::Event::Window {
+                timestamp,
+                window_id,
+                win_event,
+            })
+            .expect("push focus transition event");
+    }
+    let dropped_path = CString::new("/tmp/flight-drop.txt").unwrap();
+    push_drop_file(window_id, &dropped_path);
+    assert_eq!(
+        pump_sdl_host(&mut host).expect("pump focus and file-drop events"),
+        SdlPumpStatus::Continue
+    );
+    assert_eq!(focus_count.load(Ordering::Acquire), 1);
+    assert_eq!(blur_count.load(Ordering::Acquire), 1);
+    assert_eq!(
+        &*dropped_paths.lock().unwrap(),
+        &["/tmp/flight-drop.txt".to_string()]
+    );
+    ignored_focus();
+    focus_release();
+    drop_release();
     for event in [
         sdl3::event::Event::MouseButtonDown {
             timestamp: 1,
@@ -728,6 +807,16 @@ mod get_sdl_host_gl_capabilities {
 }
 
 mod get_sdl_host_gl_capability {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_host_input_drop_file_capability {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_host_input_focus_capability {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

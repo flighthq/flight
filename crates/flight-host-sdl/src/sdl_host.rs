@@ -32,11 +32,11 @@ use flight_host::{
     NativeWindowHandle, ProviderRef, WgpuDevice,
 };
 use flight_input::{
-    GamepadMapping, GamepadRumbleOptions, HostInputGamepadRumbleCapability,
-    HostInputIngressCapability, HostInputPointerLockCapability, InputGamepadConnectData,
-    InputIngressAttach, InputIngressSink, InputPointerLockExitFuture, InputPointerLockExitOutcome,
-    InputPointerLockExitReason, InputPointerLockRequestFuture, InputPointerLockRequestOutcome,
-    InputPointerLockRequestReason, InputTargetHandle,
+    GamepadMapping, GamepadRumbleOptions, HostInputDropFileCapability, HostInputFocusCapability,
+    HostInputGamepadRumbleCapability, HostInputIngressCapability, HostInputPointerLockCapability,
+    InputGamepadConnectData, InputIngressAttach, InputIngressSink, InputPointerLockExitFuture,
+    InputPointerLockExitOutcome, InputPointerLockExitReason, InputPointerLockRequestFuture,
+    InputPointerLockRequestOutcome, InputPointerLockRequestReason, InputTargetHandle,
 };
 use flight_interaction::CursorBackend;
 use flight_lifecycle::{
@@ -188,6 +188,12 @@ struct GlSubscription {
     _restored: Arc<dyn Fn() + Send + Sync>,
 }
 
+struct FocusSubscription {
+    active: AtomicBool,
+    focus: Arc<dyn Fn() + Send + Sync>,
+    blur: Arc<dyn Fn() + Send + Sync>,
+}
+
 type GlGetGraphicsResetStatus = unsafe extern "C" fn() -> u32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -301,6 +307,8 @@ struct ProviderState {
     keep_awake: Mutex<SdlKeepAwakeState>,
     screens: Mutex<Vec<ScreenInfo>>,
     close_listeners: Mutex<Vec<Arc<CloseSubscription>>>,
+    drop_file_listeners: Mutex<Vec<Arc<Listener<dyn Fn(&str) + Send + Sync>>>>,
+    focus_listeners: Mutex<Vec<Arc<FocusSubscription>>>,
     fullscreen_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
     lifecycle_listeners: Mutex<Vec<Arc<Listener<dyn Fn() + Send + Sync>>>>,
     move_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32) + Send + Sync>>>>,
@@ -348,6 +356,8 @@ pub struct SdlHost {
     screen_capabilities: HostScreenCapabilities,
     shell_external_capability: HostShellExternalCapability,
     cursor_backend: Arc<dyn CursorBackend>,
+    input_drop_file_capability: HostInputDropFileCapability,
+    input_focus_capability: HostInputFocusCapability,
     input_ingress_capability: HostInputIngressCapability,
     gamepad_rumble_capability: HostInputGamepadRumbleCapability,
     surface_capabilities: HostSurfaceCapabilities,
@@ -738,6 +748,70 @@ fn create_host_spawn(provider: ProviderRef) -> HostSpawnCapability {
         provider,
         spawn: Arc::new(|future| {
             std::thread::spawn(move || block_on(future));
+        }),
+    };
+}
+
+fn create_input_drop_file_capability(
+    state: &Arc<ProviderState>,
+    target: &Ref<InputTargetHandle>,
+) -> HostInputDropFileCapability {
+    let subscribe_state = state.clone();
+    let window_target = target.clone();
+    let window_target_address = {
+        let target = window_target.read().unwrap();
+        &*target as *const InputTargetHandle as usize
+    };
+    return HostInputDropFileCapability {
+        provider: state.provider.clone(),
+        subscribe: Arc::new(move |target, callback| {
+            let _held_target = &window_target;
+            if !subscribe_state.alive.load(Ordering::Acquire)
+                || target as *const InputTargetHandle as usize != window_target_address
+            {
+                return Arc::new(|| {});
+            }
+            let (listener, release) = active_listener(callback);
+            subscribe_state
+                .drop_file_listeners
+                .lock()
+                .unwrap()
+                .push(listener);
+            return release;
+        }),
+    };
+}
+
+fn create_input_focus_capability(
+    state: &Arc<ProviderState>,
+    target: &Ref<InputTargetHandle>,
+) -> HostInputFocusCapability {
+    let subscribe_state = state.clone();
+    let window_target = target.clone();
+    let window_target_address = {
+        let target = window_target.read().unwrap();
+        &*target as *const InputTargetHandle as usize
+    };
+    return HostInputFocusCapability {
+        provider: state.provider.clone(),
+        subscribe: Arc::new(move |target, focus, blur| {
+            let _held_target = &window_target;
+            if !subscribe_state.alive.load(Ordering::Acquire)
+                || target as *const InputTargetHandle as usize != window_target_address
+            {
+                return Arc::new(|| {});
+            }
+            let subscription = Arc::new(FocusSubscription {
+                active: AtomicBool::new(true),
+                focus,
+                blur,
+            });
+            subscribe_state
+                .focus_listeners
+                .lock()
+                .unwrap()
+                .push(subscription.clone());
+            return Arc::new(move || subscription.active.store(false, Ordering::Release));
         }),
     };
 }
@@ -1136,6 +1210,8 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         keep_awake: Mutex::new(SdlKeepAwakeState::default()),
         screens: Mutex::new(screens_from_video(&video)),
         close_listeners: Mutex::new(Vec::new()),
+        drop_file_listeners: Mutex::new(Vec::new()),
+        focus_listeners: Mutex::new(Vec::new()),
         fullscreen_listeners: Mutex::new(Vec::new()),
         lifecycle_listeners: Mutex::new(Vec::new()),
         move_listeners: Mutex::new(Vec::new()),
@@ -1172,6 +1248,9 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         pointer_lock: Arc::new(RwLock::new(allocate_entity())),
         resize: Arc::new(RwLock::new(allocate_entity())),
     };
+    let input_drop_file_capability =
+        create_input_drop_file_capability(&state, &targets.pointer_lock);
+    let input_focus_capability = create_input_focus_capability(&state, &targets.pointer_lock);
     let element_fullscreen_capability = create_element_fullscreen_capability(&state, &targets);
     let pointer_lock_capability = create_pointer_lock_capability(&state, &targets);
     let input_source = InputIngressSource {
@@ -1216,6 +1295,8 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         screen_capabilities,
         shell_external_capability,
         cursor_backend,
+        input_drop_file_capability,
+        input_focus_capability,
         input_ingress_capability,
         gamepad_rumble_capability,
         surface_capabilities,
@@ -1830,6 +1911,16 @@ pub fn get_sdl_host_gl_capabilities(host: &SdlHost) -> &HostGlCapabilities {
 /// Borrows the selected GL context capability, when this is a GL host.
 pub fn get_sdl_host_gl_capability(host: &SdlHost) -> Option<&HostGlCapability> {
     return host.gl_capabilities.context.as_ref();
+}
+
+/// Borrows file-drop events for the host window's input target.
+pub fn get_sdl_host_input_drop_file_capability(host: &SdlHost) -> &HostInputDropFileCapability {
+    return &host.input_drop_file_capability;
+}
+
+/// Borrows focus and blur events for the host window's input target.
+pub fn get_sdl_host_input_focus_capability(host: &SdlHost) -> &HostInputFocusCapability {
+    return &host.input_focus_capability;
 }
 
 /// Borrows keyboard, pointer, wheel, text, touch, and gamepad ingress.
@@ -3069,6 +3160,18 @@ impl SdlHost {
                     TouchPhase::Cancel,
                 );
             }
+            Event::DropFile {
+                window_id,
+                filename,
+                ..
+            } if self.is_our_window(window_id) => {
+                let listeners = self.state.drop_file_listeners.lock().unwrap().clone();
+                for listener in listeners {
+                    if listener.active.load(Ordering::Acquire) {
+                        (listener.callback)(&filename);
+                    }
+                }
+            }
             Event::GamepadAdded { which, .. } => {
                 if self.native.joysticks.contains_key(&which) {
                     self.remove_gamepad(which);
@@ -3366,10 +3469,24 @@ impl SdlHost {
     fn dispatch_window_event(&mut self, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => self.dispatch_close_request(),
-            WindowEvent::FocusGained => self.state.set_lifecycle(AppLifecycleState::Active),
+            WindowEvent::FocusGained => {
+                self.state.set_lifecycle(AppLifecycleState::Active);
+                let listeners = self.state.focus_listeners.lock().unwrap().clone();
+                for listener in listeners {
+                    if listener.active.load(Ordering::Acquire) {
+                        (listener.focus)();
+                    }
+                }
+            }
             WindowEvent::FocusLost => {
                 self.state.set_lifecycle(AppLifecycleState::Inactive);
                 self.release_pointer_buttons();
+                let listeners = self.state.focus_listeners.lock().unwrap().clone();
+                for listener in listeners {
+                    if listener.active.load(Ordering::Acquire) {
+                        (listener.blur)();
+                    }
+                }
             }
             WindowEvent::Moved(x, y) => {
                 self.state.window_x.store(x, Ordering::Release);
