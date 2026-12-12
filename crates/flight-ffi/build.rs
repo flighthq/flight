@@ -22809,18 +22809,32 @@ fn map_generic_carrier_param(name: &str, ty: &str) -> Option<Option<MappedParam>
     } else {
         return Some(None);
     };
+    let item_bindings = if element == "HostPowerKeepAwakeCapability"
+        && is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL")
+    {
+        // A keep-awake list can mix ordinary borrows with SDL window tokens. Resolve all
+        // entries before destroying any provider, and retain each resolved clone for the call.
+        vec![
+            format!(
+                "    let {binding}_loans: Option<Vec<std::borrow::Cow<'_, {element_ty}>>> = {binding}_ptrs.iter().map(|&item| {{ if item.is_null() {{ return None; }} if ffi_is_registry_token_shaped(item.addr()) {{ return ffi_resolve_sdl_window_carrier(item.cast::<{element_ty}>()).map(std::borrow::Cow::Owned); }} Some(std::borrow::Cow::Borrowed(unsafe {{ &*(item as *const {element_ty}) }})) }}).collect();"
+            ),
+            format!(
+                "    let Some({binding}_loans) = {binding}_loans else {{ return; }};\n    let {binding}: Vec<&{element_ty}> = {binding}_loans.iter().map(|loan| loan.as_ref()).collect();"
+            ),
+        ]
+    } else {
+        vec![format!(
+            "    let {binding}: Vec<&{element_ty}> = {binding}_ptrs.iter().map(|item| {{ assert!(!(*item).is_null(), \"array contains a null pointer\"); unsafe {{ &*(*item as *const {element_ty}) }} }}).collect();"
+        )]
+    };
+    let mut bindings = vec![null_check, pointers(&element_ptr)];
+    bindings.extend(item_bindings);
     Some(Some(MappedParam {
         ffi_params: vec![
             (ptr_name.clone(), format!("*const *const {element_ptr}")),
             (len_name.clone(), "usize".to_string()),
         ],
-        bindings: vec![
-            null_check,
-            pointers(&element_ptr),
-            format!(
-                "    let {binding}: Vec<&{element_ty}> = {binding}_ptrs.iter().map(|item| {{ assert!(!(*item).is_null(), \"array contains a null pointer\"); unsafe {{ &*(*item as *const {element_ty}) }} }}).collect();"
-            ),
-        ],
+        bindings,
         call_expr: format!("&{binding}"),
     }))
 }

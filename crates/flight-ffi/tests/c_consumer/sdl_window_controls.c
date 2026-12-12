@@ -229,9 +229,15 @@ int main(int argc, char **argv) {
   flight_free_window_resize_target_handle_ref(resize_target);
   flight_free_fullscreen_target_handle_ref(fullscreen_target);
   flight_free_input_target_handle_ref(lock_target);
+  void *power_context = flight_create_power_context();
+  const void *keep_awake_caps[] = {keep_awake};
+  CHECK(power_context != NULL);
+  flight_destroy_power_keep_awake(keep_awake_caps, 1, power_context);
   flight_destroy_sdl_host(host);
   CHECK(flight_get_sdl_host_power_keep_awake_capability(host) == NULL);
   CHECK(!flight_is_power_keep_awake_active(keep_awake));
+  flight_destroy_power_keep_awake(keep_awake_caps, 1, power_context);
+  flight_free_power_context(power_context);
   CHECK(orphaned.calls == 1 && !orphaned.value && !orphaned.has_error);
   flight_disconnect_signal_connection(shown);
   flight_disconnect_signal_connection(hidden);
