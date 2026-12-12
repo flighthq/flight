@@ -701,6 +701,28 @@ pub async fn get_screen_detail_permission(
     return (host_screen_details.query_permission)().await;
 }
 
+/// The display modes `screen_id` can be switched to, largest first: by pixel area, then refresh
+/// rate, color depth and width, all descending, then pixel format in ascending order, so every host
+/// lists the same modes in the same order. Returns whether the screen reported any mode.
+// flight-lint: allow(conform-params) D9b: TS takes `out` last; Rust takes `out` first
+pub fn get_screen_display_modes(
+    out: &mut Vec<ScreenMode>,
+    host_screen_display_mode: &HostScreenDisplayModeCapability,
+    screen_id: f64,
+) -> bool {
+    out.clear();
+    (host_screen_display_mode.get_display_modes)(screen_id, out);
+    out.sort_by(|a, b| {
+        return (b.width * b.height)
+            .total_cmp(&(a.width * a.height))
+            .then(b.refresh_rate.total_cmp(&a.refresh_rate))
+            .then(b.color_depth.total_cmp(&a.color_depth))
+            .then(b.width.total_cmp(&a.width))
+            .then(a.pixel_format.cmp(&b.pixel_format));
+    });
+    return !out.is_empty();
+}
+
 /// The first screen containing `point` (half-open: [x, x + width) by [y, y + height)); otherwise
 /// the screen with the nearest center (first on ties). With no screens, `out` becomes the default.
 // flight-lint: allow(conform-params) D5/D9b: explicit caller-owned scratch replaces the source module array; `out` first, returning nothing

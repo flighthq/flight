@@ -10,6 +10,7 @@ import type {
   InputPointerLockRequestOutcome,
   InputTargetHandleRaw as InputTargetHandle,
 } from '@flighthq/input/contract';
+import { createScreenMode } from '@flighthq/screen/contract';
 import type { HostScreenChangeCapability, ScreenChangeEvent, ScreenInfo } from '@flighthq/screen/contract';
 import { cancelSignal, connectSignal, emitSignal } from '@flighthq/signals/contract';
 import type { Signal } from '@flighthq/signals/contract';
@@ -25,6 +26,7 @@ import {
   attachWindowMove,
   attachWindowOrientation,
   attachWindowResize,
+  attachWindowState,
   attachWindowVisibility,
   centerWindow,
   closeWindow,
@@ -39,6 +41,7 @@ import {
   detachWindowMove,
   detachWindowOrientation,
   detachWindowResize,
+  detachWindowState,
   detachWindowVisibility,
   disposeAppWindow,
   exitAppWindowFullscreen,
@@ -60,9 +63,11 @@ import {
   restoreWindow,
   setWindowAlwaysOnTop,
   setWindowContentProtection,
+  setWindowExclusiveFullscreen,
   setWindowFullscreen,
   setWindowHasShadow,
   setWindowIcon,
+  setWindowIconPixels,
   setWindowMaximumSize,
   setWindowMenuBarVisible,
   setWindowMinimumSize,
@@ -124,6 +129,7 @@ type RecordingWindowBackend = Required<
   emitClosed(): void;
   emitMove(x: number, y: number): void;
   emitResize(width: number, height: number, devicePixelRatio: number): void;
+  emitState(minimized: boolean, maximized: boolean): void;
   emitVisibility(visible: boolean): void;
 };
 
@@ -174,6 +180,7 @@ function recordingWindowBackend(): RecordingWindowBackend {
   }>();
   const moveListeners = new Set<(x: number, y: number) => void>();
   const resizeListeners = new Set<(width: number, height: number, devicePixelRatio: number) => void>();
+  const stateListeners = new Set<(minimized: boolean, maximized: boolean) => void>();
   const visibilityListeners = new Set<(visible: boolean) => void>();
   const calls: string[] = [];
   const out = {} as RecordingWindowBackend;
@@ -193,6 +200,9 @@ function recordingWindowBackend(): RecordingWindowBackend {
   };
   out.emitResize = (width, height, devicePixelRatio) => {
     for (const listener of resizeListeners) listener(width, height, devicePixelRatio);
+  };
+  out.emitState = (minimized, maximized) => {
+    for (const listener of stateListeners) listener(minimized, maximized);
   };
   out.emitVisibility = (visible) => {
     for (const listener of visibilityListeners) listener(visible);
@@ -264,6 +274,14 @@ function recordingWindowBackend(): RecordingWindowBackend {
   out.setIcon = (_win, icon) => {
     calls.push(`setIcon:${icon}`);
   };
+  out.setIconPixels = (_win, width, height, pixels) => {
+    calls.push(`setIconPixels:${width}x${height}:${pixels.length}`);
+  };
+  // A negative screen id stands for a mode the host refuses.
+  out.setExclusiveFullscreen = (_win, screenId, mode) => {
+    calls.push(`setExclusiveFullscreen:${screenId}:${mode.width}x${mode.height}`);
+    return screenId >= 0;
+  };
   out.setOpacity = (_win, opacity) => {
     calls.push(`setOpacity:${opacity}`);
   };
@@ -303,6 +321,10 @@ function recordingWindowBackend(): RecordingWindowBackend {
   out.subscribeResize = (_target, listener) => {
     resizeListeners.add(listener);
     return () => resizeListeners.delete(listener);
+  };
+  out.subscribeState = (listener) => {
+    stateListeners.add(listener);
+    return () => stateListeners.delete(listener);
   };
   out.subscribeVisibility = (listener) => {
     visibilityListeners.add(listener);
@@ -764,6 +786,36 @@ describe('attachWindowResize', () => {
   });
 });
 
+describe('attachWindowState', () => {
+  it('mirrors host state and emits each transition once', () => {
+    const win = createAppWindow();
+    const events: string[] = [];
+    connectSignal(win.onMinimize, () => events.push('minimize'));
+    connectSignal(win.onMaximize, () => events.push('maximize'));
+    connectSignal(win.onRestore, () => events.push('restore'));
+
+    attachWindowState(host.window, win);
+    host.window.emitState(true, false);
+    host.window.emitState(true, false);
+    expect(win.minimized).toBe(true);
+    host.window.emitState(false, true);
+    expect([win.minimized, win.maximized]).toEqual([false, true]);
+    host.window.emitState(false, false);
+    expect(events).toEqual(['minimize', 'maximize', 'restore']);
+  });
+
+  it('does not repeat a change the app already made', () => {
+    const win = createAppWindow();
+    let minimized = 0;
+    connectSignal(win.onMinimize, () => minimized++);
+
+    attachWindowState(host.window, win);
+    minimizeWindow(host.window, win);
+    host.window.emitState(true, false);
+    expect(minimized).toBe(1);
+  });
+});
+
 describe('attachWindowVisibility', () => {
   it('emits onDeactivate when page is hidden', () => {
     const win = createAppWindow();
@@ -1033,6 +1085,20 @@ describe('detachWindowResize', () => {
 
     expect(win.width).toBe(0);
     expect(win.height).toBe(0);
+  });
+});
+
+describe('detachWindowState', () => {
+  it('removes the listener', () => {
+    const win = createAppWindow();
+    let minimized = 0;
+    connectSignal(win.onMinimize, () => minimized++);
+
+    attachWindowState(host.window, win);
+    detachWindowState(win);
+    host.window.emitState(true, false);
+    expect(minimized).toBe(0);
+    expect(win.minimized).toBe(false);
   });
 });
 
@@ -1489,6 +1555,32 @@ describe('setWindowContentProtection', () => {
   });
 });
 
+describe('setWindowExclusiveFullscreen', () => {
+  it('enters fullscreen once when the host applies the mode', () => {
+    const win = createAppWindow();
+    let changed = 0;
+    connectSignal(win.onFullscreenChanged, () => changed++);
+    const mode = createScreenMode();
+    mode.width = 1920;
+    mode.height = 1080;
+
+    expect(setWindowExclusiveFullscreen(host.window, win, 2, mode)).toBe(true);
+    expect(setWindowExclusiveFullscreen(host.window, win, 2, mode)).toBe(true);
+    expect(win.fullscreen).toBe(true);
+    expect(changed).toBe(1);
+    expect(host.window.calls).toContain('setExclusiveFullscreen:2:1920x1080');
+  });
+
+  it('changes nothing when refused or unsupported', () => {
+    const win = createAppWindow();
+    const mode = createScreenMode();
+
+    expect(setWindowExclusiveFullscreen(host.window, win, -1, mode)).toBe(false);
+    expect(setWindowExclusiveFullscreen({ setFullscreen: () => {} }, win, 2, mode)).toBe(false);
+    expect(win.fullscreen).toBe(false);
+  });
+});
+
 describe('setWindowFullscreen', () => {
   it('sets state and emits onFullscreenChanged once', () => {
     const backend = recordingWindowBackend();
@@ -1521,6 +1613,25 @@ describe('setWindowIcon', () => {
     setWindowIcon(host.window, win, 'icon.png');
     expect(win.icon).toBe('icon.png');
     expect(backend.calls).toContain('setIcon:icon.png');
+  });
+});
+
+describe('setWindowIconPixels', () => {
+  it('delegates exactly sized pixels', () => {
+    const win = createAppWindow();
+
+    expect(setWindowIconPixels(host.window, win, 2, 3, new Uint8Array(24))).toBe(true);
+    expect(host.window.calls).toContain('setIconPixels:2x3:24');
+  });
+
+  it('refuses a wrong length, a non-positive or fractional size and an absent host', () => {
+    const win = createAppWindow();
+
+    expect(setWindowIconPixels(host.window, win, 2, 3, new Uint8Array(23))).toBe(false);
+    expect(setWindowIconPixels(host.window, win, 0, 3, new Uint8Array(0))).toBe(false);
+    expect(setWindowIconPixels(host.window, win, 1.5, 2, new Uint8Array(12))).toBe(false);
+    expect(setWindowIconPixels({ setTitle: () => {} }, win, 1, 1, new Uint8Array(4))).toBe(false);
+    expect(host.window.calls.some((call) => call.startsWith('setIconPixels'))).toBe(false);
   });
 });
 

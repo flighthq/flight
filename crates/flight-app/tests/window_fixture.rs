@@ -15,7 +15,7 @@ use flight_input::{
 };
 use flight_screen::{
     HostScreenChangeCapability, ScreenChangeEvent, ScreenChangeKind, ScreenChangeListener,
-    ScreenChangedMetrics,
+    ScreenChangedMetrics, ScreenMode,
 };
 use flight_signals::{Signal, connect_signal};
 
@@ -43,6 +43,7 @@ pub struct WindowBackend {
     next: Arc<AtomicUsize>,
     provider: ProviderRef,
     resizes: Arc<Mutex<Vec<(usize, WindowResizeListener)>>>,
+    states: Arc<Mutex<Vec<(usize, WindowStateListener)>>>,
     visibility: Arc<Mutex<Vec<(usize, WindowVisibilityListener)>>>,
 }
 
@@ -62,6 +63,7 @@ pub fn window_backend() -> WindowBackend {
         next: Arc::new(AtomicUsize::new(0)),
         provider: Arc::new(()),
         resizes: Arc::new(Mutex::new(Vec::new())),
+        states: Arc::new(Mutex::new(Vec::new())),
         visibility: Arc::new(Mutex::new(Vec::new())),
     };
 }
@@ -73,11 +75,20 @@ impl WindowBackend {
 
     pub fn appearance(&self) -> HostWindowAppearanceCapability {
         let (c1, c2, c3) = (self.calls.clone(), self.calls.clone(), self.calls.clone());
+        let c4 = self.calls.clone();
         return HostWindowAppearanceCapability {
             provider: self.provider.clone(),
             set_icon: Some(Arc::new(move |_win: &Ref<AppWindow>, icon: &str| {
                 record(&c1, format!("setIcon:{}", icon))
             })),
+            set_icon_pixels: Some(Arc::new(
+                move |_win: &Ref<AppWindow>, width: u32, height: u32, pixels: &[u8]| {
+                    record(
+                        &c4,
+                        format!("setIconPixels:{width}x{height}:{}", pixels.len()),
+                    );
+                },
+            )),
             set_opacity: Some(Arc::new(move |_win: &Ref<AppWindow>, opacity: f32| {
                 record(&c2, format!("setOpacity:{}", opacity))
             })),
@@ -145,8 +156,22 @@ impl WindowBackend {
 
     pub fn fullscreen(&self) -> HostWindowFullscreenCapability {
         let calls = self.calls.clone();
+        let exclusive = self.calls.clone();
         return HostWindowFullscreenCapability {
             provider: self.provider.clone(),
+            // A negative screen id stands for a mode the host refuses.
+            set_exclusive_fullscreen: Some(Arc::new(
+                move |_win: &Ref<AppWindow>, screen_id: f64, mode: &ScreenMode| {
+                    record(
+                        &exclusive,
+                        format!(
+                            "setExclusiveFullscreen:{screen_id}:{}x{}",
+                            mode.width, mode.height
+                        ),
+                    );
+                    return screen_id >= 0.0;
+                },
+            )),
             set_fullscreen: Arc::new(move |_win: &Ref<AppWindow>, fullscreen: bool| {
                 record(&calls, format!("setFullscreen:{}", fullscreen));
             }),
@@ -297,6 +322,14 @@ impl WindowBackend {
             maximize: Arc::new(move |_win: &Ref<AppWindow>| record(&c1, "maximize".to_string())),
             minimize: Arc::new(move |_win: &Ref<AppWindow>| record(&c2, "minimize".to_string())),
             restore: Arc::new(move |_win: &Ref<AppWindow>| record(&c3, "restore".to_string())),
+            subscribe_state: Some(Arc::new({
+                let (listeners, next) = (self.states.clone(), self.next.clone());
+                move |listener: WindowStateListener| {
+                    let id = next.fetch_add(1, Ordering::SeqCst);
+                    listeners.lock().unwrap().push((id, listener));
+                    return release_entry(&listeners, id);
+                }
+            })),
         };
     }
 
@@ -378,6 +411,19 @@ impl WindowBackend {
             .collect();
         for listener in listeners {
             listener(width, height, device_pixel_ratio);
+        }
+    }
+
+    pub fn emit_state(&self, minimized: bool, maximized: bool) {
+        let listeners: Vec<WindowStateListener> = self
+            .states
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, l)| l.clone())
+            .collect();
+        for listener in listeners {
+            listener(minimized, maximized);
         }
     }
 

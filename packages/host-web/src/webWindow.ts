@@ -60,13 +60,22 @@ export const webHostWindowAppearance: WebWindowAppearance = {
   setIcon: (win, icon) => {
     const document = getWebWindowHandle(win)?.document;
     if (document === undefined) return;
-    let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (link === null) {
-      link = document.createElement('link');
-      link.rel = 'icon';
-      document.head.appendChild(link);
-    }
-    link.href = icon;
+    setWebDocumentIcon(document, icon);
+  },
+  // The page favicon takes a URL, so the pixels are encoded as a PNG data URL through a canvas of the
+  // window's own document.
+  setIconPixels: (win, width, height, pixels) => {
+    const document = getWebWindowHandle(win)?.document;
+    if (document === undefined) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (context === null) return;
+    const image = context.createImageData(width, height);
+    image.data.set(pixels);
+    context.putImageData(image, 0, 0);
+    setWebDocumentIcon(document, canvas.toDataURL('image/png'));
   },
   setTitle: (win, title) => {
     const document = getWebWindowHandle(win)?.document;
@@ -238,7 +247,8 @@ let _windowResizeTargets = new WeakMap<WindowResizeTargetHandle, Element>();
 // What each web window capability actually supplies, required on the const's type: the optional hook is
 // present here, so a caller reads the operations rather than testing each one for absent-ness.
 type WebFullscreen = HostElementFullscreenCapability & Required<Pick<HostElementFullscreenCapability, 'subscribe'>>;
-type WebWindowAppearance = HostWindowAppearanceCapability & Required<Pick<HostWindowAppearanceCapability, 'setIcon'>>;
+type WebWindowAppearance = HostWindowAppearanceCapability &
+  Required<Pick<HostWindowAppearanceCapability, 'setIcon' | 'setIconPixels'>>;
 type WebWindowGeometry = HostWindowGeometryCapability &
   Required<Pick<HostWindowGeometryCapability, 'center' | 'subscribeMove' | 'subscribeResize'>>;
 type WebWindowLifecycle = HostWindowLifecycleCapability &
@@ -303,6 +313,16 @@ function isWebWindow(handle: NativeWindowHandle): handle is Window {
 }
 
 function noop(): void {}
+
+function setWebDocumentIcon(document: Document, href: string): void {
+  let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (link === null) {
+    link = document.createElement('link');
+    link.rel = 'icon';
+    document.head.appendChild(link);
+  }
+  link.href = href;
+}
 
 function trackWebWindowSubscription(cleanup: () => void): () => void {
   let active = true;

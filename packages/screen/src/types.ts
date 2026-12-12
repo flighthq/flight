@@ -59,9 +59,16 @@ export interface HostScreenPermissionChangeCapability {
   subscribe(listener: (state: ScreenPermissionState) => void): () => void;
 }
 
+// The display modes a screen can be switched to for exclusive fullscreen. getDisplayModes fills out for
+// the screen whose ScreenInfo.id it is given, leaving it empty for an unknown screen.
+export interface HostScreenDisplayModeCapability {
+  getDisplayModes(screenId: number, out: ScreenMode[]): void;
+}
+
 export interface HostScreenCapabilities {
   readonly change?: HostScreenChangeCapability;
   readonly details?: HostScreenDetailsCapability;
+  readonly displayMode?: HostScreenDisplayModeCapability;
   readonly permissionChange?: HostScreenPermissionChangeCapability;
   readonly query?: HostScreenQueryCapability;
 }

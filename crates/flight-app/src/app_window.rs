@@ -11,7 +11,7 @@ use flight_input::{
     HostInputTargetCapability, InputPointerLockExitFuture, InputPointerLockExitReason,
     InputPointerLockRequestFuture, InputPointerLockRequestReason, InputTargetHandle,
 };
-use flight_screen::{HostScreenChangeCapability, ScreenChangeEvent};
+use flight_screen::{HostScreenChangeCapability, ScreenChangeEvent, ScreenMode};
 use flight_signals::{Signal, create_signal, emit_signal};
 
 use crate::types::{AppProviderFuture, AppUnsubscribe};
@@ -211,6 +211,21 @@ mod sugar_tests {
         attach_window_resize(&b.geometry(), &wb, &resize_target());
         wa.detach_window_resize();
         detach_window_resize(&wb);
+        assert_eq!(
+            wa.read().unwrap().observers.len(),
+            wb.read().unwrap().observers.len()
+        );
+        assert_eq!(wa.read().unwrap().observers.len(), 0);
+    }
+
+    #[test]
+    fn app_window_methods_detach_window_state_matches_detach_window_state() {
+        let b = window_backend();
+        let (wa, wb) = (create_app_window(), create_app_window());
+        attach_window_state(&b.state(), &wa);
+        attach_window_state(&b.state(), &wb);
+        wa.detach_window_state();
+        detach_window_state(&wb);
         assert_eq!(
             wa.read().unwrap().observers.len(),
             wb.read().unwrap().observers.len()
@@ -725,6 +740,7 @@ pub trait AppWindowMethods {
     fn detach_window_move(&self);
     fn detach_window_orientation(&self);
     fn detach_window_resize(&self);
+    fn detach_window_state(&self);
     fn detach_window_visibility(&self);
     fn dispose_app_window(&self);
     fn notify_window_closed(&self);
@@ -989,6 +1005,46 @@ pub fn attach_window_resize(
     });
 }
 
+/// Mirrors host minimize/maximize state onto `win.minimized` / `win.maximized`, emitting
+/// `on_minimize` when the window becomes minimized, `on_maximize` when it becomes maximized and
+/// `on_restore` when it returns to neither. A report that changes nothing emits nothing, so a change
+/// the app made through `minimize_window` and the host's echo of it emit once.
+pub fn attach_window_state(host_window_state: &HostWindowStateCapability, win: &Ref<AppWindow>) {
+    let owner = Arc::downgrade(win);
+    replace_window_observer(win, AppWindowObserverKey::State, || {
+        let subscribe_state = require_slot(
+            &host_window_state.subscribe_state,
+            "hostWindowState.subscribeState",
+        );
+        return subscribe_state(Arc::new(move |minimized: bool, maximized: bool| {
+            let Some(win) = owner.upgrade() else {
+                return;
+            };
+            let signals = {
+                let mut guard = win.write().unwrap();
+                let was_minimized = guard.minimized;
+                let was_maximized = guard.maximized;
+                guard.minimized = minimized;
+                guard.maximized = maximized;
+                let mut signals = Vec::new();
+                if minimized && !was_minimized {
+                    signals.push(guard.on_minimize.clone());
+                }
+                if maximized && !was_maximized {
+                    signals.push(guard.on_maximize.clone());
+                }
+                if !minimized && !maximized && (was_minimized || was_maximized) {
+                    signals.push(guard.on_restore.clone());
+                }
+                signals
+            };
+            for signal in &signals {
+                emit_signal(signal, &());
+            }
+        }));
+    });
+}
+
 /// Forwards host visibility to `win.on_activate` (visible) and `win.on_deactivate` (hidden).
 pub fn attach_window_visibility(
     host_window_visibility: &HostWindowVisibilityCapability,
@@ -1084,6 +1140,11 @@ pub fn detach_window_orientation(win: &Ref<AppWindow>) {
 /// Releases the window's resize attachment.
 pub fn detach_window_resize(win: &Ref<AppWindow>) {
     remove_window_observer(win, AppWindowObserverKey::Resize);
+}
+
+/// Releases the window's minimize/maximize state attachment.
+pub fn detach_window_state(win: &Ref<AppWindow>) {
+    remove_window_observer(win, AppWindowObserverKey::State);
 }
 
 /// Releases the window's visibility attachment.
@@ -1479,6 +1540,35 @@ pub fn set_window_content_protection(
     (host_window_content_protection.set_content_protection)(win, enabled);
 }
 
+/// Takes the window to exclusive fullscreen on `screen_id` in `mode`, one of the modes
+/// `get_screen_display_modes` lists for that screen. Returns `false`, changing nothing, when the
+/// host has no exclusive fullscreen or refuses the mode; on success `win.fullscreen` is set and
+/// `on_fullscreen_changed` is emitted if it was not already fullscreen.
+// flight-lint: allow(f64) the screen id is ScreenInfo.id, a JS Number identity
+pub fn set_window_exclusive_fullscreen(
+    host_window_fullscreen: &HostWindowFullscreenCapability,
+    win: &Ref<AppWindow>,
+    screen_id: f64,
+    mode: &ScreenMode,
+) -> bool {
+    let Some(set_exclusive_fullscreen) = &host_window_fullscreen.set_exclusive_fullscreen else {
+        return false;
+    };
+    if !set_exclusive_fullscreen(win, screen_id, mode) {
+        return false;
+    }
+    let signal = {
+        let mut guard = win.write().unwrap();
+        let changed = !guard.fullscreen;
+        guard.fullscreen = true;
+        changed.then(|| guard.on_fullscreen_changed.clone())
+    };
+    if let Some(signal) = signal {
+        emit_signal(&signal, &());
+    }
+    return true;
+}
+
 /// Sets fullscreen state, emitting `on_fullscreen_changed` when it changes.
 pub fn set_window_fullscreen(
     host_window_fullscreen: &HostWindowFullscreenCapability,
@@ -1517,6 +1607,29 @@ pub fn set_window_icon(
         &host_window_appearance.set_icon,
         "hostWindowAppearance.setIcon",
     )(win, icon);
+}
+
+/// Sets the window icon from straight-alpha RGBA8 pixels, row-major from the top row. Returns
+/// `false`, changing nothing, when the host cannot set an icon from pixels, when either dimension is
+/// zero, or when `pixels` is not exactly `width * height * 4` bytes.
+pub fn set_window_icon_pixels(
+    host_window_appearance: &HostWindowAppearanceCapability,
+    win: &Ref<AppWindow>,
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+) -> bool {
+    let Some(set_icon_pixels) = &host_window_appearance.set_icon_pixels else {
+        return false;
+    };
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|count| count.checked_mul(4));
+    if width == 0 || height == 0 || expected != Some(pixels.len()) {
+        return false;
+    }
+    set_icon_pixels(win, width, height, pixels);
+    return true;
 }
 
 /// Sets the maximum window size in logical pixels (-1 for unbounded).
@@ -1698,6 +1811,16 @@ impl HostWindowAppearanceCapability {
         set_window_icon(self, win, icon);
     }
 
+    pub fn set_window_icon_pixels(
+        &self,
+        win: &Ref<AppWindow>,
+        width: u32,
+        height: u32,
+        pixels: &[u8],
+    ) -> bool {
+        return set_window_icon_pixels(self, win, width, height, pixels);
+    }
+
     pub fn set_window_opacity(&self, win: &Ref<AppWindow>, opacity: f32) {
         set_window_opacity(self, win, opacity);
     }
@@ -1747,6 +1870,16 @@ impl HostWindowFocusCapability {
 
 #[cfg(feature = "object-api")]
 impl HostWindowFullscreenCapability {
+    // flight-lint: allow(f64) the screen id is ScreenInfo.id, a JS Number identity
+    pub fn set_window_exclusive_fullscreen(
+        &self,
+        win: &Ref<AppWindow>,
+        screen_id: f64,
+        mode: &ScreenMode,
+    ) -> bool {
+        return set_window_exclusive_fullscreen(self, win, screen_id, mode);
+    }
+
     pub fn set_window_fullscreen(&self, win: &Ref<AppWindow>, fullscreen: bool) {
         set_window_fullscreen(self, win, fullscreen);
     }
@@ -1852,6 +1985,10 @@ impl HostWindowSizeConstraintsCapability {
 
 #[cfg(feature = "object-api")]
 impl HostWindowStateCapability {
+    pub fn attach_window_state(&self, win: &Ref<AppWindow>) {
+        attach_window_state(self, win);
+    }
+
     pub fn maximize_window(&self, win: &Ref<AppWindow>) {
         maximize_window(self, win);
     }
@@ -1946,6 +2083,10 @@ impl AppWindowMethods for Ref<AppWindow> {
 
     fn detach_window_resize(&self) {
         detach_window_resize(self);
+    }
+
+    fn detach_window_state(&self) {
+        detach_window_state(self);
     }
 
     fn detach_window_visibility(&self) {

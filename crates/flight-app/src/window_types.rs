@@ -6,6 +6,7 @@ use std::sync::Arc;
 use flight_entity::{EntityRuntimeSlot, Ref};
 use flight_host::{NativeWindowHandle, ProviderRef};
 use flight_input::HostInputPointerLockCapability;
+use flight_screen::ScreenMode;
 use flight_signals::Signal;
 
 use crate::types::{AppProviderFuture, AppUnsubscribe};
@@ -82,6 +83,7 @@ pub(crate) enum AppWindowObserverKey {
     RenderContext,
     RenderState,
     Resize,
+    State,
     Visibility,
 }
 
@@ -178,6 +180,10 @@ pub type WindowMoveListener = Arc<dyn Fn(f32, f32) + Send + Sync>;
 // flight-lint: allow(f64) the device pixel ratio is a scale factor composed into f64 geometry transforms (TS number)
 pub type WindowResizeListener = Arc<dyn Fn(f32, f32, f64) + Send + Sync>;
 
+/// A host listener for minimize/maximize state, with whether the window is now minimized and
+/// whether it is now maximized. Hosts report every change, whoever made it.
+pub type WindowStateListener = Arc<dyn Fn(bool, bool) + Send + Sync>;
+
 /// A host listener for visibility changes.
 pub type WindowVisibilityListener = Arc<dyn Fn(bool) + Send + Sync>;
 
@@ -186,6 +192,9 @@ pub type WindowVisibilityListener = Arc<dyn Fn(bool) + Send + Sync>;
 pub struct HostWindowAppearanceCapability {
     pub provider: ProviderRef,
     pub set_icon: Option<Arc<dyn Fn(&Ref<AppWindow>, &str) + Send + Sync>>,
+    /// Sets the icon from straight-alpha RGBA8 pixels, row-major from the top row, exactly
+    /// `width * height * 4` bytes.
+    pub set_icon_pixels: Option<Arc<dyn Fn(&Ref<AppWindow>, u32, u32, &[u8]) + Send + Sync>>,
     pub set_opacity: Option<Arc<dyn Fn(&Ref<AppWindow>, f32) + Send + Sync>>,
     pub set_title: Arc<dyn Fn(&Ref<AppWindow>, &str) + Send + Sync>,
 }
@@ -223,10 +232,15 @@ pub struct HostWindowFocusCapability {
     pub focus: Arc<dyn Fn(&Ref<AppWindow>) + Send + Sync>,
 }
 
-/// TS `HostWindowFullscreenCapability`.
+/// TS `HostWindowFullscreenCapability`. `set_exclusive_fullscreen` takes the window to exclusive
+/// fullscreen on the screen whose `ScreenInfo.id` it is given, switched to one of that screen's
+/// display modes, and returns whether the host applied it; `set_fullscreen(false)` leaves it.
 #[derive(Clone)]
+// flight-lint: allow(f64) the screen id is ScreenInfo.id, a JS Number identity
 pub struct HostWindowFullscreenCapability {
     pub provider: ProviderRef,
+    pub set_exclusive_fullscreen:
+        Option<Arc<dyn Fn(&Ref<AppWindow>, f64, &ScreenMode) -> bool + Send + Sync>>,
     pub set_fullscreen: Arc<dyn Fn(&Ref<AppWindow>, bool) + Send + Sync>,
 }
 
@@ -309,6 +323,7 @@ pub struct HostWindowStateCapability {
     pub maximize: Arc<dyn Fn(&Ref<AppWindow>) + Send + Sync>,
     pub minimize: Arc<dyn Fn(&Ref<AppWindow>) + Send + Sync>,
     pub restore: Arc<dyn Fn(&Ref<AppWindow>) + Send + Sync>,
+    pub subscribe_state: Option<Arc<dyn Fn(WindowStateListener) -> AppUnsubscribe + Send + Sync>>,
 }
 
 /// TS `HostWindowVisibilityCapability`.

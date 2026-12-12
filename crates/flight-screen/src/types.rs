@@ -180,11 +180,22 @@ pub struct HostScreenPermissionChangeCapability {
     pub subscribe: Arc<dyn Fn(ScreenPermissionListener) -> ScreenUnsubscribe + Send + Sync>,
 }
 
+/// The display modes a screen can be switched to for exclusive fullscreen (TS
+/// `HostScreenDisplayModeCapability`). `get_display_modes` fills `out` for the screen whose
+/// `ScreenInfo.id` it is given, leaving it empty for an unknown screen.
+#[derive(Clone)]
+// flight-lint: allow(f64) the screen id is ScreenInfo.id, a JS Number identity
+pub struct HostScreenDisplayModeCapability {
+    pub provider: ProviderRef,
+    pub get_display_modes: Arc<dyn Fn(f64, &mut Vec<ScreenMode>) + Send + Sync>,
+}
+
 /// Host screen capability group (TS `HostScreenCapabilities` in `Host.ts`).
 #[derive(Clone, Default)]
 pub struct HostScreenCapabilities {
     pub change: Option<HostScreenChangeCapability>,
     pub details: Option<HostScreenDetailsCapability>,
+    pub display_mode: Option<HostScreenDisplayModeCapability>,
     pub permission_change: Option<HostScreenPermissionChangeCapability>,
     pub query: Option<HostScreenQueryCapability>,
 }

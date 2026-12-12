@@ -24,6 +24,9 @@ pub fn explain_host_screen_capabilities(
     if screen.details.is_some() {
         slots.push("details".to_string());
     }
+    if screen.display_mode.is_some() {
+        slots.push("displayMode".to_string());
+    }
     if screen.permission_change.is_some() {
         slots.push("permissionChange".to_string());
     }

@@ -7,12 +7,12 @@ use std::path::{Path, PathBuf};
 use syn::{Fields, GenericArgument, Item, PathArguments, ReturnType, Type, TypeParamBound};
 
 const PRIORITY_CAPABILITIES: &[(&str, &str, usize)] = &[
-    ("window", "HostWindowAppearanceCapability", 3),
+    ("window", "HostWindowAppearanceCapability", 4),
     ("window", "HostWindowAttachCapability", 1),
     ("window", "HostWindowAttentionCapability", 2),
     ("window", "HostWindowContentProtectionCapability", 1),
     ("window", "HostWindowFocusCapability", 1),
-    ("window", "HostWindowFullscreenCapability", 1),
+    ("window", "HostWindowFullscreenCapability", 2),
     ("window", "HostWindowGeometryCapability", 6),
     ("window", "HostWindowHierarchyCapability", 1),
     ("window", "HostWindowLifecycleCapability", 3),
@@ -20,7 +20,7 @@ const PRIORITY_CAPABILITIES: &[(&str, &str, usize)] = &[
     ("window", "HostWindowShadowCapability", 1),
     ("window", "HostWindowShellCapability", 2),
     ("window", "HostWindowSizeConstraintsCapability", 3),
-    ("window", "HostWindowStateCapability", 3),
+    ("window", "HostWindowStateCapability", 4),
     ("window", "HostWindowVisibilityCapability", 3),
     ("window", "HostWindowZOrderCapability", 1),
     ("screen", "HostScreenChangeCapability", 1),
@@ -591,20 +591,20 @@ fn structural_inventory_has_the_exact_accepted_census() {
         .iter()
         .map(|callback| callback.signature.as_str())
         .collect();
-    assert_eq!(capabilities.len(), 254);
+    assert_eq!(capabilities.len(), 255);
     assert_eq!(
         capabilities.iter().filter(|item| item.root_public).count(),
-        254
+        255
     );
-    assert_eq!(fields, 830);
-    assert_eq!(callbacks.len(), 453);
-    assert_eq!(callbacks.iter().filter(|item| !item.optional).count(), 375);
-    assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 78);
-    assert_eq!(families.len(), 318);
+    assert_eq!(fields, 836);
+    assert_eq!(callbacks.len(), 457);
+    assert_eq!(callbacks.iter().filter(|item| !item.optional).count(), 376);
+    assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 81);
+    assert_eq!(families.len(), 322);
 }
 
 #[test]
-fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_76_callbacks() {
+fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_79_callbacks() {
     let capabilities = source_inventory();
     let mut groups = BTreeMap::<&str, (usize, usize)>::new();
     for (group, name, expected_callbacks) in PRIORITY_CAPABILITIES {
@@ -644,7 +644,7 @@ fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_76_callbacks() {
             ("screen", (4, 8)),
             ("surface", (5, 16)),
             ("timer", (1, 3)),
-            ("window", (16, 33)),
+            ("window", (16, 36)),
         ])
     );
     assert_eq!(PRIORITY_CAPABILITIES.len(), 29);
@@ -653,7 +653,7 @@ fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_76_callbacks() {
             .iter()
             .map(|item| item.2)
             .sum::<usize>(),
-        76
+        79
     );
 }
 
@@ -686,7 +686,7 @@ fn parse_generated_inventory() -> GeneratedInventory {
     assert_eq!(
         report.lines().next(),
         Some(
-            "Host capability inventory: 254 structs, 830 fields, 453 callback fields (375 required, 78 optional), 318 signature families"
+            "Host capability inventory: 255 structs, 836 fields, 457 callback fields (376 required, 81 optional), 322 signature families"
         )
     );
     let mut capabilities = Vec::<GeneratedCapability>::new();
@@ -1116,14 +1116,14 @@ fn withdrawn_surface_oracle_rejects_owned_string_and_host_future_mutations() {
 fn mapping_report_is_pinned_to_the_frozen_inventory() {
     let report = include_str!("task_s_capability_mapping.md");
     for evidence in [
-        "254 structs",
-        "830 fields",
-        "453 callable fields",
-        "375 required",
-        "78 optional",
-        "318 canonical signature families",
+        "255 structs",
+        "836 fields",
+        "457 callable fields",
+        "376 required",
+        "81 optional",
+        "322 canonical signature families",
         "29 callback-bearing leaf structs",
-        "76 callbacks",
+        "79 callbacks",
         "86 public symbols",
     ] {
         assert!(

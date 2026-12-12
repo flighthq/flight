@@ -4,9 +4,11 @@ import { connectSignal } from '@flighthq/signals/contract';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
+  HostScreenDisplayModeCapability,
   HostScreenQueryCapability,
   ScreenChangeEvent,
   ScreenInfo,
+  ScreenMode,
   ScreenPermissionState,
 } from './contract.screen-types.ts';
 import {
@@ -30,6 +32,7 @@ import {
   getScreenCursorPosition,
   getScreenCursorScreen,
   getScreenDetailPermission,
+  getScreenDisplayModes,
   getScreenNearestPoint,
   getScreenNearestRect,
   getScreenWorkArea,
@@ -387,6 +390,49 @@ describe('getScreenDetailPermission', () => {
 
     await expect(getScreenDetailPermission(host.screen.details)).resolves.toBe('granted');
     expect(host.screen.details.queryPermission).toHaveBeenCalledOnce();
+  });
+});
+
+describe('getScreenDisplayModes', () => {
+  function mode(width: number, height: number, refreshRate: number, pixelFormat: string): ScreenMode {
+    const out = createScreenMode();
+    out.width = width;
+    out.height = height;
+    out.refreshRate = refreshRate;
+    out.colorDepth = 32;
+    out.pixelFormat = pixelFormat;
+    return out;
+  }
+
+  const host: HostScreenDisplayModeCapability = {
+    getDisplayModes(screenId, out) {
+      if (screenId !== 7) return;
+      out.push(mode(1280, 720, 60, 'rgb'));
+      out.push(mode(1920, 1080, 60, 'rgb'));
+      out.push(mode(1920, 1080, 144, 'rgb'));
+      out.push(mode(1920, 1080, 144, 'bgr'));
+      out.push(mode(1080, 1920, 144, 'rgb'));
+    },
+  };
+
+  it('lists largest first with a deterministic order for equal areas', () => {
+    const out = [createScreenMode()];
+
+    expect(getScreenDisplayModes(host, 7, out)).toBe(true);
+    expect(out.map((m) => [m.width, m.height, m.refreshRate, m.pixelFormat])).toEqual([
+      [1920, 1080, 144, 'bgr'],
+      [1920, 1080, 144, 'rgb'],
+      [1080, 1920, 144, 'rgb'],
+      [1920, 1080, 60, 'rgb'],
+      [1280, 720, 60, 'rgb'],
+    ]);
+  });
+
+  it('clears out and reports false for an unknown screen', () => {
+    const out = [createScreenMode()];
+
+    expect(getScreenDisplayModes(host, 3, out)).toBe(false);
+    expect(out).toEqual([]);
   });
 });
 

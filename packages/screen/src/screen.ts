@@ -6,6 +6,7 @@ import { clearSignal, createSignal, emitSignal } from '@flighthq/signals/contrac
 import type {
   HostScreenChangeCapability,
   HostScreenDetailsCapability,
+  HostScreenDisplayModeCapability,
   HostScreenPermissionChangeCapability,
   HostScreenQueryCapability,
   ScreenInfo,
@@ -193,6 +194,27 @@ export function getScreenDetailPermission(
   hostScreenDetails: Readonly<HostScreenDetailsCapability>,
 ): Promise<ScreenPermissionState> {
   return hostScreenDetails.queryPermission();
+}
+
+// The display modes screenId can be switched to, largest first: by pixel area, then refresh rate,
+// color depth and width, all descending, then pixel format in ascending order, so every host lists the
+// same modes in the same order. Returns whether the screen reported any mode.
+export function getScreenDisplayModes(
+  hostScreenDisplayMode: Readonly<HostScreenDisplayModeCapability>,
+  screenId: number,
+  out: ScreenMode[],
+): boolean {
+  out.length = 0;
+  hostScreenDisplayMode.getDisplayModes(screenId, out);
+  out.sort(
+    (a, b) =>
+      b.width * b.height - a.width * a.height ||
+      b.refreshRate - a.refreshRate ||
+      b.colorDepth - a.colorDepth ||
+      b.width - a.width ||
+      (a.pixelFormat < b.pixelFormat ? -1 : a.pixelFormat > b.pixelFormat ? 1 : 0),
+  );
+  return out.length > 0;
 }
 
 export function getScreenNearestPoint(

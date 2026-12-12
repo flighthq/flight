@@ -20,6 +20,7 @@ fn empty_screen() -> HostScreenCapabilities {
     return HostScreenCapabilities {
         change: None,
         details: None,
+        display_mode: None,
         permission_change: None,
         query: None,
     };

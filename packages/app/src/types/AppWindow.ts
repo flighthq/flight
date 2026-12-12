@@ -1,5 +1,6 @@
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { ScreenMode } from '@flighthq/screen/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 export interface AppWindow extends EntityRaw {
@@ -101,6 +102,8 @@ export type WindowResizeTargetHandle = EntityRaw & {
 
 export interface HostWindowAppearanceCapability {
   setIcon?(win: AppWindow, icon: string): void;
+  // Straight-alpha RGBA8 pixels, row-major from the top row, exactly width * height * 4 bytes.
+  setIconPixels?(win: AppWindow, width: number, height: number, pixels: Readonly<Uint8Array>): void;
   setOpacity?(win: AppWindow, opacity: number): void;
   setTitle(win: AppWindow, title: string): void;
 }
@@ -123,6 +126,9 @@ export interface HostWindowFocusCapability {
 }
 
 export interface HostWindowFullscreenCapability {
+  // Exclusive fullscreen on the screen whose ScreenInfo.id is given, switched to one of its display
+  // modes; returns whether the host applied it. setFullscreen(win, false) leaves it.
+  setExclusiveFullscreen?(win: AppWindow, screenId: number, mode: Readonly<ScreenMode>): boolean;
   setFullscreen(win: AppWindow, fullscreen: boolean): void;
 }
 
@@ -173,6 +179,8 @@ export interface HostWindowStateCapability {
   maximize(win: AppWindow): void;
   minimize(win: AppWindow): void;
   restore(win: AppWindow): void;
+  // Reports whether the window is now minimized and whether it is now maximized, on every change.
+  subscribeState?(listener: (minimized: boolean, maximized: boolean) => void): () => void;
 }
 
 export interface HostWindowVisibilityCapability {

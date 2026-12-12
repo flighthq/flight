@@ -602,6 +602,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let appearance = HostWindowAppearanceCapability {
         provider: provider.clone(),
         set_icon: None,
+        set_icon_pixels: None,
         set_opacity: None,
         set_title: Arc::new(move |_win, text| title(&|window| window.set_title(text))),
     };
@@ -615,6 +616,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let fullscreen_state = state.clone();
     let fullscreen = HostWindowFullscreenCapability {
         provider: provider.clone(),
+        set_exclusive_fullscreen: None,
         set_fullscreen: Arc::new(move |_win, enabled| {
             fullscreen_state.request_fullscreen(enabled);
         }),
@@ -773,6 +775,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
                 window.set_maximized(false);
             });
         }),
+        subscribe_state: None,
     };
 
     let hide_window = with_window(state);

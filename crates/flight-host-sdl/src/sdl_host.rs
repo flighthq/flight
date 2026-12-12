@@ -1486,6 +1486,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let appearance = HostWindowAppearanceCapability {
         provider: provider.clone(),
         set_icon: None,
+        set_icon_pixels: None,
         set_opacity: None,
         set_title: Arc::new(move |_window, title| {
             appearance_state.enqueue(SdlWindowCommand::SetTitle(title.to_string()));
@@ -1553,6 +1554,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let fullscreen_state = state.clone();
     let fullscreen = HostWindowFullscreenCapability {
         provider: provider.clone(),
+        set_exclusive_fullscreen: None,
         set_fullscreen: Arc::new(move |_window, enabled| {
             fullscreen_state.enqueue(SdlWindowCommand::Fullscreen(enabled));
         }),
@@ -1673,6 +1675,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         maximize: Arc::new(move |_window| maximize_state.enqueue(SdlWindowCommand::Maximize)),
         minimize: Arc::new(move |_window| minimize_state.enqueue(SdlWindowCommand::Minimize)),
         restore: Arc::new(move |_window| restore_state.enqueue(SdlWindowCommand::Restore)),
+        subscribe_state: None,
     };
 
     let hide_state = state.clone();

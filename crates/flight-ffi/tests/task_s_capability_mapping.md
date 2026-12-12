@@ -6,11 +6,11 @@ construction is withdrawn from the alpha ABI. The machine-readable companion is
 
 ## Census
 
-- 254 structs whose exact name starts with `Host` and contains `Capabilit`
-- 254 public SDK-lane structs
-- 830 fields in declaration order
-- 453 callable fields: 375 required and 78 optional
-- 318 canonical signature families
+- 255 structs whose exact name starts with `Host` and contains `Capabilit`
+- 255 public SDK-lane structs
+- 836 fields in declaration order
+- 457 callable fields: 376 required and 81 optional
+- 322 canonical signature families
 - 197 public callback-bearing structs
 - 312 synchronous and 141 future-returning callbacks
 - Borrow shapes: 238 owned/scalar-only, 200 shared-borrow, and 15 shared-plus-mutable-borrow
@@ -21,12 +21,12 @@ and `HostTextSegmenterCapability.segment`. Omitting them produces the misleading
 
 ## Withdrawn HostLime priorities
 
-The seven former implementation priorities resolve to 29 callback-bearing leaf structs and 76 callbacks.
+The seven former implementation priorities resolve to 29 callback-bearing leaf structs and 79 callbacks.
 All 29 are explicitly inventoried as `withdrawn_priority=true`; none has a public FFI constructor:
 
 | Priority | Exact leaf types | Callbacks |
 | --- | --- | ---: |
-| Window | `HostWindowAppearanceCapability`, `HostWindowAttachCapability`, `HostWindowAttentionCapability`, `HostWindowContentProtectionCapability`, `HostWindowFocusCapability`, `HostWindowFullscreenCapability`, `HostWindowGeometryCapability`, `HostWindowHierarchyCapability`, `HostWindowLifecycleCapability`, `HostWindowProgressCapability`, `HostWindowShadowCapability`, `HostWindowShellCapability`, `HostWindowSizeConstraintsCapability`, `HostWindowStateCapability`, `HostWindowVisibilityCapability`, `HostWindowZOrderCapability` | 33 |
+| Window | `HostWindowAppearanceCapability`, `HostWindowAttachCapability`, `HostWindowAttentionCapability`, `HostWindowContentProtectionCapability`, `HostWindowFocusCapability`, `HostWindowFullscreenCapability`, `HostWindowGeometryCapability`, `HostWindowHierarchyCapability`, `HostWindowLifecycleCapability`, `HostWindowProgressCapability`, `HostWindowShadowCapability`, `HostWindowShellCapability`, `HostWindowSizeConstraintsCapability`, `HostWindowStateCapability`, `HostWindowVisibilityCapability`, `HostWindowZOrderCapability` | 36 |
 | Screen | `HostScreenChangeCapability`, `HostScreenDetailsCapability`, `HostScreenPermissionChangeCapability`, `HostScreenQueryCapability` | 8 |
 | Device | `HostDeviceCapability` | 6 |
 | Input ingress | `HostInputIngressCapability` | 6 |
@@ -44,10 +44,10 @@ The independent source inventory groups callbacks into these first-pass carrier/
 | Bucket | Fields | Meaning |
 | --- | ---: | --- |
 | `mapped:scalar` | 101 | No borrow or nested behavior is visible; primitive, checked-enum, handle, or owned-result lowering still must be named by the generator. |
-| `mapped:pointer` | 101 | Shared/nullable borrowed handle or optional-result pointer semantics are required. |
+| `mapped:pointer` | 103 | Shared/nullable borrowed handle or optional-result pointer semantics are required. |
 | `mapped:string` | 38 | Borrowed input strings or owned UTF-8 returns require explicit lifetime/ownership handling. |
-| `mapped:out-pointer` | 15 | Mutable borrows must become borrowed out handles and preserve argument identity. |
-| `needs:nested-callback` | 50 | A callback/listener/sink crosses inside another callback and needs a retained typed handle plus a bounded call helper. |
+| `mapped:out-pointer` | 16 | Mutable borrows must become borrowed out handles and preserve argument identity. |
+| `needs:nested-callback` | 51 | A callback/listener/sink crosses inside another callback and needs a retained typed handle plus a bounded call helper. |
 | `needs:callback-return` | 7 | The callback returns a disposer/unsubscribe/release behavior and needs an owned callable lease. |
 | `unsupported:future` | 141 | A future result needs an explicit one-shot completion context, error carrier, and exactly-once rule before it is eligible. |
 
@@ -77,5 +77,5 @@ borrow and the existing retained callback release contract.
   owned-string runtime tokens. Mutation cases inject `flight_create_string(` and
   `struct FfiHostFuture` and require both reintroductions to be detected.
 - The source oracle reparses every workspace crate with `syn`, compares a frozen 1,405-line
-  inventory, and independently cross-checks the generated 254-struct/830-field/453-callback report
+  inventory, and independently cross-checks the generated 255-struct/836-field/457-callback report
   and the exact 29 withdrawn priorities.

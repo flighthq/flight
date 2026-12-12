@@ -4,6 +4,7 @@ export type {
   HostScreenCapabilities,
   HostScreenChangeCapability,
   HostScreenDetailsCapability,
+  HostScreenDisplayModeCapability,
   HostScreenPermissionChangeCapability,
   HostScreenQueryCapability,
   ScreenChangeEvent,

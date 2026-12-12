@@ -760,6 +760,63 @@ mod get_screen_detail_permission {
     }
 }
 
+mod get_screen_display_modes {
+    use super::*;
+
+    fn mode(width: f64, height: f64, refresh_rate: f64, pixel_format: &str) -> ScreenMode {
+        let mut out = create_screen_mode();
+        out.width = width;
+        out.height = height;
+        out.refresh_rate = refresh_rate;
+        out.color_depth = 32.0;
+        out.pixel_format = pixel_format.to_string();
+        return out;
+    }
+
+    fn capability() -> HostScreenDisplayModeCapability {
+        return HostScreenDisplayModeCapability {
+            provider: provider(),
+            get_display_modes: Arc::new(|screen_id, out| {
+                if screen_id != 7.0 {
+                    return;
+                }
+                out.push(mode(1280.0, 720.0, 60.0, "rgb"));
+                out.push(mode(1920.0, 1080.0, 60.0, "rgb"));
+                out.push(mode(1920.0, 1080.0, 144.0, "rgb"));
+                out.push(mode(1920.0, 1080.0, 144.0, "bgr"));
+                out.push(mode(1080.0, 1920.0, 144.0, "rgb"));
+            }),
+        };
+    }
+
+    #[test]
+    fn lists_largest_first_with_a_deterministic_order_for_equal_areas() {
+        let mut out = vec![create_screen_mode()];
+        assert!(get_screen_display_modes(&mut out, &capability(), 7.0));
+        let listed: Vec<_> = out
+            .iter()
+            .map(|m| (m.width, m.height, m.refresh_rate, m.pixel_format.as_str()))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (1920.0, 1080.0, 144.0, "bgr"),
+                (1920.0, 1080.0, 144.0, "rgb"),
+                (1080.0, 1920.0, 144.0, "rgb"),
+                (1920.0, 1080.0, 60.0, "rgb"),
+                (1280.0, 720.0, 60.0, "rgb"),
+            ]
+        );
+    }
+
+    #[test]
+    fn clears_out_and_reports_false_for_an_unknown_screen() {
+        let mut out = vec![create_screen_mode()];
+        assert!(!get_screen_display_modes(&mut out, &capability(), 3.0));
+        assert!(out.is_empty());
+    }
+}
+
 mod get_screen_nearest_point {
     use super::*;
 

@@ -1,5 +1,6 @@
 import { createAppWindow, openWindow } from '@flighthq/app';
 import { connectSignal } from '@flighthq/signals/contract';
+import { vi } from 'vitest';
 
 import {
   createWebFullscreenTargetHandle,
@@ -138,7 +139,7 @@ describe('webHostFullscreen', () => {
 
 describe('webHostWindowAppearance', () => {
   it('publishes exactly the appearance operations the web window covers', () => {
-    expect(Object.keys(webHostWindowAppearance)).toEqual(expect.arrayContaining(['setIcon', 'setTitle']));
+    expect(Object.keys(webHostWindowAppearance)).toEqual(expect.arrayContaining(['setIcon', 'setIconPixels', 'setTitle']));
   });
 
   it('writes the page-window title for an attached window', () => {
@@ -171,6 +172,28 @@ describe('webHostWindowAppearance', () => {
     webHostWindowAppearance.setIcon(win, '/fresh.png');
 
     expect(document.querySelectorAll('link[rel="icon"]')).toHaveLength(1);
+  });
+
+  it('encodes icon pixels as a PNG data URL on the icon link', () => {
+    const written: Uint8ClampedArray[] = [];
+    const context = {
+      createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+      putImageData: (image: { data: Uint8ClampedArray }) => written.push(image.data),
+    };
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    const toDataURL = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AA');
+    const win = createAppWindow();
+    expect(webHostWindowAttach.attach(win, window, 'host')).toBe(true);
+
+    webHostWindowAppearance.setIconPixels(win, 1, 1, new Uint8Array([1, 2, 3, 4]));
+
+    expect(Array.from(written[0]!)).toEqual([1, 2, 3, 4]);
+    expect(toDataURL).toHaveBeenCalledWith('image/png');
+    expect(document.querySelector<HTMLLinkElement>('link[rel="icon"]')!.href).toBe('data:image/png;base64,AA');
+    getContext.mockRestore();
+    toDataURL.mockRestore();
   });
 });
 

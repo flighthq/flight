@@ -10,7 +10,7 @@ import type {
   InputPointerLockRequestOutcome,
   InputTargetHandleRaw as InputTargetHandle,
 } from '@flighthq/input/contract';
-import type { HostScreenChangeCapability } from '@flighthq/screen/contract';
+import type { HostScreenChangeCapability, ScreenMode } from '@flighthq/screen/contract';
 import { createSignal, emitSignal } from '@flighthq/signals/contract';
 
 import type {
@@ -49,6 +49,7 @@ const kOrientation = Symbol();
 const kRenderContext = Symbol();
 const kRenderState = Symbol();
 const kResize = Symbol();
+const kState = Symbol();
 const kVisibility = Symbol();
 
 // Attaches an existing native window without requiring an AppLoop. A false result leaves the
@@ -204,6 +205,29 @@ export function attachWindowResize(
   );
 }
 
+// Mirrors host minimize/maximize state onto win.minimized / win.maximized, emitting onMinimize when the
+// window becomes minimized, onMaximize when it becomes maximized and onRestore when it returns to
+// neither. A report that changes nothing emits nothing, so an app command and its host echo emit once.
+export function attachWindowState(
+  hostWindowState: Readonly<HostWindowStateCapability & Required<Pick<HostWindowStateCapability, 'subscribeState'>>>,
+  win: AppWindow,
+): void {
+  const observers = getAppWindowObservers(win);
+  observers.get(kState)?.();
+  observers.set(
+    kState,
+    hostWindowState.subscribeState((minimized, maximized) => {
+      const wasMinimized = win.minimized;
+      const wasMaximized = win.maximized;
+      win.minimized = minimized;
+      win.maximized = maximized;
+      if (minimized && !wasMinimized) emitSignal(win.onMinimize, undefined);
+      if (maximized && !wasMaximized) emitSignal(win.onMaximize, undefined);
+      if (!minimized && !maximized && (wasMinimized || wasMaximized)) emitSignal(win.onRestore, undefined);
+    }),
+  );
+}
+
 export function attachWindowVisibility(
   hostWindowVisibility: Readonly<
     HostWindowVisibilityCapability & Required<Pick<HostWindowVisibilityCapability, 'subscribeVisibility'>>
@@ -311,6 +335,12 @@ export function detachWindowResize(win: AppWindow): void {
   const observers = getAppWindowObservers(win);
   observers.get(kResize)?.();
   observers.delete(kResize);
+}
+
+export function detachWindowState(win: AppWindow): void {
+  const observers = getAppWindowObservers(win);
+  observers.get(kState)?.();
+  observers.delete(kState);
 }
 
 export function detachWindowVisibility(win: AppWindow): void {
@@ -553,6 +583,24 @@ export function setWindowContentProtection(
   hostWindowContentProtection.setContentProtection(win, enabled);
 }
 
+// Takes the window to exclusive fullscreen on screenId in mode, one of the modes getScreenDisplayModes
+// lists for that screen. Returns false, changing nothing, when the host has no exclusive fullscreen or
+// refuses the mode; on success win.fullscreen is set and onFullscreenChanged emitted if it changed.
+export function setWindowExclusiveFullscreen(
+  hostWindowFullscreen: Readonly<HostWindowFullscreenCapability>,
+  win: AppWindow,
+  screenId: number,
+  mode: Readonly<ScreenMode>,
+): boolean {
+  if (hostWindowFullscreen.setExclusiveFullscreen === undefined) return false;
+  if (!hostWindowFullscreen.setExclusiveFullscreen(win, screenId, mode)) return false;
+  if (!win.fullscreen) {
+    win.fullscreen = true;
+    emitSignal(win.onFullscreenChanged, undefined);
+  }
+  return true;
+}
+
 // Sets fullscreen state. Updates state and emits onFullscreenChanged when the state changes.
 export function setWindowFullscreen(
   hostWindowFullscreen: Readonly<HostWindowFullscreenCapability>,
@@ -584,6 +632,23 @@ export function setWindowIcon(
 ): void {
   win.icon = icon;
   hostWindowAppearance.setIcon(win, icon);
+}
+
+// Sets the window icon from straight-alpha RGBA8 pixels, row-major from the top row. Returns false,
+// changing nothing, when the host cannot set an icon from pixels, when either dimension is not a
+// positive integer, or when pixels is not exactly width * height * 4 bytes.
+export function setWindowIconPixels(
+  hostWindowAppearance: Readonly<HostWindowAppearanceCapability>,
+  win: AppWindow,
+  width: number,
+  height: number,
+  pixels: Readonly<Uint8Array>,
+): boolean {
+  if (hostWindowAppearance.setIconPixels === undefined) return false;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) return false;
+  if (pixels.length !== width * height * 4) return false;
+  hostWindowAppearance.setIconPixels(win, width, height, pixels);
+  return true;
 }
 
 // Sets the maximum window size in logical pixels (-1 for unbounded).

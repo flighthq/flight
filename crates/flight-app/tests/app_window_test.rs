@@ -429,6 +429,41 @@ mod attach_window_resize {
     }
 }
 
+mod attach_window_state {
+    use super::*;
+
+    #[test]
+    fn mirrors_host_state_and_emits_each_transition_once() {
+        let backend = window_backend();
+        let win = create_app_window();
+        let minimized = count(&win, |w| &w.on_minimize);
+        let maximized = count(&win, |w| &w.on_maximize);
+        let restored = count(&win, |w| &w.on_restore);
+        attach_window_state(&backend.state(), &win);
+        backend.emit_state(true, false);
+        backend.emit_state(true, false);
+        assert!(win.read().unwrap().minimized);
+        backend.emit_state(false, true);
+        assert!(!win.read().unwrap().minimized && win.read().unwrap().maximized);
+        backend.emit_state(false, false);
+        assert_eq!(
+            (hits(&minimized), hits(&maximized), hits(&restored)),
+            (1, 1, 1)
+        );
+    }
+
+    #[test]
+    fn does_not_repeat_a_change_the_app_already_made() {
+        let backend = window_backend();
+        let win = create_app_window();
+        let minimized = count(&win, |w| &w.on_minimize);
+        attach_window_state(&backend.state(), &win);
+        minimize_window(&backend.state(), &win);
+        backend.emit_state(true, false);
+        assert_eq!(hits(&minimized), 1);
+    }
+}
+
 mod attach_window_visibility {
     use super::*;
 
@@ -737,6 +772,22 @@ mod detach_window_resize {
             (win.read().unwrap().width, win.read().unwrap().height),
             (0.0, 0.0)
         );
+    }
+}
+
+mod detach_window_state {
+    use super::*;
+
+    #[test]
+    fn removes_the_listener() {
+        let backend = window_backend();
+        let win = create_app_window();
+        let minimized = count(&win, |w| &w.on_minimize);
+        attach_window_state(&backend.state(), &win);
+        detach_window_state(&win);
+        backend.emit_state(true, false);
+        assert_eq!(hits(&minimized), 0);
+        assert!(!win.read().unwrap().minimized);
     }
 }
 
@@ -1393,6 +1444,56 @@ mod set_window_content_protection {
     }
 }
 
+mod set_window_exclusive_fullscreen {
+    use super::*;
+
+    #[test]
+    fn enters_fullscreen_once_when_the_host_applies_the_mode() {
+        let backend = window_backend();
+        let win = create_app_window();
+        let changed = count(&win, |w| &w.on_fullscreen_changed);
+        let mut mode = flight_screen::create_screen_mode();
+        mode.width = 1920.0;
+        mode.height = 1080.0;
+        assert!(set_window_exclusive_fullscreen(
+            &backend.fullscreen(),
+            &win,
+            2.0,
+            &mode
+        ));
+        assert!(set_window_exclusive_fullscreen(
+            &backend.fullscreen(),
+            &win,
+            2.0,
+            &mode
+        ));
+        assert!(win.read().unwrap().fullscreen);
+        assert_eq!(hits(&changed), 1);
+        assert!(
+            backend
+                .calls()
+                .contains(&"setExclusiveFullscreen:2:1920x1080".to_string())
+        );
+    }
+
+    #[test]
+    fn changes_nothing_when_refused_or_unsupported() {
+        let backend = window_backend();
+        let win = create_app_window();
+        let mode = flight_screen::create_screen_mode();
+        assert!(!set_window_exclusive_fullscreen(
+            &backend.fullscreen(),
+            &win,
+            -1.0,
+            &mode
+        ));
+        let mut absent = backend.fullscreen();
+        absent.set_exclusive_fullscreen = None;
+        assert!(!set_window_exclusive_fullscreen(&absent, &win, 2.0, &mode));
+        assert!(!win.read().unwrap().fullscreen);
+    }
+}
+
 mod set_window_fullscreen {
     use super::*;
 
@@ -1445,6 +1546,53 @@ mod set_window_icon {
             FlightErrorKind::TypeError
         );
         assert_eq!(win.read().unwrap().icon, "icon.png");
+    }
+}
+
+mod set_window_icon_pixels {
+    use super::*;
+
+    #[test]
+    fn delegates_exactly_sized_pixels() {
+        let backend = window_backend();
+        let win = create_app_window();
+        assert!(set_window_icon_pixels(
+            &backend.appearance(),
+            &win,
+            2,
+            3,
+            &[0; 24]
+        ));
+        assert!(
+            backend
+                .calls()
+                .contains(&"setIconPixels:2x3:24".to_string())
+        );
+    }
+
+    #[test]
+    fn refuses_a_wrong_length_a_zero_size_an_overflow_and_an_absent_host() {
+        let backend = window_backend();
+        let win = create_app_window();
+        let appearance = backend.appearance();
+        assert!(!set_window_icon_pixels(&appearance, &win, 2, 3, &[0; 23]));
+        assert!(!set_window_icon_pixels(&appearance, &win, 0, 3, &[]));
+        assert!(!set_window_icon_pixels(
+            &appearance,
+            &win,
+            u32::MAX,
+            u32::MAX,
+            &[0; 4]
+        ));
+        let mut absent = backend.appearance();
+        absent.set_icon_pixels = None;
+        assert!(!set_window_icon_pixels(&absent, &win, 1, 1, &[0; 4]));
+        assert!(
+            !backend
+                .calls()
+                .iter()
+                .any(|call| call.starts_with("setIconPixels"))
+        );
     }
 }
 
