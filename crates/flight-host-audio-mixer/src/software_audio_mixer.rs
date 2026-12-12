@@ -11,8 +11,8 @@ use flight_host::{
     AudioSourceHandle, ProviderRef,
 };
 use flight_media::{
-    HostAudioCapabilities, HostAudioDeviceCapability, HostAudioMixerCapability,
-    HostAudioStreamCapability,
+    AudioStreamNeedsSamplesListener, HostAudioCapabilities, HostAudioDeviceCapability,
+    HostAudioMixerCapability, HostAudioStreamCapability,
 };
 
 /// Device work only the host's owning thread can do, in request order.
@@ -20,6 +20,7 @@ pub enum SoftwareAudioCommand {
     Destroy(AudioDeviceHandle),
     Open(AudioDeviceHandle, f32),
     Resume(AudioDeviceHandle),
+    Suspend(AudioDeviceHandle),
 }
 
 struct AudioBufferState {
@@ -47,6 +48,7 @@ struct AudioDeviceState {
     rendered_frames: u64,
     sample_rate: f32,
     status: SoftwareAudioDeviceStatus,
+    suspended: bool,
 }
 
 #[derive(Default)]
@@ -85,9 +87,18 @@ struct AudioSourceState {
 struct AudioStreamQueue {
     channels: usize,
     cursor: f64,
+    needs_samples: Option<AudioStreamNeedsSamples>,
     played: usize,
     sample_rate: f32,
     samples: VecDeque<f32>,
+}
+
+/// A stream's refill listener. `armed` drops when the listener is queued for the pump and rises again
+/// once queued frames climb above `low_water_length`, so each fall to the mark asks once.
+struct AudioStreamNeedsSamples {
+    armed: bool,
+    listener: AudioStreamNeedsSamplesListener,
+    low_water_length: usize,
 }
 
 /// Readiness of one logical Flight audio device.
@@ -203,6 +214,7 @@ fn create_audio_device(state: &SoftwareAudioMixer, sample_rate: f32) -> AudioDev
             rendered_frames: 0,
             sample_rate,
             status: SoftwareAudioDeviceStatus::Pending,
+            suspended: false,
         },
     );
     audio
@@ -289,6 +301,7 @@ fn create_audio_stream_source(
             stream: Some(AudioStreamQueue {
                 channels,
                 cursor: 0.0,
+                needs_samples: None,
                 played: 0,
                 sample_rate,
                 samples: VecDeque::new(),
@@ -342,6 +355,8 @@ pub fn create_software_audio_mixer_capabilities(
     let pending_state = state.clone();
     let position_state = state.clone();
     let queue_state = state.clone();
+    let suspend_state = state.clone();
+    let needs_samples_state = state.clone();
     return HostAudioCapabilities {
         codec: None,
         device: Some(HostAudioDeviceCapability {
@@ -388,12 +403,7 @@ pub fn create_software_audio_mixer_capabilities(
                 }
             }),
             resume_device: Arc::new(move |device| {
-                let mut audio = resume_state.graph.lock().unwrap();
-                if resume_state.alive.load(Ordering::Acquire)
-                    && audio.devices.contains_key(&device.0)
-                {
-                    audio.commands.push(SoftwareAudioCommand::Resume(device));
-                }
+                set_audio_device_suspended(&resume_state, device, false);
             }),
             set_source_gain: Arc::new(move |source, gain| {
                 if let Some(source) = gain_state.graph.lock().unwrap().sources.get_mut(&source.0) {
@@ -418,6 +428,9 @@ pub fn create_software_audio_mixer_capabilities(
                     source.playing = false;
                 }
             }),
+            suspend_device: Some(Arc::new(move |device| {
+                set_audio_device_suspended(&suspend_state, device, true);
+            })),
         }),
         mixer: Some(HostAudioMixerCapability {
             provider: state.provider.clone(),
@@ -475,11 +488,24 @@ pub fn create_software_audio_mixer_capabilities(
                     .sources
                     .get(&source.0)
                     .and_then(|source| source.stream.as_ref())
-                    .map_or(0, |stream| {
-                        (stream.samples.len() / stream.channels)
-                            .saturating_sub(stream.cursor.floor() as usize)
-                    });
+                    .map_or(0, get_audio_stream_pending_frames);
             }),
+            on_stream_needs_samples: Some(Arc::new(move |source, low_water_length, listener| {
+                let mut audio = needs_samples_state.graph.lock().unwrap();
+                if let Some(stream) = audio
+                    .sources
+                    .get_mut(&source.0)
+                    .and_then(|source| source.stream.as_mut())
+                {
+                    stream.needs_samples = listener.map(|listener| AudioStreamNeedsSamples {
+                        armed: true,
+                        listener,
+                        low_water_length,
+                    });
+                }
+                // A stream source never ends, so any callback it has pending is its old refill.
+                audio.pending_callbacks.retain(|(id, _)| *id != source.0);
+            })),
             get_stream_position: Arc::new(move |source| {
                 let audio = position_state.graph.lock().unwrap();
                 return audio
@@ -582,8 +608,9 @@ fn destroy_audio_graph(state: &SoftwareAudioMixer, graph: AudioMixerGraphHandle)
     }
 }
 
-/// Runs the completion listeners of sources that ended since the last call. Hosts call this from their
-/// pump, so listeners never run on the audio thread.
+/// Runs the completion listeners of sources that ended, and the refill listeners of streams that fell
+/// to their low-water length, since the last call. Hosts call this from their pump, so listeners never
+/// run on the audio thread.
 pub fn dispatch_software_audio_mixer_callbacks(state: &SoftwareAudioMixer) {
     let callbacks = std::mem::take(&mut state.graph.lock().unwrap().pending_callbacks);
     for (source, callback) in callbacks {
@@ -644,6 +671,10 @@ fn fade_audio_bus_gain(
     });
 }
 
+fn get_audio_stream_pending_frames(stream: &AudioStreamQueue) -> usize {
+    return (stream.samples.len() / stream.channels).saturating_sub(stream.cursor.floor() as usize);
+}
+
 /// Returns a device's readiness, or `Invalid` for a handle that names no live device.
 pub fn get_software_audio_device_status(
     state: &SoftwareAudioMixer,
@@ -672,12 +703,15 @@ pub fn mix_software_audio_frames(
     if !state.alive.load(Ordering::Acquire) {
         return;
     }
-    let mut ended = Vec::new();
+    let mut due = Vec::new();
     {
         let mut audio = state.graph.lock().unwrap();
         let Some(device_state) = audio.devices.get(&device.0) else {
             return;
         };
+        if device_state.suspended {
+            return;
+        }
         let output_rate = device_state.sample_rate.max(1.0);
         let rendered_start = device_state.rendered_frames;
         let source_ids: Vec<i32> = audio
@@ -783,13 +817,21 @@ pub fn mix_software_audio_frames(
                 stream.samples.drain(..played * stream.channels);
                 stream.cursor -= played as f64;
                 stream.played = stream.played.saturating_add(played);
+                let pending = get_audio_stream_pending_frames(stream);
+                if let Some(needs_samples) = stream.needs_samples.as_mut()
+                    && needs_samples.armed
+                    && pending <= needs_samples.low_water_length
+                {
+                    needs_samples.armed = false;
+                    due.push((source_id, needs_samples.listener.clone()));
+                }
             } else if source.position >= end {
                 source.playing = false;
             }
             if !source.playing
                 && let Some(listener) = source.ended.take()
             {
-                ended.push((source_id, listener));
+                due.push((source_id, listener));
             }
             audio.sources.insert(source_id, source);
         }
@@ -814,7 +856,7 @@ pub fn mix_software_audio_frames(
                 bus.fade = None;
             }
         }
-        audio.pending_callbacks.extend(ended);
+        audio.pending_callbacks.extend(due);
     }
 }
 
@@ -836,6 +878,12 @@ fn queue_audio_stream_samples(
         return false;
     }
     stream.samples.extend(samples.iter().copied());
+    let pending = get_audio_stream_pending_frames(stream);
+    if let Some(needs_samples) = stream.needs_samples.as_mut()
+        && pending > needs_samples.low_water_length
+    {
+        needs_samples.armed = true;
+    }
     return true;
 }
 
@@ -864,6 +912,26 @@ fn set_audio_bus_pan(
     {
         bus.pan = pan.clamp(-1.0, 1.0);
     }
+}
+
+fn set_audio_device_suspended(
+    state: &SoftwareAudioMixer,
+    device: AudioDeviceHandle,
+    suspended: bool,
+) {
+    let mut audio = state.graph.lock().unwrap();
+    if !state.alive.load(Ordering::Acquire) {
+        return;
+    }
+    let Some(device_state) = audio.devices.get_mut(&device.0) else {
+        return;
+    };
+    device_state.suspended = suspended;
+    audio.commands.push(if suspended {
+        SoftwareAudioCommand::Suspend(device)
+    } else {
+        SoftwareAudioCommand::Resume(device)
+    });
 }
 
 fn set_audio_route(

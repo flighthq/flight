@@ -187,6 +187,62 @@ mod create_software_audio_mixer_capabilities {
 mod dispatch_software_audio_mixer_callbacks {
     use super::*;
 
+    fn counting_listener(count: &Arc<AtomicUsize>) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        let count = count.clone();
+        return Some(Arc::new(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        }));
+    }
+
+    #[test]
+    fn asks_a_playing_stream_for_samples_once_per_fall_to_its_low_water_length() {
+        let rig = rig();
+        let stream = (rig.stream.create_stream_source)(rig.handle, 1, RATE);
+        let needs = Arc::new(AtomicUsize::new(0));
+        let on_stream_needs_samples = rig.stream.on_stream_needs_samples.clone().unwrap();
+        on_stream_needs_samples(stream, 2, counting_listener(&needs));
+        assert!((rig.stream.queue_stream_samples)(stream, &[0.1; 5]));
+        // A stopped stream renders nothing and is never asked.
+        mix(&rig, 4);
+        dispatch_software_audio_mixer_callbacks(&rig.state);
+        assert_eq!(needs.load(Ordering::SeqCst), 0);
+        (rig.device.start_source)(stream, 0.0, 0.0);
+        mix(&rig, 2);
+        dispatch_software_audio_mixer_callbacks(&rig.state);
+        assert_eq!(
+            needs.load(Ordering::SeqCst),
+            0,
+            "3 pending is above the mark"
+        );
+        mix(&rig, 1);
+        assert_eq!(
+            needs.load(Ordering::SeqCst),
+            0,
+            "only the pump runs listeners"
+        );
+        dispatch_software_audio_mixer_callbacks(&rig.state);
+        assert_eq!(needs.load(Ordering::SeqCst), 1);
+        mix(&rig, 2);
+        dispatch_software_audio_mixer_callbacks(&rig.state);
+        assert_eq!(
+            needs.load(Ordering::SeqCst),
+            1,
+            "still below the mark: not re-armed"
+        );
+        assert!((rig.stream.queue_stream_samples)(stream, &[0.1; 3]));
+        mix(&rig, 1);
+        dispatch_software_audio_mixer_callbacks(&rig.state);
+        assert_eq!(needs.load(Ordering::SeqCst), 2, "the refill re-armed it");
+        on_stream_needs_samples(stream, 2, None);
+        mix(&rig, 4);
+        dispatch_software_audio_mixer_callbacks(&rig.state);
+        assert_eq!(
+            needs.load(Ordering::SeqCst),
+            2,
+            "a cleared listener never runs"
+        );
+    }
+
     #[test]
     fn runs_a_completion_listener_once_and_only_when_dispatched() {
         let rig = rig();
@@ -253,6 +309,18 @@ mod mix_software_audio_frames {
     use super::*;
 
     #[test]
+    fn renders_silence_and_holds_the_clock_and_queue_while_the_device_is_suspended() {
+        let rig = rig();
+        start(&rig);
+        let suspend_device = rig.device.suspend_device.clone().unwrap();
+        suspend_device(rig.handle);
+        assert_samples(&mix(&rig, 2), &[0.0; 4]);
+        assert_eq!((rig.device.get_device_time)(rig.handle), 0.0);
+        (rig.device.resume_device)(rig.handle);
+        assert_samples(&mix(&rig, 1), &[0.1, 0.5]);
+    }
+
+    #[test]
     fn interleaves_then_overwrites_the_rest_with_silence_and_advances_the_clock() {
         let rig = rig();
         start(&rig);
@@ -313,6 +381,7 @@ mod take_software_audio_mixer_commands {
     #[test]
     fn returns_device_work_in_request_order_and_empties_the_queue() {
         let rig = rig();
+        (rig.device.suspend_device.clone().unwrap())(rig.handle);
         (rig.device.resume_device)(rig.handle);
         (rig.device.destroy_device)(rig.handle);
         let commands = take_software_audio_mixer_commands(&rig.state);
@@ -320,9 +389,10 @@ mod take_software_audio_mixer_commands {
             commands[..],
             [
                 SoftwareAudioCommand::Open(opened, RATE),
+                SoftwareAudioCommand::Suspend(suspended),
                 SoftwareAudioCommand::Resume(resumed),
                 SoftwareAudioCommand::Destroy(destroyed),
-            ] if [opened, resumed, destroyed] == [rig.handle; 3]
+            ] if [opened, suspended, resumed, destroyed] == [rig.handle; 4]
         ));
         assert!(take_software_audio_mixer_commands(&rig.state).is_empty());
     }

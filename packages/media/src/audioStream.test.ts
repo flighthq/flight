@@ -1,4 +1,5 @@
 import type { AudioDeviceHandle, AudioSourceHandle } from '@flighthq/host/contract';
+import { connectSignal } from '@flighthq/signals/contract';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -13,6 +14,7 @@ import {
   queueAudioStreamSamples,
   resumeAudioStream,
   setAudioStreamGain,
+  setAudioStreamLowWaterLength,
   setAudioStreamMuted,
   setAudioStreamPan,
   setAudioStreamSourceRoute,
@@ -22,6 +24,7 @@ import type { AudioStream, HostAudioDeviceCapability, HostAudioStreamCapability 
 interface StreamMock {
   device: HostAudioDeviceCapability;
   events: string[];
+  needsSamples: (() => void) | null;
   pending: number;
   position: number;
   refuse: boolean;
@@ -30,7 +33,7 @@ interface StreamMock {
 
 // One event log across both capabilities, so a test reads the order of every host call.
 function streamMock(): StreamMock {
-  const mock = { events: [] as string[], pending: 0, position: 0, refuse: false } as StreamMock;
+  const mock = { events: [] as string[], needsSamples: null, pending: 0, position: 0, refuse: false } as StreamMock;
   let nextSource = 20;
   const log = (event: string): void => {
     mock.events.push(event);
@@ -63,6 +66,10 @@ function streamMock(): StreamMock {
       log(`pending:${source}`);
       return mock.pending;
     },
+    onStreamNeedsSamples: (source, lowWaterLength, listener) => {
+      log(`needs-samples:${source}:${lowWaterLength}:${listener === null ? 'clear' : 'set'}`);
+      mock.needsSamples = listener;
+    },
     getStreamPosition: (source) => {
       log(`position:${source}`);
       return mock.position;
@@ -90,7 +97,16 @@ function takeEvents(mock: StreamMock): string[] {
 describe('createAudioStream', () => {
   it('allocates a stopped stream at unit gain and centre pan without a source', () => {
     const stream = createAudioStream(2, 48000);
-    expect(stream).toEqual({ channels: 2, gain: 1, muted: false, pan: 0, sampleRate: 48000, state: 'stopped' });
+    expect(stream).toEqual({
+      channels: 2,
+      gain: 1,
+      lowWaterLength: 0,
+      muted: false,
+      onNeedsSamples: stream.onNeedsSamples,
+      pan: 0,
+      sampleRate: 48000,
+      state: 'stopped',
+    });
     expect(getAudioStreamSourceHandle(stream)).toBe(0);
     expect(getAudioStreamPendingLength(stream)).toBe(0);
   });
@@ -172,10 +188,31 @@ describe('playAudioStream', () => {
       'create-stream:7:1:22050:20',
       'gain:20:0.5',
       'pan:20:-0.25',
+      'needs-samples:20:0:set',
       'start:20:0:0',
       'resume:7',
     ]);
     expect(stream.state).toBe('playing');
+  });
+
+  it('fires the needs-samples signal from the host listener at the low-water length', () => {
+    const mock = streamMock();
+    const stream = createAudioStream(2, 44100);
+    setAudioStreamLowWaterLength(stream, 512);
+    let fired = 0;
+    connectSignal(stream.onNeedsSamples, () => fired++);
+    expect(playAudioStream(mock.device, mock.stream, 7 as AudioDeviceHandle, stream)).toBe(true);
+    expect(takeEvents(mock)).toContain('needs-samples:20:512:set');
+    mock.needsSamples?.();
+    expect(fired).toBe(1);
+  });
+
+  it('plays without a needs-samples listener when the host cannot signal', () => {
+    const mock = streamMock();
+    delete mock.stream.onStreamNeedsSamples;
+    const stream = createAudioStream(2, 44100);
+    expect(playAudioStream(mock.device, mock.stream, 7 as AudioDeviceHandle, stream)).toBe(true);
+    expect(mock.needsSamples).toBe(null);
   });
 
   it('plays a muted stream silent', () => {
@@ -256,6 +293,21 @@ describe('setAudioStreamGain', () => {
     setAudioStreamGain(stream, 0.25);
     expect(takeEvents(mock)).toEqual(['gain:20:0.5', 'gain:20:0']);
     expect(stream.gain).toBe(0.25);
+  });
+});
+
+describe('setAudioStreamLowWaterLength', () => {
+  it('stores the mark and re-registers the live source listener', () => {
+    const idle = createAudioStream(2, 44100);
+    expect(setAudioStreamLowWaterLength(idle, 64)).toBe(64);
+    expect(idle.lowWaterLength).toBe(64);
+    const { mock, stream } = playing();
+    expect(setAudioStreamLowWaterLength(stream, 256)).toBe(256);
+    expect(takeEvents(mock)).toEqual(['needs-samples:20:256:set']);
+    destroyAudioStream(stream);
+    takeEvents(mock);
+    setAudioStreamLowWaterLength(stream, 128);
+    expect(takeEvents(mock)).toEqual([]);
   });
 });
 

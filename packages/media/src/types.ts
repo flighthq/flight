@@ -53,6 +53,9 @@ export interface HostAudioDeviceCapability {
   // never ends and the channel counts its loops by restarting on end.
   startSource(source: AudioSourceHandle, offset: number, duration: number): void;
   stopSource(source: AudioSourceHandle): void;
+  // Pauses the device's output and its clock, keeping every source, buffer and stream queue;
+  // `resumeDevice` continues from where it stopped. Optional: a host that cannot suspend a device omits it.
+  suspendDevice?(device: AudioDeviceHandle): void;
 }
 
 // The operation names only. HostAudioDeviceCapability is an Entity, so a bare `keyof` would also yield the
@@ -95,6 +98,11 @@ export interface HostAudioStreamCapability {
   // Queued frames the source has played since it was created; it does not advance while the source is
   // stopped or its queue is empty. An unknown source reads 0.
   getStreamPosition(source: AudioSourceHandle): number;
+  // Sets, or clears with null, the listener that runs when the playing source's pending frames fall to
+  // `lowWaterLength` or below. It runs once per fall, on the thread that pumps the host and never on the
+  // audio thread, and re-arms once queued frames rise above the mark. Optional: a host that cannot
+  // signal omits it, and the caller polls `getStreamPendingLength` instead.
+  onStreamNeedsSamples?(source: AudioSourceHandle, lowWaterLength: number, listener: (() => void) | null): void;
   // Appends interleaved samples after the frames already queued. Returns false, queueing nothing, for
   // an unknown or non-stream source or a slice that is not whole frames.
   queueStreamSamples(source: AudioSourceHandle, samples: ArrayLike<number>): boolean;
@@ -127,7 +135,12 @@ export interface AudioChannel {
 export interface AudioStream {
   readonly channels: number;
   gain: number;
+  // Pending frames at or below which `onNeedsSamples` fires while the stream plays.
+  lowWaterLength: number;
   muted: boolean;
+  // Fires on the host pump each time the stream's pending frames fall to `lowWaterLength` or below
+  // while it plays, when its host can signal.
+  readonly onNeedsSamples: Signal<void>;
   pan: number;
   readonly sampleRate: number;
   state: AudioChannelState;

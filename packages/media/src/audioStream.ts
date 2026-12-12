@@ -1,12 +1,22 @@
 import type { AudioDeviceHandle, AudioSourceHandle } from '@flighthq/host/contract';
 import { clamp } from '@flighthq/math/contract';
+import { createSignal, emitSignal } from '@flighthq/signals/contract';
 
 import type { AudioStream, HostAudioDeviceCapability, HostAudioStreamCapability } from './types.ts';
 
 // Allocates a stopped stream for interleaved PCM with the given channel count and sample rate, at unit
 // gain and centre pan. It owns no host source until playAudioStream.
 export function createAudioStream(channels: number, sampleRate: number): AudioStream {
-  return { channels, gain: 1, muted: false, pan: 0, sampleRate, state: 'stopped' };
+  return {
+    channels,
+    gain: 1,
+    lowWaterLength: 0,
+    muted: false,
+    onNeedsSamples: createSignal(),
+    pan: 0,
+    sampleRate,
+    state: 'stopped',
+  };
 }
 
 // Releases the stream's host source and its queued frames and leaves the stream stopped. Later reads
@@ -69,6 +79,9 @@ export function playAudioStream(
   hostAudioDevice.setSourceGain(sourceHandle, stream.muted ? 0 : stream.gain);
   hostAudioDevice.setSourcePan(sourceHandle, stream.pan);
   streamRoutes.get(stream)?.(sourceHandle);
+  hostAudioStream.onStreamNeedsSamples?.(sourceHandle, stream.lowWaterLength, () =>
+    emitSignal(stream.onNeedsSamples, undefined),
+  );
   stream.state = 'playing';
   streamRuntime.set(stream, { backend: hostAudioDevice, device, sourceHandle, streamBackend: hostAudioStream });
   hostAudioDevice.startSource(sourceHandle, 0, 0);
@@ -101,6 +114,17 @@ export function setAudioStreamGain(stream: AudioStream, value: number): number {
   stream.gain = value;
   const runtime = streamRuntime.get(stream);
   if (!stream.muted && runtime !== undefined) runtime.backend.setSourceGain(runtime.sourceHandle, value);
+  return value;
+}
+
+// Sets the pending-frame count at or below which `onNeedsSamples` fires, and applies it to the live
+// source when the stream owns one. Returns the stored value.
+export function setAudioStreamLowWaterLength(stream: AudioStream, value: number): number {
+  stream.lowWaterLength = value;
+  const runtime = streamRuntime.get(stream);
+  runtime?.streamBackend.onStreamNeedsSamples?.(runtime.sourceHandle, value, () =>
+    emitSignal(stream.onNeedsSamples, undefined),
+  );
   return value;
 }
 

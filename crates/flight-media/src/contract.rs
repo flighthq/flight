@@ -2,6 +2,7 @@
 //! declarations formerly published from `types`.
 
 pub use crate::audio_channel::*;
+pub use crate::audio_device::*;
 pub use crate::audio_mixer::*;
 pub use crate::audio_stream::*;
 pub use crate::enable_audio_mixer_guards::*;

@@ -130,7 +130,7 @@ fn is_fatal_cpal_error(kind: ErrorKind) -> bool {
     );
 }
 
-/// Opens, resumes and closes native streams as requested since the last call, then runs the completion
+/// Opens, suspends, resumes and closes native streams as requested since the last call, then runs the completion
 /// listeners of sounds that ended. Call it once per frame.
 pub fn pump_cpal_host(host: &mut CpalHost) {
     for command in take_software_audio_mixer_commands(&host.mixer) {
@@ -157,6 +157,17 @@ pub fn pump_cpal_host(host: &mut CpalHost) {
             SoftwareAudioCommand::Resume(device) => {
                 if let Some(stream) = host.streams.get(&device.0)
                     && let Err(error) = stream.play()
+                {
+                    set_software_audio_device_status(
+                        &host.mixer,
+                        device,
+                        SoftwareAudioDeviceStatus::Failed(error.to_string()),
+                    );
+                }
+            }
+            SoftwareAudioCommand::Suspend(device) => {
+                if let Some(stream) = host.streams.get(&device.0)
+                    && let Err(error) = stream.pause()
                 {
                     set_software_audio_device_status(
                         &host.mixer,

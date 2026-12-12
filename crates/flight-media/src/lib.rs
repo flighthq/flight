@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 mod audio_channel;
+mod audio_device;
 mod audio_mixer;
 mod audio_stream;
 mod enable_audio_mixer_guards;
@@ -29,6 +30,7 @@ pub use contract::AudioMixerGuardStateRef;
 pub use contract::AudioMixerMethods;
 pub use contract::AudioMixerOptions;
 pub use contract::AudioStream;
+pub use contract::AudioStreamNeedsSamplesListener;
 pub use contract::HostAudioCapabilities;
 pub use contract::HostAudioDeviceCapability;
 pub use contract::HostAudioMixerCapability;
@@ -88,6 +90,7 @@ pub use contract::play_video_resource;
 pub use contract::queue_audio_stream_samples;
 pub use contract::resume_all_audio_mixer_channels;
 pub use contract::resume_audio_channel;
+pub use contract::resume_audio_device;
 pub use contract::resume_audio_stream;
 pub use contract::resume_video_channel;
 pub use contract::route_audio_channel_to_mixer_bus;
@@ -104,6 +107,7 @@ pub use contract::set_audio_channel_playback_rate;
 pub use contract::set_audio_mixer_master_gain;
 pub use contract::set_audio_mixer_master_muted;
 pub use contract::set_audio_stream_gain;
+pub use contract::set_audio_stream_low_water_length;
 pub use contract::set_audio_stream_muted;
 pub use contract::set_audio_stream_pan;
 pub use contract::set_video_channel_current_time;
@@ -113,5 +117,6 @@ pub use contract::set_video_channel_playback_rate;
 pub use contract::stop_all_audio_mixer_channels;
 pub use contract::stop_audio_channel;
 pub use contract::stop_video_channel;
+pub use contract::suspend_audio_device;
 pub use contract::unroute_audio_channel_from_mixer_bus;
 pub use contract::unroute_audio_stream_from_mixer_bus;

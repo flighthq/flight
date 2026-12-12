@@ -59,6 +59,7 @@ fn fixture_host_audio_device_capability() -> HostAudioDeviceCapability {
         set_source_playback_rate: Arc::new(|_, _| unreachable!("fixture")),
         start_source: Arc::new(|_, _, _| unreachable!("fixture")),
         stop_source: Arc::new(|_| unreachable!("fixture")),
+        suspend_device: None,
     };
 }
 
@@ -118,6 +119,7 @@ fn fixture_host_audio_stream_capability() -> HostAudioStreamCapability {
         create_stream_source: Arc::new(|_, _, _| unreachable!("fixture")),
         get_stream_pending_length: Arc::new(|_| unreachable!("fixture")),
         get_stream_position: Arc::new(|_| unreachable!("fixture")),
+        on_stream_needs_samples: None,
         queue_stream_samples: Arc::new(|_, _| unreachable!("fixture")),
     };
 }

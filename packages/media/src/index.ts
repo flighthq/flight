@@ -19,6 +19,7 @@ export {
   setAudioChannelPlaybackRate,
   stopAudioChannel,
 } from './audioChannel.ts';
+export { resumeAudioDevice, suspendAudioDevice } from './audioDevice.ts';
 export {
   addAudioBusToMixer,
   createAudioBus,
@@ -51,6 +52,7 @@ export {
   queueAudioStreamSamples,
   resumeAudioStream,
   setAudioStreamGain,
+  setAudioStreamLowWaterLength,
   setAudioStreamMuted,
   setAudioStreamPan,
 } from './audioStream.ts';

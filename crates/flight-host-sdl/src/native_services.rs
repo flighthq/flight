@@ -2011,6 +2011,19 @@ impl SdlServiceNativeState {
                         );
                     }
                 }
+                SoftwareAudioCommand::Suspend(device) => {
+                    let Some(stream) = self.audio_streams.get(&device.0) else {
+                        continue;
+                    };
+                    // SAFETY: The creator thread owns this live SDL stream.
+                    if !unsafe { sdl_audio::SDL_PauseAudioStreamDevice(stream.stream.as_ptr()) } {
+                        set_software_audio_device_status(
+                            mixer,
+                            device,
+                            SoftwareAudioDeviceStatus::Failed(sdl3::get_error().to_string()),
+                        );
+                    }
+                }
             }
         }
     }

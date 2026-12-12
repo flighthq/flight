@@ -6,6 +6,8 @@ use test_support::*;
 
 #[path = "audio_channel_test.rs"]
 mod flight_media_audio_channel_test;
+#[path = "audio_device_test.rs"]
+mod flight_media_audio_device_test;
 #[path = "audio_mixer_test.rs"]
 mod flight_media_audio_mixer_test;
 #[path = "audio_stream_test.rs"]

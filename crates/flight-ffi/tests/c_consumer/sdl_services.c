@@ -52,6 +52,27 @@ static void count_gamepad_connect(void *context, void *event) {
   *connections += 1;
 }
 
+/* Pumps until *counter is nonzero, for up to two seconds of SDL's audio thread. */
+static bool pump_until_counted(FlightSdlServiceHost *host, const unsigned *counter) {
+  const struct timespec tick = {.tv_sec = 0, .tv_nsec = 5000000};
+  for (int attempt = 0; attempt < 400 && *counter == 0; attempt++) {
+    if (!flight_pump_sdl_service_host(host)) return false;
+    thrd_sleep(&tick, NULL);
+  }
+  return *counter != 0;
+}
+
+/* Pumps until the stream's position passes `held`, for up to two seconds of SDL's audio thread. */
+static bool pump_until_played_past(FlightSdlServiceHost *host, void *stream, size_t held) {
+  const struct timespec tick = {.tv_sec = 0, .tv_nsec = 5000000};
+  for (int attempt = 0; attempt < 400; attempt++) {
+    if (flight_get_audio_stream_position(stream) > held) return true;
+    if (!flight_pump_sdl_service_host(host)) return false;
+    thrd_sleep(&tick, NULL);
+  }
+  return false;
+}
+
 static int write_and_pump(FlightSdlServiceHost *host, void *clipboard, const char *text) {
   struct bool_result written = {0};
   flight_write_clipboard_text(clipboard, text, complete_bool, &written);
@@ -119,6 +140,30 @@ int main(int argc, char **argv) {
   size_t stream_pending = flight_get_audio_stream_pending_length(audio_stream);
   CHECK(stream_position <= 2 && stream_position + stream_pending <= 2);
   CHECK(flight_pump_sdl_service_host(host));
+
+  /* The stream asks for samples, on the pump and never on SDL's audio thread, once its pending
+   * frames fall to its low-water length. Setting the mark re-registers the live source. */
+  unsigned needs_samples = 0;
+  void *needs_connection = flight_connect_audio_stream_on_needs_samples(
+      audio_stream, count_change, &needs_samples, NULL, 0, false, NULL);
+  CHECK(needs_connection != NULL);
+  CHECK(flight_set_audio_stream_low_water_length(audio_stream, 64) == 64);
+  CHECK(flight_get_audio_stream_low_water_length(audio_stream) == 64);
+  CHECK(pump_until_counted(host, &needs_samples));
+
+  /* A suspended device renders nothing, so the stream's position holds while frames stay queued;
+   * resuming continues from the next queued frame. */
+  CHECK(flight_suspend_audio_device(audio, audio_handle));
+  CHECK(flight_pump_sdl_service_host(host));
+  float held_samples[16] = {0};
+  CHECK(flight_queue_audio_stream_samples(audio_stream, held_samples, 16));
+  size_t held_position = flight_get_audio_stream_position(audio_stream);
+  CHECK(!pump_until_played_past(host, audio_stream, held_position));
+  CHECK(flight_get_audio_stream_pending_length(audio_stream) == 8);
+  flight_resume_audio_device(audio, audio_handle);
+  CHECK(pump_until_played_past(host, audio_stream, held_position));
+  flight_free_signal_connection(needs_connection);
+
   flight_unroute_audio_stream_from_mixer_bus(audio_mixer_host, audio_mixer, audio_stream);
   CHECK(flight_is_audio_stream_playing(audio_stream));
   flight_destroy_audio_mixer(audio_mixer_host, audio_mixer);

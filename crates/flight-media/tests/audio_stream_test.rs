@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use flight_audio::AudioChannelState;
 use flight_host::{AudioDeviceHandle, AudioSourceHandle};
+use flight_signals::connect_signal;
 
 use super::*;
 
@@ -157,6 +158,7 @@ mod play_audio_stream {
                 "create-stream:7:1:22050:20",
                 "gain:20:0.5",
                 "pan:20:-0.25",
+                "needs-samples:20:0:set",
                 "start:20:0:0",
                 "resume:7"
             ]
@@ -252,6 +254,45 @@ mod play_audio_stream {
             AudioSourceHandle(0)
         );
     }
+
+    #[test]
+    fn fires_the_needs_samples_signal_from_the_host_listener_at_the_low_water_length() {
+        let (state, device) = audio_host();
+        let host_stream = audio_stream_host(&state);
+        let stream = create_audio_stream(2, 44_100.0);
+        set_audio_stream_low_water_length(&stream, 512);
+        let fired = Arc::new(Mutex::new(0));
+        let counter = fired.clone();
+        connect_signal(
+            &stream.read().unwrap().on_needs_samples,
+            Arc::new(move |_| *counter.lock().unwrap() += 1),
+            None,
+        );
+        assert!(play_audio_stream(
+            &device,
+            &host_stream,
+            AudioDeviceHandle(7),
+            &stream
+        ));
+        assert!(take_events(&state).contains(&"needs-samples:20:512:set".to_string()));
+        trigger_audio_stream_needs_samples(&state);
+        assert_eq!(*fired.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn plays_without_a_needs_samples_listener_when_the_host_cannot_signal() {
+        let (state, device) = audio_host();
+        let mut host_stream = audio_stream_host(&state);
+        host_stream.on_stream_needs_samples = None;
+        let stream = create_audio_stream(2, 44_100.0);
+        assert!(play_audio_stream(
+            &device,
+            &host_stream,
+            AudioDeviceHandle(7),
+            &stream
+        ));
+        assert!(state.lock().unwrap().stream_needs_samples.is_none());
+    }
 }
 
 mod queue_audio_stream_samples {
@@ -294,6 +335,24 @@ mod set_audio_stream_gain {
         set_audio_stream_gain(&stream, 0.25);
         assert_eq!(take_events(&state), ["gain:20:0.5", "gain:20:0"]);
         assert_eq!(stream.read().unwrap().gain, 0.25);
+    }
+}
+
+mod set_audio_stream_low_water_length {
+    use super::*;
+
+    #[test]
+    fn stores_the_mark_and_re_registers_the_live_source_listener() {
+        let stream = create_audio_stream(2, 44_100.0);
+        assert_eq!(set_audio_stream_low_water_length(&stream, 64), 64);
+        assert_eq!(stream.read().unwrap().low_water_length, 64);
+        let (state, stream) = super::stream();
+        assert_eq!(set_audio_stream_low_water_length(&stream, 256), 256);
+        assert_eq!(take_events(&state), ["needs-samples:20:256:set"]);
+        destroy_audio_stream(&stream);
+        take_events(&state);
+        set_audio_stream_low_water_length(&stream, 128);
+        assert!(take_events(&state).is_empty());
     }
 }
 

@@ -18,6 +18,7 @@ pub(crate) struct AudioMockState {
     pub listener_source: AudioSourceHandle,
     pub next_source: i32,
     pub refuse_stream: bool,
+    pub stream_needs_samples: Option<AudioStreamNeedsSamplesListener>,
     pub stream_pending: usize,
     pub stream_position: usize,
     pub time: f64,
@@ -43,6 +44,7 @@ pub(crate) fn audio_host() -> (Arc<Mutex<AudioMockState>>, HostAudioDeviceCapabi
     let rate_state = state.clone();
     let start_state = state.clone();
     let stop_state = state.clone();
+    let suspend_state = state.clone();
     let host = HostAudioDeviceCapability {
         provider,
         create_buffer: Arc::new(move |device, channels, length, sample_rate, data| {
@@ -145,6 +147,13 @@ pub(crate) fn audio_host() -> (Arc<Mutex<AudioMockState>>, HostAudioDeviceCapabi
                 .events
                 .push(format!("stop:{}", source.0));
         }),
+        suspend_device: Some(Arc::new(move |device| {
+            suspend_state
+                .lock()
+                .unwrap()
+                .events
+                .push(format!("suspend:{}", device.0));
+        })),
     };
     return (state, host);
 }
@@ -169,6 +178,7 @@ pub(crate) fn audio_stream_host(state: &Arc<Mutex<AudioMockState>>) -> HostAudio
     let pending_state = state.clone();
     let position_state = state.clone();
     let queue_state = state.clone();
+    let needs_samples_state = state.clone();
     return HostAudioStreamCapability {
         provider: Arc::new("audio-provider".to_string()),
         create_stream_source: Arc::new(move |device, channels, sample_rate| {
@@ -189,6 +199,15 @@ pub(crate) fn audio_stream_host(state: &Arc<Mutex<AudioMockState>>) -> HostAudio
             state.events.push(format!("pending:{}", source.0));
             state.stream_pending
         }),
+        on_stream_needs_samples: Some(Arc::new(move |source, low_water_length, listener| {
+            let mut state = needs_samples_state.lock().unwrap();
+            state.events.push(format!(
+                "needs-samples:{}:{low_water_length}:{}",
+                source.0,
+                if listener.is_some() { "set" } else { "clear" }
+            ));
+            state.stream_needs_samples = listener;
+        })),
         get_stream_position: Arc::new(move |source| {
             let mut state = position_state.lock().unwrap();
             state.events.push(format!("position:{}", source.0));
@@ -203,6 +222,13 @@ pub(crate) fn audio_stream_host(state: &Arc<Mutex<AudioMockState>>) -> HostAudio
             true
         }),
     };
+}
+
+pub(crate) fn trigger_audio_stream_needs_samples(state: &Arc<Mutex<AudioMockState>>) {
+    let listener = state.lock().unwrap().stream_needs_samples.clone();
+    if let Some(listener) = listener {
+        listener();
+    }
 }
 
 pub(crate) fn trigger_audio_end(state: &Arc<Mutex<AudioMockState>>) {

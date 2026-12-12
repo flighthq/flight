@@ -131,6 +131,7 @@ describe('webHostAudioDevice', () => {
         'setSourcePlaybackRate',
         'startSource',
         'stopSource',
+        'suspendDevice',
       ]),
     );
   });
@@ -175,6 +176,59 @@ describe('webHostAudioDevice source graph', () => {
     webHostAudioDevice.destroySource(source);
     expect(graph.panner.disconnect).toHaveBeenCalled();
     expect(graph.gain.disconnect).toHaveBeenCalled();
+  });
+});
+
+describe('webHostAudioDevice source graph', () => {
+  it('routes the buffer source through a panner into the gain, and leaves gain as the output', () => {
+    const graph = installFakeAudioContext();
+    const device = webHostAudioDevice.createDevice(44100);
+    const buffer = webHostAudioDevice.createBuffer(device, 1, 1, 44100, [new Float32Array(1)]);
+    const source = webHostAudioDevice.createSource(device, buffer);
+    webHostAudioDevice.startSource(source, 0, 0);
+
+    expect(graph.panner.connect).toHaveBeenCalledWith(graph.gain);
+    expect(graph.bufferSource.connect).toHaveBeenCalledWith(graph.panner);
+    expect(graph.bufferSource.connect).not.toHaveBeenCalledWith(graph.gain);
+    expect(getAudioSourceGainNode(webHostAudioDevice, source)).toBe(graph.gain as unknown as GainNode);
+  });
+
+  it('writes the pan value onto the panner param', () => {
+    const graph = installFakeAudioContext();
+    const device = webHostAudioDevice.createDevice(44100);
+    const buffer = webHostAudioDevice.createBuffer(device, 1, 1, 44100, [new Float32Array(1)]);
+    const source = webHostAudioDevice.createSource(device, buffer);
+
+    webHostAudioDevice.setSourcePan(source, -0.5);
+    expect(graph.panner.pan.value).toBe(-0.5);
+  });
+
+  it('ignores a pan set against an unknown source handle', () => {
+    installFakeAudioContext();
+    expect(() => webHostAudioDevice.setSourcePan(99 as unknown as AudioSourceHandle, 1)).not.toThrow();
+  });
+
+  it('disconnects the panner when the source is destroyed', () => {
+    const graph = installFakeAudioContext();
+    const device = webHostAudioDevice.createDevice(44100);
+    const buffer = webHostAudioDevice.createBuffer(device, 1, 1, 44100, [new Float32Array(1)]);
+    const source = webHostAudioDevice.createSource(device, buffer);
+    webHostAudioDevice.startSource(source, 0, 0);
+
+    webHostAudioDevice.destroySource(source);
+    expect(graph.panner.disconnect).toHaveBeenCalled();
+    expect(graph.gain.disconnect).toHaveBeenCalled();
+  });
+});
+
+describe('webHostAudioDevice suspend', () => {
+  it('suspends the device context and ignores an unknown device', () => {
+    const graph = installFakeAudioContext();
+    const device = webHostAudioDevice.createDevice(44100);
+    webHostAudioDevice.suspendDevice!(999 as unknown as AudioDeviceHandle);
+    expect(graph.suspended).toHaveLength(0);
+    webHostAudioDevice.suspendDevice!(device);
+    expect(graph.suspended).toHaveLength(1);
   });
 });
 
@@ -227,6 +281,46 @@ describe('webHostAudioStream', () => {
     expect(webHostAudioStream.queueStreamSamples(source, [0.6, 0.7])).toBe(true);
     expect(node.port.posted.at(-1)).toMatchObject({ type: 'queue' });
     expect(webHostAudioStream.getStreamPendingLength(source)).toBe(2);
+  });
+
+  it('asks for samples once per fall to the low-water length, off the worklet, and re-arms on refill', async () => {
+    const fake = installFakeWorkletContext();
+    const device = webHostAudioDevice.createDevice(48000);
+    const source = webHostAudioStream.createStreamSource(device, 1, 48000);
+    let needs = 0;
+    webHostAudioStream.onStreamNeedsSamples!(source, 2, () => needs++);
+    expect(webHostAudioStream.queueStreamSamples(source, [0.1, 0.1, 0.1, 0.1])).toBe(true);
+    webHostAudioDevice.startSource(source, 0, 0);
+    await fake.loaded;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(needs).toBe(0);
+    const node = fake.nodes[0];
+    node.port.onmessage!({ data: { type: 'played', frames: 1 } } as MessageEvent);
+    expect(needs).toBe(0);
+    node.port.onmessage!({ data: { type: 'played', frames: 1 } } as MessageEvent);
+    expect(needs).toBe(1);
+    node.port.onmessage!({ data: { type: 'played', frames: 2 } } as MessageEvent);
+    expect(needs).toBe(1);
+    expect(webHostAudioStream.queueStreamSamples(source, [0.1, 0.1, 0.1])).toBe(true);
+    node.port.onmessage!({ data: { type: 'played', frames: 1 } } as MessageEvent);
+    expect(needs).toBe(2);
+    webHostAudioStream.onStreamNeedsSamples!(source, 2, null);
+    node.port.onmessage!({ data: { type: 'played', frames: 2 } } as MessageEvent);
+    expect(needs).toBe(2);
+  });
+
+  it('asks a stream that starts dry for samples once it plays', async () => {
+    installFakeWorkletContext();
+    const device = webHostAudioDevice.createDevice(48000);
+    const source = webHostAudioStream.createStreamSource(device, 1, 48000);
+    let needs = 0;
+    webHostAudioStream.onStreamNeedsSamples!(source, 0, () => needs++);
+    await Promise.resolve();
+    expect(needs).toBe(0);
+    webHostAudioDevice.startSource(source, 0, 0);
+    expect(needs).toBe(0);
+    await Promise.resolve();
+    expect(needs).toBe(1);
   });
 
   it('shares the source gain and panner with the device operations', async () => {
@@ -346,7 +440,9 @@ function installFakeAudioContext(): {
     disconnect: ReturnType<typeof vi.fn>;
     pan: { value: number };
   };
+  suspended: unknown[];
 } {
+  const suspended: unknown[] = [];
   const gain = { connect: vi.fn(), disconnect: vi.fn(), gain: { value: 1 } };
   const panner = { connect: vi.fn(), disconnect: vi.fn(), pan: { value: 0 } };
   const bufferSource = {
@@ -366,10 +462,13 @@ function installFakeAudioContext(): {
     createGain = (): unknown => gain;
     createStereoPanner = (): unknown => panner;
     resume = async (): Promise<void> => {};
+    suspend = async (): Promise<void> => {
+      suspended.push(this);
+    };
   }
   globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext;
   globalThis.AudioBuffer = class {
     copyToChannel = (): void => {};
   } as unknown as typeof AudioBuffer;
-  return { bufferSource, gain, panner };
+  return { bufferSource, gain, panner, suspended };
 }

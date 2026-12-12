@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|591|unreachable|3943|blocking-carriers|1093
+summary|policy-exempt|593|unreachable|3943|blocking-carriers|1093
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1562,6 +1562,7 @@ exempt|flight_request_storage_persistence|host_capability|*const flight_sdk::Hos
 exempt|flight_reset_resource_loader|host_capability|transitive
 exempt|flight_resize_surface|host_capability|*const flight_sdk::HostSurfaceResizeCapability
 exempt|flight_resume_all_audio_mixer_channels|host_capability|transitive
+exempt|flight_resume_audio_device|host_capability|*const flight_sdk::HostAudioDeviceCapability
 exempt|flight_resume_resource_load|host_capability|transitive
 exempt|flight_resume_video_channel|host_capability|*const flight_sdk::HostSpawnCapability,*const flight_sdk::HostVideoCapability
 exempt|flight_reveal_shell_path|host_capability|*const flight_sdk::HostShellPathRevealCapability
@@ -1700,6 +1701,7 @@ exempt|flight_start_tray_icon_animation|host_capability|*const flight_sdk::HostT
 exempt|flight_stat_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_stop_all_audio_mixer_channels|host_capability|transitive
 exempt|flight_stop_video_channel|host_capability|*const flight_sdk::HostVideoCapability
+exempt|flight_suspend_audio_device|host_capability|*const flight_sdk::HostAudioDeviceCapability
 exempt|flight_trigger_haptic_impact|host_capability|*const flight_sdk::HostHapticsCapability
 exempt|flight_trigger_haptic_notification|host_capability|*const flight_sdk::HostHapticsCapability
 exempt|flight_trigger_haptic_selection|host_capability|*const flight_sdk::HostHapticsCapability

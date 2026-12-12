@@ -5,6 +5,7 @@ use std::sync::{Arc, RwLock};
 use flight_audio::AudioChannelState;
 use flight_entity::Ref;
 use flight_host::{AudioDeviceHandle, AudioSourceHandle};
+use flight_signals::{Signal, create_signal, emit_signal};
 
 use crate::media_clamp::clamp_media_value;
 use crate::types::*;
@@ -17,13 +18,19 @@ pub fn create_audio_stream(channels: usize, sample_rate: f32) -> Ref<AudioStream
     return Arc::new(RwLock::new(AudioStream {
         channels,
         gain: 1.0,
+        low_water_length: 0,
         muted: false,
+        on_needs_samples: create_signal(),
         pan: 0.0,
         sample_rate,
         source_route: None,
         state: AudioChannelState::Stopped,
         stream_runtime: None,
     }));
+}
+
+fn create_needs_samples_listener(signal: Signal<()>) -> AudioStreamNeedsSamplesListener {
+    return Arc::new(move || emit_signal(&signal, &()));
 }
 
 /// Releases the stream's host source and its queued frames and leaves the stream stopped. Later
@@ -117,7 +124,7 @@ pub fn play_audio_stream(
     device: AudioDeviceHandle,
     stream: &Ref<AudioStream>,
 ) -> bool {
-    let (channels, sample_rate, gain, pan, route) = {
+    let (channels, sample_rate, gain, pan, route, low_water_length, on_needs_samples) = {
         let stream = stream.read().unwrap();
         if stream.stream_runtime.is_some() {
             return false;
@@ -128,6 +135,8 @@ pub fn play_audio_stream(
             if stream.muted { 0.0 } else { stream.gain },
             stream.pan,
             stream.source_route.clone(),
+            stream.low_water_length,
+            stream.on_needs_samples.clone(),
         )
     };
     if channels == 0 || !(sample_rate > 0.0) {
@@ -141,6 +150,13 @@ pub fn play_audio_stream(
     (host_audio_device.set_source_pan)(source, pan);
     if let Some(route) = route {
         route(source);
+    }
+    if let Some(on_stream_needs_samples) = host_audio_stream.on_stream_needs_samples.as_ref() {
+        on_stream_needs_samples(
+            source,
+            low_water_length,
+            Some(create_needs_samples_listener(on_needs_samples)),
+        );
     }
     {
         let mut stream = stream.write().unwrap();
@@ -202,6 +218,28 @@ pub fn set_audio_stream_gain(stream: &Ref<AudioStream>, value: f32) -> f32 {
     };
     if !muted && let Some((backend, source)) = live_device_source(stream) {
         (backend.set_source_gain)(source, value);
+    }
+    return value;
+}
+
+/// Sets the pending-frame count at or below which `on_needs_samples` fires, and applies it to the
+/// live source when the stream owns one. Returns the stored value.
+pub fn set_audio_stream_low_water_length(stream: &Ref<AudioStream>, value: usize) -> usize {
+    let live = {
+        let mut stream = stream.write().unwrap();
+        stream.low_water_length = value;
+        stream.stream_runtime.as_ref().map(|runtime| {
+            (
+                runtime.stream_backend.clone(),
+                runtime.source_handle,
+                stream.on_needs_samples.clone(),
+            )
+        })
+    };
+    if let Some((backend, source, signal)) = live
+        && let Some(on_stream_needs_samples) = backend.on_stream_needs_samples.as_ref()
+    {
+        on_stream_needs_samples(source, value, Some(create_needs_samples_listener(signal)));
     }
     return value;
 }

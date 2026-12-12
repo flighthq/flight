@@ -14,6 +14,9 @@ use flight_video::{HostVideoCapability, VideoChannelState, VideoResource};
 /// One host source-ended callback.
 pub type AudioSourceEndedListener = Arc<dyn Fn() + Send + Sync>;
 
+/// One host stream needs-samples callback.
+pub type AudioStreamNeedsSamplesListener = Arc<dyn Fn() + Send + Sync>;
+
 /// Opaque routing callback installed by the mixer and re-applied to every replacement source.
 pub type AudioSourceRoute = Arc<dyn Fn(AudioSourceHandle) + Send + Sync>;
 
@@ -54,6 +57,9 @@ pub struct HostAudioDeviceCapability {
     pub set_source_playback_rate: Arc<dyn Fn(AudioSourceHandle, f32) + Send + Sync>,
     pub start_source: Arc<dyn Fn(AudioSourceHandle, f64, f64) + Send + Sync>,
     pub stop_source: Arc<dyn Fn(AudioSourceHandle) + Send + Sync>,
+    /// Pauses the device's output and its clock, keeping every source, buffer and stream queue;
+    /// `resume_device` continues from where it stopped. `None` when the host cannot suspend a device.
+    pub suspend_device: Option<Arc<dyn Fn(AudioDeviceHandle) + Send + Sync>>,
 }
 
 /// A platform mixer graph. All operations are provider-first: callers may select a different
@@ -97,6 +103,15 @@ pub struct HostAudioStreamCapability {
     /// Queued frames the source has played since it was created; it does not advance while the
     /// source is stopped or its queue is empty. An unknown source reads 0.
     pub get_stream_position: Arc<dyn Fn(AudioSourceHandle) -> usize + Send + Sync>,
+    /// Sets, or clears with `None`, the listener that runs when the playing source's pending frames
+    /// fall to the low-water length or below. It runs once per fall, on the thread that pumps the
+    /// host and never on the audio thread, and re-arms once queued frames rise above the mark. `None`
+    /// when the host cannot signal; poll `get_stream_pending_length` instead.
+    pub on_stream_needs_samples: Option<
+        Arc<
+            dyn Fn(AudioSourceHandle, usize, Option<AudioStreamNeedsSamplesListener>) + Send + Sync,
+        >,
+    >,
     /// Appends interleaved samples after the frames already queued. Returns false, queueing
     /// nothing, for an unknown or non-stream source or a slice that is not whole frames.
     pub queue_stream_samples: Arc<dyn Fn(AudioSourceHandle, &[f32]) -> bool + Send + Sync>,
@@ -121,6 +136,7 @@ pub enum AudioDeviceOperation {
     SetSourcePlaybackRate,
     StartSource,
     StopSource,
+    SuspendDevice,
 }
 
 /// Which bus property a write targeted when no mixer node received it.
@@ -193,7 +209,12 @@ pub(crate) struct AudioChannelRuntime {
 pub struct AudioStream {
     pub channels: usize,
     pub gain: f32,
+    /// Pending frames at or below which `on_needs_samples` fires while the stream plays.
+    pub low_water_length: usize,
     pub muted: bool,
+    /// Fires on the host pump each time the stream's pending frames fall to `low_water_length` or
+    /// below while it plays, when its host can signal.
+    pub on_needs_samples: Signal<()>,
     pub pan: f32,
     pub sample_rate: f32,
     pub state: AudioChannelState,
@@ -350,6 +371,7 @@ pub fn get_audio_device_operation_string(value: AudioDeviceOperation) -> &'stati
         AudioDeviceOperation::SetSourcePlaybackRate => "setSourcePlaybackRate",
         AudioDeviceOperation::StartSource => "startSource",
         AudioDeviceOperation::StopSource => "stopSource",
+        AudioDeviceOperation::SuspendDevice => "suspendDevice",
     };
 }
 
@@ -391,6 +413,7 @@ pub fn parse_audio_device_operation(value: &str) -> Option<AudioDeviceOperation>
         "setSourcePlaybackRate" => Some(AudioDeviceOperation::SetSourcePlaybackRate),
         "startSource" => Some(AudioDeviceOperation::StartSource),
         "stopSource" => Some(AudioDeviceOperation::StopSource),
+        "suspendDevice" => Some(AudioDeviceOperation::SuspendDevice),
         _ => None,
     };
 }

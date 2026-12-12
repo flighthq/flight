@@ -20,6 +20,7 @@ fn audio_device_host(destroyed: Arc<AtomicI32>) -> flight_sdk::HostAudioDeviceCa
         set_source_playback_rate: Arc::new(|_, _| {}),
         start_source: Arc::new(|_, _, _| {}),
         stop_source: Arc::new(|_| {}),
+        suspend_device: None,
     };
 }
 

@@ -198,6 +198,11 @@ function initializeWebAudioDeviceBackend(
     if (context !== undefined) context.resume().catch(() => {});
   };
 
+  out.suspendDevice = (device: AudioDeviceHandle): void => {
+    const context = devices.get(device as number);
+    if (context !== undefined) context.suspend().catch(() => {});
+  };
+
   out.setSourceGain = (source: AudioSourceHandle, gain: number): void => {
     const s = sources.get(source as number);
     if (s === undefined) return;
@@ -266,6 +271,16 @@ function initializeWebAudioDeviceBackend(
   };
 }
 
+// Runs the stream's refill listener once when it plays at or below its low-water length. It runs on the
+// main thread, from a worklet report or a microtask, never inside the worklet.
+function checkStreamNeedsSamples(stream: AudioStreamEntry): void {
+  const needs = stream.needsSamples;
+  if (needs === null || !needs.armed || !stream.playing || stream.closed) return;
+  if (Math.max(0, stream.queued - stream.played) > needs.lowWaterLength) return;
+  needs.armed = false;
+  needs.listener();
+}
+
 function closeStream(stream: AudioStreamEntry): void {
   stream.closed = true;
   stream.waiting = [];
@@ -291,7 +306,9 @@ function connectStreamNode(
     processorOptions: { channels: stream.channels, sampleRate },
   });
   node.port.onmessage = (event: MessageEvent<{ type: string; frames: number }>): void => {
-    if (event.data.type === 'played') stream.played += event.data.frames;
+    if (event.data.type !== 'played') return;
+    stream.played += event.data.frames;
+    checkStreamNeedsSamples(stream);
   };
   node.connect(pannerNode);
   stream.node = node;
@@ -334,6 +351,7 @@ function initializeWebAudioStreamBackend(
     const stream: AudioStreamEntry = {
       channels,
       closed: false,
+      needsSamples: null,
       node: null,
       playing: false,
       played: 0,
@@ -367,6 +385,19 @@ function initializeWebAudioStreamBackend(
     return sources.get(source as number)?.stream?.played ?? 0;
   };
 
+  out.onStreamNeedsSamples = (
+    source: AudioSourceHandle,
+    lowWaterLength: number,
+    listener: (() => void) | null,
+  ): void => {
+    const stream = sources.get(source as number)?.stream;
+    if (stream === undefined || stream === null) return;
+    const needs = listener === null ? null : { armed: true, listener, lowWaterLength };
+    stream.needsSamples = needs;
+    // A stream already dry gets no worklet report, so the first check runs off the caller's stack.
+    if (needs !== null) queueMicrotask(() => stream.needsSamples === needs && checkStreamNeedsSamples(stream));
+  };
+
   out.queueStreamSamples = (source: AudioSourceHandle, samples: ArrayLike<number>): boolean => {
     const stream = sources.get(source as number)?.stream;
     if (stream === undefined || stream === null || stream.closed || samples.length % stream.channels !== 0) {
@@ -376,6 +407,8 @@ function initializeWebAudioStreamBackend(
     // Copied, so the caller keeps its array and the copy can be transferred to the worklet.
     const copy = Float32Array.from(samples);
     stream.queued += copy.length / stream.channels;
+    const needs = stream.needsSamples;
+    if (needs !== null && stream.queued - stream.played > needs.lowWaterLength) needs.armed = true;
     if (stream.node === null) stream.waiting.push(copy);
     else stream.node.port.postMessage({ type: 'queue', samples: copy }, [copy.buffer]);
     return true;
@@ -416,11 +449,19 @@ interface AudioSourceEntry {
 interface AudioStreamEntry {
   channels: number;
   closed: boolean;
+  needsSamples: AudioStreamNeedsSamples | null;
   node: AudioWorkletNode | null;
   playing: boolean;
   played: number;
   queued: number;
   waiting: Float32Array[];
+}
+
+// A stream's refill listener; `armed` drops when it runs and rises once queued frames climb above the mark.
+interface AudioStreamNeedsSamples {
+  armed: boolean;
+  listener: () => void;
+  lowWaterLength: number;
 }
 
 interface WebAudioBackendPair {
@@ -439,6 +480,7 @@ function isContextExtendedBackend(
 function setStreamPlaying(stream: AudioStreamEntry, playing: boolean): void {
   stream.playing = playing;
   if (stream.node !== null) stream.node.port.postMessage({ type: playing ? 'play' : 'pause' });
+  if (playing) queueMicrotask(() => checkStreamNeedsSamples(stream));
 }
 
 function isSourceNodeExtendedBackend(
