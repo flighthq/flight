@@ -8,7 +8,9 @@ use flight_render::RenderProxy2D;
 use flight_render_gl::{GlClipForm, GlRenderState};
 use flight_scene2d_gl::contract::*;
 
-use crate::gl_test_helper::{calls_with, create_gl_state, last_call, make_scene2d_proxy, set_integer};
+use crate::gl_test_helper::{
+    calls_with, create_gl_state, last_call, make_scene2d_proxy, set_integer,
+};
 
 fn make_source(contour: bool) -> NodeRef {
     let object = flight_scene2d::create_display_object();
@@ -112,7 +114,10 @@ mod enable_gl_clip_support {
         let scissor = state.gl_runtime.borrow().current_scissor_rect.unwrap();
         assert_eq!((scissor.width, scissor.height), (0, 0));
         (hooks.pop_clip)(&mut state, &child_proxy, &child);
-        assert_eq!(state.gl_runtime.borrow().current_scissor_rect, parent_scissor);
+        assert_eq!(
+            state.gl_runtime.borrow().current_scissor_rect,
+            parent_scissor
+        );
     }
 
     #[test]
