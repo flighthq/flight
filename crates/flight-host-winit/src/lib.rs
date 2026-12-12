@@ -3,6 +3,7 @@
 mod input_translation;
 mod native_cursor;
 mod native_locale;
+mod native_power;
 
 pub use input_translation::*;
 
@@ -31,6 +32,7 @@ pub use contract::get_winit_host_input_ingress_capability;
 pub use contract::get_winit_host_input_source;
 pub use contract::get_winit_host_lifecycle_capability;
 pub use contract::get_winit_host_native_window;
+pub use contract::get_winit_host_power_capabilities;
 pub use contract::get_winit_host_screen_capabilities;
 pub use contract::get_winit_host_screen_query_capability;
 pub use contract::get_winit_host_shell_external_capability;

@@ -2,6 +2,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use flight_host_sdl::*;
+use flight_power::{
+    HostPowerKeepAwakeCapability, PowerKeepAwakeAcquireReason, PowerKeepAwakeMode,
+    PowerKeepAwakeReleaseReason, acquire_power_keep_awake, is_power_keep_awake_active,
+    release_power_keep_awake,
+};
+use futures::executor::block_on;
 
 fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
     let _: &'host flight_app::HostAppLocaleCapability = get_sdl_host_app_locale_capability(host);
@@ -258,6 +264,46 @@ fn display_available() -> bool {
     return std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
 }
 
+fn verify_keep_awake(host: &SdlHost) -> HostPowerKeepAwakeCapability {
+    let capability = get_sdl_host_power_capabilities(host)
+        .keep_awake
+        .as_ref()
+        .expect("live SDL display supplies keep-awake");
+    assert!(!is_power_keep_awake_active(capability));
+    assert_eq!(
+        block_on(acquire_power_keep_awake(
+            capability,
+            Some(PowerKeepAwakeMode::PreventAppSuspension),
+        ))
+        .reason,
+        PowerKeepAwakeAcquireReason::Unavailable,
+    );
+
+    // SAFETY: this test owns the live SDL video host on the creator thread.
+    assert!(unsafe { sdl3::sys::video::SDL_EnableScreenSaver() });
+    for _ in 0..2 {
+        assert_eq!(
+            block_on(acquire_power_keep_awake(capability, None)).reason,
+            PowerKeepAwakeAcquireReason::Ok,
+        );
+    }
+    assert!(is_power_keep_awake_active(capability));
+    // SAFETY: the SDL screen-saver state is queried on the video thread.
+    assert!(!unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() });
+    assert_eq!(
+        block_on(release_power_keep_awake(capability)).reason,
+        PowerKeepAwakeReleaseReason::Ok,
+    );
+    assert!(!is_power_keep_awake_active(capability));
+    // SAFETY: the SDL screen-saver state is queried on the video thread.
+    assert!(unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() });
+    assert_eq!(
+        block_on(acquire_power_keep_awake(capability, None)).reason,
+        PowerKeepAwakeAcquireReason::Ok,
+    );
+    return capability.clone();
+}
+
 fn only_sdl_window_id() -> u32 {
     let mut count = 0;
     // SAFETY: SDL owns the live host window; SDL_GetWindows returns an SDL-allocated pointer array.
@@ -491,7 +537,13 @@ fn main() {
     );
     (canvas.destroy_surface)(&canvas_surface);
     let surface = create_sdl_host_surface(&host);
+    let keep_awake = verify_keep_awake(&host);
     destroy_sdl_host(host).expect("destroy wgpu host");
+    assert!(!is_power_keep_awake_active(&keep_awake));
+    assert_eq!(
+        block_on(acquire_power_keep_awake(&keep_awake, None)).reason,
+        PowerKeepAwakeAcquireReason::Unavailable,
+    );
     assert!((canvas.create_surface)(1.0, 1.0).is_none());
     assert!(!(wgpu.is_supported)());
     assert_eq!(

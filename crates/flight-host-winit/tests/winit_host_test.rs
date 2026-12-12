@@ -4,6 +4,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use flight_host_winit::*;
+use flight_power::{
+    PowerKeepAwakeAcquireReason, PowerKeepAwakeMode, PowerKeepAwakeReleaseReason,
+    acquire_power_keep_awake, explain_host_power_capabilities, is_power_keep_awake_active,
+    release_power_keep_awake,
+};
+use futures::executor::block_on;
 
 fn assert_borrowed_lifetimes<'host>(host: &'host WinitHost) {
     let _: &'host flight_app::HostAppLocaleCapability = get_winit_host_app_locale_capability(host);
@@ -235,9 +241,48 @@ mod destroy_winit_host {
         let input_source = get_winit_host_input_source(&host).clone();
         let shell_external = get_winit_host_shell_external_capability(&host).clone();
         let wgpu = get_winit_host_wgpu_capability(&host).clone();
+        let power = get_winit_host_power_capabilities(&host);
+        let keep_awake = power.keep_awake.clone();
+        let mut explanation = flight_host::HostExplanation {
+            capabilities: Vec::new(),
+            groups: Vec::new(),
+        };
+        explain_host_power_capabilities(&mut explanation, power);
+        assert_eq!(explanation.capabilities[0].is_present, keep_awake.is_some());
+        if let Some(capability) = &keep_awake {
+            assert_eq!(
+                block_on(acquire_power_keep_awake(
+                    capability,
+                    Some(PowerKeepAwakeMode::PreventAppSuspension),
+                ))
+                .reason,
+                PowerKeepAwakeAcquireReason::Unavailable
+            );
+            assert_eq!(
+                block_on(acquire_power_keep_awake(capability, None)).reason,
+                PowerKeepAwakeAcquireReason::Ok,
+            );
+            assert!(is_power_keep_awake_active(capability));
+            assert_eq!(
+                block_on(release_power_keep_awake(capability)).reason,
+                PowerKeepAwakeReleaseReason::Ok,
+            );
+            assert!(!is_power_keep_awake_active(capability));
+            assert_eq!(
+                block_on(acquire_power_keep_awake(capability, None)).reason,
+                PowerKeepAwakeAcquireReason::Ok,
+            );
+        }
         let surface = create_winit_host_surface(&host);
         let device = get_winit_host_wgpu_device(&host).clone();
         destroy_winit_host(host).expect("destroy on the creator thread");
+        if let Some(capability) = &keep_awake {
+            assert!(!is_power_keep_awake_active(capability));
+            assert_eq!(
+                block_on(acquire_power_keep_awake(capability, None)).reason,
+                PowerKeepAwakeAcquireReason::Unavailable,
+            );
+        }
 
         cursor.set_cursor(Some("pointer"));
         let window = flight_app::create_app_window();

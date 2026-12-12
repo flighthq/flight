@@ -33,6 +33,7 @@ use flight_lifecycle::{
     AppLaunchKind, AppLifecycleState, HostLifecycleCapability, LifecycleListener,
     LifecycleUnsubscribe,
 };
+use flight_power::HostPowerCapabilities;
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrame, WgpuCanvasFrameError,
     WgpuNativeDevice, create_wgpu_native_device, create_wgpu_surface_context,
@@ -63,6 +64,7 @@ use winit::window::{Fullscreen, Window, WindowAttributes, WindowId, WindowLevel}
 use crate::input_translation::should_dispatch_winit_key_event;
 use crate::native_cursor::translate_winit_cursor;
 use crate::native_locale::create_winit_app_locale_capability;
+use crate::native_power::create_winit_power_capabilities;
 use crate::{
     build_winit_ime_text_data, build_winit_keyboard_data, build_winit_pointer_data,
     build_winit_text_data, build_winit_touch_data, build_winit_wheel_data, dispatch_winit_text,
@@ -197,6 +199,7 @@ pub struct WinitHost {
     app_locale_capability: HostAppLocaleCapability,
     app_loop_capability: HostAppLoopCapability,
     lifecycle_capability: HostLifecycleCapability,
+    power_capabilities: HostPowerCapabilities,
     screen_capabilities: HostScreenCapabilities,
     shell_external_capability: HostShellExternalCapability,
     cursor_backend: Arc<dyn CursorBackend>,
@@ -862,6 +865,7 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
             .map_err(|error| failure(WinitHostFailureKind::Window, error))?,
     );
     let provider: ProviderRef = Arc::new(ProviderIdentity);
+    let power_capabilities = create_winit_power_capabilities(&provider, &window);
     // The source and native-window handles carry an identity token, never the window itself, so a
     // retained handle cannot keep the native window alive past destroy.
     let source_handle: Arc<dyn Any + Send + Sync> = Arc::new(WindowIdentity);
@@ -940,6 +944,7 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
         app_locale_capability,
         app_loop_capability,
         lifecycle_capability,
+        power_capabilities,
         screen_capabilities,
         shell_external_capability,
         cursor_backend,
@@ -1121,6 +1126,11 @@ pub fn get_winit_host_lifecycle_capability(host: &WinitHost) -> &HostLifecycleCa
 /// Borrows the opaque native window handle.
 pub fn get_winit_host_native_window(host: &WinitHost) -> &NativeWindowHandle {
     return &host.native_window;
+}
+
+/// Borrows the native power slots available for this window's platform and display server.
+pub fn get_winit_host_power_capabilities(host: &WinitHost) -> &HostPowerCapabilities {
+    return &host.power_capabilities;
 }
 
 /// Borrows the monitor/screen capability group.
@@ -1922,6 +1932,11 @@ impl Drop for WinitHost {
     // `WinitHost` is !Send, so this runs on the creator thread. Pump any native window destruction
     // queued when the host releases its references.
     fn drop(&mut self) {
+        if let Some(capability) = &self.power_capabilities.keep_awake
+            && let Some(destroy) = &capability.destroy
+        {
+            destroy();
+        }
         self.application.state.release_native();
         let Some(mut event_loop) = self.event_loop.take() else {
             return;

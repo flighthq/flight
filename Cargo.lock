@@ -1351,6 +1351,7 @@ dependencies = [
  "flight-lifecycle",
  "flight-media",
  "flight-node",
+ "flight-power",
  "flight-preferences",
  "flight-render",
  "flight-render-gl",
@@ -1465,6 +1466,7 @@ dependencies = [
  "flight-interaction",
  "flight-lifecycle",
  "flight-node",
+ "flight-power",
  "flight-render",
  "flight-render-wgpu",
  "flight-scene2d",
@@ -1479,6 +1481,7 @@ dependencies = [
  "futures",
  "wgpu",
  "winit",
+ "x11rb",
 ]
 
 [[package]]

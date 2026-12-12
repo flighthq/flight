@@ -43,6 +43,11 @@ use flight_lifecycle::{
     AppLaunchKind, AppLifecycleState, HostLifecycleCapability, LifecycleListener,
     LifecycleUnsubscribe,
 };
+use flight_power::{
+    HostPowerCapabilities, HostPowerKeepAwakeCapability, PowerKeepAwakeAcquireReason,
+    PowerKeepAwakeAcquireResult, PowerKeepAwakeMode, PowerKeepAwakeReleaseReason,
+    PowerKeepAwakeReleaseResult,
+};
 use flight_render_gl::GlContextToken;
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrame, WgpuCanvasFrameError,
@@ -76,6 +81,7 @@ use sdl3::{EventPump, GamepadSubsystem, JoystickSubsystem, Sdl, VideoSubsystem};
 
 use crate::native_cursor::translate_sdl_cursor;
 use crate::native_locale::create_sdl_app_locale_capability;
+use crate::native_power::{SdlKeepAwakeCommand, SdlKeepAwakeState};
 use crate::{
     SdlGamepadIdMap, build_sdl_gamepad_axis_data, build_sdl_gamepad_button_data,
     build_sdl_keyboard_data, build_sdl_pointer_data, build_sdl_raw_gamepad_axis_data,
@@ -216,6 +222,7 @@ enum SdlWindowCommand {
     Fullscreen(bool),
     GamepadRumble(i32, GamepadRumbleOptions),
     Hide,
+    KeepAwake(SdlKeepAwakeCommand),
     Maximize,
     Minimize,
     PointerLock(bool, oneshot::Sender<bool>),
@@ -291,6 +298,7 @@ struct ProviderState {
     gamepads: Mutex<BTreeMap<i32, InputGamepadConnectData>>,
     trigger_buttons: Mutex<BTreeMap<(i32, i32), bool>>,
     commands: Mutex<Vec<SdlWindowCommand>>,
+    keep_awake: Mutex<SdlKeepAwakeState>,
     screens: Mutex<Vec<ScreenInfo>>,
     close_listeners: Mutex<Vec<Arc<CloseSubscription>>>,
     fullscreen_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
@@ -336,6 +344,7 @@ pub struct SdlHost {
     app_locale_capability: HostAppLocaleCapability,
     app_loop_capability: HostAppLoopCapability,
     lifecycle_capability: HostLifecycleCapability,
+    power_capabilities: HostPowerCapabilities,
     screen_capabilities: HostScreenCapabilities,
     shell_external_capability: HostShellExternalCapability,
     cursor_backend: Arc<dyn CursorBackend>,
@@ -388,6 +397,69 @@ fn create_app_loop_capability(state: &Arc<ProviderState>) -> HostAppLoopCapabili
                 .unwrap()
                 .remove(&handle.0);
         }),
+    };
+}
+
+fn create_sdl_power_capabilities(state: &Arc<ProviderState>) -> HostPowerCapabilities {
+    let acquire = state.clone();
+    let release = state.clone();
+    let active = state.clone();
+    let destroy = state.clone();
+    return HostPowerCapabilities {
+        keep_awake: Some(HostPowerKeepAwakeCapability {
+            acquire: Arc::new(move |mode| {
+                let state = acquire.clone();
+                Box::pin(async move {
+                    let reason = if mode == PowerKeepAwakeMode::PreventAppSuspension
+                        || !state.alive.load(Ordering::Acquire)
+                    {
+                        PowerKeepAwakeAcquireReason::Unavailable
+                    } else if std::thread::current().id() == state.creator_thread {
+                        state.keep_awake.lock().unwrap().acquire()
+                    } else {
+                        let (sender, receiver) = oneshot::channel();
+                        state.enqueue(SdlWindowCommand::KeepAwake(SdlKeepAwakeCommand::Acquire(
+                            sender,
+                        )));
+                        receiver.await.unwrap_or(PowerKeepAwakeAcquireReason::Unavailable)
+                    };
+                    return PowerKeepAwakeAcquireResult { reason };
+                })
+            }),
+            destroy: Some(Arc::new(move || {
+                if !destroy.alive.load(Ordering::Acquire) {
+                    return;
+                }
+                if std::thread::current().id() == destroy.creator_thread {
+                    destroy.keep_awake.lock().unwrap().destroy();
+                } else {
+                    destroy.keep_awake.lock().unwrap().close();
+                    destroy.enqueue(SdlWindowCommand::KeepAwake(SdlKeepAwakeCommand::Destroy));
+                }
+            })),
+            is_active: Arc::new(move || {
+                active.alive.load(Ordering::Acquire) && active.keep_awake.lock().unwrap().is_active()
+            }),
+            provider: state.provider.clone(),
+            release: Arc::new(move || {
+                let state = release.clone();
+                Box::pin(async move {
+                    let reason = if !state.alive.load(Ordering::Acquire) {
+                        PowerKeepAwakeReleaseReason::Inactive
+                    } else if std::thread::current().id() == state.creator_thread {
+                        state.keep_awake.lock().unwrap().release()
+                    } else {
+                        let (sender, receiver) = oneshot::channel();
+                        state.enqueue(SdlWindowCommand::KeepAwake(SdlKeepAwakeCommand::Release(
+                            sender,
+                        )));
+                        receiver.await.unwrap_or(PowerKeepAwakeReleaseReason::Inactive)
+                    };
+                    return PowerKeepAwakeReleaseResult { reason };
+                })
+            }),
+        }),
+        ..HostPowerCapabilities::default()
     };
 }
 
@@ -1056,6 +1128,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         gamepads: Mutex::new(BTreeMap::new()),
         trigger_buttons: Mutex::new(BTreeMap::new()),
         commands: Mutex::new(Vec::new()),
+        keep_awake: Mutex::new(SdlKeepAwakeState::default()),
         screens: Mutex::new(screens_from_video(&video)),
         close_listeners: Mutex::new(Vec::new()),
         fullscreen_listeners: Mutex::new(Vec::new()),
@@ -1075,6 +1148,10 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
     let app_locale_capability = create_sdl_app_locale_capability(&provider);
     let app_loop_capability = create_app_loop_capability(&state);
     let lifecycle_capability = create_lifecycle_capability(&state);
+    let power_capabilities = match video.current_video_driver() {
+        "dummy" | "offscreen" => HostPowerCapabilities::default(),
+        _ => create_sdl_power_capabilities(&state),
+    };
     let screen_capabilities = create_screen_capabilities(&state);
     let shell_external_capability = create_shell_external_capability(&state);
     let cursor_backend: Arc<dyn CursorBackend> = Arc::new(SdlCursorBackend {
@@ -1130,6 +1207,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         app_locale_capability,
         app_loop_capability,
         lifecycle_capability,
+        power_capabilities,
         screen_capabilities,
         shell_external_capability,
         cursor_backend,
@@ -1783,6 +1861,12 @@ pub fn get_sdl_host_native_window(host: &SdlHost) -> &NativeWindowHandle {
     return &host.native_window;
 }
 
+/// Borrows the host's power capabilities. Display sleep inhibition is available on SDL video drivers
+/// with a physical display and must be released before the host destroys video.
+pub fn get_sdl_host_power_capabilities(host: &SdlHost) -> &HostPowerCapabilities {
+    return &host.power_capabilities;
+}
+
 /// Borrows the provider-bound input target that names the host window for pointer lock.
 pub fn get_sdl_host_pointer_lock_target(host: &SdlHost) -> &Ref<InputTargetHandle> {
     return &host.targets.pointer_lock;
@@ -2042,6 +2126,7 @@ pub fn present_sdl_host_gl(host: &SdlHost) -> Result<(), SdlHostFailure> {
 pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure> {
     require_creator_thread(host)?;
     if !host.state.alive.load(Ordering::Acquire) {
+        host.state.finish_keep_awake_on_exit();
         return Ok(SdlPumpStatus::Exit(
             host.state.exit_code.load(Ordering::Acquire),
         ));
@@ -2067,6 +2152,7 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
     return Ok(if host.state.alive.load(Ordering::Acquire) {
         SdlPumpStatus::Continue
     } else {
+        host.state.finish_keep_awake_on_exit();
         SdlPumpStatus::Exit(host.state.exit_code.load(Ordering::Acquire))
     });
 }
@@ -2075,6 +2161,7 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
 pub fn request_sdl_host_exit(host: &SdlHost) -> Result<(), SdlHostFailure> {
     require_creator_thread(host)?;
     host.state.alive.store(false, Ordering::Release);
+    host.state.finish_keep_awake_on_exit();
     return Ok(());
 }
 
@@ -2382,9 +2469,18 @@ impl ProviderState {
     }
 
     fn enqueue(&self, command: SdlWindowCommand) {
+        let mut commands = self.commands.lock().unwrap();
         if self.alive.load(Ordering::Acquire) {
-            self.commands.lock().unwrap().push(command);
+            commands.push(command);
         }
+    }
+
+    fn finish_keep_awake_on_exit(&self) {
+        self.commands
+            .lock()
+            .unwrap()
+            .retain(|command| !matches!(command, SdlWindowCommand::KeepAwake(_)));
+        self.keep_awake.lock().unwrap().destroy();
     }
 
     fn fire_scheduled_frames(&self) {
@@ -2573,6 +2669,12 @@ impl SdlHost {
 
     fn apply_command(&mut self, command: SdlWindowCommand) {
         match command {
+            SdlWindowCommand::KeepAwake(command) => {
+                if self.state.alive.load(Ordering::Acquire) {
+                    self.state.keep_awake.lock().unwrap().apply(command);
+                }
+                return;
+            }
             SdlWindowCommand::GamepadRumble(gamepad, options) => {
                 let Some(joystick) = get_sdl_gamepad_joystick_id(&self.native.gamepad_ids, gamepad)
                 else {
@@ -2733,6 +2835,7 @@ impl SdlHost {
             SdlWindowCommand::Close
             | SdlWindowCommand::Cursor(_)
             | SdlWindowCommand::GamepadRumble(_, _)
+            | SdlWindowCommand::KeepAwake(_)
             | SdlWindowCommand::ReconfigureWgpu(_, _)
             | SdlWindowCommand::TextInput(_) => {}
         }
@@ -3492,6 +3595,9 @@ impl SdlHost {
 
     fn shutdown(&mut self) {
         self.state.shutdown();
+        if self.native.video.is_some() {
+            self.state.keep_awake.lock().unwrap().destroy();
+        }
         self.native.shutdown();
     }
 }

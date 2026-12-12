@@ -33,6 +33,7 @@ flight-input = { workspace = true }
 flight-interaction = { workspace = true }
 flight-lifecycle = { workspace = true }
 flight-media = { workspace = true, optional = true }
+flight-power = { workspace = true }
 flight-preferences = { workspace = true, optional = true }
 flight-render-gl = { workspace = true }
 flight-render-wgpu = { workspace = true }
