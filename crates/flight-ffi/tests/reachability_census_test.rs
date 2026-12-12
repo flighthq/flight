@@ -599,7 +599,8 @@ fn sdl_window_host_lends_input_notification_capabilities() {
 fn candidate_rectangle_reachability_matches_the_selected_host() {
     let functions = function_rows();
     let row = &functions["flight_set_input_text_candidate_rectangle"];
-    if cfg!(feature = "host-sdl") {
+    // SDL and winit each lend a text-input capability for their own source.
+    if cfg!(any(feature = "host-sdl", feature = "host-winit")) {
         assert_eq!((row.classification, row.blocker), ("reachable", "-"));
         assert!(
             !generated_baseline()

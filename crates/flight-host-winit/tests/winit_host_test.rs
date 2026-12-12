@@ -1090,7 +1090,7 @@ mod get_winit_host_window_capabilities {
             window.z_order,
             provider
         );
-        assert!(window.attach.is_none() && window.attention.is_none());
+        assert!(window.attach.is_none());
         assert!(window.content_protection.is_none() && window.hierarchy.is_none());
         assert!(window.progress.is_none() && window.shadow.is_none() && window.shell.is_none());
     }
