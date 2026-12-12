@@ -13,6 +13,12 @@ import { CompressionFraming } from './types.ts';
 // caller supplies that container-owned fact explicitly because the first raw bytes can also form a valid
 // zlib header. A nonzero `uncompressedLength` is a ceiling enforced while bytes are written; callers
 // without one pass 0 and retain the package-wide safety cap.
+
+/**
+ * Decompresses a DEFLATE or zlib stream, returning null on invalid input.
+ * RFC 1950 input must contain exactly one zlib stream ending with its Adler-32 checksum.
+ * Any bytes after that checksum are an error.
+ */
 export const decompressDeflate: Decompressor = (compressed, uncompressedLength, framing) => {
   const input = compressed as Uint8Array;
   let start = 0;
