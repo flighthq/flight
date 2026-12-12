@@ -39,6 +39,21 @@ struct outcome {
   bool has_error;
 };
 
+struct visibility_counts {
+  int shown;
+  int hidden;
+};
+
+static void on_shown(void *ctx) {
+  struct visibility_counts *counts = ctx;
+  counts->shown++;
+}
+
+static void on_hidden(void *ctx) {
+  struct visibility_counts *counts = ctx;
+  counts->hidden++;
+}
+
 static void on_settled(void *ctx, bool value, char *error) {
   struct settled *settled = ctx;
   settled->calls++;
@@ -104,6 +119,7 @@ int main(int argc, char **argv) {
   }
   void *geometry = flight_get_sdl_host_window_geometry_capability(host);
   void *attention = flight_get_sdl_host_window_attention_capability(host);
+  void *visibility = flight_get_sdl_host_window_visibility_capability(host);
   void *fullscreen = flight_get_sdl_host_element_fullscreen_capability(host);
   void *input_drop_file = flight_get_sdl_host_input_drop_file_capability(host);
   void *input_focus = flight_get_sdl_host_input_focus_capability(host);
@@ -113,12 +129,25 @@ int main(int argc, char **argv) {
   void *resize_target = flight_get_sdl_host_window_resize_target(host);
   void *fullscreen_target = flight_get_sdl_host_fullscreen_target(host);
   void *lock_target = flight_get_sdl_host_pointer_lock_target(host);
-  CHECK(geometry != NULL && attention != NULL && fullscreen != NULL && input_drop_file != NULL);
+  CHECK(geometry != NULL && attention != NULL && visibility != NULL && fullscreen != NULL);
+  CHECK(input_drop_file != NULL);
   CHECK(input_focus != NULL && input_source != NULL && input_text != NULL && pointer_lock != NULL);
   CHECK(resize_target != NULL && fullscreen_target != NULL && lock_target != NULL);
 
   /* A resize the window reports reaches the app window through the host's resize target. */
   void *win = flight_create_app_window();
+  struct visibility_counts visibility_counts = {0};
+  void *shown = flight_connect_app_window_on_activate(
+      win, on_shown, &visibility_counts, NULL, 0, false, NULL);
+  void *hidden = flight_connect_app_window_on_deactivate(
+      win, on_hidden, &visibility_counts, NULL, 0, false, NULL);
+  CHECK(shown != NULL && hidden != NULL);
+  flight_attach_window_visibility(visibility, win);
+  flight_hide_window(visibility, win);
+  CHECK(pump_until_called(host, &visibility_counts.hidden));
+  flight_show_window(visibility, win);
+  CHECK(pump_until_called(host, &visibility_counts.shown));
+  CHECK(visibility_counts.hidden == 1 && visibility_counts.shown == 1);
   flight_flash_window_frame(attention, win);
   flight_request_window_attention(attention, win, true);
   flight_request_window_attention(attention, win, false);
@@ -198,6 +227,10 @@ int main(int argc, char **argv) {
   flight_free_input_target_handle_ref(lock_target);
   flight_destroy_sdl_host(host);
   CHECK(orphaned.calls == 1 && !orphaned.value && !orphaned.has_error);
+  flight_disconnect_signal_connection(shown);
+  flight_disconnect_signal_connection(hidden);
+  flight_free_signal_connection(shown);
+  flight_free_signal_connection(hidden);
   flight_dispose_app_window(win);
   flight_free_app_window_ref(win);
 
