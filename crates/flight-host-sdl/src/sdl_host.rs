@@ -87,6 +87,8 @@ use crate::{
 
 #[cfg(test)]
 mod get_opaque_window_composite_alpha_mode_test;
+#[cfg(test)]
+mod gl_context_reset_test;
 
 /// Selects the one renderer initialized for an SDL host.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -179,6 +181,8 @@ struct GlSubscription {
     lost: Arc<dyn Fn() + Send + Sync>,
     _restored: Arc<dyn Fn() + Send + Sync>,
 }
+
+type GlGetGraphicsResetStatus = unsafe extern "C" fn() -> u32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InputAttachmentKind {
@@ -295,6 +299,7 @@ struct ProviderState {
     resize_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32, f64) + Send + Sync>>>>,
     // The one app window attached to the host's own native window, and who owns that window.
     attachment: Mutex<Option<(Weak<RwLock<AppWindow>>, WindowAttachmentOwnership)>>,
+    gl_lost: AtomicBool,
     gl_subscriptions: Mutex<Vec<Arc<GlSubscription>>>,
     gpu: Option<SdlWgpuShared>,
     gl_options: Option<GlContextOptions>,
@@ -314,6 +319,7 @@ struct SdlNativeState {
     cursor: Option<Cursor>,
     gpu: Option<SdlWgpuNativeResources>,
     gl_context: Option<GLContext>,
+    get_graphics_reset_status: Option<GlGetGraphicsResetStatus>,
     window: Option<Window>,
 }
 
@@ -495,6 +501,7 @@ fn create_gl_capabilities(state: &Arc<ProviderState>) -> HostGlCapabilities {
             provider: state.provider.clone(),
             create: Arc::new(move |_window, width, height, options| {
                 if !create_state.alive.load(Ordering::Acquire)
+                    || create_state.gl_lost.load(Ordering::Acquire)
                     || !create_state.matches_gl_options(options)
                 {
                     return None;
@@ -512,6 +519,7 @@ fn create_gl_capabilities(state: &Arc<ProviderState>) -> HostGlCapabilities {
             }),
             acquire: Arc::new(move |surface, options| {
                 if !acquire_state.alive.load(Ordering::Acquire)
+                    || acquire_state.gl_lost.load(Ordering::Acquire)
                     || !acquire_state.is_our_surface(surface)
                     || !acquire_state.matches_gl_options(options)
                 {
@@ -525,7 +533,9 @@ fn create_gl_capabilities(state: &Arc<ProviderState>) -> HostGlCapabilities {
                 }
             }),
             subscribe: Arc::new(move |surface, lost, restored| {
-                if !subscribe_state.is_our_surface(surface) {
+                if !subscribe_state.alive.load(Ordering::Acquire)
+                    || !subscribe_state.is_our_surface(surface)
+                {
                     return Arc::new(|| {});
                 }
                 let subscription = Arc::new(GlSubscription {
@@ -533,11 +543,14 @@ fn create_gl_capabilities(state: &Arc<ProviderState>) -> HostGlCapabilities {
                     lost,
                     _restored: restored,
                 });
-                subscribe_state
-                    .gl_subscriptions
-                    .lock()
-                    .unwrap()
-                    .push(subscription.clone());
+                let mut subscriptions = subscribe_state.gl_subscriptions.lock().unwrap();
+                if subscribe_state.gl_lost.load(Ordering::Acquire) {
+                    subscription.active.store(false, Ordering::Release);
+                    drop(subscriptions);
+                    (subscription.lost)();
+                    return Arc::new(|| {});
+                }
+                subscriptions.push(subscription.clone());
                 Arc::new(move || subscription.active.store(false, Ordering::Release))
             }),
         }),
@@ -870,8 +883,11 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
     let event_pump = sdl
         .event_pump()
         .map_err(|error| failure(SdlHostFailureKind::EventPump, error))?;
+    let mut gl_request_srgb = true;
+    let mut gl_reset_requested = false;
     if options.render_backend == SdlHostRenderBackend::Gl {
-        configure_gl_attributes(&video, options.gl_context_options.as_ref(), true);
+        gl_reset_requested =
+            configure_gl_attributes(&video, options.gl_context_options.as_ref(), true, true);
     }
     let mut builder = video.window(
         &options.title,
@@ -890,35 +906,92 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
             builder.metal_view();
         }
     }
-    let window = match builder.build() {
-        Ok(window) => window,
-        Err(error)
-            if options.render_backend == SdlHostRenderBackend::Gl
-                && error.to_string().contains("matching GLX visual") =>
-        {
-            eprintln!(
-                "flight-host-sdl OpenGL context note: the GLX display rejected an sRGB window visual; retrying with the same core context and a linear default framebuffer"
-            );
-            configure_gl_attributes(&video, options.gl_context_options.as_ref(), false);
-            builder
-                .build()
-                .map_err(|error| failure(SdlHostFailureKind::Window, error))?
-        }
-        Err(error) => return Err(failure(SdlHostFailureKind::Window, error)),
-    };
+    let mut window_result = builder.build();
+    if options.render_backend == SdlHostRenderBackend::Gl
+        && gl_request_srgb
+        && window_result
+            .as_ref()
+            .is_err_and(|error| error.to_string().contains("matching GLX visual"))
+    {
+        eprintln!(
+            "flight-host-sdl OpenGL context note: the GLX display rejected an sRGB window visual; retrying with a linear default framebuffer"
+        );
+        gl_request_srgb = false;
+        gl_reset_requested = configure_gl_attributes(
+            &video,
+            options.gl_context_options.as_ref(),
+            gl_request_srgb,
+            gl_reset_requested,
+        );
+        window_result = builder.build();
+    }
+    if options.render_backend == SdlHostRenderBackend::Gl
+        && gl_reset_requested
+        && window_result.is_err()
+    {
+        eprintln!(
+            "flight-host-sdl OpenGL context note: reset notification was refused while creating the window; retrying an ordinary core context"
+        );
+        gl_reset_requested = false;
+        configure_gl_attributes(
+            &video,
+            options.gl_context_options.as_ref(),
+            gl_request_srgb,
+            false,
+        );
+        window_result = builder.build();
+    }
+    if options.render_backend == SdlHostRenderBackend::Gl
+        && gl_request_srgb
+        && window_result
+            .as_ref()
+            .is_err_and(|error| error.to_string().contains("matching GLX visual"))
+    {
+        eprintln!(
+            "flight-host-sdl OpenGL context note: the GLX display rejected an sRGB window visual; retrying with a linear default framebuffer"
+        );
+        gl_request_srgb = false;
+        configure_gl_attributes(
+            &video,
+            options.gl_context_options.as_ref(),
+            gl_request_srgb,
+            false,
+        );
+        window_result = builder.build();
+    }
+    let window = window_result.map_err(|error| failure(SdlHostFailureKind::Window, error))?;
 
     let provider: ProviderRef = Arc::new(ProviderIdentity);
     let identity: Arc<SdlSurfaceIdentity> = Arc::new(SdlSurfaceIdentity);
     let source_handle: Arc<dyn Any + Send + Sync> = identity;
     let alive = Arc::new(AtomicBool::new(true));
-    let (gl_context, gl_token, gpu) = match options.render_backend {
+    let (gl_context, gl_token, get_graphics_reset_status, gpu) = match options.render_backend {
         SdlHostRenderBackend::Gl => {
-            let context = window
-                .gl_create_context()
-                .map_err(|error| failure(SdlHostFailureKind::GlContext, error))?;
+            let mut context_result = window.gl_create_context();
+            if context_result.is_err() && gl_reset_requested {
+                eprintln!(
+                    "flight-host-sdl OpenGL context note: reset notification was refused while creating the context; retrying an ordinary core context"
+                );
+                gl_reset_requested = false;
+                configure_gl_attributes(
+                    &video,
+                    options.gl_context_options.as_ref(),
+                    gl_request_srgb,
+                    false,
+                );
+                context_result = window.gl_create_context();
+            }
+            let context =
+                context_result.map_err(|error| failure(SdlHostFailureKind::GlContext, error))?;
             window
                 .gl_make_current(&context)
                 .map_err(|error| failure(SdlHostFailureKind::GlContext, error))?;
+            let get_graphics_reset_status =
+                if gl_reset_requested && sdl_gl_context_has_reset_notification() {
+                    load_gl_get_graphics_reset_status()
+                } else {
+                    None
+                };
             let desynchronized = options
                 .gl_context_options
                 .as_ref()
@@ -938,9 +1011,10 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
                     get_proc_address: Arc::new(sdl_gl_get_proc_address),
                 }),
             };
-            (Some(context), Some(token), None)
+            (Some(context), Some(token), get_graphics_reset_status, None)
         }
         SdlHostRenderBackend::Wgpu => (
+            None,
             None,
             None,
             Some(create_gpu_resources(
@@ -989,6 +1063,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         move_listeners: Mutex::new(Vec::new()),
         resize_listeners: Mutex::new(Vec::new()),
         attachment: Mutex::new(None),
+        gl_lost: AtomicBool::new(false),
         gl_subscriptions: Mutex::new(Vec::new()),
         gpu: gpu.as_ref().map(|gpu| gpu.shared.clone()),
         gl_options: options.gl_context_options.clone(),
@@ -1042,6 +1117,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         cursor: None,
         gpu,
         gl_context,
+        get_graphics_reset_status,
         window: Some(window),
     };
     let mut host = SdlHost {
@@ -1476,7 +1552,8 @@ fn configure_gl_attributes(
     video: &VideoSubsystem,
     options: Option<&GlContextOptions>,
     request_srgb: bool,
-) {
+    request_reset_notification: bool,
+) -> bool {
     let attributes = options.and_then(|options| options.context_attributes.as_ref());
     let antialias = options
         .and_then(|options| options.antialias)
@@ -1500,7 +1577,6 @@ fn configure_gl_attributes(
     #[cfg(target_os = "macos")]
     {
         gl.set_context_version(4, 1);
-        gl.set_context_flags().forward_compatible().set();
     }
     #[cfg(not(target_os = "macos"))]
     gl.set_context_version(3, 3);
@@ -1517,6 +1593,50 @@ fn configure_gl_attributes(
     }
     gl.set_multisample_buffers(u8::from(antialias));
     gl.set_multisample_samples(if antialias { 4 } else { 0 });
+
+    let mut context_flags = 0;
+    #[cfg(target_os = "macos")]
+    {
+        context_flags |= sdl3::sys::video::SDL_GLContextFlag::FORWARD_COMPATIBLE_FLAG.0;
+    }
+    if request_reset_notification {
+        context_flags |= sdl3::sys::video::SDL_GLContextFlag::ROBUST_ACCESS_FLAG.0;
+    }
+    let reset_notification = if request_reset_notification {
+        sdl3::sys::video::SDL_GLContextResetNotification::LOSE_CONTEXT.0
+    } else {
+        sdl3::sys::video::SDL_GLContextResetNotification::NO_NOTIFICATION.0
+    };
+    // SDL can reject robustness on a platform that still supports an ordinary core context. Treat
+    // the reset notification as optional and restore the baseline flags instead of making host
+    // creation fail (the safe wrappers panic when an attribute is refused).
+    let flags_applied = unsafe {
+        sdl3::sys::video::SDL_GL_SetAttribute(
+            sdl3::sys::video::SDL_GLAttr::CONTEXT_FLAGS,
+            context_flags,
+        )
+    };
+    let notification_applied = unsafe {
+        sdl3::sys::video::SDL_GL_SetAttribute(
+            sdl3::sys::video::SDL_GLAttr::CONTEXT_RESET_NOTIFICATION,
+            reset_notification,
+        )
+    };
+    if request_reset_notification && (!flags_applied || !notification_applied) {
+        context_flags &= !sdl3::sys::video::SDL_GLContextFlag::ROBUST_ACCESS_FLAG.0;
+        unsafe {
+            let _ = sdl3::sys::video::SDL_GL_SetAttribute(
+                sdl3::sys::video::SDL_GLAttr::CONTEXT_FLAGS,
+                context_flags,
+            );
+            let _ = sdl3::sys::video::SDL_GL_SetAttribute(
+                sdl3::sys::video::SDL_GLAttr::CONTEXT_RESET_NOTIFICATION,
+                sdl3::sys::video::SDL_GLContextResetNotification::NO_NOTIFICATION.0,
+            );
+        }
+        return false;
+    }
+    return request_reset_notification;
 }
 
 /// Ends the host's lifetime on the creator thread.
@@ -1811,7 +1931,10 @@ fn live_presentation_surface(state: Arc<ProviderState>) -> WgpuPresentationSurfa
 /// but the creator, for a wgpu host, and once the context is gone; it never changes which context
 /// is current.
 pub fn is_sdl_host_gl_context_current(host: &SdlHost) -> bool {
-    if require_creator_thread(host).is_err() || host.state.backend != SdlHostRenderBackend::Gl {
+    if require_creator_thread(host).is_err()
+        || host.state.backend != SdlHostRenderBackend::Gl
+        || host.state.gl_lost.load(Ordering::Acquire)
+    {
         return false;
     }
     return host
@@ -1840,6 +1963,12 @@ pub fn make_sdl_host_gl_context_current(host: &SdlHost) -> Result<(), SdlHostFai
             "this SDL host selected the wgpu backend",
         ));
     }
+    if host.state.gl_lost.load(Ordering::Acquire) {
+        return Err(failure(
+            SdlHostFailureKind::GlContext,
+            "the SDL GL context is lost",
+        ));
+    }
     let window = host.native.window.as_ref().ok_or_else(|| {
         failure(
             SdlHostFailureKind::GlContext,
@@ -1855,6 +1984,13 @@ pub fn make_sdl_host_gl_context_current(host: &SdlHost) -> Result<(), SdlHostFai
     window
         .gl_make_current(context)
         .map_err(|error| failure(SdlHostFailureKind::GlContext, error))?;
+    poll_sdl_host_gl_context_loss(host);
+    if host.state.gl_lost.load(Ordering::Acquire) {
+        return Err(failure(
+            SdlHostFailureKind::GlContext,
+            "the SDL GL context is lost",
+        ));
+    }
     return Ok(());
 }
 
@@ -1875,6 +2011,13 @@ pub fn present_sdl_host_gl(host: &SdlHost) -> Result<(), SdlHostFailure> {
             "this SDL host selected the wgpu backend",
         ));
     }
+    poll_sdl_host_gl_context_loss(host);
+    if host.state.gl_lost.load(Ordering::Acquire) {
+        return Err(failure(
+            SdlHostFailureKind::GlContext,
+            "the SDL GL context is lost",
+        ));
+    }
     host.native
         .window
         .as_ref()
@@ -1885,6 +2028,13 @@ pub fn present_sdl_host_gl(host: &SdlHost) -> Result<(), SdlHostFailure> {
             )
         })?
         .gl_swap_window();
+    poll_sdl_host_gl_context_loss(host);
+    if host.state.gl_lost.load(Ordering::Acquire) {
+        return Err(failure(
+            SdlHostFailureKind::GlContext,
+            "the SDL GL context is lost",
+        ));
+    }
     return Ok(());
 }
 
@@ -1912,6 +2062,7 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
     for event in events {
         host.dispatch_event(event)?;
     }
+    poll_sdl_host_gl_context_loss(host);
     host.state.fire_scheduled_frames();
     return Ok(if host.state.alive.load(Ordering::Acquire) {
         SdlPumpStatus::Continue
@@ -1989,6 +2140,82 @@ fn sdl_gl_get_proc_address(name: &str) -> *const c_void {
     return pointer.map_or(std::ptr::null(), |function| {
         function as *const () as *const c_void
     });
+}
+
+fn sdl_gl_context_has_reset_notification() -> bool {
+    let mut notification = sdl3::sys::video::SDL_GLContextResetNotification::NO_NOTIFICATION.0;
+    let available = unsafe {
+        sdl3::sys::video::SDL_GL_GetAttribute(
+            sdl3::sys::video::SDL_GLAttr::CONTEXT_RESET_NOTIFICATION,
+            &mut notification,
+        )
+    };
+    return available
+        && notification == sdl3::sys::video::SDL_GLContextResetNotification::LOSE_CONTEXT.0;
+}
+
+fn load_gl_get_graphics_reset_status() -> Option<GlGetGraphicsResetStatus> {
+    for name in [
+        "glGetGraphicsResetStatus",
+        "glGetGraphicsResetStatusARB",
+        "glGetGraphicsResetStatusKHR",
+        "glGetGraphicsResetStatusEXT",
+    ] {
+        let address = sdl_gl_get_proc_address(name);
+        if !address.is_null() {
+            // SAFETY: each named OpenGL entry point has the no-argument GLenum-returning
+            // signature represented by GlGetGraphicsResetStatus.
+            return Some(unsafe {
+                std::mem::transmute::<*const c_void, GlGetGraphicsResetStatus>(address)
+            });
+        }
+    }
+    return None;
+}
+
+fn sdl_gl_context_is_reset(get_graphics_reset_status: Option<GlGetGraphicsResetStatus>) -> bool {
+    let Some(get_graphics_reset_status) = get_graphics_reset_status else {
+        return false;
+    };
+    // SAFETY: the loader only returns a function pointer resolved for the host's current context.
+    return unsafe { get_graphics_reset_status() } != 0;
+}
+
+fn notify_gl_context_lost_subscribers(
+    gl_lost: &AtomicBool,
+    subscriptions: &Mutex<Vec<Arc<GlSubscription>>>,
+) {
+    if gl_lost.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let subscriptions = subscriptions.lock().unwrap().clone();
+    for subscription in subscriptions {
+        if subscription.active.load(Ordering::Acquire) {
+            (subscription.lost)();
+        }
+    }
+}
+
+fn notify_sdl_host_gl_context_lost(state: &ProviderState) {
+    if state.backend == SdlHostRenderBackend::Gl {
+        notify_gl_context_lost_subscribers(&state.gl_lost, &state.gl_subscriptions);
+    }
+}
+
+fn poll_sdl_host_gl_context_loss(host: &SdlHost) {
+    if host.state.backend != SdlHostRenderBackend::Gl
+        || host.state.gl_lost.load(Ordering::Acquire)
+        || !host
+            .native
+            .gl_context
+            .as_ref()
+            .is_some_and(GLContext::is_current)
+    {
+        return;
+    }
+    if sdl_gl_context_is_reset(host.native.get_graphics_reset_status) {
+        notify_sdl_host_gl_context_lost(&host.state);
+    }
 }
 
 // The host creates its window opaque, so nothing lies behind the surface to blend with. A
@@ -2264,10 +2491,9 @@ impl ProviderState {
         self.frame_callbacks.lock().unwrap().clear();
         *self.input.lock().unwrap() = InputAttachments::default();
         self.commands.lock().unwrap().clear();
+        notify_sdl_host_gl_context_lost(self);
         for subscription in self.gl_subscriptions.lock().unwrap().clone() {
-            if subscription.active.swap(false, Ordering::AcqRel) {
-                (subscription.lost)();
-            }
+            subscription.active.store(false, Ordering::Release);
         }
     }
 }
@@ -2291,6 +2517,7 @@ impl SdlNativeState {
     fn shutdown(&mut self) {
         // The unsafe wgpu surface is released before the raw SDL window handles it references.
         self.gpu.take();
+        self.get_graphics_reset_status = None;
         if self.gl_context.is_some() {
             if let Some(video) = &self.video {
                 let _ = video.gl_release_current_context();
