@@ -6418,7 +6418,9 @@ pub fn generate(config: GenerateConfig) {
         let contract = if manual_default {
             format!("Creates a {ty} at its own default; fill it field by field.")
         } else {
-            format!("Creates a {ty} with every field at its default (every optional field absent), the value a TypeScript caller writes as an empty literal; fill it field by field.")
+            format!(
+                "Creates a {ty} with every field at its default (every optional field absent), the value a TypeScript caller writes as an empty literal; fill it field by field."
+            )
         };
         writeln!(
             all_output,
