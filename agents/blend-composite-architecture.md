@@ -82,6 +82,15 @@ invariant sorts them:
 Custom operators/equations on either tier use the open registries (`registerGlBlendMode`,
 `registerGlCompositeOperator`) with a vendor prefix — the YOLO / extension escape hatch.
 
+**Registry parity (approved 2026-12-12, in progress).** The open blend registry exists for the reason
+above: a backend's fixed-function unit can express combinations Flight does not name, and the registry
+keeps them reachable without blessing an odd one. That holds for wgpu exactly as for GL — a
+`wgpu::BlendState` is a factor pair and an operation each for color and alpha — but only GL has the
+registry; the wgpu table is a closed `match` in both languages. `registerWgpuBlendMode` /
+`register_wgpu_blend_mode` is to be built with the same contract as the GL one (per render state,
+last-write-wins, vendor-prefixed keys, defaults registered by an explicit `registerDefault*` call).
+`registerGlCompositeOperator` is named above but does not exist yet on any backend.
+
 ## Per-backend reality
 
 `node.blend` fixed-function set is consistent except honest, substrate-permanent holes:
