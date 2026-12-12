@@ -573,13 +573,14 @@ fn main() {
         );
         (drop_release, focus_release)
     };
-    let visibility_release = (get_sdl_host_window_visibility_capability(&host)
-        .expect("window visibility capability")
-        .subscribe_visibility
-        .as_ref()
-        .expect("window visibility subscription"))(Arc::new(move |visible| {
-        recorded_visibility.lock().unwrap().push(visible);
-    }));
+    let visibility_release =
+        (get_sdl_host_window_visibility_capability(&host)
+            .expect("window visibility capability")
+            .subscribe_visibility
+            .as_ref()
+            .expect("window visibility subscription"))(Arc::new(move |visible| {
+            recorded_visibility.lock().unwrap().push(visible);
+        }));
     let foreign_target = flight_input::create_input_target_handle();
     let foreign_target = foreign_target.read().unwrap();
     let ignored_focus = (get_sdl_host_input_focus_capability(&host).subscribe)(

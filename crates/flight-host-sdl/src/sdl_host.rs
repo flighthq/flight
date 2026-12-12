@@ -3617,9 +3617,9 @@ impl SdlHost {
                 dispatch_visibility_listeners(&self.state, false);
                 self.refresh_window_snapshot();
             }
-            WindowEvent::Minimized
-            | WindowEvent::Maximized
-            | WindowEvent::Restored => self.refresh_window_snapshot(),
+            WindowEvent::Minimized | WindowEvent::Maximized | WindowEvent::Restored => {
+                self.refresh_window_snapshot()
+            }
             WindowEvent::EnterFullscreen => {
                 self.state.set_fullscreen(true);
                 self.refresh_window_snapshot();
