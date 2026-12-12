@@ -139,7 +139,9 @@ describe('webHostFullscreen', () => {
 
 describe('webHostWindowAppearance', () => {
   it('publishes exactly the appearance operations the web window covers', () => {
-    expect(Object.keys(webHostWindowAppearance)).toEqual(expect.arrayContaining(['setIcon', 'setIconPixels', 'setTitle']));
+    expect(Object.keys(webHostWindowAppearance)).toEqual(
+      expect.arrayContaining(['setIcon', 'setIconPixels', 'setTitle']),
+    );
   });
 
   it('writes the page-window title for an attached window', () => {
