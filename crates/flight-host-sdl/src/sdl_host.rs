@@ -2239,6 +2239,10 @@ fn mouse_state_to_mask(state: &MouseState) -> u32 {
         | (u32::from(state.x2()) << 4);
 }
 
+fn is_touch_generated_mouse(device: u32) -> bool {
+    return device == sdl3::sys::touch::SDL_TOUCH_MOUSEID.0;
+}
+
 /// Swaps the GL window buffers on the creator thread.
 pub fn present_sdl_host_gl(host: &SdlHost) -> Result<(), SdlHostFailure> {
     require_creator_thread(host)?;
@@ -3099,45 +3103,48 @@ impl SdlHost {
             Event::MouseMotion {
                 timestamp,
                 window_id,
+                which,
                 mousestate,
                 x,
                 y,
                 xrel,
                 yrel,
-                ..
-            } if self.is_our_window(window_id) => {
+            } if self.is_our_window(window_id) && !is_touch_generated_mouse(which) => {
                 self.dispatch_mouse_motion(timestamp, &mousestate, x, y, xrel, yrel);
             }
             Event::MouseButtonDown {
                 timestamp,
                 window_id,
+                which,
                 mouse_btn,
                 x,
                 y,
                 ..
-            } if self.is_our_window(window_id) => {
+            } if self.is_our_window(window_id) && !is_touch_generated_mouse(which) => {
                 self.dispatch_mouse_button(timestamp, mouse_btn, x, y, true);
             }
             Event::MouseButtonUp {
                 timestamp,
                 window_id,
+                which,
                 mouse_btn,
                 x,
                 y,
                 ..
-            } if self.is_our_window(window_id) => {
+            } if self.is_our_window(window_id) && !is_touch_generated_mouse(which) => {
                 self.dispatch_mouse_button(timestamp, mouse_btn, x, y, false);
             }
             Event::MouseWheel {
                 timestamp,
                 window_id,
+                which,
                 x,
                 y,
                 direction,
                 mouse_x,
                 mouse_y,
                 ..
-            } if self.is_our_window(window_id) => {
+            } if self.is_our_window(window_id) && !is_touch_generated_mouse(which) => {
                 let data = build_sdl_wheel_data(
                     mouse_x,
                     mouse_y,

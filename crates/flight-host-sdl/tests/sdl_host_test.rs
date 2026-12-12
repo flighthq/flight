@@ -607,6 +607,24 @@ fn main() {
     drop_release();
     for event in [
         sdl3::event::Event::MouseButtonDown {
+            timestamp: 0,
+            window_id,
+            which: sdl3::sys::touch::SDL_TOUCH_MOUSEID.0,
+            mouse_btn: sdl3::mouse::MouseButton::Left,
+            clicks: 1,
+            x: 10.0,
+            y: 20.0,
+        },
+        sdl3::event::Event::MouseButtonUp {
+            timestamp: 0,
+            window_id,
+            which: sdl3::sys::touch::SDL_TOUCH_MOUSEID.0,
+            mouse_btn: sdl3::mouse::MouseButton::Left,
+            clicks: 1,
+            x: 10.0,
+            y: 20.0,
+        },
+        sdl3::event::Event::MouseButtonDown {
             timestamp: 1,
             window_id,
             which: 0,
