@@ -473,10 +473,11 @@ fn main() {
         None,
     );
     let window_id = only_sdl_window_id();
+    let input_target = get_sdl_host_pointer_lock_target(&host).read().unwrap();
     let dropped_paths = Arc::new(Mutex::new(Vec::new()));
     let recorded_paths = dropped_paths.clone();
     let drop_release = (get_sdl_host_input_drop_file_capability(&host).subscribe)(
-        get_sdl_host_pointer_lock_target(&host),
+        &input_target,
         Arc::new(move |path| recorded_paths.lock().unwrap().push(path.to_string())),
     );
     let focus_count = Arc::new(AtomicUsize::new(0));
@@ -484,7 +485,7 @@ fn main() {
     let focused = focus_count.clone();
     let blurred = blur_count.clone();
     let focus_release = (get_sdl_host_input_focus_capability(&host).subscribe)(
-        get_sdl_host_pointer_lock_target(&host),
+        &input_target,
         Arc::new(move || {
             focused.fetch_add(1, Ordering::AcqRel);
         }),
@@ -493,6 +494,7 @@ fn main() {
         }),
     );
     let foreign_target = flight_input::create_input_target_handle();
+    let foreign_target = foreign_target.read().unwrap();
     let ignored_focus = (get_sdl_host_input_focus_capability(&host).subscribe)(
         &foreign_target,
         Arc::new(|| panic!("foreign target must not receive focus")),
