@@ -32,8 +32,12 @@ pub fn empty_text_format() -> TextFormat {
     };
 }
 
+/// A 10px-per-UTF-16-unit font. Like every host measure, it includes the format's tracking in each
+/// advance, so layout must not add letter spacing again.
 pub fn fixed_measure() -> TextMeasureFunction {
-    return Arc::new(|text: &str, _format: &TextFormat| text.encode_utf16().count() as f32 * 10.0);
+    return Arc::new(|text: &str, format: &TextFormat| {
+        return text.encode_utf16().count() as f32 * (10.0 + format.letter_spacing.unwrap_or(0.0));
+    });
 }
 
 pub fn format_ref(format: TextFormat) -> Ref<TextFormat> {

@@ -38,9 +38,10 @@ function emptyTextFormat(): TextFormat {
   };
 }
 
+// A 10px-per-UTF-16-unit font. Like every host measure, it includes the format's tracking in each
+// advance, so layout must not add letter spacing again.
 function fixedMeasure(): TextMeasureFunction {
-  return (text: string, _format: Readonly<TextFormat>) =>
-    Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)).length * 10.0;
+  return (text: string, format: Readonly<TextFormat>) => text.length * (10.0 + (format.letterSpacing ?? 0));
 }
 
 function formatRef(format: TextFormat): TextFormat {
@@ -94,6 +95,33 @@ function doLayout(params: TextLayoutParams): TextLayoutResult {
 // Joins each line's groups by source index and asserts the invariants every wrap must keep: groups
 // advance through the source in order, never start or end inside a surrogate pair, and no line's
 // glyphs (trailing space aside) extend past the wrap edge.
+// The x of the right edge of each line's last non-space glyph, so a test can see whether a line was
+// stretched to the wrap edge.
+function lineInkRightEdges(text: string, layout: Readonly<TextLayoutResult>): number[] {
+  const edges: number[] = [];
+  for (const group of layout.groups) {
+    while (edges.length <= group.lineIndex) edges.push(0);
+    let x = group.offsetX;
+    let index = group.startIndex;
+    for (const advance of group.positions) {
+      x += advance;
+      if (text[index] !== ' ' && text[index] !== '\n') edges[group.lineIndex] = Math.max(edges[group.lineIndex], x);
+      index += 1;
+    }
+  }
+  return edges;
+}
+
+function justifiedWrapParams(text: string, width: number): TextLayoutParams {
+  let format = baseFormat();
+  format.align = 'justify';
+  let params = paramsWithFormat(text, width, format);
+  params.height = 200.0;
+  params.multiline = true;
+  params.wordWrap = true;
+  return params;
+}
+
 function lineTexts(text: string, width: number, layout: Readonly<TextLayoutResult>): string[] {
   const lines: string[] = [];
   let previousEnd = 0;
@@ -164,7 +192,8 @@ describe('computeTextLayout', () => {
     params.formatRanges = [range(baseFormat(), 0, 4), range(spaced, 4, 8)];
     params.multiline = true;
     params.wordWrap = true;
-    expect(lineTexts(text, 60.0, doLayout(params))).toEqual(['abcd', 'ef', 'gh']);
+    // 'e' fits by its ink: 40px of 'abcd' plus 10px of 'e', its 10px of tracking dropped at the line end.
+    expect(lineTexts(text, 60.0, doLayout(params))).toEqual(['abcde', 'fgh']);
   });
   it('breaks an overlong word without splitting surrogate pairs', () => {
     expect(wrappedLineTexts('a\u{1F600}\u{1F600}\u{1F600}b c', 60.0)).toEqual(['a\u{1F600}\u{1F600}', '\u{1F600}b c']);
@@ -311,6 +340,23 @@ describe('computeTextLayout', () => {
     expect(doLayout(top).groups[0].offsetY).toEqual(topY);
     top.verticalAlign = 'bottom';
     expect(doLayout(top).groups[0].offsetY).toEqual(topY);
+  });
+  it('justifies a wrapped line flush to the wrap edge, not counting its trailing space', () => {
+    // 'aa bb ' wraps at 72px of room; its last glyph must end at the wrap edge.
+    const text = 'aa bb cc';
+    const result = doLayout(justifiedWrapParams(text, 76.0));
+    expect(lineTexts(text, 76.0, result)).toEqual(['aa bb', 'cc']);
+    expect(lineInkRightEdges(text, result)[0]).toBeCloseTo(76.0 - TEXT_LAYOUT_GUTTER, 4);
+  });
+  it('does not justify a line ending in a hard break inside a wrapped paragraph', () => {
+    const text = 'aa bb cc dd\nee ff';
+    const result = doLayout(justifiedWrapParams(text, 76.0));
+    expect(lineTexts(text, 76.0, result)).toEqual(['aa bb', 'cc dd', 'ee ff']);
+    expect(lineInkRightEdges(text, result)).toEqual([
+      76.0 - TEXT_LAYOUT_GUTTER,
+      TEXT_LAYOUT_GUTTER + 50.0,
+      TEXT_LAYOUT_GUTTER + 50.0,
+    ]);
   });
   it('justifies mid paragraph lines but not paragraph last lines', () => {
     const text = 'aa bb cc dd';
@@ -473,6 +519,32 @@ describe('computeTextLayout', () => {
   it('sets width to the sum of character advances', () => {
     const result = doLayout(singleRangeParams('abc', 1000.0));
     expect(result.groups[0].width).toEqual(30.0);
+  });
+  it('fits a letter-spaced word by its ink, not the tracking after its last glyph', () => {
+    // 'abcd' advances 4 x 15 = 60px but its ink ends 5px earlier, exactly at the 55px wrap edge.
+    let format = baseFormat();
+    format.letterSpacing = 5.0;
+    let params = paramsWithFormat('abcd', 59.0, format);
+    params.multiline = true;
+    params.wordWrap = true;
+    expect(lineTexts('abcd', 59.0, doLayout(params))).toEqual(['abcd']);
+  });
+  it('aligns a letter-spaced line by its ink, without the tracking after its last glyph', () => {
+    let format = baseFormat();
+    format.align = 'center';
+    format.letterSpacing = 10.0;
+    const result = doLayout(paramsWithFormat('ab', 104.0, format));
+    // Ink is 20 + 10 + 10 = 30px wide inside 100px of room.
+    expect(result.groups[0].offsetX).toEqual(TEXT_LAYOUT_GUTTER + 35.0);
+    expect(result.lineWidths[0]).toEqual(30.0);
+  });
+  it('takes letter spacing from the measured advance, not again per character', () => {
+    let format = baseFormat();
+    format.letterSpacing = 5.0;
+    const group = doLayout(paramsWithFormat('abc', 1000.0, format)).groups[0];
+    // The line's last glyph keeps no tracking after it.
+    expect(group.positions).toEqual([15.0, 15.0, 10.0]);
+    expect(group.width).toEqual(40.0);
   });
   it('shifts group offset x to center within container', () => {
     const unaligned = doLayout(singleRangeParams('hi', 100.0)).groups[0].offsetX;

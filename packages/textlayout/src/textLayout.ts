@@ -108,7 +108,8 @@ function charAdvances(
   startX = 0,
 ): void {
   out.length = 0;
-  const letterSpacing = format.letterSpacing ?? 0;
+  // The measure function's advances already include the format's letter spacing (a shaper applies
+  // tracking per glyph, a canvas measures with `letterSpacing` set), so it is not added here.
   const tabStops = format.tabStops;
   const kerningEnabled = format.kerning !== false;
   let currentX = startX;
@@ -141,8 +142,8 @@ function charAdvances(
     } else {
       advance = measure(char, format);
     }
-    out.push(advance + letterSpacing);
-    currentX += advance + letterSpacing;
+    out.push(advance);
+    currentX += advance;
     i += charLen;
   }
 }
@@ -268,6 +269,7 @@ function buildGroups(
   // Finalise the current line: set max ascent/height on all groups in it,
   // then advance the pen to the next line.
   function commitLine(): void {
+    removeLineEndTracking();
     for (let i = groups.length - 1; i >= 0; i--) {
       const g = groups[i];
       if (g.lineIndex < lineIndex) break;
@@ -282,6 +284,23 @@ function buildGroups(
     firstLineOfParagraph = false;
     activeGroup = null;
     updateLineMetrics();
+  }
+
+  // Letter spacing follows every glyph, but none belongs after the last glyph of a line: drop it
+  // from the line's final advance so line widths, alignment and justification measure the ink.
+  // A line ending in a space or tab keeps its advance, since that glyph is spacing already.
+  function removeLineEndTracking(): void {
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const group = groups[i];
+      if (group.lineIndex < lineIndex) return;
+      if (group.positions.length === 0) continue;
+      const last = text.charCodeAt(group.endIndex - 1);
+      if (last === 0x20 || last === 0x09) return;
+      const tracking = group.format.letterSpacing ?? 0;
+      group.positions[group.positions.length - 1] -= tracking;
+      group.width -= tracking;
+      return;
+    }
   }
 
   // Check whether maxLines has been reached. If so, append the truncation
@@ -414,8 +433,11 @@ function buildGroups(
   }
 
   // Measure a span without placing it (saves/restores rangeIndex state).
-  function measureSpan(start: number, end: number): { positions: number[]; width: number } {
-    if (start >= end) return { positions: [], width: 0 };
+  function measureSpan(
+    start: number,
+    end: number,
+  ): { inkWidth: number; positions: number[]; tracking: number[]; width: number } {
+    if (start >= end) return { inkWidth: 0, positions: [], tracking: [], width: 0 };
 
     const savedRangeIndex = rangeIndex;
     const savedFormat = { ...currentFormat };
@@ -423,6 +445,7 @@ function buildGroups(
 
     let idx = start;
     const allPositions: number[] = [];
+    const allTracking: number[] = [];
 
     while (idx < end) {
       const rangeEnd = Math.min(end, formatRange.end);
@@ -436,7 +459,12 @@ function buildGroups(
           measure,
           offsetX + baseX() + sumAdvances(allPositions),
         );
-        for (const p of _charAdvances) allPositions.push(p);
+        const tracking = currentFormat.letterSpacing ?? 0;
+        for (const p of _charAdvances) {
+          allPositions.push(p);
+          allTracking.push(text.charCodeAt(idx) === 0x09 ? 0 : tracking);
+          idx += codePointLength(text, idx);
+        }
         idx = rangeEnd;
       }
       if (idx >= end) break;
@@ -448,7 +476,10 @@ function buildGroups(
     formatRange = savedFormatRange;
     currentFormat = savedFormat;
 
-    return { positions: allPositions, width: sumAdvances(allPositions) };
+    // inkWidth leaves out the tracking after the span's last glyph, which a line end drops.
+    const width = sumAdvances(allPositions);
+    const inkWidth = width - (allTracking[allTracking.length - 1] ?? 0);
+    return { inkWidth, positions: allPositions, tracking: allTracking, width };
   }
 
   // Place the word [textIndex, wordEnd) across as many lines as it needs, breaking at code-point
@@ -460,8 +491,8 @@ function buildGroups(
 
     while (remaining < wordEnd) {
       if (truncated) return;
-      const { positions: advances, width: totalW } = measureSpan(remaining, wordEnd);
-      if (offsetX + totalW <= wrapWidth()) break;
+      const { inkWidth, positions: advances, tracking } = measureSpan(remaining, wordEnd);
+      if (offsetX + inkWidth <= wrapWidth()) break;
 
       let count = 0;
       let charCount = 0;
@@ -469,7 +500,7 @@ function buildGroups(
       let i = remaining;
       while (i < wordEnd && count < advances.length) {
         const cpLen = Math.min(codePointLength(text, i), wordEnd - i);
-        if (offsetX + w + advances[count] > wrapWidth()) break;
+        if (offsetX + w + advances[count] - tracking[count] > wrapWidth()) break;
         w += advances[count];
         count++;
         charCount += cpLen;
@@ -493,12 +524,12 @@ function buildGroups(
       placeSpan(textIndex, segmentEnd);
       return;
     }
-    let wordWidth = measureSpan(textIndex, wordEnd).width;
+    let wordWidth = measureSpan(textIndex, wordEnd).inkWidth;
     if (offsetX > 0 && offsetX + wordWidth > wrapWidth()) {
       trimTrailingSpace();
       commitLine();
       if (checkTruncation()) return;
-      wordWidth = measureSpan(textIndex, wordEnd).width;
+      wordWidth = measureSpan(textIndex, wordEnd).inkWidth;
     }
     if (offsetX + wordWidth > wrapWidth()) breakLongWord(wordEnd, segmentEnd);
     else placeSpan(textIndex, segmentEnd);
@@ -571,6 +602,7 @@ function buildGroups(
   }
 
   // Commit the final line.
+  removeLineEndTracking();
   for (let i = groups.length - 1; i >= 0; i--) {
     const g = groups[i];
     if (g.lineIndex < lineIndex) break;

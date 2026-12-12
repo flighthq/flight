@@ -166,7 +166,8 @@ fn char_advances(
     start_x: f32,
 ) {
     out.clear();
-    let letter_spacing = format.letter_spacing.unwrap_or(0.0);
+    // The measure function's advances already include the format's letter spacing (a shaper applies
+    // tracking per glyph, a canvas measures with `letterSpacing` set), so it is not added here.
     let tab_stops = format.tab_stops.as_deref();
     let kerning_enabled = format.kerning != Some(false);
     let mut current_x = start_x;
@@ -192,8 +193,8 @@ fn char_advances(
         } else {
             measure(&character, format)
         };
-        out.push(advance + letter_spacing);
-        current_x += advance + letter_spacing;
+        out.push(advance);
+        current_x += advance;
         index += char_length;
     }
 }
@@ -538,8 +539,8 @@ impl<'a> LayoutBuilder<'a> {
             if self.truncated {
                 return;
             }
-            let (advances, total_width) = self.measure_span(remaining, word_end);
-            if self.offset_x + total_width <= self.wrap_width() {
+            let (advances, tracking, ink_width) = self.measure_span(remaining, word_end);
+            if self.offset_x + ink_width <= self.wrap_width() {
                 break;
             }
 
@@ -550,7 +551,7 @@ impl<'a> LayoutBuilder<'a> {
             while index < word_end && count < advances.len() {
                 let code_point_length =
                     utf16_code_point_len(self.text, index).min(word_end - index);
-                if self.offset_x + width + advances[count] > self.wrap_width() {
+                if self.offset_x + width + advances[count] - tracking[count] > self.wrap_width() {
                     break;
                 }
                 width += advances[count];
@@ -631,6 +632,7 @@ impl<'a> LayoutBuilder<'a> {
             }
         }
 
+        self.remove_line_end_tracking();
         for group in self.groups.iter_mut().rev() {
             if group.line_index < self.line_index {
                 break;
@@ -703,6 +705,7 @@ impl<'a> LayoutBuilder<'a> {
     }
 
     fn commit_line(&mut self) {
+        self.remove_line_end_tracking();
         for group in self.groups.iter_mut().rev() {
             if group.line_index < self.line_index {
                 break;
@@ -751,14 +754,18 @@ impl<'a> LayoutBuilder<'a> {
         }
     }
 
-    fn measure_span(&mut self, start: usize, end: usize) -> (Vec<f32>, f32) {
+    /// The advances of `[start, end)` across its format ranges, the letter spacing each glyph's
+    /// advance carries after it (none for a tab), and the span's ink width: its advance less the
+    /// tracking after its last glyph, which a line end drops.
+    fn measure_span(&mut self, start: usize, end: usize) -> (Vec<f32>, Vec<f32>, f32) {
         if start >= end {
-            return (Vec::new(), 0.0);
+            return (Vec::new(), Vec::new(), 0.0);
         }
         let saved_range_index = self.range_index;
         let saved_format = self.current_format.clone();
         let mut index = start;
         let mut positions = Vec::new();
+        let mut tracking = Vec::new();
         while index < end {
             let range_end = end.min(self.format_ranges[self.range_index].end);
             if index < range_end {
@@ -772,7 +779,16 @@ impl<'a> LayoutBuilder<'a> {
                     self.measure,
                     self.offset_x + self.base_x() + sum_advances(&positions),
                 );
-                positions.extend(range_positions);
+                let range_tracking = self.current_format.letter_spacing.unwrap_or(0.0);
+                for position in range_positions {
+                    positions.push(position);
+                    tracking.push(if self.text[index] == 0x0009 {
+                        0.0
+                    } else {
+                        range_tracking
+                    });
+                    index += utf16_code_point_len(self.text, index).min(range_end - index);
+                }
                 index = range_end;
             }
             if index >= end || !self.advance_format_range() {
@@ -781,8 +797,8 @@ impl<'a> LayoutBuilder<'a> {
         }
         self.range_index = saved_range_index;
         self.current_format = saved_format;
-        let width = sum_advances(&positions);
-        return (positions, width);
+        let ink_width = sum_advances(&positions) - tracking.last().copied().unwrap_or(0.0);
+        return (positions, tracking, ink_width);
     }
 
     fn place_span(&mut self, start: usize, end: usize) {
@@ -862,19 +878,41 @@ impl<'a> LayoutBuilder<'a> {
             self.place_span(self.text_index, segment_end);
             return;
         }
-        let (_, mut word_width) = self.measure_span(self.text_index, word_end);
+        let (_, _, mut word_width) = self.measure_span(self.text_index, word_end);
         if self.offset_x > 0.0 && self.offset_x + word_width > self.wrap_width() {
             self.trim_trailing_space();
             self.commit_line();
             if self.check_truncation() {
                 return;
             }
-            word_width = self.measure_span(self.text_index, word_end).1;
+            word_width = self.measure_span(self.text_index, word_end).2;
         }
         if self.offset_x + word_width > self.wrap_width() {
             self.break_long_word(word_end, segment_end);
         } else {
             self.place_span(self.text_index, segment_end);
+        }
+    }
+
+    /// Letter spacing follows every glyph, but none belongs after the last glyph of a line: drops
+    /// it from the line's final advance so line widths, alignment and justification measure the
+    /// ink. A line ending in a space or tab keeps its advance, since that glyph is spacing already.
+    fn remove_line_end_tracking(&mut self) {
+        for group in self.groups.iter_mut().rev() {
+            if group.line_index < self.line_index {
+                return;
+            }
+            if group.positions.is_empty() {
+                continue;
+            }
+            let last = self.text[group.end_index - 1];
+            if last == 0x0020 || last == 0x0009 {
+                return;
+            }
+            let tracking = group.format.read().unwrap().letter_spacing.unwrap_or(0.0);
+            *group.positions.last_mut().unwrap() -= tracking;
+            group.width -= tracking;
+            return;
         }
     }
 

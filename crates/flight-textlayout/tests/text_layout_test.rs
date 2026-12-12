@@ -36,6 +36,38 @@ fn placed_ascii_text(text: &str, layout: &TextLayoutResult) -> String {
     return placed;
 }
 
+/// The x of the right edge of each line's last non-space glyph, so a test can see whether a line
+/// was stretched to the wrap edge.
+fn line_ink_right_edges(text: &str, layout: &TextLayoutResult) -> Vec<f32> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let mut edges: Vec<f32> = Vec::new();
+    for group in &layout.groups {
+        while edges.len() <= group.line_index {
+            edges.push(0.0);
+        }
+        let mut x = group.offset_x;
+        let mut index = group.start_index;
+        for advance in &group.positions {
+            x += advance;
+            if units[index] != 0x0020 && units[index] != 0x000a {
+                edges[group.line_index] = edges[group.line_index].max(x);
+            }
+            index += 1;
+        }
+    }
+    return edges;
+}
+
+fn justified_wrap_params(text: &str, width: f32) -> TextLayoutParams {
+    let mut format = base_format();
+    format.align = Some(TextFormatAlign::Justify);
+    let mut params = params_with_format(text, width, format);
+    params.height = 200.0;
+    params.multiline = Some(true);
+    params.word_wrap = Some(true);
+    return params;
+}
+
 fn wrapped_line_texts(text: &str, width: f32) -> Vec<String> {
     let mut params = single_range_params(text, width);
     params.multiline = Some(true);
@@ -128,7 +160,9 @@ mod compute_text_layout {
         params.multiline = Some(true);
         params.word_wrap = Some(true);
         let lines = line_texts(text, 60.0, &do_layout(params));
-        assert_eq!(lines, ["abcd", "ef", "gh"]);
+        // "e" fits by its ink: 40px of "abcd" plus 10px of "e", its 10px of tracking dropped at the
+        // line end.
+        assert_eq!(lines, ["abcde", "fgh"]);
     }
 
     #[test]
@@ -342,6 +376,31 @@ mod compute_text_layout {
     }
 
     #[test]
+    fn justifies_a_wrapped_line_flush_to_the_wrap_edge_not_counting_its_trailing_space() {
+        // "aa bb " wraps at 72px of room; its last glyph must end at the wrap edge.
+        let text = "aa bb cc";
+        let result = do_layout(justified_wrap_params(text, 76.0));
+        assert_eq!(line_texts(text, 76.0, &result), ["aa bb", "cc"]);
+        let edge = line_ink_right_edges(text, &result)[0];
+        assert!((edge - (76.0 - TEXT_LAYOUT_GUTTER)).abs() < 1e-4, "{edge}");
+    }
+
+    #[test]
+    fn does_not_justify_a_line_ending_in_a_hard_break_inside_a_wrapped_paragraph() {
+        let text = "aa bb cc dd\nee ff";
+        let result = do_layout(justified_wrap_params(text, 76.0));
+        assert_eq!(line_texts(text, 76.0, &result), ["aa bb", "cc dd", "ee ff"]);
+        assert_eq!(
+            line_ink_right_edges(text, &result),
+            [
+                76.0 - TEXT_LAYOUT_GUTTER,
+                TEXT_LAYOUT_GUTTER + 50.0,
+                TEXT_LAYOUT_GUTTER + 50.0
+            ]
+        );
+    }
+
+    #[test]
     fn justifies_mid_paragraph_lines_but_not_paragraph_last_lines() {
         let text = "aa bb cc dd";
         let mut format = base_format();
@@ -546,6 +605,38 @@ mod compute_text_layout {
     fn sets_width_to_the_sum_of_character_advances() {
         let result = do_layout(single_range_params("abc", 1000.0));
         assert_eq!(result.groups[0].width, 30.0);
+    }
+
+    #[test]
+    fn fits_a_letter_spaced_word_by_its_ink_not_the_tracking_after_its_last_glyph() {
+        // "abcd" advances 4 x 15 = 60px but its ink ends 5px earlier, exactly at the 55px wrap edge.
+        let mut format = base_format();
+        format.letter_spacing = Some(5.0);
+        let mut params = params_with_format("abcd", 59.0, format);
+        params.multiline = Some(true);
+        params.word_wrap = Some(true);
+        assert_eq!(line_texts("abcd", 59.0, &do_layout(params)), ["abcd"]);
+    }
+
+    #[test]
+    fn aligns_a_letter_spaced_line_by_its_ink_without_the_tracking_after_its_last_glyph() {
+        let mut format = base_format();
+        format.align = Some(TextFormatAlign::Center);
+        format.letter_spacing = Some(10.0);
+        let result = do_layout(params_with_format("ab", 104.0, format));
+        // Ink is 20 + 10 + 10 = 30px wide inside 100px of room.
+        assert_eq!(result.groups[0].offset_x, TEXT_LAYOUT_GUTTER + 35.0);
+        assert_eq!(result.line_widths[0], 30.0);
+    }
+
+    #[test]
+    fn takes_letter_spacing_from_the_measured_advance_not_again_per_character() {
+        let mut format = base_format();
+        format.letter_spacing = Some(5.0);
+        let result = do_layout(params_with_format("abc", 1000.0, format));
+        // The line's last glyph keeps no tracking after it.
+        assert_eq!(result.groups[0].positions, [15.0, 15.0, 10.0]);
+        assert_eq!(result.groups[0].width, 40.0);
     }
 
     #[test]
