@@ -1,4 +1,4 @@
-Signal inventory: 258 occurrences in 49 owning crates (45 named-export, 4 glob-export: flight-assets, flight-loader, flight-net, flight-share; each occurrence counted once under its defining crate) (254 fields, 4 function parameters/returns, 30 Ref-wrapped), 90 payload types
+Signal inventory: 259 occurrences in 49 owning crates (45 named-export, 4 glob-export: flight-assets, flight-loader, flight-net, flight-share; each occurrence counted once under its defining crate) (255 fields, 4 function parameters/returns, 30 Ref-wrapped), 90 payload types
 signal|flight-animation|flight-animation/src/types.rs|AnimationPlayer.on_event|Option<Signal<AnimationClipEvent>>|AnimationClipEvent
 signal|flight-animation|flight-animation/src/types.rs|AnimationPlayer.on_finished|Option<Signal<()>>|()
 signal|flight-animation|flight-animation/src/types.rs|AnimationPlayer.on_looped|Option<Signal<()>>|()
@@ -148,6 +148,7 @@ signal|flight-loader|flight-loader/src/types.rs|ResourceLoaderItemSignals.on_ite
 signal|flight-log|flight-log/src/log.rs|LogSignals.on_log_entry|Signal<LogEntry>|LogEntry
 signal|flight-log|flight-log/src/log.rs|LogSignals.on_log_error|Signal<LogEntry>|LogEntry
 signal|flight-media|flight-media/src/types.rs|AudioChannel.on_complete|Signal<()>|()
+signal|flight-media|flight-media/src/types.rs|AudioStream.on_needs_samples|Signal<()>|()
 signal|flight-media|flight-media/src/types.rs|MediaChannelSignals.on_buffering|Signal<()>|()
 signal|flight-media|flight-media/src/types.rs|MediaChannelSignals.on_complete|Signal<()>|()
 signal|flight-media|flight-media/src/types.rs|MediaChannelSignals.on_error|Signal<String>|String
@@ -259,7 +260,7 @@ signal|flight-tray|flight-tray/src/types.rs|HostTrayInteractionEventsCapability.
 signal|flight-tray|flight-tray/src/types.rs|HostTrayMenuSelectionEventsCapability.get_signal|Arc<dyn Fn(&Ref<TrayIcon>) -> Option<Signal<TrayMenuSelectionEvent>> + Send + Sync>|TrayMenuSelectionEvent
 signal|flight-trianglebatch|flight-trianglebatch/src/types.rs|TriangleBatchSignals.on_cleared|Signal<()>|()
 signal|flight-trianglebatch|flight-trianglebatch/src/types.rs|TriangleBatchSignals.on_invalidated|Signal<u32>|u32
-payload|()|83
+payload|()|84
 payload|(Ref<Notification>, String)|1
 payload|(Ref<Notification>, String, String)|1
 payload|(Ref<TreeViewControllerItem>, bool)|1
@@ -499,6 +500,7 @@ producer|flight-loader|ResourceLoaderItemSignals.on_item_start|skip|payload has 
 producer|flight-log|LogSignals.on_log_entry|get
 producer|flight-log|LogSignals.on_log_error|get
 producer|flight-media|AudioChannel.on_complete|ref-connect
+producer|flight-media|AudioStream.on_needs_samples|ref-connect
 producer|flight-media|MediaChannelSignals.on_buffering|ref-connect
 producer|flight-media|MediaChannelSignals.on_complete|ref-connect
 producer|flight-media|MediaChannelSignals.on_error|skip|payload has no connect wrapper
