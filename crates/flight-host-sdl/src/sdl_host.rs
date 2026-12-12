@@ -421,7 +421,9 @@ fn create_sdl_power_capabilities(state: &Arc<ProviderState>) -> HostPowerCapabil
                         state.enqueue(SdlWindowCommand::KeepAwake(SdlKeepAwakeCommand::Acquire(
                             sender,
                         )));
-                        receiver.await.unwrap_or(PowerKeepAwakeAcquireReason::Unavailable)
+                        receiver
+                            .await
+                            .unwrap_or(PowerKeepAwakeAcquireReason::Unavailable)
                     };
                     return PowerKeepAwakeAcquireResult { reason };
                 })
@@ -438,7 +440,8 @@ fn create_sdl_power_capabilities(state: &Arc<ProviderState>) -> HostPowerCapabil
                 }
             })),
             is_active: Arc::new(move || {
-                active.alive.load(Ordering::Acquire) && active.keep_awake.lock().unwrap().is_active()
+                active.alive.load(Ordering::Acquire)
+                    && active.keep_awake.lock().unwrap().is_active()
             }),
             provider: state.provider.clone(),
             release: Arc::new(move || {
@@ -453,7 +456,9 @@ fn create_sdl_power_capabilities(state: &Arc<ProviderState>) -> HostPowerCapabil
                         state.enqueue(SdlWindowCommand::KeepAwake(SdlKeepAwakeCommand::Release(
                             sender,
                         )));
-                        receiver.await.unwrap_or(PowerKeepAwakeReleaseReason::Inactive)
+                        receiver
+                            .await
+                            .unwrap_or(PowerKeepAwakeReleaseReason::Inactive)
                     };
                     return PowerKeepAwakeReleaseResult { reason };
                 })

@@ -33,7 +33,9 @@ pub(crate) fn create_winit_power_capabilities(
                 Box::pin(async move {
                     let mut state = state.lock().unwrap();
                     let reason = match state.as_mut() {
-                        Some((backend, held)) if mode == PowerKeepAwakeMode::PreventDisplaySleep => {
+                        Some((backend, held))
+                            if mode == PowerKeepAwakeMode::PreventDisplaySleep =>
+                        {
                             if *held || backend.acquire() {
                                 *held = true;
                                 PowerKeepAwakeAcquireReason::Ok
@@ -51,7 +53,11 @@ pub(crate) fn create_winit_power_capabilities(
                 let _ = state.lock().unwrap().take();
             })),
             is_active: Arc::new(move || {
-                active.lock().unwrap().as_ref().is_some_and(|(_, held)| *held)
+                active
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|(_, held)| *held)
             }),
             provider: provider.clone(),
             release: Arc::new(move || {
@@ -108,7 +114,7 @@ mod platform {
                 .ok()?
                 .reply()
                 .ok()?;
-            // Suspend was introduced in MIT-SCREEN-SAVER 1.1.
+            // Suspend was introduced in version 1.1 of the X screen saver extension.
             return ((version.server_major_version, version.server_minor_version) >= (1, 1))
                 .then_some(Self(connection));
         }
@@ -164,8 +170,11 @@ mod platform {
         pub(super) fn acquire(&mut self) -> bool {
             // SAFETY: the C strings are NUL-terminated, and every created CFString is released.
             unsafe {
-                let kind =
-                    CFStringCreateWithCString(ptr::null(), c"PreventUserIdleDisplaySleep".as_ptr(), UTF8);
+                let kind = CFStringCreateWithCString(
+                    ptr::null(),
+                    c"PreventUserIdleDisplaySleep".as_ptr(),
+                    UTF8,
+                );
                 if kind.is_null() {
                     return false;
                 }
@@ -249,11 +258,16 @@ mod platform {
         }
 
         pub(super) fn acquire(&mut self) -> bool {
-            let mut reason = "Flight display".encode_utf16().chain([0]).collect::<Vec<_>>();
+            let mut reason = "Flight display"
+                .encode_utf16()
+                .chain([0])
+                .collect::<Vec<_>>();
             let context = ReasonContext {
                 version: REASON_CONTEXT_VERSION,
                 flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,
-                reason: RequestReason { simple: reason.as_mut_ptr() },
+                reason: RequestReason {
+                    simple: reason.as_mut_ptr(),
+                },
             };
             // SAFETY: the Windows reason context points to a live, NUL-terminated Unicode string.
             let request = unsafe { PowerCreateRequest(&context) };
@@ -286,7 +300,9 @@ mod platform {
 
     impl Drop for DisplayInhibitor {
         fn drop(&mut self) {
-            if !self.release() && let Some(handle) = self.0.take() {
+            if !self.release()
+                && let Some(handle) = self.0.take()
+            {
                 // SAFETY: closing the remaining owned handle drops its associated power request.
                 unsafe { CloseHandle(std::ptr::without_provenance_mut(handle)) };
             }
