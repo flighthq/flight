@@ -118,8 +118,13 @@ int main(int argc, char **argv) {
     return 1;
   }
   void *geometry = flight_get_sdl_host_window_geometry_capability(host);
+  void *appearance = flight_get_sdl_host_window_appearance_capability(host);
   void *attention = flight_get_sdl_host_window_attention_capability(host);
+  void *window_fullscreen = flight_get_sdl_host_window_fullscreen_capability(host);
+  void *window_state = flight_get_sdl_host_window_state_capability(host);
   void *visibility = flight_get_sdl_host_window_visibility_capability(host);
+  void *screen_display_mode = flight_get_sdl_host_screen_display_mode_capability(host);
+  void *screen_query = flight_get_sdl_host_screen_query_capability(host);
   const void *power = flight_get_sdl_host_power_capabilities(host);
   void *keep_awake = flight_get_sdl_host_power_keep_awake_capability(host);
   void *fullscreen = flight_get_sdl_host_element_fullscreen_capability(host);
@@ -131,7 +136,9 @@ int main(int argc, char **argv) {
   void *resize_target = flight_get_sdl_host_window_resize_target(host);
   void *fullscreen_target = flight_get_sdl_host_fullscreen_target(host);
   void *lock_target = flight_get_sdl_host_pointer_lock_target(host);
-  CHECK(geometry != NULL && attention != NULL && visibility != NULL && fullscreen != NULL);
+  CHECK(geometry != NULL && appearance != NULL && attention != NULL && fullscreen != NULL);
+  CHECK(window_fullscreen != NULL && window_state != NULL && visibility != NULL);
+  CHECK(screen_display_mode != NULL && screen_query != NULL);
   CHECK(power != NULL && keep_awake != NULL);
   CHECK(!flight_is_power_keep_awake_active(keep_awake));
   CHECK(input_drop_file != NULL);
@@ -140,6 +147,33 @@ int main(int argc, char **argv) {
 
   /* A resize the window reports reaches the app window through the host's resize target. */
   void *win = flight_create_app_window();
+  const uint8_t icon[] = {255, 0, 0, 128};
+  CHECK(!flight_set_window_icon_pixels(appearance, win, 1, 1, (void *)icon, 3));
+  CHECK(flight_set_window_icon_pixels(appearance, win, 1, 1, (void *)icon, sizeof(icon)));
+  CHECK(flight_pump_sdl_host(host, NULL) == 0);
+
+  /* Strict C discovers the primary screen and enumerates the exact modes accepted by exclusive
+   * fullscreen through a caller-owned list. Invalid screen ids are refused without changing the
+   * window; a listed mode is accepted and ordinary fullscreen false leaves exclusive mode. */
+  void *primary_screen = flight_create_screen_info();
+  void *screen_modes = flight_create_screen_mode_list();
+  CHECK(primary_screen != NULL && screen_modes != NULL);
+  flight_get_primary_screen(primary_screen, screen_query);
+  double primary_screen_id = flight_get_screen_info_id(primary_screen);
+  CHECK(primary_screen_id >= 1.0);
+  CHECK(flight_get_screen_display_modes(screen_modes, screen_display_mode, primary_screen_id));
+  CHECK(flight_get_screen_mode_list_length(screen_modes) > 0);
+  void *screen_mode = flight_get_screen_mode_list_item(screen_modes, 0);
+  CHECK(screen_mode != NULL);
+  CHECK(!flight_set_window_exclusive_fullscreen(
+      window_fullscreen, win, -1.0, screen_mode));
+  CHECK(flight_set_window_exclusive_fullscreen(
+      window_fullscreen, win, primary_screen_id, screen_mode));
+  flight_set_window_fullscreen(window_fullscreen, win, false);
+  CHECK(flight_pump_sdl_host(host, NULL) == 0);
+  flight_free_screen_mode_list(screen_modes);
+  flight_free_screen_info(primary_screen);
+
   struct visibility_counts visibility_counts = {0};
   void *shown = flight_connect_app_window_on_activate(
       win, on_shown, &visibility_counts, NULL, 0, false, NULL);
@@ -172,6 +206,33 @@ int main(int argc, char **argv) {
     pause_briefly();
   }
   CHECK(flight_get_app_window_width(win) == 200.0f && flight_get_app_window_height(win) == 150.0f);
+  flight_attach_window_state(window_state, win);
+  if (window_manager) {
+    flight_maximize_window(window_state, win);
+    for (int pumps = 0; !flight_get_app_window_maximized(win) && pumps < 200; pumps++) {
+      CHECK(flight_pump_sdl_host(host, NULL) == 0);
+      pause_briefly();
+    }
+    CHECK(flight_get_app_window_maximized(win) && !flight_get_app_window_minimized(win));
+    flight_restore_window(window_state, win);
+    for (int pumps = 0; flight_get_app_window_maximized(win) && pumps < 200; pumps++) {
+      CHECK(flight_pump_sdl_host(host, NULL) == 0);
+      pause_briefly();
+    }
+    CHECK(!flight_get_app_window_maximized(win) && !flight_get_app_window_minimized(win));
+    flight_minimize_window(window_state, win);
+    for (int pumps = 0; !flight_get_app_window_minimized(win) && pumps < 200; pumps++) {
+      CHECK(flight_pump_sdl_host(host, NULL) == 0);
+      pause_briefly();
+    }
+    CHECK(flight_get_app_window_minimized(win) && !flight_get_app_window_maximized(win));
+    flight_restore_window(window_state, win);
+    for (int pumps = 0; flight_get_app_window_minimized(win) && pumps < 200; pumps++) {
+      CHECK(flight_pump_sdl_host(host, NULL) == 0);
+      pause_briefly();
+    }
+    CHECK(!flight_get_app_window_minimized(win) && !flight_get_app_window_maximized(win));
+  }
 
   /* Fullscreen settles once, on the pump that applies it, and reports whether the window reached
    * fullscreen. On X11 a window manager carries fullscreen out; with one running the window then
@@ -225,6 +286,7 @@ int main(int argc, char **argv) {
   flight_detach_window_drop_file(win);
   flight_detach_window_focus(win);
   flight_detach_window_resize(win);
+  flight_detach_window_state(win);
   flight_free_app_pointer_lock_state_ref(state);
   flight_free_window_resize_target_handle_ref(resize_target);
   flight_free_fullscreen_target_handle_ref(fullscreen_target);

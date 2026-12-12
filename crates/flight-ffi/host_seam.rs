@@ -206,6 +206,14 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "get_sdl_host_power_keep_awake_capability",
             "flight_get_sdl_host_power_keep_awake_capability",
         ),
+        (
+            "get_sdl_host_screen_display_mode_capability",
+            "flight_get_sdl_host_screen_display_mode_capability",
+        ),
+        (
+            "get_sdl_host_screen_query_capability",
+            "flight_get_sdl_host_screen_query_capability",
+        ),
         ("get_sdl_host_cursor_backend", "flight_set_sdl_host_cursor"),
         (
             "get_sdl_host_canvas_capability",
@@ -367,6 +375,14 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_sdl_window_carrier",
     ),
     (
+        "*const flight_sdk::HostScreenDisplayModeCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostScreenQueryCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
         "*const flight_sdk::HostCanvasCapability",
         "ffi_resolve_sdl_window_carrier",
     ),
@@ -498,6 +514,8 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_app_locale_capability",
     "flight_get_sdl_host_power_capabilities",
     "flight_get_sdl_host_power_keep_awake_capability",
+    "flight_get_sdl_host_screen_display_mode_capability",
+    "flight_get_sdl_host_screen_query_capability",
     "flight_set_sdl_host_cursor",
     "flight_get_sdl_host_canvas_capability",
     "flight_get_sdl_host_input_drop_file_capability",
@@ -602,10 +620,6 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
     ("get_sdl_host_gl_capabilities", SDL_WITHDRAWN_CAPABILITY),
     ("get_sdl_host_canvas_capabilities", SDL_WITHDRAWN_CAPABILITY),
     ("get_sdl_host_screen_capabilities", SDL_WITHDRAWN_CAPABILITY),
-    (
-        "get_sdl_host_screen_query_capability",
-        SDL_WITHDRAWN_CAPABILITY,
-    ),
     (
         "get_sdl_host_surface_capabilities",
         SDL_WITHDRAWN_CAPABILITY,

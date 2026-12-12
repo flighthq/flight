@@ -39,6 +39,12 @@ fn ffi_collect_sdl_window(host: &flight_host_sdl::SdlHost) -> Option<FfiSdlWindo
     if let Some(capability) = sdl::get_sdl_host_power_keep_awake_capability(host) {
         window.lend(capability.clone())?;
     }
+    if let Some(capability) = sdl::get_sdl_host_screen_display_mode_capability(host) {
+        window.lend(capability.clone())?;
+    }
+    if let Some(capability) = sdl::get_sdl_host_screen_query_capability(host) {
+        window.lend(capability.clone())?;
+    }
     window.lend(sdl::get_sdl_host_element_fullscreen_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_fullscreen_target(host).clone())?;
     window.lend(sdl::get_sdl_host_input_drop_file_capability(host).clone())?;
@@ -625,5 +631,21 @@ pub unsafe extern "C" fn flight_get_sdl_host_window_z_order_capability(host: *co
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_sdl_host_window_capabilities(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostWindowCapabilities {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostScreenDisplayModeCapability from the SDL window host on its creator thread. It enumerates the native exclusive-fullscreen modes for the requested ScreenInfo id. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_screen_display_mode_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostScreenDisplayModeCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostScreenQueryCapability from the SDL window host on its creator thread. Returns NULL for an unavailable capability or a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_screen_query_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostScreenQueryCapability {
     return ffi_get_sdl_window_carrier(host);
 }

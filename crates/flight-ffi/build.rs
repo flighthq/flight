@@ -31,6 +31,7 @@ mod render_pass_bracket;
 mod renderer_handles;
 mod resource_loader_seam;
 mod root_census;
+mod screen_carriers;
 mod share_carriers;
 mod signal_identity;
 mod signal_lowering;
@@ -6162,6 +6163,7 @@ pub fn generate(config: GenerateConfig) {
     all_output.push_str(generate_requirement_catalog_entry_support());
     all_output.push_str(generate_requirement_catalog_entry_list_support());
     all_output.push_str(command_carriers::SOURCE);
+    all_output.push_str(screen_carriers::SOURCE);
     all_output.push_str(&generate_import_diagnostic_list_support());
     all_output.push_str(generate_import_diagnostic_append_support());
     for symbol in IMPORT_DIAGNOSTIC_DETAIL_MAP_SYMBOLS {
