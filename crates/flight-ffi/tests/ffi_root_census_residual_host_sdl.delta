@@ -128,6 +128,7 @@ scene2d-gl	enableGlRenderCache	unscanned_crate
 scene2d-gl	enableGlStrokePathTessellation	unscanned_crate
 scene2d-gl	enableGlTextInput	unscanned_crate
 scene2d-gl	explainGlScene2DCoverage	unscanned_crate
+scene2d-gl	explainGlVectorClip	unscanned_crate
 scene2d-gl	glRenderInfrastructure	unscanned_crate
 scene2d-gl	glScene2DRenderPreset	unscanned_crate
 scene2d-gl	hasGlScene2DCoverage	unscanned_crate

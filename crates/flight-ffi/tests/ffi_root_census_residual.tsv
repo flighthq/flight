@@ -261,6 +261,7 @@ scene2d-gl	enableGlStrokePathTessellation	unscanned_crate
 scene2d-gl	enableGlTextInput	unscanned_crate
 scene2d-gl	explainGlCustomShaderBatch	unscanned_crate
 scene2d-gl	explainGlScene2DCoverage	unscanned_crate
+scene2d-gl	explainGlVectorClip	unscanned_crate
 scene2d-gl	getGlShapeRasterizer	unscanned_crate
 scene2d-gl	glNode2DVelocityWriter	unscanned_crate
 scene2d-gl	glParticleEmitter2DVelocityWriter	unscanned_crate
