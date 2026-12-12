@@ -85,6 +85,9 @@ use crate::{
     get_sdl_gamepad_joystick_id, translate_sdl_mouse_button,
 };
 
+#[cfg(test)]
+mod get_opaque_window_composite_alpha_mode_test;
+
 /// Selects the one renderer initialized for an SDL host.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SdlHostRenderBackend {
@@ -591,6 +594,9 @@ fn create_gpu_resources(
     // configuration, so it has to keep the display sync the SDK's own attachment asks for.
     configuration.present_mode = wgpu::PresentMode::Fifo;
     let capabilities = surface.get_capabilities(&adapter);
+    if let Some(alpha_mode) = get_opaque_window_composite_alpha_mode(&capabilities.alpha_modes) {
+        configuration.alpha_mode = alpha_mode;
+    }
     if configuration.format.is_srgb()
         && let Some(format) = capabilities
             .formats
@@ -1466,13 +1472,6 @@ fn attach_input(state: Arc<ProviderState>, kind: InputAttachmentKind) -> InputIn
     });
 }
 
-fn composite_alpha_mode(alpha_mode: GpuCanvasAlphaMode) -> wgpu::CompositeAlphaMode {
-    return match alpha_mode {
-        GpuCanvasAlphaMode::Opaque => wgpu::CompositeAlphaMode::Opaque,
-        GpuCanvasAlphaMode::Premultiplied => wgpu::CompositeAlphaMode::PreMultiplied,
-    };
-}
-
 fn configure_gl_attributes(
     video: &VideoSubsystem,
     options: Option<&GlContextOptions>,
@@ -1992,20 +1991,20 @@ fn sdl_gl_get_proc_address(name: &str) -> *const c_void {
     });
 }
 
-fn supported_composite_alpha_mode(
-    requested: wgpu::CompositeAlphaMode,
+// The host creates its window opaque, so nothing lies behind the surface to blend with. A
+// premultiplied request (the screen target's default, matching a page canvas) would otherwise let
+// the compositor show the desktop through every pixel whose alpha is below one.
+fn get_opaque_window_composite_alpha_mode(
     supported: &[wgpu::CompositeAlphaMode],
 ) -> Option<wgpu::CompositeAlphaMode> {
-    if supported.contains(&requested) {
-        return Some(requested);
-    }
-    if requested == wgpu::CompositeAlphaMode::PreMultiplied
-        && supported.contains(&wgpu::CompositeAlphaMode::Inherit)
-    {
-        return Some(wgpu::CompositeAlphaMode::Inherit);
-    }
-    if supported.contains(&wgpu::CompositeAlphaMode::Auto) {
-        return Some(wgpu::CompositeAlphaMode::Auto);
+    for mode in [
+        wgpu::CompositeAlphaMode::Opaque,
+        wgpu::CompositeAlphaMode::Inherit,
+        wgpu::CompositeAlphaMode::Auto,
+    ] {
+        if supported.contains(&mode) {
+            return Some(mode);
+        }
     }
     return supported.first().copied();
 }
@@ -2080,8 +2079,7 @@ impl WgpuCanvasContext for SdlWgpuCanvasContext {
         configuration.format = canvas.format;
         configuration.width = canvas.width.max(1);
         configuration.height = canvas.height.max(1);
-        let Some(alpha_mode) = supported_composite_alpha_mode(canvas.alpha_mode, &self.alpha_modes)
-        else {
+        let Some(alpha_mode) = get_opaque_window_composite_alpha_mode(&self.alpha_modes) else {
             return;
         };
         configuration.alpha_mode = alpha_mode;
@@ -2122,7 +2120,7 @@ impl SdlWgpuCanvasContext {
 }
 
 impl ProviderState {
-    fn configure_wgpu_alpha_mode(&self, alpha_mode: GpuCanvasAlphaMode) -> bool {
+    fn configure_wgpu_alpha_mode(&self, _alpha_mode: GpuCanvasAlphaMode) -> bool {
         if !self.is_alive_on_creator_thread() {
             return false;
         }
@@ -2132,9 +2130,7 @@ impl ProviderState {
         let Some(owner) = gpu.owner.upgrade() else {
             return false;
         };
-        let Some(alpha_mode) =
-            supported_composite_alpha_mode(composite_alpha_mode(alpha_mode), &gpu.alpha_modes)
-        else {
+        let Some(alpha_mode) = get_opaque_window_composite_alpha_mode(&gpu.alpha_modes) else {
             return false;
         };
         let mut configuration = gpu.configuration.lock().unwrap();
