@@ -382,10 +382,10 @@ describe('connectInputToTextInput', () => {
     const target = createInput(richTextOptions(), inputOptions());
     focusTextInput(manager, target);
     const disconnect = connectInputToTextInput(input, manager);
-    emitSignal(input.onTextInput, { isComposing: false, text: 'A' });
+    emitSignal(input.onTextInput, { isComposing: false, selectionBeginIndex: -1, selectionEndIndex: -1, text: 'A' });
     expect(target.data.text).toEqual('A');
     disconnect();
-    emitSignal(input.onTextInput, { isComposing: false, text: 'B' });
+    emitSignal(input.onTextInput, { isComposing: false, selectionBeginIndex: -1, selectionEndIndex: -1, text: 'B' });
     expect(target.data.text).toEqual('A');
   });
 });
