@@ -3,7 +3,8 @@ set -euo pipefail
 
 # Generates Haxe extern bindings from the Rust FFI layer.
 #
-# Usage: scripts/generate-haxe-bindings.sh <output-dir>
+# Usage: scripts/generate-haxe-bindings.sh <output-dir> [--features <cargo-features>]
+# Example: npm run haxe:generate -- ./generated/haxe --features host-sdl,host-winit
 #
 # Pipeline:
 #   1. cargo build -p flight-ffi       (generates FFI wrappers + offsets binary)
@@ -11,12 +12,16 @@ set -euo pipefail
 #   3. cargo run -p flight-bindgen      (emits Haxe files filtered by, and verified against,
 #                                        the generated flight_ffi.h and flight_hl.c)
 
-if [ $# -lt 1 ]; then
-    echo "Usage: $0 <output-dir>" >&2
+if [ $# -ne 1 ] && { [ $# -ne 3 ] || [ "$2" != --features ] || [ -z "$3" ]; }; then
+    echo "Usage: $0 <output-dir> [--features <cargo-features>]" >&2
     exit 1
 fi
 
 OUT_DIR="$1"
+FFI_FEATURE_ARGS=()
+if [ $# -eq 3 ]; then
+    FFI_FEATURE_ARGS=(--features "$3")
+fi
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 WORK_DIR="$(mktemp -d)"
@@ -27,7 +32,7 @@ cd "$REPO_DIR"
 echo "==> Building flight-ffi..."
 # target/debug/build keeps one flight-ffi-<hash> dir per past build configuration, so the
 # generated-wrapper dir is read from this build's own cargo messages, never globbed.
-cargo build -p flight-ffi --locked --message-format=json-render-diagnostics > "$WORK_DIR/build.jsonl"
+cargo build -p flight-ffi --locked "${FFI_FEATURE_ARGS[@]}" --message-format=json-render-diagnostics > "$WORK_DIR/build.jsonl"
 FFI_BUILD_DIR=$(node -e '
 const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n");
 const dirs = lines
@@ -47,7 +52,7 @@ if [ ! -f "$FFI_BUILD_DIR/flight_ffi.h" ] || [ ! -f "$FFI_BUILD_DIR/flight_hl.c"
 fi
 
 echo "==> Running flight-offsets..."
-cargo run --bin flight-offsets --locked 2>/dev/null > "$WORK_DIR/offsets.json"
+cargo run -p flight-ffi --bin flight-offsets --locked "${FFI_FEATURE_ARGS[@]}" 2>/dev/null > "$WORK_DIR/offsets.json"
 
 echo "==> Generating Haxe bindings to $OUT_DIR..."
 cargo run -p flight-bindgen --locked -- \
