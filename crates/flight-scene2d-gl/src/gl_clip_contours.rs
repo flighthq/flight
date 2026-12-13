@@ -48,6 +48,7 @@ fn draw_clip_contours(state: &GlRenderState, program: &GlClipProgram, contours: 
     // SAFETY: the clip buffer belongs to this context; uploads and draws occur on the GL thread.
     unsafe {
         let previous_vao = gl.get_parameter_vertex_array(glow::VERTEX_ARRAY_BINDING);
+        let previous_array_buffer = gl.get_parameter_buffer(glow::ARRAY_BUFFER_BINDING);
         gl.bind_vertex_array(Some(program.vertex_array));
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(program.buffer));
         gl.enable_vertex_attrib_array(program.position_location);
@@ -66,6 +67,7 @@ fn draw_clip_contours(state: &GlRenderState, program: &GlClipProgram, contours: 
             gl.draw_arrays(glow::TRIANGLE_FAN, 0, (contour.len() >> 1) as i32);
         }
         gl.bind_vertex_array(previous_vao);
+        gl.bind_buffer(glow::ARRAY_BUFFER, previous_array_buffer);
     }
 }
 

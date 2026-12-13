@@ -34,8 +34,11 @@ describe('popGlClipContours', () => {
 describe('pushGlClipContours', () => {
   it('uses GLSL ES 3 and binds a dedicated vertex array', () => {
     const { state, gl } = createGlState();
-    const previous = gl.createVertexArray()!;
-    vi.spyOn(gl, 'getParameter').mockReturnValueOnce(previous);
+    const previousVertexArray = gl.createVertexArray()!;
+    const previousArrayBuffer = gl.createBuffer()!;
+    vi.spyOn(gl, 'getParameter')
+      .mockReturnValueOnce(previousVertexArray)
+      .mockReturnValueOnce(previousArrayBuffer);
 
     pushGlClipContours(state, SQUARE, 'nonZero', createMatrix());
 
@@ -45,8 +48,9 @@ describe('pushGlClipContours', () => {
     expect(sources[1][1]).toContain('out vec4 fragColor;');
     const binds = vi.mocked(gl.bindVertexArray).mock.calls;
     expect(binds[0][0]).toBeTruthy();
-    expect(binds[0][0]).not.toBe(previous);
-    expect(binds.at(-1)?.[0]).toBe(previous);
+    expect(binds[0][0]).not.toBe(previousVertexArray);
+    expect(binds.at(-1)?.[0]).toBe(previousVertexArray);
+    expect(vi.mocked(gl.bindBuffer).mock.calls.at(-1)).toEqual([gl.ARRAY_BUFFER, previousArrayBuffer]);
   });
 
   it('uploads the cache-local clip transform when baking a placed node', () => {

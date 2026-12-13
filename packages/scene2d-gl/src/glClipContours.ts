@@ -165,6 +165,7 @@ function uploadClipUniforms(state: GlRenderState, program: ClipProgram, m: Reado
 function drawClipContours(state: GlRenderState, program: ClipProgram, contours: readonly (readonly number[])[]): void {
   const gl = state.gl;
   const previousVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null;
+  const previousArrayBuffer = gl.getParameter(gl.ARRAY_BUFFER_BINDING) as WebGLBuffer | null;
   gl.bindVertexArray(program.vertexArray);
   gl.bindBuffer(gl.ARRAY_BUFFER, program.buffer);
   gl.enableVertexAttribArray(program.positionLocation);
@@ -177,6 +178,7 @@ function drawClipContours(state: GlRenderState, program: ClipProgram, contours: 
     gl.drawArrays(gl.TRIANGLE_FAN, 0, contour.length >> 1);
   }
   gl.bindVertexArray(previousVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, previousArrayBuffer);
 }
 
 // Device pixels -> clip space for the current viewport / render target. This is the same column-major

@@ -49,10 +49,12 @@ mod push_gl_clip_contours {
     fn compiles_core_shaders_and_restores_the_vertex_array() {
         let mut state = create_gl_state();
         // SAFETY: the mock context is current on this test thread.
-        let previous = unsafe {
-            let previous = state.gl.create_vertex_array().unwrap();
-            state.gl.bind_vertex_array(Some(previous));
-            previous
+        let (previous_vertex_array, previous_array_buffer) = unsafe {
+            let vertex_array = state.gl.create_vertex_array().unwrap();
+            let array_buffer = state.gl.create_buffer().unwrap();
+            state.gl.bind_vertex_array(Some(vertex_array));
+            state.gl.bind_buffer(glow::ARRAY_BUFFER, Some(array_buffer));
+            (vertex_array, array_buffer)
         };
 
         push_gl_clip_contours(&mut state, &square(), PathWinding::NonZero, &identity());
@@ -77,7 +79,12 @@ mod push_gl_clip_contours {
                     .gl
                     .get_parameter_vertex_array(glow::VERTEX_ARRAY_BINDING)
             },
-            Some(previous)
+            Some(previous_vertex_array)
+        );
+        // SAFETY: the mock context is current on this test thread.
+        assert_eq!(
+            unsafe { state.gl.get_parameter_buffer(glow::ARRAY_BUFFER_BINDING) },
+            Some(previous_array_buffer)
         );
     }
 
