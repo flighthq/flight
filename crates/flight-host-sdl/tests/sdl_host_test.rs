@@ -597,6 +597,36 @@ fn main() {
         .expect("window attention capability")
         .clone();
     let app_window = flight_app::create_app_window();
+    {
+        let mut window = app_window.write().unwrap();
+        window.title = "Flight SDL API test".to_string();
+        window.x = 40.0;
+        window.y = 30.0;
+        window.width = 160.0;
+        window.height = 120.0;
+    }
+    let lifecycle = get_sdl_host_window_lifecycle_capability(&host)
+        .expect("window lifecycle capability")
+        .clone();
+    assert!((lifecycle.open)(
+        &app_window,
+        &flight_app::WindowOptions {
+            x: Some(40.0),
+            y: Some(30.0),
+            ..flight_app::WindowOptions::default()
+        }
+    ));
+    assert_eq!(
+        pump_sdl_host(&mut host).expect("apply SDL window-open position"),
+        SdlPumpStatus::Continue
+    );
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        let mut bounds = flight_app::contract::create_window_bounds();
+        let geometry =
+            get_sdl_host_window_geometry_capability(&host).expect("window geometry capability");
+        (geometry.get_bounds)(&mut bounds, &app_window);
+        assert_eq!((bounds.x, bounds.y), (40.0, 30.0));
+    }
     let appearance = get_sdl_host_window_appearance_capability(&host)
         .expect("window appearance capability")
         .clone();

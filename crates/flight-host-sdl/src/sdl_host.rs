@@ -227,6 +227,7 @@ enum SdlWindowCommand {
         title: String,
         width: f32,
         height: f32,
+        position: Option<(i32, i32)>,
         resizable: bool,
         fullscreen: bool,
         minimized: bool,
@@ -1682,12 +1683,17 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
                 close_state.enqueue(SdlWindowCommand::Close);
             }
         }),
-        open: Arc::new(move |window, _options: &WindowOptions| {
+        open: Arc::new(move |window, options: &WindowOptions| {
             let window = window.read().unwrap();
             open_state.enqueue(SdlWindowCommand::Configure {
                 title: window.title.clone(),
                 width: window.width,
                 height: window.height,
+                position: if options.x.is_some() || options.y.is_some() {
+                    Some((window.x as i32, window.y as i32))
+                } else {
+                    None
+                },
                 resizable: window.resizable,
                 fullscreen: window.fullscreen,
                 minimized: window.minimized,
@@ -3143,6 +3149,7 @@ impl SdlHost {
                 title,
                 width,
                 height,
+                position,
                 resizable,
                 fullscreen,
                 minimized,
@@ -3151,6 +3158,11 @@ impl SdlHost {
             } => {
                 let _ = window.set_title(&title);
                 let _ = window.set_size(width.max(1.0) as u32, height.max(1.0) as u32);
+                // A position is promised only when the caller passed one. Apply it before showing
+                // the window, because an X11 window manager places a window as it maps.
+                if let Some((x, y)) = position {
+                    window.set_position(WindowPos::Positioned(x), WindowPos::Positioned(y));
+                }
                 unsafe {
                     sdl3::sys::video::SDL_SetWindowResizable(window.raw(), resizable);
                 }
