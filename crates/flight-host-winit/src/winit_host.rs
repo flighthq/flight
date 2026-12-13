@@ -908,13 +908,19 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
                 window.set_visible(false);
             }
         }),
-        open: Arc::new(move |win, _options: &WindowOptions| {
+        open: Arc::new(move |win, options: &WindowOptions| {
             let Some(window) = open_state.window() else {
                 return false;
             };
             let win = win.read().unwrap();
             window.set_title(&win.title);
             window.set_resizable(win.resizable);
+            // A position is promised only when the caller passed one; otherwise the platform
+            // places the window. It is requested before the window is shown, because an X11
+            // window manager places a window as it maps and would otherwise race the request.
+            if options.x.is_some() || options.y.is_some() {
+                window.set_outer_position(LogicalPosition::new(f64::from(win.x), f64::from(win.y)));
+            }
             drop(window);
             open_state.set_shown(win.visible);
             let Some(window) = open_state.window() else {

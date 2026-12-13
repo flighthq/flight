@@ -158,7 +158,7 @@ fn main() {
     get_winit_host_window_focus_capability::verify(&host);
     get_winit_host_window_geometry_capability::verify(&mut host);
     get_winit_host_window_fullscreen_capability::verify(&mut host);
-    get_winit_host_window_lifecycle_capability::verify(&host);
+    get_winit_host_window_lifecycle_capability::verify(&mut host);
     get_winit_host_window_size_constraints_capability::verify(&host);
     get_winit_host_window_state_capability::verify(&mut host);
     get_winit_host_window_visibility_capability::verify(&mut host);
@@ -1192,11 +1192,54 @@ mod get_winit_host_window_geometry_capability {
 mod get_winit_host_window_lifecycle_capability {
     use super::*;
 
-    pub fn verify(host: &WinitHost) {
-        let lifecycle = get_winit_host_window_lifecycle_capability(host).unwrap();
+    pub fn verify(host: &mut WinitHost) {
+        let lifecycle = get_winit_host_window_lifecycle_capability(host)
+            .unwrap()
+            .clone();
         let release =
             (lifecycle.subscribe_close.as_ref().unwrap())(Arc::new(|| false), Arc::new(|| {}));
         release();
+        let window = flight_app::create_app_window();
+        {
+            let mut guard = window.write().unwrap();
+            guard.title = TITLE.to_string();
+            guard.x = 40.0;
+            guard.y = 30.0;
+            guard.width = 160.0;
+            guard.height = 120.0;
+            guard.visible = true;
+        }
+        let options = flight_app::WindowOptions {
+            title: None,
+            x: Some(40.0),
+            y: Some(30.0),
+            width: None,
+            height: None,
+            resizable: None,
+            always_on_top: None,
+            fullscreen: None,
+            minimized: None,
+            maximized: None,
+            visible: None,
+            min_width: None,
+            min_height: None,
+            max_width: None,
+            max_height: None,
+            center: None,
+            frame: None,
+            transparent: None,
+        };
+        assert!((lifecycle.open)(&window, &options));
+        pump_for(host, Duration::from_millis(100));
+        // Only X11 lets a client place its own window; Wayland reports no position.
+        if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+            let mut bounds = flight_app::contract::create_window_bounds();
+            let geometry = get_winit_host_window_geometry_capability(host)
+                .unwrap()
+                .clone();
+            (geometry.get_bounds)(&mut bounds, &window);
+            assert_eq!((bounds.x, bounds.y), (40.0, 30.0));
+        }
     }
 
     #[test]
