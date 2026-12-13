@@ -89,7 +89,11 @@ use sdl3::{EventPump, GamepadSubsystem, JoystickSubsystem, Sdl, VideoSubsystem};
 
 use crate::native_cursor::translate_sdl_cursor;
 use crate::native_locale::create_sdl_app_locale_capability;
-use crate::native_power::{SdlKeepAwakeCommand, SdlKeepAwakeState};
+use crate::native_power::{
+    SdlKeepAwakeCommand, SdlKeepAwakeState, acquire_sdl_keep_awake, apply_sdl_keep_awake_command,
+    close_sdl_keep_awake_state, destroy_sdl_keep_awake_state, is_sdl_keep_awake_active,
+    release_sdl_keep_awake,
+};
 use crate::{
     SdlGamepadIdMap, build_sdl_gamepad_axis_data, build_sdl_gamepad_button_data,
     build_sdl_keyboard_data, build_sdl_pointer_data, build_sdl_raw_gamepad_axis_data,
@@ -446,7 +450,7 @@ fn create_sdl_power_capabilities(state: &Arc<ProviderState>) -> HostPowerCapabil
                     {
                         PowerKeepAwakeAcquireReason::Unavailable
                     } else if std::thread::current().id() == state.creator_thread {
-                        state.keep_awake.lock().unwrap().acquire()
+                        acquire_sdl_keep_awake(&mut state.keep_awake.lock().unwrap())
                     } else {
                         let (sender, receiver) = oneshot::channel();
                         state.enqueue(SdlWindowCommand::KeepAwake(SdlKeepAwakeCommand::Acquire(
@@ -464,15 +468,15 @@ fn create_sdl_power_capabilities(state: &Arc<ProviderState>) -> HostPowerCapabil
                     return;
                 }
                 if std::thread::current().id() == destroy.creator_thread {
-                    destroy.keep_awake.lock().unwrap().destroy();
+                    destroy_sdl_keep_awake_state(&mut destroy.keep_awake.lock().unwrap());
                 } else {
-                    destroy.keep_awake.lock().unwrap().close();
+                    close_sdl_keep_awake_state(&mut destroy.keep_awake.lock().unwrap());
                     destroy.enqueue(SdlWindowCommand::KeepAwake(SdlKeepAwakeCommand::Destroy));
                 }
             })),
             is_active: Arc::new(move || {
                 active.alive.load(Ordering::Acquire)
-                    && active.keep_awake.lock().unwrap().is_active()
+                    && is_sdl_keep_awake_active(&active.keep_awake.lock().unwrap())
             }),
             provider: state.provider.clone(),
             release: Arc::new(move || {
@@ -481,7 +485,7 @@ fn create_sdl_power_capabilities(state: &Arc<ProviderState>) -> HostPowerCapabil
                     let reason = if !state.alive.load(Ordering::Acquire) {
                         PowerKeepAwakeReleaseReason::Inactive
                     } else if std::thread::current().id() == state.creator_thread {
-                        state.keep_awake.lock().unwrap().release()
+                        release_sdl_keep_awake(&mut state.keep_awake.lock().unwrap())
                     } else {
                         let (sender, receiver) = oneshot::channel();
                         state.enqueue(SdlWindowCommand::KeepAwake(SdlKeepAwakeCommand::Release(
@@ -2816,7 +2820,7 @@ impl ProviderState {
             .lock()
             .unwrap()
             .retain(|command| !matches!(command, SdlWindowCommand::KeepAwake(_)));
-        self.keep_awake.lock().unwrap().destroy();
+        destroy_sdl_keep_awake_state(&mut self.keep_awake.lock().unwrap());
     }
 
     fn fire_scheduled_frames(&self) {
@@ -3007,7 +3011,7 @@ impl SdlHost {
         match command {
             SdlWindowCommand::KeepAwake(command) => {
                 if self.state.alive.load(Ordering::Acquire) {
-                    self.state.keep_awake.lock().unwrap().apply(command);
+                    apply_sdl_keep_awake_command(&mut self.state.keep_awake.lock().unwrap(), command);
                 }
                 return;
             }
@@ -4070,7 +4074,7 @@ impl SdlHost {
     fn shutdown(&mut self) {
         self.state.shutdown();
         if self.native.video.is_some() {
-            self.state.keep_awake.lock().unwrap().destroy();
+            destroy_sdl_keep_awake_state(&mut self.state.keep_awake.lock().unwrap());
         }
         self.native.shutdown();
     }
