@@ -70,10 +70,59 @@ Not found in current sources, to add:
 - Subtract and blend-factor patches: superseded by the blend registry.
 - Build-profile tweaks: the adapter's own configuration.
 
+## E. Custom shaders on wgpu (approved 2026-12-13)
+
+A custom shader stays a key: the descriptor carries `shaderKey`, and each backend registers source for
+that key in its own language. GL takes GLSL; wgpu takes WGSL. The wgpu renderer does not parse GLSL.
+
+- Add the wgpu custom shader effect, registered with WGSL, at parity with the GL one (named texture
+  inputs and uniforms included).
+- Add a GLSL-to-WGSL translator as its own crate: a plain function from source text to source text,
+  with no renderer dependency. It accepts modern GLSL; rewriting an older dialect is the caller's job.
+  Confirm what the underlying parser accepts and state it in the crate's documentation.
+- A direct path is welcome beside it: a register function that takes GLSL and registers the
+  translated result. It lives with the translator, never in the wgpu renderer, so a wgpu user who
+  never calls it carries no parser and gains no dependency.
+- Rust only. A TypeScript twin would be a wasm package; record it as an open gap, do not build it.
+- Drawing caller-owned 3D programs inside Flight's frame on wgpu is a separate question, not in scope.
+
+## F. Embedding, event loop and windows (approved 2026-12-13)
+
+Design for the hardest caller first: a foreign application (for example a .NET UI) that owns the
+process, the message loop and the window, reaches Flight only through the C surface, and drives it.
+Flight's own loop and windows are then one way of supplying the same things, built on top.
+
+Layers, each usable alone:
+
+1. **Portable event intake.** Functions that take Flight's plain input records (pointer, key, touch,
+   text, resize, scale, focus) for a target and dispatch them. No native type crosses. This is the base.
+2. **Rendering into a surface Flight did not create.** GL: a render state on a context the caller has
+   made current. wgpu: a surface from a caller-supplied native window handle. Also an offscreen target
+   whose texture or pixels the caller takes, for UI frameworks that composite themselves. Confirm which
+   of these already work with no Flight window; build what does not.
+3. **Caller-driven frames.** Update and render are calls the embedder makes, passing elapsed time.
+   Nothing pumps, sleeps or owns `main`.
+4. **Native event intake.** A convenience over layer 1 for a caller that shares Flight's SDL or winit:
+   hand over one native event and a window. The backend's event type shows here and nowhere else.
+5. **An event loop value.** Created once, windows are created from it, one explicit pump routes each
+   event to its window and broadcasts application events. It carries its own signals (before and after
+   pump, suspend, resume, quit). A window can return the loop it came from.
+6. **The existing single call**, kept, composed from the above.
+
+Rules:
+
+- No process-global or thread-local loop, window or registry. A second library shares a loop by being
+  handed it (or a window from it). An application that wants a global keeps its own.
+- No hidden thread ownership. State the threading rule each value has; nothing assumes the thread that
+  created the loop is the one that renders.
+- Pump, then the caller renders each window. No per-window frame callback owned by the pump.
+- Windows from one loop may share graphics resources (one wgpu device; a GL share group) as an option
+  chosen when the later window is created. Independent is the default.
+- Same shape on the SDL and winit hosts, and all of it on the C surface.
+
 ## Held for the owner (not in this scope)
 
-Audio filters and effect sends; one event pump serving several windows and libraries; a GLSL front end
-on wgpu; text sampling and glyph rasterisation settings. Zero-patch cannot be reached without a ruling
+Audio filters and effect sends; text sampling and glyph rasterisation settings; caller-owned 3D programs on wgpu. Zero-patch cannot be reached without a ruling
 on each; they are listed in status as the remaining blockers when everything above is done.
 
 ## Acceptance
