@@ -142,6 +142,8 @@ struct GpuResources {
     _instance: wgpu::Instance,
     _adapter: wgpu::Adapter,
     alpha_modes: Vec<wgpu::CompositeAlphaMode>,
+    // The texture usages the surface accepts; COPY_SRC is what presented-frame readback needs.
+    usages: wgpu::TextureUsages,
     configuration: Mutex<wgpu::SurfaceConfiguration>,
     native: WgpuNativeDevice,
     device: WgpuDevice,
@@ -171,6 +173,7 @@ struct NativeGpu {
     instance: wgpu::Instance,
     adapter: wgpu::Adapter,
     alpha_modes: Vec<wgpu::CompositeAlphaMode>,
+    usages: wgpu::TextureUsages,
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -379,6 +382,7 @@ fn create_gpu_resources(
             _instance: native.instance,
             _adapter: native.adapter,
             alpha_modes: native.alpha_modes,
+            usages: native.usages,
             configuration: Mutex::new(native.configuration),
             native: native_device,
             device,
@@ -606,6 +610,7 @@ fn create_native_gpu(window: Arc<Window>) -> Result<NativeGpu, WinitHostFailure>
         instance,
         adapter,
         alpha_modes: capabilities.alpha_modes,
+        usages: capabilities.usages,
         surface,
         device,
         queue,
@@ -1261,12 +1266,21 @@ pub fn destroy_winit_host(host: WinitHost) -> Result<(), WinitHostFailure> {
 /// copied for [`read_winit_host_presented_frame`]. The copy costs one texture-to-buffer transfer per
 /// present, so it stays off until asked for.
 pub fn enable_winit_host_presented_frame_capture(host: &WinitHost) {
-    host.application
-        .state
-        .presented_capture
-        .lock()
-        .unwrap()
-        .enabled = true;
+    let state = &host.application.state;
+    state.presented_capture.lock().unwrap().enabled = true;
+    // The swap chain is only copyable when the surface was configured with COPY_SRC; a surface that
+    // does not accept it leaves every read empty.
+    if !state.gpu.usages.contains(wgpu::TextureUsages::COPY_SRC) {
+        return;
+    }
+    let Some(surface) = state.surface() else {
+        return;
+    };
+    let mut configuration = state.gpu.configuration.lock().unwrap();
+    if !configuration.usage.contains(wgpu::TextureUsages::COPY_SRC) {
+        configuration.usage |= wgpu::TextureUsages::COPY_SRC;
+        surface.configure(&state.gpu.native.device, &configuration);
+    }
 }
 
 /// Produces a stable creation/run diagnostic without relying on ambient last-error state.
@@ -1612,8 +1626,8 @@ pub fn pump_winit_host(host: &mut WinitHost) -> Result<WinitPumpStatus, WinitHos
 
 /// Reads back the last frame presented since [`enable_winit_host_presented_frame_capture`] as an
 /// RGBA Bitmap, swizzled from a BGRA swap chain; pixels are as stored. Returns `None` when capture
-/// is off, nothing has been presented since, the map fails, or it does not settle within
-/// `timeout_ms` (0 waits indefinitely).
+/// is off, the surface does not accept COPY_SRC, nothing has been presented since, the map fails,
+/// or it does not settle within `timeout_ms` (0 waits indefinitely).
 pub fn read_winit_host_presented_frame(host: &WinitHost, timeout_ms: u32) -> Option<Bitmap> {
     let state = &host.application.state;
     let (buffer, width, height, bytes_per_row, format) = {
@@ -1859,7 +1873,10 @@ impl ProviderState {
             return false;
         };
         let mut configuration = self.gpu.configuration.lock().unwrap();
-        configuration.usage = canvas.usage;
+        configuration.usage = canvas.usage & self.gpu.usages;
+        if self.presented_capture.lock().unwrap().enabled {
+            configuration.usage |= self.gpu.usages & wgpu::TextureUsages::COPY_SRC;
+        }
         configuration.format = canvas.format;
         configuration.width = canvas.width.max(1);
         configuration.height = canvas.height.max(1);
