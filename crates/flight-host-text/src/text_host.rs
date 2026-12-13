@@ -5,9 +5,9 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use flight_buffer::get_array_buffer_storage;
 use flight_entity::{FlightError, FlightErrorKind, Ref, Unknown};
 use flight_font::{
-    FontFace, FontFaceSource, FontVariationAxis, GlyphRasterizeFontWeight, GlyphRasterizeOptions,
-    GlyphRasterizedBitmap, HostFontCapabilities, HostFontLoadingCapability, HostGlyphCapabilities,
-    HostGlyphRasterizerCapability,
+    FontFace, FontFaceSource, FontVariationAxis, GlyphOutlineSource, GlyphRasterizeFontWeight,
+    GlyphRasterizeOptions, GlyphRasterizedBitmap, HostFontCapabilities, HostFontLoadingCapability,
+    HostGlyphCapabilities, HostGlyphRasterizerCapability,
 };
 use flight_host::{FontFaceHandle, ProviderRef};
 use flight_textformat::TextFormat;
@@ -620,6 +620,29 @@ fn get_format_face_style(format: &TextFormat) -> FaceStyleRequest {
         bold: format.bold.unwrap_or(false),
         italic: format.italic.unwrap_or(false),
     };
+}
+
+/// The glyph outlines of the loaded face `format` selects, the same face shaping and metrics read:
+/// each glyph's path in font units with y down, its advance, its index for a code point and the
+/// face's outline metrics, for a renderer that fills or strokes text as vector paths. A style the
+/// family lacks is synthesized only when shaping and rasterizing, so these are the nearest face's
+/// own outlines. `None` when no loaded face matches or the host is disposed; the source keeps its
+/// face's bytes and stays readable after disposal.
+pub fn get_glyph_outline_source_with_text_host(
+    host: &TextHost,
+    format: &TextFormat,
+) -> Option<Arc<GlyphOutlineSource>> {
+    return catch_operation(|| {
+        require_alive(&host.state).ok()?;
+        let face = find_face(
+            &host.state,
+            format.font.as_deref(),
+            get_format_face_style(format),
+        )
+        .ok()?;
+        return opentype_backend::create_outline_source(&face);
+    })
+    .flatten();
 }
 
 /// The bold and italic a glyph raster request asks for, read the way CSS reads a font shorthand:

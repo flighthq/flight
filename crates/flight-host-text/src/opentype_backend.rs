@@ -273,7 +273,9 @@ fn create_features(text: &str, features: &[TextFeature]) -> Result<Vec<Feature>,
     return Ok(result);
 }
 
-fn create_outline_source(face: &Arc<FontFace>) -> Option<Arc<flight_font::GlyphOutlineSource>> {
+pub(crate) fn create_outline_source(
+    face: &Arc<FontFace>,
+) -> Option<Arc<flight_font::GlyphOutlineSource>> {
     let backend = backend_face(face)?;
     let outline_backend = backend.clone();
     let advance_backend = backend.clone();

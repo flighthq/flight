@@ -1121,6 +1121,48 @@ mod face_selection_and_lifecycle_contracts {
     }
 }
 
+mod get_glyph_outline_source_with_text_host {
+    use super::*;
+    use flight_path::create_path;
+
+    #[test]
+    fn outlines_the_glyphs_of_the_face_the_format_selects() {
+        let host = create_text_host(None);
+        for font in [
+            synthetic_styled_font(600.0, 400, false),
+            synthetic_styled_font(800.0, 700, false),
+        ] {
+            load_font_bytes_with_text_host(&host, "styled", &font, None).expect("face");
+        }
+        let regular = get_glyph_outline_source_with_text_host(&host, &format("styled", 20.0))
+            .expect("regular outlines");
+        let mut bold_format = format("styled", 20.0);
+        bold_format.bold = Some(true);
+        let bold =
+            get_glyph_outline_source_with_text_host(&host, &bold_format).expect("bold outlines");
+
+        let glyph = (regular.get_glyph_outline_index_for_code_point)('A' as u32);
+        assert!(glyph > 0);
+        assert_eq!((regular.get_glyph_outline_advance)(glyph), 600.0);
+        assert_eq!((bold.get_glyph_outline_advance)(glyph), 800.0);
+        assert_eq!((regular.get_glyph_outline_metrics)().units_per_em, 1000.0);
+        let mut path = create_path(None);
+        assert!((regular.get_glyph_outline)(&mut path, glyph));
+        assert!(!path.commands.is_empty());
+    }
+
+    #[test]
+    fn has_none_for_a_family_the_host_has_not_loaded_or_after_disposal() {
+        let mut host = create_text_host(None);
+        load_font_bytes_with_text_host(&host, "synthetic", &synthetic_font(), None).expect("face");
+        assert!(get_glyph_outline_source_with_text_host(&host, &format("missing", 20.0)).is_none());
+        dispose_text_host(&mut host);
+        assert!(
+            get_glyph_outline_source_with_text_host(&host, &format("synthetic", 20.0)).is_none()
+        );
+    }
+}
+
 mod get_text_host_font_capabilities {
     use super::*;
 

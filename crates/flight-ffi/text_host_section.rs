@@ -120,6 +120,10 @@ const DIRECT_TEXT: &str = "C shapes and measures through flight_shape_text_run, 
 fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
     return [
         (
+            "get_glyph_outline_source_with_text_host",
+            "it returns a GlyphOutlineSource of bound callbacks, which C cannot hold; a native canvas or path renderer takes it in Rust",
+        ),
+        (
             "get_text_host_font_variation_axes",
             "it takes a FontFace and returns a list of axis records, neither of which C holds",
         ),
