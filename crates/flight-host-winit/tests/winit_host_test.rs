@@ -231,83 +231,6 @@ mod create_winit_host_surface {
     fn is_verified_by_main_on_the_creator_thread() {}
 }
 
-mod enable_winit_host_presented_frame_capture {
-    use super::*;
-
-    // The presented pixels themselves are compared in presented_scene_test, which draws a scene.
-    pub fn verify(host: &mut WinitHost) {
-        assert!(read_winit_host_presented_frame(host, 1_000).is_none());
-        enable_winit_host_presented_frame_capture(host);
-        pump_for(host, Duration::from_millis(30));
-        // Nothing was presented through a render target yet, so there is no frame to read.
-        assert!(read_winit_host_presented_frame(host, 1_000).is_none());
-    }
-
-    #[test]
-    fn is_verified_by_main_on_the_creator_thread() {}
-}
-
-mod get_winit_host_app_locale_capability {
-    use super::*;
-
-    pub fn verify(host: &WinitHost, provider: &flight_host::ProviderRef) {
-        let locale = get_winit_host_app_locale_capability(host);
-        assert!(Arc::ptr_eq(provider, &locale.provider));
-        let mut preferred = Vec::new();
-        flight_app::get_app_preferred_system_languages(&mut preferred, locale);
-        assert_eq!(preferred, (locale.get_preferred_system_languages)());
-        if let Some(first) = preferred.first() {
-            assert_eq!(flight_app::get_app_locale(locale), *first);
-        }
-    }
-
-    #[test]
-    fn is_verified_by_main_on_the_creator_thread() {}
-}
-
-mod get_winit_host_power_capabilities {
-    use super::*;
-
-    pub fn verify(host: &WinitHost) -> Option<HostPowerKeepAwakeCapability> {
-        let power = get_winit_host_power_capabilities(host);
-        let keep_awake = power.keep_awake.clone();
-        let mut explanation = flight_host::HostExplanation {
-            capabilities: Vec::new(),
-            groups: Vec::new(),
-        };
-        explain_host_power_capabilities(&mut explanation, power);
-        assert_eq!(explanation.capabilities[0].is_present, keep_awake.is_some());
-        if let Some(capability) = &keep_awake {
-            assert_eq!(
-                block_on(acquire_power_keep_awake(
-                    capability,
-                    Some(PowerKeepAwakeMode::PreventAppSuspension),
-                ))
-                .reason,
-                PowerKeepAwakeAcquireReason::Unavailable
-            );
-            assert_eq!(
-                block_on(acquire_power_keep_awake(capability, None)).reason,
-                PowerKeepAwakeAcquireReason::Ok,
-            );
-            assert!(is_power_keep_awake_active(capability));
-            assert_eq!(
-                block_on(release_power_keep_awake(capability)).reason,
-                PowerKeepAwakeReleaseReason::Ok,
-            );
-            assert!(!is_power_keep_awake_active(capability));
-            assert_eq!(
-                block_on(acquire_power_keep_awake(capability, None)).reason,
-                PowerKeepAwakeAcquireReason::Ok,
-            );
-        }
-        return keep_awake;
-    }
-
-    #[test]
-    fn is_verified_by_main_on_the_creator_thread() {}
-}
-
 mod destroy_winit_host {
     use super::*;
 
@@ -399,6 +322,22 @@ mod destroy_winit_host {
     fn is_verified_by_main_on_the_creator_thread() {}
 }
 
+mod enable_winit_host_presented_frame_capture {
+    use super::*;
+
+    // The presented pixels themselves are compared in presented_scene_test, which draws a scene.
+    pub fn verify(host: &mut WinitHost) {
+        assert!(read_winit_host_presented_frame(host, 1_000).is_none());
+        enable_winit_host_presented_frame_capture(host);
+        pump_for(host, Duration::from_millis(30));
+        // Nothing was presented through a render target yet, so there is no frame to read.
+        assert!(read_winit_host_presented_frame(host, 1_000).is_none());
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
 mod explain_winit_host_failure {
     use super::*;
 
@@ -441,6 +380,24 @@ mod explain_winit_pump_status {
             explain_winit_pump_status(WinitPumpStatus::Exit(0)),
             "the winit host event loop exited"
         );
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_app_locale_capability {
+    use super::*;
+
+    pub fn verify(host: &WinitHost, provider: &flight_host::ProviderRef) {
+        let locale = get_winit_host_app_locale_capability(host);
+        assert!(Arc::ptr_eq(provider, &locale.provider));
+        let mut preferred = Vec::new();
+        flight_app::get_app_preferred_system_languages(&mut preferred, locale);
+        assert_eq!(preferred, (locale.get_preferred_system_languages)());
+        if let Some(first) = preferred.first() {
+            assert_eq!(flight_app::get_app_locale(locale), *first);
+        }
     }
 
     #[test]
@@ -788,6 +745,49 @@ mod get_winit_host_native_window {
                 .downcast_ref::<winit::window::Window>()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_power_capabilities {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) -> Option<HostPowerKeepAwakeCapability> {
+        let power = get_winit_host_power_capabilities(host);
+        let keep_awake = power.keep_awake.clone();
+        let mut explanation = flight_host::HostExplanation {
+            capabilities: Vec::new(),
+            groups: Vec::new(),
+        };
+        explain_host_power_capabilities(&mut explanation, power);
+        assert_eq!(explanation.capabilities[0].is_present, keep_awake.is_some());
+        if let Some(capability) = &keep_awake {
+            assert_eq!(
+                block_on(acquire_power_keep_awake(
+                    capability,
+                    Some(PowerKeepAwakeMode::PreventAppSuspension),
+                ))
+                .reason,
+                PowerKeepAwakeAcquireReason::Unavailable
+            );
+            assert_eq!(
+                block_on(acquire_power_keep_awake(capability, None)).reason,
+                PowerKeepAwakeAcquireReason::Ok,
+            );
+            assert!(is_power_keep_awake_active(capability));
+            assert_eq!(
+                block_on(release_power_keep_awake(capability)).reason,
+                PowerKeepAwakeReleaseReason::Ok,
+            );
+            assert!(!is_power_keep_awake_active(capability));
+            assert_eq!(
+                block_on(acquire_power_keep_awake(capability, None)).reason,
+                PowerKeepAwakeAcquireReason::Ok,
+            );
+        }
+        return keep_awake;
     }
 
     #[test]
