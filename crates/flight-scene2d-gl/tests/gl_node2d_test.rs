@@ -1,13 +1,14 @@
 //! flight-compiler: target-native
 
 use std::cell::RefCell;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use flight_node::{NodeRef, RendererDataRef, add_node_child};
 use flight_render::{
-    NodeRenderer, RenderProxies2D, RenderProxy2D, get_or_create_render_proxy_2d,
-    prepare_scene_2d_render, register_node_renderer,
+    NodeRenderer, RenderProxies2D, RenderProxy2D, Scene2DClipHooks, get_or_create_render_proxy_2d,
+    get_render_proxy_2d, prepare_scene_2d_render, register_node_renderer,
 };
 use flight_render_gl::{
     GlRenderPass, GlRenderState, acquire_gl_render_pass_handle, begin_gl_render_pass,
@@ -41,6 +42,32 @@ static RECORDING_RENDERER: NodeRenderer<GlRenderState> = NodeRenderer {
     destroy_data: None,
     is_dirty: None,
     submit: record_submit,
+};
+
+fn panic_submit(_state: &mut GlRenderState, _proxy: &RenderProxy2D<GlRenderState>) {
+    panic!("draw failed");
+}
+
+static PANIC_RENDERER: NodeRenderer<GlRenderState> = NodeRenderer {
+    format: None,
+    create_data: create_no_data,
+    destroy_data: None,
+    is_dirty: None,
+    submit: panic_submit,
+};
+
+static FINALIZED: AtomicUsize = AtomicUsize::new(0);
+
+fn finalize_clip(_state: &mut GlRenderState) {
+    FINALIZED.fetch_add(1, Ordering::Relaxed);
+}
+
+fn no_clip(_state: &mut GlRenderState, _proxy: &RenderProxy2D<GlRenderState>, _node: &NodeRef) {}
+
+static CLIP_HOOKS: Scene2DClipHooks<GlRenderState> = Scene2DClipHooks {
+    finalize: finalize_clip,
+    pop_clip: no_clip,
+    push_clip: no_clip,
 };
 
 fn submitted() -> Vec<u64> {
@@ -181,6 +208,34 @@ mod render_gl_scene2d {
             submitted(),
             vec![flight_entity::get_entity_id(&*node.read().unwrap())]
         );
+
+        register_node_renderer(&mut state, DISPLAY_OBJECT_KIND.to_string(), &PANIC_RENDERER);
+        state.registries.clip_hooks = Some(&CLIP_HOOKS);
+        prepare_scene_2d_render(&mut state, &mut proxies, &node);
+        let original_transform = get_render_proxy_2d(&proxies, &node)
+            .unwrap()
+            .transform_2d
+            .clone();
+        FINALIZED.store(0, Ordering::Relaxed);
+        let pass = mock_pass(&state);
+        let render_transform = flight_geometry::create_matrix(2.0, 0.0, 0.0, 2.0, 10.0, 20.0);
+
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            render_gl_scene2d(
+                &mut state,
+                &mut proxies,
+                &pass,
+                &node,
+                Some(&render_transform),
+            );
+        }));
+
+        assert!(result.is_err());
+        assert_eq!(
+            get_render_proxy_2d(&proxies, &node).unwrap().transform_2d,
+            original_transform
+        );
+        assert_eq!(FINALIZED.load(Ordering::Relaxed), 1);
     }
 
     #[test]

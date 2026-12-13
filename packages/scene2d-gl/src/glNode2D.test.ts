@@ -1,4 +1,5 @@
 ﻿import { createBitmap } from '@flighthq/bitmap/contract';
+import { createMatrix } from '@flighthq/geometry/contract';
 import { addNodeChild } from '@flighthq/node/contract';
 import {
   beginGlRenderPass,
@@ -14,6 +15,7 @@ import { createDisplayObject, createSprite, DisplayObjectKind, SpriteKind } from
 import { createTexture } from '@flighthq/texture/contract';
 
 import { glScene2DRenderer, drawGlScene2D, renderGlScene2D } from './glNode2D.ts';
+import * as glQuadBatchWriter from './glQuadBatchWriter.ts';
 import { glSpriteRenderer } from './glSprite.ts';
 import { registerGlStandardMaterial } from './glStandardMaterial.ts';
 import { createGlState } from './glTestHelper.ts';
@@ -117,6 +119,32 @@ describe('renderGlScene2D', () => {
     renderGlScene2D(mockPass(state), obj);
 
     expect(renderer.submit).toHaveBeenCalledWith(state, data);
+  });
+
+  it('restores draw state and finalizes clips when renderer.submit throws', () => {
+    const state = makeState();
+    const renderer = makeRenderer();
+    renderer.submit.mockImplementation(() => {
+      throw new Error('draw failed');
+    });
+    registerNodeRenderer(state, DisplayObjectKind, renderer);
+    const obj = createDisplayObject();
+    prepareScene2DRender(state, obj);
+    const data = getOrCreateRenderProxy2D(state, obj);
+    const originalTransform = data.transform2D;
+    const clipHooks = {
+      finalize: vi.fn(),
+      popClip: vi.fn(),
+      pushClip: vi.fn(),
+    };
+    state.displayObjectClipHooks = clipHooks;
+    const flush = vi.spyOn(glQuadBatchWriter, 'flushGlQuadBatchWriter').mockImplementation(() => {});
+
+    expect(() => renderGlScene2D(mockPass(state), obj, createMatrix(2, 0, 0, 2, 10, 20))).toThrow('draw failed');
+
+    expect(data.transform2D).toBe(originalTransform);
+    expect(flush).toHaveBeenCalledWith(state);
+    expect(clipHooks.finalize).toHaveBeenCalledWith(state);
   });
 
   it('skips objects with zero alpha', () => {
