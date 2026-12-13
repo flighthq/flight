@@ -2,6 +2,7 @@ import { createClipRegionFromContours } from '@flighthq/clip/contract';
 import { createMatrix, setRectangle } from '@flighthq/geometry/contract';
 import { getNodeLocalBoundsRectangle } from '@flighthq/node/contract';
 import {
+  WgpuBufferUsage,
   beginWgpuScreenRenderPassForTest,
   createWgpuRenderStateForTest,
   getWgpuRenderStateRuntime,
@@ -90,6 +91,7 @@ describe('pushWgpuClipContours', () => {
     expect(refreshWgpuRenderCache(owner, state, cache, source, { padding: 7 })).toBe(true);
 
     const uniform = upload.mock.calls
+      .filter(([buffer]) => (buffer.usage & WgpuBufferUsage.UNIFORM) !== 0)
       .map(([, , data]) => data)
       .find((data): data is Float32Array => data instanceof Float32Array && data.length === 12);
     expect(uniform?.[0]).toBeCloseTo(2 / 64);

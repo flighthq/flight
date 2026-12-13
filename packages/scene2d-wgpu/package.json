@@ -73,6 +73,7 @@
     "@webgpu/types": "^0.1.70"
   },
   "devDependencies": {
+    "@flighthq/clip": "*",
     "@flighthq/quadbatch": "*",
     "@webgpu/types": "*",
     "typescript": "^7.0.2"
