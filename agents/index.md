@@ -123,6 +123,7 @@ which is why they are not in the map.
 
 - [components an adapter had to carry](adapter-carried-components.md) — approved scope (2026-12-07) for the
 - [native host gaps found by an adapter](native-host-gaps.md) — approved scope (2026-12-12): native window, text-input, input, context-loss, power and audio capabilities on the SDL and winit hosts, text layout fixes, and renderer defects. Read before adding a method to a host crate.
+- [adapter zero-patch](adapter-zero-patch.md) — approved scope (2026-12-13): close every reason an adapter patches Flight source, as a defect fix, a capability, or a public seam; goal is building against stock Flight with no binary.
   native canvas host crate, custom drawing inside a frame, sockets, cookies, streaming audio, AMF, ATF,
   printing, small host gaps and behaviour fixes; the portable GPU package is a design record only
 - [three approved shapes](three-shapes-scope.md) — the approved scope for interaction dispatch
