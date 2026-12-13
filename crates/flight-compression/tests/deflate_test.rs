@@ -280,8 +280,12 @@ mod decompress_deflate {
         corrupt[last] ^= 1;
         for missing in 1..=4 {
             assert!(
-                decompress_deflate(&valid[..valid.len() - missing], 0, CompressionFraming::Rfc1950)
-                    .is_none()
+                decompress_deflate(
+                    &valid[..valid.len() - missing],
+                    0,
+                    CompressionFraming::Rfc1950
+                )
+                .is_none()
             );
         }
         assert!(decompress_deflate(&corrupt, 0, CompressionFraming::Rfc1950).is_none());

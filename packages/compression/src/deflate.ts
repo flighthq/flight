@@ -33,8 +33,7 @@ export const decompressDeflate: Decompressor = (compressed, uncompressedLength, 
     const { output, deflateEnd } = rawInflate(input, start, uncompressedLength);
     if (
       framing === CompressionFraming.Rfc1950 &&
-      (deflateEnd + ZLIB_TRAILER_BYTES > input.length ||
-        readZlibAdler32(input, deflateEnd) !== computeAdler32(output))
+      (deflateEnd + ZLIB_TRAILER_BYTES > input.length || readZlibAdler32(input, deflateEnd) !== computeAdler32(output))
     )
       return null;
     return output;
