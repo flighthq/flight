@@ -177,22 +177,6 @@ pub(crate) struct FaceStyle {
     pub(crate) weight: u16,
 }
 
-impl Default for FaceStyle {
-    fn default() -> Self {
-        return FaceStyle {
-            italic: false,
-            weight: 400,
-        };
-    }
-}
-
-impl FaceStyle {
-    /// A weight of 600 (semibold) or more draws as bold, matching CSS font matching.
-    pub(crate) fn is_bold(&self) -> bool {
-        return self.weight >= 600;
-    }
-}
-
 #[derive(Clone, Copy)]
 pub(crate) struct BackendLimits {
     pub(crate) max_cmap_groups: usize,
@@ -572,11 +556,6 @@ fn apply_ttf_variations(face: &mut Face<'_>, variations: &[FontVariation]) {
     }
 }
 
-/// The loaded face's own bold and italic design, or the regular style for a foreign face.
-pub(crate) fn get_face_style(face: &FontFace) -> FaceStyle {
-    return backend_face(face).map_or(FaceStyle::default(), |backend| backend.style);
-}
-
 fn backend_face(face: &FontFace) -> Option<Arc<BackendFace>> {
     return face.handle.handle.clone().downcast::<BackendFace>().ok();
 }
@@ -707,6 +686,11 @@ pub(crate) fn get_code_point_for_glyph(face: &FontFace, glyph_id: i32) -> i32 {
         .and_then(|glyph_id| backend.reverse_cmap.get(glyph_id))
         .copied()
         .unwrap_or(-1);
+}
+
+/// The loaded face's own bold and italic design, or the regular style for a foreign face.
+pub(crate) fn get_face_style(face: &FontFace) -> FaceStyle {
+    return backend_face(face).map_or(FaceStyle::default(), |backend| backend.style);
 }
 
 pub(crate) fn get_font_metrics(
@@ -871,31 +855,51 @@ fn inspect_sfnt_directory(bytes: &[u8], offset: usize) -> Result<(), BackendFail
     return Ok(());
 }
 
+/// A weight of 600 (semibold) or more draws as bold, matching CSS font matching.
+pub(crate) fn is_face_style_bold(style: &FaceStyle) -> bool {
+    return style.weight >= 600;
+}
+
 fn is_unicode_cmap(platform: u16, encoding: u16, format: u16) -> bool {
     return platform == 0
         || (platform == 3 && (encoding == 1 || (encoding == 10 && matches!(format, 12 | 13))));
 }
 
+/// How a font file's name table names a requested system font: as its family (the file is one
+/// style of it), or as this one face's full name, such as "DejaVu Sans Bold".
 #[cfg(feature = "system-discovery")]
-pub(crate) fn matches_family(
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum SystemFontNameMatch {
+    Family,
+    FullName,
+}
+
+#[cfg(feature = "system-discovery")]
+pub(crate) fn match_system_font_name(
     bytes: &[u8],
     face_index: u32,
-    family: &str,
+    name: &str,
     limits: BackendLimits,
-) -> bool {
-    let Ok(bytes) = normalize_font_bytes(bytes, limits) else {
-        return false;
-    };
-    let Ok(parsed) = Face::parse(&bytes, face_index) else {
-        return false;
-    };
-    return parsed.names().into_iter().any(|name| {
-        (name.name_id == ttf_parser::name_id::FAMILY
-            || name.name_id == ttf_parser::name_id::TYPOGRAPHIC_FAMILY)
-            && name
+) -> Option<SystemFontNameMatch> {
+    use ttf_parser::name_id::{FAMILY, FULL_NAME, TYPOGRAPHIC_FAMILY};
+
+    let bytes = normalize_font_bytes(bytes, limits).ok()?;
+    let parsed = Face::parse(&bytes, face_index).ok()?;
+    let mut found = None;
+    for record in parsed.names() {
+        if !matches!(record.name_id, FAMILY | FULL_NAME | TYPOGRAPHIC_FAMILY)
+            || !record
                 .to_string()
-                .is_some_and(|value| value.eq_ignore_ascii_case(family))
-    });
+                .is_some_and(|value| value.eq_ignore_ascii_case(name))
+        {
+            continue;
+        }
+        if record.name_id != FULL_NAME {
+            return Some(SystemFontNameMatch::Family);
+        }
+        found = Some(SystemFontNameMatch::FullName);
+    }
+    return found;
 }
 
 pub(crate) fn measure_metrics(
@@ -1259,7 +1263,7 @@ pub(crate) fn shape(
     let scale = format.size.unwrap_or(12.0) / shaping_face.units_per_em() as f32;
     let font_size = format.size.unwrap_or(12.0);
     // A bold the face's own design lacks is synthesized at raster time, which widens every glyph.
-    let synthetic_bold = format.bold.unwrap_or(false) && !get_face_style(face).is_bold();
+    let synthetic_bold = format.bold.unwrap_or(false) && !is_face_style_bold(&get_face_style(face));
     let letter_spacing = format.letter_spacing.unwrap_or(0.0)
         + if synthetic_bold {
             crate::glyph_style_synthesis::get_synthetic_bold_stroke(font_size)
@@ -1370,6 +1374,15 @@ fn woff_auxiliary_range(
         .filter(|end| offset >= directory_end && offset.is_multiple_of(4) && *end <= bytes.len())
         .ok_or(BackendFailure::MalformedFont)?;
     return Ok((offset, end));
+}
+
+impl Default for FaceStyle {
+    fn default() -> Self {
+        return FaceStyle {
+            italic: false,
+            weight: 400,
+        };
+    }
 }
 
 impl OutlineBuilder for FlightPathBuilder<'_> {

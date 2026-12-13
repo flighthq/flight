@@ -4,92 +4,6 @@
 
 use flight_font::GlyphRasterizedBitmap;
 
-/// Emboldens and/or slants `bitmap`, rasterized from a regular face at `font_size`. Bold spreads each
-/// row right by a stroke of `font_size / 24` pixels (at least one) and widens the advance by the same;
-/// oblique shears each row right in proportion to its height above the baseline.
-pub(crate) fn synthesize_glyph_style(
-    bitmap: GlyphRasterizedBitmap,
-    bold: bool,
-    oblique: bool,
-    font_size: f32,
-) -> GlyphRasterizedBitmap {
-    let mut bitmap = bitmap;
-    if bold {
-        bitmap = embolden_glyph_bitmap(bitmap, font_size);
-    }
-    if oblique {
-        bitmap = shear_glyph_bitmap(bitmap);
-    }
-    return bitmap;
-}
-
-/// The pixels a synthetic bold adds to each glyph's width and advance at `font_size`.
-pub(crate) fn get_synthetic_bold_stroke(font_size: f32) -> f32 {
-    return (font_size / 24.0).round().max(1.0);
-}
-
-fn embolden_glyph_bitmap(bitmap: GlyphRasterizedBitmap, font_size: f32) -> GlyphRasterizedBitmap {
-    let stroke = get_synthetic_bold_stroke(font_size) as u32;
-    let width = bitmap.width as usize;
-    let height = bitmap.height as usize;
-    let out_width = width + stroke as usize;
-    let mut pixels = vec![0_u8; out_width * height * 4];
-    for row in 0..height {
-        for x in 0..out_width {
-            let target = (row * out_width + x) * 4;
-            for offset in 0..=stroke as usize {
-                if x < offset || x - offset >= width {
-                    continue;
-                }
-                let source = (row * width + x - offset) * 4;
-                for channel in 0..4 {
-                    pixels[target + channel] =
-                        pixels[target + channel].max(bitmap.pixels[source + channel]);
-                }
-            }
-        }
-    }
-    return GlyphRasterizedBitmap {
-        advance: bitmap.advance + stroke as f32,
-        bearing_x: bitmap.bearing_x,
-        bearing_y: bitmap.bearing_y,
-        height: bitmap.height,
-        pixels: pixels.into_boxed_slice(),
-        width: out_width as u32,
-    };
-}
-
-fn shear_glyph_bitmap(bitmap: GlyphRasterizedBitmap) -> GlyphRasterizedBitmap {
-    let width = bitmap.width as usize;
-    let height = bitmap.height as usize;
-    if height == 0 || width == 0 {
-        return bitmap;
-    }
-    // Row r's center sits bearing_y - r - 0.5 pixels above the baseline; the baseline does not move.
-    let shift = |row: usize| -> i32 {
-        (OBLIQUE_SHEAR * (bitmap.bearing_y as f32 - row as f32 - 0.5)).round() as i32
-    };
-    let min_shift = (0..height).map(shift).min().unwrap_or(0);
-    let max_shift = (0..height).map(shift).max().unwrap_or(0);
-    let out_width = width + (max_shift - min_shift) as usize;
-    let mut pixels = vec![0_u8; out_width * height * 4];
-    for row in 0..height {
-        let start = (shift(row) - min_shift) as usize;
-        let source = row * width * 4;
-        let target = (row * out_width + start) * 4;
-        pixels[target..target + width * 4]
-            .copy_from_slice(&bitmap.pixels[source..source + width * 4]);
-    }
-    return GlyphRasterizedBitmap {
-        advance: bitmap.advance,
-        bearing_x: bitmap.bearing_x + min_shift,
-        bearing_y: bitmap.bearing_y,
-        height: bitmap.height,
-        pixels: pixels.into_boxed_slice(),
-        width: out_width as u32,
-    };
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,3 +54,89 @@ mod tests {
 
 /// The horizontal shear of a synthetic oblique: about 11 degrees, the slant browsers synthesize.
 const OBLIQUE_SHEAR: f32 = 0.2;
+
+fn embolden_glyph_bitmap(bitmap: GlyphRasterizedBitmap, font_size: f32) -> GlyphRasterizedBitmap {
+    let stroke = get_synthetic_bold_stroke(font_size) as u32;
+    let width = bitmap.width as usize;
+    let height = bitmap.height as usize;
+    let out_width = width + stroke as usize;
+    let mut pixels = vec![0_u8; out_width * height * 4];
+    for row in 0..height {
+        for x in 0..out_width {
+            let target = (row * out_width + x) * 4;
+            for offset in 0..=stroke as usize {
+                if x < offset || x - offset >= width {
+                    continue;
+                }
+                let source = (row * width + x - offset) * 4;
+                for channel in 0..4 {
+                    pixels[target + channel] =
+                        pixels[target + channel].max(bitmap.pixels[source + channel]);
+                }
+            }
+        }
+    }
+    return GlyphRasterizedBitmap {
+        advance: bitmap.advance + stroke as f32,
+        bearing_x: bitmap.bearing_x,
+        bearing_y: bitmap.bearing_y,
+        height: bitmap.height,
+        pixels: pixels.into_boxed_slice(),
+        width: out_width as u32,
+    };
+}
+
+/// The pixels a synthetic bold adds to each glyph's width and advance at `font_size`.
+pub(crate) fn get_synthetic_bold_stroke(font_size: f32) -> f32 {
+    return (font_size / 24.0).round().max(1.0);
+}
+
+fn shear_glyph_bitmap(bitmap: GlyphRasterizedBitmap) -> GlyphRasterizedBitmap {
+    let width = bitmap.width as usize;
+    let height = bitmap.height as usize;
+    if height == 0 || width == 0 {
+        return bitmap;
+    }
+    // Row r's center sits bearing_y - r - 0.5 pixels above the baseline; the baseline does not move.
+    let shift = |row: usize| -> i32 {
+        (OBLIQUE_SHEAR * (bitmap.bearing_y as f32 - row as f32 - 0.5)).round() as i32
+    };
+    let min_shift = (0..height).map(shift).min().unwrap_or(0);
+    let max_shift = (0..height).map(shift).max().unwrap_or(0);
+    let out_width = width + (max_shift - min_shift) as usize;
+    let mut pixels = vec![0_u8; out_width * height * 4];
+    for row in 0..height {
+        let start = (shift(row) - min_shift) as usize;
+        let source = row * width * 4;
+        let target = (row * out_width + start) * 4;
+        pixels[target..target + width * 4]
+            .copy_from_slice(&bitmap.pixels[source..source + width * 4]);
+    }
+    return GlyphRasterizedBitmap {
+        advance: bitmap.advance,
+        bearing_x: bitmap.bearing_x + min_shift,
+        bearing_y: bitmap.bearing_y,
+        height: bitmap.height,
+        pixels: pixels.into_boxed_slice(),
+        width: out_width as u32,
+    };
+}
+
+/// Emboldens and/or slants `bitmap`, rasterized from a regular face at `font_size`. Bold spreads each
+/// row right by a stroke of `font_size / 24` pixels (at least one) and widens the advance by the same;
+/// oblique shears each row right in proportion to its height above the baseline.
+pub(crate) fn synthesize_glyph_style(
+    bitmap: GlyphRasterizedBitmap,
+    bold: bool,
+    oblique: bool,
+    font_size: f32,
+) -> GlyphRasterizedBitmap {
+    let mut bitmap = bitmap;
+    if bold {
+        bitmap = embolden_glyph_bitmap(bitmap, font_size);
+    }
+    if oblique {
+        bitmap = shear_glyph_bitmap(bitmap);
+    }
+    return bitmap;
+}

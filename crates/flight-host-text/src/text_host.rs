@@ -25,6 +25,13 @@ pub(crate) struct TextFailure {
     pub(crate) reason: TextHostOperationExplanationReason,
 }
 
+/// The bold and italic a face lookup asks for, from a text format or a glyph raster request.
+#[derive(Clone, Copy, Default)]
+struct FaceStyleRequest {
+    bold: bool,
+    italic: bool,
+}
+
 fn create_font_capabilities(
     state: &Arc<TextHostState>,
     provider: &ProviderRef,
@@ -607,13 +614,6 @@ fn find_face(
     });
 }
 
-/// The bold and italic a face lookup asks for, from a text format or a glyph raster request.
-#[derive(Clone, Copy, Default)]
-struct FaceStyleRequest {
-    bold: bool,
-    italic: bool,
-}
-
 /// The bold and italic a text format asks for.
 fn get_format_face_style(format: &TextFormat) -> FaceStyleRequest {
     return FaceStyleRequest {
@@ -771,7 +771,7 @@ fn rasterize_with_parts(
         .map(|bitmap| {
             return synthesize_glyph_style(
                 bitmap,
-                requested.bold && !face_style.is_bold(),
+                requested.bold && !opentype_backend::is_face_style_bold(&face_style),
                 requested.italic && !face_style.italic,
                 options.font_size,
             );

@@ -306,23 +306,52 @@ pub(crate) fn synthetic_variable_font() -> Box<[u8]> {
 
 #[cfg(feature = "system-discovery")]
 pub(crate) fn synthetic_named_font(family: &str, advance: f32) -> Box<[u8]> {
+    return synthetic_font_with_names(&[(1, family)], advance);
+}
+
+/// A square-glyph font advancing `advance` units whose name table holds each `(name_id, value)`
+/// record, as Windows Unicode English names.
+pub(crate) fn synthetic_font_with_names(records: &[(u16, &str)], advance: f32) -> Box<[u8]> {
     let base = synthetic_font_with_advance(advance);
     let mut tables = read_sfnt_tables(&base);
-    let encoded: Vec<u8> = family.encode_utf16().flat_map(u16::to_be_bytes).collect();
-    let mut name = vec![0_u8; 18 + encoded.len()];
-    put_u16(&mut name, 2, 1);
-    put_u16(&mut name, 4, 18);
-    put_u16(&mut name, 6, 3);
-    put_u16(&mut name, 8, 1);
-    put_u16(&mut name, 10, 0x0409);
-    put_u16(&mut name, 12, 1);
-    put_u16(&mut name, 14, encoded.len() as u16);
-    name[18..].copy_from_slice(&encoded);
+    let storage_offset = 6 + 12 * records.len();
+    let mut name = vec![0_u8; storage_offset];
+    put_u16(&mut name, 2, records.len() as u16);
+    put_u16(&mut name, 4, storage_offset as u16);
+    for (index, (name_id, value)) in records.iter().enumerate() {
+        let encoded: Vec<u8> = value.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        let record = 6 + 12 * index;
+        put_u16(&mut name, record, 3);
+        put_u16(&mut name, record + 2, 1);
+        put_u16(&mut name, record + 4, 0x0409);
+        put_u16(&mut name, record + 6, *name_id);
+        put_u16(&mut name, record + 8, encoded.len() as u16);
+        let value_offset = (name.len() - storage_offset) as u16;
+        put_u16(&mut name, record + 10, value_offset);
+        name.extend_from_slice(&encoded);
+    }
     tables.push(SfntFontTable {
         data: name.into_boxed_slice(),
         tag: u32::from_be_bytes(*b"name"),
     });
     return assemble_sfnt_font(0x0001_0000, &tables);
+}
+
+/// `synthetic_styled_font` carrying `family` and the face's `full_name` in its name table, for
+/// discovery by either.
+#[cfg(feature = "system-discovery")]
+pub(crate) fn synthetic_full_named_styled_font(
+    family: &str,
+    full_name: &str,
+    advance: f32,
+    weight: u16,
+    italic: bool,
+) -> Box<[u8]> {
+    return with_os2_style(
+        &synthetic_font_with_names(&[(1, family), (4, full_name)], advance),
+        weight,
+        italic,
+    );
 }
 
 /// A square-glyph font advancing `advance` units whose OS/2 table declares `weight` and, when

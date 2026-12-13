@@ -599,6 +599,60 @@ mod disabled_system_discovery {
 mod discover_system_font_with_text_host {
     use super::*;
 
+    /// A "Pair" family whose regular face's full name is the family name itself, as most families'
+    /// is, beside a bold face named "Pair Bold".
+    #[cfg(feature = "system-discovery")]
+    fn create_full_named_pair_family() -> TestDirectory {
+        let directory = TestDirectory::create();
+        fs::write(
+            directory.path().join("a-regular.ttf"),
+            synthetic_full_named_styled_font("Pair", "Pair", 600.0, 400, false),
+        )
+        .expect("regular file");
+        fs::write(
+            directory.path().join("b-bold.ttf"),
+            synthetic_full_named_styled_font("Pair", "Pair Bold", 800.0, 700, false),
+        )
+        .expect("bold file");
+        return directory;
+    }
+
+    #[cfg(feature = "system-discovery")]
+    #[test]
+    fn finds_a_styled_face_by_its_full_name_and_draws_it_without_synthesis() {
+        let directory = create_full_named_pair_family();
+        let mut options = create_text_host_options();
+        options.font_directories = vec![directory.path().to_string_lossy().into_owned()];
+        let host = create_text_host(Some(&options));
+        discover_system_font_with_text_host(&host, "Pair Bold").expect("discovered face");
+        let advance = |format: &TextFormat| -> f32 {
+            return shape_text_with_text_host(&host, "A", format, None)
+                .expect("run")
+                .read()
+                .expect("run")
+                .advance_width;
+        };
+        // The bold face advances 16px at 20px; a synthesized bold of it would be one pixel wider.
+        assert_eq!(advance(&format("Pair Bold", 20.0)), 16.0);
+        let mut bold = format("Pair Bold", 20.0);
+        bold.bold = Some(true);
+        assert_eq!(advance(&bold), 16.0);
+    }
+
+    #[cfg(feature = "system-discovery")]
+    #[test]
+    fn loads_every_style_of_a_family_whose_regular_face_shares_the_family_name() {
+        let directory = create_full_named_pair_family();
+        let mut options = create_text_host_options();
+        options.font_directories = vec![directory.path().to_string_lossy().into_owned()];
+        let host = create_text_host(Some(&options));
+        discover_system_font_with_text_host(&host, "Pair").expect("discovered family");
+        let mut bold = format("Pair", 20.0);
+        bold.bold = Some(true);
+        let run = shape_text_with_text_host(&host, "A", &bold, None).expect("run");
+        assert_eq!(run.read().expect("run").advance_width, 16.0);
+    }
+
     #[cfg(feature = "system-discovery")]
     #[test]
     fn loads_every_style_of_the_family_so_a_bold_format_draws_the_bold_face() {
