@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 use flight_host_winit::*;
 use flight_power::contract::explain_host_power_capabilities;
 use flight_power::{
-    PowerKeepAwakeAcquireReason, PowerKeepAwakeMode, PowerKeepAwakeReleaseReason,
+    HostPowerCapabilities, HostPowerKeepAwakeCapability, PowerKeepAwakeAcquireReason,
+    PowerKeepAwakeMode, PowerKeepAwakeReleaseReason,
     acquire_power_keep_awake, is_power_keep_awake_active, release_power_keep_awake,
 };
 use futures::executor::block_on;
@@ -29,6 +30,7 @@ fn assert_borrowed_lifetimes<'host>(host: &'host WinitHost) {
         get_winit_host_input_target(host);
     let _: &'host flight_input::HostInputTextInputCapability =
         get_winit_host_input_text_input_capability(host);
+    let _: &'host HostPowerCapabilities = get_winit_host_power_capabilities(host);
     let _: Option<&'host flight_screen::HostScreenDisplayModeCapability> =
         get_winit_host_screen_display_mode_capability(host);
     let _: &'host flight_host::WgpuDevice = get_winit_host_wgpu_device(host);
@@ -165,7 +167,8 @@ fn main() {
     read_winit_host_presented_frame::verify(&host);
     pump_winit_host::verify(&mut host);
     run_winit_host::verify(&mut host);
-    destroy_winit_host::verify(host);
+    let keep_awake = get_winit_host_power_capabilities::verify(&host);
+    destroy_winit_host::verify(host, keep_awake);
 }
 
 mod create_winit_host {
@@ -262,27 +265,11 @@ mod get_winit_host_app_locale_capability {
     fn is_verified_by_main_on_the_creator_thread() {}
 }
 
-mod destroy_winit_host {
+mod get_winit_host_power_capabilities {
     use super::*;
 
-    // Held clones must fail closed after destroy: no window mutation, no frame scheduling, no
-    // acquisition, and the native window is gone.
-    pub fn verify(host: WinitHost) {
-        let appearance = get_winit_host_window_appearance_capability(&host)
-            .unwrap()
-            .clone();
-        let cursor = get_winit_host_cursor_backend(&host).clone();
-        let fullscreen = get_winit_host_element_fullscreen_capability(&host).clone();
-        let fullscreen_target = get_winit_host_fullscreen_target(&host).clone();
-        let geometry = get_winit_host_window_geometry_capability(&host)
-            .unwrap()
-            .clone();
-        let app_loop = get_winit_host_app_loop_capability(&host).clone();
-        let ingress = get_winit_host_input_ingress_capability(&host).clone();
-        let input_source = get_winit_host_input_source(&host).clone();
-        let shell_external = get_winit_host_shell_external_capability(&host).clone();
-        let wgpu = get_winit_host_wgpu_capability(&host).clone();
-        let power = get_winit_host_power_capabilities(&host);
+    pub fn verify(host: &WinitHost) -> Option<HostPowerKeepAwakeCapability> {
+        let power = get_winit_host_power_capabilities(host);
         let keep_awake = power.keep_awake.clone();
         let mut explanation = flight_host::HostExplanation {
             capabilities: Vec::new(),
@@ -314,6 +301,33 @@ mod destroy_winit_host {
                 PowerKeepAwakeAcquireReason::Ok,
             );
         }
+        return keep_awake;
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod destroy_winit_host {
+    use super::*;
+
+    // Held clones must fail closed after destroy: no window mutation, no frame scheduling, no
+    // acquisition, and the native window is gone.
+    pub fn verify(host: WinitHost, keep_awake: Option<HostPowerKeepAwakeCapability>) {
+        let appearance = get_winit_host_window_appearance_capability(&host)
+            .unwrap()
+            .clone();
+        let cursor = get_winit_host_cursor_backend(&host).clone();
+        let fullscreen = get_winit_host_element_fullscreen_capability(&host).clone();
+        let fullscreen_target = get_winit_host_fullscreen_target(&host).clone();
+        let geometry = get_winit_host_window_geometry_capability(&host)
+            .unwrap()
+            .clone();
+        let app_loop = get_winit_host_app_loop_capability(&host).clone();
+        let ingress = get_winit_host_input_ingress_capability(&host).clone();
+        let input_source = get_winit_host_input_source(&host).clone();
+        let shell_external = get_winit_host_shell_external_capability(&host).clone();
+        let wgpu = get_winit_host_wgpu_capability(&host).clone();
         let surface = create_winit_host_surface(&host);
         let device = get_winit_host_wgpu_device(&host).clone();
         destroy_winit_host(host).expect("destroy on the creator thread");

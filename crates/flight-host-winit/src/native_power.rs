@@ -14,83 +14,6 @@ use {
     std::sync::{Arc, Mutex},
 };
 
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
-pub(crate) fn create_winit_power_capabilities(
-    provider: &ProviderRef,
-    window: &Window,
-) -> HostPowerCapabilities {
-    let Some(backend) = platform::DisplayInhibitor::open(window) else {
-        return HostPowerCapabilities::default();
-    };
-    let state = Arc::new(Mutex::new(Some((backend, false))));
-    let acquire = state.clone();
-    let release = state.clone();
-    let active = state.clone();
-    return HostPowerCapabilities {
-        keep_awake: Some(HostPowerKeepAwakeCapability {
-            acquire: Arc::new(move |mode| {
-                let state = acquire.clone();
-                Box::pin(async move {
-                    let mut state = state.lock().unwrap();
-                    let reason = match state.as_mut() {
-                        Some((backend, held))
-                            if mode == PowerKeepAwakeMode::PreventDisplaySleep =>
-                        {
-                            if *held || backend.acquire() {
-                                *held = true;
-                                PowerKeepAwakeAcquireReason::Ok
-                            } else {
-                                PowerKeepAwakeAcquireReason::Failed
-                            }
-                        }
-                        _ => PowerKeepAwakeAcquireReason::Unavailable,
-                    };
-                    return PowerKeepAwakeAcquireResult { reason };
-                })
-            }),
-            destroy: Some(Arc::new(move || {
-                // Dropping the backend releases its display-server connection or native request.
-                let _ = state.lock().unwrap().take();
-            })),
-            is_active: Arc::new(move || {
-                active
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .is_some_and(|(_, held)| *held)
-            }),
-            provider: provider.clone(),
-            release: Arc::new(move || {
-                let state = release.clone();
-                Box::pin(async move {
-                    let mut state = state.lock().unwrap();
-                    let reason = match state.as_mut() {
-                        Some((backend, held)) if *held => {
-                            if backend.release() {
-                                *held = false;
-                                PowerKeepAwakeReleaseReason::Ok
-                            } else {
-                                PowerKeepAwakeReleaseReason::Failed
-                            }
-                        }
-                        _ => PowerKeepAwakeReleaseReason::Inactive,
-                    };
-                    return PowerKeepAwakeReleaseResult { reason };
-                })
-            }),
-        }),
-        ..HostPowerCapabilities::default()
-    };
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-pub(crate) fn create_winit_power_capabilities(
-    _provider: &ProviderRef,
-    _window: &Window,
-) -> HostPowerCapabilities {
-    return HostPowerCapabilities::default();
-}
-
 #[cfg(target_os = "linux")]
 mod platform {
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -308,4 +231,81 @@ mod platform {
             }
         }
     }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+pub(crate) fn create_winit_power_capabilities(
+    provider: &ProviderRef,
+    window: &Window,
+) -> HostPowerCapabilities {
+    let Some(backend) = platform::DisplayInhibitor::open(window) else {
+        return HostPowerCapabilities::default();
+    };
+    let state = Arc::new(Mutex::new(Some((backend, false))));
+    let acquire = state.clone();
+    let release = state.clone();
+    let active = state.clone();
+    return HostPowerCapabilities {
+        keep_awake: Some(HostPowerKeepAwakeCapability {
+            acquire: Arc::new(move |mode| {
+                let state = acquire.clone();
+                Box::pin(async move {
+                    let mut state = state.lock().unwrap();
+                    let reason = match state.as_mut() {
+                        Some((backend, held))
+                            if mode == PowerKeepAwakeMode::PreventDisplaySleep =>
+                        {
+                            if *held || backend.acquire() {
+                                *held = true;
+                                PowerKeepAwakeAcquireReason::Ok
+                            } else {
+                                PowerKeepAwakeAcquireReason::Failed
+                            }
+                        }
+                        _ => PowerKeepAwakeAcquireReason::Unavailable,
+                    };
+                    return PowerKeepAwakeAcquireResult { reason };
+                })
+            }),
+            destroy: Some(Arc::new(move || {
+                // Dropping the backend releases its display-server connection or native request.
+                let _ = state.lock().unwrap().take();
+            })),
+            is_active: Arc::new(move || {
+                active
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|(_, held)| *held)
+            }),
+            provider: provider.clone(),
+            release: Arc::new(move || {
+                let state = release.clone();
+                Box::pin(async move {
+                    let mut state = state.lock().unwrap();
+                    let reason = match state.as_mut() {
+                        Some((backend, held)) if *held => {
+                            if backend.release() {
+                                *held = false;
+                                PowerKeepAwakeReleaseReason::Ok
+                            } else {
+                                PowerKeepAwakeReleaseReason::Failed
+                            }
+                        }
+                        _ => PowerKeepAwakeReleaseReason::Inactive,
+                    };
+                    return PowerKeepAwakeReleaseResult { reason };
+                })
+            }),
+        }),
+        ..HostPowerCapabilities::default()
+    };
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+pub(crate) fn create_winit_power_capabilities(
+    _provider: &ProviderRef,
+    _window: &Window,
+) -> HostPowerCapabilities {
+    return HostPowerCapabilities::default();
 }
