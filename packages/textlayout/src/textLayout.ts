@@ -555,17 +555,26 @@ function buildGroups(
     else placeSpan(textIndex, segmentEnd);
   }
 
+  // Every space before the wrap hangs past the wrap edge, as in CSS: none of them counts toward the
+  // line's width, alignment or justification, so the line's ink is what gets placed. A run of
+  // spaces may span several format groups.
   function trimTrailingSpace(): void {
-    const target = activeGroup ?? (groups.length > 0 ? groups[groups.length - 1] : null);
-    if (
-      target !== null &&
-      target.positions.length > 0 &&
-      target.lineIndex === lineIndex &&
-      target.endIndex > target.startIndex &&
-      text.charCodeAt(target.endIndex - 1) === 0x20
-    ) {
-      target.width -= target.positions.pop() ?? 0;
-      target.endIndex--;
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const group = groups[i];
+      if (group.lineIndex !== lineIndex) return;
+      if (group.positions.length === 0) continue;
+      while (
+        group.positions.length > 0 &&
+        group.endIndex > group.startIndex &&
+        text.charCodeAt(group.endIndex - 1) === 0x20
+      ) {
+        group.width -= group.positions.pop() ?? 0;
+        group.endIndex--;
+      }
+      if (group.positions.length > 0) return;
+      // A group of nothing but spaces would still stretch the line to its pen position.
+      groups.splice(i, 1);
+      activeGroup = null;
     }
   }
 

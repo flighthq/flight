@@ -263,6 +263,25 @@ pub fn compute_text_layout(out: &mut TextLayoutResult, params: &TextLayoutParams
     let _ = params.border;
 }
 
+/// A format's line ascent and descent in pixels: the host font's own values when `font_metrics`
+/// reads the face, scaled from font units by `size / units_per_em`, else the size-derived
+/// approximation.
+fn get_format_vertical_metrics(
+    format: &TextFormat,
+    font_metrics: Option<&TextFontMetricsFunction>,
+) -> (f32, f32) {
+    if let Some(metrics) = font_metrics.and_then(|read| read(format))
+        && metrics.units_per_em > 0.0
+    {
+        let scale = format.size.unwrap_or(DEFAULT_TEXT_SIZE) / metrics.units_per_em;
+        return (metrics.ascent * scale, metrics.descent * scale);
+    }
+    return (
+        get_text_format_ascent(format),
+        get_text_format_descent(format),
+    );
+}
+
 fn get_tab_advance(
     current_x: f32,
     tab_stops: Option<&[f32]>,
@@ -289,25 +308,6 @@ pub fn is_text_layout_truncated(layout: &TextLayoutResult, params: &TextLayoutPa
         return false;
     }
     return layout.num_lines >= max_lines as usize && !layout.groups.is_empty();
-}
-
-/// A format's line ascent and descent in pixels: the host font's own values when `font_metrics`
-/// reads the face, scaled from font units by `size / units_per_em`, else the size-derived
-/// approximation.
-fn get_format_vertical_metrics(
-    format: &TextFormat,
-    font_metrics: Option<&TextFontMetricsFunction>,
-) -> (f32, f32) {
-    if let Some(metrics) = font_metrics.and_then(|read| read(format))
-        && metrics.units_per_em > 0.0
-    {
-        let scale = format.size.unwrap_or(DEFAULT_TEXT_SIZE) / metrics.units_per_em;
-        return (metrics.ascent * scale, metrics.descent * scale);
-    }
-    return (
-        get_text_format_ascent(format),
-        get_text_format_descent(format),
-    );
 }
 
 fn justify_lines(
@@ -942,14 +942,21 @@ impl<'a> LayoutBuilder<'a> {
         }
     }
 
+    /// Every space before the wrap hangs past the wrap edge, as in CSS: none of them counts toward
+    /// the line's width, alignment or justification, so the line's ink is what gets placed. A run
+    /// of spaces may span several format groups.
     fn trim_trailing_space(&mut self) {
-        let trim_target = self
-            .active_group
-            .or_else(|| (!self.groups.is_empty()).then(|| self.groups.len() - 1));
-        if let Some(group_index) = trim_target {
+        let mut group_index = self.groups.len();
+        while group_index > 0 {
+            group_index -= 1;
             let group = &mut self.groups[group_index];
-            if !group.positions.is_empty()
-                && group.line_index == self.line_index
+            if group.line_index != self.line_index {
+                return;
+            }
+            if group.positions.is_empty() {
+                continue;
+            }
+            while !group.positions.is_empty()
                 && group.end_index > group.start_index
                 && self.text[group.end_index - 1] == 0x0020
             {
@@ -957,6 +964,12 @@ impl<'a> LayoutBuilder<'a> {
                 group.width -= trailing_width;
                 group.end_index -= 1;
             }
+            if !group.positions.is_empty() {
+                return;
+            }
+            // A group of nothing but spaces would still stretch the line to its pen position.
+            self.groups.remove(group_index);
+            self.active_group = None;
         }
     }
 

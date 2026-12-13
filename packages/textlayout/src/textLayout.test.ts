@@ -348,6 +348,25 @@ describe('computeTextLayout', () => {
     expect(lineTexts(text, 76.0, result)).toEqual(['aa bb', 'cc']);
     expect(lineInkRightEdges(text, result)[0]).toBeCloseTo(76.0 - TEXT_LAYOUT_GUTTER, 4);
   });
+  it('justifies a wrapped line flush to the wrap edge, not counting several trailing spaces', () => {
+    const text = 'aa bb  cc';
+    const result = doLayout(justifiedWrapParams(text, 76.0));
+    expect(lineTexts(text, 76.0, result)).toEqual(['aa bb', 'cc']);
+    expect(lineInkRightEdges(text, result)[0]).toBeCloseTo(76.0 - TEXT_LAYOUT_GUTTER, 4);
+  });
+  it('justifies a wrapped line flush when its trailing spaces carry their own format', () => {
+    const text = 'aa bb  cc';
+    const params = justifiedWrapParams(text, 76.0);
+    const words = baseFormat();
+    words.align = 'justify';
+    const spaces = baseFormat();
+    spaces.align = 'justify';
+    spaces.color = 0xff0000ff;
+    params.formatRanges = [range(words, 0, 5), range(spaces, 5, 7), range(words, 7, 9)];
+    const result = doLayout(params);
+    expect(lineTexts(text, 76.0, result)).toEqual(['aa bb', 'cc']);
+    expect(lineInkRightEdges(text, result)[0]).toBeCloseTo(76.0 - TEXT_LAYOUT_GUTTER, 4);
+  });
   it('does not justify a line ending in a hard break inside a wrapped paragraph', () => {
     const text = 'aa bb cc dd\nee ff';
     const result = doLayout(justifiedWrapParams(text, 76.0));
@@ -403,6 +422,17 @@ describe('computeTextLayout', () => {
     format.align = 'right';
     const result = doLayout(paramsWithFormat('hi', 100.0, format));
     expect(result.groups[0].offsetX).toEqual(78.0);
+  });
+  it('places the ink of a right aligned line that wraps after several spaces at the edge', () => {
+    const text = 'aa bb  cc';
+    const format = baseFormat();
+    format.align = 'right';
+    const params = paramsWithFormat(text, 76.0, format);
+    params.multiline = true;
+    params.wordWrap = true;
+    const result = doLayout(params);
+    expect(lineTexts(text, 76.0, result)).toEqual(['aa bb', 'cc']);
+    expect(lineInkRightEdges(text, result)).toEqual([76.0 - TEXT_LAYOUT_GUTTER, 76.0 - TEXT_LAYOUT_GUTTER]);
   });
   it('places middle at exactly half the bottom shift', () => {
     let params = singleRangeParams('hi', 100.0);

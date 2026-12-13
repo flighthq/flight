@@ -388,6 +388,35 @@ mod compute_text_layout {
     }
 
     #[test]
+    fn justifies_a_wrapped_line_flush_to_the_wrap_edge_not_counting_several_trailing_spaces() {
+        let text = "aa bb  cc";
+        let result = do_layout(justified_wrap_params(text, 76.0));
+        assert_eq!(line_texts(text, 76.0, &result), ["aa bb", "cc"]);
+        let edge = line_ink_right_edges(text, &result)[0];
+        assert!((edge - (76.0 - TEXT_LAYOUT_GUTTER)).abs() < 1e-4, "{edge}");
+    }
+
+    #[test]
+    fn justifies_a_wrapped_line_flush_when_its_trailing_spaces_carry_their_own_format() {
+        let text = "aa bb  cc";
+        let mut params = justified_wrap_params(text, 76.0);
+        let mut spaces = base_format();
+        spaces.align = Some(TextFormatAlign::Justify);
+        spaces.color = Some(0xff0000ff);
+        let mut words = base_format();
+        words.align = Some(TextFormatAlign::Justify);
+        params.format_ranges = vec![
+            range(words.clone(), 0, 5),
+            range(spaces, 5, 7),
+            range(words, 7, 9),
+        ];
+        let result = do_layout(params);
+        assert_eq!(line_texts(text, 76.0, &result), ["aa bb", "cc"]);
+        let edge = line_ink_right_edges(text, &result)[0];
+        assert!((edge - (76.0 - TEXT_LAYOUT_GUTTER)).abs() < 1e-4, "{edge}");
+    }
+
+    #[test]
     fn does_not_justify_a_line_ending_in_a_hard_break_inside_a_wrapped_paragraph() {
         let text = "aa bb cc dd\nee ff";
         let result = do_layout(justified_wrap_params(text, 76.0));
@@ -468,6 +497,22 @@ mod compute_text_layout {
         format.align = Some(TextFormatAlign::Right);
         let result = do_layout(params_with_format("hi", 100.0, format));
         assert_eq!(result.groups[0].offset_x, 78.0);
+    }
+
+    #[test]
+    fn places_the_ink_of_a_right_aligned_line_that_wraps_after_several_spaces_at_the_edge() {
+        let text = "aa bb  cc";
+        let mut format = base_format();
+        format.align = Some(TextFormatAlign::Right);
+        let mut params = params_with_format(text, 76.0, format);
+        params.multiline = Some(true);
+        params.word_wrap = Some(true);
+        let result = do_layout(params);
+        assert_eq!(line_texts(text, 76.0, &result), ["aa bb", "cc"]);
+        assert_eq!(
+            line_ink_right_edges(text, &result),
+            [76.0 - TEXT_LAYOUT_GUTTER, 76.0 - TEXT_LAYOUT_GUTTER]
+        );
     }
 
     #[test]
