@@ -120,9 +120,43 @@ Rules:
   chosen when the later window is created. Independent is the default.
 - Same shape on the SDL and winit hosts, and all of it on the C surface.
 
+## G. Audio engines, routing and effects (approved 2026-12-13)
+
+Two tiers, as rendering has. Design the seams expecting a user to bring a professional engine and for
+that to be a full experience inside Flight, never a bypass.
+
+**Shared tier — plain data every engine understands.** Audio resources, generated sample streams,
+voices, buses (voices play into a bus, buses feed buses, ending at a master), an ordered effect chain on
+a voice or bus, sends (a copy at a gain to another bus), a listener and positioned emitters updated by
+an explicit call. Effects are descriptors with an open `kind`: filter (low-pass, high-pass, band-pass,
+shelves, peak, notch), delay, reverb, compressor. Authoring-tool concepts (banks, events, snapshots,
+authored parameters) are not in this tier.
+
+**Engine tier — one package per engine, each a first-class peer.** An engine implements the whole
+audio capability, including its own output device where it has one; the boundary is above mixing. Each
+engine package exposes what it is good at in its own terms and gives a way down to its native objects
+from Flight's handles. The application registers the engine it wants.
+
+- The browser engine maps the shared tier onto the platform's audio graph.
+- The built-in engine (the software mixer over the device crates) needs no C toolchain. It starts with
+  gain, pan, filter and delay and may grow freely.
+- A foreign engine as an opt-in backend the user links, never part of stock builds: build one against
+  a freely obtainable positional-audio library as the proof that the two tiers hold, including its own
+  environmental reverb and output selection in its own package. A commercial engine follows when the
+  owner supplies its SDK; write the mapping of the shared tier onto its concepts now.
+
+Rules:
+
+- No silent degradation: an engine that lacks a shared effect reports it through an `explain*` query
+  and leaves it out. The shared tier is a floor, not a ceiling.
+- Flight's services flow into every engine: an explicit per-frame update, suspend and resume from
+  lifecycle, and file loading through the loader.
+- Check the bus and send mapping against the real engine APIs before the shared types settle.
+- Package names are the builder's proposal in status; the owner confirms before they are published.
+
 ## Held for the owner (not in this scope)
 
-Audio filters and effect sends; text sampling and glyph rasterisation settings; caller-owned 3D programs on wgpu. Zero-patch cannot be reached without a ruling
+Text sampling and glyph rasterisation settings; caller-owned 3D programs on wgpu. Zero-patch cannot be reached without a ruling
 on each; they are listed in status as the remaining blockers when everything above is done.
 
 ## Acceptance
