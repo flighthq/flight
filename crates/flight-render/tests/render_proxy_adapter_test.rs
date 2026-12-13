@@ -27,6 +27,15 @@ fn adapt_kind(
     return Some(true);
 }
 
+fn adapt_none(
+    _adapter: &mut RenderProxyAdapter<BaseRenderState>,
+    _state: &mut BaseRenderState,
+    _source: &NodeRef,
+    _data: &mut RenderProxy2D<BaseRenderState>,
+) -> Option<bool> {
+    return None;
+}
+
 fn custom_adapter(
     adapt: fn(
         &mut RenderProxyAdapter<BaseRenderState>,
@@ -79,6 +88,12 @@ mod apply_render_proxy_adapter {
         set_render_proxy_adapter(&mut state, &source, Some(custom_adapter(adapt_kind)));
         apply_render_proxy_adapter(&mut state, &source, &mut data);
         assert!(std::ptr::eq(data.renderer.unwrap(), &NOOP_RENDERER));
+
+        set_render_proxy_adapter(&mut state, &source, Some(custom_adapter(adapt_none)));
+        apply_render_proxy_adapter(&mut state, &source, &mut data);
+
+        assert_eq!(data.kind, source.read().unwrap().node_fields().kind);
+        assert!(data.renderer.is_none());
     }
 }
 

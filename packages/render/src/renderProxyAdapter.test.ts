@@ -54,6 +54,14 @@ describe('applyRenderProxyAdapter', () => {
     applyRenderProxyAdapter(state, source, data);
 
     expect(data.renderer).toBe(renderer);
+
+    setRenderProxyAdapter(state, source, {
+      adapt: vi.fn().mockReturnValue(null),
+    });
+    applyRenderProxyAdapter(state, source, data);
+
+    expect(data.kind).toBe(source.kind);
+    expect(data.renderer).toBeNull();
   });
 });
 

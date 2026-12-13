@@ -12,13 +12,19 @@ pub fn apply_render_proxy_adapter<S: RenderState>(
 ) {
     let adapter = get_render_proxy_adapter(state, source);
     let mut traverse_children = true;
-    if let Some(adapter) = adapter {
+    let result = if let Some(adapter) = adapter {
         let mut adapter = adapter.write().unwrap();
         let adapt = adapter.adapt;
-        if let Some(result) = adapt(&mut adapter, state, source, data) {
-            traverse_children = result;
-            crate::update_render_proxy_renderer(state, &mut data.proxy);
-        }
+        adapt(&mut adapter, state, source, data)
+    } else {
+        None
+    };
+    if let Some(result) = result {
+        traverse_children = result;
+        crate::update_render_proxy_renderer(state, &mut data.proxy);
+    } else if data.kind != data.proxy.source_kind {
+        data.kind = data.proxy.source_kind.clone();
+        crate::update_render_proxy_renderer(state, &mut data.proxy);
     }
     data.traverse_children = traverse_children;
 }

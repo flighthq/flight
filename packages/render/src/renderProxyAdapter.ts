@@ -8,12 +8,18 @@ import type { RenderProxy2D, RenderProxyAdapter, RenderState } from './types.ts'
 export function applyRenderProxyAdapter(state: RenderState, source: NodeAny, data: RenderProxy2D): void {
   const renderAdapter = getRenderStateRuntime(state).renderProxyAdapterMap.get(source) ?? null;
   let traverseChildren = true;
+  let result: boolean | null = null;
   if (renderAdapter !== null) {
-    const result = renderAdapter.adapt(state, source, data);
-    if (result !== null) {
-      traverseChildren = result;
+    result = renderAdapter.adapt(state, source, data);
+  }
+  if (result === null) {
+    if (data.kind !== data.sourceKind) {
+      data.kind = data.sourceKind;
       updateRenderProxyRenderer(state, data);
     }
+  } else {
+    traverseChildren = result;
+    updateRenderProxyRenderer(state, data);
   }
   data.traverseChildren = traverseChildren;
 }
