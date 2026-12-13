@@ -9,6 +9,7 @@ type GlContextMember =
   | 'ACTIVE_UNIFORMS'
   | 'ALWAYS'
   | 'ARRAY_BUFFER'
+  | 'ARRAY_BUFFER_BINDING'
   | 'BACK'
   | 'BLEND'
   | 'BLEND_DST_ALPHA'
