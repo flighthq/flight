@@ -3,6 +3,9 @@ public:
   - setWgpuScene3DTime
   - wgpuSkinningAdapter
 
+exclude:
+  - blendPipelineSuffix
+
 protected:
   - INSTANCE_RECORD_FLOATS
   - SHADOW_DEPTH_FORMAT
