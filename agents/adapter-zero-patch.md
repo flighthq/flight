@@ -154,9 +154,25 @@ Rules:
 - Check the bus and send mapping against the real engine APIs before the shared types settle.
 - Package names are the builder's proposal in status; the owner confirms before they are published.
 
+## H. Text sampling and glyph rasterisation (approved 2026-12-13)
+
+Two independent controls, both on the text node, not on the text format: a format says what the text is
+(weight, slant, size); the node says how it is turned into pixels and composed.
+
+- **Sampling** of the rasterised text image: the same field bitmaps use, with its own default of
+  smooth. It no longer inherits a renderer-wide smoothing setting.
+- **Rasterisation**: antialiasing (none, greyscale), hinting (none, light, full) and fractional glyph
+  positioning (on, off). These join the glyph rasteriser's inputs and the glyph cache key.
+- **Raster scale**: explicit. The default follows the display scale; a fixed scale rasterises once and
+  lets the transform stretch it.
+- Defaults: smooth sampling, greyscale antialiasing, light hinting, fractional positioning on.
+- A backend reports what it cannot honour through an `explain*` query (browser canvas text cannot
+  reliably disable antialiasing or control hinting). Nothing is silently approximated.
+- Coloured sub-pixel antialiasing is deferred.
+
 ## Held for the owner (not in this scope)
 
-Text sampling and glyph rasterisation settings; caller-owned 3D programs on wgpu. Zero-patch cannot be reached without a ruling
+Caller-owned 3D programs on wgpu. Zero-patch cannot be reached without a ruling
 on each; they are listed in status as the remaining blockers when everything above is done.
 
 ## Acceptance
