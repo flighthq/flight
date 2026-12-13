@@ -11,6 +11,9 @@
       "path": "../bitmaptext"
     },
     {
+      "path": "../clip/tsconfig.runtime.json"
+    },
+    {
       "path": "../color"
     },
     {
