@@ -278,9 +278,14 @@ mod decompress_deflate {
         let mut corrupt = valid.clone();
         let last = corrupt.len() - 1;
         corrupt[last] ^= 1;
-        assert!(
-            decompress_deflate(&valid[..valid.len() - 4], 0, CompressionFraming::Rfc1950).is_none()
-        );
+        for missing in 1..=4 {
+            assert!(
+                decompress_deflate(&valid[..valid.len() - missing], 0, CompressionFraming::Rfc1950)
+                    .is_none()
+            );
+        }
+        assert!(decompress_deflate(&corrupt, 0, CompressionFraming::Rfc1950).is_none());
+        corrupt.extend_from_slice(&[0xde, 0xad]);
         assert!(decompress_deflate(&corrupt, 0, CompressionFraming::Rfc1950).is_none());
     }
 
@@ -295,14 +300,18 @@ mod decompress_deflate {
     }
 
     #[test]
-    fn rejects_bytes_after_a_complete_zlib_stream() {
+    fn accepts_bytes_after_the_validated_zlib_trailer() {
         let valid = decode_base64(FIXTURE_LITERAL);
-        assert!(decompress_deflate(&valid, 0, CompressionFraming::Rfc1950).is_some());
+        let expected: &[u8] = b"flighthq scene-formats";
+        let second_stream = decode_base64(FIXTURE_REPETITIVE);
 
-        for suffix in [&[0xde, 0xad][..], valid.as_slice()] {
+        for suffix in [&[0xde, 0xad][..], second_stream.as_slice()] {
             let mut extended = valid.clone();
             extended.extend_from_slice(suffix);
-            assert!(decompress_deflate(&extended, 0, CompressionFraming::Rfc1950).is_none());
+            assert_eq!(
+                decompress_deflate(&extended, 0, CompressionFraming::Rfc1950).as_deref(),
+                Some(expected),
+            );
         }
     }
 

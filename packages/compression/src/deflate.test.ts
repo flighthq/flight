@@ -310,8 +310,12 @@ describe('decompressDeflate', () => {
     const valid = decodeBase64(FIXTURES.LITERAL);
     const corrupt = valid.slice();
     corrupt[corrupt.length - 1] ^= 1;
-    expect(decompressDeflate(valid.subarray(0, valid.length - 4), 0, CompressionFraming.Rfc1950)).toBeNull();
+    for (let missing = 1; missing <= 4; missing++) {
+      expect(decompressDeflate(valid.subarray(0, valid.length - missing), 0, CompressionFraming.Rfc1950)).toBeNull();
+    }
     expect(decompressDeflate(corrupt, 0, CompressionFraming.Rfc1950)).toBeNull();
+    const corruptWithSuffix = new Uint8Array([...corrupt, 0xde, 0xad]);
+    expect(decompressDeflate(corruptWithSuffix, 0, CompressionFraming.Rfc1950)).toBeNull();
   });
 
   it('rejects bytes between the final deflate block and zlib checksum', () => {
@@ -324,15 +328,15 @@ describe('decompressDeflate', () => {
     expect(decompressDeflate(separated, 0, CompressionFraming.Rfc1950)).toBeNull();
   });
 
-  it('rejects bytes after a complete zlib stream', () => {
+  it('accepts bytes after the validated zlib trailer', () => {
     const valid = decodeBase64(FIXTURES.LITERAL);
-    expect(decompressDeflate(valid, 0, CompressionFraming.Rfc1950)).not.toBeNull();
+    const expected = encode('flighthq scene-formats');
 
-    for (const suffix of [new Uint8Array([0xde, 0xad]), valid]) {
+    for (const suffix of [new Uint8Array([0xde, 0xad]), decodeBase64(FIXTURES.REPETITIVE)]) {
       const extended = new Uint8Array(valid.length + suffix.length);
       extended.set(valid);
       extended.set(suffix, valid.length);
-      expect(decompressDeflate(extended, 0, CompressionFraming.Rfc1950)).toBeNull();
+      expect(decompressDeflate(extended, 0, CompressionFraming.Rfc1950)).toEqual(expected);
     }
   });
 

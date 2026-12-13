@@ -107,8 +107,7 @@ fn decode_symbol(state: &mut InflateState, tree: &HuffmanTree) -> Result<i32, St
 }
 
 /// Decompress a DEFLATE or zlib stream. Returns None on any error, invalid input, or checksum mismatch.
-/// RFC 1950 input must contain exactly one zlib stream ending with its Adler-32 checksum.
-/// Any bytes after that checksum are an error.
+/// RFC 1950 decoding validates the first stream's Adler-32 trailer and ignores bytes that follow it.
 pub fn decompress_deflate(
     compressed: &Uint8Array,
     uncompressed_length: usize,
@@ -139,7 +138,7 @@ pub fn decompress_deflate(
     match raw_inflate(input, start, uncompressed_length) {
         Ok((output, deflate_end)) => {
             if framing == CompressionFraming::Rfc1950
-                && (deflate_end + ZLIB_TRAILER_BYTES != input.len()
+                && (deflate_end + ZLIB_TRAILER_BYTES > input.len()
                     || read_zlib_adler32(input, deflate_end) != compute_adler32(&output))
             {
                 return None;

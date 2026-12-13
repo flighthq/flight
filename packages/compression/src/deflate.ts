@@ -16,8 +16,7 @@ import { CompressionFraming } from './types.ts';
 
 /**
  * Decompresses a DEFLATE or zlib stream, returning null on invalid input.
- * RFC 1950 input must contain exactly one zlib stream ending with its Adler-32 checksum.
- * Any bytes after that checksum are an error.
+ * RFC 1950 decoding validates the first stream's Adler-32 trailer and ignores bytes that follow it.
  */
 export const decompressDeflate: Decompressor = (compressed, uncompressedLength, framing) => {
   const input = compressed as Uint8Array;
@@ -34,7 +33,7 @@ export const decompressDeflate: Decompressor = (compressed, uncompressedLength, 
     const { output, deflateEnd } = rawInflate(input, start, uncompressedLength);
     if (
       framing === CompressionFraming.Rfc1950 &&
-      (deflateEnd + ZLIB_TRAILER_BYTES !== input.length ||
+      (deflateEnd + ZLIB_TRAILER_BYTES > input.length ||
         readZlibAdler32(input, deflateEnd) !== computeAdler32(output))
     )
       return null;
