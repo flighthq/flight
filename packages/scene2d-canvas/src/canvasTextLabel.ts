@@ -5,6 +5,7 @@ import { getNodeLocalContentRevision } from '@flighthq/node/contract';
 import type { NodeAny, RendererData } from '@flighthq/node/contract';
 import type { RenderProxy2D, Scene2DRenderer } from '@flighthq/render/contract';
 import {
+  computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
   getTextLabelRuntime,
@@ -50,6 +51,7 @@ export function drawCanvasTextLabel(state: CanvasRenderState, renderProxy: Rende
     const measure = (t: string, format: TextFormat): number => {
       context.font = computeTextFormatFontString(format);
       context.letterSpacing = computeTextFormatLetterSpacingString(format);
+      context.fontKerning = computeTextFormatFontKerningString(format);
       return context.measureText(t).width;
     };
 
@@ -71,6 +73,7 @@ export function drawCanvasTextLabel(state: CanvasRenderState, renderProxy: Rende
   for (const group of result.groups) {
     context.font = computeTextFormatFontString(group.format);
     context.letterSpacing = computeTextFormatLetterSpacingString(group.format);
+    context.fontKerning = computeTextFormatFontKerningString(group.format);
     context.fillStyle = computeRgbaCssString(group.format.color ?? 0x000000ff);
     const slice = text.substring(group.startIndex, group.endIndex);
     const x = group.offsetX;

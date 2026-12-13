@@ -3,6 +3,19 @@
 
 import type { TextFormat } from '@flighthq/textformat/contract';
 
+/**
+ * The keyword a 2D canvas context's `fontKerning` (or the CSS `font-kerning` property) takes for a
+ * format: `none` when the format turns kerning off, else `normal`. Layout applies pair kerning
+ * unless the format sets `kerning` to false, so a context that measures or draws the format sets
+ * this beside its font string; a browser's default would kern a run that layout placed unkerned.
+ */
+export function computeTextFormatFontKerningString(format: Readonly<TextFormat>): 'none' | 'normal' {
+  if (format.kerning === false) {
+    return 'none';
+  }
+  return 'normal';
+}
+
 export function computeTextFormatFontString(format: Readonly<TextFormat>): string {
   const style = (format.italic ?? false) ? 'italic' : 'normal';
   const weight = (format.bold ?? false) ? 'bold' : 'normal';

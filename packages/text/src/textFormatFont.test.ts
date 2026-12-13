@@ -9,7 +9,11 @@ import { createTextLayoutResult } from '@flighthq/textlayout/contract';
 import type { TextLayoutResult } from '@flighthq/textlayout/contract';
 import { describe, expect, it } from 'vitest';
 
-import { computeTextFormatFontString, computeTextFormatLetterSpacingString } from './contract.ts';
+import {
+  computeTextFormatFontKerningString,
+  computeTextFormatFontString,
+  computeTextFormatLetterSpacingString,
+} from './contract.ts';
 
 function emptyTextFormat(): TextFormat {
   return {
@@ -53,6 +57,16 @@ function textLayoutResult(): TextLayoutResult {
   return createTextLayoutResult();
 }
 
+describe('computeTextFormatFontKerningString', () => {
+  it('kerns unless the format turns kerning off', () => {
+    let format = emptyTextFormat();
+    expect(computeTextFormatFontKerningString(format)).toEqual('normal');
+    format.kerning = true;
+    expect(computeTextFormatFontKerningString(format)).toEqual('normal');
+    format.kerning = false;
+    expect(computeTextFormatFontKerningString(format)).toEqual('none');
+  });
+});
 describe('computeTextFormatFontString', () => {
   it('returns a css font string from format properties', () => {
     let format = emptyTextFormat();

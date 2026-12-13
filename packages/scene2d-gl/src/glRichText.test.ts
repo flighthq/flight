@@ -214,6 +214,24 @@ describe('drawGlRichText', () => {
 
     expect(spacings).toEqual(['4px', '0px']);
   });
+  it('draws each run with its own kerning, restoring it for a run that sets none', () => {
+    const { state } = createGlState();
+    installTestHosts(state);
+    const kernings: string[] = [];
+    (state.canvasHost as HostCanvasCapability).createSurface = (w: number, h: number) => {
+      const surface = createTestSurface(w, h);
+      vi.spyOn(surface.context, 'fillText').mockImplementation(() => kernings.push(surface.context.fontKerning));
+      return surface;
+    };
+    const renderProxy = makeRichTextNode();
+    const node = renderProxy.source as RichText;
+    node.data.text = 'widenarrow';
+    node.data.textFormatRanges = [createTextFormatRange({ kerning: false }, 0, 4), createTextFormatRange({}, 4, 10)];
+
+    drawGlRichText(state, renderProxy);
+
+    expect(kernings).toEqual(['none', 'normal']);
+  });
 
   it('draws field chrome even when text is empty', () => {
     const { state, gl } = createGlState();

@@ -129,6 +129,17 @@ describe('drawDomRichText', () => {
     const runs = Array.from(div.children as HTMLCollectionOf<HTMLElement>).filter((child) => child.textContent !== '');
     expect(runs.map((run) => run.style.letterSpacing)).toEqual(['4px', '0px']);
   });
+  it('gives each run its own kerning, restoring it for a run that sets none', () => {
+    const state = makeState();
+    const node = createRichText();
+    node.data.text = 'widenarrow';
+    node.data.textFormatRanges = [createTextFormatRange({ kerning: false }, 0, 4), createTextFormatRange({}, 4, 10)];
+    const renderProxy = getOrCreateRenderProxy2D(state, node);
+
+    const div = drawGetEl(state, () => drawDomRichText(state, renderProxy))!;
+    const runs = Array.from(div.children as HTMLCollectionOf<HTMLElement>).filter((child) => child.textContent !== '');
+    expect(runs.map((run) => run.style.fontKerning)).toEqual(['none', 'normal']);
+  });
 
   it('draws a bullet as the bullet character', () => {
     const state = makeState();

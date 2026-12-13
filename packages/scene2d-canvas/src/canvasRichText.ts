@@ -3,6 +3,7 @@ import { noopRendererData } from '@flighthq/render/contract';
 import type { Scene2DRenderer, RenderProxy2D } from '@flighthq/render/contract';
 import {
   computeRichTextContent,
+  computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
   getRichTextContent,
@@ -59,6 +60,7 @@ function drawCanvasRichTextField(state: CanvasRenderState, renderProxy: RenderPr
   const measure = (t: string, fmt: TextFormat): number => {
     context.font = computeTextFormatFontString(fmt);
     context.letterSpacing = computeTextFormatLetterSpacingString(fmt);
+    context.fontKerning = computeTextFormatFontKerningString(fmt);
     return context.measureText(t).width;
   };
 
@@ -124,6 +126,7 @@ function drawCanvasRichTextField(state: CanvasRenderState, renderProxy: RenderPr
     context.font = computeTextFormatFontString(group.format);
 
     context.letterSpacing = computeTextFormatLetterSpacingString(group.format);
+    context.fontKerning = computeTextFormatFontKerningString(group.format);
     context.fillStyle = computeRgbaCssString(group.format.color ?? data.textColor);
     const slice = text.substring(group.startIndex, group.endIndex);
     const x = group.offsetX - scrollXOffset;

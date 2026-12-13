@@ -68,6 +68,17 @@ describe('drawDomTextLabel', () => {
     const run = el.querySelector('div') as HTMLElement;
     expect(run.style.letterSpacing).toBe('3px');
   });
+  it('gives the run the kerning layout measured', () => {
+    const state = makeState();
+    const node = createTextLabel();
+    node.data.text = 'spaced';
+    node.data.textFormat = { kerning: false };
+    const renderProxy = getOrCreateRenderProxy2D(state, node);
+
+    const el = drawGetEl(state, () => drawDomTextLabel(state, renderProxy))!;
+    const run = el.querySelector('div') as HTMLElement;
+    expect(run.style.fontKerning).toBe('none');
+  });
 
   it('sets overflow:hidden on the div', () => {
     const state = makeState();

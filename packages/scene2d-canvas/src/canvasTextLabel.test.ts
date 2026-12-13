@@ -86,6 +86,19 @@ describe('drawCanvasTextLabel', () => {
 
     expect(spacings).toEqual(['3px']);
   });
+  it('draws with the kerning layout measured', () => {
+    const state = makeState();
+    const node = createTextLabel();
+    node.data.text = 'spaced';
+    node.data.textFormat = { kerning: false };
+    const renderProxy = getOrCreateRenderProxy2D(state, node);
+    const kernings: string[] = [];
+    vi.spyOn(state.context, 'fillText').mockImplementation(() => kernings.push(state.context.fontKerning));
+
+    drawCanvasTextLabel(state, renderProxy);
+
+    expect(kernings).toEqual(['none']);
+  });
 });
 describe('initializeCanvasTextLabelData', () => {
   it('is the construction initializer of createCanvasTextLabelData', () => {

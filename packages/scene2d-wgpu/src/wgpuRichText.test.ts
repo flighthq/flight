@@ -210,6 +210,31 @@ describe('drawWgpuRichText', () => {
     expect(spacings).toEqual(['4px', '0px']);
     submitWgpuFrame(state);
   });
+  it('draws each run with its own kerning, restoring it for a run that sets none', async () => {
+    const state = await createWgpuRenderStateForTest();
+    setTestHosts(state);
+    beginWgpuScreenRenderPassForTest(state);
+    const kernings: string[] = [];
+    (state.canvasHost as HostCanvasCapability).createSurface = (w: number, h: number): CanvasSurface => {
+      const surface = createTestSurface(w, h);
+      vi.spyOn(surface.context, 'fillText').mockImplementation(() => kernings.push(surface.context.fontKerning));
+      return surface;
+    };
+    const richText = createRichText();
+    Object.assign(richText.data, { height: 40, text: 'widenarrow', width: 200 });
+    richText.data.textFormatRanges = [
+      createTextFormatRange({ kerning: false }, 0, 4),
+      createTextFormatRange({}, 4, 10),
+    ];
+    prepareScene2DRender(state, richText);
+    const renderProxy = getOrCreateRenderProxy2D(state, richText);
+    renderProxy.rendererData = createWgpuRichTextData(state, richText);
+
+    drawWgpuRichText(state, renderProxy);
+
+    expect(kernings).toEqual(['none', 'normal']);
+    submitWgpuFrame(state);
+  });
 
   it('does not throw for empty rich text', async () => {
     const state = await createWgpuRenderStateForTest();

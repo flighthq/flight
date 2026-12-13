@@ -12,6 +12,7 @@ import { createCanvasHostSurface, destroyCanvasHostSurface, BatchFormat } from '
 import type { RenderProxy2D, Scene2DRenderer } from '@flighthq/render/contract';
 import type { CanvasSurface } from '@flighthq/surface/contract';
 import {
+  computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
   getTextLabelRuntime,
@@ -138,6 +139,7 @@ export function drawGlTextLabel(state: GlRenderState, renderProxy: RenderProxy2D
     for (const group of result.groups) {
       ctx.font = computeTextFormatFontString(group.format);
       ctx.letterSpacing = computeTextFormatLetterSpacingString(group.format);
+      ctx.fontKerning = computeTextFormatFontKerningString(group.format);
       ctx.fillStyle = computeRgbaCssString(group.format.color ?? 0x000000ff);
       const slice = text.substring(group.startIndex, group.endIndex);
       ctx.fillText(slice, group.offsetX, group.offsetY + group.ascent * 0.815);

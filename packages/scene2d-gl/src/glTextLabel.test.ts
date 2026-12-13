@@ -210,6 +210,23 @@ describe('drawGlTextLabel', () => {
 
     expect(spacings).toEqual(['3px']);
   });
+  it('draws with the kerning layout measured', () => {
+    const { state } = createGlState();
+    installTestHosts(state);
+    registerGlStandardMaterial(state);
+    const kernings: string[] = [];
+    (state.canvasHost as HostCanvasCapability).createSurface = (w: number, h: number) => {
+      const surface = createTestSurface(w, h);
+      vi.spyOn(surface.context, 'fillText').mockImplementation(() => kernings.push(surface.context.fontKerning));
+      return surface;
+    };
+    const proxy = makeTextProxy('spaced', makeTextData());
+    (proxy.source as TextLabel).data.textFormat = { kerning: false };
+
+    drawGlTextLabel(state, proxy);
+
+    expect(kernings).toEqual(['none']);
+  });
 
   it('draws via drawElementsInstanced after flush', () => {
     const { state, gl } = createGlState();

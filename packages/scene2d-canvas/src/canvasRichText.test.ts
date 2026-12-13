@@ -77,6 +77,19 @@ describe('drawCanvasRichText', () => {
 
     expect(spacings).toEqual(['4px', '0px']);
   });
+  it('draws each run with its own kerning, restoring it for a run that sets none', () => {
+    const state = makeState();
+    const node = createRichText();
+    node.data.text = 'widenarrow';
+    node.data.textFormatRanges = [createTextFormatRange({ kerning: false }, 0, 4), createTextFormatRange({}, 4, 10)];
+    const renderProxy = getOrCreateRenderProxy2D(state, node);
+    const kernings: string[] = [];
+    vi.spyOn(state.context, 'fillText').mockImplementation(() => kernings.push(state.context.fontKerning));
+
+    drawCanvasRichText(state, renderProxy);
+
+    expect(kernings).toEqual(['none', 'normal']);
+  });
 
   it('draws a bullet as the bullet character', () => {
     const state = makeState();

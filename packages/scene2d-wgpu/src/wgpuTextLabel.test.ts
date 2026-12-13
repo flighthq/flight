@@ -242,6 +242,32 @@ describe('drawWgpuTextLabel', () => {
     expect(spacings).toEqual(['3px']);
     submitWgpuFrame(state);
   });
+  it('draws with the kerning layout measured', async () => {
+    const state = await createWgpuRenderStateForTest();
+    beginWgpuScreenRenderPassForTest(state);
+    registerWgpuStandardMaterial(state);
+    const kernings: string[] = [];
+    const wrappedCreateSurface = (w: number, h: number): CanvasSurface => {
+      const surface = createTestSurface(w, h);
+      vi.spyOn(surface.context, 'fillText').mockImplementation(function (this: CanvasRenderingContext2D) {
+        kernings.push(this.fontKerning);
+      });
+      return surface;
+    };
+    state.canvasHost = {
+      ...createTestCanvasHost(),
+      createSurface: wrappedCreateSurface,
+    } as unknown as typeof state.canvasHost;
+    state.imageHost = createTestImageHost() as unknown as typeof state.imageHost;
+    const data = wgpuTextLabelRenderer.createData!(state, createTextLabel())!;
+    const proxy = makeTextProxy('spaced', data);
+    (proxy.source as ReturnType<typeof createTextLabel>).data.textFormat = { kerning: false };
+
+    drawWgpuTextLabel(state, proxy);
+
+    expect(kernings).toEqual(['none']);
+    submitWgpuFrame(state);
+  });
 
   it('does not re-rasterize when only alpha changes (content version unchanged)', async () => {
     const state = await createWgpuRenderStateForTest();

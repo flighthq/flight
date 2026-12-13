@@ -10,6 +10,7 @@ import type { RenderProxy2D, RenderState, Scene2DRenderer } from '@flighthq/rend
 import type { CanvasSurface } from '@flighthq/surface/contract';
 import {
   computeRichTextContent,
+  computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
   getRichTextContent,
@@ -168,6 +169,7 @@ function drawRichTextToCanvas(
     context.font = computeTextFormatFontString(group.format);
 
     context.letterSpacing = computeTextFormatLetterSpacingString(group.format);
+    context.fontKerning = computeTextFormatFontKerningString(group.format);
     context.fillStyle = computeRgbaCssString(group.format.color ?? data.textColor);
     const slice = text.substring(group.startIndex, group.endIndex);
     const x = group.offsetX - scrollXOffset;
@@ -214,6 +216,7 @@ function layoutRichText(
   const measure = (value: string, format: TextFormat): number => {
     context.font = computeTextFormatFontString(format);
     context.letterSpacing = computeTextFormatLetterSpacingString(format);
+    context.fontKerning = computeTextFormatFontKerningString(format);
     return context.measureText(value).width;
   };
 

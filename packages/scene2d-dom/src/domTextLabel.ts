@@ -4,6 +4,7 @@ import type { EntityConstruction } from '@flighthq/entity/contract';
 import type { NodeAny, RendererData } from '@flighthq/node/contract';
 import type { RenderProxy2D, RenderState, Scene2DRenderer } from '@flighthq/render/contract';
 import {
+  computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
   getTextLabelRuntime,
@@ -57,6 +58,7 @@ export function drawDomTextLabel(state: DomRenderState, renderProxy: RenderProxy
   const measure = (t: string, format: TextFormat): number => {
     ctx.font = computeTextFormatFontString(format);
     ctx.letterSpacing = computeTextFormatLetterSpacingString(format);
+    ctx.fontKerning = computeTextFormatFontKerningString(format);
     return ctx.measureText(t).width;
   };
 
@@ -86,7 +88,7 @@ export function drawDomTextLabel(state: DomRenderState, renderProxy: RenderProxy
     const y = group.offsetY;
 
     let style = `position:absolute;left:${x}px;top:${y}px;font:${computeTextFormatFontString(fmt)};`;
-    style += `letter-spacing:${computeTextFormatLetterSpacingString(fmt)};`;
+    style += `letter-spacing:${computeTextFormatLetterSpacingString(fmt)};font-kerning:${computeTextFormatFontKerningString(fmt)};`;
     style += `color:${computeRgbaCssString(fmt.color ?? 0x000000ff)};white-space:nowrap;`;
     if (fmt.underline) style += 'text-decoration:underline;';
 

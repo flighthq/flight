@@ -1,6 +1,20 @@
 use crate::common::*;
 use flight_text::contract::*;
 
+mod compute_text_format_font_kerning_string {
+    use super::*;
+
+    #[test]
+    fn kerns_unless_the_format_turns_kerning_off() {
+        let mut format = empty_text_format();
+        assert_eq!(compute_text_format_font_kerning_string(&format), "normal");
+        format.kerning = Some(true);
+        assert_eq!(compute_text_format_font_kerning_string(&format), "normal");
+        format.kerning = Some(false);
+        assert_eq!(compute_text_format_font_kerning_string(&format), "none");
+    }
+}
+
 mod compute_text_format_font_string {
     use super::*;
 

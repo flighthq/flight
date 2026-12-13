@@ -1,6 +1,10 @@
 import type { NonEntityCreateResult } from '@flighthq/entity/contract';
 import type { CanvasSurface } from '@flighthq/surface/contract';
-import { computeTextFormatFontString, computeTextFormatLetterSpacingString } from '@flighthq/text/contract';
+import {
+  computeTextFormatFontKerningString,
+  computeTextFormatFontString,
+  computeTextFormatLetterSpacingString,
+} from '@flighthq/text/contract';
 import type { TextFormat } from '@flighthq/textformat/contract';
 import type { TextMeasureFunction } from '@flighthq/textshaper/contract';
 
@@ -16,6 +20,7 @@ export function createCanvasTextMeasure(
   return (text: string, format: TextFormat): number => {
     context.font = computeTextFormatFontString(format);
     context.letterSpacing = computeTextFormatLetterSpacingString(format);
+    context.fontKerning = computeTextFormatFontKerningString(format);
     return context.measureText(text).width;
   };
 }
