@@ -911,6 +911,8 @@ const FIXED_ASYNC_FUTURE_ALIASES: &[(&str, &str)] = &[
         "InputPointerLockRequestFuture",
         "InputPointerLockRequestOutcome",
     ),
+    ("PowerKeepAwakeAcquireFuture", "PowerKeepAwakeAcquireResult"),
+    ("PowerKeepAwakeReleaseFuture", "PowerKeepAwakeReleaseResult"),
 ];
 
 // Behavior-bearing values with established Arc or borrowed-slice carriers. The outer carrier owns

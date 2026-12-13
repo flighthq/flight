@@ -11,6 +11,10 @@ class NativeWinitWindowRuntime {
 		var host = flight.HostWinit.createWinitHost("Flight Haxe winit proof", 64, 48, true);
 		require(host != null, "Haxe extern did not open a winit window");
 		var live:flight.WinitHost = cast host;
+		var keepAwake = flight.HostWinit.getWinitHostPowerKeepAwakeCapability(live);
+		if (keepAwake == null) throw new haxe.Exception("Haxe extern did not borrow display keep-awake");
+		require(flight.HostWinit.setWinitHostDisplayKeepAwake(keepAwake, true), "Haxe extern could not hold the display awake");
+		require(flight.HostWinit.setWinitHostDisplayKeepAwake(keepAwake, false), "Haxe extern could not release display keep-awake");
 		require(flight.HostWinit.pumpWinitHost(live, null) != 2, "Haxe extern could not pump the winit window");
 		require(flight.HostWinit.destroyWinitHost(live), "Haxe extern could not destroy the winit window");
 		flight.HostWinit.freeWinitHost(live);

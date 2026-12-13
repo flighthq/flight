@@ -389,6 +389,7 @@ pub(crate) fn generate() -> HostSection {
             "flight_create_winit_host_render_target",
             "flight_free_winit_host",
             "flight_get_winit_host_power_keep_awake_capability",
+            "flight_set_winit_host_display_keep_awake",
         ])
         .collect();
     assert_eq!(
@@ -408,6 +409,8 @@ pub(crate) fn generate() -> HostSection {
             "host-winit flight_create_winit_host_render_target composes the SDK screen target"
                 .to_string(),
             "host-winit flight_get_winit_host_power_keep_awake_capability lends the optional keep_awake slot"
+                .to_string(),
+            "host-winit flight_set_winit_host_display_keep_awake applies the creator-thread capability"
                 .to_string(),
         ])
         .collect();

@@ -10,6 +10,7 @@
 #include <time.h>
 
 #include "flight_ffi.h"
+#include "power_keep_awake.h"
 
 #define TITLE "Flight wgpu C window"
 
@@ -306,6 +307,11 @@ int main(void) {
         fullscreen_target && shell_external);
   CHECK(power && keep_awake && power_context);
   CHECK(!flight_is_power_keep_awake_active(keep_awake));
+  CHECK(verify_async_display_keep_awake(keep_awake));
+  CHECK(flight_set_winit_host_display_keep_awake(keep_awake, true));
+  CHECK(flight_is_power_keep_awake_active(keep_awake));
+  CHECK(flight_set_winit_host_display_keep_awake(keep_awake, false));
+  CHECK(!flight_is_power_keep_awake_active(keep_awake));
   flight_destroy_power_keep_awake(keep_awake_caps, 1, power_context);
   struct fullscreen_completion entered = {false, false, 0};
   flight_request_app_window_fullscreen(fullscreen, fullscreen_target, complete_fullscreen,
@@ -410,6 +416,7 @@ int main(void) {
   /* Host access is revoked while the acquired frame can still be retired. */
   CHECK(flight_get_winit_host_power_capabilities(host) == NULL);
   CHECK(flight_get_winit_host_power_keep_awake_capability(host) == NULL);
+  CHECK(!flight_set_winit_host_display_keep_awake(keep_awake, true));
   CHECK(!flight_is_power_keep_awake_active(keep_awake));
   flight_destroy_power_keep_awake(keep_awake_caps, 1, power_context);
   flight_free_power_context(power_context);

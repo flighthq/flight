@@ -678,6 +678,19 @@ pub unsafe extern "C" fn flight_get_winit_host_power_keep_awake_capability(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Changes display sleep inhibition through the borrowed Winit keep-awake capability on the window's creator thread. True means the requested state took effect or was already set. Returns false for an invalid, stale or wrong-thread capability, or if the native change failed."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_winit_host_display_keep_awake(
+    capability: *const flight_sdk::HostPowerKeepAwakeCapability,
+    enabled: bool,
+) -> bool {
+    let Some(capability) = ffi_resolve_winit_lent_keep_awake(capability) else {
+        return false;
+    };
+    return crate::async_callback::set_ffi_native_display_keep_awake(&capability, enabled);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
 #[doc = "flight-ffi contract|Lends the HostShellExternalCapability backed by the native system URL handler. Pass it to flight_open_shell_external_url with an explicit scheme policy. Returns NULL for an invalid, stale or wrong-thread host."]
 #[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
 #[unsafe(no_mangle)]

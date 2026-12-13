@@ -298,6 +298,16 @@ pub unsafe extern "C" fn flight_get_sdl_host_power_keep_awake_capability(host: *
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Changes display sleep inhibition through the borrowed SDL keep-awake capability on the window's creator thread. True means the requested state took effect or was already set. Returns false for an invalid, stale or wrong-thread capability, or if the native change failed."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_sdl_host_display_keep_awake(capability: *const flight_sdk::HostPowerKeepAwakeCapability, enabled: bool) -> bool {
+    let Some(capability) = ffi_resolve_sdl_window_carrier(capability) else {
+        return false;
+    };
+    return crate::async_callback::set_ffi_native_display_keep_awake(&capability, enabled);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
 #[doc = "flight-ffi contract|Queues the native window cursor from a borrowed UTF-8 CSS cursor name. NULL restores the platform default, `none` hides the cursor and an unknown name uses the default. The creator thread applies the cursor during flight_pump_sdl_host. Returns false for invalid UTF-8 or a stale, forged or foreign-thread host."]
 #[doc = "flight-ffi nullable|cursor"]
 #[unsafe(no_mangle)]

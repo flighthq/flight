@@ -866,6 +866,34 @@ fn poll_ffi_async_task(task: &Arc<FfiAsyncTask>) {
     }
 }
 
+/// Runs a native window host's keep-awake operation after its creator-thread loan was resolved.
+#[cfg(any(feature = "host-sdl", feature = "host-winit"))]
+pub(crate) fn set_ffi_native_display_keep_awake(
+    capability: &flight_sdk::HostPowerKeepAwakeCapability,
+    enabled: bool,
+) -> bool {
+    return catch_unwind(AssertUnwindSafe(|| {
+        let mut context = Context::from_waker(Waker::noop());
+        if enabled {
+            let mut result = flight_sdk::acquire_power_keep_awake(capability, None);
+            return matches!(
+                result.as_mut().poll(&mut context),
+                Poll::Ready(result) if result.reason == flight_sdk::PowerKeepAwakeAcquireReason::Ok
+            );
+        }
+        let mut result = flight_sdk::release_power_keep_awake(capability);
+        return matches!(
+            result.as_mut().poll(&mut context),
+            Poll::Ready(result) if matches!(
+                result.reason,
+                flight_sdk::PowerKeepAwakeReleaseReason::Ok
+                    | flight_sdk::PowerKeepAwakeReleaseReason::Inactive
+            )
+        );
+    }))
+    .unwrap_or(false);
+}
+
 /// `future` with a panic raised while polling it (Flight's typed-panic rejection, such as an
 /// aborted signal) settled as an owned error string instead of unwinding through `extern "C"`.
 pub(crate) fn settle_ffi_async<F: Future>(

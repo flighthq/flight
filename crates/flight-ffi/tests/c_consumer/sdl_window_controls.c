@@ -14,6 +14,7 @@
 #include <threads.h>
 
 #include "flight_ffi.h"
+#include "power_keep_awake.h"
 
 #define CHECK(condition)                                                                        \
   do {                                                                                          \
@@ -140,6 +141,11 @@ int main(int argc, char **argv) {
   CHECK(window_fullscreen != NULL && window_state != NULL && visibility != NULL);
   CHECK(screen_display_mode != NULL && screen_query != NULL);
   CHECK(power != NULL && keep_awake != NULL);
+  CHECK(!flight_is_power_keep_awake_active(keep_awake));
+  CHECK(verify_async_display_keep_awake(keep_awake));
+  CHECK(flight_set_sdl_host_display_keep_awake(keep_awake, true));
+  CHECK(flight_is_power_keep_awake_active(keep_awake));
+  CHECK(flight_set_sdl_host_display_keep_awake(keep_awake, false));
   CHECK(!flight_is_power_keep_awake_active(keep_awake));
   CHECK(input_drop_file != NULL);
   CHECK(input_focus != NULL && input_source != NULL && input_text != NULL && pointer_lock != NULL);
@@ -302,6 +308,7 @@ int main(int argc, char **argv) {
   flight_destroy_power_keep_awake(keep_awake_caps, 1, power_context);
   flight_destroy_sdl_host(host);
   CHECK(flight_get_sdl_host_power_keep_awake_capability(host) == NULL);
+  CHECK(!flight_set_sdl_host_display_keep_awake(keep_awake, true));
   CHECK(!flight_is_power_keep_awake_active(keep_awake));
   flight_destroy_power_keep_awake(keep_awake_caps, 1, power_context);
   flight_free_power_context(power_context);
