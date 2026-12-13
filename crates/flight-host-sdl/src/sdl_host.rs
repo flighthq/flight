@@ -3011,7 +3011,10 @@ impl SdlHost {
         match command {
             SdlWindowCommand::KeepAwake(command) => {
                 if self.state.alive.load(Ordering::Acquire) {
-                    apply_sdl_keep_awake_command(&mut self.state.keep_awake.lock().unwrap(), command);
+                    apply_sdl_keep_awake_command(
+                        &mut self.state.keep_awake.lock().unwrap(),
+                        command,
+                    );
                 }
                 return;
             }

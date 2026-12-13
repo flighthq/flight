@@ -7,8 +7,8 @@ use flight_host_winit::*;
 use flight_power::contract::explain_host_power_capabilities;
 use flight_power::{
     HostPowerCapabilities, HostPowerKeepAwakeCapability, PowerKeepAwakeAcquireReason,
-    PowerKeepAwakeMode, PowerKeepAwakeReleaseReason,
-    acquire_power_keep_awake, is_power_keep_awake_active, release_power_keep_awake,
+    PowerKeepAwakeMode, PowerKeepAwakeReleaseReason, acquire_power_keep_awake,
+    is_power_keep_awake_active, release_power_keep_awake,
 };
 use futures::executor::block_on;
 
