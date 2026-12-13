@@ -147,6 +147,7 @@ pub use contract::ShapeBoundsMode;
 pub use contract::ShapeBoundsState;
 pub use contract::ShapeBoundsStateRef;
 pub use contract::ShapeCommandArgumentCursor;
+pub use contract::ShapeCommandNumbers;
 pub use contract::ShapeCommandToken;
 pub use contract::ShapeData;
 pub use contract::ShapeFillRegion;

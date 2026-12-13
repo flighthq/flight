@@ -619,7 +619,11 @@ mod append_shape_path {
             format!("{:?}", tokens[4]),
             format!("{:?}", string("evenOdd"))
         );
-        assert!(matches!(&tokens[2], ShapeCommandToken::Numbers(n) if n.values == vec![1.0, 6.0]));
+        let ShapeCommandToken::Numbers(flight_shape::ShapeCommandNumbers { values }) = &tokens[2]
+        else {
+            panic!("expected a shape command number buffer");
+        };
+        assert_eq!(values.as_slice(), &[1.0, 6.0]);
     }
 
     #[test]
