@@ -36,9 +36,7 @@ describe('pushGlClipContours', () => {
     const { state, gl } = createGlState();
     const previousVertexArray = gl.createVertexArray()!;
     const previousArrayBuffer = gl.createBuffer()!;
-    vi.spyOn(gl, 'getParameter')
-      .mockReturnValueOnce(previousVertexArray)
-      .mockReturnValueOnce(previousArrayBuffer);
+    vi.spyOn(gl, 'getParameter').mockReturnValueOnce(previousVertexArray).mockReturnValueOnce(previousArrayBuffer);
 
     pushGlClipContours(state, SQUARE, 'nonZero', createMatrix());
 
