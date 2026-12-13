@@ -994,6 +994,32 @@ fn main() {
         SdlPumpStatus::Continue
     );
     assert_eq!(close_requests.load(Ordering::Acquire), 1);
+    let window_id = only_sdl_window_id();
+    for event in [
+        sdl3::event::Event::Window {
+            timestamp: 2,
+            window_id,
+            win_event: sdl3::event::WindowEvent::CloseRequested,
+        },
+        sdl3::event::Event::Quit { timestamp: 3 },
+    ] {
+        synthetic_events
+            .push_event(event)
+            .expect("push vetoed last-window close pair");
+    }
+    assert_eq!(
+        pump_sdl_host(&mut run_host).expect("pump vetoed last-window close pair"),
+        SdlPumpStatus::Continue
+    );
+    assert_eq!(close_requests.load(Ordering::Acquire), 2);
+    synthetic_events
+        .push_event(sdl3::event::Event::Quit { timestamp: 4 })
+        .expect("push a later vetoed quit event");
+    assert_eq!(
+        pump_sdl_host(&mut run_host).expect("pump a later vetoed quit"),
+        SdlPumpStatus::Continue
+    );
+    assert_eq!(close_requests.load(Ordering::Acquire), 3);
     close_release();
     let close_requests = Arc::new(AtomicUsize::new(0));
     let close_events = Arc::new(AtomicUsize::new(0));
@@ -1012,14 +1038,13 @@ fn main() {
             closed.fetch_add(1, Ordering::AcqRel);
         }),
     );
-    let window_id = only_sdl_window_id();
     for event in [
         sdl3::event::Event::Window {
-            timestamp: 2,
+            timestamp: 5,
             window_id,
             win_event: sdl3::event::WindowEvent::CloseRequested,
         },
-        sdl3::event::Event::Quit { timestamp: 3 },
+        sdl3::event::Event::Quit { timestamp: 6 },
     ] {
         synthetic_events
             .push_event(event)

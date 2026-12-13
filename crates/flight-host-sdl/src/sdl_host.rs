@@ -394,6 +394,7 @@ pub struct SdlHost {
     targets: SdlWindowTargets,
     element_fullscreen_capability: HostElementFullscreenCapability,
     pointer_lock_capability: HostInputPointerLockCapability,
+    close_requested_in_pump: bool,
     _not_send: PhantomData<Rc<()>>,
 }
 
@@ -1384,6 +1385,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         targets,
         element_fullscreen_capability,
         pointer_lock_capability,
+        close_requested_in_pump: false,
         _not_send: PhantomData,
     };
     host.open_initial_gamepads()?;
@@ -2486,6 +2488,7 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
         })?
         .poll_iter()
         .collect();
+    host.close_requested_in_pump = false;
     for event in events {
         host.dispatch_event(event)?;
     }
@@ -3226,12 +3229,14 @@ impl SdlHost {
         self.refresh_window_snapshot();
     }
 
-    fn dispatch_close_request(&self) {
-        // SDL can queue both CloseRequested and Quit for the last window. The first accepted
-        // request makes the host terminal; ignore the duplicate event still in this pump batch.
-        if !self.state.alive.load(Ordering::Acquire) {
+    fn dispatch_close_request(&mut self) {
+        // SDL queues both CloseRequested and Quit for the last window, in the same pump batch.
+        // They are one user request: ask the close listeners once per batch, so a veto is not
+        // asked again by the paired event, and an accepted close is not re-run on a dead host.
+        if !self.state.alive.load(Ordering::Acquire) || self.close_requested_in_pump {
             return;
         }
+        self.close_requested_in_pump = true;
         let listeners = self.state.close_listeners.lock().unwrap().clone();
         let vetoed = listeners
             .iter()
