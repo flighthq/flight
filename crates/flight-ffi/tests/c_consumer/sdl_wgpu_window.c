@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -138,6 +139,8 @@ int main(void) {
   CHECK(flight_set_sdl_host_cursor(host, "pointer"));
   CHECK(flight_set_sdl_host_cursor(host, "none"));
   CHECK(flight_set_sdl_host_cursor(host, NULL));
+  CHECK(flight_warp_sdl_host_cursor(host, 8.0, 8.0));
+  CHECK(!flight_warp_sdl_host_cursor(host, NAN, 8.0));
   char *locale = flight_get_app_locale(locale_cap);
   char *system_locale = flight_get_app_system_locale(locale_cap);
   CHECK(locale && system_locale);
@@ -192,6 +195,7 @@ int main(void) {
       flight_connect_input_manager_on_pointer_move(manager, pointer_moved, &seen, NULL, 0, false, NULL);
   CHECK(connection != NULL);
   flight_attach_pointer_input(ingress, manager, source, NULL);
+  flight_attach_relative_pointer_input(ingress, manager, source, NULL);
   flight_start_app_loop(app_cap, lifecycle, app, NULL);
   CHECK(flight_get_app_loop_is_running(app));
   CHECK(flight_pump_sdl_host(host, NULL) == 0);
@@ -291,6 +295,7 @@ int main(void) {
 #if defined(FLIGHT_TEST_SHAPE_ONLY)
   flight_stop_app_loop(app);
   flight_detach_pointer_input(manager, source);
+  flight_detach_relative_pointer_input(manager, source);
   flight_free_signal_connection(connection);
   flight_destroy_wgpu_render_state(state, proxies);
   flight_free_wgpu_scene_2d_render_proxies(proxies);
@@ -313,6 +318,7 @@ int main(void) {
   CHECK(seen.moved);
   flight_stop_app_loop(app);
   flight_detach_pointer_input(manager, source);
+  flight_detach_relative_pointer_input(manager, source);
   flight_free_signal_connection(connection);
 
   FlightWgpuRenderPassHandle *open = flight_begin_wgpu_render_pass(state, target, clear);
@@ -331,6 +337,7 @@ int main(void) {
   CHECK(flight_get_sdl_host_app_locale_capability(host) == NULL);
   CHECK(flight_get_sdl_host_shell_external_capability(host) == NULL);
   CHECK(!flight_set_sdl_host_cursor(host, "pointer"));
+  CHECK(!flight_warp_sdl_host_cursor(host, 8.0, 8.0));
   CHECK(flight_create_canvas_host_surface(canvas_routes, canvas_capability, 1.0, 1.0) == NULL);
   CHECK(flight_create_sdl_host_surface(host) == NULL);
   struct surface_completion stale_surface = {NULL, NULL, 0};

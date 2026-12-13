@@ -260,6 +260,7 @@ enum SdlWindowCommand {
     SetTitle(String),
     TextInput(bool),
     TextInputArea(Rect),
+    WarpCursor(f32, f32),
     Show,
 }
 
@@ -2108,6 +2109,24 @@ pub fn get_sdl_host_cursor_backend(host: &SdlHost) -> &Arc<dyn CursorBackend> {
     return &host.cursor_backend;
 }
 
+/// Queues a warp of the native cursor to window-local logical coordinates. SDL applies the warp
+/// on the creator thread during the next host pump.
+pub fn warp_sdl_host_cursor(host: &SdlHost, x: f64, y: f64) -> bool {
+    if !host.state.alive.load(Ordering::Acquire)
+        || !x.is_finite()
+        || !y.is_finite()
+        || x < f64::from(f32::MIN)
+        || x > f64::from(f32::MAX)
+        || y < f64::from(f32::MIN)
+        || y > f64::from(f32::MAX)
+    {
+        return false;
+    }
+    host.state
+        .enqueue(SdlWindowCommand::WarpCursor(x as f32, y as f32));
+    return true;
+}
+
 /// Borrows the element fullscreen capability. It accepts only the host window's own target from
 /// [`get_sdl_host_fullscreen_target`] and settles once a pump has applied the change.
 pub fn get_sdl_host_element_fullscreen_capability(
@@ -3217,6 +3236,9 @@ impl SdlHost {
             SdlWindowCommand::Show => {
                 window.show();
             }
+            SdlWindowCommand::WarpCursor(x, y) => unsafe {
+                sdl3::sys::mouse::SDL_WarpMouseInWindow(window.raw(), x, y);
+            },
             SdlWindowCommand::Close
             | SdlWindowCommand::Cursor(_)
             | SdlWindowCommand::GamepadRumble(_, _)

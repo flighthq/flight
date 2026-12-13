@@ -340,6 +340,31 @@ pub unsafe extern "C" fn flight_set_sdl_host_cursor(host: *const FfiSdlGlHostHan
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Queues a native cursor warp to window-local logical coordinates. The creator thread applies it during flight_pump_sdl_host. Returns false for non-finite coordinates or a stale, forged or foreign-thread host."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_warp_sdl_host_cursor(
+    host: *const FfiSdlGlHostHandle,
+    x: f64,
+    y: f64,
+) -> bool {
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let entry = ffi_find_sdl_window(host.addr())?;
+        if let Some(wgpu_host) = &entry.wgpu_host {
+            let wgpu_host = wgpu_host.try_borrow().ok()?;
+            return flight_host_sdl::warp_sdl_host_cursor(&wgpu_host, x, y).then_some(());
+        }
+        return ffi_with_sdl_gl_registry(|registry| {
+            let gl_host = registry.hosts.get(&host.addr())?;
+            return flight_host_sdl::warp_sdl_host_cursor(&gl_host.host, x, y).then_some(());
+        })
+        .flatten();
+    }))
+    .ok()
+    .flatten()
+    .is_some();
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
 #[doc = "flight-ffi contract|Lends the HostCanvasCapability from the SDL window host on its creator thread. Returns NULL for a stale, forged or foreign-thread host."]
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]

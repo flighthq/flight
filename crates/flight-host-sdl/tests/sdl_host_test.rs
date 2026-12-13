@@ -112,6 +112,8 @@ fn assert_common_capabilities(host: &SdlHost) {
     cursor.set_cursor(Some("pointer"));
     cursor.set_cursor(Some("none"));
     cursor.set_cursor(None);
+    assert!(warp_sdl_host_cursor(host, 4.0, 4.0));
+    assert!(!warp_sdl_host_cursor(host, f64::NAN, 4.0));
     let locale = get_sdl_host_app_locale_capability(host);
     assert!(Arc::ptr_eq(provider, &locale.provider));
     let mut preferred = Vec::new();
@@ -1110,6 +1112,11 @@ mod get_sdl_host_canvas_capability {
 }
 
 mod get_sdl_host_cursor_backend {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod warp_sdl_host_cursor {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

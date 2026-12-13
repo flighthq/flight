@@ -100,3 +100,4 @@ pub use contract::present_sdl_host_gl;
 pub use contract::pump_sdl_host;
 pub use contract::request_sdl_host_exit;
 pub use contract::run_sdl_host;
+pub use contract::warp_sdl_host_cursor;
