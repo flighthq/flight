@@ -1,3 +1,11 @@
+//! flight-compiler: target-native
+//!
+//! Teardown here is shaped by Rust locks and ownership: slots are taken out under the data lock and
+//! dropped after it is released, and the shared `Ref` cells are cleared and reset by helpers that
+//! never own the signal. JavaScript has no lock to release and its cells are owned by the signal, so
+//! `slot.ts` is hand-maintained with the same observable behavior: a removed slot never runs again,
+//! a signal left with no slots detaches its data and resets its emitter.
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 

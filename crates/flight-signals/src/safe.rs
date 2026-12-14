@@ -1,3 +1,9 @@
+//! flight-compiler: target-native
+//!
+//! Safe emission snapshots slots under the data lock and lets exactly one concurrent emitter claim
+//! a once listener. JavaScript has no lock or ownership to respect, so `safe.ts` is hand-maintained
+//! with the same observable behavior.
+
 use flight_entity::Ref;
 
 use crate::emitter::signal_data_cancelled;

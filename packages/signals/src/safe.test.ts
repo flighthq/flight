@@ -1,5 +1,4 @@
-// Generated from crates/flight-signals/tests/safe_test.rs by flight-compiler.
-// Rust is authoritative; run `npm run generate` after changing it.
+// Hand-maintained: crates/flight-signals/tests/safe_test.rs is target-native, like the module it covers.
 
 import { describe, expect, it } from 'vitest';
 

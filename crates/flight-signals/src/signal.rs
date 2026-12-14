@@ -1,3 +1,9 @@
+//! flight-compiler: target-native
+//!
+//! Initializing a signal replaces its data cell under the lock and drops the previous slots after
+//! it is released. JavaScript has no lock or ownership to respect, so `signal.ts` is hand-
+//! maintained with the same observable behavior.
+
 use std::sync::{Arc, RwLock};
 
 use flight_entity::{Ref, allocate_entity};

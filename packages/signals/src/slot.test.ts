@@ -1,5 +1,4 @@
-// Generated from crates/flight-signals/tests/slot_test.rs by flight-compiler.
-// Rust is authoritative; run `npm run generate` after changing it.
+// Hand-maintained: crates/flight-signals/tests/slot_test.rs is target-native, like the module it covers.
 
 import { describe, expect, it } from 'vitest';
 
@@ -13,6 +12,7 @@ import {
   isSlotConnected,
 } from './contract.ts';
 import type { SignalConnectOptions, SignalRaw, SlotId } from './contract.ts';
+import { compactSignalData, setSlotPaused } from './slot.ts';
 
 interface PairEvent {
   x: number;
@@ -30,6 +30,25 @@ describe('clearSignal', () => {
     clearSignal(signal);
     emitSignal(signal, undefined);
     expect(count.value).toEqual(0);
+  });
+});
+
+describe('compactSignalData', () => {
+  it('removes tombstoned registrations and reports true only when none remain', () => {
+    const signal: SignalRaw<number> = createSignal();
+    const seen: number[] = [];
+    connectSignal(signal, () => seen.push(1));
+    connectSignal(signal, () => seen.push(2));
+    signal.data!.slots[0] = undefined;
+    expect(compactSignalData(signal.data)).toBe(false);
+    expect(signal.data!.slots.length).toBe(1);
+    expect(signal.data!.ids.length).toBe(1);
+    emitSignal(signal, 0);
+    expect(seen).toEqual([2]);
+    signal.data!.slots[0] = undefined;
+    expect(compactSignalData(signal.data)).toBe(true);
+    expect(signal.data!.slots.length).toBe(0);
+    expect(compactSignalData(undefined)).toBe(false);
   });
 });
 
@@ -236,5 +255,20 @@ describe('isSlotConnected', () => {
     const id = connectSignal(signal, (_unused0: void) => {}, undefined);
     disconnectSignal(signal, id);
     expect(!isSlotConnected(signal, id)).toBe(true);
+  });
+});
+
+describe('setSlotPaused', () => {
+  it('pauses and resumes a live registration in place and refuses an unknown one', () => {
+    const signal: SignalRaw<number> = createSignal();
+    const seen: number[] = [];
+    const id = connectSignal(signal, (value) => seen.push(value));
+    expect(setSlotPaused(signal, id, true)).toBe(true);
+    emitSignal(signal, 1);
+    expect(setSlotPaused(signal, id, false)).toBe(true);
+    emitSignal(signal, 2);
+    expect(seen).toEqual([2]);
+    disconnectSignal(signal, id);
+    expect(setSlotPaused(signal, id, false)).toBe(false);
   });
 });

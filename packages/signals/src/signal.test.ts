@@ -1,11 +1,11 @@
-// Generated from crates/flight-signals/tests/signal_test.rs by flight-compiler.
-// Rust is authoritative; run `npm run generate` after changing it.
+// Hand-maintained: crates/flight-signals/tests/signal_test.rs is target-native, like the module it covers.
 
 import { initializeSignal } from '@flighthq/signals/contract';
 import { describe, expect, it } from 'vitest';
 
 import { connectSignal, createSignal, emitSignal, hasSignalSlots } from './contract.ts';
 import type { SignalRaw } from './contract.ts';
+import { installDefaultSignalEmitter } from './signal.ts';
 
 describe('createSignal', () => {
   it('initializes with data none', () => {
@@ -44,5 +44,21 @@ describe('initializeSignal', () => {
     connectSignal(reset, (_unused0) => {}, undefined);
     initializeSignal(reset);
     expect(!hasSignalSlots(reset)).toBe(true);
+  });
+});
+
+describe('installDefaultSignalEmitter', () => {
+  it('emits through the signal data and detaches once dispatch leaves no slots', () => {
+    const signal: SignalRaw<number> = createSignal();
+    const seen: number[] = [];
+    connectSignal(signal, (value) => seen.push(value), { once: true });
+    const custom = signal.emit;
+    signal.emit = () => {};
+    installDefaultSignalEmitter(signal);
+    expect(signal.emit).not.toBe(custom);
+    emitSignal(signal, 4);
+    expect(seen).toEqual([4]);
+    expect(signal.data).toBeUndefined();
+    expect(hasSignalSlots(signal)).toBe(false);
   });
 });

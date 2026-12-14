@@ -23,12 +23,12 @@ import type { SignalRaw, SignalTrackedConnectOptions } from './contract.ts';
 describe('createSignalScope', () => {
   it('starts empty and collects only the connections that name it', () => {
     const scope = createSignalScope();
-    expect(scope.connections!.length === 0).toBe(true);
+    expect(scope.connections.length === 0).toBe(true);
     const signal: SignalRaw<void> = createSignal();
-    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     connectSignalTracked(signal, (_unused0: void) => {}, options);
     connectSignalTracked(signal, (_unused0: void) => {}, undefined);
-    expect(scope.connections!.length).toEqual(1);
+    expect(scope.connections.length).toEqual(1);
   });
   it('hands out an independent record per call', () => {
     const first = createSignalScope();
@@ -36,20 +36,20 @@ describe('createSignalScope', () => {
     const signal: SignalRaw<void> = createSignal();
     const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: first };
     connectSignalTracked(signal, (_unused0: void) => {}, options);
-    expect(second.connections!.length === 0).toBe(true);
+    expect(second.connections.length === 0).toBe(true);
   });
   it('registers a connection without disturbing its handle semantics', () => {
     const scope = createSignalScope();
     const signal: SignalRaw<void> = createSignal();
     const seen: { value: number[] } = { value: [] as never[] };
     const out = seen;
-    const options: SignalTrackedConnectOptions = { priority: 5, once: undefined, scope: scope };
+    const options: SignalTrackedConnectOptions = { priority: 5, once: undefined, scope };
     const connection = connectSignalTracked(signal, (_unused0: void) => out.value.push(7), options);
     expect(isSignalConnectionConnected(connection)).toBe(true);
     expect(!isSignalConnectionPaused(connection)).toBe(true);
     emitSignal(signal, undefined);
     expect(seen.value).toEqual([7]);
-    expect(scope.connections!.length).toEqual(1);
+    expect(scope.connections.length).toEqual(1);
   });
 });
 
@@ -59,15 +59,15 @@ describe('disconnectSignalScope', () => {
     const signal: SignalRaw<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const firstCalls = calls;
-    const firstOptions: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const firstOptions: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     const first = connectSignalTracked(signal, (_unused0: void) => firstCalls.value.push('a'), firstOptions);
     const secondCalls = calls;
-    const secondOptions: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const secondOptions: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     const second = connectSignalTracked(signal, (_unused0: void) => secondCalls.value.push('b'), secondOptions);
     disconnectSignalScope(scope);
     emitSignal(signal, undefined);
     expect(calls.value.length === 0).toBe(true);
-    expect(scope.connections!.length === 0).toBe(true);
+    expect(scope.connections.length === 0).toBe(true);
     expect(!isSignalConnectionConnected(first)).toBe(true);
     expect(!isSignalConnectionConnected(second)).toBe(true);
     expect(!hasSignalSlots(signal)).toBe(true);
@@ -77,19 +77,19 @@ describe('disconnectSignalScope', () => {
     const signal: SignalRaw<void> = createSignal();
     const calls = { value: 0 };
     const counter = calls;
-    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     connectSignalTracked(signal, (_unused0: void) => (counter.value += 1), options);
     disconnectSignalScope(scope);
     disconnectSignalScope(scope);
     disconnectSignalScope(scope);
     emitSignal(signal, undefined);
     expect(calls.value).toEqual(0);
-    expect(scope.connections!.length === 0).toBe(true);
+    expect(scope.connections.length === 0).toBe(true);
   });
   it('accepts an empty scope', () => {
     const scope = createSignalScope();
     disconnectSignalScope(scope);
-    expect(scope.connections!.length === 0).toBe(true);
+    expect(scope.connections.length === 0).toBe(true);
   });
   it('leaves untracked and unscoped tracked connections on the signal', () => {
     const scope = createSignalScope();
@@ -100,7 +100,7 @@ describe('disconnectSignalScope', () => {
     const unscopedCalls = calls;
     const unscoped = connectSignalTracked(signal, (_unused0: void) => unscopedCalls.value.push('unscoped'), undefined);
     const scopedCalls = calls;
-    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     connectSignalTracked(signal, (_unused0: void) => scopedCalls.value.push('scoped'), options);
     disconnectSignalScope(scope);
     emitSignal(signal, undefined);
@@ -112,7 +112,7 @@ describe('disconnectSignalScope', () => {
     const signal: SignalRaw<void> = createSignal();
     const calls = { value: 0 };
     const counter = calls;
-    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     const connection = connectSignalTracked(signal, (_unused0: void) => (counter.value += 1), options);
     pauseSignalConnection(connection);
     disconnectSignalScope(scope);
@@ -127,24 +127,24 @@ describe('disconnectSignalScope', () => {
     const signal: SignalRaw<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const firstCalls = calls;
-    const firstOptions: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const firstOptions: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     const first = connectSignalTracked(signal, (_unused0: void) => firstCalls.value.push('a'), firstOptions);
     const secondCalls = calls;
-    const secondOptions: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const secondOptions: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     const second = connectSignalTracked(signal, (_unused0: void) => secondCalls.value.push('b'), secondOptions);
     disconnectSignalConnection(first);
     disconnectSignalScope(scope);
     emitSignal(signal, undefined);
     expect(calls.value.length === 0).toBe(true);
     expect(!isSignalConnectionConnected(second)).toBe(true);
-    expect(scope.connections!.length === 0).toBe(true);
+    expect(scope.connections.length === 0).toBe(true);
   });
   it('passes over a once member that already fired', () => {
     const scope = createSignalScope();
     const signal: SignalRaw<void> = createSignal();
     const calls = { value: 0 };
     const counter = calls;
-    const options: SignalTrackedConnectOptions = { priority: undefined, once: true, scope: scope };
+    const options: SignalTrackedConnectOptions = { priority: undefined, once: true, scope };
     const connection = connectSignalTracked(signal, (_unused0: void) => (counter.value += 1), options);
     emitSignal(signal, undefined);
     expect(calls.value).toEqual(1);
@@ -152,14 +152,14 @@ describe('disconnectSignalScope', () => {
     disconnectSignalScope(scope);
     emitSignal(signal, undefined);
     expect(calls.value).toEqual(1);
-    expect(scope.connections!.length === 0).toBe(true);
+    expect(scope.connections.length === 0).toBe(true);
   });
   it('tears down a once member that never fired', () => {
     const scope = createSignalScope();
     const signal: SignalRaw<void> = createSignal();
     const calls = { value: 0 };
     const counter = calls;
-    const options: SignalTrackedConnectOptions = { priority: undefined, once: true, scope: scope };
+    const options: SignalTrackedConnectOptions = { priority: undefined, once: true, scope };
     connectSignalTracked(signal, (_unused0: void) => (counter.value += 1), options);
     disconnectSignalScope(scope);
     emitSignal(signal, undefined);
@@ -172,7 +172,7 @@ describe('disconnectSignalScope', () => {
     const calls: { value: string[] } = { value: [] as never[] };
     const readded = { value: false };
     const memberSignal = Object.defineProperties(
-      { ...signal },
+      { ...signal, [Symbol.for('EntityRuntime')]: undefined },
       {
         data: {
           get: () => signal.data,
@@ -187,7 +187,7 @@ describe('disconnectSignalScope', () => {
     const memberScope = scope;
     const memberCalls = calls;
     const memberReadded = readded;
-    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     connectSignalTracked(
       signal,
       (_unused0: void) => {
@@ -197,7 +197,6 @@ describe('disconnectSignalScope', () => {
           return;
         }
         readded.value = true;
-        void readded;
         disconnectSignalScope(memberScope);
         const replacementCalls = memberCalls;
         const replacementOptions: SignalTrackedConnectOptions = {
@@ -214,8 +213,8 @@ describe('disconnectSignalScope', () => {
       options,
     );
     emitSignal(signal, undefined);
-    expect(scope.connections!.length).toEqual(1);
-    expect(isSignalConnectionConnected(scope.connections![0])).toBe(true);
+    expect(scope.connections.length).toEqual(1);
+    expect(isSignalConnectionConnected(scope.connections[0])).toBe(true);
     calls.value = [] as never[];
     emitSignal(signal, undefined);
     expect(calls.value).toEqual(['replacement']);
@@ -226,7 +225,7 @@ describe('disconnectSignalScope', () => {
     const calls: { value: string[] } = { value: [] as never[] };
     const memberScope = scope;
     const firstCalls = calls;
-    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     connectSignalTracked(
       signal,
       (_unused0: void) => {
@@ -236,22 +235,22 @@ describe('disconnectSignalScope', () => {
       options,
     );
     const scopedCalls = calls;
-    const scopedOptions: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const scopedOptions: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     connectSignalTracked(signal, (_unused0: void) => scopedCalls.value.push('scoped'), scopedOptions);
     const plainCalls = calls;
     connectSignal(signal, (_unused0: void) => plainCalls.value.push('plain'), undefined);
     emitSignal(signal, undefined);
     expect(calls.value).toEqual(['first', 'plain']);
-    expect(scope.connections!.length === 0).toBe(true);
+    expect(scope.connections.length === 0).toBe(true);
   });
   it('drops the same connection listed twice without throwing', () => {
     const scope = createSignalScope();
     const signal: SignalRaw<void> = createSignal();
     const calls = { value: 0 };
     const counter = calls;
-    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     const connection = connectSignalTracked(signal, (_unused0: void) => (counter.value += 1), options);
-    scope.connections!.push(connection);
+    scope.connections.push(connection);
     disconnectSignalScope(scope);
     emitSignal(signal, undefined);
     expect(calls.value).toEqual(0);
@@ -263,10 +262,10 @@ describe('initializeSignalScope', () => {
   it('is the construction initializer of create signal scope', () => {
     let scope = createSignalScope();
     const signal: SignalRaw<void> = createSignal();
-    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: scope };
+    const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     connectSignalTracked(signal, (_unused0: void) => {}, options);
-    expect(scope.connections!.length).toEqual(1);
+    expect(scope.connections.length).toEqual(1);
     initializeSignalScope(scope);
-    expect(scope.connections!.length === 0).toBe(true);
+    expect(scope.connections.length === 0).toBe(true);
   });
 });

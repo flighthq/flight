@@ -1,5 +1,4 @@
-// Generated from crates/flight-signals/tests/emitter_test.rs by flight-compiler.
-// Rust is authoritative; run `npm run generate` after changing it.
+// Hand-maintained: crates/flight-signals/tests/emitter_test.rs is target-native, like the module it covers.
 
 import * as flightEntity from '@flighthq/entity/contract';
 import { describe, expect, it } from 'vitest';
@@ -16,6 +15,7 @@ import {
   isSlotConnected,
 } from './contract.ts';
 import type { SignalConnectOptions, SignalRaw, SignalSlot, SlotId } from './contract.ts';
+import { dispatchSignalData, signalDataCancelled } from './emitter.ts';
 
 interface ValueEvent {
   value: number;
@@ -87,6 +87,22 @@ describe('cancelSignal', () => {
     emitSignal(signal, undefined);
     emitSignal(signal, undefined);
     expect(count.value).toEqual(2);
+  });
+});
+
+describe('dispatchSignalData', () => {
+  it('runs live slots in order, consumes once slots and reports when nothing remains', () => {
+    const signal: SignalRaw<number> = createSignal();
+    const seen: string[] = [];
+    connectSignal(signal, (value) => seen.push(`a${value}`));
+    connectSignal(signal, (value) => seen.push(`b${value}`), { once: true });
+    expect(dispatchSignalData(signal, 1)).toBe(false);
+    expect(dispatchSignalData(signal, 2)).toBe(false);
+    expect(seen).toEqual(['a1', 'b1', 'a2']);
+    const once: SignalRaw<number> = createSignal();
+    connectSignal(once, () => {}, { once: true });
+    expect(dispatchSignalData(once, 3)).toBe(true);
+    expect(dispatchSignalData(createSignal<number>(), 4)).toBe(false);
   });
 });
 
@@ -702,5 +718,19 @@ describe('emitSignal', () => {
     );
     emitSignal(signal, undefined);
     expect(observed.value).toEqual([false, true]);
+  });
+});
+
+describe('signalDataCancelled', () => {
+  it('reads the cancel flag a slot raised during dispatch', () => {
+    const signal: SignalRaw<number> = createSignal();
+    expect(signalDataCancelled(signal.data)).toBe(false);
+    let observed = false;
+    connectSignal(signal, () => {
+      cancelSignal(signal);
+      observed = signalDataCancelled(signal.data);
+    });
+    emitSignal(signal, 0);
+    expect(observed).toBe(true);
   });
 });

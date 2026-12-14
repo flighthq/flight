@@ -36,7 +36,7 @@ function drainSignalScopeConnections(connections: SignalConnection[]): SignalCon
   if (connections.length === 0) {
     return undefined;
   }
-  let snapshot: SignalConnection[] = [] as never[];
+  let snapshot: SignalConnection[] = [];
   for (const connection of connections) {
     snapshot.push(connection);
   }
@@ -45,6 +45,6 @@ function drainSignalScopeConnections(connections: SignalConnection[]): SignalCon
 }
 
 function takeSignalScopeConnections(scope: SignalScopeRaw): SignalConnection[] | undefined {
-  let connections = scope.connections!;
+  let connections = scope.connections;
   return drainSignalScopeConnections(connections);
 }

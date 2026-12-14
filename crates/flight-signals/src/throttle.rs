@@ -1,3 +1,9 @@
+//! flight-compiler: target-native
+//!
+//! Throttled, debounced and frame-rate connections hold timer and signal cells, not their source,
+//! and release callbacks after unlocking. JavaScript has no lock or ownership to respect, so
+//! `throttle.ts` is hand-maintained with the same observable behavior.
+
 use std::sync::{Arc, Mutex, RwLock};
 
 use flight_entity::{Ref, allocate_entity};

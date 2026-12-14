@@ -1,3 +1,9 @@
+//! flight-compiler: target-native
+//!
+//! Emission snapshots slots and claims once listeners under the data lock, so concurrent emitters
+//! invoke a once listener exactly once. JavaScript has no lock or ownership to respect, so
+//! `emitter.ts` is hand-maintained with the same observable behavior.
+
 use crate::slot::compact_signal_data;
 use crate::types::{Signal, SignalData, SignalSlot};
 use flight_entity::Ref;

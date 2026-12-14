@@ -1,3 +1,10 @@
+//! flight-compiler: target-native
+//!
+//! A tracked connection holds the signal's data and emitter cells rather than the signal, so it
+//! cannot keep its source alive, and tears down through the lock-scoped helpers in `slot`. JavaScript
+//! has no ownership to break, so `connection.ts` is hand-maintained: its connection closes over the
+//! signal and gives the same results for disconnect, pause and connected state.
+
 use std::sync::Arc;
 use std::sync::RwLock;
 

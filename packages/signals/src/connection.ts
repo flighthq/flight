@@ -1,5 +1,5 @@
-// Generated from crates/flight-signals/src/connection.rs by flight-compiler.
-// Rust is authoritative; run `npm run generate` after changing it.
+// Hand-maintained: crates/flight-signals/src/connection.rs is target-native, because its teardown follows Rust
+// lock and ownership rules JavaScript does not have. Keep the observable behavior in step with it.
 
 import { connectSignal, disconnectSignal, isSlotConnected, setSlotPaused } from './slot.ts';
 import type {
