@@ -879,7 +879,10 @@ const POINTER_LOCK_COMPLETION_SKIP_REASON: &str = "flight-ffi settles the pointe
 const KEEP_AWAKE_COMPLETION_SKIP_REASON: &str = "flight-ffi uses a completion callback instead of returning a future handle; the SDL and Winit host facades expose the synchronous display keep-awake operation";
 
 pub const NATIVE_SKIPS: &[(&str, &str)] = &[
-    ("acquire_power_keep_awake", KEEP_AWAKE_COMPLETION_SKIP_REASON),
+    (
+        "acquire_power_keep_awake",
+        KEEP_AWAKE_COMPLETION_SKIP_REASON,
+    ),
     (
         "append_rive_shape_geometry",
         "flight-ffi lowers the RivePathRecord slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent path-count parameter",
@@ -1052,7 +1055,10 @@ pub const NATIVE_SKIPS: &[(&str, &str)] = &[
         "register_wgpu_mesh_material_renderer",
         "flight-ffi HashLink binds the validated `_ABSTRACT(FlightBuiltinWgpuMeshMaterialRenderer)` carrier; the generic SDK opaque wrapper is `hl.Bytes` and cannot bind it safely (hxcpp already agrees)",
     ),
-    ("release_power_keep_awake", KEEP_AWAKE_COMPLETION_SKIP_REASON),
+    (
+        "release_power_keep_awake",
+        KEEP_AWAKE_COMPLETION_SKIP_REASON,
+    ),
     ("set_signal_timeout", RETAINED_CALLBACK_SKIP_REASON),
     (
         "set_storage_items",
