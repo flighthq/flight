@@ -1520,11 +1520,16 @@ pub(super) fn emit_method_call(
                 )),
             }
         }
-        "unwrap" if arguments.is_empty() && expression_contains_method(&call.receiver, "lock") => {
+        "unwrap"
+            if arguments.is_empty()
+                && !is_option_adapter_call(&call.receiver)
+                && expression_contains_method(&call.receiver, "lock") =>
+        {
             Ok(format!("{receiver}.value"))
         }
         "unwrap"
             if arguments.is_empty()
+                && !is_option_adapter_call(&call.receiver)
                 && (expression_contains_method(&call.receiver, "read")
                     || expression_contains_method(&call.receiver, "write")) =>
         {
@@ -2130,4 +2135,18 @@ pub(super) fn delegated_method_call(
         paren_token: syn::token::Paren::default(),
         args: arguments,
     }));
+}
+
+// `x.as_ref()` / `x.as_mut()`: an Option view, so the `.unwrap()` taken on it unwraps that Option even
+// when a lock guard (`state.read().unwrap().field`) sits further down the receiver chain.
+fn is_option_adapter_call(expression: &syn::Expr) -> bool {
+    let mut expression = expression;
+    while let syn::Expr::Paren(paren) = expression {
+        expression = &paren.expr;
+    }
+    return matches!(
+        expression,
+        syn::Expr::MethodCall(call)
+            if call.args.is_empty() && (call.method == "as_ref" || call.method == "as_mut")
+    );
 }

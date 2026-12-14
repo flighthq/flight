@@ -1,5 +1,9 @@
+//! flight-compiler: target-native
 //! flight-compiler: string-union PathWinding
 //! flight-compiler: nullable-options
+
+//! The TypeScript twin (`clipGuards.test.ts`) is hand-owned, like `clipGuards.ts`: it reads log
+//! entries and compares rectangles by value, which the generated test lane does not lower.
 
 use std::sync::{Arc, RwLock};
 

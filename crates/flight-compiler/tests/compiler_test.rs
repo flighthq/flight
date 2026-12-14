@@ -658,6 +658,32 @@ pub fn left_associative(value: f64, divisor: f64, scale: f64) -> f64 {
     // erases to `T` in parameters and locals; a locally declared `RwLock` keeps its name, and an
     // unresolved one fails closed.
     #[test]
+    fn keeps_the_option_unwrap_after_a_lock_read_or_write() {
+        let source = r#"
+use std::sync::Arc;
+use std::sync::RwLock;
+
+pub struct Holder {
+    pub values: Option<Vec<i32>>,
+}
+
+pub fn first(state: Arc<RwLock<Holder>>) -> i32 {
+    return state.read().unwrap().values.as_ref().unwrap()[0];
+}
+
+pub fn reset(state: Arc<RwLock<Holder>>) {
+    state.write().unwrap().values.as_mut().unwrap()[0] = 0;
+}
+"#;
+        let typescript = compile_typescript(source, None).unwrap();
+        assert!(
+            typescript.contains("return state.values![0];"),
+            "{typescript}"
+        );
+        assert!(typescript.contains("state.values![0] = 0;"), "{typescript}");
+    }
+
+    #[test]
     fn lowers_standard_rwlock_cells_to_their_shared_payload() {
         let source = r#"
 use std::sync::Arc;
