@@ -8,7 +8,8 @@ use std::sync::Arc;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig};
 use flight_host::{AudioDeviceHandle, ProviderRef};
-use flight_host_audio_mixer::{
+use flight_media::HostAudioCapabilities;
+use flight_media_mixer::{
     SoftwareAudioCommand, SoftwareAudioDeviceStatus, SoftwareAudioMixer,
     create_software_audio_mixer, create_software_audio_mixer_capabilities,
     dispatch_software_audio_mixer_callbacks, dispose_software_audio_mixer,
@@ -16,7 +17,6 @@ use flight_host_audio_mixer::{
     set_software_audio_device_sample_rate, set_software_audio_device_status,
     take_software_audio_mixer_commands,
 };
-use flight_media::HostAudioCapabilities;
 
 /// Owns native playback streams. Its capabilities may be cloned and outlive it, but every operation
 /// fails closed once it is destroyed or dropped.

@@ -43,7 +43,7 @@ the linear law. Panning of a positioned stereo voice is the equal-power law of a
 | Emitter                 | an equal-power `PannerNode` after the voice's gain; every distance law and the cone map 1:1 |
 | Per-frame step          | none needed                                                                                 |
 
-## Built-in engine (`flight-host-audio-mixer`)
+## Built-in engine (`flight-media-mixer`)
 
 The software mixer applies gain, pan, fades, bus trees, sends, the filter and delay kinds on buses and on
 voices, and the listener and emitters with the same laws as the browser. Reverb and compressor are reported as

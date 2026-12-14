@@ -8,10 +8,10 @@ use flight_audio_effects::{
     initialize_audio_effect,
 };
 use flight_host::{AudioBufferHandle, AudioDeviceHandle, AudioSourceHandle, ProviderRef};
-use flight_host_audio_mixer::*;
 use flight_media::{
     HostAudioDeviceCapability, HostAudioMixerCapability, HostAudioStreamCapability,
 };
+use flight_media_mixer::*;
 
 const RATE: f32 = 48_000.0;
 

@@ -1,5 +1,5 @@
 [package]
-name = "flight-host-audio-mixer"
+name = "flight-media-mixer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

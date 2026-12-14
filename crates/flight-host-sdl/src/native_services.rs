@@ -76,15 +76,15 @@ use flight_filesystem::{
     FileWalkOptions, HostFileSystemCapability,
 };
 #[cfg(feature = "audio")]
-use flight_host_audio_mixer::{
+use flight_media::HostAudioCapabilities;
+#[cfg(feature = "audio")]
+use flight_media_mixer::{
     SoftwareAudioCommand, SoftwareAudioDeviceStatus, SoftwareAudioMixer,
     create_software_audio_mixer, create_software_audio_mixer_capabilities,
     dispatch_software_audio_mixer_callbacks, dispose_software_audio_mixer,
     get_software_audio_device_status, mix_software_audio_frames, set_software_audio_device_status,
     take_software_audio_mixer_commands,
 };
-#[cfg(feature = "audio")]
-use flight_media::HostAudioCapabilities;
 #[cfg(feature = "preferences")]
 use flight_preferences::HostPreferencesCapabilities;
 #[cfg(all(unix, feature = "preferences"))]

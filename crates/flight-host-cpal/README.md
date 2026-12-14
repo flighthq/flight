@@ -3,7 +3,7 @@
 Native audio playback for Flight through [cpal](https://crates.io/crates/cpal): WASAPI on Windows,
 CoreAudio on Apple platforms and ALSA on Linux. It provides the `HostAudioDeviceCapability`,
 `HostAudioMixerCapability` and `HostAudioStreamCapability` that `flight-media` plays through, mixed
-by `flight-host-audio-mixer`.
+by `flight-media-mixer`.
 
 Use it when the application does not already link SDL. It needs no CMake or C compiler. On Linux,
 building needs the ALSA development package (`libasound2-dev` or `alsa-lib-devel`).

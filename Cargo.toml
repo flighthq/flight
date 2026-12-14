@@ -76,6 +76,7 @@ default-members = [
     "crates/flight-materials",
     "crates/flight-math",
     "crates/flight-media",
+    "crates/flight-media-mixer",
     "crates/flight-mediasession",
     "crates/flight-menu",
     "crates/flight-meshgeometry",

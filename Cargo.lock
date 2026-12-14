@@ -1181,16 +1181,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "flight-host-audio-mixer"
-version = "0.8.0"
-dependencies = [
- "flight-audio-effects",
- "flight-entity",
- "flight-host",
- "flight-media",
-]
-
-[[package]]
 name = "flight-host-canvas"
 version = "0.8.0"
 dependencies = [
@@ -1249,8 +1239,8 @@ version = "0.8.0"
 dependencies = [
  "cpal",
  "flight-host",
- "flight-host-audio-mixer",
  "flight-media",
+ "flight-media-mixer",
 ]
 
 [[package]]
@@ -1364,13 +1354,13 @@ dependencies = [
  "flight-geometry",
  "flight-glyphatlas",
  "flight-host",
- "flight-host-audio-mixer",
  "flight-host-canvas",
  "flight-host-headless",
  "flight-input",
  "flight-interaction",
  "flight-lifecycle",
  "flight-media",
+ "flight-media-mixer",
  "flight-node",
  "flight-power",
  "flight-preferences",
@@ -1696,6 +1686,16 @@ dependencies = [
  "flight-signals",
  "flight-texture",
  "flight-video",
+]
+
+[[package]]
+name = "flight-media-mixer"
+version = "0.8.0"
+dependencies = [
+ "flight-audio-effects",
+ "flight-entity",
+ "flight-host",
+ "flight-media",
 ]
 
 [[package]]

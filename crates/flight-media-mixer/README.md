@@ -1,6 +1,6 @@
-# flight-host-audio-mixer
+# flight-media-mixer
 
-The software mixer behind Flight's native audio device hosts. It implements
+The built-in audio engine: the software mixer behind Flight's native audio device hosts. It implements
 `HostAudioDeviceCapability`, `HostAudioMixerCapability` and `HostAudioStreamCapability` over plain
 memory and opens no device.
 
