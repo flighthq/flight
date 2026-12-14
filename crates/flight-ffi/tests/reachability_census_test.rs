@@ -1039,7 +1039,10 @@ fn wgpu_custom_effect_registration_reaches_the_native_host() {
     for &function in WGPU_CUSTOM_EFFECT_HOST_FUNCTIONS {
         assert_wgpu_carrier_reaches_host_boundary(&functions, function);
         if cfg!(any(feature = "host-headless", feature = "host-winit")) {
-            assert_eq!(functions[function].classification, "reachable", "{function}");
+            assert_eq!(
+                functions[function].classification, "reachable",
+                "{function}"
+            );
         }
     }
 }
