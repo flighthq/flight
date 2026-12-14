@@ -95,6 +95,19 @@ pub struct WinitHostOptions {
     pub width: f64,
     pub height: f64,
     pub visible: bool,
+    /// Which graphics adapter to prefer when several can present to the window. A preference is a
+    /// hint: the platform still chooses, and the chosen adapter is reported by
+    /// [`get_winit_host_adapter_name`] and [`get_winit_host_adapter_backend`].
+    pub power_preference: WinitHostPowerPreference,
+}
+
+/// Which graphics adapter a winit host prefers when several can present to its window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum WinitHostPowerPreference {
+    None = 0,
+    LowPower = 1,
+    HighPerformance = 2,
 }
 
 /// Structured host failure; [`explain_winit_host_failure`] supplies the user-facing diagnostic.
@@ -241,6 +254,9 @@ struct WinitApplication {
 
 /// Owns one event loop, window and the capability records backed by that window.
 pub struct WinitHost {
+    adapter_backend: String,
+    adapter_name: String,
+    software_adapter: bool,
     event_loop: Option<EventLoop<()>>,
     application: WinitApplication,
     window_capabilities: HostWindowCapabilities,
@@ -580,13 +596,20 @@ fn create_lifecycle_capability(state: &Arc<ProviderState>) -> HostLifecycleCapab
     };
 }
 
-fn create_native_gpu(window: Arc<Window>) -> Result<NativeGpu, WinitHostFailure> {
+fn create_native_gpu(
+    window: Arc<Window>,
+    power_preference: WinitHostPowerPreference,
+) -> Result<NativeGpu, WinitHostFailure> {
     let instance = wgpu::Instance::default();
     let surface = instance
         .create_surface(window.clone())
         .map_err(|error| failure(WinitHostFailureKind::Surface, error))?;
     let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::None,
+        power_preference: match power_preference {
+            WinitHostPowerPreference::None => wgpu::PowerPreference::None,
+            WinitHostPowerPreference::LowPower => wgpu::PowerPreference::LowPower,
+            WinitHostPowerPreference::HighPerformance => wgpu::PowerPreference::HighPerformance,
+        },
         force_fallback_adapter: false,
         compatible_surface: Some(&surface),
         ..wgpu::RequestAdapterOptions::default()
@@ -1112,7 +1135,8 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
     // The source and native-window handles carry an identity token, never the window itself, so a
     // retained handle cannot keep the native window alive past destroy.
     let source_handle: Arc<dyn Any + Send + Sync> = Arc::new(WindowIdentity);
-    let native_gpu = create_native_gpu(window.clone())?;
+    let native_gpu = create_native_gpu(window.clone(), options.power_preference)?;
+    let adapter_info = native_gpu.adapter.get_info();
     let size = window.inner_size();
     let window_id = window.id();
     let created_thread = std::thread::current().id();
@@ -1193,6 +1217,9 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
     }));
 
     return Ok(WinitHost {
+        adapter_backend: adapter_info.backend.to_string(),
+        adapter_name: adapter_info.name,
+        software_adapter: adapter_info.device_type == wgpu::DeviceType::Cpu,
         event_loop: Some(event_loop),
         application: WinitApplication {
             state,
@@ -1220,7 +1247,7 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
     });
 }
 
-/// Builds the plain options record consumed by [`create_winit_host`].
+/// Builds the plain options record consumed by [`create_winit_host`]. It prefers no adapter.
 pub fn create_winit_host_options(
     title: &str,
     width: f64,
@@ -1232,6 +1259,7 @@ pub fn create_winit_host_options(
         width,
         height,
         visible,
+        power_preference: WinitHostPowerPreference::None,
     };
 }
 
@@ -1364,6 +1392,16 @@ fn get_opaque_window_composite_alpha_mode(
 }
 
 /// Borrows the preferred-locale capability captured from the native process environment.
+/// The backend name of the adapter the host chose (`"vulkan"`, `"metal"`, `"dx12"`, `"gl"`).
+pub fn get_winit_host_adapter_backend(host: &WinitHost) -> &str {
+    return &host.adapter_backend;
+}
+
+/// The name the driver reports for the adapter the host chose.
+pub fn get_winit_host_adapter_name(host: &WinitHost) -> &str {
+    return &host.adapter_name;
+}
+
 pub fn get_winit_host_app_locale_capability(host: &WinitHost) -> &HostAppLocaleCapability {
     return &host.app_locale_capability;
 }
@@ -1587,6 +1625,11 @@ pub fn get_winit_host_window_z_order_capability(
     return host.window_capabilities.z_order.as_ref();
 }
 
+/// Whether the host's adapter is a CPU (software) adapter, such as Mesa llvmpipe or WARP.
+pub fn is_winit_host_software_adapter(host: &WinitHost) -> bool {
+    return host.software_adapter;
+}
+
 fn live_presentation_surface(state: Arc<ProviderState>) -> WgpuPresentationSurface {
     let width_state = state.clone();
     return WgpuPresentationSurface {
@@ -1789,6 +1832,7 @@ impl Default for WinitHostOptions {
             width: 800.0,
             height: 600.0,
             visible: true,
+            power_preference: WinitHostPowerPreference::None,
         };
     }
 }

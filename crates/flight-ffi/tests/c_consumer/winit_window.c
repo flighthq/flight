@@ -285,9 +285,20 @@ static int verify_window_controls(FlightWinitHost *host) {
 int main(void) {
   const struct timespec delay = {0, 20000000};
   CHECK(getenv("FLIGHT_FFI_PRIVATE_X11") != NULL);
-  CHECK(flight_create_winit_host(TITLE, 0u, 48u, true) == NULL);
-  FlightWinitHost *host = flight_create_winit_host(TITLE, 64u, 48u, true);
+  CHECK(flight_create_winit_host(TITLE, 0u, 48u, true, 0u) == NULL);
+  CHECK(flight_create_winit_host(TITLE, 64u, 48u, true, 3u) == NULL);
+  /* High performance is a hint: a machine with one adapter still opens it. */
+  FlightWinitHost *host = flight_create_winit_host(TITLE, 64u, 48u, true, 2u);
   CHECK(host != NULL);
+  char *adapter_name = flight_get_winit_host_adapter_name(host);
+  char *adapter_backend = flight_get_winit_host_adapter_backend(host);
+  CHECK(adapter_name != NULL && adapter_name[0] != '\0');
+  CHECK(adapter_backend != NULL && adapter_backend[0] != '\0');
+  if (strstr(adapter_name, "llvmpipe") != NULL) {
+    CHECK(flight_is_winit_host_software_adapter(host));
+  }
+  flight_free_string(adapter_backend);
+  flight_free_string(adapter_name);
   CHECK(verify_locale(host) == 0);
   CHECK(flight_set_winit_host_cursor(host, "pointer"));
   CHECK(flight_set_winit_host_cursor(host, "none"));
@@ -453,6 +464,9 @@ int main(void) {
   CHECK(flight_get_winit_host_screen_display_mode_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_text_input_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_cursor_position_capability(host) == NULL);
+  CHECK(flight_get_winit_host_adapter_name(host) == NULL);
+  CHECK(flight_get_winit_host_adapter_backend(host) == NULL);
+  CHECK(!flight_is_winit_host_software_adapter(host));
   CHECK(!flight_enable_winit_host_presented_frame_capture(host));
   CHECK(flight_read_winit_host_presented_frame(host, 0u) == NULL);
   struct surface_completion stale_surface = {NULL, NULL, 0};

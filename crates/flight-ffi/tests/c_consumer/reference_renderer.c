@@ -331,7 +331,7 @@ static bool render_winit_frame(FlightWinitHost *host, void *state, void *target,
 static int run_winit(const char *initial_path, const char *final_path) {
   const struct timespec delay = {0, 20000000};
   CHECK(getenv("FLIGHT_FFI_PRIVATE_X11") != NULL);
-  FlightWinitHost *host = flight_create_winit_host(TITLE, WIDTH, HEIGHT, true);
+  FlightWinitHost *host = flight_create_winit_host(TITLE, WIDTH, HEIGHT, true, 0u);
   CHECK(host != NULL);
   void *device = flight_get_winit_host_wgpu_device(host);
   void *target = flight_create_winit_host_render_target(host);

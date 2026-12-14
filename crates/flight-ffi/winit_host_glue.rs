@@ -309,7 +309,13 @@ fn ffi_resolve_winit_lent_surface(
     return Some(value);
 }
 
-fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> Option<usize> {
+fn ffi_open_winit_host(
+    title: &str,
+    width: u32,
+    height: u32,
+    visible: bool,
+    power_preference: flight_host_winit::WinitHostPowerPreference,
+) -> Option<usize> {
     use flight_host_winit as winit;
 
     let token = ffi_mint_registry_token(FFI_WINIT_HOST_TOKEN_TAG)?;
@@ -342,8 +348,10 @@ fn ffi_open_winit_host(title: &str, width: u32, height: u32, visible: bool) -> O
     else {
         return None;
     };
-    let options =
-        winit::create_winit_host_options(title, f64::from(width), f64::from(height), visible);
+    let options = winit::WinitHostOptions {
+        power_preference,
+        ..winit::create_winit_host_options(title, f64::from(width), f64::from(height), visible)
+    };
     let host = winit::create_winit_host(&options).ok()?;
     let power = winit::get_winit_host_power_capabilities(&host);
     let window = ffi_collect_winit_window(&host)?;
@@ -451,7 +459,7 @@ fn ffi_winit_operation<T>(call: impl FnOnce() -> Option<T>) -> Option<T> {
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
-#[doc = "flight-ffi contract|Creates a native wgpu window on the OS main thread. title is borrowed UTF-8 and NULL selects Flight. Dimensions are nonzero logical pixels. Returns NULL on invalid options or unavailable window or adapter. This is an opaque creator-thread token. Winit supports one event loop per process."]
+#[doc = "flight-ffi contract|Creates a native wgpu window on the OS main thread. title is borrowed UTF-8 and NULL selects Flight. Dimensions are nonzero logical pixels. power_preference is a WinitHostPowerPreference: 0 none, 1 low power, 2 high performance; it is a hint, and flight_get_winit_host_adapter_name reports the adapter chosen. Returns NULL on invalid options or unavailable window or adapter. This is an opaque creator-thread token. Winit supports one event loop per process."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_winit_host|FfiWinitHostHandle"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_winit_host(
@@ -459,7 +467,14 @@ pub unsafe extern "C" fn flight_create_winit_host(
     width: u32,
     height: u32,
     visible: bool,
+    power_preference: u32,
 ) -> *mut FfiWinitHostHandle {
+    let power_preference = match power_preference {
+        0 => flight_host_winit::WinitHostPowerPreference::None,
+        1 => flight_host_winit::WinitHostPowerPreference::LowPower,
+        2 => flight_host_winit::WinitHostPowerPreference::HighPerformance,
+        _ => return std::ptr::null_mut(),
+    };
     if width == 0 || height == 0 {
         return std::ptr::null_mut();
     }
@@ -469,7 +484,7 @@ pub unsafe extern "C" fn flight_create_winit_host(
         } else {
             unsafe { std::ffi::CStr::from_ptr(title) }.to_str().ok()?
         };
-        return ffi_open_winit_host(title, width, height, visible);
+        return ffi_open_winit_host(title, width, height, visible, power_preference);
     })
     .map_or(std::ptr::null_mut(), std::ptr::without_provenance_mut);
 }
@@ -947,6 +962,52 @@ pub unsafe extern "C" fn flight_get_winit_host_screen_display_mode_capability(
     host: *mut FfiWinitHostHandle,
 ) -> *const flight_sdk::HostScreenDisplayModeCapability {
     return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Returns an owned copy of the backend name of the adapter the host chose (vulkan, metal, dx12 or gl), released with flight_free_string. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_adapter_backend(
+    host: *mut FfiWinitHostHandle,
+) -> *mut std::ffi::c_char {
+    return ffi_winit_operation(|| {
+        let entry = ffi_find_winit_host(host.addr())?;
+        let host = entry.host.as_ref()?.try_borrow().ok()?;
+        let backend = flight_host_winit::get_winit_host_adapter_backend(&host);
+        return std::ffi::CString::new(backend.replace('\0', "")).ok();
+    })
+    .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Returns an owned copy of the name the driver reports for the adapter the host chose, released with flight_free_string. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_adapter_name(
+    host: *mut FfiWinitHostHandle,
+) -> *mut std::ffi::c_char {
+    return ffi_winit_operation(|| {
+        let entry = ffi_find_winit_host(host.addr())?;
+        let host = entry.host.as_ref()?.try_borrow().ok()?;
+        let name = flight_host_winit::get_winit_host_adapter_name(&host);
+        return std::ffi::CString::new(name.replace('\0', "")).ok();
+    })
+    .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Whether the adapter the host chose is a CPU (software) adapter such as Mesa llvmpipe. Returns false for an invalid, stale or wrong-thread host."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_is_winit_host_software_adapter(
+    host: *mut FfiWinitHostHandle,
+) -> bool {
+    return ffi_winit_operation(|| {
+        let entry = ffi_find_winit_host(host.addr())?;
+        let host = entry.host.as_ref()?.try_borrow().ok()?;
+        return Some(flight_host_winit::is_winit_host_software_adapter(&host));
+    })
+    .unwrap_or(false);
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]

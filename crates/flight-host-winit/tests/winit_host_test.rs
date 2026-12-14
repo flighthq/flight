@@ -140,6 +140,9 @@ fn main() {
     get_winit_host_window_capabilities::verify(&host, &provider);
     create_winit_host_surface::verify(&host, &provider);
     get_winit_host_wgpu_capability::verify(&host);
+    get_winit_host_adapter_backend::verify(&host);
+    get_winit_host_adapter_name::verify(&host);
+    is_winit_host_software_adapter::verify(&host);
     get_winit_host_app_locale_capability::verify(&host, &provider);
     get_winit_host_app_loop_capability::verify(&mut host);
     get_winit_host_cursor_backend::verify(&host);
@@ -203,9 +206,15 @@ mod create_winit_host_options {
                 width: 160.0,
                 height: 120.0,
                 visible: true,
+                power_preference: WinitHostPowerPreference::None,
             }
         );
-        return options;
+        // A preference is a hint, so a host that prefers the high-performance adapter is still
+        // created on a machine with only one.
+        return WinitHostOptions {
+            power_preference: WinitHostPowerPreference::HighPerformance,
+            ..options
+        };
     }
 
     #[test]
@@ -383,6 +392,32 @@ mod explain_winit_pump_status {
             explain_winit_pump_status(WinitPumpStatus::Exit(0)),
             "the winit host event loop exited"
         );
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_adapter_backend {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        let backend = get_winit_host_adapter_backend(host);
+        assert!(
+            ["dx12", "gl", "metal", "vulkan"].contains(&backend),
+            "{backend}"
+        );
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_adapter_name {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        assert!(!get_winit_host_adapter_name(host).is_empty());
     }
 
     #[test]
@@ -1378,6 +1413,22 @@ mod get_winit_host_window_z_order_capability {
         let window = flight_app::create_app_window();
         (z_order.set_always_on_top)(&window, true);
         (z_order.set_always_on_top)(&window, false);
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod is_winit_host_software_adapter {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        // Mesa's llvmpipe and lavapipe name themselves; every other adapter here is hardware.
+        let name = get_winit_host_adapter_name(host).to_lowercase();
+        let named_software = name.contains("llvmpipe") || name.contains("lavapipe");
+        if named_software {
+            assert!(is_winit_host_software_adapter(host));
+        }
     }
 
     #[test]
