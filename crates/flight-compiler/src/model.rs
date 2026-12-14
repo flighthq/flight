@@ -3247,7 +3247,8 @@ pub(crate) fn source_mode(source: &str) -> Result<SourceMode, CompileError> {
             | "root-only"
             | "string-union"
             | "string-union-value"
-            | "test-cfg" => {}
+            | "test-cfg"
+            | "typescript-only" => {}
             _ => {
                 return Err(compile_error(format!(
                     "unknown `flight-compiler` source directive `{name}`"

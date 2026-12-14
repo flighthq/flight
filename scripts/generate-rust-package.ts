@@ -386,10 +386,17 @@ function mergedTypeScriptNullableOptionReturnArguments(...groups: readonly strin
 }
 
 function rememberTypeScriptNullableOptionReturnArguments(
-  arguments_: string[],
+  allArguments: string[],
   rustSource: string,
   canonicalOwners: ReadonlyMap<string, string | null>,
 ): void {
+  // A target-native module's TypeScript may export functions with no Rust twin (the JavaScript OOP
+  // wrapper lookups); its `typescript-only` directive names them, and no Rust resolution is asked
+  // for them.
+  const typescriptOnly = new Set(readSourceDirective(rustSource, 'typescript-only'));
+  const arguments_ = allArguments.filter(
+    (_, index) => !typescriptOnly.has(allArguments[index % 2 === 0 ? index + 1 : index]),
+  );
   const merged = mergedTypeScriptNullableOptionReturnArguments(
     packageTypeScriptNullableOptionReturnArguments(),
     arguments_,
@@ -2123,7 +2130,11 @@ function publicExports(
 }
 
 function sourceDirective(crateRoot: string, module: PackageModule, directive: string): string[] {
-  const rust = readFileSync(join(crateRoot, 'src', module.rustSource), 'utf8');
+  return readSourceDirective(join(crateRoot, 'src', module.rustSource), directive);
+}
+
+function readSourceDirective(rustPath: string, directive: string): string[] {
+  const rust = readFileSync(rustPath, 'utf8');
   const names: string[] = [];
   const pattern = new RegExp(`^\\/\\/!\\s*flight-compiler:\\s*${directive}\\s+(.+)$`, 'gm');
   for (const match of rust.matchAll(pattern)) {

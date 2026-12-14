@@ -14,14 +14,14 @@ export function explainEntityRuntimeWrite(slot: EntityRuntimeWriteSlot): EntityR
     return {
       message:
         'EntityRuntime.binding was written directly. The write was allowed but is not tracked, so the binding and the runtime can disagree.',
-      slot: slot,
+      slot,
       useInstead: ['attachEntityBinding', 'detachEntityBinding'],
     };
   }
   return {
     message:
       "An entity's runtime slot was written directly. The write was allowed, but bypassing the helper is how a runtime ends up on the wrong entity.",
-    slot: slot,
+    slot,
     useInstead: ['attachEntityBinding'],
   };
 }

@@ -1,8 +1,7 @@
 //! flight-compiler: target-native
-//! flight-compiler: contract Entity allocateEntity attachEntityWrapper finishEntity getEntityWrapperAs
-//! flight-compiler: root Entity finishEntity
-
-// flight-lint: conform-skip(finishEntity) D12: a type-only cast with no runtime effect; create_* is allocate_entity + initialize_*
+//! flight-compiler: contract Entity allocateEntity attachEntityWrapper getEntityWrapperAs
+//! flight-compiler: root Entity
+//! flight-compiler: typescript-only attachEntityWrapper getEntityWrapperAs
 
 /// The single named allocation hook (D12; TS `allocateEntity`): returns a value of the entity
 /// type with an empty runtime slot, ready for `initialize_*`.
