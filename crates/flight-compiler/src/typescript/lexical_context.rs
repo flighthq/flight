@@ -1887,6 +1887,16 @@ pub(super) fn insert_lexical_binding_context(function: &ItemFn, context: &mut Ha
         fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
             self.visit_expr(&call.receiver);
             let method = call.method.to_string();
+            // `Option::take` through a guard over a place empties that place, so the guard must read
+            // and write the place itself rather than a snapshot of it.
+            if method == "take"
+                && call.args.is_empty()
+                && let Some(id) = single_path_identifier(peel_reference_and_paren(&call.receiver))
+                    .and_then(|name| self.binding_id(&name))
+                && self.direct_guards.contains_key(&id)
+            {
+                self.replaced_guards.insert(id);
+            }
             let is_iterator_adapter = matches!(
                 method.as_str(),
                 "map"

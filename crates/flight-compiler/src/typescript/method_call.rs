@@ -5,23 +5,23 @@ use syn::{Expr, GenericArgument, Lit};
 use crate::{CompileError, compile_error};
 
 use super::{
-    FUNCTION_OWNER_MARKER, METHOD_DELEGATION_MARKER, NULLABLE_OPTIONS_MARKER, PRIMARY_PRECEDENCE,
-    PROVENANCE_SEPARATOR, RECORD_CLONE_LOCAL_MARKER, VEC_CLONE_EXPRESSION_MARKER,
-    checked_arithmetic_bounds, checked_arithmetic_operator, coalesce_safe,
-    constructor_path_default_value, current_source, emit_binary_operand,
-    emit_checked_arithmetic_consumer, emit_closure, emit_encode_utf16_cmp, emit_entity_clone,
-    emit_expression, emit_hash_collection_method, emit_option_combinator, emit_ordered_comparison,
-    emit_record_map_method, emit_type, emitted_closure_is_identity, entity_clone_expression_owner,
-    expression_contains_method, expression_hash_collection, expression_is_json_value,
-    expression_is_known_string, expression_is_reusable, expression_is_sequence,
-    expression_numeric_type, expression_struct_identity, expression_typed_array,
-    function_identity_fact, immediate_receiver_is_method, inline_emitted_closure,
-    is_record_map_local, js_string_literal, lexical_binding, marker_suffixes,
-    method_chain_includes, named_type, numeric_dataview_info, numeric_native_integer_typed_array,
-    option_absent_value, option_binding_fact_default, option_expression_payload,
-    option_map_closure_default, parenthesize_compound, peel_reference_and_paren,
-    referenced_path_identifier, resolve_owner, sequence_element_typed_array, snake_to_lower_camel,
-    typed_array_literal,
+    DIRECT_LOCK_GUARD_BINDING_MARKER, DIRECT_LOCK_GUARD_REPLACED_MARKER, FUNCTION_OWNER_MARKER,
+    METHOD_DELEGATION_MARKER, NULLABLE_OPTIONS_MARKER, PRIMARY_PRECEDENCE, PROVENANCE_SEPARATOR,
+    RECORD_CLONE_LOCAL_MARKER, VEC_CLONE_EXPRESSION_MARKER, checked_arithmetic_bounds,
+    checked_arithmetic_operator, coalesce_safe, constructor_path_default_value, current_source,
+    emit_binary_operand, emit_checked_arithmetic_consumer, emit_closure, emit_encode_utf16_cmp,
+    emit_entity_clone, emit_expression, emit_hash_collection_method, emit_option_combinator,
+    emit_ordered_comparison, emit_record_map_method, emit_type, emitted_closure_is_identity,
+    entity_clone_expression_owner, expression_contains_method, expression_hash_collection,
+    expression_is_json_value, expression_is_known_string, expression_is_reusable,
+    expression_is_sequence, expression_numeric_type, expression_struct_identity,
+    expression_typed_array, function_identity_fact, immediate_receiver_is_method,
+    inline_emitted_closure, is_record_map_local, js_string_literal, lexical_binding,
+    marker_suffixes, method_chain_includes, named_type, numeric_dataview_info,
+    numeric_native_integer_typed_array, option_absent_value, option_binding_fact_default,
+    option_expression_payload, option_map_closure_default, parenthesize_compound,
+    peel_reference_and_paren, referenced_path_identifier, resolve_owner,
+    sequence_element_typed_array, snake_to_lower_camel, typed_array_literal,
 };
 
 pub(super) fn emit_method_call(
@@ -1259,6 +1259,20 @@ pub(super) fn emit_method_call(
             arguments[0]
         )),
         "take" if arguments.is_empty() => {
+            // A guard over a computed cell has no place to empty, so taking through it would only
+            // empty a local snapshot.
+            if let Expr::Path(path) = peel_reference_and_paren(&call.receiver)
+                && path.qself.is_none()
+                && path.path.segments.len() == 1
+                && let name = path.path.segments[0].ident.to_string()
+                && let Some(id) = lexical_binding(entities, &name)
+                && entities.contains(&format!("{DIRECT_LOCK_GUARD_BINDING_MARKER}{id}"))
+                && !entities.contains(&format!("{DIRECT_LOCK_GUARD_REPLACED_MARKER}{id}"))
+            {
+                return Err(compile_error(format!(
+                    "portable `.take()` through lock guard `{name}` needs a variable or field cell to write back to"
+                )));
+            }
             let absent = option_absent_value(&call.receiver, entities);
             Ok(format!(
                 "(() => {{ const __tmp = {receiver}; {receiver} = {absent}; return __tmp; }})()"

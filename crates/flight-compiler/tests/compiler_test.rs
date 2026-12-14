@@ -23491,6 +23491,54 @@ mod shared_ref {
     }
 
     #[test]
+    fn lowers_option_take_through_a_place_lock_guard_as_a_write_back() {
+        let source = r#"
+use std::sync::{Arc, RwLock};
+
+pub struct Holder {
+    pub data: Arc<RwLock<Option<i32>>>,
+}
+
+pub fn clear_holder(holder: &Holder) -> Option<i32> {
+    let mut state = holder.data.write().unwrap();
+    let taken = state.take();
+    return taken;
+}
+"#;
+        let output = compile_typescript(source, None).unwrap();
+        assert!(
+            output.contains("const __tmp = holder.data; holder.data = undefined;"),
+            "{output}"
+        );
+        assert!(!output.contains("let state"), "{output}");
+    }
+
+    #[test]
+    fn rejects_option_take_through_a_lock_guard_over_a_computed_cell() {
+        let source = r#"
+use std::sync::{Arc, RwLock};
+
+pub struct Holder {
+    pub data: Arc<RwLock<Option<i32>>>,
+}
+
+fn pick(holder: &Holder) -> &Arc<RwLock<Option<i32>>> {
+    return &holder.data;
+}
+
+pub fn clear_holder(holder: &Holder) -> Option<i32> {
+    let mut state = pick(holder).write().unwrap();
+    let taken = state.take();
+    return taken;
+}
+"#;
+        assert_eq!(
+            compile_typescript(source, None).unwrap_err().to_string(),
+            "portable `.take()` through lock guard `state` needs a variable or field cell to write back to"
+        );
+    }
+
+    #[test]
     fn lowers_rwlock_guard_assignments_without_mutex_wrapper_cells() {
         let source = r#"
 use std::sync::{Arc, Mutex, RwLock};
