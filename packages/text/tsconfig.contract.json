@@ -16,6 +16,8 @@
       ".materials-types",
       ".geometry-types",
       ".clip-types",
+      ".font-types",
+      ".path-types",
       ""
     ],
     "tsBuildInfoFile": "dist/.tsbuildinfo.contract"
@@ -23,6 +25,12 @@
   "references": [
     {
       "path": "../entity"
+    },
+    {
+      "path": "../font/tsconfig.contract.json"
+    },
+    {
+      "path": "../path/tsconfig.contract.json"
     },
     {
       "path": "../scene2d/tsconfig.contract.json"

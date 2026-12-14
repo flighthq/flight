@@ -152,8 +152,14 @@ describe('createTextLabel', () => {
 describe('createTextLabelData', () => {
   it('returns default values', () => {
     const data = createTextLabelData();
+    expect(data.antialiasing).toBe('greyscale');
     expect(data.autoSize).toBe('none');
+    expect(data.fractionalPositioning).toBe(true);
     expect(data.height).toBe(100);
+    expect(data.hinting).toBe('light');
+    expect(data.rasterScale).toBe(1);
+    expect(data.rasterScaleMode).toBe('display');
+    expect(data.smoothing).toBe(true);
     expect(data.text).toBe('');
     expect(data.textFormat).not.toBeNull();
     expect(data.width).toBe(100);

@@ -105,8 +105,14 @@ export function getTextLabelString(source: Readonly<TextLabel>): string {
 }
 
 export function initializeTextLabelData(out: EntityConstruction<TextLabelData>): void {
+  out.antialiasing = 'greyscale';
   out.autoSize = 'none';
+  out.fractionalPositioning = true;
   out.height = 100;
+  out.hinting = 'light';
+  out.rasterScale = 1;
+  out.rasterScaleMode = 'display';
+  out.smoothing = true;
   out.text = '';
   out.textFormat = {};
   out.verticalAlign = 'top';

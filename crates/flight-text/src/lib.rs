@@ -35,6 +35,7 @@ pub use contract::TextInputState;
 pub use contract::TextLabel;
 pub use contract::TextLabelContentExplanation;
 pub use contract::TextLabelData;
+pub use contract::TextRasterScaleMode;
 pub use sugar::{
     NativeTextMethods, RichTextMethods, TextFormatFontMethods, TextLabelMethods, TextNodeMethods,
 };

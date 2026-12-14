@@ -13,6 +13,7 @@
 use std::sync::Arc;
 
 use flight_entity::{EntityRuntimeSlot, Ref, Unknown};
+use flight_font::{GlyphAntialiasing, GlyphHinting};
 use flight_node::Node;
 use flight_scene2d::Node2DFields;
 use flight_signals::Signal;
@@ -48,15 +49,37 @@ pub struct TextLabel {
     pub(crate) text_label_runtime: Ref<TextLabelRuntime>,
 }
 
+/// The text node's own rasterization (TS `TextLabelData`): `antialiasing`, `hinting` and
+/// `fractional_positioning` shape the glyphs, and `smoothing` samples the rasterized text when it is
+/// drawn, independently of a renderer's smoothing default. Under `raster_scale_mode` `Display` the
+/// text rasterizes at the display's pixel ratio and again when that changes; under `Fixed` it
+/// rasterizes once at `raster_scale` device pixels per unit and the node transform stretches it.
 #[repr(C)]
 pub struct TextLabelData {
     runtime: EntityRuntimeSlot,
+    pub antialiasing: GlyphAntialiasing,
     pub auto_size: TextAutoSize,
+    pub fractional_positioning: bool,
     pub height: f64,
+    pub hinting: GlyphHinting,
+    pub raster_scale: f64,
+    pub raster_scale_mode: TextRasterScaleMode,
+    pub smoothing: bool,
     pub text: String,
     pub text_format: Ref<TextFormat>,
     pub vertical_align: TextVerticalAlign,
     pub width: f64,
+}
+
+/// Which scale a text node rasterizes at (TS `TextRasterScaleMode`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u32)]
+pub enum TextRasterScaleMode {
+    /// The display's pixel ratio: the text re-rasterizes when it changes.
+    #[default]
+    Display = 0,
+    /// The node's `raster_scale`: rasterized once, then stretched by the transform.
+    Fixed = 1,
 }
 
 pub struct TextLabelRuntime {
@@ -111,6 +134,7 @@ pub struct RichText {
 #[repr(C)]
 pub struct RichTextData {
     runtime: EntityRuntimeSlot,
+    pub antialiasing: GlyphAntialiasing,
     pub auto_size: TextAutoSize,
     pub background: bool,
     pub background_color: u32,
@@ -118,13 +142,18 @@ pub struct RichTextData {
     pub border_color: u32,
     pub condense_white: bool,
     pub default_text_format: Ref<TextFormat>,
+    pub fractional_positioning: bool,
     pub height: f64,
+    pub hinting: GlyphHinting,
     pub max_chars: i32,
     pub mouse_wheel_enabled: bool,
     pub multiline: bool,
+    pub raster_scale: f64,
+    pub raster_scale_mode: TextRasterScaleMode,
     pub scroll_h: f64,
     pub scroll_v: f64,
     pub selectable: bool,
+    pub smoothing: bool,
     pub text: String,
     pub text_color: u32,
     pub text_format: Ref<TextFormat>,
@@ -253,8 +282,14 @@ impl Default for TextLabelData {
     fn default() -> Self {
         return TextLabelData {
             runtime: EntityRuntimeSlot::default(),
+            antialiasing: GlyphAntialiasing::Greyscale,
             auto_size: TextAutoSize::None,
+            fractional_positioning: true,
             height: 100.0,
+            hinting: GlyphHinting::Light,
+            raster_scale: 1.0,
+            raster_scale_mode: TextRasterScaleMode::Display,
+            smoothing: true,
             text: String::new(),
             text_format: Ref::default(),
             vertical_align: TextVerticalAlign::Top,
@@ -323,6 +358,7 @@ impl Default for RichTextData {
     fn default() -> Self {
         return RichTextData {
             runtime: EntityRuntimeSlot::default(),
+            antialiasing: GlyphAntialiasing::Greyscale,
             auto_size: TextAutoSize::None,
             background: false,
             background_color: 0xffff_ffff,
@@ -330,13 +366,18 @@ impl Default for RichTextData {
             border_color: 0x0000_00ff,
             condense_white: false,
             default_text_format: Ref::default(),
+            fractional_positioning: true,
             height: 100.0,
+            hinting: GlyphHinting::Light,
             max_chars: -1,
             mouse_wheel_enabled: true,
             multiline: true,
+            raster_scale: 1.0,
+            raster_scale_mode: TextRasterScaleMode::Display,
             scroll_h: 0.0,
             scroll_v: 1.0,
             selectable: true,
+            smoothing: true,
             text: String::new(),
             text_color: 0x0000_00ff,
             text_format: Ref::default(),

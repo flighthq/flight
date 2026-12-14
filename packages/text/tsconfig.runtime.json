@@ -17,6 +17,9 @@
       "path": "../entity"
     },
     {
+      "path": "../font/tsconfig.runtime.json"
+    },
+    {
       "path": "../geometry/tsconfig.runtime.json"
     },
     {

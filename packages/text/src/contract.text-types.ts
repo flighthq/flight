@@ -19,4 +19,5 @@ export type {
   TextLabelContentExplanation,
   TextLabelData,
   TextLabelRuntime,
+  TextRasterScaleMode,
 } from './types.ts';

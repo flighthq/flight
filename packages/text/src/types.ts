@@ -1,4 +1,5 @@
 import type { EntityRaw } from '@flighthq/entity/contract';
+import type { GlyphAntialiasing, GlyphHinting } from '@flighthq/font/contract';
 import type { Node2D, Node2DData, Node2DRuntime } from '@flighthq/scene2d/contract';
 import type { Signal } from '@flighthq/signals/contract';
 import type { TextFormat, TextFormatAlign, TextFormatRangeRaw as TextFormatRange } from '@flighthq/textformat/contract';
@@ -11,14 +12,29 @@ import type {
   TextVerticalAlign,
 } from '@flighthq/textlayout/contract';
 
+// The text node's own rasterization: antialiasing, hinting and fractionalPositioning shape the glyphs,
+// and smoothing samples the rasterized text when it is drawn, independently of a renderer's smoothing
+// default. Under rasterScaleMode 'display' the text rasterizes at the display's pixel ratio and again
+// when that changes; under 'fixed' it rasterizes once at rasterScale device pixels per unit and the
+// node transform stretches it.
 export interface TextLabelData extends Node2DData {
+  antialiasing: GlyphAntialiasing;
   autoSize: TextAutoSize;
+  fractionalPositioning: boolean;
   height: number;
+  hinting: GlyphHinting;
+  rasterScale: number;
+  rasterScaleMode: TextRasterScaleMode;
+  smoothing: boolean;
   text: string;
   textFormat: TextFormat;
   verticalAlign: TextVerticalAlign;
   width: number;
 }
+
+// Which scale a text node rasterizes at: 'display' follows the display's pixel ratio; 'fixed' uses the
+// node's rasterScale, rasterized once and stretched by the transform.
+export type TextRasterScaleMode = 'display' | 'fixed';
 
 export interface TextLabelRuntime extends Node2DRuntime {
   buildTextLayoutParams: (source: Readonly<TextLabel>, measure: TextMeasureFunction) => TextLayoutParams;

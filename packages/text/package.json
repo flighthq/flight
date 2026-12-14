@@ -42,6 +42,7 @@
   "dependencies": {
     "@flighthq/scene2d": "*",
     "@flighthq/entity": "*",
+    "@flighthq/font": "*",
     "@flighthq/geometry": "*",
     "@flighthq/log": "*",
     "@flighthq/node": "*",

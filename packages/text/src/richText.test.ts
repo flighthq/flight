@@ -268,6 +268,12 @@ describe('createRichTextData', () => {
     expect(data.height).toBe(100);
     expect(data.multiline).toBe(true);
     expect(data.wordWrap).toBe(false);
+    expect(data.antialiasing).toBe('greyscale');
+    expect(data.fractionalPositioning).toBe(true);
+    expect(data.hinting).toBe('light');
+    expect(data.rasterScale).toBe(1);
+    expect(data.rasterScaleMode).toBe('display');
+    expect(data.smoothing).toBe(true);
   });
 
   it('allows pre-defined values', () => {

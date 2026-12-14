@@ -18,6 +18,7 @@
 use std::sync::{Arc, RwLock};
 
 use flight_entity::{Ref, allocate_entity};
+use flight_font::{GlyphAntialiasing, GlyphHinting};
 use flight_geometry::Rectangle;
 use flight_node::{Node, NodeRef, invalidate_node_local_bounds, invalidate_node_local_content};
 use flight_scene2d::{Node2DRuntime, Node2DRuntimeMethods, create_node2d, create_node2d_runtime};
@@ -100,6 +101,7 @@ pub fn initialize_rich_text(out: &mut RichText, layout_context: Option<Ref<TextL
 /// the field's own); the construction initializer of `create_rich_text_data` (D23 I).
 // flight-lint: allow(conform-extra) D23 (I): the public initialize seam of the source createRichTextData
 pub fn initialize_rich_text_data(out: &mut RichTextData) {
+    out.antialiasing = GlyphAntialiasing::Greyscale;
     out.auto_size = TextAutoSize::None;
     out.background = false;
     out.background_color = 0xffff_ffff;
@@ -107,13 +109,18 @@ pub fn initialize_rich_text_data(out: &mut RichTextData) {
     out.border_color = 0x0000_00ff;
     out.condense_white = false;
     out.default_text_format = empty_format();
+    out.fractional_positioning = true;
     out.height = 100.0;
+    out.hinting = GlyphHinting::Light;
     out.max_chars = -1;
     out.mouse_wheel_enabled = true;
     out.multiline = true;
+    out.raster_scale = 1.0;
+    out.raster_scale_mode = TextRasterScaleMode::Display;
     out.scroll_h = 0.0;
     out.scroll_v = 1.0;
     out.selectable = true;
+    out.smoothing = true;
     out.text = String::new();
     out.text_color = 0x0000_00ff;
     out.text_format = empty_format();

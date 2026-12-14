@@ -284,6 +284,12 @@ mod create_rich_text_data {
         assert_eq!(data.height, 100.0);
         assert!(data.multiline);
         assert!(!data.word_wrap);
+        assert_eq!(data.antialiasing, flight_font::GlyphAntialiasing::Greyscale);
+        assert!(data.fractional_positioning);
+        assert_eq!(data.hinting, flight_font::GlyphHinting::Light);
+        assert_eq!(data.raster_scale, 1.0);
+        assert_eq!(data.raster_scale_mode, TextRasterScaleMode::Display);
+        assert!(data.smoothing);
     }
 }
 
@@ -903,8 +909,10 @@ mod initialize_rich_text_data {
     #[test]
     fn is_the_construction_initializer_of_create_rich_text_data() {
         let mut data = create_rich_text_data();
+        data.hinting = flight_font::GlyphHinting::Full;
         data.max_chars = 3;
         data.scroll_v = 9.0;
+        data.smoothing = false;
         data.text = "stale".to_string();
         data.text_format_ranges = vec![create_text_format_range(
             format_ref(empty_text_format()),
@@ -912,6 +920,8 @@ mod initialize_rich_text_data {
             1,
         )];
         initialize_rich_text_data(&mut data);
+        assert_eq!(data.hinting, flight_font::GlyphHinting::Light);
+        assert!(data.smoothing);
         assert_eq!(data.auto_size, TextAutoSize::None);
         assert!(!data.background);
         assert_eq!(data.background_color, 0xffff_ffff);

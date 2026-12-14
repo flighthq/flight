@@ -1223,6 +1223,24 @@ static void check_node_carriers(void) {
   expect(container != NULL && sprite != NULL && shape != NULL && bitmap_text != NULL && text_label != NULL,
          "all concrete node families use FlightNode");
 
+  /* A text node's raster controls: greyscale, light hinting, fractional positioning and display scale
+     by default, each settable from C; an unknown discriminant is refused. */
+  expect(flight_get_text_label_antialiasing(text_label) == 1u && flight_get_text_label_hinting(text_label) == 1u &&
+             flight_get_text_label_fractional_positioning(text_label) && flight_get_text_label_smoothing(text_label) &&
+             flight_get_text_label_raster_scale_mode(text_label) == 0u,
+         "text raster controls default to greyscale, light, fractional, smooth and display scale");
+  expect(flight_set_text_label_antialiasing(text_label, 0u) && flight_set_text_label_hinting(text_label, 2u) &&
+             flight_set_text_label_fractional_positioning(text_label, false) &&
+             flight_set_text_label_smoothing(text_label, false) && flight_set_text_label_raster_scale_mode(text_label, 1u) &&
+             flight_set_text_label_raster_scale(text_label, 2.0),
+         "text raster controls are writable from C");
+  expect(flight_get_text_label_antialiasing(text_label) == 0u && flight_get_text_label_hinting(text_label) == 2u &&
+             !flight_get_text_label_fractional_positioning(text_label) && !flight_get_text_label_smoothing(text_label) &&
+             flight_get_text_label_raster_scale_mode(text_label) == 1u && flight_get_text_label_raster_scale(text_label) == 2.0,
+         "text raster controls read back what C wrote");
+  expect(!flight_set_text_label_hinting(text_label, 3u) && flight_get_text_label_hinting(text_label) == 2u,
+         "an unknown hinting discriminant is refused");
+
   uint32_t revision = flight_get_node_local_transform_revision(sprite);
   uint32_t appearance_revision = flight_get_node_appearance_revision(sprite);
   uint32_t bounds_revision = flight_get_node_local_bounds_revision(sprite);

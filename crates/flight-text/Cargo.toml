@@ -21,6 +21,7 @@ path = "tests/main.rs"
 
 [dependencies]
 flight-entity.workspace = true
+flight-font.workspace = true
 flight-geometry.workspace = true
 flight-log.workspace = true
 flight-node = { workspace = true }

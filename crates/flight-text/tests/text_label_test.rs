@@ -154,6 +154,17 @@ mod create_text_label_data {
 
     // D23 B: the source's pre-defined values are assigned after the zero-field create.
     #[test]
+    fn rasterizes_greyscale_light_hinted_and_fractionally_positioned_at_the_display_scale() {
+        let data = create_text_label_data();
+        assert_eq!(data.antialiasing, flight_font::GlyphAntialiasing::Greyscale);
+        assert!(data.fractional_positioning);
+        assert_eq!(data.hinting, flight_font::GlyphHinting::Light);
+        assert_eq!(data.raster_scale, 1.0);
+        assert_eq!(data.raster_scale_mode, TextRasterScaleMode::Display);
+        assert!(data.smoothing);
+    }
+
+    #[test]
     fn allows_pre_defined_values() {
         let mut data = create_text_label_data();
         data.auto_size = TextAutoSize::Left;
@@ -279,9 +290,13 @@ mod initialize_text_label_data {
     #[test]
     fn is_the_construction_initializer_of_create_text_label_data() {
         let mut data = create_text_label_data();
+        data.smoothing = false;
+        data.raster_scale_mode = TextRasterScaleMode::Fixed;
         data.text = "stale".to_string();
         data.vertical_align = TextVerticalAlign::Bottom;
         initialize_text_label_data(&mut data);
+        assert!(data.smoothing);
+        assert_eq!(data.raster_scale_mode, TextRasterScaleMode::Display);
         assert_eq!(data.text, "");
         assert_eq!(data.vertical_align, TextVerticalAlign::Top);
         assert_eq!(data.height, 100.0);
