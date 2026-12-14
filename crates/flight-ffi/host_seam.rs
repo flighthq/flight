@@ -509,12 +509,12 @@ const SDL_FEATURE: HostFeature = HostFeature {
         ("run_sdl_host", "flight_run_sdl_host"),
         ("create_sdl_host_surface", "flight_create_sdl_host_surface"),
     ],
-    // SDL GL objects use their existing token guards. Common window records use lent carriers.
+    // SDL GL objects use their existing token guards. Common window records use direct carriers.
     lent_carriers: SDL_WINDOW_LENT_CARRIERS,
     excluded: SDL_HOST_EXCLUDED,
     token_names: &[
-        "FFI_SDL_WINDOW_CARRIER_TOKEN_TAG",
         "FFI_SDL_WGPU_LEGACY_TOKEN_TAG",
+        "FFI_SDL_GL_LEGACY_TOKEN_TAG",
     ],
     support: "",
     wrappers: SDL_GL_WRAPPERS,
@@ -2155,13 +2155,12 @@ fn lend_boxed_gl_returns(body: &str, tag: &str) -> String {
 
 const SDL_GL_SUPPORT_TEMPLATE: &str = r##"// native host: flight-host-sdl (GL)
 //
-// The SDL GL host section. Every handle it issues is a registry token; nothing it lends is a
-// pointer C can dereference. Hosts and the GL objects made through them live in a registry owned
-// by the thread that created the host, because an SDL window, a GL context and every object built
-// over it are bound to that thread. A token used on any other thread finds an empty registry and
-// is refused before anything is read or any GL call is made, and so is a forged, stale, NULL,
-// other-family, other-host or destroyed one. GL calls also require the host's context to be
-// current on the calling thread.
+// The SDL GL compatibility host is a direct owner composed from the explicit SDL event-loop and
+// native-window owners. Only the GL objects made through that host remain registry tokens in
+// creator-thread storage, because the GL context and every object built over it are bound to that
+// thread. A token used on any other thread finds no live GL object and is refused before anything
+// is read or any GL call is made, and so is a forged, stale, NULL, other-family, other-host or
+// destroyed one. GL calls also require the host's context to be current on the calling thread.
 
 // The copied effect operation handles a GL effect pass applies.
 fn ffi_gl_effect_operations(
@@ -2187,9 +2186,10 @@ pub struct FfiGlContextHandle {
 const FFI_CALLER_GL_MAGIC: u64 = 0x464C_474C_4341_4C31;
 const FFI_CALLER_GL_OBJECT_MAGIC: u64 = 0x464C_474C_4F42_4A31;
 
-// A caller-current GL owner is an aligned direct handle, not an entry in the SDL thread-local
-// registry. Every Flight object it lends is another aligned allocation linked back to this owner;
-// the SDL compatibility registry is never the ownership authority for caller-current GL.
+// A caller-current GL owner is an aligned direct handle, not an entry in the creator-thread SDL
+// GL-object registry. Every Flight object it lends is another aligned allocation linked back to
+// this owner; the SDL compatibility registry is never the ownership authority for caller-current
+// GL.
 #[repr(C, align(256))]
 struct FfiCallerGlContextOwner {
     magic: u64,
@@ -2233,7 +2233,7 @@ enum FfiGlContextOrigin {
     #[cfg(feature = "host-sdl")]
     Sdl {
         context: flight_sdk::GlContext,
-        host: flight_host_sdl::SdlHost,
+        window: *mut FfiNativeWindowHandle,
         surface: flight_sdk::SurfaceRef,
     },
 }
@@ -2377,7 +2377,7 @@ fn ffi_with_sdl_gl_object_entry<R>(
 
 // Foreign GL draw and release callbacks cannot re-enter their GL owner while the SDK holds the
 // state's unique borrow. Caller-current owners keep this state directly; SDL compatibility keeps
-// its creator-thread state in the legacy TLS bracket.
+// only its GL-object state in the creator-thread TLS bracket.
 struct FfiSdlGlCallbackScope {
     caller: Option<*mut FfiCallerGlContextOwner>,
 }
@@ -2628,9 +2628,10 @@ fn ffi_is_sdl_gl_host_ready(registry: &FfiSdlGlRegistry, host: usize) -> bool {
         .is_some_and(|entry| match &entry.origin {
             FfiGlContextOrigin::Caller => true,
             #[cfg(feature = "host-sdl")]
-            FfiGlContextOrigin::Sdl { host, .. } => {
-                flight_host_sdl::is_sdl_host_gl_context_current(host)
-            }
+            FfiGlContextOrigin::Sdl { window, .. } =>
+                ffi_with_sdl_native_window_host(*window, |host| {
+                    flight_host_sdl::is_sdl_host_gl_context_current(host)
+                }) == Some(true),
         });
 }
 
@@ -2643,18 +2644,15 @@ fn ffi_is_gl_host_ready(host: usize) -> bool {
 }
 
 #[cfg(feature = "host-sdl")]
-fn ffi_get_sdl_gl_host(entry: &FfiSdlGlHostEntry) -> Option<&flight_host_sdl::SdlHost> {
+fn ffi_with_sdl_gl_host<R>(
+    entry: &FfiSdlGlHostEntry,
+    body: impl FnOnce(&flight_host_sdl::SdlHost) -> R,
+) -> Option<R> {
     return match &entry.origin {
         FfiGlContextOrigin::Caller => None,
-        FfiGlContextOrigin::Sdl { host, .. } => Some(host),
-    };
-}
-
-#[cfg(feature = "host-sdl")]
-fn ffi_get_sdl_gl_host_mut(entry: &mut FfiSdlGlHostEntry) -> Option<&mut flight_host_sdl::SdlHost> {
-    return match &mut entry.origin {
-        FfiGlContextOrigin::Caller => None,
-        FfiGlContextOrigin::Sdl { host, .. } => Some(host),
+        FfiGlContextOrigin::Sdl { window, .. } => {
+            ffi_with_sdl_native_window_host(*window, body)
+        }
     };
 }
 
@@ -2894,6 +2892,7 @@ fn ffi_has_sdl_gl_open_pass(state: usize) -> bool {
 fn ffi_take_sdl_gl_host(token: usize) -> Option<(FfiSdlGlHostEntry, Vec<(usize, FfiSdlGlObjectEntry)>)> {
     if !ffi_is_registry_token(token, FFI_SDL_GL_HOST_TOKEN_TAG)
         && !ffi_is_registry_token(token, FFI_CALLER_GL_CONTEXT_TOKEN_TAG)
+        && !ffi_is_registry_token(token, FFI_SDL_GL_LEGACY_TOKEN_TAG)
     {
         return None;
     }
@@ -2961,9 +2960,10 @@ fn ffi_destroy_sdl_gl_host_entry(entry: FfiSdlGlHostEntry, objects: Vec<(usize, 
         // explicit-current precondition as every other caller-owned GL operation.
         FfiGlContextOrigin::Caller => true,
         #[cfg(feature = "host-sdl")]
-        FfiGlContextOrigin::Sdl { host, .. } => {
-            flight_host_sdl::make_sdl_host_gl_context_current(host).is_ok()
-        }
+        FfiGlContextOrigin::Sdl { window, .. } =>
+            ffi_with_sdl_native_window_host(*window, |host| {
+                flight_host_sdl::make_sdl_host_gl_context_current(host).is_ok()
+            }) == Some(true),
     };
     if current {
         for (_, object) in &objects {
@@ -3005,24 +3005,20 @@ fn ffi_destroy_sdl_gl_host_entry(entry: FfiSdlGlHostEntry, objects: Vec<(usize, 
         #[cfg(feature = "host-sdl")]
         FfiGlContextOrigin::Sdl {
             context,
-            host,
+            window,
             surface,
         } => {
             drop(context);
-            if let Some(capability) = flight_host_sdl::get_sdl_host_gl_capability(&host) {
+            if let Some(capability) = ffi_with_sdl_native_window_host(window, |host| {
+                flight_host_sdl::get_sdl_host_gl_capability(host).cloned()
+            })
+            .flatten()
+            {
                 let release = std::sync::Arc::clone(&capability.release);
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| release(&surface)));
             }
             drop(surface);
-            let destroyed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || return flight_host_sdl::destroy_sdl_host(host)));
-            match destroyed {
-                Ok(Ok(())) => true,
-                Ok(Err(failure)) => {
-                    ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));
-                    false
-                }
-                Err(_) => false,
-            }
+            return current;
         }
     };
 }
@@ -3055,7 +3051,9 @@ fn ffi_resolve_sdl_gl_host(host: *const FfiGlContextHandle) -> Option<usize> {
         return ffi_is_caller_gl_context(token).then_some(token);
     }
     if !ffi_is_registry_token(token, FFI_SDL_GL_HOST_TOKEN_TAG) {
-        return None;
+        if !ffi_is_registry_token(token, FFI_SDL_GL_LEGACY_TOKEN_TAG) {
+            return None;
+        }
     }
     return ffi_with_sdl_gl_registry(|registry| return registry.hosts.contains_key(&token)).filter(|live| return *live).map(|_| return token);
 }
@@ -3326,9 +3324,9 @@ pub unsafe extern "C" fn flight_set_sdl_host_options_stencil(options: *mut fligh
         name: "flight_create_sdl_host",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Creates the process's SDL host on the calling thread with the selected GL or WGPU backend. GL creation makes its context current and initializes Flight drawing. Returns an opaque host handle, or NULL when SDL, its window or the backend fails or another SDL host is live; flight_explain_sdl_host_failure says why. NULL options take an 800x600 visible window. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
-#[doc = "flight-ffi ownership|owned-return|flight_destroy_sdl_host|FfiGlContextHandle"]
+#[doc = "flight-ffi ownership|owned-return|flight_destroy_sdl_host|FfiSdlGlHostHandle"]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl::SdlHostOptions) -> *mut FfiGlContextHandle {
+pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl::SdlHostOptions) -> *mut FfiSdlGlHostHandle {
     let options = match unsafe { options.as_ref() } {
         Some(options) => options.clone(),
         None => flight_host_sdl::create_sdl_host_options("", 800.0, 600.0, true, flight_host_sdl::SdlHostRenderBackend::Gl),
@@ -3349,52 +3347,61 @@ pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl:
             }
         };
     }
+    let token = match ffi_create_sdl_gl_window(&options) {
+        Ok(token) => token,
+        Err(message) => {
+            ffi_record_sdl_gl_failure(message);
+            return std::ptr::null_mut();
+        }
+    };
+    let Some(window) = ffi_sdl_gl_compat_window(token) else {
+        ffi_destroy_sdl_gl_window(token);
+        return std::ptr::null_mut();
+    };
     let created = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<FfiSdlGlHostEntry, String> {
-        let host = flight_host_sdl::create_sdl_host(&options).map_err(|failure| return flight_host_sdl::explain_sdl_host_failure(&failure))?;
-        flight_host_sdl::make_sdl_host_gl_context_current(&host).map_err(|failure| return flight_host_sdl::explain_sdl_host_failure(&failure))?;
-        let surface = flight_host_sdl::create_sdl_host_surface(&host);
-        let capability = flight_host_sdl::get_sdl_host_gl_capability(&host).ok_or_else(|| return "the SDL host exposes no GL capability".to_string())?;
-        let context = (capability.acquire)(&surface, None).ok_or_else(|| return "the SDL host refused to lend its GL context".to_string())?;
-        let gl = unsafe { flight_sdk::create_gl_context(&context) }?;
-        let vertex_array = unsafe { glow::HasContext::create_vertex_array(&*gl) }?;
-        unsafe { glow::HasContext::bind_vertex_array(&*gl, Some(vertex_array)) };
-        let context_state = flight_sdk::create_gl_context_state(gl)?;
-        return Ok(FfiSdlGlHostEntry {
-            context_state,
-            origin: FfiGlContextOrigin::Sdl { context, host, surface },
-            vertex_array,
-            objects: Vec::new(),
-        });
+        return ffi_with_sdl_gl_compat_host(token, |host| -> Result<FfiSdlGlHostEntry, String> {
+            flight_host_sdl::make_sdl_host_gl_context_current(host).map_err(|failure| return flight_host_sdl::explain_sdl_host_failure(&failure))?;
+            let surface = flight_host_sdl::create_sdl_host_surface(host);
+            let capability = flight_host_sdl::get_sdl_host_gl_capability(host).ok_or_else(|| return "the SDL host exposes no GL capability".to_string())?;
+            let context = (capability.acquire)(&surface, None).ok_or_else(|| return "the SDL host refused to lend its GL context".to_string())?;
+            let gl = unsafe { flight_sdk::create_gl_context(&context) }?;
+            let vertex_array = unsafe { glow::HasContext::create_vertex_array(&*gl) }?;
+            unsafe { glow::HasContext::bind_vertex_array(&*gl, Some(vertex_array)) };
+            let context_state = flight_sdk::create_gl_context_state(gl)?;
+            return Ok(FfiSdlGlHostEntry {
+                context_state,
+                origin: FfiGlContextOrigin::Sdl { context, window, surface },
+                vertex_array,
+                objects: Vec::new(),
+            });
+        })
+        .ok_or_else(|| "the SDL native GL window is unavailable".to_string())?;
     }));
     let entry = match created {
         Ok(Ok(entry)) => entry,
         Ok(Err(message)) => {
+            ffi_destroy_sdl_gl_window(token);
             ffi_record_sdl_gl_failure(message);
             return std::ptr::null_mut();
         }
         Err(_) => {
+            ffi_destroy_sdl_gl_window(token);
             ffi_record_sdl_gl_failure("the SDL host panicked during creation".to_string());
             return std::ptr::null_mut();
         }
     };
-    let Some(token) = ffi_mint_registry_token(FFI_SDL_GL_HOST_TOKEN_TAG) else {
-        let _ = ffi_destroy_sdl_gl_host_entry(entry, Vec::new());
-        return std::ptr::null_mut();
-    };
-    if ffi_get_sdl_gl_host(&entry)
-        .and_then(ffi_collect_sdl_window)
-        .and_then(|window| ffi_insert_sdl_window(token, window))
-        .is_none()
-    {
-        let _ = ffi_destroy_sdl_gl_host_entry(entry, Vec::new());
-        return std::ptr::null_mut();
-    }
-    let rejected = ffi_with_sdl_gl_registry(move |registry| {
-        registry.hosts.insert(token, entry);
-        return None::<FfiSdlGlHostEntry>;
-    });
-    if rejected.is_none() {
-        let _ = ffi_take_sdl_window(token);
+    let mut pending = Some(entry);
+    let inserted = ffi_with_sdl_gl_registry(|registry| {
+        registry
+            .hosts
+            .insert(token, pending.take().expect("the SDL GL entry is inserted once"));
+        return true;
+    }) == Some(true);
+    if !inserted {
+        if let Some(entry) = pending {
+            let _ = ffi_destroy_sdl_gl_host_entry(entry, Vec::new());
+        }
+        ffi_destroy_sdl_gl_window(token);
         return std::ptr::null_mut();
     }
     return std::ptr::without_provenance_mut(token);
@@ -3406,7 +3413,7 @@ pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl:
         source: r#"#[doc = "flight-ffi contract|Destroys the host and every GL object lent through it, exactly once: open passes end, render states are destroyed and GL objects are released newest first with the context current, then the vertex array, the GL context and the window close. Teardown is refused while a pump or run callback is active, or while a WGPU frame is open. Return from the callback or end the frame and retry. Every handle the host lent is stale after successful teardown. NULL and a forged, stale or already destroyed host are ignored; a failure SDL reports while closing is recorded for flight_explain_sdl_host_failure. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
 #[doc = "flight-ffi nullable|host"]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_destroy_sdl_host(host: *mut FfiGlContextHandle) {
+pub unsafe extern "C" fn flight_destroy_sdl_host(host: *mut FfiSdlGlHostHandle) {
     if ffi_is_sdl_host_run_active(host.addr()) {
         ffi_record_sdl_gl_failure("return from the SDL run callback before destroying the host".to_string());
         return;
@@ -3415,23 +3422,19 @@ pub unsafe extern "C" fn flight_destroy_sdl_host(host: *mut FfiGlContextHandle) 
         ffi_destroy_sdl_wgpu_window(host.addr());
         return;
     }
-    let is_sdl = ffi_with_sdl_gl_registry(|registry| {
-        return registry
-            .hosts
-            .get(&host.addr())
-            .is_some_and(|entry| ffi_get_sdl_gl_host(entry).is_some());
-    }) == Some(true);
-    if !is_sdl {
+    if ffi_sdl_gl_compat_pointer(host.addr()).is_some() {
+        if ffi_is_sdl_gl_compat_dispatch_active(host.addr()) {
+            ffi_record_sdl_gl_failure("return from the SDL GL pump before destroying the host".to_string());
+            return;
+        }
+        let Some((entry, objects)) = ffi_take_sdl_gl_host(host.addr()) else {
+            ffi_record_sdl_gl_failure("return from the SDL GL callback before destroying the host".to_string());
+            return;
+        };
+        let _ = ffi_destroy_sdl_gl_host_entry(entry, objects);
+        ffi_destroy_sdl_gl_window(host.addr());
         return;
     }
-    let Some((entry, objects)) = ffi_take_sdl_gl_host(host.addr()) else {
-        if ffi_find_sdl_window(host.addr()).is_some() {
-            ffi_record_sdl_gl_failure("return from the SDL GL pump before destroying the host".to_string());
-        }
-        return;
-    };
-    let _ = ffi_take_sdl_window(host.addr());
-    let _ = ffi_destroy_sdl_gl_host_entry(entry, objects);
 }"#,
     },
     HostWrapper {
@@ -3482,11 +3485,12 @@ pub unsafe extern "C" fn flight_attach_sdl_host_pointer_input(host: *mut FfiGlCo
         return false;
     }
     let Some((ingress, source)) = ffi_with_ready_sdl_gl_host(host, |entry| {
-        let host = ffi_get_sdl_gl_host(entry)?;
-        return Some((
-            flight_host_sdl::get_sdl_host_input_ingress_capability(host).clone(),
-            flight_host_sdl::get_sdl_host_input_source(host).clone(),
-        ));
+        return ffi_with_sdl_gl_host(entry, |host| {
+            return (
+                flight_host_sdl::get_sdl_host_input_ingress_capability(host).clone(),
+                flight_host_sdl::get_sdl_host_input_source(host).clone(),
+            );
+        });
     }).flatten() else {
         return false;
     };
@@ -3507,8 +3511,9 @@ pub unsafe extern "C" fn flight_detach_sdl_host_pointer_input(host: *mut FfiGlCo
         return false;
     }
     let Some(source) = ffi_with_ready_sdl_gl_host(host, |entry| {
-        let host = ffi_get_sdl_gl_host(entry)?;
-        return Some(flight_host_sdl::get_sdl_host_input_source(host).clone());
+        return ffi_with_sdl_gl_host(entry, |host| {
+            return flight_host_sdl::get_sdl_host_input_source(host).clone();
+        });
     }).flatten() else {
         return false;
     };
@@ -3545,8 +3550,10 @@ pub unsafe extern "C" fn flight_make_sdl_host_gl_context_current(host: *mut FfiG
     };
     let made = ffi_with_sdl_gl_registry(|registry| {
         let entry = registry.hosts.get(&token)?;
-        let host = ffi_get_sdl_gl_host(entry)?;
-        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_host_sdl::make_sdl_host_gl_context_current(host))).ok();
+        return ffi_with_sdl_gl_host(entry, |host| {
+            return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_host_sdl::make_sdl_host_gl_context_current(host))).ok();
+        })
+        .flatten();
     })
     .flatten();
     return match made {
@@ -3565,7 +3572,7 @@ pub unsafe extern "C" fn flight_make_sdl_host_gl_context_current(host: *mut FfiG
         source: r#"#[doc = "flight-ffi contract|Returns whether the host's GL context is current on the calling thread. False for a refused host. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_is_sdl_host_gl_context_current(host: *mut FfiGlContextHandle) -> bool {
-    return ffi_with_ready_sdl_gl_host(host, |entry| return ffi_get_sdl_gl_host(entry).is_some()).unwrap_or(false);
+    return ffi_with_ready_sdl_gl_host(host, |entry| return ffi_with_sdl_gl_host(entry, |_| ()).is_some()).unwrap_or(false);
 }"#,
     },
     HostWrapper {
@@ -3575,8 +3582,10 @@ pub unsafe extern "C" fn flight_is_sdl_host_gl_context_current(host: *mut FfiGlC
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_present_sdl_host_gl(host: *mut FfiGlContextHandle) -> bool {
     let presented = ffi_with_ready_sdl_gl_host(host, |entry| {
-        let host = ffi_get_sdl_gl_host(entry)?;
-        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_host_sdl::present_sdl_host_gl(host))).ok();
+        return ffi_with_sdl_gl_host(entry, |host| {
+            return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_host_sdl::present_sdl_host_gl(host))).ok();
+        })
+        .flatten();
     }).flatten();
     return match presented {
         Some(Ok(())) => true,
@@ -3605,7 +3614,7 @@ pub unsafe extern "C" fn flight_read_sdl_host_gl_pixels(host: *mut FfiGlContextH
     }
     let output = unsafe { std::slice::from_raw_parts_mut(out, needed) };
     return ffi_with_ready_sdl_gl_host(host, |entry| {
-        if ffi_get_sdl_gl_host(entry).is_none() {
+        if ffi_with_sdl_gl_host(entry, |_| ()).is_none() {
             return false;
         }
         let gl = &entry.context_state.gl;
@@ -3629,26 +3638,26 @@ pub unsafe extern "C" fn flight_read_sdl_host_canvas_surface_pixels(host: *mut F
         return false;
     }
     return ffi_with_ready_sdl_gl_host(host, |entry| {
-        let Some(host) = ffi_get_sdl_gl_host(entry) else {
-            return false;
-        };
-        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let surface = unsafe { &*surface.cast::<flight_sdk::Ref<flight_sdk::CanvasSurface>>() };
-            let erased: flight_sdk::SurfaceRef = surface.clone();
-            let mut pixels = Vec::new();
-            let Some((surface_width, surface_height)) = host.read_canvas_surface_pixels(&mut pixels, &erased) else {
-                return false;
-            };
-            if out_len < pixels.len() {
-                return false;
-            }
-            unsafe {
-                std::ptr::copy_nonoverlapping(pixels.as_ptr(), out, pixels.len());
-                width.write(surface_width);
-                height.write(surface_height);
-            }
-            return true;
-        }))
+        return ffi_with_sdl_gl_host(entry, |host| {
+            return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let surface = unsafe { &*surface.cast::<flight_sdk::Ref<flight_sdk::CanvasSurface>>() };
+                let erased: flight_sdk::SurfaceRef = surface.clone();
+                let mut pixels = Vec::new();
+                let Some((surface_width, surface_height)) = host.read_canvas_surface_pixels(&mut pixels, &erased) else {
+                    return false;
+                };
+                if out_len < pixels.len() {
+                    return false;
+                }
+                unsafe {
+                    std::ptr::copy_nonoverlapping(pixels.as_ptr(), out, pixels.len());
+                    width.write(surface_width);
+                    height.write(surface_height);
+                }
+                return true;
+            }))
+            .unwrap_or(false);
+        })
         .unwrap_or(false);
     })
     .unwrap_or(false);

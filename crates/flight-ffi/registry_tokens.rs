@@ -221,11 +221,6 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag: 79,
     },
     TokenFamily {
-        name: "SDL window host lent carrier",
-        tag_const: "FFI_SDL_WINDOW_CARRIER_TOKEN_TAG",
-        tag: 81,
-    },
-    TokenFamily {
         name: "WGPU image host handle",
         tag_const: "FFI_WGPU_IMAGE_HOST_TOKEN_TAG",
         tag: 83,
@@ -449,6 +444,11 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         name: "direct SDL WGPU compatibility owner",
         tag_const: "FFI_SDL_WGPU_LEGACY_TOKEN_TAG",
         tag: 171,
+    },
+    TokenFamily {
+        name: "direct SDL GL compatibility owner",
+        tag_const: "FFI_SDL_GL_LEGACY_TOKEN_TAG",
+        tag: 173,
     },
 ];
 

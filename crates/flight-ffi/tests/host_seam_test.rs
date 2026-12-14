@@ -394,6 +394,19 @@ mod generate_host_section {
         assert!(legacy_wgpu.contains("flight_create_sdl_native_wgpu_window("));
         assert!(legacy_wgpu.contains("Box::new(FfiSdlWgpuCompatOwner"));
         assert!(!legacy_wgpu.contains("ffi_insert_sdl_window("));
+        let legacy_gl = sdl
+            .output
+            .split_once("fn flight_create_sdl_host(")
+            .and_then(|(_, rest)| rest.split_once("fn flight_destroy_sdl_host("))
+            .map(|(body, _)| body)
+            .unwrap();
+        assert!(legacy_gl.contains("ffi_create_sdl_gl_window(&options)"));
+        assert!(legacy_gl.contains("FfiGlContextOrigin::Sdl { context, window, surface }"));
+        assert!(!legacy_gl.contains("ffi_insert_sdl_window("));
+        assert!(sdl.output.contains(
+            "fn flight_create_sdl_host(options: *const flight_host_sdl::SdlHostOptions) -> *mut FfiSdlGlHostHandle"
+        ));
+        assert!(!sdl.output.contains("FFI_SDL_WINDOW_CARRIER_TOKEN_TAG"));
         assert!(
             sdl.output
                 .contains("if let Some(value) = ffi_resolve_native_window_carrier(handle)")

@@ -109,34 +109,71 @@ mod flight_sdl_gl_host_section {
         let compat = ffi_tag_direct_handle(compat_pointer, FFI_SDL_WGPU_LEGACY_TOKEN_TAG)
             .map(std::ptr::without_provenance_mut::<FfiSdlGlHostHandle>)
             .unwrap();
-        assert!(ffi_find_sdl_window(compat.addr()).is_none());
+        assert!(ffi_find_sdl_wgpu_compat(compat.addr()).is_some());
         let carrier = ffi_get_sdl_window_carrier::<u32>(compat);
         assert_eq!(ffi_resolve_sdl_window_carrier(carrier), Some(41));
         ffi_destroy_sdl_wgpu_window(compat.addr());
+
+        let event_loop = unsafe { flight_create_sdl_native_event_loop() };
+        let window_pointer = ffi_create_native_window(
+            event_loop,
+            FfiNativeBackendKind::Sdl,
+            FfiNativeWindowBackend::Test,
+        )
+        .unwrap();
+        ffi_native_window_lend(window_pointer, 43_u32).unwrap();
+        let window = ffi_native_window_handle(window_pointer).unwrap();
+        let compat_pointer = Box::into_raw(Box::new(FfiSdlGlCompatOwner {
+            magic: std::cell::Cell::new(FFI_SDL_GL_LEGACY_MAGIC),
+            created_thread: std::thread::current().id(),
+            event_loop: std::cell::Cell::new(event_loop),
+            window: std::cell::Cell::new(window),
+            run_active: std::cell::Cell::new(false),
+        }));
+        let compat = ffi_tag_direct_handle(compat_pointer, FFI_SDL_GL_LEGACY_TOKEN_TAG)
+            .map(std::ptr::without_provenance_mut::<FfiSdlGlHostHandle>)
+            .unwrap();
+        assert!(ffi_find_sdl_gl_compat(compat.addr()).is_some());
+        let carrier = ffi_get_sdl_window_carrier::<u32>(compat);
+        assert_eq!(ffi_resolve_sdl_window_carrier(carrier), Some(43));
+        ffi_destroy_sdl_gl_window(compat.addr());
         assert_eq!(crate::count_sdl_gl_objects(), 0);
     }
 
     #[test]
     fn reports_destroy_refusal_while_the_gl_pump_borrows_the_registry() {
-        let host = forged_host();
-        let window = FfiSdlWindowEntry {
-            run_active: std::cell::Cell::new(false),
-            carriers: std::cell::RefCell::new(std::collections::BTreeMap::new()),
-        };
-        ffi_insert_sdl_window(host.addr(), window).unwrap();
-
-        ffi_with_sdl_gl_registry(|_| {
-            unsafe { flight_destroy_sdl_host(host) };
-            let failure = unsafe { flight_explain_sdl_host_failure() };
-            assert!(!failure.is_null());
-            assert_eq!(
-                unsafe { std::ffi::CStr::from_ptr(failure) }.to_bytes(),
-                b"return from the SDL GL pump before destroying the host"
-            );
-            unsafe { flight_free_string(failure) };
-        })
+        let event_loop = unsafe { flight_create_sdl_native_event_loop() };
+        let window_pointer = ffi_create_native_window(
+            event_loop,
+            FfiNativeBackendKind::Sdl,
+            FfiNativeWindowBackend::Test,
+        )
         .unwrap();
-        assert!(ffi_take_sdl_window(host.addr()).is_some());
+        let window = ffi_native_window_handle(window_pointer).unwrap();
+        let compat_pointer = Box::into_raw(Box::new(FfiSdlGlCompatOwner {
+            magic: std::cell::Cell::new(FFI_SDL_GL_LEGACY_MAGIC),
+            created_thread: std::thread::current().id(),
+            event_loop: std::cell::Cell::new(event_loop),
+            window: std::cell::Cell::new(window),
+            run_active: std::cell::Cell::new(false),
+        }));
+        let host = ffi_tag_direct_handle(compat_pointer, FFI_SDL_GL_LEGACY_TOKEN_TAG)
+            .map(std::ptr::without_provenance_mut::<FfiSdlGlHostHandle>)
+            .unwrap();
+        let event_loop_owner = ffi_native_event_loop_pointer(event_loop)
+            .and_then(|pointer| unsafe { pointer.as_ref() })
+            .unwrap();
+        event_loop_owner.dispatch_active.set(true);
+        unsafe { flight_destroy_sdl_host(host) };
+        let failure = unsafe { flight_explain_sdl_host_failure() };
+        assert!(!failure.is_null());
+        assert_eq!(
+            unsafe { std::ffi::CStr::from_ptr(failure) }.to_bytes(),
+            b"return from the SDL GL pump before destroying the host"
+        );
+        unsafe { flight_free_string(failure) };
+        event_loop_owner.dispatch_active.set(false);
+        ffi_destroy_sdl_gl_window(host.addr());
     }
 
     #[test]
