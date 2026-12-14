@@ -13,6 +13,7 @@ concept first, then the engine's own.
 | Bus, gain, pan, fade                   | `create_bus_node`, `set_bus_node_gain`, `set_bus_node_pan`, `fade_bus_node_gain` |
 | Bus feeds bus, ending at the master    | `set_bus_node_parent`                                               |
 | Ordered effect chain on a bus          | `set_bus_node_effects`, `is_effect_kind_supported`                  |
+| Ordered effect chain on a voice        | `set_source_effects`, `is_source_effect_kind_supported` (before the voice's gain and pan) |
 | Send: a copy at a gain to another bus  | `set_bus_node_send` (after the bus's gain and pan)                  |
 | Listener                               | `set_graph_listener`                                                |
 | Positioned emitter on a voice          | `set_source_emitter`                                                |
@@ -33,6 +34,7 @@ the linear law. Panning of a positioned stereo voice is the equal-power law of a
 | Delay                   | `DelayNode` inside a feedback `GainNode` loop, with dry and wet `GainNode`s                   |
 | Reverb                  | `ConvolverNode` over a generated impulse (pre-delay, 60 dB decay over `decay_time`, damping) |
 | Compressor              | `DynamicsCompressorNode`, parameters held to the browser's ranges                            |
+| Voice effect chain      | the same effect nodes between the voice's buffer source (or stream worklet) and its `StereoPannerNode` |
 | Send                    | a `GainNode` tap from the bus output into the target bus input                               |
 | Listener                | the context's `AudioListener`; graphs on one device share it                                 |
 | Emitter                 | an equal-power `PannerNode` after the voice's gain; every distance law and the cone map 1:1 |
@@ -40,8 +42,8 @@ the linear law. Panning of a positioned stereo voice is the equal-power law of a
 
 ## Built-in engine (`flight-host-audio-mixer`)
 
-The software mixer applies gain, pan, fades, bus trees, sends, the filter and delay kinds, and the
-listener and emitters with the same laws as the browser. Reverb and compressor are reported as
+The software mixer applies gain, pan, fades, bus trees, sends, the filter and delay kinds on buses and on
+voices, and the listener and emitters with the same laws as the browser. Reverb and compressor are reported as
 unsupported kinds.
 
 ## Opt-in positional engine (OpenAL Soft)
@@ -55,6 +57,7 @@ unsupported kinds.
 | Delay             | the echo effect, whose delay is limited to a fraction of a second; longer delays are reported                 |
 | Reverb            | the EAX reverb effect: decay time, reflections delay for pre-delay, high-frequency ratio for damping          |
 | Compressor        | the compressor effect is on or off only: reported as unsupported                                             |
+| Voice effect chain | a source has one direct filter (gain only, no cutoff) and its effects on auxiliary sends, so an inline voice chain is reported as unsupported |
 | Send              | an auxiliary send from a source to an effect slot                                                              |
 | Listener          | listener position and orientation (forward then up)                                                           |
 | Emitter           | source position, direction, reference and maximum distance, rolloff and cones; inverse, linear-clamped and exponent laws per source through the per-source distance-model extension; positional only for mono sources unless the spatialize extension is on |
@@ -76,6 +79,7 @@ Written ahead of the SDK so the shared tier is checked against it now.
 | Delay             | the echo unit: delay, feedback, and dry and wet levels                                                       |
 | Reverb            | the SFX reverb unit: decay time, early delay for pre-delay, high-frequency decay ratio for damping, wet and dry levels |
 | Compressor        | the compressor unit: threshold, ratio, attack and release; it has no knee, so a non-zero knee is a reported gap |
+| Voice effect chain | DSP units added to the channel's own DSP chain, ahead of its fader                                          |
 | Send              | a send unit at the tail of the source group (after its fader) targeting a return unit on the target group, with the send level |
 | Listener          | the system's first listener's 3D attributes: position, forward and up; the system is initialised right-handed |
 | Emitter           | the channel in 3D mode: position, minimum distance for `reference_distance`, maximum distance, cone orientation and cone settings; with a `rolloff` of 1, the linear law maps to the linear roll-off mode and the inverse law to the inverse mode with its maximum distance set beyond reach (the engine's inverse law stops falling at the maximum, the shared one does not); the exponential law, and any other `rolloff`, map to a custom roll-off curve built from the shared law, since the engine's roll-off scale is per system |
