@@ -256,6 +256,13 @@ const WGPU_BLEND_FUNCTIONS: &[&str] = &[
     "flight_register_wgpu_blend_mode",
 ];
 
+const WGPU_CUSTOM_EFFECT_HOST_FUNCTIONS: &[&str] = &[
+    "flight_register_wgpu_custom_shader_effect",
+    "flight_register_wgpu_custom_shader_source",
+    #[cfg(feature = "glsl-to-wgsl")]
+    "flight_register_wgpu_custom_shader_glsl_source",
+];
+
 // The SDL renderer host and the optional SDL service host do not supply app-update, global-
 // shortcut or shell capabilities. These outcome readers therefore stop at the same documented
 // host boundary in default, host-sdl-services and native builds. The host-sdl ceiling predates
@@ -293,7 +300,8 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
             .lines()
             .any(|line| line == PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION);
     }
-    if WGPU_BLEND_FUNCTIONS.contains(&function)
+    if (WGPU_BLEND_FUNCTIONS.contains(&function)
+        || WGPU_CUSTOM_EFFECT_HOST_FUNCTIONS.contains(&function))
         && !cfg!(any(feature = "host-headless", feature = "host-winit"))
     {
         let row = format!("exempt|{function}|provisional_wgpu_host|transitive");
@@ -1022,6 +1030,17 @@ fn wgpu_blend_registry_reaches_the_native_host_and_projects_blend_components() {
             functions[function].classification, "reachable",
             "{function}"
         );
+    }
+}
+
+#[test]
+fn wgpu_custom_effect_registration_reaches_the_native_host() {
+    let functions = function_rows();
+    for &function in WGPU_CUSTOM_EFFECT_HOST_FUNCTIONS {
+        assert_wgpu_carrier_reaches_host_boundary(&functions, function);
+        if cfg!(any(feature = "host-headless", feature = "host-winit")) {
+            assert_eq!(functions[function].classification, "reachable", "{function}");
+        }
     }
 }
 
