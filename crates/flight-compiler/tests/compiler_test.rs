@@ -15268,6 +15268,46 @@ pub enum UnannotatedStringUnion {
     }
 
     #[test]
+    fn drops_a_type_import_that_an_alias_replaced_everywhere() {
+        let source = ModuleSource {
+            path: "crates/flight-clip/src/clip_region_shapes.rs",
+            source: r#"use flight_geometry::Rectangle;
+
+pub fn area(rectangle: &Rectangle) -> f32 {
+    return rectangle.width * rectangle.height;
+}
+"#,
+        };
+        let aliases = [TypeScriptTypeAlias {
+            name: "Rectangle",
+            module: Some("@flighthq/geometry/contract"),
+            target: "RectangleLike",
+        }];
+        let output = compile_typescript_with_options(
+            source,
+            None,
+            &[],
+            &[],
+            &[],
+            &[],
+            &aliases,
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            false,
+        )
+        .unwrap();
+        assert!(output.contains("RectangleLike"), "{output}");
+        assert!(
+            !output.contains("{ Rectangle,") && !output.contains("{ Rectangle }"),
+            "a type import the alias replaced everywhere must not remain: {output}"
+        );
+    }
+
+    #[test]
     fn lowers_only_explicit_type_script_type_alias_metadata() {
         let source = ModuleSource {
             path: "crates/flight-animation/src/animation_advance.rs",

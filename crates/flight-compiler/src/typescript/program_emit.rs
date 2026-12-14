@@ -1189,6 +1189,12 @@ pub(crate) fn emit_program(input: &EmitProgramInput) -> Result<String, CompileEr
         )
         .expect("writing to a String cannot fail");
     }
+    // A type alias can replace every use of an imported Rust type (`Rectangle` becomes
+    // `RectangleLike` in parameters), so keep only the type imports the emitted body still names.
+    for names in type_imports.values_mut() {
+        names.retain(|name| body_names_identifier(&body, type_import_local_name(name)));
+    }
+    type_imports.retain(|_, names| !names.is_empty());
     for (module, names) in &type_imports {
         writeln!(
             out,
@@ -1209,4 +1215,20 @@ pub(crate) fn emit_program(input: &EmitProgramInput) -> Result<String, CompileEr
         }
     }
     return Ok(out);
+}
+
+// Whether `body` mentions `name` as a whole TypeScript identifier.
+fn body_names_identifier(body: &str, name: &str) -> bool {
+    let is_identifier =
+        |character: char| character.is_alphanumeric() || character == '_' || character == '$';
+    return body.match_indices(name).any(|(start, _)| {
+        let before = body[..start].chars().next_back();
+        let after = body[start + name.len()..].chars().next();
+        return !before.is_some_and(is_identifier) && !after.is_some_and(is_identifier);
+    });
+}
+
+// The local binding an import specifier introduces: `Name` or the `Local` of `Name as Local`.
+fn type_import_local_name(specifier: &str) -> &str {
+    return specifier.rsplit(" as ").next().unwrap_or(specifier).trim();
 }
