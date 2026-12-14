@@ -92,7 +92,11 @@ export function drawGlTextLabel(state: GlRenderState, renderProxy: RenderProxy2D
   if (surface === null) return;
   // The label rasterizes by its own controls, not the renderer's: its scale (the display's, or a fixed
   // one the transform then stretches), its glyph raster, and its sampling below.
-  const pixelRatio = computeTextRasterPixelRatio(source.data.rasterScaleMode, source.data.rasterScale, state.pixelRatio);
+  const pixelRatio = computeTextRasterPixelRatio(
+    source.data.rasterScaleMode,
+    source.data.rasterScale,
+    state.pixelRatio,
+  );
   const raster: CanvasTextRaster = {
     antialiasing: source.data.antialiasing,
     fractionalPositioning: source.data.fractionalPositioning,
