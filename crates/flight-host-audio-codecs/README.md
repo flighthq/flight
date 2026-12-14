@@ -1,6 +1,6 @@
 # flight-host-audio-codecs
 
-`flight-host-audio-codecs` is Flight's opt-in, Rust-only FLAC, MP3, Ogg Vorbis and WAV decode
+`flight-host-audio-codecs` is Flight's opt-in, Rust-only FLAC, MP3, Ogg and WAV decode
 service. It is a workspace member outside `default-members`. C callers select the
 `flight-ffi` feature `host-audio-codecs` or the bundled `native` feature.
 
@@ -26,16 +26,16 @@ the host. `create_audio_codecs_host` returns `None` for out-of-range options, an
 | --- | --- | --- |
 | `flac` | `flac` feature | `rusty_flac` 0.5. Reads native FLAC and normalizes integer PCM to `f32`. Frame checksums and declared sample counts are checked, and output grows within the host limits one frame at a time. |
 | `wav` | `wav` feature | `hound` 3.5. RIFF/WAVE with integer PCM (8, 16, 24 or 32 bits, plain or extensible header) or 32-bit IEEE float. Integer samples scale by 2^(bits − 1), so the full negative code is exactly −1.0. Float samples pass through unclamped. A-law, µ-law, ADPCM, 64-bit float and non-byte-aligned depths are unsupported encodings. |
-| `ogg` | `ogg` feature | `lewton` 0.10 over the `ogg` 0.8 container reader. Vorbis I only. Only the first logical stream is decoded; other streams are skipped. The final packet is trimmed to the last page's granule position. Ogg streams carrying another codec are unsupported encodings. |
+| `ogg` | `ogg` and/or `opus` feature | The host uses `lewton` for Vorbis I and `opus-pure` for Opus. Vorbis decodes the first logical stream. Opus decodes a single logical stream at 48 kHz with the standard mono, stereo, or surround mapping. Opus pre-skip, output gain, and the final granule position are applied. |
 | `mp3` | `mp3` feature | `nanomp3` 0.2. MPEG Layer III, mono or stereo. ID3 and APE tags are skipped, and the encoder delay and padding recorded in a LAME tag are trimmed, so loops stay seamless. A stream that changes its sample rate or channel count is an unsupported encoding. |
 | `aac`, `mp4`, `webm` | no | no backing in this crate |
 
 `can_play_type` answers `true` for a MIME type that routes to an enabled slot. The routing uses
 the same essence aliases as `flight-audio`'s `get_audio_decode_slot`. A `codecs` parameter can name
-`flac`, `mp3`, or `vorbis` for its matching container, or `1` (PCM) or `3` (float) for WAV.
+`flac`, `mp3`, `vorbis`, or `opus` for its matching container, or `1` (PCM) or `3` (float) for WAV.
 
-Each decode module uses its own library. All four formats are default features, and each can
-build on its own with `--no-default-features --features <format>`.
+Each decode module uses its own library. The host enables all codec features by default. A host
+can choose a subset with `--no-default-features --features <formats>`.
 
 ## Ownership, limits and threads
 
@@ -48,7 +48,7 @@ that the caller owns.
 Disposal works as follows:
 - Later direct calls and every retained callback fail closed.
 - A future created before disposal resolves to `None` when polled.
-- A decode in progress stops at its next FLAC or MP3 frame, Vorbis packet, or WAV sample block.
+- A decode in progress stops at its next FLAC or MP3 frame, Ogg packet, or WAV sample block.
 - `can_play_type` answers `false`.
 - Disposing twice is a no-op, and dropping the host disposes it.
 
@@ -65,7 +65,7 @@ Every limit is checked before the storage it bounds is allocated or grown:
 Streams must also fit an `AudioBuffer`: 1 to 32 channels, 3,000 to 768,000 Hz, and at least one
 frame.
 
-Untrusted header sizes are settled before any backing parser sees the input:
+Each format has separate input and allocation checks.
 - **FLAC.** Metadata bounds are checked before decode. The layout and declared total are checked
   before audio is decoded. Each frame uses reusable scratch storage, and the host checks the
   cumulative sample count before appending the frame to the output.
@@ -77,6 +77,8 @@ Untrusted header sizes are settled before any backing parser sees the input:
   whole number of frames is malformed.
 - **Vorbis.** Codebook tables are bounded at 2^22 entries plus lookup values per stream. This is
   checked before the setup header reaches `lewton`.
+- **Opus.** The reader bounds reassembled packets. The host validates the channel layout before
+  decoding PCM and checks the total sample limit before appending each trimmed packet.
 - **MP3.** No declared length is used. Storage grows one decoded frame at a time, each checked first.
 
 A panic inside a backing library is caught, and the decode fails as malformed input.

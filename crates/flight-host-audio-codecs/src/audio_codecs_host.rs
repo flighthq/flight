@@ -2,7 +2,13 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-#[cfg(any(feature = "flac", feature = "mp3", feature = "ogg", feature = "wav"))]
+#[cfg(any(
+    feature = "flac",
+    feature = "mp3",
+    feature = "ogg",
+    feature = "opus",
+    feature = "wav"
+))]
 use flight_audio::HostAudioDecodeFormatCapability;
 use flight_audio::{
     AudioBuffer, HostAudioCodecCapability, HostAudioDecodeCapabilities,
@@ -102,7 +108,7 @@ fn create_decode_capabilities(
         },
         mp4: None,
         ogg: {
-            #[cfg(feature = "ogg")]
+            #[cfg(any(feature = "ogg", feature = "opus"))]
             {
                 Some(create_decode_slot(
                     _state,
@@ -111,7 +117,7 @@ fn create_decode_capabilities(
                     AudioCodecsHostFormat::Ogg,
                 ))
             }
-            #[cfg(not(feature = "ogg"))]
+            #[cfg(not(any(feature = "ogg", feature = "opus")))]
             {
                 None
             }
@@ -135,7 +141,13 @@ fn create_decode_capabilities(
     };
 }
 
-#[cfg(any(feature = "flac", feature = "mp3", feature = "ogg", feature = "wav"))]
+#[cfg(any(
+    feature = "flac",
+    feature = "mp3",
+    feature = "ogg",
+    feature = "opus",
+    feature = "wav"
+))]
 fn create_decode_slot(
     state: &Arc<AudioCodecsHostState>,
     options: &AudioCodecsHostOptions,
@@ -169,7 +181,11 @@ fn can_play_with_parts(state: &AudioCodecsHostState, mime_type: &str) -> bool {
     if !is_audio_codecs_host_format_enabled(format) {
         return false;
     }
-    let Some(codecs) = get_audio_mime_type_parameter(mime_type, "codecs") else {
+    let codecs = get_audio_mime_type_parameter(mime_type, "codecs");
+    if format == AudioCodecsHostFormat::Ogg {
+        return can_play_ogg(mime_type, codecs.as_deref());
+    }
+    let Some(codecs) = codecs else {
         return true;
     };
     return codecs.split(',').all(|codec| {
@@ -177,14 +193,30 @@ fn can_play_with_parts(state: &AudioCodecsHostState, mime_type: &str) -> bool {
         return match format {
             AudioCodecsHostFormat::Flac => codec == "flac",
             AudioCodecsHostFormat::Mp3 => codec == "mp3",
-            AudioCodecsHostFormat::Ogg => codec == "vorbis",
+            AudioCodecsHostFormat::Ogg => unreachable!("Ogg handles codec selection"),
             // WAVE format tags: 1 is integer PCM, 3 is IEEE float.
             AudioCodecsHostFormat::Wav => codec == "1" || codec == "3",
         };
     });
 }
 
-/// Decodes FLAC, MP3, Ogg Vorbis or WAV bytes through this host, routing by the MIME essence the
+fn can_play_ogg(mime_type: &str, codecs: Option<&str>) -> bool {
+    let vorbis = cfg!(feature = "ogg");
+    let opus = cfg!(feature = "opus") && get_audio_mime_type_essence(mime_type) != "audio/vorbis";
+    let Some(codecs) = codecs else {
+        return vorbis || opus;
+    };
+    return (vorbis
+        && codecs
+            .split(',')
+            .all(|codec| codec.trim().eq_ignore_ascii_case("vorbis")))
+        || (opus
+            && codecs
+                .split(',')
+                .all(|codec| codec.trim().eq_ignore_ascii_case("opus")));
+}
+
+/// Decodes FLAC, MP3, Ogg or WAV bytes through this host, routing by the MIME essence the
 /// `flight-audio` decode slots use. Returns `None` for an unknown or unavailable format,
 /// malformed, truncated or unsupported input, an exceeded limit, an aborted signal or a disposed
 /// host; `explain_audio_codecs_host_decode` distinguishes the reason.
@@ -218,12 +250,7 @@ fn decode_format(
             #[cfg(not(feature = "mp3"))]
             unreachable!("disabled formats are rejected before decoding");
         }
-        AudioCodecsHostFormat::Ogg => {
-            #[cfg(feature = "ogg")]
-            return crate::ogg_vorbis_decoder::decode_ogg_vorbis(options, bytes, watch);
-            #[cfg(not(feature = "ogg"))]
-            unreachable!("disabled formats are rejected before decoding");
-        }
+        AudioCodecsHostFormat::Ogg => return decode_ogg(options, bytes, watch),
         AudioCodecsHostFormat::Wav => {
             #[cfg(feature = "wav")]
             return crate::wav_decoder::decode_wav(options, bytes, watch);
@@ -231,6 +258,24 @@ fn decode_format(
             unreachable!("disabled formats are rejected before decoding");
         }
     }
+}
+
+fn decode_ogg(
+    _options: &AudioCodecsHostOptions,
+    _bytes: &[u8],
+    _watch: &DecodeWatch<'_>,
+) -> Result<Ref<AudioBuffer>, DecodeFailure> {
+    #[cfg(feature = "opus")]
+    if crate::ogg_opus_decoder::is_ogg_opus(_bytes) {
+        return crate::ogg_opus_decoder::decode_ogg_opus(_options, _bytes, _watch);
+    }
+    #[cfg(feature = "ogg")]
+    return crate::ogg_vorbis_decoder::decode_ogg_vorbis(_options, _bytes, _watch);
+    #[cfg(not(feature = "ogg"))]
+    return Err(create_decode_failure(
+        AudioCodecsHostDecodeExplanationReason::UnsupportedEncoding,
+        "Ogg input does not carry a codec supported by this host build",
+    ));
 }
 
 fn decode_with_parts(
@@ -352,7 +397,7 @@ fn is_audio_codecs_host_format_enabled(format: AudioCodecsHostFormat) -> bool {
     return match format {
         AudioCodecsHostFormat::Flac => cfg!(feature = "flac"),
         AudioCodecsHostFormat::Mp3 => cfg!(feature = "mp3"),
-        AudioCodecsHostFormat::Ogg => cfg!(feature = "ogg"),
+        AudioCodecsHostFormat::Ogg => cfg!(any(feature = "ogg", feature = "opus")),
         AudioCodecsHostFormat::Wav => cfg!(feature = "wav"),
     };
 }

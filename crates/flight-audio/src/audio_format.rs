@@ -123,6 +123,7 @@ pub fn infer_audio_mime_type(url: &str) -> Option<String> {
     return match extension.as_str() {
         "mp3" => Some("audio/mpeg".to_string()),
         "ogg" => Some("audio/ogg".to_string()),
+        "opus" => Some("audio/ogg; codecs=opus".to_string()),
         "wav" => Some("audio/wav".to_string()),
         "aac" => Some("audio/aac".to_string()),
         "flac" => Some("audio/flac".to_string()),

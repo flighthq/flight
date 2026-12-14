@@ -132,6 +132,10 @@ describe('inferAudioMimeType', () => {
     expect(inferAudioMimeType('track.ogg')).toBe('audio/ogg');
   });
 
+  it('identifies the codec for .opus files', () => {
+    expect(inferAudioMimeType('track.opus')).toBe('audio/ogg; codecs=opus');
+  });
+
   it('returns "audio/wav" for .wav files', () => {
     expect(inferAudioMimeType('track.wav')).toBe('audio/wav');
   });

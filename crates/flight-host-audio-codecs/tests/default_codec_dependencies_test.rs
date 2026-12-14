@@ -40,6 +40,7 @@ const REGISTRY_PACKAGES: &[&str] = &[
     "nanomp3 v0.2.0",
     "nanomp3-core v0.2.0",
     "ogg v0.8.0",
+    "opus-pure v0.2.6",
     "pin-project-lite v0.2.19",
     "proc-macro2 v1.0.107",
     "quote v1.0.47",

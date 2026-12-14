@@ -9,6 +9,8 @@ mod flac_decoder;
 mod generated_media;
 #[cfg(feature = "mp3")]
 mod mp3_decoder;
+#[cfg(feature = "opus")]
+mod ogg_opus_decoder;
 #[cfg(feature = "ogg")]
 mod ogg_vorbis_decoder;
 mod types;

@@ -73,6 +73,8 @@ export function inferAudioMimeType(url: string): string | null {
       return 'audio/mpeg';
     case 'ogg':
       return 'audio/ogg';
+    case 'opus':
+      return 'audio/ogg; codecs=opus';
     case 'wav':
       return 'audio/wav';
     case 'aac':

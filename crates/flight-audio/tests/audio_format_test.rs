@@ -275,6 +275,14 @@ mod infer_audio_mime_type {
     }
 
     #[test]
+    fn identifies_the_codec_for_opus_files() {
+        assert_eq!(
+            infer_audio_mime_type("track.opus"),
+            Some("audio/ogg; codecs=opus".to_string()),
+        );
+    }
+
+    #[test]
     fn returns_audio_wav_for_wav_files() {
         assert_eq!(
             infer_audio_mime_type("track.wav"),

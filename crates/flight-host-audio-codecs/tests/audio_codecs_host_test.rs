@@ -172,7 +172,7 @@ mod explain_audio_codecs_host_decode {
             &explain_audio_codecs_host_decode(&host, &[], "audio/x-wav", None),
             wav_reason,
         );
-        let ogg_reason = if cfg!(feature = "ogg") {
+        let ogg_reason = if cfg!(any(feature = "ogg", feature = "opus")) {
             AudioCodecsHostDecodeExplanationReason::EmptyInput
         } else {
             AudioCodecsHostDecodeExplanationReason::FormatUnavailable
@@ -280,7 +280,9 @@ mod get_audio_codecs_host_codec_capability {
         let host = create_default_host();
         let codec = get_audio_codecs_host_codec_capability(&host);
         let wav = cfg!(feature = "wav");
-        let ogg = cfg!(feature = "ogg");
+        let ogg = cfg!(any(feature = "ogg", feature = "opus"));
+        let vorbis = cfg!(feature = "ogg");
+        let opus = cfg!(feature = "opus");
         let mp3 = cfg!(feature = "mp3");
         let cases = [
             ("audio/wav", wav),
@@ -292,8 +294,9 @@ mod get_audio_codecs_host_codec_capability {
             ("audio/wav; codecs=\"6\"", false),
             ("audio/ogg", ogg),
             ("application/ogg", ogg),
-            ("audio/ogg; codecs=\"vorbis\"", ogg),
-            ("audio/ogg; codecs=\"opus\"", false),
+            ("audio/ogg; codecs=\"vorbis\"", vorbis),
+            ("audio/ogg; codecs=\"opus\"", opus),
+            ("audio/vorbis; codecs=opus", false),
             ("audio/ogg; codecs=\"vorbis, opus\"", false),
             ("audio/mpeg", mp3),
             ("audio/mpeg; codecs=\"mp3\"", mp3),
@@ -323,7 +326,10 @@ mod get_audio_codecs_host_decode_capabilities {
         assert_eq!(decode.flac.is_some(), cfg!(feature = "flac"));
         assert_eq!(decode.mp3.is_some(), cfg!(feature = "mp3"));
         assert_eq!(decode.wav.is_some(), cfg!(feature = "wav"));
-        assert_eq!(decode.ogg.is_some(), cfg!(feature = "ogg"));
+        assert_eq!(
+            decode.ogg.is_some(),
+            cfg!(any(feature = "ogg", feature = "opus")),
+        );
         assert_no_unfilled_slots(&host);
     }
 
