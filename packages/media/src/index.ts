@@ -1,3 +1,20 @@
+export type {
+  AudioBus,
+  AudioBusMixerGuard,
+  AudioBusMixerOperation,
+  AudioBusOptions,
+  AudioChannel,
+  AudioCompressorEffect,
+  AudioDelayEffect,
+  AudioEffect,
+  AudioFilterEffect,
+  AudioMixer,
+  AudioMixerOptions,
+  AudioReverbEffect,
+  AudioStream,
+  MediaChannelSignals,
+  MediaReadyState,
+} from './types.ts';
 export {
   clearAudioChannelLoopRegion,
   destroyAudioChannel,
@@ -19,7 +36,7 @@ export {
   setAudioChannelPlaybackRate,
   stopAudioChannel,
 } from './audioChannel.ts';
-export { resumeAudioDevice, suspendAudioDevice } from './audioDevice.ts';
+export * from './audioDevice.ts';
 export {
   AUDIO_COMPRESSOR_EFFECT_KIND,
   AUDIO_DELAY_EFFECT_KIND,
@@ -29,10 +46,6 @@ export {
   createAudioDelayEffect,
   createAudioFilterEffect,
   createAudioReverbEffect,
-  initializeAudioCompressorEffect,
-  initializeAudioDelayEffect,
-  initializeAudioFilterEffect,
-  initializeAudioReverbEffect,
 } from './audioEffect.ts';
 export {
   addAudioBusToMixer,
@@ -45,8 +58,8 @@ export {
   getAudioMixerActiveChannels,
   pauseAllAudioMixerChannels,
   resumeAllAudioMixerChannels,
-  routeAudioChannelToMixerBus,
   routeAudioBusToMixerBus,
+  routeAudioChannelToMixerBus,
   routeAudioStreamToMixerBus,
   setAudioBusEffects,
   setAudioBusGain,
@@ -55,8 +68,8 @@ export {
   setAudioMixerMasterGain,
   setAudioMixerMasterMuted,
   stopAllAudioMixerChannels,
-  unrouteAudioChannelFromMixerBus,
   unrouteAudioBusFromMixerBus,
+  unrouteAudioChannelFromMixerBus,
   unrouteAudioStreamFromMixerBus,
 } from './audioMixer.ts';
 export {
@@ -77,22 +90,5 @@ export {
 } from './audioStream.ts';
 export * from './enableAudioMixerGuards.ts';
 export * from './mediaChannelSignals.ts';
+export * from './types.ts';
 export * from './videoChannel.ts';
-export { AudioEffectExplanationReason, AudioFilterType } from './types.ts';
-export type {
-  AudioBus,
-  AudioBusMixerGuard,
-  AudioBusMixerOperation,
-  AudioBusOptions,
-  AudioChannel,
-  AudioCompressorEffect,
-  AudioDelayEffect,
-  AudioEffect,
-  AudioFilterEffect,
-  AudioMixer,
-  AudioMixerOptions,
-  AudioReverbEffect,
-  AudioStream,
-  MediaChannelSignals,
-  MediaReadyState,
-} from './types.ts';
