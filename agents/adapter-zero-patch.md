@@ -186,9 +186,35 @@ wgpu gets the same in its own terms; nothing is flattened into a layer shared wi
 - Shader modules take WGSL; GLSL goes through the translator in section E.
 - TypeScript needs only the bracket, since a browser caller already has the platform API.
 
+## J. Codecs (approved 2026-12-14)
+
+Flight stocks many codecs. Linking a third-party codec crate is allowed and does not change the terms
+Flight's own source is offered under; what it changes is what someone shipping a binary must do. That
+must be impossible to miss, so the packaging carries the distinction:
+
+- **Default set — formats free to implement, decoded by dependencies that ask only for their notice.**
+  These stay features of the default codec crates. Audio: add Opus and FLAC beside Vorbis, MP3 and WAV.
+  Video: AV1, VP8 and VP9, with the WebM, Ogg and MP4 containers. Prefer pure-Rust decoders; a default
+  build must not need a C toolchain. Where no suitable decoder exists, say so in status.
+- **Platform decoders — a host capability, one crate per platform API.** Formats whose use is
+  restricted (H.264, H.265, AAC) are decoded by the operating system's own decoder on Windows, macOS,
+  iOS and Android. Flight ships no decoder for them. Linux has no single system decoder: offer an
+  opt-in crate over what the user has installed, and report absence through the `explain*` query.
+- **Anything that carries requirements beyond a notice is its own crate, named for the codec or
+  library, never a feature of a default crate and never a default dependency of anything.** Adding it
+  is a deliberate line in the user's manifest. Its documentation opens by saying, in one plain
+  paragraph, that using it carries requirements of its own and where to read them. Use the form and
+  the sites the license provenance policy already approves; if the policy has no site that fits, put
+  that in status for the owner instead of inventing one.
+- **A dependency check that fails the build when any crate in a default build falls outside an
+  allowed list.** One check, fails on regressions only, no baseline to maintain.
+- Selection, demuxing and decode stay behind the existing codec registries, so an unused codec is not
+  linked. TypeScript keeps using the browser's decoders; a wasm decoder for a format the browser lacks
+  is an open gap to record, not to build.
+
 ## Order
 
-A, then B and C; E, F, G and H may run beside them where builders are free; I last. Nothing is held.
+A, then B and C; E, F, G, H and J may run beside them where builders are free; I last. Nothing is held.
 
 ## Acceptance
 
