@@ -46,31 +46,15 @@ describe('allocateGlyphRasterizerBackendFromGlyphOutlineSource', () => {
     });
   });
 
-  it('fits horizontal edges to whole rows for light hinting and keeps columns', () => {
-    const backend = allocateGlyphRasterizerBackendFromGlyphOutlineSource(
-      createRectangleGlyphOutlineSource(0.25, 0.3, 2.5, 3.6, 3.4),
-    );
-    const raster = backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1, hinting: 'light' })!;
-    const rows = readRasterAlphaRows(raster);
-    const inked = rows.flatMap((row, index) => (row.some((alpha) => alpha > 0) ? [index] : []));
-
-    expect(raster.bearingY - inked[0]).toBe(0);
-    expect(inked).toHaveLength(4);
-    expect(inked.every((row) => rows[row].join() === rows[inked[0]].join())).toBe(true);
-    expect(rows[inked[1]].some((alpha) => alpha > 0 && alpha < 0xff)).toBe(true);
-    expect(raster.advance).toBe(3.4);
-  });
-
-  it('fits both axes and rounds the advance for full hinting', () => {
+  it('leaves hinting unapplied, rasterizing and advancing as unhinted', () => {
     const backend = allocateGlyphRasterizerBackendFromGlyphOutlineSource(
       createRectangleGlyphOutlineSource(0.25, 0.3, 2.6, 3.6, 3.4),
     );
-    const raster = backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1, hinting: 'full' })!;
-    const alphas = readRasterAlphas(raster);
+    const unhinted = backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1 })!;
 
-    expect(alphas.every((alpha) => alpha === 0 || alpha === 0xff)).toBe(true);
-    expect(alphas.filter((alpha) => alpha === 0xff)).toHaveLength(3 * 4);
-    expect(raster.advance).toBe(3);
+    expect(backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1, hinting: 'light' })).toEqual(unhinted);
+    expect(backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1, hinting: 'full' })).toEqual(unhinted);
+    expect(unhinted.advance).toBe(3.4);
   });
 
   it('rasterizes full or empty pixels without antialiasing', () => {

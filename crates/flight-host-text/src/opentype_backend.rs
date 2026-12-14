@@ -7,7 +7,7 @@ use flight_entity::Ref;
 use flight_font::{
     FontFace, FontFormatData, FontFormatUint8Array, FontVariationAxis, GlyphMetrics,
     GlyphOutlineMetrics, GlyphOutlineSource, GlyphRasterizeOptions, GlyphRasterizedBitmap,
-    allocate_glyph_rasterizer_backend_from_glyph_outline_source, create_font_resource,
+    allocate_hinted_glyph_rasterizer_backend_from_glyph_outline_source, create_font_resource,
     create_glyph_outline_source, detect_font_format,
 };
 use flight_font_formats::{SfntFontTable, assemble_sfnt_font};
@@ -1126,7 +1126,7 @@ pub(crate) fn rasterize(
     max_glyph_pixels: usize,
 ) -> Result<GlyphRasterizedBitmap, RasterFailure> {
     return rasterize_with_backing(face, code_point, options, max_glyph_pixels, |source| {
-        return allocate_glyph_rasterizer_backend_from_glyph_outline_source(source)
+        return allocate_hinted_glyph_rasterizer_backend_from_glyph_outline_source(source)
             .rasterize(code_point, options);
     });
 }

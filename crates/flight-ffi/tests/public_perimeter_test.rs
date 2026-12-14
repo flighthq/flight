@@ -218,6 +218,7 @@ mod collect_ts_module_exports {
                 "_loadFontFacesFromName",
                 "initializeFontResource",
                 "initializeGlyphRasterizerBackendFromGlyphOutlineSource",
+                "initializeHintedGlyphRasterizerBackendFromGlyphOutlineSource",
             ])
         );
         let scene2d_formats = read_keys(&packages.join("scene2d-formats/src/index.ts"));

@@ -103,53 +103,23 @@ mod allocate_glyph_rasterizer_backend_from_glyph_outline_source {
     use super::*;
 
     #[test]
-    fn fits_horizontal_edges_to_whole_rows_for_light_hinting_and_keeps_columns() {
-        let backend = allocate_glyph_rasterizer_backend_from_glyph_outline_source(
-            create_rectangle_glyph_outline_source(0.25, 0.3, 2.5, 3.6, 3.4),
-        );
-        let options = GlyphRasterizeOptions {
-            hinting: Some(GlyphHinting::Light),
-            ..create_test_glyph_rasterize_options(1.0)
-        };
-        let raster = (backend.rasterize)(0x41, &options).unwrap();
-        // Rows 0..4 after snapping 0.3 -> 0 and 3.6 -> 4; the guard row sits above and below.
-        let rows = read_raster_alpha_rows(&raster);
-        let inked: Vec<usize> = (0..rows.len())
-            .filter(|row| rows[*row].iter().any(|alpha| *alpha > 0))
-            .collect();
-        assert_eq!(raster.bearing_y - inked[0] as i32, 0);
-        assert_eq!(inked.len(), 4);
-        // Whole rows: the top and bottom inked rows match the middle, with no partial coverage.
-        assert!(inked.iter().all(|row| rows[*row] == rows[inked[0]]));
-        // Columns keep their design: the 0.25 and 2.5 edges stay fractional.
-        let middle = &rows[inked[1]];
-        assert!(middle.iter().any(|alpha| *alpha > 0 && *alpha < 0xff));
-        assert_eq!(raster.advance, 3.4);
-    }
-
-    #[test]
-    fn fits_both_axes_and_rounds_the_advance_for_full_hinting() {
+    fn leaves_hinting_unapplied_rasterizing_and_advancing_as_unhinted() {
         let backend = allocate_glyph_rasterizer_backend_from_glyph_outline_source(
             create_rectangle_glyph_outline_source(0.25, 0.3, 2.6, 3.6, 3.4),
         );
-        let options = GlyphRasterizeOptions {
-            hinting: Some(GlyphHinting::Full),
-            ..create_test_glyph_rasterize_options(1.0)
-        };
-        let raster = (backend.rasterize)(0x41, &options).unwrap();
-        assert!(
-            raster
-                .pixels
-                .chunks_exact(4)
-                .all(|pixel| pixel[3] == 0 || pixel[3] == 0xff)
-        );
-        let covered = raster
-            .pixels
-            .chunks_exact(4)
-            .filter(|pixel| pixel[3] == 0xff)
-            .count();
-        assert_eq!(covered, 3 * 4);
-        assert_eq!(raster.advance, 3.0);
+        let unhinted =
+            (backend.rasterize)(0x41, &create_test_glyph_rasterize_options(1.0)).unwrap();
+        for hinting in [GlyphHinting::Light, GlyphHinting::Full] {
+            let options = GlyphRasterizeOptions {
+                hinting: Some(hinting),
+                ..create_test_glyph_rasterize_options(1.0)
+            };
+            let raster = (backend.rasterize)(0x41, &options).unwrap();
+            assert_eq!(raster.pixels, unhinted.pixels);
+            assert_eq!(raster.bearing_x, unhinted.bearing_x);
+            assert_eq!(raster.bearing_y, unhinted.bearing_y);
+            assert_eq!(raster.advance, 3.4);
+        }
     }
 
     #[test]

@@ -472,6 +472,7 @@ export {
   _loadFontFacesFromName,
   initializeFontResource,
   initializeGlyphRasterizerBackendFromGlyphOutlineSource,
+  initializeHintedGlyphRasterizerBackendFromGlyphOutlineSource,
 } from '@flighthq/font/contract';
 export * from '@flighthq/font-formats';
 export * from '@flighthq/geolocation';

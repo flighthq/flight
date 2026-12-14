@@ -14,6 +14,8 @@ mod flight_font_font_resource_test;
 mod flight_font_font_shorthand_test;
 #[path = "font_status_test.rs"]
 mod flight_font_font_status_test;
+#[path = "glyph_outline_hinting_test.rs"]
+mod flight_font_glyph_outline_hinting_test;
 #[path = "glyph_outline_source_test.rs"]
 mod flight_font_glyph_outline_source_test;
 #[path = "host_explain_test.rs"]
