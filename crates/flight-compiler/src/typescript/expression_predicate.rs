@@ -70,7 +70,9 @@ pub(super) fn emit_entity_clone(receiver: &str, owner: &str, entities: &HashSet<
         })
         .collect::<Vec<_>>()
         .join(", ");
-    return format!("Object.defineProperties({{ ...{receiver} }}, {{ {descriptors} }})");
+    return format!(
+        "Object.defineProperties({{ ...{receiver}, [Symbol.for('EntityRuntime')]: undefined }}, {{ {descriptors} }})"
+    );
 }
 
 pub(super) fn expression_is_field_projection(expression: &Expr, parameter: &syn::Ident) -> bool {

@@ -13,6 +13,13 @@ import type { EntityRaw, EntityRuntime } from './types.ts';
 import { EntityRuntimeKey } from './types.ts';
 
 describe('allocateEntity', () => {
+  it('keeps private runtime metadata out of structural value comparisons', () => {
+    const out = Object.assign(allocateEntity(), { value: 7 });
+    writeEntityRuntime(out, createEntityRuntime());
+
+    expect(out).toEqual({ value: 7 });
+  });
+
   it('returns an object with an undefined runtime', () => {
     const out = allocateEntity();
     expectTypeOf(out).toMatchTypeOf<{ [EntityRuntimeKey]: EntityRuntime | undefined }>();

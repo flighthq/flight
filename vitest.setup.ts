@@ -1,5 +1,29 @@
 export {};
 
+// Entity runtime state is private metadata even though the allocation fast path now stores it as
+// one directly assigned symbol property. Structural assertions compare the public record shape;
+// runtime behavior has dedicated Entity API assertions.
+const ENTITY_RUNTIME_KEY = Symbol.for('EntityRuntime');
+expect.addEqualityTesters([
+  function entityPublicDataEquality(left, right, customTesters) {
+    if (!isObjectRecord(left) || !isObjectRecord(right)) return undefined;
+    if (!Object.hasOwn(left, ENTITY_RUNTIME_KEY) && !Object.hasOwn(right, ENTITY_RUNTIME_KEY)) {
+      return undefined;
+    }
+    return this.equals(withoutEntityRuntime(left), withoutEntityRuntime(right), customTesters);
+  },
+]);
+
+function isObjectRecord(value: unknown): value is Record<PropertyKey, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function withoutEntityRuntime(value: Record<PropertyKey, unknown>): Record<PropertyKey, unknown> {
+  const copy = { ...value };
+  delete copy[ENTITY_RUNTIME_KEY];
+  return copy;
+}
+
 interface FakeGlErrorAuditState {
   takePendingAuditMessage(): string | null;
 }

@@ -91,6 +91,21 @@ describe('detachEntityBinding', () => {
   });
 });
 
+describe('external runtime', () => {
+  it('mutates an existing direct runtime', () => {
+    const legacyRuntime = createEntityRuntime();
+    const entity = { [EntityRuntimeKey]: legacyRuntime };
+    const binding = {};
+
+    attachEntityBinding(entity, binding);
+
+    expect(entity[EntityRuntimeKey]).toBe(legacyRuntime);
+    expect(legacyRuntime.binding).toBe(binding);
+    expect(getEntityRuntime(entity)).toBe(legacyRuntime);
+    expect(getEntityRuntime(entity).binding).toBe(binding);
+  });
+});
+
 describe('getEntityBinding', () => {
   it('returns null if the entity has no runtime', () => {
     const entity = createTestEntity();
@@ -151,20 +166,5 @@ describe('hasEntityBinding', () => {
     const entity = createTestEntity();
     attachEntityBinding(entity, {});
     expect(hasEntityBinding(entity)).toBe(true);
-  });
-});
-
-describe('external runtime', () => {
-  it('mutates an existing direct runtime', () => {
-    const legacyRuntime = createEntityRuntime();
-    const entity = { [EntityRuntimeKey]: legacyRuntime };
-    const binding = {};
-
-    attachEntityBinding(entity, binding);
-
-    expect(entity[EntityRuntimeKey]).toBe(legacyRuntime);
-    expect(legacyRuntime.binding).toBe(binding);
-    expect(getEntityRuntime(entity)).toBe(legacyRuntime);
-    expect(getEntityRuntime(entity).binding).toBe(binding);
   });
 });

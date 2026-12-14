@@ -314,8 +314,9 @@ describe('getScreenById', () => {
     expect(getScreenById(createScreenQueryHost([source]).screen.query, source.id, out)).toBe(out);
 
     expect(Object.entries(out)).toEqual(Object.entries(source));
-    expect(out[EntityRuntimeKey]).toBeUndefined();
-    expect(source[EntityRuntimeKey]).toBeUndefined();
+    expect(out[EntityRuntimeKey]).toBeDefined();
+    expect(source[EntityRuntimeKey]).toBeDefined();
+    expect(out[EntityRuntimeKey]).not.toBe(source[EntityRuntimeKey]);
     expect(getEntityBinding(out)).toBe(outBinding);
     expect(getEntityBinding(source)).toBe(sourceBinding);
   });

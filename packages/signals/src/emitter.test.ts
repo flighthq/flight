@@ -258,7 +258,7 @@ describe('emitSignal', () => {
     let original: SignalRaw<void> = createSignal();
     flightEntity.setEntityUid(original, 'original');
     let clone = Object.defineProperties(
-      { ...original },
+      { ...original, [Symbol.for('EntityRuntime')]: undefined },
       {
         data: {
           get: () => original.data,

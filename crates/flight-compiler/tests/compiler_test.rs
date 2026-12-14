@@ -23639,7 +23639,9 @@ pub fn clone_wrapper(wrapper: &Wrapper) -> Wrapper {
         let output = compile_typescript(source, Some("@flighthq/entity/contract")).unwrap();
 
         assert!(
-            output.contains("Object.defineProperties({ ...wrapper },"),
+            output.contains(
+                "Object.defineProperties({ ...wrapper, [Symbol.for('EntityRuntime')]: undefined },"
+            ),
             "{output}"
         );
         assert!(output.contains("get: () => wrapper.data"), "{output}");
