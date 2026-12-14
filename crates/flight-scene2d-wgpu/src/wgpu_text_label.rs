@@ -18,10 +18,11 @@ use flight_render_wgpu::{
     WgpuRenderState, bind_wgpu_image_resource_texture, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut,
 };
-use flight_surface::CanvasSurface;
+use flight_surface::{CanvasSurface, CanvasTextRaster, SurfaceRef, set_canvas_text_raster};
 use flight_text::contract::{
     TextLabel, compute_text_format_font_string, compute_text_format_letter_spacing_string,
-    get_text_label_runtime, get_text_layout_context_font_metrics, get_text_layout_result,
+    compute_text_raster_pixel_ratio, get_text_label_runtime, get_text_layout_context_font_metrics,
+    get_text_layout_result,
 };
 use flight_textformat::create_text_format_range;
 use flight_textlayout::contract::{
@@ -59,6 +60,7 @@ fn create_wgpu_text_label_data(
     out.image = None;
     out.last_content_id = -1;
     out.last_pixel_ratio = 0.0;
+    out.last_raster = None;
     out.log_h = 0.0;
     out.log_w = 0.0;
     out.surface = None;
@@ -136,10 +138,24 @@ pub fn draw_wgpu_text_label(
             .limits()
             .max_texture_dimension_2d,
     );
-    let pixel_ratio = state.render_state().pixel_ratio;
+    // The label rasterizes by its own controls, not the renderer's: its scale (the display's, or a
+    // fixed one the transform then stretches), its glyph raster, and its sampling below.
+    let pixel_ratio = compute_text_raster_pixel_ratio(
+        source.data.raster_scale_mode,
+        source.data.raster_scale,
+        state.render_state().pixel_ratio,
+    );
+    let raster = CanvasTextRaster {
+        antialiasing: source.data.antialiasing,
+        fractional_positioning: source.data.fractional_positioning,
+        hinting: source.data.hinting,
+    };
+    let smoothing = source.data.smoothing;
     let version = get_node_local_content_revision(source) as i64;
 
-    if version != text_data.last_content_id || pixel_ratio != f64::from(text_data.last_pixel_ratio)
+    if version != text_data.last_content_id
+        || pixel_ratio != f64::from(text_data.last_pixel_ratio)
+        || text_data.last_raster != Some(raster)
     {
         let measure_context = surface.read().unwrap().context.clone().handle.clone();
         let label_runtime = get_text_label_runtime(source);
@@ -186,6 +202,7 @@ pub fn draw_wgpu_text_label(
 
         text_data.last_content_id = version;
         text_data.last_pixel_ratio = pixel_ratio;
+        text_data.last_raster = Some(raster);
         text_data.log_w = 0.0;
         text_data.log_h = 0.0;
 
@@ -219,6 +236,10 @@ pub fn draw_wgpu_text_label(
             return;
         };
         surface = resized;
+        if let Some(canvas_host) = state.canvas_host.as_ref() {
+            let erased: SurfaceRef = surface.clone();
+            set_canvas_text_raster(canvas_host, &erased, &raster);
+        }
 
         let ctx = surface.read().unwrap().context.clone().handle.clone();
         ctx.set_transform(pixel_ratio, 0.0, 0.0, pixel_ratio, 0.0, 0.0);
@@ -275,7 +296,7 @@ pub fn draw_wgpu_text_label(
         render_proxy.material.as_ref(),
         &material_renderer,
         1,
-        None,
+        Some(smoothing),
     );
     let base = start_instance as usize * QUAD_BATCH_INSTANCE_FLOATS;
     write_wgpu_quad_batch_instance(

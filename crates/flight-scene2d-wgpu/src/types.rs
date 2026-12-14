@@ -19,7 +19,7 @@ use flight_render_wgpu::{
     WgpuRenderRegistries, WgpuRenderState, WgpuShapeMesh, WgpuShapeMeshBuffers,
     WgpuTextureRenderTarget, WgpuTrianglesBuffers,
 };
-use flight_surface::CanvasSurface;
+use flight_surface::{CanvasSurface, CanvasTextRaster};
 use flight_text::RichText;
 use flight_textlayout::TextLayoutResult;
 
@@ -88,6 +88,8 @@ pub struct WgpuTextLabelData {
     pub image: Option<Ref<ImageResource>>,
     pub last_content_id: i64,
     pub last_pixel_ratio: f64,
+    // The text raster the surface was last drawn with; a change re-rasterizes the label.
+    pub last_raster: Option<CanvasTextRaster>,
     pub log_h: f64,
     pub log_w: f64,
     pub surface: Option<Ref<CanvasSurface>>,

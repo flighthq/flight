@@ -10,11 +10,13 @@ import { getGlRenderStateRuntime } from '@flighthq/render-gl/contract';
 import type { GlRenderState } from '@flighthq/render-gl/contract';
 import { createCanvasHostSurface, destroyCanvasHostSurface, BatchFormat } from '@flighthq/render/contract';
 import type { RenderProxy2D, Scene2DRenderer } from '@flighthq/render/contract';
-import type { CanvasSurface } from '@flighthq/surface/contract';
+import { setCanvasTextRaster } from '@flighthq/surface/contract';
+import type { CanvasSurface, CanvasTextRaster } from '@flighthq/surface/contract';
 import {
   computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
+  computeTextRasterPixelRatio,
   getTextLabelRuntime,
   getTextLayoutResult,
 } from '@flighthq/text/contract';
@@ -40,6 +42,8 @@ interface GlTextLabelData extends RendererData {
   // Content revision and pixel ratio at last rasterization.
   lastContentId: number;
   lastPixelRatio: number;
+  // The text raster the surface was last drawn with; a change re-rasterizes the label.
+  lastRaster: CanvasTextRaster | null;
   logH: number;
   logW: number;
   surface: CanvasSurface | null;
@@ -86,10 +90,22 @@ export function drawGlTextLabel(state: GlRenderState, renderProxy: RenderProxy2D
   const textData = getGlTextLabelData(renderProxy.rendererData);
   let surface = textData.surface ?? _ensureGlTextLabelSurface(state, textData, 1, 1);
   if (surface === null) return;
-  const pixelRatio = state.pixelRatio;
+  // The label rasterizes by its own controls, not the renderer's: its scale (the display's, or a fixed
+  // one the transform then stretches), its glyph raster, and its sampling below.
+  const pixelRatio = computeTextRasterPixelRatio(source.data.rasterScaleMode, source.data.rasterScale, state.pixelRatio);
+  const raster: CanvasTextRaster = {
+    antialiasing: source.data.antialiasing,
+    fractionalPositioning: source.data.fractionalPositioning,
+    hinting: source.data.hinting,
+  };
   const version = getNodeLocalContentRevision(source);
+  const last = textData.lastRaster;
+  const rasterChanged =
+    last?.antialiasing !== raster.antialiasing ||
+    last.fractionalPositioning !== raster.fractionalPositioning ||
+    last.hinting !== raster.hinting;
 
-  if (version !== textData.lastContentId || pixelRatio !== textData.lastPixelRatio) {
+  if (version !== textData.lastContentId || pixelRatio !== textData.lastPixelRatio || rasterChanged) {
     const measure = (t: string, format: TextFormat): number => {
       surface!.context.font = computeTextFormatFontString(format);
       surface!.context.letterSpacing = computeTextFormatLetterSpacingString(format);
@@ -108,6 +124,7 @@ export function drawGlTextLabel(state: GlRenderState, renderProxy: RenderProxy2D
 
     textData.lastContentId = version;
     textData.lastPixelRatio = pixelRatio;
+    textData.lastRaster = raster;
     textData.logW = 0;
     textData.logH = 0;
 
@@ -129,6 +146,7 @@ export function drawGlTextLabel(state: GlRenderState, renderProxy: RenderProxy2D
     const ph = Math.ceil(h * pixelRatio);
     surface = _ensureGlTextLabelSurface(state, textData, pw, ph);
     if (surface === null) return;
+    setCanvasTextRaster(state.canvasHost, surface, raster);
 
     const ctx = surface.context;
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -165,6 +183,7 @@ export function drawGlTextLabel(state: GlRenderState, renderProxy: RenderProxy2D
     material,
     materialRenderer,
     1,
+    source.data.smoothing,
   );
   const base = startInstance * QUAD_BATCH_INSTANCE_FLOATS;
   const d = runtime.quadBatchWriterInstanceData;
@@ -181,6 +200,7 @@ export function initializeGlTextLabelData(out: EntityConstruction<GlTextLabelDat
   out.image = null;
   out.lastContentId = -1;
   out.lastPixelRatio = 0;
+  out.lastRaster = null;
   out.logH = 0;
   out.logW = 0;
   out.surface = null;

@@ -117,6 +117,7 @@ export {
   setTextLayoutResult,
 } from './textLabelLayout.ts';
 export { clearTextLayoutResult, getTextLayoutResult } from './textLayoutRuntime.ts';
+export { computeTextRasterPixelRatio } from './textRaster.ts';
 export { NativeTextKind, RichTextKind, TextLabelKind } from './types.ts';
 export type {
   NativeText,

@@ -12,7 +12,7 @@ use flight_host::CanvasRenderingContext2D;
 use flight_image::ImageResource;
 use flight_node::RendererDataFields;
 use flight_render_gl::GlShapeMesh;
-use flight_surface::CanvasSurface;
+use flight_surface::{CanvasSurface, CanvasTextRaster};
 
 /// NodeRenderer-private scratch for a Shape node on the GL backend (TS `GlShapeRendererData`). The
 /// two halves are independent: `meshes` caches the tessellated form (`None` when some region has
@@ -59,6 +59,8 @@ pub struct GlTextLabelData {
     pub image: Option<Ref<ImageResource>>,
     pub last_content_id: i64,
     pub last_pixel_ratio: f64,
+    // The text raster the surface was last drawn with; a change re-rasterizes the label.
+    pub last_raster: Option<CanvasTextRaster>,
     pub log_h: f64,
     pub log_w: f64,
     pub surface: Option<Ref<CanvasSurface>>,

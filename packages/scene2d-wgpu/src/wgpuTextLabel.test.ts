@@ -112,6 +112,7 @@ interface WgpuTextLabelDataView {
   surface: CanvasSurface | null;
   lastContentId: number;
   lastPixelRatio: number;
+  lastRaster: null;
   logW: number;
   logH: number;
 }
@@ -125,6 +126,7 @@ function makeTextData(): WgpuTextLabelDataView {
     surface,
     lastContentId: -1,
     lastPixelRatio: 0,
+    lastRaster: null,
     logW: 0,
     logH: 0,
   };
@@ -266,6 +268,40 @@ describe('drawWgpuTextLabel', () => {
     drawWgpuTextLabel(state, proxy);
 
     expect(kernings).toEqual(['none']);
+    submitWgpuFrame(state);
+  });
+
+  it('rasterizes at a fixed raster scale and again when the raster changes', async () => {
+    const state = await createWgpuRenderStateForTest();
+    setTestHosts(state);
+    beginWgpuScreenRenderPassForTest(state);
+    registerWgpuStandardMaterial(state);
+    const proxy = makeTextProxy('hello', makeTextData());
+    const label = proxy.source as ReturnType<typeof createTextLabel>;
+    label.data.rasterScaleMode = 'fixed';
+    label.data.rasterScale = 3;
+    drawWgpuTextLabel(state, proxy);
+    const data = proxy.rendererData as unknown as WgpuTextLabelDataView;
+    // A fixed scale ignores the display ratio: the surface is three device pixels per unit.
+    expect(data.lastPixelRatio).toBe(3);
+    expect(data.allocW).toBe(Math.ceil(data.logW * 3));
+    const layout = vi.mocked(textlayout.computeTextLayout);
+    const layouts = layout.mock.calls.length;
+    label.data.hinting = 'full';
+    drawWgpuTextLabel(state, proxy);
+    expect(layout.mock.calls.length).toBe(layouts + 1);
+    submitWgpuFrame(state);
+  });
+
+  it("samples the label with its own smoothing, not the renderer's", async () => {
+    const state = await createWgpuRenderStateForTest();
+    setTestHosts(state);
+    beginWgpuScreenRenderPassForTest(state);
+    registerWgpuStandardMaterial(state);
+    const proxy = makeTextProxy('hello', makeTextData());
+    (proxy.source as ReturnType<typeof createTextLabel>).data.smoothing = false;
+    drawWgpuTextLabel(state, proxy);
+    expect(getWgpuRenderStateRuntime(state).quadBatchWriterSmoothing).toBe(false);
     submitWgpuFrame(state);
   });
 

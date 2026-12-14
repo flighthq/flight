@@ -293,6 +293,50 @@ mod draw_gl_text_label {
     }
 
     #[test]
+    fn rasterizes_at_a_fixed_raster_scale_and_again_when_the_raster_changes() {
+        let (mut state, _host) = create_gl_state_with_hosts();
+        register_gl_standard_material(&mut state);
+        let data = create_data(&mut state);
+        let node = make_text_node("hello");
+        {
+            let mut label = node.write().unwrap();
+            label.data.raster_scale_mode = flight_text::TextRasterScaleMode::Fixed;
+            label.data.raster_scale = 3.0;
+        }
+        let proxy = make_text_proxy(&mut state, &node, Some(data.clone()));
+        draw_gl_text_label(&mut state, &proxy);
+        // A fixed scale ignores the display ratio: the surface is three device pixels per unit.
+        assert_eq!(with_data(&data, |data| data.last_pixel_ratio), 3.0);
+        let (log_w, alloc_w) = with_data(&data, |data| (data.log_w, data.alloc_w));
+        assert_eq!(alloc_w, (log_w * 3.0).ceil());
+        let surface = with_data(&data, |data| data.surface.clone().unwrap());
+        let raster_calls = surface_calls(&surface).len();
+        node.write().unwrap().data.hinting = flight_font::GlyphHinting::Full;
+        draw_gl_text_label(&mut state, &proxy);
+        let surface = with_data(&data, |data| data.surface.clone().unwrap());
+        assert!(surface_calls(&surface).len() > raster_calls);
+        assert_eq!(
+            with_data(&data, |data| data.last_raster.map(|raster| raster.hinting)),
+            Some(flight_font::GlyphHinting::Full)
+        );
+    }
+
+    #[test]
+    fn samples_the_label_with_its_own_smoothing_not_the_renderers() {
+        let (mut state, _host) = create_gl_state_with_hosts();
+        register_gl_standard_material(&mut state);
+        let data = create_data(&mut state);
+        let node = make_text_node("hello");
+        node.write().unwrap().data.smoothing = false;
+        let proxy = make_text_proxy(&mut state, &node, Some(data));
+        draw_gl_text_label(&mut state, &proxy);
+        assert_eq!(
+            state.gl_runtime.borrow().quad_batch_writer_smoothing,
+            Some(false)
+        );
+    }
+
+    #[test]
     fn does_not_re_rasterize_when_only_alpha_changes_version_unchanged() {
         let (mut state, host) = create_gl_state_with_hosts();
         register_gl_standard_material(&mut state);

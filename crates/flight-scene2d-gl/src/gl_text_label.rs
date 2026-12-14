@@ -13,10 +13,11 @@ use flight_render::{
     destroy_canvas_host_surface,
 };
 use flight_render_gl::{GlRenderState, bind_gl_image_resource_texture};
-use flight_surface::{CanvasSurface, SurfaceRef};
+use flight_surface::{CanvasSurface, CanvasTextRaster, SurfaceRef, set_canvas_text_raster};
 use flight_text::contract::{
     TextLabel, compute_text_format_font_string, compute_text_format_letter_spacing_string,
-    get_text_label_runtime, get_text_layout_context_font_metrics, get_text_layout_result,
+    compute_text_raster_pixel_ratio, get_text_label_runtime, get_text_layout_context_font_metrics,
+    get_text_layout_result,
 };
 use flight_textformat::TextFormat;
 use flight_textformat::create_text_format_range;
@@ -60,6 +61,7 @@ pub fn initialize_gl_text_label_data(out: &mut GlTextLabelData) {
     out.image = None;
     out.last_content_id = -1;
     out.last_pixel_ratio = 0.0;
+    out.last_raster = None;
     out.log_h = 0.0;
     out.log_w = 0.0;
     out.surface = None;
@@ -118,10 +120,24 @@ pub fn draw_gl_text_label(state: &mut GlRenderState, render_proxy: &RenderProxy2
     if surface.is_none() {
         return;
     }
-    let pixel_ratio = state.render.pixel_ratio;
+    // The label rasterizes by its own controls, not the renderer's: its scale (the display's, or a
+    // fixed one the transform then stretches), its glyph raster, and its sampling below.
+    let pixel_ratio = compute_text_raster_pixel_ratio(
+        data.raster_scale_mode,
+        data.raster_scale,
+        state.render.pixel_ratio,
+    );
+    let raster = CanvasTextRaster {
+        antialiasing: data.antialiasing,
+        fractional_positioning: data.fractional_positioning,
+        hinting: data.hinting,
+    };
+    let smoothing = data.smoothing;
     let version = i64::from(get_node_local_content_revision(source));
 
-    if version != text_data.last_content_id || pixel_ratio != f64::from(text_data.last_pixel_ratio)
+    if version != text_data.last_content_id
+        || pixel_ratio != f64::from(text_data.last_pixel_ratio)
+        || text_data.last_raster != Some(raster)
     {
         let context = surface
             .as_ref()
@@ -180,6 +196,7 @@ pub fn draw_gl_text_label(state: &mut GlRenderState, render_proxy: &RenderProxy2
 
         text_data.last_content_id = version;
         text_data.last_pixel_ratio = pixel_ratio;
+        text_data.last_raster = Some(raster);
         text_data.log_w = 0.0;
         text_data.log_h = 0.0;
 
@@ -212,6 +229,10 @@ pub fn draw_gl_text_label(state: &mut GlRenderState, render_proxy: &RenderProxy2
         let Some(current) = &surface else {
             return;
         };
+        if let Some(canvas_host) = state.canvas_host.as_ref() {
+            let erased: SurfaceRef = current.clone();
+            set_canvas_text_raster(canvas_host, &erased, &raster);
+        }
 
         let context = current.read().unwrap().context.handle.clone();
         context.set_transform(pixel_ratio, 0.0, 0.0, pixel_ratio, 0.0, 0.0);
@@ -275,7 +296,7 @@ pub fn draw_gl_text_label(state: &mut GlRenderState, render_proxy: &RenderProxy2
         render_proxy.material.as_ref(),
         material_renderer,
         1,
-        None,
+        Some(smoothing),
     );
     let base = start_instance * QUAD_BATCH_INSTANCE_FLOATS;
     let t = &render_proxy.transform_2d;

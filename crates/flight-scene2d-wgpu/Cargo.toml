@@ -49,6 +49,7 @@ flight-velocity = { workspace = true }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl"] }
 
 [dev-dependencies]
+flight-font = { workspace = true }
 flight-signals = { workspace = true }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "noop"] }
 

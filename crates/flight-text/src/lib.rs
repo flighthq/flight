@@ -13,6 +13,7 @@ mod text_label;
 mod text_label_layout;
 mod text_layout_context;
 mod text_layout_runtime;
+mod text_raster;
 mod types;
 
 pub mod contract;

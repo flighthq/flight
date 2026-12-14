@@ -208,6 +208,70 @@ mod draw_wgpu_text_label {
     }
 
     #[test]
+    fn rasterizes_at_a_fixed_raster_scale_and_again_when_the_raster_changes() {
+        let mut state = create_test_state_in_pass();
+        let record = set_test_hosts(&mut state);
+        register_wgpu_standard_material(&mut state);
+        let proxy = text_proxy(&mut state, "hello", None);
+        {
+            let source = proxy.source.clone();
+            let mut source = source.write().unwrap();
+            let label = source
+                .as_any_mut()
+                .downcast_mut::<flight_text::TextLabel>()
+                .unwrap();
+            label.data.raster_scale_mode = flight_text::TextRasterScaleMode::Fixed;
+            label.data.raster_scale = 3.0;
+        }
+        draw_wgpu_text_label(&mut state, &proxy);
+        let data = proxy.renderer_data.clone().unwrap();
+        // A fixed scale ignores the display ratio: the surface is three device pixels per unit.
+        assert_eq!(label_data(&data, |data| data.last_pixel_ratio), 3.0);
+        let (log_w, alloc_w) = label_data(&data, |data| (data.log_w, data.alloc_w));
+        assert_eq!(alloc_w, (log_w * 3.0).ceil());
+        let fills = record.last_context().count("fillText(");
+        {
+            let source = proxy.source.clone();
+            let mut source = source.write().unwrap();
+            let label = source
+                .as_any_mut()
+                .downcast_mut::<flight_text::TextLabel>()
+                .unwrap();
+            label.data.hinting = flight_font::GlyphHinting::Full;
+        }
+        draw_wgpu_text_label(&mut state, &proxy);
+        assert!(record.last_context().count("fillText(") > fills);
+        assert_eq!(
+            label_data(&data, |data| data.last_raster.map(|raster| raster.hinting)),
+            Some(flight_font::GlyphHinting::Full)
+        );
+        submit_wgpu_frame(&mut state);
+    }
+
+    #[test]
+    fn samples_the_label_with_its_own_smoothing_not_the_renderers() {
+        let mut state = create_test_state_in_pass();
+        set_test_hosts(&mut state);
+        register_wgpu_standard_material(&mut state);
+        let proxy = text_proxy(&mut state, "hello", None);
+        {
+            let source = proxy.source.clone();
+            let mut source = source.write().unwrap();
+            let label = source
+                .as_any_mut()
+                .downcast_mut::<flight_text::TextLabel>()
+                .unwrap();
+            label.data.smoothing = false;
+        }
+        draw_wgpu_text_label(&mut state, &proxy);
+        assert_eq!(
+            get_wgpu_render_state_runtime(&state).quad_batch_writer_smoothing,
+            Some(false)
+        );
+        submit_wgpu_frame(&mut state);
+    }
+
+    #[test]
     fn does_not_re_rasterize_when_only_alpha_changes() {
         let mut state = create_test_state_in_pass();
         let record = set_test_hosts(&mut state);

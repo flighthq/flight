@@ -66,6 +66,7 @@ function makeTextData() {
     image: null as ImageResource | null,
     lastContentId: -1,
     lastPixelRatio: 0,
+    lastRaster: null,
     logH: 0,
     logW: 0,
     surface: null as CanvasSurface | null,
@@ -260,6 +261,35 @@ describe('drawGlTextLabel', () => {
     setTextLabelString(proxy.source as TextLabel, 'world');
     drawGlTextLabel(state, proxy);
     expect(vi.mocked(textlayout.computeTextLayout).mock.calls.length).toBeGreaterThan(layoutCount);
+  });
+
+  it('rasterizes at a fixed raster scale and again when the raster changes', () => {
+    const { state } = createGlState();
+    installTestHosts(state);
+    registerGlStandardMaterial(state);
+    const data = makeTextData();
+    const proxy = makeTextProxy('hello', data);
+    const label = proxy.source as TextLabel;
+    label.data.rasterScaleMode = 'fixed';
+    label.data.rasterScale = 3;
+    drawGlTextLabel(state, proxy);
+    // A fixed scale ignores the display ratio: the surface is three device pixels per unit.
+    expect(data.lastPixelRatio).toBe(3);
+    expect(data.allocW).toBe(Math.ceil(data.logW * 3));
+    const layoutCount = vi.mocked(textlayout.computeTextLayout).mock.calls.length;
+    label.data.hinting = 'full';
+    drawGlTextLabel(state, proxy);
+    expect(vi.mocked(textlayout.computeTextLayout).mock.calls.length).toBe(layoutCount + 1);
+  });
+
+  it("samples the label with its own smoothing, not the renderer's", () => {
+    const { state } = createGlState();
+    installTestHosts(state);
+    registerGlStandardMaterial(state);
+    const proxy = makeTextProxy('hello', makeTextData());
+    (proxy.source as TextLabel).data.smoothing = false;
+    drawGlTextLabel(state, proxy);
+    expect(getGlRenderStateRuntime(state).quadBatchWriterSmoothing).toBe(false);
   });
 
   it('does not re-rasterize when only alpha changes (version unchanged)', () => {

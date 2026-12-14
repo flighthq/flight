@@ -2246,6 +2246,7 @@ dependencies = [
  "flight-clip",
  "flight-color",
  "flight-entity",
+ "flight-font",
  "flight-geometry",
  "flight-glyphatlas",
  "flight-host",
@@ -2310,6 +2311,7 @@ dependencies = [
  "flight-clip",
  "flight-color",
  "flight-entity",
+ "flight-font",
  "flight-geometry",
  "flight-host",
  "flight-image",
@@ -2893,6 +2895,7 @@ version = "0.8.0"
 dependencies = [
  "flight-app",
  "flight-entity",
+ "flight-font",
  "flight-host",
  "flight-signals",
 ]
@@ -2940,6 +2943,7 @@ name = "flight-text"
 version = "0.8.0"
 dependencies = [
  "flight-entity",
+ "flight-font",
  "flight-geometry",
  "flight-log",
  "flight-node",
