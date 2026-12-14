@@ -12,6 +12,9 @@ mod allocate_stub_glyph_rasterizer_backend {
     fn fills_every_pixel_with_opaque_white() {
         let backend = allocate_stub_glyph_rasterizer_backend();
         let options = GlyphRasterizeOptions {
+            antialiasing: None,
+            hinting: None,
+            subpixel_offset_x: None,
             font_family: "mock".to_string(),
             font_size: 16.0,
             font_style: None,
@@ -25,6 +28,9 @@ mod allocate_stub_glyph_rasterizer_backend {
     fn preserves_the_source_pixel_and_rounding_rules() {
         let backend = allocate_stub_glyph_rasterizer_backend();
         let options = GlyphRasterizeOptions {
+            antialiasing: None,
+            hinting: None,
+            subpixel_offset_x: None,
             font_family: "mock".to_string(),
             font_size: 16.0,
             font_style: None,
@@ -60,6 +66,9 @@ mod initialize_stub_glyph_rasterizer_backend {
         };
         initialize_stub_glyph_rasterizer_backend(&mut backend);
         let options = GlyphRasterizeOptions {
+            antialiasing: None,
+            hinting: None,
+            subpixel_offset_x: None,
             font_family: "m".to_string(),
             font_size: 1.0,
             font_style: None,

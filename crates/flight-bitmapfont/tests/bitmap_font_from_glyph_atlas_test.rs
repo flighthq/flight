@@ -32,6 +32,8 @@ fn atlas() -> flight_entity::Ref<flight_glyphatlas::GlyphAtlas> {
         }),
     };
     return create_glyph_atlas(&GlyphAtlasOptions {
+        antialiasing: None,
+        hinting: None,
         font_family: "mock".to_string(),
         font_size: 16.0,
         font_style: None,

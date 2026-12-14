@@ -287,6 +287,8 @@ mod create_glyph_outline_sources_from_swf {
         let sources = create_glyph_outline_sources_from_swf(&source, &options(), None).unwrap();
         let outline = sources.get(&4).unwrap();
         let atlas = create_glyph_atlas(&GlyphAtlasOptions {
+            antialiasing: None,
+            hinting: None,
             font_family: String::from("embedded-swf"),
             font_size: 32.0,
             font_style: None,

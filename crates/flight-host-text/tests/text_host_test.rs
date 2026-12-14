@@ -57,6 +57,9 @@ fn font_source(bytes: Box<[u8]>) -> FontFaceSource {
 
 fn raster_options(family: &str, size: f32) -> GlyphRasterizeOptions {
     return GlyphRasterizeOptions {
+        antialiasing: None,
+        hinting: None,
+        subpixel_offset_x: None,
         font_family: family.to_string(),
         font_size: size,
         font_style: None,
@@ -780,6 +783,8 @@ mod empty_outline_rasterization {
         assert_eq!((space.width, space.height, space.pixels.len()), (0, 0, 0));
         assert_eq!(space.advance, 6.0);
         let atlas = create_glyph_atlas(&GlyphAtlasOptions {
+            antialiasing: None,
+            hinting: None,
             font_family: "space".to_string(),
             font_size: 20.0,
             font_style: None,
@@ -1890,6 +1895,8 @@ mod shape_text_with_text_host {
             .expect("rasterizer")
             .clone();
         let atlas = create_glyph_atlas(&GlyphAtlasOptions {
+            antialiasing: None,
+            hinting: None,
             font_family: "synthetic".to_string(),
             font_size: 20.0,
             font_style: None,

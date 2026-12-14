@@ -9,8 +9,8 @@ use flight_font::{GlyphRasterizeFontWeight, GlyphRasterizeFontWeightString};
 use flight_texture::TextureSourceRef;
 
 pub use flight_font::{
-    GlyphMetrics, GlyphRasterizeOptions, GlyphRasterizedBitmap, GlyphRasterizerOperation,
-    HostGlyphRasterizerCapability,
+    GlyphAntialiasing, GlyphHinting, GlyphMetrics, GlyphRasterizeOptions, GlyphRasterizedBitmap,
+    GlyphRasterizerOperation, HostGlyphRasterizerCapability,
 };
 
 #[cfg(all(test, feature = "object-api"))]
@@ -38,6 +38,8 @@ mod sugar_tests {
             }),
         };
         return create_glyph_atlas(&GlyphAtlasOptions {
+            antialiasing: None,
+            hinting: None,
             font_family: "mock".to_string(),
             font_size: 10.0,
             font_style: None,
@@ -89,14 +91,19 @@ mod sugar_tests {
     }
 }
 
-/// Construction options for one dynamic glyph atlas. Zero or absent budgets are unbounded.
+/// Construction options for one dynamic glyph atlas. Zero or absent budgets are unbounded. The
+/// font fields, `antialiasing` and `hinting` are the atlas's one rasterization: its cache is keyed by
+/// codepoint alone, so text that needs another needs another atlas. Glyphs rasterize at the pen's
+/// whole-pixel origin.
 #[derive(Clone)]
 pub struct GlyphAtlasOptions {
+    pub antialiasing: Option<GlyphAntialiasing>,
     pub font_family: String,
     pub font_size: f32,
     pub font_style: Option<String>,
     pub font_weight: Option<String>,
     pub height: u32,
+    pub hinting: Option<GlyphHinting>,
     pub max_area: Option<usize>,
     pub max_bytes: Option<usize>,
     pub max_glyphs: Option<usize>,
@@ -235,6 +242,9 @@ pub(crate) fn create_glyph_rasterize_options(
     options: &GlyphAtlasOptions,
 ) -> Arc<GlyphRasterizeOptions> {
     return Arc::new(GlyphRasterizeOptions {
+        antialiasing: options.antialiasing,
+        hinting: options.hinting,
+        subpixel_offset_x: None,
         font_family: options.font_family.clone(),
         font_size: options.font_size,
         font_style: options.font_style.clone(),
@@ -315,6 +325,9 @@ impl Default for GlyphAtlasRuntime {
             padding: 0,
             rasterizer_backend: default_rasterizer_backend(),
             rasterize_options: Arc::new(GlyphRasterizeOptions {
+                antialiasing: None,
+                hinting: None,
+                subpixel_offset_x: None,
                 font_family: String::new(),
                 font_size: 0.0,
                 font_style: None,

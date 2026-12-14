@@ -9,6 +9,12 @@ use flight_font::{GlyphMetrics, HostGlyphRasterizerCapability};
 
 use crate::types::*;
 
+pub fn create_glyph_atlas(options: &GlyphAtlasOptions) -> Ref<GlyphAtlas> {
+    let mut out = allocate_glyph_atlas_entity();
+    initialize_glyph_atlas(&mut out, options);
+    return Arc::new(RwLock::new(out));
+}
+
 // flight-lint: allow(conform-extra) D5: native callers need an owned options value that retains the required host rasterizer capability
 /// Creates empty glyph-atlas options that share ownership of the supplied rasterizer capability.
 // flight-ffi: root-state-seam
@@ -16,6 +22,8 @@ pub fn create_glyph_atlas_options(
     rasterizer_backend: &HostGlyphRasterizerCapability,
 ) -> GlyphAtlasOptions {
     return GlyphAtlasOptions {
+        antialiasing: None,
+        hinting: None,
         font_family: String::new(),
         font_size: 0.0,
         font_style: None,
@@ -28,12 +36,6 @@ pub fn create_glyph_atlas_options(
         rasterizer_backend: rasterizer_backend.clone(),
         width: 0,
     };
-}
-
-pub fn create_glyph_atlas(options: &GlyphAtlasOptions) -> Ref<GlyphAtlas> {
-    let mut out = allocate_glyph_atlas_entity();
-    initialize_glyph_atlas(&mut out, options);
-    return Arc::new(RwLock::new(out));
 }
 
 pub fn initialize_glyph_atlas(out: &mut GlyphAtlas, options: &GlyphAtlasOptions) {

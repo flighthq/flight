@@ -2,7 +2,7 @@ import { appendPathClose, appendPathLineTo, appendPathMoveTo } from '@flighthq/p
 import type { Path } from '@flighthq/path/contract';
 import { describe, expect, it } from 'vitest';
 
-import type { GlyphOutlineSource } from './contract.ts';
+import type { GlyphOutlineSource, GlyphRasterizedBitmap } from './contract.ts';
 import {
   allocateGlyphRasterizerBackendFromGlyphOutlineSource,
   initializeGlyphRasterizerBackendFromGlyphOutlineSource,
@@ -46,6 +46,59 @@ describe('allocateGlyphRasterizerBackendFromGlyphOutlineSource', () => {
     });
   });
 
+  it('fits horizontal edges to whole rows for light hinting and keeps columns', () => {
+    const backend = allocateGlyphRasterizerBackendFromGlyphOutlineSource(
+      createRectangleGlyphOutlineSource(0.25, 0.3, 2.5, 3.6, 3.4),
+    );
+    const raster = backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1, hinting: 'light' })!;
+    const rows = readRasterAlphaRows(raster);
+    const inked = rows.flatMap((row, index) => (row.some((alpha) => alpha > 0) ? [index] : []));
+
+    expect(raster.bearingY - inked[0]).toBe(0);
+    expect(inked).toHaveLength(4);
+    expect(inked.every((row) => rows[row].join() === rows[inked[0]].join())).toBe(true);
+    expect(rows[inked[1]].some((alpha) => alpha > 0 && alpha < 0xff)).toBe(true);
+    expect(raster.advance).toBe(3.4);
+  });
+
+  it('fits both axes and rounds the advance for full hinting', () => {
+    const backend = allocateGlyphRasterizerBackendFromGlyphOutlineSource(
+      createRectangleGlyphOutlineSource(0.25, 0.3, 2.6, 3.6, 3.4),
+    );
+    const raster = backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1, hinting: 'full' })!;
+    const alphas = readRasterAlphas(raster);
+
+    expect(alphas.every((alpha) => alpha === 0 || alpha === 0xff)).toBe(true);
+    expect(alphas.filter((alpha) => alpha === 0xff)).toHaveLength(3 * 4);
+    expect(raster.advance).toBe(3);
+  });
+
+  it('rasterizes full or empty pixels without antialiasing', () => {
+    const backend = allocateGlyphRasterizerBackendFromGlyphOutlineSource(createRectangleGlyphOutlineSource(0, 0, 2.6, 1, 3));
+    const raster = backend.rasterize(0x41, { antialiasing: 'none', fontFamily: 'embedded', fontSize: 1 })!;
+    const alphas = readRasterAlphas(raster);
+
+    expect(alphas.every((alpha) => alpha === 0 || alpha === 0xff)).toBe(true);
+    expect(alphas.filter((alpha) => alpha === 0xff)).toHaveLength(3);
+    const greyscale = backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1 })!;
+    expect(readRasterAlphas(greyscale).some((alpha) => alpha > 0 && alpha < 0xff)).toBe(true);
+  });
+
+  it('shifts the outline right by a subpixel offset and rejects offsets outside a pixel', () => {
+    const backend = allocateGlyphRasterizerBackendFromGlyphOutlineSource(createRectangleGlyphOutlineSource(0, 0, 1, 1, 1));
+    const raster = backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1, subpixelOffsetX: 0.5 })!;
+    const row = readRasterAlphaRows(raster).find((alphas) => alphas.some((alpha) => alpha > 0))!;
+    const inked = row.flatMap((alpha, column) => (alpha > 0 ? [[raster.bearingX + column, alpha]] : []));
+
+    expect(inked).toEqual([
+      [0, 0x80],
+      [1, 0x80],
+    ]);
+    expect(backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1, subpixelOffsetX: 1 })).toBeNull();
+    expect(backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1, subpixelOffsetX: -0.25 })).toBeNull();
+    expect(backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1, subpixelOffsetX: Number.NaN })).toBeNull();
+  });
+
   it('sentinels for an unmapped codepoint or invalid em scale', () => {
     const backend = allocateGlyphRasterizerBackendFromGlyphOutlineSource(createTestGlyphOutlineSource());
 
@@ -87,3 +140,46 @@ describe('initializeGlyphRasterizerBackendFromGlyphOutlineSource', () => {
     expect(typeof initializeGlyphRasterizerBackendFromGlyphOutlineSource).toBe('function');
   });
 });
+
+// One rectangle glyph in pixel units (one unit per em, rasterized at size 1).
+function createRectangleGlyphOutlineSource(
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+  advance: number,
+): GlyphOutlineSource {
+  return {
+    getGlyphOutline(out: Path): boolean {
+      appendPathMoveTo(out, left, top);
+      appendPathLineTo(out, right, top);
+      appendPathLineTo(out, right, bottom);
+      appendPathLineTo(out, left, bottom);
+      appendPathClose(out);
+      return true;
+    },
+    getGlyphOutlineAdvance(): number {
+      return advance;
+    },
+    getGlyphOutlineIndexForCodePoint(): number {
+      return 0;
+    },
+    getGlyphOutlineMetrics() {
+      return { ascent: 1, descent: 0, lineGap: 0, unitsPerEm: 1 };
+    },
+  };
+}
+
+function readRasterAlphaRows(raster: Readonly<GlyphRasterizedBitmap>): number[][] {
+  const rows: number[][] = [];
+  for (let row = 0; row < raster.height; row++) {
+    const alphas: number[] = [];
+    for (let column = 0; column < raster.width; column++) alphas.push(raster.pixels[(row * raster.width + column) * 4 + 3]);
+    rows.push(alphas);
+  }
+  return rows;
+}
+
+function readRasterAlphas(raster: Readonly<GlyphRasterizedBitmap>): number[] {
+  return readRasterAlphaRows(raster).flat();
+}

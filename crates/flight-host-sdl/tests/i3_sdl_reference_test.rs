@@ -439,6 +439,8 @@ fn reference_font_fixture() -> (
             .expect("generated SFNT parser");
     let rasterizer = allocate_glyph_rasterizer_backend_from_glyph_outline_source(source);
     let atlas = create_glyph_atlas(&GlyphAtlasOptions {
+        antialiasing: None,
+        hinting: None,
         font_family: "FlightReferenceSynthetic".to_string(),
         font_size: 28.0,
         font_style: None,

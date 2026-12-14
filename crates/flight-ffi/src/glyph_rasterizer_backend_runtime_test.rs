@@ -19,17 +19,6 @@ fn create_source(ascent: f32) -> Arc<flight_sdk::GlyphOutlineSource> {
     ));
 }
 
-fn measured_ascent(capability: *const flight_sdk::HostGlyphRasterizerCapability) -> f32 {
-    let options = flight_sdk::GlyphRasterizeOptions {
-        font_family: "outline".to_string(),
-        font_size: 10.0,
-        font_style: None,
-        font_weight: None,
-    };
-    let measure = unsafe { &*capability }.measure_metrics.as_ref().unwrap();
-    return measure(&options).unwrap().ascent;
-}
-
 #[test]
 fn c_builds_and_rebinds_a_rasterizer_backend_from_a_shared_outline_source() {
     let first = create_source(800.0);
@@ -76,4 +65,18 @@ fn c_builds_and_rebinds_a_rasterizer_backend_from_a_shared_outline_source() {
 
     unsafe { flight_free_host_glyph_rasterizer_capability(capability) };
     assert_eq!(Arc::strong_count(&second), 1);
+}
+
+fn measured_ascent(capability: *const flight_sdk::HostGlyphRasterizerCapability) -> f32 {
+    let options = flight_sdk::GlyphRasterizeOptions {
+        antialiasing: None,
+        hinting: None,
+        subpixel_offset_x: None,
+        font_family: "outline".to_string(),
+        font_size: 10.0,
+        font_style: None,
+        font_weight: None,
+    };
+    let measure = unsafe { &*capability }.measure_metrics.as_ref().unwrap();
+    return measure(&options).unwrap().ascent;
 }

@@ -27,6 +27,8 @@ pub use contract::FontResource;
 pub use contract::FontUrl;
 pub use contract::FontUrlFetchFuture;
 pub use contract::FontVariationAxis;
+pub use contract::GlyphAntialiasing;
+pub use contract::GlyphHinting;
 pub use contract::GlyphMetrics;
 pub use contract::GlyphOutlineMetrics;
 pub use contract::GlyphOutlineSource;

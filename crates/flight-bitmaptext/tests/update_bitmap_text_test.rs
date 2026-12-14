@@ -295,6 +295,8 @@ mod update_bitmap_text {
     #[test]
     fn emits_quads_from_a_stub_fed_atlas() {
         let atlas = flight_glyphatlas::create_glyph_atlas(&GlyphAtlasOptions {
+            antialiasing: None,
+            hinting: None,
             font_family: "unavailable".to_string(),
             font_size: 24.0,
             font_style: None,

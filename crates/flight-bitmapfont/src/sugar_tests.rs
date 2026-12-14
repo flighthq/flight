@@ -129,6 +129,8 @@ fn glyph_atlas_conversion_method_matches_the_free_function() {
         rasterize: Arc::new(|_, _| None),
     };
     let atlas = create_glyph_atlas(&GlyphAtlasOptions {
+        antialiasing: None,
+        hinting: None,
         font_family: "mock".to_string(),
         font_size: 16.0,
         font_style: None,

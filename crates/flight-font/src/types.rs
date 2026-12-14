@@ -17,6 +17,9 @@ mod sugar_tests {
 
     fn options() -> GlyphRasterizeOptions {
         return GlyphRasterizeOptions {
+            antialiasing: None,
+            hinting: None,
+            subpixel_offset_x: None,
             font_family: "embedded".to_string(),
             font_size: 16.0,
             font_style: None,
@@ -188,14 +191,47 @@ pub enum GlyphRasterizeFontWeight {
     String(GlyphRasterizeFontWeightString),
 }
 
-/// Per-atlas glyph rasterization options, passed unchanged to the selected host capability.
+/// How a glyph's edge coverage is sampled (TS `GlyphAntialiasing`). Coloured subpixel
+/// antialiasing is not a variant: every glyph bitmap is one coverage channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum GlyphAntialiasing {
+    /// One sample at each pixel centre: a pixel is fully covered or empty.
+    None = 0,
+    /// Fractional coverage from several samples per pixel.
+    Greyscale = 1,
+}
+
+/// How a glyph outline is fitted to the pixel grid before it is rasterized (TS `GlyphHinting`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum GlyphHinting {
+    /// The outline is rasterized exactly as designed.
+    None = 0,
+    /// Horizontal edges (baseline, x-height, cap height, stem ends) snap to whole pixel rows; the
+    /// rest of the outline is interpolated between them, so widths and spacing keep their design.
+    Light = 1,
+    /// Horizontal edges snap to whole rows and vertical edges to whole columns, and the advance
+    /// rounds to whole pixels.
+    Full = 2,
+}
+
+/// Per-atlas glyph rasterization options, passed unchanged to the selected host capability. An
+/// omitted `antialiasing`, `hinting` or `subpixel_offset_x` keeps the unhinted greyscale raster at
+/// the pen's whole-pixel origin. The three, with the font fields, are the glyph cache key: a cache
+/// that holds bitmaps for one set never serves another.
 #[derive(Clone, Debug, PartialEq)]
 #[repr(C)]
 pub struct GlyphRasterizeOptions {
+    pub antialiasing: Option<GlyphAntialiasing>,
     pub font_family: String,
     pub font_size: f32,
     pub font_style: Option<String>,
     pub font_weight: Option<GlyphRasterizeFontWeight>,
+    pub hinting: Option<GlyphHinting>,
+    /// Shifts the outline right by this fraction of a pixel, in `[0, 1)`, so a glyph whose pen
+    /// falls between pixels draws its bitmap at the pen's whole-pixel floor without resampling.
+    pub subpixel_offset_x: Option<f32>,
 }
 
 /// One RGBA, row-major, straight-alpha glyph bitmap.

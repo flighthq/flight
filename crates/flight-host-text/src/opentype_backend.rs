@@ -123,6 +123,9 @@ mod tests {
         )
         .expect("face");
         let options = GlyphRasterizeOptions {
+            antialiasing: None,
+            hinting: None,
+            subpixel_offset_x: None,
             font_family: "raster".to_string(),
             font_size: 20.0,
             font_style: None,

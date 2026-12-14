@@ -11,6 +11,9 @@ use flight_font::{
 /// The DOM's initial canvas font, `10px sans-serif`.
 pub(crate) fn create_default_canvas_font() -> GlyphRasterizeOptions {
     return GlyphRasterizeOptions {
+        antialiasing: None,
+        hinting: None,
+        subpixel_offset_x: None,
         font_family: "sans-serif".to_string(),
         font_size: 10.0,
         font_style: None,
@@ -28,6 +31,9 @@ pub(crate) fn parse_canvas_font(font: &str) -> Option<GlyphRasterizeOptions> {
         if let Some(size) = parse_canvas_font_size(token) {
             let family = parse_canvas_font_family(after)?;
             return Some(GlyphRasterizeOptions {
+                antialiasing: None,
+                hinting: None,
+                subpixel_offset_x: None,
                 font_family: family,
                 font_size: size,
                 font_style,

@@ -14,6 +14,8 @@ use super::*;
 
 fn create_tiny_glyph_atlas() -> flight_entity::Ref<GlyphAtlas> {
     return create_glyph_atlas(&GlyphAtlasOptions {
+        antialiasing: None,
+        hinting: None,
         font_family: "block".to_string(),
         font_size: 8.0,
         font_style: None,

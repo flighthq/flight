@@ -11,32 +11,6 @@ use flight_glyphatlas::contract::*;
 
 use crate::support::{atlas_options, mock_rasterizer, null_backend};
 
-mod create_glyph_atlas_options {
-    use super::*;
-
-    #[test]
-    fn starts_empty_and_shares_the_required_rasterizer_capability() {
-        let backend = allocate_stub_glyph_rasterizer_backend();
-        let options = create_glyph_atlas_options(&backend);
-        assert!(Arc::ptr_eq(
-            &options.rasterizer_backend.rasterize,
-            &backend.rasterize
-        ));
-        assert_eq!(options.font_family, "");
-        assert_eq!(options.font_size, 0.0);
-        assert_eq!(options.height, 0);
-        assert_eq!(options.width, 0);
-        assert!(
-            options.font_style.is_none()
-                && options.font_weight.is_none()
-                && options.max_area.is_none()
-                && options.max_bytes.is_none()
-                && options.max_glyphs.is_none()
-                && options.padding.is_none()
-        );
-    }
-}
-
 mod create_glyph_atlas {
     use super::*;
 
@@ -83,11 +57,17 @@ mod create_glyph_atlas {
             }),
         };
         let mut options = atlas_options(backend, 64, 64);
+        options.antialiasing = Some(GlyphAntialiasing::None);
         options.font_style = Some("italic".to_string());
         options.font_weight = Some("bold".to_string());
+        options.hinting = Some(GlyphHinting::Full);
         let atlas = create_glyph_atlas(&options);
         get_glyph_atlas_entry(&atlas, 65);
         let seen = seen.lock().unwrap().clone().unwrap();
+        // Antialiasing and hinting key the atlas like the font fields; glyphs sit at whole pixels.
+        assert_eq!(seen.antialiasing, Some(GlyphAntialiasing::None));
+        assert_eq!(seen.hinting, Some(GlyphHinting::Full));
+        assert_eq!(seen.subpixel_offset_x, None);
         assert_eq!(seen.font_style.as_deref(), Some("italic"));
         assert_eq!(
             seen.font_weight,
@@ -190,6 +170,32 @@ mod create_glyph_atlas {
         .unwrap_err();
         let caught = caught.downcast::<Arc<MetricsFailure>>().unwrap();
         assert!(Arc::ptr_eq(&failure, &caught));
+    }
+}
+
+mod create_glyph_atlas_options {
+    use super::*;
+
+    #[test]
+    fn starts_empty_and_shares_the_required_rasterizer_capability() {
+        let backend = allocate_stub_glyph_rasterizer_backend();
+        let options = create_glyph_atlas_options(&backend);
+        assert!(Arc::ptr_eq(
+            &options.rasterizer_backend.rasterize,
+            &backend.rasterize
+        ));
+        assert_eq!(options.font_family, "");
+        assert_eq!(options.font_size, 0.0);
+        assert_eq!(options.height, 0);
+        assert_eq!(options.width, 0);
+        assert!(
+            options.font_style.is_none()
+                && options.font_weight.is_none()
+                && options.max_area.is_none()
+                && options.max_bytes.is_none()
+                && options.max_glyphs.is_none()
+                && options.padding.is_none()
+        );
     }
 }
 

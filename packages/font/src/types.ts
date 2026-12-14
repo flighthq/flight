@@ -42,11 +42,29 @@ export interface GlyphRasterizedBitmap {
   width: number;
 }
 
+// How a glyph's edge coverage is sampled. 'none' takes one sample at each pixel centre; 'greyscale'
+// takes several for fractional coverage. Coloured subpixel antialiasing is not a value: every glyph
+// bitmap is one coverage channel.
+export type GlyphAntialiasing = 'greyscale' | 'none';
+
+// How a glyph outline is fitted to the pixel grid before it is rasterized. 'light' snaps horizontal
+// edges (baseline, x-height, cap height, stem ends) to whole pixel rows and interpolates the rest of
+// the outline between them; 'full' also snaps vertical edges to whole columns and rounds the advance.
+export type GlyphHinting = 'full' | 'light' | 'none';
+
+// Per-atlas glyph rasterization options, passed unchanged to the selected host capability. An omitted
+// antialiasing, hinting or subpixelOffsetX keeps the unhinted greyscale raster at the pen's whole-pixel
+// origin. The three, with the font fields, are the glyph cache key: a cache that holds bitmaps for one
+// set never serves another. subpixelOffsetX, in [0, 1), shifts the outline right by that fraction of a
+// pixel, so a glyph whose pen falls between pixels draws at the pen's whole-pixel floor unresampled.
 export interface GlyphRasterizeOptions {
+  antialiasing?: GlyphAntialiasing;
   fontFamily: string;
   fontSize: number;
   fontStyle?: string;
   fontWeight?: number | string;
+  hinting?: GlyphHinting;
+  subpixelOffsetX?: number;
 }
 
 export interface HostGlyphRasterizerCapability {

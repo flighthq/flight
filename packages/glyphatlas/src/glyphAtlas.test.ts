@@ -66,11 +66,13 @@ describe('createGlyphAtlas font style and weight', () => {
       },
     };
     const atlas = createGlyphAtlas({
+      antialiasing: 'none',
       fontFamily: 'mock',
       fontSize: 16,
       fontStyle: 'italic',
       fontWeight: 'bold',
       height: 64,
+      hinting: 'full',
       rasterizerBackend: backend,
       width: 64,
     });
@@ -78,6 +80,10 @@ describe('createGlyphAtlas font style and weight', () => {
     getGlyphAtlasEntry(atlas, 65);
 
     expect(seen).not.toBeNull();
+    // Antialiasing and hinting key the atlas like the font fields; glyphs sit at whole pixels.
+    expect(seen!.antialiasing).toBe('none');
+    expect(seen!.hinting).toBe('full');
+    expect('subpixelOffsetX' in seen!).toBe(false);
     expect(seen!.fontStyle).toBe('italic');
     expect(seen!.fontWeight).toBe('bold');
   });
@@ -101,8 +107,10 @@ describe('createGlyphAtlas font style and weight', () => {
     getGlyphAtlasEntry(atlas, 65);
 
     expect(seen).not.toBeNull();
+    expect('antialiasing' in seen!).toBe(false);
     expect('fontStyle' in seen!).toBe(false);
     expect('fontWeight' in seen!).toBe(false);
+    expect('hinting' in seen!).toBe(false);
   });
 });
 

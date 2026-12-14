@@ -4,6 +4,8 @@ import type { Bitmap } from '@flighthq/bitmap/contract';
 import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type {
+  GlyphAntialiasing,
+  GlyphHinting,
   GlyphMetrics,
   GlyphRasterizeOptions,
   GlyphRasterizedBitmap,
@@ -100,6 +102,10 @@ export interface GlyphEntry {
 // identity + size drive rasterization; `padding` is the gutter between packed glyphs and from the
 // atlas edges (default 1); `maxGlyphs` caps the live cache (0 = only the atlas area bounds it).
 export interface GlyphAtlasOptions {
+  // The font fields, antialiasing and hinting are the atlas's one rasterization: its cache is keyed by
+  // codepoint alone, so text that needs another needs another atlas. Glyphs rasterize at the pen's
+  // whole-pixel origin.
+  antialiasing?: GlyphAntialiasing;
   fontFamily: string;
   fontSize: number;
   // Style and weight are per-atlas, not per-glyph: the cache is keyed by codepoint alone, so one atlas
@@ -109,6 +115,7 @@ export interface GlyphAtlasOptions {
   fontStyle?: string;
   fontWeight?: string;
   height: number;
+  hinting?: GlyphHinting;
   // Budgets on what the cache RETAINS, which is what actually bounds memory. `maxBytes` caps the
   // retained source bitmaps (the atlas keeps each glyph's pixels to re-blit on repack, so they are the
   // dominant cost and they scale with font size, not glyph count). `maxArea` caps the atlas area those

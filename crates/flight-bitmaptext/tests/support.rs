@@ -124,6 +124,8 @@ pub(crate) fn create_mid_layout_relocating_glyph_source(nth: usize) -> Ref<Glyph
 
 pub(crate) fn create_repacking_glyph_atlas() -> Ref<GlyphAtlas> {
     return create_glyph_atlas(&GlyphAtlasOptions {
+        antialiasing: None,
+        hinting: None,
         font_family: "codepoint-color".to_string(),
         font_size: 8.0,
         font_style: None,

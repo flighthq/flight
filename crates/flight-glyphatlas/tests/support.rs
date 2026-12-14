@@ -14,6 +14,8 @@ pub fn atlas_options(
     height: u32,
 ) -> GlyphAtlasOptions {
     return GlyphAtlasOptions {
+        antialiasing: None,
+        hinting: None,
         font_family: "mock".to_string(),
         font_size: 16.0,
         font_style: None,

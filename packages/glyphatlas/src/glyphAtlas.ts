@@ -63,10 +63,12 @@ export function initializeGlyphAtlas(out: EntityConstruction<GlyphAtlas>, option
   const rasterizerBackend = options.rasterizerBackend;
   // Built before the runtime so the metrics probe sees the same font the glyphs will rasterize with.
   const rasterizeOptions: GlyphRasterizeOptions = {
+    ...(options.antialiasing !== undefined ? { antialiasing: options.antialiasing } : {}),
     fontFamily: options.fontFamily,
     fontSize: options.fontSize,
     ...(options.fontStyle !== undefined ? { fontStyle: options.fontStyle } : {}),
     ...(options.fontWeight !== undefined ? { fontWeight: options.fontWeight } : {}),
+    ...(options.hinting !== undefined ? { hinting: options.hinting } : {}),
   };
   out.runtime = {
     bitmaps: new Map(),

@@ -46,8 +46,52 @@ fn create_test_glyph_outline_source() -> Arc<GlyphOutlineSource> {
     ));
 }
 
+// One rectangle glyph in pixel units (one unit per em, rasterized at size 1).
+// flight-lint: allow(f64) the rectangle is a canonical f64 Path in design units
+fn create_rectangle_glyph_outline_source(
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+    advance: f32,
+) -> Arc<GlyphOutlineSource> {
+    return Arc::new(create_glyph_outline_source(
+        Arc::new(move |out, _glyph_index| {
+            append_path_move_to(out, left, top);
+            append_path_line_to(out, right, top);
+            append_path_line_to(out, right, bottom);
+            append_path_line_to(out, left, bottom);
+            append_path_close(out);
+            return true;
+        }),
+        Arc::new(move |_glyph_index| advance),
+        Arc::new(|_code_point| 0),
+        {
+            let metrics = Arc::new(GlyphOutlineMetrics {
+                ascent: 1.0,
+                descent: 0.0,
+                line_gap: 0.0,
+                units_per_em: 1.0,
+            });
+            Arc::new(move || Arc::clone(&metrics))
+        },
+    ));
+}
+
+// The alpha of each pixel, row by row, with the column of the raster's left edge.
+fn read_raster_alpha_rows(raster: &GlyphRasterizedBitmap) -> Vec<Vec<u8>> {
+    return raster
+        .pixels
+        .chunks_exact(raster.width as usize * 4)
+        .map(|row| row.chunks_exact(4).map(|pixel| pixel[3]).collect())
+        .collect();
+}
+
 fn create_test_glyph_rasterize_options(font_size: f32) -> GlyphRasterizeOptions {
     return GlyphRasterizeOptions {
+        antialiasing: None,
+        hinting: None,
+        subpixel_offset_x: None,
         font_family: "embedded".to_string(),
         font_size,
         font_style: None,
@@ -57,6 +101,116 @@ fn create_test_glyph_rasterize_options(font_size: f32) -> GlyphRasterizeOptions 
 
 mod allocate_glyph_rasterizer_backend_from_glyph_outline_source {
     use super::*;
+
+    #[test]
+    fn fits_horizontal_edges_to_whole_rows_for_light_hinting_and_keeps_columns() {
+        let backend = allocate_glyph_rasterizer_backend_from_glyph_outline_source(
+            create_rectangle_glyph_outline_source(0.25, 0.3, 2.5, 3.6, 3.4),
+        );
+        let options = GlyphRasterizeOptions {
+            hinting: Some(GlyphHinting::Light),
+            ..create_test_glyph_rasterize_options(1.0)
+        };
+        let raster = (backend.rasterize)(0x41, &options).unwrap();
+        // Rows 0..4 after snapping 0.3 -> 0 and 3.6 -> 4; the guard row sits above and below.
+        let rows = read_raster_alpha_rows(&raster);
+        let inked: Vec<usize> = (0..rows.len())
+            .filter(|row| rows[*row].iter().any(|alpha| *alpha > 0))
+            .collect();
+        assert_eq!(raster.bearing_y - inked[0] as i32, 0);
+        assert_eq!(inked.len(), 4);
+        // Whole rows: the top and bottom inked rows match the middle, with no partial coverage.
+        assert!(inked.iter().all(|row| rows[*row] == rows[inked[0]]));
+        // Columns keep their design: the 0.25 and 2.5 edges stay fractional.
+        let middle = &rows[inked[1]];
+        assert!(middle.iter().any(|alpha| *alpha > 0 && *alpha < 0xff));
+        assert_eq!(raster.advance, 3.4);
+    }
+
+    #[test]
+    fn fits_both_axes_and_rounds_the_advance_for_full_hinting() {
+        let backend = allocate_glyph_rasterizer_backend_from_glyph_outline_source(
+            create_rectangle_glyph_outline_source(0.25, 0.3, 2.6, 3.6, 3.4),
+        );
+        let options = GlyphRasterizeOptions {
+            hinting: Some(GlyphHinting::Full),
+            ..create_test_glyph_rasterize_options(1.0)
+        };
+        let raster = (backend.rasterize)(0x41, &options).unwrap();
+        assert!(
+            raster
+                .pixels
+                .chunks_exact(4)
+                .all(|pixel| pixel[3] == 0 || pixel[3] == 0xff)
+        );
+        let covered = raster
+            .pixels
+            .chunks_exact(4)
+            .filter(|pixel| pixel[3] == 0xff)
+            .count();
+        assert_eq!(covered, 3 * 4);
+        assert_eq!(raster.advance, 3.0);
+    }
+
+    #[test]
+    fn rasterizes_full_or_empty_pixels_without_antialiasing() {
+        let backend = allocate_glyph_rasterizer_backend_from_glyph_outline_source(
+            create_rectangle_glyph_outline_source(0.0, 0.0, 2.6, 1.0, 3.0),
+        );
+        let options = GlyphRasterizeOptions {
+            antialiasing: Some(GlyphAntialiasing::None),
+            ..create_test_glyph_rasterize_options(1.0)
+        };
+        let raster = (backend.rasterize)(0x41, &options).unwrap();
+        assert!(
+            raster
+                .pixels
+                .chunks_exact(4)
+                .all(|pixel| pixel[3] == 0 || pixel[3] == 0xff)
+        );
+        // Pixel centres 0.5, 1.5 and 2.5 fall inside the 2.6-wide rectangle.
+        let covered = raster
+            .pixels
+            .chunks_exact(4)
+            .filter(|pixel| pixel[3] == 0xff)
+            .count();
+        assert_eq!(covered, 3);
+        let greyscale =
+            (backend.rasterize)(0x41, &create_test_glyph_rasterize_options(1.0)).unwrap();
+        assert!(
+            greyscale
+                .pixels
+                .chunks_exact(4)
+                .any(|pixel| pixel[3] > 0 && pixel[3] < 0xff)
+        );
+    }
+
+    #[test]
+    fn shifts_the_outline_right_by_a_subpixel_offset_and_rejects_offsets_outside_a_pixel() {
+        let backend = allocate_glyph_rasterizer_backend_from_glyph_outline_source(
+            create_rectangle_glyph_outline_source(0.0, 0.0, 1.0, 1.0, 1.0),
+        );
+        let options = |offset: f32| GlyphRasterizeOptions {
+            subpixel_offset_x: Some(offset),
+            ..create_test_glyph_rasterize_options(1.0)
+        };
+        let raster = (backend.rasterize)(0x41, &options(0.5)).unwrap();
+        let rows = read_raster_alpha_rows(&raster);
+        let row = rows
+            .iter()
+            .find(|row| row.iter().any(|alpha| *alpha > 0))
+            .unwrap();
+        let inked: Vec<(i32, u8)> = row
+            .iter()
+            .enumerate()
+            .filter(|(_, alpha)| **alpha > 0)
+            .map(|(column, alpha)| (raster.bearing_x + column as i32, *alpha))
+            .collect();
+        assert_eq!(inked, vec![(0, 0x80), (1, 0x80)]);
+        assert!((backend.rasterize)(0x41, &options(1.0)).is_none());
+        assert!((backend.rasterize)(0x41, &options(-0.25)).is_none());
+        assert!((backend.rasterize)(0x41, &options(f32::NAN)).is_none());
+    }
 
     #[test]
     fn maps_codepoints_and_rasterizes_design_unit_outlines_at_the_requested_em_size() {
