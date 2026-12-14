@@ -1039,7 +1039,11 @@ fn wgpu_custom_effect_registration_reaches_the_native_host() {
     let glsl = functions
         .contains_key(WGPU_GLSL_EFFECT_HOST_FUNCTION)
         .then_some(WGPU_GLSL_EFFECT_HOST_FUNCTION);
-    for function in WGPU_CUSTOM_EFFECT_HOST_FUNCTIONS.iter().copied().chain(glsl) {
+    for function in WGPU_CUSTOM_EFFECT_HOST_FUNCTIONS
+        .iter()
+        .copied()
+        .chain(glsl)
+    {
         assert_wgpu_carrier_reaches_host_boundary(&functions, function);
         if cfg!(any(feature = "host-headless", feature = "host-winit")) {
             assert_eq!(
