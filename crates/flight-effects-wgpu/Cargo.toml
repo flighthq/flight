@@ -27,6 +27,7 @@ flight-registry = { workspace = true }
 flight-render = { workspace = true }
 flight-render-wgpu = { workspace = true }
 flight-texture = { workspace = true }
+pollster = "0.4"
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl"] }
 
 [dev-dependencies]

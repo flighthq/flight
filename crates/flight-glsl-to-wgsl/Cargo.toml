@@ -8,7 +8,12 @@ authors.workspace = true
 description = "Translate modern Vulkan-style GLSL shader source to WGSL"
 
 [dependencies]
+flight-effects-wgpu = { workspace = true, optional = true }
+flight-render-wgpu = { workspace = true, optional = true }
 naga = { version = "30.0.2", default-features = false, features = ["glsl-in", "wgsl-out"] }
+
+[features]
+wgpu-effects = ["dep:flight-effects-wgpu", "dep:flight-render-wgpu"]
 
 [dev-dependencies]
 naga = { version = "30.0.2", default-features = false, features = ["wgsl-in"] }

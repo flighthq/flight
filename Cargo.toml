@@ -207,6 +207,7 @@ flight-easing = { path = "crates/flight-easing", version = "0.8.0" }
 flight-encoding = { path = "crates/flight-encoding", version = "0.8.0" }
 flight-effects = { path = "crates/flight-effects", version = "0.8.0" }
 flight-geometry = { path = "crates/flight-geometry", version = "0.8.0" }
+flight-glsl-to-wgsl = { path = "crates/flight-glsl-to-wgsl", version = "0.8.0" }
 flight-haptics = { path = "crates/flight-haptics", version = "0.8.0" }
 flight-importdiagnostics = { path = "crates/flight-importdiagnostics", version = "0.8.0" }
 flight-image = { path = "crates/flight-image", version = "0.8.0" }

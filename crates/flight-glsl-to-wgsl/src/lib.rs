@@ -6,31 +6,9 @@
 //! are outside this interface. Translation uses the validator's default capabilities.
 //! A TypeScript translator is deferred to a separate Wasm package.
 
-/// The WebGPU shader stage supplied to the GLSL frontend.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
-pub enum GlslShaderStage {
-    Compute,
-    Fragment,
-    Vertex,
-}
+mod translate_glsl_to_wgsl;
 
-/// Parses and validates one shader stage and returns WGSL or a diagnostic from the failing phase.
-pub fn translate_glsl_to_wgsl(source: &str, stage: GlslShaderStage) -> Result<String, String> {
-    let stage = match stage {
-        GlslShaderStage::Compute => naga::ShaderStage::Compute,
-        GlslShaderStage::Fragment => naga::ShaderStage::Fragment,
-        GlslShaderStage::Vertex => naga::ShaderStage::Vertex,
-    };
-    let module = naga::front::glsl::Frontend::default()
-        .parse(&stage.into(), source)
-        .map_err(|error| error.emit_to_string(source))?;
-    let info = naga::valid::Validator::new(
-        naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::default(),
-    )
-    .validate(&module)
-    .map_err(|error| error.to_string())?;
-    return naga::back::wgsl::write_string(&module, &info, naga::back::wgsl::WriterFlags::empty())
-        .map_err(|error| error.to_string());
-}
+pub use translate_glsl_to_wgsl::GlslShaderStage;
+#[cfg(feature = "wgpu-effects")]
+pub use translate_glsl_to_wgsl::register_wgpu_custom_shader_glsl_source;
+pub use translate_glsl_to_wgsl::translate_glsl_to_wgsl;

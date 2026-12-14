@@ -28,6 +28,8 @@ mod flight_effects_wgpu_wgpu_contact_shadows_effect_test;
 mod flight_effects_wgpu_wgpu_convolution_effect_test;
 #[path = "wgpu_crt_effect_test.rs"]
 mod flight_effects_wgpu_wgpu_crt_effect_test;
+#[path = "wgpu_custom_shader_effect_test.rs"]
+mod flight_effects_wgpu_wgpu_custom_shader_effect_test;
 #[path = "wgpu_directional_blur_effect_test.rs"]
 mod flight_effects_wgpu_wgpu_directional_blur_effect_test;
 #[path = "wgpu_displacement_effect_test.rs"]

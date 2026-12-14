@@ -62,6 +62,8 @@ pub use flight_font_formats::*;
 pub use flight_geolocation::*;
 pub use flight_geometry::*;
 pub use flight_gizmo::*;
+#[cfg(feature = "glsl-to-wgsl")]
+pub use flight_glsl_to_wgsl::*;
 pub use flight_glyphatlas::*;
 pub use flight_gui::*;
 pub use flight_haptics::*;
@@ -348,12 +350,19 @@ pub mod geolocation {
     pub use flight_geolocation::*;
 }
 
+#[cfg(feature = "glsl-to-wgsl")]
+pub mod glsl_to_wgsl {
+    pub use flight_glsl_to_wgsl::*;
+}
+
 pub mod geometry {
     pub use flight_geometry::*;
 }
 
 pub mod gizmo {
     pub use flight_gizmo::*;
+#[cfg(feature = "glsl-to-wgsl")]
+pub use flight_glsl_to_wgsl::*;
 }
 
 pub mod glyphatlas {

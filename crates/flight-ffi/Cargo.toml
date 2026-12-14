@@ -26,6 +26,7 @@ name = "flight-offsets"
 path = "src/bin/offsets.rs"
 
 [features]
+glsl-to-wgsl = ["flight-sdk/glsl-to-wgsl"]
 # Noop-backend WGPU state and target producers plus a real native raster Canvas host for live C
 # tests of host-only ABI seams. Never part of the default library or header.
 stand-in-wgpu-host = ["dep:flight-host-canvas"]

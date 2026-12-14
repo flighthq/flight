@@ -15,6 +15,7 @@ pub use crate::wgpu_composite_effect::*;
 pub use crate::wgpu_contact_shadows_effect::*;
 pub use crate::wgpu_convolution_effect::*;
 pub use crate::wgpu_crt_effect::*;
+pub use crate::wgpu_custom_shader_effect::*;
 pub use crate::wgpu_directional_blur_effect::*;
 pub use crate::wgpu_displacement_effect::*;
 pub use crate::wgpu_dither_effect::*;

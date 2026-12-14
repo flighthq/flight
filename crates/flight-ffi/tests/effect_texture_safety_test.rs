@@ -16,6 +16,40 @@ fn wrapper(symbol: &str) -> &'static str {
 }
 
 #[test]
+fn custom_shader_effect_bindings_cross_the_native_surface() {
+    for name in [
+        "create_wgpu_custom_shader_effect_bindings",
+        "register_wgpu_custom_shader_effect",
+        "register_wgpu_custom_shader_source",
+        "set_custom_shader_effect_uniform_number",
+        "set_custom_shader_effect_uniform_numbers",
+        "set_wgpu_custom_shader_effect_bitmap_binding",
+        "set_wgpu_custom_shader_effect_uniform_binding",
+    ] {
+        let symbol = format!("flight_{name}");
+        assert!(HEADER.contains(&format!("{symbol}(")));
+        assert!(wrapper(&symbol).contains(&format!("flight_sdk::{name}(")));
+    }
+    assert!(HEADER.contains("flight_free_wgpu_custom_shader_effect_bindings("));
+    assert!(wrapper("flight_register_wgpu_custom_shader_source")
+        .contains("ffi_claim_wgpu_render_state(state, true)"));
+}
+
+#[test]
+fn glsl_translation_crosses_the_native_surface_only_with_the_feature() {
+    for name in [
+        "register_wgpu_custom_shader_glsl_source",
+        "translate_glsl_to_wgsl",
+    ] {
+        let symbol = format!("flight_{name}");
+        assert_eq!(HEADER.contains(&format!("{symbol}(")), cfg!(feature = "glsl-to-wgsl"));
+        if cfg!(feature = "glsl-to-wgsl") {
+            assert!(wrapper(&symbol).contains(&format!("flight_sdk::{name}(")));
+        }
+    }
+}
+
+#[test]
 fn wgpu_effect_textures_claim_state_and_refuse_mutable_aliases() {
     let body = wrapper("flight_apply_wgpu_effects_to_render_texture");
     let claim = body

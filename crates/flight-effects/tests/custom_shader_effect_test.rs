@@ -75,3 +75,36 @@ mod set_custom_shader_effect_bitmap_input {
         assert!(std::sync::Arc::ptr_eq(&inputs[1].1, &other));
     }
 }
+
+mod set_custom_shader_effect_uniform_number {
+    use super::*;
+
+    #[test]
+    fn replaces_a_named_value() {
+        let effect = create_custom_shader_effect();
+        set_custom_shader_effect_uniform_number(&effect, "weight", 0.25);
+        set_custom_shader_effect_uniform_number(&effect, "weight", 0.5);
+        let guard = effect.read().unwrap();
+        assert_eq!(
+            guard.uniforms.as_ref().unwrap().get("weight"),
+            Some(&CustomShaderUniformValue::Number(0.5)),
+        );
+    }
+}
+
+mod set_custom_shader_effect_uniform_numbers {
+    use super::*;
+
+    #[test]
+    fn copies_a_named_list() {
+        let effect = create_custom_shader_effect();
+        let mut values = [0.25, 0.5];
+        set_custom_shader_effect_uniform_numbers(&effect, "weights", &values);
+        values.fill(0.0);
+        let guard = effect.read().unwrap();
+        assert_eq!(
+            guard.uniforms.as_ref().unwrap().get("weights"),
+            Some(&CustomShaderUniformValue::NumberList(vec![0.25, 0.5])),
+        );
+    }
+}

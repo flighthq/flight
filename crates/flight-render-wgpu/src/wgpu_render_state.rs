@@ -340,6 +340,7 @@ pub fn build_wgpu_render_registries(options: &WgpuRenderStateOptions) -> WgpuRen
         color_adjustment_feature_guard: options.color_adjustment_feature_guard,
         custom_batch_shader_guard: None,
         custom_batch_shaders: None,
+        custom_effect_shaders: None,
         compressed_texture_decoder: options.compressed_texture_decoder.clone(),
         compressed_texture_upload: options.compressed_texture_upload,
         custom_material_shaders: Arc::new(

@@ -15,6 +15,7 @@ default = ["canvas", "gl", "wgpu"]
 canvas = ["dep:flight-scene2d-canvas"]
 # The native render backends are the heavy part of a build; leave a feature off to skip it.
 gl = ["dep:flight-effects-gl", "dep:flight-render-gl", "dep:flight-scene2d-gl", "dep:flight-scene3d-gl"]
+glsl-to-wgsl = ["wgpu", "dep:flight-glsl-to-wgsl", "flight-glsl-to-wgsl/wgpu-effects"]
 wgpu = ["dep:flight-effects-wgpu", "dep:flight-render-wgpu", "dep:flight-scene2d-wgpu", "dep:flight-scene3d-wgpu"]
 
 [lib]
@@ -66,6 +67,7 @@ flight-font-formats = { workspace = true }
 flight-geolocation = { workspace = true }
 flight-geometry = { workspace = true }
 flight-gizmo = { workspace = true }
+flight-glsl-to-wgsl = { workspace = true, optional = true }
 flight-glyphatlas = { workspace = true }
 flight-gui = { workspace = true }
 flight-haptics = { workspace = true }

@@ -976,6 +976,7 @@ dependencies = [
  "flight-render-wgpu",
  "flight-surface",
  "flight-texture",
+ "pollster",
  "wgpu",
 ]
 
@@ -1108,6 +1109,8 @@ dependencies = [
 name = "flight-glsl-to-wgsl"
 version = "0.8.0"
 dependencies = [
+ "flight-effects-wgpu",
+ "flight-render-wgpu",
  "naga",
 ]
 
@@ -2535,6 +2538,7 @@ dependencies = [
  "flight-geolocation",
  "flight-geometry",
  "flight-gizmo",
+ "flight-glsl-to-wgsl",
  "flight-glyphatlas",
  "flight-gui",
  "flight-haptics",

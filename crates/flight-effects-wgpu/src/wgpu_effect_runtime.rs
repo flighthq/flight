@@ -16,6 +16,7 @@ use flight_render_wgpu::{
 };
 
 use crate::types::*;
+use crate::wgpu_custom_shader_effect::WgpuCustomShaderEffectPipeline;
 
 /// The effect-pass infrastructure of one state (TS `WgpuEffectPassState`): the uniform ring
 /// buffer, the shared layouts and sampler, and the texture bind groups cached per view.
@@ -37,6 +38,8 @@ pub(crate) struct WgpuEffectPassState {
 #[derive(Default)]
 pub(crate) struct WgpuEffectRuntime {
     pub(crate) pass_state: Option<WgpuEffectPassState>,
+    pub(crate) custom_shader_pipelines:
+        HashMap<(String, wgpu::TextureFormat), WgpuCustomShaderEffectPipeline>,
     // getWgpuEffectPipeline's per-state Map<string, WgpuEffectPipeline>.
     pub(crate) program_pipelines: HashMap<String, Ref<WgpuEffectPipeline>>,
     // The per-module WeakMap<WgpuRenderState, WgpuEffectPipeline> caches, keyed by module role.
@@ -77,6 +80,26 @@ pub(crate) fn create_wgpu_effect_render_pipeline(
     format: wgpu::TextureFormat,
     blend: wgpu::BlendState,
 ) -> wgpu::RenderPipeline {
+    return create_wgpu_effect_render_pipeline_with_fragment(
+        native,
+        layout,
+        module,
+        module,
+        Some("fs_main"),
+        format,
+        blend,
+    );
+}
+
+pub(crate) fn create_wgpu_effect_render_pipeline_with_fragment(
+    native: &WgpuNativeDevice,
+    layout: &wgpu::PipelineLayout,
+    vertex_module: &wgpu::ShaderModule,
+    fragment_module: &wgpu::ShaderModule,
+    fragment_entry_point: Option<&str>,
+    format: wgpu::TextureFormat,
+    blend: wgpu::BlendState,
+) -> wgpu::RenderPipeline {
     let targets = [Some(wgpu::ColorTargetState {
         format,
         blend: Some(blend),
@@ -88,14 +111,14 @@ pub(crate) fn create_wgpu_effect_render_pipeline(
             label: None,
             layout: Some(layout),
             vertex: wgpu::VertexState {
-                module,
+                module: vertex_module,
                 entry_point: Some("vs_main"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[],
             },
             fragment: Some(wgpu::FragmentState {
-                module,
-                entry_point: Some("fs_main"),
+                module: fragment_module,
+                entry_point: fragment_entry_point,
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &targets,
             }),

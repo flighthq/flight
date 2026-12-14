@@ -30,7 +30,7 @@ fn fs_main(@location(0) uv : vec2f) -> @location(0) vec4f {
 }"#;
 
 // Pass-through blit. Minimal uniform struct required by the pipeline layout.
-const BLIT_WGSL: &str = r#"
+pub(crate) const BLIT_WGSL: &str = r#"
 struct Uniforms { _u : f32, _pad0 : f32, _pad1 : f32, _pad2 : f32, }
 @group(0) @binding(0) var<uniform> uni : Uniforms;
 @group(1) @binding(0) var tex : texture_2d<f32>;

@@ -387,6 +387,7 @@ pub struct WgpuRenderRegistries {
     // carries nothing.
     pub custom_batch_shader_guard: Option<WgpuCustomBatchShaderGuard>,
     pub custom_batch_shaders: Option<Arc<KindMap<WgpuCustomBatchShaderSource>>>,
+    pub custom_effect_shaders: Option<Arc<KindMap<Arc<WgpuCustomShaderEffectSource>>>>,
     pub custom_material_shaders: Arc<KindMap<WgpuCustomMaterialShaderSource>>,
     pub effects: Arc<KindMap<WgpuEffectRegistration>>,
     pub gpu_skinning: Option<&'static WgpuSkinningAdapter>,
@@ -396,6 +397,30 @@ pub struct WgpuRenderRegistries {
     pub shape_rasterizer: Option<ShapeRasterizer<WgpuRenderState>>,
     pub texture_resolvers: Arc<KindMap<WgpuTextureResolver>>,
     pub velocity_writers: Arc<KindMap<WgpuVelocityWriter>>,
+}
+
+/// Source and resource bindings for a fullscreen custom effect.
+#[derive(Clone, Debug)]
+pub struct WgpuCustomShaderEffectSource {
+    pub bindings: WgpuCustomShaderEffectBindings,
+    pub fragment_source: String,
+}
+
+/// Names and layouts in a custom effect's fragment shader.
+#[derive(Clone, Debug, Default)]
+pub struct WgpuCustomShaderEffectBindings {
+    pub bitmap_inputs: Vec<String>,
+    pub uniform_byte_size: u32,
+    pub uniforms: Vec<WgpuCustomShaderEffectUniformBinding>,
+}
+
+/// A named numeric value in the fragment shader's uniform buffer, with byte offsets and stride.
+#[derive(Clone, Debug)]
+pub struct WgpuCustomShaderEffectUniformBinding {
+    pub byte_offset: u32,
+    pub byte_stride: u32,
+    pub name: String,
+    pub value_count: u32,
 }
 
 /// What a WebGPU effect runner is handed (TS `WgpuEffectContext`): the state, the input it reads,

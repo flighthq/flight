@@ -4612,6 +4612,9 @@ fn get_scan_crates() -> Vec<&'static str> {
     if is_cargo_feature_enabled("CARGO_FEATURE_HOST_CANVAS") {
         crates.extend_from_slice(CANVAS_SCAN_CRATES);
     }
+    if is_cargo_feature_enabled("CARGO_FEATURE_GLSL_TO_WGSL") {
+        crates.push("flight-glsl-to-wgsl");
+    }
     crates.sort_unstable();
     return crates;
 }
@@ -7552,6 +7555,28 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
                 .insert(public_perimeter::get_export_key(native));
         }
     }
+    // The custom effect and translator are public native APIs. Their symbols use the normal
+    // lowering, ownership, and raw Haxe generation paths without a TypeScript facade.
+    let native_exports: &[&str] = match package {
+        "effects" => &[
+            "set_custom_shader_effect_uniform_number",
+            "set_custom_shader_effect_uniform_numbers",
+        ],
+        "effects-wgpu" => &[
+            "create_wgpu_custom_shader_effect_bindings",
+            "register_wgpu_custom_shader_effect",
+            "register_wgpu_custom_shader_source",
+            "set_wgpu_custom_shader_effect_bitmap_binding",
+            "set_wgpu_custom_shader_effect_uniform_binding",
+        ],
+        "glsl-to-wgsl" if is_cargo_feature_enabled("CARGO_FEATURE_GLSL_TO_WGSL") => &[
+            "GlslShaderStage",
+            "register_wgpu_custom_shader_glsl_source",
+            "translate_glsl_to_wgsl",
+        ],
+        _ => &[],
+    };
+    perimeter.public.extend(native_exports.iter().map(|name| public_perimeter::get_export_key(name)));
     return perimeter;
 }
 
