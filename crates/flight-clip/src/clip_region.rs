@@ -3,10 +3,7 @@
 use std::sync::{Arc, RwLock};
 
 use crate::clip_region_runtime::{
-    acquire_clip_region_from_pool, get_clip_region_contours_guard, get_clip_region_release_guard,
-    get_clip_region_use_guard, is_clip_region_released, release_clip_region_to_pool,
-    set_clip_region_contours_guard_slot, set_clip_region_release_guard_slot,
-    set_clip_region_use_guard_slot,
+    acquire_clip_region_from_pool, is_clip_region_released, release_clip_region_to_pool,
 };
 use crate::types::*;
 use flight_entity::{EntityConstruction, Ref, allocate_entity};
@@ -50,7 +47,6 @@ pub fn initialize_clip_region_from_contours(
     contours: &[Vec<f64>],
     winding: PathWinding,
 ) {
-    call_clip_region_contours_guard(contours);
     out.rect = create_rectangle(0.0, 0.0, 0.0, 0.0);
     set_rectangle_to_contours_bounds(&mut out.rect, contours);
     out.contours = Some(copy_clip_region_contours(contours));
@@ -74,16 +70,7 @@ pub fn acquire_clip_region() -> Ref<ClipRegion> {
     return create_empty_clip_region();
 }
 
-// flight-lint: allow(f64) clip contours preserve the source Path.data coordinate precision
-fn call_clip_region_contours_guard(contours: &[Vec<f64>]) {
-    if let Some(guard) = get_clip_region_contours_guard() {
-        guard(contours);
-    }
-}
-
 pub fn clip_region_contains_clip_region(a: &Ref<ClipRegion>, b: &Ref<ClipRegion>) -> bool {
-    guard_clip_region_use(a);
-    guard_clip_region_use(b);
     let a_rect = a.read().unwrap().rect.clone();
     let b_rect = b.read().unwrap().rect.clone();
     return encloses_rectangle(&a_rect, &b_rect);
@@ -91,7 +78,6 @@ pub fn clip_region_contains_clip_region(a: &Ref<ClipRegion>, b: &Ref<ClipRegion>
 
 // flight-lint: allow(f64) point queries compare against f64 contour coordinates from Path.data
 pub fn clip_region_contains_point(clip: &Ref<ClipRegion>, x: f64, y: f64) -> bool {
-    guard_clip_region_use(clip);
     let clip = clip.read().unwrap();
     if !contains_rectangle_point_xy(&clip.rect, x, y) {
         return false;
@@ -103,25 +89,20 @@ pub fn clip_region_contains_point(clip: &Ref<ClipRegion>, x: f64, y: f64) -> boo
 }
 
 pub fn clip_region_contains_rectangle(clip: &Ref<ClipRegion>, rectangle: &Rectangle) -> bool {
-    guard_clip_region_use(clip);
     return encloses_rectangle(&clip.read().unwrap().rect, rectangle);
 }
 
 pub fn clip_region_intersects_clip_region(a: &Ref<ClipRegion>, b: &Ref<ClipRegion>) -> bool {
-    guard_clip_region_use(a);
-    guard_clip_region_use(b);
     let a_rect = a.read().unwrap().rect.clone();
     let b_rect = b.read().unwrap().rect.clone();
     return intersects_rectangle(&a_rect, &b_rect);
 }
 
 pub fn clip_region_intersects_rectangle(clip: &Ref<ClipRegion>, rectangle: &Rectangle) -> bool {
-    guard_clip_region_use(clip);
     return intersects_rectangle(&clip.read().unwrap().rect, rectangle);
 }
 
 pub fn clone_clip_region(clip: &Ref<ClipRegion>) -> Ref<ClipRegion> {
-    guard_clip_region_use(clip);
     let clip = clip.read().unwrap();
     let mut out: ClipRegion = allocate_entity();
     out.rect = clone_rectangle(&clip.rect);
@@ -140,8 +121,6 @@ fn clone_clip_region_contours(contours: &Option<Vec<Vec<f64>>>) -> Option<Vec<Ve
 }
 
 pub fn copy_clip_region(out: &Ref<ClipRegion>, source: &Ref<ClipRegion>) {
-    guard_clip_region_use(out);
-    guard_clip_region_use(source);
     if Arc::ptr_eq(out, source) {
         return;
     }
@@ -194,8 +173,6 @@ fn equal_clip_region_rectangles(a: &Rectangle, b: &Rectangle) -> bool {
 }
 
 pub fn equals_clip_region(a: &Ref<ClipRegion>, b: &Ref<ClipRegion>) -> bool {
-    guard_clip_region_use(a);
-    guard_clip_region_use(b);
     if Arc::ptr_eq(a, b) {
         return true;
     }
@@ -246,20 +223,10 @@ pub fn explain_clip_region_contours(
 }
 
 pub fn get_clip_region_bounds(out: &mut Rectangle, clip: &Ref<ClipRegion>) {
-    guard_clip_region_use(clip);
     copy_rectangle(out, &clip.read().unwrap().rect);
 }
 
-fn guard_clip_region_use(clip: &Ref<ClipRegion>) {
-    if let Some(guard) = get_clip_region_use_guard() {
-        guard(clip);
-    }
-}
-
 pub fn intersect_clip_regions(out: &Ref<ClipRegion>, a: &Ref<ClipRegion>, b: &Ref<ClipRegion>) {
-    guard_clip_region_use(out);
-    guard_clip_region_use(a);
-    guard_clip_region_use(b);
     let (a_rect, a_contours, a_winding) = snapshot_clip_region(a);
     let (b_rect, b_contours, b_winding) = snapshot_clip_region(b);
     let x0 = a_rect.x.max(b_rect.x);
@@ -289,14 +256,12 @@ pub fn intersect_clip_regions(out: &Ref<ClipRegion>, a: &Ref<ClipRegion>, b: &Re
 }
 
 pub fn invalidate_clip_region(clip: &Ref<ClipRegion>) {
-    guard_clip_region_use(clip);
     let mut clip = clip.write().unwrap();
     let mutable_clip: &mut EntityConstruction<ClipRegion> = &mut clip;
     mutable_clip.version = mutable_clip.version.wrapping_add(1);
 }
 
 pub fn is_clip_region_empty(clip: &Ref<ClipRegion>) -> bool {
-    guard_clip_region_use(clip);
     let clip = clip.read().unwrap();
     if is_empty_rectangle(&clip.rect) {
         return true;
@@ -308,14 +273,11 @@ pub fn is_clip_region_empty(clip: &Ref<ClipRegion>) -> bool {
 }
 
 pub fn is_clip_region_rectangular(clip: &Ref<ClipRegion>) -> bool {
-    guard_clip_region_use(clip);
     return clip.read().unwrap().contours.is_none();
 }
 
 // flight-lint: allow(f64) normalization compares the original f64 Path.data contour coordinates
 pub fn normalize_clip_region(out: &Ref<ClipRegion>, clip: &Ref<ClipRegion>) {
-    guard_clip_region_use(out);
-    guard_clip_region_use(clip);
     let (rect, contours, winding) = snapshot_clip_region(clip);
     let normalized = normalized_clip_region_bounds(&contours);
     let mut out = out.write().unwrap();
@@ -405,9 +367,6 @@ fn point_in_contours(contours: &[Vec<f64>], winding: PathWinding, px: f64, py: f
 }
 
 pub fn release_clip_region(clip: &Ref<ClipRegion>) {
-    if let Some(guard) = get_clip_region_release_guard() {
-        guard(clip);
-    }
     release_clip_region_to_pool(clip);
 }
 
@@ -445,22 +404,12 @@ fn select_contours(
     return (None, PathWinding::NonZero);
 }
 
-pub fn set_clip_region_contours_guard(guard: Option<ClipRegionContoursGuard>) {
-    set_clip_region_contours_guard_slot(guard);
-}
-
-pub fn set_clip_region_release_guard(guard: Option<ClipRegionReleaseGuard>) {
-    set_clip_region_release_guard_slot(guard);
-}
-
 // flight-lint: allow(f64) clip contours preserve the source Path.data coordinate precision
 pub fn set_clip_region_to_contours(
     out: &Ref<ClipRegion>,
     contours: &[Vec<f64>],
     winding: PathWinding,
 ) {
-    guard_clip_region_use(out);
-    call_clip_region_contours_guard(contours);
     let mut out = out.write().unwrap();
     let mutable_out: &mut EntityConstruction<ClipRegion> = &mut out;
     set_rectangle_to_contours_bounds(&mut mutable_out.rect, contours);
@@ -470,17 +419,12 @@ pub fn set_clip_region_to_contours(
 }
 
 pub fn set_clip_region_to_rectangle(out: &Ref<ClipRegion>, rectangle: &Rectangle) {
-    guard_clip_region_use(out);
     let mut out = out.write().unwrap();
     let mutable_out: &mut EntityConstruction<ClipRegion> = &mut out;
     mutable_out.rect = clone_rectangle(rectangle);
     mutable_out.contours = None;
     mutable_out.winding = PathWinding::NonZero;
     mutable_out.version = mutable_out.version.wrapping_add(1);
-}
-
-pub fn set_clip_region_use_guard(guard: Option<ClipRegionUseGuard>) {
-    set_clip_region_use_guard_slot(guard);
 }
 
 // flight-lint: allow(f64) contour bounds are written exactly into the f64 Rectangle contract
@@ -527,8 +471,6 @@ fn snapshot_clip_region(clip: &Ref<ClipRegion>) -> (Rectangle, Option<Vec<Vec<f6
 
 // flight-lint: allow(f64) affine transforms operate on exact f64 Path.data contour coordinates
 pub fn transform_clip_region(out: &Ref<ClipRegion>, clip: &Ref<ClipRegion>, matrix: &Matrix) {
-    guard_clip_region_use(out);
-    guard_clip_region_use(clip);
     let (rect, contours, winding) = snapshot_clip_region(clip);
     let mut out = out.write().unwrap();
     let mutable_out: &mut EntityConstruction<ClipRegion> = &mut out;
@@ -589,9 +531,6 @@ pub fn transform_clip_region(out: &Ref<ClipRegion>, clip: &Ref<ClipRegion>, matr
 }
 
 pub fn union_clip_regions(out: &Ref<ClipRegion>, a: &Ref<ClipRegion>, b: &Ref<ClipRegion>) {
-    guard_clip_region_use(out);
-    guard_clip_region_use(a);
-    guard_clip_region_use(b);
     let (a_rect, a_contours, a_winding) = snapshot_clip_region(a);
     let (b_rect, b_contours, b_winding) = snapshot_clip_region(b);
     let mut out = out.write().unwrap();

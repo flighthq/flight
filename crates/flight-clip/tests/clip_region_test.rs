@@ -1,7 +1,7 @@
 //! flight-compiler: string-union PathWinding
 //! flight-compiler: nullable-options
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use flight_geometry::{create_matrix, create_rectangle};
 use flight_path::{append_path_line_to, append_path_move_to, create_path};
@@ -14,16 +14,6 @@ fn contours() -> Vec<Vec<f64>> {
 
 fn triangle() -> Vec<Vec<f64>> {
     return vec![vec![0.0, 0.0, 10.0, 0.0, 5.0, 10.0]];
-}
-
-struct GuardCalls {
-    values: Vec<i32>,
-}
-
-type SharedGuardCalls = Arc<Mutex<GuardCalls>>;
-
-fn guard_calls() -> SharedGuardCalls {
-    return Arc::new(Mutex::new(GuardCalls { values: Vec::new() }));
 }
 
 mod acquire_clip_region {
@@ -493,49 +483,6 @@ mod release_clip_region {
     }
 }
 
-mod set_clip_region_contours_guard {
-    use super::*;
-
-    #[test]
-    fn calls_the_installed_slot_with_every_contour_set_valid_or_not() {
-        let calls = guard_calls();
-        let recorded = calls.clone();
-        set_clip_region_contours_guard(Some(Arc::new(move |contours| {
-            recorded.lock().unwrap().values.push(contours.len() as i32);
-        })));
-        let _ = create_clip_region_from_contours(&[vec![0.0, 0.0, 1.0]], PathWinding::NonZero);
-        let clip = create_clip_region_from_contours(&triangle(), PathWinding::NonZero);
-        set_clip_region_to_contours(&clip, &triangle(), PathWinding::NonZero);
-        assert_eq!(calls.lock().unwrap().values, vec![1, 1, 1]);
-        set_clip_region_contours_guard(None);
-    }
-}
-
-mod set_clip_region_release_guard {
-    use super::*;
-
-    #[test]
-    fn calls_the_installed_slot_before_every_release() {
-        let calls = guard_calls();
-        let recorded = calls.clone();
-        set_clip_region_release_guard(Some(Arc::new(move |clip| {
-            recorded
-                .lock()
-                .unwrap()
-                .values
-                .push((explain_clip_region(clip).status == ClipRegionStatus::Released) as i32);
-        })));
-        let clip = acquire_clip_region();
-        release_clip_region(&clip);
-        release_clip_region(&clip);
-        // The slot runs before each release, so it sees the second release as a double release.
-        assert_eq!(calls.lock().unwrap().values, vec![0, 1]);
-        let _ = acquire_clip_region();
-        let _ = acquire_clip_region();
-        set_clip_region_release_guard(None);
-    }
-}
-
 mod set_clip_region_to_contours {
     use super::*;
 
@@ -564,30 +511,6 @@ mod set_clip_region_to_rectangle {
         assert_eq!(out.rect, create_rectangle(5.0, 6.0, 7.0, 8.0));
         assert_eq!(out.winding, PathWinding::NonZero);
         assert_eq!(out.version, 1);
-    }
-}
-
-mod set_clip_region_use_guard {
-    use super::*;
-
-    #[test]
-    fn calls_the_installed_slot_on_every_use() {
-        let calls = guard_calls();
-        let recorded = calls.clone();
-        set_clip_region_use_guard(Some(Arc::new(move |clip| {
-            recorded
-                .lock()
-                .unwrap()
-                .values
-                .push((explain_clip_region(clip).status == ClipRegionStatus::Released) as i32);
-        })));
-        let clip = acquire_clip_region();
-        let _ = clip_region_contains_point(&clip, 0.0, 0.0);
-        release_clip_region(&clip);
-        let _ = clip_region_contains_point(&clip, 0.0, 0.0);
-        assert_eq!(calls.lock().unwrap().values, vec![0, 1]);
-        let _ = acquire_clip_region();
-        set_clip_region_use_guard(None);
     }
 }
 

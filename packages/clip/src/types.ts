@@ -1,6 +1,7 @@
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
 import type { Rectangle } from '@flighthq/geometry/contract';
+import type { LogState } from '@flighthq/log/contract';
 import type { PathWinding as SharedPathWinding } from '@flighthq/path/contract';
 
 /** A hard geometric clip region, represented as a rectangle or flattened contours. */
@@ -23,11 +24,13 @@ export interface ClipRegionContoursExplanation {
   reason: ClipRegionContoursReason;
 }
 
-export type ClipRegionContoursGuard = (contours: Readonly<ReadonlyArray<ReadonlyArray<number>>>) => void;
-
-export type ClipRegionReleaseGuard = (clip: Readonly<ClipRegion>) => void;
-
-export type ClipRegionUseGuard = (clip: Readonly<ClipRegion>) => void;
+// The opt-in clip diagnostics: where the guarded entry points report and the clock they sample when
+// they do. Core clip operations never read it; only the guarded entry points take it.
+export interface ClipGuards extends EntityRaw {
+  [EntityRuntimeKey]: EntityRuntime | undefined;
+  logState: Readonly<LogState>;
+  clock: () => number;
+}
 
 export const PathWinding = {
   EvenOdd: 'evenOdd',

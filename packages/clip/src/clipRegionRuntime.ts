@@ -5,16 +5,13 @@ import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityRaw } from '@flighthq/entity/contract';
 
 import { getClipRegionStateBinding } from './clipRegionState.ts';
-import type { ClipRegion, ClipRegionContoursGuard, ClipRegionReleaseGuard, ClipRegionUseGuard } from './types.ts';
+import type { ClipRegion } from './types.ts';
 
 interface ClipRegionStateRaw extends EntityRaw {}
 
 interface ClipRegionRuntime {
   pool: ClipRegion[];
   poolSize: number;
-  contoursGuard: ClipRegionContoursGuard | null;
-  releaseGuard: ClipRegionReleaseGuard | null;
-  useGuard: ClipRegionUseGuard | null;
 }
 
 export function acquireClipRegionFromPool(): ClipRegion | null {
@@ -31,9 +28,6 @@ export function createClipRegionState(): ClipRegionStateRaw {
   clipRegionStateStateStore.set(out, {
     pool: [],
     poolSize: 0,
-    contoursGuard: null,
-    releaseGuard: null,
-    useGuard: null,
   });
   return out;
 }
@@ -53,23 +47,8 @@ function getBoundClipRegionRuntime(): ClipRegionRuntime {
   return getClipRegionRuntime(state);
 }
 
-export function getClipRegionContoursGuard(): ClipRegionContoursGuard | null {
-  let runtime = getBoundClipRegionRuntime();
-  return runtime.contoursGuard;
-}
-
-export function getClipRegionReleaseGuard(): ClipRegionReleaseGuard | null {
-  let runtime = getBoundClipRegionRuntime();
-  return runtime.releaseGuard;
-}
-
 function getClipRegionRuntime(state: ClipRegionStateRaw): ClipRegionRuntime {
   return clipRegionStateStateStore.get(state)!;
-}
-
-export function getClipRegionUseGuard(): ClipRegionUseGuard | null {
-  let runtime = getBoundClipRegionRuntime();
-  return runtime.useGuard;
 }
 
 export function isClipRegionReleased(clip: ClipRegion): boolean {
@@ -86,21 +65,6 @@ export function releaseClipRegionToPool(clip: ClipRegion): void {
     runtime.pool.push(clip);
   }
   runtime.poolSize += 1;
-}
-
-export function setClipRegionContoursGuardSlot(guard: ClipRegionContoursGuard | null): void {
-  let runtime = getBoundClipRegionRuntime();
-  runtime.contoursGuard = guard;
-}
-
-export function setClipRegionReleaseGuardSlot(guard: ClipRegionReleaseGuard | null): void {
-  let runtime = getBoundClipRegionRuntime();
-  runtime.releaseGuard = guard;
-}
-
-export function setClipRegionUseGuardSlot(guard: ClipRegionUseGuard | null): void {
-  let runtime = getBoundClipRegionRuntime();
-  runtime.useGuard = guard;
 }
 
 // Crate-private `ClipRegionState.state`, keyed by entity identity and reachable only from this package's modules.

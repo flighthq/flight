@@ -3,6 +3,13 @@
 
 export * from './contract.clip-types.ts';
 export {
+  createClipGuards,
+  createGuardedClipRegionFromContours,
+  initializeClipGuards,
+  releaseGuardedClipRegion,
+  setGuardedClipRegionToContours,
+} from './clipGuards.ts';
+export {
   acquireClipRegion,
   clipRegionContainsClipRegion,
   clipRegionContainsPoint,
@@ -25,11 +32,8 @@ export {
   isClipRegionRectangular,
   normalizeClipRegion,
   releaseClipRegion,
-  setClipRegionContoursGuard,
-  setClipRegionReleaseGuard,
   setClipRegionToContours,
   setClipRegionToRectangle,
-  setClipRegionUseGuard,
   transformClipRegion,
   unionClipRegions,
 } from './clipRegion.ts';
@@ -40,4 +44,3 @@ export {
   createClipRegionFromRoundedRectangle,
   initializeClipRegionFromPath,
 } from './clipRegionShapes.ts';
-export { disableClipGuards, enableClipGuards } from './enableClipGuards.ts';

@@ -33,20 +33,11 @@ import {
   isClipRegionRectangular,
   normalizeClipRegion,
   releaseClipRegion,
-  setClipRegionContoursGuard,
-  setClipRegionReleaseGuard,
   setClipRegionToContours,
   setClipRegionToRectangle,
-  setClipRegionUseGuard,
   transformClipRegion,
   unionClipRegions,
 } from './contract.ts';
-
-type SharedGuardCalls = { value: GuardCalls };
-
-interface GuardCalls {
-  values: number[];
-}
 
 function contours(): number[][] {
   return [[0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0]];
@@ -54,10 +45,6 @@ function contours(): number[][] {
 
 function triangle(): number[][] {
   return [[0.0, 0.0, 10.0, 0.0, 5.0, 10.0]];
-}
-
-function guardCalls(): SharedGuardCalls {
-  return { value: { values: [] } };
 }
 
 describe('acquireClipRegion', () => {
@@ -366,39 +353,6 @@ describe('releaseClipRegion', () => {
   });
 });
 
-describe('setClipRegionContoursGuard', () => {
-  it('calls the installed slot with every contour set valid or not', () => {
-    const calls = guardCalls();
-    const recorded = calls;
-    setClipRegionContoursGuard((contours) => {
-      recorded.value.values.push(contours.length);
-    });
-    createClipRegionFromContours([[0.0, 0.0, 1.0]], 'nonZero');
-    const clip = createClipRegionFromContours(triangle(), 'nonZero');
-    setClipRegionToContours(clip, triangle(), 'nonZero');
-    expect(calls.value.values).toEqual([1, 1, 1]);
-    setClipRegionContoursGuard(null);
-  });
-});
-
-describe('setClipRegionReleaseGuard', () => {
-  it('calls the installed slot before every release', () => {
-    const calls = guardCalls();
-    const recorded = calls;
-    setClipRegionReleaseGuard((clip) => {
-      recorded.value.values.push(explainClipRegion(clip).status === 'released' ? 1 : 0);
-    });
-    const clip = acquireClipRegion();
-    releaseClipRegion(clip);
-    releaseClipRegion(clip);
-    // The slot runs before each release, so it sees the second release as a double release.
-    expect(calls.value.values).toEqual([0, 1]);
-    acquireClipRegion();
-    acquireClipRegion();
-    setClipRegionReleaseGuard(null);
-  });
-});
-
 describe('setClipRegionToContours', () => {
   it('deep copies recomputes bounds and bumps version', () => {
     let out = createClipRegionFromRectangle(createRectangle(0.0, 0.0, 0.0, 0.0));
@@ -419,23 +373,6 @@ describe('setClipRegionToRectangle', () => {
     expect(out.rect).toEqual(createRectangle(5.0, 6.0, 7.0, 8.0));
     expect(out.winding).toEqual('nonZero');
     expect(out.version).toEqual(1);
-  });
-});
-
-describe('setClipRegionUseGuard', () => {
-  it('calls the installed slot on every use', () => {
-    const calls = guardCalls();
-    const recorded = calls;
-    setClipRegionUseGuard((clip) => {
-      recorded.value.values.push(explainClipRegion(clip).status === 'released' ? 1 : 0);
-    });
-    const clip = acquireClipRegion();
-    clipRegionContainsPoint(clip, 0.0, 0.0);
-    releaseClipRegion(clip);
-    clipRegionContainsPoint(clip, 0.0, 0.0);
-    expect(calls.value.values).toEqual([0, 1]);
-    acquireClipRegion();
-    setClipRegionUseGuard(null);
   });
 });
 

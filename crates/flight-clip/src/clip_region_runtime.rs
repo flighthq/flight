@@ -6,9 +6,7 @@ use std::sync::{Arc, RwLock};
 use flight_entity::{EntityRuntimeSlot, Ref, allocate_entity};
 
 use crate::clip_region_state::get_clip_region_state_binding;
-use crate::types::{
-    ClipRegion, ClipRegionContoursGuard, ClipRegionReleaseGuard, ClipRegionUseGuard,
-};
+use crate::types::ClipRegion;
 
 pub(crate) struct ClipRegionState {
     runtime: EntityRuntimeSlot,
@@ -18,9 +16,6 @@ pub(crate) struct ClipRegionState {
 pub(crate) struct ClipRegionRuntime {
     pub pool: Vec<Ref<ClipRegion>>,
     pub pool_size: usize,
-    pub contours_guard: Option<ClipRegionContoursGuard>,
-    pub release_guard: Option<ClipRegionReleaseGuard>,
-    pub use_guard: Option<ClipRegionUseGuard>,
 }
 
 pub fn create_clip_region_state() -> Ref<ClipRegionState> {
@@ -28,9 +23,6 @@ pub fn create_clip_region_state() -> Ref<ClipRegionState> {
     out.state = Arc::new(RwLock::new(ClipRegionRuntime {
         pool: Vec::new(),
         pool_size: 0,
-        contours_guard: None,
-        release_guard: None,
-        use_guard: None,
     }));
     return Arc::new(RwLock::new(out));
 }
@@ -60,26 +52,8 @@ fn get_bound_clip_region_runtime() -> Ref<ClipRegionRuntime> {
     return get_clip_region_runtime(&state);
 }
 
-pub fn get_clip_region_contours_guard() -> Option<ClipRegionContoursGuard> {
-    let runtime = get_bound_clip_region_runtime();
-    let runtime = runtime.read().unwrap();
-    return runtime.contours_guard.clone();
-}
-
-pub fn get_clip_region_release_guard() -> Option<ClipRegionReleaseGuard> {
-    let runtime = get_bound_clip_region_runtime();
-    let runtime = runtime.read().unwrap();
-    return runtime.release_guard.clone();
-}
-
 fn get_clip_region_runtime(state: &ClipRegionState) -> Ref<ClipRegionRuntime> {
     return state.state.clone();
-}
-
-pub fn get_clip_region_use_guard() -> Option<ClipRegionUseGuard> {
-    let runtime = get_bound_clip_region_runtime();
-    let runtime = runtime.read().unwrap();
-    return runtime.use_guard.clone();
 }
 
 pub fn is_clip_region_released(clip: &Ref<ClipRegion>) -> bool {
@@ -100,24 +74,6 @@ pub fn release_clip_region_to_pool(clip: &Ref<ClipRegion>) {
     runtime.pool_size += 1;
 }
 
-pub fn set_clip_region_contours_guard_slot(guard: Option<ClipRegionContoursGuard>) {
-    let runtime = get_bound_clip_region_runtime();
-    let mut runtime = runtime.write().unwrap();
-    runtime.contours_guard = guard;
-}
-
-pub fn set_clip_region_release_guard_slot(guard: Option<ClipRegionReleaseGuard>) {
-    let runtime = get_bound_clip_region_runtime();
-    let mut runtime = runtime.write().unwrap();
-    runtime.release_guard = guard;
-}
-
-pub fn set_clip_region_use_guard_slot(guard: Option<ClipRegionUseGuard>) {
-    let runtime = get_bound_clip_region_runtime();
-    let mut runtime = runtime.write().unwrap();
-    runtime.use_guard = guard;
-}
-
 impl Default for ClipRegionState {
     fn default() -> Self {
         return ClipRegionState {
@@ -125,9 +81,6 @@ impl Default for ClipRegionState {
             state: Arc::new(RwLock::new(ClipRegionRuntime {
                 pool: Vec::new(),
                 pool_size: 0,
-                contours_guard: None,
-                release_guard: None,
-                use_guard: None,
             })),
         };
     }

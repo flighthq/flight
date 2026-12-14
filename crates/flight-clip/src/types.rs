@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use flight_entity::{EntityRuntimeSlot, Ref};
+use flight_entity::EntityRuntimeSlot;
 use flight_geometry::{Rectangle, create_rectangle};
 pub use flight_path::PathWinding;
 
@@ -59,12 +59,14 @@ pub struct ClipRegionContoursExplanation {
     pub reason: ClipRegionContoursReason,
 }
 
-// flight-lint: allow(f64) contour guards receive the exact f64 source coordinate arrays
-pub type ClipRegionContoursGuard = Arc<dyn Fn(&[Vec<f64>]) + Send + Sync>;
-
-pub type ClipRegionReleaseGuard = Arc<dyn Fn(&Ref<ClipRegion>) + Send + Sync>;
-
-pub type ClipRegionUseGuard = Arc<dyn Fn(&Ref<ClipRegion>) + Send + Sync>;
+/// The opt-in clip diagnostics: where the guarded entry points report and the clock they sample
+/// when they do. Core clip operations never read it; only the guarded entry points take it.
+// flight-lint: allow(f64) the injected clock returns a millisecond operation timestamp
+pub struct ClipGuards {
+    runtime: EntityRuntimeSlot,
+    pub log_state: flight_log::LogStateRef,
+    pub clock: Arc<dyn Fn() -> f64 + Send + Sync>,
+}
 
 impl Default for ClipRegion {
     fn default() -> Self {
@@ -79,3 +81,15 @@ impl Default for ClipRegion {
 }
 
 flight_entity::impl_entity!(ClipRegion);
+
+impl Default for ClipGuards {
+    fn default() -> Self {
+        return ClipGuards {
+            runtime: EntityRuntimeSlot::default(),
+            log_state: Arc::new(std::sync::RwLock::new(flight_log::create_log_state())),
+            clock: Arc::new(|| 0.0),
+        };
+    }
+}
+
+flight_entity::impl_entity!(ClipGuards);
