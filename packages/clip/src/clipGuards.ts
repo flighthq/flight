@@ -1,6 +1,3 @@
-// Generated from crates/flight-clip/src/clip_guards.rs by flight-compiler.
-// Rust is authoritative; run `npm run generate` after changing it.
-
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
 import type { LogState } from '@flighthq/log/contract';
@@ -62,14 +59,15 @@ export function releaseGuardedClipRegion(guards: Readonly<ClipGuards>, clip: Cli
     return;
   }
   {
-    const region: EntityConstruction<ClipRegion> = clip;
-    region.rect.x = 0.0;
-    region.rect.y = 0.0;
-    region.rect.width = 0.0;
-    region.rect.height = 0.0;
-    region.contours = null;
-    region.winding = 'nonZero';
-    region.version = (region.version + 1) >>> 0;
+    let region = clip;
+    const mutableRegion: EntityConstruction<ClipRegion> = region;
+    mutableRegion.rect.x = 0;
+    mutableRegion.rect.y = 0;
+    mutableRegion.rect.width = 0;
+    mutableRegion.rect.height = 0;
+    mutableRegion.contours = null;
+    mutableRegion.winding = 'nonZero';
+    mutableRegion.version = (mutableRegion.version + 1) >>> 0;
   }
   releaseClipRegion(clip);
 }

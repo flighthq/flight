@@ -706,9 +706,15 @@ try {
     }
 
     if (rootMode === 'generate') {
+      // A package's `contract.<name>-types.ts` lane is hand-owned (it carries the types-only project
+      // other packages reference), so the generated contract keeps re-exporting it.
+      const existingContract = existsSync(packageContractPath) ? readFileSync(packageContractPath, 'utf8') : '';
+      const typesLanes = [...existingContract.matchAll(/^export \* from '(\.\/contract\.[\w-]+-types\.ts)';$/gm)]
+        .map((match) => `export * from '${match[1]}';\n`)
+        .join('');
       writeGenerated(
         join(stagingSourceRoot, 'contract.ts'),
-        contractExports(crateRoot, modules, symbolModules, symbols) + externalExports.output,
+        typesLanes + contractExports(crateRoot, modules, symbolModules, symbols) + externalExports.output,
         rootRustPath,
       );
       writeGenerated(

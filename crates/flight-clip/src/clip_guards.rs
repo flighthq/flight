@@ -1,8 +1,13 @@
+//! flight-compiler: target-native
 //! flight-compiler: nullable-options
+
+//! Opt-in clip diagnostics (TS `clipGuards.ts`). Like the other guard tiers that take a caller's
+//! `LogState`, its TypeScript twin is hand-owned; core clip modules never import it.
 
 use std::sync::Arc;
 
-use flight_entity::{Ref, allocate_entity};
+use flight_entity::{EntityConstruction, Ref, allocate_entity};
+use flight_log::LogStateRef;
 
 use crate::clip_log::log_clip_warning;
 use crate::clip_region::{
@@ -19,7 +24,7 @@ const DOUBLE_RELEASE_MESSAGE: &str = "releaseGuardedClipRegion: this region is a
 /// guarded entry point reports a misuse.
 // flight-lint: allow(f64) the injected clock returns a millisecond operation timestamp
 pub fn create_clip_guards(
-    log_state: &flight_log::LogStateRef,
+    log_state: &LogStateRef,
     clock: Arc<dyn Fn() -> f64 + Send + Sync>,
 ) -> ClipGuards {
     let mut out: ClipGuards = allocate_entity();
@@ -42,7 +47,7 @@ pub fn create_guarded_clip_region_from_contours(
 // flight-lint: allow(f64) the injected clock returns a millisecond operation timestamp
 pub fn initialize_clip_guards(
     out: &mut ClipGuards,
-    log_state: &flight_log::LogStateRef,
+    log_state: &LogStateRef,
     clock: Arc<dyn Fn() -> f64 + Send + Sync>,
 ) {
     out.log_state = log_state.clone();
@@ -68,13 +73,14 @@ pub fn release_guarded_clip_region(guards: &ClipGuards, clip: &Ref<ClipRegion>) 
     }
     {
         let mut region = clip.write().unwrap();
-        region.rect.x = 0.0;
-        region.rect.y = 0.0;
-        region.rect.width = 0.0;
-        region.rect.height = 0.0;
-        region.contours = None;
-        region.winding = PathWinding::NonZero;
-        region.version = region.version.wrapping_add(1);
+        let mutable_region: &mut EntityConstruction<ClipRegion> = &mut region;
+        mutable_region.rect.x = 0.0;
+        mutable_region.rect.y = 0.0;
+        mutable_region.rect.width = 0.0;
+        mutable_region.rect.height = 0.0;
+        mutable_region.contours = None;
+        mutable_region.winding = PathWinding::NonZero;
+        mutable_region.version = mutable_region.version.wrapping_add(1);
     }
     release_clip_region(clip);
 }
