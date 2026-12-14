@@ -9,7 +9,6 @@ use crate::support::*;
 fn assert_no_unfilled_slots(host: &AudioCodecsHost) {
     let decode = get_audio_codecs_host_decode_capabilities(host);
     assert!(decode.aac.is_none());
-    assert!(decode.flac.is_none());
     assert!(decode.mp4.is_none());
     assert!(decode.webm.is_none());
 }
@@ -20,6 +19,7 @@ fn find_slot<'a>(
 ) -> Option<&'a HostAudioDecodeFormatCapability> {
     let decode = get_audio_codecs_host_decode_capabilities(host);
     return match format {
+        "flac" => decode.flac.as_ref(),
         "mp3" => decode.mp3.as_ref(),
         "ogg" => decode.ogg.as_ref(),
         _ => decode.wav.as_ref(),
@@ -90,10 +90,10 @@ mod decode_audio_with_audio_codecs_host {
     #[test]
     fn rejects_unknown_mime_types_and_empty_input_without_decoding() {
         let host = create_default_host();
-        for mime_type in ["audio/aac", "audio/flac", "", "text/plain"] {
+        for mime_type in ["audio/aac", "", "text/plain"] {
             assert!(decode_audio_with_audio_codecs_host(&host, b"RIFF", mime_type, None).is_none());
         }
-        for mime_type in ["audio/wav", "audio/ogg", "audio/mpeg"] {
+        for mime_type in ["audio/flac", "audio/wav", "audio/ogg", "audio/mpeg"] {
             assert!(decode_audio_with_audio_codecs_host(&host, &[], mime_type, None).is_none());
         }
     }
@@ -160,7 +160,7 @@ mod explain_audio_codecs_host_decode {
     fn distinguishes_unknown_unavailable_empty_oversized_and_aborted_input() {
         let host = create_default_host();
         assert_reason(
-            &explain_audio_codecs_host_decode(&host, b"fLaC", "audio/flac", None),
+            &explain_audio_codecs_host_decode(&host, b"fLaC", "audio/aac", None),
             AudioCodecsHostDecodeExplanationReason::UnsupportedMimeType,
         );
         let wav_reason = if cfg!(feature = "wav") {
@@ -298,7 +298,9 @@ mod get_audio_codecs_host_codec_capability {
             ("audio/mpeg", mp3),
             ("audio/mpeg; codecs=\"mp3\"", mp3),
             ("audio/mpeg; codecs=\"opus\"", false),
-            ("audio/flac", false),
+            ("audio/flac", cfg!(feature = "flac")),
+            ("audio/x-flac; codecs=flac", cfg!(feature = "flac")),
+            ("audio/flac; codecs=opus", false),
             ("", false),
         ];
         for (mime_type, expected) in cases {
@@ -315,9 +317,10 @@ mod get_audio_codecs_host_decode_capabilities {
     use super::*;
 
     #[test]
-    fn fills_only_enabled_mp3_ogg_and_wav_slots() {
+    fn fills_only_enabled_codec_slots() {
         let host = create_default_host();
         let decode = get_audio_codecs_host_decode_capabilities(&host);
+        assert_eq!(decode.flac.is_some(), cfg!(feature = "flac"));
         assert_eq!(decode.mp3.is_some(), cfg!(feature = "mp3"));
         assert_eq!(decode.wav.is_some(), cfg!(feature = "wav"));
         assert_eq!(decode.ogg.is_some(), cfg!(feature = "ogg"));
@@ -329,6 +332,8 @@ mod get_audio_codecs_host_decode_capabilities {
         let host = create_default_host();
         let decode = get_audio_codecs_host_decode_capabilities(&host);
         let aliases = [
+            ("audio/flac", "flac"),
+            ("audio/x-flac; codecs=flac", "flac"),
             ("audio/wav", "wav"),
             ("audio/wave", "wav"),
             ("audio/x-wav", "wav"),

@@ -1176,6 +1176,7 @@ dependencies = [
  "lewton",
  "nanomp3",
  "ogg",
+ "rusty_flac",
 ]
 
 [[package]]
@@ -4760,6 +4761,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "rusty_flac"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a8772fd8e55385dc7104fa6fc62b7fd11905bb596c8ee9e76b8236f2e3cd5a0d"
 
 [[package]]
 name = "rustybuzz"

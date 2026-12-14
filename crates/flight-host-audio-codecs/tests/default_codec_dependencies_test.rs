@@ -43,6 +43,7 @@ const REGISTRY_PACKAGES: &[&str] = &[
     "pin-project-lite v0.2.19",
     "proc-macro2 v1.0.107",
     "quote v1.0.47",
+    "rusty_flac v0.5.2",
     "slab v0.4.12",
     "syn v3.0.10",
     "tinyvec v1.13.3",

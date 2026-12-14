@@ -2,6 +2,8 @@
 
 mod audio_codecs_host;
 mod decoded_audio;
+#[cfg(feature = "flac")]
+mod flac_decoder;
 #[cfg(test)]
 #[path = "../tests/generated_media.rs"]
 mod generated_media;

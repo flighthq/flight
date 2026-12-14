@@ -206,7 +206,7 @@ static int check_decode(char **paths) {
   CHECK(flight_get_audio_codecs_host_codec_capability(host) == audio_codec);
   CHECK(flight_can_play_audio_type((void *)audio_codec, "audio/wav"));
   CHECK(flight_can_play_audio_type((void *)audio_codec, "audio/ogg; codecs=vorbis"));
-  CHECK(!flight_can_play_audio_type((void *)audio_codec, "audio/flac"));
+  CHECK(flight_can_play_audio_type((void *)audio_codec, "audio/flac"));
 
   /* Stereo WAV and mono Ogg Vorbis decode to exactly the samples the Rust API decodes. */
   char *error = NULL;
@@ -225,7 +225,7 @@ static int check_decode(char **paths) {
   void *ready = flight_explain_audio_codecs_host_decode(host, wav, wav_length, "audio/wav");
   CHECK(flight_get_audio_codecs_host_decode_explanation_reason(ready) == 0);
   flight_free_audio_codecs_host_decode_explanation(ready);
-  void *unsupported = flight_explain_audio_codecs_host_decode(host, wav, wav_length, "audio/flac");
+  void *unsupported = flight_explain_audio_codecs_host_decode(host, wav, wav_length, "audio/aac");
   CHECK(flight_get_audio_codecs_host_decode_explanation_reason(unsupported) == 3);
   CHECK(take_string_nonempty(flight_get_audio_codecs_host_decode_explanation_message(unsupported)));
   flight_free_audio_codecs_host_decode_explanation(unsupported);
