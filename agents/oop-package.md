@@ -43,7 +43,9 @@ are designed independently, each for its language, and need not match.
   (`sprite.data.texture` where a person expects `sprite.texture`); functions owned by a sibling package
   are not attached, which stays the rule unless attaching one adds no weight.
 - Tests generated with the classes: each method against the function it calls, on the same inputs.
-- A few human-facing examples in the class style, each beside its functional twin with both sizes.
+- No existing example is rewritten. Two or three short paired snippets (class style beside the
+  functional twin, with both sizes) are enough to judge the package; converting the example set is a
+  later decision for the owner once the package is complete.
 - State the sizes plainly in the package's documentation.
 - Move the eight classes the compiler already emits inside core packages (`HsvColor`, `HslColor`,
   `LinearColor`, `FlowStack`, `Statechart`, `StatechartInstance`, `RequirementSet`, `TextFormatRange`)
