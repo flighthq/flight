@@ -53,6 +53,7 @@ default-members = [
     "crates/flight-geolocation",
     "crates/flight-geometry",
     "crates/flight-gizmo",
+    "crates/flight-glsl-to-wgsl",
     "crates/flight-glyphatlas",
     "crates/flight-gui",
     "crates/flight-haptics",
