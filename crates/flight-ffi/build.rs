@@ -6863,7 +6863,11 @@ pub fn generate(config: GenerateConfig) {
         all_output = effect_runner_handles::type_owned_gl_effect_runner_free(&all_output);
     }
 
-    let caller_producible = collect_caller_producible_value_types(crates_dir);
+    let mut caller_producible = collect_caller_producible_value_types(crates_dir);
+    caller_producible.extend(collect_host_caller_producible_value_types(
+        &host_sections,
+        &caller_producible,
+    ));
     let (record_slice_lists, record_slice_refusals) =
         collect_record_slice_list_elements(&all_output, &caller_producible);
     for element in &record_slice_lists {
@@ -10906,6 +10910,57 @@ fn collect_caller_producible_value_types(crates_dir: &Path) -> BTreeSet<String> 
             .collect();
         if discovered.is_empty() {
             return producible;
+        }
+        producible.extend(discovered);
+    }
+}
+
+// Enabled host sections may define their own public scalar input records beside their hand-written
+// wrappers. Treat those records exactly like public SDK `repr(C)` values: C supplies them directly,
+// so they are roots rather than carriers that need a generated producer.
+fn collect_host_caller_producible_value_types(
+    host_sections: &[(&host_seam::HostFeature, host_seam::HostSection)],
+    known: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    let mut candidates = BTreeMap::<String, Option<BTreeSet<String>>>::new();
+    for (feature, section) in host_sections {
+        let file = syn::parse_file(&section.output).unwrap_or_else(|error| {
+            panic!(
+                "failed to parse the generated {} host section for C value layouts: {error}",
+                feature.feature
+            )
+        });
+        for item in &file.items {
+            let syn::Item::Struct(item) = item else {
+                continue;
+            };
+            let name = item.ident.to_string();
+            let dependencies = caller_value_struct_dependencies(item);
+            match candidates.entry(name) {
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(dependencies);
+                }
+                std::collections::btree_map::Entry::Occupied(mut entry) => {
+                    entry.insert(None);
+                }
+            }
+        }
+    }
+
+    let mut producible = known.clone();
+    loop {
+        let discovered: Vec<_> = candidates
+            .iter()
+            .filter(|(name, dependencies)| {
+                !producible.contains(*name)
+                    && dependencies
+                        .as_ref()
+                        .is_some_and(|dependencies| dependencies.is_subset(&producible))
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
+        if discovered.is_empty() {
+            return producible.difference(known).cloned().collect();
         }
         producible.extend(discovered);
     }

@@ -1824,6 +1824,35 @@ fn provisional_wgpu_host_carriers_reach_the_declared_render_sequence() {
     }
 
     let functions = function_rows();
+    if cfg!(feature = "caller-wgpu") {
+        assert!(
+            edge_rows("consume", "flight_create_caller_wgpu_context").is_empty(),
+            "the public scalar descriptor and options are caller-producible values"
+        );
+        assert_eq!(
+            edge_rows("produce", "flight_create_caller_wgpu_context"),
+            ["Box<FfiCallerWgpuContextHandle>"].into_iter().collect()
+        );
+        for function in [
+            "flight_create_caller_wgpu_context",
+            "flight_destroy_caller_wgpu_context",
+            "flight_free_caller_wgpu_context",
+            "flight_poll_caller_wgpu_context",
+            "flight_get_caller_wgpu_capability",
+            "flight_get_caller_wgpu_device",
+            "flight_get_caller_wgpu_surface",
+            "flight_get_caller_wgpu_surface_resize_capability",
+        ] {
+            assert_eq!(
+                (
+                    functions[function].classification,
+                    functions[function].blocker
+                ),
+                ("reachable", "-"),
+                "the caller-WGPU constructor must unlock {function}"
+            );
+        }
+    }
     assert_eq!(
         functions["flight_create_wgpu_scene_2d_render_proxies"].classification,
         "reachable"
