@@ -279,7 +279,10 @@ none of these capabilities.
 
 The C header's `FLIGHT_HOST_SDL` section uses one SDL window handle for both backends. Existing
 `flight_create_sdl_host_options` selects GL. Use `flight_create_sdl_host_wgpu_options` to select
-WGPU and the same `flight_create_sdl_host` to open the window.
+WGPU and the same `flight_create_sdl_host` to open the window. Before opening a GL window, call
+`flight_set_sdl_host_options_stencil(options, true)` when vector path clipping needs an 8-bit
+stencil buffer; the setter rejects WGPU options because that backend owns its depth-stencil
+attachment.
 
 The window lends its surface, WGPU capability and device, input source and ingress, lifecycle,
 app-loop and window capabilities. These tokens are valid on the creator thread until the host is

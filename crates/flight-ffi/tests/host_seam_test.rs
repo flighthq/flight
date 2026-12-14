@@ -355,11 +355,14 @@ mod generate_host_section {
         assert!(!native_loop.output.contains("impl FfiNativeWindowOwner"));
 
         let sdl = host_seam::generate_host_section(host_feature("host-sdl"));
-        assert!(
-            sdl.surface
-                .iter()
-                .any(|name| name == "flight_create_sdl_host")
-        );
+        for name in [
+            "flight_create_sdl_host",
+            "flight_set_sdl_host_options_stencil",
+        ] {
+            assert!(sdl.surface.iter().any(|surface| surface == name), "{name}");
+        }
+        assert!(sdl.output.contains("attributes.stencil = Some(stencil)"));
+        assert!(sdl.output.contains("SdlHostRenderBackend::Gl"));
         for name in [
             "flight_create_caller_gl_context",
             "flight_destroy_caller_gl_context",
@@ -506,6 +509,9 @@ mod enabled_host_features {
         }
         if cfg!(feature = "host-sdl") {
             assert!(HEADER.contains("typedef FlightGlContext FlightSdlGlHost;"));
+            let declaration = "bool flight_set_sdl_host_options_stencil(void * arg0, bool arg1);";
+            assert!(HEADER.contains(declaration), "{declaration}");
+            assert_eq!(HEADER.matches(declaration).count(), 1, "{declaration}");
         }
         if cfg!(any(feature = "host-sdl", feature = "host-winit")) {
             assert!(HEADER.contains(

@@ -3057,6 +3057,24 @@ pub unsafe extern "C" fn flight_free_sdl_host_options(options: *mut flight_host_
 }"#,
     },
     HostWrapper {
+        name: "flight_set_sdl_host_options_stencil",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Requests or disables an 8-bit stencil buffer on owned SDL GL host options before flight_create_sdl_host consumes them. This is the C configuration path required by GL vector clipping. Returns false for NULL options or options selecting WGPU, which always uses its own depth-stencil attachment."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_sdl_host_options_stencil(options: *mut flight_host_sdl::SdlHostOptions, stencil: bool) -> bool {
+    let Some(options) = (unsafe { options.as_mut() }) else {
+        return false;
+    };
+    if options.render_backend != flight_host_sdl::SdlHostRenderBackend::Gl {
+        return false;
+    }
+    let context = options.gl_context_options.get_or_insert_with(Default::default);
+    let attributes = context.context_attributes.get_or_insert_with(Default::default);
+    attributes.stencil = Some(stencil);
+    return true;
+}"#,
+    },
+    HostWrapper {
         name: "flight_create_sdl_host",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Creates the process's SDL host on the calling thread with the selected GL or WGPU backend. GL creation makes its context current and initializes Flight drawing. Returns an opaque host handle, or NULL when SDL, its window or the backend fails or another SDL host is live; flight_explain_sdl_host_failure says why. NULL options take an 800x600 visible window. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
