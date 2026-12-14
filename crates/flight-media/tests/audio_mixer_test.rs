@@ -399,6 +399,39 @@ mod resume_all_audio_mixer_channels {
     }
 }
 
+mod route_audio_bus_to_mixer_bus {
+    use super::*;
+
+    #[test]
+    fn feeds_a_bus_into_another_adding_both_to_the_mixer() {
+        let (state, host) = mixer_host();
+        let mixer = create_audio_mixer(&host, AudioDeviceHandle(1), None);
+        let music = create_audio_bus();
+        let group = create_audio_bus();
+        assert!(route_audio_bus_to_mixer_bus(&host, &mixer, &music, &group));
+        let events = state.lock().unwrap().events.clone();
+        let created = events
+            .iter()
+            .filter(|event| event.starts_with("create-bus:1:"))
+            .count();
+        assert_eq!(created, 2);
+        assert_eq!(events.last(), Some(&"parent:1:2:3".to_string()));
+    }
+
+    #[test]
+    fn refuses_a_cycle_and_a_host_whose_buses_only_feed_the_master() {
+        let (state, mut host) = mixer_host();
+        let mixer = create_audio_mixer(&host, AudioDeviceHandle(1), None);
+        let bus = create_audio_bus();
+        assert!(!route_audio_bus_to_mixer_bus(&host, &mixer, &bus, &bus));
+        host.set_bus_node_parent = None;
+        let other = create_audio_bus();
+        let before = state.lock().unwrap().events.len();
+        assert!(!route_audio_bus_to_mixer_bus(&host, &mixer, &bus, &other));
+        assert_eq!(state.lock().unwrap().events.len(), before);
+    }
+}
+
 mod route_audio_channel_to_mixer_bus {
     use super::*;
 
@@ -690,6 +723,33 @@ mod stop_all_audio_mixer_channels {
         stop_all_audio_mixer_channels(&mixer);
         assert_eq!(first.read().unwrap().state, AudioChannelState::Stopped);
         assert_eq!(second.read().unwrap().state, AudioChannelState::Stopped);
+    }
+}
+
+mod unroute_audio_bus_from_mixer_bus {
+    use super::*;
+
+    #[test]
+    fn feeds_the_bus_back_into_the_master() {
+        let (state, host) = mixer_host();
+        let mixer = create_audio_mixer(&host, AudioDeviceHandle(1), None);
+        let music = create_audio_bus();
+        let group = create_audio_bus();
+        assert!(route_audio_bus_to_mixer_bus(&host, &mixer, &music, &group));
+        assert!(unroute_audio_bus_from_mixer_bus(&host, &mixer, &music));
+        let events = state.lock().unwrap().events.clone();
+        assert_eq!(events.last(), Some(&"parent:1:2:master".to_string()));
+    }
+
+    #[test]
+    fn returns_false_for_a_bus_not_in_the_mixer() {
+        let (_, host) = mixer_host();
+        let mixer = create_audio_mixer(&host, AudioDeviceHandle(1), None);
+        assert!(!unroute_audio_bus_from_mixer_bus(
+            &host,
+            &mixer,
+            &create_audio_bus()
+        ));
     }
 }
 

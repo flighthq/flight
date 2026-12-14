@@ -155,6 +155,7 @@ fn mixer_host() -> HostAudioMixerCapability {
         route_source_to_bus: Arc::new(|_, _, _| {}),
         unroute_source: Arc::new(|_, _| {}),
         route_source_to_default: Arc::new(|_, _| {}),
+        set_bus_node_parent: None,
     };
 }
 

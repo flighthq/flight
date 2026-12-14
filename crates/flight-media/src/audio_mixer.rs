@@ -3,7 +3,9 @@
 use std::sync::{Arc, RwLock};
 
 use flight_entity::{Ref, allocate_entity};
-use flight_host::{AudioDeviceHandle, AudioSourceHandle};
+use flight_host::{
+    AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle, AudioSourceHandle,
+};
 
 use crate::audio_channel::{
     get_audio_channel_source_handle, pause_audio_channel, resume_audio_channel,
@@ -177,6 +179,34 @@ pub fn get_audio_mixer_active_channels(out: &mut Vec<Ref<AudioChannel>>, mixer: 
     out.extend(runtime.active_channels.iter().cloned());
 }
 
+// The mixer's graph with the nodes of `bus` and, when given, `parent`; `None` when the mixer is
+// destroyed or either bus is not in it.
+fn get_audio_mixer_bus_nodes(
+    mixer: &Ref<AudioMixer>,
+    bus: &Ref<AudioBus>,
+    parent: Option<&Ref<AudioBus>>,
+) -> Option<(
+    AudioMixerGraphHandle,
+    AudioBusNodeHandle,
+    Option<AudioBusNodeHandle>,
+)> {
+    let mixer = mixer.read().unwrap();
+    let runtime = mixer.mixer_runtime.as_ref()?;
+    let find = |target: &Ref<AudioBus>| {
+        return runtime
+            .buses
+            .iter()
+            .find(|binding| Arc::ptr_eq(&binding.bus, target))
+            .map(|binding| binding.node);
+    };
+    let node = find(bus)?;
+    let parent_node = match parent {
+        Some(parent) => Some(find(parent)?),
+        None => None,
+    };
+    return Some((runtime.graph, node, parent_node));
+}
+
 pub fn pause_all_audio_mixer_channels(mixer: &Ref<AudioMixer>) {
     let mut channels = Vec::new();
     get_audio_mixer_active_channels(&mut channels, mixer);
@@ -227,6 +257,28 @@ pub fn resume_all_audio_mixer_channels(mixer: &Ref<AudioMixer>) {
             resume_audio_channel(&channel);
         }
     }
+}
+
+/// Feeds `bus` into `parent` instead of the mixer's master, adding both buses to the mixer first
+/// when needed, so buses form a tree that ends at the master. Returns false, changing no routing,
+/// when the host's buses only feed the master, when `parent` is `bus` or already fed by it (a
+/// cycle), or when the mixer is destroyed.
+pub fn route_audio_bus_to_mixer_bus(
+    host_audio_mixer: &HostAudioMixerCapability,
+    mixer: &Ref<AudioMixer>,
+    bus: &Ref<AudioBus>,
+    parent: &Ref<AudioBus>,
+) -> bool {
+    let Some(set_parent) = host_audio_mixer.set_bus_node_parent.clone() else {
+        return false;
+    };
+    add_audio_bus_to_mixer(host_audio_mixer, mixer, bus);
+    add_audio_bus_to_mixer(host_audio_mixer, mixer, parent);
+    let Some((graph, node, parent_node)) = get_audio_mixer_bus_nodes(mixer, bus, Some(parent))
+    else {
+        return false;
+    };
+    return set_parent(graph, node, parent_node);
 }
 
 pub fn route_audio_channel_to_mixer_bus(
@@ -440,6 +492,22 @@ pub fn stop_all_audio_mixer_channels(mixer: &Ref<AudioMixer>) {
     for channel in channels {
         stop_audio_channel(&channel);
     }
+}
+
+/// Feeds `bus` back into the mixer's master. Returns false when the host's buses only feed the
+/// master, when `bus` is not in the mixer, or when the mixer is destroyed.
+pub fn unroute_audio_bus_from_mixer_bus(
+    host_audio_mixer: &HostAudioMixerCapability,
+    mixer: &Ref<AudioMixer>,
+    bus: &Ref<AudioBus>,
+) -> bool {
+    let Some(set_parent) = host_audio_mixer.set_bus_node_parent.clone() else {
+        return false;
+    };
+    let Some((graph, node, _)) = get_audio_mixer_bus_nodes(mixer, bus, None) else {
+        return false;
+    };
+    return set_parent(graph, node, None);
 }
 
 pub fn unroute_audio_channel_from_mixer_bus(

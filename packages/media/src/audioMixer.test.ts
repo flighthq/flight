@@ -17,6 +17,7 @@ import {
   initializeAudioBus,
   pauseAllAudioMixerChannels,
   resumeAllAudioMixerChannels,
+  routeAudioBusToMixerBus,
   routeAudioChannelToMixerBus,
   routeAudioStreamToMixerBus,
   setAudioBusGain,
@@ -26,6 +27,7 @@ import {
   setAudioMixerMasterGain,
   setAudioMixerMasterMuted,
   stopAllAudioMixerChannels,
+  unrouteAudioBusFromMixerBus,
   unrouteAudioChannelFromMixerBus,
   unrouteAudioStreamFromMixerBus,
 } from './audioMixer.ts';
@@ -71,6 +73,18 @@ function createMockMixer(): HostAudioMixerCapability {
   out.routeSourceToBus = vi.fn();
   out.unrouteSource = vi.fn();
   out.routeSourceToDefault = vi.fn();
+  return out;
+}
+
+// A mixer whose bus nodes are numbered in creation order and whose buses may feed other buses; a bus
+// cannot feed itself.
+function createMockBusTreeMixer(): HostAudioMixerCapability {
+  const out = createMockMixer();
+  let nextBusNode = 1;
+  out.createBusNode = vi.fn(() => nextBusNode++ as unknown as AudioBusNodeHandle);
+  out.setBusNodeParent = vi.fn(
+    (_graph: AudioMixerGraphHandle, bus: AudioBusNodeHandle, parent: AudioBusNodeHandle | null) => bus !== parent,
+  );
   return out;
 }
 
@@ -341,6 +355,27 @@ describe('resumeAllAudioMixerChannels scope', () => {
   });
 });
 
+describe('routeAudioBusToMixerBus', () => {
+  it('feeds a bus into another, adding both to the mixer', () => {
+    const host = createMockBusTreeMixer();
+    const mixer = createAudioMixer(host, device);
+    const music = createAudioBus();
+    const group = createAudioBus();
+    expect(routeAudioBusToMixerBus(host, mixer, music, group)).toBe(true);
+    expect(host.createBusNode).toHaveBeenCalledTimes(2);
+    expect(host.setBusNodeParent).toHaveBeenLastCalledWith(graph, 1, 2);
+  });
+  it('refuses a cycle and a host whose buses only feed the master', () => {
+    const host = createMockBusTreeMixer();
+    const mixer = createAudioMixer(host, device);
+    const bus = createAudioBus();
+    expect(routeAudioBusToMixerBus(host, mixer, bus, bus)).toBe(false);
+    const flat = createAudioMixer(mockMixer, device);
+    expect(routeAudioBusToMixerBus(mockMixer, flat, bus, createAudioBus())).toBe(false);
+    expect(mockMixer.createBusNode).not.toHaveBeenCalled();
+  });
+});
+
 describe('routeAudioChannelToMixerBus', () => {
   it('adds the channel to the mixer active channels', () => {
     const mixer = createAudioMixer(mockMixer, device);
@@ -500,6 +535,22 @@ describe('stopAllAudioMixerChannels', () => {
     expect(getAudioMixerActiveChannels(mixer)).toEqual([]);
   });
 });
+describe('unrouteAudioBusFromMixerBus', () => {
+  it('feeds the bus back into the master', () => {
+    const host = createMockBusTreeMixer();
+    const mixer = createAudioMixer(host, device);
+    const music = createAudioBus();
+    expect(routeAudioBusToMixerBus(host, mixer, music, createAudioBus())).toBe(true);
+    expect(unrouteAudioBusFromMixerBus(host, mixer, music)).toBe(true);
+    expect(host.setBusNodeParent).toHaveBeenLastCalledWith(graph, 1, null);
+  });
+  it('returns false for a bus not in the mixer', () => {
+    const host = createMockBusTreeMixer();
+    const mixer = createAudioMixer(host, device);
+    expect(unrouteAudioBusFromMixerBus(host, mixer, createAudioBus())).toBe(false);
+  });
+});
+
 describe('unrouteAudioChannelFromMixerBus', () => {
   it('removes the channel from the mixer active channels', () => {
     const mixer = createAudioMixer(mockMixer, device);

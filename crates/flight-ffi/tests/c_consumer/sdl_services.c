@@ -129,6 +129,11 @@ int main(int argc, char **argv) {
   void *audio_bus = flight_create_audio_bus();
   CHECK(audio_bus != NULL);
   flight_route_audio_stream_to_mixer_bus(audio_mixer_host, audio_mixer, audio_stream, audio_bus);
+  /* The stream's bus feeds a group bus, which feeds the master; the group cannot also feed it. */
+  void *audio_group = flight_create_audio_bus();
+  CHECK(audio_group != NULL);
+  CHECK(flight_route_audio_bus_to_mixer_bus(audio_mixer_host, audio_mixer, audio_bus, audio_group));
+  CHECK(!flight_route_audio_bus_to_mixer_bus(audio_mixer_host, audio_mixer, audio_group, audio_bus));
   CHECK(flight_play_audio_stream(audio, audio_stream_host, audio_handle, audio_stream));
   CHECK(flight_is_audio_stream_playing(audio_stream));
   CHECK(!flight_play_audio_stream(audio, audio_stream_host, audio_handle, audio_stream));
@@ -165,9 +170,11 @@ int main(int argc, char **argv) {
   flight_free_signal_connection(needs_connection);
 
   flight_unroute_audio_stream_from_mixer_bus(audio_mixer_host, audio_mixer, audio_stream);
+  CHECK(flight_unroute_audio_bus_from_mixer_bus(audio_mixer_host, audio_mixer, audio_bus));
   CHECK(flight_is_audio_stream_playing(audio_stream));
   flight_destroy_audio_mixer(audio_mixer_host, audio_mixer);
   flight_free_audio_bus_ref(audio_bus);
+  flight_free_audio_bus_ref(audio_group);
   flight_free_audio_mixer_ref(audio_mixer);
   flight_destroy_audio_stream(audio_stream);
   CHECK(!flight_is_audio_stream_playing(audio_stream));

@@ -75,6 +75,12 @@ export interface HostAudioMixerCapability {
   routeSourceToBus(graph: AudioMixerGraphHandle, source: AudioSourceHandle, bus: AudioBusNodeHandle): void;
   unrouteSource(graph: AudioMixerGraphHandle, source: AudioSourceHandle): void;
   routeSourceToDefault(graph: AudioMixerGraphHandle, source: AudioSourceHandle): void;
+  /**
+   * Feeds `bus` into `parent` instead of the master, or back into the master for `null`, and returns
+   * whether it did. A host refuses a parent that would make a cycle or that belongs to another graph, and
+   * leaves the routing as it was. Absent when the host's buses only feed the master.
+   */
+  setBusNodeParent?(graph: AudioMixerGraphHandle, bus: AudioBusNodeHandle, parent: AudioBusNodeHandle | null): boolean;
 }
 
 export interface HostAudioCapabilities {

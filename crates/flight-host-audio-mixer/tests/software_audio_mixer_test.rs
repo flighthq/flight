@@ -117,6 +117,46 @@ mod create_software_audio_mixer_capabilities {
     }
 
     #[test]
+    fn feeds_a_bus_through_its_parent_buses_to_the_master() {
+        let rig = rig();
+        let graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+        let group = (rig.mixer.create_bus_node)(graph, 0.5, 0.0);
+        let music = (rig.mixer.create_bus_node)(graph, 0.5, 0.0);
+        let set_parent = rig.mixer.set_bus_node_parent.clone().unwrap();
+        assert!(set_parent(graph, music, Some(group)));
+        let source = start(&rig);
+        (rig.mixer.route_source_to_bus)(graph, source, music);
+        // Each bus on the way scales the source: 0.5 * 0.5.
+        assert_samples(&mix(&rig, 1), &[0.025, 0.125]);
+        (rig.mixer.set_bus_node_pan)(graph, group, 1.0);
+        assert_samples(&mix(&rig, 1), &[0.0, 0.15]);
+        assert!(set_parent(graph, music, None));
+        assert_samples(&mix(&rig, 1), &[0.15, 0.35]);
+    }
+
+    #[test]
+    fn refuses_a_bus_parent_that_would_make_a_cycle_or_cross_graphs() {
+        let rig = rig();
+        let graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+        let other_graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+        let top = (rig.mixer.create_bus_node)(graph, 1.0, 0.0);
+        let middle = (rig.mixer.create_bus_node)(graph, 1.0, 0.0);
+        let bottom = (rig.mixer.create_bus_node)(graph, 0.5, 0.0);
+        let foreign = (rig.mixer.create_bus_node)(other_graph, 1.0, 0.0);
+        let set_parent = rig.mixer.set_bus_node_parent.clone().unwrap();
+        assert!(set_parent(graph, middle, Some(top)));
+        assert!(set_parent(graph, bottom, Some(middle)));
+        assert!(!set_parent(graph, top, Some(bottom)));
+        assert!(!set_parent(graph, top, Some(top)));
+        assert!(!set_parent(graph, top, Some(foreign)));
+        // Destroying a parent sends its children to the master instead of silencing them.
+        (rig.mixer.destroy_bus_node)(graph, middle);
+        let source = start(&rig);
+        (rig.mixer.route_source_to_bus)(graph, source, bottom);
+        assert_samples(&mix(&rig, 1), &[0.05, 0.25]);
+    }
+
+    #[test]
     fn refuses_invalid_streams_and_partial_frames() {
         let rig = rig();
         assert_eq!((rig.stream.create_stream_source)(rig.handle, 0, RATE).0, 0);

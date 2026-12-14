@@ -53,7 +53,7 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
       outputNode.connect(entry.masterGainNode);
     }
     const bus = nextHandle++ as AudioBusNodeHandle;
-    buses.set(bus as number, { gainNode, graph, outputNode });
+    buses.set(bus as number, { gainNode, graph, outputNode, parent: null });
     entry.buses.add(bus);
     return bus;
   };
@@ -108,6 +108,25 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     sourceNode.disconnect();
   };
 
+  out.setBusNodeParent = (
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    parent: AudioBusNodeHandle | null,
+  ): boolean => {
+    const graphEntry = graphs.get(graph as number);
+    const busEntry = getBus(graph, bus, graphs, buses);
+    const parentEntry = parent === null ? null : getBus(graph, parent, graphs, buses);
+    if (graphEntry === undefined || busEntry === null || (parent !== null && parentEntry === null)) return false;
+    // Walking up from the new parent must never reach `bus`, or the buses would feed each other.
+    for (let ancestor = parent; ancestor !== null; ancestor = buses.get(ancestor as number)?.parent ?? null) {
+      if (ancestor === bus) return false;
+    }
+    const output = busEntry.outputNode ?? busEntry.gainNode;
+    output.disconnect();
+    output.connect(parentEntry === null ? graphEntry.masterGainNode : parentEntry.gainNode);
+    busEntry.parent = parent;
+    return true;
+  };
   out.routeSourceToDefault = (graph: AudioMixerGraphHandle, source: AudioSourceHandle): void => {
     const entry = graphs.get(graph as number);
     const sourceNode = getSourceGainNode(webHostAudioDevice, source);
@@ -122,6 +141,8 @@ interface WebAudioBusNode {
   gainNode: GainNode;
   graph: AudioMixerGraphHandle;
   outputNode: StereoPannerNode | null;
+  /** The bus this one feeds, or null for the graph's master. */
+  parent: AudioBusNodeHandle | null;
 }
 
 interface WebAudioDeviceMixerAccess extends HostAudioDeviceCapability {
@@ -152,6 +173,14 @@ function destroyBus(
   busEntry.gainNode.disconnect();
   graphEntry.buses.delete(bus);
   buses.delete(bus as number);
+  // Its children feed the master instead of going silent.
+  for (const child of buses.values()) {
+    if (child.graph !== graph || child.parent !== bus) continue;
+    const output = child.outputNode ?? child.gainNode;
+    output.disconnect();
+    output.connect(graphEntry.masterGainNode);
+    child.parent = null;
+  }
 }
 
 function getBus(

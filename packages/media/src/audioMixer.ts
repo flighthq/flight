@@ -153,6 +153,28 @@ export function resumeAllAudioMixerChannels(mixer: Readonly<AudioMixer>): void {
   runtime.channelsPausedByMixer.clear();
 }
 
+/**
+ * Feeds `bus` into `parent` instead of the mixer's master, adding both buses to the mixer first when
+ * needed, so buses form a tree that ends at the master. Returns false, changing no routing, when the
+ * host's buses only feed the master, when `parent` is `bus` or already fed by it (a cycle), or when the
+ * mixer is destroyed.
+ */
+export function routeAudioBusToMixerBus(
+  hostAudioMixer: Readonly<HostAudioMixerCapability>,
+  mixer: Readonly<AudioMixer>,
+  bus: AudioBus,
+  parent: AudioBus,
+): boolean {
+  const runtime = mixerRuntimes.get(mixer);
+  if (runtime === undefined || hostAudioMixer.setBusNodeParent === undefined) return false;
+  addAudioBusToMixer(hostAudioMixer, mixer, bus);
+  addAudioBusToMixer(hostAudioMixer, mixer, parent);
+  const busNode = runtime.busNodes.get(bus);
+  const parentNode = runtime.busNodes.get(parent);
+  if (busNode === undefined || parentNode === undefined) return false;
+  return hostAudioMixer.setBusNodeParent(runtime.graph, busNode, parentNode);
+}
+
 export function routeAudioChannelToMixerBus(
   hostAudioMixer: Readonly<HostAudioMixerCapability>,
   mixer: Readonly<AudioMixer>,
@@ -323,6 +345,22 @@ function unregisterBusFromReverseMap(bus: AudioBus, runtime: AudioMixerRuntime):
   if (runtimes === undefined) return;
   runtimes.delete(runtime);
   if (runtimes.size === 0) busToMixerRuntimes.delete(bus);
+}
+
+/**
+ * Feeds `bus` back into the mixer's master. Returns false when the host's buses only feed the master, when
+ * `bus` is not in the mixer, or when the mixer is destroyed.
+ */
+export function unrouteAudioBusFromMixerBus(
+  hostAudioMixer: Readonly<HostAudioMixerCapability>,
+  mixer: Readonly<AudioMixer>,
+  bus: Readonly<AudioBus>,
+): boolean {
+  const runtime = mixerRuntimes.get(mixer);
+  if (runtime === undefined || hostAudioMixer.setBusNodeParent === undefined) return false;
+  const busNode = runtime.busNodes.get(bus as AudioBus);
+  if (busNode === undefined) return false;
+  return hostAudioMixer.setBusNodeParent(runtime.graph, busNode, null);
 }
 
 export function unrouteAudioChannelFromMixerBus(

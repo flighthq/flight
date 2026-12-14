@@ -84,6 +84,17 @@ pub struct HostAudioMixerCapability {
     pub unroute_source: Arc<dyn Fn(AudioMixerGraphHandle, AudioSourceHandle) + Send + Sync>,
     pub route_source_to_default:
         Arc<dyn Fn(AudioMixerGraphHandle, AudioSourceHandle) + Send + Sync>,
+    /// Feeds `bus` into `parent` instead of the master, or back into the master for `None`, and
+    /// returns whether it did. A host refuses a parent that would make a cycle or that belongs to
+    /// another graph, and leaves the routing as it was. Absent when the host's buses only feed the
+    /// master.
+    pub set_bus_node_parent: Option<
+        Arc<
+            dyn Fn(AudioMixerGraphHandle, AudioBusNodeHandle, Option<AudioBusNodeHandle>) -> bool
+                + Send
+                + Sync,
+        >,
+    >,
 }
 
 /// Streamed-PCM operations a host supplies beside its clip operations (TS

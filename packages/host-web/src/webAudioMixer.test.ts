@@ -23,6 +23,7 @@ describe('webHostAudioMixer', () => {
       'routeSourceToDefault',
       'setBusNodeGain',
       'setBusNodePan',
+      'setBusNodeParent',
       'setMasterGain',
       'unrouteSource',
     ]);
@@ -70,6 +71,28 @@ describe('webHostAudioMixer', () => {
     webHostAudioMixer.destroyBusNode(graph, bus);
     expect(gain.disconnect).toHaveBeenCalledOnce();
     expect(panner.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('feeds a bus into a parent bus, refuses a cycle, and frees its children to the master', () => {
+    const audio = installFakeAudioContext();
+    device = webHostAudioDevice.createDevice(48_000);
+    const graph = webHostAudioMixer.createMixerGraph(device, 1);
+    const group = webHostAudioMixer.createBusNode(graph, 1, 0);
+    const music = webHostAudioMixer.createBusNode(graph, 1, 0);
+    const master = audio.gains[0]!;
+    const groupGain = audio.gains[1]!;
+    const musicPanner = audio.panners[1]!;
+
+    expect(webHostAudioMixer.setBusNodeParent!(graph, music, group)).toBe(true);
+    expect(musicPanner.disconnect).toHaveBeenCalledOnce();
+    expect(musicPanner.connect).toHaveBeenLastCalledWith(groupGain);
+    expect(webHostAudioMixer.setBusNodeParent!(graph, group, music)).toBe(false);
+    expect(webHostAudioMixer.setBusNodeParent!(graph, group, group)).toBe(false);
+
+    webHostAudioMixer.destroyBusNode(graph, group);
+    expect(musicPanner.connect).toHaveBeenLastCalledWith(master);
+    expect(webHostAudioMixer.setBusNodeParent!(graph, music, null)).toBe(true);
+    expect(musicPanner.connect).toHaveBeenLastCalledWith(master);
   });
 
   it('moves a source output between the default destination and a mixer bus', () => {

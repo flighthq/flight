@@ -34,6 +34,15 @@ struct AudioBusState {
     fade: Option<AudioFade>,
     gain: f32,
     pan: f32,
+    /// The bus this one feeds, or `None` for the graph's master.
+    parent: Option<i32>,
+}
+
+/// One bus's contribution to a source routed through it: its gain, any running fade, and its pan.
+struct AudioBusLevel {
+    fade: Option<AudioFade>,
+    gain: f32,
+    pan: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -190,6 +199,7 @@ fn create_audio_bus(
                 fade: None,
                 gain: gain.max(0.0),
                 pan: pan.clamp(-1.0, 1.0),
+                parent: None,
             },
         ),
     );
@@ -351,6 +361,7 @@ pub fn create_software_audio_mixer_capabilities(
     let route_bus_state = state.clone();
     let unroute_state = state.clone();
     let route_default_state = state.clone();
+    let parent_state = state.clone();
     let create_stream_state = state.clone();
     let pending_state = state.clone();
     let position_state = state.clone();
@@ -476,6 +487,9 @@ pub fn create_software_audio_mixer_capabilities(
             route_source_to_default: Arc::new(move |graph, source| {
                 set_audio_route(&route_default_state, graph, source, None);
             }),
+            set_bus_node_parent: Some(Arc::new(move |graph, bus, parent| {
+                return set_audio_bus_parent(&parent_state, graph, bus, parent);
+            })),
         }),
         stream: Some(HostAudioStreamCapability {
             provider: state.provider.clone(),
@@ -563,6 +577,11 @@ fn destroy_audio_bus(
         .is_some_and(|(owner, _)| *owner == graph)
     {
         audio.buses.remove(&bus.0);
+        for (_, child) in audio.buses.values_mut() {
+            if child.parent == Some(bus.0) {
+                child.parent = None;
+            }
+        }
         for source in audio.sources.values_mut() {
             if matches!(source.route, Some(AudioRoute::Bus(owner, node)) if owner == graph && node == bus)
             {
@@ -671,11 +690,33 @@ fn fade_audio_bus_gain(
     });
 }
 
+/// Returns a device's readiness, or `Invalid` for a handle that names no live device.
+/// The gain, fade and pan of `bus` and every bus it feeds through to the master, nearest first.
+/// Parents are validated acyclic when set, so the walk ends at the master.
+fn get_audio_bus_path(
+    buses: &BTreeMap<i32, (AudioMixerGraphHandle, AudioBusState)>,
+    bus: i32,
+) -> Vec<AudioBusLevel> {
+    let mut path = Vec::new();
+    let mut next = Some(bus);
+    while let Some(id) = next {
+        let Some((_, state)) = buses.get(&id) else {
+            break;
+        };
+        path.push(AudioBusLevel {
+            fade: state.fade,
+            gain: state.gain,
+            pan: state.pan,
+        });
+        next = state.parent;
+    }
+    return path;
+}
+
 fn get_audio_stream_pending_frames(stream: &AudioStreamQueue) -> usize {
     return (stream.samples.len() / stream.channels).saturating_sub(stream.cursor.floor() as usize);
 }
 
-/// Returns a device's readiness, or `Invalid` for a handle that names no live device.
 pub fn get_software_audio_device_status(
     state: &SoftwareAudioMixer,
     device: AudioDeviceHandle,
@@ -742,10 +783,12 @@ pub fn mix_software_audio_frames(
                     .unwrap_or((0.0, None, 0.0)),
                 Some(AudioRoute::Bus(graph, bus)) => {
                     match (audio.graphs.get(&graph.0), audio.buses.get(&bus.0)) {
-                        (Some((owner, master)), Some((bus_owner, bus)))
+                        (Some((owner, master)), Some((bus_owner, _)))
                             if *owner == device && *bus_owner == graph =>
                         {
-                            (*master, Some((bus.gain, bus.fade)), bus.pan)
+                            let path = get_audio_bus_path(&audio.buses, bus.0);
+                            let pan = path.iter().map(|bus| bus.pan).sum();
+                            (*master, Some(path), pan)
                         }
                         _ => (0.0, None, 0.0),
                     }
@@ -796,10 +839,12 @@ pub fn mix_software_audio_frames(
                         .map_or(left, |channel| channel[index]);
                     (left, right)
                 };
-                let bus_gain = route_bus.map_or(1.0, |(gain, fade)| {
-                    fade.map_or(gain, |fade| {
-                        audio_fade_gain(fade, rendered_start.saturating_add(frame as u64))
-                    })
+                let bus_gain = route_bus.as_ref().map_or(1.0, |path| {
+                    let at = rendered_start.saturating_add(frame as u64);
+                    return path
+                        .iter()
+                        .map(|bus| bus.fade.map_or(bus.gain, |fade| audio_fade_gain(fade, at)))
+                        .product();
                 });
                 let route_gain = route_master * bus_gain;
                 let left_gain = source.gain * route_gain * if pan > 0.0 { 1.0 - pan } else { 1.0 };
@@ -912,6 +957,36 @@ fn set_audio_bus_pan(
     {
         bus.pan = pan.clamp(-1.0, 1.0);
     }
+}
+
+fn set_audio_bus_parent(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    parent: Option<AudioBusNodeHandle>,
+) -> bool {
+    let mut audio = state.graph.lock().unwrap();
+    let in_graph = |id: i32| {
+        audio
+            .buses
+            .get(&id)
+            .is_some_and(|(owner, _)| *owner == graph)
+    };
+    if !in_graph(bus.0) || parent.is_some_and(|parent| !in_graph(parent.0)) {
+        return false;
+    }
+    // Walking up from the new parent must never reach `bus`, or the buses would feed each other.
+    let mut ancestor = parent.map(|parent| parent.0);
+    while let Some(id) = ancestor {
+        if id == bus.0 {
+            return false;
+        }
+        ancestor = audio.buses.get(&id).and_then(|(_, state)| state.parent);
+    }
+    if let Some((_, state)) = audio.buses.get_mut(&bus.0) {
+        state.parent = parent.map(|parent| parent.0);
+    }
+    return true;
 }
 
 fn set_audio_device_suspended(
