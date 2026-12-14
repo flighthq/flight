@@ -1,0 +1,9 @@
+{
+  "name": "single-function-vector-size",
+  "private": true,
+  "type": "module",
+  "flightSize": {
+    "kind": "size-only-control",
+    "name": "single-function-vector"
+  }
+}

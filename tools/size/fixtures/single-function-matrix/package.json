@@ -1,0 +1,9 @@
+{
+  "name": "single-function-matrix-size",
+  "private": true,
+  "type": "module",
+  "flightSize": {
+    "kind": "size-only-control",
+    "name": "single-function-matrix"
+  }
+}

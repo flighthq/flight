@@ -1,0 +1,9 @@
+{
+  "name": "single-function-color-conversion-size",
+  "private": true,
+  "type": "module",
+  "flightSize": {
+    "kind": "size-only-control",
+    "name": "single-function-color-conversion"
+  }
+}
