@@ -1,0 +1,27 @@
+[package]
+name = "flight-media-openal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Opt-in OpenAL Soft audio engine for flight-media, loaded at run time"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+flight-audio-effects = { workspace = true }
+flight-entity = { workspace = true }
+flight-host = { workspace = true }
+flight-media = { workspace = true }
+libloading = "0.8.9"
+
+[lints]
+workspace = true

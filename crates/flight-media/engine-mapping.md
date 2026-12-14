@@ -49,23 +49,29 @@ The software mixer applies gain, pan, fades, bus trees, sends, the filter and de
 voices, and the listener and emitters with the same laws as the browser. Reverb and compressor are reported as
 unsupported kinds.
 
-## Opt-in positional engine (OpenAL Soft)
+## Opt-in positional engine (`flight-media-openal`, OpenAL Soft)
+
+OpenAL Soft is loaded at run time, so building Flight never needs it; the engine reports itself
+unavailable through `explain_openal_api` and `explain_openal_audio_device`.
 
 | Shared            | OpenAL Soft                                                                                                   |
 | ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| Voice             | a source; a stream is a source fed by queued buffers                                                          |
-| Bus and bus tree  | no dry submix: each source's gain is the product of its buses' gains, or the engine mixes through a loopback device and renders buses itself |
-| Effect chain      | effects live in auxiliary effect slots on a send path, not inline on a dry path; slots can feed slots         |
-| Filter            | EFX low-, high- and band-pass filters set gains at a fixed reference frequency, with no cutoff: reported as unsupported |
-| Delay             | the echo effect, whose delay is limited to a fraction of a second; longer delays are reported                 |
-| Reverb            | the EAX reverb effect: decay time, reflections delay for pre-delay, high-frequency ratio for damping          |
-| Compressor        | the compressor effect is on or off only: reported as unsupported                                             |
-| Voice effect chain | a source has one direct filter (gain only, no cutoff) and its effects on auxiliary sends, so an inline voice chain is reported as unsupported |
-| Send              | an auxiliary send from a source to an effect slot                                                              |
-| Listener          | listener position and orientation (forward then up)                                                           |
-| Emitter           | source position, direction, reference and maximum distance, rolloff and cones; inverse, linear-clamped and exponent laws per source through the per-source distance-model extension; positional only for mono sources unless the spatialize extension is on |
-| Per-frame step    | none needed                                                                                                   |
-| Output selection  | the device the engine opens; listed through the enumeration extension                                         |
+| Voice             | a source over a 32-bit float buffer; a stream is a source fed by queued buffers, refilled by the pump         |
+| Bus and bus tree  | no submix: each voice is mixed at the sum, over every path from its bus to the master, of the gains it passes, set through its direct filter; OpenAL holds a voice's final level at unity |
+| Bus pan           | added to the pans of the voices routed up through the bus; an emitter replaces a voice's pan                  |
+| Effect chain      | one effect per bus, in an auxiliary effect slot fed by each voice's send; a path meets at most one effect bus, and the graph's effect buses fit the device's auxiliary sends, or the change is refused |
+| Filter            | reported unsupported: EFX filters set gains at a fixed reference frequency, with no cutoff                    |
+| Delay             | reported unsupported: the echo effect cannot hold a general delay                                             |
+| Reverb            | EAX reverb: decay time, pre-delay as the reflections delay up to 0.3 s, damping as the high-frequency decay ratio, mix as the send and direct shares |
+| Environment       | the engine's own `OpenAlEnvironmentReverbEffect`: the full EAX room, adding its tail to the whole dry signal |
+| Compressor        | reported unsupported: the compressor effect is on or off only                                                 |
+| Voice effect chain | absent: a source has one direct filter and its effects on auxiliary sends                                    |
+| Send              | the target bus's path added to the voice's direct level, and its effect fed through the voice's send          |
+| Listener          | listener position and orientation (forward then up); graphs on one device share it                           |
+| Emitter           | source position, direction, cones, reference and maximum distance and rolloff with per-source clamped distance models; the inverse and exponential laws are clamped only at an unreachable distance; a stereo voice is positioned through the spatialize property, which folds it to mono |
+| Per-frame step    | `update_mixer_graph` advances bus fades; `pump_openal_audio_host` also refills streams and runs listeners    |
+| Suspend and resume| the device pause extension; the clock is the device clock extension's                                         |
+| Output selection  | the device the engine opens, listed by `list_openal_output_devices`                                           |
 
 ## Commercial engine (FMOD Core)
 
