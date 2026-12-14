@@ -134,6 +134,12 @@ int main(int argc, char **argv) {
   CHECK(audio_group != NULL);
   CHECK(flight_route_audio_bus_to_mixer_bus(audio_mixer_host, audio_mixer, audio_bus, audio_group));
   CHECK(!flight_route_audio_bus_to_mixer_bus(audio_mixer_host, audio_mixer, audio_group, audio_bus));
+  /* The stream's bus also sends a quarter of its output to an aux bus; the aux cannot send back. */
+  void *audio_aux = flight_create_audio_bus();
+  CHECK(audio_aux != NULL);
+  CHECK(flight_set_audio_bus_send(audio_mixer_host, audio_mixer, audio_bus, audio_aux, 0.25f));
+  CHECK(!flight_set_audio_bus_send(audio_mixer_host, audio_mixer, audio_aux, audio_bus, 1.0f));
+  CHECK(!flight_set_audio_bus_send(audio_mixer_host, audio_mixer, audio_bus, audio_bus, 1.0f));
   /* The group runs a high-pass then an echo; the software mixer applies both kinds. */
   void *high_pass = flight_create_audio_filter_effect();
   void *echo = flight_create_audio_delay_effect();
@@ -193,10 +199,12 @@ int main(int argc, char **argv) {
 
   flight_unroute_audio_stream_from_mixer_bus(audio_mixer_host, audio_mixer, audio_stream);
   CHECK(flight_unroute_audio_bus_from_mixer_bus(audio_mixer_host, audio_mixer, audio_bus));
+  CHECK(flight_set_audio_bus_send(audio_mixer_host, audio_mixer, audio_bus, audio_aux, 0.0f));
   CHECK(flight_is_audio_stream_playing(audio_stream));
   flight_destroy_audio_mixer(audio_mixer_host, audio_mixer);
   flight_free_audio_bus_ref(audio_bus);
   flight_free_audio_bus_ref(audio_group);
+  flight_free_audio_bus_ref(audio_aux);
   flight_free_audio_effect_ref(group_effects[0]);
   flight_free_audio_effect_ref(group_effects[1]);
   flight_free_audio_filter_effect_ref(high_pass);

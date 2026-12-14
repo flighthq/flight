@@ -28,6 +28,7 @@ import {
   setAudioBusMixerGuard,
   setAudioBusMuted,
   setAudioBusPan,
+  setAudioBusSend,
   setAudioMixerMasterGain,
   setAudioMixerMasterMuted,
   stopAllAudioMixerChannels,
@@ -89,6 +90,9 @@ function createMockBusTreeMixer(): HostAudioMixerCapability {
   out.createBusNode = vi.fn(() => nextBusNode++ as unknown as AudioBusNodeHandle);
   out.setBusNodeParent = vi.fn(
     (_graph: AudioMixerGraphHandle, bus: AudioBusNodeHandle, parent: AudioBusNodeHandle | null) => bus !== parent,
+  );
+  out.setBusNodeSend = vi.fn(
+    (_graph: AudioMixerGraphHandle, bus: AudioBusNodeHandle, target: AudioBusNodeHandle) => bus !== target,
   );
   return out;
 }
@@ -523,6 +527,39 @@ describe('setAudioBusPan', () => {
     expect(setAudioBusPan(mockMixer, bus, 0.5)).toBe(0.5);
     expect(setAudioBusPan(mockMixer, bus, 2)).toBe(1);
     expect(setAudioBusPan(mockMixer, bus, -2)).toBe(-1);
+  });
+});
+
+describe('setAudioBusSend', () => {
+  it('copies a bus into another, adding both to the mixer', () => {
+    const host = createMockBusTreeMixer();
+    const mixer = createAudioMixer(host, device);
+    const dry = createAudioBus();
+    const aux = createAudioBus();
+    expect(setAudioBusSend(host, mixer, dry, aux, 0.25)).toBe(true);
+    expect(host.createBusNode).toHaveBeenCalledTimes(2);
+    expect(host.setBusNodeSend).toHaveBeenLastCalledWith(graph, 1, 2, 0.25);
+  });
+  it('sends a negative or non-finite gain as 0, which removes the send', () => {
+    const host = createMockBusTreeMixer();
+    const mixer = createAudioMixer(host, device);
+    const dry = createAudioBus();
+    const aux = createAudioBus();
+    setAudioBusSend(host, mixer, dry, aux, Number.NaN);
+    expect(host.setBusNodeSend).toHaveBeenLastCalledWith(graph, 1, 2, 0);
+    setAudioBusSend(host, mixer, dry, aux, -1);
+    expect(host.setBusNodeSend).toHaveBeenLastCalledWith(graph, 1, 2, 0);
+  });
+  it('refuses a cycle, a destroyed mixer and a host with no sends', () => {
+    const host = createMockBusTreeMixer();
+    const mixer = createAudioMixer(host, device);
+    const bus = createAudioBus();
+    expect(setAudioBusSend(host, mixer, bus, bus, 1)).toBe(false);
+    destroyAudioMixer(host, mixer);
+    expect(setAudioBusSend(host, mixer, bus, createAudioBus(), 1)).toBe(false);
+    const flat = createAudioMixer(mockMixer, device);
+    expect(setAudioBusSend(mockMixer, flat, bus, createAudioBus(), 1)).toBe(false);
+    expect(mockMixer.createBusNode).not.toHaveBeenCalled();
   });
 });
 

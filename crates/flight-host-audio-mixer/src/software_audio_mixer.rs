@@ -43,6 +43,8 @@ struct AudioBusState {
     effects: Vec<AudioEffectProcessor>,
     /// The bus this one feeds, or `None` for the graph's master.
     parent: Option<i32>,
+    /// Post-fader copies of the bus's output into other buses, as (bus, gain).
+    sends: Vec<(i32, f32)>,
 }
 
 #[derive(Clone, Copy)]
@@ -209,6 +211,7 @@ fn create_audio_bus(
                 pan: pan.clamp(-1.0, 1.0),
                 effects: Vec::new(),
                 parent: None,
+                sends: Vec::new(),
             },
         ),
     );
@@ -372,6 +375,7 @@ pub fn create_software_audio_mixer_capabilities(
     let route_default_state = state.clone();
     let parent_state = state.clone();
     let effects_state = state.clone();
+    let send_state = state.clone();
     let create_stream_state = state.clone();
     let pending_state = state.clone();
     let position_state = state.clone();
@@ -504,6 +508,9 @@ pub fn create_software_audio_mixer_capabilities(
             set_bus_node_parent: Some(Arc::new(move |graph, bus, parent| {
                 return set_audio_bus_parent(&parent_state, graph, bus, parent);
             })),
+            set_bus_node_send: Some(Arc::new(move |graph, bus, target, gain| {
+                return set_audio_bus_send(&send_state, graph, bus, target, gain);
+            })),
         }),
         stream: Some(HostAudioStreamCapability {
             provider: state.provider.clone(),
@@ -595,6 +602,7 @@ fn destroy_audio_bus(
             if child.parent == Some(bus.0) {
                 child.parent = None;
             }
+            child.sends.retain(|(target, _)| *target != bus.0);
         }
         for source in audio.sources.values_mut() {
             if matches!(source.route, Some(AudioRoute::Bus(owner, node)) if owner == graph && node == bus)
@@ -704,6 +712,32 @@ fn fade_audio_bus_gain(
     });
 }
 
+/// Returns a device's readiness, or `Invalid` for a handle that names no live device.
+// How many buses lie between `bus` and its graph's master along its longest path through parents and
+// sends; a bus always has a higher level than every bus it feeds, so running buses from the highest level
+// down gives each one all its inputs. The routing setters keep the buses free of cycles.
+fn get_audio_bus_level(
+    audio: &AudioGraphState,
+    bus: i32,
+    levels: &mut BTreeMap<i32, usize>,
+) -> usize {
+    if let Some(level) = levels.get(&bus) {
+        return *level;
+    }
+    let Some((_, state)) = audio.buses.get(&bus) else {
+        return 0;
+    };
+    let level = state
+        .parent
+        .iter()
+        .chain(state.sends.iter().map(|(target, _)| target))
+        .map(|output| get_audio_bus_level(audio, *output, levels) + 1)
+        .max()
+        .unwrap_or(0);
+    levels.insert(bus, level);
+    return level;
+}
+
 /// Renders the next frames of `device` into `out`, interleaved stereo, and advances its clock. `out` is
 /// silent when the device or the mixer is gone. A native audio callback calls this on its own thread.
 /// Where a source's frames go this mix: its bus, its graph's master, straight out when unrouted, or
@@ -735,7 +769,6 @@ fn get_audio_mix_destination(
     };
 }
 
-/// Returns a device's readiness, or `Invalid` for a handle that names no live device.
 fn get_audio_stream_pending_frames(stream: &AudioStreamQueue) -> usize {
     return (stream.samples.len() / stream.channels).saturating_sub(stream.cursor.floor() as usize);
 }
@@ -755,9 +788,30 @@ pub fn get_software_audio_device_status(
         });
 }
 
-/// Runs every bus of `device`'s graphs, deepest first so each bus has all its inputs: its effect chain,
-/// then its gain (fading per frame) and pan, into its parent bus or its graph's master. Buses with no
-/// input this mix still run, so a delay's repeats ring out.
+/// Runs every bus of `device`'s graphs, each after every bus that feeds it as a child or through a send:
+/// its effect chain, then its gain (fading per frame) and pan, copied at each send's gain into the send's
+/// bus and then into its parent bus or its graph's master. Buses with no input this mix still run, so a
+/// delay's repeats ring out.
+// Whether `from` reaches `to` by following parents and sends; a bus reaches itself.
+fn is_audio_bus_feeding(audio: &AudioGraphState, from: i32, to: i32) -> bool {
+    let mut pending = vec![from];
+    let mut seen = Vec::new();
+    while let Some(id) = pending.pop() {
+        if id == to {
+            return true;
+        }
+        if seen.contains(&id) {
+            continue;
+        }
+        seen.push(id);
+        if let Some((_, state)) = audio.buses.get(&id) {
+            pending.extend(state.parent);
+            pending.extend(state.sends.iter().map(|(target, _)| *target));
+        }
+    }
+    return false;
+}
+
 fn mix_audio_buses(
     audio: &mut AudioGraphState,
     device: AudioDeviceHandle,
@@ -767,6 +821,7 @@ fn mix_audio_buses(
     master_buffers: &mut BTreeMap<i32, Vec<f32>>,
 ) {
     let length = frame_count * 2;
+    let mut levels = BTreeMap::new();
     let mut order: Vec<(usize, i32)> = audio
         .buses
         .iter()
@@ -776,15 +831,10 @@ fn mix_audio_buses(
                 .get(&graph.0)
                 .is_some_and(|(owner, _)| *owner == device)
         })
-        .map(|(id, _)| {
-            let mut depth = 0;
-            let mut next = audio.buses.get(id).and_then(|(_, bus)| bus.parent);
-            while let Some(parent) = next {
-                depth += 1;
-                next = audio.buses.get(&parent).and_then(|(_, bus)| bus.parent);
-            }
-            (depth, *id)
-        })
+        .map(|(id, _)| *id)
+        .collect::<Vec<i32>>()
+        .into_iter()
+        .map(|id| (get_audio_bus_level(audio, id, &mut levels), id))
         .collect();
     order.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     for (_, id) in order {
@@ -801,6 +851,14 @@ fn mix_audio_buses(
             let gain = bus.fade.map_or(bus.gain, |fade| audio_fade_gain(fade, at));
             pair[0] *= gain * if pan > 0.0 { 1.0 - pan } else { 1.0 };
             pair[1] *= gain * if pan < 0.0 { 1.0 + pan } else { 1.0 };
+        }
+        for (send, send_gain) in &bus.sends {
+            let target = bus_buffers
+                .entry(*send)
+                .or_insert_with(|| vec![0.0; length]);
+            for (sum, sample) in target.iter_mut().zip(&buffer) {
+                *sum += sample * send_gain;
+            }
         }
         let target = match bus.parent {
             Some(parent) => bus_buffers
@@ -1088,16 +1146,44 @@ fn set_audio_bus_parent(
     if !in_graph(bus.0) || parent.is_some_and(|parent| !in_graph(parent.0)) {
         return false;
     }
-    // Walking up from the new parent must never reach `bus`, or the buses would feed each other.
-    let mut ancestor = parent.map(|parent| parent.0);
-    while let Some(id) = ancestor {
-        if id == bus.0 {
-            return false;
-        }
-        ancestor = audio.buses.get(&id).and_then(|(_, state)| state.parent);
+    // Nothing downstream of the new parent may feed `bus`, or the buses would feed each other.
+    if parent.is_some_and(|parent| is_audio_bus_feeding(&audio, parent.0, bus.0)) {
+        return false;
     }
     if let Some((_, state)) = audio.buses.get_mut(&bus.0) {
         state.parent = parent.map(|parent| parent.0);
+    }
+    return true;
+}
+
+// A gain of 0 or less, or one that is not finite, removes the send. A send to itself, to a bus of
+// another graph, or to a bus that already feeds `bus` is refused.
+fn set_audio_bus_send(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    target: AudioBusNodeHandle,
+    gain: f32,
+) -> bool {
+    let mut audio = state.graph.lock().unwrap();
+    let in_graph = |id: i32| {
+        audio
+            .buses
+            .get(&id)
+            .is_some_and(|(owner, _)| *owner == graph)
+    };
+    if !in_graph(bus.0) || !in_graph(target.0) {
+        return false;
+    }
+    let removing = !gain.is_finite() || gain <= 0.0;
+    if !removing && is_audio_bus_feeding(&audio, target.0, bus.0) {
+        return false;
+    }
+    if let Some((_, state)) = audio.buses.get_mut(&bus.0) {
+        state.sends.retain(|(send, _)| *send != target.0);
+        if !removing {
+            state.sends.push((target.0, gain));
+        }
     }
     return true;
 }

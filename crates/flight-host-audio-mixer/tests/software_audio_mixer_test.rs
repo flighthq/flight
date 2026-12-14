@@ -259,6 +259,57 @@ mod create_software_audio_mixer_capabilities {
     }
 
     #[test]
+    fn copies_a_bus_into_another_bus_through_a_send() {
+        let rig = rig();
+        let graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+        // The send's bus is created first, so a mix that ran buses by creation order would run it before
+        // the bus that sends into it.
+        let aux = (rig.mixer.create_bus_node)(graph, 1.0, 0.0);
+        let dry = (rig.mixer.create_bus_node)(graph, 0.5, 0.0);
+        let set_send = rig.mixer.set_bus_node_send.clone().unwrap();
+        assert!(set_send(graph, dry, aux, 0.5));
+        let source = start(&rig);
+        (rig.mixer.route_source_to_bus)(graph, source, dry);
+        // Frame (0.1, 0.5): the dry bus's 0.5 reaches the master directly, and again through the send
+        // at 0.5.
+        assert_samples(&mix(&rig, 1), &[0.075, 0.375]);
+        // The send copies the bus after its pan, and the send's bus applies its own.
+        (rig.mixer.set_bus_node_pan)(graph, dry, 1.0);
+        (rig.mixer.set_bus_node_gain)(graph, aux, 2.0);
+        // Frame (0.2, 0.6) panned hard right gives (0, 0.3); the send's bus adds 0.3 * 0.5 * 2.
+        assert_samples(&mix(&rig, 1), &[0.0, 0.6]);
+        assert!(set_send(graph, dry, aux, 0.0));
+        assert_samples(&mix(&rig, 1), &[0.0, 0.35]);
+    }
+
+    #[test]
+    fn refuses_a_bus_send_that_would_make_a_cycle_or_cross_graphs() {
+        let rig = rig();
+        let graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+        let other_graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+        let group = (rig.mixer.create_bus_node)(graph, 1.0, 0.0);
+        let dry = (rig.mixer.create_bus_node)(graph, 1.0, 0.0);
+        let aux = (rig.mixer.create_bus_node)(graph, 1.0, 0.0);
+        let foreign = (rig.mixer.create_bus_node)(other_graph, 1.0, 0.0);
+        let set_parent = rig.mixer.set_bus_node_parent.clone().unwrap();
+        let set_send = rig.mixer.set_bus_node_send.clone().unwrap();
+        assert!(set_parent(graph, dry, Some(group)));
+        assert!(set_send(graph, dry, aux, 1.0));
+        assert!(!set_send(graph, aux, dry, 1.0));
+        assert!(!set_send(graph, group, dry, 1.0));
+        assert!(!set_parent(graph, aux, Some(dry)));
+        assert!(!set_send(graph, dry, dry, 1.0));
+        assert!(!set_send(graph, dry, foreign, 1.0));
+        // Removing a send that would close a cycle is still allowed, since it removes nothing.
+        assert!(set_send(graph, aux, dry, 0.0));
+        // Destroying the send's bus drops the send, leaving the dry path.
+        (rig.mixer.destroy_bus_node)(graph, aux);
+        let source = start(&rig);
+        (rig.mixer.route_source_to_bus)(graph, source, dry);
+        assert_samples(&mix(&rig, 1), &[0.1, 0.5]);
+    }
+
+    #[test]
     fn refuses_invalid_streams_and_partial_frames() {
         let rig = rig();
         assert_eq!((rig.stream.create_stream_source)(rig.handle, 0, RATE).0, 0);

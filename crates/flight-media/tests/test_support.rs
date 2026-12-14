@@ -261,6 +261,7 @@ pub(crate) fn mixer_host() -> (Arc<Mutex<MixerMockState>>, HostAudioMixerCapabil
     let unroute_state = state.clone();
     let default_state = state.clone();
     let parent_state = state.clone();
+    let send_state = state.clone();
     let effects_state = state.clone();
     let host = HostAudioMixerCapability {
         provider: Arc::new("mixer-provider".to_string()),
@@ -368,6 +369,15 @@ pub(crate) fn mixer_host() -> (Arc<Mutex<MixerMockState>>, HostAudioMixerCapabil
                 .events
                 .push(format!("parent:{}:{}:{parent_text}", graph.0, bus.0));
             return parent != Some(bus);
+        })),
+        // A bus cannot send to itself; every other send is accepted.
+        set_bus_node_send: Some(Arc::new(move |graph, bus, target, gain| {
+            send_state
+                .lock()
+                .unwrap()
+                .events
+                .push(format!("send:{}:{}:{}:{gain}", graph.0, bus.0, target.0));
+            return target != bus;
         })),
     };
     return (state, host);

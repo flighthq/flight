@@ -85,10 +85,6 @@ pub struct HostAudioMixerCapability {
     pub unroute_source: Arc<dyn Fn(AudioMixerGraphHandle, AudioSourceHandle) + Send + Sync>,
     pub route_source_to_default:
         Arc<dyn Fn(AudioMixerGraphHandle, AudioSourceHandle) + Send + Sync>,
-    /// Feeds `bus` into `parent` instead of the master, or back into the master for `None`, and
-    /// returns whether it did. A host refuses a parent that would make a cycle or that belongs to
-    /// another graph, and leaves the routing as it was. Absent when the host's buses only feed the
-    /// master.
     /// Replaces the ordered effect chain `bus` applies before its gain and pan, and returns whether it
     /// did. Effects whose kind the host has no handler for are left out; `is_effect_kind_supported`
     /// says which. Absent when the host's buses apply no effects.
@@ -102,9 +98,24 @@ pub struct HostAudioMixerCapability {
     /// Whether the host applies effects of `kind` (an `AudioEffect` kind such as
     /// `AudioFilterEffect`). Absent when the host's buses apply no effects.
     pub is_effect_kind_supported: Option<Arc<dyn Fn(&str) -> bool + Send + Sync>>,
+    /// Feeds `bus` into `parent` instead of the master, or back into the master for `None`, and
+    /// returns whether it did. A host refuses a parent that would make a cycle or that belongs to
+    /// another graph, and leaves the routing as it was. Absent when the host's buses only feed the
+    /// master.
     pub set_bus_node_parent: Option<
         Arc<
             dyn Fn(AudioMixerGraphHandle, AudioBusNodeHandle, Option<AudioBusNodeHandle>) -> bool
+                + Send
+                + Sync,
+        >,
+    >,
+    /// Copies `bus`'s output, after its gain and pan, into `target` at `gain` beside wherever the bus
+    /// feeds, replacing any earlier send from `bus` to `target`; a gain of 0 removes the send. Returns
+    /// whether it did. A host refuses a send to `bus` itself, to a bus of another graph, or to a bus
+    /// that already feeds `bus`, and leaves the routing as it was. Absent when the host has no sends.
+    pub set_bus_node_send: Option<
+        Arc<
+            dyn Fn(AudioMixerGraphHandle, AudioBusNodeHandle, AudioBusNodeHandle, f32) -> bool
                 + Send
                 + Sync,
         >,

@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|892|unreachable|3680|blocking-carriers|1039
+summary|policy-exempt|893|unreachable|3680|blocking-carriers|1039
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1575,6 +1575,7 @@ exempt|flight_set_asset_load_explanation_status|host_capability|transitive
 exempt|flight_set_audio_bus_gain|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_set_audio_bus_muted|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_set_audio_bus_pan|host_capability|*const flight_sdk::HostAudioMixerCapability
+exempt|flight_set_audio_bus_send|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_set_audio_mixer_master_gain|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_set_audio_mixer_master_muted|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_set_backend_operation_explanation_implemented|host_capability|transitive

@@ -156,15 +156,56 @@ describe('webHostAudioMixer', () => {
     const musicPanner = audio.panners[1]!;
 
     expect(webHostAudioMixer.setBusNodeParent!(graph, music, group)).toBe(true);
-    expect(musicPanner.disconnect).toHaveBeenCalledOnce();
+    expect(musicPanner.disconnect).toHaveBeenCalledExactlyOnceWith(master);
     expect(musicPanner.connect).toHaveBeenLastCalledWith(groupInput);
     expect(webHostAudioMixer.setBusNodeParent!(graph, group, music)).toBe(false);
     expect(webHostAudioMixer.setBusNodeParent!(graph, group, group)).toBe(false);
 
     webHostAudioMixer.destroyBusNode(graph, group);
+    expect(musicPanner.disconnect).toHaveBeenLastCalledWith(groupInput);
     expect(musicPanner.connect).toHaveBeenLastCalledWith(master);
     expect(webHostAudioMixer.setBusNodeParent!(graph, music, null)).toBe(true);
     expect(musicPanner.connect).toHaveBeenLastCalledWith(master);
+  });
+
+  it('taps a bus after its pan into another bus, refuses a cycle, and drops the tap with either bus', () => {
+    const audio = installFakeAudioContext();
+    device = webHostAudioDevice.createDevice(48_000);
+    const graph = webHostAudioMixer.createMixerGraph(device, 1);
+    const dry = webHostAudioMixer.createBusNode(graph, 1, 0);
+    const aux = webHostAudioMixer.createBusNode(graph, 1, 0);
+    const group = webHostAudioMixer.createBusNode(graph, 1, 0);
+    const master = audio.gains[0]!;
+    const auxInput = audio.gains[4]!;
+    const dryPanner = audio.panners[0]!;
+
+    expect(webHostAudioMixer.setBusNodeSend!(graph, dry, aux, 0.5)).toBe(true);
+    const tap = audio.gains[7]!;
+    expect(tap.gain.value).toBe(0.5);
+    expect(dryPanner.connect).toHaveBeenLastCalledWith(tap);
+    expect(tap.connect).toHaveBeenCalledExactlyOnceWith(auxInput);
+    expect(webHostAudioMixer.setBusNodeSend!(graph, dry, aux, 0.25)).toBe(true);
+    expect(audio.gains).toHaveLength(8);
+    expect(tap.gain.value).toBe(0.25);
+
+    expect(webHostAudioMixer.setBusNodeSend!(graph, aux, dry, 1)).toBe(false);
+    expect(webHostAudioMixer.setBusNodeSend!(graph, dry, dry, 1)).toBe(false);
+    expect(webHostAudioMixer.setBusNodeParent!(graph, aux, dry)).toBe(false);
+
+    // Moving the bus to a parent cuts only the master link, keeping the tap.
+    expect(webHostAudioMixer.setBusNodeParent!(graph, dry, group)).toBe(true);
+    expect(dryPanner.disconnect).toHaveBeenCalledExactlyOnceWith(master);
+
+    expect(webHostAudioMixer.setBusNodeSend!(graph, dry, aux, 0)).toBe(true);
+    expect(dryPanner.disconnect).toHaveBeenLastCalledWith(tap);
+    expect(tap.disconnect).toHaveBeenCalledOnce();
+
+    expect(webHostAudioMixer.setBusNodeSend!(graph, dry, aux, 1)).toBe(true);
+    const nextTap = audio.gains[8]!;
+    webHostAudioMixer.destroyBusNode(graph, aux);
+    expect(dryPanner.disconnect).toHaveBeenLastCalledWith(nextTap);
+    expect(nextTap.disconnect).toHaveBeenCalledOnce();
+    expect(webHostAudioMixer.setBusNodeSend!(graph, dry, aux, 1)).toBe(false);
   });
 
   it('moves a source output between the default destination and a mixer bus', () => {

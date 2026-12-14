@@ -71,7 +71,7 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     const inputNode = entry.context.createGain();
     inputNode.connect(gainNode);
     const bus = nextHandle++ as AudioBusNodeHandle;
-    buses.set(bus as number, { effects: [], gainNode, graph, inputNode, outputNode, parent: null });
+    buses.set(bus as number, { effects: [], gainNode, graph, inputNode, outputNode, parent: null, sends: new Map() });
     entry.buses.add(bus);
     return bus;
   };
@@ -159,14 +159,41 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     const busEntry = getBus(graph, bus, graphs, buses);
     const parentEntry = parent === null ? null : getBus(graph, parent, graphs, buses);
     if (graphEntry === undefined || busEntry === null || (parent !== null && parentEntry === null)) return false;
-    // Walking up from the new parent must never reach `bus`, or the buses would feed each other.
-    for (let ancestor = parent; ancestor !== null; ancestor = buses.get(ancestor as number)?.parent ?? null) {
-      if (ancestor === bus) return false;
-    }
+    // Nothing downstream of the new parent may feed `bus`, or the buses would feed each other.
+    if (parent !== null && isBusFeeding(parent, bus, buses)) return false;
+    // Only the old parent's link is cut, so the bus's sends keep their taps on the same output.
     const output = busEntry.outputNode ?? busEntry.gainNode;
-    output.disconnect();
+    output.disconnect(getBusDestination(graphEntry, busEntry, buses));
     output.connect(parentEntry === null ? graphEntry.masterGainNode : parentEntry.inputNode);
     busEntry.parent = parent;
+    return true;
+  };
+  out.setBusNodeSend = (
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    target: AudioBusNodeHandle,
+    gain: number,
+  ): boolean => {
+    const graphEntry = graphs.get(graph as number);
+    const busEntry = getBus(graph, bus, graphs, buses);
+    const targetEntry = getBus(graph, target, graphs, buses);
+    if (graphEntry === undefined || busEntry === null || targetEntry === null) return false;
+    const existing = busEntry.sends.get(target);
+    if (!Number.isFinite(gain) || gain <= 0) {
+      if (existing !== undefined) removeBusSend(busEntry, target, existing);
+      return true;
+    }
+    if (isBusFeeding(target, bus, buses)) return false;
+    if (existing !== undefined) {
+      existing.gain.value = gain;
+      return true;
+    }
+    // A tap after the bus's pan, so the send carries what the bus itself outputs.
+    const sendNode = graphEntry.context.createGain();
+    sendNode.gain.value = gain;
+    (busEntry.outputNode ?? busEntry.gainNode).connect(sendNode);
+    sendNode.connect(targetEntry.inputNode);
+    busEntry.sends.set(target, sendNode);
     return true;
   };
   out.routeSourceToDefault = (graph: AudioMixerGraphHandle, source: AudioSourceHandle): void => {
@@ -189,6 +216,8 @@ interface WebAudioBusNode {
   outputNode: StereoPannerNode | null;
   /** The bus this one feeds, or null for the graph's master. */
   parent: AudioBusNodeHandle | null;
+  /** The gain tap from this bus's output into each bus it sends to. */
+  sends: Map<AudioBusNodeHandle, GainNode>;
 }
 
 interface WebAudioDeviceMixerAccess extends HostAudioDeviceCapability {
@@ -219,16 +248,30 @@ function destroyBus(
   busEntry.gainNode.disconnect();
   busEntry.inputNode.disconnect();
   for (const effect of busEntry.effects) for (const node of effect.nodes) node.disconnect();
+  for (const sendNode of busEntry.sends.values()) sendNode.disconnect();
   graphEntry.buses.delete(bus);
   buses.delete(bus as number);
-  // Its children feed the master instead of going silent.
-  for (const child of buses.values()) {
-    if (child.graph !== graph || child.parent !== bus) continue;
-    const output = child.outputNode ?? child.gainNode;
-    output.disconnect();
+  // Its children feed the master instead of going silent, and sends into it are dropped.
+  for (const other of buses.values()) {
+    if (other.graph !== graph) continue;
+    const sendNode = other.sends.get(bus);
+    if (sendNode !== undefined) removeBusSend(other, bus, sendNode);
+    if (other.parent !== bus) continue;
+    const output = other.outputNode ?? other.gainNode;
+    output.disconnect(busEntry.inputNode);
     output.connect(graphEntry.masterGainNode);
-    child.parent = null;
+    other.parent = null;
   }
+}
+
+// Where the bus's output feeds: its parent's input, or the graph's master.
+function getBusDestination(
+  graph: Readonly<WebAudioMixerGraph>,
+  bus: Readonly<WebAudioBusNode>,
+  buses: ReadonlyMap<number, WebAudioBusNode>,
+): AudioNode {
+  const parent = bus.parent === null ? undefined : buses.get(bus.parent as number);
+  return parent === undefined ? graph.masterGainNode : parent.inputNode;
 }
 
 function getBus(
@@ -255,6 +298,33 @@ function getSourceGainNode(backend: Readonly<HostAudioDeviceCapability>, source:
 
 function hasMixerAccess(backend: Readonly<HostAudioDeviceCapability>): backend is WebAudioDeviceMixerAccess {
   return 'getDeviceAudioContext' in backend && 'getSourceGainNode' in backend;
+}
+
+// Whether `from` reaches `to` by following parents and sends; a bus reaches itself.
+function isBusFeeding(
+  from: AudioBusNodeHandle,
+  to: AudioBusNodeHandle,
+  buses: ReadonlyMap<number, WebAudioBusNode>,
+): boolean {
+  const pending = [from];
+  const seen = new Set<AudioBusNodeHandle>();
+  while (pending.length > 0) {
+    const id = pending.pop()!;
+    if (id === to) return true;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const entry = buses.get(id as number);
+    if (entry === undefined) continue;
+    if (entry.parent !== null) pending.push(entry.parent);
+    for (const target of entry.sends.keys()) pending.push(target);
+  }
+  return false;
+}
+
+function removeBusSend(bus: WebAudioBusNode, target: AudioBusNodeHandle, sendNode: GainNode): void {
+  (bus.outputNode ?? bus.gainNode).disconnect(sendNode);
+  sendNode.disconnect();
+  bus.sends.delete(target);
 }
 
 const INVALID_GRAPH = 0 as AudioMixerGraphHandle;

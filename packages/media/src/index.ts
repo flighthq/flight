@@ -65,6 +65,7 @@ export {
   setAudioBusGain,
   setAudioBusMuted,
   setAudioBusPan,
+  setAudioBusSend,
   setAudioMixerMasterGain,
   setAudioMixerMasterMuted,
   stopAllAudioMixerChannels,

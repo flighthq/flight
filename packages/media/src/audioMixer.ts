@@ -310,6 +310,34 @@ export function setAudioBusPan(
   return bus.pan;
 }
 
+/**
+ * Copies `bus`'s output, after its gain and pan, into `target` at `gain` beside wherever `bus` feeds,
+ * adding both buses to the mixer first when needed; a later call for the same pair replaces the gain, and
+ * a gain of 0 removes the send. Returns false, changing no routing, when the host has no sends, when
+ * `target` is `bus` or already feeds it (a cycle), or when the mixer is destroyed.
+ */
+export function setAudioBusSend(
+  hostAudioMixer: Readonly<HostAudioMixerCapability>,
+  mixer: Readonly<AudioMixer>,
+  bus: AudioBus,
+  target: AudioBus,
+  gain: number,
+): boolean {
+  const runtime = mixerRuntimes.get(mixer);
+  if (runtime === undefined || hostAudioMixer.setBusNodeSend === undefined) return false;
+  addAudioBusToMixer(hostAudioMixer, mixer, bus);
+  addAudioBusToMixer(hostAudioMixer, mixer, target);
+  const busNode = runtime.busNodes.get(bus);
+  const targetNode = runtime.busNodes.get(target);
+  if (busNode === undefined || targetNode === undefined) return false;
+  return hostAudioMixer.setBusNodeSend(
+    runtime.graph,
+    busNode,
+    targetNode,
+    Number.isFinite(gain) ? Math.max(gain, 0) : 0,
+  );
+}
+
 export function setAudioMixerMasterGain(
   hostAudioMixer: Readonly<HostAudioMixerCapability>,
   mixer: AudioMixer,

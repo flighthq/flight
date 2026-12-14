@@ -93,6 +93,18 @@ export interface HostAudioMixerCapability {
   ): boolean;
   /** Whether the host applies effects of `kind`. Absent when the host's buses apply no effects. */
   isEffectKindSupported?(kind: string): boolean;
+  /**
+   * Copies `bus`'s output, after its gain and pan, into `target` at `gain` beside wherever the bus feeds,
+   * replacing any earlier send from `bus` to `target`; a gain of 0 removes the send. Returns whether it
+   * did. A host refuses a send to `bus` itself, to a bus of another graph, or to a bus that already feeds
+   * `bus`, and leaves the routing as it was. Absent when the host has no sends.
+   */
+  setBusNodeSend?(
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    target: AudioBusNodeHandle,
+    gain: number,
+  ): boolean;
 }
 
 export interface HostAudioCapabilities {

@@ -735,6 +735,53 @@ mod set_audio_bus_pan {
     }
 }
 
+mod set_audio_bus_send {
+    use super::*;
+
+    #[test]
+    fn copies_a_bus_into_another_adding_both_to_the_mixer() {
+        let (state, host) = mixer_host();
+        let mixer = create_audio_mixer(&host, AudioDeviceHandle(1), None);
+        let dry = create_audio_bus();
+        let aux = create_audio_bus();
+        assert!(set_audio_bus_send(&host, &mixer, &dry, &aux, 0.25));
+        let events = state.lock().unwrap().events.clone();
+        let created = events
+            .iter()
+            .filter(|event| event.starts_with("create-bus:1:"))
+            .count();
+        assert_eq!(created, 2);
+        assert_eq!(events.last(), Some(&"send:1:2:3:0.25".to_string()));
+        // A negative or non-finite gain reaches the host as 0, which removes the send.
+        assert!(set_audio_bus_send(&host, &mixer, &dry, &aux, f32::NAN));
+        assert_eq!(
+            state.lock().unwrap().events.last(),
+            Some(&"send:1:2:3:0".to_string())
+        );
+        assert!(set_audio_bus_send(&host, &mixer, &dry, &aux, -1.0));
+        assert_eq!(
+            state.lock().unwrap().events.last(),
+            Some(&"send:1:2:3:0".to_string())
+        );
+    }
+
+    #[test]
+    fn refuses_a_cycle_a_destroyed_mixer_and_a_host_with_no_sends() {
+        let (state, mut host) = mixer_host();
+        let mixer = create_audio_mixer(&host, AudioDeviceHandle(1), None);
+        let bus = create_audio_bus();
+        assert!(!set_audio_bus_send(&host, &mixer, &bus, &bus, 1.0));
+        let other = create_audio_bus();
+        destroy_audio_mixer(&host, &mixer);
+        assert!(!set_audio_bus_send(&host, &mixer, &bus, &other, 1.0));
+        host.set_bus_node_send = None;
+        let live = create_audio_mixer(&host, AudioDeviceHandle(1), None);
+        let before = state.lock().unwrap().events.len();
+        assert!(!set_audio_bus_send(&host, &live, &bus, &other, 1.0));
+        assert_eq!(state.lock().unwrap().events.len(), before);
+    }
+}
+
 mod set_audio_mixer_master_gain {
     use super::*;
 

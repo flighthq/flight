@@ -11,7 +11,7 @@ use crate::audio_channel::{
     get_audio_channel_source_handle, pause_audio_channel, resume_audio_channel,
     set_audio_channel_source_route, stop_audio_channel,
 };
-use crate::audio_effect::{AudioEffect, AudioEffectRef};
+use crate::audio_effect::AudioEffectRef;
 use crate::audio_stream::{get_audio_stream_source_handle, set_audio_stream_source_route};
 use crate::media_clamp::clamp_media_value;
 use crate::types::*;
@@ -497,6 +497,31 @@ pub fn set_audio_bus_pan(
         (host_audio_mixer.set_bus_node_pan)(membership.graph, membership.node, value);
     }
     return value;
+}
+
+/// Copies `bus`'s output, after its gain and pan, into `target` at `gain` beside wherever `bus` feeds,
+/// adding both buses to the mixer first when needed; a later call for the same pair replaces the gain,
+/// and a gain of 0 removes the send. Returns false, changing no routing, when the host has no sends,
+/// when `target` is `bus` or already feeds it (a cycle), or when the mixer is destroyed.
+pub fn set_audio_bus_send(
+    host_audio_mixer: &HostAudioMixerCapability,
+    mixer: &Ref<AudioMixer>,
+    bus: &Ref<AudioBus>,
+    target: &Ref<AudioBus>,
+    gain: f32,
+) -> bool {
+    let Some(set_send) = host_audio_mixer.set_bus_node_send.clone() else {
+        return false;
+    };
+    add_audio_bus_to_mixer(host_audio_mixer, mixer, bus);
+    add_audio_bus_to_mixer(host_audio_mixer, mixer, target);
+    let Some((graph, node, Some(target_node))) =
+        get_audio_mixer_bus_nodes(mixer, bus, Some(target))
+    else {
+        return false;
+    };
+    let gain = if gain.is_finite() { gain.max(0.0) } else { 0.0 };
+    return set_send(graph, node, target_node, gain);
 }
 
 pub fn set_audio_mixer_master_gain(

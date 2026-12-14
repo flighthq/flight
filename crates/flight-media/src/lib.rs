@@ -120,6 +120,7 @@ pub use contract::route_audio_stream_to_mixer_bus;
 pub use contract::set_audio_bus_gain;
 pub use contract::set_audio_bus_muted;
 pub use contract::set_audio_bus_pan;
+pub use contract::set_audio_bus_send;
 pub use contract::set_audio_channel_current_time;
 pub use contract::set_audio_channel_gain;
 pub use contract::set_audio_channel_loop_region;
