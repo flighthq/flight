@@ -321,6 +321,39 @@ mod generate_host_section {
         assert!(!caller_wgpu.output.contains("std::thread::spawn"));
         assert!(!caller_wgpu.output.contains("impl FfiCallerWgpu"));
 
+        let native_loop = host_seam::generate_host_section(host_feature("native-loop"));
+        for name in [
+            "flight_pump_native_event_loop",
+            "flight_request_native_event_loop_exit",
+            "flight_destroy_native_window",
+            "flight_destroy_native_event_loop",
+            "flight_get_native_window_input_source",
+            "flight_get_native_window_surface",
+        ] {
+            assert!(
+                native_loop.surface.iter().any(|surface| surface == name),
+                "{name}"
+            );
+        }
+        assert!(native_loop.output.contains("owner.dispatch_active.get()"));
+        assert!(
+            native_loop
+                .output
+                .contains("windows.iter().any(|window| window.live)")
+        );
+        assert!(
+            native_loop
+                .output
+                .contains("Box::new(FfiNativeEventLoopOwner")
+        );
+        assert!(native_loop.output.contains("Box::new(FfiNativeWindowOwner"));
+        assert!(native_loop.output.contains("ffi_tag_direct_handle("));
+        assert!(!native_loop.output.contains("thread_local!"));
+        assert!(!native_loop.output.contains("std::thread::spawn"));
+        assert!(!native_loop.output.contains("static FFI_NATIVE"));
+        assert!(!native_loop.output.contains("impl FfiNativeEventLoopOwner"));
+        assert!(!native_loop.output.contains("impl FfiNativeWindowOwner"));
+
         let sdl = host_seam::generate_host_section(host_feature("host-sdl"));
         assert!(
             sdl.surface
@@ -474,6 +507,11 @@ mod enabled_host_features {
         if cfg!(feature = "host-sdl") {
             assert!(HEADER.contains("typedef FlightGlContext FlightSdlGlHost;"));
         }
+        if cfg!(any(feature = "host-sdl", feature = "host-winit")) {
+            assert!(HEADER.contains(
+                "#if (defined(FLIGHT_HOST_SDL) || defined(FLIGHT_HOST_WINIT)) && !defined(FLIGHT_NATIVE_LOOP)\n#define FLIGHT_NATIVE_LOOP\n#endif"
+            ));
+        }
         if cfg!(feature = "caller-wgpu") {
             let caller = HEADER
                 .split_once("#ifdef FLIGHT_CALLER_WGPU\n")
@@ -505,12 +543,47 @@ mod enabled_host_features {
                 assert!(caller.contains(contract), "{contract}");
             }
         }
+        if cfg!(feature = "native-loop") {
+            let native_loop = HEADER
+                .split_once("#ifdef FLIGHT_NATIVE_LOOP\n")
+                .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_NATIVE_LOOP */"))
+                .map(|(section, _)| section)
+                .expect("the header has one guarded native-loop section");
+            for declaration in [
+                "typedef struct FlightNativeEventLoop FlightNativeEventLoop;",
+                "uint32_t flight_pump_native_event_loop(",
+                "bool flight_request_native_event_loop_exit(",
+                "bool flight_destroy_native_window(",
+                "bool flight_destroy_native_event_loop(",
+                "flight_get_native_window_input_source(",
+                "flight_get_native_window_surface(",
+            ] {
+                assert!(native_loop.contains(declaration), "{declaration}");
+                assert_eq!(HEADER.matches(declaration).count(), 1, "{declaration}");
+            }
+            assert_eq!(
+                HEADER
+                    .matches("typedef struct FlightNativeWindow FlightNativeWindow;")
+                    .count(),
+                1
+            );
+            for contract in [
+                "Pumps every live window",
+                "caller driven",
+                "Starts no thread",
+                "refused destroy leaves",
+                "ordinary invalid C handle rules",
+            ] {
+                assert!(native_loop.contains(contract), "{contract}");
+            }
+        }
     }
 }
 
 #[cfg(not(any(
     feature = "caller-wgpu",
     feature = "gl",
+    feature = "native-loop",
     feature = "host-audio-codecs",
     feature = "host-canvas",
     feature = "host-headless",

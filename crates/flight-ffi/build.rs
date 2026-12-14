@@ -9682,15 +9682,17 @@ fn generate_host_sections(
                 continue;
             }
         }
-        let src_dir = crates_dir.join(feature.crate_dir).join("src");
-        emit_cargo_directive(&format!("rerun-if-changed={}", src_dir.display()));
-        let sources: Vec<String> = collect_rust_source_files(&src_dir)
-            .iter()
-            .map(|path| root_census::read_source_text(path).unwrap())
-            .collect();
-        let exports = host_seam::collect_host_exports(&sources);
-        host_seam::check_host_scan_membership(feature, &exports)
-            .unwrap_or_else(|error| panic!("{error}"));
+        if feature.feature != "native-loop" {
+            let src_dir = crates_dir.join(feature.crate_dir).join("src");
+            emit_cargo_directive(&format!("rerun-if-changed={}", src_dir.display()));
+            let sources: Vec<String> = collect_rust_source_files(&src_dir)
+                .iter()
+                .map(|path| root_census::read_source_text(path).unwrap())
+                .collect();
+            let exports = host_seam::collect_host_exports(&sources);
+            host_seam::check_host_scan_membership(feature, &exports)
+                .unwrap_or_else(|error| panic!("{error}"));
+        }
         let mut section = host_seam::generate_host_section(feature);
         if feature.feature == "host-canvas" && is_cargo_feature_enabled("CARGO_FEATURE_HOST_TEXT") {
             host_seam::append_canvas_text_host_glue(&mut section);

@@ -82,6 +82,7 @@ pub const HOST_FEATURES: &[HostFeature] = &[
     canvas_wgpu_host_section::FEATURE,
     GL_FEATURE,
     HEADLESS_FEATURE,
+    NATIVE_LOOP_FEATURE,
     image_codecs_host_section::FEATURE,
     image_wgpu_host_section::FEATURE,
     ipc_unix_host_section::FEATURE,
@@ -94,6 +95,91 @@ pub const HOST_FEATURES: &[HostFeature] = &[
     video_gl_host_section::FEATURE,
     video_wgpu_host_section::FEATURE,
     winit_host_section::FEATURE,
+];
+
+const NATIVE_LOOP_FEATURE: HostFeature = HostFeature {
+    feature: "native-loop",
+    feature_env: "CARGO_FEATURE_NATIVE_LOOP",
+    crate_dir: "flight-ffi",
+    guard: "FLIGHT_NATIVE_LOOP",
+    handle: "FfiNativeEventLoopHandle",
+    c_handle: "FlightNativeEventLoop",
+    lowerings: &[],
+    lent_carriers: &[
+        (
+            "*const flight_sdk::HostAppLoopCapability",
+            "ffi_resolve_native_window_carrier",
+        ),
+        (
+            "*const flight_sdk::HostInputIngressCapability",
+            "ffi_resolve_native_window_carrier",
+        ),
+        (
+            "*const flight_sdk::InputIngressSource",
+            "ffi_resolve_native_window_carrier",
+        ),
+        (
+            "*const flight_sdk::HostWgpuCapability",
+            "ffi_resolve_native_window_carrier",
+        ),
+        (
+            "*const flight_sdk::WgpuDevice",
+            "ffi_resolve_native_window_carrier",
+        ),
+        (
+            "*const flight_sdk::SurfaceRef",
+            "ffi_resolve_native_window_carrier",
+        ),
+        (
+            "*const flight_sdk::HostSurfaceResizeCapability",
+            "ffi_resolve_native_window_carrier",
+        ),
+        (
+            "*const flight_sdk::HostSurfaceDisplayCapability",
+            "ffi_resolve_native_window_carrier",
+        ),
+        (
+            "*const flight_sdk::HostWindowAttachCapability",
+            "ffi_resolve_native_window_carrier",
+        ),
+        (
+            "*const flight_sdk::HostWindowCapabilities",
+            "ffi_resolve_native_window_carrier",
+        ),
+        (
+            "*const flight_sdk::NativeWindowHandle",
+            "ffi_resolve_native_window_carrier",
+        ),
+    ],
+    excluded: &[],
+    token_names: &[
+        "FFI_NATIVE_EVENT_LOOP_TOKEN_TAG",
+        "FFI_NATIVE_WINDOW_TOKEN_TAG",
+        "FFI_NATIVE_WINDOW_CARRIER_TOKEN_TAG",
+    ],
+    support: "",
+    wrappers: &[],
+    guard_consumers: None,
+};
+
+const NATIVE_LOOP_SURFACE: &[&str] = &[
+    "flight_pump_native_event_loop",
+    "flight_request_native_event_loop_exit",
+    "flight_destroy_native_window",
+    "flight_free_native_window",
+    "flight_destroy_native_event_loop",
+    "flight_free_native_event_loop",
+    "flight_get_native_window_app_loop_capability",
+    "flight_get_native_window_input_ingress_capability",
+    "flight_get_native_window_input_source",
+    "flight_get_native_window_wgpu_capability",
+    "flight_get_native_window_wgpu_device",
+    "flight_get_native_window_surface",
+    "flight_get_native_window_surface_resize_capability",
+    "flight_get_native_window_surface_display_capability",
+    "flight_get_native_window_attach_capability",
+    "flight_get_native_window_capabilities",
+    "flight_get_native_window_handle",
 ];
 
 const CALLER_WGPU_FEATURE: HostFeature = HostFeature {
@@ -573,6 +659,8 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
 ];
 
 const SDL_WINDOW_SURFACE: &[&str] = &[
+    "flight_create_sdl_native_event_loop",
+    "flight_create_sdl_native_wgpu_window",
     "flight_create_sdl_host_wgpu_options",
     "flight_run_sdl_host",
     "flight_get_sdl_host_window_appearance_capability",
@@ -855,6 +943,18 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
                 .map(|name| name.to_string())
                 .collect(),
             report: Vec::new(),
+        };
+    }
+    if feature.feature == NATIVE_LOOP_FEATURE.feature {
+        return HostSection {
+            output: include_str!("native_loop_glue.rs").to_string(),
+            surface: NATIVE_LOOP_SURFACE
+                .iter()
+                .map(|name| name.to_string())
+                .collect(),
+            report: vec![
+                "native-loop direct caller-owned event loop and window lifecycle".to_string(),
+            ],
         };
     }
     if feature.feature == audio_codecs_host_section::FEATURE.feature {

@@ -88,6 +88,9 @@ fn enabled_features() -> Vec<&'static str> {
     if cfg!(feature = "gl") {
         features.push("gl");
     }
+    if cfg!(feature = "native-loop") {
+        features.push("native-loop");
+    }
     if cfg!(feature = "host-audio-codecs") {
         features.push("host-audio-codecs");
     }

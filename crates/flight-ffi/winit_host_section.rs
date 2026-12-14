@@ -406,6 +406,8 @@ pub(crate) fn generate() -> HostSection {
         .iter()
         .map(|(_, c)| *c)
         .chain([
+            "flight_create_winit_native_event_loop",
+            "flight_create_winit_native_window",
             "flight_create_winit_host_render_target",
             "flight_free_winit_host",
             "flight_get_winit_host_power_keep_awake_capability",

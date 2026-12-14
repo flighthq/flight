@@ -425,6 +425,21 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_CALLER_GL_CONTEXT_TOKEN_TAG",
         tag: 161,
     },
+    TokenFamily {
+        name: "direct native event loop owner",
+        tag_const: "FFI_NATIVE_EVENT_LOOP_TOKEN_TAG",
+        tag: 163,
+    },
+    TokenFamily {
+        name: "direct native window owner",
+        tag_const: "FFI_NATIVE_WINDOW_TOKEN_TAG",
+        tag: 165,
+    },
+    TokenFamily {
+        name: "direct native window carrier",
+        tag_const: "FFI_NATIVE_WINDOW_CARRIER_TOKEN_TAG",
+        tag: 167,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

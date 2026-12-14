@@ -33,6 +33,44 @@ mod flight_sdl_gl_host_section {
             unsafe { flight_destroy_sdl_host(host) };
             unsafe { flight_destroy_sdl_host(host) };
         }
+        let mut failure = std::ptr::null_mut();
+        assert!(
+            unsafe {
+                flight_create_sdl_native_wgpu_window(
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    64.0,
+                    64.0,
+                    false,
+                    &mut failure,
+                )
+            }
+            .is_null()
+        );
+        assert!(!failure.is_null());
+        assert!(
+            unsafe { std::ffi::CStr::from_ptr(failure) }
+                .to_bytes()
+                .starts_with(b"the SDL native event loop is invalid")
+        );
+        unsafe { flight_free_string(failure) };
+
+        let event_loop = unsafe { flight_create_sdl_native_event_loop() };
+        assert!(!event_loop.is_null());
+        let owner = ffi_native_event_loop_pointer(event_loop)
+            .and_then(|pointer| unsafe { pointer.as_ref() })
+            .unwrap();
+        owner.dispatch_active.set(true);
+        assert!(!unsafe { flight_destroy_native_event_loop(event_loop) });
+        owner.dispatch_active.set(false);
+        owner.windows.borrow_mut().push(FfiNativeWindowSlot {
+            id: 1,
+            pointer: std::ptr::null_mut(),
+            live: true,
+        });
+        assert!(!unsafe { flight_destroy_native_event_loop(event_loop) });
+        owner.windows.borrow_mut()[0].live = false;
+        assert!(unsafe { flight_destroy_native_event_loop(event_loop) });
         assert_eq!(crate::count_sdl_gl_objects(), 0);
     }
 
