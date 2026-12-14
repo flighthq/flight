@@ -326,7 +326,7 @@ pub fn register_wgpu_custom_shader_source(
     validate_custom_shader_bindings(bindings, &native.device.limits())?;
     let source = Arc::new(WgpuCustomShaderEffectSource {
         bindings: bindings.clone(),
-        fragment_source: fragment_source.to_string(),
+        fragment_source: fragment_source.into(),
     });
     let format = state.format;
     let pipeline = compile_custom_shader_pipeline(&native, Arc::clone(&source), format)?;

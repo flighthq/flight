@@ -403,7 +403,7 @@ pub struct WgpuRenderRegistries {
 #[derive(Clone, Debug)]
 pub struct WgpuCustomShaderEffectSource {
     pub bindings: WgpuCustomShaderEffectBindings,
-    pub fragment_source: String,
+    pub fragment_source: Box<str>,
 }
 
 /// Names and layouts in a custom effect's fragment shader.
