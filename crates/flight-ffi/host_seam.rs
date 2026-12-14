@@ -1,7 +1,8 @@
 // The native host seam: a feature-gated section of the C surface through which a native host crate
-// hands C its carriers. A host is an opaque owned handle (a registry token, never dereferenced);
-// the SDK carriers it produces are borrowed pointers into storage the live host owns, so the SDK
-// functions that consume those carriers become reachable while nothing is constructed from C.
+// hands C its carriers. A host is an opaque owned handle (a checked direct owner or compatibility
+// registry token); the SDK carriers it produces are borrowed pointers into storage the live host
+// owns, so the SDK functions that consume those carriers become reachable while nothing is
+// constructed from C.
 //
 // A host feature is scanned exactly: every public function of its crate is lowered here, and the
 // build fails when the crate gains or loses one. Its wrappers carry a section tag, and the header
@@ -244,6 +245,7 @@ const GL_FEATURE: HostFeature = HostFeature {
     excluded: &[],
     token_names: &[
         "FFI_CALLER_GL_CONTEXT_TOKEN_TAG",
+        "FFI_CALLER_GL_OBJECT_TOKEN_TAG",
         "FFI_SDL_GL_HOST_TOKEN_TAG",
         "FFI_SDL_GL_RENDER_STATE_TOKEN_TAG",
         "FFI_SDL_GL_TEXTURE_RENDER_TARGET_TOKEN_TAG",
@@ -2172,21 +2174,24 @@ fn ffi_gl_effect_operations(
         .collect();
 }
 
-/// The opaque SDL GL host C holds. Never allocated: a pointer of this type is a registry token.
+/// The opaque GL context owner C holds. Its pointer value is a tagged direct owner or SDL token.
 pub struct FfiGlContextHandle {
     _token_only: [u8; 0],
 }
 
 const FFI_CALLER_GL_MAGIC: u64 = 0x464C_474C_4341_4C31;
+const FFI_CALLER_GL_OBJECT_MAGIC: u64 = 0x464C_474C_4F42_4A31;
 
 // A caller-current GL owner is an aligned direct handle, not an entry in the SDL thread-local
-// registry. Its Flight objects remain in the existing creator-thread object table so every
-// renderer wrapper keeps the same family checks and teardown order.
+// registry. Every Flight object it lends is another aligned allocation linked back to this owner;
+// the SDL compatibility registry is never the ownership authority for caller-current GL.
 #[repr(C, align(256))]
 struct FfiCallerGlContextOwner {
     magic: u64,
     created_thread: std::thread::ThreadId,
     entry: std::cell::RefCell<Option<FfiSdlGlHostEntry>>,
+    callback_active: std::cell::Cell<bool>,
+    scoped_pass: std::cell::RefCell<Option<FfiSdlGlScopedPassEntry>>,
 }
 
 /// SDL composes its window owner with the same context handle the standalone GL layer uses.
@@ -2265,6 +2270,16 @@ struct FfiSdlGlScopedPassEntry {
     pass: *mut flight_sdk::GlRenderPass,
 }
 
+// Caller-current GL objects are direct allocations linked to their direct context owner. Their
+// public handles carry one direct-object family tag; `entry.tag` retains the concrete GL family.
+#[repr(C, align(256))]
+struct FfiCallerGlObjectOwner {
+    magic: u64,
+    created_thread: std::thread::ThreadId,
+    host: *mut FfiCallerGlContextOwner,
+    entry: std::cell::RefCell<Option<FfiSdlGlObjectEntry>>,
+}
+
 #[derive(Default)]
 struct FfiSdlGlRegistry {
     hosts: std::collections::BTreeMap<usize, FfiSdlGlHostEntry>,
@@ -2298,29 +2313,105 @@ fn ffi_is_caller_gl_context(token: usize) -> bool {
         .is_some_and(|owner| owner.entry.try_borrow().is_ok_and(|entry| entry.is_some()));
 }
 
-// Foreign GL draw and release callbacks cannot re-enter the SDL GL registry while the SDK
-// holds the state's unique borrow. SDL GL handles are confined to their host's creator thread.
-struct FfiSdlGlCallbackScope;
+fn ffi_caller_gl_object_pointer(token: usize) -> Option<*mut FfiCallerGlObjectOwner> {
+    let pointer = ffi_resolve_direct_handle::<FfiCallerGlObjectOwner>(
+        token,
+        FFI_CALLER_GL_OBJECT_TOKEN_TAG,
+    )?;
+    let object = unsafe { pointer.as_ref() }?;
+    if object.magic != FFI_CALLER_GL_OBJECT_MAGIC
+        || object.created_thread != std::thread::current().id()
+    {
+        return None;
+    }
+    let host = unsafe { object.host.as_ref() }?;
+    if host.magic != FFI_CALLER_GL_MAGIC
+        || host.created_thread != std::thread::current().id()
+    {
+        return None;
+    }
+    return Some(pointer);
+}
+
+fn ffi_caller_gl_object(
+    token: usize,
+    tag: usize,
+) -> Option<*mut FfiCallerGlObjectOwner> {
+    let pointer = ffi_caller_gl_object_pointer(token)?;
+    let object = unsafe { pointer.as_ref() }?;
+    let host = unsafe { object.host.as_ref() }?;
+    if host.entry.try_borrow().ok()?.is_none()
+        || object
+            .entry
+            .try_borrow()
+            .ok()?
+            .as_ref()
+            .is_none_or(|entry| entry.tag != tag)
+    {
+        return None;
+    }
+    return Some(pointer);
+}
+
+fn ffi_with_sdl_gl_object_entry<R>(
+    token: usize,
+    body: impl FnOnce(&mut FfiSdlGlObjectEntry) -> R,
+) -> Option<R> {
+    if let Some(pointer) = ffi_caller_gl_object_pointer(token) {
+        let object = unsafe { pointer.as_ref() }?;
+        let host = unsafe { object.host.as_ref() }?;
+        if host.callback_active.get() || host.entry.try_borrow().ok()?.is_none() {
+            return None;
+        }
+        let mut entry = object.entry.try_borrow_mut().ok()?;
+        return entry.as_mut().map(body);
+    }
+    return ffi_with_sdl_gl_registry(|registry| registry.objects.get_mut(&token).map(body))
+        .flatten();
+}
+
+// Foreign GL draw and release callbacks cannot re-enter their GL owner while the SDK holds the
+// state's unique borrow. Caller-current owners keep this state directly; SDL compatibility keeps
+// its creator-thread state in the legacy TLS bracket.
+struct FfiSdlGlCallbackScope {
+    caller: Option<*mut FfiCallerGlContextOwner>,
+}
 impl FfiSdlGlCallbackScope {
-    fn enter() -> Option<Self> {
-        if FFI_SDL_GL_SCOPED_PASS
+    fn enter(host: usize) -> Option<Self> {
+        if let Some(pointer) = ffi_caller_gl_owner(host) {
+            let owner = unsafe { pointer.as_ref() }?;
+            if owner
+                .scoped_pass
+                .try_borrow()
+                .map_or(true, |scope| scope.is_some())
+            {
+                return None;
+            }
+        } else if FFI_SDL_GL_SCOPED_PASS
             .try_with(|scope| return scope.borrow().is_some())
             .unwrap_or(true)
         {
             return None;
         }
-        return Self::enter_during_draw();
+        return Self::enter_during_draw(host);
     }
 
-    fn enter_during_draw() -> Option<Self> {
+    fn enter_during_draw(host: usize) -> Option<Self> {
+        if let Some(pointer) = ffi_caller_gl_owner(host) {
+            let owner = unsafe { pointer.as_ref() }?;
+            return (!owner.callback_active.replace(true)).then_some(Self {
+                caller: Some(pointer),
+            });
+        }
         let entered = FFI_SDL_GL_CALLBACK_ACTIVE
             .try_with(|active| return !active.replace(true))
             .ok()?;
-        return entered.then_some(Self);
+        return entered.then_some(Self { caller: None });
     }
 }
 
 struct FfiSdlGlCustomRenderer {
+    host: usize,
     callback: extern "C" fn(*mut std::ffi::c_void),
     ctx: usize,
     release: Option<extern "C" fn(*mut std::ffi::c_void)>,
@@ -2328,7 +2419,7 @@ struct FfiSdlGlCustomRenderer {
 
 impl FfiSdlGlCustomRenderer {
     fn draw(&self) {
-        if let Some(_scope) = FfiSdlGlCallbackScope::enter_during_draw() {
+        if let Some(_scope) = FfiSdlGlCallbackScope::enter_during_draw(self.host) {
             (self.callback)(self.ctx as *mut std::ffi::c_void);
         }
     }
@@ -2337,7 +2428,7 @@ impl FfiSdlGlCustomRenderer {
 impl Drop for FfiSdlGlCustomRenderer {
     fn drop(&mut self) {
         if let Some(release) = self.release {
-            let _scope = FfiSdlGlCallbackScope::enter_during_draw();
+            let _scope = FfiSdlGlCallbackScope::enter_during_draw(self.host);
             release(self.ctx as *mut std::ffi::c_void);
         }
     }
@@ -2349,6 +2440,7 @@ impl Drop for FfiSdlGlCustomRenderer {
 // in the owned-object registry, so end and free cannot consume or outlive the SDK-owned pass.
 struct FfiSdlGlScopedPassScope {
     entry: FfiSdlGlScopedPassEntry,
+    caller: Option<*mut FfiCallerGlContextOwner>,
     closed: bool,
 }
 impl FfiSdlGlScopedPassScope {
@@ -2358,7 +2450,18 @@ impl FfiSdlGlScopedPassScope {
         state: *mut flight_sdk::GlRenderState,
         pass: *mut flight_sdk::GlRenderPass,
     ) -> Option<Self> {
-        if FFI_SDL_GL_CALLBACK_ACTIVE
+        let caller = ffi_caller_gl_owner(host);
+        if let Some(pointer) = caller {
+            let owner = unsafe { pointer.as_ref() }?;
+            if owner.callback_active.get()
+                || owner
+                    .scoped_pass
+                    .try_borrow()
+                    .map_or(true, |scope| scope.is_some())
+            {
+                return None;
+            }
+        } else if FFI_SDL_GL_CALLBACK_ACTIVE
             .try_with(std::cell::Cell::get)
             .unwrap_or(true)
             || FFI_SDL_GL_SCOPED_PASS
@@ -2368,13 +2471,10 @@ impl FfiSdlGlScopedPassScope {
             return None;
         }
         let pass_token = ffi_mint_registry_token(FFI_SDL_GL_RENDER_PASS_TOKEN_TAG)?;
-        let registered = ffi_with_sdl_gl_registry(|registry| {
-            if !ffi_is_sdl_gl_host_ready(registry, host) {
-                return false;
-            }
-            let Some(entry) = registry.objects.get_mut(&state_token) else {
-                return false;
-            };
+        if !ffi_is_gl_host_ready(host) {
+            return None;
+        }
+        let registered = ffi_with_sdl_gl_object_entry(state_token, |entry| {
             if entry.tag != FFI_SDL_GL_RENDER_STATE_TOKEN_TAG
                 || entry.host != host
                 || entry.open_pass != 0
@@ -2394,8 +2494,17 @@ impl FfiSdlGlScopedPassScope {
             state,
             pass,
         };
-        let installed = FFI_SDL_GL_SCOPED_PASS
-            .try_with(|scope| {
+        let installed = if let Some(pointer) = caller {
+            let owner = unsafe { pointer.as_ref() }?;
+            owner.scoped_pass.try_borrow_mut().map_or(false, |mut scope| {
+                if scope.is_some() {
+                    return false;
+                }
+                *scope = Some(entry);
+                return true;
+            })
+        } else {
+            FFI_SDL_GL_SCOPED_PASS.try_with(|scope| {
                 let mut scope = scope.borrow_mut();
                 if scope.is_some() {
                     return false;
@@ -2403,12 +2512,11 @@ impl FfiSdlGlScopedPassScope {
                 *scope = Some(entry);
                 return true;
             })
-            .unwrap_or(false);
+            .unwrap_or(false)
+        };
         if !installed {
-            let _ = ffi_with_sdl_gl_registry(|registry| {
-                if let Some(state) = registry.objects.get_mut(&state_token)
-                    && state.open_pass == pass_token
-                {
+            let _ = ffi_with_sdl_gl_object_entry(state_token, |state| {
+                if state.open_pass == pass_token {
                     state.open_pass = 0;
                 }
             });
@@ -2416,6 +2524,7 @@ impl FfiSdlGlScopedPassScope {
         }
         return Some(Self {
             entry,
+            caller,
             closed: false,
         });
     }
@@ -2431,8 +2540,19 @@ impl FfiSdlGlScopedPassScope {
     }
 
     fn finish(&self) -> bool {
-        let removed = FFI_SDL_GL_SCOPED_PASS
-            .try_with(|scope| {
+        let removed = if let Some(pointer) = self.caller {
+            let Some(owner) = (unsafe { pointer.as_ref() }) else {
+                return false;
+            };
+            owner.scoped_pass.try_borrow_mut().map_or(false, |mut scope| {
+                if *scope != Some(self.entry) {
+                    return false;
+                }
+                *scope = None;
+                return true;
+            })
+        } else {
+            FFI_SDL_GL_SCOPED_PASS.try_with(|scope| {
                 let mut scope = scope.borrow_mut();
                 if *scope != Some(self.entry) {
                     return false;
@@ -2440,14 +2560,12 @@ impl FfiSdlGlScopedPassScope {
                 *scope = None;
                 return true;
             })
-            .unwrap_or(false);
+            .unwrap_or(false)
+        };
         if !removed {
             return false;
         }
-        return ffi_with_sdl_gl_registry(|registry| {
-            let Some(state) = registry.objects.get_mut(&self.entry.state_token) else {
-                return false;
-            };
+        return ffi_with_sdl_gl_object_entry(self.entry.state_token, |state| {
             if state.open_pass != self.entry.pass_token {
                 return false;
             }
@@ -2465,7 +2583,13 @@ impl Drop for FfiSdlGlScopedPassScope {
 }
 impl Drop for FfiSdlGlCallbackScope {
     fn drop(&mut self) {
-        let _ = FFI_SDL_GL_CALLBACK_ACTIVE.try_with(|active| active.set(false));
+        if let Some(pointer) = self.caller
+            && let Some(owner) = unsafe { pointer.as_ref() }
+        {
+            owner.callback_active.set(false);
+        } else {
+            let _ = FFI_SDL_GL_CALLBACK_ACTIVE.try_with(|active| active.set(false));
+        }
     }
 }
 
@@ -2505,6 +2629,14 @@ fn ffi_is_sdl_gl_host_ready(registry: &FfiSdlGlRegistry, host: usize) -> bool {
         });
 }
 
+fn ffi_is_gl_host_ready(host: usize) -> bool {
+    if ffi_is_registry_token(host, FFI_CALLER_GL_CONTEXT_TOKEN_TAG) {
+        return ffi_is_caller_gl_context(host);
+    }
+    return ffi_with_sdl_gl_registry(|registry| ffi_is_sdl_gl_host_ready(registry, host))
+        == Some(true);
+}
+
 #[cfg(feature = "host-sdl")]
 fn ffi_get_sdl_gl_host(entry: &FfiSdlGlHostEntry) -> Option<&flight_host_sdl::SdlHost> {
     return match &entry.origin {
@@ -2524,7 +2656,22 @@ fn ffi_get_sdl_gl_host_mut(entry: &mut FfiSdlGlHostEntry) -> Option<&mut flight_
 // The object a token names, as a pointer into its stable box, when the token is of `tag`, lent on
 // this thread through a live host whose context is current, and holds a `T`.
 fn ffi_resolve_sdl_gl_object<T: 'static>(token: usize, tag: usize) -> Option<*mut T> {
-    if !ffi_is_registry_token(token, tag) {
+    if let Some(pointer) = ffi_caller_gl_object(token, tag) {
+        let object = unsafe { pointer.as_ref() }?;
+        let host = unsafe { object.host.as_ref() }?;
+        if host.callback_active.get() {
+            return None;
+        }
+        let mut entry = object.entry.try_borrow_mut().ok()?;
+        return entry
+            .as_mut()?
+            .value
+            .downcast_mut::<T>()
+            .map(|value| value as *mut T);
+    }
+    if ffi_is_registry_token(token, FFI_CALLER_GL_OBJECT_TOKEN_TAG)
+        || !ffi_is_registry_token(token, tag)
+    {
         return None;
     }
     return ffi_with_sdl_gl_registry(|registry| {
@@ -2540,28 +2687,69 @@ fn ffi_resolve_sdl_gl_object<T: 'static>(token: usize, tag: usize) -> Option<*mu
 
 // The host an object token was lent through, when the object is live on this thread.
 fn ffi_get_sdl_gl_object_host(token: usize) -> Option<usize> {
+    if let Some(pointer) = ffi_caller_gl_object_pointer(token) {
+        let object = unsafe { pointer.as_ref() }?;
+        let host = unsafe { object.host.as_ref() }?;
+        if host.callback_active.get() || host.entry.try_borrow().ok()?.is_none() {
+            return None;
+        }
+        return object
+            .entry
+            .try_borrow()
+            .ok()?
+            .as_ref()
+            .map(|entry| entry.host);
+    }
     return ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&token).map(|entry| return entry.host)).flatten();
 }
 
 // Lends `value` through `host` as a new token of `tag`. Fails closed, dropping the value on this
 // thread, when the host is not live here or no token can be minted.
 fn ffi_lend_sdl_gl_object<T: 'static>(host: usize, tag: usize, value: T) -> usize {
+    if let Some(host_pointer) = ffi_caller_gl_owner(host) {
+        let Some(host_owner) = (unsafe { host_pointer.as_ref() }) else {
+            return 0;
+        };
+        if host_owner.callback_active.get()
+            || host_owner
+                .scoped_pass
+                .try_borrow()
+                .map_or(true, |scope| scope.is_some())
+        {
+            return 0;
+        }
+        let Ok(mut host_entry) = host_owner.entry.try_borrow_mut() else {
+            return 0;
+        };
+        let Some(host_entry) = host_entry.as_mut() else {
+            return 0;
+        };
+        let pointer = Box::into_raw(Box::new(FfiCallerGlObjectOwner {
+            magic: FFI_CALLER_GL_OBJECT_MAGIC,
+            created_thread: std::thread::current().id(),
+            host: host_pointer,
+            entry: std::cell::RefCell::new(Some(FfiSdlGlObjectEntry {
+                tag,
+                host,
+                value: Box::new(value),
+                open_pass: 0,
+                pass_state: 0,
+                pass_owner: 0,
+                pass_kind: FfiSdlGlPassKind::Render,
+            })),
+        }));
+        let Some(token) = ffi_tag_direct_handle(pointer, FFI_CALLER_GL_OBJECT_TOKEN_TAG) else {
+            unsafe { drop(Box::from_raw(pointer)) };
+            return 0;
+        };
+        host_entry.objects.push(token);
+        return token;
+    }
     let Some(token) = ffi_mint_registry_token(tag) else {
         return 0;
     };
     let value: Box<dyn std::any::Any> = Box::new(value);
     let rejected = ffi_with_sdl_gl_registry(move |registry| {
-        if let Some(owner) = ffi_caller_gl_owner(host).and_then(|pointer| unsafe { pointer.as_ref() }) {
-            let Ok(mut entry) = owner.entry.try_borrow_mut() else {
-                return Some(value);
-            };
-            let Some(entry) = entry.as_mut() else {
-                return Some(value);
-            };
-            entry.objects.push(token);
-            registry.objects.insert(token, FfiSdlGlObjectEntry { tag, host, value, open_pass: 0, pass_state: 0, pass_owner: 0, pass_kind: FfiSdlGlPassKind::Render });
-            return None;
-        }
         let Some(entry) = registry.hosts.get_mut(&host) else {
             return Some(value);
         };
@@ -2582,7 +2770,22 @@ fn ffi_lend_sdl_gl_object<T: 'static>(host: usize, tag: usize, value: T) -> usiz
 // Removes an object token from the registry and returns its value, ending a pass it is the open
 // pass of. The value is dropped by the caller, outside the registry borrow.
 fn ffi_take_sdl_gl_object(token: usize, tag: usize) -> Option<FfiSdlGlObjectEntry> {
-    if !ffi_is_registry_token(token, tag) {
+    if let Some(pointer) = ffi_caller_gl_object(token, tag) {
+        let object = unsafe { pointer.as_ref() }?;
+        let host = unsafe { object.host.as_ref() }?;
+        host.entry
+            .try_borrow_mut()
+            .ok()?
+            .as_mut()?
+            .objects
+            .retain(|object| *object != token);
+        let entry = object.entry.try_borrow_mut().ok()?.take()?;
+        unsafe { drop(Box::from_raw(pointer)) };
+        return Some(entry);
+    }
+    if ffi_is_registry_token(token, FFI_CALLER_GL_OBJECT_TOKEN_TAG)
+        || !ffi_is_registry_token(token, tag)
+    {
         return None;
     }
     return ffi_with_sdl_gl_registry(|registry| {
@@ -2590,12 +2793,7 @@ fn ffi_take_sdl_gl_object(token: usize, tag: usize) -> Option<FfiSdlGlObjectEntr
             return None;
         }
         let entry = registry.objects.remove(&token)?;
-        if let Some(owner) = ffi_caller_gl_owner(entry.host).and_then(|pointer| unsafe { pointer.as_ref() })
-            && let Ok(mut host) = owner.entry.try_borrow_mut()
-            && let Some(host) = host.as_mut()
-        {
-            host.objects.retain(|object| return *object != token);
-        } else if let Some(host) = registry.hosts.get_mut(&entry.host) {
+        if let Some(host) = registry.hosts.get_mut(&entry.host) {
             host.objects.retain(|object| return *object != token);
         }
         if entry.pass_state != 0 && let Some(state) = registry.objects.get_mut(&entry.pass_state) && state.open_pass == token {
@@ -2611,7 +2809,7 @@ fn ffi_take_sdl_gl_object(token: usize, tag: usize) -> Option<FfiSdlGlObjectEntr
 // Returns false, changing nothing, when the state has no open pass, either object is refused, or
 // the end fails or panics.
 fn ffi_end_sdl_gl_open_pass(state: usize) -> bool {
-    let pass = ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&state).map(|entry| return entry.open_pass)).flatten().unwrap_or(0);
+    let pass = ffi_with_sdl_gl_object_entry(state, |entry| entry.open_pass).unwrap_or(0);
     if pass == 0 || !ffi_is_sdl_gl_pass_open_on(state, pass) {
         return false;
     }
@@ -2621,7 +2819,8 @@ fn ffi_end_sdl_gl_open_pass(state: usize) -> bool {
     ) else {
         return false;
     };
-    let pass_kind = ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&pass).map(|entry| return entry.pass_kind)).flatten().unwrap_or(FfiSdlGlPassKind::Render);
+    let pass_kind = ffi_with_sdl_gl_object_entry(pass, |entry| entry.pass_kind)
+        .unwrap_or(FfiSdlGlPassKind::Render);
     let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match pass_kind {
         FfiSdlGlPassKind::CubeFace => flight_sdk::end_gl_cube_render_face(unsafe { &*state_value }, unsafe { &*pass_value }),
         FfiSdlGlPassKind::Render | FfiSdlGlPassKind::Effect => flight_sdk::end_gl_render_pass(unsafe { &*state_value }, unsafe { &*pass_value }),
@@ -2629,10 +2828,8 @@ fn ffi_end_sdl_gl_open_pass(state: usize) -> bool {
     if !matches!(ended, Ok(Ok(()))) {
         return false;
     }
-    let _ = ffi_with_sdl_gl_registry(|registry| {
-        if let Some(entry) = registry.objects.get_mut(&state) {
-            entry.open_pass = 0;
-        }
+    let _ = ffi_with_sdl_gl_object_entry(state, |entry| {
+        entry.open_pass = 0;
     });
     return true;
 }
@@ -2645,15 +2842,18 @@ fn ffi_release_sdl_gl_object(token: usize, tag: usize) {
     let Some(host) = ffi_get_sdl_gl_object_host(token) else {
         return;
     };
-    if ffi_with_sdl_gl_registry(|registry| return ffi_is_sdl_gl_host_ready(registry, host)) != Some(true) {
+    if !ffi_is_gl_host_ready(host) {
         return;
     }
     let open_state = match tag {
-        FFI_SDL_GL_RENDER_PASS_TOKEN_TAG => ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&token).map(|entry| return entry.pass_state)).flatten().unwrap_or(0),
+        FFI_SDL_GL_RENDER_PASS_TOKEN_TAG => {
+            ffi_with_sdl_gl_object_entry(token, |entry| entry.pass_state).unwrap_or(0)
+        }
         FFI_SDL_GL_RENDER_STATE_TOKEN_TAG => token,
         _ => 0,
     };
-    let open_pass = ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&open_state).map(|entry| return entry.open_pass)).flatten().unwrap_or(0);
+    let open_pass = ffi_with_sdl_gl_object_entry(open_state, |entry| entry.open_pass)
+        .unwrap_or(0);
     let ends_a_pass = open_pass != 0 && (tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG || open_pass == token);
     if ends_a_pass && !ffi_end_sdl_gl_open_pass(open_state) {
         return;
@@ -2661,10 +2861,8 @@ fn ffi_release_sdl_gl_object(token: usize, tag: usize) {
     if ends_a_pass && tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG {
         // The ended pass outlives its state as a closed handle: no consumer accepts it with
         // another state, and freeing it later only releases it.
-        let _ = ffi_with_sdl_gl_registry(|registry| {
-            if let Some(entry) = registry.objects.get_mut(&open_pass) {
-                entry.pass_state = 0;
-            }
+        let _ = ffi_with_sdl_gl_object_entry(open_pass, |entry| {
+            entry.pass_state = 0;
         });
     }
     if let Some(entry) = ffi_take_sdl_gl_object(token, tag) {
@@ -2674,15 +2872,16 @@ fn ffi_release_sdl_gl_object(token: usize, tag: usize) {
 
 // Whether `pass` is the open pass of `state`, both live on this thread.
 fn ffi_is_sdl_gl_pass_open_on(state: usize, pass: usize) -> bool {
-    return ffi_with_sdl_gl_registry(|registry| {
-        return registry.objects.get(&state).is_some_and(|entry| return entry.tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG && entry.open_pass == pass && pass != 0)
-            && registry.objects.get(&pass).is_some_and(|entry| return entry.pass_state == state);
+    let state_open = ffi_with_sdl_gl_object_entry(state, |entry| {
+        entry.tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG && entry.open_pass == pass && pass != 0
     }) == Some(true);
+    return state_open
+        && ffi_with_sdl_gl_object_entry(pass, |entry| entry.pass_state == state) == Some(true);
 }
 
 // Whether `state` has a pass open.
 fn ffi_has_sdl_gl_open_pass(state: usize) -> bool {
-    return ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&state).is_some_and(|entry| return entry.open_pass != 0)) == Some(true);
+    return ffi_with_sdl_gl_object_entry(state, |entry| entry.open_pass != 0) == Some(true);
 }
 
 // Takes the host entry and every object lent through it out of the registry in one borrow, so a
@@ -2693,6 +2892,44 @@ fn ffi_take_sdl_gl_host(token: usize) -> Option<(FfiSdlGlHostEntry, Vec<(usize, 
     {
         return None;
     }
+    if let Some(pointer) = ffi_caller_gl_owner(token) {
+        let owner = unsafe { pointer.as_ref() }?;
+        if owner.callback_active.get()
+            || owner
+                .scoped_pass
+                .try_borrow()
+                .map_or(true, |scope| scope.is_some())
+        {
+            return None;
+        }
+        let object_tokens = owner.entry.try_borrow().ok()?.as_ref()?.objects.clone();
+        let mut object_pointers = Vec::with_capacity(object_tokens.len());
+        for object_token in object_tokens.iter().rev().copied() {
+            let object_pointer = ffi_caller_gl_object_pointer(object_token)?;
+            let object = unsafe { object_pointer.as_ref() }?;
+            if object.host != pointer
+                || object
+                    .entry
+                    .try_borrow()
+                    .ok()?
+                    .as_ref()
+                    .is_none_or(|entry| entry.host != token)
+            {
+                return None;
+            }
+            object_pointers.push((object_token, object_pointer));
+        }
+        let entry = owner.entry.try_borrow_mut().ok()?.take()?;
+        let mut objects = Vec::with_capacity(entry.objects.len());
+        for (token, pointer) in object_pointers {
+            let object = unsafe { pointer.as_ref() }
+                .expect("validated caller GL object pointers remain live during teardown");
+            let value = object.entry.try_borrow_mut().ok()?.take()?;
+            unsafe { drop(Box::from_raw(pointer)) };
+            objects.push((token, value));
+        }
+        return Some((entry, objects));
+    }
     if FFI_SDL_GL_SCOPED_PASS
         .try_with(|scope| return scope.borrow().is_some_and(|scope| scope.host == token))
         .unwrap_or(true)
@@ -2700,11 +2937,7 @@ fn ffi_take_sdl_gl_host(token: usize) -> Option<(FfiSdlGlHostEntry, Vec<(usize, 
         return None;
     }
     return ffi_with_sdl_gl_registry(|registry| {
-        let entry = if let Some(owner) = ffi_caller_gl_owner(token).and_then(|pointer| unsafe { pointer.as_ref() }) {
-            owner.entry.try_borrow_mut().ok()?.take()?
-        } else {
-            registry.hosts.remove(&token)?
-        };
+        let entry = registry.hosts.remove(&token)?;
         let objects = entry.objects.iter().rev().filter_map(|object| return registry.objects.remove(object).map(|value| return (*object, value))).collect();
         return Some((entry, objects));
     })
@@ -2826,6 +3059,14 @@ fn ffi_resolve_sdl_gl_host(host: *const FfiGlContextHandle) -> Option<usize> {
 fn ffi_with_ready_sdl_gl_host<R>(host: *const FfiGlContextHandle, body: impl FnOnce(&FfiSdlGlHostEntry) -> R) -> Option<R> {
     let token = ffi_resolve_sdl_gl_host(host)?;
     if let Some(owner) = ffi_caller_gl_owner(token).and_then(|pointer| unsafe { pointer.as_ref() }) {
+        if owner.callback_active.get()
+            || owner
+                .scoped_pass
+                .try_borrow()
+                .map_or(true, |scope| scope.is_some())
+        {
+            return None;
+        }
         let entry = owner.entry.try_borrow().ok()?;
         return entry.as_ref().map(body);
     }
@@ -2840,10 +3081,15 @@ fn ffi_with_ready_sdl_gl_host<R>(host: *const FfiGlContextHandle, body: impl FnO
 }
 
 fn ffi_resolve_sdl_gl_render_state(state: *const flight_sdk::GlRenderState) -> Option<*mut flight_sdk::GlRenderState> {
-    if FFI_SDL_GL_SCOPED_PASS
+    let host = ffi_get_sdl_gl_object_host(state.addr())?;
+    let scoped = if let Some(owner) = ffi_caller_gl_owner(host).and_then(|pointer| unsafe { pointer.as_ref() }) {
+        owner.scoped_pass.try_borrow().map_or(true, |scope| scope.is_some())
+    } else {
+        FFI_SDL_GL_SCOPED_PASS
         .try_with(|scope| return scope.borrow().is_some())
         .unwrap_or(true)
-    {
+    };
+    if scoped {
         return None;
     }
     return ffi_resolve_sdl_gl_object(state.addr(), FFI_SDL_GL_RENDER_STATE_TOKEN_TAG);
@@ -2852,21 +3098,25 @@ fn ffi_resolve_sdl_gl_render_call(
     state: *const flight_sdk::GlRenderState,
     pass: *const flight_sdk::GlRenderPass,
 ) -> Option<(*mut flight_sdk::GlRenderState, *mut flight_sdk::GlRenderPass)> {
-    let scoped = FFI_SDL_GL_SCOPED_PASS
-        .try_with(|scope| return *scope.borrow())
-        .ok()
-        .flatten();
+    let state_token = state.addr();
+    let host = ffi_get_sdl_gl_object_host(state_token)?;
+    let scoped = if let Some(owner) = ffi_caller_gl_owner(host).and_then(|pointer| unsafe { pointer.as_ref() }) {
+        *owner.scoped_pass.try_borrow().ok()?
+    } else {
+        FFI_SDL_GL_SCOPED_PASS
+            .try_with(|scope| return *scope.borrow())
+            .ok()
+            .flatten()
+    };
     if let Some(scoped) = scoped {
-        let exact = ffi_with_sdl_gl_registry(|registry| {
-            return state.addr() == scoped.state_token
+        let exact = state_token == scoped.state_token
                 && pass.addr() == scoped.pass_token
-                && ffi_is_sdl_gl_host_ready(registry, scoped.host)
-                && registry.objects.get(&scoped.state_token).is_some_and(|entry| {
+                && ffi_is_gl_host_ready(scoped.host)
+                && ffi_with_sdl_gl_object_entry(scoped.state_token, |entry| {
                     entry.tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG
                         && entry.host == scoped.host
                         && entry.open_pass == scoped.pass_token
-                });
-        }) == Some(true);
+                }) == Some(true);
         return exact.then_some((scoped.state, scoped.pass));
     }
     let state_value = ffi_resolve_sdl_gl_render_state(state)?;
@@ -2903,22 +3153,13 @@ fn ffi_resolve_sdl_gl_shape_renderer_data(data: *const flight_sdk::GlShapeRender
 }
 fn ffi_resolve_sdl_gl_native_texture(handle: *const FfiGlTextureHandle) -> Option<glow::NativeTexture> {
     let token = handle.addr();
-    if !ffi_is_registry_token(token, FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG) {
-        return None;
-    }
-    return ffi_with_sdl_gl_registry(|registry| {
-        let entry = registry.objects.get(&token)?;
-        if entry.tag != FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG || !ffi_is_sdl_gl_host_ready(registry, entry.host) {
-            return None;
-        }
-        let native = entry.value.downcast_ref::<FfiSdlGlNativeTexture>()?;
-        let owner = registry.objects.get(&native.owner)?;
-        if owner.host != entry.host {
-            return None;
-        }
-        return Some(native.texture);
-    })
-    .flatten();
+    let host = ffi_get_sdl_gl_object_host(token)?;
+    let native = ffi_resolve_sdl_gl_object::<FfiSdlGlNativeTexture>(
+        token,
+        FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG,
+    )?;
+    return (ffi_get_sdl_gl_object_host(unsafe { &*native }.owner) == Some(host))
+        .then_some(unsafe { &*native }.texture);
 }
 
 // A screen or texture render target token, as the GL render target it names.
@@ -2991,6 +3232,8 @@ pub unsafe extern "C" fn flight_create_caller_gl_context(get_proc_address: Optio
         magic: FFI_CALLER_GL_MAGIC,
         created_thread: std::thread::current().id(),
         entry: std::cell::RefCell::new(Some(entry)),
+        callback_active: std::cell::Cell::new(false),
+        scoped_pass: std::cell::RefCell::new(None),
     });
     let pointer = Box::into_raw(owner);
     let Some(token) = ffi_tag_direct_handle(pointer, FFI_CALLER_GL_CONTEXT_TOKEN_TAG) else {
@@ -3828,14 +4071,17 @@ pub unsafe extern "C" fn flight_create_gl_render_state(host: *mut FfiGlContextHa
     HostWrapper {
         name: "flight_with_gl_custom_draw",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Flushes the innermost active Flight pass on this SDL GL state and calls callback_fn(callback_ctx) on its current context. Flight restores tracked GL state and invalidates the binding cache on return. The callback may draw using its own GL resources. It must preserve Flight-owned resource objects and restore any GL state outside Flight's tracked bracket. SDL GL registry operations are refused during the loan. The callback is synchronous and cannot unwind or jump across the call. Outside the state's active pass, with an invalid state or callback, or on a contained Rust panic, returns false. Otherwise returns the callback result."]
+        source: r#"#[doc = "flight-ffi contract|Flushes the innermost active Flight pass on this SDL GL state and calls callback_fn(callback_ctx) on its current context. Flight restores tracked GL state and invalidates the binding cache on return. The callback may draw using its own GL resources. It must preserve Flight-owned resource objects and restore any GL state outside Flight's tracked bracket. GL owner operations are refused during the loan. The callback is synchronous and cannot unwind or jump across the call. Outside the state's active pass, with an invalid state or callback, or on a contained Rust panic, returns false. Otherwise returns the callback result."]
 #[doc = "flight-ffi nullable|callback_ctx"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_with_gl_custom_draw(state: *mut flight_sdk::GlRenderState, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void) -> bool>, callback_ctx: *mut std::ffi::c_void) -> bool {
+    let Some(host) = ffi_get_sdl_gl_object_host(state.addr()) else {
+        return false;
+    };
     let (Some(state), Some(callback_fn)) = (ffi_resolve_sdl_gl_render_state(state), callback_fn) else {
         return false;
     };
-    let Some(_callback_scope) = FfiSdlGlCallbackScope::enter() else {
+    let Some(_callback_scope) = FfiSdlGlCallbackScope::enter(host) else {
         return false;
     };
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -3851,10 +4097,13 @@ pub unsafe extern "C" fn flight_with_gl_custom_draw(state: *mut flight_sdk::GlRe
     HostWrapper {
         name: "flight_register_gl_custom_node_renderer",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Binds a draw callback to a copied node kind in this SDL GL render state. The scene calls callback_fn(callback_ctx) at the node's draw position in the active pass, after flushing queued geometry. The callback may issue GL commands on the current context using its own resources. It must preserve Flight-owned objects and restore state outside Flight's tracked GL bindings. Each accepted registration owns one separately releasable hold on callback_ctx until its last registration snapshot or in-flight draw drops it, then calls release_fn once if provided. Sharing a context among registrations requires one hold per registration. Invalid inputs leave ownership with the caller. If Rust panics after accepting the context, release_fn can still run even though the call reports failure. Draw and release callbacks run on the SDL GL host's creator thread, with SDL GL registry reentry refused. Callbacks must return normally. Registration fails for a NULL callback, invalid kind or state, an open pass, or a contained Rust panic."]
+        source: r#"#[doc = "flight-ffi contract|Binds a draw callback to a copied node kind in this SDL GL render state. The scene calls callback_fn(callback_ctx) at the node's draw position in the active pass, after flushing queued geometry. The callback may issue GL commands on the current context using its own resources. It must preserve Flight-owned objects and restore state outside Flight's tracked GL bindings. Each accepted registration owns one separately releasable hold on callback_ctx until its last registration snapshot or in-flight draw drops it, then calls release_fn once if provided. Sharing a context among registrations requires one hold per registration. Invalid inputs leave ownership with the caller. If Rust panics after accepting the context, release_fn can still run even though the call reports failure. Draw and release callbacks run on the GL owner's creator thread, with GL owner reentry refused. Callbacks must return normally. Registration fails for a NULL callback, invalid kind or state, an open pass, or a contained Rust panic."]
 #[doc = "flight-ffi nullable|callback_ctx"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_register_gl_custom_node_renderer(state: *mut flight_sdk::GlRenderState, kind: *const std::ffi::c_char, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void)>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> bool {
+    let Some(host) = ffi_get_sdl_gl_object_host(state.addr()) else {
+        return false;
+    };
     if ffi_has_sdl_gl_open_pass(state.addr()) {
         return false;
     }
@@ -3864,7 +4113,7 @@ pub unsafe extern "C" fn flight_register_gl_custom_node_renderer(state: *mut fli
         return false;
     };
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let renderer = FfiSdlGlCustomRenderer { callback, ctx: callback_ctx as usize, release: release_fn };
+        let renderer = FfiSdlGlCustomRenderer { host, callback, ctx: callback_ctx as usize, release: release_fn };
         flight_sdk::register_gl_custom_node_renderer(
             unsafe { &mut *state },
             kind.to_owned(),
@@ -3876,17 +4125,20 @@ pub unsafe extern "C" fn flight_register_gl_custom_node_renderer(state: *mut fli
     HostWrapper {
         name: "flight_with_gl_render_state",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Saves state's tracked GL bindings and capabilities, calls callback_fn(callback_ctx) synchronously exactly once, then restores the saved state even when callback_fn returns false. callback_fn may issue raw GL commands on the current context, but while it runs Flight refuses every SDL GL registry operation, including GL-host, state, target and pass operations; SDL window operations outside that registry are not part of this bracket. callback_fn must not call a non-local jump or let a foreign exception cross the callback boundary. callback_ctx remains caller-owned and may be NULL. Returns callback_fn's value after restoration, or false for a NULL callback, refused state, nested callback, or contained Rust panic. The callback runs only on the SDL GL host's creator thread with its context current."]
+        source: r#"#[doc = "flight-ffi contract|Saves state's tracked GL bindings and capabilities, calls callback_fn(callback_ctx) synchronously exactly once, then restores the saved state even when callback_fn returns false. callback_fn may issue raw GL commands on the current context, but while it runs Flight refuses every GL owner operation, including host, state, target and pass operations; SDL window operations outside the GL owner are not part of this bracket. callback_fn must not call a non-local jump or let a foreign exception cross the callback boundary. callback_ctx remains caller-owned and may be NULL. Returns callback_fn's value after restoration, or false for a NULL callback, refused state, nested callback, or contained Rust panic. The callback runs only on the GL owner's creator thread with its context current."]
 #[doc = "flight-ffi nullable|callback_ctx"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_with_gl_render_state(state: *mut flight_sdk::GlRenderState, callback_fn: Option<extern "C" fn(*mut std::ffi::c_void) -> bool>, callback_ctx: *mut std::ffi::c_void) -> bool {
+    let Some(host) = ffi_get_sdl_gl_object_host(state.addr()) else {
+        return false;
+    };
     let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
         return false;
     };
     let Some(callback_fn) = callback_fn else {
         return false;
     };
-    let Some(_callback_scope) = FfiSdlGlCallbackScope::enter() else {
+    let Some(_callback_scope) = FfiSdlGlCallbackScope::enter(host) else {
         return false;
     };
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -3969,7 +4221,7 @@ pub unsafe extern "C" fn flight_get_gl_render_texture_lease_list_len(list: *cons
     HostWrapper {
         name: "flight_with_gl_render_textures",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Leases one GL render texture per entry in the borrowed descriptor list, calls complete_fn(callback_ctx, lease_list) synchronously exactly once, then releases every lease before returning even when complete_fn returns false. lease_list is an owned list transferred to complete_fn and released with flight_free_gl_render_texture_lease_list; its item getter returns fresh owned Ref<Texture2D> clones. Items describe live leases only during the callback; retaining an item keeps its allocation alive but not its pool lease. While complete_fn runs Flight refuses every SDL GL registry operation, including state, pool, host, nested bracket and GL render operations; generic non-GL Texture2D operations remain available through item clones. descriptors and callback_ctx remain caller-owned; callback_ctx may be NULL. NULL required inputs, foreign state and pool handles, a state with an open pass, nested callback, an SDK lease error or a contained Rust panic returns false. A non-local jump or foreign exception must not cross complete_fn."]
+        source: r#"#[doc = "flight-ffi contract|Leases one GL render texture per entry in the borrowed descriptor list, calls complete_fn(callback_ctx, lease_list) synchronously exactly once, then releases every lease before returning even when complete_fn returns false. lease_list is an owned list transferred to complete_fn and released with flight_free_gl_render_texture_lease_list; its item getter returns fresh owned Ref<Texture2D> clones. Items describe live leases only during the callback; retaining an item keeps its allocation alive but not its pool lease. While complete_fn runs Flight refuses every GL owner operation, including state, pool, host, nested bracket and GL render operations; generic non-GL Texture2D operations remain available through item clones. descriptors and callback_ctx remain caller-owned; callback_ctx may be NULL. NULL required inputs, foreign state and pool handles, a state with an open pass, nested callback, an SDK lease error or a contained Rust panic returns false. A non-local jump or foreign exception must not cross complete_fn."]
 #[doc = "flight-ffi ownership|owned-callback|flight_free_gl_render_texture_lease_list|FfiGlRenderTextureLeaseList"]
 #[doc = "flight-ffi nullable|callback_ctx"]
 #[unsafe(no_mangle)]
@@ -4009,7 +4261,7 @@ pub unsafe extern "C" fn flight_with_gl_render_textures(
             unsafe { &mut *pool },
             &descriptors.descriptors,
             |textures| {
-                let Some(_callback_scope) = FfiSdlGlCallbackScope::enter() else {
+                let Some(_callback_scope) = FfiSdlGlCallbackScope::enter(state_host) else {
                     return false;
                 };
                 let lease_list = Box::into_raw(Box::new(FfiGlRenderTextureLeaseList {
@@ -4152,15 +4404,13 @@ pub unsafe extern "C" fn flight_begin_gl_cube_render_face(state: *mut flight_sdk
     if pass_token == 0 {
         return std::ptr::null_mut();
     }
-    let _ = ffi_with_sdl_gl_registry(|registry| {
-        if let Some(entry) = registry.objects.get_mut(&pass_token) {
-            entry.pass_state = state_token;
-            entry.pass_owner = target_token;
-            entry.pass_kind = FfiSdlGlPassKind::CubeFace;
-        }
-        if let Some(entry) = registry.objects.get_mut(&state_token) {
-            entry.open_pass = pass_token;
-        }
+    let _ = ffi_with_sdl_gl_object_entry(pass_token, |entry| {
+        entry.pass_state = state_token;
+        entry.pass_owner = target_token;
+        entry.pass_kind = FfiSdlGlPassKind::CubeFace;
+    });
+    let _ = ffi_with_sdl_gl_object_entry(state_token, |entry| {
+        entry.open_pass = pass_token;
     });
     return std::ptr::without_provenance_mut(pass_token);
 }"#,
@@ -4181,10 +4431,8 @@ pub unsafe extern "C" fn flight_end_gl_cube_render_face(state: *const flight_sdk
     if !ffi_is_sdl_gl_pass_open_on(state_token, pass_token) {
         return false;
     }
-    let is_cube_face = ffi_with_sdl_gl_registry(|registry| {
-        return registry.objects.get(&pass_token).is_some_and(|entry| {
-            entry.pass_kind == FfiSdlGlPassKind::CubeFace && entry.pass_owner != 0
-        });
+    let is_cube_face = ffi_with_sdl_gl_object_entry(pass_token, |entry| {
+        entry.pass_kind == FfiSdlGlPassKind::CubeFace && entry.pass_owner != 0
     }) == Some(true);
     if !is_cube_face {
         return false;
@@ -4195,10 +4443,8 @@ pub unsafe extern "C" fn flight_end_gl_cube_render_face(state: *const flight_sdk
     if !matches!(ended, Ok(Ok(()))) {
         return false;
     }
-    let _ = ffi_with_sdl_gl_registry(|registry| {
-        if let Some(entry) = registry.objects.get_mut(&state_token) {
-            entry.open_pass = 0;
-        }
+    let _ = ffi_with_sdl_gl_object_entry(state_token, |entry| {
+        entry.open_pass = 0;
     });
     return true;
 }"#,
@@ -4239,15 +4485,13 @@ pub unsafe extern "C" fn flight_begin_gl_effect_pass(state: *mut flight_sdk::GlR
     if pass_token == 0 {
         return std::ptr::null_mut();
     }
-    let _ = ffi_with_sdl_gl_registry(|registry| {
-        if let Some(entry) = registry.objects.get_mut(&pass_token) {
-            entry.pass_state = state_token;
-            entry.pass_owner = pipeline_token;
-            entry.pass_kind = FfiSdlGlPassKind::Effect;
-        }
-        if let Some(entry) = registry.objects.get_mut(&state_token) {
-            entry.open_pass = pass_token;
-        }
+    let _ = ffi_with_sdl_gl_object_entry(pass_token, |entry| {
+        entry.pass_state = state_token;
+        entry.pass_owner = pipeline_token;
+        entry.pass_kind = FfiSdlGlPassKind::Effect;
+    });
+    let _ = ffi_with_sdl_gl_object_entry(state_token, |entry| {
+        entry.open_pass = pass_token;
     });
     return std::ptr::without_provenance_mut(pass_token);
 }"#,
@@ -4273,10 +4517,8 @@ pub unsafe extern "C" fn flight_end_gl_effect_pass(state: *mut flight_sdk::GlRen
     if !ffi_is_sdl_gl_pass_open_on(state_token, pass_token) {
         return false;
     }
-    let is_effect = ffi_with_sdl_gl_registry(|registry| {
-        return registry.objects.get(&pass_token).is_some_and(|entry| {
-            entry.pass_kind == FfiSdlGlPassKind::Effect && entry.pass_owner == pipeline_token
-        });
+    let is_effect = ffi_with_sdl_gl_object_entry(pass_token, |entry| {
+        entry.pass_kind == FfiSdlGlPassKind::Effect && entry.pass_owner == pipeline_token
     }) == Some(true);
     if !is_effect {
         return false;
@@ -4292,10 +4534,8 @@ pub unsafe extern "C" fn flight_end_gl_effect_pass(state: *mut flight_sdk::GlRen
     if !matches!(ended, Ok(Ok(()))) {
         return false;
     }
-    let _ = ffi_with_sdl_gl_registry(|registry| {
-        if let Some(entry) = registry.objects.get_mut(&state_token) {
-            entry.open_pass = 0;
-        }
+    let _ = ffi_with_sdl_gl_object_entry(state_token, |entry| {
+        entry.open_pass = 0;
     });
     return true;
 }"#,
@@ -4619,13 +4859,11 @@ pub unsafe extern "C" fn flight_begin_gl_render_pass(state: *mut flight_sdk::GlR
     if pass_token == 0 {
         return std::ptr::null_mut();
     }
-    let _ = ffi_with_sdl_gl_registry(|registry| {
-        if let Some(entry) = registry.objects.get_mut(&pass_token) {
-            entry.pass_state = state_token;
-        }
-        if let Some(entry) = registry.objects.get_mut(&state_token) {
-            entry.open_pass = pass_token;
-        }
+    let _ = ffi_with_sdl_gl_object_entry(pass_token, |entry| {
+        entry.pass_state = state_token;
+    });
+    let _ = ffi_with_sdl_gl_object_entry(state_token, |entry| {
+        entry.open_pass = pass_token;
     });
     return std::ptr::without_provenance_mut(pass_token);
 }"#,
@@ -4641,7 +4879,7 @@ pub unsafe extern "C" fn flight_get_gl_current_render_pass(state: *const flight_
     if ffi_resolve_sdl_gl_render_state(state).is_none() {
         return std::ptr::null_mut();
     }
-    let pass = ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&state_token).map(|entry| return entry.open_pass)).flatten().unwrap_or(0);
+    let pass = ffi_with_sdl_gl_object_entry(state_token, |entry| entry.open_pass).unwrap_or(0);
     if pass == 0 || !ffi_is_sdl_gl_pass_open_on(state_token, pass) {
         return std::ptr::null_mut();
     }
@@ -4661,7 +4899,8 @@ pub unsafe extern "C" fn flight_end_gl_render_pass(state: *mut flight_sdk::GlRen
     if !ffi_is_sdl_gl_pass_open_on(state_token, pass_token) {
         return false;
     }
-    let is_render = ffi_with_sdl_gl_registry(|registry| return registry.objects.get(&pass_token).map(|entry| return entry.pass_kind)).flatten() == Some(FfiSdlGlPassKind::Render);
+    let is_render = ffi_with_sdl_gl_object_entry(pass_token, |entry| entry.pass_kind)
+        == Some(FfiSdlGlPassKind::Render);
     if !is_render {
         return false;
     }

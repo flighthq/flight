@@ -294,6 +294,21 @@ mod generate_host_section {
         assert!(create_caller.contains("ffi_tag_direct_handle("));
         assert!(!create_caller.contains("ffi_mint_registry_token("));
         assert!(!create_caller.contains("registry.hosts.insert("));
+        assert!(gl.output.contains("struct FfiCallerGlObjectOwner"));
+        let lend_caller_object = gl
+            .output
+            .split_once("fn ffi_lend_sdl_gl_object<")
+            .and_then(|(_, rest)| rest.split_once("let Some(token) = ffi_mint_registry_token(tag)"))
+            .map(|(body, _)| body)
+            .unwrap();
+        assert!(lend_caller_object.contains("Box::new(FfiCallerGlObjectOwner"));
+        assert!(
+            lend_caller_object
+                .contains("ffi_tag_direct_handle(pointer, FFI_CALLER_GL_OBJECT_TOKEN_TAG)")
+        );
+        assert!(!lend_caller_object.contains("registry.objects.insert("));
+        assert!(gl.output.contains("owner.callback_active.get()"));
+        assert!(gl.output.contains("owner.scoped_pass.try_borrow"));
 
         let caller_wgpu = host_seam::generate_host_section(host_feature("caller-wgpu"));
         for name in [

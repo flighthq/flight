@@ -440,6 +440,11 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_NATIVE_WINDOW_CARRIER_TOKEN_TAG",
         tag: 167,
     },
+    TokenFamily {
+        name: "direct caller GL object owner",
+        tag_const: "FFI_CALLER_GL_OBJECT_TOKEN_TAG",
+        tag: 169,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.
