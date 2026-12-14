@@ -4,11 +4,19 @@ import type {
   AudioMixerGraphHandle,
   AudioSourceHandle,
 } from '@flighthq/host/contract';
-import { AUDIO_DELAY_EFFECT_KIND, AUDIO_FILTER_EFFECT_KIND, AudioFilterType } from '@flighthq/media/contract';
+import {
+  AUDIO_COMPRESSOR_EFFECT_KIND,
+  AUDIO_DELAY_EFFECT_KIND,
+  AUDIO_FILTER_EFFECT_KIND,
+  AUDIO_REVERB_EFFECT_KIND,
+  AudioFilterType,
+} from '@flighthq/media/contract';
 import type {
+  AudioCompressorEffect,
   AudioDelayEffect,
   AudioEffect,
   AudioFilterEffect,
+  AudioReverbEffect,
   HostAudioDeviceCapability,
   HostAudioMixerCapability,
 } from '@flighthq/media/contract';
@@ -259,6 +267,18 @@ interface WebAudioEffectStage {
   output: AudioNode;
 }
 
+function buildWebAudioCompressor(context: AudioContext, effect: Readonly<AudioEffect>): WebAudioEffectStage {
+  const compressor = effect as Readonly<AudioCompressorEffect>;
+  const node = context.createDynamicsCompressor();
+  // The browser bounds each parameter; values past a bound are held at it.
+  node.threshold.value = clampFinite(compressor.threshold, -100, 0, -24);
+  node.knee.value = clampFinite(compressor.knee, 0, 40, 6);
+  node.ratio.value = clampFinite(compressor.ratio, 1, 20, 4);
+  node.attack.value = clampFinite(compressor.attack, 0, 1, 0.003);
+  node.release.value = clampFinite(compressor.release, 0, 1, 0.25);
+  return { input: node, nodes: [node], output: node };
+}
+
 function buildWebAudioDelay(context: AudioContext, effect: Readonly<AudioEffect>): WebAudioEffectStage {
   const delay = effect as Readonly<AudioDelayEffect>;
   const time = Number.isFinite(delay.delayTime) ? Math.min(Math.max(delay.delayTime, 0), 10) : 0;
@@ -296,6 +316,56 @@ function buildWebAudioFilter(context: AudioContext, effect: Readonly<AudioEffect
   return { input: node, nodes: [node], output: node };
 }
 
+// The browser has no parametric reverb, so the tail is a convolution with an impulse response made from
+// the descriptor: silence for the pre-delay, then seeded noise falling 60 dB over the decay, darkened over
+// time by the damping. The seed is fixed so a descriptor always sounds the same.
+function buildWebAudioReverb(context: AudioContext, effect: Readonly<AudioEffect>): WebAudioEffectStage {
+  const reverb = effect as Readonly<AudioReverbEffect>;
+  const mix = clampFinite(reverb.mix, 0, 1, 0.3);
+  const input = context.createGain();
+  const output = context.createGain();
+  const dry = context.createGain();
+  const wet = context.createGain();
+  const convolver = context.createConvolver();
+  convolver.buffer = createWebAudioReverbImpulse(context, reverb);
+  dry.gain.value = 1 - mix;
+  wet.gain.value = mix;
+  input.connect(dry);
+  dry.connect(output);
+  input.connect(convolver);
+  convolver.connect(wet);
+  wet.connect(output);
+  return { input, nodes: [input, dry, wet, convolver, output], output };
+}
+
+function clampFinite(value: number, min: number, max: number, fallback: number): number {
+  return Number.isFinite(value) ? Math.min(Math.max(value, min), max) : fallback;
+}
+
+function createWebAudioReverbImpulse(context: AudioContext, reverb: Readonly<AudioReverbEffect>): AudioBuffer {
+  const rate = context.sampleRate;
+  const decay = clampFinite(reverb.decayTime, 0.01, 30, 1.5);
+  const preDelay = clampFinite(reverb.preDelay, 0, 1, 0.02);
+  const damping = clampFinite(reverb.damping, 0, 1, 0.5);
+  const start = Math.round(preDelay * rate);
+  const length = start + Math.max(1, Math.round(decay * rate));
+  const impulse = context.createBuffer(2, length, rate);
+  for (let channel = 0; channel < 2; channel++) {
+    const samples = impulse.getChannelData(channel);
+    let seed = 0x9e3779b9 ^ (channel + 1);
+    let smoothed = 0;
+    for (let index = start; index < length; index++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const noise = seed / 0x80000000 - 1;
+      const elapsed = (index - start) / rate;
+      const darkening = damping * Math.min(elapsed / decay, 1);
+      smoothed = smoothed * darkening + noise * (1 - darkening);
+      samples[index] = smoothed * Math.pow(10, (-3 * elapsed) / decay);
+    }
+  }
+  return impulse;
+}
+
 const WEB_AUDIO_FILTER_TYPES: Readonly<Record<string, BiquadFilterType>> = {
   [AudioFilterType.BandPass]: 'bandpass',
   [AudioFilterType.HighPass]: 'highpass',
@@ -310,6 +380,8 @@ const webAudioEffectBuilders: ReadonlyMap<
   string,
   (context: AudioContext, effect: Readonly<AudioEffect>) => WebAudioEffectStage
 > = new Map([
+  [AUDIO_COMPRESSOR_EFFECT_KIND, buildWebAudioCompressor],
   [AUDIO_DELAY_EFFECT_KIND, buildWebAudioDelay],
   [AUDIO_FILTER_EFFECT_KIND, buildWebAudioFilter],
+  [AUDIO_REVERB_EFFECT_KIND, buildWebAudioReverb],
 ]);

@@ -21,12 +21,18 @@ export {
 } from './audioChannel.ts';
 export { resumeAudioDevice, suspendAudioDevice } from './audioDevice.ts';
 export {
+  AUDIO_COMPRESSOR_EFFECT_KIND,
   AUDIO_DELAY_EFFECT_KIND,
   AUDIO_FILTER_EFFECT_KIND,
+  AUDIO_REVERB_EFFECT_KIND,
+  createAudioCompressorEffect,
   createAudioDelayEffect,
   createAudioFilterEffect,
+  createAudioReverbEffect,
+  initializeAudioCompressorEffect,
   initializeAudioDelayEffect,
   initializeAudioFilterEffect,
+  initializeAudioReverbEffect,
 } from './audioEffect.ts';
 export {
   addAudioBusToMixer,
@@ -79,11 +85,13 @@ export type {
   AudioBusMixerOperation,
   AudioBusOptions,
   AudioChannel,
+  AudioCompressorEffect,
   AudioDelayEffect,
   AudioEffect,
   AudioFilterEffect,
   AudioMixer,
   AudioMixerOptions,
+  AudioReverbEffect,
   AudioStream,
   MediaChannelSignals,
   MediaReadyState,

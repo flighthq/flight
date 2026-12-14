@@ -146,6 +146,12 @@ int main(int argc, char **argv) {
   flight_free_string(effect_kind);
   CHECK(flight_explain_audio_mixer_effect(audio_mixer_host, group_effects[0]) == 0);
   CHECK(flight_explain_audio_mixer_effect(audio_mixer_host, group_effects[1]) == 0);
+  /* The built-in engine has no reverb yet: it says so (kind unsupported) rather than faking one. */
+  void *room = flight_create_audio_reverb_effect();
+  void *room_effect = flight_upcast_audio_reverb_effect(room);
+  CHECK(room_effect != NULL && flight_explain_audio_mixer_effect(audio_mixer_host, room_effect) == 2);
+  flight_free_audio_effect_ref(room_effect);
+  flight_free_audio_reverb_effect_ref(room);
   CHECK(flight_set_audio_bus_effects(audio_mixer_host, audio_group, (const void *const *)group_effects, 2));
   void *applied_effects = flight_get_audio_bus_effects(audio_group);
   CHECK(applied_effects != NULL && flight_get_audio_bus_effects_result_len(applied_effects) == 2);

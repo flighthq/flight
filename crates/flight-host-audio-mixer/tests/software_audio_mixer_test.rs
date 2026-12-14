@@ -4,9 +4,11 @@ use std::sync::{Arc, RwLock};
 use flight_host::{AudioBufferHandle, AudioDeviceHandle, AudioSourceHandle, ProviderRef};
 use flight_host_audio_mixer::*;
 use flight_media::{
-    AudioEffectFields, AudioEffectRef, AudioFilterType, HostAudioDeviceCapability,
-    HostAudioMixerCapability, HostAudioStreamCapability, create_audio_delay_effect,
-    create_audio_filter_effect, impl_audio_effect, initialize_audio_effect,
+    AUDIO_COMPRESSOR_EFFECT_KIND, AUDIO_DELAY_EFFECT_KIND, AUDIO_FILTER_EFFECT_KIND,
+    AUDIO_REVERB_EFFECT_KIND, AudioEffectFields, AudioEffectRef, AudioFilterType,
+    HostAudioDeviceCapability, HostAudioMixerCapability, HostAudioStreamCapability,
+    create_audio_delay_effect, create_audio_filter_effect, impl_audio_effect,
+    initialize_audio_effect,
 };
 
 const RATE: f32 = 48_000.0;
@@ -198,9 +200,13 @@ mod create_software_audio_mixer_capabilities {
     fn leaves_out_an_effect_kind_it_has_no_handler_for() {
         let rig = rig();
         let (graph, bus) = play_on_bus(&rig, &[1.0, 0.0, 0.0, 0.0]);
-        assert!(!(rig.mixer.is_effect_kind_supported.clone().unwrap())(
-            "acme:chorus"
-        ));
+        let is_supported = rig.mixer.is_effect_kind_supported.clone().unwrap();
+        assert!(!is_supported("acme:chorus"));
+        // The built-in engine starts with filters and delay; reverb and compressor are reported, not faked.
+        assert!(
+            !is_supported(AUDIO_REVERB_EFFECT_KIND) && !is_supported(AUDIO_COMPRESSOR_EFFECT_KIND)
+        );
+        assert!(is_supported(AUDIO_FILTER_EFFECT_KIND) && is_supported(AUDIO_DELAY_EFFECT_KIND));
         let mut vendor: VendorAudioEffect = flight_entity::allocate_entity();
         initialize_audio_effect(&mut vendor, "acme:chorus");
         let vendor: AudioEffectRef = Arc::new(RwLock::new(vendor));

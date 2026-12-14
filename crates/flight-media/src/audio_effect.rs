@@ -6,8 +6,10 @@ use std::sync::{Arc, RwLock};
 
 use flight_entity::{EntityRuntimeSlot, Kind, Ref, allocate_entity};
 
+pub const AUDIO_COMPRESSOR_EFFECT_KIND: &str = "AudioCompressorEffect";
 pub const AUDIO_DELAY_EFFECT_KIND: &str = "AudioDelayEffect";
 pub const AUDIO_FILTER_EFFECT_KIND: &str = "AudioFilterEffect";
+pub const AUDIO_REVERB_EFFECT_KIND: &str = "AudioReverbEffect";
 
 /// The fields every audio effect descriptor shares: the open `kind` an engine looks its handler up by.
 #[derive(Clone, Debug, Default)]
@@ -28,6 +30,22 @@ pub trait AudioEffect: flight_entity::Entity + std::any::Any + fmt::Debug + Send
 /// One shared open-family audio effect handle. Native callers obtain it by upcasting a concrete
 /// effect and release each owned handle independently.
 pub type AudioEffectRef = Ref<dyn AudioEffect>;
+
+/// A dynamic range compressor: above `threshold` dB, the level rises only 1 dB for every `ratio` dB.
+#[derive(Clone, Debug)]
+pub struct AudioCompressorEffect {
+    fields: AudioEffectFields,
+    /// Seconds to reach the reduction once the level crosses the threshold.
+    pub attack: f32,
+    /// The width in dB of the soft region around the threshold; 0 is a hard knee.
+    pub knee: f32,
+    /// Input dB per output dB above the threshold; 1 is no compression.
+    pub ratio: f32,
+    /// Seconds to release the reduction once the level falls back under the threshold.
+    pub release: f32,
+    /// The level in dB, relative to full scale, where compression starts.
+    pub threshold: f32,
+}
 
 /// A repeating echo: the input mixed with itself `delay_time` seconds later, each repeat scaled by
 /// `feedback`.
@@ -56,6 +74,21 @@ pub struct AudioFilterEffect {
     pub q: f32,
 }
 
+/// The diffuse tail of a room: the input followed, after `pre_delay` seconds, by reflections that die
+/// away over `decay_time` seconds.
+#[derive(Clone, Debug)]
+pub struct AudioReverbEffect {
+    fields: AudioEffectFields,
+    /// How much faster the high frequencies die than the low, from 0 (evenly) to 1 (dark).
+    pub damping: f32,
+    /// Seconds for the tail to fall by 60 dB.
+    pub decay_time: f32,
+    /// The share of the output that is tail, from 0 (dry) to 1 (only tail).
+    pub mix: f32,
+    /// Seconds between the input and the start of the tail.
+    pub pre_delay: f32,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u32)]
 pub enum AudioFilterType {
@@ -70,6 +103,13 @@ pub enum AudioFilterType {
 }
 
 // flight-lint: allow(conform-params) D23 entity construction takes no field/options arguments
+pub fn create_audio_compressor_effect() -> Ref<AudioCompressorEffect> {
+    let mut out: AudioCompressorEffect = allocate_entity();
+    initialize_audio_compressor_effect(&mut out);
+    return Arc::new(RwLock::new(out));
+}
+
+// flight-lint: allow(conform-params) D23 entity construction takes no field/options arguments
 pub fn create_audio_delay_effect() -> Ref<AudioDelayEffect> {
     let mut out: AudioDelayEffect = allocate_entity();
     initialize_audio_delay_effect(&mut out);
@@ -81,6 +121,23 @@ pub fn create_audio_filter_effect() -> Ref<AudioFilterEffect> {
     let mut out: AudioFilterEffect = allocate_entity();
     initialize_audio_filter_effect(&mut out);
     return Arc::new(RwLock::new(out));
+}
+
+// flight-lint: allow(conform-params) D23 entity construction takes no field/options arguments
+pub fn create_audio_reverb_effect() -> Ref<AudioReverbEffect> {
+    let mut out: AudioReverbEffect = allocate_entity();
+    initialize_audio_reverb_effect(&mut out);
+    return Arc::new(RwLock::new(out));
+}
+
+// flight-lint: allow(conform-params) D23 entity construction takes no field/options arguments
+pub fn initialize_audio_compressor_effect(out: &mut AudioCompressorEffect) {
+    initialize_audio_effect(out, AUDIO_COMPRESSOR_EFFECT_KIND);
+    out.attack = 0.003;
+    out.knee = 6.0;
+    out.ratio = 4.0;
+    out.release = 0.25;
+    out.threshold = -24.0;
 }
 
 // flight-lint: allow(conform-params) D23 entity construction takes no field/options arguments
@@ -102,6 +159,15 @@ pub fn initialize_audio_filter_effect(out: &mut AudioFilterEffect) {
     out.frequency = 1_000.0;
     out.gain = 0.0;
     out.q = std::f32::consts::FRAC_1_SQRT_2;
+}
+
+// flight-lint: allow(conform-params) D23 entity construction takes no field/options arguments
+pub fn initialize_audio_reverb_effect(out: &mut AudioReverbEffect) {
+    initialize_audio_effect(out, AUDIO_REVERB_EFFECT_KIND);
+    out.damping = 0.5;
+    out.decay_time = 1.5;
+    out.mix = 0.3;
+    out.pre_delay = 0.02;
 }
 
 #[macro_export]
@@ -131,8 +197,35 @@ macro_rules! impl_audio_effect {
 
 flight_entity::impl_entity!(AudioEffectFields);
 
+impl_audio_effect!(AudioCompressorEffect);
 impl_audio_effect!(AudioDelayEffect);
 impl_audio_effect!(AudioFilterEffect);
+impl_audio_effect!(AudioReverbEffect);
+
+impl Default for AudioCompressorEffect {
+    fn default() -> Self {
+        return Self {
+            fields: AudioEffectFields::default(),
+            attack: 0.003,
+            knee: 6.0,
+            ratio: 4.0,
+            release: 0.25,
+            threshold: -24.0,
+        };
+    }
+}
+
+impl Default for AudioReverbEffect {
+    fn default() -> Self {
+        return Self {
+            fields: AudioEffectFields::default(),
+            damping: 0.5,
+            decay_time: 1.5,
+            mix: 0.3,
+            pre_delay: 0.02,
+        };
+    }
+}
 
 impl Default for AudioDelayEffect {
     fn default() -> Self {

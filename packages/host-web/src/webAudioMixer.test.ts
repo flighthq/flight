@@ -1,5 +1,11 @@
 import type { AudioDeviceHandle } from '@flighthq/host/contract';
-import { AudioFilterType, createAudioDelayEffect, createAudioFilterEffect } from '@flighthq/media/contract';
+import {
+  AudioFilterType,
+  createAudioCompressorEffect,
+  createAudioDelayEffect,
+  createAudioFilterEffect,
+  createAudioReverbEffect,
+} from '@flighthq/media/contract';
 import type { AudioEffect } from '@flighthq/media/contract';
 
 import { webHostAudioDevice } from './webAudioDevice.ts';
@@ -112,6 +118,33 @@ describe('webHostAudioMixer', () => {
     expect(busInput.connect).toHaveBeenLastCalledWith(busGain);
   });
 
+  it('builds a compressor within the browser bounds and a reverb from a synthesized impulse', () => {
+    const audio = installFakeAudioContext();
+    device = webHostAudioDevice.createDevice(48_000);
+    const graph = webHostAudioMixer.createMixerGraph(device, 1);
+    const bus = webHostAudioMixer.createBusNode(graph, 1, 0);
+    const compressor = createAudioCompressorEffect();
+    compressor.ratio = 50;
+    const reverb = createAudioReverbEffect();
+
+    expect(webHostAudioMixer.setBusNodeEffects!(graph, bus, [compressor, reverb])).toBe(true);
+    expect(audio.compressors[0]!.ratio!.value).toBe(20);
+    expect(audio.compressors[0]!.threshold!.value).toBe(-24);
+    const impulse = audio.convolvers[0]!.buffer!;
+    // 20 ms of silence, then a 1.5 s tail that falls by 60 dB.
+    expect(impulse.length).toBe(960 + 72_000);
+    const left = impulse.channels[0]!;
+    expect(left.slice(0, 960).every((sample) => sample === 0)).toBe(true);
+    const energy = (from: number, to: number): number =>
+      left.slice(from, to).reduce((sum, sample) => sum + sample * sample, 0);
+    expect(energy(960, 960 + 4800)).toBeGreaterThan(energy(left.length - 4800, left.length) * 1000);
+
+    webHostAudioMixer.setBusNodeEffects!(graph, bus, [reverb]);
+    expect(Array.from(audio.convolvers[1]!.buffer!.channels[0]!.slice(960, 970))).toEqual(
+      Array.from(left.slice(960, 970)),
+    );
+  });
+
   it('feeds a bus into a parent bus, refuses a cycle, and frees its children to the master', () => {
     const audio = installFakeAudioContext();
     device = webHostAudioDevice.createDevice(48_000);
@@ -167,6 +200,8 @@ describe('webHostAudioMixer', () => {
 
 interface FakeAudioGraph {
   biquads: FakeBiquadNode[];
+  compressors: Record<string, { value: number }>[];
+  convolvers: { buffer: { channels: Float32Array[]; length: number } | null }[];
   delays: FakeDelayNode[];
   destination: object;
   gains: FakeGainNode[];
@@ -208,6 +243,8 @@ interface FakePannerNode {
 function installFakeAudioContext(): FakeAudioGraph {
   const destination = {};
   const biquads: FakeBiquadNode[] = [];
+  const compressors: Record<string, { value: number }>[] = [];
+  const convolvers: { buffer: { channels: Float32Array[]; length: number } | null }[] = [];
   const delays: FakeDelayNode[] = [];
   const gains: FakeGainNode[] = [];
   const panners: FakePannerNode[] = [];
@@ -229,6 +266,31 @@ function installFakeAudioContext(): FakeAudioGraph {
       };
       biquads.push(node);
       return node as unknown as BiquadFilterNode;
+    }
+
+    sampleRate = 48_000;
+
+    createBuffer(channels: number, length: number): AudioBuffer {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { channels: data, getChannelData: (channel: number) => data[channel], length } as unknown as AudioBuffer;
+    }
+
+    createConvolver(): ConvolverNode {
+      const node = { buffer: null, connect: vi.fn(), disconnect: vi.fn() };
+      convolvers.push(node);
+      return node as unknown as ConvolverNode;
+    }
+
+    createDynamicsCompressor(): DynamicsCompressorNode {
+      const params = {
+        attack: { value: 0 },
+        knee: { value: 0 },
+        ratio: { value: 0 },
+        release: { value: 0 },
+        threshold: { value: 0 },
+      };
+      compressors.push(params);
+      return { ...params, connect: vi.fn(), disconnect: vi.fn() } as unknown as DynamicsCompressorNode;
     }
 
     createBufferSource(): AudioBufferSourceNode {
@@ -281,5 +343,5 @@ function installFakeAudioContext(): FakeAudioGraph {
 
   vi.stubGlobal('AudioContext', FakeAudioContext);
   vi.stubGlobal('AudioBuffer', FakeAudioBuffer);
-  return { biquads, delays, destination, gains, panners };
+  return { biquads, compressors, convolvers, delays, destination, gains, panners };
 }
