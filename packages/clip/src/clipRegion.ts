@@ -14,15 +14,10 @@ import {
   matrixTransformRectangle,
   mergeRectangle,
 } from '@flighthq/geometry/contract';
-import type { MatrixLike, Rectangle, RectangleLike } from '@flighthq/geometry/contract';
+import type { MatrixLike, RectangleLike } from '@flighthq/geometry/contract';
 
 import { acquireClipRegionFromPool, isClipRegionReleased, releaseClipRegionToPool } from './clipRegionRuntime.ts';
-import type {
-  ClipRegion,
-  ClipRegionContoursExplanation,
-  ClipRegionExplanation,
-  PathWinding,
-} from './types.ts';
+import type { ClipRegion, ClipRegionContoursExplanation, ClipRegionExplanation, PathWinding } from './types.ts';
 
 const NORMALIZE_EPSILON: number = 1e-6;
 
@@ -37,14 +32,14 @@ export function acquireClipRegion(): ClipRegion {
 }
 
 export function clipRegionContainsClipRegion(a: ClipRegion, b: ClipRegion): boolean {
-  const aRect = a!.rect;
-  const bRect = b!.rect;
+  const aRect = a.rect;
+  const bRect = b.rect;
   return enclosesRectangle(aRect, bRect);
 }
 
 function createEmptyClipRegion(): ClipRegion {
   let out: ClipRegion = allocateEntity<ClipRegion>();
-  out.rect = createRectangle(0.0, 0.0, 0.0, 0.0);
+  out.rect = createRectangle(0, 0, 0, 0);
   out.contours = null;
   out.winding = 'nonZero';
   out.version = 0;
@@ -63,17 +58,17 @@ export function clipRegionContainsPoint(clip: ClipRegion, x: number, y: number):
 }
 
 export function clipRegionContainsRectangle(clip: ClipRegion, rectangle: Readonly<RectangleLike>): boolean {
-  return enclosesRectangle(clip!.rect, rectangle);
+  return enclosesRectangle(clip.rect, rectangle);
 }
 
 export function clipRegionIntersectsClipRegion(a: ClipRegion, b: ClipRegion): boolean {
-  const aRect = a!.rect;
-  const bRect = b!.rect;
+  const aRect = a.rect;
+  const bRect = b.rect;
   return intersectsRectangle(aRect, bRect);
 }
 
 export function clipRegionIntersectsRectangle(clip: ClipRegion, rectangle: Readonly<RectangleLike>): boolean {
-  return intersectsRectangle(clip!.rect, rectangle);
+  return intersectsRectangle(clip.rect, rectangle);
 }
 
 export function cloneClipRegion(clip: ClipRegion): ClipRegion {
@@ -129,13 +124,13 @@ function cloneClipRegionContours(contours: Readonly<number[][] | null>): number[
 }
 
 export function explainClipRegion(clip: ClipRegion): ClipRegionExplanation {
-  const conservative = clip!.contours !== null;
+  const conservative = clip.contours !== null;
   const released = isClipRegionReleased(clip);
-  return { conservative: conservative, status: released ? 'released' : 'active' };
+  return { conservative, status: released ? 'released' : 'active' };
 }
 
 function copyClipRegionContours(contours: Readonly<number[][]>): number[][] {
-  let out: number[][] = [] as never[];
+  let out: number[][] = [];
   for (const contour of contours) {
     out.push([...contour]);
   }
@@ -152,13 +147,13 @@ function equalClipRegionContours(a: Readonly<number[][] | null>, b: Readonly<num
     if (aValues.length !== bValues.length) {
       return false;
     }
-    for (let contourIndex = 0; contourIndex < aValues.length; contourIndex += 1) {
+    for (let contourIndex = 0; contourIndex < aValues.length; contourIndex++) {
       const aContour = aValues[contourIndex];
       const bContour = bValues[contourIndex];
       if (aContour.length !== bContour.length) {
         return false;
       }
-      for (let coordinateIndex = 0; coordinateIndex < aContour.length; coordinateIndex += 1) {
+      for (let coordinateIndex = 0; coordinateIndex < aContour.length; coordinateIndex++) {
         if (aContour[coordinateIndex] !== bContour[coordinateIndex]) {
           return false;
         }
@@ -169,26 +164,26 @@ function equalClipRegionContours(a: Readonly<number[][] | null>, b: Readonly<num
   return b === null;
 }
 
-function equalClipRegionRectangles(a: Readonly<Rectangle>, b: Readonly<Rectangle>): boolean {
+function equalClipRegionRectangles(a: Readonly<RectangleLike>, b: Readonly<RectangleLike>): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
 export function explainClipRegionContours(contours: Readonly<number[][]>): ClipRegionContoursExplanation | null {
-  for (let contourIndex = 0; contourIndex < contours.length; contourIndex += 1) {
+  for (let contourIndex = 0; contourIndex < contours.length; contourIndex++) {
     const contour = contours[contourIndex];
     const coordinateCount = contour.length;
     if ((coordinateCount & 1) !== 0) {
-      return { contourIndex: contourIndex, coordinateCount: coordinateCount, reason: 'odd-coordinate-count' };
+      return { contourIndex, coordinateCount, reason: 'odd-coordinate-count' };
     }
     if (coordinateCount < 6) {
-      return { contourIndex: contourIndex, coordinateCount: coordinateCount, reason: 'too-few-points' };
+      return { contourIndex, coordinateCount, reason: 'too-few-points' };
     }
   }
   return null;
 }
 
 export function getClipRegionBounds(out: RectangleLike, clip: ClipRegion): void {
-  copyRectangle(out, clip!.rect);
+  copyRectangle(out, clip.rect);
 }
 
 export function initializeClipRegionFromContours(
@@ -196,7 +191,7 @@ export function initializeClipRegionFromContours(
   contours: Readonly<number[][]>,
   winding: PathWinding,
 ): void {
-  out.rect = createRectangle(0.0, 0.0, 0.0, 0.0);
+  out.rect = createRectangle(0, 0, 0, 0);
   setRectangleToContoursBounds(out.rect, contours);
   out.contours = copyClipRegionContours(contours);
   out.version = 0;
@@ -219,10 +214,10 @@ export function intersectClipRegions(out: ClipRegion, a: ClipRegion, b: ClipRegi
   const y1 = Math.min(aRect.y + aRect.height, bRect.y + bRect.height);
   const mutableOut: EntityConstruction<ClipRegion> = out;
   if (x1 <= x0 || y1 <= y0) {
-    mutableOut.rect.x = 0.0;
-    mutableOut.rect.y = 0.0;
-    mutableOut.rect.width = 0.0;
-    mutableOut.rect.height = 0.0;
+    mutableOut.rect.x = 0;
+    mutableOut.rect.y = 0;
+    mutableOut.rect.width = 0;
+    mutableOut.rect.height = 0;
     mutableOut.contours = null;
     mutableOut.winding = 'nonZero';
     mutableOut.version = (mutableOut.version + 1) >>> 0;
@@ -255,7 +250,7 @@ export function isClipRegionEmpty(clip: ClipRegion): boolean {
 }
 
 export function isClipRegionRectangular(clip: ClipRegion): boolean {
-  return clip!.contours === null;
+  return clip.contours === null;
 }
 
 export function normalizeClipRegion(out: ClipRegion, clip: ClipRegion): void {
@@ -334,12 +329,10 @@ function pointInContours(contours: Readonly<number[][]>, winding: PathWinding, p
       const x1 = contour[(index + 2) % count];
       const y1 = contour[(index + 3) % count];
       const side = (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0);
-      if (y0 <= py && y1 > py && side > 0.0) {
-        windingNumber += 1;
-      } else {
-        if (y0 > py && y1 <= py && side < 0.0) {
-          windingNumber -= 1;
-        }
+      if (y0 <= py && y1 > py && side > 0) {
+        windingNumber++;
+      } else if (y0 > py && y1 <= py && side < 0) {
+        windingNumber--;
       }
       index += 2;
     }
@@ -356,10 +349,10 @@ export function releaseClipRegion(clip: ClipRegion): void {
 
 function resetClipRegion(region: ClipRegion): void {
   const mutableRegion: EntityConstruction<ClipRegion> = region;
-  mutableRegion.rect.x = 0.0;
-  mutableRegion.rect.y = 0.0;
-  mutableRegion.rect.width = 0.0;
-  mutableRegion.rect.height = 0.0;
+  mutableRegion.rect.x = 0;
+  mutableRegion.rect.y = 0;
+  mutableRegion.rect.width = 0;
+  mutableRegion.rect.height = 0;
   mutableRegion.contours = null;
   mutableRegion.winding = 'nonZero';
   mutableRegion.version = 0;
@@ -405,7 +398,7 @@ export function setClipRegionToRectangle(out: ClipRegion, rectangle: Readonly<Re
   mutableOut.version = (mutableOut.version + 1) >>> 0;
 }
 
-function setRectangleToContoursBounds(out: Rectangle, contours: Readonly<number[][]>): void {
+function setRectangleToContoursBounds(out: RectangleLike, contours: Readonly<number[][]>): void {
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
@@ -424,10 +417,10 @@ function setRectangleToContoursBounds(out: Rectangle, contours: Readonly<number[
     }
   }
   if (minX > maxX) {
-    out.x = 0.0;
-    out.y = 0.0;
-    out.width = 0.0;
-    out.height = 0.0;
+    out.x = 0;
+    out.y = 0;
+    out.width = 0;
+    out.height = 0;
     return;
   }
   out.x = minX;
@@ -436,7 +429,7 @@ function setRectangleToContoursBounds(out: Rectangle, contours: Readonly<number[
   out.height = maxY - minY;
 }
 
-function snapshotClipRegion(clip: ClipRegion): readonly [Rectangle, number[][] | null, PathWinding] {
+function snapshotClipRegion(clip: ClipRegion): readonly [RectangleLike, number[][] | null, PathWinding] {
   return [cloneRectangle(clip.rect), cloneClipRegionContours(clip.contours), clip.winding];
 }
 
@@ -451,9 +444,9 @@ export function transformClipRegion(out: ClipRegion, clip: ClipRegion, matrix: R
     const d = matrix.d;
     const tx = matrix.tx;
     const ty = matrix.ty;
-    let transformed: number[][] = [] as never[];
+    let transformed: number[][] = [];
     for (const contour of sourceContours) {
-      let transformedContour: number[] = [] as never[];
+      let transformedContour: number[] = [];
       let index = 0;
       while (index < contour.length) {
         const x = contour[index];
@@ -467,37 +460,35 @@ export function transformClipRegion(out: ClipRegion, clip: ClipRegion, matrix: R
     setRectangleToContoursBounds(mutableOut.rect, transformed);
     mutableOut.contours = transformed;
     mutableOut.winding = winding;
+  } else if (matrix.b === 0 && matrix.c === 0) {
+    matrixTransformRectangle(mutableOut.rect, matrix, rect);
+    mutableOut.contours = null;
+    mutableOut.winding = 'nonZero';
   } else {
-    if (matrix.b === 0.0 && matrix.c === 0.0) {
-      matrixTransformRectangle(mutableOut.rect, matrix, rect);
-      mutableOut.contours = null;
-      mutableOut.winding = 'nonZero';
-    } else {
-      const a = matrix.a;
-      const b = matrix.b;
-      const c = matrix.c;
-      const d = matrix.d;
-      const tx = matrix.tx;
-      const ty = matrix.ty;
-      const x = rect.x;
-      const y = rect.y;
-      const width = rect.width;
-      const height = rect.height;
-      const quad = [
-        a * x + c * y + tx,
-        b * x + d * y + ty,
-        a * (x + width) + c * y + tx,
-        b * (x + width) + d * y + ty,
-        a * (x + width) + c * (y + height) + tx,
-        b * (x + width) + d * (y + height) + ty,
-        a * x + c * (y + height) + tx,
-        b * x + d * (y + height) + ty,
-      ];
-      const contours = [quad];
-      setRectangleToContoursBounds(mutableOut.rect, contours);
-      mutableOut.contours = contours;
-      mutableOut.winding = 'nonZero';
-    }
+    const a = matrix.a;
+    const b = matrix.b;
+    const c = matrix.c;
+    const d = matrix.d;
+    const tx = matrix.tx;
+    const ty = matrix.ty;
+    const x = rect.x;
+    const y = rect.y;
+    const width = rect.width;
+    const height = rect.height;
+    const quad = [
+      a * x + c * y + tx,
+      b * x + d * y + ty,
+      a * (x + width) + c * y + tx,
+      b * (x + width) + d * y + ty,
+      a * (x + width) + c * (y + height) + tx,
+      b * (x + width) + d * (y + height) + ty,
+      a * x + c * (y + height) + tx,
+      b * x + d * (y + height) + ty,
+    ];
+    const contours = [quad];
+    setRectangleToContoursBounds(mutableOut.rect, contours);
+    mutableOut.contours = contours;
+    mutableOut.winding = 'nonZero';
   }
   mutableOut.version = (mutableOut.version + 1) >>> 0;
 }

@@ -16,45 +16,45 @@ import {
 
 describe('createClipRegionFromCircle', () => {
   it('preserves circle bounds', () => {
-    const clip = createClipRegionFromCircle(5.0, 6.0, 2.0, undefined);
-    expect(clip!.rect).toEqual(createRectangle(3.0, 4.0, 4.0, 4.0));
+    const clip = createClipRegionFromCircle(5, 6, 2, undefined);
+    expect(clip.rect).toEqual(createRectangle(3, 4, 4, 4));
   });
 });
 
 describe('createClipRegionFromEllipse', () => {
   it('preserves ellipse bounds', () => {
-    const rectangle = createRectangle(1.0, 2.0, 6.0, 4.0);
+    const rectangle = createRectangle(1, 2, 6, 4);
     const clip = createClipRegionFromEllipse(rectangle, undefined);
-    expect(clip!.rect).toEqual(rectangle);
+    expect(clip.rect).toEqual(rectangle);
   });
 });
 
 describe('createClipRegionFromPath', () => {
   it('preserves path winding', () => {
     let path = createPath('evenOdd');
-    appendPathMoveTo(path, 0.0, 0.0);
-    appendPathLineTo(path, 2.0, 0.0);
-    appendPathLineTo(path, 1.0, 2.0);
+    appendPathMoveTo(path, 0, 0);
+    appendPathLineTo(path, 2, 0);
+    appendPathLineTo(path, 1, 2);
     const clip = createClipRegionFromPath(path, undefined);
-    expect(clip!.winding).toEqual('evenOdd');
+    expect(clip.winding).toEqual('evenOdd');
   });
 });
 
 describe('createClipRegionFromRoundedRectangle', () => {
   it('uses rect form for zero radius', () => {
-    const clip = createClipRegionFromRoundedRectangle(createRectangle(1.0, 2.0, 3.0, 4.0), 0.0, undefined);
-    expect(clip!.contours).toEqual(null);
+    const clip = createClipRegionFromRoundedRectangle(createRectangle(1, 2, 3, 4), 0, undefined);
+    expect(clip.contours).toEqual(null);
   });
 });
 
 describe('initializeClipRegionFromPath', () => {
   it('initializes existing storage', () => {
     let path = createPath('nonZero');
-    appendPathMoveTo(path, 0.0, 0.0);
-    appendPathLineTo(path, 2.0, 0.0);
-    appendPathLineTo(path, 1.0, 2.0);
-    const clip = createClipRegionFromRectangle(createRectangle(0.0, 0.0, 0.0, 0.0));
-    initializeClipRegionFromPath(clip!, path, undefined);
-    expect(clip!.rect).toEqual(createRectangle(0.0, 0.0, 2.0, 2.0));
+    appendPathMoveTo(path, 0, 0);
+    appendPathLineTo(path, 2, 0);
+    appendPathLineTo(path, 1, 2);
+    const clip = createClipRegionFromRectangle(createRectangle(0, 0, 0, 0));
+    initializeClipRegionFromPath(clip, path, undefined);
+    expect(clip.rect).toEqual(createRectangle(0, 0, 2, 2));
   });
 });

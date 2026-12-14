@@ -36,9 +36,4 @@ export {
   transformClipRegion,
   unionClipRegions,
 } from './contract.ts';
-export type {
-  ClipGuards,
-  ClipRegion,
-  ClipRegionContoursExplanation,
-  ClipRegionExplanation,
-} from './contract.ts';
+export type { ClipGuards, ClipRegion, ClipRegionContoursExplanation, ClipRegionExplanation } from './contract.ts';

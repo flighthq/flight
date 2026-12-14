@@ -3,7 +3,7 @@
 
 import { allocateEntity } from '@flighthq/entity/contract';
 import { createRectangle } from '@flighthq/geometry/contract';
-import type { Rectangle, RectangleLike } from '@flighthq/geometry/contract';
+import type { RectangleLike } from '@flighthq/geometry/contract';
 import { CIRCLE_KAPPA } from '@flighthq/math/contract';
 import { appendPathCubicCurveTo, appendPathLineTo, appendPathMoveTo, createPath } from '@flighthq/path/contract';
 import type { Path } from '@flighthq/path/contract';
@@ -35,7 +35,7 @@ export function createClipRegionFromRoundedRectangle(
   radius: number,
   tolerance?: number,
 ): ClipRegion {
-  if (radius <= 0.0) {
+  if (radius <= 0) {
     return createClipRegionFromRectangle(rectangle);
   }
   let path = createPath('nonZero');
@@ -44,9 +44,9 @@ export function createClipRegionFromRoundedRectangle(
 }
 
 export function initializeClipRegionFromPath(out: ClipRegion, path: Readonly<Path>, tolerance?: number): void {
-  let contours = [] as never[];
+  let contours: number[][] = [];
   flattenClipPath(contours, path, tolerance);
-  out.rect = createRectangle(0.0, 0.0, 0.0, 0.0);
+  out.rect = createRectangle(0, 0, 0, 0);
   setRectangleToContoursBounds(out.rect, contours);
   out.contours = contours;
   out.version = 0;
@@ -63,10 +63,10 @@ function appendCircleToPath(path: Path, cx: number, cy: number, radius: number):
 }
 
 function appendEllipseToPath(path: Path, x: number, y: number, width: number, height: number): void {
-  const cx = x + width / 2.0;
-  const cy = y + height / 2.0;
-  const rx = width / 2.0;
-  const ry = height / 2.0;
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  const rx = width / 2;
+  const ry = height / 2;
   const kx = rx * CIRCLE_KAPPA;
   const ky = ry * CIRCLE_KAPPA;
   appendPathMoveTo(path, cx, cy - ry);
@@ -84,7 +84,7 @@ function appendRoundedRectToPath(
   height: number,
   radius: number,
 ): void {
-  const corner = Math.min(radius, Math.min(width, height) / 2.0);
+  const corner = Math.min(radius, Math.min(width, height) / 2);
   const k = corner * CIRCLE_KAPPA;
   const x1 = x + corner;
   const x2 = x + width - corner;
@@ -101,7 +101,7 @@ function appendRoundedRectToPath(
   appendPathCubicCurveTo(path, x, y1 - k, x1 - k, y, x1, y);
 }
 
-function setRectangleToContoursBounds(out: Rectangle, contours: Readonly<number[][]>): void {
+function setRectangleToContoursBounds(out: RectangleLike, contours: Readonly<number[][]>): void {
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
@@ -120,10 +120,10 @@ function setRectangleToContoursBounds(out: Rectangle, contours: Readonly<number[
     }
   }
   if (minX > maxX) {
-    out.x = 0.0;
-    out.y = 0.0;
-    out.width = 0.0;
-    out.height = 0.0;
+    out.x = 0;
+    out.y = 0;
+    out.width = 0;
+    out.height = 0;
     return;
   }
   out.x = minX;

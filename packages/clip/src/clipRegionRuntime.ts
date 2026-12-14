@@ -19,21 +19,18 @@ export function acquireClipRegionFromPool(): ClipRegion | null {
   if (runtime.poolSize === 0) {
     return null;
   }
-  runtime.poolSize -= 1;
+  runtime.poolSize--;
   return runtime.pool[runtime.poolSize];
 }
 
 export function createClipRegionState(): ClipRegionStateRaw {
   let out: ClipRegionStateRaw = allocateEntity<ClipRegionStateRaw>();
-  clipRegionStateStateStore.set(out, {
-    pool: [],
-    poolSize: 0,
-  });
+  clipRegionStateStateStore.set(out, { pool: [], poolSize: 0 });
   return out;
 }
 
 function clipRegionRuntimeContains(runtime: Readonly<ClipRegionRuntime>, clip: ClipRegion): boolean {
-  for (let index = 0; index < runtime.poolSize; index += 1) {
+  for (let index = 0; index < runtime.poolSize; index++) {
     if (runtime.pool[index] === clip) {
       return true;
     }
@@ -43,7 +40,7 @@ function clipRegionRuntimeContains(runtime: Readonly<ClipRegionRuntime>, clip: C
 
 function getBoundClipRegionRuntime(): ClipRegionRuntime {
   const binding: ClipRegionStateRaw = getClipRegionStateBinding();
-  const state = binding!;
+  const state = binding;
   return getClipRegionRuntime(state);
 }
 
@@ -64,7 +61,7 @@ export function releaseClipRegionToPool(clip: ClipRegion): void {
   } else {
     runtime.pool.push(clip);
   }
-  runtime.poolSize += 1;
+  runtime.poolSize++;
 }
 
 // Crate-private `ClipRegionState.state`, keyed by entity identity and reachable only from this package's modules.
