@@ -609,9 +609,9 @@ enum OwnedParam {
 
 const QUALIFIER: &str = "flight_sdk";
 
-// The GL backend crates, scanned only with the `host-sdl` feature: a C caller reaches a GL render
-// state only through a host that owns a current GL context, so the default library, header and
-// HashLink shim carry none of them.
+// The GL backend crates, scanned only with the `gl` feature: a C caller reaches a GL render state
+// only through an explicit context owner, so the default library, header and HashLink shim carry
+// none of them.
 const GL_SCAN_CRATES: &[&str] = &[
     "flight-effects-gl",
     "flight-render-gl",
@@ -940,129 +940,129 @@ const CALLER_RETAINED_CLONE_TYPES: &[&str] = &["ParticleFormatCodec"];
 // Three-or-more Ref borrows are grouped under one ordered lock set, so no remaining public
 // function needs a safety-policy skip.
 const SAFETY_POLICY_SKIP_FNS: &[&str] = &[];
-// GL backend sources outside the generated surface, scanned only with the `host-sdl` feature.
-// Each decision is literal, like the WGPU list below: a GL function the host section lowers over
-// its tokens is named here as such, so it cannot also be emitted as an ordinary scanned wrapper.
+// GL backend sources outside the generated surface, scanned only with the `gl` feature. Each
+// decision is literal, like the WGPU list below: a GL function the context section lowers over its
+// tokens is named here as such, so it cannot also be emitted as an ordinary scanned wrapper.
 const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
     (
         "begin_gl_render_pass",
         "bracket_policy_skip",
-        "emitted by the SDL GL host section's pass bracket",
+        "emitted by the GL context section's pass bracket",
     ),
     (
         "begin_gl_cube_render_face",
         "host_seam_policy_skip",
-        "the SDL GL host section owns the cube face child-pass bracket",
+        "the GL context section owns the cube face child-pass bracket",
     ),
     (
         "begin_gl_effect_pass",
         "host_seam_policy_skip",
-        "the SDL GL host section owns the effect child-pass bracket",
+        "the GL context section owns the effect child-pass bracket",
     ),
     (
         "clear_gl_render_target",
         "host_seam_policy_skip",
-        "the SDL GL host section lowers it over host-issued tokens",
+        "the GL context section lowers it over context-issued tokens",
     ),
     (
         "clear_gl_render_target_attachments",
         "host_seam_policy_skip",
-        "the SDL GL host section lowers it over host-issued tokens",
+        "the GL context section lowers it over context-issued tokens",
     ),
     (
         "create_external_gl_texture",
         "host_seam_policy_skip",
-        "the SDL GL host section lowers a host-bound native texture token",
+        "the GL context section lowers a context-bound native texture token",
     ),
     (
         "create_gl_cube_render_target",
         "host_seam_policy_skip",
-        "the SDL GL host section lends this target through its render state's host",
+        "the GL context section lends this target through its render state's context owner",
     ),
     (
         "create_gl_render_state",
         "host_seam_policy_skip",
-        "the SDL GL host section lowers it over host-issued tokens",
+        "the GL context section lowers it over context-issued tokens",
     ),
     (
         "create_gl_render_view_resources",
         "host_seam_policy_skip",
-        "the SDL GL host section lowers it over host-issued tokens",
+        "the GL context section lowers it over context-issued tokens",
     ),
     (
         "create_gl_render_texture_pool",
         "host_seam_policy_skip",
-        "the SDL GL host section lowers it over host-issued tokens",
+        "the GL context section lowers it over context-issued tokens",
     ),
     (
         "create_gl_screen_render_target",
         "host_seam_policy_skip",
-        "the SDL GL host section lowers it over host-issued tokens",
+        "the GL context section lowers it over context-issued tokens",
     ),
     (
         "end_gl_cube_render_face",
         "host_seam_policy_skip",
-        "the SDL GL host section restores the cube face child-pass bracket",
+        "the GL context section restores the cube face child-pass bracket",
     ),
     (
         "end_gl_effect_pass",
         "host_seam_policy_skip",
-        "the SDL GL host section restores the effect child-pass bracket",
+        "the GL context section restores the effect child-pass bracket",
     ),
     (
         "end_gl_render_pass",
         "bracket_policy_skip",
-        "emitted by the SDL GL host section's pass bracket",
+        "emitted by the GL context section's pass bracket",
     ),
     (
         "get_gl_environment_capture_texture",
         "host_seam_policy_skip",
-        "the SDL GL host section returns a target-bound native texture token",
+        "the GL context section returns a target-bound native texture token",
     ),
     (
         "get_gl_current_render_pass",
         "host_seam_policy_skip",
-        "the SDL GL host section borrows the state's registered open-pass token instead of lending a copy",
+        "the GL context section borrows the state's registered open-pass token instead of lending a copy",
     ),
     (
         "get_gl_quad_material_renderer",
         "host_seam_policy_skip",
-        "the SDL GL host section lowers it over host-issued tokens",
+        "the GL context section lowers it over context-issued tokens",
     ),
     (
         "present_gl_render_target",
         "host_seam_policy_skip",
-        "the SDL GL host section lowers it over host-issued tokens",
+        "the GL context section lowers it over context-issued tokens",
     ),
     (
         "register_gl_blend_effect_backdrop",
         "host_seam_policy_skip",
-        "the SDL GL host section resolves a host-bound native texture token",
+        "the GL context section resolves a context-bound native texture token",
     ),
     (
         "register_gl_quad_material_renderer",
         "host_seam_policy_skip",
-        "the SDL GL host section lowers it over host-issued tokens",
+        "the GL context section lowers it over context-issued tokens",
     ),
     (
         "render_gl_scene3d",
         "host_seam_policy_skip",
-        "the SDL GL host section lowers it over host-issued tokens",
+        "the GL context section lowers it over context-issued tokens",
     ),
     (
         "resolve_gl_quad_material_renderer",
         "host_seam_policy_skip",
-        "the SDL GL host section lowers it over host-issued tokens",
+        "the GL context section lowers it over context-issued tokens",
     ),
     (
         "resolve_gl_texture",
         "host_seam_policy_skip",
-        "the SDL GL host section returns a state-bound native texture token",
+        "the GL context section returns a state-bound native texture token",
     ),
     (
         "set_gl_effect_velocity_texture",
         "host_seam_policy_skip",
-        "the SDL GL host section resolves an optional host-bound native texture token",
+        "the GL context section resolves an optional context-bound native texture token",
     ),
 ];
 // WGPU backend sources outside the declared render sequence. Each decision is literal so a new
@@ -1379,8 +1379,8 @@ fn is_sdk_internal_contract_export(name: &str) -> bool {
         && NATIVE_SDK_CONTRACT_EXPORT_FNS.contains(&name);
 }
 
-// The literal backend policy decision for `name`: WGPU always, GL when the `host-sdl` feature
-// scans the GL crates.
+// The literal backend policy decision for `name`: WGPU always, GL when the `gl` feature scans the
+// GL crates.
 fn get_backend_policy_skip(
     name: &str,
 ) -> Option<&'static (&'static str, &'static str, &'static str)> {
@@ -1391,7 +1391,7 @@ fn get_backend_policy_skip(
 
 fn get_backend_policy_skip_fns() -> Vec<&'static (&'static str, &'static str, &'static str)> {
     let mut decisions: Vec<_> = WGPU_BACKEND_POLICY_SKIP_FNS.iter().collect();
-    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
+    if is_cargo_feature_enabled("CARGO_FEATURE_GL") {
         decisions.extend(GL_BACKEND_POLICY_SKIP_FNS.iter());
     }
     if is_cargo_feature_enabled("CARGO_FEATURE_HOST_CANVAS") {
@@ -1425,6 +1425,8 @@ fn explicit_skip_category(name: &str) -> Option<&'static str> {
 fn blocked_native_carrier(name: &str) -> Option<&'static str> {
     if (is_cargo_feature_enabled("CARGO_FEATURE_HOST_IMAGE_WGPU")
         && public_perimeter::HOST_IMAGE_WGPU_SATISFIED_NATIVE_CARRIER_FNS.contains(&name))
+        || (is_cargo_feature_enabled("CARGO_FEATURE_GL")
+            && public_perimeter::GL_SATISFIED_NATIVE_CARRIER_FNS.contains(&name))
         || (is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL")
             && public_perimeter::HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS.contains(&name))
         || (is_cargo_feature_enabled("CARGO_FEATURE_HOST_WINIT")
@@ -1834,11 +1836,11 @@ fn get_snapshot_return(function: &str) -> Option<&'static SnapshotReturn> {
 }
 
 fn get_render_state_backends() -> Vec<(&'static str, &'static str)> {
-    let host_sdl = is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL");
+    let gl = is_cargo_feature_enabled("CARGO_FEATURE_GL");
     return RENDER_STATE_BACKENDS
         .iter()
         .copied()
-        .filter(|(token, _)| return host_sdl || *token != "gl")
+        .filter(|(token, _)| return gl || *token != "gl")
         .collect();
 }
 
@@ -4602,11 +4604,11 @@ fn is_host_backend_scan_crate(crate_dir: &str) -> bool {
 }
 
 // The crates whose public functions are scanned, in name order: the standard list, plus the GL
-// backend crates when the `host-sdl` feature links a host that can make a GL context current, and
+// backend crates when the `gl` feature exposes a caller-current GL context, and
 // the Canvas 2D renderer when the `host-canvas` feature links a host that lends a canvas.
 fn get_scan_crates() -> Vec<&'static str> {
     let mut crates = SCAN_CRATES.to_vec();
-    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
+    if is_cargo_feature_enabled("CARGO_FEATURE_GL") {
         crates.extend_from_slice(GL_SCAN_CRATES);
     }
     if is_cargo_feature_enabled("CARGO_FEATURE_HOST_CANVAS") {
@@ -4958,7 +4960,7 @@ pub fn generate(config: GenerateConfig) {
     // The built-in GL effect runners C reaches through their borrowed handle producers. The handle
     // family below is their only lowering, so the scan neither wraps nor skips them.
     let builtin_gl_effect_runners: BTreeSet<String> =
-        if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
+        if is_cargo_feature_enabled("CARGO_FEATURE_GL") {
             let sources: Vec<String> =
                 collect_rust_source_files(&crates_dir.join("flight-effects-gl").join("src"))
                     .iter()
@@ -5236,9 +5238,9 @@ pub fn generate(config: GenerateConfig) {
     all_output = guarded_lookups;
 
     // Rust effect runners and resolvers borrow backend-local contexts and do not have a C ABI.
-    // Under the SDL GL feature, lend each built-in function through its own typed borrowed handle
+    // Under the GL feature, lend each built-in function through its own typed borrowed handle
     // and make the kind-taking registrar accept only handles from that complete inventory.
-    let gl_effect_handles = is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL").then(|| {
+    let gl_effect_handles = is_cargo_feature_enabled("CARGO_FEATURE_GL").then(|| {
         let sources: Vec<String> =
             collect_rust_source_files(&crates_dir.join("flight-effects-gl").join("src"))
                 .iter()
@@ -5509,7 +5511,7 @@ pub fn generate(config: GenerateConfig) {
             "flight_set_wgpu_render_state_options_hosts collides with an existing FFI symbol"
         );
     }
-    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
+    if is_cargo_feature_enabled("CARGO_FEATURE_GL") {
         for symbol in ["flight_create_gl_shape_rasterizer"] {
             assert!(
                 seen_names.insert(symbol.to_string()),
@@ -5524,7 +5526,7 @@ pub fn generate(config: GenerateConfig) {
         }
     }
     let deferred_shape_rasterizer_support = generate_shape_rasterizer_support(
-        is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL"),
+        is_cargo_feature_enabled("CARGO_FEATURE_GL"),
         include_shape_hosts,
     );
     assert!(
@@ -6101,7 +6103,7 @@ pub fn generate(config: GenerateConfig) {
     }
     boxed_types.insert("flight_sdk::Scene3DAppearanceState".to_string());
     all_output.push_str(generate_scene3d_mutable_record_support());
-    if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
+    if is_cargo_feature_enabled("CARGO_FEATURE_GL") {
         for name in [
             "flight_append_scene3_dlights_point_light",
             "flight_create_gl_scene_3d_forward_light_list",
@@ -6715,11 +6717,11 @@ pub fn generate(config: GenerateConfig) {
         } else {
             ""
         };
-        // A GL carrier the SDL GL host section lends is a token, never a box: its free releases
-        // the registry entry on the host's thread.
+        // A GL context section carrier is a token, never a box: its free releases the registry
+        // entry on the context owner's thread.
         if let Some((_, _, tag, _)) = host_sections
             .iter()
-            .any(|(feature, _)| return feature.feature == "host-sdl")
+            .any(|(feature, _)| return feature.feature == "gl")
             .then(|| {
                 return host_seam::SDL_GL_TOKEN_CARRIERS
                     .iter()
@@ -6729,7 +6731,7 @@ pub fn generate(config: GenerateConfig) {
         {
             writeln!(
                 all_output,
-                "#[doc = \"flight-ffi contract|Releases this GL object through the SDL GL host that lent it, on that host's thread with its GL context current. NULL, forged, stale, other-family and other-thread handles are ignored.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_free_{snake}(ptr: *mut {boxed_ty}) {{\n    ffi_release_sdl_gl_object(ptr.addr(), {tag});\n}}"
+                "#[doc = \"flight-ffi contract|Releases this GL object through the GL context owner that lent it, on that owner's thread with its exact native GL context current. NULL, forged, stale, other-family and other-thread handles are ignored.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_free_{snake}(ptr: *mut {boxed_ty}) {{\n    ffi_release_sdl_gl_object(ptr.addr(), {tag});\n}}"
             )
             .unwrap();
             continue;
@@ -6958,14 +6960,14 @@ pub fn generate(config: GenerateConfig) {
     let by_design =
         root_census::parse_by_design(&root_census::read_source_text(&by_design_path).unwrap())
             .unwrap_or_else(|error| panic!("{error}"));
-    // The SDL host section hand-lowers GL functions over host-owned tokens. Credit those
+    // The GL context section hand-lowers GL functions over context-owned tokens. Credit those
     // wrappers to the original Rust functions only if they appear in the feature's surface.
-    if let Some((_, sdl)) = host_sections
+    if let Some((_, gl)) = host_sections
         .iter()
-        .find(|(feature, _)| feature.feature == "host-sdl")
+        .find(|(feature, _)| feature.feature == "gl")
     {
         let mut surface = BTreeMap::<_, Vec<_>>::new();
-        for wrapper in &sdl.surface {
+        for wrapper in &gl.surface {
             let Some(name) = wrapper.strip_prefix("flight_") else {
                 continue;
             };
@@ -7010,8 +7012,8 @@ pub fn generate(config: GenerateConfig) {
             ),
         ] {
             assert!(
-                sdl.surface.iter().any(|surface| surface == wrapper),
-                "the SDL GL callback lowering {wrapper} must remain in the host surface"
+                gl.surface.iter().any(|surface| surface == wrapper),
+                "the GL callback lowering {wrapper} must remain in the context surface"
             );
             census_decisions
                 .generated
@@ -7157,7 +7159,8 @@ fn emit_cargo_directive(directive: &str) {
     }
 }
 
-// Whether this run has the flight-ffi feature behind `feature_env` (`CARGO_FEATURE_HOST_SDL`).
+// Whether this run has the flight-ffi feature behind `feature_env` (for example,
+// `CARGO_FEATURE_GL`).
 fn is_cargo_feature_enabled(feature_env: &str) -> bool {
     let suffix = feature_env.strip_prefix("CARGO_FEATURE_").unwrap();
     return GENERATE_CONFIG.get().unwrap().features.contains(suffix);
@@ -10303,9 +10306,9 @@ fn check_signal_inventory(inventory: &[SignalInventoryEntry], report: &str) {
         }
     }
     let manifest_dir = &GENERATE_CONFIG.get().unwrap().manifest_dir;
-    // The GL scan of the `host-sdl` feature widens the perimeter, so that build keeps its own
+    // The GL scan widens the perimeter, so that build keeps its own
     // committed inventory; the default build's file never changes with the feature.
-    let committed_name = if is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL") {
+    let committed_name = if is_cargo_feature_enabled("CARGO_FEATURE_GL") {
         "signal_inventory_host_sdl.txt"
     } else {
         "signal_inventory.txt"

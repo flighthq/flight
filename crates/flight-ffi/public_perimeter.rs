@@ -115,15 +115,20 @@ pub const NATIVE_CARRIER_BLOCKED_FNS: &[(&str, &str)] = &[
 pub const HOST_IMAGE_WGPU_SATISFIED_NATIVE_CARRIER_FNS: &[&str] =
     &["capture_bitmap_from_image_resource"];
 
-// The SDL window host lends this carrier in host-sdl and native builds. Keep the functions in the
-// blocked inventory so every other feature set continues to wait for a real producer.
-pub const HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS: &[&str] = &[
+// Every GL context owner lends these carriers, whether the native context came from the caller or
+// an SDL window. Keep the functions in the blocked inventory so builds without that owner still
+// wait for a real producer.
+pub const GL_SATISFIED_NATIVE_CARRIER_FNS: &[&str] = &[
     "attach_window_render_context",
     "create_gl_surface",
     "create_gl_surface_from_native_handle",
+    "destroy_gl_surface",
+];
+
+// The SDL window host additionally lends the native-window carriers used by WGPU acquisition.
+pub const HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS: &[&str] = &[
     "create_wgpu_surface",
     "create_wgpu_surface_from_native_handle",
-    "destroy_gl_surface",
     "destroy_wgpu_surface",
 ];
 

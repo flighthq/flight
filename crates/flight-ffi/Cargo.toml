@@ -27,6 +27,9 @@ path = "src/bin/offsets.rs"
 
 [features]
 glsl-to-wgsl = ["flight-sdk/glsl-to-wgsl"]
+# Exposes the renderer-neutral GL C surface over a context the caller keeps current. SDL composes
+# this layer with its window/context owner rather than defining a second GL object surface.
+gl = ["dep:glow"]
 # Noop-backend WGPU state and target producers plus a real native raster Canvas host for live C
 # tests of host-only ABI seams. Never part of the default library or header.
 stand-in-wgpu-host = ["dep:flight-host-canvas"]
@@ -99,7 +102,7 @@ host-shell = ["dep:flight-host-shell"]
 # Links flight-host-sdl and scans the GL backend crates: an SDL window with a current GL context,
 # and the GL render state, targets, passes and registrations driven through it, in the header's
 # FLIGHT_HOST_SDL section. Builds SDL3 from source, so it needs a C toolchain and CMake.
-host-sdl = ["dep:flight-host-sdl", "dep:glow"]
+host-sdl = ["dep:flight-host-sdl", "gl"]
 # Independently links the SDL core services and exposes the creator-thread owner and its borrowed
 # capabilities under FLIGHT_HOST_SDL_SERVICES.
 host-sdl-services = ["dep:flight-host-sdl", "flight-host-sdl/native-services"]
