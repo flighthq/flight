@@ -350,19 +350,17 @@ pub mod geolocation {
     pub use flight_geolocation::*;
 }
 
-#[cfg(feature = "glsl-to-wgsl")]
-pub mod glsl_to_wgsl {
-    pub use flight_glsl_to_wgsl::*;
-}
-
 pub mod geometry {
     pub use flight_geometry::*;
 }
 
 pub mod gizmo {
     pub use flight_gizmo::*;
+}
+
 #[cfg(feature = "glsl-to-wgsl")]
-pub use flight_glsl_to_wgsl::*;
+pub mod glsl_to_wgsl {
+    pub use flight_glsl_to_wgsl::*;
 }
 
 pub mod glyphatlas {
