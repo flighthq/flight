@@ -486,7 +486,12 @@ fn collect_standard_constant(
 ) {
     match tree {
         UseTree::Name(name) => {
-            if prefix == &["std", "f32", "consts"] && name.ident == "PI" {
+            // The same `std`/`core` `f32`/`f64` consts paths the emitter maps to `Math.PI`.
+            let is_float_consts = prefix.len() == 3
+                && (prefix[0] == "std" || prefix[0] == "core")
+                && (prefix[1] == "f32" || prefix[1] == "f64")
+                && prefix[2] == "consts";
+            if is_float_consts && name.ident == "PI" {
                 constants.insert("PI".to_string());
             }
         }

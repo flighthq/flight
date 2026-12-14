@@ -32000,6 +32000,34 @@ pub fn get_runtime(entity: &mut EntityRuntimeSlot) {
 }
 
 #[test]
+fn lowers_an_imported_float_pi_in_test_generation_without_a_contract_import() {
+    for path in [
+        "std::f32::consts::PI",
+        "std::f64::consts::PI",
+        "core::f64::consts::PI",
+    ] {
+        let tests = format!(
+            r#"
+use flight_math::*;
+use {path};
+
+mod angles {{
+    use super::*;
+
+    #[test]
+    fn halves_a_turn() {{
+        assert_eq!(PI / 2.0, PI * 0.5);
+    }}
+}}
+"#
+        );
+        let output = compile_vitest(&tests, "./contract.ts").unwrap();
+        assert!(output.contains("Math.PI / 2"), "{path}: {output}");
+        assert!(!output.contains("./contract.ts"), "{path}: {output}");
+    }
+}
+
+#[test]
 fn lowers_else_if_chain_in_test_generation() {
     let tests = r#"
 mod transitions {
