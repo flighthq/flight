@@ -145,11 +145,7 @@ function pointerData(pointerId: number): InputPointerData {
   };
 }
 
-function expectPortableDispatch<T>(
-  signal: Signal<T>,
-  dispatch: (data: Readonly<T>) => void,
-  data: T,
-): void {
+function expectPortableDispatch<T>(signal: Signal<T>, dispatch: (data: Readonly<T>) => void, data: T): void {
   let received: T | undefined;
   connectSignal(signal, (value) => {
     received = value;
