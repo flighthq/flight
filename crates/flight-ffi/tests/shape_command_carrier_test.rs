@@ -1,5 +1,7 @@
 //! Shape command streams use one tagged snapshot handle. The mixed token union remains opaque to C
 //! while existing slice consumers read a validated handle and node setters clone its owned values.
+//! C rebuilds a stream by pushing copies of borrowed or `flight_create_shape_command_token_from_*`
+//! tokens, so a token can be replaced and the stream written back.
 
 use std::fs;
 use std::path::Path;
@@ -26,7 +28,7 @@ fn shape_command_snapshots_are_owned_opaque_and_reusable() {
     for function in ["create", "len", "get", "free"] {
         assert!(header.contains(&format!(" flight_vec_shape_command_token_{function}(")));
     }
-    assert!(!header.contains("flight_vec_shape_command_token_push("));
+    assert!(header.contains("bool flight_vec_shape_command_token_push(void * arg0, void * arg1);"));
     assert!(header.contains("bool flight_has_shape_fill(void * arg0);"));
     assert!(!header.contains("bool flight_has_shape_fill(void * arg0, size_t arg1);"));
 
