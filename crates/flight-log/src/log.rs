@@ -8,7 +8,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 
 use flight_entity::{EntityRuntimeSlot, Ref, unknown_to_js_string};
-use flight_signals::{Signal, create_signal, emit_signal};
+use flight_signals::Signal;
 
 #[cfg(test)]
 mod sugar_tests {
@@ -170,11 +170,15 @@ pub struct RateLimitedLogSink {
     runtime: EntityRuntimeSlot,
 }
 
-/// Log signals entity.
+/// Log emission events as an ordinary sink, created and installed by `enable_log_signals`.
+/// `on_log_entry` fires for every entry the sink receives; `on_log_error` fires only for
+/// Error-level entries. `sink` is the installed LogSink: `remove_log_sink(state, &signals.sink)`
+/// stops delivery.
 #[derive(Clone)]
 pub struct LogSignals {
     pub on_log_entry: Signal<LogEntry>,
     pub on_log_error: Signal<LogEntry>,
+    pub sink: LogSink,
     runtime: EntityRuntimeSlot,
 }
 
@@ -203,8 +207,8 @@ pub enum LogDataOrProvider {
 
 /// Everything the TS package keeps in module-global state, owned by the caller.
 ///
-/// Sinks, levels, once keys, redaction paths, serializers, group depth, active spans and the log
-/// signals group all live here. Pass it to every stateful function; the crate never reads a clock
+/// Sinks, levels, once keys, redaction paths, serializers, group depth and active spans all live
+/// here. Pass it to every stateful function; the crate never reads a clock
 /// or a singleton.
 // flight-lint: allow(contract-vocabulary) D5: the span id allocator is opaque bookkeeping, never transpiled
 pub struct LogState {
@@ -217,7 +221,6 @@ pub struct LogState {
     pub serializers: HashMap<String, LogSerializer>,
     pub group_depth: i32,
     pub spans: Vec<LogSpan>,
-    pub signals: Option<LogSignals>,
     pub next_span_id: u64,
     runtime: EntityRuntimeSlot,
 }
@@ -316,6 +319,19 @@ pub fn create_log_context() -> LogContext {
     let mut out: LogContext = flight_entity::allocate_entity();
     initialize_log_context(&mut out);
     return out;
+}
+
+pub(crate) fn create_log_signals_entity(
+    on_log_entry: Signal<LogEntry>,
+    on_log_error: Signal<LogEntry>,
+    sink: LogSink,
+) -> LogSignals {
+    return LogSignals {
+        on_log_entry,
+        on_log_error,
+        sink,
+        runtime: EntityRuntimeSlot::default(),
+    };
 }
 
 /// Creates a tracing span with the next span id from the caller-owned state; assign its name,
@@ -466,7 +482,6 @@ pub fn initialize_log_state(out: &mut LogState) {
     out.serializers.clear();
     out.group_depth = 0;
     out.spans.clear();
-    out.signals = None;
     out.next_span_id = 1;
 }
 
@@ -747,35 +762,10 @@ fn emit_level(
 }
 
 fn emit_to_sinks(state: &LogStateRef, entry: &LogEntry) {
-    let (sinks, signals) = {
-        let current = state.read().unwrap();
-        (current.sinks.clone(), current.signals.clone())
-    };
+    let sinks = state.read().unwrap().sinks.clone();
     for sink in sinks.iter() {
         sink(entry);
     }
-    if let Some(signals) = signals {
-        emit_signal(&signals.on_log_entry, entry);
-        if entry.level == LogLevel::Error {
-            emit_signal(&signals.on_log_error, entry);
-        }
-    }
-}
-
-/// Enables the log signals group. Returns the LogSignals stored in the caller-owned state.
-// flight-lint: allow(conform-params) D5: caller-owned LogState replaces the hidden singleton
-pub fn enable_log_signals(state: &LogStateRef) -> LogSignals {
-    let mut current = state.write().unwrap();
-    if let Some(ref signals) = current.signals {
-        return signals.clone();
-    }
-    let signals = LogSignals {
-        on_log_entry: create_signal(),
-        on_log_error: create_signal(),
-        runtime: EntityRuntimeSlot::default(),
-    };
-    current.signals = Some(signals.clone());
-    return signals;
 }
 
 /// Closes the innermost open log group.
@@ -1301,7 +1291,7 @@ pub fn parse_log_level(name: &str) -> Option<LogLevel> {
 
 fn passes_level_gate(state: &LogStateRef, level: LogLevel, channel: &Option<String>) -> bool {
     let current = state.read().unwrap();
-    if current.sinks.is_empty() && current.signals.is_none() {
+    if current.sinks.is_empty() {
         return false;
     }
     let gate = match channel {
@@ -1478,7 +1468,6 @@ impl Default for LogState {
             serializers: HashMap::new(),
             group_depth: 0,
             spans: Vec::new(),
-            signals: None,
             next_span_id: 1,
             runtime: EntityRuntimeSlot::default(),
         };

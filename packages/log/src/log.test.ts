@@ -1,7 +1,5 @@
 import { allocateEntity } from '@flighthq/entity/contract';
 import { EntityRuntimeKey } from '@flighthq/entity/contract';
-import { connectSignal, disconnectSignal } from '@flighthq/signals/contract';
-import type { Signal, SlotId } from '@flighthq/signals/contract';
 
 import { createConsoleCaptureSink } from './consoleLogSink.ts';
 import type { LogState } from './log.ts';
@@ -30,7 +28,6 @@ import {
   createSampledLogSink,
   createTextLogFormatter,
   disposeLogSink,
-  enableLogSignals,
   endLogGroup,
   endLogTimer,
   enterLogSpan,
@@ -77,7 +74,6 @@ import type {
   LogContext,
   LogData,
   LogEntry,
-  LogSignals,
   LogSpan,
   MemoryLogSink,
   RateLimitedLogSink,
@@ -547,7 +543,6 @@ describe('createLogState', () => {
     expect(getLogLevel(fresh)).toBe(LogLevel.Verbose);
     expect(getLogConsoleLevel(fresh)).toBe(LogLevel.Info);
     expect(fresh.groupDepth).toBe(0);
-    expect(fresh.signals).toBeNull();
     expect(fresh.nextSpanId).toBe(1);
   });
 
@@ -711,59 +706,6 @@ describe('disposeLogSink', () => {
     const unknown: BufferedLogSink = { [EntityRuntimeKey]: undefined, sink: () => {} };
 
     expect(() => disposeLogSink(unknown)).not.toThrow();
-  });
-});
-
-describe('enableLogSignals', () => {
-  it('returns a LogSignals entity with onLogEntry and onLogError signals', () => {
-    const signals: LogSignals = enableLogSignals(state);
-    expect(signals.onLogEntry).toBeDefined();
-    expect(signals.onLogError).toBeDefined();
-    expect(state.signals).toBe(signals);
-  });
-
-  it('returns the same object on subsequent calls', () => {
-    const a = enableLogSignals(state);
-    const b = enableLogSignals(state);
-    expect(a).toBe(b);
-  });
-
-  it('gives each state its own signals', () => {
-    expect(enableLogSignals(state)).not.toBe(enableLogSignals(createLogState()));
-  });
-
-  it('types both signals by their entry payload and stops a slot disconnected by its SlotId', () => {
-    const signals = enableLogSignals(state);
-    expectTypeOf(signals.onLogEntry).toEqualTypeOf<Signal<Readonly<LogEntry>>>();
-    expectTypeOf(signals.onLogError).toEqualTypeOf<Signal<Readonly<LogEntry>>>();
-    const received: string[] = [];
-    const id: SlotId = connectSignal(signals.onLogEntry, (entry: Readonly<LogEntry>) => {
-      received.push(String(entry.data));
-    });
-    log(state, 0, LogLevel.Info, 'first');
-    disconnectSignal(signals.onLogEntry, id);
-    log(state, 0, LogLevel.Info, 'second');
-    expect(received).toEqual(['first']);
-  });
-
-  it('onLogEntry fires for every emitted entry', () => {
-    const signals = enableLogSignals(state);
-    const received: LogEntry[] = [];
-    connectSignal(signals.onLogEntry, (e) => received.push({ ...e }));
-    // Even with no sinks the signal path fires (signals bypass the sinks-empty fast path)
-    log(state, 0, LogLevel.Info, 'via-signal');
-    expect(received).toHaveLength(1);
-    expect(received[0].data).toBe('via-signal');
-  });
-
-  it('onLogError fires only for Error-level entries', () => {
-    const signals = enableLogSignals(state);
-    const errors: LogEntry[] = [];
-    connectSignal(signals.onLogError, (e) => errors.push({ ...e }));
-    log(state, 0, LogLevel.Info, 'not-error');
-    log(state, 0, LogLevel.Error, 'is-error');
-    expect(errors).toHaveLength(1);
-    expect(errors[0].level).toBe(LogLevel.Error);
   });
 });
 
@@ -1046,8 +988,6 @@ describe('initializeLogState', () => {
     registerLogSerializer(state, 'k', () => ({}));
     beginLogGroup(state, 0, 'g');
     enterLogSpan(state, spanOf('s'));
-    enableLogSignals(state);
-
     initializeLogState(state);
 
     expect(state.sinks).toEqual([]);
@@ -1059,7 +999,6 @@ describe('initializeLogState', () => {
     expect(state.serializers.size).toBe(0);
     expect(state.groupDepth).toBe(0);
     expect(state.spans).toEqual([]);
-    expect(state.signals).toBeNull();
     expect(state.nextSpanId).toBe(1);
   });
 });

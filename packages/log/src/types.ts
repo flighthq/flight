@@ -117,11 +117,13 @@ export interface LogEntry {
 // @flighthq/log.
 export type LogSink = (entry: Readonly<LogEntry>) => void;
 
-// Log emission event entity. Enable delivery with enableLogSignals; the signals stay inert until
-// then. onLogEntry fires for every emitted entry; onLogError fires only for Error-level entries.
+// Log emission events as an ordinary sink, created and installed by enableLogSignals. onLogEntry
+// fires for every entry the sink receives; onLogError fires only for Error-level entries. `sink` is
+// the installed LogSink: removeLogSink(state, signals.sink) stops delivery.
 export interface LogSignals extends LogEntity {
   onLogEntry: Signal<Readonly<LogEntry>>;
   onLogError: Signal<Readonly<LogEntry>>;
+  readonly sink: LogSink;
 }
 
 // Opaque token returned by createBufferedLogSink.

@@ -1,5 +1,5 @@
-//! The caller-owned log state creates its own signal group. Enabling that group consumes no
-//! caller-authored behavior, so it is a carrier producer rather than an extension-policy skip.
+//! Enabling log signals installs an SDK-built sink group on the caller-owned log state. It consumes
+//! no caller-authored behavior, so it is a carrier producer rather than an extension-policy skip.
 
 use std::fs;
 use std::path::Path;
@@ -9,7 +9,7 @@ fn generated(name: &str) -> String {
 }
 
 #[test]
-fn log_state_enables_its_sdk_owned_signal_group_and_reaches_signal_support() {
+fn log_state_installs_an_sdk_owned_signal_sink_and_reaches_signal_support() {
     let wrappers = generated("ffi_generated.rs");
     let header = generated("flight_ffi.h");
     let graph = generated("ffi_reachability_graph.tsv");
@@ -45,6 +45,7 @@ fn log_state_enables_its_sdk_owned_signal_group_and_reaches_signal_support() {
         "flight_get_log_entry_signal_slot_count",
         "flight_get_log_signals_on_log_entry",
         "flight_get_log_signals_on_log_error",
+        "flight_get_log_signals_sink",
         "flight_has_log_entry_signal_slots",
         "flight_retain_log_entry_signal",
         "flight_retain_log_signals_on_log_entry",

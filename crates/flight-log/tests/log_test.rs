@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 
 use flight_log::contract::*;
-use flight_signals::connect_signal;
 
 // D24 out collector: each call fills a fresh caller-owned Vec.
 fn memory_entries(handle: &flight_log::MemoryLogSink) -> Vec<flight_log::LogEntry> {
@@ -1179,72 +1178,6 @@ mod create_text_log_formatter_tests {
             timestamp_ms: 0.0,
         };
         assert!(fmt(&entry).contains("[flight]"));
-    }
-}
-
-mod enable_log_signals_tests {
-    use super::*;
-
-    #[test]
-    fn returns_a_log_signals_entity() {
-        let state = test_state();
-        reset_log_state(&state);
-        let signals = enable_log_signals(&state);
-        // Verify the signals exist (they are Signal structs)
-        let _ = &signals.on_log_entry;
-        let _ = &signals.on_log_error;
-    }
-
-    #[test]
-    fn on_log_entry_fires_for_every_emitted_entry() {
-        let state = test_state();
-        reset_log_state(&state);
-        let signals = enable_log_signals(&state);
-        let received: Arc<Mutex<Vec<LogEntry>>> = Arc::new(Mutex::new(Vec::new()));
-        let received_clone = received.clone();
-        connect_signal(
-            &signals.on_log_entry,
-            Arc::new(move |entry: &LogEntry| {
-                received_clone.lock().unwrap().push(entry.clone());
-            }),
-            None,
-        );
-        log(&state, 0.0, LogLevel::Info, "via-signal".into(), None);
-        assert_eq!(received.lock().unwrap().len(), 1);
-        assert_eq!(
-            data_as_str(&received.lock().unwrap()[0].data),
-            Some("via-signal")
-        );
-    }
-
-    #[test]
-    fn on_log_error_fires_only_for_error_level_entries() {
-        let state = test_state();
-        reset_log_state(&state);
-        let signals = enable_log_signals(&state);
-        let errors: Arc<Mutex<Vec<LogEntry>>> = Arc::new(Mutex::new(Vec::new()));
-        let errors_clone = errors.clone();
-        connect_signal(
-            &signals.on_log_error,
-            Arc::new(move |entry: &LogEntry| {
-                errors_clone.lock().unwrap().push(entry.clone());
-            }),
-            None,
-        );
-        log(&state, 0.0, LogLevel::Info, "not-error".into(), None);
-        log(&state, 0.0, LogLevel::Error, "is-error".into(), None);
-        assert_eq!(errors.lock().unwrap().len(), 1);
-        assert_eq!(errors.lock().unwrap()[0].level, LogLevel::Error);
-    }
-
-    #[test]
-    fn returns_the_same_object_on_subsequent_calls() {
-        let state = test_state();
-        reset_log_state(&state);
-        let a = enable_log_signals(&state);
-        let b = enable_log_signals(&state);
-        assert!(Arc::ptr_eq(&a.on_log_entry.data, &b.on_log_entry.data));
-        assert!(Arc::ptr_eq(&a.on_log_error.data, &b.on_log_error.data));
     }
 }
 

@@ -1,7 +1,6 @@
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction, EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
-import { createSignal, emitSignal } from '@flighthq/signals/contract';
 
 import type {
   BufferedLogSink,
@@ -10,7 +9,6 @@ import type {
   LogDataProvider,
   LogEntry,
   LogFormatter,
-  LogSignals,
   LogSink,
   LogSpan,
   LogTimer,
@@ -49,7 +47,7 @@ export type LogPredicate = (entry: Readonly<LogEntry>) => boolean;
 export type LogSerializer = (value: Readonly<Record<string, unknown>>) => Record<string, unknown>;
 
 // Everything logging needs between calls, owned by the caller: sinks, levels, once keys, redaction
-// paths, serializers, group depth, active spans and the signals group. Pass it to every stateful
+// paths, serializers, group depth and active spans. Pass it to every stateful
 // function. Share one state to share one log; create another to isolate (a test, a worker, a tool).
 export interface LogState extends EntityRaw {
   [EntityRuntimeKey]: EntityRuntime | undefined;
@@ -62,7 +60,6 @@ export interface LogState extends EntityRaw {
   serializers: Map<string, LogSerializer>;
   groupDepth: number;
   spans: LogSpan[];
-  signals: LogSignals | null;
   nextSpanId: number;
 }
 
@@ -309,17 +306,6 @@ export function disposeLogSink(handle: BufferedLogSink): void {
   if (state) _flushBufferedState(state);
 }
 
-// Enables the log signals group on `state`. Calling it again returns the same LogSignals. Tree-shakes
-// away unless this function is called. The signals are emitted synchronously in the fan-out path.
-export function enableLogSignals(state: LogState): LogSignals {
-  if (state.signals !== null) return state.signals;
-  const signals = allocateEntity<LogSignals>();
-  signals.onLogEntry = createSignal<Readonly<LogEntry>>();
-  signals.onLogError = createSignal<Readonly<LogEntry>>();
-  state.signals = signals;
-  return state.signals;
-}
-
 // Closes the innermost open log group (decrements nesting depth). Emits a Debug entry marking
 // the group end. No-op if no group is open.
 export function endLogGroup(state: LogState, nowMs: number, channel: string | null = null): void {
@@ -445,7 +431,6 @@ export function initializeLogState(out: EntityConstruction<LogState>): void {
   out.serializers = new Map();
   out.groupDepth = 0;
   out.spans = [];
-  out.signals = null;
   out.nextSpanId = 1;
 }
 
@@ -776,11 +761,6 @@ function _copyLogEntry(entry: Readonly<LogEntry>): LogEntry {
 
 function _emitToSinks(state: Readonly<LogState>, entry: Readonly<LogEntry>): void {
   for (const sink of state.sinks) sink(entry);
-  const signals = state.signals;
-  if (signals !== null) {
-    emitSignal(signals.onLogEntry, entry);
-    if (entry.level === LogLevel.Error) emitSignal(signals.onLogError, entry);
-  }
 }
 
 function _flushBufferedState(state: BufferedLogSinkState): void {
@@ -812,7 +792,7 @@ function _mergeSpanFields(state: Readonly<LogState>, data: LogData): LogData {
 }
 
 function _passesLevelGate(state: Readonly<LogState>, level: LogLevel, channel: string | null): boolean {
-  if (state.sinks.length === 0 && state.signals === null) return false;
+  if (state.sinks.length === 0) return false;
   const channelLevel = channel !== null ? state.channelLevels.get(channel) : undefined;
   const gate = channelLevel ?? state.level;
   return level <= gate && level !== LogLevel.None;

@@ -1,5 +1,6 @@
-/* A canonical LogState enables its SDK-owned signal group. Repeated enables return clones of the
- * same signal cells, and a retained field remains connected after those owner clones are freed. */
+/* Enabling log signals installs an ordinary sink on a canonical LogState. Each enable installs its
+ * own group, a retained field stays connected after its owner is freed, and removing the group's
+ * sink stops delivery. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -46,7 +47,7 @@ int main(void) {
   void *first_owner = flight_enable_log_signals(state);
   void *second_owner = flight_enable_log_signals(state);
   check(state != NULL && first_owner != NULL && second_owner != NULL,
-        "create the canonical state and enable its signals twice");
+        "create the canonical state and enable two signal groups");
   check(flight_get_log_signals_on_log_entry(NULL) == NULL &&
             flight_retain_log_signals_on_log_entry(NULL) == NULL,
         "NULL owners expose no signal field");
@@ -63,11 +64,21 @@ int main(void) {
   check(flight_get_log_entry_signal_slot_count(signal) == 1,
         "the retained field reports its live slot");
 
+  void *first_sink = flight_get_log_signals_sink(first_owner);
+  check(first_sink != NULL && flight_remove_log_sink(state, first_sink),
+        "the first group's sink is installed and removable");
+  flight_free_log_sink(first_sink);
+  void *second_sink = flight_get_log_signals_sink(second_owner);
   flight_free_log_signals(first_owner);
   flight_free_log_signals(second_owner);
   flight_begin_log_group(state, 17.0, "load", "asset");
   check(probe.calls == 1,
-        "the state emits through the same cell after owner clones are freed");
+        "the state emits through the second group after its owner is freed");
+
+  check(flight_remove_log_sink(state, second_sink), "remove the second group's sink");
+  flight_begin_log_group(state, 18.0, "load", "asset");
+  check(probe.calls == 1, "a removed group no longer receives entries");
+  flight_free_log_sink(second_sink);
 
   flight_disconnect_signal_connection(connection);
   check(probe.releases == 1 &&
