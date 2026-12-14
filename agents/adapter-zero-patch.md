@@ -212,9 +212,25 @@ must be impossible to miss, so the packaging carries the distinction:
   linked. TypeScript keeps using the browser's decoders; a wasm decoder for a format the browser lacks
   is an open gap to record, not to build.
 
+## K. Android (approved 2026-12-14; low priority, after everything else)
+
+Android is an embedding case by nature: the operating system owns the process, the loop and the
+surface. Section F's base layer is the Android contract; this section adds what feeds it. No new
+architecture.
+
+- Entry points, all supported: the app's own activity calling Flight through the C surface; the one
+  the SDL host brings; and a premade one in the SDK through the winit host on the platform's native
+  activity, with no Java of Flight's own. Build the winit one first.
+- A surface built from the platform's native window handle. Surface loss on backgrounding is normal:
+  the graphics device survives it and rebinds to the new surface.
+- Lifecycle (pause, resume, low memory, back) is fed in by the entry point as events.
+- A loader source for assets packaged inside the app.
+- The soft keyboard goes through the text-input capability.
+- Packaging an application is the builder of the app's concern, not Flight's.
+
 ## Order
 
-A, then B and C; E, F, G, H and J may run beside them where builders are free; I last. Nothing is held.
+A, then B and C; E, F, G, H and J may run beside them where builders are free; I after those; K last. Nothing is held.
 
 ## Acceptance
 
