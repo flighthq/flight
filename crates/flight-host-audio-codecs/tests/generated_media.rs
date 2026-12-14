@@ -141,10 +141,11 @@ pub(crate) fn encode_ogg_vorbis(shape: &VorbisStreamShape) -> Vec<u8> {
     return stream.bytes;
 }
 
-/// A first page whose identification packet names another codec, as an Ogg Opus file does.
+/// A first page whose identification packet names a codec this host never decodes.
 pub(crate) fn encode_ogg_with_foreign_codec() -> Vec<u8> {
-    let mut head = b"OpusHead".to_vec();
-    head.extend_from_slice(&[1, 2, 0x38, 0x01, 0x80, 0xbb, 0, 0, 0, 0, 0]);
+    // Speex, which Ogg can carry and no feature here decodes. OpusHead is decoded under `opus`.
+    let mut head = b"Speex   ".to_vec();
+    head.extend_from_slice(&[0; 72]);
     let mut stream = OggStreamWriter::new(7);
     stream.write_page(&[&head], 0, OGG_FIRST_PAGE | OGG_LAST_PAGE);
     return stream.bytes;
