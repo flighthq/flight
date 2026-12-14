@@ -9,7 +9,7 @@ use std::sync::Arc;
 use flight_bitmap::Bitmap;
 use flight_effects::{CustomShaderEffect, CustomShaderUniformValue, Effect};
 use flight_entity::Ref;
-use flight_registry::{empty_kind_map, with_kind_map_entry};
+use flight_registry::{KindMap, with_kind_map_entry};
 use flight_render_wgpu::{
     WgpuBindGroupRecord, WgpuCommandRecord, WgpuCustomShaderEffectSource,
     WgpuCustomShaderEffectUniformBinding, WgpuEffectContext, WgpuNativeDevice, WgpuRenderState,
@@ -331,9 +331,12 @@ pub fn register_wgpu_custom_shader_source(
     let format = state.format;
     let pipeline = compile_custom_shader_pipeline(&native, Arc::clone(&source), format)?;
     let registries = &mut get_wgpu_render_state_runtime_mut(state).registries;
-    let sources = registries
-        .custom_effect_shaders
-        .get_or_insert_with(|| Arc::new(empty_kind_map()));
+    let sources = registries.custom_effect_shaders.get_or_insert_with(|| {
+        Arc::new(KindMap {
+            entries: Default::default(),
+            key_order: Vec::new(),
+        })
+    });
     *sources = Arc::new(with_kind_map_entry(sources, shader_key.to_string(), source));
     let pipelines = &mut get_wgpu_effect_runtime(state).custom_shader_pipelines;
     pipelines.retain(|(key, _), _| key != shader_key);

@@ -74,6 +74,7 @@ pub mod contract;
 // types their signatures require. Everything else (passes, pipelines, shared recipe primitives)
 // stays in `contract`.
 pub use contract::WgpuColorLutTextureCache;
+pub use contract::WgpuCustomShaderEffectBindings;
 pub use contract::WgpuEffectApplicationExplanation;
 pub use contract::WgpuEffectApplicationGuard;
 pub use contract::WgpuEffectApplicationStatus;
