@@ -29,7 +29,10 @@ void main() { color = texture(sampler2D(source_image, source_sampler), uv); }
 
 #[test]
 fn rejects_legacy_glsl_and_invalid_source() {
-    for source in ["#version 300 es\nvoid main() {}", "#version 450\nvoid main("] {
+    for source in [
+        "#version 300 es\nvoid main() {}",
+        "#version 450\nvoid main(",
+    ] {
         let diagnostic = translate_glsl_to_wgsl(source, GlslShaderStage::Fragment).unwrap_err();
         assert!(!diagnostic.is_empty());
     }
