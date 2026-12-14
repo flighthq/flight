@@ -51,6 +51,7 @@ enum HostType {
 struct Value {
     ty: HostType,
     nullable: bool,
+    cpp_native_pointer_cast: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -333,6 +334,13 @@ fn cpp_native_pointer(c_type: &str) -> Option<CppNativePointer> {
     });
 }
 
+fn cpp_double_pointer_type(c_type: &str) -> Option<String> {
+    if c_type.bytes().filter(|byte| *byte == b'*').count() < 2 {
+        return None;
+    }
+    return Some(c_type.replace(" *", "*"));
+}
+
 fn callback_name(guard: &str, parameter_name: &str) -> String {
     let stem = parameter_name.strip_suffix("_fn").unwrap_or(parameter_name);
     return format!("{}{}Callback", profile_owner(guard), pascal_case(stem));
@@ -588,6 +596,7 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
         let ret = Value {
             ty: ret_type.clone(),
             nullable: metadata.ret.nullable,
+            cpp_native_pointer_cast: None,
         };
         if let HostType::Opaque(name)
         | HostType::Callback(name, _)
@@ -656,6 +665,7 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
                     Value {
                         ty,
                         nullable: param.nullable,
+                        cpp_native_pointer_cast: cpp_double_pointer_type(c_type),
                     },
                 );
             })
@@ -734,6 +744,13 @@ fn emit_backend_module(backend: Backend, profile: &HostProfile) -> String {
             .params
             .iter()
             .map(|(name, value)| {
+                if backend == Backend::Cpp
+                    && let Some(c_type) = &value.cpp_native_pointer_cast
+                {
+                    return format!(
+                        "untyped __cpp__(\"reinterpret_cast<{c_type}>({{0}})\", {name})"
+                    );
+                }
                 if matches!(value.ty, HostType::String) {
                     return match backend {
                         Backend::Hl => {
@@ -1223,6 +1240,7 @@ mod tests {
                         "uint32_t".to_string(),
                         "uint32_t".to_string(),
                         "bool".to_string(),
+                        "char * *".to_string(),
                     ],
                 },
             )]
@@ -1236,6 +1254,7 @@ mod tests {
                         "_I32".to_string(),
                         "_I32".to_string(),
                         "_BOOL".to_string(),
+                        "_BYTES".to_string(),
                     ],
                 },
             )]
@@ -1248,6 +1267,7 @@ mod tests {
                         ("width", "u32", false, None),
                         ("height", "u32", false, None),
                         ("visible", "bool", false, None),
+                        ("out_error", "* mut * mut std :: ffi :: c_char", true, None),
                     ],
                     ("* mut FfiWinitHostHandle", true, None),
                     Some(("owned-return", "FfiWinitHostHandle")),
@@ -1269,12 +1289,16 @@ mod tests {
             "{cpp}"
         );
         assert!(
-            cpp.contains("createWinitHost(title:Null<String>, width:Int, height:Int, visible:Bool):Null<flight._cpp.WinitHost>"),
+            cpp.contains("createWinitHost(title:Null<String>, width:Int, height:Int, visible:Bool, outError:Null<flight._cpp.WinitHostPointer>):Null<flight._cpp.WinitHost>"),
             "{cpp}"
         );
         assert!(
-            public.contains("createWinitHost(title:Null<String>, width:Int, height:Int, visible:Bool):Null<WinitHost>"),
+            public.contains("createWinitHost(title:Null<String>, width:Int, height:Int, visible:Bool, outError:Null<WinitHostPointer>):Null<WinitHost>"),
             "{public}"
+        );
+        assert!(
+            cpp.contains("untyped __cpp__(\"reinterpret_cast<char**>({0})\", outError)"),
+            "{cpp}"
         );
         let carrier = emit_backend_opaque_type(Backend::Cpp, &profile, "WinitHost", false);
         assert!(
@@ -1655,6 +1679,7 @@ mod tests {
         let value = |name: &str| Value {
             ty: HostType::Existing(name.to_string()),
             nullable: true,
+            cpp_native_pointer_cast: None,
         };
         let mut profile = HostProfile {
             guard: "FLIGHT_HOST_IMAGE_CODECS".to_string(),
