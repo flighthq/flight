@@ -105,6 +105,7 @@ fn main() {
         width: 550.0,
         height: 400.0,
         visible: true,
+        power_preference: WinitHostPowerPreference::None,
     })
     .expect("open a window");
 

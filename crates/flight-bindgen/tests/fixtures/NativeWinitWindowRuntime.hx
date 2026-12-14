@@ -8,7 +8,8 @@ class NativeWinitWindowRuntime {
 
 	static function main():Void {
 		#if cpp
-		var host = flight.HostWinit.createWinitHost("Flight Haxe winit proof", 64, 48, true);
+		var host = flight.HostWinit.createWinitHost("Flight Haxe winit proof", 64, 48, true,
+			flight.WinitHostPowerPreference.HighPerformance);
 		require(host != null, "Haxe extern did not open a winit window");
 		var live:flight.WinitHost = cast host;
 		var keepAwake = flight.HostWinit.getWinitHostPowerKeepAwakeCapability(live);
