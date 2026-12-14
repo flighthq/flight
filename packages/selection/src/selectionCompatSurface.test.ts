@@ -47,7 +47,7 @@ describe('Selection compatibility surface', () => {
       expect(record[EntityRuntimeKey]).toBeUndefined();
       expect(Object.keys(raw)).toEqual([]);
       expect(Object.getOwnPropertyDescriptor(raw, EntityRuntimeKey)).toMatchObject({
-        enumerable: false,
+        enumerable: true,
         value: undefined,
       });
       expect(record.state).toBeUndefined();

@@ -31,7 +31,7 @@ describe('getEntityRuntime', () => {
     expect(getEntityRuntime(entity)).toStrictEqual(runtime);
   });
 
-  it('prefers a defined package runtime while binding remains private-authoritative', () => {
+  it('uses a defined package runtime as the binding state', () => {
     const entity = createTestEntity();
     const packageRuntime = Object.assign(createEntityRuntime(), { packageState: 7 });
     const binding = {};
@@ -41,16 +41,16 @@ describe('getEntityRuntime', () => {
 
     expect(getEntityRuntime(entity)).toBe(packageRuntime);
     expect(getEntityBinding(entity)).toBe(binding);
-    expect(packageRuntime.binding).toBeNull();
+    expect(packageRuntime.binding).toBe(binding);
   });
 
-  it('does not expose a private runtime through the compatibility slot', () => {
+  it('stores an attached binding in the direct runtime slot', () => {
     const entity = createTestEntity();
 
     attachEntityBinding(entity, {});
 
-    expect(entity[EntityRuntimeKey]).toBeUndefined();
-    expect(getEntityRuntime(entity)).toBeDefined();
+    expect(entity[EntityRuntimeKey]).toBe(getEntityRuntime(entity));
+    expect(entity[EntityRuntimeKey]).toBeDefined();
   });
 });
 
@@ -66,7 +66,7 @@ describe('hasEntityRuntime', () => {
     expect(hasEntityRuntime(entity)).toBe(true);
   });
 
-  it('returns true for package runtime state without a private runtime', () => {
+  it('returns true for package runtime state', () => {
     const entity = createTestEntity();
     entity[EntityRuntimeKey] = createEntityRuntime();
 

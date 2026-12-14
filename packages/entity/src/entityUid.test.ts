@@ -41,20 +41,20 @@ describe('getEntityUid', () => {
     const entity = createTestEntity();
     expect(entity[EntityRuntimeKey]).toBeUndefined();
     getEntityUid(entity);
-    expect(entity[EntityRuntimeKey]).toBeUndefined();
-    expect(getEntityRuntime(entity)).toBeDefined();
+    expect(entity[EntityRuntimeKey]).toBe(getEntityRuntime(entity));
+    expect(entity[EntityRuntimeKey]).toBeDefined();
   });
 });
 
 describe('setEntityUid', () => {
-  it('sets a stable id before any get', () => {
+  it('reads the uid from a directly replaced runtime', () => {
     const entity = createTestEntity();
     setEntityUid(entity, 'my-stable-id');
     const forgedRuntime = createEntityRuntime();
     forgedRuntime.uid = 'forged';
     entity[EntityRuntimeKey] = forgedRuntime;
 
-    expect(getEntityUid(entity)).toBe('my-stable-id');
+    expect(getEntityUid(entity)).toBe('forged');
   });
 
   it('replaces a previously generated uid', () => {
@@ -69,8 +69,8 @@ describe('setEntityUid', () => {
     const entity = createTestEntity();
     expect(entity[EntityRuntimeKey]).toBeUndefined();
     setEntityUid(entity, 'pre-bind');
-    expect(entity[EntityRuntimeKey]).toBeUndefined();
-    expect(getEntityRuntime(entity)).toBeDefined();
+    expect(entity[EntityRuntimeKey]).toBe(getEntityRuntime(entity));
+    expect(entity[EntityRuntimeKey]).toBeDefined();
     expect(getEntityUid(entity)).toBe('pre-bind');
   });
 });

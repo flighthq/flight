@@ -1,10 +1,9 @@
 import type { EntityConstruction, EntityRaw, EntityRuntime } from './types.ts';
 import { EntityRuntimeKey } from './types.ts';
 
-const EntityRuntimes = /* @__PURE__ */ new WeakMap<EntityRaw, EntityRuntime | undefined>();
 const EntityWrappers = /* @__PURE__ */ new WeakMap<EntityRaw, Entity>();
 
-type EntityWithCompatibilityRuntime = EntityRaw & {
+type EntityWithRuntime = EntityRaw & {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 };
 
@@ -28,14 +27,8 @@ export class Entity {
 export function allocateEntity<
   Type extends EntityRaw = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined },
 >(): EntityConstruction<Type> {
-  const out = {} as EntityConstruction<Type> & EntityWithCompatibilityRuntime;
-  EntityRuntimes.set(out, undefined);
-  Object.defineProperty(out, EntityRuntimeKey, {
-    configurable: true,
-    enumerable: false,
-    value: undefined,
-    writable: true,
-  });
+  const out = {} as EntityConstruction<Type> & EntityWithRuntime;
+  out[EntityRuntimeKey] = undefined;
   return out;
 }
 
@@ -54,32 +47,11 @@ export function getEntityWrapperAs<Type extends Entity>(source: Readonly<EntityR
 }
 
 // Package-private compiler seam. These functions are intentionally omitted from contract.ts; the
-// WeakMap is the live runtime store while EntityRuntimeKey remains an undefined compatibility bridge.
+// runtime stays private through the public type/export lanes while generated code gets a direct slot.
 export function readEntityRuntime(source: Readonly<EntityRaw>): EntityRuntime | undefined {
-  if (EntityRuntimes.has(source)) return EntityRuntimes.get(source);
-  if (Object.prototype.hasOwnProperty.call(source, EntityRuntimeKey)) {
-    return (source as Readonly<EntityWithCompatibilityRuntime>)[EntityRuntimeKey];
-  }
-  return undefined;
+  return (source as Readonly<EntityWithRuntime>)[EntityRuntimeKey];
 }
 
 export function writeEntityRuntime(source: EntityRaw, runtime: EntityRuntime | undefined): void {
-  const hasPrivateRuntime = EntityRuntimes.has(source);
-  let privateRuntime = runtime;
-  if (
-    runtime !== undefined &&
-    !hasPrivateRuntime &&
-    Object.prototype.hasOwnProperty.call(source, EntityRuntimeKey) &&
-    (source as EntityWithCompatibilityRuntime)[EntityRuntimeKey] === runtime
-  ) {
-    privateRuntime = { ...runtime };
-  }
-  EntityRuntimes.set(source, privateRuntime);
-  if (hasPrivateRuntime) return;
-  Object.defineProperty(source, EntityRuntimeKey, {
-    configurable: true,
-    enumerable: false,
-    value: undefined,
-    writable: true,
-  });
+  (source as EntityWithRuntime)[EntityRuntimeKey] = runtime;
 }

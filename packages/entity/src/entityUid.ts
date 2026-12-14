@@ -16,9 +16,11 @@ export function setEntityUid(source: EntityRaw, uid: string): void {
 }
 
 function ensureEntityRuntime(source: EntityRaw): EntityRuntime {
-  const runtime = readEntityRuntime(source) ?? createEntityRuntime();
+  const existing = readEntityRuntime(source);
+  if (existing !== undefined) return existing;
+  const runtime = createEntityRuntime();
   writeEntityRuntime(source, runtime);
-  return readEntityRuntime(source)!;
+  return runtime;
 }
 
 function generateEntityUid(): string {

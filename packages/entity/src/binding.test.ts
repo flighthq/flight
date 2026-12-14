@@ -24,7 +24,7 @@ describe('attachEntityBinding', () => {
     expect(getEntityRuntime(entity)).not.toBeUndefined();
   });
 
-  it('keeps the private binding authoritative when compatibility state is replaced', () => {
+  it('uses a directly replaced runtime as the authoritative binding state', () => {
     const entity = createTestEntity();
     const binding = {};
     attachEntityBinding(entity, binding);
@@ -32,7 +32,7 @@ describe('attachEntityBinding', () => {
     forgedRuntime.binding = { forged: true };
     entity[EntityRuntimeKey] = forgedRuntime;
 
-    expect(getEntityBinding(entity)).toBe(binding);
+    expect(getEntityBinding(entity)).toBe(forgedRuntime.binding);
     expect(getEntityRuntime(entity)).toBe(forgedRuntime);
   });
 
@@ -48,7 +48,7 @@ describe('attachEntityBinding', () => {
     expect(runtime.binding).toBe(binding);
   });
 
-  it('preserves package-owned compatibility state on a privately tracked entity', () => {
+  it('preserves package-owned state on the direct runtime', () => {
     const entity = createTestEntity();
     const packageRuntime = Object.assign(createEntityRuntime(), { packageState: 7 });
     const binding = {};
@@ -58,7 +58,7 @@ describe('attachEntityBinding', () => {
 
     expect(entity[EntityRuntimeKey]).toBe(packageRuntime);
     expect((entity[EntityRuntimeKey] as typeof packageRuntime).packageState).toBe(7);
-    expect(packageRuntime.binding).toBeNull();
+    expect(packageRuntime.binding).toBe(binding);
     expect(getEntityBinding(entity)).toBe(binding);
 
     detachEntityBinding(entity);
@@ -77,7 +77,7 @@ describe('detachEntityBinding', () => {
 
     detachEntityBinding(entity);
 
-    expect(entity[EntityRuntimeKey]).toBeUndefined();
+    expect(entity[EntityRuntimeKey]).toBe(runtime);
     expect(getEntityRuntime(entity)).toBe(runtime);
     expect(runtime.binding).toBeNull();
   });
@@ -154,17 +154,17 @@ describe('hasEntityBinding', () => {
   });
 });
 
-describe('legacy compatibility runtime', () => {
-  it('promotes an external runtime before mutating it and clears the bridge', () => {
+describe('external runtime', () => {
+  it('mutates an existing direct runtime', () => {
     const legacyRuntime = createEntityRuntime();
     const entity = { [EntityRuntimeKey]: legacyRuntime };
     const binding = {};
 
     attachEntityBinding(entity, binding);
 
-    expect(entity[EntityRuntimeKey]).toBeUndefined();
-    expect(legacyRuntime.binding).toBeNull();
-    expect(getEntityRuntime(entity)).not.toBe(legacyRuntime);
+    expect(entity[EntityRuntimeKey]).toBe(legacyRuntime);
+    expect(legacyRuntime.binding).toBe(binding);
+    expect(getEntityRuntime(entity)).toBe(legacyRuntime);
     expect(getEntityRuntime(entity).binding).toBe(binding);
   });
 });

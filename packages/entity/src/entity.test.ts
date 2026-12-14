@@ -19,7 +19,7 @@ describe('allocateEntity', () => {
     expect(out).not.toBeNull();
     expect(Object.prototype.hasOwnProperty.call(out, EntityRuntimeKey)).toBe(true);
     expect(Object.getOwnPropertyDescriptor(out, EntityRuntimeKey)).toMatchObject({
-      enumerable: false,
+      enumerable: true,
       value: undefined,
     });
     expect(Object.getOwnPropertySymbols(out)).toEqual([EntityRuntimeKey]);
@@ -75,18 +75,17 @@ describe('Entity', () => {
     expect(Entity.from(clone)).not.toBe(wrapper);
   });
 
-  it('stores runtime metadata for external raws without exposing it through a symbol', () => {
+  it('stores runtime metadata directly without attaching a wrapper', () => {
     const raw: EntityRaw = {};
     const runtime = createEntityRuntime();
     writeEntityRuntime(raw, runtime);
 
     expect(hasEntityRuntime(raw)).toBe(true);
     expect(readEntityRuntime(raw)).toBe(runtime);
-    expect((raw as Record<PropertyKey, unknown>)[EntityRuntimeKey]).toBeUndefined();
-    expect(Object.getOwnPropertySymbols(raw).every((symbol) => !Object.propertyIsEnumerable.call(raw, symbol))).toBe(
-      true,
-    );
-    expect(hasEntityRuntime({ ...raw })).toBe(false);
+    expect((raw as Record<PropertyKey, unknown>)[EntityRuntimeKey]).toBe(runtime);
+    expect(Object.propertyIsEnumerable.call(raw, EntityRuntimeKey)).toBe(true);
+    expect(readEntityRuntime({ ...raw })).toBe(runtime);
+    expect(getEntityWrapperAs(raw)).toBeNull();
   });
 });
 
@@ -108,18 +107,18 @@ describe('readEntityRuntime', () => {
     expect(readEntityRuntime(raw)).toBe(runtime);
   });
 
-  it('ignores a forged compatibility runtime when private state is present', () => {
+  it('observes a direct runtime replacement', () => {
     const raw = allocateEntity();
     const forged = createEntityRuntime();
 
     raw[EntityRuntimeKey] = forged;
 
-    expect(readEntityRuntime(raw)).toBeUndefined();
+    expect(readEntityRuntime(raw)).toBe(forged);
   });
 });
 
 describe('writeEntityRuntime', () => {
-  it('writes runtime metadata while keeping the compatibility bridge undefined', () => {
+  it('writes runtime metadata to the direct slot', () => {
     const runtime = createEntityRuntime();
     const raw: EntityRaw = {};
 
@@ -127,8 +126,8 @@ describe('writeEntityRuntime', () => {
 
     expect(readEntityRuntime(raw)).toBe(runtime);
     expect(Object.getOwnPropertyDescriptor(raw, EntityRuntimeKey)).toMatchObject({
-      enumerable: false,
-      value: undefined,
+      enumerable: true,
+      value: runtime,
     });
   });
 });

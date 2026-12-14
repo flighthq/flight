@@ -34,11 +34,11 @@ describe('cloneEntity', () => {
     const clone = cloneEntity(source);
     expect(clone[EntityRuntimeKey]).toBeUndefined();
     expect(Object.prototype.hasOwnProperty.call(clone, EntityRuntimeKey)).toBe(true);
-    expect(Object.getOwnPropertyDescriptor(clone, EntityRuntimeKey)?.enumerable).toBe(false);
+    expect(Object.getOwnPropertyDescriptor(clone, EntityRuntimeKey)?.enumerable).toBe(true);
     expect(clone).not.toBe(source);
   });
 
-  it('resets an enumerable compatibility runtime without leaking it into object spreads', () => {
+  it('resets an enumerable runtime before it can be copied through object spreads', () => {
     const source = { [EntityRuntimeKey]: { binding: {}, uid: 'legacy' }, name: 'source' } as TestEntity & {
       name: string;
     };
@@ -46,8 +46,8 @@ describe('cloneEntity', () => {
     const clone = cloneEntity(source);
 
     expect(clone[EntityRuntimeKey]).toBeUndefined();
-    expect(Object.getOwnPropertyDescriptor(clone, EntityRuntimeKey)?.enumerable).toBe(false);
-    expect(Object.getOwnPropertySymbols({ ...clone })).not.toContain(EntityRuntimeKey);
+    expect(Object.getOwnPropertyDescriptor(clone, EntityRuntimeKey)?.enumerable).toBe(true);
+    expect(({ ...clone } as TestEntity)[EntityRuntimeKey]).toBeUndefined();
   });
 
   it('returns a new object reference', () => {

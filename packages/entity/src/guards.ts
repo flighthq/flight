@@ -30,7 +30,6 @@ export function createGuardedEntity<Type extends EntityRaw>(
       return true;
     },
   });
-  writeEntityRuntime(guarded, readEntityRuntime(entity));
   return guarded as Type & { [EntityRuntimeKey]: EntityRuntime | undefined };
 }
 
