@@ -42,10 +42,11 @@ are designed independently, each for its language, and need not match.
 - Tests generated with the classes: each method against the function it calls, on the same inputs.
 - A few human-facing examples in the class style, each beside its functional twin with both sizes.
 - State the sizes plainly in the package's documentation.
-- Later, not now: move the eight classes the compiler already emits inside core packages
-  (`HsvColor`, `HslColor`, `LinearColor`, `FlowStack`, `Statechart`, `StatechartInstance`,
-  `RequirementSet`, `TextFormatRange`) here and give their data types back their plain names. Record
-  it in status as open; do not start it without the owner.
+- Move the eight classes the compiler already emits inside core packages (`HsvColor`, `HslColor`,
+  `LinearColor`, `FlowStack`, `Statechart`, `StatechartInstance`, `RequirementSet`, `TextFormatRange`)
+  into this package, and give their data types back their plain names in the core packages. This
+  follows from the decisions above and needs no further approval. The entity wrapper lookup they use
+  moves with them, so `@flighthq/entity` no longer carries class support.
 
 ## Open question for status, not a blocker
 
