@@ -8,16 +8,17 @@ import type { EntityRaw } from '@flighthq/entity/contract';
  * 6, WIDE_MOVE_TO/WIDE_LINE_TO 4 (a dummy pair, then the real point), CLOSE and NO_OP 0. Readers skip
  * NO_OP (and any unrecognized byte) without consuming data, as in TS.
  */
-export enum PathCommand {
-  NO_OP = 0,
-  MOVE_TO = 1,
-  LINE_TO = 2,
-  QUADRATIC_CURVE_TO = 3,
-  WIDE_MOVE_TO = 4,
-  WIDE_LINE_TO = 5,
-  CUBIC_CURVE_TO = 6,
-  CLOSE = 7,
-}
+export const PathCommand = {
+  NO_OP: 0,
+  MOVE_TO: 1,
+  LINE_TO: 2,
+  QUADRATIC_CURVE_TO: 3,
+  WIDE_MOVE_TO: 4,
+  WIDE_LINE_TO: 5,
+  CUBIC_CURVE_TO: 6,
+  CLOSE: 7,
+} as const;
+export type PathCommand = (typeof PathCommand)[keyof typeof PathCommand];
 
 /**
  * Path winding rule.
