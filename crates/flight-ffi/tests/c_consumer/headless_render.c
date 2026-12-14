@@ -448,6 +448,48 @@ int main(int argc, char **argv) {
       state, bitmap_displacement_effect));
   CHECK(!flight_is_wgpu_effect_resolvable(state, bitmap_displacement_effect));
 
+  void *custom_shader = flight_create_custom_shader_effect();
+  void *custom_shader_effect = flight_upcast_custom_shader_effect(custom_shader);
+  void *custom_bindings = flight_create_wgpu_custom_shader_effect_bindings(16);
+  CHECK(custom_shader != NULL && custom_shader_effect != NULL && custom_bindings != NULL);
+  CHECK(flight_set_custom_shader_effect_shader_key(custom_shader, "flight.ffi.wgpu-effect"));
+  flight_register_wgpu_custom_shader_effect(state);
+  CHECK(!flight_is_wgpu_effect_resolvable(state, custom_shader_effect));
+  flight_set_wgpu_custom_shader_effect_bitmap_binding(custom_bindings, "mask");
+  flight_set_wgpu_custom_shader_effect_uniform_binding(custom_bindings, "gain", 0, 1, 4);
+  flight_set_wgpu_custom_shader_effect_uniform_binding(custom_bindings, "weights", 8, 2, 4);
+  CHECK(flight_register_wgpu_custom_shader_source(
+      state, "flight.ffi.wgpu-effect",
+      "struct Uniforms { gain: f32, weights: vec2f, }\n"
+      "@group(0) @binding(0) var<uniform> uniforms: Uniforms;\n"
+      "@group(1) @binding(0) var scene: texture_2d<f32>;\n"
+      "@group(1) @binding(1) var scene_sampler: sampler;\n"
+      "@group(1) @binding(2) var mask: texture_2d<f32>;\n"
+      "@group(1) @binding(3) var mask_sampler: sampler;\n"
+      "@fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f {\n"
+      "  return textureSample(scene, scene_sampler, uv) * uniforms.gain\n"
+      "    + textureSample(mask, mask_sampler, uv) * uniforms.weights.x;\n"
+      "}\n", custom_bindings));
+  CHECK(!flight_register_wgpu_custom_shader_source(
+      state, "flight.ffi.wgpu-effect", "broken", custom_bindings));
+  flight_free_wgpu_custom_shader_effect_bindings(custom_bindings);
+  CHECK(!flight_is_wgpu_effect_resolvable(state, custom_shader_effect));
+  void *custom_mask = flight_create_bitmap(1u, 1u, 0xffffffff);
+  CHECK(custom_mask != NULL);
+  flight_set_custom_shader_effect_bitmap_input(custom_shader, "mask", custom_mask);
+  flight_free_bitmap_ref(custom_mask);
+  flight_set_custom_shader_effect_uniform_number(custom_shader, "gain", 0.5f);
+  float custom_weights[] = {0.25f, 0.75f};
+  flight_set_custom_shader_effect_uniform_numbers(custom_shader, "weights", custom_weights, 2);
+  CHECK(flight_is_wgpu_effect_resolvable(state, custom_shader_effect));
+  const void *custom_effects[] = {custom_shader_effect};
+  flight_begin_wgpu_frame(state);
+  CHECK(flight_apply_wgpu_effects_to_render_texture(
+      state, effect_texture_pool, effect_source, effect_dest, effect_scratch, custom_effects, 1));
+  flight_submit_wgpu_frame(state);
+  flight_free_effect_ref(custom_shader_effect);
+  flight_free_custom_shader_effect_ref(custom_shader);
+
   /* The WGPU pool bracket transfers one owned list of shared Texture2D handles to C while it
    * retains every actual lease. The callback thread may use the lent state and pool normally;
    * nested brackets, teardown, free and submission stay refused, and every outstanding lease is
