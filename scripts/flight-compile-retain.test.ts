@@ -222,15 +222,12 @@ describe('flight-compile Vec retain lowering', () => {
 describe('flight-compile std::mem imports', () => {
   it('fails closed for direct, aliased, grouped, module and wildcard std::mem imports', () => {
     for (const [rust, name] of [
-      ['use std::mem::take;\npub fn f(v: &mut Vec<u32>) -> Vec<u32> { return take(v); }\n', 'take'],
-      ['use std::mem::take as grab;\npub fn f(v: &mut Vec<u32>) -> Vec<u32> { return grab(v); }\n', 'take'],
+      ['use std::mem::take;\npub fn f(v: &mut u32) -> u32 { return take(v); }\n', 'take'],
+      ['use std::mem::take as grab;\npub fn f(v: &mut u32) -> u32 { return grab(v); }\n', 'take'],
       ['use std::mem::{replace, swap};\npub fn f(a: &mut u32, b: &mut u32) { swap(a, b); }\n', 'swap'],
-      [
-        'use std::{mem::{self as m}, vec::Vec};\npub fn f(v: &mut Vec<u32>) -> Vec<u32> { return m::take(v); }\n',
-        'take',
-      ],
-      ['use std::mem as m;\npub fn f(v: &mut Vec<u32>) -> Vec<u32> { return m::take(v); }\n', 'take'],
-      ['use std::mem::*;\npub fn f(v: &mut Vec<u32>) -> Vec<u32> { return take(v); }\n', 'take'],
+      ['use std::{mem::{self as m}, vec::Vec};\npub fn f(v: &mut u32) -> u32 { return m::take(v); }\n', 'take'],
+      ['use std::mem as m;\npub fn f(v: &mut u32) -> u32 { return m::take(v); }\n', 'take'],
+      ['use std::mem::*;\npub fn f(v: &mut u32) -> u32 { return take(v); }\n', 'take'],
       ['use core::mem::replace;\npub fn f(v: &mut u32) -> u32 { return replace(v, 1); }\n', 'replace'],
     ] as const) {
       expect(compileRust('mem', rust).error).toBe(`error: portable \`std::mem::${name}\` has no portable lowering`);

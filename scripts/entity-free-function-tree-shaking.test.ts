@@ -24,10 +24,11 @@ describe('Entity free-function tree shaking', () => {
     expect(output).toBeDefined();
 
     const bundled = output!;
-    expect(Buffer.byteLength(bundled)).toBeLessThanOrEqual(225);
-    expect(bundled.match(/WeakMap/g)).toHaveLength(1);
+    // The runtime is one directly assigned symbol property: no private store and no hidden slot.
+    expect(Buffer.byteLength(bundled)).toBeLessThanOrEqual(110);
+    expect(bundled).not.toContain('WeakMap');
     expect(bundled.match(/Symbol\.for/g)).toHaveLength(1);
-    expect(bundled.match(/defineProperty/g)).toHaveLength(1);
+    expect(bundled).not.toContain('defineProperty');
     expect(bundled).not.toMatch(/\bclass\b/);
     expect(bundled).not.toContain('EntityRuntimePrivate');
     expect(bundled).not.toContain('binding');
