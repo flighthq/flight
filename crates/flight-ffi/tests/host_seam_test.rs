@@ -274,6 +274,30 @@ mod generate_host_section {
                 .all(|name| !name.starts_with("flight_free_"))
         );
         assert_eq!(section.report.len(), feature.lowerings.len());
+
+        let gl = host_seam::generate_host_section(host_feature("gl"));
+        for name in [
+            "flight_create_caller_gl_context",
+            "flight_destroy_caller_gl_context",
+            "flight_create_gl_render_state",
+        ] {
+            assert!(gl.surface.iter().any(|surface| surface == name), "{name}");
+        }
+        assert!(!gl.surface.iter().any(|name| name.contains("_sdl_")));
+
+        let sdl = host_seam::generate_host_section(host_feature("host-sdl"));
+        assert!(
+            sdl.surface
+                .iter()
+                .any(|name| name == "flight_create_sdl_host")
+        );
+        for name in [
+            "flight_create_caller_gl_context",
+            "flight_destroy_caller_gl_context",
+            "flight_create_gl_render_state",
+        ] {
+            assert!(!sdl.surface.iter().any(|surface| surface == name), "{name}");
+        }
     }
 
     // Host handles and every carrier a host lends are registry tokens of their own family: the tag
@@ -392,10 +416,30 @@ mod enabled_host_features {
                 );
             }
         }
+        if cfg!(feature = "gl") {
+            assert!(HEADER.contains(
+                "#if defined(FLIGHT_HOST_SDL) && !defined(FLIGHT_GL)\n#define FLIGHT_GL\n#endif"
+            ));
+            let gl = HEADER
+                .split_once("#ifdef FLIGHT_GL\n")
+                .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_GL */"))
+                .map(|(section, _)| section)
+                .expect("the header has one guarded GL context section");
+            for declaration in [
+                "FlightGlContext * flight_create_caller_gl_context(",
+                "void flight_destroy_caller_gl_context(FlightGlContext * arg0);",
+                "void * flight_create_gl_render_state(FlightGlContext * arg0, void * arg1);",
+            ] {
+                assert!(gl.contains(declaration), "{declaration}");
+                assert_eq!(HEADER.matches(declaration).count(), 1, "{declaration}");
+            }
+            assert!(!gl.contains(" flight_create_sdl_host("));
+        }
     }
 }
 
 #[cfg(not(any(
+    feature = "gl",
     feature = "host-audio-codecs",
     feature = "host-canvas",
     feature = "host-headless",
