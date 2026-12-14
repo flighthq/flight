@@ -51,18 +51,31 @@ pub fn set_custom_shader_effect_bitmap_input(
 
 /// Sets a named scalar uniform shared by the GL and WGPU effect runners.
 // flight-lint: allow(conform-extra) Section E exposes native uniform assignment to C
-pub fn set_custom_shader_effect_uniform_number(out: &Ref<CustomShaderEffect>, name: &str, value: f32) {
-    out.write().unwrap().uniforms.get_or_insert_default().insert(
-        name.to_string(),
-        CustomShaderUniformValue::Number(value),
-    );
+pub fn set_custom_shader_effect_uniform_number(
+    out: &Ref<CustomShaderEffect>,
+    name: &str,
+    value: f32,
+) {
+    out.write()
+        .unwrap()
+        .uniforms
+        .get_or_insert_default()
+        .insert(name.to_string(), CustomShaderUniformValue::Number(value));
 }
 
 /// Copies a named vector or array uniform shared by the GL and WGPU effect runners.
 // flight-lint: allow(conform-extra) Section E exposes native uniform assignment to C
-pub fn set_custom_shader_effect_uniform_numbers(out: &Ref<CustomShaderEffect>, name: &str, values: &[f32]) {
-    out.write().unwrap().uniforms.get_or_insert_default().insert(
-        name.to_string(),
-        CustomShaderUniformValue::NumberList(values.to_vec()),
-    );
+pub fn set_custom_shader_effect_uniform_numbers(
+    out: &Ref<CustomShaderEffect>,
+    name: &str,
+    values: &[f32],
+) {
+    out.write()
+        .unwrap()
+        .uniforms
+        .get_or_insert_default()
+        .insert(
+            name.to_string(),
+            CustomShaderUniformValue::NumberList(values.to_vec()),
+        );
 }

@@ -31,8 +31,10 @@ fn custom_shader_effect_bindings_cross_the_native_surface() {
         assert!(wrapper(&symbol).contains(&format!("flight_sdk::{name}(")));
     }
     assert!(HEADER.contains("flight_free_wgpu_custom_shader_effect_bindings("));
-    assert!(wrapper("flight_register_wgpu_custom_shader_source")
-        .contains("ffi_claim_wgpu_render_state(state, true)"));
+    assert!(
+        wrapper("flight_register_wgpu_custom_shader_source")
+            .contains("ffi_claim_wgpu_render_state(state, true)")
+    );
 }
 
 #[test]
@@ -42,7 +44,10 @@ fn glsl_translation_crosses_the_native_surface_only_with_the_feature() {
         "translate_glsl_to_wgsl",
     ] {
         let symbol = format!("flight_{name}");
-        assert_eq!(HEADER.contains(&format!("{symbol}(")), cfg!(feature = "glsl-to-wgsl"));
+        assert_eq!(
+            HEADER.contains(&format!("{symbol}(")),
+            cfg!(feature = "glsl-to-wgsl")
+        );
         if cfg!(feature = "glsl-to-wgsl") {
             assert!(wrapper(&symbol).contains(&format!("flight_sdk::{name}(")));
         }

@@ -7576,7 +7576,11 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
         ],
         _ => &[],
     };
-    perimeter.public.extend(native_exports.iter().map(|name| public_perimeter::get_export_key(name)));
+    perimeter.public.extend(
+        native_exports
+            .iter()
+            .map(|name| public_perimeter::get_export_key(name)),
+    );
     return perimeter;
 }
 

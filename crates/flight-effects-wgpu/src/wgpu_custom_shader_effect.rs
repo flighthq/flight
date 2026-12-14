@@ -29,8 +29,9 @@ use crate::wgpu_effect_program_cache::get_wgpu_effect_pipeline;
 use crate::wgpu_effect_registry::register_wgpu_effect;
 use crate::wgpu_effect_runtime::{
     create_wgpu_effect_pipeline_layout, create_wgpu_effect_render_pipeline_with_fragment,
-    create_wgpu_effect_shader_module, draw_wgpu_effect_fullscreen_quad, get_wgpu_effect_blend_state,
-    get_wgpu_effect_runtime, set_wgpu_effect_pass_bind_group, set_wgpu_effect_pass_pipeline,
+    create_wgpu_effect_shader_module, draw_wgpu_effect_fullscreen_quad,
+    get_wgpu_effect_blend_state, get_wgpu_effect_runtime, set_wgpu_effect_pass_bind_group,
+    set_wgpu_effect_pass_pipeline,
 };
 
 #[derive(Clone)]
@@ -60,7 +61,8 @@ fn apply_custom_shader_effect_to_wgpu(
 ) {
     if let Some(registered) = get_custom_shader_source(state, &effect.shader_key)
         && let Some(bitmaps) = get_custom_shader_bitmaps(effect, &registered.bindings)
-        && let Ok(pipeline) = get_custom_shader_pipeline(state, &effect.shader_key, registered, dest.format)
+        && let Ok(pipeline) =
+            get_custom_shader_pipeline(state, &effect.shader_key, registered, dest.format)
     {
         draw_custom_shader_effect(state, source, dest, effect, &pipeline, &bitmaps);
         return;
@@ -80,7 +82,9 @@ fn compile_custom_shader_pipeline(
     source: Arc<WgpuCustomShaderEffectSource>,
     format: wgpu::TextureFormat,
 ) -> Result<WgpuCustomShaderEffectPipeline, String> {
-    let scope = native.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let scope = native
+        .device
+        .push_error_scope(wgpu::ErrorFilter::Validation);
     let size = NonZeroU64::new(u64::from(source.bindings.uniform_byte_size));
     let uniform_entry = size.map(|size| wgpu::BindGroupLayoutEntry {
         binding: 0,
@@ -92,10 +96,12 @@ fn compile_custom_shader_pipeline(
         },
         count: None,
     });
-    let uniform_layout = native.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: None,
-        entries: uniform_entry.as_slice(),
-    });
+    let uniform_layout = native
+        .device
+        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: None,
+            entries: uniform_entry.as_slice(),
+        });
     let mut texture_entries = Vec::new();
     for index in 0..=source.bindings.bitmap_inputs.len() as u32 {
         texture_entries.push(wgpu::BindGroupLayoutEntry {
@@ -115,10 +121,12 @@ fn compile_custom_shader_pipeline(
             count: None,
         });
     }
-    let texture_layout = native.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: None,
-        entries: &texture_entries,
-    });
+    let texture_layout = native
+        .device
+        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: None,
+            entries: &texture_entries,
+        });
     let layout = create_wgpu_effect_pipeline_layout(native, &[&uniform_layout, &texture_layout]);
     let vertex = create_wgpu_effect_shader_module(native, EFFECT_VERTEX_WGSL);
     let fragment = create_wgpu_effect_shader_module(native, &source.fragment_source);
@@ -134,7 +142,12 @@ fn compile_custom_shader_pipeline(
     if let Some(error) = pollster::block_on(scope.pop()) {
         return Err(error.to_string());
     }
-    return Ok(WgpuCustomShaderEffectPipeline { source, pipeline, texture_layout, uniform_layout });
+    return Ok(WgpuCustomShaderEffectPipeline {
+        source,
+        pipeline,
+        texture_layout,
+        uniform_layout,
+    });
 }
 
 fn draw_custom_shader_effect(
@@ -168,10 +181,12 @@ fn draw_custom_shader_effect(
         layout: &pipeline.texture_layout,
         entries: &texture_entries,
     });
-    record_wgpu_command(&native, || WgpuCommandRecord::CreateBindGroup(WgpuBindGroupRecord {
-        bind_group: textures.clone(),
-        views,
-    }));
+    record_wgpu_command(&native, || {
+        WgpuCommandRecord::CreateBindGroup(WgpuBindGroupRecord {
+            bind_group: textures.clone(),
+            views,
+        })
+    });
 
     let uniforms = get_custom_shader_uniform_bytes(effect, &pipeline.source.bindings);
     let uniform_buffer = (!uniforms.is_empty()).then(|| {
@@ -206,9 +221,16 @@ fn get_custom_shader_bitmaps(
     bindings: &WgpuCustomShaderEffectBindings,
 ) -> Option<Vec<Ref<Bitmap>>> {
     let inputs = effect.bitmap_inputs.as_deref().unwrap_or_default();
-    return bindings.bitmap_inputs.iter().map(|name| {
-        inputs.iter().find(|(input_name, _)| input_name == name).map(|(_, bitmap)| Arc::clone(bitmap))
-    }).collect();
+    return bindings
+        .bitmap_inputs
+        .iter()
+        .map(|name| {
+            inputs
+                .iter()
+                .find(|(input_name, _)| input_name == name)
+                .map(|(_, bitmap)| Arc::clone(bitmap))
+        })
+        .collect();
 }
 
 fn get_custom_shader_pipeline(
@@ -218,14 +240,18 @@ fn get_custom_shader_pipeline(
     format: wgpu::TextureFormat,
 ) -> Result<WgpuCustomShaderEffectPipeline, String> {
     let key = (shader_key.to_string(), format);
-    if let Some(cached) = get_wgpu_effect_runtime(state).custom_shader_pipelines.get(&key)
+    if let Some(cached) = get_wgpu_effect_runtime(state)
+        .custom_shader_pipelines
+        .get(&key)
         && Arc::ptr_eq(&cached.source, &source)
     {
         return Ok(cached.clone());
     }
     let native = get_wgpu_render_state_native_device(state);
     let pipeline = compile_custom_shader_pipeline(&native, source, format)?;
-    get_wgpu_effect_runtime(state).custom_shader_pipelines.insert(key, pipeline.clone());
+    get_wgpu_effect_runtime(state)
+        .custom_shader_pipelines
+        .insert(key, pipeline.clone());
     return Ok(pipeline);
 }
 
@@ -263,7 +289,10 @@ fn get_custom_shader_uniform_bytes(
     return bytes;
 }
 
-fn is_wgpu_custom_shader_effect_resolvable(state: &mut WgpuRenderState, effect: &dyn Effect) -> bool {
+fn is_wgpu_custom_shader_effect_resolvable(
+    state: &mut WgpuRenderState,
+    effect: &dyn Effect,
+) -> bool {
     let Some(effect) = effect.as_any().downcast_ref::<CustomShaderEffect>() else {
         return false;
     };
@@ -302,7 +331,9 @@ pub fn register_wgpu_custom_shader_source(
     let format = state.format;
     let pipeline = compile_custom_shader_pipeline(&native, Arc::clone(&source), format)?;
     let registries = &mut get_wgpu_render_state_runtime_mut(state).registries;
-    let sources = registries.custom_effect_shaders.get_or_insert_with(|| Arc::new(empty_kind_map()));
+    let sources = registries
+        .custom_effect_shaders
+        .get_or_insert_with(|| Arc::new(empty_kind_map()));
     *sources = Arc::new(with_kind_map_entry(sources, shader_key.to_string(), source));
     let pipelines = &mut get_wgpu_effect_runtime(state).custom_shader_pipelines;
     pipelines.retain(|(key, _), _| key != shader_key);
@@ -361,19 +392,29 @@ fn validate_custom_shader_bindings(
     }
     let mut occupied = vec![false; size / 4];
     for binding in &bindings.uniforms {
-        let end = binding.value_count.checked_sub(1)
+        let end = binding
+            .value_count
+            .checked_sub(1)
             .and_then(|last| last.checked_mul(binding.byte_stride))
             .and_then(|last| last.checked_add(binding.byte_offset))
             .and_then(|last| last.checked_add(4));
-        if binding.byte_stride < 4 || binding.byte_stride % 4 != 0
-            || binding.byte_offset % 4 != 0 || end.is_none_or(|end| end as usize > size)
+        if binding.byte_stride < 4
+            || binding.byte_stride % 4 != 0
+            || binding.byte_offset % 4 != 0
+            || end.is_none_or(|end| end as usize > size)
         {
-            return Err(format!("invalid custom shader uniform binding for {}", binding.name));
+            return Err(format!(
+                "invalid custom shader uniform binding for {}",
+                binding.name
+            ));
         }
         for index in 0..binding.value_count {
             let word = ((binding.byte_offset + index * binding.byte_stride) / 4) as usize;
             if std::mem::replace(&mut occupied[word], true) {
-                return Err(format!("overlapping custom shader uniform binding for {}", binding.name));
+                return Err(format!(
+                    "overlapping custom shader uniform binding for {}",
+                    binding.name
+                ));
             }
         }
     }

@@ -91,11 +91,16 @@ mod register_wgpu_custom_shader_source {
         set_wgpu_custom_shader_effect_uniform_binding(&mut bindings, "gain", 0, 1, 4);
         set_wgpu_custom_shader_effect_uniform_binding(&mut bindings, "weights", 8, 2, 4);
         register_wgpu_custom_shader_source(&mut state, "shader", EFFECT, &bindings).unwrap();
-        assert!(register_wgpu_custom_shader_source(&mut state, "shader", "broken", &bindings).is_err());
+        assert!(
+            register_wgpu_custom_shader_source(&mut state, "shader", "broken", &bindings).is_err()
+        );
 
         let effect = create_custom_shader_effect();
         effect.write().unwrap().shader_key = "shader".to_string();
-        assert!(!is_wgpu_effect_resolvable(&mut state, &*effect.read().unwrap()));
+        assert!(!is_wgpu_effect_resolvable(
+            &mut state,
+            &*effect.read().unwrap()
+        ));
         set_custom_shader_effect_bitmap_input(
             &effect,
             "mask",
@@ -108,7 +113,11 @@ mod register_wgpu_custom_shader_source {
         assert!(!is_wgpu_effect_resolvable(&mut other, &*effect));
         let records = record_test_commands(&state);
         draw(&mut state, &effect);
-        assert!(recorded_bind_groups(&records).iter().any(|group| group.views.len() == 2));
+        assert!(
+            recorded_bind_groups(&records)
+                .iter()
+                .any(|group| group.views.len() == 2)
+        );
         assert!(records.lock().unwrap().iter().any(|record| {
             matches!(record, WgpuCommandRecord::WriteBuffer(write) if write.data == [0.5f32, 0.0, 0.25, 0.75].into_iter().flat_map(f32::to_le_bytes).collect::<Vec<_>>())
         }));
