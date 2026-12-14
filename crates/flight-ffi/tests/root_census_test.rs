@@ -1403,6 +1403,8 @@ fn wrappers_wait_for_their_native_carriers() {
     for &(function, _) in public_perimeter::NATIVE_CARRIER_BLOCKED_FNS {
         let generated_by_host = (cfg!(feature = "host-image-wgpu")
             && public_perimeter::HOST_IMAGE_WGPU_SATISFIED_NATIVE_CARRIER_FNS.contains(&function))
+            || (cfg!(feature = "gl")
+                && public_perimeter::GL_SATISFIED_NATIVE_CARRIER_FNS.contains(&function))
             || (cfg!(feature = "host-sdl")
                 && public_perimeter::HOST_SDL_SATISFIED_NATIVE_CARRIER_FNS.contains(&function))
             || (cfg!(feature = "host-winit")
