@@ -37,7 +37,10 @@ describe('webHostAudioMixer', () => {
       'setBusNodeGain',
       'setBusNodePan',
       'setBusNodeParent',
+      'setBusNodeSend',
+      'setGraphListener',
       'setMasterGain',
+      'setSourceEmitter',
       'unrouteSource',
     ]);
   });
