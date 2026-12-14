@@ -221,6 +221,24 @@ mod explain_audio_mixer_effect {
     }
 }
 
+mod explain_audio_mixer_spatial {
+    use super::*;
+
+    #[test]
+    fn says_whether_the_host_has_both_a_listener_and_emitters() {
+        let (_, mut host) = mixer_host();
+        assert_eq!(
+            explain_audio_mixer_spatial(&host),
+            AudioMixerSpatialExplanationReason::Ready
+        );
+        host.set_graph_listener = None;
+        assert_eq!(
+            explain_audio_mixer_spatial(&host),
+            AudioMixerSpatialExplanationReason::SpatialUnsupported
+        );
+    }
+}
+
 mod fade_audio_bus_gain {
     use super::*;
 
@@ -782,6 +800,23 @@ mod set_audio_bus_send {
     }
 }
 
+mod set_audio_channel_emitter {
+    use super::*;
+
+    #[test]
+    fn positions_the_channel_only_from_the_next_update() {
+        let (_, _, state, host, mixer, _, channel) = routed();
+        let emitter = create_audio_emitter();
+        emitter.write().unwrap().x = 2.0;
+        set_audio_channel_emitter(&mixer, &channel, Some(&emitter));
+        let events = state.lock().unwrap().events.clone();
+        assert!(!events.iter().any(|event| event.starts_with("emitter:")));
+        assert!(update_audio_mixer(&host, &mixer, &create_audio_listener()));
+        let events = state.lock().unwrap().events.clone();
+        assert!(events.contains(&"emitter:1:20:2,0,0".to_string()));
+    }
+}
+
 mod set_audio_mixer_master_gain {
     use super::*;
 
@@ -808,6 +843,35 @@ mod set_audio_mixer_master_muted {
         let events = state.lock().unwrap().events.clone();
         assert!(events.contains(&"master:1:0".to_string()));
         assert!(events.contains(&"master:1:0.6".to_string()));
+    }
+}
+
+mod set_audio_stream_emitter {
+    use super::*;
+
+    #[test]
+    fn positions_the_playing_stream_on_update() {
+        let (_, audio_host, stream_host, state, host, mixer, stream) = routed_stream();
+        let emitter = create_audio_emitter();
+        set_audio_stream_emitter(&mixer, &stream, Some(&emitter));
+        // Not yet playing, so the stream has no source to position.
+        assert!(update_audio_mixer(&host, &mixer, &create_audio_listener()));
+        let events = state.lock().unwrap().events.clone();
+        assert!(!events.iter().any(|event| event.starts_with("emitter:")));
+        assert!(play_audio_stream(
+            &audio_host,
+            &stream_host,
+            AudioDeviceHandle(1),
+            &stream
+        ));
+        let source = get_audio_stream_source_handle(&stream);
+        assert!(update_audio_mixer(&host, &mixer, &create_audio_listener()));
+        assert_eq!(
+            state.lock().unwrap().events.last(),
+            Some(&"update:1".to_string())
+        );
+        let events = state.lock().unwrap().events.clone();
+        assert!(events.contains(&format!("emitter:1:{}:0,0,0", source.0)));
     }
 }
 
@@ -935,5 +999,84 @@ mod unroute_audio_stream_from_mixer_bus {
         state.lock().unwrap().events.clear();
         unroute_audio_stream_from_mixer_bus(&host, &mixer, &stream);
         assert!(state.lock().unwrap().events.is_empty());
+    }
+}
+
+mod update_audio_mixer {
+    use super::*;
+
+    #[test]
+    fn places_the_listener_then_each_emitter_as_it_stands_then_steps_the_engine() {
+        let (_, _, state, host, mixer, _, channel) = routed();
+        let emitter = create_audio_emitter();
+        {
+            let mut emitter = emitter.write().unwrap();
+            emitter.x = 1.0;
+            emitter.y = 2.0;
+            emitter.z = 3.0;
+        }
+        set_audio_channel_emitter(&mixer, &channel, Some(&emitter));
+        let listener = create_audio_listener();
+        listener.write().unwrap().x = 4.0;
+        let before = state.lock().unwrap().events.len();
+        assert!(update_audio_mixer(&host, &mixer, &listener));
+        let events = state.lock().unwrap().events[before..].to_vec();
+        assert_eq!(
+            events,
+            vec!["listener:1:4,0,0", "emitter:1:20:1,2,3", "update:1"]
+        );
+        // The emitter is shared, so moving it moves the channel on the next update.
+        emitter.write().unwrap().x = 7.0;
+        assert!(update_audio_mixer(&host, &mixer, &listener));
+        let events = state.lock().unwrap().events.clone();
+        assert!(events.contains(&"emitter:1:20:7,2,3".to_string()));
+    }
+
+    #[test]
+    fn unpositions_a_voice_once_after_its_emitter_is_taken_away() {
+        let (_, _, state, host, mixer, _, channel) = routed();
+        let listener = create_audio_listener();
+        set_audio_channel_emitter(&mixer, &channel, Some(&create_audio_emitter()));
+        assert!(update_audio_mixer(&host, &mixer, &listener));
+        set_audio_channel_emitter(&mixer, &channel, None);
+        assert!(update_audio_mixer(&host, &mixer, &listener));
+        let count = |state: &Arc<Mutex<MixerMockState>>| {
+            return state
+                .lock()
+                .unwrap()
+                .events
+                .iter()
+                .filter(|event| *event == "emitter:1:20:none")
+                .count();
+        };
+        assert_eq!(count(&state), 1);
+        assert!(update_audio_mixer(&host, &mixer, &listener));
+        assert_eq!(count(&state), 1);
+    }
+
+    #[test]
+    fn skips_a_stopped_voice() {
+        let (_, _, state, host, mixer, _, channel) = routed();
+        set_audio_channel_emitter(&mixer, &channel, Some(&create_audio_emitter()));
+        stop_audio_channel(&channel);
+        assert!(update_audio_mixer(&host, &mixer, &create_audio_listener()));
+        let events = state.lock().unwrap().events.clone();
+        assert!(!events.iter().any(|event| event.starts_with("emitter:")));
+    }
+
+    #[test]
+    fn refuses_a_host_that_does_not_position_sound_and_a_destroyed_mixer() {
+        let (_, _, state, mut host, mixer, _, channel) = routed();
+        set_audio_channel_emitter(&mixer, &channel, Some(&create_audio_emitter()));
+        let listener = create_audio_listener();
+        let spatial = host.clone();
+        host.set_source_emitter = None;
+        let before = state.lock().unwrap().events.len();
+        assert!(!update_audio_mixer(&host, &mixer, &listener));
+        assert_eq!(state.lock().unwrap().events.len(), before);
+        destroy_audio_mixer(&spatial, &mixer);
+        let before = state.lock().unwrap().events.len();
+        assert!(!update_audio_mixer(&spatial, &mixer, &listener));
+        assert_eq!(state.lock().unwrap().events.len(), before);
     }
 }

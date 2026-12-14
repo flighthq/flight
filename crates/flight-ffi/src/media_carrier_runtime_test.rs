@@ -43,6 +43,9 @@ fn audio_mixer_host(created_device: Arc<AtomicI32>) -> flight_sdk::HostAudioMixe
         route_source_to_default: Arc::new(|_, _| {}),
         set_bus_node_parent: None,
         set_bus_node_send: None,
+        set_graph_listener: None,
+        set_source_emitter: None,
+        update_mixer_graph: None,
         set_bus_node_effects: None,
         is_effect_kind_supported: None,
     };

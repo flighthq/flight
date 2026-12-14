@@ -1,9 +1,12 @@
-import type { AudioDeviceHandle } from '@flighthq/host/contract';
+import type { AudioDeviceHandle, AudioMixerGraphHandle, AudioSourceHandle } from '@flighthq/host/contract';
 import {
+  AudioDistanceModel,
   AudioFilterType,
   createAudioCompressorEffect,
   createAudioDelayEffect,
+  createAudioEmitter,
   createAudioFilterEffect,
+  createAudioListener,
   createAudioReverbEffect,
 } from '@flighthq/media/contract';
 import type { AudioEffect } from '@flighthq/media/contract';
@@ -229,6 +232,66 @@ describe('webHostAudioMixer', () => {
     expect(sourceGain.connect).toHaveBeenLastCalledWith(audio.destination);
   });
 
+  it('places the context listener and positions a source through an equal-power panner after its gain', () => {
+    const audio = installFakeAudioContext();
+    device = webHostAudioDevice.createDevice(48_000);
+    const graph = webHostAudioMixer.createMixerGraph(device, 1);
+    const bus = webHostAudioMixer.createBusNode(graph, 1, 0);
+    const buffer = webHostAudioDevice.createBuffer(device, 1, 1, 48_000, [new Float32Array(1)]);
+    const source = webHostAudioDevice.createSource(device, buffer);
+    const busInput = audio.gains[2]!;
+    const sourceGain = audio.gains[3]!;
+    const context = sourceGain.context as unknown as { listener: Record<string, { value: number }> };
+
+    const listener = createAudioListener();
+    listener.x = 4;
+    listener.forwardX = 1;
+    listener.forwardZ = 0;
+    expect(webHostAudioMixer.setGraphListener!(graph, listener)).toBe(true);
+    expect(context.listener.positionX!.value).toBe(4);
+    expect(context.listener.forwardX!.value).toBe(1);
+    expect(context.listener.forwardZ!.value).toBe(0);
+    expect(context.listener.upY!.value).toBe(1);
+
+    webHostAudioMixer.routeSourceToBus(graph, source, bus);
+    const emitter = createAudioEmitter();
+    emitter.x = 2;
+    emitter.distanceModel = AudioDistanceModel.Linear;
+    emitter.maxDistance = -5;
+    emitter.coneOuterGain = 3;
+    expect(webHostAudioMixer.setSourceEmitter!(graph, source, emitter)).toBe(true);
+    const spatial = audio.spatialPanners[0]!;
+    expect(spatial.panningModel).toBe('equalpower');
+    expect(sourceGain.connect).toHaveBeenLastCalledWith(spatial);
+    expect(spatial.connect).toHaveBeenCalledExactlyOnceWith(busInput);
+    expect(spatial.positionX.value).toBe(2);
+    expect(spatial.distanceModel).toBe('linear');
+    // Values the browser would throw on are held to what it accepts, and with no axis it is omnidirectional.
+    expect(spatial.maxDistance).toBeGreaterThan(0);
+    expect(spatial.coneOuterGain).toBe(1);
+    expect([spatial.coneInnerAngle, spatial.coneOuterAngle]).toEqual([360, 360]);
+
+    // A second push updates the same panner, and routing now moves the panner instead of the gain.
+    emitter.directionZ = -1;
+    emitter.coneInnerAngle = 90;
+    emitter.coneOuterAngle = 180;
+    expect(webHostAudioMixer.setSourceEmitter!(graph, source, emitter)).toBe(true);
+    expect(audio.spatialPanners).toHaveLength(1);
+    expect([spatial.coneInnerAngle, spatial.coneOuterAngle, spatial.orientationZ.value]).toEqual([90, 180, -1]);
+    webHostAudioMixer.routeSourceToDefault(graph, source);
+    expect(spatial.connect).toHaveBeenLastCalledWith(audio.destination);
+
+    // Unpositioned, the gain goes back to where the panner was sending it.
+    webHostAudioMixer.unrouteSource(graph, source);
+    webHostAudioMixer.routeSourceToBus(graph, source, bus);
+    expect(webHostAudioMixer.setSourceEmitter!(graph, source, null)).toBe(true);
+    expect(sourceGain.disconnect).toHaveBeenLastCalledWith(spatial);
+    expect(sourceGain.connect).toHaveBeenLastCalledWith(busInput);
+
+    expect(webHostAudioMixer.setSourceEmitter!(graph, 999 as AudioSourceHandle, emitter)).toBe(false);
+    expect(webHostAudioMixer.setGraphListener!(999 as AudioMixerGraphHandle, listener)).toBe(false);
+  });
+
   it('returns zero handles and ignores operations for foreign handles', () => {
     installFakeAudioContext();
     const graph = webHostAudioMixer.createMixerGraph(99 as AudioDeviceHandle, 1);
@@ -247,6 +310,7 @@ interface FakeAudioGraph {
   destination: object;
   gains: FakeGainNode[];
   panners: FakePannerNode[];
+  spatialPanners: FakeSpatialPannerNode[];
 }
 
 interface FakeBiquadNode {
@@ -274,6 +338,26 @@ interface FakeGainNode {
   };
 }
 
+interface FakeSpatialPannerNode {
+  coneInnerAngle: number;
+  coneOuterAngle: number;
+  coneOuterGain: number;
+  connect: ReturnType<typeof vi.fn>;
+  context: AudioContext;
+  disconnect: ReturnType<typeof vi.fn>;
+  distanceModel: string;
+  maxDistance: number;
+  orientationX: { value: number };
+  orientationY: { value: number };
+  orientationZ: { value: number };
+  panningModel: string;
+  positionX: { value: number };
+  positionY: { value: number };
+  positionZ: { value: number };
+  refDistance: number;
+  rolloffFactor: number;
+}
+
 interface FakePannerNode {
   connect: ReturnType<typeof vi.fn>;
   context: AudioContext;
@@ -289,6 +373,7 @@ function installFakeAudioContext(): FakeAudioGraph {
   const delays: FakeDelayNode[] = [];
   const gains: FakeGainNode[] = [];
   const panners: FakePannerNode[] = [];
+  const spatialPanners: FakeSpatialPannerNode[] = [];
 
   class FakeAudioContext {
     currentTime = 2;
@@ -366,6 +451,37 @@ function installFakeAudioContext(): FakeAudioGraph {
       return node as unknown as GainNode;
     }
 
+    listener = Object.fromEntries(
+      ['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'].map((name) => [
+        name,
+        { value: 0 },
+      ]),
+    );
+
+    createPanner(): PannerNode {
+      const node: FakeSpatialPannerNode = {
+        coneInnerAngle: 360,
+        coneOuterAngle: 360,
+        coneOuterGain: 0,
+        connect: vi.fn(),
+        context: this as unknown as AudioContext,
+        disconnect: vi.fn(),
+        distanceModel: 'inverse',
+        maxDistance: 10_000,
+        orientationX: { value: 1 },
+        orientationY: { value: 0 },
+        orientationZ: { value: 0 },
+        panningModel: 'HRTF',
+        positionX: { value: 0 },
+        positionY: { value: 0 },
+        positionZ: { value: 0 },
+        refDistance: 1,
+        rolloffFactor: 1,
+      };
+      spatialPanners.push(node);
+      return node as unknown as PannerNode;
+    }
+
     createStereoPanner(): StereoPannerNode {
       const node: FakePannerNode = {
         connect: vi.fn(),
@@ -384,5 +500,5 @@ function installFakeAudioContext(): FakeAudioGraph {
 
   vi.stubGlobal('AudioContext', FakeAudioContext);
   vi.stubGlobal('AudioBuffer', FakeAudioBuffer);
-  return { biquads, compressors, convolvers, delays, destination, gains, panners };
+  return { biquads, compressors, convolvers, delays, destination, gains, panners, spatialPanners };
 }

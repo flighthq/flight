@@ -164,6 +164,23 @@ int main(int argc, char **argv) {
   flight_get_audio_bus_effects_result_free(applied_effects);
   CHECK(flight_play_audio_stream(audio, audio_stream_host, audio_handle, audio_stream));
   CHECK(flight_is_audio_stream_playing(audio_stream));
+  /* The built-in engine positions sound: the playing stream is heard as an emitter to the right of a
+   * listener, moved only by the explicit per-frame update, then made unpositioned again. */
+  CHECK(flight_explain_audio_mixer_spatial(audio_mixer_host) ==
+        flight_get_audio_mixer_spatial_explanation_reason_ready());
+  void *audio_listener = flight_create_audio_listener();
+  void *audio_emitter = flight_create_audio_emitter();
+  CHECK(audio_listener != NULL && audio_emitter != NULL);
+  CHECK(flight_set_audio_listener_x(audio_listener, 1.0f) == 1.0f);
+  CHECK(flight_set_audio_emitter_x(audio_emitter, 3.0f) == 3.0f);
+  CHECK(flight_set_audio_emitter_distance_model(audio_emitter, flight_get_audio_distance_model_linear()));
+  CHECK(flight_get_audio_emitter_distance_model(audio_emitter) == flight_get_audio_distance_model_linear());
+  flight_set_audio_stream_emitter(audio_mixer, audio_stream, audio_emitter);
+  CHECK(flight_update_audio_mixer(audio_mixer_host, audio_mixer, audio_listener));
+  flight_set_audio_stream_emitter(audio_mixer, audio_stream, NULL);
+  CHECK(flight_update_audio_mixer(audio_mixer_host, audio_mixer, audio_listener));
+  flight_free_audio_emitter_ref(audio_emitter);
+  flight_free_audio_listener_ref(audio_listener);
   CHECK(!flight_play_audio_stream(audio, audio_stream_host, audio_handle, audio_stream));
   float stream_samples[] = {0.25f, -0.25f, 0.5f, -0.5f};
   CHECK(flight_queue_audio_stream_samples(audio_stream, stream_samples, 4));

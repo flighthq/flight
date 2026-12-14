@@ -1,6 +1,7 @@
 //! flight-compiler: rust-only
 
 use crate::audio_effect::AudioEffectRef;
+use crate::audio_spatial::{AudioEmitter, AudioListener};
 use std::sync::{Arc, Weak};
 
 use flight_audio::{AudioChannelState, AudioResource};
@@ -120,6 +121,24 @@ pub struct HostAudioMixerCapability {
                 + Sync,
         >,
     >,
+    /// Places the graph's listener, reading the fields of `listener` now; later changes to it reach
+    /// the host only through another call. Returns whether it did. Absent when the host does not
+    /// position sound.
+    pub set_graph_listener:
+        Option<Arc<dyn Fn(AudioMixerGraphHandle, &AudioListener) -> bool + Send + Sync>>,
+    /// Positions `source` as `emitter`, reading its fields now, or makes it unpositioned again for
+    /// `None`; a positioned source is heard relative to the graph's listener, after its own gain and
+    /// pan. Returns whether it did. Absent when the host does not position sound.
+    pub set_source_emitter: Option<
+        Arc<
+            dyn Fn(AudioMixerGraphHandle, AudioSourceHandle, Option<&AudioEmitter>) -> bool
+                + Send
+                + Sync,
+        >,
+    >,
+    /// The engine's per-frame step, run once by `update_audio_mixer` after it has pushed the
+    /// listener and emitters. Absent when the host needs none.
+    pub update_mixer_graph: Option<Arc<dyn Fn(AudioMixerGraphHandle) + Send + Sync>>,
 }
 
 /// Streamed-PCM operations a host supplies beside its clip operations (TS
@@ -175,7 +194,15 @@ pub enum AudioDeviceOperation {
     SuspendDevice,
 }
 
-/// Which bus property a write targeted when no mixer node received it.
+/// Why `explain_audio_mixer_spatial` says `update_audio_mixer` positions nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum AudioMixerSpatialExplanationReason {
+    Ready,
+    /// The host does not position sound: it has no listener or no emitters.
+    SpatialUnsupported,
+}
+
 /// Why `explain_audio_mixer_effect` says a host cannot apply an effect on a bus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
@@ -187,6 +214,7 @@ pub enum AudioEffectExplanationReason {
     KindUnsupported,
 }
 
+/// Which bus property a write targeted when no mixer node received it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum AudioBusMixerOperation {
@@ -369,6 +397,22 @@ pub(crate) struct AudioMixerRuntime {
     pub channel_to_bus: Vec<AudioMixerChannelBinding>,
     pub graph: AudioMixerGraphHandle,
     pub routed_streams: Vec<Ref<AudioStream>>,
+    /// The voices given an emitter, pushed to the host by `update_audio_mixer`.
+    pub emitters: Vec<AudioMixerEmitterBinding>,
+}
+
+/// A voice's emitter and the source it was last pushed to. A binding whose emitter was cleared stays
+/// until the next update has made that source unpositioned.
+pub(crate) struct AudioMixerEmitterBinding {
+    pub applied_source: AudioSourceHandle,
+    pub emitter: Option<Ref<AudioEmitter>>,
+    pub voice: AudioMixerVoice,
+}
+
+/// A mixer voice: a clip channel or a stream.
+pub(crate) enum AudioMixerVoice {
+    Channel(Ref<AudioChannel>),
+    Stream(Ref<AudioStream>),
 }
 
 pub(crate) struct AudioMixerBusBinding {

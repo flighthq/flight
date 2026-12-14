@@ -23,12 +23,14 @@ import type {
   AudioBusOptions,
   AudioChannel,
   AudioEffect,
+  AudioEmitter,
+  AudioListener,
   AudioMixer,
   AudioMixerOptions,
   AudioStream,
 } from './types.ts';
 import type { HostAudioMixerCapability } from './types.ts';
-import { AudioEffectExplanationReason } from './types.ts';
+import { AudioEffectExplanationReason, AudioMixerSpatialExplanationReason } from './types.ts';
 
 export function addAudioBusToMixer(
   hostAudioMixer: Readonly<HostAudioMixerCapability>,
@@ -69,6 +71,7 @@ export function createAudioMixer(
     buses: new Map(),
     busNodes: new Map(),
     channelToBus: new WeakMap(),
+    emitters: new Map(),
     graph,
     routedStreams: new Set(),
   });
@@ -115,6 +118,16 @@ export function explainAudioMixerEffect(
   }
   if (!hostAudioMixer.isEffectKindSupported(effect.kind)) return AudioEffectExplanationReason.KindUnsupported;
   return AudioEffectExplanationReason.Ready;
+}
+
+/** Whether `updateAudioMixer` can position sound on this host. */
+export function explainAudioMixerSpatial(
+  hostAudioMixer: Readonly<HostAudioMixerCapability>,
+): AudioMixerSpatialExplanationReason {
+  if (hostAudioMixer.setGraphListener === undefined || hostAudioMixer.setSourceEmitter === undefined) {
+    return AudioMixerSpatialExplanationReason.SpatialUnsupported;
+  }
+  return AudioMixerSpatialExplanationReason.Ready;
 }
 
 export function fadeAudioBusGain(
@@ -338,6 +351,19 @@ export function setAudioBusSend(
   );
 }
 
+/**
+ * Gives `channel` an emitter, or takes it away with `null`, from the next `updateAudioMixer` on. The
+ * emitter is shared, not copied, so moving it moves the channel on every later update; the channel need
+ * not be routed. Does nothing when the mixer is destroyed.
+ */
+export function setAudioChannelEmitter(
+  mixer: Readonly<AudioMixer>,
+  channel: Readonly<AudioChannel>,
+  emitter: Readonly<AudioEmitter> | null,
+): void {
+  setAudioMixerVoiceEmitter(mixer, channel, false, emitter);
+}
+
 export function setAudioMixerMasterGain(
   hostAudioMixer: Readonly<HostAudioMixerCapability>,
   mixer: AudioMixer,
@@ -364,6 +390,18 @@ export function setAudioMixerMasterMuted(
   return mixer.masterMuted;
 }
 
+/**
+ * Gives `stream` an emitter, or takes it away with `null`, from the next `updateAudioMixer` on, as
+ * `setAudioChannelEmitter` does for a channel.
+ */
+export function setAudioStreamEmitter(
+  mixer: Readonly<AudioMixer>,
+  stream: Readonly<AudioStream>,
+  emitter: Readonly<AudioEmitter> | null,
+): void {
+  setAudioMixerVoiceEmitter(mixer, stream, true, emitter);
+}
+
 export function stopAllAudioMixerChannels(mixer: Readonly<AudioMixer>): void {
   const runtime = mixerRuntimes.get(mixer);
   if (runtime === undefined) return;
@@ -383,6 +421,27 @@ export function stopAllAudioMixerChannels(mixer: Readonly<AudioMixer>): void {
   runtime.channelsPausedByMixer.clear();
 }
 
+function setAudioMixerVoiceEmitter(
+  mixer: Readonly<AudioMixer>,
+  voice: Readonly<AudioChannel> | Readonly<AudioStream>,
+  isStream: boolean,
+  emitter: Readonly<AudioEmitter> | null,
+): void {
+  const runtime = mixerRuntimes.get(mixer);
+  if (runtime === undefined) return;
+  const binding = runtime.emitters.get(voice);
+  if (binding !== undefined) binding.emitter = emitter;
+  else if (emitter !== null) runtime.emitters.set(voice, { appliedSource: INVALID_SOURCE, emitter, isStream });
+}
+
+// A voice's emitter and the source it was last pushed to. A binding whose emitter was cleared stays until
+// the next update has made that source unpositioned.
+interface AudioMixerEmitterBinding {
+  appliedSource: AudioSourceHandle;
+  emitter: Readonly<AudioEmitter> | null;
+  isStream: boolean;
+}
+
 interface AudioMixerRuntime {
   activeChannels: Set<AudioChannel>;
   // The channels this mixer itself paused, so a mixer-wide resume restores exactly those and leaves a
@@ -391,6 +450,7 @@ interface AudioMixerRuntime {
   buses: Map<string, AudioBus>;
   busNodes: Map<AudioBus, AudioBusNodeHandle>;
   channelToBus: WeakMap<AudioChannel, AudioBus>;
+  emitters: Map<Readonly<AudioChannel> | Readonly<AudioStream>, AudioMixerEmitterBinding>;
   graph: AudioMixerGraphHandle;
   routedStreams: Set<Readonly<AudioStream>>;
 }
@@ -469,6 +529,43 @@ export function unrouteAudioStreamFromMixerBus(
   if (source === INVALID_SOURCE) return;
   hostAudioMixer.unrouteSource(runtime.graph, source);
   hostAudioMixer.routeSourceToDefault(runtime.graph, source);
+}
+
+/**
+ * The explicit per-frame step: places the graph's listener as `listener`, positions every voice given an
+ * emitter as that emitter now stands, makes voices whose emitter was taken away unpositioned, then runs
+ * the host's own per-frame step. Nothing moves between calls. A voice that is not playing is skipped, and
+ * a voice that replays on a new source is positioned on the next call. Returns false, positioning
+ * nothing, when the host does not position sound (see `explainAudioMixerSpatial`) or the mixer is
+ * destroyed.
+ */
+export function updateAudioMixer(
+  hostAudioMixer: Readonly<HostAudioMixerCapability>,
+  mixer: Readonly<AudioMixer>,
+  listener: Readonly<AudioListener>,
+): boolean {
+  const runtime = mixerRuntimes.get(mixer);
+  const { setGraphListener, setSourceEmitter } = hostAudioMixer;
+  if (runtime === undefined || setGraphListener === undefined || setSourceEmitter === undefined) return false;
+  setGraphListener(runtime.graph, listener);
+  for (const [voice, binding] of runtime.emitters) {
+    const source = binding.isStream
+      ? getAudioStreamSourceHandle(voice as Readonly<AudioStream>)
+      : getAudioChannelSourceHandle(voice as Readonly<AudioChannel>);
+    if (binding.emitter !== null) {
+      if (source !== INVALID_SOURCE) setSourceEmitter(runtime.graph, source, binding.emitter);
+      binding.appliedSource = source;
+      continue;
+    }
+    // Only the source the emitter was last pushed to is made unpositioned; a voice that has since
+    // replayed on a new source was never positioned there.
+    if (binding.appliedSource !== INVALID_SOURCE && binding.appliedSource === source) {
+      setSourceEmitter(runtime.graph, source, null);
+    }
+    runtime.emitters.delete(voice);
+  }
+  hostAudioMixer.updateMixerGraph?.(runtime.graph);
+  return true;
 }
 
 // Reports a write to a bus that belongs to no mixer. Cheap by construction — the Map lookup happens only

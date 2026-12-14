@@ -262,6 +262,9 @@ pub(crate) fn mixer_host() -> (Arc<Mutex<MixerMockState>>, HostAudioMixerCapabil
     let default_state = state.clone();
     let parent_state = state.clone();
     let send_state = state.clone();
+    let listener_state = state.clone();
+    let emitter_state = state.clone();
+    let update_state = state.clone();
     let effects_state = state.clone();
     let host = HostAudioMixerCapability {
         provider: Arc::new("mixer-provider".to_string()),
@@ -378,6 +381,31 @@ pub(crate) fn mixer_host() -> (Arc<Mutex<MixerMockState>>, HostAudioMixerCapabil
                 .events
                 .push(format!("send:{}:{}:{}:{gain}", graph.0, bus.0, target.0));
             return target != bus;
+        })),
+        set_graph_listener: Some(Arc::new(move |graph, listener| {
+            listener_state.lock().unwrap().events.push(format!(
+                "listener:{}:{},{},{}",
+                graph.0, listener.x, listener.y, listener.z
+            ));
+            return true;
+        })),
+        set_source_emitter: Some(Arc::new(move |graph, source, emitter| {
+            let emitter_text = emitter.map_or("none".to_string(), |emitter| {
+                format!("{},{},{}", emitter.x, emitter.y, emitter.z)
+            });
+            emitter_state
+                .lock()
+                .unwrap()
+                .events
+                .push(format!("emitter:{}:{}:{emitter_text}", graph.0, source.0));
+            return true;
+        })),
+        update_mixer_graph: Some(Arc::new(move |graph| {
+            update_state
+                .lock()
+                .unwrap()
+                .events
+                .push(format!("update:{}", graph.0));
         })),
     };
     return (state, host);

@@ -10,14 +10,20 @@ use crate::audio_effect_processor::{
     AudioEffectProcessor, create_audio_effect_processor, is_audio_effect_kind_processed,
     process_audio_effect,
 };
+use crate::audio_spatial_processor::{
+    AudioEmitterPlacement, AudioListenerPlacement, apply_audio_spatial_gains,
+    compute_audio_spatial_gains, create_audio_emitter_placement, create_audio_listener_placement,
+    get_default_audio_listener_placement,
+};
 
 use flight_host::{
     AudioBufferHandle, AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle,
     AudioSourceHandle, ProviderRef,
 };
 use flight_media::{
-    AudioEffectRef, AudioStreamNeedsSamplesListener, HostAudioCapabilities,
-    HostAudioDeviceCapability, HostAudioMixerCapability, HostAudioStreamCapability,
+    AudioEffectRef, AudioEmitter, AudioListener, AudioStreamNeedsSamplesListener,
+    HostAudioCapabilities, HostAudioDeviceCapability, HostAudioMixerCapability,
+    HostAudioStreamCapability,
 };
 
 /// Device work only the host's owning thread can do, in request order.
@@ -69,6 +75,8 @@ struct AudioGraphState {
     commands: Vec<SoftwareAudioCommand>,
     devices: BTreeMap<i32, AudioDeviceState>,
     graphs: BTreeMap<i32, (AudioDeviceHandle, f32)>,
+    /// Each graph's listener, once it has been given one.
+    listeners: BTreeMap<i32, AudioListenerPlacement>,
     pending_callbacks: Vec<(i32, Arc<dyn Fn() + Send + Sync>)>,
     sources: BTreeMap<i32, AudioSourceState>,
 }
@@ -98,6 +106,8 @@ struct AudioSourceState {
     playing: bool,
     position: f64,
     route: Option<AudioRoute>,
+    /// The emitter the source is heard as, and the graph whose listener hears it.
+    spatial: Option<(AudioMixerGraphHandle, AudioEmitterPlacement)>,
     stream: Option<AudioStreamQueue>,
 }
 
@@ -287,6 +297,7 @@ fn create_audio_source(
             playing: false,
             position: 0.0,
             route: None,
+            spatial: None,
             stream: None,
         },
     );
@@ -320,6 +331,7 @@ fn create_audio_stream_source(
             playing: false,
             position: 0.0,
             route: None,
+            spatial: None,
             stream: Some(AudioStreamQueue {
                 channels,
                 cursor: 0.0,
@@ -376,6 +388,8 @@ pub fn create_software_audio_mixer_capabilities(
     let parent_state = state.clone();
     let effects_state = state.clone();
     let send_state = state.clone();
+    let listener_state = state.clone();
+    let emitter_state = state.clone();
     let create_stream_state = state.clone();
     let pending_state = state.clone();
     let position_state = state.clone();
@@ -511,6 +525,13 @@ pub fn create_software_audio_mixer_capabilities(
             set_bus_node_send: Some(Arc::new(move |graph, bus, target, gain| {
                 return set_audio_bus_send(&send_state, graph, bus, target, gain);
             })),
+            set_graph_listener: Some(Arc::new(move |graph, listener| {
+                return set_audio_graph_listener(&listener_state, graph, listener);
+            })),
+            set_source_emitter: Some(Arc::new(move |graph, source, emitter| {
+                return set_audio_source_emitter(&emitter_state, graph, source, emitter);
+            })),
+            update_mixer_graph: None,
         }),
         stream: Some(HostAudioStreamCapability {
             provider: state.provider.clone(),
@@ -641,7 +662,11 @@ fn destroy_audio_graph(state: &SoftwareAudioMixer, graph: AudioMixerGraphHandle)
         return;
     }
     audio.buses.retain(|_, (owner, _)| *owner != graph);
+    audio.listeners.remove(&graph.0);
     for source in audio.sources.values_mut() {
+        if source.spatial.is_some_and(|(owner, _)| owner == graph) {
+            source.spatial = None;
+        }
         if matches!(source.route, Some(AudioRoute::Bus(owner, _) | AudioRoute::Default(owner)) if owner == graph)
         {
             source.route = None;
@@ -943,6 +968,16 @@ pub fn mix_software_audio_frames(
             };
             let left_gain = source.gain * if pan > 0.0 { 1.0 - pan } else { 1.0 };
             let right_gain = source.gain * if pan < 0.0 { 1.0 + pan } else { 1.0 };
+            // A positioned source is placed after its own gain and pan, from where it stood when this
+            // mix began.
+            let spatial = source.spatial.map(|(graph, emitter)| {
+                let listener = audio
+                    .listeners
+                    .get(&graph.0)
+                    .copied()
+                    .unwrap_or_else(get_default_audio_listener_placement);
+                compute_audio_spatial_gains(&listener, &emitter)
+            });
             for frame in 0..frame_count {
                 let (left, right) = if let Some(stream) = source.stream.as_ref() {
                     // A dry queue renders silence for the rest of this mix; the cursor waits for the
@@ -975,8 +1010,13 @@ pub fn mix_software_audio_frames(
                         .map_or(left, |channel| channel[index]);
                     (left, right)
                 };
-                target[frame * 2] += left * left_gain;
-                target[frame * 2 + 1] += right * right_gain;
+                let (left, right) = (left * left_gain, right * right_gain);
+                let (left, right) = match spatial {
+                    Some(gains) => apply_audio_spatial_gains(gains, left, right),
+                    None => (left, right),
+                };
+                target[frame * 2] += left;
+                target[frame * 2 + 1] += right;
                 match source.stream.as_mut() {
                     Some(stream) => stream.cursor += step,
                     None => source.position += step,
@@ -1208,6 +1248,21 @@ fn set_audio_device_suspended(
     });
 }
 
+fn set_audio_graph_listener(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    listener: &AudioListener,
+) -> bool {
+    let mut audio = state.graph.lock().unwrap();
+    if !audio.graphs.contains_key(&graph.0) {
+        return false;
+    }
+    audio
+        .listeners
+        .insert(graph.0, create_audio_listener_placement(listener));
+    return true;
+}
+
 fn set_audio_route(
     state: &SoftwareAudioMixer,
     graph: AudioMixerGraphHandle,
@@ -1234,6 +1289,28 @@ fn set_audio_route(
             None => AudioRoute::Default(graph),
         });
     }
+}
+
+// A source is positioned only within a graph on its own device.
+fn set_audio_source_emitter(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    source: AudioSourceHandle,
+    emitter: Option<&AudioEmitter>,
+) -> bool {
+    let mut audio = state.graph.lock().unwrap();
+    let Some(device) = audio.graphs.get(&graph.0).map(|(device, _)| *device) else {
+        return false;
+    };
+    let Some(source) = audio
+        .sources
+        .get_mut(&source.0)
+        .filter(|source| source.device == device)
+    else {
+        return false;
+    };
+    source.spatial = emitter.map(|emitter| (graph, create_audio_emitter_placement(emitter)));
+    return true;
 }
 
 /// Adopts the rate a native stream actually opened at, when it is not the requested one. Call it before

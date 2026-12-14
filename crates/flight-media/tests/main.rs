@@ -12,6 +12,8 @@ mod flight_media_audio_device_test;
 mod flight_media_audio_effect_test;
 #[path = "audio_mixer_test.rs"]
 mod flight_media_audio_mixer_test;
+#[path = "audio_spatial_test.rs"]
+mod flight_media_audio_spatial_test;
 #[path = "audio_stream_test.rs"]
 mod flight_media_audio_stream_test;
 #[path = "enable_audio_mixer_guards_test.rs"]

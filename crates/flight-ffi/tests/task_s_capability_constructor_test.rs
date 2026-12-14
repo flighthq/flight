@@ -362,9 +362,14 @@ fn callback_signature(optional: bool, callback: &CallbackType) -> Callback {
         (false, true) => "shared",
         (false, false) => "none",
     };
+    // A `*Listener` type is a callback alias, except `AudioListener`: the plain-data listener of
+    // positional audio, passed as an ordinary pointer.
+    let has_listener_alias = arguments
+        .split(|character: char| !character.is_alphanumeric() && character != '_')
+        .any(|word| word.ends_with("Listener") && word != "AudioListener");
     let carrier = if asynchronous {
         "unsupported:future"
-    } else if arguments.contains("dyn Fn") || arguments.contains("Listener") {
+    } else if arguments.contains("dyn Fn") || has_listener_alias {
         "needs:nested-callback"
     } else if result.contains("dyn Fn")
         || result.contains("Unsubscribe")
@@ -596,11 +601,11 @@ fn structural_inventory_has_the_exact_accepted_census() {
         capabilities.iter().filter(|item| item.root_public).count(),
         256
     );
-    assert_eq!(fields, 846);
-    assert_eq!(callbacks.len(), 465);
+    assert_eq!(fields, 849);
+    assert_eq!(callbacks.len(), 468);
     assert_eq!(callbacks.iter().filter(|item| !item.optional).count(), 377);
-    assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 88);
-    assert_eq!(families.len(), 328);
+    assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 91);
+    assert_eq!(families.len(), 330);
 }
 
 #[test]
@@ -686,7 +691,7 @@ fn parse_generated_inventory() -> GeneratedInventory {
     assert_eq!(
         report.lines().next(),
         Some(
-            "Host capability inventory: 256 structs, 846 fields, 465 callback fields (377 required, 88 optional), 328 signature families"
+            "Host capability inventory: 256 structs, 849 fields, 468 callback fields (377 required, 91 optional), 330 signature families"
         )
     );
     let mut capabilities = Vec::<GeneratedCapability>::new();
@@ -1117,11 +1122,11 @@ fn mapping_report_is_pinned_to_the_frozen_inventory() {
     let report = include_str!("task_s_capability_mapping.md");
     for evidence in [
         "256 structs",
-        "846 fields",
-        "465 callable fields",
+        "849 fields",
+        "468 callable fields",
         "377 required",
-        "88 optional",
-        "328 canonical signature families",
+        "91 optional",
+        "330 canonical signature families",
         "29 callback-bearing leaf structs",
         "80 callbacks",
         "86 public symbols",

@@ -12,6 +12,7 @@ use crate::audio_channel::{
     set_audio_channel_source_route, stop_audio_channel,
 };
 use crate::audio_effect::AudioEffectRef;
+use crate::audio_spatial::{AudioEmitter, AudioListener};
 use crate::audio_stream::{get_audio_stream_source_handle, set_audio_stream_source_route};
 use crate::media_clamp::clamp_media_value;
 use crate::types::*;
@@ -65,6 +66,7 @@ pub fn initialize_audio_mixer(
         channel_to_bus: Vec::new(),
         graph,
         routed_streams: Vec::new(),
+        emitters: Vec::new(),
     });
 }
 
@@ -167,6 +169,18 @@ pub fn explain_audio_mixer_effect(
     return AudioEffectExplanationReason::Ready;
 }
 
+/// Whether `update_audio_mixer` can position sound on this host.
+pub fn explain_audio_mixer_spatial(
+    host_audio_mixer: &HostAudioMixerCapability,
+) -> AudioMixerSpatialExplanationReason {
+    if host_audio_mixer.set_graph_listener.is_none()
+        || host_audio_mixer.set_source_emitter.is_none()
+    {
+        return AudioMixerSpatialExplanationReason::SpatialUnsupported;
+    }
+    return AudioMixerSpatialExplanationReason::Ready;
+}
+
 pub fn fade_audio_bus_gain(
     host_audio_mixer: &HostAudioMixerCapability,
     mixer: &Ref<AudioMixer>,
@@ -214,8 +228,6 @@ pub fn get_audio_mixer_active_channels(out: &mut Vec<Ref<AudioChannel>>, mixer: 
     out.extend(runtime.active_channels.iter().cloned());
 }
 
-// The mixer's graph with the nodes of `bus` and, when given, `parent`; `None` when the mixer is
-// destroyed or either bus is not in it.
 fn get_audio_mixer_bus_nodes(
     mixer: &Ref<AudioMixer>,
     bus: &Ref<AudioBus>,
@@ -240,6 +252,16 @@ fn get_audio_mixer_bus_nodes(
         None => None,
     };
     return Some((runtime.graph, node, parent_node));
+}
+
+// The mixer's graph with the nodes of `bus` and, when given, `parent`; `None` when the mixer is
+// destroyed or either bus is not in it.
+fn is_same_audio_mixer_voice(a: &AudioMixerVoice, b: &AudioMixerVoice) -> bool {
+    return match (a, b) {
+        (AudioMixerVoice::Channel(a), AudioMixerVoice::Channel(b)) => Arc::ptr_eq(a, b),
+        (AudioMixerVoice::Stream(a), AudioMixerVoice::Stream(b)) => Arc::ptr_eq(a, b),
+        _ => false,
+    };
 }
 
 pub fn pause_all_audio_mixer_channels(mixer: &Ref<AudioMixer>) {
@@ -524,6 +546,17 @@ pub fn set_audio_bus_send(
     return set_send(graph, node, target_node, gain);
 }
 
+/// Gives `channel` an emitter, or takes it away with `None`, from the next `update_audio_mixer`
+/// on. The emitter is shared, not copied, so moving it moves the channel on every later update; the
+/// channel need not be routed. Does nothing when the mixer is destroyed.
+pub fn set_audio_channel_emitter(
+    mixer: &Ref<AudioMixer>,
+    channel: &Ref<AudioChannel>,
+    emitter: Option<&Ref<AudioEmitter>>,
+) {
+    set_audio_mixer_voice_emitter(mixer, AudioMixerVoice::Channel(channel.clone()), emitter);
+}
+
 pub fn set_audio_mixer_master_gain(
     host_audio_mixer: &HostAudioMixerCapability,
     mixer: &Ref<AudioMixer>,
@@ -564,6 +597,43 @@ pub fn set_audio_mixer_master_muted(
     return muted;
 }
 
+fn set_audio_mixer_voice_emitter(
+    mixer: &Ref<AudioMixer>,
+    voice: AudioMixerVoice,
+    emitter: Option<&Ref<AudioEmitter>>,
+) {
+    let mut mixer = mixer.write().unwrap();
+    let Some(runtime) = mixer.mixer_runtime.as_mut() else {
+        return;
+    };
+    let existing = runtime
+        .emitters
+        .iter_mut()
+        .find(|binding| is_same_audio_mixer_voice(&binding.voice, &voice));
+    match existing {
+        Some(binding) => binding.emitter = emitter.cloned(),
+        None => {
+            if emitter.is_some() {
+                runtime.emitters.push(AudioMixerEmitterBinding {
+                    applied_source: AudioSourceHandle(0),
+                    emitter: emitter.cloned(),
+                    voice,
+                });
+            }
+        }
+    }
+}
+
+/// Gives `stream` an emitter, or takes it away with `None`, from the next `update_audio_mixer` on,
+/// as `set_audio_channel_emitter` does for a channel.
+pub fn set_audio_stream_emitter(
+    mixer: &Ref<AudioMixer>,
+    stream: &Ref<AudioStream>,
+    emitter: Option<&Ref<AudioEmitter>>,
+) {
+    set_audio_mixer_voice_emitter(mixer, AudioMixerVoice::Stream(stream.clone()), emitter);
+}
+
 pub fn stop_all_audio_mixer_channels(mixer: &Ref<AudioMixer>) {
     let channels = {
         let mut mixer = mixer.write().unwrap();
@@ -580,8 +650,6 @@ pub fn stop_all_audio_mixer_channels(mixer: &Ref<AudioMixer>) {
     }
 }
 
-/// Feeds `bus` back into the mixer's master. Returns false when the host's buses only feed the
-/// master, when `bus` is not in the mixer, or when the mixer is destroyed.
 pub fn unroute_audio_bus_from_mixer_bus(
     host_audio_mixer: &HostAudioMixerCapability,
     mixer: &Ref<AudioMixer>,
@@ -656,4 +724,68 @@ pub fn unroute_audio_stream_from_mixer_bus(
     }
     (host_audio_mixer.unroute_source)(graph, source);
     (host_audio_mixer.route_source_to_default)(graph, source);
+}
+
+/// Feeds `bus` back into the mixer's master. Returns false when the host's buses only feed the
+/// master, when `bus` is not in the mixer, or when the mixer is destroyed.
+/// The explicit per-frame step: places the graph's listener as `listener`, positions every voice
+/// given an emitter as that emitter now stands, makes voices whose emitter was taken away
+/// unpositioned, then runs the host's own per-frame step. Nothing moves between calls. A voice that is
+/// not playing is skipped, and a voice that replays on a new source is positioned on the next call.
+/// Returns false, positioning nothing, when the host does not position sound (see
+/// `explain_audio_mixer_spatial`) or the mixer is destroyed.
+pub fn update_audio_mixer(
+    host_audio_mixer: &HostAudioMixerCapability,
+    mixer: &Ref<AudioMixer>,
+    listener: &Ref<AudioListener>,
+) -> bool {
+    let (Some(set_listener), Some(set_emitter)) = (
+        host_audio_mixer.set_graph_listener.clone(),
+        host_audio_mixer.set_source_emitter.clone(),
+    ) else {
+        return false;
+    };
+    // The pushes are gathered under the mixer's lock and made after it is released.
+    let (graph, pushes) = {
+        let mut mixer = mixer.write().unwrap();
+        let Some(runtime) = mixer.mixer_runtime.as_mut() else {
+            return false;
+        };
+        let mut pushes: Vec<(AudioSourceHandle, Option<Ref<AudioEmitter>>)> = Vec::new();
+        for binding in &mut runtime.emitters {
+            let source = match &binding.voice {
+                AudioMixerVoice::Channel(channel) => get_audio_channel_source_handle(channel),
+                AudioMixerVoice::Stream(stream) => get_audio_stream_source_handle(stream),
+            };
+            match &binding.emitter {
+                Some(emitter) => {
+                    if source.0 != 0 {
+                        pushes.push((source, Some(emitter.clone())));
+                    }
+                    binding.applied_source = source;
+                }
+                // Only the source the emitter was last pushed to is made unpositioned; a voice that
+                // has since replayed on a new source was never positioned there.
+                None => {
+                    if binding.applied_source.0 != 0 && binding.applied_source == source {
+                        pushes.push((source, None));
+                    }
+                    binding.applied_source = AudioSourceHandle(0);
+                }
+            }
+        }
+        runtime.emitters.retain(|binding| binding.emitter.is_some());
+        (runtime.graph, pushes)
+    };
+    set_listener(graph, &listener.read().unwrap());
+    for (source, emitter) in pushes {
+        match emitter {
+            Some(emitter) => set_emitter(graph, source, Some(&emitter.read().unwrap())),
+            None => set_emitter(graph, source, None),
+        };
+    }
+    if let Some(update) = host_audio_mixer.update_mixer_graph.as_ref() {
+        update(graph);
+    }
+    return true;
 }

@@ -6,13 +6,14 @@ import type {
   AudioSourceHandle,
 } from '@flighthq/host/contract';
 
-import { pauseAudioChannel, playAudioResource } from './audioChannel.ts';
+import { pauseAudioChannel, playAudioResource, stopAudioChannel } from './audioChannel.ts';
 import { createAudioDelayEffect, createAudioFilterEffect } from './audioEffect.ts';
 import {
   addAudioBusToMixer,
   createAudioBus,
   createAudioMixer,
   destroyAudioMixer,
+  explainAudioMixerSpatial,
   explainAudioMixerEffect,
   fadeAudioBusGain,
   getAudioBusEffects,
@@ -29,16 +30,25 @@ import {
   setAudioBusMuted,
   setAudioBusPan,
   setAudioBusSend,
+  setAudioChannelEmitter,
   setAudioMixerMasterGain,
   setAudioMixerMasterMuted,
+  setAudioStreamEmitter,
   stopAllAudioMixerChannels,
   unrouteAudioBusFromMixerBus,
   unrouteAudioChannelFromMixerBus,
   unrouteAudioStreamFromMixerBus,
+  updateAudioMixer,
 } from './audioMixer.ts';
+import { createAudioEmitter, createAudioListener } from './audioSpatial.ts';
 import { createAudioStream, destroyAudioStream, playAudioStream } from './audioStream.ts';
-import type { HostAudioDeviceCapability, HostAudioMixerCapability, HostAudioStreamCapability } from './types.ts';
-import { AudioEffectExplanationReason } from './types.ts';
+import type {
+  AudioChannel,
+  HostAudioDeviceCapability,
+  HostAudioMixerCapability,
+  HostAudioStreamCapability,
+} from './types.ts';
+import { AudioEffectExplanationReason, AudioMixerSpatialExplanationReason } from './types.ts';
 
 let nextSourceHandle = 1;
 let mockBackend: HostAudioDeviceCapability;
@@ -103,6 +113,21 @@ function createMockEffectMixer(): HostAudioMixerCapability {
   out.setBusNodeEffects = vi.fn(() => true);
   out.isEffectKindSupported = vi.fn((kind: string) => kind === 'AudioFilterEffect');
   return out;
+}
+
+// A mixer that positions sound, recording each listener and emitter push.
+function createMockSpatialMixer(): HostAudioMixerCapability {
+  const out = createMockMixer();
+  out.setGraphListener = vi.fn(() => true);
+  out.setSourceEmitter = vi.fn(() => true);
+  out.updateMixerGraph = vi.fn();
+  return out;
+}
+
+function playChannel(): AudioChannel {
+  const channel = playAudioResource(mockBackend, device, createAudioResource(createAudioBuffer(44100, 1, 44100)));
+  expect(channel).not.toBeNull();
+  return channel!;
 }
 
 function createMockStream(): HostAudioStreamCapability {
@@ -205,6 +230,15 @@ describe('explainAudioMixerEffect', () => {
     expect(explainAudioMixerEffect(mockMixer, createAudioFilterEffect())).toBe(
       AudioEffectExplanationReason.EffectsUnsupported,
     );
+  });
+});
+
+describe('explainAudioMixerSpatial', () => {
+  it('says whether the host has both a listener and emitters', () => {
+    const host = createMockSpatialMixer();
+    expect(explainAudioMixerSpatial(host)).toBe(AudioMixerSpatialExplanationReason.Ready);
+    host.setGraphListener = undefined;
+    expect(explainAudioMixerSpatial(host)).toBe(AudioMixerSpatialExplanationReason.SpatialUnsupported);
   });
 });
 
@@ -563,6 +597,19 @@ describe('setAudioBusSend', () => {
   });
 });
 
+describe('setAudioChannelEmitter', () => {
+  it('positions the channel only from the next update', () => {
+    const host = createMockSpatialMixer();
+    const mixer = createAudioMixer(host, device);
+    const channel = playChannel();
+    const emitter = createAudioEmitter();
+    setAudioChannelEmitter(mixer, channel, emitter);
+    expect(host.setSourceEmitter).not.toHaveBeenCalled();
+    expect(updateAudioMixer(host, mixer, createAudioListener())).toBe(true);
+    expect(host.setSourceEmitter).toHaveBeenCalledWith(graph, 1, emitter);
+  });
+});
+
 describe('setAudioMixerMasterGain', () => {
   it('updates the master gain', () => {
     const mixer = createAudioMixer(mockMixer, device);
@@ -578,6 +625,21 @@ describe('setAudioMixerMasterMuted', () => {
     expect(setAudioMixerMasterMuted(mockMixer, mixer, true)).toBe(true);
     expect(mixer.masterMuted).toBe(true);
     expect(mockMixer.setMasterGain).toHaveBeenCalledWith(graph, 0);
+  });
+});
+
+describe('setAudioStreamEmitter', () => {
+  it('positions the stream once it plays', () => {
+    const host = createMockSpatialMixer();
+    const mixer = createAudioMixer(host, device);
+    const stream = createAudioStream(2, 48000);
+    const emitter = createAudioEmitter();
+    setAudioStreamEmitter(mixer, stream, emitter);
+    updateAudioMixer(host, mixer, createAudioListener());
+    expect(host.setSourceEmitter).not.toHaveBeenCalled();
+    expect(playAudioStream(mockBackend, createMockStream(), device, stream)).toBe(true);
+    updateAudioMixer(host, mixer, createAudioListener());
+    expect(host.setSourceEmitter).toHaveBeenCalledWith(graph, 1, emitter);
   });
 });
 
@@ -682,5 +744,55 @@ describe('unrouteAudioStreamFromMixerBus', () => {
     unrouteAudioStreamFromMixerBus(mockMixer, mixer, stream);
     expect(mockMixer.unrouteSource).not.toHaveBeenCalled();
     expect(mockMixer.routeSourceToDefault).not.toHaveBeenCalled();
+  });
+});
+
+describe('updateAudioMixer', () => {
+  it('places the listener, then each emitter as it stands, then steps the engine', () => {
+    const host = createMockSpatialMixer();
+    const mixer = createAudioMixer(host, device);
+    const channel = playChannel();
+    const emitter = createAudioEmitter();
+    const listener = createAudioListener();
+    setAudioChannelEmitter(mixer, channel, emitter);
+    expect(updateAudioMixer(host, mixer, listener)).toBe(true);
+    expect(host.setGraphListener).toHaveBeenCalledWith(graph, listener);
+    expect(host.setSourceEmitter).toHaveBeenCalledWith(graph, 1, emitter);
+    expect(host.updateMixerGraph).toHaveBeenCalledWith(graph);
+    const order = [host.setGraphListener, host.setSourceEmitter, host.updateMixerGraph].map(
+      (fn) => vi.mocked(fn!).mock.invocationCallOrder[0],
+    );
+    expect(order).toEqual([...order].sort((a, b) => a! - b!));
+  });
+  it('unpositions a voice once after its emitter is taken away', () => {
+    const host = createMockSpatialMixer();
+    const mixer = createAudioMixer(host, device);
+    const channel = playChannel();
+    const listener = createAudioListener();
+    setAudioChannelEmitter(mixer, channel, createAudioEmitter());
+    updateAudioMixer(host, mixer, listener);
+    setAudioChannelEmitter(mixer, channel, null);
+    updateAudioMixer(host, mixer, listener);
+    updateAudioMixer(host, mixer, listener);
+    const clears = vi.mocked(host.setSourceEmitter!).mock.calls.filter((call) => call[2] === null);
+    expect(clears).toEqual([[graph, 1, null]]);
+  });
+  it('skips a stopped voice', () => {
+    const host = createMockSpatialMixer();
+    const mixer = createAudioMixer(host, device);
+    const channel = playChannel();
+    setAudioChannelEmitter(mixer, channel, createAudioEmitter());
+    stopAudioChannel(channel);
+    updateAudioMixer(host, mixer, createAudioListener());
+    expect(host.setSourceEmitter).not.toHaveBeenCalled();
+  });
+  it('refuses a host that does not position sound and a destroyed mixer', () => {
+    const host = createMockSpatialMixer();
+    const mixer = createAudioMixer(host, device);
+    const listener = createAudioListener();
+    expect(updateAudioMixer(mockMixer, createAudioMixer(mockMixer, device), listener)).toBe(false);
+    destroyAudioMixer(host, mixer);
+    expect(updateAudioMixer(host, mixer, listener)).toBe(false);
+    expect(host.setGraphListener).not.toHaveBeenCalled();
   });
 });

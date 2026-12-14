@@ -309,6 +309,121 @@ mod create_software_audio_mixer_capabilities {
         assert_samples(&mix(&rig, 1), &[0.1, 0.5]);
     }
 
+    // An emitter at (x, y, z) with the given model, for a source heard from a fresh graph.
+    fn place(rig: &Rig, source: AudioSourceHandle, emitter: &flight_media::AudioEmitter) {
+        let graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+        let set_emitter = rig.mixer.set_source_emitter.clone().unwrap();
+        assert!(set_emitter(graph, source, Some(emitter)));
+    }
+
+    fn emitter_at(x: f32, y: f32, z: f32) -> flight_media::AudioEmitter {
+        let emitter = flight_media::create_audio_emitter();
+        let mut out = emitter.read().unwrap().clone();
+        out.x = x;
+        out.y = y;
+        out.z = z;
+        return out;
+    }
+
+    #[test]
+    fn pans_a_positioned_source_by_its_azimuth_and_lowers_it_by_distance() {
+        let rig = rig();
+        let graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+        let set_emitter = rig.mixer.set_source_emitter.clone().unwrap();
+        let set_listener = rig.mixer.set_graph_listener.clone().unwrap();
+        let source = start(&rig);
+        // Straight ahead at distance 2 under the inverse law: half level, no pan.
+        assert!(set_emitter(
+            graph,
+            source,
+            Some(&emitter_at(0.0, 0.0, -2.0))
+        ));
+        assert_samples(&mix(&rig, 1), &[0.05, 0.25]);
+        // Hard right: the left channel folds into the right.
+        assert!(set_emitter(graph, source, Some(&emitter_at(2.0, 0.0, 0.0))));
+        assert_samples(&mix(&rig, 1), &[0.0, 0.4]);
+        // Hard left: the right channel folds into the left.
+        assert!(set_emitter(
+            graph,
+            source,
+            Some(&emitter_at(-2.0, 0.0, 0.0))
+        ));
+        assert_samples(&mix(&rig, 1), &[0.5, 0.0]);
+        // A listener turned to face +x hears an emitter on +x straight ahead.
+        let listener = flight_media::create_audio_listener();
+        {
+            let mut listener = listener.write().unwrap();
+            listener.forward_x = 1.0;
+            listener.forward_z = 0.0;
+        }
+        assert!(set_listener(graph, &listener.read().unwrap()));
+        assert!(set_emitter(graph, source, Some(&emitter_at(2.0, 0.0, 0.0))));
+        assert_samples(&mix(&rig, 1), &[0.2, 0.4]);
+    }
+
+    #[test]
+    fn follows_each_distance_law_and_the_emitter_cone() {
+        let linear = rig();
+        let source = start(&linear);
+        let mut emitter = emitter_at(0.0, 0.0, -2.5);
+        emitter.distance_model = flight_media::AudioDistanceModel::Linear;
+        emitter.max_distance = 3.0;
+        place(&linear, source, &emitter);
+        // 1 - (2.5 - 1) / (3 - 1) = 0.25.
+        assert_samples(&mix(&linear, 1), &[0.025, 0.125]);
+
+        let exponential = rig();
+        let source = start(&exponential);
+        let mut emitter = emitter_at(0.0, 0.0, -2.0);
+        emitter.distance_model = flight_media::AudioDistanceModel::Exponential;
+        emitter.rolloff = 2.0;
+        place(&exponential, source, &emitter);
+        // (2 / 1) ^ -2 = 0.25.
+        assert_samples(&mix(&exponential, 1), &[0.025, 0.125]);
+
+        let cone = rig();
+        let source = start(&cone);
+        let mut emitter = emitter_at(0.0, 0.0, -2.0);
+        // Facing away from the listener, outside a 180-degree outer cone: 0.5 for the cone times 0.5
+        // for the distance.
+        emitter.direction_z = -1.0;
+        emitter.cone_inner_angle = 90.0;
+        emitter.cone_outer_angle = 180.0;
+        emitter.cone_outer_gain = 0.5;
+        place(&cone, source, &emitter);
+        assert_samples(&mix(&cone, 1), &[0.025, 0.125]);
+    }
+
+    #[test]
+    fn unpositions_a_source_and_refuses_a_foreign_graph_or_unknown_source() {
+        let rig = rig();
+        let graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+        let set_emitter = rig.mixer.set_source_emitter.clone().unwrap();
+        let set_listener = rig.mixer.set_graph_listener.clone().unwrap();
+        let source = start(&rig);
+        assert!(set_emitter(
+            graph,
+            source,
+            Some(&emitter_at(0.0, 0.0, -2.0))
+        ));
+        assert!(set_emitter(graph, source, None));
+        assert_samples(&mix(&rig, 1), &[0.1, 0.5]);
+        assert!(!set_emitter(graph, AudioSourceHandle(999), None));
+        let listener = flight_media::create_audio_listener();
+        assert!(!set_listener(
+            flight_host::AudioMixerGraphHandle(999),
+            &listener.read().unwrap()
+        ));
+        // Destroying the graph drops the position, so the source plays as it was.
+        assert!(set_emitter(
+            graph,
+            source,
+            Some(&emitter_at(0.0, 0.0, -2.0))
+        ));
+        (rig.mixer.destroy_mixer_graph)(graph);
+        assert_samples(&mix(&rig, 1), &[0.2, 0.6]);
+    }
+
     #[test]
     fn refuses_invalid_streams_and_partial_frames() {
         let rig = rig();

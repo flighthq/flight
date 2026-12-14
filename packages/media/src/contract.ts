@@ -2,6 +2,7 @@ export * from './audioChannel.ts';
 export * from './audioDevice.ts';
 export * from './audioEffect.ts';
 export * from './audioMixer.ts';
+export * from './audioSpatial.ts';
 export * from './audioStream.ts';
 export * from './enableAudioMixerGuards.ts';
 export * from './mediaChannelSignals.ts';

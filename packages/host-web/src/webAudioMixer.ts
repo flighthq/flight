@@ -9,13 +9,16 @@ import {
   AUDIO_DELAY_EFFECT_KIND,
   AUDIO_FILTER_EFFECT_KIND,
   AUDIO_REVERB_EFFECT_KIND,
+  AudioDistanceModel,
   AudioFilterType,
 } from '@flighthq/media/contract';
 import type {
   AudioCompressorEffect,
   AudioDelayEffect,
   AudioEffect,
+  AudioEmitter,
   AudioFilterEffect,
+  AudioListener,
   AudioReverbEffect,
   HostAudioDeviceCapability,
   HostAudioMixerCapability,
@@ -33,6 +36,13 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
   let nextHandle = 1;
   const graphs = new Map<number, WebAudioMixerGraph>();
   const buses = new Map<number, WebAudioBusNode>();
+  // Where the mixer last sent each source: a bus input, the device destination, or null when unrouted. A
+  // source the mixer never routed still plays to the device destination, where the device connected it.
+  const destinations = new Map<AudioSourceHandle, AudioNode | null>();
+  const positioned = new Map<AudioSourceHandle, WebAudioPositionedSource>();
+  // The node a source leaves the device chain through: its spatial panner when positioned, else its gain.
+  const getSourceOutput = (source: AudioSourceHandle, gainNode: GainNode): AudioNode =>
+    positioned.get(source)?.pannerNode ?? gainNode;
 
   out.createMixerGraph = (device: AudioDeviceHandle, masterGain: number): AudioMixerGraphHandle => {
     const context = getDeviceAudioContext(webHostAudioDevice, device);
@@ -49,6 +59,9 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     const entry = graphs.get(graph as number);
     if (entry === undefined) return;
     for (const bus of entry.buses) destroyBus(graph, bus, graphs, buses);
+    for (const [source, spatial] of positioned) {
+      if (spatial.graph === graph) removeSourcePanner(source, spatial, positioned, destinations);
+    }
     entry.masterGainNode.disconnect();
     graphs.delete(graph as number);
   };
@@ -115,15 +128,18 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     const busEntry = getBus(graph, bus, graphs, buses);
     const sourceNode = getSourceGainNode(webHostAudioDevice, source);
     if (graphEntry === undefined || busEntry === null || !belongsToContext(sourceNode, graphEntry.context)) return;
-    sourceNode.disconnect();
-    sourceNode.connect(busEntry.inputNode);
+    const output = getSourceOutput(source, sourceNode);
+    output.disconnect();
+    output.connect(busEntry.inputNode);
+    destinations.set(source, busEntry.inputNode);
   };
 
   out.unrouteSource = (graph: AudioMixerGraphHandle, source: AudioSourceHandle): void => {
     const entry = graphs.get(graph as number);
     const sourceNode = getSourceGainNode(webHostAudioDevice, source);
     if (entry === undefined || !belongsToContext(sourceNode, entry.context)) return;
-    sourceNode.disconnect();
+    getSourceOutput(source, sourceNode).disconnect();
+    destinations.set(source, null);
   };
 
   out.isEffectKindSupported = (kind: string): boolean => webAudioEffectBuilders.has(kind);
@@ -200,7 +216,51 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     const entry = graphs.get(graph as number);
     const sourceNode = getSourceGainNode(webHostAudioDevice, source);
     if (entry === undefined || !belongsToContext(sourceNode, entry.context)) return;
-    sourceNode.connect(entry.context.destination);
+    getSourceOutput(source, sourceNode).connect(entry.context.destination);
+    destinations.set(source, entry.context.destination);
+  };
+  // The browser has one listener per audio context, so graphs on one device share it.
+  out.setGraphListener = (graph: AudioMixerGraphHandle, listener: Readonly<AudioListener>): boolean => {
+    const entry = graphs.get(graph as number);
+    if (entry === undefined) return false;
+    const target = entry.context.listener;
+    setAudioParamValue(target.positionX, listener.x);
+    setAudioParamValue(target.positionY, listener.y);
+    setAudioParamValue(target.positionZ, listener.z);
+    setAudioParamValue(target.forwardX, listener.forwardX);
+    setAudioParamValue(target.forwardY, listener.forwardY);
+    setAudioParamValue(target.forwardZ, listener.forwardZ);
+    setAudioParamValue(target.upX, listener.upX);
+    setAudioParamValue(target.upY, listener.upY);
+    setAudioParamValue(target.upZ, listener.upZ);
+    return true;
+  };
+  out.setSourceEmitter = (
+    graph: AudioMixerGraphHandle,
+    source: AudioSourceHandle,
+    emitter: Readonly<AudioEmitter> | null,
+  ): boolean => {
+    const entry = graphs.get(graph as number);
+    const sourceNode = getSourceGainNode(webHostAudioDevice, source);
+    if (entry === undefined || !belongsToContext(sourceNode, entry.context)) return false;
+    let spatial = positioned.get(source);
+    if (emitter === null) {
+      if (spatial !== undefined) removeSourcePanner(source, spatial, positioned, destinations);
+      return true;
+    }
+    if (spatial === undefined) {
+      // The panner joins after the source's own gain and takes over its route.
+      const pannerNode = entry.context.createPanner();
+      pannerNode.panningModel = 'equalpower';
+      const destination = destinations.has(source) ? destinations.get(source)! : entry.context.destination;
+      sourceNode.disconnect();
+      sourceNode.connect(pannerNode);
+      if (destination !== null) pannerNode.connect(destination);
+      spatial = { gainNode: sourceNode, graph, pannerNode };
+      positioned.set(source, spatial);
+    }
+    applyWebAudioEmitter(spatial.pannerNode, emitter);
+    return true;
   };
 }
 
@@ -220,6 +280,12 @@ interface WebAudioBusNode {
   sends: Map<AudioBusNodeHandle, GainNode>;
 }
 
+interface WebAudioPositionedSource {
+  gainNode: GainNode;
+  graph: AudioMixerGraphHandle;
+  pannerNode: PannerNode;
+}
+
 interface WebAudioDeviceMixerAccess extends HostAudioDeviceCapability {
   getDeviceAudioContext(device: AudioDeviceHandle): AudioContext | null;
   getSourceGainNode(source: AudioSourceHandle): GainNode | null;
@@ -229,6 +295,26 @@ interface WebAudioMixerGraph {
   buses: Set<AudioBusNodeHandle>;
   context: AudioContext;
   masterGainNode: GainNode;
+}
+
+// The browser throws on a negative reference distance or rolloff, a maximum distance that is not positive,
+// or an outer cone gain outside [0, 1], so each is held to what it accepts.
+function applyWebAudioEmitter(pannerNode: PannerNode, emitter: Readonly<AudioEmitter>): void {
+  setAudioParamValue(pannerNode.positionX, emitter.x);
+  setAudioParamValue(pannerNode.positionY, emitter.y);
+  setAudioParamValue(pannerNode.positionZ, emitter.z);
+  const directional = emitter.directionX !== 0 || emitter.directionY !== 0 || emitter.directionZ !== 0;
+  setAudioParamValue(pannerNode.orientationX, directional ? emitter.directionX : 1);
+  setAudioParamValue(pannerNode.orientationY, directional ? emitter.directionY : 0);
+  setAudioParamValue(pannerNode.orientationZ, directional ? emitter.directionZ : 0);
+  // With no axis the cones would point along +x, so an emitter without one is made omnidirectional.
+  pannerNode.coneInnerAngle = directional ? clampFinite(emitter.coneInnerAngle, 0, 360, 360) : 360;
+  pannerNode.coneOuterAngle = directional ? clampFinite(emitter.coneOuterAngle, 0, 360, 360) : 360;
+  pannerNode.coneOuterGain = clampFinite(emitter.coneOuterGain, 0, 1, 0);
+  pannerNode.distanceModel = WEB_AUDIO_DISTANCE_MODELS[emitter.distanceModel];
+  pannerNode.refDistance = clampFinite(emitter.referenceDistance, 0, Number.MAX_VALUE, 1);
+  pannerNode.maxDistance = clampFinite(emitter.maxDistance, Number.MIN_VALUE, Number.MAX_VALUE, 10_000);
+  pannerNode.rolloffFactor = clampFinite(emitter.rolloff, 0, Number.MAX_VALUE, 1);
 }
 
 function belongsToContext(node: GainNode | null, context: AudioContext): node is GainNode {
@@ -265,6 +351,24 @@ function destroyBus(
 }
 
 // Where the bus's output feeds: its parent's input, or the graph's master.
+// Takes the panner out of a source's chain and returns the source to where the panner was sending it.
+function removeSourcePanner(
+  source: AudioSourceHandle,
+  spatial: Readonly<WebAudioPositionedSource>,
+  positioned: Map<AudioSourceHandle, WebAudioPositionedSource>,
+  destinations: ReadonlyMap<AudioSourceHandle, AudioNode | null>,
+): void {
+  spatial.pannerNode.disconnect();
+  spatial.gainNode.disconnect(spatial.pannerNode);
+  const destination = destinations.has(source) ? destinations.get(source)! : spatial.pannerNode.context.destination;
+  if (destination !== null) spatial.gainNode.connect(destination);
+  positioned.delete(source);
+}
+
+function setAudioParamValue(param: AudioParam, value: number): void {
+  if (Number.isFinite(value)) param.value = value;
+}
+
 function getBusDestination(
   graph: Readonly<WebAudioMixerGraph>,
   bus: Readonly<WebAudioBusNode>,
@@ -435,6 +539,12 @@ function createWebAudioReverbImpulse(context: AudioContext, reverb: Readonly<Aud
   }
   return impulse;
 }
+
+const WEB_AUDIO_DISTANCE_MODELS: Readonly<Record<AudioDistanceModel, DistanceModelType>> = {
+  [AudioDistanceModel.Exponential]: 'exponential',
+  [AudioDistanceModel.Inverse]: 'inverse',
+  [AudioDistanceModel.Linear]: 'linear',
+};
 
 const WEB_AUDIO_FILTER_TYPES: Readonly<Record<string, BiquadFilterType>> = {
   [AudioFilterType.BandPass]: 'bandpass',

@@ -105,6 +105,26 @@ export interface HostAudioMixerCapability {
     target: AudioBusNodeHandle,
     gain: number,
   ): boolean;
+  /**
+   * Places the graph's listener, reading the fields of `listener` now; later changes to it reach the host
+   * only through another call. Returns whether it did. Absent when the host does not position sound.
+   */
+  setGraphListener?(graph: AudioMixerGraphHandle, listener: Readonly<AudioListener>): boolean;
+  /**
+   * Positions `source` as `emitter`, reading its fields now, or makes it unpositioned again for `null`; a
+   * positioned source is heard relative to the graph's listener, after its own gain and pan. Returns
+   * whether it did. Absent when the host does not position sound.
+   */
+  setSourceEmitter?(
+    graph: AudioMixerGraphHandle,
+    source: AudioSourceHandle,
+    emitter: Readonly<AudioEmitter> | null,
+  ): boolean;
+  /**
+   * The engine's per-frame step, run once by `updateAudioMixer` after it has pushed the listener and
+   * emitters. Absent when the host needs none.
+   */
+  updateMixerGraph?(graph: AudioMixerGraphHandle): void;
 }
 
 export interface HostAudioCapabilities {
@@ -217,6 +237,77 @@ export const AudioEffectExplanationReason = {
 
 export type AudioEffectExplanationReason =
   (typeof AudioEffectExplanationReason)[keyof typeof AudioEffectExplanationReason];
+
+/**
+ * How an emitter's level falls with distance `d` beyond `referenceDistance`, the three laws every
+ * positional engine shares. `d` below `referenceDistance` counts as `referenceDistance`.
+ * - `inverse`: `reference / (reference + rolloff * (d - reference))`.
+ * - `linear`: `1 - rolloff * (d - reference) / (max - reference)`, with `d` held at `maxDistance` beyond it
+ *   and `rolloff` held to `[0, 1]`, so the level stops falling at `maxDistance`.
+ * - `exponential`: `(d / reference) ^ -rolloff`.
+ */
+export const AudioDistanceModel = {
+  Exponential: 'exponential',
+  Inverse: 'inverse',
+  Linear: 'linear',
+} as const;
+
+export type AudioDistanceModel = (typeof AudioDistanceModel)[keyof typeof AudioDistanceModel];
+
+/**
+ * A positioned sound in the same world space as the listener. An emitter is plain data: it moves a voice
+ * only when `updateAudioMixer` pushes it to the engine.
+ */
+export interface AudioEmitter extends MediaEntity {
+  /** The full angle in degrees of the cone, around `direction`, inside which the emitter is heard at full level. */
+  coneInnerAngle: number;
+  /**
+   * The full angle in degrees of the cone outside which the emitter is heard at `coneOuterGain`; between the
+   * cones the level blends. 360 with an inner angle of 360 is omnidirectional.
+   */
+  coneOuterAngle: number;
+  coneOuterGain: number;
+  /** The axis of the cones. The cones only apply when it is not zero. */
+  directionX: number;
+  directionY: number;
+  directionZ: number;
+  distanceModel: AudioDistanceModel;
+  /** The distance past which the `linear` model stops falling; the other models ignore it. */
+  maxDistance: number;
+  /** The distance at and within which the emitter is heard at full level. */
+  referenceDistance: number;
+  /** How fast the level falls past `referenceDistance`; 0 never falls. */
+  rolloff: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/**
+ * The point the world is heard from, with its facing: `forward` and `up` need not be unit length but must
+ * not be parallel. The space is right-handed; the default faces -z with +y up, so +x is to the right.
+ */
+export interface AudioListener extends MediaEntity {
+  forwardX: number;
+  forwardY: number;
+  forwardZ: number;
+  upX: number;
+  upY: number;
+  upZ: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Why `explainAudioMixerSpatial` says `updateAudioMixer` positions nothing. */
+export const AudioMixerSpatialExplanationReason = {
+  Ready: 'ready',
+  /** The host does not position sound: it has no listener or no emitters. */
+  SpatialUnsupported: 'spatialUnsupported',
+} as const;
+
+export type AudioMixerSpatialExplanationReason =
+  (typeof AudioMixerSpatialExplanationReason)[keyof typeof AudioMixerSpatialExplanationReason];
 
 /** A second-order filter of `filterType` at `frequency` Hz. */
 export interface AudioFilterEffect extends AudioEffect {
