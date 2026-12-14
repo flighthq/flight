@@ -27,7 +27,7 @@ Space is right-handed: the default listener faces -z with +y up, so +x is to its
 follow three distance laws (inverse, linear, exponential) and a cone, with `max_distance` bounding only
 the linear law. Panning of a positioned stereo voice is the equal-power law of a stereo input.
 
-## Browser engine (`host-web`)
+## Browser engine (`media-web`)
 
 | Shared                  | Web Audio                                                                                   |
 | ----------------------- | ------------------------------------------------------------------------------------------- |

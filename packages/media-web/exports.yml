@@ -1,0 +1,14 @@
+# media-web: exports where the shared classifier gets it wrong.
+# The classifier defaults to public unless a pattern rule says protected.
+# This file lists only the disagreements.
+
+protected:
+  - getAudioSourceBufferSourceNode # low-level Web Audio node access
+  - getAudioSourceGainNode # low-level Web Audio node access
+  - PCM_STREAM_PROCESSOR_NAME # audio-worklet plumbing behind the stream capability
+  - createPcmStreamProcessorSource # audio-worklet plumbing behind the stream capability
+  - renderPcmStreamBlock # audio-worklet plumbing behind the stream capability
+  - buildWebAudioEffectStage # effect-node builders shared by the bus and voice chains
+  - clampWebAudioValue # effect-node builders shared by the bus and voice chains
+  - connectWebAudioEffectChain # effect-node builders shared by the bus and voice chains
+  - isWebAudioEffectKindSupported # effect-node builders shared by the bus and voice chains

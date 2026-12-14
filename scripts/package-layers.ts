@@ -160,6 +160,7 @@ const packageNamesByLayer: Readonly<Record<PackageLayer, readonly string[]>> = {
     '@flighthq/effects-canvas',
     '@flighthq/effects-gl',
     '@flighthq/effects-wgpu',
+    '@flighthq/media-web',
     '@flighthq/render-gl',
     '@flighthq/render-wgpu',
     '@flighthq/scene2d-canvas',

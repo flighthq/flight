@@ -65,6 +65,7 @@
     { "path": "./packages/log" },
     { "path": "./packages/materials" },
     { "path": "./packages/media" },
+    { "path": "./packages/media-web" },
     { "path": "./packages/mediasession" },
     { "path": "./packages/menu" },
     { "path": "./packages/midi" },

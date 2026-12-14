@@ -1,10 +1,4 @@
-import {
-  allocateWebCursorBackend,
-  createWebInputIngressSource,
-  webHostAudioDevice,
-  webHostAudioMixer,
-  webHostInputIngress,
-} from '@flighthq/host-web';
+import { allocateWebCursorBackend, createWebInputIngressSource, webHostInputIngress } from '@flighthq/host-web';
 import type { AudioChannel, AudioDeviceHandle, AudioResource, Shape } from '@flighthq/sdk';
 import {
   addAudioBusToMixer,
@@ -34,6 +28,8 @@ import {
   setAudioMixerMasterGain,
   setNodeCursor,
   setNodeHitTestEnabled,
+  webHostAudioDevice,
+  webHostAudioMixer,
 } from '@flighthq/sdk';
 
 import { canvas, render, scale } from './render.ts';

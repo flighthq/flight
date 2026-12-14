@@ -272,6 +272,10 @@
       "types": "./dist/media.d.ts",
       "default": "./dist/media.js"
     },
+    "./media-web": {
+      "types": "./dist/media-web.d.ts",
+      "default": "./dist/media-web.js"
+    },
     "./mediasession": {
       "types": "./dist/mediasession.d.ts",
       "default": "./dist/mediasession.js"
@@ -743,6 +747,7 @@
     "@flighthq/materials": "*",
     "@flighthq/math": "*",
     "@flighthq/media": "*",
+    "@flighthq/media-web": "*",
     "@flighthq/mediasession": "*",
     "@flighthq/menu": "*",
     "@flighthq/meshgeometry": "*",

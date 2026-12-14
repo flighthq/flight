@@ -18,6 +18,7 @@ export const TYPED_API_PACKAGES: readonly string[] = [
   '@flighthq/host-electron',
   '@flighthq/host-tauri',
   '@flighthq/host-web',
+  '@flighthq/media-web',
   '@flighthq/render',
   '@flighthq/scene2d-canvas',
   '@flighthq/scene2d-dom',

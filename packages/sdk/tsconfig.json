@@ -223,6 +223,9 @@
       "path": "../media/tsconfig.runtime.json"
     },
     {
+      "path": "../media-web"
+    },
+    {
       "path": "../mediasession"
     },
     {

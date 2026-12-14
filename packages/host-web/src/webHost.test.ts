@@ -1,4 +1,5 @@
 import { EntityRuntimeKey } from '@flighthq/entity/contract';
+import * as mediaWebContractApi from '@flighthq/media-web/contract';
 
 import * as contractApi from './contract.ts';
 import * as publicApi from './index.ts';
@@ -193,6 +194,12 @@ describe('webHost', () => {
     const host = publicApi.webHost as unknown as Record<string, unknown>;
     for (const [group, path, exportName] of LEAVES) {
       const groupValue = host[group] as Record<string, unknown>;
+      // The audio engine leaves are owned by @flighthq/media-web, whose own tests pin its lanes; web only
+      // composes them.
+      if (MEDIA_WEB_LEAVES.has(exportName)) {
+        expect(groupValue[path], `${group}.${path}`).toBe(Reflect.get(mediaWebContractApi, exportName));
+        continue;
+      }
       expect(Reflect.get(publicApi, exportName), exportName).toBe(Reflect.get(contractApi, exportName));
       expect(groupValue[path], `${group}.${path}`).toBe(Reflect.get(publicApi, exportName));
     }
@@ -302,3 +309,9 @@ const HOST_GROUP_NAMES = [
   'wgpu',
   'window',
 ];
+
+const MEDIA_WEB_LEAVES: ReadonlySet<string> = new Set([
+  'webHostAudioDevice',
+  'webHostAudioMixer',
+  'webHostAudioStream',
+]);

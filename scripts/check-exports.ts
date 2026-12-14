@@ -86,6 +86,7 @@ const GOVERNED_PACKAGES = [
   'materials',
   'math',
   'media',
+  'media-web',
   'mediasession',
   'menu',
   'meshgeometry',

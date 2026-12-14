@@ -689,6 +689,7 @@ export type {
 export * from '@flighthq/math';
 export type { MutableNumberArray } from '@flighthq/math/contract';
 export * from '@flighthq/media';
+export * from '@flighthq/media-web';
 export type { HostAudioCapabilities, HostAudioMixerCapability } from '@flighthq/media/contract';
 export * from '@flighthq/mediasession';
 export * from '@flighthq/menu';

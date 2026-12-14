@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 import * as hostWebContract from '../packages/host-web/src/contract.ts';
 import * as hostWebPublic from '../packages/host-web/src/index.ts';
+import * as mediaWebContract from '../packages/media-web/src/contract.ts';
+import * as mediaWebPublic from '../packages/media-web/src/index.ts';
 import * as mediaContract from '../packages/media/src/contract.ts';
 import * as mediaPublic from '../packages/media/src/index.ts';
 
@@ -22,9 +24,14 @@ const BROWSER_MEDIA_IDENTIFIERS = new Set([
   'HTMLVideoElement',
   'StereoPannerNode',
 ]);
-// The node and context lookups are intentionally a host-web-only structural extension. Portable
-// consumers see only HostAudioDeviceCapability, while host-web helpers narrow to these own operations.
+// The node and context lookups are intentionally a web-only structural extension. Portable
+// consumers see only HostAudioDeviceCapability, while media-web helpers narrow to these own operations.
 const WEB_AUDIO_DEVICE_EXTENSION_METHODS = ['getDeviceAudioContext', 'getSourceBufferSourceNode', 'getSourceGainNode'];
+// Optional mixer operations the web engine leaves absent because Web Audio has nothing for them to do:
+// its nodes advance on the audio thread, so there is no per-frame step.
+const WEB_AUDIO_MIXER_ABSENT_OPERATIONS: ReadonlySet<string> = new Set(['updateMixerGraph']);
+// Mixer operations that describe the engine rather than address one of its graphs.
+const ENGINE_SUPPORT_QUERIES: ReadonlySet<string> = new Set(['isEffectKindSupported']);
 const EXPECTED_MIXER_HANDLE_TYPES: ReadonlyMap<string, string> = new Map([
   ['AudioBusNodeHandle', "number & { readonly __brand: 'AudioBusNodeHandle' }"],
   ['AudioMixerGraphHandle', "number & { readonly __brand: 'AudioMixerGraphHandle' }"],
@@ -78,12 +85,12 @@ const RELOCATED_WEB_APIS = [
 // be constructed anywhere else, so the location invariant this table enforces is carried by the
 // webHostAudioDevice / webHostAudioMixer / webHostVideo entries below.
 const WEB_BACKEND_DECLARATIONS: ReadonlyMap<string, string> = new Map([
-  ['getAudioDeviceContext', 'packages/host-web/src/webAudioDevice.ts'],
-  ['getAudioSourceBufferSourceNode', 'packages/host-web/src/webAudioDevice.ts'],
-  ['getAudioSourceGainNode', 'packages/host-web/src/webAudioDevice.ts'],
-  ['hasAudioDeviceWebNodeAccess', 'packages/host-web/src/webAudioDevice.ts'],
-  ['webHostAudioDevice', 'packages/host-web/src/webAudioDevice.ts'],
-  ['webHostAudioMixer', 'packages/host-web/src/webAudioMixer.ts'],
+  ['getAudioDeviceContext', 'packages/media-web/src/webAudioDevice.ts'],
+  ['getAudioSourceBufferSourceNode', 'packages/media-web/src/webAudioDevice.ts'],
+  ['getAudioSourceGainNode', 'packages/media-web/src/webAudioDevice.ts'],
+  ['hasAudioDeviceWebNodeAccess', 'packages/media-web/src/webAudioDevice.ts'],
+  ['webHostAudioDevice', 'packages/media-web/src/webAudioDevice.ts'],
+  ['webHostAudioMixer', 'packages/media-web/src/webAudioMixer.ts'],
   ['webHostVideo', 'packages/host-web/src/webVideoCapability.ts'],
 ]);
 const REPOSITORY_SOURCE_TEXTS: readonly RepositorySourceText[] = [
@@ -126,8 +133,10 @@ describe('media host-seam closure', () => {
     const methods = interfaceMethods('HostAudioMixerCapability');
     expect(methods.length).toBeGreaterThan(0);
     // Only the operation that creates a graph may precede one; every other operation addresses a graph.
+    // A kind-support query asks about the engine, not a graph, so it is the one named exception.
     const notGraphFirst = methods
       .filter(({ returnType }) => returnType !== 'AudioMixerGraphHandle')
+      .filter(({ name }) => !ENGINE_SUPPORT_QUERIES.has(name))
       .filter(({ parameters }) => parameters[0] !== 'graph: AudioMixerGraphHandle')
       .map(({ name }) => name);
     expect(notGraphFirst).toEqual([]);
@@ -164,26 +173,32 @@ describe('media host-seam closure', () => {
     expect(methods.filter(({ text }) => referencesBrowserMediaType(text)).map(({ name }) => name)).toEqual([]);
   });
 
-  it('implements every declared media provider operation in host-web and composes the same singletons', () => {
+  it('implements every declared media provider operation on the web and composes the same singletons', () => {
     expect(providerOperationNames(exportedValue(hostWebContract, 'webHostVideo'))).toEqual(
       interfaceMethodNames('HostVideoCapability'),
     );
-    expect(providerOperationNames(exportedValue(hostWebContract, 'webHostAudioDevice'))).toEqual(
+    expect(providerOperationNames(exportedValue(mediaWebContract, 'webHostAudioDevice'))).toEqual(
       [...interfaceMethodNames('HostAudioDeviceCapability'), ...WEB_AUDIO_DEVICE_EXTENSION_METHODS].sort(),
     );
-    expect(providerOperationNames(exportedValue(hostWebContract, 'webHostAudioMixer'))).toEqual(
-      interfaceMethodNames('HostAudioMixerCapability'),
+    expect(providerOperationNames(exportedValue(mediaWebContract, 'webHostAudioMixer'))).toEqual(
+      interfaceMethodNames('HostAudioMixerCapability').filter((name) => !WEB_AUDIO_MIXER_ABSENT_OPERATIONS.has(name)),
     );
 
-    for (const name of ['webHostAudioDevice', 'webHostAudioMixer', 'webHostVideo']) {
-      const provider = exportedValue(hostWebContract, name);
-      expect(exportedValue(hostWebPublic, name), name).toBe(provider);
+    // The audio engine is owned by media-web; host-web composes it into webHost.
+    const providerLanes = [
+      ['webHostAudioDevice', mediaWebContract, mediaWebPublic],
+      ['webHostAudioMixer', mediaWebContract, mediaWebPublic],
+      ['webHostVideo', hostWebContract, hostWebPublic],
+    ] as const;
+    for (const [name, contractLane, publicLane] of providerLanes) {
+      const provider = exportedValue(contractLane, name);
+      expect(exportedValue(publicLane, name), name).toBe(provider);
       expect(composedMediaProvider(name), name).toBe(provider);
     }
   });
 
   it('keeps the web mixer on the runtime device-context resolver', () => {
-    const path = resolve(ROOT, 'packages/host-web/src/webAudioMixer.ts');
+    const path = resolve(ROOT, 'packages/media-web/src/webAudioMixer.ts');
     const source = parseSource(path, readFileSync(path, 'utf8'));
     const resolverCalls: string[] = [];
     const retiredHelperReferences: string[] = [];
@@ -247,7 +262,7 @@ describe('media host-seam closure', () => {
     }
   });
 
-  it('keeps browser media backend construction in host-web only', () => {
+  it('keeps browser media backend construction in host-web and media-web only', () => {
     const violations = [...WEB_BACKEND_DECLARATIONS].flatMap(([name, expected]) => {
       const actual = findExportedDeclarations(name);
       return actual.length === 1 && actual[0] === expected ? [] : [`${name}: ${actual.join(', ') || 'missing'}`];

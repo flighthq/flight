@@ -217,9 +217,9 @@ connectInteractionSignal(interaction, ball, 'onPointerUp', () => {
 Play a sound on each press:
 
 ```ts
-import { webHostAudioDecode, webHostAudioDevice, webHostNet } from '@flighthq/host-web';
+import { webHostAudioDecode, webHostNet } from '@flighthq/host-web';
 import type { AudioDeviceHandle } from '@flighthq/sdk';
-import { loadAudioResourceFromUrl, playAudioResource } from '@flighthq/sdk';
+import { loadAudioResourceFromUrl, playAudioResource, webHostAudioDevice } from '@flighthq/sdk';
 
 const sound = await loadAudioResourceFromUrl(webHostNet, webHostAudioDecode, 'click.mp3');
 

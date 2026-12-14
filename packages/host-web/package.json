@@ -62,6 +62,7 @@
     "@flighthq/keyboard": "*",
     "@flighthq/lifecycle": "*",
     "@flighthq/media": "*",
+    "@flighthq/media-web": "*",
     "@flighthq/mediasession": "*",
     "@flighthq/menu": "*",
     "@flighthq/midi": "*",
