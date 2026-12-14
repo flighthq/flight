@@ -58,8 +58,18 @@ export function getClipRegionContoursGuard(): ClipRegionContoursGuard | null {
   return runtime.contoursGuard;
 }
 
+export function getClipRegionReleaseGuard(): ClipRegionReleaseGuard | null {
+  let runtime = getBoundClipRegionRuntime();
+  return runtime.releaseGuard;
+}
+
 function getClipRegionRuntime(state: ClipRegionStateRaw): ClipRegionRuntime {
   return clipRegionStateStateStore.get(state)!;
+}
+
+export function getClipRegionUseGuard(): ClipRegionUseGuard | null {
+  let runtime = getBoundClipRegionRuntime();
+  return runtime.useGuard;
 }
 
 export function isClipRegionReleased(clip: ClipRegion): boolean {
@@ -91,16 +101,6 @@ export function setClipRegionReleaseGuardSlot(guard: ClipRegionReleaseGuard | nu
 export function setClipRegionUseGuardSlot(guard: ClipRegionUseGuard | null): void {
   let runtime = getBoundClipRegionRuntime();
   runtime.useGuard = guard;
-}
-
-export function snapshotClipRegionReleaseGuard(clip: ClipRegion): readonly [ClipRegionReleaseGuard | null, boolean] {
-  let runtime = getBoundClipRegionRuntime();
-  return [runtime.releaseGuard, clipRegionRuntimeContains(runtime, clip)];
-}
-
-export function snapshotClipRegionUseGuard(clip: ClipRegion): readonly [ClipRegionUseGuard | null, boolean] {
-  let runtime = getBoundClipRegionRuntime();
-  return [runtime.useGuard, clipRegionRuntimeContains(runtime, clip)];
 }
 
 // Crate-private `ClipRegionState.state`, keyed by entity identity and reachable only from this package's modules.

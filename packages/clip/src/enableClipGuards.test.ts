@@ -11,6 +11,7 @@ import {
   disableClipGuards,
   enableClipGuards,
   releaseClipRegion,
+  setClipRegionToContours,
 } from './contract.ts';
 
 describe('disableClipGuards', () => {
@@ -34,6 +35,25 @@ describe('disableClipGuards', () => {
 });
 
 describe('enableClipGuards', () => {
+  it('stays silent for valid contours live uses and single releases', () => {
+    const logs = createLogState();
+    const sink = createMemoryLogSink(16);
+    setLogSink(logs, sink.sink);
+    enableClipGuards(logs, () => 10.0);
+    const triangle = [[0.0, 0.0, 10.0, 0.0, 0.0, 10.0]];
+    const region = createClipRegionFromContours(triangle, 'nonZero');
+    setClipRegionToContours(region, triangle, 'evenOdd');
+    clipRegionContainsPoint(region, 1.0, 1.0);
+    const pooled = acquireClipRegion();
+    clipRegionContainsPoint(pooled, 0.0, 0.0);
+    releaseClipRegion(pooled);
+    let entries = [] as never[];
+    getMemoryLogSinkEntries(entries, sink);
+    expect(entries.length === 0).toBe(true);
+    disableClipGuards();
+    acquireClipRegion();
+  });
+
   it('reports each lifecycle diagnostic once', () => {
     const logs = createLogState();
     const sink = createMemoryLogSink(16);

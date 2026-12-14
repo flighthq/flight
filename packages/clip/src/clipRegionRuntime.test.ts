@@ -5,13 +5,13 @@ import {
   clipRegionStateStateStore,
   createClipRegionState,
   getClipRegionContoursGuard,
+  getClipRegionReleaseGuard,
+  getClipRegionUseGuard,
   isClipRegionReleased,
   releaseClipRegionToPool,
   setClipRegionContoursGuardSlot,
   setClipRegionReleaseGuardSlot,
   setClipRegionUseGuardSlot,
-  snapshotClipRegionReleaseGuard,
-  snapshotClipRegionUseGuard,
 } from './clipRegionRuntime.ts';
 import { acquireClipRegion } from './contract.ts';
 
@@ -37,6 +37,24 @@ describe('getClipRegionContoursGuard', () => {
     setClipRegionContoursGuardSlot(guard);
     expect(getClipRegionContoursGuard()).toBe(guard);
     setClipRegionContoursGuardSlot(null);
+  });
+});
+
+describe('getClipRegionReleaseGuard', () => {
+  it('reads the current release guard', () => {
+    const guard = () => undefined;
+    setClipRegionReleaseGuardSlot(guard);
+    expect(getClipRegionReleaseGuard()).toBe(guard);
+    setClipRegionReleaseGuardSlot(null);
+  });
+});
+
+describe('getClipRegionUseGuard', () => {
+  it('reads the current use guard', () => {
+    const guard = () => undefined;
+    setClipRegionUseGuardSlot(guard);
+    expect(getClipRegionUseGuard()).toBe(guard);
+    setClipRegionUseGuardSlot(null);
   });
 });
 
@@ -71,48 +89,20 @@ describe('setClipRegionContoursGuardSlot', () => {
 
 describe('setClipRegionReleaseGuardSlot', () => {
   it('replaces and clears the release guard', () => {
-    const clip = acquireClipRegion();
     const guard = () => undefined;
     setClipRegionReleaseGuardSlot(guard);
-    expect(snapshotClipRegionReleaseGuard(clip)).toEqual([guard, false]);
+    expect(getClipRegionReleaseGuard()).toBe(guard);
     setClipRegionReleaseGuardSlot(null);
-    expect(snapshotClipRegionReleaseGuard(clip)).toEqual([null, false]);
+    expect(getClipRegionReleaseGuard()).toBeNull();
   });
 });
 
 describe('setClipRegionUseGuardSlot', () => {
   it('replaces and clears the use guard', () => {
-    const clip = acquireClipRegion();
     const guard = () => undefined;
     setClipRegionUseGuardSlot(guard);
-    expect(snapshotClipRegionUseGuard(clip)).toEqual([guard, false]);
+    expect(getClipRegionUseGuard()).toBe(guard);
     setClipRegionUseGuardSlot(null);
-    expect(snapshotClipRegionUseGuard(clip)).toEqual([null, false]);
-  });
-});
-
-describe('snapshotClipRegionReleaseGuard', () => {
-  it('returns the guard and release state atomically', () => {
-    const clip = acquireClipRegion();
-    const guard = () => undefined;
-    setClipRegionReleaseGuardSlot(guard);
-    expect(snapshotClipRegionReleaseGuard(clip)).toEqual([guard, false]);
-    releaseClipRegionToPool(clip);
-    expect(snapshotClipRegionReleaseGuard(clip)).toEqual([guard, true]);
-    expect(acquireClipRegionFromPool()).toBe(clip);
-    setClipRegionReleaseGuardSlot(null);
-  });
-});
-
-describe('snapshotClipRegionUseGuard', () => {
-  it('returns the guard and release state atomically', () => {
-    const clip = acquireClipRegion();
-    const guard = () => undefined;
-    setClipRegionUseGuardSlot(guard);
-    expect(snapshotClipRegionUseGuard(clip)).toEqual([guard, false]);
-    releaseClipRegionToPool(clip);
-    expect(snapshotClipRegionUseGuard(clip)).toEqual([guard, true]);
-    expect(acquireClipRegionFromPool()).toBe(clip);
-    setClipRegionUseGuardSlot(null);
+    expect(getClipRegionUseGuard()).toBeNull();
   });
 });

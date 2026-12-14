@@ -367,29 +367,32 @@ describe('releaseClipRegion', () => {
 });
 
 describe('setClipRegionContoursGuard', () => {
-  it('replaces the module callback slot', () => {
+  it('calls the installed slot with every contour set valid or not', () => {
     const calls = guardCalls();
     const recorded = calls;
-    setClipRegionContoursGuard((_unused0, _unused1) => {
-      recorded.value.values.push(1);
+    setClipRegionContoursGuard((contours) => {
+      recorded.value.values.push(contours.length);
     });
     createClipRegionFromContours([[0.0, 0.0, 1.0]], 'nonZero');
-    expect(calls.value.values.length).toEqual(1);
+    const clip = createClipRegionFromContours(triangle(), 'nonZero');
+    setClipRegionToContours(clip, triangle(), 'nonZero');
+    expect(calls.value.values).toEqual([1, 1, 1]);
     setClipRegionContoursGuard(null);
   });
 });
 
 describe('setClipRegionReleaseGuard', () => {
-  it('replaces the module callback slot', () => {
+  it('calls the installed slot before every release', () => {
     const calls = guardCalls();
     const recorded = calls;
-    setClipRegionReleaseGuard((_unused0) => {
-      recorded.value.values.push(1);
+    setClipRegionReleaseGuard((clip) => {
+      recorded.value.values.push(explainClipRegion(clip).status === 'released' ? 1 : 0);
     });
     const clip = acquireClipRegion();
     releaseClipRegion(clip);
     releaseClipRegion(clip);
-    expect(calls.value.values.length).toEqual(1);
+    // The slot runs before each release, so it sees the second release as a double release.
+    expect(calls.value.values).toEqual([0, 1]);
     acquireClipRegion();
     acquireClipRegion();
     setClipRegionReleaseGuard(null);
@@ -420,16 +423,17 @@ describe('setClipRegionToRectangle', () => {
 });
 
 describe('setClipRegionUseGuard', () => {
-  it('replaces the module callback slot', () => {
+  it('calls the installed slot on every use', () => {
     const calls = guardCalls();
     const recorded = calls;
-    setClipRegionUseGuard((_unused0) => {
-      recorded.value.values.push(1);
+    setClipRegionUseGuard((clip) => {
+      recorded.value.values.push(explainClipRegion(clip).status === 'released' ? 1 : 0);
     });
     const clip = acquireClipRegion();
+    clipRegionContainsPoint(clip, 0.0, 0.0);
     releaseClipRegion(clip);
     clipRegionContainsPoint(clip, 0.0, 0.0);
-    expect(calls.value.values.length).toEqual(1);
+    expect(calls.value.values).toEqual([0, 1]);
     acquireClipRegion();
     setClipRegionUseGuard(null);
   });

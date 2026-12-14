@@ -4,7 +4,13 @@
 import type { LogState } from '@flighthq/log/contract';
 
 import { logClipWarning } from './clipLog.ts';
-import { setClipRegionContoursGuard, setClipRegionReleaseGuard, setClipRegionUseGuard } from './clipRegion.ts';
+import {
+  explainClipRegionContours,
+  setClipRegionContoursGuard,
+  setClipRegionReleaseGuard,
+  setClipRegionUseGuard,
+} from './clipRegion.ts';
+import { isClipRegionReleased } from './clipRegionRuntime.ts';
 import { getClipRegionContoursReasonString } from './clipRegionStrings.ts';
 
 const DOUBLE_RELEASE_MESSAGE =
@@ -20,13 +26,19 @@ export function disableClipGuards(): void {
 }
 
 /**
- * Installs the opt-in lifecycle diagnostics. The clock capability is captured now but sampled only
- * if an invalid contour, double release, or use-after-release is actually observed.
+ * Installs the opt-in lifecycle diagnostics. Core only calls an installed guard; the contour
+ * validation and pool-membership checks run here, so a build that never enables guards carries
+ * neither. The clock capability is captured now but sampled only if an invalid contour, double
+ * release, or use-after-release is actually observed.
  */
 export function enableClipGuards(logState: Readonly<LogState>, clock: () => number): void {
   const contourLog = logState;
   const contourClock = clock;
-  setClipRegionContoursGuard((explanation, _unused0) => {
+  setClipRegionContoursGuard((contours) => {
+    const explanation = explainClipRegionContours(contours);
+    if (explanation === null) {
+      return;
+    }
     const reason = getClipRegionContoursReasonString(explanation.reason);
     const key = `clip:invalid-contour:${reason}`;
     const message = `createClipRegionFromContours: contour ${explanation.contourIndex} has ${explanation.coordinateCount} coordinates (${reason}). Contours require at least three complete x/y pairs.`;
@@ -34,11 +46,17 @@ export function enableClipGuards(logState: Readonly<LogState>, clock: () => numb
   });
   const releaseLog = logState;
   const releaseClock = clock;
-  setClipRegionReleaseGuard((_unused0) => {
+  setClipRegionReleaseGuard((clip) => {
+    if (!isClipRegionReleased(clip)) {
+      return;
+    }
     logClipWarning(releaseLog, releaseClock(), 'clip:double-release', DOUBLE_RELEASE_MESSAGE);
   });
   const useLog = logState;
-  setClipRegionUseGuard((_unused0) => {
+  setClipRegionUseGuard((clip) => {
+    if (!isClipRegionReleased(clip)) {
+      return;
+    }
     logClipWarning(useLog, clock(), 'clip:use-after-release', USE_AFTER_RELEASE_MESSAGE);
   });
 }

@@ -2,8 +2,10 @@ use std::sync::Arc;
 
 use crate::clip_log::log_clip_warning;
 use crate::clip_region::{
-    set_clip_region_contours_guard, set_clip_region_release_guard, set_clip_region_use_guard,
+    explain_clip_region_contours, set_clip_region_contours_guard, set_clip_region_release_guard,
+    set_clip_region_use_guard,
 };
+use crate::clip_region_runtime::is_clip_region_released;
 use crate::clip_region_strings::get_clip_region_contours_reason_string;
 
 const DOUBLE_RELEASE_MESSAGE: &str = "releaseClipRegion: this region is already in the pool, so it is being released twice. Two later acquireClipRegion calls will hand back the same object and the clips will alias each other. Every acquireClipRegion pairs with exactly one releaseClipRegion, and the region must not be used after release.";
@@ -15,8 +17,10 @@ pub fn disable_clip_guards() {
     set_clip_region_use_guard(None);
 }
 
-/// Installs the opt-in lifecycle diagnostics. The clock capability is captured now but sampled only
-/// if an invalid contour, double release, or use-after-release is actually observed.
+/// Installs the opt-in lifecycle diagnostics. Core only calls an installed guard; the contour
+/// validation and pool-membership checks run here, so a build that never enables guards carries
+/// neither. The clock capability is captured now but sampled only if an invalid contour, double
+/// release, or use-after-release is actually observed.
 // flight-lint: allow(f64) the injected clock returns a millisecond operation timestamp
 pub fn enable_clip_guards(
     log_state: &flight_log::LogStateRef,
@@ -24,7 +28,10 @@ pub fn enable_clip_guards(
 ) {
     let contour_log = log_state.clone();
     let contour_clock = clock.clone();
-    set_clip_region_contours_guard(Some(Arc::new(move |explanation, _| {
+    set_clip_region_contours_guard(Some(Arc::new(move |contours| {
+        let Some(explanation) = explain_clip_region_contours(contours) else {
+            return;
+        };
         let reason = get_clip_region_contours_reason_string(explanation.reason);
         let key = format!("clip:invalid-contour:{reason}");
         let message = format!(
@@ -36,7 +43,10 @@ pub fn enable_clip_guards(
 
     let release_log = log_state.clone();
     let release_clock = clock.clone();
-    set_clip_region_release_guard(Some(Arc::new(move |_| {
+    set_clip_region_release_guard(Some(Arc::new(move |clip| {
+        if !is_clip_region_released(clip) {
+            return;
+        }
         log_clip_warning(
             &release_log,
             release_clock(),
@@ -46,7 +56,10 @@ pub fn enable_clip_guards(
     })));
 
     let use_log = log_state.clone();
-    set_clip_region_use_guard(Some(Arc::new(move |_| {
+    set_clip_region_use_guard(Some(Arc::new(move |clip| {
+        if !is_clip_region_released(clip) {
+            return;
+        }
         log_clip_warning(
             &use_log,
             clock(),

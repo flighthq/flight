@@ -60,8 +60,7 @@ pub struct ClipRegionContoursExplanation {
 }
 
 // flight-lint: allow(f64) contour guards receive the exact f64 source coordinate arrays
-pub type ClipRegionContoursGuard =
-    Arc<dyn Fn(&ClipRegionContoursExplanation, &[Vec<f64>]) + Send + Sync>;
+pub type ClipRegionContoursGuard = Arc<dyn Fn(&[Vec<f64>]) + Send + Sync>;
 
 pub type ClipRegionReleaseGuard = Arc<dyn Fn(&Ref<ClipRegion>) + Send + Sync>;
 

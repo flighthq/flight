@@ -23,10 +23,7 @@ export interface ClipRegionContoursExplanation {
   reason: ClipRegionContoursReason;
 }
 
-export type ClipRegionContoursGuard = (
-  explanation: Readonly<ClipRegionContoursExplanation>,
-  contours: Readonly<ReadonlyArray<ReadonlyArray<number>>>,
-) => void;
+export type ClipRegionContoursGuard = (contours: Readonly<ReadonlyArray<ReadonlyArray<number>>>) => void;
 
 export type ClipRegionReleaseGuard = (clip: Readonly<ClipRegion>) => void;
 

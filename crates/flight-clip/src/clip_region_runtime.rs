@@ -66,8 +66,20 @@ pub fn get_clip_region_contours_guard() -> Option<ClipRegionContoursGuard> {
     return runtime.contours_guard.clone();
 }
 
+pub fn get_clip_region_release_guard() -> Option<ClipRegionReleaseGuard> {
+    let runtime = get_bound_clip_region_runtime();
+    let runtime = runtime.read().unwrap();
+    return runtime.release_guard.clone();
+}
+
 fn get_clip_region_runtime(state: &ClipRegionState) -> Ref<ClipRegionRuntime> {
     return state.state.clone();
+}
+
+pub fn get_clip_region_use_guard() -> Option<ClipRegionUseGuard> {
+    let runtime = get_bound_clip_region_runtime();
+    let runtime = runtime.read().unwrap();
+    return runtime.use_guard.clone();
 }
 
 pub fn is_clip_region_released(clip: &Ref<ClipRegion>) -> bool {
@@ -104,28 +116,6 @@ pub fn set_clip_region_use_guard_slot(guard: Option<ClipRegionUseGuard>) {
     let runtime = get_bound_clip_region_runtime();
     let mut runtime = runtime.write().unwrap();
     runtime.use_guard = guard;
-}
-
-pub fn snapshot_clip_region_release_guard(
-    clip: &Ref<ClipRegion>,
-) -> (Option<ClipRegionReleaseGuard>, bool) {
-    let runtime = get_bound_clip_region_runtime();
-    let runtime = runtime.read().unwrap();
-    return (
-        runtime.release_guard.clone(),
-        clip_region_runtime_contains(&runtime, clip),
-    );
-}
-
-pub fn snapshot_clip_region_use_guard(
-    clip: &Ref<ClipRegion>,
-) -> (Option<ClipRegionUseGuard>, bool) {
-    let runtime = get_bound_clip_region_runtime();
-    let runtime = runtime.read().unwrap();
-    return (
-        runtime.use_guard.clone(),
-        clip_region_runtime_contains(&runtime, clip),
-    );
 }
 
 impl Default for ClipRegionState {

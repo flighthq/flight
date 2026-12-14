@@ -3,10 +3,10 @@
 use std::sync::{Arc, RwLock};
 
 use crate::clip_region_runtime::{
-    acquire_clip_region_from_pool, get_clip_region_contours_guard, is_clip_region_released,
-    release_clip_region_to_pool, set_clip_region_contours_guard_slot,
-    set_clip_region_release_guard_slot, set_clip_region_use_guard_slot,
-    snapshot_clip_region_release_guard, snapshot_clip_region_use_guard,
+    acquire_clip_region_from_pool, get_clip_region_contours_guard, get_clip_region_release_guard,
+    get_clip_region_use_guard, is_clip_region_released, release_clip_region_to_pool,
+    set_clip_region_contours_guard_slot, set_clip_region_release_guard_slot,
+    set_clip_region_use_guard_slot,
 };
 use crate::types::*;
 use flight_entity::{EntityConstruction, Ref, allocate_entity};
@@ -50,9 +50,7 @@ pub fn initialize_clip_region_from_contours(
     contours: &[Vec<f64>],
     winding: PathWinding,
 ) {
-    let explanation = explain_clip_region_contours(contours);
-    let guard = get_clip_region_contours_guard();
-    call_clip_region_contours_guard(explanation, guard, contours);
+    call_clip_region_contours_guard(contours);
     out.rect = create_rectangle(0.0, 0.0, 0.0, 0.0);
     set_rectangle_to_contours_bounds(&mut out.rect, contours);
     out.contours = Some(copy_clip_region_contours(contours));
@@ -76,18 +74,11 @@ pub fn acquire_clip_region() -> Ref<ClipRegion> {
     return create_empty_clip_region();
 }
 
-fn call_clip_region_contours_guard(
-    explanation: Option<ClipRegionContoursExplanation>,
-    guard: Option<ClipRegionContoursGuard>,
-    contours: &[Vec<f64>],
-) {
-    let Some(issue) = explanation else {
-        return;
-    };
-    let Some(installed_guard) = guard else {
-        return;
-    };
-    installed_guard(&issue, contours);
+// flight-lint: allow(f64) clip contours preserve the source Path.data coordinate precision
+fn call_clip_region_contours_guard(contours: &[Vec<f64>]) {
+    if let Some(guard) = get_clip_region_contours_guard() {
+        guard(contours);
+    }
 }
 
 pub fn clip_region_contains_clip_region(a: &Ref<ClipRegion>, b: &Ref<ClipRegion>) -> bool {
@@ -260,12 +251,8 @@ pub fn get_clip_region_bounds(out: &mut Rectangle, clip: &Ref<ClipRegion>) {
 }
 
 fn guard_clip_region_use(clip: &Ref<ClipRegion>) {
-    let (guard, released) = snapshot_clip_region_use_guard(clip);
-    let Some(installed_guard) = guard else {
-        return;
-    };
-    if released {
-        installed_guard(clip);
+    if let Some(guard) = get_clip_region_use_guard() {
+        guard(clip);
     }
 }
 
@@ -418,13 +405,8 @@ fn point_in_contours(contours: &[Vec<f64>], winding: PathWinding, px: f64, py: f
 }
 
 pub fn release_clip_region(clip: &Ref<ClipRegion>) {
-    let (guard, released) = snapshot_clip_region_release_guard(clip);
-    if !released {
-        release_clip_region_to_pool(clip);
-        return;
-    }
-    if let Some(installed_guard) = guard {
-        installed_guard(clip);
+    if let Some(guard) = get_clip_region_release_guard() {
+        guard(clip);
     }
     release_clip_region_to_pool(clip);
 }
@@ -478,9 +460,7 @@ pub fn set_clip_region_to_contours(
     winding: PathWinding,
 ) {
     guard_clip_region_use(out);
-    let explanation = explain_clip_region_contours(contours);
-    let guard = get_clip_region_contours_guard();
-    call_clip_region_contours_guard(explanation, guard, contours);
+    call_clip_region_contours_guard(contours);
     let mut out = out.write().unwrap();
     let mutable_out: &mut EntityConstruction<ClipRegion> = &mut out;
     set_rectangle_to_contours_bounds(&mut mutable_out.rect, contours);

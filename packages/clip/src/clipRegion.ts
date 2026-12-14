@@ -19,13 +19,13 @@ import type { MatrixLike, Rectangle, RectangleLike } from '@flighthq/geometry/co
 import {
   acquireClipRegionFromPool,
   getClipRegionContoursGuard,
+  getClipRegionReleaseGuard,
+  getClipRegionUseGuard,
   isClipRegionReleased,
   releaseClipRegionToPool,
   setClipRegionContoursGuardSlot,
   setClipRegionReleaseGuardSlot,
   setClipRegionUseGuardSlot,
-  snapshotClipRegionReleaseGuard,
-  snapshotClipRegionUseGuard,
 } from './clipRegionRuntime.ts';
 import type {
   ClipRegion,
@@ -91,20 +91,11 @@ export function clipRegionIntersectsClipRegion(a: ClipRegion, b: ClipRegion): bo
   return intersectsRectangle(aRect, bRect);
 }
 
-function callClipRegionContoursGuard(
-  explanation: ClipRegionContoursExplanation | null,
-  guard: ClipRegionContoursGuard | null,
-  contours: Readonly<number[][]>,
-): void {
-  const issue = explanation;
-  if (issue === null) {
-    return;
+function callClipRegionContoursGuard(contours: Readonly<number[][]>): void {
+  const guard = getClipRegionContoursGuard();
+  if (guard !== null) {
+    guard(contours);
   }
-  const installedGuard = guard;
-  if (installedGuard === null) {
-    return;
-  }
-  installedGuard(issue, contours);
 }
 
 export function clipRegionIntersectsRectangle(clip: ClipRegion, rectangle: Readonly<RectangleLike>): boolean {
@@ -238,9 +229,7 @@ export function initializeClipRegionFromContours(
   contours: Readonly<number[][]>,
   winding: PathWinding,
 ): void {
-  const explanation = explainClipRegionContours(contours);
-  const guard = getClipRegionContoursGuard();
-  callClipRegionContoursGuard(explanation ?? null, guard ?? null, contours);
+  callClipRegionContoursGuard(contours);
   out.rect = createRectangle(0.0, 0.0, 0.0, 0.0);
   setRectangleToContoursBounds(out.rect, contours);
   out.contours = copyClipRegionContours(contours);
@@ -256,13 +245,9 @@ export function initializeClipRegionFromRectangle(out: ClipRegion, rectangle: Re
 }
 
 function guardClipRegionUse(clip: ClipRegion): void {
-  const [guard, released] = snapshotClipRegionUseGuard(clip);
-  const installedGuard = guard;
-  if (installedGuard === null) {
-    return;
-  }
-  if (released) {
-    installedGuard(clip);
+  const guard = getClipRegionUseGuard();
+  if (guard !== null) {
+    guard(clip);
   }
 }
 
@@ -415,14 +400,9 @@ function pointInContours(contours: Readonly<number[][]>, winding: PathWinding, p
 }
 
 export function releaseClipRegion(clip: ClipRegion): void {
-  const [guard, released] = snapshotClipRegionReleaseGuard(clip);
-  if (!released) {
-    releaseClipRegionToPool(clip);
-    return;
-  }
+  const guard = getClipRegionReleaseGuard();
   if (guard !== null) {
-    const installedGuard = guard;
-    installedGuard(clip);
+    guard(clip);
   }
   releaseClipRegionToPool(clip);
 }
@@ -472,9 +452,7 @@ export function setClipRegionReleaseGuard(guard: ClipRegionReleaseGuard | null):
 
 export function setClipRegionToContours(out: ClipRegion, contours: Readonly<number[][]>, winding: PathWinding): void {
   guardClipRegionUse(out);
-  const explanation = explainClipRegionContours(contours);
-  const guard = getClipRegionContoursGuard();
-  callClipRegionContoursGuard(explanation ?? null, guard ?? null, contours);
+  callClipRegionContoursGuard(contours);
   const mutableOut: EntityConstruction<ClipRegion> = out;
   setRectangleToContoursBounds(mutableOut.rect, contours);
   mutableOut.contours = copyClipRegionContours(contours);
