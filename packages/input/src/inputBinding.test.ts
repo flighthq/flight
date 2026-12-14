@@ -1,5 +1,6 @@
 import type { InputIngressSource, ProviderRef } from '@flighthq/host/contract';
 import { connectSignal } from '@flighthq/signals/contract';
+import type { Signal } from '@flighthq/signals/contract';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -16,8 +17,22 @@ import {
   detachRelativePointerInput,
   detachTextInput,
   detachWheelInput,
+  dispatchInputGamepadAxisMove,
+  dispatchInputGamepadButtonDown,
+  dispatchInputGamepadButtonUp,
+  dispatchInputGamepadConnect,
+  dispatchInputGamepadDisconnect,
   dispatchInputKeyDown,
+  dispatchInputKeyUp,
+  dispatchInputPointerCancel,
+  dispatchInputPointerDown,
   dispatchInputPointerLeave,
+  dispatchInputPointerMove,
+  dispatchInputPointerMoveRelative,
+  dispatchInputPointerUp,
+  dispatchInputTextEdit,
+  dispatchInputTextInput,
+  dispatchInputWheel,
   setInputCursorPosition,
   setInputTextCandidateRectangle,
 } from './contract.ts';
@@ -29,9 +44,14 @@ import type {
   InputIngressAttach,
   InputIngressRelease,
   InputIngressSink,
+  InputGamepadAxisData,
+  InputGamepadButtonData,
+  InputGamepadConnectData,
   InputKeyboardData,
+  InputManagerRaw,
   InputPointerData,
   InputTextCandidateRectangle,
+  InputTextData,
 } from './contract.ts';
 
 interface Recorder {
@@ -96,6 +116,46 @@ function keyboardData(keyCode: number): InputKeyboardData {
 
 function identity(): Readonly<number[]> {
   return [] as never[];
+}
+
+function pointerData(pointerId: number): InputPointerData {
+  return {
+    altKey: false,
+    button: 0,
+    buttons: 1,
+    ctrlKey: false,
+    deltaX: 0,
+    deltaY: 0,
+    deviceId: 1,
+    height: 1,
+    isPrimary: true,
+    metaKey: false,
+    pointerId,
+    pointerType: 'mouse',
+    pressure: 0.5,
+    shiftKey: false,
+    tiltX: 0,
+    tiltY: 0,
+    timeStamp: 1,
+    twist: 0,
+    wheelMode: 'pixels',
+    width: 1,
+    x: 10,
+    y: 20,
+  };
+}
+
+function expectPortableDispatch<T>(
+  signal: Signal<T>,
+  dispatch: (data: Readonly<T>) => void,
+  data: T,
+): void {
+  let received: T | undefined;
+  connectSignal(signal, (value) => {
+    received = value;
+  });
+  dispatch(data);
+  expect(received).toBe(data);
 }
 
 describe('attachGamepadInput', () => {
@@ -288,6 +348,146 @@ describe('detachWheelInput', () => {
     attachWheelInput(host, manager, source, undefined);
     detachWheelInput(manager, source);
     expect(recorder.releases.value.length).toEqual(1);
+  });
+});
+
+describe('dispatchInputGamepadAxisMove', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data: InputGamepadAxisData = { axis: 1, gamepad: 2, timeStamp: 3, value: 0.5 };
+    expectPortableDispatch(manager.onGamepadAxisMove, (event) => dispatchInputGamepadAxisMove(manager, event), data);
+  });
+});
+
+describe('dispatchInputGamepadButtonDown', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data: InputGamepadButtonData = { button: 1, gamepad: 2, timeStamp: 3, value: 1 };
+    expectPortableDispatch(
+      manager.onGamepadButtonDown,
+      (event) => dispatchInputGamepadButtonDown(manager, event),
+      data,
+    );
+  });
+});
+
+describe('dispatchInputGamepadButtonUp', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data: InputGamepadButtonData = { button: 1, gamepad: 2, timeStamp: 3, value: 0 };
+    expectPortableDispatch(manager.onGamepadButtonUp, (event) => dispatchInputGamepadButtonUp(manager, event), data);
+  });
+});
+
+describe('dispatchInputGamepadConnect', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data: InputGamepadConnectData = { gamepad: 2, id: 'pad', mapping: 'standard' };
+    expectPortableDispatch(manager.onGamepadConnect, (event) => dispatchInputGamepadConnect(manager, event), data);
+  });
+});
+
+describe('dispatchInputGamepadDisconnect', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data: InputGamepadConnectData = { gamepad: 2, id: 'pad', mapping: 'standard' };
+    expectPortableDispatch(
+      manager.onGamepadDisconnect,
+      (event) => dispatchInputGamepadDisconnect(manager, event),
+      data,
+    );
+  });
+});
+
+describe('dispatchInputKeyDown', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data = keyboardData(65);
+    expectPortableDispatch(manager.onKeyDown, (event) => dispatchInputKeyDown(manager, event), data);
+  });
+});
+
+describe('dispatchInputKeyUp', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data = keyboardData(65);
+    expectPortableDispatch(manager.onKeyUp, (event) => dispatchInputKeyUp(manager, event), data);
+  });
+});
+
+describe('dispatchInputPointerCancel', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data = pointerData(1);
+    expectPortableDispatch(manager.onPointerCancel, (event) => dispatchInputPointerCancel(manager, event), data);
+  });
+});
+
+describe('dispatchInputPointerDown', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data = pointerData(1);
+    expectPortableDispatch(manager.onPointerDown, (event) => dispatchInputPointerDown(manager, event), data);
+  });
+});
+
+describe('dispatchInputPointerLeave', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data = pointerData(1);
+    expectPortableDispatch(manager.onPointerLeave, (event) => dispatchInputPointerLeave(manager, event), data);
+  });
+});
+
+describe('dispatchInputPointerMove', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data = pointerData(1);
+    expectPortableDispatch(manager.onPointerMove, (event) => dispatchInputPointerMove(manager, event), data);
+  });
+});
+
+describe('dispatchInputPointerMoveRelative', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data = pointerData(1);
+    expectPortableDispatch(
+      manager.onPointerMoveRelative,
+      (event) => dispatchInputPointerMoveRelative(manager, event),
+      data,
+    );
+  });
+});
+
+describe('dispatchInputPointerUp', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data = pointerData(1);
+    expectPortableDispatch(manager.onPointerUp, (event) => dispatchInputPointerUp(manager, event), data);
+  });
+});
+
+describe('dispatchInputTextEdit', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data: InputTextData = { isComposing: true, selectionBeginIndex: 0, selectionEndIndex: 2, text: 'ab' };
+    expectPortableDispatch(manager.onTextEdit, (event) => dispatchInputTextEdit(manager, event), data);
+  });
+});
+
+describe('dispatchInputTextInput', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data: InputTextData = { isComposing: false, selectionBeginIndex: -1, selectionEndIndex: -1, text: 'ab' };
+    expectPortableDispatch(manager.onTextInput, (event) => dispatchInputTextInput(manager, event), data);
+  });
+});
+
+describe('dispatchInputWheel', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data = pointerData(1);
+    expectPortableDispatch(manager.onWheel, (event) => dispatchInputWheel(manager, event), data);
   });
 });
 

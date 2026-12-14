@@ -1136,6 +1136,39 @@ describe('detachWindowVisibility', () => {
   });
 });
 
+describe('dispatchWindowFocus', () => {
+  it('updates the focus mirror and emits the matching portable signal', () => {
+    const win = createAppWindow();
+    const events: string[] = [];
+    connectSignal(win.onFocusIn, () => events.push('in'));
+    connectSignal(win.onFocusOut, () => events.push('out'));
+    dispatchWindowFocus(win, { focused: true });
+    dispatchWindowFocus(win, { focused: false });
+    expect(win.focused).toBe(false);
+    expect(events).toEqual(['in', 'out']);
+  });
+});
+
+describe('dispatchWindowResize', () => {
+  it('updates logical content size and emits resize once', () => {
+    const win = createAppWindow();
+    let resized = 0;
+    connectSignal(win.onResize, () => resized++);
+    dispatchWindowResize(win, { height: 360, width: 640 });
+    expect([win.width, win.height, resized]).toEqual([640, 360, 1]);
+  });
+});
+
+describe('dispatchWindowScale', () => {
+  it('updates device scale and emits resize once', () => {
+    const win = createAppWindow();
+    let resized = 0;
+    connectSignal(win.onResize, () => resized++);
+    dispatchWindowScale(win, { devicePixelRatio: 2 });
+    expect([win.devicePixelRatio, resized]).toEqual([2, 1]);
+  });
+});
+
 describe('disposeAppWindow', () => {
   it('runs all teardown so attached observers stop firing', () => {
     const win = createAppWindow();
