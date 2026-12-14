@@ -157,6 +157,7 @@ const GL_FEATURE: HostFeature = HostFeature {
     lent_carriers: &[],
     excluded: &[],
     token_names: &[
+        "FFI_CALLER_GL_CONTEXT_TOKEN_TAG",
         "FFI_SDL_GL_HOST_TOKEN_TAG",
         "FFI_SDL_GL_RENDER_STATE_TOKEN_TAG",
         "FFI_SDL_GL_TEXTURE_RENDER_TARGET_TOKEN_TAG",
@@ -2076,6 +2077,18 @@ pub struct FfiGlContextHandle {
     _token_only: [u8; 0],
 }
 
+const FFI_CALLER_GL_MAGIC: u64 = 0x464C_474C_4341_4C31;
+
+// A caller-current GL owner is an aligned direct handle, not an entry in the SDL thread-local
+// registry. Its Flight objects remain in the existing creator-thread object table so every
+// renderer wrapper keeps the same family checks and teardown order.
+#[repr(C, align(256))]
+struct FfiCallerGlContextOwner {
+    magic: u64,
+    created_thread: std::thread::ThreadId,
+    entry: std::cell::RefCell<Option<FfiSdlGlHostEntry>>,
+}
+
 /// SDL composes its window owner with the same context handle the standalone GL layer uses.
 pub type FfiSdlGlHostHandle = FfiGlContextHandle;
 
@@ -2163,6 +2176,26 @@ thread_local! {
     static FFI_SDL_WINDOW_FAILURE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     static FFI_SDL_GL_CALLBACK_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FFI_SDL_GL_SCOPED_PASS: std::cell::RefCell<Option<FfiSdlGlScopedPassEntry>> = const { std::cell::RefCell::new(None) };
+}
+
+fn ffi_caller_gl_owner(token: usize) -> Option<*mut FfiCallerGlContextOwner> {
+    let pointer = ffi_resolve_direct_handle::<FfiCallerGlContextOwner>(
+        token,
+        FFI_CALLER_GL_CONTEXT_TOKEN_TAG,
+    )?;
+    let owner = unsafe { pointer.as_ref() }?;
+    if owner.magic != FFI_CALLER_GL_MAGIC
+        || owner.created_thread != std::thread::current().id()
+    {
+        return None;
+    }
+    return Some(pointer);
+}
+
+fn ffi_is_caller_gl_context(token: usize) -> bool {
+    return ffi_caller_gl_owner(token)
+        .and_then(|pointer| unsafe { pointer.as_ref() })
+        .is_some_and(|owner| owner.entry.try_borrow().is_ok_and(|entry| entry.is_some()));
 }
 
 // Foreign GL draw and release callbacks cannot re-enter the SDL GL registry while the SDK
@@ -2357,6 +2390,9 @@ fn ffi_record_sdl_gl_failure(message: String) {
 
 // The live host a token names on this thread, with its context current; `None` otherwise.
 fn ffi_is_sdl_gl_host_ready(registry: &FfiSdlGlRegistry, host: usize) -> bool {
+    if ffi_is_registry_token(host, FFI_CALLER_GL_CONTEXT_TOKEN_TAG) {
+        return ffi_is_caller_gl_context(host);
+    }
     return registry
         .hosts
         .get(&host)
@@ -2415,6 +2451,17 @@ fn ffi_lend_sdl_gl_object<T: 'static>(host: usize, tag: usize, value: T) -> usiz
     };
     let value: Box<dyn std::any::Any> = Box::new(value);
     let rejected = ffi_with_sdl_gl_registry(move |registry| {
+        if let Some(owner) = ffi_caller_gl_owner(host).and_then(|pointer| unsafe { pointer.as_ref() }) {
+            let Ok(mut entry) = owner.entry.try_borrow_mut() else {
+                return Some(value);
+            };
+            let Some(entry) = entry.as_mut() else {
+                return Some(value);
+            };
+            entry.objects.push(token);
+            registry.objects.insert(token, FfiSdlGlObjectEntry { tag, host, value, open_pass: 0, pass_state: 0, pass_owner: 0, pass_kind: FfiSdlGlPassKind::Render });
+            return None;
+        }
         let Some(entry) = registry.hosts.get_mut(&host) else {
             return Some(value);
         };
@@ -2443,7 +2490,12 @@ fn ffi_take_sdl_gl_object(token: usize, tag: usize) -> Option<FfiSdlGlObjectEntr
             return None;
         }
         let entry = registry.objects.remove(&token)?;
-        if let Some(host) = registry.hosts.get_mut(&entry.host) {
+        if let Some(owner) = ffi_caller_gl_owner(entry.host).and_then(|pointer| unsafe { pointer.as_ref() })
+            && let Ok(mut host) = owner.entry.try_borrow_mut()
+            && let Some(host) = host.as_mut()
+        {
+            host.objects.retain(|object| return *object != token);
+        } else if let Some(host) = registry.hosts.get_mut(&entry.host) {
             host.objects.retain(|object| return *object != token);
         }
         if entry.pass_state != 0 && let Some(state) = registry.objects.get_mut(&entry.pass_state) && state.open_pass == token {
@@ -2536,7 +2588,9 @@ fn ffi_has_sdl_gl_open_pass(state: usize) -> bool {
 // Takes the host entry and every object lent through it out of the registry in one borrow, so a
 // second destroy finds nothing.
 fn ffi_take_sdl_gl_host(token: usize) -> Option<(FfiSdlGlHostEntry, Vec<(usize, FfiSdlGlObjectEntry)>)> {
-    if !ffi_is_registry_token(token, FFI_SDL_GL_HOST_TOKEN_TAG) {
+    if !ffi_is_registry_token(token, FFI_SDL_GL_HOST_TOKEN_TAG)
+        && !ffi_is_registry_token(token, FFI_CALLER_GL_CONTEXT_TOKEN_TAG)
+    {
         return None;
     }
     if FFI_SDL_GL_SCOPED_PASS
@@ -2546,7 +2600,11 @@ fn ffi_take_sdl_gl_host(token: usize) -> Option<(FfiSdlGlHostEntry, Vec<(usize, 
         return None;
     }
     return ffi_with_sdl_gl_registry(|registry| {
-        let entry = registry.hosts.remove(&token)?;
+        let entry = if let Some(owner) = ffi_caller_gl_owner(token).and_then(|pointer| unsafe { pointer.as_ref() }) {
+            owner.entry.try_borrow_mut().ok()?.take()?
+        } else {
+            registry.hosts.remove(&token)?
+        };
         let objects = entry.objects.iter().rev().filter_map(|object| return registry.objects.remove(object).map(|value| return (*object, value))).collect();
         return Some((entry, objects));
     })
@@ -2651,10 +2709,13 @@ fn ffi_sdl_gl_owned_c_string(text: &str) -> *mut std::ffi::c_char {
     return std::ffi::CString::new(text.replace('\0', " ")).map_or(std::ptr::null_mut(), std::ffi::CString::into_raw);
 }
 
-// The live host a host token names on this thread, as a pointer into the registry; `None` when
-// the token is forged, stale, of another family or thread.
+// The live host a handle names on this thread. SDL hosts are registry tokens; direct caller
+// owners follow ordinary invalid C handle rules after destruction.
 fn ffi_resolve_sdl_gl_host(host: *const FfiGlContextHandle) -> Option<usize> {
     let token = host.addr();
+    if ffi_is_registry_token(token, FFI_CALLER_GL_CONTEXT_TOKEN_TAG) {
+        return ffi_is_caller_gl_context(token).then_some(token);
+    }
     if !ffi_is_registry_token(token, FFI_SDL_GL_HOST_TOKEN_TAG) {
         return None;
     }
@@ -2664,6 +2725,10 @@ fn ffi_resolve_sdl_gl_host(host: *const FfiGlContextHandle) -> Option<usize> {
 // Runs `body` with a live host whose context is current on this thread.
 fn ffi_with_ready_sdl_gl_host<R>(host: *const FfiGlContextHandle, body: impl FnOnce(&FfiSdlGlHostEntry) -> R) -> Option<R> {
     let token = ffi_resolve_sdl_gl_host(host)?;
+    if let Some(owner) = ffi_caller_gl_owner(token).and_then(|pointer| unsafe { pointer.as_ref() }) {
+        let entry = owner.entry.try_borrow().ok()?;
+        return entry.as_ref().map(body);
+    }
     return ffi_with_sdl_gl_registry(|registry| {
         if !ffi_is_sdl_gl_host_ready(registry, token) {
             return None;
@@ -2784,7 +2849,7 @@ pub const SDL_GL_WRAPPERS: &[HostWrapper] = &[
     HostWrapper {
         name: "flight_create_caller_gl_context",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Creates Flight's GL context state over the native GL context the caller has already made current on this thread. get_proc_address is invoked synchronously during this call only with a borrowed NUL-terminated entry-point name and caller-owned user_data; it must return ABI-correct pointers that remain valid for the native context lifetime. The returned owner is confined to this thread. Keep the same native context current for every operation through it and for flight_destroy_caller_gl_context. Flight creates and owns its context state and one vertex array, but never owns, presents or destroys the caller's native context. Returns NULL for a NULL loader, a refused GL context, or a contained Rust panic; flight_explain_caller_gl_context_failure returns the last failure on this thread. The callback must return normally and no foreign exception may cross the call."]
+        source: r#"#[doc = "flight-ffi contract|Creates Flight's directly owned GL context state over the native GL context the caller has already made current on this thread. No process-global or thread-local owner registry is used. get_proc_address is invoked synchronously during this call only with a borrowed NUL-terminated entry-point name and caller-owned user_data; it must return ABI-correct pointers that remain valid for the native context lifetime. The returned owner is confined to this thread. Keep the same native context current for every operation through it and for flight_destroy_caller_gl_context. Flight creates and owns its context state and one vertex array, but never owns, presents or destroys the caller's native context. Returns NULL for a NULL loader, a refused GL context, or a contained Rust panic; flight_explain_caller_gl_context_failure returns the last failure on this thread. The callback must return normally and no foreign exception may cross the call."]
 #[doc = "flight-ffi ownership|owned-return|flight_destroy_caller_gl_context|FfiGlContextHandle"]
 #[doc = "flight-ffi nullable|user_data"]
 #[unsafe(no_mangle)]
@@ -2822,41 +2887,38 @@ pub unsafe extern "C" fn flight_create_caller_gl_context(get_proc_address: Optio
             return std::ptr::null_mut();
         }
     };
-    let Some(token) = ffi_mint_registry_token(FFI_SDL_GL_HOST_TOKEN_TAG) else {
-        let _ = ffi_destroy_sdl_gl_host_entry(entry, Vec::new());
-        ffi_record_sdl_gl_failure("no caller GL context token is available".to_string());
+    let owner = Box::new(FfiCallerGlContextOwner {
+        magic: FFI_CALLER_GL_MAGIC,
+        created_thread: std::thread::current().id(),
+        entry: std::cell::RefCell::new(Some(entry)),
+    });
+    let pointer = Box::into_raw(owner);
+    let Some(token) = ffi_tag_direct_handle(pointer, FFI_CALLER_GL_CONTEXT_TOKEN_TAG) else {
+        let owner = unsafe { Box::from_raw(pointer) };
+        if let Some(entry) = owner.entry.into_inner() {
+            let _ = ffi_destroy_sdl_gl_host_entry(entry, Vec::new());
+        }
+        ffi_record_sdl_gl_failure("the caller GL context alignment could not be tagged".to_string());
         return std::ptr::null_mut();
     };
-    let inserted = ffi_with_sdl_gl_registry(move |registry| {
-        registry.hosts.insert(token, entry);
-    });
-    if inserted.is_none() {
-        ffi_record_sdl_gl_failure("the caller GL registry is unavailable on this thread".to_string());
-        return std::ptr::null_mut();
-    }
     return std::ptr::without_provenance_mut(token);
 }"#,
     },
     HostWrapper {
         name: "flight_destroy_caller_gl_context",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Destroys a caller GL context owner and every Flight GL object lent through it, exactly once. The caller must make the same native context current on this thread first. Open passes end, render states are destroyed, objects are released newest first and Flight's vertex array is deleted; the caller's native context is neither presented nor destroyed. NULL, forged, stale, SDL-owned and other-thread handles are ignored. No foreign exception may cross the call."]
+        source: r#"#[doc = "flight-ffi contract|Destroys a caller GL context owner and every Flight GL object lent through it, exactly once. The caller must make the same native context current on this thread first. Open passes end, render states are destroyed, objects are released newest first and Flight's vertex array is deleted; the caller's native context is neither presented nor destroyed. NULL, SDL-owned and other-thread handles are ignored. After return, the direct context owner is an invalid C handle and must not be used again. No foreign exception may cross the call."]
 #[doc = "flight-ffi nullable|context"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_destroy_caller_gl_context(context: *mut FfiGlContextHandle) {
-    let is_caller = ffi_with_sdl_gl_registry(|registry| {
-        return registry
-            .hosts
-            .get(&context.addr())
-            .is_some_and(|entry| matches!(&entry.origin, FfiGlContextOrigin::Caller));
-    }) == Some(true);
-    if !is_caller {
+    let Some(pointer) = ffi_caller_gl_owner(context.addr()) else {
         return;
-    }
+    };
     let Some((entry, objects)) = ffi_take_sdl_gl_host(context.addr()) else {
         return;
     };
     let _ = ffi_destroy_sdl_gl_host_entry(entry, objects);
+    unsafe { drop(Box::from_raw(pointer)) };
 }"#,
     },
     HostWrapper {

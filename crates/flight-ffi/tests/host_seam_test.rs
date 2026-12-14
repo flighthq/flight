@@ -284,6 +284,42 @@ mod generate_host_section {
             assert!(gl.surface.iter().any(|surface| surface == name), "{name}");
         }
         assert!(!gl.surface.iter().any(|name| name.contains("_sdl_")));
+        let create_caller = gl
+            .output
+            .split_once("pub unsafe extern \"C\" fn flight_create_caller_gl_context(")
+            .and_then(|(_, rest)| rest.split_once("\n}\n"))
+            .map(|(body, _)| body)
+            .unwrap();
+        assert!(create_caller.contains("Box::new(FfiCallerGlContextOwner"));
+        assert!(create_caller.contains("ffi_tag_direct_handle("));
+        assert!(!create_caller.contains("ffi_mint_registry_token("));
+        assert!(!create_caller.contains("registry.hosts.insert("));
+
+        let caller_wgpu = host_seam::generate_host_section(host_feature("caller-wgpu"));
+        for name in [
+            "flight_create_caller_wgpu_context",
+            "flight_destroy_caller_wgpu_context",
+            "flight_poll_caller_wgpu_context",
+            "flight_get_caller_wgpu_capability",
+            "flight_get_caller_wgpu_device",
+            "flight_get_caller_wgpu_surface",
+            "flight_get_caller_wgpu_surface_resize_capability",
+        ] {
+            assert!(
+                caller_wgpu.surface.iter().any(|surface| surface == name),
+                "{name}"
+            );
+        }
+        assert!(
+            caller_wgpu
+                .output
+                .contains("wgpu::SurfaceTargetUnsafe::RawHandle")
+        );
+        assert!(caller_wgpu.output.contains("wgpu::PollType::Poll"));
+        assert!(caller_wgpu.output.contains("ffi_tag_direct_handle(pointer"));
+        assert!(!caller_wgpu.output.contains("thread_local!"));
+        assert!(!caller_wgpu.output.contains("std::thread::spawn"));
+        assert!(!caller_wgpu.output.contains("impl FfiCallerWgpu"));
 
         let sdl = host_seam::generate_host_section(host_feature("host-sdl"));
         assert!(
@@ -438,10 +474,42 @@ mod enabled_host_features {
         if cfg!(feature = "host-sdl") {
             assert!(HEADER.contains("typedef FlightGlContext FlightSdlGlHost;"));
         }
+        if cfg!(feature = "caller-wgpu") {
+            let caller = HEADER
+                .split_once("#ifdef FLIGHT_CALLER_WGPU\n")
+                .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_CALLER_WGPU */"))
+                .map(|(section, _)| section)
+                .expect("the header has one guarded caller-WGPU section");
+            for declaration in [
+                "#define FLIGHT_NATIVE_WINDOW_XLIB 1u",
+                "#define FLIGHT_NATIVE_WINDOW_XCB 2u",
+                "#define FLIGHT_NATIVE_WINDOW_WAYLAND 3u",
+                "typedef struct FlightNativeWindowDescriptor {",
+                "uintptr_t auxiliary; /* reserved in v1; must be zero */",
+                "typedef struct FlightCallerWgpuOptions {",
+                "FlightCallerWgpuContext * flight_create_caller_wgpu_context(const FlightNativeWindowDescriptor * arg0, const FlightCallerWgpuOptions * arg1, char * * arg2);",
+                "bool flight_destroy_caller_wgpu_context(FlightCallerWgpuContext * arg0);",
+                "bool flight_poll_caller_wgpu_context(FlightCallerWgpuContext * arg0);",
+            ] {
+                assert!(caller.contains(declaration), "{declaration}");
+                assert_eq!(HEADER.matches(declaration).count(), 1, "{declaration}");
+            }
+            for contract in [
+                "larger future records are accepted and trailing bytes",
+                "creating thread through",
+                "Android lifecycle descriptors are not part of v1",
+                "released with flight_free_string",
+                "Starts no thread",
+                "never resizes the caller's native window",
+            ] {
+                assert!(caller.contains(contract), "{contract}");
+            }
+        }
     }
 }
 
 #[cfg(not(any(
+    feature = "caller-wgpu",
     feature = "gl",
     feature = "host-audio-codecs",
     feature = "host-canvas",

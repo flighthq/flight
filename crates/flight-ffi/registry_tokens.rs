@@ -420,6 +420,11 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_CALLER_WGPU_RESIZE_TOKEN_TAG",
         tag: 159,
     },
+    TokenFamily {
+        name: "direct caller GL context owner",
+        tag_const: "FFI_CALLER_GL_CONTEXT_TOKEN_TAG",
+        tag: 161,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

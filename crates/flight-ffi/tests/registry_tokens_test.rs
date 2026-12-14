@@ -52,6 +52,8 @@ mod generate_registry_token_support {
         );
         assert!(!GENERATED.contains("issued.checked_mul(2)"));
         assert!(!GENERATED.contains("registry.issued"));
+        assert!(GENERATED.contains("fn ffi_tag_direct_handle<T>("));
+        assert!(GENERATED.contains("fn ffi_resolve_direct_handle<T>("));
         assert!(GENERATED.contains("ffi_mint_registry_token(FFI_RENDER_PASS_TOKEN_TAG)"));
         for family in TOKEN_FAMILIES {
             let declaration = format!("const {}: usize = {};", family.tag_const, family.tag);

@@ -82,6 +82,9 @@ fn generate() -> BTreeMap<String, String> {
 
 fn enabled_features() -> Vec<&'static str> {
     let mut features = Vec::new();
+    if cfg!(feature = "caller-wgpu") {
+        features.push("caller-wgpu");
+    }
     if cfg!(feature = "gl") {
         features.push("gl");
     }

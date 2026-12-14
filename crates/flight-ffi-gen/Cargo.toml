@@ -12,6 +12,7 @@ autotests = false
 
 [features]
 default = []
+caller-wgpu = []
 gl = []
 host-audio-codecs = []
 host-canvas = []

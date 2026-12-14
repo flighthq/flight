@@ -53,7 +53,7 @@ pub struct FfiCallerWgpuContextHandle {
     _private: [u8; 0],
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct FfiCallerWgpuRawDescriptor {
     kind: u32,
     display: usize,

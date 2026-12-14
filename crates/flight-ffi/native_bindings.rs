@@ -297,9 +297,7 @@ fn carrier(ty: &Type) -> Carrier {
             let caller_wgpu_record = match &*pointer.elem {
                 Type::Path(path) => path.path.segments.last().and_then(|segment| {
                     match segment.ident.to_string().as_str() {
-                        "FlightNativeWindowDescriptor" => {
-                            Some("FlightNativeWindowDescriptor")
-                        }
+                        "FlightNativeWindowDescriptor" => Some("FlightNativeWindowDescriptor"),
                         "FlightCallerWgpuOptions" => Some("FlightCallerWgpuOptions"),
                         _ => None,
                     }

@@ -289,6 +289,73 @@ mod flight_create_headless_host_options {
             flight_free_headless_host_options(options);
             flight_free_headless_host_options(null_mut());
         }
+
+        #[cfg(feature = "caller-wgpu")]
+        {
+            let mut descriptor = FlightNativeWindowDescriptor {
+                struct_size: std::mem::size_of::<FlightNativeWindowDescriptor>() as u32,
+                kind: FFI_NATIVE_WINDOW_XLIB,
+                display: 0,
+                window: 1,
+                auxiliary: 0,
+                screen: 0,
+                visual_id: 0,
+            };
+            #[cfg(target_os = "linux")]
+            {
+                for (kind, display, window) in [
+                    (FFI_NATIVE_WINDOW_XLIB, 0, 1),
+                    (FFI_NATIVE_WINDOW_XCB, 0, 1),
+                    (FFI_NATIVE_WINDOW_WAYLAND, 1, 1),
+                ] {
+                    descriptor.kind = kind;
+                    descriptor.display = display;
+                    descriptor.window = window;
+                    let parsed = ffi_caller_wgpu_parse_descriptor(&descriptor).unwrap();
+                    assert!(ffi_caller_wgpu_surface_target(parsed).is_ok());
+                }
+            }
+
+            descriptor.struct_size = 0;
+            assert!(
+                ffi_caller_wgpu_parse_descriptor(&descriptor)
+                    .unwrap_err()
+                    .contains("smaller than v1 size")
+            );
+            descriptor.struct_size = std::mem::size_of::<FlightNativeWindowDescriptor>() as u32;
+            descriptor.auxiliary = 1;
+            assert!(
+                ffi_caller_wgpu_parse_descriptor(&descriptor)
+                    .unwrap_err()
+                    .contains("reserved and must be zero")
+            );
+            descriptor.auxiliary = 0;
+
+            let mut caller_options = FlightCallerWgpuOptions {
+                struct_size: std::mem::size_of::<FlightCallerWgpuOptions>() as u32,
+                width: 320,
+                height: 200,
+                power_preference: FFI_CALLER_WGPU_POWER_HIGH,
+            };
+            let (width, height, preference) =
+                ffi_caller_wgpu_parse_options(&caller_options).unwrap();
+            assert_eq!((width, height), (320, 200));
+            assert_eq!(preference, wgpu::PowerPreference::HighPerformance);
+            caller_options.power_preference = 9;
+            assert!(
+                ffi_caller_wgpu_parse_options(&caller_options)
+                    .unwrap_err()
+                    .contains("unknown caller-WGPU power preference 9")
+            );
+
+            let mut error = null_mut();
+            let context = unsafe {
+                flight_create_caller_wgpu_context(&descriptor, &caller_options, &mut error)
+            };
+            assert!(context.is_null());
+            assert_eq!(take_string(error), "unknown caller-WGPU power preference 9");
+            unsafe { flight_free_caller_wgpu_context(null_mut()) };
+        }
     }
 }
 
