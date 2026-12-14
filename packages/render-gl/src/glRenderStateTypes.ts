@@ -98,7 +98,20 @@ export interface GlBoundShader {
   readonly program: WebGLProgram;
 }
 
-export type GlBlendFactor = 'DST_COLOR' | 'ONE' | 'ONE_MINUS_SRC_ALPHA' | 'ONE_MINUS_SRC_COLOR' | 'ZERO';
+// A GL blendFunc factor. The set covers the source and destination color and alpha factors, so a
+// registered blend mode can multiply the destination by the source's alpha ('ZERO', 'SRC_ALPHA') or
+// erase it ('ZERO', 'ONE_MINUS_SRC_ALPHA').
+export type GlBlendFactor =
+  | 'DST_ALPHA'
+  | 'DST_COLOR'
+  | 'ONE'
+  | 'ONE_MINUS_DST_ALPHA'
+  | 'ONE_MINUS_DST_COLOR'
+  | 'ONE_MINUS_SRC_ALPHA'
+  | 'ONE_MINUS_SRC_COLOR'
+  | 'SRC_ALPHA'
+  | 'SRC_COLOR'
+  | 'ZERO';
 
 export type GlBlendEquation = 'FUNC_ADD' | 'FUNC_REVERSE_SUBTRACT' | 'MAX' | 'MIN';
 

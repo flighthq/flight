@@ -382,8 +382,29 @@ mod register_default_gl_blend_modes {
     }
 }
 mod register_gl_blend_mode {
-    use crate::gl_test_helper::make_state;
-    use flight_render_gl::{GlBlendFactor, GlBlendRealization, register_gl_blend_mode};
+    use crate::gl_test_helper::{last_call, make_state};
+    use flight_render_gl::{
+        GlBlendFactor, GlBlendRealization, apply_gl_blend_mode, register_gl_blend_mode,
+    };
+    #[test]
+    fn registers_an_alpha_mode_that_multiplies_the_destination_by_source_alpha() {
+        let mut state = make_state();
+        register_gl_blend_mode(
+            &mut state,
+            "acme.Alpha".into(),
+            GlBlendRealization {
+                src: GlBlendFactor::Zero,
+                dst: GlBlendFactor::SrcAlpha,
+                equation: None,
+            },
+        );
+        apply_gl_blend_mode(&mut state, Some(&"acme.Alpha".to_string()));
+        assert_eq!(
+            last_call("blend_func").integers,
+            vec![i64::from(glow::ZERO), i64::from(glow::SRC_ALPHA)]
+        );
+    }
+
     #[test]
     fn replaces_an_immutable_registry_snapshot() {
         let mut state = make_state();

@@ -318,13 +318,21 @@ pub struct GlTrianglesResources {
     pub vertex_array: NativeVertexArray,
 }
 
+/// A GL `blendFunc` factor (TS `GlBlendFactor`). The set covers the source and destination color
+/// and alpha factors, so a registered blend mode can multiply the destination by the source's alpha
+/// (`Zero`, `SrcAlpha`) or erase it (`Zero`, `OneMinusSrcAlpha`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum GlBlendFactor {
+    DstAlpha,
     DstColor,
     One,
+    OneMinusDstAlpha,
+    OneMinusDstColor,
     OneMinusSrcAlpha,
     OneMinusSrcColor,
+    SrcAlpha,
+    SrcColor,
     Zero,
 }
 

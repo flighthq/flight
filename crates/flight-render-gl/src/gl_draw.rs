@@ -696,10 +696,15 @@ fn gl_blend_equation(equation: GlBlendEquation) -> u32 {
 
 fn gl_blend_factor(factor: GlBlendFactor) -> u32 {
     return match factor {
+        GlBlendFactor::DstAlpha => glow::DST_ALPHA,
         GlBlendFactor::DstColor => glow::DST_COLOR,
         GlBlendFactor::One => glow::ONE,
+        GlBlendFactor::OneMinusDstAlpha => glow::ONE_MINUS_DST_ALPHA,
+        GlBlendFactor::OneMinusDstColor => glow::ONE_MINUS_DST_COLOR,
         GlBlendFactor::OneMinusSrcAlpha => glow::ONE_MINUS_SRC_ALPHA,
         GlBlendFactor::OneMinusSrcColor => glow::ONE_MINUS_SRC_COLOR,
+        GlBlendFactor::SrcAlpha => glow::SRC_ALPHA,
+        GlBlendFactor::SrcColor => glow::SRC_COLOR,
         GlBlendFactor::Zero => glow::ZERO,
     };
 }

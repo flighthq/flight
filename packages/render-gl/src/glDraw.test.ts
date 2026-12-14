@@ -888,6 +888,14 @@ describe('registerDefaultGlBlendModes', () => {
 });
 
 describe('registerGlBlendMode', () => {
+  it('registers an alpha mode that multiplies the destination by source alpha', () => {
+    const { state, gl } = createGlState();
+    registerGlBlendMode(state, 'acme.Alpha', { src: 'ZERO', dst: 'SRC_ALPHA' });
+    applyGlBlendMode(state, 'acme.Alpha');
+    const g = gl as unknown as { SRC_ALPHA: number; ZERO: number };
+    expect(gl.blendFunc).toHaveBeenCalledWith(g.ZERO, g.SRC_ALPHA);
+  });
+
   it('makes a custom mode applied through gl.blendFunc', () => {
     const { state, gl } = createGlState();
     registerGlBlendMode(state, 'acme.Foo', { src: 'DST_COLOR', dst: 'ZERO' });
