@@ -1,8 +1,8 @@
 //! flight-compiler: target-native
-// flight-lint: conform-skip(rasterizeGlyphOutlineSource, resolveGlyphOutlineScale) TS shares the coverage scan between its unhinted and hinted modules through module exports that contract.ts does not re-export; Rust keeps it pub(crate)
 
 //! Crate-private: the portable coverage scan shared by the unhinted and hinted outline rasterizer
-//! backends (TS `glyphOutlineRaster.ts`). Grid fitting reaches it only as `fit_grid`.
+//! backends (module-internal in TS `glyphOutlineSource.ts`). Grid fitting reaches it only as
+//! `fit_grid`.
 
 use flight_geometry::create_rectangle;
 use flight_path::{PathWinding, create_path, flatten_path, get_path_bounds};
