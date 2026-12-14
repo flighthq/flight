@@ -560,6 +560,7 @@ fn create_canvas_capabilities(
                     release(surface);
                 }
             }),
+            set_text_raster: None,
         }),
     };
 }

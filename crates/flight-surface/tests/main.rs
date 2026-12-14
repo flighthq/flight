@@ -11,6 +11,8 @@ pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
 
 #[path = "canvas_surface_test.rs"]
 mod flight_surface_canvas_surface_test;
+#[path = "canvas_text_raster_test.rs"]
+mod flight_surface_canvas_text_raster_test;
 #[path = "host_explain_test.rs"]
 mod flight_surface_host_explain_test;
 #[path = "surface_display_test.rs"]

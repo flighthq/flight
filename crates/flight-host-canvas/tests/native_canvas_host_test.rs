@@ -204,6 +204,68 @@ mod get_native_canvas_host_capability {
         let theirs: SurfaceRef = create_surface(&other, 2.0, 2.0);
         assert!((capability.acquire)(&theirs, None).is_none());
     }
+
+    #[test]
+    fn rasterizes_text_on_the_device_grid_with_a_requested_text_raster() {
+        let text = create_square_text_host();
+        let host = create_native_canvas_host(Some(get_text_host_glyph_capabilities(&text)));
+        let capability = get_native_canvas_host_capability(&host);
+        let surface = create_surface(&host, 48.0, 32.0);
+        let lent: SurfaceRef = surface.clone();
+        let ctx = context(&surface);
+        let mut raster = flight_surface::create_canvas_text_raster();
+        raster.fractional_positioning = false;
+        raster.hinting = flight_font::GlyphHinting::None;
+        assert!(flight_surface::set_canvas_text_raster(
+            capability, &lent, &raster
+        ));
+        // At scale 2 the 10px `A` rasterizes as a 14-pixel device square; a pen at user x 1.25 is
+        // device x 2.5, which positioning-off snaps to column 3, with no partial column.
+        ctx.set_font("10px square");
+        ctx.set_transform(2.0, 0.0, 0.0, 2.0, 0.0, 0.0);
+        ctx.fill_text("A", 1.25, 10.0);
+        assert_eq!(pixel(&host, &surface, 2, 12)[3], 0);
+        assert_eq!(pixel(&host, &surface, 3, 12)[3], 255);
+        assert_eq!(pixel(&host, &surface, 16, 12)[3], 255);
+        assert_eq!(pixel(&host, &surface, 17, 12)[3], 0);
+        assert_eq!(
+            covered_rows(&host, &surface, 5),
+            (6..20).collect::<Vec<_>>()
+        );
+        // Positioning on keeps the half pixel: columns 2 and 16 are each half covered.
+        ctx.clear_rect(0.0, 0.0, 48.0, 32.0);
+        raster.fractional_positioning = true;
+        assert!(flight_surface::set_canvas_text_raster(
+            capability, &lent, &raster
+        ));
+        ctx.fill_text("A", 1.25, 10.0);
+        assert_eq!(pixel(&host, &surface, 2, 12)[3], 128);
+        assert_eq!(pixel(&host, &surface, 3, 12)[3], 255);
+        assert_eq!(pixel(&host, &surface, 16, 12)[3], 128);
+    }
+
+    #[test]
+    fn sets_the_text_raster_only_of_its_own_surfaces() {
+        let host = create_native_canvas_host(None);
+        let capability = get_native_canvas_host_capability(&host);
+        let raster = flight_surface::create_canvas_text_raster();
+        let other = create_native_canvas_host(None);
+        let foreign: SurfaceRef = create_surface(&other, 2.0, 2.0);
+        assert!(!flight_surface::set_canvas_text_raster(
+            capability, &foreign, &raster
+        ));
+        let lent: SurfaceRef = create_surface(&host, 2.0, 2.0);
+        assert!(flight_surface::set_canvas_text_raster(
+            capability, &lent, &raster
+        ));
+        let mut explanation = flight_surface::create_canvas_text_raster_explanation();
+        flight_surface::explain_canvas_text_raster(&mut explanation, capability, &raster);
+        assert_eq!(
+            explanation.reason,
+            flight_surface::CanvasTextRasterExplanationReason::Applied
+        );
+        assert!(explanation.unsupported.is_empty());
+    }
 }
 
 mod get_native_canvas_image_source_extent {

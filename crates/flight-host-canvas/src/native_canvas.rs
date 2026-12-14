@@ -17,6 +17,7 @@ use flight_host::{
     Canvas2DContext, CanvasGradient, CanvasPattern, CanvasTextMetrics, CanvasTransform,
     HostImageSource, ProviderRef,
 };
+use flight_surface::CanvasTextRaster;
 use tiny_skia::{
     BlendMode, Color, ColorU8, FillRule, FilterQuality, LineCap, LineJoin, Mask, MaskType, Paint,
     Path, PathBuilder, Pattern, Pixmap, PixmapPaint, PremultipliedColorU8, Rect, SpreadMode,
@@ -80,6 +81,9 @@ struct NativeCanvasState {
     stroke: NativeCanvasStyle,
     text_align: NativeCanvasTextAlign,
     text_baseline: NativeCanvasTextBaseline,
+    // How `fill_text` rasterizes glyphs; `None` keeps the font-size raster drawn through the
+    // transform, as a canvas that was never asked draws.
+    text_raster: Option<CanvasTextRaster>,
     transform: Transform,
     word_spacing: CanvasTextSpacing,
 }
@@ -212,6 +216,7 @@ fn create_native_canvas_state() -> NativeCanvasState {
         stroke: NativeCanvasStyle::Color(Color::BLACK),
         text_align: NativeCanvasTextAlign::Start,
         text_baseline: NativeCanvasTextBaseline::Alphabetic,
+        text_raster: None,
         transform: Transform::identity(),
         word_spacing: CanvasTextSpacing::Pixels(0.0),
     };
@@ -319,7 +324,6 @@ fn close_native_canvas_path(canvas: &NativeCanvas) {
     lock_native_canvas(canvas).path.close();
 }
 
-/// Frees the backing store; the canvas then draws and reads nothing.
 pub(crate) fn destroy_native_canvas(canvas: &NativeCanvas) {
     lock_native_canvas(canvas).pixmap = None;
 }
@@ -424,6 +428,106 @@ fn fill_native_canvas(canvas: &NativeCanvas, fill_rule: &str) {
     });
 }
 
+// `fill_text` under a requested text raster and a transform that scales both axes alike: each glyph
+// rasterizes at its device size and is copied unresampled onto the device pixel grid. The baseline
+// sits on a whole device row; each pen sits on a whole column, or, with fractional positioning, at
+// its whole-column floor with the fraction rasterized into the glyph.
+// flight-lint: allow(f64) the fill_text origin is the DOM's f64 user-space coordinate
+fn fill_native_canvas_device_text(
+    canvas: &NativeCanvas,
+    state: &NativeCanvasState,
+    raster: CanvasTextRaster,
+    scale: f32,
+    text: &str,
+    x: f64,
+    y: f64,
+) {
+    let mut font = state.font.clone();
+    font.antialiasing = Some(raster.antialiasing);
+    font.font_size = state.font.font_size * scale;
+    font.hinting = Some(raster.hinting);
+    let device_glyphs = rasterize_native_canvas_text(canvas, &font, text);
+    if device_glyphs.is_empty() {
+        return;
+    }
+    // Layout runs in user space, so spacing and alignment read as they do without a raster.
+    let glyphs: Vec<(char, GlyphRasterizedBitmap)> = device_glyphs
+        .iter()
+        .map(|(character, glyph)| {
+            let mut logical = glyph.clone();
+            logical.advance = glyph.advance / scale;
+            return (*character, logical);
+        })
+        .collect();
+    let mut pens = Vec::new();
+    let width = layout_native_canvas_text(&mut pens, state, &glyphs);
+    let start_x = x as f32 + resolve_native_canvas_text_align_offset(state, width);
+    let baseline_y = y as f32 + resolve_native_canvas_baseline_offset(canvas, state);
+    let device_baseline = (state.transform.ty + baseline_y * scale).round();
+    let inner = lock_native_canvas(canvas);
+    let Some(mut coverage) = inner
+        .pixmap
+        .as_ref()
+        .and_then(|pixmap| Pixmap::new(pixmap.width(), pixmap.height()))
+    else {
+        return;
+    };
+    drop(inner);
+    for ((character, glyph), pen) in device_glyphs.iter().zip(&pens) {
+        let device_pen = state.transform.tx + (start_x + pen) * scale;
+        let (column, fraction) = if raster.fractional_positioning {
+            let column = device_pen.floor();
+            (column, device_pen - column)
+        } else {
+            (device_pen.round(), 0.0)
+        };
+        let shifted;
+        let glyph = if fraction > 0.0 && fraction < 1.0 {
+            let mut offset_font = font.clone();
+            offset_font.subpixel_offset_x = Some(fraction);
+            let Some(shifted_glyph) = canvas
+                .glyphs
+                .as_ref()
+                .and_then(|glyphs| (glyphs.rasterize)(u32::from(*character), &offset_font))
+            else {
+                continue;
+            };
+            shifted = shifted_glyph;
+            &shifted
+        } else {
+            glyph
+        };
+        if let Some(glyph_pixmap) = create_native_canvas_glyph_pixmap(glyph) {
+            let transform = Transform::from_translate(
+                column + glyph.bearing_x as f32,
+                device_baseline - glyph.bearing_y as f32,
+            );
+            let paint = PixmapPaint {
+                opacity: 1.0,
+                blend_mode: BlendMode::SourceOver,
+                quality: FilterQuality::Nearest,
+            };
+            coverage.draw_pixmap(0, 0, glyph_pixmap.as_ref(), &paint, transform, None);
+        }
+    }
+    let coverage = Mask::from_pixmap(coverage.as_ref(), MaskType::Alpha);
+    let mut inner = lock_native_canvas(canvas);
+    paint_native_canvas_style(
+        &mut inner,
+        &state.fill,
+        state.transform,
+        |pixmap, paint, mask| {
+            let mask = intersect_native_canvas_masks(mask, Some(&coverage));
+            let Some(bounds) =
+                Rect::from_xywh(0.0, 0.0, pixmap.width() as f32, pixmap.height() as f32)
+            else {
+                return;
+            };
+            pixmap.fill_rect(bounds, paint, Transform::identity(), mask.as_deref());
+        },
+    );
+}
+
 fn fill_native_canvas_rect(canvas: &NativeCanvas, x: f64, y: f64, width: f64, height: f64) {
     let Some(path) = create_native_canvas_rect_path(x, y, width, height) else {
         return;
@@ -446,7 +550,18 @@ fn fill_native_canvas_text(canvas: &NativeCanvas, text: &str, x: f64, y: f64) {
         return;
     }
     let state = lock_native_canvas(canvas).state.clone();
-    let glyphs = rasterize_native_canvas_text(canvas, &state.font, text);
+    if let Some(raster) = state.text_raster
+        && let Some(scale) = get_native_canvas_uniform_scale(state.transform)
+    {
+        fill_native_canvas_device_text(canvas, &state, raster, scale, text, x, y);
+        return;
+    }
+    let mut font = state.font.clone();
+    if let Some(raster) = state.text_raster {
+        font.antialiasing = Some(raster.antialiasing);
+        font.hinting = Some(raster.hinting);
+    }
+    let glyphs = rasterize_native_canvas_text(canvas, &font, text);
     if glyphs.is_empty() {
         return;
     }
@@ -621,6 +736,15 @@ fn get_native_canvas_transform(canvas: &NativeCanvas) -> CanvasTransform {
         e: f64::from(transform.tx),
         f: f64::from(transform.ty),
     };
+}
+
+// The scale of a transform that scales both axes alike and does not rotate or skew, the one form
+// under which a glyph rasterized at its device size lands on the device grid.
+fn get_native_canvas_uniform_scale(transform: Transform) -> Option<f32> {
+    if transform.kx != 0.0 || transform.ky != 0.0 || transform.sx != transform.sy {
+        return None;
+    }
+    return (transform.sx > 0.0 && transform.sx.is_finite()).then_some(transform.sx);
 }
 
 // The product of two coverage masks; borrowed when only one is present.
@@ -1144,6 +1268,12 @@ fn set_native_canvas_text_baseline(canvas: &NativeCanvas, baseline: &str) {
         _ => return,
     };
     lock_native_canvas(canvas).state.text_baseline = baseline;
+}
+
+/// Frees the backing store; the canvas then draws and reads nothing.
+/// Sets how the canvas's later `fill_text` calls rasterize glyphs; part of the saved state.
+pub(crate) fn set_native_canvas_text_raster(canvas: &NativeCanvas, raster: &CanvasTextRaster) {
+    lock_native_canvas(canvas).state.text_raster = Some(*raster);
 }
 
 fn set_native_canvas_transform(canvas: &NativeCanvas, matrix: [f64; 6]) {

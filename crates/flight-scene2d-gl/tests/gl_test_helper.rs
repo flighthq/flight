@@ -789,6 +789,7 @@ pub fn create_test_canvas_host_with(allocates: bool) -> TestCanvasHost {
             *destroyed_calls.lock().unwrap() += 1;
         }),
         release: Arc::new(|_| {}),
+        set_text_raster: None,
     };
     return TestCanvasHost {
         host,

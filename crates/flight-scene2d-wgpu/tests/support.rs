@@ -1165,6 +1165,7 @@ pub fn create_test_canvas_host() -> (HostCanvasCapability, Arc<TestCanvasHostRec
             destroy_record.destroyed.fetch_add(1, Ordering::SeqCst);
         }),
         release: Arc::new(|_| {}),
+        set_text_raster: None,
     };
     return (host, record);
 }

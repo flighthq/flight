@@ -17,6 +17,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use flight_entity::{Entity, EntityRuntimeSlot, FlightError, Ref};
+use flight_font::{GlyphAntialiasing, GlyphHinting};
 use flight_host::{
     Canvas2DContext, CanvasRenderingContext2D, CanvasTextMetrics, CanvasTransform, GlContext,
     NativeSurfaceHandle, ProviderRef, WgpuDevice, WgpuSurfaceContext,
@@ -132,6 +133,39 @@ pub struct HostCanvasCapability {
     pub create_surface: Arc<dyn Fn(f64, f64) -> Option<Ref<CanvasSurface>> + Send + Sync>,
     pub destroy_surface: Arc<dyn Fn(&Ref<CanvasSurface>) + Send + Sync>,
     pub release: Arc<dyn Fn(&SurfaceRef) + Send + Sync>,
+    /// Sets how the surface context's later `fill_text` calls rasterize glyphs. Absent on a host
+    /// whose text rasterization the platform owns, such as a browser canvas; `false` for a surface
+    /// this host did not create.
+    pub set_text_raster: Option<Arc<dyn Fn(&SurfaceRef, &CanvasTextRaster) -> bool + Send + Sync>>,
+}
+
+/// How a canvas rasterizes the text it fills (TS `CanvasTextRaster`). Positioning off snaps each
+/// glyph's pen to a whole device pixel; on, a glyph between pixels rasterizes at its fraction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub struct CanvasTextRaster {
+    pub antialiasing: GlyphAntialiasing,
+    pub fractional_positioning: bool,
+    pub hinting: GlyphHinting,
+}
+
+/// Whether a canvas host applies a text raster request (TS `CanvasTextRasterExplanationReason`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum CanvasTextRasterExplanationReason {
+    /// The host rasterizes text exactly as requested.
+    Applied = 0,
+    /// The platform rasterizes text by its own rules, which no request changes.
+    PlatformRasterizesText = 1,
+}
+
+/// The answer to "will this canvas host rasterize text as asked?" (TS `CanvasTextRasterExplanation`).
+/// `unsupported` names each requested setting the host will not apply, in field order:
+/// `antialiasing`, `fractionalPositioning`, `hinting`. Nothing is approximated in their place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CanvasTextRasterExplanation {
+    pub reason: CanvasTextRasterExplanationReason,
+    pub unsupported: Vec<String>,
 }
 
 /// The WebGL context-attribute preference (TS `WebGLPowerPreference`).

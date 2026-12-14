@@ -1,4 +1,5 @@
 import type { AppWindow } from '@flighthq/app/contract';
+import type { GlyphAntialiasing, GlyphHinting } from '@flighthq/font/contract';
 import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 
 // A host-defined native drawable identity. Web supplies an HTMLCanvasElement, SDL an SDL_Window, EGL an
@@ -72,6 +73,31 @@ export interface HostCanvasCapability {
   createSurface(width: number, height: number): CanvasSurface | null;
   destroySurface(surface: CanvasSurface): void;
   release(surface: Readonly<Surface>): void;
+  // Sets how the surface context's later fillText calls rasterize glyphs. Absent on a host whose text
+  // rasterization the platform owns, such as a browser canvas; false for a surface this host did not
+  // create.
+  setTextRaster?(surface: Readonly<Surface>, raster: Readonly<CanvasTextRaster>): boolean;
+}
+
+// How a canvas rasterizes the text it fills. Positioning off snaps each glyph's pen to a whole device
+// pixel; on, a glyph between pixels rasterizes at its fraction.
+export interface CanvasTextRaster {
+  antialiasing: GlyphAntialiasing;
+  fractionalPositioning: boolean;
+  hinting: GlyphHinting;
+}
+
+// Whether a canvas host applies a text raster request: 'applied' rasterizes text exactly as requested;
+// 'platform-rasterizes-text' means the platform rasterizes text by its own rules, which no request
+// changes.
+export type CanvasTextRasterExplanationReason = 'applied' | 'platform-rasterizes-text';
+
+// The answer to "will this canvas host rasterize text as asked?". unsupported names each requested
+// setting the host will not apply, in field order: antialiasing, fractionalPositioning, hinting.
+// Nothing is approximated in their place.
+export interface CanvasTextRasterExplanation {
+  reason: CanvasTextRasterExplanationReason;
+  unsupported: string[];
 }
 
 /** The complete Canvas capability group. An omitted slot is capability absence. */

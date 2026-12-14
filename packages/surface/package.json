@@ -42,6 +42,7 @@
   "dependencies": {
     "@flighthq/app": "*",
     "@flighthq/entity": "*",
+    "@flighthq/font": "*",
     "@flighthq/signals": "*"
   },
   "devDependencies": {

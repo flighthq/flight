@@ -104,6 +104,7 @@ mod destroy_gl_rich_text_data {
                 ));
             }),
             release: Arc::new(|_| {}),
+            set_text_raster: None,
         });
         state.image_host = Some(create_test_image_host());
         let data = draw(&mut state, &make_rich_text_node("owned"));

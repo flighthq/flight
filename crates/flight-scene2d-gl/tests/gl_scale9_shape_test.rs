@@ -90,6 +90,7 @@ mod acquire_gl_scale9_shape_raster_surface {
             }),
             destroy_surface: Arc::new(|_| {}),
             release: Arc::new(|_| {}),
+            set_text_raster: None,
         };
         let image_host = create_test_image_host();
         let mut state = create_gl_state();

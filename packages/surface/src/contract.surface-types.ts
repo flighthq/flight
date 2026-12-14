@@ -2,6 +2,9 @@
 // The published @flighthq/surface/contract entry remains contract.ts, which also exposes runtime helpers.
 export type {
   CanvasSurface,
+  CanvasTextRaster,
+  CanvasTextRasterExplanation,
+  CanvasTextRasterExplanationReason,
   HostCanvasCapabilities,
   HostCanvasCapability,
   HostSurfaceCapabilities,

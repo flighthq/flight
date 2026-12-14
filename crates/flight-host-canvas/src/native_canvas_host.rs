@@ -8,13 +8,13 @@ use flight_host::{
     Canvas2DContext, CanvasRenderingContext2D, HostImageSource, NativeSurfaceHandle, ProviderRef,
 };
 use flight_surface::{
-    CanvasSurface, HostCanvasCapabilities, HostCanvasCapability, SurfaceRef, allocate_surface,
-    get_surface_handle,
+    CanvasSurface, CanvasTextRaster, HostCanvasCapabilities, HostCanvasCapability, SurfaceRef,
+    allocate_surface, get_surface_handle,
 };
 
 use crate::native_canvas::{
     NativeCanvas, create_native_canvas, destroy_native_canvas, get_native_canvas_extent,
-    get_native_canvas_image_canvas, read_native_canvas_pixels,
+    get_native_canvas_image_canvas, read_native_canvas_pixels, set_native_canvas_text_raster,
 };
 use crate::types::*;
 
@@ -40,6 +40,7 @@ pub fn create_native_canvas_host(glyphs: Option<&HostGlyphCapabilities>) -> Nati
     let acquire_provider = provider.clone();
     let surface_provider = provider.clone();
     let destroy_provider = provider.clone();
+    let raster_provider = provider.clone();
     let context = HostCanvasCapability {
         provider: provider.clone(),
         acquire: Arc::new(move |surface, _options| {
@@ -57,6 +58,13 @@ pub fn create_native_canvas_host(glyphs: Option<&HostGlyphCapabilities>) -> Nati
             }
         }),
         release: Arc::new(|_surface| {}),
+        set_text_raster: Some(Arc::new(move |surface, raster: &CanvasTextRaster| {
+            let Some(canvas) = get_native_canvas(&raster_provider, surface) else {
+                return false;
+            };
+            set_native_canvas_text_raster(&canvas, raster);
+            return true;
+        })),
     };
     return NativeCanvasHost {
         capabilities: HostCanvasCapabilities {

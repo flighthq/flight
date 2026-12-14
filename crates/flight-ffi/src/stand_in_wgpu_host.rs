@@ -161,6 +161,7 @@ pub(crate) extern "C" fn flight_stand_in_create_canvas_host_capability()
             }
         }),
         release: Arc::new(|_| {}),
+        set_text_raster: None,
     };
     let host = Box::new(StandInCanvasHost {
         capability,

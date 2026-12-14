@@ -447,7 +447,6 @@ const GRID_EDGE_TOLERANCE: f64 = 0.02;
 const GRID_EDGE_MIN_RUN: f64 = 0.25;
 const RASTER_GUARD: i32 = 1;
 const RASTER_SAMPLE_AXIS: u32 = 4;
-const RASTER_SAMPLE_COUNT: u32 = RASTER_SAMPLE_AXIS * RASTER_SAMPLE_AXIS;
 
 #[cfg(feature = "object-api")]
 impl GlyphOutlineSource {

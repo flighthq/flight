@@ -7,9 +7,14 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "moduleSuffixes": [".app-types", ""],
+    "moduleSuffixes": [".app-types", ".font-types", ".path-types", ""],
     "tsBuildInfoFile": "dist/.tsbuildinfo.contract"
   },
-  "references": [{ "path": "../app/tsconfig.contract.json" }, { "path": "../entity" }],
+  "references": [
+    { "path": "../app/tsconfig.contract.json" },
+    { "path": "../entity" },
+    { "path": "../font/tsconfig.contract.json" },
+    { "path": "../path/tsconfig.contract.json" }
+  ],
   "include": ["src/contract.surface-types.ts", "src/types.ts"]
 }

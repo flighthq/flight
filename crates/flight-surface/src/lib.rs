@@ -6,6 +6,7 @@
 //! platform access lives here.
 
 mod canvas_surface;
+mod canvas_text_raster;
 mod host_explain;
 mod surface;
 mod surface_display;
@@ -22,18 +23,25 @@ pub use contract::allocate_surface;
 pub use contract::attach_window_render_state;
 pub use contract::create_canvas_surface;
 pub use contract::create_canvas_surface_from_native_handle;
+pub use contract::create_canvas_text_raster;
+pub use contract::create_canvas_text_raster_explanation;
 pub use contract::create_wgpu_host_acquisition;
 pub use contract::destroy_canvas_surface;
 pub use contract::detach_window_render_state;
+pub use contract::explain_canvas_text_raster;
 pub use contract::get_surface_handle;
 pub use contract::get_surface_runtime;
 pub use contract::initialize_wgpu_host_acquisition;
 pub use contract::resize_surface;
+pub use contract::set_canvas_text_raster;
 pub use contract::set_surface_display_size;
 
 pub use contract::CanvasColorSpace;
 pub use contract::CanvasRenderingContext2DSettings;
 pub use contract::CanvasSurface;
+pub use contract::CanvasTextRaster;
+pub use contract::CanvasTextRasterExplanation;
+pub use contract::CanvasTextRasterExplanationReason;
 pub use contract::GlContextOptions;
 pub use contract::GpuCanvasAlphaMode;
 pub use contract::GpuPowerPreference;

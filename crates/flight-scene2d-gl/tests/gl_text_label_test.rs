@@ -352,6 +352,7 @@ mod gl_text_label_renderer {
                 ));
             }),
             release: Arc::new(|_| {}),
+            set_text_raster: None,
         });
         state.image_host = Some(create_test_image_host());
         register_gl_standard_material(&mut state);

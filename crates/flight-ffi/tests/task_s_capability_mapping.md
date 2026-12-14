@@ -8,12 +8,12 @@ construction is withdrawn from the alpha ABI. The machine-readable companion is
 
 - 256 structs whose exact name starts with `Host` and contains `Capabilit`
 - 256 public SDK-lane structs
-- 844 fields in declaration order
-- 463 callable fields: 377 required and 86 optional
-- 326 canonical signature families
+- 845 fields in declaration order
+- 464 callable fields: 377 required and 87 optional
+- 327 canonical signature families
 - 198 public callback-bearing structs
-- 313 synchronous and 141 future-returning callbacks
-- Borrow shapes: 238 owned/scalar-only, 201 shared-borrow, and 15 shared-plus-mutable-borrow
+- 314 synchronous and 141 future-returning callbacks
+- Borrow shapes: 238 owned/scalar-only, 202 shared-borrow, and 15 shared-plus-mutable-borrow
 
 The callable census includes both closure carriers and three structural bare function pointers. The
 bare pointers are `HostCompressDeflateCapability.compress`, `HostCompressLzmaCapability.compress`,
@@ -21,7 +21,7 @@ and `HostTextSegmenterCapability.segment`. Omitting them produces the misleading
 
 ## Withdrawn HostLime priorities
 
-The seven former implementation priorities resolve to 29 callback-bearing leaf structs and 79 callbacks.
+The seven former implementation priorities resolve to 29 callback-bearing leaf structs and 80 callbacks.
 All 29 are explicitly inventoried as `withdrawn_priority=true`; none has a public FFI constructor:
 
 | Priority | Exact leaf types | Callbacks |
@@ -32,7 +32,7 @@ All 29 are explicitly inventoried as `withdrawn_priority=true`; none has a publi
 | Input ingress | `HostInputIngressCapability` | 6 |
 | Lifecycle | `HostLifecycleCapability` | 4 |
 | Timer | `HostTimerCapability` | 3 |
-| Surface / Canvas / GL / WGPU | `HostCanvasCapability`, `HostGlCapability`, `HostSurfaceDisplayCapability`, `HostSurfaceResizeCapability`, `HostWgpuCapability` | 16 |
+| Surface / Canvas / GL / WGPU | `HostCanvasCapability`, `HostGlCapability`, `HostSurfaceDisplayCapability`, `HostSurfaceResizeCapability`, `HostWgpuCapability` | 17 |
 
 The plural aggregate structs remain routing containers. The briefly generated
 `flight_create_host_*_capability` surface and its S-only paired frees are withdrawn.
@@ -44,7 +44,7 @@ The independent source inventory groups callbacks into these first-pass carrier/
 | Bucket | Fields | Meaning |
 | --- | ---: | --- |
 | `mapped:scalar` | 101 | No borrow or nested behavior is visible; primitive, checked-enum, handle, or owned-result lowering still must be named by the generator. |
-| `mapped:pointer` | 104 | Shared/nullable borrowed handle or optional-result pointer semantics are required. |
+| `mapped:pointer` | 105 | Shared/nullable borrowed handle or optional-result pointer semantics are required. |
 | `mapped:string` | 38 | Borrowed input strings or owned UTF-8 returns require explicit lifetime/ownership handling. |
 | `mapped:out-pointer` | 16 | Mutable borrows must become borrowed out handles and preserve argument identity. |
 | `needs:nested-callback` | 51 | A callback/listener/sink crosses inside another callback and needs a retained typed handle plus a bounded call helper. |
@@ -77,5 +77,5 @@ borrow and the existing retained callback release contract.
   owned-string runtime tokens. Mutation cases inject `flight_create_string(` and
   `struct FfiHostFuture` and require both reintroductions to be detected.
 - The source oracle reparses every workspace crate with `syn`, compares a frozen 1,405-line
-  inventory, and independently cross-checks the generated 256-struct/844-field/463-callback report
+  inventory, and independently cross-checks the generated 256-struct/845-field/464-callback report
   and the exact 29 withdrawn priorities.

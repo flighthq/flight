@@ -179,7 +179,7 @@ fn app_window() -> Ref<AppWindow> {
     return create_app_window();
 }
 
-fn capability(
+pub(crate) fn capability(
     create_handle: Option<NativeSurfaceHandle>,
     acquired_context: Option<CanvasRenderingContext2D>,
     created: Arc<Mutex<Vec<(Ref<AppWindow>, f64, f64)>>>,
@@ -213,6 +213,7 @@ fn capability(
         release: Arc::new(move |surface: &SurfaceRef| {
             released.lock().unwrap().push(surface.clone());
         }),
+        set_text_raster: None,
     };
 }
 

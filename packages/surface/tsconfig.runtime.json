@@ -12,6 +12,7 @@
   "references": [
     { "path": "../app/tsconfig.runtime.json" },
     { "path": "../entity" },
+    { "path": "../font/tsconfig.runtime.json" },
     { "path": "../signals" },
     { "path": "./tsconfig.contract.json" }
   ],

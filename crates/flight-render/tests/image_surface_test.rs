@@ -21,6 +21,7 @@ fn host(
         create_surface,
         destroy_surface,
         release: Arc::new(|_| {}),
+        set_text_raster: None,
     };
 }
 
