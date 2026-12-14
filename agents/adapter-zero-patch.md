@@ -51,6 +51,8 @@ Not found in current sources, to add:
 - Reading back the presented frame on the winit host.
 - Text-input rectangle and window controls (icon, cursor warp) where the two hosts differ — confirm.
 - Holding the display awake / screen-timeout control without the caller owning a host subsystem handle.
+- Reading the chosen graphics adapter's name, backend and type on the winit host, and preferring a
+  hardware adapter when one exists.
 - X11 window state notices (map, placement) on the winit host — only what the portable window API
   already promises; no X11 types in the public surface.
 
@@ -170,10 +172,23 @@ Two independent controls, both on the text node, not on the text format: a forma
   reliably disable antialiasing or control hinting). Nothing is silently approximated.
 - Coloured sub-pixel antialiasing is deferred.
 
-## Held for the owner (not in this scope)
+## I. Caller-owned drawing on wgpu (approved 2026-12-13; sequenced after A to H)
 
-Caller-owned 3D programs on wgpu. Zero-patch cannot be reached without a ruling
-on each; they are listed in status as the remaining blockers when everything above is done.
+GL already lets a caller draw its own programs inside Flight's frame through the render-state bracket.
+wgpu gets the same in its own terms; nothing is flattened into a layer shared with GL.
+
+- A wgpu bracket matching the GL one: the caller draws inside Flight's pass or into a texture, and
+  Flight's state is intact afterwards.
+- Handle-based functions on the C surface to create and destroy buffers, textures, samplers, shader
+  modules, render pipelines (blend, depth, stencil, cull) and bind groups, and to set them and draw.
+  Names and shapes follow the WebGPU standard; choose a first subset that can run an immediate-mode
+  3D renderer, and say in status what was left out.
+- Shader modules take WGSL; GLSL goes through the translator in section E.
+- TypeScript needs only the bracket, since a browser caller already has the platform API.
+
+## Order
+
+A, then B and C; E, F, G and H may run beside them where builders are free; I last. Nothing is held.
 
 ## Acceptance
 
