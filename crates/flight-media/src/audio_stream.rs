@@ -8,9 +8,9 @@ use flight_host::{AudioDeviceHandle, AudioSourceHandle};
 use flight_signals::{Signal, create_signal, emit_signal};
 
 use crate::audio_device::apply_audio_voice_effects;
-use flight_audio_effects::contract::AudioEffectRef;
 use crate::media_clamp::clamp_media_value;
 use crate::types::*;
+use flight_audio_effects::contract::AudioEffectRef;
 
 const INVALID_SOURCE: AudioSourceHandle = AudioSourceHandle(0);
 

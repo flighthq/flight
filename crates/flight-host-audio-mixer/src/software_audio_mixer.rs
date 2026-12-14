@@ -16,15 +16,14 @@ use crate::audio_spatial_processor::{
     get_default_audio_listener_placement,
 };
 
+use flight_audio_effects::AudioEffectRef;
 use flight_host::{
     AudioBufferHandle, AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle,
     AudioSourceHandle, ProviderRef,
 };
-use flight_audio_effects::AudioEffectRef;
 use flight_media::{
-    AudioEmitter, AudioListener, AudioStreamNeedsSamplesListener,
-    HostAudioCapabilities, HostAudioDeviceCapability, HostAudioMixerCapability,
-    HostAudioStreamCapability,
+    AudioEmitter, AudioListener, AudioStreamNeedsSamplesListener, HostAudioCapabilities,
+    HostAudioDeviceCapability, HostAudioMixerCapability, HostAudioStreamCapability,
 };
 
 /// Device work only the host's owning thread can do, in request order.

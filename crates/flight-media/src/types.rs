@@ -1,7 +1,7 @@
 //! flight-compiler: rust-only
 
-use flight_audio_effects::contract::AudioEffectRef;
 use crate::audio_spatial::{AudioEmitter, AudioListener};
+use flight_audio_effects::contract::AudioEffectRef;
 use std::sync::{Arc, Weak};
 
 use flight_audio::{AudioChannelState, AudioResource};
