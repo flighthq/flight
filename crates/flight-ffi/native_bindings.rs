@@ -1608,6 +1608,12 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
                         writeln!(header, "typedef struct {0} {0};", feature.c_handle).unwrap();
                     }
                 }
+                if guard == "FLIGHT_HOST_SDL" {
+                    // Source compatibility for the original single-call SDL API: the common GL
+                    // context owner is the same opaque token, so the legacy name remains an alias
+                    // rather than a second incompatible pointer family.
+                    writeln!(header, "typedef FlightGlContext FlightSdlGlHost;").unwrap();
+                }
                 if guard == "FLIGHT_HOST_IPC_UNIX" {
                     for (_, handle) in UNIX_IPC_SCOPED_C_HANDLES {
                         writeln!(header, "typedef struct {handle} {handle};").unwrap();

@@ -435,6 +435,9 @@ mod enabled_host_features {
             }
             assert!(!gl.contains(" flight_create_sdl_host("));
         }
+        if cfg!(feature = "host-sdl") {
+            assert!(HEADER.contains("typedef FlightGlContext FlightSdlGlHost;"));
+        }
     }
 }
 

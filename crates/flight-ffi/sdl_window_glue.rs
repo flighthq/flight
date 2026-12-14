@@ -49,6 +49,7 @@ fn ffi_collect_sdl_window(host: &flight_host_sdl::SdlHost) -> Option<FfiSdlWindo
     window.lend(sdl::get_sdl_host_fullscreen_target(host).clone())?;
     window.lend(sdl::get_sdl_host_input_drop_file_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_input_focus_capability(host).clone())?;
+    window.lend(sdl::get_sdl_host_input_cursor_position_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_input_pointer_lock_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_input_text_input_capability(host).clone())?;
     window.lend(sdl::get_sdl_host_pointer_lock_target(host).clone())?;
@@ -329,33 +330,9 @@ pub unsafe extern "C" fn flight_set_sdl_host_cursor(host: *const FfiSdlGlHostHan
         }
         return ffi_with_sdl_gl_registry(|registry| {
             let gl_host = registry.hosts.get(&host.addr())?;
-            flight_host_sdl::get_sdl_host_cursor_backend(&gl_host.host).set_cursor(cursor);
+            let host = ffi_get_sdl_gl_host(gl_host)?;
+            flight_host_sdl::get_sdl_host_cursor_backend(host).set_cursor(cursor);
             return Some(());
-        })
-        .flatten();
-    }))
-    .ok()
-    .flatten()
-    .is_some();
-}
-
-#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
-#[doc = "flight-ffi contract|Queues a native cursor warp to window-local logical coordinates. The creator thread applies it during flight_pump_sdl_host. Returns false for non-finite coordinates or a stale, forged or foreign-thread host."]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_warp_sdl_host_cursor(
-    host: *const FfiSdlGlHostHandle,
-    x: f64,
-    y: f64,
-) -> bool {
-    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let entry = ffi_find_sdl_window(host.addr())?;
-        if let Some(wgpu_host) = &entry.wgpu_host {
-            let wgpu_host = wgpu_host.try_borrow().ok()?;
-            return flight_host_sdl::warp_sdl_host_cursor(&wgpu_host, x, y).then_some(());
-        }
-        return ffi_with_sdl_gl_registry(|registry| {
-            let gl_host = registry.hosts.get(&host.addr())?;
-            return flight_host_sdl::warp_sdl_host_cursor(&gl_host.host, x, y).then_some(());
         })
         .flatten();
     }))
@@ -453,6 +430,14 @@ pub unsafe extern "C" fn flight_get_sdl_host_input_source(host: *const FfiSdlGlH
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostInputCursorPositionCapability from the SDL window host on its creator thread. It accepts only the InputIngressSource returned by flight_get_sdl_host_input_source; finite window-relative logical coordinates are queued until flight_pump_sdl_host applies them. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_input_cursor_position_capability(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::HostInputCursorPositionCapability {
+    return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
 #[doc = "flight-ffi contract|Lends the HostInputTextInputCapability from the SDL window host on its creator thread. It accepts only the InputIngressSource returned by flight_get_sdl_host_input_source; valid candidate rectangles are queued until flight_pump_sdl_host applies them. Returns NULL for a refused host."]
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]
@@ -519,7 +504,8 @@ fn ffi_pump_sdl_window_once(
         }
         return ffi_with_sdl_gl_registry(|registry| {
             let entry = registry.hosts.get_mut(&handle.addr())?;
-            Some(flight_host_sdl::pump_sdl_host(&mut entry.host))
+            let host = ffi_get_sdl_gl_host_mut(entry)?;
+            Some(flight_host_sdl::pump_sdl_host(host))
         }).flatten();
     })).ok().flatten();
 }
@@ -529,7 +515,7 @@ fn ffi_stop_sdl_window(entry: &FfiSdlWindowEntry, token: usize) -> bool {
         return host.try_borrow().ok().is_some_and(|host| flight_host_sdl::request_sdl_host_exit(&host).is_ok());
     }
     return ffi_with_sdl_gl_registry(|registry| {
-        registry.hosts.get(&token).is_some_and(|entry| flight_host_sdl::request_sdl_host_exit(&entry.host).is_ok())
+        registry.hosts.get(&token).and_then(ffi_get_sdl_gl_host).is_some_and(|host| flight_host_sdl::request_sdl_host_exit(host).is_ok())
     }).unwrap_or(false);
 }
 

@@ -245,7 +245,6 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_screen_query_capability",
         ),
         ("get_sdl_host_cursor_backend", "flight_set_sdl_host_cursor"),
-        ("warp_sdl_host_cursor", "flight_warp_sdl_host_cursor"),
         (
             "get_sdl_host_canvas_capability",
             "flight_get_sdl_host_canvas_capability",
@@ -261,6 +260,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
         (
             "get_sdl_host_input_ingress_capability",
             "flight_get_sdl_host_input_ingress_capability",
+        ),
+        (
+            "get_sdl_host_input_cursor_position_capability",
+            "flight_get_sdl_host_input_cursor_position_capability",
         ),
         (
             "get_sdl_host_element_fullscreen_capability",
@@ -416,6 +419,10 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_sdl_window_carrier",
     ),
     (
+        "*const flight_sdk::HostInputCursorPositionCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
         "*const flight_sdk::HostInputTextInputCapability",
         "ffi_resolve_sdl_window_carrier",
     ),
@@ -535,11 +542,11 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_screen_display_mode_capability",
     "flight_get_sdl_host_screen_query_capability",
     "flight_set_sdl_host_cursor",
-    "flight_warp_sdl_host_cursor",
     "flight_get_sdl_host_canvas_capability",
     "flight_get_sdl_host_input_drop_file_capability",
     "flight_get_sdl_host_input_focus_capability",
     "flight_get_sdl_host_input_ingress_capability",
+    "flight_get_sdl_host_input_cursor_position_capability",
     "flight_get_sdl_host_input_text_input_capability",
     "flight_get_sdl_host_element_fullscreen_capability",
     "flight_get_sdl_host_fullscreen_target",
@@ -2304,6 +2311,14 @@ fn ffi_is_sdl_gl_host_ready(registry: &FfiSdlGlRegistry, host: usize) -> bool {
 #[cfg(feature = "host-sdl")]
 fn ffi_get_sdl_gl_host(entry: &FfiSdlGlHostEntry) -> Option<&flight_host_sdl::SdlHost> {
     return match &entry.origin {
+        FfiGlContextOrigin::Caller => None,
+        FfiGlContextOrigin::Sdl { host, .. } => Some(host),
+    };
+}
+
+#[cfg(feature = "host-sdl")]
+fn ffi_get_sdl_gl_host_mut(entry: &mut FfiSdlGlHostEntry) -> Option<&mut flight_host_sdl::SdlHost> {
+    return match &mut entry.origin {
         FfiGlContextOrigin::Caller => None,
         FfiGlContextOrigin::Sdl { host, .. } => Some(host),
     };

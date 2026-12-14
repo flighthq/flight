@@ -128,19 +128,20 @@ int main(void) {
   void *surface = flight_create_sdl_host_surface(host);
   void *ingress = flight_get_sdl_host_input_ingress_capability(host);
   void *source = flight_get_sdl_host_input_source(host);
+  void *cursor_position = flight_get_sdl_host_input_cursor_position_capability(host);
   void *lifecycle = flight_get_sdl_host_lifecycle_capability(host);
   void *app_cap = flight_get_sdl_host_app_loop_capability(host);
   void *locale_cap = flight_get_sdl_host_app_locale_capability(host);
   void *shell_external = flight_get_sdl_host_shell_external_capability(host);
   void *canvas_capability = flight_get_sdl_host_canvas_capability(host);
   void *canvas_routes = flight_create_canvas_host_surfaces();
-  CHECK(device && capability && surface && ingress && source && lifecycle && app_cap && locale_cap &&
-        shell_external && canvas_capability && canvas_routes);
+  CHECK(device && capability && surface && ingress && source && cursor_position && lifecycle &&
+        app_cap && locale_cap && shell_external && canvas_capability && canvas_routes);
   CHECK(flight_set_sdl_host_cursor(host, "pointer"));
   CHECK(flight_set_sdl_host_cursor(host, "none"));
   CHECK(flight_set_sdl_host_cursor(host, NULL));
-  CHECK(flight_warp_sdl_host_cursor(host, 8.0, 8.0));
-  CHECK(!flight_warp_sdl_host_cursor(host, NAN, 8.0));
+  CHECK(flight_set_input_cursor_position(cursor_position, source, 8.0, 8.0));
+  CHECK(!flight_set_input_cursor_position(cursor_position, source, NAN, 8.0));
   char *locale = flight_get_app_locale(locale_cap);
   char *system_locale = flight_get_app_system_locale(locale_cap);
   CHECK(locale && system_locale);
@@ -337,7 +338,7 @@ int main(void) {
   CHECK(flight_get_sdl_host_app_locale_capability(host) == NULL);
   CHECK(flight_get_sdl_host_shell_external_capability(host) == NULL);
   CHECK(!flight_set_sdl_host_cursor(host, "pointer"));
-  CHECK(!flight_warp_sdl_host_cursor(host, 8.0, 8.0));
+  CHECK(!flight_set_input_cursor_position(cursor_position, source, 8.0, 8.0));
   CHECK(flight_create_canvas_host_surface(canvas_routes, canvas_capability, 1.0, 1.0) == NULL);
   CHECK(flight_create_sdl_host_surface(host) == NULL);
   struct surface_completion stale_surface = {NULL, NULL, 0};

@@ -33,12 +33,12 @@ use flight_host::{
     NativeWindowHandle, ProviderRef, WgpuDevice,
 };
 use flight_input::{
-    GamepadMapping, GamepadRumbleOptions, HostInputDropFileCapability, HostInputFocusCapability,
-    HostInputGamepadRumbleCapability, HostInputIngressCapability, HostInputPointerLockCapability,
-    HostInputTextInputCapability, InputGamepadConnectData, InputIngressAttach, InputIngressSink,
-    InputPointerLockExitFuture, InputPointerLockExitOutcome, InputPointerLockExitReason,
-    InputPointerLockRequestFuture, InputPointerLockRequestOutcome, InputPointerLockRequestReason,
-    InputTargetHandle,
+    GamepadMapping, GamepadRumbleOptions, HostInputCursorPositionCapability,
+    HostInputDropFileCapability, HostInputFocusCapability, HostInputGamepadRumbleCapability,
+    HostInputIngressCapability, HostInputPointerLockCapability, HostInputTextInputCapability,
+    InputGamepadConnectData, InputIngressAttach, InputIngressSink, InputPointerLockExitFuture,
+    InputPointerLockExitOutcome, InputPointerLockExitReason, InputPointerLockRequestFuture,
+    InputPointerLockRequestOutcome, InputPointerLockRequestReason, InputTargetHandle,
 };
 use flight_interaction::CursorBackend;
 use flight_lifecycle::{
@@ -385,6 +385,7 @@ pub struct SdlHost {
     input_drop_file_capability: HostInputDropFileCapability,
     input_focus_capability: HostInputFocusCapability,
     input_ingress_capability: HostInputIngressCapability,
+    input_cursor_position_capability: HostInputCursorPositionCapability,
     input_text_input_capability: HostInputTextInputCapability,
     gamepad_rumble_capability: HostInputGamepadRumbleCapability,
     surface_capabilities: HostSurfaceCapabilities,
@@ -856,6 +857,30 @@ fn create_input_ingress_capability(state: &Arc<ProviderState>) -> HostInputIngre
     };
 }
 
+fn create_input_cursor_position_capability(
+    state: &Arc<ProviderState>,
+) -> HostInputCursorPositionCapability {
+    let set_position_state = state.clone();
+    return HostInputCursorPositionCapability {
+        provider: state.provider.clone(),
+        set_position: Arc::new(move |source, x, y| {
+            if !set_position_state.alive.load(Ordering::Acquire)
+                || !set_position_state.is_our_source(source)
+                || !x.is_finite()
+                || !y.is_finite()
+                || x < f64::from(f32::MIN)
+                || x > f64::from(f32::MAX)
+                || y < f64::from(f32::MIN)
+                || y > f64::from(f32::MAX)
+            {
+                return false;
+            }
+            set_position_state.enqueue(SdlWindowCommand::WarpCursor(x as f32, y as f32));
+            return true;
+        }),
+    };
+}
+
 fn create_input_text_input_capability(state: &Arc<ProviderState>) -> HostInputTextInputCapability {
     let set_rectangle_state = state.clone();
     return HostInputTextInputCapability {
@@ -1316,6 +1341,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         state: state.clone(),
     });
     let input_ingress_capability = create_input_ingress_capability(&state);
+    let input_cursor_position_capability = create_input_cursor_position_capability(&state);
     let input_text_input_capability = create_input_text_input_capability(&state);
     let gamepad_rumble_capability = create_gamepad_rumble_capability(&state);
     let surface_capabilities = create_surface_capabilities(&state);
@@ -1376,6 +1402,7 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         input_drop_file_capability,
         input_focus_capability,
         input_ingress_capability,
+        input_cursor_position_capability,
         input_text_input_capability,
         gamepad_rumble_capability,
         surface_capabilities,
@@ -2115,24 +2142,6 @@ pub fn get_sdl_host_cursor_backend(host: &SdlHost) -> &Arc<dyn CursorBackend> {
     return &host.cursor_backend;
 }
 
-/// Queues a warp of the native cursor to window-local logical coordinates. SDL applies the warp
-/// on the creator thread during the next host pump.
-pub fn warp_sdl_host_cursor(host: &SdlHost, x: f64, y: f64) -> bool {
-    if !host.state.alive.load(Ordering::Acquire)
-        || !x.is_finite()
-        || !y.is_finite()
-        || x < f64::from(f32::MIN)
-        || x > f64::from(f32::MAX)
-        || y < f64::from(f32::MIN)
-        || y > f64::from(f32::MAX)
-    {
-        return false;
-    }
-    host.state
-        .enqueue(SdlWindowCommand::WarpCursor(x as f32, y as f32));
-    return true;
-}
-
 /// Borrows the element fullscreen capability. It accepts only the host window's own target from
 /// [`get_sdl_host_fullscreen_target`] and settles once a pump has applied the change.
 pub fn get_sdl_host_element_fullscreen_capability(
@@ -2169,6 +2178,13 @@ pub fn get_sdl_host_input_focus_capability(host: &SdlHost) -> &HostInputFocusCap
 /// Borrows keyboard, pointer, wheel, text, touch, and gamepad ingress.
 pub fn get_sdl_host_input_ingress_capability(host: &SdlHost) -> &HostInputIngressCapability {
     return &host.input_ingress_capability;
+}
+
+/// Borrows window-relative logical cursor placement for the host's own input source.
+pub fn get_sdl_host_input_cursor_position_capability(
+    host: &SdlHost,
+) -> &HostInputCursorPositionCapability {
+    return &host.input_cursor_position_capability;
 }
 
 /// Borrows dual-motor rumble commands for the host's connected standard or raw gamepads.

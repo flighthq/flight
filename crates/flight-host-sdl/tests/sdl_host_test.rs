@@ -32,6 +32,8 @@ fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
         get_sdl_host_input_drop_file_capability(host);
     let _: &'host flight_input::HostInputFocusCapability =
         get_sdl_host_input_focus_capability(host);
+    let _: &'host flight_input::HostInputCursorPositionCapability =
+        get_sdl_host_input_cursor_position_capability(host);
     let _: &'host flight_input::HostInputTextInputCapability =
         get_sdl_host_input_text_input_capability(host);
     let _: Option<&'host flight_surface::HostSurfaceDisplayCapability> =
@@ -101,6 +103,10 @@ fn assert_common_capabilities(host: &SdlHost) {
     ));
     assert!(Arc::ptr_eq(
         provider,
+        &get_sdl_host_input_cursor_position_capability(host).provider
+    ));
+    assert!(Arc::ptr_eq(
+        provider,
         &get_sdl_host_input_text_input_capability(host).provider
     ));
     assert!(Arc::ptr_eq(
@@ -112,8 +118,36 @@ fn assert_common_capabilities(host: &SdlHost) {
     cursor.set_cursor(Some("pointer"));
     cursor.set_cursor(Some("none"));
     cursor.set_cursor(None);
-    assert!(warp_sdl_host_cursor(host, 4.0, 4.0));
-    assert!(!warp_sdl_host_cursor(host, f64::NAN, 4.0));
+    let cursor_position = get_sdl_host_input_cursor_position_capability(host);
+    let source = get_sdl_host_input_source(host);
+    assert!(flight_input::set_input_cursor_position(
+        cursor_position,
+        source,
+        4.0,
+        4.0
+    ));
+    assert!(!flight_input::set_input_cursor_position(
+        cursor_position,
+        source,
+        f64::NAN,
+        4.0
+    ));
+    assert!(!flight_input::set_input_cursor_position(
+        cursor_position,
+        source,
+        f64::MAX,
+        4.0
+    ));
+    let foreign_source = flight_host::InputIngressSource {
+        provider: source.provider.clone(),
+        handle: Arc::new(()),
+    };
+    assert!(!flight_input::set_input_cursor_position(
+        cursor_position,
+        &foreign_source,
+        4.0,
+        4.0
+    ));
     let locale = get_sdl_host_app_locale_capability(host);
     assert!(Arc::ptr_eq(provider, &locale.provider));
     let mut preferred = Vec::new();
@@ -1146,7 +1180,7 @@ mod get_sdl_host_cursor_backend {
     fn is_exercised_on_the_main_thread() {}
 }
 
-mod warp_sdl_host_cursor {
+mod get_sdl_host_input_cursor_position_capability {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }
