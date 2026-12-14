@@ -1,6 +1,7 @@
+use flac_codec::Error as FlacError;
+use flac_codec::decode::FlacSampleReader;
 use flight_audio::AudioBuffer;
 use flight_entity::Ref;
-use rusty_flac::{DecodeError, Decoder};
 
 use crate::decoded_audio::{
     DecodeFailure, DecodeWatch, check_decode_watch, create_decode_failure,
@@ -15,45 +16,53 @@ pub(crate) fn decode_flac(
     watch: &DecodeWatch<'_>,
 ) -> Result<Ref<AudioBuffer>, DecodeFailure> {
     validate_flac_metadata(bytes, watch)?;
-    let mut decoder = Decoder::new(bytes).map_err(fail_flac_decode)?;
-    let info = decoder.streaminfo();
-    let channels = info.channels as usize;
+    let mut remaining = bytes;
+    let mut reader = FlacSampleReader::new(&mut remaining).map_err(fail_flac_decode)?;
+    let info = reader.metadata().streaminfo();
+    let channels = usize::from(info.channels.get());
     let sample_rate = info.sample_rate;
+    let bits_per_sample = u32::from(info.bits_per_sample);
     validate_decoded_layout(options, channels, sample_rate)?;
-    if !(4..=32).contains(&info.bits_per_sample) {
+    if !(4..=32).contains(&bits_per_sample) {
         return Err(create_decode_failure(
             Reason::UnsupportedEncoding,
             "FLAC sample width is outside the supported range of 4 to 32 bits",
         ));
     }
-    let declared = usize::try_from(info.total_samples).map_err(|_| decoded_limit())?;
+    let declared = match info.total_samples {
+        Some(total) => usize::try_from(total.get()).map_err(|_| decoded_limit())?,
+        None => 0,
+    };
     validate_decoded_sample_count(options, channels, declared)?;
 
+    // Integer PCM maps to [-1, 1) by the full-scale value 2^(bits - 1), a power of two, so the
+    // scale itself adds no rounding.
+    let scale = 1.0 / (1u64 << (bits_per_sample - 1)) as f32;
     let mut output = vec![Vec::new(); channels];
-    let mut block = Vec::<f32>::new();
     let mut frames = 0usize;
     loop {
         check_decode_watch(watch)?;
-        let Some(block_frames) = decoder
-            .next_frame_interleaved(&mut block)
-            .map_err(fail_flac_decode)?
-        else {
+        let block = reader.fill_buf().map_err(fail_flac_decode)?;
+        if block.is_empty() {
             break;
-        };
+        }
+        let block_len = block.len();
+        let block_frames = block_len / channels;
         frames = frames.checked_add(block_frames).ok_or_else(decoded_limit)?;
         validate_decoded_sample_count(options, channels, frames)?;
-        if declared != 0 && frames > declared {
-            return Err(create_decode_failure(
-                Reason::MalformedInput,
-                "FLAC contains more frames than STREAMINFO declares",
-            ));
-        }
         for samples in block.chunks_exact(channels) {
             for (channel, &sample) in output.iter_mut().zip(samples) {
-                channel.push(sample);
+                channel.push(sample as f32 * scale);
             }
         }
-        block.clear();
+        reader.consume(block_len);
+    }
+    drop(reader);
+    if declared != 0 && starts_with_flac_frame(remaining) {
+        return Err(create_decode_failure(
+            Reason::MalformedInput,
+            "FLAC contains more frames than STREAMINFO declares",
+        ));
     }
     if frames < declared {
         return Err(create_decode_failure(
@@ -74,14 +83,25 @@ fn decoded_limit() -> DecodeFailure {
     );
 }
 
-fn fail_flac_decode(error: DecodeError) -> DecodeFailure {
+fn fail_flac_decode(error: FlacError) -> DecodeFailure {
     return match error {
-        DecodeError::Truncated => create_decode_failure(
-            Reason::TruncatedInput,
-            "FLAC input ends in a metadata block or an audio frame",
-        ),
+        FlacError::Io(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
+            truncated_flac()
+        }
         _ => create_decode_failure(Reason::MalformedInput, "FLAC input could not be decoded"),
     };
+}
+
+// The 14-bit frame sync code (0b11111111_111110) followed by its reserved zero bit.
+fn starts_with_flac_frame(bytes: &[u8]) -> bool {
+    return matches!(bytes, [0xff, second, ..] if second & 0xfe == 0xf8);
+}
+
+fn truncated_flac() -> DecodeFailure {
+    return create_decode_failure(
+        Reason::TruncatedInput,
+        "FLAC input ends in a metadata block or an audio frame",
+    );
 }
 
 fn validate_flac_metadata(bytes: &[u8], watch: &DecodeWatch<'_>) -> Result<(), DecodeFailure> {
@@ -95,7 +115,7 @@ fn validate_flac_metadata(bytes: &[u8], watch: &DecodeWatch<'_>) -> Result<(), D
     loop {
         check_decode_watch(watch)?;
         let Some((header, payload)) = bytes.split_first_chunk::<4>() else {
-            return Err(fail_flac_decode(DecodeError::Truncated));
+            return Err(truncated_flac());
         };
         let block_type = header[0] & 0x7f;
         let length = u32::from_be_bytes([0, header[1], header[2], header[3]]) as usize;
@@ -108,9 +128,7 @@ fn validate_flac_metadata(bytes: &[u8], watch: &DecodeWatch<'_>) -> Result<(), D
                 "invalid FLAC metadata block",
             ));
         }
-        bytes = payload
-            .get(length..)
-            .ok_or_else(|| fail_flac_decode(DecodeError::Truncated))?;
+        bytes = payload.get(length..).ok_or_else(truncated_flac)?;
         if header[0] & 0x80 != 0 {
             return Ok(());
         }

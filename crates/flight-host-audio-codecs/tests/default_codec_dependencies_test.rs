@@ -24,7 +24,10 @@ const WORKSPACE_CRATES: &[&str] = &[
 // This list covers the existing default codec hosts and their normal and build dependencies.
 // Review additions and version changes before adding them here.
 const REGISTRY_PACKAGES: &[&str] = &[
+    "arrayvec v0.7.9",
+    "bitstream-io v4.10.0",
     "byteorder v1.5.1",
+    "flac-codec v1.3.3",
     "futures v0.3.34",
     "futures-channel v0.3.34",
     "futures-core v0.3.34",
@@ -36,15 +39,16 @@ const REGISTRY_PACKAGES: &[&str] = &[
     "futures-util v0.3.34",
     "hound v3.5.1",
     "lewton v0.10.2",
+    "md5 v0.8.1",
     "memchr v2.8.4",
     "nanomp3 v0.2.0",
     "nanomp3-core v0.2.0",
+    "no_std_io2 v0.9.4",
     "ogg v0.8.0",
     "opus-pure v0.2.6",
     "pin-project-lite v0.2.19",
     "proc-macro2 v1.0.107",
     "quote v1.0.47",
-    "rusty_flac v0.5.2",
     "slab v0.4.12",
     "syn v3.0.10",
     "tinyvec v1.13.3",
