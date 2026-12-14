@@ -1,9 +1,8 @@
 // Generated from crates/flight-geometry/src/enable_geometry_pool_guards.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import { logOnce } from '@flighthq/log/contract';
+import { LogLevel, logOnce } from '@flighthq/log/contract';
 import type { LogStateRef } from '@flighthq/log/contract';
-import { LogLevel } from '@flighthq/log/contract';
 
 import type { GeometryPoolReleaseFunction, GeometryPoolReleaseGuard } from './geometryPoolGuards.ts';
 import { getGeometryPoolReleaseGuard, setGeometryPoolReleaseGuard } from './geometryPoolGuards.ts';
@@ -36,38 +35,22 @@ function warnOnDoubleRelease(
   nowMs: number,
   releaseFunction: GeometryPoolReleaseFunction,
 ): void {
-  const __dt0 = (() => {
-    switch (releaseFunction) {
-      case 'releaseMatrix':
-        return (() => {
-          return ['releaseMatrix', 'acquireMatrix or acquireIdentityMatrix'];
-        })();
-      case 'releaseMatrix3':
-        return (() => {
-          return ['releaseMatrix3', 'acquireMatrix3 or acquireIdentityMatrix3'];
-        })();
-      case 'releaseMatrix4':
-        return (() => {
-          return ['releaseMatrix4', 'acquireMatrix4 or acquireIdentityMatrix4'];
-        })();
-      case 'releaseQuaternion':
-        return ['releaseQuaternion', 'acquireQuaternion or acquireIdentityQuaternion'];
-      case 'releaseRectangle':
-        return ['releaseRectangle', 'acquireRectangle or acquireEmptyRectangle'];
-      case 'releaseVector2':
-        return (() => {
-          return ['releaseVector2', 'acquireVector2 or acquireEmptyVector2'];
-        })();
-      case 'releaseVector3':
-        return (() => {
-          return ['releaseVector3', 'acquireVector3 or acquireEmptyVector3'];
-        })();
-      case 'releaseVector4':
-        return (() => {
-          return ['releaseVector4', 'acquireVector4 or acquireEmptyVector4'];
-        })();
-    }
-  })();
+  const __dt0 =
+    releaseFunction === 'releaseMatrix'
+      ? ['releaseMatrix', 'acquireMatrix or acquireIdentityMatrix']
+      : releaseFunction === 'releaseMatrix3'
+        ? ['releaseMatrix3', 'acquireMatrix3 or acquireIdentityMatrix3']
+        : releaseFunction === 'releaseMatrix4'
+          ? ['releaseMatrix4', 'acquireMatrix4 or acquireIdentityMatrix4']
+          : releaseFunction === 'releaseQuaternion'
+            ? ['releaseQuaternion', 'acquireQuaternion or acquireIdentityQuaternion']
+            : releaseFunction === 'releaseRectangle'
+              ? ['releaseRectangle', 'acquireRectangle or acquireEmptyRectangle']
+              : releaseFunction === 'releaseVector2'
+                ? ['releaseVector2', 'acquireVector2 or acquireEmptyVector2']
+                : releaseFunction === 'releaseVector3'
+                  ? ['releaseVector3', 'acquireVector3 or acquireEmptyVector3']
+                  : ['releaseVector4', 'acquireVector4 or acquireEmptyVector4'];
   const releaseFunction_1 = __dt0[0];
   const acquireFunctions = __dt0[1];
   const key = `geometry:double-release:${releaseFunction_1}`;
