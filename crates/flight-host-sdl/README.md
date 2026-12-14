@@ -109,6 +109,11 @@ window. The caller must invoke `pump_sdl_service_host` once per frame on the sam
 created the service host. That pump polls and translates native events; destroying the owner drops
 open gamepad and joystick handles and makes cloned ingress/source/rumble records inert.
 
+Known limitation: the service samples button and axis state on each pump and reports the change
+since the previous pump, so it never drains SDL's event queue. A button pressed and released
+between two pumps produces no events, and transitions within one pump share its timestamp. The
+window host reads SDL events and does not have this limitation.
+
 ### Audio
 
 | Contract slot | Filled | Backing and lifecycle |

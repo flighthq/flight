@@ -116,6 +116,8 @@ impl NativeGamepadBackend {
         return self.connected.clone();
     }
 
+    // Reports the state change since the previous update, not SDL's event history: a button
+    // pressed and released between two updates produces no events.
     pub(crate) fn update(&mut self) -> Result<Vec<NativeGamepadEvent>, String> {
         let mut events = Vec::new();
         self.joystick_subsystem.update();
