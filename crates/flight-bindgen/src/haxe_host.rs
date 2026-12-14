@@ -791,9 +791,11 @@ fn emit_backend_module(backend: Backend, profile: &HostProfile) -> String {
                 .unwrap();
             }
             Backend::Cpp => {
+                // The getter's string is read as `const char *`, but `flight_free_string` takes the
+                // `char *` the C function returned, so the pointer is handed back as that.
                 writeln!(
                     output,
-                    "\n\tprivate static inline function __takeOwnedString(value:cpp.ConstCharStar):Null<String> {{\n\t\tif (value == null) return null;\n\t\tvar result:String = (cast value : cpp.ConstCharStar);\n\t\tApp.freeString(value);\n\t\treturn result;\n\t}}"
+                    "\n\tprivate static inline function __takeOwnedString(value:cpp.ConstCharStar):Null<String> {{\n\t\tif (value == null) return null;\n\t\tvar result:String = (cast value : cpp.ConstCharStar);\n\t\tApp.freeString(untyped __cpp__(\"const_cast<char *>({{0}})\", value));\n\t\treturn result;\n\t}}"
                 )
                 .unwrap();
             }
@@ -1169,6 +1171,44 @@ mod tests {
             ownership: ownership.map(|value| value.0.to_string()),
             ownership_type: ownership.map(|value| value.1.to_string()),
         };
+    }
+
+    #[test]
+    fn frees_an_owned_cpp_string_as_the_mutable_pointer_the_c_function_returned() {
+        let section = HostSectionSurface {
+            c: [(
+                "flight_get_winit_host_adapter_name".to_string(),
+                FfiSignature {
+                    ret: "char *".to_string(),
+                    params: vec!["FlightWinitHost *".to_string()],
+                },
+            )]
+            .into(),
+            hl: [(
+                "flight_get_winit_host_adapter_name".to_string(),
+                FfiSignature {
+                    ret: "_BYTES".to_string(),
+                    params: vec!["_BYTES".to_string()],
+                },
+            )]
+            .into(),
+            functions: [(
+                "flight_get_winit_host_adapter_name".to_string(),
+                function(
+                    &[("host", "* mut FfiWinitHostHandle", true, None)],
+                    ("* mut std :: ffi :: c_char", true, None),
+                    Some(("owned-return", "std::ffi::c_char")),
+                ),
+            )]
+            .into(),
+            enums: BTreeMap::new(),
+        };
+        let profile = build_profile("FLIGHT_HOST_WINIT", &section);
+        let cpp = emit_backend_module(Backend::Cpp, &profile);
+        assert!(
+            cpp.contains("App.freeString(untyped __cpp__(\"const_cast<char *>({0})\", value));"),
+            "{cpp}"
+        );
     }
 
     #[test]
