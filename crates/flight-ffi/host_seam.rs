@@ -76,6 +76,7 @@ pub const SECTION_DOC_PREFIX: &str = "flight-ffi section|";
 
 pub const HOST_FEATURES: &[HostFeature] = &[
     audio_codecs_host_section::FEATURE,
+    CALLER_WGPU_FEATURE,
     canvas_gl_host_section::FEATURE,
     canvas_host_section::FEATURE,
     canvas_wgpu_host_section::FEATURE,
@@ -93,6 +94,56 @@ pub const HOST_FEATURES: &[HostFeature] = &[
     video_gl_host_section::FEATURE,
     video_wgpu_host_section::FEATURE,
     winit_host_section::FEATURE,
+];
+
+const CALLER_WGPU_FEATURE: HostFeature = HostFeature {
+    feature: "caller-wgpu",
+    feature_env: "CARGO_FEATURE_CALLER_WGPU",
+    crate_dir: "flight-render-wgpu",
+    guard: "FLIGHT_CALLER_WGPU",
+    handle: "FfiCallerWgpuContextHandle",
+    c_handle: "FlightCallerWgpuContext",
+    lowerings: &[],
+    lent_carriers: &[
+        (
+            "*const flight_sdk::HostWgpuCapability",
+            "ffi_resolve_caller_wgpu_capability",
+        ),
+        (
+            "*const flight_sdk::WgpuDevice",
+            "ffi_resolve_caller_wgpu_device",
+        ),
+        (
+            "*const flight_sdk::SurfaceRef",
+            "ffi_resolve_caller_wgpu_surface",
+        ),
+        (
+            "*const flight_sdk::HostSurfaceResizeCapability",
+            "ffi_resolve_caller_wgpu_resize",
+        ),
+    ],
+    excluded: &[],
+    token_names: &[
+        "FFI_CALLER_WGPU_CONTEXT_TOKEN_TAG",
+        "FFI_CALLER_WGPU_DEVICE_TOKEN_TAG",
+        "FFI_CALLER_WGPU_CAPABILITY_TOKEN_TAG",
+        "FFI_CALLER_WGPU_SURFACE_TOKEN_TAG",
+        "FFI_CALLER_WGPU_RESIZE_TOKEN_TAG",
+    ],
+    support: "",
+    wrappers: &[],
+    guard_consumers: None,
+};
+
+const CALLER_WGPU_SURFACE: &[&str] = &[
+    "flight_create_caller_wgpu_context",
+    "flight_destroy_caller_wgpu_context",
+    "flight_free_caller_wgpu_context",
+    "flight_poll_caller_wgpu_context",
+    "flight_get_caller_wgpu_capability",
+    "flight_get_caller_wgpu_device",
+    "flight_get_caller_wgpu_surface",
+    "flight_get_caller_wgpu_surface_resize_capability",
 ];
 
 const GL_FEATURE: HostFeature = HostFeature {
@@ -701,7 +752,7 @@ pub fn check_host_scan_membership(
 ) -> Result<(), String> {
     // The GL section is an ABI owner over the ordinary render-GL scan, not a second scan of that
     // crate's exports. Its hand-lowered functions are checked by the backend policy inventory.
-    if feature.feature == GL_FEATURE.feature {
+    if feature.feature == GL_FEATURE.feature || feature.feature == CALLER_WGPU_FEATURE.feature {
         return Ok(());
     }
     if feature.feature == audio_codecs_host_section::FEATURE.feature {
@@ -795,6 +846,16 @@ pub fn append_canvas_text_host_glue(section: &mut HostSection) {
 }
 
 pub fn generate_host_section(feature: &HostFeature) -> HostSection {
+    if feature.feature == CALLER_WGPU_FEATURE.feature {
+        return HostSection {
+            output: include_str!("caller_wgpu_glue.rs").to_string(),
+            surface: CALLER_WGPU_SURFACE
+                .iter()
+                .map(|name| name.to_string())
+                .collect(),
+            report: Vec::new(),
+        };
+    }
     if feature.feature == audio_codecs_host_section::FEATURE.feature {
         return audio_codecs_host_section::generate();
     }

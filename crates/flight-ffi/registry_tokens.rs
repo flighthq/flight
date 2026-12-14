@@ -395,6 +395,31 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_WINIT_WINDOW_CARRIER_TOKEN_TAG",
         tag: 149,
     },
+    TokenFamily {
+        name: "direct caller WGPU context owner",
+        tag_const: "FFI_CALLER_WGPU_CONTEXT_TOKEN_TAG",
+        tag: 151,
+    },
+    TokenFamily {
+        name: "direct caller WGPU device carrier",
+        tag_const: "FFI_CALLER_WGPU_DEVICE_TOKEN_TAG",
+        tag: 153,
+    },
+    TokenFamily {
+        name: "direct caller WGPU capability carrier",
+        tag_const: "FFI_CALLER_WGPU_CAPABILITY_TOKEN_TAG",
+        tag: 155,
+    },
+    TokenFamily {
+        name: "direct caller WGPU surface carrier",
+        tag_const: "FFI_CALLER_WGPU_SURFACE_TOKEN_TAG",
+        tag: 157,
+    },
+    TokenFamily {
+        name: "direct caller WGPU resize carrier",
+        tag_const: "FFI_CALLER_WGPU_RESIZE_TOKEN_TAG",
+        tag: 159,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.
@@ -437,9 +462,9 @@ pub fn generate_registry_token_support() -> String {
     return format!("{SUPPORT}{}", family_tag_const("FFI_RENDER_PASS_TOKEN_TAG"));
 }
 
-const SUPPORT: &str = r#"// Registry tokens: every non-dereferenced C handle is a sequence number drawn once from one
-// process-wide counter, shifted above an odd family tag. Sequence numbers are never reissued across
-// families, and every consumer checks the tag before it looks a token up.
+const SUPPORT: &str = r#"// Tagged opaque handles use an odd low-byte family tag. Registry-backed
+// handles put a never-reissued process-wide sequence above that tag; direct owners put an aligned
+// allocation address above it. Every consumer checks its family before resolving either form.
 const FFI_REGISTRY_TOKEN_TAG_BITS: u32 = 8;
 static FFI_REGISTRY_TOKEN_SEQUENCE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 // The token for `sequence` in the family `tag`, or None when the sequence no longer fits above the
@@ -470,9 +495,28 @@ fn ffi_mint_registry_token(tag: usize) -> Option<usize> {
 fn ffi_is_registry_token(token: usize, tag: usize) -> bool {
     return token & ((1 << FFI_REGISTRY_TOKEN_TAG_BITS) - 1) == tag && token >> FFI_REGISTRY_TOKEN_TAG_BITS != 0;
 }
-// Whether `value` has the shape of a registry token of any family. Tags are odd, so no aligned
-// address ever does: a consumer that accepts both owned carriers and registry tokens tells them
-// apart by this alone, and resolves the token or refuses it.
+// Tags one 256-byte-aligned direct allocation without registering it. The allocation must stay live
+// until the tagged handle is retired.
+fn ffi_tag_direct_handle<T>(pointer: *mut T, tag: usize) -> Option<usize> {
+    let address = pointer.expose_provenance();
+    let tag_mask = (1 << FFI_REGISTRY_TOKEN_TAG_BITS) - 1;
+    if address == 0 || address & tag_mask != 0 || tag == 0 || tag & !tag_mask != 0 {
+        return None;
+    }
+    return Some(address | tag);
+}
+// Recovers a direct allocation address from one family-tagged handle. The caller's ownership
+// contract guarantees that the allocation is still live.
+fn ffi_resolve_direct_handle<T>(token: usize, tag: usize) -> Option<*mut T> {
+    if !ffi_is_registry_token(token, tag) {
+        return None;
+    }
+    let tag_mask = (1 << FFI_REGISTRY_TOKEN_TAG_BITS) - 1;
+    return Some(std::ptr::with_exposed_provenance_mut(token & !tag_mask));
+}
+// Whether `value` has the shape of any tagged opaque handle. Tags are odd, so no ordinarily
+// aligned address does: a consumer accepting both owned values and tagged handles resolves or
+// refuses the latter before it ever dereferences the value as the public Rust type.
 #[allow(dead_code)]
 fn ffi_is_registry_token_shaped(value: usize) -> bool {
     return value & 1 == 1;

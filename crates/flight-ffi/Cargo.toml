@@ -27,6 +27,15 @@ path = "src/bin/offsets.rs"
 
 [features]
 glsl-to-wgsl = ["flight-sdk/glsl-to-wgsl"]
+# Presents through a WGPU surface created from a caller-owned native window. The caller owns the
+# platform window and its event loop, and drives both Flight's task poll and every frame.
+caller-wgpu = [
+    "dep:raw-window-handle",
+    "wgpu/dx12",
+    "wgpu/gles",
+    "wgpu/metal",
+    "wgpu/vulkan",
+]
 # Exposes the renderer-neutral GL C surface over a context the caller keeps current. SDL composes
 # this layer with its window/context owner rather than defining a second GL object surface.
 gl = ["dep:glow"]
@@ -131,6 +140,7 @@ flight-host-winit = { path = "../flight-host-winit", version = "0.8.0", optional
 flight-sdk = { workspace = true }
 futures = "0.3"
 glow = { version = "0.18.0", optional = true }
+raw-window-handle = { version = "0.6.2", optional = true }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "noop"] }
 

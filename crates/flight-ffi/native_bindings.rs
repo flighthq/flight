@@ -294,6 +294,18 @@ fn carrier(ty: &Type) -> Carrier {
                 }),
                 _ => None,
             };
+            let caller_wgpu_record = match &*pointer.elem {
+                Type::Path(path) => path.path.segments.last().and_then(|segment| {
+                    match segment.ident.to_string().as_str() {
+                        "FlightNativeWindowDescriptor" => {
+                            Some("FlightNativeWindowDescriptor")
+                        }
+                        "FlightCallerWgpuOptions" => Some("FlightCallerWgpuOptions"),
+                        _ => None,
+                    }
+                }),
+                _ => None,
+            };
             // A borrowed built-in renderer handle is its family's own opaque C type, never `void *`,
             // so it cannot be passed to an owned renderer's free or to another family's consumer.
             // A callable alias with a typed handle is its own opaque C struct, so one family's box
@@ -359,6 +371,12 @@ fn carrier(ty: &Type) -> Carrier {
                 "FlightWgpuRenderPassHandle *".to_string()
             } else if let Some(feature) = host_handle {
                 format!("{} *", feature.c_handle)
+            } else if let Some(record) = caller_wgpu_record {
+                if pointer.const_token.is_some() {
+                    format!("const {record} *")
+                } else {
+                    format!("{record} *")
+                }
             } else if is_signal_payload_ref {
                 if pointer.const_token.is_some() {
                     "const FlightSignalPayloadRef *".to_string()
@@ -1607,6 +1625,35 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
                     if feature.guard == guard {
                         writeln!(header, "typedef struct {0} {0};", feature.c_handle).unwrap();
                     }
+                }
+                if guard == "FLIGHT_CALLER_WGPU" {
+                    header.push_str(
+                        "/* FlightNativeWindowDescriptor v1 uses only scalar fields. Set struct_size\n\
+to sizeof(FlightNativeWindowDescriptor); larger future records are accepted and trailing bytes\n\
+are ignored. The caller keeps the tagged native objects live on the creating thread through\n\
+FlightCallerWgpuContext destruction. Android lifecycle descriptors are not part of v1. */\n\
+#define FLIGHT_NATIVE_WINDOW_XLIB 1u\n\
+#define FLIGHT_NATIVE_WINDOW_XCB 2u\n\
+#define FLIGHT_NATIVE_WINDOW_WAYLAND 3u\n\
+typedef struct FlightNativeWindowDescriptor {\n\
+  uint32_t struct_size;\n\
+  uint32_t kind; /* one FLIGHT_NATIVE_WINDOW_* tag */\n\
+  uintptr_t display; /* optional Xlib Display/XCB connection; required wl_display */\n\
+  uintptr_t window; /* Xlib Window, XCB xcb_window_t, or wl_surface pointer bits */\n\
+  uintptr_t auxiliary; /* reserved in v1; must be zero */\n\
+  int32_t screen; /* X11 screen; zero for Wayland */\n\
+  uint32_t visual_id; /* optional Xlib/XCB visual; zero when unspecified */\n\
+} FlightNativeWindowDescriptor;\n\
+#define FLIGHT_CALLER_WGPU_POWER_NONE 0u\n\
+#define FLIGHT_CALLER_WGPU_POWER_LOW 1u\n\
+#define FLIGHT_CALLER_WGPU_POWER_HIGH 2u\n\
+typedef struct FlightCallerWgpuOptions {\n\
+  uint32_t struct_size; /* sizeof(FlightCallerWgpuOptions) or a larger future size */\n\
+  uint32_t width; /* nonzero physical pixels */\n\
+  uint32_t height; /* nonzero physical pixels */\n\
+  uint32_t power_preference; /* one FLIGHT_CALLER_WGPU_POWER_* value */\n\
+} FlightCallerWgpuOptions;\n",
+                    );
                 }
                 if guard == "FLIGHT_HOST_SDL" {
                     // Source compatibility for the original single-call SDL API: the common GL
