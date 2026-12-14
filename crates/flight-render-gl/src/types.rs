@@ -320,20 +320,21 @@ pub struct GlTrianglesResources {
 
 /// A GL `blendFunc` factor (TS `GlBlendFactor`). The set covers the source and destination color
 /// and alpha factors, so a registered blend mode can multiply the destination by the source's alpha
-/// (`Zero`, `SrcAlpha`) or erase it (`Zero`, `OneMinusSrcAlpha`).
+/// (`Zero`, `SrcAlpha`) or erase it (`Zero`, `OneMinusSrcAlpha`). The values are the C ABI: the
+/// first five keep the discriminants they shipped with, and later factors are appended after them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum GlBlendFactor {
-    DstAlpha,
-    DstColor,
-    One,
-    OneMinusDstAlpha,
-    OneMinusDstColor,
-    OneMinusSrcAlpha,
-    OneMinusSrcColor,
-    SrcAlpha,
-    SrcColor,
-    Zero,
+    DstColor = 0,
+    One = 1,
+    OneMinusSrcAlpha = 2,
+    OneMinusSrcColor = 3,
+    Zero = 4,
+    DstAlpha = 5,
+    OneMinusDstAlpha = 6,
+    OneMinusDstColor = 7,
+    SrcAlpha = 8,
+    SrcColor = 9,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -346,6 +347,8 @@ pub enum GlBlendEquation {
     Min,
 }
 
+/// The fixed-function blend a registered GL blend mode applies (TS `GlBlendRealization`). The
+/// default is normal premultiplied source-over: `One`, `OneMinusSrcAlpha`, the add equation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GlBlendRealization {
     pub src: GlBlendFactor,
@@ -1047,6 +1050,16 @@ fn empty_kind_map<T>() -> KindMap<T> {
         entries: HashMap::new(),
         key_order: Vec::new(),
     };
+}
+
+impl Default for GlBlendRealization {
+    fn default() -> Self {
+        return GlBlendRealization {
+            src: GlBlendFactor::One,
+            dst: GlBlendFactor::OneMinusSrcAlpha,
+            equation: None,
+        };
+    }
 }
 
 impl Default for GlDeleteQueue {

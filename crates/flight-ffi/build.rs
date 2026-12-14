@@ -23251,12 +23251,10 @@ fn vec_handle_element(inner: &str) -> Result<VecHandleSpec, String> {
     let resolved = resolve_vec_element_alias(inner)?;
     let resolved = resolved.as_str();
     let bare = resolved.rsplit("::").next().unwrap_or(resolved);
-    let read_only_output = matches!(
-        bare,
-        "ShapeCommandToken" | "Md5DropTallyEntry" | "ThreeDsDropTallyEntry"
-    );
+    let read_only_output = matches!(bare, "Md5DropTallyEntry" | "ThreeDsDropTallyEntry");
+    let shape_command_token = bare == "ShapeCommandToken";
     let plain = is_scalar(resolved) || is_known_enum(resolved);
-    if !plain && !read_only_output {
+    if !plain && !read_only_output && !shape_command_token {
         if matches!(resolved, "String" | "str") {
             return Err(format!("{inner} elements own text C cannot hold by value"));
         }
@@ -23281,11 +23279,14 @@ fn vec_handle_element(inner: &str) -> Result<VecHandleSpec, String> {
     }
     let elem_ty = qualify_type(resolved);
     let slug = to_snake_case(bare);
-    // C cannot construct or lay out the mixed ShapeCommandToken union or the tally entries that
-    // own text and detail maps. Populated handles come only from SDK consumers that append output,
-    // and omitting push keeps every borrowed value read-only to the caller.
+    // C cannot construct or lay out the tally entries that own text and detail maps: populated
+    // handles come only from SDK consumers that append output, and omitting push keeps every
+    // borrowed value read-only to the caller. A ShapeCommandToken stays opaque, but C builds one
+    // with flight_create_shape_command_token_from_* or borrows one with _get, so a command stream
+    // can be read, a token replaced, and the stream written back with push.
     let clone = !read_only_output
         && (plain
+            || shape_command_token
             || CLONE_TYPES
                 .get()
                 .is_some_and(|types| return types.contains(bare)));

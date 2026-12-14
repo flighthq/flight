@@ -221,6 +221,20 @@ static int verify_gl_compressed_texture_upload(FlightSdlGlHost *host, void *stat
   };
   const size_t candidate_count = sizeof(candidates) / sizeof(candidates[0]);
 
+  /* A blend mode registered from C: destination times source alpha. GlBlendFactor values are the C
+     ABI: ZERO is 4 and SRC_ALPHA is 8. */
+  void *alpha_blend = flight_create_gl_blend_realization();
+  CHECK(alpha_blend != NULL);
+  CHECK(flight_get_gl_blend_realization_src(alpha_blend) == 1u);
+  CHECK(flight_set_gl_blend_realization_src(alpha_blend, 4u));
+  CHECK(flight_set_gl_blend_realization_dst(alpha_blend, 8u));
+  CHECK(!flight_set_gl_blend_realization_dst(alpha_blend, 10u));
+  CHECK(flight_register_gl_blend_mode(state, "acme.Alpha", alpha_blend));
+  CHECK(!flight_register_gl_blend_mode(state, NULL, alpha_blend));
+  CHECK(!flight_register_gl_blend_mode(state, "acme.Alpha", NULL));
+  CHECK(!flight_register_gl_blend_mode(NULL, "acme.Alpha", alpha_blend));
+  flight_free_gl_blend_realization(alpha_blend);
+
   CHECK(flight_select_gl_compressed_texture_format(NULL, candidates, candidate_count) == SIZE_MAX);
   CHECK(flight_select_gl_compressed_texture_format(state, NULL, candidate_count) == SIZE_MAX);
   size_t selected =

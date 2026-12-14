@@ -3389,6 +3389,28 @@ pub unsafe extern "C" fn flight_read_sdl_host_canvas_surface_pixels(host: *mut F
 }"#,
     },
     HostWrapper {
+        name: "flight_register_gl_blend_mode",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Registers realization (copied; build one with flight_create_gl_blend_realization and set its src, dst and equation) as the GL fixed-function blend for the blend mode named by blend_mode (borrowed UTF-8), replacing any earlier one. A node or material that names that blend mode then draws with it. Returns false for a refused state, NULL or invalid UTF-8 blend_mode, or NULL realization. SDL GL host calls must come from the thread that created the host. A Rust panic is contained and returns false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_register_gl_blend_mode(state: *mut flight_sdk::GlRenderState, blend_mode: *const std::ffi::c_char, realization: *const flight_sdk::GlBlendRealization) -> bool {
+    let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
+        return false;
+    };
+    let Some(blend_mode) = (unsafe { ffi_c_str(blend_mode) }) else {
+        return false;
+    };
+    let Some(realization) = (unsafe { realization.as_ref() }).copied() else {
+        return false;
+    };
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_sdk::register_gl_blend_mode(unsafe { &mut *state }, blend_mode.to_string(), realization);
+        return true;
+    }))
+    .unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
         name: "flight_select_gl_compressed_texture_format",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Returns the index of the first canonical TextureContainerFormat candidate supported for native compressed upload by state's live GL context, or SIZE_MAX when none is supported. Candidates are borrowed UTF-8 strings. A refused state, NULL candidates, NULL or invalid UTF-8 entries and unknown formats do not reach GL; invalid entries are skipped. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current). A Rust panic is contained and returns SIZE_MAX."]
