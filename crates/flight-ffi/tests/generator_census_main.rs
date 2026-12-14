@@ -118,6 +118,9 @@ fn enabled_features() -> Vec<&'static str> {
     if cfg!(feature = "host-net") {
         features.push("host-net");
     }
+    if cfg!(feature = "host-openal") {
+        features.push("host-openal");
+    }
     if cfg!(feature = "host-platform-native") {
         features.push("host-platform-native");
     }

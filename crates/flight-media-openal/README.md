@@ -43,3 +43,8 @@ angles and per-source distance models, which OpenAL Soft does.
   OpenAL Soft's spatialize property, which folds it to mono.
 - `update_mixer_graph` and `pump_openal_audio_host` advance bus fades; the pump also refills streams
   and runs ended and needs-samples listeners.
+
+From C, the default-off `host-openal` feature of `flight-ffi` lowers this crate into the header's
+`FLIGHT_HOST_OPENAL` section: `flight_load_openal_api`, `flight_create_openal_audio_host` and the device,
+mixer and stream capabilities it lends, the output device list, the pump, and the environment reverb
+descriptor with its upcast to an `AudioEffectRef`.

@@ -450,6 +450,26 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_SDL_GL_LEGACY_TOKEN_TAG",
         tag: 173,
     },
+    TokenFamily {
+        name: "OpenAL host handle",
+        tag_const: "FFI_OPENAL_HOST_TOKEN_TAG",
+        tag: 175,
+    },
+    TokenFamily {
+        name: "OpenAL host lent device capability",
+        tag_const: "FFI_OPENAL_DEVICE_TOKEN_TAG",
+        tag: 177,
+    },
+    TokenFamily {
+        name: "OpenAL host lent mixer capability",
+        tag_const: "FFI_OPENAL_MIXER_TOKEN_TAG",
+        tag: 179,
+    },
+    TokenFamily {
+        name: "OpenAL host lent stream capability",
+        tag_const: "FFI_OPENAL_STREAM_TOKEN_TAG",
+        tag: 181,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

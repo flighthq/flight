@@ -1061,7 +1061,7 @@ fn compute_openal_voice_mix(state: &OpenAlEngineState, source_id: i32) -> OpenAl
 
 /// Releases every source, buffer, effect and device the engine holds. Capabilities kept past this
 /// fail closed.
-pub fn destroy_openal_audio_host(host: OpenAlAudioHost) {
+pub fn destroy_openal_audio_host(host: &OpenAlAudioHost) {
     let mut state = host.engine.state.lock().unwrap();
     let devices: Vec<i32> = state.devices.keys().copied().collect();
     for device in devices {

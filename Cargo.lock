@@ -1040,6 +1040,7 @@ dependencies = [
  "flight-host-video-gl",
  "flight-host-video-wgpu",
  "flight-host-winit",
+ "flight-media-openal",
  "flight-sdk",
  "futures",
  "glow 0.18.0",

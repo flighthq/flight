@@ -2192,6 +2192,29 @@ fn audio_codecs_host_section_decodes_through_the_lent_group_under_sanitizers() {
     }
 }
 
+// The OpenAL host section from strict C: failure paths and the environment reverb descriptor always,
+// and, when FLIGHT_FFI_TEST_OPENAL_REAL=1 says OpenAL Soft is installed (a null output backend is
+// enough), a stream played through a reverb bus on the real engine.
+#[cfg(feature = "host-openal")]
+#[test]
+fn openal_host_section_plays_through_the_lent_capabilities_under_sanitizers() {
+    let real = env::var("FLIGHT_FFI_TEST_OPENAL_REAL").is_ok_and(|value| value == "1");
+    let args: &[&Path] = if real { &[Path::new("real")] } else { &[] };
+    if let Some(output) = z_compile_link_and_run_with_args(
+        Library::HostOpenAl,
+        "openal_host.c",
+        "openal_host",
+        true,
+        false,
+        args,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi openal host: ok"
+        );
+    }
+}
+
 // Candidate URLs and reference lists cross as handle arrays, and an external reference resolves
 // through a C fetch whose completion the caller settles after the fetch returned.
 #[cfg(feature = "host-audio-codecs")]
@@ -3660,6 +3683,8 @@ fn build_static_library_with_cargo(library: Library) -> PathBuf {
         Library::HostHeadless => Some(("host-headless", "flight-ffi-host-headless")),
         #[cfg(feature = "host-audio-codecs")]
         Library::HostAudioCodecs => Some(("host-audio-codecs", "flight-ffi-host-audio-codecs")),
+        #[cfg(feature = "host-openal")]
+        Library::HostOpenAl => Some(("host-openal", "flight-ffi-host-openal")),
         #[cfg(feature = "host-image-codecs")]
         Library::HostImageCodecs => Some(("host-image-codecs", "flight-ffi-host-image-codecs")),
         #[cfg(all(
@@ -3825,6 +3850,8 @@ fn static_library_identifier(library: Library) -> &'static str {
         #[cfg(feature = "host-audio-codecs")]
         Library::HostAudioCodecs => "host-audio-codecs",
         Library::HostHeadless => "host-headless",
+        #[cfg(feature = "host-openal")]
+        Library::HostOpenAl => "host-openal",
         #[cfg(feature = "host-image-codecs")]
         Library::HostImageCodecs => "host-image-codecs",
         #[cfg(all(
@@ -3884,6 +3911,8 @@ fn static_library_identifier_is_available(identifier: &str) -> bool {
         "default" | "host-headless" | "stand-in-wgpu-host" => true,
         #[cfg(feature = "host-audio-codecs")]
         "host-audio-codecs" => true,
+        #[cfg(feature = "host-openal")]
+        "host-openal" => true,
         #[cfg(feature = "host-image-codecs")]
         "host-image-codecs" => true,
         #[cfg(all(
@@ -4125,6 +4154,10 @@ fn z_compile_and_link(
     let audio_codecs_section = library == Library::HostAudioCodecs;
     #[cfg(not(feature = "host-audio-codecs"))]
     let audio_codecs_section = false;
+    #[cfg(feature = "host-openal")]
+    let openal_section = library == Library::HostOpenAl;
+    #[cfg(not(feature = "host-openal"))]
+    let openal_section = false;
     #[cfg(feature = "host-image-codecs")]
     let image_codecs_section = library == Library::HostImageCodecs;
     #[cfg(not(feature = "host-image-codecs"))]
@@ -4250,6 +4283,9 @@ fn z_compile_and_link(
     }
     if audio_codecs_section || native {
         compile.arg("-DFLIGHT_HOST_AUDIO_CODECS");
+    }
+    if openal_section {
+        compile.arg("-DFLIGHT_HOST_OPENAL");
     }
     if image_codecs_section || native {
         compile.arg("-DFLIGHT_HOST_IMAGE_CODECS");
@@ -4406,6 +4442,8 @@ enum Library {
     #[cfg(feature = "host-audio-codecs")]
     HostAudioCodecs,
     HostHeadless,
+    #[cfg(feature = "host-openal")]
+    HostOpenAl,
     #[cfg(feature = "host-image-codecs")]
     HostImageCodecs,
     #[cfg(all(

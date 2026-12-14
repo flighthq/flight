@@ -40,6 +40,22 @@ mod check_host_scan_membership {
     }
 
     #[test]
+    fn accepts_exactly_the_public_functions_of_the_openal_crate() {
+        let feature = host_feature("host-openal");
+        let mut exports = crate_exports("flight-media-openal");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.insert("set_openal_listener_gain".to_string());
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("unaccounted [\"set_openal_listener_gain\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn accepts_exactly_the_public_functions_of_the_canvas_crate() {
         let feature = host_feature("host-canvas");
         let mut exports = crate_exports("flight-host-canvas");
@@ -659,6 +675,7 @@ mod enabled_host_features {
     feature = "host-image-wgpu",
     all(unix, feature = "host-ipc-unix"),
     feature = "host-net",
+    feature = "host-openal",
     feature = "host-platform-native",
     feature = "host-shell",
     feature = "host-sdl",
@@ -948,6 +965,65 @@ mod audio_codecs_build_section {
             .map(|(section, _)| section)
             .expect("the header has one guarded audio codecs host section");
         for (_, name) in host_feature("host-audio-codecs").lowerings {
+            assert!(section.contains(&format!(" {name}(")), "{name}");
+            assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
+        }
+    }
+}
+
+#[cfg(feature = "host-openal")]
+mod openal_build_section {
+    use super::*;
+
+    #[test]
+    fn records_every_lowering_in_the_census() {
+        let feature = host_feature("host-openal");
+        assert!(STATS.contains(&format!(
+            "FFI host feature host-openal: {} crate functions lowered from flight-media-openal\n",
+            feature.lowerings.len()
+        )));
+        for (source, name) in feature.lowerings {
+            assert!(
+                STATS.contains(&format!("  host: host-openal {name} <- {source}\n")),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn resolves_the_lent_handles_in_the_audio_consumers() {
+        for (name, resolver) in [
+            (
+                "flight_create_audio_device_handle",
+                "ffi_resolve_openal_audio_device(host)",
+            ),
+            (
+                "flight_create_audio_mixer",
+                "ffi_resolve_openal_audio_mixer(host_audio_mixer)",
+            ),
+            (
+                "flight_play_audio_stream",
+                "ffi_resolve_openal_audio_stream(host_audio_stream)",
+            ),
+        ] {
+            let start = GENERATED
+                .find(&format!("pub unsafe extern \"C\" fn {name}("))
+                .unwrap();
+            let body = &GENERATED[start..start + GENERATED[start..].find("\n}\n").unwrap()];
+            assert!(body.contains(resolver), "{name}");
+        }
+    }
+
+    #[test]
+    fn wraps_every_openal_host_declaration_in_one_guarded_section() {
+        let section = HEADER
+            .split_once(
+                "#ifdef FLIGHT_HOST_OPENAL\ntypedef struct FlightOpenAlAudioHost FlightOpenAlAudioHost;\n",
+            )
+            .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_OPENAL */"))
+            .map(|(section, _)| section)
+            .expect("the header has one guarded OpenAL host section");
+        for (_, name) in host_feature("host-openal").lowerings {
             assert!(section.contains(&format!(" {name}(")), "{name}");
             assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
         }

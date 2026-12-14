@@ -79,7 +79,7 @@ mod load_openal_api {
         }
         assert!(ended.load(Ordering::SeqCst));
         assert!((device.get_device_time)(handle) > 0.0);
-        destroy_openal_audio_host(host);
+        destroy_openal_audio_host(&host);
     }
 
     #[test]

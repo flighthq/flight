@@ -68,7 +68,7 @@ mod destroy_openal_audio_host {
     fn closes_every_device_and_fails_closed_afterwards() {
         let engine = create_engine();
         let device = engine.device.clone();
-        destroy_openal_audio_host(engine.host);
+        destroy_openal_audio_host(&engine.host);
         assert_eq!(with_mock(|mock| mock.closed_devices), 1);
         assert_eq!((device.create_device)(48_000.0), AudioDeviceHandle(0));
     }
