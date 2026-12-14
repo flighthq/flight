@@ -6,6 +6,7 @@ import { emitSignal } from '@flighthq/signals/contract';
 
 import type {
   AttachInputOptions,
+  HostInputCursorPositionCapability,
   HostInputIngressCapability,
   HostInputTextInputCapability,
   InputGamepadAxisData,
@@ -417,6 +418,19 @@ export function dispatchInputWheel(manager: InputManagerRaw, data: Readonly<Inpu
   }
   const signal = manager.onWheel;
   emitSignal(signal, data);
+}
+
+/**
+ * Moves the system cursor to `x`, `y` in logical pixels relative to the content area of the
+ * window `source` belongs to. Returns `false` when the host cannot move the cursor now.
+ */
+export function setInputCursorPosition(
+  hostInputCursorPosition: Readonly<HostInputCursorPositionCapability>,
+  source: Readonly<InputIngressSource>,
+  x: number,
+  y: number,
+): boolean {
+  return hostInputCursorPosition.setPosition(source, x, y);
 }
 
 /**

@@ -30,6 +30,7 @@ pub use contract::get_winit_host_cursor_backend;
 pub use contract::get_winit_host_element_fullscreen_capability;
 pub use contract::get_winit_host_fullscreen_target;
 pub use contract::get_winit_host_input_capabilities;
+pub use contract::get_winit_host_input_cursor_position_capability;
 pub use contract::get_winit_host_input_drop_file_capability;
 pub use contract::get_winit_host_input_focus_capability;
 pub use contract::get_winit_host_input_ingress_capability;

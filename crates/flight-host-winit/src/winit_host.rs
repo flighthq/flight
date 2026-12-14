@@ -30,11 +30,12 @@ use flight_host::{
     NativeWindowHandle, ProviderRef, WgpuDevice,
 };
 use flight_input::{
-    HostInputCapabilities, HostInputDropFileCapability, HostInputFocusCapability,
-    HostInputIngressCapability, HostInputPointerLockCapability, HostInputTextInputCapability,
-    InputIngressAttach, InputIngressRelease, InputIngressSink, InputPointerLockExitFuture,
-    InputPointerLockExitOutcome, InputPointerLockExitReason, InputPointerLockRequestFuture,
-    InputPointerLockRequestOutcome, InputPointerLockRequestReason, InputTargetHandle,
+    HostInputCapabilities, HostInputCursorPositionCapability, HostInputDropFileCapability,
+    HostInputFocusCapability, HostInputIngressCapability, HostInputPointerLockCapability,
+    HostInputTextInputCapability, InputIngressAttach, InputIngressRelease, InputIngressSink,
+    InputPointerLockExitFuture, InputPointerLockExitOutcome, InputPointerLockExitReason,
+    InputPointerLockRequestFuture, InputPointerLockRequestOutcome, InputPointerLockRequestReason,
+    InputTargetHandle,
 };
 use flight_interaction::CursorBackend;
 use flight_lifecycle::{
@@ -492,6 +493,27 @@ fn create_input_capabilities(
         ),
     };
 
+    // winit warps on X11, Windows and macOS. Wayland lets a client move the cursor only as a hint
+    // while it is locked, so an unlocked request there reports false rather than the slot vanishing.
+    let cursor_state = state.clone();
+    let cursor_position = HostInputCursorPositionCapability {
+        provider: state.provider.clone(),
+        set_position: Arc::new(move |source, x, y| {
+            if !Arc::ptr_eq(&source.handle, &cursor_state.source_handle)
+                || !x.is_finite()
+                || !y.is_finite()
+            {
+                return false;
+            }
+            let Some(window) = cursor_state.window() else {
+                return false;
+            };
+            return window
+                .set_cursor_position(LogicalPosition::new(x, y))
+                .is_ok();
+        }),
+    };
+
     let candidate_state = state.clone();
     let text_input = HostInputTextInputCapability {
         provider: state.provider.clone(),
@@ -511,6 +533,7 @@ fn create_input_capabilities(
     };
 
     return HostInputCapabilities {
+        cursor_position: Some(cursor_position),
         drop_file: Some(drop_file),
         focus: Some(focus),
         ingress: Some(ingress.clone()),
@@ -1369,6 +1392,13 @@ pub fn get_winit_host_fullscreen_target(host: &WinitHost) -> &Ref<FullscreenTarg
 /// Borrows the input capability group: ingress, file drop, focus and pointer lock on the window.
 pub fn get_winit_host_input_capabilities(host: &WinitHost) -> &HostInputCapabilities {
     return &host.input_capabilities;
+}
+
+/// Borrows the cursor-position capability, which moves the cursor inside the host window.
+pub fn get_winit_host_input_cursor_position_capability(
+    host: &WinitHost,
+) -> &HostInputCursorPositionCapability {
+    return host.input_capabilities.cursor_position.as_ref().unwrap();
 }
 
 /// Borrows the file-drop capability; dropped paths arrive for [`get_winit_host_input_target`].

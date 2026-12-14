@@ -103,6 +103,9 @@ fn ffi_collect_winit_window(
         return Some(());
     };
     lend(Box::new(
+        winit::get_winit_host_input_cursor_position_capability(host).clone(),
+    ))?;
+    lend(Box::new(
         winit::get_winit_host_input_drop_file_capability(host).clone(),
     ))?;
     lend(Box::new(
@@ -913,6 +916,16 @@ pub unsafe extern "C" fn flight_get_winit_host_window_visibility_capability(
 pub unsafe extern "C" fn flight_get_winit_host_window_z_order_capability(
     host: *mut FfiWinitHostHandle,
 ) -> *const flight_sdk::HostWindowZOrderCapability {
+    return ffi_get_winit_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostInputCursorPositionCapability for the winit host on its creator thread. It accepts only the source from flight_get_winit_host_input_source and moves the cursor to a logical position relative to the window content area; another source, a non-finite position, or a platform that refuses the move (Wayland while the pointer is not locked) returns false. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_input_cursor_position_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostInputCursorPositionCapability {
     return ffi_get_winit_window_carrier(host);
 }
 

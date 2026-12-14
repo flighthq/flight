@@ -27,6 +27,7 @@ fn winit_lent_carriers_make_the_window_sequence_reachable() {
         "flight_get_screen_display_modes",
         "flight_set_window_exclusive_fullscreen",
         "flight_set_input_text_candidate_rectangle",
+        "flight_set_input_cursor_position",
         "flight_request_app_window_fullscreen",
         "flight_exit_app_window_fullscreen",
         "flight_start_app_loop",

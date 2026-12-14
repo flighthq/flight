@@ -28,6 +28,9 @@ pub fn enable_host_input_guards(state: &LogStateRef, now_ms: f64, input: &HostIn
 // flight-lint: allow(conform-extra) D26: the input group's share of the former aggregate explainHost, owned by its feature
 pub fn explain_host_input_capabilities(out: &mut HostExplanation, input: &HostInputCapabilities) {
     let mut slots: Vec<String> = Vec::new();
+    if input.cursor_position.is_some() {
+        slots.push("cursorPosition".to_string());
+    }
     if input.drop_file.is_some() {
         slots.push("dropFile".to_string());
     }

@@ -26,6 +26,7 @@
 //! flight-compiler: string-union-value GamepadMapping Standard "standard"
 //! flight-compiler: string-union-value GamepadMapping Raw "raw"
 //! flight-compiler: string-union-value GamepadMapping Unspecified ""
+//! flight-compiler: callable-field-parameters HostInputCursorPositionCapability set_position source x y
 //! flight-compiler: callable-field-parameters HostInputGamepadRumbleCapability play gamepad options
 //! flight-compiler: callable-field-parameters HostInputGamepadRumbleCapability reset gamepad
 //! flight-compiler: callable-field-parameters HostInputTextInputCapability set_candidate_rectangle source rectangle
@@ -359,6 +360,18 @@ pub struct HostInputTargetCapability {
     pub prepare: Arc<dyn Fn(&InputTargetHandle) + Send + Sync>,
 }
 
+/// Moves the system cursor inside the window an input source belongs to (TS
+/// `HostInputCursorPositionCapability`). `x` and `y` are logical pixels relative to the top-left of
+/// the window's content area. `set_position` returns `false` when the host cannot move the cursor
+/// now (a platform or compositor that forbids it), for a source this host does not own, and for
+/// non-finite coordinates. A host that can never move the cursor omits the slot.
+// flight-lint: allow(f64) D1: cursor x/y share the pointer coordinate lane, whose InputPointerData x/y are JS Number spatial values (Task Q)
+#[derive(Clone)]
+pub struct HostInputCursorPositionCapability {
+    pub provider: ProviderRef,
+    pub set_position: Arc<dyn Fn(&InputIngressSource, f64, f64) -> bool + Send + Sync>,
+}
+
 /// Native text-input configuration independently of normalized text event ingress.
 #[derive(Clone)]
 pub struct HostInputTextInputCapability {
@@ -404,6 +417,7 @@ pub struct HostInputPointerLockCapability {
 /// The input capability group (TS `HostInputCapabilities`). An omitted slot is capability absence.
 #[derive(Clone, Default)]
 pub struct HostInputCapabilities {
+    pub cursor_position: Option<HostInputCursorPositionCapability>,
     pub drop_file: Option<HostInputDropFileCapability>,
     pub focus: Option<HostInputFocusCapability>,
     pub gamepad_rumble: Option<HostInputGamepadRumbleCapability>,

@@ -1,5 +1,5 @@
 # task-s capability inventory v1
-# structs=255 root_public=255 contract_only=0 fields=838 callbacks=459 required=376 optional=83 families=323
+# structs=256 root_public=256 contract_only=0 fields=841 callbacks=460 required=377 optional=83 families=324
 kind	crate	source	struct	root_lane	field_index	field	requirement	type_or_signature	arguments	return	async	borrow	carrier
 struct	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public				1 fields
 field	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public	0	tree	non-callback	Option < HostAccessibilityCapability >
@@ -461,14 +461,18 @@ field	flight-image-codec	crates/flight-image-codec/src/types.rs	HostImageEncodeC
 field	flight-image-codec	crates/flight-image-codec/src/types.rs	HostImageEncodeCapabilities	public	2	webp	non-callback	Option < HostImageEncodeFormatCapability >
 struct	flight-image-codec	crates/flight-image-codec/src/types.rs	HostImageEncodeFormatCapability	public				1 fields
 callback	flight-image-codec	crates/flight-image-codec/src/types.rs	HostImageEncodeFormatCapability	public	0	encode	required	fn(DecodedImage, Option < ImageEncodeOptions >) -> ImageEncodeFuture	DecodedImage, Option < ImageEncodeOptions >	ImageEncodeFuture	yes	none	unsupported:future
-struct	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public				7 fields
-field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	0	drop_file	non-callback	Option < HostInputDropFileCapability >
-field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	1	focus	non-callback	Option < HostInputFocusCapability >
-field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	2	gamepad_rumble	non-callback	Option < HostInputGamepadRumbleCapability >
-field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	3	ingress	non-callback	Option < HostInputIngressCapability >
-field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	4	pointer_lock	non-callback	Option < HostInputPointerLockCapability >
-field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	5	target	non-callback	Option < HostInputTargetCapability >
-field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	6	text_input	non-callback	Option < HostInputTextInputCapability >
+struct	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public				8 fields
+field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	0	cursor_position	non-callback	Option < HostInputCursorPositionCapability >
+field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	1	drop_file	non-callback	Option < HostInputDropFileCapability >
+field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	2	focus	non-callback	Option < HostInputFocusCapability >
+field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	3	gamepad_rumble	non-callback	Option < HostInputGamepadRumbleCapability >
+field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	4	ingress	non-callback	Option < HostInputIngressCapability >
+field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	5	pointer_lock	non-callback	Option < HostInputPointerLockCapability >
+field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	6	target	non-callback	Option < HostInputTargetCapability >
+field	flight-input	crates/flight-input/src/types.rs	HostInputCapabilities	public	7	text_input	non-callback	Option < HostInputTextInputCapability >
+struct	flight-input	crates/flight-input/src/types.rs	HostInputCursorPositionCapability	public				2 fields
+field	flight-input	crates/flight-input/src/types.rs	HostInputCursorPositionCapability	public	0	provider	non-callback	ProviderRef
+callback	flight-input	crates/flight-input/src/types.rs	HostInputCursorPositionCapability	public	1	set_position	required	fn(& InputIngressSource, f64, f64) -> bool	& InputIngressSource, f64, f64	bool	no	shared	mapped:pointer
 struct	flight-input	crates/flight-input/src/types.rs	HostInputDropFileCapability	public				2 fields
 field	flight-input	crates/flight-input/src/types.rs	HostInputDropFileCapability	public	0	provider	non-callback	ProviderRef
 callback	flight-input	crates/flight-input/src/types.rs	HostInputDropFileCapability	public	1	subscribe	required	fn(& InputTargetHandle, Arc < dyn Fn (& str) + Send + Sync >) -> InputIngressRelease	& InputTargetHandle, Arc < dyn Fn (& str) + Send + Sync >	InputIngressRelease	no	shared	needs:nested-callback
@@ -1116,304 +1120,305 @@ family			F019				1 uses	fn(& DownloadedUpdate) -> AppUpdateInstallFuture
 family			F020				1 uses	fn(& GlyphRasterizeOptions) -> Option < GlyphMetrics >
 family			F021				1 uses	fn(& InputIngressSource, & InputTextCandidateRectangle) -> bool
 family			F022				6 uses	fn(& InputIngressSource, InputIngressSink, Option < & AttachInputOptions >) -> InputIngressRelease
-family			F023				1 uses	fn(& InputTargetHandle) -> ()
-family			F024				1 uses	fn(& InputTargetHandle) -> InputPointerLockRequestFuture
-family			F025				1 uses	fn(& InputTargetHandle, Arc < dyn Fn (& str) + Send + Sync >) -> InputIngressRelease
-family			F026				1 uses	fn(& InputTargetHandle, Arc < dyn Fn () + Send + Sync >, Arc < dyn Fn () + Send + Sync >) -> InputIngressRelease
-family			F027				1 uses	fn(& LocaleInput, & CollatorOptions) -> IntlCollatorHandle
-family			F028				1 uses	fn(& LocaleInput, & DateTimeFormatOptions) -> IntlDateTimeFormatHandle
-family			F029				1 uses	fn(& LocaleInput, & ListFormatOptions) -> IntlListFormatHandle
-family			F030				1 uses	fn(& LocaleInput, & NumberFormatOptions) -> IntlNumberFormatHandle
-family			F031				1 uses	fn(& LocaleInput, & PluralRulesOptions) -> IntlPluralRulesHandle
-family			F032				1 uses	fn(& LocaleInput, & RelativeTimeFormatOptions) -> IntlRelativeTimeFormatHandle
-family			F033				1 uses	fn(& MediaSessionMetadata) -> MediaSessionSetMetadataOutcome
-family			F034				1 uses	fn(& MediaSessionPositionState) -> MediaSessionSetPositionStateOutcome
-family			F035				1 uses	fn(& MediaStreamHandle) -> Option < Arc < HostImageSource > >
-family			F036				1 uses	fn(& MessageDialogOptions) -> DialogProviderFuture < MessageDialogResult >
-family			F037				1 uses	fn(& MessageDialogOptions) -> DialogProviderFuture < bool >
-family			F038				1 uses	fn(& NotificationRequest) -> NotificationDeliveryFuture
-family			F039				1 uses	fn(& NotificationRequest, & NotificationSchedule) -> NotificationScheduleFuture
-family			F040				1 uses	fn(& OpenFileDialogOptions) -> DialogProviderFuture < FileOpenDialogResult >
-family			F041				1 uses	fn(& PrintJob) -> PrintJobStatus
-family			F042				1 uses	fn(& PromptDialogOptions) -> DialogProviderFuture < Option < String > >
-family			F043				9 uses	fn(& Ref < AppWindow >) -> ()
-family			F044				1 uses	fn(& Ref < AppWindow >, & NativeWindowHandle, WindowAttachmentOwnership) -> bool
-family			F045				1 uses	fn(& Ref < AppWindow >, & WindowOptions) -> bool
-family			F046				2 uses	fn(& Ref < AppWindow >, & str) -> ()
-family			F047				1 uses	fn(& Ref < AppWindow >, Option < & Ref < AppWindow > >) -> ()
-family			F048				8 uses	fn(& Ref < AppWindow >, bool) -> ()
-family			F049				2 uses	fn(& Ref < AppWindow >, f32) -> ()
-family			F050				4 uses	fn(& Ref < AppWindow >, f32, f32) -> ()
-family			F051				1 uses	fn(& Ref < AppWindow >, f64, & ScreenMode) -> bool
-family			F052				1 uses	fn(& Ref < AppWindow >, f64, f64) -> Option < NativeSurfaceHandle >
-family			F053				1 uses	fn(& Ref < AppWindow >, f64, f64, Option < & CanvasRenderingContext2DSettings >) -> Option < NativeSurfaceHandle >
-family			F054				1 uses	fn(& Ref < AppWindow >, f64, f64, Option < & GlContextOptions >) -> Option < NativeSurfaceHandle >
-family			F055				1 uses	fn(& Ref < AppWindow >, u32, u32, & [u8]) -> ()
-family			F056				1 uses	fn(& Ref < CanvasSurface >) -> ()
-family			F057				1 uses	fn(& Ref < FullscreenTargetHandle >) -> AppProviderFuture < bool >
-family			F058				1 uses	fn(& Ref < ShortcutTriggerSubscription >) -> ShortcutTriggerUnsubscribeFuture
-family			F059				1 uses	fn(& Ref < TrayIcon >) -> Option < Signal < TrayBalloonEvent > >
-family			F060				1 uses	fn(& Ref < TrayIcon >) -> Option < Signal < TrayDropEvent > >
-family			F061				1 uses	fn(& Ref < TrayIcon >) -> Option < Signal < TrayInteractionEvent > >
-family			F062				1 uses	fn(& Ref < TrayIcon >) -> Option < Signal < TrayMenuSelectionEvent > >
-family			F063				1 uses	fn(& Ref < TrayIcon >) -> TrayProviderFuture < TrayBalloonRemoveResult >
-family			F064				1 uses	fn(& Ref < TrayIcon >) -> TrayProviderFuture < TrayBoundsResult >
-family			F065				1 uses	fn(& Ref < TrayIcon >) -> TrayProviderFuture < TrayDestroyCapabilityResult >
-family			F066				1 uses	fn(& Ref < TrayIcon >) -> TrayProviderFuture < TrayTitleReadResult >
-family			F067				1 uses	fn(& Ref < TrayIcon >) -> TrayProviderFuture < TrayTooltipReadResult >
-family			F068				1 uses	fn(& Ref < TrayIcon >) -> bool
-family			F069				1 uses	fn(& Ref < TrayIcon >, & TrayBalloonOptions) -> TrayProviderFuture < TrayBalloonDisplayResult >
-family			F070				1 uses	fn(& Ref < TrayIcon >, & TrayIconOptions) -> TrayProviderFuture < TrayCreateCapabilityResult >
-family			F071				1 uses	fn(& Ref < TrayIcon >, & [Ref < MenuItemTemplate >]) -> TrayProviderFuture < TrayMenuUpdateResult >
-family			F072				1 uses	fn(& Ref < TrayIcon >, & str) -> TrayProviderFuture < TrayImageUpdateResult >
-family			F073				1 uses	fn(& Ref < TrayIcon >, & str) -> TrayProviderFuture < TrayPressedImageUpdateResult >
-family			F074				1 uses	fn(& Ref < TrayIcon >, & str) -> TrayProviderFuture < TrayTitleUpdateResult >
-family			F075				1 uses	fn(& Ref < TrayIcon >, & str) -> TrayProviderFuture < TrayTooltipUpdateResult >
-family			F076				1 uses	fn(& Ref < TrayIcon >, Option < & Vector2 >) -> TrayProviderFuture < TrayPopupMenuResult >
-family			F077				1 uses	fn(& Ref < TrayIcon >, bool) -> TrayProviderFuture < TrayDoubleClickPolicyUpdateResult >
-family			F078				1 uses	fn(& Ref < TrayIcon >, bool) -> TrayProviderFuture < TrayTemplateImageUpdateResult >
-family			F079				1 uses	fn(& Ref < WindowResizeTargetHandle >, WindowResizeListener) -> AppUnsubscribe
-family			F080				1 uses	fn(& SaveFileDialogOptions) -> DialogProviderFuture < FileSaveDialogResult >
-family			F081				1 uses	fn(& SocketOptions, & SocketEventSink) -> Option < SocketConnection >
-family			F082				2 uses	fn(& SurfaceRef) -> ()
-family			F083				1 uses	fn(& SurfaceRef) -> Ref < ImageResource >
-family			F084				1 uses	fn(& SurfaceRef, & WgpuHostAcquisitionOptions) -> WgpuProviderFuture < WgpuHostAcquisition >
-family			F085				1 uses	fn(& SurfaceRef, & WgpuSurfaceAttachment) -> Option < WgpuSurfaceAttachResult >
-family			F086				1 uses	fn(& SurfaceRef, Arc < dyn Fn () + Send + Sync >, Arc < dyn Fn () + Send + Sync >) -> Arc < dyn Fn () + Send + Sync >
-family			F087				1 uses	fn(& SurfaceRef, Option < & CanvasRenderingContext2DSettings >) -> Option < CanvasRenderingContext2D >
-family			F088				1 uses	fn(& SurfaceRef, Option < & GlContextOptions >) -> Option < GlContext >
-family			F089				2 uses	fn(& SurfaceRef, f32, f32) -> ()
-family			F090				1 uses	fn(& TcpSocketOptions) -> Option < TcpSocketConnection >
-family			F091				1 uses	fn(& TcpSocketOptions) -> Option < TcpSocketListener >
-family			F092				1 uses	fn(& TextFormat) -> Option < FontMetrics >
-family			F093				1 uses	fn(& UdpSocketOptions) -> Option < UdpSocket >
-family			F094				2 uses	fn(& Uint8Array, CompressionFraming) -> Box < Uint8Array >
-family			F095				3 uses	fn(& Uint8Array, usize, CompressionFraming) -> Option < Box < Uint8Array > >
-family			F096				1 uses	fn(& Vec < f32 >) -> bool
-family			F097				1 uses	fn(& Vec < f32 >, & Vec < f32 >, Option < i32 >) -> bool
-family			F098				1 uses	fn(& WgpuHostAcquisition) -> ()
-family			F099				1 uses	fn(& [Ref < MenuItemTemplate >]) -> ()
-family			F100				1 uses	fn(& [Ref < MenuItemTemplate >]) -> bool
-family			F101				1 uses	fn(& mut ConnectivityStatus) -> ()
-family			F102				1 uses	fn(& mut DeviceCapabilities) -> ()
-family			F103				1 uses	fn(& mut DeviceDisplayMetrics) -> ()
-family			F104				1 uses	fn(& mut DeviceInfo) -> ()
-family			F105				1 uses	fn(& mut HapticsCapabilities) -> ()
-family			F106				1 uses	fn(& mut PlatformInfo) -> ()
-family			F107				1 uses	fn(& mut PowerBatteryHealth) -> PowerBatteryHealth
-family			F108				1 uses	fn(& mut PowerStatus) -> PowerStatus
-family			F109				1 uses	fn(& mut SafeAreaInsets) -> ()
-family			F110				1 uses	fn(& mut ScreenInfo) -> ()
-family			F111				1 uses	fn(& mut SoftKeyboardInfo) -> ()
-family			F112				1 uses	fn(& mut StatusBarInfo) -> ()
-family			F113				1 uses	fn(& mut Vec < ScreenInfo >) -> ()
-family			F114				1 uses	fn(& mut Vector2) -> ()
-family			F115				1 uses	fn(& mut WindowBounds, & Ref < AppWindow >) -> ()
-family			F116				5 uses	fn(& str) -> ()
-family			F117				1 uses	fn(& str) -> AccessibilityOperationOutcome < AccessibilityOperationBlockReason >
-family			F118				1 uses	fn(& str) -> AccessibilityOperationOutcome < AccessibilityRemoveNodeBlockReason >
-family			F119				1 uses	fn(& str) -> FileSystemProviderFuture < Option < FileStat > >
-family			F120				4 uses	fn(& str) -> FileSystemProviderFuture < bool >
-family			F121				1 uses	fn(& str) -> FontFacesLoadFuture
-family			F122				1 uses	fn(& str) -> FontUrlFetchFuture
-family			F123				1 uses	fn(& str) -> ShortcutTriggerQueryFuture
-family			F124				1 uses	fn(& str) -> StorageGetItemResult
-family			F125				1 uses	fn(& str) -> StorageRemoveItemResult
-family			F126				9 uses	fn(& str) -> bool
-family			F127				1 uses	fn(& str, & FontFaceSource) -> Arc < FontFace >
-family			F128				1 uses	fn(& str, & TextFormat) -> f32
-family			F129				1 uses	fn(& str, & TextFormat, Option < & ShapeRunOptions >) -> Ref < ShapedRun >
-family			F130				1 uses	fn(& str, & Uint8Array, Option < & AbortSignal >) -> FileSystemProviderFuture < bool >
-family			F131				1 uses	fn(& str, & [String], Option < & ShellProcessOptions >) -> ShellProcess
-family			F132				2 uses	fn(& str, & str) -> FileSystemProviderFuture < bool >
-family			F133				1 uses	fn(& str, & str) -> StorageSetItemResult
-family			F134				2 uses	fn(& str, & str, Option < & AbortSignal >) -> FileSystemProviderFuture < bool >
-family			F135				1 uses	fn(& str, AccessibilityLiveness) -> AccessibilityOperationOutcome < AccessibilityTreeBlockReason >
-family			F136				1 uses	fn(& str, FileAccessMode) -> FileSystemProviderFuture < bool >
-family			F137				1 uses	fn(& str, FileAtomicWriteData < '_ >, Option < & AbortSignal >) -> FileSystemProviderFuture < bool >
-family			F138				1 uses	fn(& str, IpcArguments) -> ()
-family			F139				1 uses	fn(& str, Option < & AbortSignal >) -> FileSystemProviderFuture < Option < Box < Uint8Array > > >
-family			F140				1 uses	fn(& str, Option < & AbortSignal >) -> FileSystemProviderFuture < Option < ReadableStream > >
-family			F141				1 uses	fn(& str, Option < & AbortSignal >) -> FileSystemProviderFuture < Option < String > >
-family			F142				1 uses	fn(& str, Option < & AbortSignal >) -> FileSystemProviderFuture < Option < WritableStream > >
-family			F143				1 uses	fn(& str, Option < & AbortSignal >) -> FileSystemProviderFuture < Vec < FileEntry > >
-family			F144				1 uses	fn(& str, Option < & FileWalkOptions >) -> FileSystemProviderFuture < Vec < FileEntry > >
-family			F145				1 uses	fn(& str, Option < & VideoResourceLoadOptions >, Option < & AbortSignal >) -> VideoProviderFuture < Arc < HostImageSource > >
-family			F146				1 uses	fn(& str, Option < bool >) -> FileSystemProviderFuture < bool >
-family			F147				1 uses	fn(& str, ShortcutTriggerListener) -> ShortcutTriggerSubscribeFuture
-family			F148				1 uses	fn(& str, TextSegmentGranularity, Option < & str >) -> Vec < TextSegment >
-family			F149				1 uses	fn(& str, usize, usize, Option < & AbortSignal >) -> FileSystemProviderFuture < Option < Box < Uint8Array > > >
-family			F150				19 uses	fn() -> ()
-family			F151				1 uses	fn() -> AccessibilityOperationOutcome < AccessibilityTreeBlockReason >
-family			F152				1 uses	fn() -> AppLaunchKind
-family			F153				1 uses	fn() -> AppLifecycleState
-family			F154				1 uses	fn() -> AppLoginItem
-family			F155				1 uses	fn() -> AppProviderFuture < bool >
-family			F156				1 uses	fn() -> AppUpdateCheckFuture
-family			F157				1 uses	fn() -> ClipboardBookmarkFuture
-family			F158				3 uses	fn() -> ClipboardBoolFuture
-family			F159				4 uses	fn() -> ClipboardStringFuture
-family			F160				1 uses	fn() -> ClipboardStringsFuture
-family			F161				1 uses	fn() -> FileSystemProviderFuture < Option < FileSystemUsage > >
-family			F162				1 uses	fn() -> FontFaceLoadFuture
-family			F163				1 uses	fn() -> GeolocationPromptFuture
-family			F164				1 uses	fn() -> InputPointerLockExitFuture
-family			F165				1 uses	fn() -> MediaSessionClearMetadataOutcome
-family			F166				1 uses	fn() -> MediaSessionClearPositionStateOutcome
-family			F167				1 uses	fn() -> MidiAccessRequestFuture
-family			F168				1 uses	fn() -> NotificationActiveListFuture
-family			F169				3 uses	fn() -> NotificationLifecycleFuture
-family			F170				1 uses	fn() -> NotificationPendingListFuture
-family			F171				1 uses	fn() -> NotificationPermissionQueryFuture
-family			F172				1 uses	fn() -> NotificationPermissionRequestFuture
-family			F173				1 uses	fn() -> Option < Arc < HostImageSource > >
-family			F174				1 uses	fn() -> Option < String >
-family			F175				1 uses	fn() -> PermissionQueryFuture
-family			F176				1 uses	fn() -> PermissionRequestFuture
-family			F177				1 uses	fn() -> PowerKeepAwakeReleaseFuture
-family			F178				1 uses	fn() -> PowerThermalState
-family			F179				1 uses	fn() -> ScreenDetailsRequestFuture
-family			F180				1 uses	fn() -> ScreenPermissionFuture
-family			F181				1 uses	fn() -> SensorsPermissionRequestFuture
-family			F182				1 uses	fn() -> ShortcutTriggerDestroyFuture
-family			F183				2 uses	fn() -> SoftKeyboardVisibilityFuture
-family			F184				1 uses	fn() -> StorageClearResult
-family			F185				1 uses	fn() -> StorageKeysResult
-family			F186				2 uses	fn() -> StoragePersistenceFuture
-family			F187				7 uses	fn() -> String
-family			F188				1 uses	fn() -> Vec < Ref < TrayIcon > >
-family			F189				2 uses	fn() -> Vec < String >
-family			F190				17 uses	fn() -> bool
-family			F191				1 uses	fn() -> f32
-family			F192				2 uses	fn() -> f64
-family			F193				1 uses	fn() -> i32
-family			F194				1 uses	fn(AmbientLightListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
-family			F195				1 uses	fn(AppActivationPolicy) -> ()
-family			F196				1 uses	fn(AppFrameCallback) -> FrameRequestHandle
-family			F197				4 uses	fn(AppListener) -> AppUnsubscribe
-family			F198				1 uses	fn(AppOpenFileListener) -> AppUnsubscribe
-family			F199				1 uses	fn(AppPathKind) -> String
-family			F200				1 uses	fn(AppQuitRequestListener) -> AppUnsubscribe
-family			F201				1 uses	fn(AppSecondInstanceListener) -> AppUnsubscribe
-family			F202				1 uses	fn(Arc < dyn Fn (& GeolocationPosition) + Send + Sync >, GeolocationRequestOptions, Option < Arc < dyn Fn (GeolocationErrorReason) + Send + Sync > >) -> i32
-family			F203				1 uses	fn(Arc < dyn Fn (& StorageChange) + Send + Sync >) -> Option < Arc < dyn Fn () + Send + Sync > >
-family			F204				2 uses	fn(Arc < dyn Fn (& str) + Send + Sync >) -> MenuUnsubscribe
-family			F205				1 uses	fn(Arc < dyn Fn () + Send + Sync >) -> ClipboardUnsubscribe
-family			F206				1 uses	fn(Arc < dyn Fn (bool) + Send + Sync >) -> AppUnsubscribe
-family			F207				1 uses	fn(AudioBufferHandle) -> ()
-family			F208				3 uses	fn(AudioDeviceHandle) -> ()
-family			F209				1 uses	fn(AudioDeviceHandle) -> f64
-family			F210				1 uses	fn(AudioDeviceHandle, AudioBufferHandle) -> AudioSourceHandle
-family			F211				1 uses	fn(AudioDeviceHandle, f32) -> AudioMixerGraphHandle
-family			F212				1 uses	fn(AudioDeviceHandle, usize, f32) -> AudioSourceHandle
-family			F213				1 uses	fn(AudioDeviceHandle, usize, usize, f32, & [Ref < Box < [f32] > >]) -> AudioBufferHandle
-family			F214				1 uses	fn(AudioMixerGraphHandle) -> ()
-family			F215				1 uses	fn(AudioMixerGraphHandle, AudioBusNodeHandle) -> ()
-family			F216				2 uses	fn(AudioMixerGraphHandle, AudioBusNodeHandle, f32) -> ()
-family			F217				1 uses	fn(AudioMixerGraphHandle, AudioBusNodeHandle, f32, f32) -> ()
-family			F218				2 uses	fn(AudioMixerGraphHandle, AudioSourceHandle) -> ()
-family			F219				1 uses	fn(AudioMixerGraphHandle, AudioSourceHandle, AudioBusNodeHandle) -> ()
-family			F220				1 uses	fn(AudioMixerGraphHandle, f32) -> ()
-family			F221				1 uses	fn(AudioMixerGraphHandle, f32, f32) -> AudioBusNodeHandle
-family			F222				2 uses	fn(AudioSourceHandle) -> ()
-family			F223				2 uses	fn(AudioSourceHandle) -> usize
-family			F224				1 uses	fn(AudioSourceHandle, & [f32]) -> bool
-family			F225				1 uses	fn(AudioSourceHandle, Option < AudioSourceEndedListener >) -> ()
-family			F226				3 uses	fn(AudioSourceHandle, f32) -> ()
-family			F227				1 uses	fn(AudioSourceHandle, f32, f32) -> ()
-family			F228				1 uses	fn(AudioSourceHandle, f64, f64) -> ()
-family			F229				1 uses	fn(AudioSourceHandle, usize, Option < AudioStreamNeedsSamplesListener >) -> ()
-family			F230				1 uses	fn(ConnectivityChangeListener) -> Option < ConnectivityUnsubscribe >
-family			F231				1 uses	fn(ConnectivityReachabilityOptions, ConnectivityReachability) -> ConnectivityReachabilityFuture
-family			F232				1 uses	fn(DecodedImage, Option < ImageEncodeOptions >) -> ImageEncodeFuture
-family			F233				1 uses	fn(FrameRequestHandle) -> ()
-family			F234				1 uses	fn(GeolocationRequestOptions) -> GeolocationPositionFuture
-family			F235				1 uses	fn(GeolocationRequestOptions) -> GeolocationPositionResultFuture
-family			F236				1 uses	fn(HapticImpactStyle, Option < f32 >) -> bool
-family			F237				1 uses	fn(HapticNotificationType) -> bool
-family			F238				1 uses	fn(LifecycleListener) -> LifecycleUnsubscribe
-family			F239				1 uses	fn(LifecycleMemoryWarningListener) -> LifecycleUnsubscribe
-family			F240				1 uses	fn(MediaSessionAction, MediaSessionActionListener) -> Option < MediaSessionActionUnsubscribe >
-family			F241				1 uses	fn(MediaSessionPlaybackState) -> MediaSessionSetPlaybackStateOutcome
-family			F242				3 uses	fn(MotionListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
-family			F243				1 uses	fn(NotificationActionListener) -> NotificationEventBackendAttachFuture
-family			F244				1 uses	fn(NotificationClickListener) -> NotificationEventBackendAttachFuture
-family			F245				1 uses	fn(NotificationDismissListener) -> NotificationEventBackendAttachFuture
-family			F246				1 uses	fn(NotificationReceivedListener) -> NotificationEventBackendAttachFuture
-family			F247				1 uses	fn(NotificationReplyListener) -> NotificationEventBackendAttachFuture
-family			F248				1 uses	fn(Option < & CapturePhotoDialogOptions >) -> DialogProviderFuture < PhotoCaptureDialogResult >
-family			F249				1 uses	fn(Option < & CaptureVideoDialogOptions >) -> DialogProviderFuture < VideoCaptureDialogResult >
-family			F250				1 uses	fn(Option < & OpenDirectoryDialogOptions >) -> DialogProviderFuture < DirectoryOpenDialogResult >
-family			F251				1 uses	fn(Option < & OpenImageDialogOptions >) -> DialogProviderFuture < ImageOpenDialogResult >
-family			F252				1 uses	fn(Option < SensorsPermissionSensor >) -> SensorsPermissionStateFuture
-family			F253				2 uses	fn(OrientationListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
-family			F254				1 uses	fn(PermissionName) -> PermissionQueryFuture
-family			F255				1 uses	fn(PermissionName) -> PermissionRequestFuture
-family			F256				1 uses	fn(Pin < Box < dyn Future < Output = () > + Send > >) -> ()
-family			F257				5 uses	fn(PowerChangeListener) -> PowerUnsubscribe
-family			F258				1 uses	fn(PowerKeepAwakeMode) -> PowerKeepAwakeAcquireFuture
-family			F259				1 uses	fn(PowerThermalListener) -> PowerUnsubscribe
-family			F260				1 uses	fn(PressureListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
-family			F261				1 uses	fn(ProtocolOpenListener) -> ProtocolUnsubscribe
-family			F262				1 uses	fn(ProximityListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
-family			F263				1 uses	fn(QuaternionListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
-family			F264				1 uses	fn(Ref < Box < Uint8Array > >, AbortSignal) -> AudioBufferFuture
-family			F265				1 uses	fn(Ref < NetRequest >, Option < Ref < NetRequestOptions > >) -> NetResponseFuture
-family			F266				1 uses	fn(Ref < ShareContent >) -> ShareBoolFuture
-family			F267				1 uses	fn(Ref < ShareContent >) -> ShareResultFuture
-family			F268				1 uses	fn(Ref < ShareContent >) -> bool
-family			F269				1 uses	fn(Ref < ShareFilesContent >) -> ShareBoolFuture
-family			F270				1 uses	fn(Ref < ShareFilesContent >) -> ShareResultFuture
-family			F271				1 uses	fn(Ref < ShareFilesContent >) -> bool
-family			F272				1 uses	fn(RotationMotionListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
-family			F273				1 uses	fn(ScreenChangeListener) -> ScreenUnsubscribe
-family			F274				1 uses	fn(ScreenPermissionListener) -> ScreenUnsubscribe
-family			F275				1 uses	fn(SoftKeyboardChangeListener) -> SoftKeyboardChangeSubscriptionFuture
-family			F276				1 uses	fn(SoftKeyboardResizeMode) -> SoftKeyboardSetterFuture
-family			F277				1 uses	fn(SoftKeyboardStyleKind) -> SoftKeyboardSetterFuture
-family			F278				1 uses	fn(StatusBarChangeListener) -> StatusBarUnsubscribe
-family			F279				1 uses	fn(StatusBarStyle) -> ()
-family			F280				5 uses	fn(String) -> ClipboardBoolFuture
-family			F281				1 uses	fn(String) -> ClipboardStringFuture
-family			F282				1 uses	fn(String) -> ShellExternalFuture
-family			F283				1 uses	fn(String) -> ShellPathOpenFuture
-family			F284				1 uses	fn(String) -> ShellPathRevealFuture
-family			F285				1 uses	fn(String) -> ShellShortcutLinkReadFuture
-family			F286				1 uses	fn(String) -> ShellTrashFuture
-family			F287				1 uses	fn(String) -> SocketHostnameResolutionFuture
-family			F288				1 uses	fn(String, IpcArguments) -> IpcInvokeFuture
-family			F289				1 uses	fn(String, IpcInvokeHandler) -> IpcUnsubscribe
-family			F290				1 uses	fn(String, IpcMessageListener) -> IpcUnsubscribe
-family			F291				1 uses	fn(String, Option < ImageCrossOrigin >, Option < AbortSignal >) -> HostImageResourceFuture
-family			F292				1 uses	fn(String, ShellShortcutLink, ShellShortcutWriteOperation) -> ShellShortcutLinkWriteFuture
-family			F293				2 uses	fn(String, String) -> ClipboardBoolFuture
-family			F294				1 uses	fn(TcpSocketOptions) -> TcpSocketConnectionFuture
-family			F295				1 uses	fn(TlsSocketOptions) -> TcpSocketConnectionFuture
-family			F296				1 uses	fn(Vec < ClipboardWriteItem >) -> ClipboardBoolFuture
-family			F297				1 uses	fn(Vec < Ref < MenuItemTemplate > >, f32, f32) -> MenuPopupFuture
-family			F298				1 uses	fn(Vec < String >) -> ClipboardItemsFuture
-family			F299				1 uses	fn(Vec < u8 >, AbortSignal) -> VideoDecodeFuture
-family			F300				1 uses	fn(Vec < u8 >, Option < ImageDecodeOptions >) -> ImageDecodeFuture
-family			F301				1 uses	fn(WindowCloseRequestListener, Arc < dyn Fn () + Send + Sync >) -> AppUnsubscribe
-family			F302				1 uses	fn(WindowMoveListener) -> AppUnsubscribe
-family			F303				1 uses	fn(WindowStateListener) -> AppUnsubscribe
-family			F304				1 uses	fn(WindowVisibilityListener) -> AppUnsubscribe
-family			F305				1 uses	fn(bool) -> ()
-family			F306				2 uses	fn(bool) -> SoftKeyboardSetterFuture
-family			F307				1 uses	fn(bool) -> i32
-family			F308				1 uses	fn(bool, Option < StatusBarAnimation >) -> ()
-family			F309				1 uses	fn(f32) -> AudioDeviceHandle
-family			F310				1 uses	fn(f32) -> PowerIdleState
-family			F311				1 uses	fn(f32) -> bool
-family			F312				1 uses	fn(f64, & mut Vec < ScreenMode >) -> ()
-family			F313				2 uses	fn(f64, Arc < dyn Fn () + Send + Sync >) -> TimerHandle
-family			F314				1 uses	fn(f64, f64) -> Option < Ref < CanvasSurface > >
-family			F315				3 uses	fn(i32) -> ()
-family			F316				1 uses	fn(i32) -> AppProviderFuture < bool >
-family			F317				1 uses	fn(i32) -> Option < GlyphExtents >
-family			F318				1 uses	fn(i32) -> String
-family			F319				1 uses	fn(i32) -> bool
-family			F320				2 uses	fn(i32) -> i32
-family			F321				1 uses	fn(i32, & GamepadRumbleOptions) -> bool
-family			F322				1 uses	fn(u32, & GlyphRasterizeOptions) -> Option < GlyphRasterizedBitmap >
-family			F323				1 uses	fn(u32, Option < bool >) -> ()
+family			F023				1 uses	fn(& InputIngressSource, f64, f64) -> bool
+family			F024				1 uses	fn(& InputTargetHandle) -> ()
+family			F025				1 uses	fn(& InputTargetHandle) -> InputPointerLockRequestFuture
+family			F026				1 uses	fn(& InputTargetHandle, Arc < dyn Fn (& str) + Send + Sync >) -> InputIngressRelease
+family			F027				1 uses	fn(& InputTargetHandle, Arc < dyn Fn () + Send + Sync >, Arc < dyn Fn () + Send + Sync >) -> InputIngressRelease
+family			F028				1 uses	fn(& LocaleInput, & CollatorOptions) -> IntlCollatorHandle
+family			F029				1 uses	fn(& LocaleInput, & DateTimeFormatOptions) -> IntlDateTimeFormatHandle
+family			F030				1 uses	fn(& LocaleInput, & ListFormatOptions) -> IntlListFormatHandle
+family			F031				1 uses	fn(& LocaleInput, & NumberFormatOptions) -> IntlNumberFormatHandle
+family			F032				1 uses	fn(& LocaleInput, & PluralRulesOptions) -> IntlPluralRulesHandle
+family			F033				1 uses	fn(& LocaleInput, & RelativeTimeFormatOptions) -> IntlRelativeTimeFormatHandle
+family			F034				1 uses	fn(& MediaSessionMetadata) -> MediaSessionSetMetadataOutcome
+family			F035				1 uses	fn(& MediaSessionPositionState) -> MediaSessionSetPositionStateOutcome
+family			F036				1 uses	fn(& MediaStreamHandle) -> Option < Arc < HostImageSource > >
+family			F037				1 uses	fn(& MessageDialogOptions) -> DialogProviderFuture < MessageDialogResult >
+family			F038				1 uses	fn(& MessageDialogOptions) -> DialogProviderFuture < bool >
+family			F039				1 uses	fn(& NotificationRequest) -> NotificationDeliveryFuture
+family			F040				1 uses	fn(& NotificationRequest, & NotificationSchedule) -> NotificationScheduleFuture
+family			F041				1 uses	fn(& OpenFileDialogOptions) -> DialogProviderFuture < FileOpenDialogResult >
+family			F042				1 uses	fn(& PrintJob) -> PrintJobStatus
+family			F043				1 uses	fn(& PromptDialogOptions) -> DialogProviderFuture < Option < String > >
+family			F044				9 uses	fn(& Ref < AppWindow >) -> ()
+family			F045				1 uses	fn(& Ref < AppWindow >, & NativeWindowHandle, WindowAttachmentOwnership) -> bool
+family			F046				1 uses	fn(& Ref < AppWindow >, & WindowOptions) -> bool
+family			F047				2 uses	fn(& Ref < AppWindow >, & str) -> ()
+family			F048				1 uses	fn(& Ref < AppWindow >, Option < & Ref < AppWindow > >) -> ()
+family			F049				8 uses	fn(& Ref < AppWindow >, bool) -> ()
+family			F050				2 uses	fn(& Ref < AppWindow >, f32) -> ()
+family			F051				4 uses	fn(& Ref < AppWindow >, f32, f32) -> ()
+family			F052				1 uses	fn(& Ref < AppWindow >, f64, & ScreenMode) -> bool
+family			F053				1 uses	fn(& Ref < AppWindow >, f64, f64) -> Option < NativeSurfaceHandle >
+family			F054				1 uses	fn(& Ref < AppWindow >, f64, f64, Option < & CanvasRenderingContext2DSettings >) -> Option < NativeSurfaceHandle >
+family			F055				1 uses	fn(& Ref < AppWindow >, f64, f64, Option < & GlContextOptions >) -> Option < NativeSurfaceHandle >
+family			F056				1 uses	fn(& Ref < AppWindow >, u32, u32, & [u8]) -> ()
+family			F057				1 uses	fn(& Ref < CanvasSurface >) -> ()
+family			F058				1 uses	fn(& Ref < FullscreenTargetHandle >) -> AppProviderFuture < bool >
+family			F059				1 uses	fn(& Ref < ShortcutTriggerSubscription >) -> ShortcutTriggerUnsubscribeFuture
+family			F060				1 uses	fn(& Ref < TrayIcon >) -> Option < Signal < TrayBalloonEvent > >
+family			F061				1 uses	fn(& Ref < TrayIcon >) -> Option < Signal < TrayDropEvent > >
+family			F062				1 uses	fn(& Ref < TrayIcon >) -> Option < Signal < TrayInteractionEvent > >
+family			F063				1 uses	fn(& Ref < TrayIcon >) -> Option < Signal < TrayMenuSelectionEvent > >
+family			F064				1 uses	fn(& Ref < TrayIcon >) -> TrayProviderFuture < TrayBalloonRemoveResult >
+family			F065				1 uses	fn(& Ref < TrayIcon >) -> TrayProviderFuture < TrayBoundsResult >
+family			F066				1 uses	fn(& Ref < TrayIcon >) -> TrayProviderFuture < TrayDestroyCapabilityResult >
+family			F067				1 uses	fn(& Ref < TrayIcon >) -> TrayProviderFuture < TrayTitleReadResult >
+family			F068				1 uses	fn(& Ref < TrayIcon >) -> TrayProviderFuture < TrayTooltipReadResult >
+family			F069				1 uses	fn(& Ref < TrayIcon >) -> bool
+family			F070				1 uses	fn(& Ref < TrayIcon >, & TrayBalloonOptions) -> TrayProviderFuture < TrayBalloonDisplayResult >
+family			F071				1 uses	fn(& Ref < TrayIcon >, & TrayIconOptions) -> TrayProviderFuture < TrayCreateCapabilityResult >
+family			F072				1 uses	fn(& Ref < TrayIcon >, & [Ref < MenuItemTemplate >]) -> TrayProviderFuture < TrayMenuUpdateResult >
+family			F073				1 uses	fn(& Ref < TrayIcon >, & str) -> TrayProviderFuture < TrayImageUpdateResult >
+family			F074				1 uses	fn(& Ref < TrayIcon >, & str) -> TrayProviderFuture < TrayPressedImageUpdateResult >
+family			F075				1 uses	fn(& Ref < TrayIcon >, & str) -> TrayProviderFuture < TrayTitleUpdateResult >
+family			F076				1 uses	fn(& Ref < TrayIcon >, & str) -> TrayProviderFuture < TrayTooltipUpdateResult >
+family			F077				1 uses	fn(& Ref < TrayIcon >, Option < & Vector2 >) -> TrayProviderFuture < TrayPopupMenuResult >
+family			F078				1 uses	fn(& Ref < TrayIcon >, bool) -> TrayProviderFuture < TrayDoubleClickPolicyUpdateResult >
+family			F079				1 uses	fn(& Ref < TrayIcon >, bool) -> TrayProviderFuture < TrayTemplateImageUpdateResult >
+family			F080				1 uses	fn(& Ref < WindowResizeTargetHandle >, WindowResizeListener) -> AppUnsubscribe
+family			F081				1 uses	fn(& SaveFileDialogOptions) -> DialogProviderFuture < FileSaveDialogResult >
+family			F082				1 uses	fn(& SocketOptions, & SocketEventSink) -> Option < SocketConnection >
+family			F083				2 uses	fn(& SurfaceRef) -> ()
+family			F084				1 uses	fn(& SurfaceRef) -> Ref < ImageResource >
+family			F085				1 uses	fn(& SurfaceRef, & WgpuHostAcquisitionOptions) -> WgpuProviderFuture < WgpuHostAcquisition >
+family			F086				1 uses	fn(& SurfaceRef, & WgpuSurfaceAttachment) -> Option < WgpuSurfaceAttachResult >
+family			F087				1 uses	fn(& SurfaceRef, Arc < dyn Fn () + Send + Sync >, Arc < dyn Fn () + Send + Sync >) -> Arc < dyn Fn () + Send + Sync >
+family			F088				1 uses	fn(& SurfaceRef, Option < & CanvasRenderingContext2DSettings >) -> Option < CanvasRenderingContext2D >
+family			F089				1 uses	fn(& SurfaceRef, Option < & GlContextOptions >) -> Option < GlContext >
+family			F090				2 uses	fn(& SurfaceRef, f32, f32) -> ()
+family			F091				1 uses	fn(& TcpSocketOptions) -> Option < TcpSocketConnection >
+family			F092				1 uses	fn(& TcpSocketOptions) -> Option < TcpSocketListener >
+family			F093				1 uses	fn(& TextFormat) -> Option < FontMetrics >
+family			F094				1 uses	fn(& UdpSocketOptions) -> Option < UdpSocket >
+family			F095				2 uses	fn(& Uint8Array, CompressionFraming) -> Box < Uint8Array >
+family			F096				3 uses	fn(& Uint8Array, usize, CompressionFraming) -> Option < Box < Uint8Array > >
+family			F097				1 uses	fn(& Vec < f32 >) -> bool
+family			F098				1 uses	fn(& Vec < f32 >, & Vec < f32 >, Option < i32 >) -> bool
+family			F099				1 uses	fn(& WgpuHostAcquisition) -> ()
+family			F100				1 uses	fn(& [Ref < MenuItemTemplate >]) -> ()
+family			F101				1 uses	fn(& [Ref < MenuItemTemplate >]) -> bool
+family			F102				1 uses	fn(& mut ConnectivityStatus) -> ()
+family			F103				1 uses	fn(& mut DeviceCapabilities) -> ()
+family			F104				1 uses	fn(& mut DeviceDisplayMetrics) -> ()
+family			F105				1 uses	fn(& mut DeviceInfo) -> ()
+family			F106				1 uses	fn(& mut HapticsCapabilities) -> ()
+family			F107				1 uses	fn(& mut PlatformInfo) -> ()
+family			F108				1 uses	fn(& mut PowerBatteryHealth) -> PowerBatteryHealth
+family			F109				1 uses	fn(& mut PowerStatus) -> PowerStatus
+family			F110				1 uses	fn(& mut SafeAreaInsets) -> ()
+family			F111				1 uses	fn(& mut ScreenInfo) -> ()
+family			F112				1 uses	fn(& mut SoftKeyboardInfo) -> ()
+family			F113				1 uses	fn(& mut StatusBarInfo) -> ()
+family			F114				1 uses	fn(& mut Vec < ScreenInfo >) -> ()
+family			F115				1 uses	fn(& mut Vector2) -> ()
+family			F116				1 uses	fn(& mut WindowBounds, & Ref < AppWindow >) -> ()
+family			F117				5 uses	fn(& str) -> ()
+family			F118				1 uses	fn(& str) -> AccessibilityOperationOutcome < AccessibilityOperationBlockReason >
+family			F119				1 uses	fn(& str) -> AccessibilityOperationOutcome < AccessibilityRemoveNodeBlockReason >
+family			F120				1 uses	fn(& str) -> FileSystemProviderFuture < Option < FileStat > >
+family			F121				4 uses	fn(& str) -> FileSystemProviderFuture < bool >
+family			F122				1 uses	fn(& str) -> FontFacesLoadFuture
+family			F123				1 uses	fn(& str) -> FontUrlFetchFuture
+family			F124				1 uses	fn(& str) -> ShortcutTriggerQueryFuture
+family			F125				1 uses	fn(& str) -> StorageGetItemResult
+family			F126				1 uses	fn(& str) -> StorageRemoveItemResult
+family			F127				9 uses	fn(& str) -> bool
+family			F128				1 uses	fn(& str, & FontFaceSource) -> Arc < FontFace >
+family			F129				1 uses	fn(& str, & TextFormat) -> f32
+family			F130				1 uses	fn(& str, & TextFormat, Option < & ShapeRunOptions >) -> Ref < ShapedRun >
+family			F131				1 uses	fn(& str, & Uint8Array, Option < & AbortSignal >) -> FileSystemProviderFuture < bool >
+family			F132				1 uses	fn(& str, & [String], Option < & ShellProcessOptions >) -> ShellProcess
+family			F133				2 uses	fn(& str, & str) -> FileSystemProviderFuture < bool >
+family			F134				1 uses	fn(& str, & str) -> StorageSetItemResult
+family			F135				2 uses	fn(& str, & str, Option < & AbortSignal >) -> FileSystemProviderFuture < bool >
+family			F136				1 uses	fn(& str, AccessibilityLiveness) -> AccessibilityOperationOutcome < AccessibilityTreeBlockReason >
+family			F137				1 uses	fn(& str, FileAccessMode) -> FileSystemProviderFuture < bool >
+family			F138				1 uses	fn(& str, FileAtomicWriteData < '_ >, Option < & AbortSignal >) -> FileSystemProviderFuture < bool >
+family			F139				1 uses	fn(& str, IpcArguments) -> ()
+family			F140				1 uses	fn(& str, Option < & AbortSignal >) -> FileSystemProviderFuture < Option < Box < Uint8Array > > >
+family			F141				1 uses	fn(& str, Option < & AbortSignal >) -> FileSystemProviderFuture < Option < ReadableStream > >
+family			F142				1 uses	fn(& str, Option < & AbortSignal >) -> FileSystemProviderFuture < Option < String > >
+family			F143				1 uses	fn(& str, Option < & AbortSignal >) -> FileSystemProviderFuture < Option < WritableStream > >
+family			F144				1 uses	fn(& str, Option < & AbortSignal >) -> FileSystemProviderFuture < Vec < FileEntry > >
+family			F145				1 uses	fn(& str, Option < & FileWalkOptions >) -> FileSystemProviderFuture < Vec < FileEntry > >
+family			F146				1 uses	fn(& str, Option < & VideoResourceLoadOptions >, Option < & AbortSignal >) -> VideoProviderFuture < Arc < HostImageSource > >
+family			F147				1 uses	fn(& str, Option < bool >) -> FileSystemProviderFuture < bool >
+family			F148				1 uses	fn(& str, ShortcutTriggerListener) -> ShortcutTriggerSubscribeFuture
+family			F149				1 uses	fn(& str, TextSegmentGranularity, Option < & str >) -> Vec < TextSegment >
+family			F150				1 uses	fn(& str, usize, usize, Option < & AbortSignal >) -> FileSystemProviderFuture < Option < Box < Uint8Array > > >
+family			F151				19 uses	fn() -> ()
+family			F152				1 uses	fn() -> AccessibilityOperationOutcome < AccessibilityTreeBlockReason >
+family			F153				1 uses	fn() -> AppLaunchKind
+family			F154				1 uses	fn() -> AppLifecycleState
+family			F155				1 uses	fn() -> AppLoginItem
+family			F156				1 uses	fn() -> AppProviderFuture < bool >
+family			F157				1 uses	fn() -> AppUpdateCheckFuture
+family			F158				1 uses	fn() -> ClipboardBookmarkFuture
+family			F159				3 uses	fn() -> ClipboardBoolFuture
+family			F160				4 uses	fn() -> ClipboardStringFuture
+family			F161				1 uses	fn() -> ClipboardStringsFuture
+family			F162				1 uses	fn() -> FileSystemProviderFuture < Option < FileSystemUsage > >
+family			F163				1 uses	fn() -> FontFaceLoadFuture
+family			F164				1 uses	fn() -> GeolocationPromptFuture
+family			F165				1 uses	fn() -> InputPointerLockExitFuture
+family			F166				1 uses	fn() -> MediaSessionClearMetadataOutcome
+family			F167				1 uses	fn() -> MediaSessionClearPositionStateOutcome
+family			F168				1 uses	fn() -> MidiAccessRequestFuture
+family			F169				1 uses	fn() -> NotificationActiveListFuture
+family			F170				3 uses	fn() -> NotificationLifecycleFuture
+family			F171				1 uses	fn() -> NotificationPendingListFuture
+family			F172				1 uses	fn() -> NotificationPermissionQueryFuture
+family			F173				1 uses	fn() -> NotificationPermissionRequestFuture
+family			F174				1 uses	fn() -> Option < Arc < HostImageSource > >
+family			F175				1 uses	fn() -> Option < String >
+family			F176				1 uses	fn() -> PermissionQueryFuture
+family			F177				1 uses	fn() -> PermissionRequestFuture
+family			F178				1 uses	fn() -> PowerKeepAwakeReleaseFuture
+family			F179				1 uses	fn() -> PowerThermalState
+family			F180				1 uses	fn() -> ScreenDetailsRequestFuture
+family			F181				1 uses	fn() -> ScreenPermissionFuture
+family			F182				1 uses	fn() -> SensorsPermissionRequestFuture
+family			F183				1 uses	fn() -> ShortcutTriggerDestroyFuture
+family			F184				2 uses	fn() -> SoftKeyboardVisibilityFuture
+family			F185				1 uses	fn() -> StorageClearResult
+family			F186				1 uses	fn() -> StorageKeysResult
+family			F187				2 uses	fn() -> StoragePersistenceFuture
+family			F188				7 uses	fn() -> String
+family			F189				1 uses	fn() -> Vec < Ref < TrayIcon > >
+family			F190				2 uses	fn() -> Vec < String >
+family			F191				17 uses	fn() -> bool
+family			F192				1 uses	fn() -> f32
+family			F193				2 uses	fn() -> f64
+family			F194				1 uses	fn() -> i32
+family			F195				1 uses	fn(AmbientLightListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
+family			F196				1 uses	fn(AppActivationPolicy) -> ()
+family			F197				1 uses	fn(AppFrameCallback) -> FrameRequestHandle
+family			F198				4 uses	fn(AppListener) -> AppUnsubscribe
+family			F199				1 uses	fn(AppOpenFileListener) -> AppUnsubscribe
+family			F200				1 uses	fn(AppPathKind) -> String
+family			F201				1 uses	fn(AppQuitRequestListener) -> AppUnsubscribe
+family			F202				1 uses	fn(AppSecondInstanceListener) -> AppUnsubscribe
+family			F203				1 uses	fn(Arc < dyn Fn (& GeolocationPosition) + Send + Sync >, GeolocationRequestOptions, Option < Arc < dyn Fn (GeolocationErrorReason) + Send + Sync > >) -> i32
+family			F204				1 uses	fn(Arc < dyn Fn (& StorageChange) + Send + Sync >) -> Option < Arc < dyn Fn () + Send + Sync > >
+family			F205				2 uses	fn(Arc < dyn Fn (& str) + Send + Sync >) -> MenuUnsubscribe
+family			F206				1 uses	fn(Arc < dyn Fn () + Send + Sync >) -> ClipboardUnsubscribe
+family			F207				1 uses	fn(Arc < dyn Fn (bool) + Send + Sync >) -> AppUnsubscribe
+family			F208				1 uses	fn(AudioBufferHandle) -> ()
+family			F209				3 uses	fn(AudioDeviceHandle) -> ()
+family			F210				1 uses	fn(AudioDeviceHandle) -> f64
+family			F211				1 uses	fn(AudioDeviceHandle, AudioBufferHandle) -> AudioSourceHandle
+family			F212				1 uses	fn(AudioDeviceHandle, f32) -> AudioMixerGraphHandle
+family			F213				1 uses	fn(AudioDeviceHandle, usize, f32) -> AudioSourceHandle
+family			F214				1 uses	fn(AudioDeviceHandle, usize, usize, f32, & [Ref < Box < [f32] > >]) -> AudioBufferHandle
+family			F215				1 uses	fn(AudioMixerGraphHandle) -> ()
+family			F216				1 uses	fn(AudioMixerGraphHandle, AudioBusNodeHandle) -> ()
+family			F217				2 uses	fn(AudioMixerGraphHandle, AudioBusNodeHandle, f32) -> ()
+family			F218				1 uses	fn(AudioMixerGraphHandle, AudioBusNodeHandle, f32, f32) -> ()
+family			F219				2 uses	fn(AudioMixerGraphHandle, AudioSourceHandle) -> ()
+family			F220				1 uses	fn(AudioMixerGraphHandle, AudioSourceHandle, AudioBusNodeHandle) -> ()
+family			F221				1 uses	fn(AudioMixerGraphHandle, f32) -> ()
+family			F222				1 uses	fn(AudioMixerGraphHandle, f32, f32) -> AudioBusNodeHandle
+family			F223				2 uses	fn(AudioSourceHandle) -> ()
+family			F224				2 uses	fn(AudioSourceHandle) -> usize
+family			F225				1 uses	fn(AudioSourceHandle, & [f32]) -> bool
+family			F226				1 uses	fn(AudioSourceHandle, Option < AudioSourceEndedListener >) -> ()
+family			F227				3 uses	fn(AudioSourceHandle, f32) -> ()
+family			F228				1 uses	fn(AudioSourceHandle, f32, f32) -> ()
+family			F229				1 uses	fn(AudioSourceHandle, f64, f64) -> ()
+family			F230				1 uses	fn(AudioSourceHandle, usize, Option < AudioStreamNeedsSamplesListener >) -> ()
+family			F231				1 uses	fn(ConnectivityChangeListener) -> Option < ConnectivityUnsubscribe >
+family			F232				1 uses	fn(ConnectivityReachabilityOptions, ConnectivityReachability) -> ConnectivityReachabilityFuture
+family			F233				1 uses	fn(DecodedImage, Option < ImageEncodeOptions >) -> ImageEncodeFuture
+family			F234				1 uses	fn(FrameRequestHandle) -> ()
+family			F235				1 uses	fn(GeolocationRequestOptions) -> GeolocationPositionFuture
+family			F236				1 uses	fn(GeolocationRequestOptions) -> GeolocationPositionResultFuture
+family			F237				1 uses	fn(HapticImpactStyle, Option < f32 >) -> bool
+family			F238				1 uses	fn(HapticNotificationType) -> bool
+family			F239				1 uses	fn(LifecycleListener) -> LifecycleUnsubscribe
+family			F240				1 uses	fn(LifecycleMemoryWarningListener) -> LifecycleUnsubscribe
+family			F241				1 uses	fn(MediaSessionAction, MediaSessionActionListener) -> Option < MediaSessionActionUnsubscribe >
+family			F242				1 uses	fn(MediaSessionPlaybackState) -> MediaSessionSetPlaybackStateOutcome
+family			F243				3 uses	fn(MotionListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
+family			F244				1 uses	fn(NotificationActionListener) -> NotificationEventBackendAttachFuture
+family			F245				1 uses	fn(NotificationClickListener) -> NotificationEventBackendAttachFuture
+family			F246				1 uses	fn(NotificationDismissListener) -> NotificationEventBackendAttachFuture
+family			F247				1 uses	fn(NotificationReceivedListener) -> NotificationEventBackendAttachFuture
+family			F248				1 uses	fn(NotificationReplyListener) -> NotificationEventBackendAttachFuture
+family			F249				1 uses	fn(Option < & CapturePhotoDialogOptions >) -> DialogProviderFuture < PhotoCaptureDialogResult >
+family			F250				1 uses	fn(Option < & CaptureVideoDialogOptions >) -> DialogProviderFuture < VideoCaptureDialogResult >
+family			F251				1 uses	fn(Option < & OpenDirectoryDialogOptions >) -> DialogProviderFuture < DirectoryOpenDialogResult >
+family			F252				1 uses	fn(Option < & OpenImageDialogOptions >) -> DialogProviderFuture < ImageOpenDialogResult >
+family			F253				1 uses	fn(Option < SensorsPermissionSensor >) -> SensorsPermissionStateFuture
+family			F254				2 uses	fn(OrientationListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
+family			F255				1 uses	fn(PermissionName) -> PermissionQueryFuture
+family			F256				1 uses	fn(PermissionName) -> PermissionRequestFuture
+family			F257				1 uses	fn(Pin < Box < dyn Future < Output = () > + Send > >) -> ()
+family			F258				5 uses	fn(PowerChangeListener) -> PowerUnsubscribe
+family			F259				1 uses	fn(PowerKeepAwakeMode) -> PowerKeepAwakeAcquireFuture
+family			F260				1 uses	fn(PowerThermalListener) -> PowerUnsubscribe
+family			F261				1 uses	fn(PressureListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
+family			F262				1 uses	fn(ProtocolOpenListener) -> ProtocolUnsubscribe
+family			F263				1 uses	fn(ProximityListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
+family			F264				1 uses	fn(QuaternionListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
+family			F265				1 uses	fn(Ref < Box < Uint8Array > >, AbortSignal) -> AudioBufferFuture
+family			F266				1 uses	fn(Ref < NetRequest >, Option < Ref < NetRequestOptions > >) -> NetResponseFuture
+family			F267				1 uses	fn(Ref < ShareContent >) -> ShareBoolFuture
+family			F268				1 uses	fn(Ref < ShareContent >) -> ShareResultFuture
+family			F269				1 uses	fn(Ref < ShareContent >) -> bool
+family			F270				1 uses	fn(Ref < ShareFilesContent >) -> ShareBoolFuture
+family			F271				1 uses	fn(Ref < ShareFilesContent >) -> ShareResultFuture
+family			F272				1 uses	fn(Ref < ShareFilesContent >) -> bool
+family			F273				1 uses	fn(RotationMotionListener, Option < SensorSubscribeOptions >) -> SensorUnsubscribe
+family			F274				1 uses	fn(ScreenChangeListener) -> ScreenUnsubscribe
+family			F275				1 uses	fn(ScreenPermissionListener) -> ScreenUnsubscribe
+family			F276				1 uses	fn(SoftKeyboardChangeListener) -> SoftKeyboardChangeSubscriptionFuture
+family			F277				1 uses	fn(SoftKeyboardResizeMode) -> SoftKeyboardSetterFuture
+family			F278				1 uses	fn(SoftKeyboardStyleKind) -> SoftKeyboardSetterFuture
+family			F279				1 uses	fn(StatusBarChangeListener) -> StatusBarUnsubscribe
+family			F280				1 uses	fn(StatusBarStyle) -> ()
+family			F281				5 uses	fn(String) -> ClipboardBoolFuture
+family			F282				1 uses	fn(String) -> ClipboardStringFuture
+family			F283				1 uses	fn(String) -> ShellExternalFuture
+family			F284				1 uses	fn(String) -> ShellPathOpenFuture
+family			F285				1 uses	fn(String) -> ShellPathRevealFuture
+family			F286				1 uses	fn(String) -> ShellShortcutLinkReadFuture
+family			F287				1 uses	fn(String) -> ShellTrashFuture
+family			F288				1 uses	fn(String) -> SocketHostnameResolutionFuture
+family			F289				1 uses	fn(String, IpcArguments) -> IpcInvokeFuture
+family			F290				1 uses	fn(String, IpcInvokeHandler) -> IpcUnsubscribe
+family			F291				1 uses	fn(String, IpcMessageListener) -> IpcUnsubscribe
+family			F292				1 uses	fn(String, Option < ImageCrossOrigin >, Option < AbortSignal >) -> HostImageResourceFuture
+family			F293				1 uses	fn(String, ShellShortcutLink, ShellShortcutWriteOperation) -> ShellShortcutLinkWriteFuture
+family			F294				2 uses	fn(String, String) -> ClipboardBoolFuture
+family			F295				1 uses	fn(TcpSocketOptions) -> TcpSocketConnectionFuture
+family			F296				1 uses	fn(TlsSocketOptions) -> TcpSocketConnectionFuture
+family			F297				1 uses	fn(Vec < ClipboardWriteItem >) -> ClipboardBoolFuture
+family			F298				1 uses	fn(Vec < Ref < MenuItemTemplate > >, f32, f32) -> MenuPopupFuture
+family			F299				1 uses	fn(Vec < String >) -> ClipboardItemsFuture
+family			F300				1 uses	fn(Vec < u8 >, AbortSignal) -> VideoDecodeFuture
+family			F301				1 uses	fn(Vec < u8 >, Option < ImageDecodeOptions >) -> ImageDecodeFuture
+family			F302				1 uses	fn(WindowCloseRequestListener, Arc < dyn Fn () + Send + Sync >) -> AppUnsubscribe
+family			F303				1 uses	fn(WindowMoveListener) -> AppUnsubscribe
+family			F304				1 uses	fn(WindowStateListener) -> AppUnsubscribe
+family			F305				1 uses	fn(WindowVisibilityListener) -> AppUnsubscribe
+family			F306				1 uses	fn(bool) -> ()
+family			F307				2 uses	fn(bool) -> SoftKeyboardSetterFuture
+family			F308				1 uses	fn(bool) -> i32
+family			F309				1 uses	fn(bool, Option < StatusBarAnimation >) -> ()
+family			F310				1 uses	fn(f32) -> AudioDeviceHandle
+family			F311				1 uses	fn(f32) -> PowerIdleState
+family			F312				1 uses	fn(f32) -> bool
+family			F313				1 uses	fn(f64, & mut Vec < ScreenMode >) -> ()
+family			F314				2 uses	fn(f64, Arc < dyn Fn () + Send + Sync >) -> TimerHandle
+family			F315				1 uses	fn(f64, f64) -> Option < Ref < CanvasSurface > >
+family			F316				3 uses	fn(i32) -> ()
+family			F317				1 uses	fn(i32) -> AppProviderFuture < bool >
+family			F318				1 uses	fn(i32) -> Option < GlyphExtents >
+family			F319				1 uses	fn(i32) -> String
+family			F320				1 uses	fn(i32) -> bool
+family			F321				2 uses	fn(i32) -> i32
+family			F322				1 uses	fn(i32, & GamepadRumbleOptions) -> bool
+family			F323				1 uses	fn(u32, & GlyphRasterizeOptions) -> Option < GlyphRasterizedBitmap >
+family			F324				1 uses	fn(u32, Option < bool >) -> ()

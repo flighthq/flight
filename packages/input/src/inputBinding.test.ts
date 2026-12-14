@@ -18,10 +18,12 @@ import {
   detachWheelInput,
   dispatchInputKeyDown,
   dispatchInputPointerLeave,
+  setInputCursorPosition,
   setInputTextCandidateRectangle,
 } from './contract.ts';
 import type {
   AttachInputOptions,
+  HostInputCursorPositionCapability,
   HostInputIngressCapability,
   HostInputTextInputCapability,
   InputIngressAttach,
@@ -352,6 +354,23 @@ describe('providerIdentity', () => {
     expect(first.attachGamepad === second.attachGamepad).toBe(true);
     const other = hostWith(identity(), attach);
     expect(!(first.provider === other.provider)).toBe(true);
+  });
+});
+
+describe('setInputCursorPosition', () => {
+  it('delegates the source and logical position to the capability', () => {
+    const source = createSource();
+    let recordedSource: Readonly<InputIngressSource> | undefined;
+    const capability: HostInputCursorPositionCapability = {
+      provider: identity(),
+      setPosition: (nextSource, x, y) => {
+        recordedSource = nextSource;
+        return x === 12.5 && y === 34;
+      },
+    };
+    expect(setInputCursorPosition(capability, source, 12.5, 34)).toBe(true);
+    expect(recordedSource).toBe(source);
+    expect(setInputCursorPosition(capability, source, 0, 0)).toBe(false);
   });
 });
 

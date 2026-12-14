@@ -27,6 +27,7 @@ export {
   dispatchInputTextEdit,
   dispatchInputTextInput,
   dispatchInputWheel,
+  setInputCursorPosition,
   setInputTextCandidateRectangle,
 } from './inputBinding.ts';
 export {
@@ -89,6 +90,7 @@ export type {
   GamepadRumbleOptions,
   GamepadStickOutput,
   HostInputCapabilities,
+  HostInputCursorPositionCapability,
   HostInputDropFileCapability,
   HostInputFocusCapability,
   HostInputGamepadRumbleCapability,

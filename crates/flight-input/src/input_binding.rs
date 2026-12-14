@@ -102,15 +102,6 @@ pub fn attach_wheel_input(
     set_input_binding(manager, source, InputBindingKind::Wheel, release);
 }
 
-/// Sets the logical-coordinate area that the native text-input candidate window should avoid.
-pub fn set_input_text_candidate_rectangle(
-    host_input_text_input: &HostInputTextInputCapability,
-    source: &InputIngressSource,
-    rectangle: &InputTextCandidateRectangle,
-) -> bool {
-    return (host_input_text_input.set_candidate_rectangle)(source, rectangle);
-}
-
 fn build_input_ingress_sink(manager: &Ref<InputManager>) -> InputIngressSink {
     let captured = manager.clone();
     let gamepad_axis_move: Arc<dyn Fn(&InputGamepadAxisData) + Send + Sync> = {
@@ -453,6 +444,27 @@ fn set_input_binding(
         kind,
         release,
     });
+}
+
+/// Moves the system cursor to `x`, `y` in logical pixels relative to the content area of the
+/// window `source` belongs to. Returns `false` when the host cannot move the cursor now.
+// flight-lint: allow(f64) D1: cursor x/y share the pointer coordinate lane, whose InputPointerData x/y are JS Number spatial values (Task Q)
+pub fn set_input_cursor_position(
+    host_input_cursor_position: &HostInputCursorPositionCapability,
+    source: &InputIngressSource,
+    x: f64,
+    y: f64,
+) -> bool {
+    return (host_input_cursor_position.set_position)(source, x, y);
+}
+
+/// Sets the logical-coordinate area that the native text-input candidate window should avoid.
+pub fn set_input_text_candidate_rectangle(
+    host_input_text_input: &HostInputTextInputCapability,
+    source: &InputIngressSource,
+    rectangle: &InputTextCandidateRectangle,
+) -> bool {
+    return (host_input_text_input.set_candidate_rectangle)(source, rectangle);
 }
 
 // Removes the binding of `kind` for `source` and returns its release, which the caller runs after the

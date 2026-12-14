@@ -282,44 +282,6 @@ mod attach_wheel_input {
     }
 }
 
-mod set_input_text_candidate_rectangle {
-    use super::*;
-
-    #[test]
-    fn delegates_the_source_and_rectangle_to_the_capability() {
-        let source = create_source();
-        let expected_source = source.clone();
-        let rectangle = InputTextCandidateRectangle {
-            height: 78.0,
-            width: 56.0,
-            x: 12.0,
-            y: 34.0,
-        };
-        let capability = HostInputTextInputCapability {
-            provider: identity(),
-            set_candidate_rectangle: Arc::new(move |source, rectangle| {
-                assert!(Arc::ptr_eq(&source.provider, &expected_source.provider));
-                assert!(Arc::ptr_eq(&source.handle, &expected_source.handle));
-                assert_eq!(
-                    rectangle,
-                    &InputTextCandidateRectangle {
-                        height: 78.0,
-                        width: 56.0,
-                        x: 12.0,
-                        y: 34.0,
-                    }
-                );
-                true
-            }),
-        };
-        assert!(set_input_text_candidate_rectangle(
-            &capability,
-            &source,
-            &rectangle
-        ));
-    }
-}
-
 mod detach_gamepad_input {
     use super::*;
 
@@ -492,6 +454,64 @@ mod provider_identity {
 
         let other = host_with(identity(), attach);
         assert!(!Arc::ptr_eq(&first.provider, &other.provider));
+    }
+}
+
+mod set_input_cursor_position {
+    use super::*;
+
+    #[test]
+    fn delegates_the_source_and_logical_position_to_the_capability() {
+        let source = create_source();
+        let expected_source = source.clone();
+        let capability = HostInputCursorPositionCapability {
+            provider: identity(),
+            set_position: Arc::new(move |source, x, y| {
+                assert!(Arc::ptr_eq(&source.provider, &expected_source.provider));
+                assert!(Arc::ptr_eq(&source.handle, &expected_source.handle));
+                return (x, y) == (12.5, 34.0);
+            }),
+        };
+        assert!(set_input_cursor_position(&capability, &source, 12.5, 34.0));
+        assert!(!set_input_cursor_position(&capability, &source, 0.0, 0.0));
+    }
+}
+
+mod set_input_text_candidate_rectangle {
+    use super::*;
+
+    #[test]
+    fn delegates_the_source_and_rectangle_to_the_capability() {
+        let source = create_source();
+        let expected_source = source.clone();
+        let rectangle = InputTextCandidateRectangle {
+            height: 78.0,
+            width: 56.0,
+            x: 12.0,
+            y: 34.0,
+        };
+        let capability = HostInputTextInputCapability {
+            provider: identity(),
+            set_candidate_rectangle: Arc::new(move |source, rectangle| {
+                assert!(Arc::ptr_eq(&source.provider, &expected_source.provider));
+                assert!(Arc::ptr_eq(&source.handle, &expected_source.handle));
+                assert_eq!(
+                    rectangle,
+                    &InputTextCandidateRectangle {
+                        height: 78.0,
+                        width: 56.0,
+                        x: 12.0,
+                        y: 34.0,
+                    }
+                );
+                true
+            }),
+        };
+        assert!(set_input_text_candidate_rectangle(
+            &capability,
+            &source,
+            &rectangle
+        ));
     }
 }
 

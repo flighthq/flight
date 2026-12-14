@@ -1,6 +1,7 @@
 /* Run on a private X11 display. Exercises the same screen target used for real presentation. */
 #define _POSIX_C_SOURCE 200809L
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -266,6 +267,11 @@ static int verify_window_controls(FlightWinitHost *host) {
   flight_set_input_text_candidate_rectangle_height(area, 20.0f);
   CHECK(flight_set_input_text_candidate_rectangle(text_input, source, area));
   flight_free_input_text_candidate_rectangle(area);
+  /* The cursor moves to window-relative logical pixels on X11; a non-finite position is refused. */
+  void *cursor = flight_get_winit_host_input_cursor_position_capability(host);
+  CHECK(cursor);
+  CHECK(flight_set_input_cursor_position(cursor, source, 8.0, 6.0));
+  CHECK(!flight_set_input_cursor_position(cursor, source, NAN, 6.0));
   CHECK(flight_pump_winit_host(host, NULL) == 0u);
 
   flight_free_signal_connection(activate);
@@ -446,6 +452,7 @@ int main(void) {
   CHECK(flight_get_winit_host_input_target(host) == NULL);
   CHECK(flight_get_winit_host_screen_display_mode_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_text_input_capability(host) == NULL);
+  CHECK(flight_get_winit_host_input_cursor_position_capability(host) == NULL);
   CHECK(!flight_enable_winit_host_presented_frame_capture(host));
   CHECK(flight_read_winit_host_presented_frame(host, 0u) == NULL);
   struct surface_completion stale_surface = {NULL, NULL, 0};

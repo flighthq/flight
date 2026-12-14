@@ -26,6 +26,7 @@ fn composed_so_far() -> HostExplanation {
 
 fn empty_input() -> HostInputCapabilities {
     return HostInputCapabilities {
+        cursor_position: None,
         drop_file: None,
         focus: None,
         gamepad_rumble: None,

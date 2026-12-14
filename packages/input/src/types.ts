@@ -322,6 +322,18 @@ export interface HostInputTargetCapability {
 }
 
 /**
+ * Moves the system cursor inside the window an input source belongs to (TS
+ * `HostInputCursorPositionCapability`). `x` and `y` are logical pixels relative to the top-left of
+ * the window's content area. `setPosition` returns `false` when the host cannot move the cursor
+ * now (a platform or compositor that forbids it), for a source this host does not own, and for
+ * non-finite coordinates. A host that can never move the cursor omits the slot.
+ */
+export interface HostInputCursorPositionCapability {
+  provider: ProviderRef;
+  setPosition: (source: Readonly<InputIngressSource>, x: number, y: number) => boolean;
+}
+
+/**
  * Native text-input configuration independently of normalized text event ingress.
  */
 export interface HostInputTextInputCapability {
@@ -361,6 +373,7 @@ export interface HostInputPointerLockCapability {
  * The input capability group (TS `HostInputCapabilities`). An omitted slot is capability absence.
  */
 export interface HostInputCapabilities {
+  cursorPosition?: HostInputCursorPositionCapability;
   dropFile?: HostInputDropFileCapability;
   focus?: HostInputFocusCapability;
   gamepadRumble?: HostInputGamepadRumbleCapability;

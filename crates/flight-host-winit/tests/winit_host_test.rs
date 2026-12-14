@@ -28,6 +28,8 @@ fn assert_borrowed_lifetimes<'host>(host: &'host WinitHost) {
         get_winit_host_input_pointer_lock_capability(host);
     let _: &'host flight_entity::Ref<flight_input::InputTargetHandle> =
         get_winit_host_input_target(host);
+    let _: &'host flight_input::HostInputCursorPositionCapability =
+        get_winit_host_input_cursor_position_capability(host);
     let _: &'host flight_input::HostInputTextInputCapability =
         get_winit_host_input_text_input_capability(host);
     let _: &'host HostPowerCapabilities = get_winit_host_power_capabilities(host);
@@ -145,6 +147,7 @@ fn main() {
     get_winit_host_fullscreen_target::verify(&host);
     get_winit_host_lifecycle_capability::verify(&host);
     get_winit_host_input_capabilities::verify(&host, &provider);
+    get_winit_host_input_cursor_position_capability::verify(&host);
     get_winit_host_input_drop_file_capability::verify(&host);
     get_winit_host_input_focus_capability::verify(&host);
     get_winit_host_input_ingress_capability::verify(&host);
@@ -503,6 +506,10 @@ mod get_winit_host_input_capabilities {
     pub fn verify(host: &WinitHost, provider: &flight_host::ProviderRef) {
         let input = get_winit_host_input_capabilities(host);
         assert!(std::ptr::eq(
+            input.cursor_position.as_ref().unwrap(),
+            get_winit_host_input_cursor_position_capability(host)
+        ));
+        assert!(std::ptr::eq(
             input.drop_file.as_ref().unwrap(),
             get_winit_host_input_drop_file_capability(host)
         ));
@@ -521,6 +528,36 @@ mod get_winit_host_input_capabilities {
             get_winit_host_input_text_input_capability(host)
         ));
         assert!(input.gamepad_rumble.is_none() && input.target.is_none());
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_input_cursor_position_capability {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        let capability = get_winit_host_input_cursor_position_capability(host);
+        let source = get_winit_host_input_source(host);
+        let foreign = flight_host::InputIngressSource {
+            provider: source.provider.clone(),
+            handle: Arc::new(()),
+        };
+        assert!(!flight_input::set_input_cursor_position(
+            capability, &foreign, 8.0, 6.0
+        ));
+        assert!(!flight_input::set_input_cursor_position(
+            capability,
+            source,
+            f64::NAN,
+            6.0
+        ));
+        // X11 warps the pointer for any client; Wayland refuses an unlocked request.
+        assert_eq!(
+            flight_input::set_input_cursor_position(capability, source, 8.0, 6.0),
+            std::env::var_os("WAYLAND_DISPLAY").is_none()
+        );
     }
 
     #[test]

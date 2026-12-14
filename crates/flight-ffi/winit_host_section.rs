@@ -41,6 +41,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_fullscreen_target",
         ),
         (
+            "get_winit_host_input_cursor_position_capability",
+            "flight_get_winit_host_input_cursor_position_capability",
+        ),
+        (
             "get_winit_host_input_drop_file_capability",
             "flight_get_winit_host_input_drop_file_capability",
         ),
@@ -172,6 +176,10 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
     ),
     (
         "*const flight_sdk::HostInputDropFileCapability",
+        "ffi_resolve_winit_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostInputCursorPositionCapability",
         "ffi_resolve_winit_window_carrier",
     ),
     (
