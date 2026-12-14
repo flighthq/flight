@@ -17,6 +17,7 @@ import type { TextFormat } from '@flighthq/textformat/contract';
 import { computeTextLayout } from '@flighthq/textlayout/contract';
 
 import { drawCanvasScene2D } from './canvasNode2D.ts';
+import { applyCanvasTextRaster } from './canvasTextRaster.ts';
 import { setCanvasTransform } from './canvasTransform.ts';
 import type { CanvasRenderState } from './types/CanvasRenderState.ts';
 
@@ -41,6 +42,11 @@ export function drawCanvasTextLabel(state: CanvasRenderState, renderProxy: Rende
   state.applyBlendMode?.(state, renderProxy.blendMode);
   context.globalAlpha = renderProxy.alpha;
   setCanvasTransform(state, context, renderProxy.transform2D);
+  applyCanvasTextRaster(state, {
+    antialiasing: source.data.antialiasing,
+    fractionalPositioning: source.data.fractionalPositioning,
+    hinting: source.data.hinting,
+  });
 
   const version = getNodeLocalContentRevision(source);
   const textData = renderProxy.rendererData as CanvasTextLabelData | null;

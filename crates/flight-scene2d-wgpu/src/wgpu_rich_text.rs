@@ -20,15 +20,15 @@ use flight_render::{
 };
 use flight_render_wgpu::{
     WgpuRenderState, bind_wgpu_image_resource_texture, draw_wgpu_quad,
-    get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
-    resolve_wgpu_apply_blend_mode,
+    get_wgpu_render_state_device_resources, get_wgpu_render_state_native_device,
+    get_wgpu_render_state_runtime, resolve_wgpu_apply_blend_mode,
 };
-use flight_surface::CanvasSurface;
+use flight_surface::{CanvasSurface, CanvasTextRaster, SurfaceRef, set_canvas_text_raster};
 use flight_text::contract::{
     RichText, RichTextData, compute_rich_text_content, compute_text_format_font_string,
-    compute_text_format_letter_spacing_string, get_rich_text_content,
-    get_rich_text_password_character, get_rich_text_runtime, get_rich_text_scroll_y_offset,
-    get_text_layout_context_font_metrics, get_text_layout_result,
+    compute_text_format_letter_spacing_string, compute_text_raster_pixel_ratio,
+    get_rich_text_content, get_rich_text_password_character, get_rich_text_runtime,
+    get_rich_text_scroll_y_offset, get_text_layout_context_font_metrics, get_text_layout_result,
 };
 use flight_textlayout::contract::{
     TextAutoSize, TextBoundsSpec, TextFontMetricsFunction, TextFormatRange, TextLayoutParams,
@@ -260,7 +260,19 @@ pub fn draw_wgpu_rich_text_with_overlay(
             .limits()
             .max_texture_dimension_2d,
     );
-    let pixel_ratio = state.render_state().pixel_ratio;
+    // The field rasterizes by its own controls, not the renderer's: its scale (the display's, or a
+    // fixed one the transform then stretches), its glyph raster, and its sampling below.
+    let pixel_ratio = compute_text_raster_pixel_ratio(
+        data.raster_scale_mode,
+        data.raster_scale,
+        state.render_state().pixel_ratio,
+    );
+    let raster = CanvasTextRaster {
+        antialiasing: data.antialiasing,
+        fractional_positioning: data.fractional_positioning,
+        hinting: data.hinting,
+    };
+    let smoothing = data.smoothing;
     let max_logical = (max_tex_dim / pixel_ratio).floor();
     let spec = rich_text_bounds_spec(data);
     // Whole-pixel field size, clamped in f64 and stored once in the f32 text-layout lane.
@@ -279,6 +291,10 @@ pub fn draw_wgpu_rich_text_with_overlay(
     let Some(surface) = ensure_wgpu_rich_text_surface(state, rich_data, pw, ph) else {
         return;
     };
+    if let Some(canvas_host) = state.canvas_host.as_ref() {
+        let erased: SurfaceRef = surface.clone();
+        set_canvas_text_raster(canvas_host, &erased, &raster);
+    }
     let context_handle = surface.read().unwrap().context.clone();
     let off_ctx = context_handle.handle.clone();
     off_ctx.set_transform(pixel_ratio, 0.0, 0.0, pixel_ratio, 0.0, 0.0);
@@ -338,6 +354,13 @@ pub fn draw_wgpu_rich_text_with_overlay(
     ) else {
         return;
     };
+    // The field's own image is sampled by the field's smoothing, whatever the renderer's default.
+    let resources = get_wgpu_render_state_device_resources(state);
+    entry.write().unwrap().sampler = Some(if smoothing {
+        resources.linear_sampler
+    } else {
+        resources.nearest_sampler
+    });
 
     // Anchor the field box for autoSize right/center so the rendered quad lines up with the local
     // bounds (the rich text local bounds apply the same offset). Zero for none/left.

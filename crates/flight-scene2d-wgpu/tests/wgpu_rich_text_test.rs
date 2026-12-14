@@ -202,6 +202,32 @@ mod draw_wgpu_rich_text {
     }
 
     #[test]
+    fn rasterizes_at_a_fixed_raster_scale_instead_of_the_display_ratio() {
+        let mut state = create_test_state_in_pass();
+        set_test_hosts(&mut state);
+        let display = create_test_rich_text("hello", 100.0, 40.0);
+        let fixed = create_test_rich_text("hello", 100.0, 40.0);
+        {
+            let ratio = flight_render::RenderState::render_state(&state).pixel_ratio;
+            let mut fixed = fixed.write().unwrap();
+            fixed.data.raster_scale_mode = flight_text::TextRasterScaleMode::Fixed;
+            fixed.data.raster_scale = 3.0 * ratio;
+        }
+        let display_proxy = create_test_rich_text_proxy(&mut state, &display);
+        let fixed_proxy = create_test_rich_text_proxy(&mut state, &fixed);
+        draw_wgpu_rich_text(&mut state, &display_proxy);
+        draw_wgpu_rich_text(&mut state, &fixed_proxy);
+        let display_w = rich_data(&display_proxy.renderer_data.clone().unwrap(), |data| {
+            data.alloc_w
+        });
+        let fixed_w = rich_data(&fixed_proxy.renderer_data.clone().unwrap(), |data| {
+            data.alloc_w
+        });
+        assert_eq!(fixed_w, display_w * 3.0);
+        submit_wgpu_frame(&mut state);
+    }
+
+    #[test]
     fn rasterizes_the_glyph_runs_background_and_border() {
         let mut state = create_test_state_in_pass();
         let record = set_test_hosts(&mut state);

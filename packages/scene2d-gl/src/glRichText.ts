@@ -9,12 +9,14 @@ import { getGlRenderStateRuntime, resolveGlShader } from '@flighthq/render-gl/co
 import type { GlRenderState } from '@flighthq/render-gl/contract';
 import { createCanvasHostSurface, destroyCanvasHostSurface } from '@flighthq/render/contract';
 import type { RenderProxy2D, Scene2DRenderer } from '@flighthq/render/contract';
+import { setCanvasTextRaster } from '@flighthq/surface/contract';
 import type { CanvasSurface } from '@flighthq/surface/contract';
 import {
   computeRichTextContent,
   computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
+  computeTextRasterPixelRatio,
   getRichTextContent,
   getRichTextPasswordCharacter,
   getRichTextRuntime,
@@ -97,11 +99,18 @@ export function drawGlRichTextWithOverlay(
   const fieldH = Math.ceil(computeTextBoundsHeight(data, result));
   if (fieldW <= 0 || fieldH <= 0) return;
 
-  const pixelRatio = state.pixelRatio;
+  // The field rasterizes by its own controls, not the renderer's: its scale (the display's, or a fixed
+  // one the transform then stretches), its glyph raster, and its sampling below.
+  const pixelRatio = computeTextRasterPixelRatio(data.rasterScaleMode, data.rasterScale, state.pixelRatio);
   const pw = Math.ceil(fieldW * pixelRatio);
   const ph = Math.ceil(fieldH * pixelRatio);
   surface = _ensureGlRichTextSurface(state, richTextData, pw, ph);
   if (surface === null) return;
+  setCanvasTextRaster(state.canvasHost, surface, {
+    antialiasing: data.antialiasing,
+    fractionalPositioning: data.fractionalPositioning,
+    hinting: data.hinting,
+  });
   const offCtx = surface.context;
   offCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   offCtx.clearRect(0, 0, fieldW, fieldH);
@@ -126,7 +135,8 @@ export function drawGlRichTextWithOverlay(
   const shader = resolveGlShader(state, renderProxy);
   useGlProgram(state, shader);
   if (richTextData.image === null) return;
-  bindGlImageResourceTexture(state, richTextData.image, null, null, true);
+  // The field's own image is sampled by the field's smoothing, whatever the renderer's default.
+  bindGlImageResourceTexture(state, richTextData.image, null, data.smoothing, true);
 
   shader.bind(state.gl, state, renderProxy);
 

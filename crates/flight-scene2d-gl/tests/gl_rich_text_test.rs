@@ -240,6 +240,23 @@ mod draw_gl_rich_text {
     }
 
     #[test]
+    fn rasterizes_at_a_fixed_raster_scale_instead_of_the_display_ratio() {
+        let (mut state, _host) = create_gl_state_with_hosts();
+        let display = draw(&mut state, &make_rich_text_node("hello"));
+        let fixed = make_rich_text_node("hello");
+        {
+            let mut fixed = fixed.write().unwrap();
+            fixed.data.raster_scale_mode = flight_text::TextRasterScaleMode::Fixed;
+            fixed.data.raster_scale = 3.0 * state.render.pixel_ratio;
+        }
+        let fixed = draw(&mut state, &fixed);
+        assert_eq!(
+            with_data(&fixed, |data| data.alloc_w),
+            with_data(&display, |data| data.alloc_w) * 3.0
+        );
+    }
+
+    #[test]
     fn draws_when_text_is_non_empty() {
         let (mut state, _host) = create_gl_state_with_hosts();
         draw(&mut state, &make_rich_text_node("hello"));

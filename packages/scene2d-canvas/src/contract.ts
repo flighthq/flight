@@ -37,6 +37,7 @@ export * from './canvasSprite.ts';
 export * from './canvasTextInput.ts';
 export * from './canvasTextLabel.ts';
 export * from './canvasTextMeasure.ts';
+export * from './canvasTextRaster.ts';
 export * from './canvasTextureRenderTarget.ts';
 export * from './canvasTextureResolver.ts';
 export * from './canvasTextureView.ts';

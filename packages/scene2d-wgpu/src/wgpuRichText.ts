@@ -3,16 +3,22 @@ import { invalidateImageResource } from '@flighthq/image/contract';
 import type { ImageResource } from '@flighthq/image/contract';
 import type { NodeAny, RendererData } from '@flighthq/node/contract';
 import { bindWgpuImageResourceTexture, drawWgpuQuad } from '@flighthq/render-wgpu/contract';
-import { getWgpuRenderStateRuntime, resolveWgpuApplyBlendMode } from '@flighthq/render-wgpu/contract';
+import {
+  getWgpuRenderStateDeviceResources,
+  getWgpuRenderStateRuntime,
+  resolveWgpuApplyBlendMode,
+} from '@flighthq/render-wgpu/contract';
 import type { WgpuRenderState } from '@flighthq/render-wgpu/contract';
 import { createCanvasHostSurface, destroyCanvasHostSurface } from '@flighthq/render/contract';
 import type { RenderProxy2D, RenderState, Scene2DRenderer } from '@flighthq/render/contract';
+import { setCanvasTextRaster } from '@flighthq/surface/contract';
 import type { CanvasSurface } from '@flighthq/surface/contract';
 import {
   computeRichTextContent,
   computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
+  computeTextRasterPixelRatio,
   getRichTextContent,
   getRichTextPasswordCharacter,
   getRichTextRuntime,
@@ -95,7 +101,9 @@ export function drawWgpuRichTextWithOverlay(
 
   const result = layoutRichText(source, richTextRuntime, content.text, content.formatRanges, state, surface.context);
   const maxTexDim = state.device.limits.maxTextureDimension2D;
-  const pixelRatio = state.pixelRatio;
+  // The field rasterizes by its own controls, not the renderer's: its scale (the display's, or a fixed
+  // one the transform then stretches), its glyph raster, and its sampling below.
+  const pixelRatio = computeTextRasterPixelRatio(data.rasterScaleMode, data.rasterScale, state.pixelRatio);
   const maxLogical = Math.floor(maxTexDim / pixelRatio);
   const fieldW = Math.min(Math.ceil(computeTextBoundsWidth(data, result)), maxLogical);
   const fieldH = Math.min(Math.ceil(computeTextBoundsHeight(data, result)), maxLogical);
@@ -105,6 +113,11 @@ export function drawWgpuRichTextWithOverlay(
   const ph = Math.ceil(fieldH * pixelRatio);
   surface = _ensureWgpuRichTextSurface(state, richData, pw, ph);
   if (surface === null) return;
+  setCanvasTextRaster(state.canvasHost, surface, {
+    antialiasing: data.antialiasing,
+    fractionalPositioning: data.fractionalPositioning,
+    hinting: data.hinting,
+  });
   const offCtx = surface.context;
   offCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   offCtx.clearRect(0, 0, fieldW, fieldH);
@@ -130,6 +143,9 @@ export function drawWgpuRichTextWithOverlay(
   if (richData.image === null) return;
   const entry = bindWgpuImageResourceTexture(state, richData.image, false, true);
   if (entry === null) return;
+  // The field's own image is sampled by the field's smoothing, whatever the renderer's default.
+  const resources = getWgpuRenderStateDeviceResources(state);
+  entry.sampler = data.smoothing ? resources.linearSampler : resources.nearestSampler;
 
   // Anchor the field box for autoSize 'right'/'center' so the rendered quad lines up with the local
   // bounds (computeRichTextLocalBoundsRectangle applies the same offset). Zero for 'none'/'left'.

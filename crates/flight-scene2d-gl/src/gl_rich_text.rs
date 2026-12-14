@@ -15,12 +15,12 @@ use flight_render::{
 use flight_render_gl::{
     GlRenderState, bind_gl_image_resource_texture, draw_gl_quad, resolve_gl_shader, use_gl_program,
 };
-use flight_surface::{CanvasSurface, SurfaceRef};
+use flight_surface::{CanvasSurface, CanvasTextRaster, SurfaceRef, set_canvas_text_raster};
 use flight_text::contract::{
     RichText, RichTextRuntime, compute_rich_text_content, compute_text_format_font_string,
-    compute_text_format_letter_spacing_string, get_rich_text_content,
-    get_rich_text_password_character, get_rich_text_runtime, get_rich_text_scroll_y_offset,
-    get_text_layout_context_font_metrics, get_text_layout_result,
+    compute_text_format_letter_spacing_string, compute_text_raster_pixel_ratio,
+    get_rich_text_content, get_rich_text_password_character, get_rich_text_runtime,
+    get_rich_text_scroll_y_offset, get_text_layout_context_font_metrics, get_text_layout_result,
 };
 use flight_textformat::{TextFormat, TextFormatRange};
 use flight_textlayout::contract::{
@@ -168,13 +168,29 @@ pub fn draw_gl_rich_text_with_overlay(
         return;
     }
 
-    let pixel_ratio = state.render.pixel_ratio;
+    // The field rasterizes by its own controls, not the renderer's: its scale (the display's, or a
+    // fixed one the transform then stretches), its glyph raster, and its sampling below.
+    let pixel_ratio = compute_text_raster_pixel_ratio(
+        data.raster_scale_mode,
+        data.raster_scale,
+        state.render.pixel_ratio,
+    );
+    let raster = CanvasTextRaster {
+        antialiasing: data.antialiasing,
+        fractional_positioning: data.fractional_positioning,
+        hinting: data.hinting,
+    };
+    let smoothing = data.smoothing;
     let pw = (f64::from(field_w) * pixel_ratio).ceil();
     let ph = (f64::from(field_h) * pixel_ratio).ceil();
     surface = ensure_gl_rich_text_surface(state, rich_text_data, pw, ph);
     let Some(current) = &surface else {
         return;
     };
+    if let Some(canvas_host) = state.canvas_host.as_ref() {
+        let erased: SurfaceRef = current.clone();
+        set_canvas_text_raster(canvas_host, &erased, &raster);
+    }
     let context = current.read().unwrap().context.clone();
     let off_ctx = context.handle.clone();
     off_ctx.set_transform(pixel_ratio, 0.0, 0.0, pixel_ratio, 0.0, 0.0);
@@ -229,11 +245,12 @@ pub fn draw_gl_rich_text_with_overlay(
     let Some(image) = image else {
         return;
     };
+    // The field's own image is sampled by the field's smoothing, whatever the renderer's default.
     if bind_gl_image_resource_texture(
         state,
         &image.read().unwrap(),
         None,
-        None,
+        Some(smoothing),
         true,
         TextureColorSpace::Linear,
     )

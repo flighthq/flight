@@ -23,6 +23,7 @@ import {
 import type { TextSelectionRectangle } from '@flighthq/textlayout/contract';
 
 import { drawCanvasScene2D } from './canvasNode2D.ts';
+import { applyCanvasTextRaster } from './canvasTextRaster.ts';
 import { setCanvasTransform } from './canvasTransform.ts';
 import type { CanvasTextInputOverlay } from './contract.scene2d-canvas-types.ts';
 import type { CanvasRenderState } from './types/CanvasRenderState.ts';
@@ -51,6 +52,11 @@ function drawCanvasRichTextField(state: CanvasRenderState, renderProxy: RenderPr
   state.applyBlendMode?.(state, renderProxy.blendMode);
   context.globalAlpha = renderProxy.alpha;
   setCanvasTransform(state, context, renderProxy.transform2D);
+  applyCanvasTextRaster(state, {
+    antialiasing: data.antialiasing,
+    fractionalPositioning: data.fractionalPositioning,
+    hinting: data.hinting,
+  });
 
   const richTextRuntime = getRichTextRuntime(source) as RichTextRuntime;
   const content = getRichTextContent(richTextRuntime);

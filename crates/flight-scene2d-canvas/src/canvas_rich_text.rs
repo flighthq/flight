@@ -9,6 +9,7 @@ use flight_color::compute_rgba_css_string;
 use flight_host::Canvas2DContext;
 use flight_node::get_node_local_content_revision;
 use flight_render::{NodeRenderer, RenderProxy2D, noop_renderer_data};
+use flight_surface::CanvasTextRaster;
 use flight_text::contract::{
     RichText, build_rich_text_layout_params, compute_text_format_font_string,
     compute_text_format_letter_spacing_string, get_rich_text_runtime,
@@ -22,6 +23,7 @@ use flight_textlayout::{
 use crate::canvas_node2d::draw_canvas_scene2d;
 use crate::canvas_render_state::set_canvas_global_alpha;
 use crate::canvas_text_measure::canvas_text_measure;
+use crate::canvas_text_raster::apply_canvas_text_raster;
 use crate::canvas_transform::set_canvas_transform;
 use crate::types::CanvasRenderState;
 
@@ -85,6 +87,14 @@ pub fn draw_canvas_rich_text(
 
     let context = context.handle;
     context.save();
+    apply_canvas_text_raster(
+        state,
+        &CanvasTextRaster {
+            antialiasing: field.data.antialiasing,
+            fractional_positioning: field.data.fractional_positioning,
+            hinting: field.data.hinting,
+        },
+    );
     let mut params = build_rich_text_layout_params(field, canvas_text_measure(context.clone()));
     params.width = field.data.width as f32;
     let mut layout = create_text_layout_result();

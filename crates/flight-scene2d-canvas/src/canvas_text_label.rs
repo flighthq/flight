@@ -11,6 +11,7 @@ use flight_entity::{Ref, allocate_entity};
 use flight_host::Canvas2DContext;
 use flight_node::{NodeRef, RendererDataFields, RendererDataRef, get_node_local_content_revision};
 use flight_render::{NodeRenderer, RenderProxy2D};
+use flight_surface::CanvasTextRaster;
 use flight_text::contract::{
     TextLabel, compute_text_format_font_string, compute_text_format_letter_spacing_string,
     get_text_label_runtime, get_text_layout_result,
@@ -20,6 +21,7 @@ use flight_textlayout::{TextLayoutResult, compute_text_layout, create_text_layou
 use crate::canvas_node2d::draw_canvas_scene2d;
 use crate::canvas_render_state::set_canvas_global_alpha;
 use crate::canvas_text_measure::canvas_text_measure;
+use crate::canvas_text_raster::apply_canvas_text_raster;
 use crate::canvas_transform::set_canvas_transform;
 use crate::types::CanvasRenderState;
 
@@ -80,6 +82,14 @@ pub fn draw_canvas_text_label(
         .and_then(|data| data.as_any_mut().downcast_mut::<CanvasTextLabelData>());
     let context = context.handle;
     context.save();
+    apply_canvas_text_raster(
+        state,
+        &CanvasTextRaster {
+            antialiasing: label.data.antialiasing,
+            fractional_positioning: label.data.fractional_positioning,
+            hinting: label.data.hinting,
+        },
+    );
     if let Some(layout) = get_canvas_text_label_layout(label, text_data, context.clone()) {
         paint_canvas_text_label(&*context, &label.data.text, &layout.read().unwrap());
     }
