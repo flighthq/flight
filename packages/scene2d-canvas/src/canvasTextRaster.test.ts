@@ -2,8 +2,8 @@ import { createCanvasTextRaster, createCanvasTextRasterExplanation } from '@flig
 import type { CanvasTextRaster, HostCanvasCapability, Surface } from '@flighthq/surface/contract';
 import { describe, expect, it } from 'vitest';
 
-import { applyCanvasTextRaster, explainCanvasScene2DTextRaster } from './canvasTextRaster.ts';
 import { createCanvasRenderState } from './canvasRenderState.ts';
+import { applyCanvasTextRaster, explainCanvasScene2DTextRaster } from './canvasTextRaster.ts';
 
 function createTestCanvasHost(setTextRaster?: HostCanvasCapability['setTextRaster']): HostCanvasCapability {
   return {
