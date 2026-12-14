@@ -21,6 +21,8 @@ fn audio_device_host(destroyed: Arc<AtomicI32>) -> flight_sdk::HostAudioDeviceCa
         start_source: Arc::new(|_, _, _| {}),
         stop_source: Arc::new(|_| {}),
         suspend_device: None,
+        set_source_effects: None,
+        is_source_effect_kind_supported: None,
     };
 }
 

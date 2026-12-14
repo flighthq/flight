@@ -62,6 +62,13 @@ pub struct HostAudioDeviceCapability {
     /// Pauses the device's output and its clock, keeping every source, buffer and stream queue;
     /// `resume_device` continues from where it stopped. `None` when the host cannot suspend a device.
     pub suspend_device: Option<Arc<dyn Fn(AudioDeviceHandle) + Send + Sync>>,
+    /// Replaces the ordered effect chain `source` applies before its gain and pan, and returns whether
+    /// it did. Effects whose kind the host has no handler for are left out;
+    /// `is_source_effect_kind_supported` says which. Absent when the host's sources apply no effects.
+    pub set_source_effects:
+        Option<Arc<dyn Fn(AudioSourceHandle, &[AudioEffectRef]) -> bool + Send + Sync>>,
+    /// Whether the host's sources apply effects of `kind`. Absent when they apply none.
+    pub is_source_effect_kind_supported: Option<Arc<dyn Fn(&str) -> bool + Send + Sync>>,
 }
 
 /// A platform mixer graph. All operations are provider-first: callers may select a different
@@ -262,6 +269,8 @@ pub struct AudioChannel {
     pub playback_rate: f32,
     pub source: Ref<AudioResource>,
     pub state: AudioChannelState,
+    /// The ordered effect chain, applied before the channel's gain and pan on every source it plays.
+    pub(crate) effects: Vec<AudioEffectRef>,
     pub(crate) channel_runtime: Option<AudioChannelRuntime>,
     pub(crate) signals: Option<Ref<MediaChannelSignals>>,
 }
@@ -293,6 +302,8 @@ pub struct AudioStream {
     pub pan: f32,
     pub sample_rate: f32,
     pub state: AudioChannelState,
+    /// The ordered effect chain, applied before the stream's gain and pan on every source it plays.
+    pub(crate) effects: Vec<AudioEffectRef>,
     // The bus route outlives the host source: it is kept across pause, destroy and replay and is
     // applied to each new source the stream plays on.
     pub(crate) source_route: Option<AudioSourceRoute>,

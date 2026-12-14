@@ -1,8 +1,10 @@
 import type { AudioDeviceHandle } from '@flighthq/host/contract';
 import { describe, expect, it } from 'vitest';
 
-import { resumeAudioDevice, suspendAudioDevice } from './audioDevice.ts';
+import { explainAudioDeviceEffect, resumeAudioDevice, suspendAudioDevice } from './audioDevice.ts';
+import { createAudioDelayEffect, createAudioFilterEffect } from './audioEffect.ts';
 import type { HostAudioDeviceCapability } from './types.ts';
+import { AudioEffectExplanationReason } from './types.ts';
 
 function deviceMock(events: string[], canSuspend: boolean): HostAudioDeviceCapability {
   const device = {
@@ -11,6 +13,21 @@ function deviceMock(events: string[], canSuspend: boolean): HostAudioDeviceCapab
   if (canSuspend) device.suspendDevice = (handle: AudioDeviceHandle) => events.push(`suspend:${handle}`);
   return device;
 }
+
+describe('explainAudioDeviceEffect', () => {
+  it('says whether the host applies the effect on a voice', () => {
+    const device = deviceMock([], true);
+    expect(explainAudioDeviceEffect(device, createAudioFilterEffect())).toBe(
+      AudioEffectExplanationReason.EffectsUnsupported,
+    );
+    device.setSourceEffects = () => true;
+    device.isSourceEffectKindSupported = (kind: string) => kind === 'AudioFilterEffect';
+    expect(explainAudioDeviceEffect(device, createAudioFilterEffect())).toBe(AudioEffectExplanationReason.Ready);
+    expect(explainAudioDeviceEffect(device, createAudioDelayEffect())).toBe(
+      AudioEffectExplanationReason.KindUnsupported,
+    );
+  });
+});
 
 describe('resumeAudioDevice', () => {
   it('resumes the device through the host', () => {

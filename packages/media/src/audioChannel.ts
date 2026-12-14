@@ -4,7 +4,7 @@ import { clamp } from '@flighthq/math/contract';
 import { createSignal, emitSignal } from '@flighthq/signals/contract';
 
 import { getAudioChannelSignals } from './mediaChannelSignals.ts';
-import type { AudioChannel } from './types.ts';
+import type { AudioChannel, AudioEffect } from './types.ts';
 import type { HostAudioDeviceCapability } from './types.ts';
 
 export function clearAudioChannelLoopRegion(channel: AudioChannel): void {
@@ -54,6 +54,11 @@ export function getAudioChannelCurrentTime(channel: AudioChannel): number {
 
 export function getAudioChannelDuration(channel: AudioChannel): number {
   return channel.length;
+}
+
+/** The channel's ordered effect chain, as last set by `setAudioChannelEffects`. */
+export function getAudioChannelEffects(channel: Readonly<AudioChannel>): Readonly<AudioEffect>[] {
+  return [...(channelEffects.get(channel) ?? [])];
 }
 
 export function getAudioChannelSourceHandle(channel: Readonly<AudioChannel>): AudioSourceHandle {
@@ -142,6 +147,25 @@ export function setAudioChannelCurrentTime(channel: AudioChannel, value: number)
   return channel.currentTime;
 }
 
+/**
+ * Replaces the ordered effect chain the channel applies before its gain and pan, now on its playing source
+ * and on every source it later plays on. The descriptors are shared, not copied: a change to one reaches
+ * the engine the next time the chain is set. Returns whether the host applies effects on voices; effects of
+ * a kind it has no handler for are left out, which `explainAudioDeviceEffect` reports. The chain is kept
+ * either way.
+ */
+export function setAudioChannelEffects(
+  channel: Readonly<AudioChannel>,
+  effects: readonly Readonly<AudioEffect>[],
+): boolean {
+  const chain = [...effects];
+  channelEffects.set(channel, chain);
+  const runtime = channelRuntime.get(channel as AudioChannel);
+  if (runtime === undefined || runtime.backend.setSourceEffects === undefined) return false;
+  if (runtime.sourceHandle === INVALID_SOURCE) return true;
+  return runtime.backend.setSourceEffects(runtime.sourceHandle, chain);
+}
+
 export function setAudioChannelGain(channel: AudioChannel, value: number): number {
   channel.gain = value;
   const runtime = channelRuntime.get(channel);
@@ -217,6 +241,7 @@ interface AudioChannelRuntime {
 const INVALID_BUFFER = 0 as AudioBufferHandle;
 const INVALID_SOURCE = 0 as AudioSourceHandle;
 
+const channelEffects = new WeakMap<Readonly<AudioChannel>, readonly Readonly<AudioEffect>[]>();
 const channelRuntime = new WeakMap<AudioChannel, AudioChannelRuntime>();
 
 function emitChannelSignal(
@@ -266,6 +291,11 @@ function startAudioChannel(channel: AudioChannel): void {
 
   backend.setSourceGain(sourceHandle, channel.muted ? 0 : channel.gain);
   backend.setSourcePan(sourceHandle, channel.pan);
+  // A new source starts with no effects, so only a non-empty chain needs applying.
+  const effects = channelEffects.get(channel);
+  if (effects !== undefined && effects.length > 0 && sourceHandle !== INVALID_SOURCE) {
+    backend.setSourceEffects?.(sourceHandle, effects);
+  }
   backend.onSourceEnded(sourceHandle, () => completeAudioChannel(channel));
 
   runtime.sourceHandle = sourceHandle;

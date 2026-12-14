@@ -4,27 +4,18 @@ import type {
   AudioMixerGraphHandle,
   AudioSourceHandle,
 } from '@flighthq/host/contract';
-import {
-  AUDIO_COMPRESSOR_EFFECT_KIND,
-  AUDIO_DELAY_EFFECT_KIND,
-  AUDIO_FILTER_EFFECT_KIND,
-  AUDIO_REVERB_EFFECT_KIND,
-  AudioDistanceModel,
-  AudioFilterType,
-} from '@flighthq/media/contract';
+import { AudioDistanceModel } from '@flighthq/media/contract';
 import type {
-  AudioCompressorEffect,
-  AudioDelayEffect,
   AudioEffect,
   AudioEmitter,
-  AudioFilterEffect,
   AudioListener,
-  AudioReverbEffect,
   HostAudioDeviceCapability,
   HostAudioMixerCapability,
 } from '@flighthq/media/contract';
 
 import { webHostAudioDevice } from './webAudioDevice.ts';
+import type { WebAudioEffectStage } from './webAudioEffect.ts';
+import { clampWebAudioValue, connectWebAudioEffectChain, isWebAudioEffectKindSupported } from './webAudioEffect.ts';
 
 function createWebAudioMixerBackend(): HostAudioMixerCapability {
   const out = {} as HostAudioMixerCapability;
@@ -142,7 +133,7 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     destinations.set(source, null);
   };
 
-  out.isEffectKindSupported = (kind: string): boolean => webAudioEffectBuilders.has(kind);
+  out.isEffectKindSupported = isWebAudioEffectKindSupported;
   out.setBusNodeEffects = (
     graph: AudioMixerGraphHandle,
     bus: AudioBusNodeHandle,
@@ -153,17 +144,7 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     if (graphEntry === undefined || busEntry === null) return false;
     busEntry.inputNode.disconnect();
     for (const effect of busEntry.effects) for (const node of effect.nodes) node.disconnect();
-    busEntry.effects = [];
-    let tail: AudioNode = busEntry.inputNode;
-    for (const effect of effects) {
-      const build = webAudioEffectBuilders.get(effect.kind);
-      if (build === undefined) continue;
-      const stage = build(graphEntry.context, effect);
-      tail.connect(stage.input);
-      tail = stage.output;
-      busEntry.effects.push(stage);
-    }
-    tail.connect(busEntry.gainNode);
+    busEntry.effects = connectWebAudioEffectChain(graphEntry.context, busEntry.inputNode, effects, busEntry.gainNode);
     return true;
   };
   out.setBusNodeParent = (
@@ -308,13 +289,13 @@ function applyWebAudioEmitter(pannerNode: PannerNode, emitter: Readonly<AudioEmi
   setAudioParamValue(pannerNode.orientationY, directional ? emitter.directionY : 0);
   setAudioParamValue(pannerNode.orientationZ, directional ? emitter.directionZ : 0);
   // With no axis the cones would point along +x, so an emitter without one is made omnidirectional.
-  pannerNode.coneInnerAngle = directional ? clampFinite(emitter.coneInnerAngle, 0, 360, 360) : 360;
-  pannerNode.coneOuterAngle = directional ? clampFinite(emitter.coneOuterAngle, 0, 360, 360) : 360;
-  pannerNode.coneOuterGain = clampFinite(emitter.coneOuterGain, 0, 1, 0);
+  pannerNode.coneInnerAngle = directional ? clampWebAudioValue(emitter.coneInnerAngle, 0, 360, 360) : 360;
+  pannerNode.coneOuterAngle = directional ? clampWebAudioValue(emitter.coneOuterAngle, 0, 360, 360) : 360;
+  pannerNode.coneOuterGain = clampWebAudioValue(emitter.coneOuterGain, 0, 1, 0);
   pannerNode.distanceModel = WEB_AUDIO_DISTANCE_MODELS[emitter.distanceModel];
-  pannerNode.refDistance = clampFinite(emitter.referenceDistance, 0, Number.MAX_VALUE, 1);
-  pannerNode.maxDistance = clampFinite(emitter.maxDistance, Number.MIN_VALUE, Number.MAX_VALUE, 10_000);
-  pannerNode.rolloffFactor = clampFinite(emitter.rolloff, 0, Number.MAX_VALUE, 1);
+  pannerNode.refDistance = clampWebAudioValue(emitter.referenceDistance, 0, Number.MAX_VALUE, 1);
+  pannerNode.maxDistance = clampWebAudioValue(emitter.maxDistance, Number.MIN_VALUE, Number.MAX_VALUE, 10_000);
+  pannerNode.rolloffFactor = clampWebAudioValue(emitter.rolloff, 0, Number.MAX_VALUE, 1);
 }
 
 function belongsToContext(node: GainNode | null, context: AudioContext): node is GainNode {
@@ -434,134 +415,8 @@ function removeBusSend(bus: WebAudioBusNode, target: AudioBusNodeHandle, sendNod
 const INVALID_GRAPH = 0 as AudioMixerGraphHandle;
 const INVALID_BUS = 0 as AudioBusNodeHandle;
 
-/** One effect built as nodes: where the chain enters and leaves it, and every node to disconnect. */
-interface WebAudioEffectStage {
-  input: AudioNode;
-  nodes: AudioNode[];
-  output: AudioNode;
-}
-
-function buildWebAudioCompressor(context: AudioContext, effect: Readonly<AudioEffect>): WebAudioEffectStage {
-  const compressor = effect as Readonly<AudioCompressorEffect>;
-  const node = context.createDynamicsCompressor();
-  // The browser bounds each parameter; values past a bound are held at it.
-  node.threshold.value = clampFinite(compressor.threshold, -100, 0, -24);
-  node.knee.value = clampFinite(compressor.knee, 0, 40, 6);
-  node.ratio.value = clampFinite(compressor.ratio, 1, 20, 4);
-  node.attack.value = clampFinite(compressor.attack, 0, 1, 0.003);
-  node.release.value = clampFinite(compressor.release, 0, 1, 0.25);
-  return { input: node, nodes: [node], output: node };
-}
-
-function buildWebAudioDelay(context: AudioContext, effect: Readonly<AudioEffect>): WebAudioEffectStage {
-  const delay = effect as Readonly<AudioDelayEffect>;
-  const time = Number.isFinite(delay.delayTime) ? Math.min(Math.max(delay.delayTime, 0), 10) : 0;
-  const mix = Number.isFinite(delay.mix) ? Math.min(Math.max(delay.mix, 0), 1) : 0;
-  const input = context.createGain();
-  const output = context.createGain();
-  const dry = context.createGain();
-  const wet = context.createGain();
-  const feedback = context.createGain();
-  const line = context.createDelay(Math.max(time, 1));
-  line.delayTime.value = time;
-  dry.gain.value = 1 - mix;
-  wet.gain.value = mix;
-  feedback.gain.value = Number.isFinite(delay.feedback) ? Math.min(Math.max(delay.feedback, 0), 0.99) : 0;
-  input.connect(dry);
-  dry.connect(output);
-  input.connect(line);
-  line.connect(wet);
-  wet.connect(output);
-  line.connect(feedback);
-  feedback.connect(line);
-  return { input, nodes: [input, dry, wet, feedback, line, output], output };
-}
-
-// The browser's pass filters take Q in dB while the band, peak and notch types take it linear, as the
-// descriptor does; its shelves use a slope of 1 and ignore Q, matching the descriptor's shelves.
-function buildWebAudioFilter(context: AudioContext, effect: Readonly<AudioEffect>): WebAudioEffectStage {
-  const filter = effect as Readonly<AudioFilterEffect>;
-  const node = context.createBiquadFilter();
-  node.type = WEB_AUDIO_FILTER_TYPES[filter.filterType] ?? 'lowpass';
-  node.frequency.value = filter.frequency;
-  node.gain.value = filter.gain;
-  const passes = filter.filterType === AudioFilterType.LowPass || filter.filterType === AudioFilterType.HighPass;
-  node.Q.value = passes ? 20 * Math.log10(Math.max(filter.q, 1e-4)) : filter.q;
-  return { input: node, nodes: [node], output: node };
-}
-
-// The browser has no parametric reverb, so the tail is a convolution with an impulse response made from
-// the descriptor: silence for the pre-delay, then seeded noise falling 60 dB over the decay, darkened over
-// time by the damping. The seed is fixed so a descriptor always sounds the same.
-function buildWebAudioReverb(context: AudioContext, effect: Readonly<AudioEffect>): WebAudioEffectStage {
-  const reverb = effect as Readonly<AudioReverbEffect>;
-  const mix = clampFinite(reverb.mix, 0, 1, 0.3);
-  const input = context.createGain();
-  const output = context.createGain();
-  const dry = context.createGain();
-  const wet = context.createGain();
-  const convolver = context.createConvolver();
-  convolver.buffer = createWebAudioReverbImpulse(context, reverb);
-  dry.gain.value = 1 - mix;
-  wet.gain.value = mix;
-  input.connect(dry);
-  dry.connect(output);
-  input.connect(convolver);
-  convolver.connect(wet);
-  wet.connect(output);
-  return { input, nodes: [input, dry, wet, convolver, output], output };
-}
-
-function clampFinite(value: number, min: number, max: number, fallback: number): number {
-  return Number.isFinite(value) ? Math.min(Math.max(value, min), max) : fallback;
-}
-
-function createWebAudioReverbImpulse(context: AudioContext, reverb: Readonly<AudioReverbEffect>): AudioBuffer {
-  const rate = context.sampleRate;
-  const decay = clampFinite(reverb.decayTime, 0.01, 30, 1.5);
-  const preDelay = clampFinite(reverb.preDelay, 0, 1, 0.02);
-  const damping = clampFinite(reverb.damping, 0, 1, 0.5);
-  const start = Math.round(preDelay * rate);
-  const length = start + Math.max(1, Math.round(decay * rate));
-  const impulse = context.createBuffer(2, length, rate);
-  for (let channel = 0; channel < 2; channel++) {
-    const samples = impulse.getChannelData(channel);
-    let seed = 0x9e3779b9 ^ (channel + 1);
-    let smoothed = 0;
-    for (let index = start; index < length; index++) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const noise = seed / 0x80000000 - 1;
-      const elapsed = (index - start) / rate;
-      const darkening = damping * Math.min(elapsed / decay, 1);
-      smoothed = smoothed * darkening + noise * (1 - darkening);
-      samples[index] = smoothed * Math.pow(10, (-3 * elapsed) / decay);
-    }
-  }
-  return impulse;
-}
-
 const WEB_AUDIO_DISTANCE_MODELS: Readonly<Record<AudioDistanceModel, DistanceModelType>> = {
   [AudioDistanceModel.Exponential]: 'exponential',
   [AudioDistanceModel.Inverse]: 'inverse',
   [AudioDistanceModel.Linear]: 'linear',
 };
-
-const WEB_AUDIO_FILTER_TYPES: Readonly<Record<string, BiquadFilterType>> = {
-  [AudioFilterType.BandPass]: 'bandpass',
-  [AudioFilterType.HighPass]: 'highpass',
-  [AudioFilterType.HighShelf]: 'highshelf',
-  [AudioFilterType.LowPass]: 'lowpass',
-  [AudioFilterType.LowShelf]: 'lowshelf',
-  [AudioFilterType.Notch]: 'notch',
-  [AudioFilterType.Peak]: 'peaking',
-};
-
-const webAudioEffectBuilders: ReadonlyMap<
-  string,
-  (context: AudioContext, effect: Readonly<AudioEffect>) => WebAudioEffectStage
-> = new Map([
-  [AUDIO_COMPRESSOR_EFFECT_KIND, buildWebAudioCompressor],
-  [AUDIO_DELAY_EFFECT_KIND, buildWebAudioDelay],
-  [AUDIO_FILTER_EFFECT_KIND, buildWebAudioFilter],
-  [AUDIO_REVERB_EFFECT_KIND, buildWebAudioReverb],
-]);

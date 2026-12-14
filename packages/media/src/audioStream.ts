@@ -2,7 +2,7 @@ import type { AudioDeviceHandle, AudioSourceHandle } from '@flighthq/host/contra
 import { clamp } from '@flighthq/math/contract';
 import { createSignal, emitSignal } from '@flighthq/signals/contract';
 
-import type { AudioStream, HostAudioDeviceCapability, HostAudioStreamCapability } from './types.ts';
+import type { AudioEffect, AudioStream, HostAudioDeviceCapability, HostAudioStreamCapability } from './types.ts';
 
 // Allocates a stopped stream for interleaved PCM with the given channel count and sample rate, at unit
 // gain and centre pan. It owns no host source until playAudioStream.
@@ -31,6 +31,11 @@ export function destroyAudioStream(stream: AudioStream): void {
 }
 
 // Frames queued on the stream and not yet rendered; 0 once the stream is destroyed.
+/** The stream's ordered effect chain, as last set by `setAudioStreamEffects`. */
+export function getAudioStreamEffects(stream: Readonly<AudioStream>): Readonly<AudioEffect>[] {
+  return [...(streamEffects.get(stream) ?? [])];
+}
+
 export function getAudioStreamPendingLength(stream: Readonly<AudioStream>): number {
   const runtime = streamRuntime.get(stream);
   return runtime === undefined ? 0 : runtime.streamBackend.getStreamPendingLength(runtime.sourceHandle);
@@ -78,6 +83,9 @@ export function playAudioStream(
   if (sourceHandle === INVALID_SOURCE) return false;
   hostAudioDevice.setSourceGain(sourceHandle, stream.muted ? 0 : stream.gain);
   hostAudioDevice.setSourcePan(sourceHandle, stream.pan);
+  // A new source starts with no effects, so only a non-empty chain needs applying.
+  const effects = streamEffects.get(stream);
+  if (effects !== undefined && effects.length > 0) hostAudioDevice.setSourceEffects?.(sourceHandle, effects);
   streamRoutes.get(stream)?.(sourceHandle);
   hostAudioStream.onStreamNeedsSamples?.(sourceHandle, stream.lowWaterLength, () =>
     emitSignal(stream.onNeedsSamples, undefined),
@@ -110,6 +118,22 @@ export function resumeAudioStream(stream: AudioStream): void {
 
 // Sets the stream's gain through the same per-source path as a clip. A muted stream keeps the value and
 // applies it on unmute.
+/**
+ * Replaces the ordered effect chain the stream applies before its gain and pan, on its playing source and on
+ * every source it later plays on, as `setAudioChannelEffects` does for a channel. Returns whether the host
+ * applies effects on voices; a stopped stream keeps the chain for its next play and returns false.
+ */
+export function setAudioStreamEffects(
+  stream: Readonly<AudioStream>,
+  effects: readonly Readonly<AudioEffect>[],
+): boolean {
+  const chain = [...effects];
+  streamEffects.set(stream, chain);
+  const runtime = streamRuntime.get(stream);
+  if (runtime === undefined || runtime.backend.setSourceEffects === undefined) return false;
+  return runtime.backend.setSourceEffects(runtime.sourceHandle, chain);
+}
+
 export function setAudioStreamGain(stream: AudioStream, value: number): number {
   stream.gain = value;
   const runtime = streamRuntime.get(stream);
@@ -167,5 +191,6 @@ interface AudioStreamRuntime {
 
 const INVALID_SOURCE = 0 as AudioSourceHandle;
 // The bus route outlives the host source: it is kept across pause, destroy and replay.
+const streamEffects = new WeakMap<Readonly<AudioStream>, readonly Readonly<AudioEffect>[]>();
 const streamRoutes = new WeakMap<Readonly<AudioStream>, (source: AudioSourceHandle) => void>();
 const streamRuntime = new WeakMap<Readonly<AudioStream>, AudioStreamRuntime>();

@@ -1,6 +1,7 @@
 import type { AudioDeviceHandle } from '@flighthq/host/contract';
 import type { AudioSourceHandle } from '@flighthq/host/contract';
 import type { HostAudioDeviceCapability } from '@flighthq/media/contract';
+import { createAudioFilterEffect } from '@flighthq/media/contract';
 
 import {
   getAudioDeviceContext,
@@ -124,8 +125,10 @@ describe('webHostAudioDevice', () => {
         'getDeviceTime',
         'getSourceBufferSourceNode',
         'getSourceGainNode',
+        'isSourceEffectKindSupported',
         'onSourceEnded',
         'resumeDevice',
+        'setSourceEffects',
         'setSourceGain',
         'setSourcePan',
         'setSourcePlaybackRate',
@@ -134,6 +137,75 @@ describe('webHostAudioDevice', () => {
         'suspendDevice',
       ]),
     );
+  });
+});
+
+describe('webHostAudioDevice source effects', () => {
+  // A context whose every node is distinct, so the chain's wiring can be read node by node.
+  function installChainContext(): {
+    biquads: { connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[];
+    bufferSources: { connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[];
+    gains: { connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[];
+    panners: { connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[];
+  } {
+    const nodes = { biquads: [], bufferSources: [], gains: [], panners: [] } as ReturnType<typeof installChainContext>;
+    const node = <T extends object>(list: object[], extra: T) => {
+      const out = { connect: vi.fn(), disconnect: vi.fn(), ...extra };
+      list.push(out);
+      return out;
+    };
+    class FakeAudioContext {
+      currentTime = 0;
+      destination = {};
+      close = async (): Promise<void> => {};
+      createBiquadFilter = (): unknown =>
+        node(nodes.biquads, { frequency: { value: 0 }, gain: { value: 0 }, Q: { value: 0 }, type: 'lowpass' });
+      createBufferSource = (): unknown =>
+        node(nodes.bufferSources, {
+          buffer: null,
+          onended: null,
+          playbackRate: { value: 1 },
+          start: vi.fn(),
+          stop: vi.fn(),
+        });
+      createGain = (): unknown => node(nodes.gains, { gain: { value: 1 } });
+      createStereoPanner = (): unknown => node(nodes.panners, { pan: { value: 0 } });
+      resume = async (): Promise<void> => {};
+    }
+    globalThis.AudioContext = FakeAudioContext as unknown as typeof AudioContext;
+    globalThis.AudioBuffer = class {
+      copyToChannel = (): void => {};
+    } as unknown as typeof AudioBuffer;
+    return nodes;
+  }
+
+  it('puts the chain between the playing buffer source and its panner, and keeps it for a restart', () => {
+    const nodes = installChainContext();
+    const device = webHostAudioDevice.createDevice(44100);
+    const buffer = webHostAudioDevice.createBuffer(device, 1, 1, 44100, [new Float32Array(1)]);
+    const source = webHostAudioDevice.createSource(device, buffer);
+    webHostAudioDevice.startSource(source, 0, 0);
+    const panner = nodes.panners[0]!;
+    const playing = nodes.bufferSources[0]!;
+    expect(playing.connect).toHaveBeenLastCalledWith(panner);
+
+    expect(webHostAudioDevice.isSourceEffectKindSupported!('AudioFilterEffect')).toBe(true);
+    expect(webHostAudioDevice.setSourceEffects!(source, [createAudioFilterEffect()])).toBe(true);
+    const input = nodes.gains[1]!;
+    const filter = nodes.biquads[0]!;
+    expect(playing.disconnect).toHaveBeenCalled();
+    expect(playing.connect).toHaveBeenLastCalledWith(input);
+    expect(input.connect).toHaveBeenCalledExactlyOnceWith(filter);
+    expect(filter.connect).toHaveBeenCalledExactlyOnceWith(panner);
+
+    // A replaced chain disconnects the old stages and wires the new ones from the same input.
+    expect(webHostAudioDevice.setSourceEffects!(source, [])).toBe(true);
+    expect(filter.disconnect).toHaveBeenCalled();
+    expect(input.connect).toHaveBeenLastCalledWith(panner);
+
+    webHostAudioDevice.startSource(source, 0, 0);
+    expect(nodes.bufferSources[1]!.connect).toHaveBeenLastCalledWith(input);
+    expect(webHostAudioDevice.setSourceEffects!(99 as unknown as AudioSourceHandle, [])).toBe(false);
   });
 });
 

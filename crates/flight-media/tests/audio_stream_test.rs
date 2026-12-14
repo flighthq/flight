@@ -62,6 +62,20 @@ mod destroy_audio_stream {
     }
 }
 
+mod get_audio_stream_effects {
+    use super::*;
+
+    #[test]
+    fn reads_back_the_chain_last_set() {
+        let stream = create_audio_stream(1, 48_000.0);
+        let filter: AudioEffectRef = create_audio_filter_effect();
+        set_audio_stream_effects(&stream, std::slice::from_ref(&filter));
+        let effects = get_audio_stream_effects(&stream);
+        assert_eq!(effects.len(), 1);
+        assert!(Arc::ptr_eq(&effects[0], &filter));
+    }
+}
+
 mod get_audio_stream_pending_length {
     use super::*;
 
@@ -321,6 +335,40 @@ mod resume_audio_stream {
         take_events(&state);
         resume_audio_stream(&stream);
         assert!(take_events(&state).is_empty());
+    }
+}
+
+mod set_audio_stream_effects {
+    use super::*;
+
+    #[test]
+    fn applies_the_chain_to_the_playing_source() {
+        let (state, stream) = stream();
+        let chain: Vec<AudioEffectRef> = vec![create_audio_filter_effect()];
+        assert!(set_audio_stream_effects(&stream, &chain));
+        let source = get_audio_stream_source_handle(&stream);
+        assert_eq!(
+            take_events(&state),
+            [format!("source-effects:{}:AudioFilterEffect", source.0)]
+        );
+    }
+
+    #[test]
+    fn keeps_the_chain_of_a_stopped_stream_for_its_next_play() {
+        let (state, device) = audio_host();
+        let host_stream = audio_stream_host(&state);
+        let stream = create_audio_stream(2, 44_100.0);
+        let chain: Vec<AudioEffectRef> = vec![create_audio_filter_effect()];
+        assert!(!set_audio_stream_effects(&stream, &chain));
+        assert!(play_audio_stream(
+            &device,
+            &host_stream,
+            AudioDeviceHandle(1),
+            &stream
+        ));
+        let source = get_audio_stream_source_handle(&stream);
+        let events = take_events(&state);
+        assert!(events.contains(&format!("source-effects:{}:AudioFilterEffect", source.0)));
     }
 }
 

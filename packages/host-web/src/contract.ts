@@ -7,6 +7,7 @@ export * from './webAudio.ts';
 export * from './webAudioBuffer.ts';
 export * from './webAudioDecodeHost.ts';
 export * from './webAudioDevice.ts';
+export * from './webAudioEffect.ts';
 export * from './webAudioHost.ts';
 export * from './webAudioMixer.ts';
 export * from './webAudioStreamProcessor.ts';

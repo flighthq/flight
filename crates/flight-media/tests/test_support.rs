@@ -45,6 +45,7 @@ pub(crate) fn audio_host() -> (Arc<Mutex<AudioMockState>>, HostAudioDeviceCapabi
     let start_state = state.clone();
     let stop_state = state.clone();
     let suspend_state = state.clone();
+    let source_effects_state = state.clone();
     let host = HostAudioDeviceCapability {
         provider,
         create_buffer: Arc::new(move |device, channels, length, sample_rate, data| {
@@ -154,6 +155,20 @@ pub(crate) fn audio_host() -> (Arc<Mutex<AudioMockState>>, HostAudioDeviceCapabi
                 .events
                 .push(format!("suspend:{}", device.0));
         })),
+        // Records each chain by its kinds; these sources apply filters only.
+        set_source_effects: Some(Arc::new(move |source, effects| {
+            let kinds: Vec<String> = effects
+                .iter()
+                .map(|effect| effect.read().unwrap().audio_effect_fields().kind.clone())
+                .collect();
+            source_effects_state.lock().unwrap().events.push(format!(
+                "source-effects:{}:{}",
+                source.0,
+                kinds.join(",")
+            ));
+            return true;
+        })),
+        is_source_effect_kind_supported: Some(Arc::new(|kind| kind == AUDIO_FILTER_EFFECT_KIND)),
     };
     return (state, host);
 }

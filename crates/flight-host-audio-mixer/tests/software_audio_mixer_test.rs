@@ -168,6 +168,39 @@ mod create_software_audio_mixer_capabilities {
     }
 
     #[test]
+    fn echoes_a_source_through_its_own_chain_before_its_gain_and_pan() {
+        let rig = rig();
+        let source = (rig.stream.create_stream_source)(rig.handle, 1, RATE);
+        assert!((rig.stream.queue_stream_samples)(
+            source,
+            &[1.0, 0.0, 0.0, 0.0]
+        ));
+        (rig.device.set_source_gain)(source, 0.5);
+        (rig.device.set_source_pan)(source, 1.0);
+        (rig.device.start_source)(source, 0.0, 0.0);
+        let delay = create_audio_delay_effect();
+        {
+            let mut delay = delay.write().unwrap();
+            delay.delay_time = 2.0 / RATE;
+            delay.feedback = 0.5;
+            delay.mix = 0.5;
+        }
+        let vendor: AudioEffectRef = Arc::new(RwLock::new(flight_entity::allocate_entity::<
+            VendorAudioEffect,
+        >()));
+        let set_effects = rig.device.set_source_effects.clone().unwrap();
+        // The vendor kind has no handler here, so it is left out and the echo alone runs.
+        assert!(set_effects(source, &[delay, vendor]));
+        // The echoed impulse at half gain, panned hard right; the repeats ring on after the queue runs dry.
+        assert_samples(&mix(&rig, 4), &[0.0, 0.25, 0.0, 0.0, 0.0, 0.25, 0.0, 0.0]);
+        assert_samples(
+            &mix(&rig, 4),
+            &[0.0, 0.125, 0.0, 0.0, 0.0, 0.0625, 0.0, 0.0],
+        );
+        assert!(!set_effects(AudioSourceHandle(999), &[]));
+    }
+
+    #[test]
     fn filters_a_bus_so_a_low_pass_keeps_a_steady_level_and_a_high_pass_removes_it() {
         for (filter_type, expected) in [
             (AudioFilterType::LowPass, 1.0),

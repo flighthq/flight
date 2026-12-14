@@ -100,6 +100,8 @@ struct AudioSourceState {
     device: AudioDeviceHandle,
     duration_frames: Option<f64>,
     ended: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// The ordered effect chain, run on the source's frames before its gain and pan.
+    effects: Vec<AudioEffectProcessor>,
     gain: f32,
     pan: f32,
     playback_rate: f32,
@@ -291,6 +293,7 @@ fn create_audio_source(
             device,
             duration_frames: None,
             ended: None,
+            effects: Vec::new(),
             gain: 1.0,
             pan: 0.0,
             playback_rate: 1.0,
@@ -325,6 +328,7 @@ fn create_audio_stream_source(
             device,
             duration_frames: None,
             ended: None,
+            effects: Vec::new(),
             gain: 1.0,
             pan: 0.0,
             playback_rate: 1.0,
@@ -388,6 +392,7 @@ pub fn create_software_audio_mixer_capabilities(
     let parent_state = state.clone();
     let effects_state = state.clone();
     let send_state = state.clone();
+    let source_effects_state = state.clone();
     let listener_state = state.clone();
     let emitter_state = state.clone();
     let create_stream_state = state.clone();
@@ -470,6 +475,10 @@ pub fn create_software_audio_mixer_capabilities(
             suspend_device: Some(Arc::new(move |device| {
                 set_audio_device_suspended(&suspend_state, device, true);
             })),
+            set_source_effects: Some(Arc::new(move |source, effects| {
+                return set_audio_source_effects(&source_effects_state, source, effects);
+            })),
+            is_source_effect_kind_supported: Some(Arc::new(is_audio_effect_kind_processed)),
         }),
         mixer: Some(HostAudioMixerCapability {
             provider: state.provider.clone(),
@@ -978,6 +987,8 @@ pub fn mix_software_audio_frames(
                     .unwrap_or_else(get_default_audio_listener_placement);
                 compute_audio_spatial_gains(&listener, &emitter)
             });
+            // The source's own frames, before its chain, gain and pan.
+            let mut frames = vec![0.0; frame_count * 2];
             for frame in 0..frame_count {
                 let (left, right) = if let Some(stream) = source.stream.as_ref() {
                     // A dry queue renders silence for the rest of this mix; the cursor waits for the
@@ -1010,17 +1021,24 @@ pub fn mix_software_audio_frames(
                         .map_or(left, |channel| channel[index]);
                     (left, right)
                 };
-                let (left, right) = (left * left_gain, right * right_gain);
+                frames[frame * 2] = left;
+                frames[frame * 2 + 1] = right;
+                match source.stream.as_mut() {
+                    Some(stream) => stream.cursor += step,
+                    None => source.position += step,
+                }
+            }
+            for effect in &mut source.effects {
+                process_audio_effect(effect, &mut frames);
+            }
+            for (frame, pair) in frames.chunks_exact(2).enumerate() {
+                let (left, right) = (pair[0] * left_gain, pair[1] * right_gain);
                 let (left, right) = match spatial {
                     Some(gains) => apply_audio_spatial_gains(gains, left, right),
                     None => (left, right),
                 };
                 target[frame * 2] += left;
                 target[frame * 2 + 1] += right;
-                match source.stream.as_mut() {
-                    Some(stream) => stream.cursor += step,
-                    None => source.position += step,
-                }
             }
             if let Some(stream) = source.stream.as_mut() {
                 let queued = stream.samples.len() / stream.channels;
@@ -1289,6 +1307,31 @@ fn set_audio_route(
             None => AudioRoute::Default(graph),
         });
     }
+}
+
+// The processors are built at the rate of the source's device; a kind this mixer has no handler for is
+// left out of the chain.
+fn set_audio_source_effects(
+    state: &SoftwareAudioMixer,
+    source: AudioSourceHandle,
+    effects: &[AudioEffectRef],
+) -> bool {
+    let mut audio = state.graph.lock().unwrap();
+    let Some(device) = audio.sources.get(&source.0).map(|source| source.device) else {
+        return false;
+    };
+    let sample_rate = audio
+        .devices
+        .get(&device.0)
+        .map_or(1.0, |device| device.sample_rate.max(1.0));
+    let Some(source) = audio.sources.get_mut(&source.0) else {
+        return false;
+    };
+    source.effects = effects
+        .iter()
+        .filter_map(|effect| create_audio_effect_processor(&*effect.read().unwrap(), sample_rate))
+        .collect();
+    return true;
 }
 
 // A source is positioned only within a graph on its own device.

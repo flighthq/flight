@@ -56,6 +56,14 @@ export interface HostAudioDeviceCapability {
   // Pauses the device's output and its clock, keeping every source, buffer and stream queue;
   // `resumeDevice` continues from where it stopped. Optional: a host that cannot suspend a device omits it.
   suspendDevice?(device: AudioDeviceHandle): void;
+  /**
+   * Replaces the ordered effect chain `source` applies before its gain and pan, and returns whether it did.
+   * Effects whose kind the host has no handler for are left out; `isSourceEffectKindSupported` says which.
+   * Absent when the host's sources apply no effects.
+   */
+  setSourceEffects?(source: AudioSourceHandle, effects: readonly Readonly<AudioEffect>[]): boolean;
+  /** Whether the host's sources apply effects of `kind`. Absent when they apply none. */
+  isSourceEffectKindSupported?(kind: string): boolean;
 }
 
 // The operation names only. HostAudioDeviceCapability is an Entity, so a bare `keyof` would also yield the

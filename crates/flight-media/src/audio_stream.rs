@@ -7,6 +7,8 @@ use flight_entity::Ref;
 use flight_host::{AudioDeviceHandle, AudioSourceHandle};
 use flight_signals::{Signal, create_signal, emit_signal};
 
+use crate::audio_device::apply_audio_voice_effects;
+use crate::audio_effect::AudioEffectRef;
 use crate::media_clamp::clamp_media_value;
 use crate::types::*;
 
@@ -25,6 +27,7 @@ pub fn create_audio_stream(channels: usize, sample_rate: f32) -> Ref<AudioStream
         sample_rate,
         source_route: None,
         state: AudioChannelState::Stopped,
+        effects: Vec::new(),
         stream_runtime: None,
     }));
 }
@@ -48,6 +51,11 @@ pub fn destroy_audio_stream(stream: &Ref<AudioStream>) {
 }
 
 /// Frames queued on the stream and not yet rendered; 0 once the stream is destroyed.
+/// The stream's ordered effect chain, as last set by `set_audio_stream_effects`.
+pub fn get_audio_stream_effects(stream: &Ref<AudioStream>) -> Vec<AudioEffectRef> {
+    return stream.read().unwrap().effects.clone();
+}
+
 pub fn get_audio_stream_pending_length(stream: &Ref<AudioStream>) -> usize {
     let Some((backend, source)) = live_stream_source(stream) else {
         return 0;
@@ -148,6 +156,11 @@ pub fn play_audio_stream(
     }
     (host_audio_device.set_source_gain)(source, gain);
     (host_audio_device.set_source_pan)(source, pan);
+    // A new source starts with no effects, so only a non-empty chain needs applying.
+    let effects = stream.read().unwrap().effects.clone();
+    if !effects.is_empty() {
+        apply_audio_voice_effects(host_audio_device, source, &effects);
+    }
     if let Some(route) = route {
         route(source);
     }
@@ -210,6 +223,22 @@ pub fn resume_audio_stream(stream: &Ref<AudioStream>) {
 
 /// Sets the stream's gain through the same per-source path as a clip. A muted stream keeps the
 /// value and applies it on unmute.
+/// Replaces the ordered effect chain the stream applies before its gain and pan, on its playing source
+/// and on every source it later plays on, as `set_audio_channel_effects` does for a channel. Returns
+/// whether the host applies effects on voices; a stopped stream keeps the chain for its next play and
+/// returns false.
+pub fn set_audio_stream_effects(stream: &Ref<AudioStream>, effects: &[AudioEffectRef]) -> bool {
+    let (backend, source) = {
+        let mut stream = stream.write().unwrap();
+        stream.effects = effects.to_vec();
+        let Some(runtime) = stream.stream_runtime.as_ref() else {
+            return false;
+        };
+        (runtime.backend.clone(), runtime.source_handle)
+    };
+    return apply_audio_voice_effects(&backend, source, effects);
+}
+
 pub fn set_audio_stream_gain(stream: &Ref<AudioStream>, value: f32) -> f32 {
     let muted = {
         let mut stream = stream.write().unwrap();

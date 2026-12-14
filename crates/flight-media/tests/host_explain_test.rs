@@ -60,6 +60,8 @@ fn fixture_host_audio_device_capability() -> HostAudioDeviceCapability {
         start_source: Arc::new(|_, _, _| unreachable!("fixture")),
         stop_source: Arc::new(|_| unreachable!("fixture")),
         suspend_device: None,
+        set_source_effects: None,
+        is_source_effect_kind_supported: None,
     };
 }
 

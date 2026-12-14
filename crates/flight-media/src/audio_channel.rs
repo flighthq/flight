@@ -7,6 +7,8 @@ use flight_entity::Ref;
 use flight_host::{AudioBufferHandle, AudioDeviceHandle, AudioSourceHandle};
 use flight_signals::{create_signal, emit_signal};
 
+use crate::audio_device::apply_audio_voice_effects;
+use crate::audio_effect::AudioEffectRef;
 use crate::media_channel_signals::get_audio_channel_signals;
 use crate::media_clamp::clamp_media_value;
 use crate::types::*;
@@ -166,6 +168,11 @@ pub fn get_audio_channel_duration(channel: &Ref<AudioChannel>) -> f32 {
     return channel.read().unwrap().length;
 }
 
+/// The channel's ordered effect chain, as last set by `set_audio_channel_effects`.
+pub fn get_audio_channel_effects(channel: &Ref<AudioChannel>) -> Vec<AudioEffectRef> {
+    return channel.read().unwrap().effects.clone();
+}
+
 pub fn get_audio_channel_source_handle(channel: &Ref<AudioChannel>) -> AudioSourceHandle {
     return channel
         .read()
@@ -234,6 +241,7 @@ pub fn play_audio_resource(
             .unwrap_or(1.0),
         source: source.clone(),
         state: AudioChannelState::Stopped,
+        effects: Vec::new(),
         channel_runtime: Some(AudioChannelRuntime {
             backend: backend.clone(),
             buffer_handle,
@@ -276,6 +284,23 @@ pub fn set_audio_channel_current_time(channel: &Ref<AudioChannel>, value: f32) -
         start_audio_channel(channel);
     }
     return value;
+}
+
+/// Replaces the ordered effect chain the channel applies before its gain and pan, now on its playing
+/// source and on every source it later plays on. The descriptors are shared, not copied: a change to one
+/// reaches the engine the next time the chain is set. Returns whether the host applies effects on
+/// voices; effects of a kind it has no handler for are left out, which `explain_audio_device_effect`
+/// reports. The chain is kept either way.
+pub fn set_audio_channel_effects(channel: &Ref<AudioChannel>, effects: &[AudioEffectRef]) -> bool {
+    let (backend, source) = {
+        let mut channel = channel.write().unwrap();
+        channel.effects = effects.to_vec();
+        let Some(runtime) = channel.channel_runtime.as_ref() else {
+            return false;
+        };
+        (runtime.backend.clone(), runtime.source_handle)
+    };
+    return apply_audio_voice_effects(&backend, source, effects);
 }
 
 pub fn set_audio_channel_gain(channel: &Ref<AudioChannel>, value: f32) -> f32 {
@@ -422,6 +447,11 @@ fn start_audio_channel(channel: &Ref<AudioChannel>) {
     let source = (backend.create_source)(device, buffer);
     (backend.set_source_gain)(source, if muted { 0.0 } else { gain });
     (backend.set_source_pan)(source, pan);
+    // A new source starts with no effects, so only a non-empty chain needs applying.
+    let effects = channel.read().unwrap().effects.clone();
+    if !effects.is_empty() {
+        apply_audio_voice_effects(&backend, source, &effects);
+    }
     let weak = Arc::downgrade(channel);
     let on_ended: AudioSourceEndedListener = Arc::new(move || {
         if let Some(channel) = weak.upgrade() {

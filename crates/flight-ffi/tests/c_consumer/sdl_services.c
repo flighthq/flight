@@ -164,6 +164,13 @@ int main(int argc, char **argv) {
   flight_get_audio_bus_effects_result_free(applied_effects);
   CHECK(flight_play_audio_stream(audio, audio_stream_host, audio_handle, audio_stream));
   CHECK(flight_is_audio_stream_playing(audio_stream));
+  /* The stream carries its own chain, run on the voice before its gain and pan; the built-in engine
+   * applies a high-pass there as it does on a bus, and the chain reads back. */
+  CHECK(flight_explain_audio_device_effect(audio, group_effects[0]) == 0);
+  CHECK(flight_set_audio_stream_effects(audio_stream, (const void *const *)group_effects, 1));
+  void *voice_effects = flight_get_audio_stream_effects(audio_stream);
+  CHECK(voice_effects != NULL && flight_get_audio_stream_effects_result_len(voice_effects) == 1);
+  flight_get_audio_stream_effects_result_free(voice_effects);
   /* The built-in engine positions sound: the playing stream is heard as an emitter to the right of a
    * listener, moved only by the explicit per-frame update, then made unpositioned again. */
   CHECK(flight_explain_audio_mixer_spatial(audio_mixer_host) ==

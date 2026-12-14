@@ -7,6 +7,7 @@ import {
   fadeAudioChannelGain,
   getAudioChannelCurrentTime,
   getAudioChannelDuration,
+  getAudioChannelEffects,
   getAudioChannelSourceHandle,
   hasAudioChannelFade,
   clearAudioChannelLoopRegion,
@@ -16,6 +17,7 @@ import {
   playAudioResource,
   resumeAudioChannel,
   setAudioChannelCurrentTime,
+  setAudioChannelEffects,
   setAudioChannelGain,
   setAudioChannelLoopRegion,
   setAudioChannelMuted,
@@ -24,6 +26,7 @@ import {
   setAudioChannelSourceRoute,
   stopAudioChannel,
 } from './audioChannel.ts';
+import { createAudioDelayEffect, createAudioFilterEffect } from './audioEffect.ts';
 import type { HostAudioDeviceCapability } from './types.ts';
 
 let deviceTime = 0;
@@ -234,6 +237,23 @@ describe('getAudioChannelDuration', () => {
   });
 });
 
+describe('getAudioChannelEffects', () => {
+  it('reads back a copy of the chain last set', () => {
+    const channel = playAudioResource(
+      webMock.backend,
+      device,
+      createAudioResource(createAudioBuffer(44100, 1, 44100)),
+    )!;
+    expect(getAudioChannelEffects(channel)).toEqual([]);
+    const filter = createAudioFilterEffect();
+    setAudioChannelEffects(channel, [filter]);
+    const effects = getAudioChannelEffects(channel);
+    expect(effects).toEqual([filter]);
+    effects.pop();
+    expect(getAudioChannelEffects(channel)).toEqual([filter]);
+  });
+});
+
 describe('getAudioChannelSourceHandle', () => {
   it('returns the active opaque source handle', () => {
     const channel = playAudioResource(
@@ -440,6 +460,34 @@ describe('setAudioChannelCurrentTime', () => {
     setAudioChannelCurrentTime(channel, 500);
     expect((webMock.backend.destroySource as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(destroyCalls);
     expect(channel.state).toBe('playing');
+  });
+});
+
+describe('setAudioChannelEffects', () => {
+  it('applies the chain to the playing source and to each later source', () => {
+    webMock.backend.setSourceEffects = vi.fn(() => true);
+    const channel = playAudioResource(
+      webMock.backend,
+      device,
+      createAudioResource(createAudioBuffer(44100, 1, 44100)),
+    )!;
+    const chain = [createAudioFilterEffect(), createAudioDelayEffect()];
+    expect(setAudioChannelEffects(channel, chain)).toBe(true);
+    expect(webMock.backend.setSourceEffects).toHaveBeenLastCalledWith(1, chain);
+    // Pausing releases the source; resuming plays a new one, which takes the same chain.
+    pauseAudioChannel(channel);
+    resumeAudioChannel(channel);
+    expect(getAudioChannelSourceHandle(channel)).toBe(2);
+    expect(webMock.backend.setSourceEffects).toHaveBeenLastCalledWith(2, chain);
+  });
+  it('keeps the chain but returns false on a host whose sources apply no effects', () => {
+    const channel = playAudioResource(
+      webMock.backend,
+      device,
+      createAudioResource(createAudioBuffer(44100, 1, 44100)),
+    )!;
+    expect(setAudioChannelEffects(channel, [createAudioFilterEffect()])).toBe(false);
+    expect(getAudioChannelEffects(channel)).toHaveLength(1);
   });
 });
 

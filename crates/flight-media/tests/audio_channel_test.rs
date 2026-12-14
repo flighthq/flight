@@ -145,6 +145,21 @@ mod get_audio_channel_duration {
     }
 }
 
+mod get_audio_channel_effects {
+    use super::*;
+
+    #[test]
+    fn reads_back_the_chain_last_set() {
+        let (_, _, channel) = channel();
+        assert!(get_audio_channel_effects(&channel).is_empty());
+        let filter: AudioEffectRef = create_audio_filter_effect();
+        set_audio_channel_effects(&channel, std::slice::from_ref(&filter));
+        let effects = get_audio_channel_effects(&channel);
+        assert_eq!(effects.len(), 1);
+        assert!(Arc::ptr_eq(&effects[0], &filter));
+    }
+}
+
 mod get_audio_channel_source_handle {
     use super::*;
 
@@ -298,6 +313,49 @@ mod set_audio_channel_current_time {
         assert_eq!(
             get_audio_channel_source_handle(&channel),
             AudioSourceHandle(21)
+        );
+    }
+}
+
+mod set_audio_channel_effects {
+    use super::*;
+
+    #[test]
+    fn applies_the_chain_to_the_playing_source_and_to_each_later_source() {
+        let (state, _, channel) = channel();
+        let chain: Vec<AudioEffectRef> =
+            vec![create_audio_filter_effect(), create_audio_delay_effect()];
+        assert!(set_audio_channel_effects(&channel, &chain));
+        let events = state.lock().unwrap().events.clone();
+        assert!(
+            events.contains(&"source-effects:20:AudioFilterEffect,AudioDelayEffect".to_string())
+        );
+        // Pausing releases the source; resuming plays a new one, which takes the same chain.
+        pause_audio_channel(&channel);
+        resume_audio_channel(&channel);
+        let source = get_audio_channel_source_handle(&channel);
+        assert_ne!(source.0, 20);
+        let events = state.lock().unwrap().events.clone();
+        assert!(events.contains(&format!(
+            "source-effects:{}:AudioFilterEffect,AudioDelayEffect",
+            source.0
+        )));
+    }
+
+    #[test]
+    fn keeps_the_chain_but_returns_false_on_a_host_whose_sources_apply_no_effects() {
+        let (state, mut host) = audio_host();
+        host.set_source_effects = None;
+        let channel =
+            play_audio_resource(&host, AudioDeviceHandle(1), &audio_resource(), None).unwrap();
+        let chain: Vec<AudioEffectRef> = vec![create_audio_filter_effect()];
+        assert!(!set_audio_channel_effects(&channel, &chain));
+        assert_eq!(get_audio_channel_effects(&channel).len(), 1);
+        let events = state.lock().unwrap().events.clone();
+        assert!(
+            !events
+                .iter()
+                .any(|event| event.starts_with("source-effects:"))
         );
     }
 }

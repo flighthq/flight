@@ -1,6 +1,8 @@
 import type { AudioBufferHandle, AudioDeviceHandle, AudioSourceHandle } from '@flighthq/host/contract';
-import type { HostAudioDeviceCapability, HostAudioStreamCapability } from '@flighthq/media/contract';
+import type { AudioEffect, HostAudioDeviceCapability, HostAudioStreamCapability } from '@flighthq/media/contract';
 
+import type { WebAudioEffectStage } from './webAudioEffect.ts';
+import { connectWebAudioEffectChain, isWebAudioEffectKindSupported } from './webAudioEffect.ts';
 import { createPcmStreamProcessorSource, PCM_STREAM_PROCESSOR_NAME } from './webAudioStreamProcessor.ts';
 
 /**
@@ -112,6 +114,8 @@ function initializeWebAudioDeviceBackend(
     sources.set(h as number, {
       buffer: audioBuffer,
       context,
+      effectInput: null,
+      effects: [],
       gainNode,
       pannerNode,
       onEnded: null,
@@ -149,6 +153,8 @@ function initializeWebAudioDeviceBackend(
       }
       s.sourceNode.disconnect();
     }
+    s.effectInput?.disconnect();
+    for (const stage of s.effects) for (const node of stage.nodes) node.disconnect();
     s.pannerNode.disconnect();
     s.gainNode.disconnect();
     sources.delete(source as number);
@@ -203,6 +209,26 @@ function initializeWebAudioDeviceBackend(
     if (context !== undefined) context.suspend().catch(() => {});
   };
 
+  out.isSourceEffectKindSupported = isWebAudioEffectKindSupported;
+  // The chain sits between the source's frames and its pan and gain.
+  out.setSourceEffects = (source: AudioSourceHandle, effects: readonly Readonly<AudioEffect>[]): boolean => {
+    const s = sources.get(source as number);
+    if (s === undefined) return false;
+    for (const stage of s.effects) for (const node of stage.nodes) node.disconnect();
+    if (s.effectInput === null) {
+      s.effectInput = s.context.createGain();
+      const producer: AudioNode | null = s.sourceNode ?? s.stream?.node ?? null;
+      if (producer !== null) {
+        producer.disconnect();
+        producer.connect(s.effectInput);
+      }
+    } else {
+      s.effectInput.disconnect();
+    }
+    s.effects = connectWebAudioEffectChain(s.context, s.effectInput, effects, s.pannerNode);
+    return true;
+  };
+
   out.setSourceGain = (source: AudioSourceHandle, gain: number): void => {
     const s = sources.get(source as number);
     if (s === undefined) return;
@@ -240,7 +266,7 @@ function initializeWebAudioDeviceBackend(
     }
     const sourceNode = s.context.createBufferSource();
     sourceNode.buffer = s.buffer;
-    sourceNode.connect(s.pannerNode);
+    sourceNode.connect(s.effectInput ?? s.pannerNode);
     sourceNode.onended = () => {
       s.state = 'stopped';
       s.sourceNode = null;
@@ -295,7 +321,7 @@ function closeStream(stream: AudioStreamEntry): void {
 function connectStreamNode(
   stream: AudioStreamEntry,
   context: AudioContext,
-  pannerNode: StereoPannerNode,
+  entry: Readonly<AudioSourceEntry>,
   sampleRate: number,
 ): void {
   if (stream.closed) return;
@@ -310,7 +336,7 @@ function connectStreamNode(
     stream.played += event.data.frames;
     checkStreamNeedsSamples(stream);
   };
-  node.connect(pannerNode);
+  node.connect(entry.effectInput ?? entry.pannerNode);
   stream.node = node;
   for (const samples of stream.waiting) node.port.postMessage({ type: 'queue', samples }, [samples.buffer]);
   stream.waiting = [];
@@ -359,18 +385,21 @@ function initializeWebAudioStreamBackend(
       waiting: [],
     };
     const h = handle() as unknown as AudioSourceHandle;
-    sources.set(h as number, {
+    const entry: AudioSourceEntry = {
       buffer: null,
       context,
+      effectInput: null,
+      effects: [],
       gainNode,
       onEnded: null,
       pannerNode,
       sourceNode: null,
       state: 'stopped',
       stream,
-    });
+    };
+    sources.set(h as number, entry);
     loadModule(context).then(
-      () => connectStreamNode(stream, context, pannerNode, sampleRate),
+      () => connectStreamNode(stream, context, entry, sampleRate),
       () => closeStream(stream),
     );
     return h;
@@ -436,6 +465,10 @@ interface AudioSourceEntry {
   // The decoded clip a buffer source plays; null for a stream source.
   buffer: AudioBuffer | null;
   context: AudioContext;
+  // Where the source's frames enter its effect chain, made the first time it is given one; until then
+  // they go straight to the panner.
+  effectInput: GainNode | null;
+  effects: WebAudioEffectStage[];
   gainNode: GainNode;
   onEnded: (() => void) | null;
   pannerNode: StereoPannerNode;

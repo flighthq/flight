@@ -2,9 +2,11 @@ import type { AudioDeviceHandle, AudioSourceHandle } from '@flighthq/host/contra
 import { connectSignal } from '@flighthq/signals/contract';
 import { describe, expect, it } from 'vitest';
 
+import { createAudioFilterEffect } from './audioEffect.ts';
 import {
   createAudioStream,
   destroyAudioStream,
+  getAudioStreamEffects,
   getAudioStreamPendingLength,
   getAudioStreamPosition,
   getAudioStreamSourceHandle,
@@ -13,6 +15,7 @@ import {
   playAudioStream,
   queueAudioStreamSamples,
   resumeAudioStream,
+  setAudioStreamEffects,
   setAudioStreamGain,
   setAudioStreamLowWaterLength,
   setAudioStreamMuted,
@@ -124,6 +127,15 @@ describe('destroyAudioStream', () => {
     expect(getAudioStreamPosition(stream)).toBe(0);
     expect(queueAudioStreamSamples(stream, new Float32Array(2))).toBe(false);
     expect(takeEvents(mock)).toEqual([]);
+  });
+});
+
+describe('getAudioStreamEffects', () => {
+  it('reads back a copy of the chain last set', () => {
+    const stream = createAudioStream(1, 48000);
+    const filter = createAudioFilterEffect();
+    setAudioStreamEffects(stream, [filter]);
+    expect(getAudioStreamEffects(stream)).toEqual([filter]);
   });
 });
 
@@ -282,6 +294,33 @@ describe('resumeAudioStream', () => {
     takeEvents(mock);
     resumeAudioStream(stream);
     expect(takeEvents(mock)).toEqual([]);
+  });
+});
+
+describe('setAudioStreamEffects', () => {
+  function effectsMock(): StreamMock {
+    const mock = streamMock();
+    mock.device.setSourceEffects = (source, effects) => {
+      mock.events.push(`effects:${source}:${effects.map((effect) => effect.kind).join(',')}`);
+      return true;
+    };
+    return mock;
+  }
+  it('applies the chain to the playing source', () => {
+    const mock = effectsMock();
+    const stream = createAudioStream(2, 48000);
+    expect(playAudioStream(mock.device, mock.stream, 1 as AudioDeviceHandle, stream)).toBe(true);
+    mock.events.length = 0;
+    expect(setAudioStreamEffects(stream, [createAudioFilterEffect()])).toBe(true);
+    expect(mock.events).toEqual(['effects:20:AudioFilterEffect']);
+  });
+  it('keeps the chain of a stopped stream for its next play', () => {
+    const mock = effectsMock();
+    const stream = createAudioStream(2, 48000);
+    expect(setAudioStreamEffects(stream, [createAudioFilterEffect()])).toBe(false);
+    expect(playAudioStream(mock.device, mock.stream, 1 as AudioDeviceHandle, stream)).toBe(true);
+    expect(mock.events).toContain('effects:20:AudioFilterEffect');
+    expect(mock.events.indexOf('effects:20:AudioFilterEffect')).toBeLessThan(mock.events.indexOf('start:20:0:0'));
   });
 });
 
