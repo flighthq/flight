@@ -1,3 +1,5 @@
+#[path = "concurrency_test.rs"]
+mod flight_signals_concurrency_test;
 #[path = "connection_test.rs"]
 mod flight_signals_connection_test;
 #[path = "emitter_test.rs"]

@@ -81,22 +81,10 @@ fn take_safe_signal_snapshot<T>(
     let Some(signal_data) = state.as_mut() else {
         return None;
     };
-    let mut slots: Vec<Option<SignalSlot<T>>> = Vec::new();
-    for slot in &signal_data.slots {
-        slots.push(slot.clone());
-    }
-    let mut ids: Vec<SlotId> = Vec::new();
-    for id in &signal_data.ids {
-        ids.push(*id);
-    }
-    let mut repeat: Vec<bool> = Vec::new();
-    for value in &signal_data.repeat {
-        repeat.push(*value);
-    }
-    let mut paused: Vec<bool> = Vec::new();
-    for value in &signal_data.paused {
-        paused.push(*value);
-    }
+    let slots = signal_data.slots.clone();
+    let ids = signal_data.ids.clone();
+    let repeat = signal_data.repeat.clone();
+    let paused = signal_data.paused.clone();
     signal_data.cancelled = false;
     signal_data.depth += 1;
     return Some((slots, ids, repeat, paused));
