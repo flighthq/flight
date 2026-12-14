@@ -84,7 +84,10 @@ fn fail_opus_decode(error: Error) -> DecodeFailure {
         Error::Io(error) if error.kind() == ErrorKind::UnexpectedEof => {
             create_decode_failure(Reason::TruncatedInput, "Ogg Opus input ends inside a page")
         }
-        _ => create_decode_failure(Reason::MalformedInput, "Ogg Opus input could not be decoded"),
+        _ => create_decode_failure(
+            Reason::MalformedInput,
+            "Ogg Opus input could not be decoded",
+        ),
     };
 }
 
