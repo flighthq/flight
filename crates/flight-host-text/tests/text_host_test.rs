@@ -1121,45 +1121,132 @@ mod face_selection_and_lifecycle_contracts {
     }
 }
 
-mod get_glyph_outline_source_with_text_host {
+/// A host with a "styled" family of a regular face advancing 600 units and a bold one advancing 800.
+fn create_styled_pair_host() -> TextHost {
+    let host = create_text_host(None);
+    for font in [
+        synthetic_styled_font(600.0, 400, false),
+        synthetic_styled_font(800.0, 700, false),
+    ] {
+        load_font_bytes_with_text_host(&host, "styled", &font, None).expect("face");
+    }
+    return host;
+}
+
+fn bold_format(family: &str) -> TextFormat {
+    let mut bold = format(family, 20.0);
+    bold.bold = Some(true);
+    return bold;
+}
+
+mod get_glyph_index_for_code_point_with_text_host {
+    use super::*;
+
+    #[test]
+    fn maps_a_code_point_in_the_face_the_format_selects() {
+        let host = create_styled_pair_host();
+        let glyph = get_glyph_index_for_code_point_with_text_host(
+            &host,
+            &format("styled", 20.0),
+            'A' as u32,
+        );
+        assert!(glyph > 0, "{glyph}");
+        assert_eq!(
+            get_glyph_index_for_code_point_with_text_host(&host, &format("styled", 20.0), 0x4e00),
+            -1
+        );
+    }
+
+    #[test]
+    fn returns_minus_one_for_an_unloaded_family_or_after_disposal() {
+        let mut host = create_styled_pair_host();
+        assert_eq!(
+            get_glyph_index_for_code_point_with_text_host(
+                &host,
+                &format("missing", 20.0),
+                'A' as u32
+            ),
+            -1
+        );
+        dispose_text_host(&mut host);
+        assert_eq!(
+            get_glyph_index_for_code_point_with_text_host(
+                &host,
+                &format("styled", 20.0),
+                'A' as u32
+            ),
+            -1
+        );
+    }
+}
+
+mod get_glyph_outline_advance_with_text_host {
+    use super::*;
+
+    #[test]
+    fn reads_the_advance_in_font_units_of_the_face_the_format_selects() {
+        let host = create_styled_pair_host();
+        let regular = format("styled", 20.0);
+        let glyph = get_glyph_index_for_code_point_with_text_host(&host, &regular, 'A' as u32);
+        assert_eq!(
+            get_glyph_outline_advance_with_text_host(&host, &regular, glyph),
+            600.0
+        );
+        assert_eq!(
+            get_glyph_outline_advance_with_text_host(&host, &bold_format("styled"), glyph),
+            800.0
+        );
+    }
+
+    #[test]
+    fn returns_minus_one_past_the_faces_glyphs_or_for_an_unloaded_family() {
+        let host = create_styled_pair_host();
+        assert_eq!(
+            get_glyph_outline_advance_with_text_host(&host, &format("styled", 20.0), 60000),
+            -1.0
+        );
+        assert_eq!(
+            get_glyph_outline_advance_with_text_host(&host, &format("missing", 20.0), 1),
+            -1.0
+        );
+    }
+}
+
+mod get_glyph_outline_with_text_host {
     use super::*;
     use flight_path::create_path;
 
     #[test]
-    fn outlines_the_glyphs_of_the_face_the_format_selects() {
-        let host = create_text_host(None);
-        for font in [
-            synthetic_styled_font(600.0, 400, false),
-            synthetic_styled_font(800.0, 700, false),
-        ] {
-            load_font_bytes_with_text_host(&host, "styled", &font, None).expect("face");
-        }
-        let regular = get_glyph_outline_source_with_text_host(&host, &format("styled", 20.0))
-            .expect("regular outlines");
-        let mut bold_format = format("styled", 20.0);
-        bold_format.bold = Some(true);
-        let bold =
-            get_glyph_outline_source_with_text_host(&host, &bold_format).expect("bold outlines");
-
-        let glyph = (regular.get_glyph_outline_index_for_code_point)('A' as u32);
-        assert!(glyph > 0);
-        assert_eq!((regular.get_glyph_outline_advance)(glyph), 600.0);
-        assert_eq!((bold.get_glyph_outline_advance)(glyph), 800.0);
-        assert_eq!((regular.get_glyph_outline_metrics)().units_per_em, 1000.0);
+    fn writes_the_glyph_outline_of_the_face_the_format_selects() {
+        let host = create_styled_pair_host();
+        let regular = format("styled", 20.0);
+        let glyph = get_glyph_index_for_code_point_with_text_host(&host, &regular, 'A' as u32);
         let mut path = create_path(None);
-        assert!((regular.get_glyph_outline)(&mut path, glyph));
+        assert!(get_glyph_outline_with_text_host(
+            &host, &mut path, &regular, glyph
+        ));
         assert!(!path.commands.is_empty());
+        assert!(!path.data.is_empty());
     }
 
     #[test]
-    fn has_none_for_a_family_the_host_has_not_loaded_or_after_disposal() {
-        let mut host = create_text_host(None);
-        load_font_bytes_with_text_host(&host, "synthetic", &synthetic_font(), None).expect("face");
-        assert!(get_glyph_outline_source_with_text_host(&host, &format("missing", 20.0)).is_none());
+    fn leaves_the_path_unchanged_past_the_faces_glyphs_or_after_disposal() {
+        let mut host = create_styled_pair_host();
+        let regular = format("styled", 20.0);
+        let glyph = get_glyph_index_for_code_point_with_text_host(&host, &regular, 'A' as u32);
+        let mut path = create_path(None);
+        assert!(get_glyph_outline_with_text_host(
+            &host, &mut path, &regular, glyph
+        ));
+        let commands = path.commands.clone();
+        assert!(!get_glyph_outline_with_text_host(
+            &host, &mut path, &regular, 60000
+        ));
         dispose_text_host(&mut host);
-        assert!(
-            get_glyph_outline_source_with_text_host(&host, &format("synthetic", 20.0)).is_none()
-        );
+        assert!(!get_glyph_outline_with_text_host(
+            &host, &mut path, &regular, glyph
+        ));
+        assert_eq!(path.commands, commands);
     }
 }
 

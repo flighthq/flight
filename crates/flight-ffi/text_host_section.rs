@@ -35,6 +35,18 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
         ),
         ("explain_text_host_shape", "flight_explain_text_host_shape"),
         (
+            "get_glyph_index_for_code_point_with_text_host",
+            "flight_get_glyph_index_for_code_point_with_text_host",
+        ),
+        (
+            "get_glyph_outline_advance_with_text_host",
+            "flight_get_glyph_outline_advance_with_text_host",
+        ),
+        (
+            "get_glyph_outline_with_text_host",
+            "flight_get_glyph_outline_with_text_host",
+        ),
+        (
             "get_text_host_font_capabilities",
             "flight_get_text_host_font_capabilities",
         ),
@@ -119,10 +131,6 @@ const DIRECT_TEXT: &str = "C shapes and measures through flight_shape_text_run, 
 
 fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
     return [
-        (
-            "get_glyph_outline_source_with_text_host",
-            "it returns a GlyphOutlineSource of bound callbacks, which C cannot hold; a native canvas or path renderer takes it in Rust",
-        ),
         (
             "get_text_host_font_variation_axes",
             "it takes a FontFace and returns a list of axis records, neither of which C holds",

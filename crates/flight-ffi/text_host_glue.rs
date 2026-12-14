@@ -482,6 +482,97 @@ pub unsafe extern "C" fn flight_get_text_host_shaper_capabilities(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_TEXT"]
+#[doc = "flight-ffi contract|Returns the glyph index the loaded face format (a TextFormat handle) selects maps code_point to, the face the lent shaper and font metrics read; feed it to flight_get_glyph_outline_with_text_host. Returns -1 when no loaded face matches, the face has no glyph for code_point, or for a disposed, unknown or foreign host, a NULL or stale format, or a contained panic."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_glyph_index_for_code_point_with_text_host(
+    host: *mut FfiTextHostHandle,
+    format: *const std::ffi::c_void,
+    code_point: u32,
+) -> i32 {
+    if format.is_null() {
+        return -1;
+    }
+    let Some(format) = ffi_resolve_text_format(format) else {
+        return -1;
+    };
+    let format = unsafe { &*format }
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    return ffi_with_text_host(host, |entry| {
+        flight_host_text::get_glyph_index_for_code_point_with_text_host(
+            &entry.host,
+            &format,
+            code_point,
+        )
+    })
+    .unwrap_or(-1);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_TEXT"]
+#[doc = "flight-ffi contract|Returns the horizontal advance of glyph glyph_index in the face format (a TextFormat handle) selects, in font units; scale by the format size over the face units per em from flight_get_font_metrics. Returns -1 when no loaded face matches, the index is past the face's glyphs, or for a disposed, unknown or foreign host, a NULL or stale format, or a contained panic."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_glyph_outline_advance_with_text_host(
+    host: *mut FfiTextHostHandle,
+    format: *const std::ffi::c_void,
+    glyph_index: i32,
+) -> f32 {
+    if format.is_null() {
+        return -1.0;
+    }
+    let Some(format) = ffi_resolve_text_format(format) else {
+        return -1.0;
+    };
+    let format = unsafe { &*format }
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    return ffi_with_text_host(host, |entry| {
+        flight_host_text::get_glyph_outline_advance_with_text_host(
+            &entry.host,
+            &format,
+            glyph_index,
+        )
+    })
+    .unwrap_or(-1.0);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_TEXT"]
+#[doc = "flight-ffi contract|Replaces the commands and data of out (a Path handle from flight_create_path) with the outline of glyph glyph_index in the face format (a TextFormat handle) selects, in font units with y down, and returns true; a glyph without contours, such as a space, leaves out empty and returns true. Read it with flight_get_path_commands and flight_get_path_data. Returns false, with out unchanged, when no loaded face matches, the index is past the face's glyphs, or for a disposed, unknown or foreign host, a NULL out, a NULL or stale format, or a contained panic."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_glyph_outline_with_text_host(
+    host: *mut FfiTextHostHandle,
+    out: *mut std::ffi::c_void,
+    format: *const std::ffi::c_void,
+    glyph_index: i32,
+) -> bool {
+    if out.is_null() {
+        return false;
+    }
+    if format.is_null() {
+        return false;
+    }
+    let Some(format) = ffi_resolve_text_format(format) else {
+        return false;
+    };
+    let format = unsafe { &*format }
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let out = unsafe { &*(out as *const flight_sdk::Ref<flight_sdk::Path>) };
+    return ffi_with_text_host(host, |entry| {
+        let mut path = out.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        flight_host_text::get_glyph_outline_with_text_host(
+            &entry.host,
+            &mut path,
+            &format,
+            glyph_index,
+        )
+    })
+    .unwrap_or(false);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_TEXT"]
 #[doc = "flight-ffi contract|Returns whether host no longer names a live host: true after flight_dispose_text_host, and for NULL, unknown or foreign handles."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_is_text_host_disposed(host: *mut FfiTextHostHandle) -> bool {

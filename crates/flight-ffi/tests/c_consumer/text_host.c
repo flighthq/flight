@@ -299,6 +299,30 @@ static int check_shaping(const char *font_path, size_t expected_glyphs, float ex
   CHECK(flight_get_text_host_operation_explanation_message(NULL) == NULL);
   flight_free_text_host_operation_explanation(NULL);
 
+  /* Glyph outlines reach C as plain values: the outlined 'A' maps to glyph 1, its advance in font
+   * units scales by size over units per em to the shaped advance, and its outline fills a Path. */
+  int32_t glyph = flight_get_glyph_index_for_code_point_with_text_host(host, format, 'A');
+  CHECK(glyph == 1);
+  CHECK(flight_get_glyph_index_for_code_point_with_text_host(host, NULL, 'A') == -1);
+  void *metrics = flight_get_font_metrics(shaper, format);
+  CHECK(metrics != NULL);
+  float units_per_em = flight_get_font_metrics_units_per_em(metrics);
+  flight_free_font_metrics(metrics);
+  float glyph_advance = flight_get_glyph_outline_advance_with_text_host(host, format, glyph);
+  CHECK(units_per_em > 0.0f && glyph_advance * 3.0f * 20.0f / units_per_em == expected_advance);
+  CHECK(flight_get_glyph_outline_advance_with_text_host(host, format, 60000) == -1.0f);
+  void *outline = flight_create_path(-1);
+  CHECK(outline != NULL);
+  CHECK(flight_get_glyph_outline_with_text_host(host, outline, format, glyph));
+  size_t outline_commands = 0;
+  size_t outline_data = 0;
+  CHECK(flight_get_path_commands(outline, NULL, 0, &outline_commands) && outline_commands > 0);
+  CHECK(flight_get_path_data(outline, NULL, 0, &outline_data) && outline_data > 0);
+  CHECK(!flight_get_glyph_outline_with_text_host(host, outline, format, 60000));
+  CHECK(!flight_get_glyph_outline_with_text_host(host, NULL, format, glyph));
+  size_t kept_commands = 0;
+  CHECK(flight_get_path_commands(outline, NULL, 0, &kept_commands) && kept_commands == outline_commands);
+
   /* A disposed host's lent shaper, and a forged one, are refused before anything is shaped. */
   flight_dispose_text_host(host);
   flight_dispose_text_host(host);
@@ -306,6 +330,9 @@ static int check_shaping(const char *font_path, size_t expected_glyphs, float ex
   CHECK(flight_get_text_host_shaper_capabilities(host) == NULL);
   CHECK(flight_get_text_host_font_capabilities(host) == NULL);
   CHECK(!flight_load_font_bytes_with_text_host(host, "Synthetic", font, font_length, NULL));
+  CHECK(flight_get_glyph_index_for_code_point_with_text_host(host, format, 'A') == -1);
+  CHECK(!flight_get_glyph_outline_with_text_host(host, outline, format, glyph));
+  flight_free_path_ref(outline);
   CHECK(flight_explain_text_host_shape(host, "AAA", format, NULL) == NULL);
   CHECK(flight_shape_text_run(shaper, "AAA", format, NULL) == NULL);
   CHECK(flight_shape_text_run((void *)(uintptr_t)0x1004du, "AAA", format, NULL) == NULL);

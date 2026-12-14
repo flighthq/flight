@@ -283,29 +283,10 @@ pub(crate) fn create_outline_source(
     let metrics_backend = backend;
     return Some(Arc::new(create_glyph_outline_source(
         Arc::new(move |path, glyph_index| {
-            let Ok(parsed) = Face::parse(&outline_backend.bytes, outline_backend.face_index) else {
-                return false;
-            };
-            let Ok(glyph_index) = u16::try_from(glyph_index) else {
-                return false;
-            };
-            path.commands.clear();
-            path.data.clear();
-            let mut builder = FlightPathBuilder { path };
-            let glyph = GlyphId(glyph_index);
-            return parsed.outline_glyph(glyph, &mut builder).is_some()
-                || glyph_index < parsed.number_of_glyphs();
+            return write_backend_glyph_outline(&outline_backend, path, glyph_index);
         }),
         Arc::new(move |glyph_index| {
-            let Ok(parsed) = Face::parse(&advance_backend.bytes, advance_backend.face_index) else {
-                return 0.0;
-            };
-            let Ok(glyph_index) = u16::try_from(glyph_index) else {
-                return 0.0;
-            };
-            return parsed
-                .glyph_hor_advance(GlyphId(glyph_index))
-                .map_or(0.0, f32::from);
+            return read_backend_glyph_advance(&advance_backend, glyph_index).unwrap_or(0.0);
         }),
         Arc::new(move |code_point| {
             let Some(character) = char::from_u32(code_point) else {
@@ -779,6 +760,21 @@ pub(crate) fn get_glyph_name(face: &FontFace, glyph_id: i32) -> String {
         .unwrap_or_default();
 }
 
+/// Replaces `path` with a loaded face's glyph outline; false for a foreign face or an index past
+/// its glyphs.
+pub(crate) fn get_glyph_outline(face: &FontFace, path: &mut Path, glyph_index: i32) -> bool {
+    return backend_face(face)
+        .is_some_and(|backend| write_backend_glyph_outline(&backend, path, glyph_index));
+}
+
+/// A loaded face's glyph advance in font units, or -1 for a foreign face or an index past its
+/// glyphs.
+pub(crate) fn get_glyph_outline_advance(face: &FontFace, glyph_index: i32) -> f32 {
+    return backend_face(face)
+        .and_then(|backend| read_backend_glyph_advance(&backend, glyph_index))
+        .unwrap_or(-1.0);
+}
+
 fn inspect_collection(bytes: &[u8], face_index: u32) -> Result<(), BackendFailure> {
     if bytes.len() < 12 {
         return Err(BackendFailure::MalformedFont);
@@ -1189,6 +1185,15 @@ fn rasterize_with_backing(
     return Ok(bitmap);
 }
 
+/// A glyph's horizontal advance in font units, or `None` for an index past the face's glyphs.
+fn read_backend_glyph_advance(backend: &BackendFace, glyph_index: i32) -> Option<f32> {
+    let parsed = Face::parse(&backend.bytes, backend.face_index).ok()?;
+    let glyph_index = u16::try_from(glyph_index).ok()?;
+    return parsed
+        .glyph_hor_advance(GlyphId(glyph_index))
+        .map(f32::from);
+}
+
 fn read_u16(bytes: &[u8], at: usize) -> Option<u16> {
     return Some(u16::from_be_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
 }
@@ -1376,6 +1381,23 @@ fn woff_auxiliary_range(
         .filter(|end| offset >= directory_end && offset.is_multiple_of(4) && *end <= bytes.len())
         .ok_or(BackendFailure::MalformedFont)?;
     return Ok((offset, end));
+}
+
+/// Replaces `path` with a glyph's outline in font units, y down. A glyph without contours, such
+/// as a space, leaves `path` empty and still succeeds; an index past the face's glyphs fails.
+fn write_backend_glyph_outline(backend: &BackendFace, path: &mut Path, glyph_index: i32) -> bool {
+    let Ok(parsed) = Face::parse(&backend.bytes, backend.face_index) else {
+        return false;
+    };
+    let Ok(glyph_index) = u16::try_from(glyph_index) else {
+        return false;
+    };
+    path.commands.clear();
+    path.data.clear();
+    let mut builder = FlightPathBuilder { path };
+    let glyph = GlyphId(glyph_index);
+    return parsed.outline_glyph(glyph, &mut builder).is_some()
+        || glyph_index < parsed.number_of_glyphs();
 }
 
 impl Default for FaceStyle {

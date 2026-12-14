@@ -5,11 +5,12 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use flight_buffer::get_array_buffer_storage;
 use flight_entity::{FlightError, FlightErrorKind, Ref, Unknown};
 use flight_font::{
-    FontFace, FontFaceSource, FontVariationAxis, GlyphOutlineSource, GlyphRasterizeFontWeight,
-    GlyphRasterizeOptions, GlyphRasterizedBitmap, HostFontCapabilities, HostFontLoadingCapability,
-    HostGlyphCapabilities, HostGlyphRasterizerCapability,
+    FontFace, FontFaceSource, FontVariationAxis, GlyphRasterizeFontWeight, GlyphRasterizeOptions,
+    GlyphRasterizedBitmap, HostFontCapabilities, HostFontLoadingCapability, HostGlyphCapabilities,
+    HostGlyphRasterizerCapability,
 };
 use flight_host::{FontFaceHandle, ProviderRef};
+use flight_path::{Path, create_path};
 use flight_textformat::TextFormat;
 use flight_textshaper::{
     FontMetrics, HostTextShaperCapabilities, HostTextShaperCapability, ShapedRun,
@@ -622,27 +623,57 @@ fn get_format_face_style(format: &TextFormat) -> FaceStyleRequest {
     };
 }
 
-/// The glyph outlines of the loaded face `format` selects, the same face shaping and metrics read:
-/// each glyph's path in font units with y down, its advance, its index for a code point and the
-/// face's outline metrics, for a renderer that fills or strokes text as vector paths. A style the
-/// family lacks is synthesized only when shaping and rasterizing, so these are the nearest face's
-/// own outlines. `None` when no loaded face matches or the host is disposed; the source keeps its
-/// face's bytes and stays readable after disposal.
-pub fn get_glyph_outline_source_with_text_host(
+/// The glyph index that the loaded face `format` selects (the face shaping and metrics read) maps
+/// `code_point` to, for the outline queries. -1 when no loaded face matches, the face has no glyph
+/// for it, or the host is disposed.
+pub fn get_glyph_index_for_code_point_with_text_host(
     host: &TextHost,
     format: &TextFormat,
-) -> Option<Arc<GlyphOutlineSource>> {
-    return catch_operation(|| {
-        require_alive(&host.state).ok()?;
-        let face = find_face(
-            &host.state,
-            format.font.as_deref(),
-            get_format_face_style(format),
-        )
-        .ok()?;
-        return opentype_backend::create_outline_source(&face);
+    code_point: u32,
+) -> i32 {
+    return with_format_face(host, format, |face| {
+        let code_point = i32::try_from(code_point).unwrap_or(-1);
+        return opentype_backend::get_glyph_index_for_code_point(face, code_point);
     })
-    .flatten();
+    .unwrap_or(-1);
+}
+
+/// The horizontal advance of glyph `glyph_index` in the face `format` selects, in font units; scale
+/// by the format's size over the face's units per em. -1 when no loaded face matches, the index is
+/// past the face's glyphs, or the host is disposed.
+pub fn get_glyph_outline_advance_with_text_host(
+    host: &TextHost,
+    format: &TextFormat,
+    glyph_index: i32,
+) -> f32 {
+    return with_format_face(host, format, |face| {
+        return opentype_backend::get_glyph_outline_advance(face, glyph_index);
+    })
+    .unwrap_or(-1.0);
+}
+
+/// Replaces `out` with the outline of glyph `glyph_index` in the face `format` selects, in font
+/// units with y down, for a renderer that fills or strokes text as paths; scale by the format's
+/// size over the face's units per em. A style the family lacks is synthesized only when shaping and
+/// rasterizing, so this is the nearest face's own outline. A glyph without contours, such as a
+/// space, leaves `out` empty and returns true. False, with `out` unchanged, when no loaded face
+/// matches, the index is past the face's glyphs, or the host is disposed.
+pub fn get_glyph_outline_with_text_host(
+    host: &TextHost,
+    out: &mut Path,
+    format: &TextFormat,
+    glyph_index: i32,
+) -> bool {
+    return with_format_face(host, format, |face| {
+        let mut outline = create_path(None);
+        if !opentype_backend::get_glyph_outline(face, &mut outline, glyph_index) {
+            return false;
+        }
+        out.commands = outline.commands;
+        out.data = outline.data;
+        return true;
+    })
+    .unwrap_or(false);
 }
 
 /// The bold and italic a glyph raster request asks for, read the way CSS reads a font shorthand:
@@ -928,6 +959,26 @@ fn validate_load_limits(
         ));
     }
     return Ok(());
+}
+
+/// Runs `read` on the loaded face `format` selects, or returns `None` when none matches, the host
+/// is disposed, or the read panics.
+fn with_format_face<R>(
+    host: &TextHost,
+    format: &TextFormat,
+    read: impl FnOnce(&Arc<FontFace>) -> R,
+) -> Option<R> {
+    return catch_operation(|| {
+        require_alive(&host.state).ok()?;
+        let face = find_face(
+            &host.state,
+            format.font.as_deref(),
+            get_format_face_style(format),
+        )
+        .ok()?;
+        return Some(read(&face));
+    })
+    .flatten();
 }
 
 fn write_faces(state: &TextHostState) -> RwLockWriteGuard<'_, Vec<Arc<FontFace>>> {
