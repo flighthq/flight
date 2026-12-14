@@ -26,6 +26,8 @@ mod flight_math_clamp_test;
 mod flight_math_comparison_test;
 #[path = "constants_test.rs"]
 mod flight_math_constants_test;
+#[path = "f64_constant_storage_test.rs"]
+mod flight_math_f64_constant_storage_test;
 #[path = "hash_test.rs"]
 mod flight_math_hash_test;
 #[path = "interpolation_advanced_test.rs"]

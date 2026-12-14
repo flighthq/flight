@@ -7,10 +7,10 @@ import { createRandomSource } from './contract.ts';
 
 describe('createRandomSource', () => {
   // Rust-only: atomic state preserves the stream across threads
-  it('keeps the half open endpoint when a seeded sample rounds up', () => {
+  it('keeps high seeded samples below the half open endpoint', () => {
     const random = createRandomSource(52078625);
     const sample = random();
-    expect(sample).toEqual(1 - Math.pow(2, -23) / 2);
+    expect(sample).toEqual(0.9999999951105565);
     expect(sample < 1).toBe(true);
   });
   it('produces values in 0 1', () => {

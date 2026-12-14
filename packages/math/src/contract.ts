@@ -1,7 +1,18 @@
 export { degToRad, deltaAngle, normalizeAngle, radToDeg } from './angle.ts';
 export { clamp, inRange, saturate } from './clamp.ts';
 export { approxEqual, approxEqualRelative, approxZero } from './comparison.ts';
-export { CIRCLE_KAPPA, DEG_TO_RAD, EPSILON, HALF_PI, RAD_TO_DEG, TAU } from './constants.ts';
+export {
+  CIRCLE_KAPPA,
+  DEG_TO_RAD,
+  EPSILON,
+  HALF_PI,
+  RAD_TO_DEG,
+  TAU,
+  circleKappa,
+  epsilon,
+  halfPi,
+  tau,
+} from './constants.ts';
 export { createRandomSourceFromHash, hash2D, hash3D, hashCombine, hashUint32 } from './hash.ts';
 export { inverseLerp, lerp, remap, smoothStep, step } from './interpolation.ts';
 export { damp, lerpAngle, moveTowards, pingPong, repeat, smootherStep } from './interpolationAdvanced.ts';

@@ -21,16 +21,6 @@ mod comparison_precision {
     }
 }
 
-mod constant_precision {
-    use super::*;
-
-    #[test]
-    fn exposes_double_precision_constants() {
-        assert_eq!(std::mem::size_of_val(&EPSILON), std::mem::size_of::<f64>());
-        assert_eq!(std::mem::size_of_val(&CIRCLE_KAPPA), 8);
-    }
-}
-
 mod interpolation_precision {
     use super::*;
 

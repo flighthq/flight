@@ -8,7 +8,7 @@ import { damp, lerpAngle, moveTowards, pingPong, repeat, smootherStep } from './
 function assertClose(actual: number, expected: number, digits: number): void {
   const diff = Math.abs(actual - expected);
   const tsBound = 0.5 * Math.pow(10, -digits);
-  const limit = Math.max(tsBound, 4 * Math.pow(2, -23) * Math.max(Math.abs(expected), 1));
+  const limit = Math.max(tsBound, 4 * Number.EPSILON * Math.max(Math.abs(expected), 1));
   expect(diff <= limit, `expected ${expected}, got ${actual} (diff: ${diff}, limit: ${limit})`).toBe(true);
 }
 

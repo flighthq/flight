@@ -3,20 +3,32 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { CIRCLE_KAPPA, DEG_TO_RAD, EPSILON, HALF_PI, RAD_TO_DEG, TAU } from './contract.ts';
+import {
+  CIRCLE_KAPPA,
+  DEG_TO_RAD,
+  EPSILON,
+  HALF_PI,
+  RAD_TO_DEG,
+  TAU,
+  circleKappa,
+  epsilon,
+  halfPi,
+  tau,
+} from './contract.ts';
 
 function assertClose(actual: number, expected: number, digits: number): void {
   const diff = Math.abs(actual - expected);
   const tsBound = 0.5 * Math.pow(10, -digits);
-  const limit = Math.max(tsBound, 4 * Math.pow(2, -23) * Math.max(Math.abs(expected), 1));
+  const limit = Math.max(tsBound, 4 * Number.EPSILON * Math.max(Math.abs(expected), 1));
   expect(diff <= limit, `expected ${expected}, got ${actual} (diff: ${diff}, limit: ${limit})`).toBe(true);
 }
 
 describe('circleKappa', () => {
   it('equals four thirds of the square root of two less one', () => {
     const expected = (4 * (Math.sqrt(2) - 1)) / 3;
-    const bound = 4 * Math.pow(2, -23) * Math.max(Math.abs(expected), 1);
-    expect(Math.abs(CIRCLE_KAPPA - expected) <= bound).toBe(true);
+    const bound = 4 * Number.EPSILON * Math.max(Math.abs(expected), 1);
+    expect(circleKappa()).toEqual(CIRCLE_KAPPA);
+    expect(Math.abs(circleKappa() - expected) <= bound).toBe(true);
   });
   it('sweeps a unit quarter circle when used as the cubic control distance', () => {
     const radiusAt = (t: number): number => {
@@ -41,18 +53,21 @@ describe('degToRadConstant', () => {
   });
 });
 
-describe('epsilonConstant', () => {
+describe('epsilon', () => {
   it('is a positive number', () => {
-    expect(EPSILON > 0).toBe(true);
+    expect(epsilon()).toEqual(EPSILON);
+    expect(epsilon()).toEqual(1e-6);
+    expect(epsilon() > 0).toBe(true);
   });
   it('is smaller than 1e minus 5', () => {
-    expect(EPSILON < 1e-5).toBe(true);
+    expect(epsilon() < 1e-5).toBe(true);
   });
 });
 
 describe('halfPi', () => {
   it('equals pi over 2', () => {
-    assertClose(HALF_PI, Math.PI / 2, 10);
+    expect(halfPi()).toEqual(HALF_PI);
+    assertClose(halfPi(), Math.PI / 2, 10);
   });
 });
 
@@ -67,6 +82,7 @@ describe('radToDegConstant', () => {
 
 describe('tau', () => {
   it('equals two pi', () => {
-    assertClose(TAU, Math.PI * 2, 10);
+    expect(tau()).toEqual(TAU);
+    assertClose(tau(), Math.PI * 2, 10);
   });
 });

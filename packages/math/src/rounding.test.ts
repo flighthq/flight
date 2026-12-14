@@ -8,7 +8,7 @@ import { rustTestSupport as crate } from './rustTestSupport.ts';
 
 function assertApprox(actual: number, expected: number): void {
   const diff = Math.abs(actual - expected);
-  const limit = Math.max(5e-11, 4 * Math.pow(2, -23) * Math.max(Math.abs(expected), 1));
+  const limit = Math.max(5e-11, 4 * Number.EPSILON * Math.max(Math.abs(expected), 1));
   expect(diff <= limit, `expected ${expected}, got ${actual} (diff: ${diff}, limit: ${limit})`).toBe(true);
 }
 
