@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|603|unreachable|3943|blocking-carriers|1093
+summary|policy-exempt|603|unreachable|3949|blocking-carriers|1093
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -3484,6 +3484,9 @@ unreachable|flight_get_text_item_end|*const flight_sdk::TextItem
 unreachable|flight_get_text_item_script|*const flight_sdk::TextItem
 unreachable|flight_get_text_item_start|*const flight_sdk::TextItem
 unreachable|flight_get_text_label_data_height|*const flight_sdk::TextLabelData
+unreachable|flight_get_text_label_data_fractional_positioning|*const flight_sdk::TextLabelData
+unreachable|flight_get_text_label_data_raster_scale|*const flight_sdk::TextLabelData
+unreachable|flight_get_text_label_data_smoothing|*const flight_sdk::TextLabelData
 unreachable|flight_get_text_label_data_text|*const flight_sdk::TextLabelData
 unreachable|flight_get_text_label_data_width|*const flight_sdk::TextLabelData
 unreachable|flight_get_text_layout_params_auto_size|Box<flight_sdk::TextLayoutParams>
@@ -5382,6 +5385,9 @@ unreachable|flight_set_text_item_end|*mut flight_sdk::TextItem
 unreachable|flight_set_text_item_script|*mut flight_sdk::TextItem
 unreachable|flight_set_text_item_start|*mut flight_sdk::TextItem
 unreachable|flight_set_text_label_data_height|*mut flight_sdk::TextLabelData
+unreachable|flight_set_text_label_data_fractional_positioning|*mut flight_sdk::TextLabelData
+unreachable|flight_set_text_label_data_raster_scale|*mut flight_sdk::TextLabelData
+unreachable|flight_set_text_label_data_smoothing|*mut flight_sdk::TextLabelData
 unreachable|flight_set_text_label_data_text|*mut flight_sdk::TextLabelData
 unreachable|flight_set_text_label_data_width|*mut flight_sdk::TextLabelData
 unreachable|flight_set_text_layout_params_auto_size|Box<flight_sdk::TextLayoutParams>

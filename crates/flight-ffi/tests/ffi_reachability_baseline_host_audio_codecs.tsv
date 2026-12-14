@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|901|unreachable|3669|blocking-carriers|1038
+summary|policy-exempt|904|unreachable|3675|blocking-carriers|1038
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1560,6 +1560,9 @@ exempt|flight_set_backend_operation_explanation_implemented|host_capability|tran
 exempt|flight_set_backend_operation_explanation_layer|host_capability|transitive
 exempt|flight_set_backend_operation_explanation_operation|host_capability|transitive
 exempt|flight_set_geolocation_position_result_reason|host_capability|transitive
+exempt|flight_explain_canvas_text_raster|host_capability|Box<flight_sdk::HostCanvasCapability>
+exempt|flight_set_canvas_text_raster|host_capability|Box<flight_sdk::HostCanvasCapability>
+exempt|flight_set_input_cursor_position|host_capability|*const flight_sdk::HostInputCursorPositionCapability,*const flight_sdk::InputIngressSource
 exempt|flight_set_input_pointer_lock_exit_outcome_reason|host_capability|transitive
 exempt|flight_set_input_pointer_lock_request_outcome_reason|host_capability|transitive
 exempt|flight_set_media_session_metadata|host_capability|*const flight_sdk::HostMediaSessionCapability
@@ -3602,6 +3605,9 @@ unreachable|flight_get_text_item_end|*const flight_sdk::TextItem
 unreachable|flight_get_text_item_script|*const flight_sdk::TextItem
 unreachable|flight_get_text_item_start|*const flight_sdk::TextItem
 unreachable|flight_get_text_label_data_height|*const flight_sdk::TextLabelData
+unreachable|flight_get_text_label_data_fractional_positioning|*const flight_sdk::TextLabelData
+unreachable|flight_get_text_label_data_raster_scale|*const flight_sdk::TextLabelData
+unreachable|flight_get_text_label_data_smoothing|*const flight_sdk::TextLabelData
 unreachable|flight_get_text_label_data_text|*const flight_sdk::TextLabelData
 unreachable|flight_get_text_label_data_width|*const flight_sdk::TextLabelData
 unreachable|flight_get_text_layout_params_auto_size|Box<flight_sdk::TextLayoutParams>
@@ -5352,6 +5358,9 @@ unreachable|flight_set_text_item_end|*mut flight_sdk::TextItem
 unreachable|flight_set_text_item_script|*mut flight_sdk::TextItem
 unreachable|flight_set_text_item_start|*mut flight_sdk::TextItem
 unreachable|flight_set_text_label_data_height|*mut flight_sdk::TextLabelData
+unreachable|flight_set_text_label_data_fractional_positioning|*mut flight_sdk::TextLabelData
+unreachable|flight_set_text_label_data_raster_scale|*mut flight_sdk::TextLabelData
+unreachable|flight_set_text_label_data_smoothing|*mut flight_sdk::TextLabelData
 unreachable|flight_set_text_label_data_text|*mut flight_sdk::TextLabelData
 unreachable|flight_set_text_label_data_width|*mut flight_sdk::TextLabelData
 unreachable|flight_set_text_layout_params_auto_size|Box<flight_sdk::TextLayoutParams>
