@@ -511,6 +511,15 @@ pub unsafe extern "C" fn flight_get_native_window_input_source(
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
 #[doc = "flight-ffi ownership|borrowed|the native window remains live"]
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_native_window_gl_capability(
+    window: *const FfiNativeWindowHandle,
+) -> *const flight_sdk::HostGlCapability {
+    return ffi_get_native_window_carrier(window);
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi ownership|borrowed|the native window remains live"]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_native_window_wgpu_capability(
     window: *const FfiNativeWindowHandle,
 ) -> *const flight_sdk::HostWgpuCapability {

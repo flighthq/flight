@@ -54,6 +54,24 @@ mod flight_sdl_gl_host_section {
                 .starts_with(b"the SDL native event loop is invalid")
         );
         unsafe { flight_free_string(failure) };
+        let mut failure = std::ptr::null_mut();
+        assert!(
+            unsafe {
+                flight_create_sdl_native_gl_window(
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    &mut failure,
+                )
+            }
+            .is_null()
+        );
+        assert!(!failure.is_null());
+        assert!(
+            unsafe { std::ffi::CStr::from_ptr(failure) }
+                .to_bytes()
+                .starts_with(b"the SDL native event loop is invalid")
+        );
+        unsafe { flight_free_string(failure) };
 
         let event_loop = unsafe { flight_create_sdl_native_event_loop() };
         assert!(!event_loop.is_null());

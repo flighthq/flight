@@ -173,6 +173,7 @@ const NATIVE_LOOP_SURFACE: &[&str] = &[
     "flight_get_native_window_app_loop_capability",
     "flight_get_native_window_input_ingress_capability",
     "flight_get_native_window_input_source",
+    "flight_get_native_window_gl_capability",
     "flight_get_native_window_wgpu_capability",
     "flight_get_native_window_wgpu_device",
     "flight_get_native_window_surface",
@@ -665,6 +666,7 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
 
 const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_create_sdl_native_event_loop",
+    "flight_create_sdl_native_gl_window",
     "flight_create_sdl_native_wgpu_window",
     "flight_create_sdl_host_wgpu_options",
     "flight_run_sdl_host",

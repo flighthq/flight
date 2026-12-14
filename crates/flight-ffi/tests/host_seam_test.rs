@@ -343,6 +343,7 @@ mod generate_host_section {
             "flight_destroy_native_window",
             "flight_destroy_native_event_loop",
             "flight_get_native_window_input_source",
+            "flight_get_native_window_gl_capability",
             "flight_get_native_window_surface",
         ] {
             assert!(
@@ -372,12 +373,17 @@ mod generate_host_section {
         let sdl = host_seam::generate_host_section(host_feature("host-sdl"));
         for name in [
             "flight_create_sdl_host",
+            "flight_create_sdl_native_gl_window",
             "flight_set_sdl_host_options_stencil",
         ] {
             assert!(sdl.surface.iter().any(|surface| surface == name), "{name}");
         }
         assert!(sdl.output.contains("attributes.stencil = Some(stencil)"));
         assert!(sdl.output.contains("SdlHostRenderBackend::Gl"));
+        assert!(
+            sdl.output
+                .contains("ffi_create_sdl_native_window_from_options(event_loop, &options)")
+        );
         let legacy_wgpu = sdl
             .output
             .split_once("fn ffi_create_sdl_wgpu_window(")
