@@ -1,8 +1,8 @@
+import { createAudioDelayEffect, createAudioFilterEffect } from '@flighthq/audio-effects/contract';
 import type { AudioDeviceHandle } from '@flighthq/host/contract';
 import { describe, expect, it } from 'vitest';
 
 import { explainAudioDeviceEffect, resumeAudioDevice, suspendAudioDevice } from './audioDevice.ts';
-import { createAudioDelayEffect, createAudioFilterEffect } from './audioEffect.ts';
 import type { HostAudioDeviceCapability } from './types.ts';
 import { AudioEffectExplanationReason } from './types.ts';
 

@@ -20,8 +20,9 @@ use flight_host::{
     AudioBufferHandle, AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle,
     AudioSourceHandle, ProviderRef,
 };
+use flight_audio_effects::AudioEffectRef;
 use flight_media::{
-    AudioEffectRef, AudioEmitter, AudioListener, AudioStreamNeedsSamplesListener,
+    AudioEmitter, AudioListener, AudioStreamNeedsSamplesListener,
     HostAudioCapabilities, HostAudioDeviceCapability, HostAudioMixerCapability,
     HostAudioStreamCapability,
 };

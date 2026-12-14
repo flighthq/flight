@@ -41,6 +41,7 @@
   },
   "dependencies": {
     "@flighthq/audio": "*",
+    "@flighthq/audio-effects": "*",
     "@flighthq/entity": "*",
     "@flighthq/host": "*",
     "@flighthq/log": "*",

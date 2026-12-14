@@ -34,6 +34,7 @@ flight-animation = { workspace = true }
 flight-app = { workspace = true }
 flight-assets = { workspace = true }
 flight-audio = { workspace = true }
+flight-audio-effects = { workspace = true }
 flight-binpack = { workspace = true }
 flight-bitmap = { workspace = true }
 flight-bitmapfont = { workspace = true }

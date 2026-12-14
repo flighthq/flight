@@ -3,7 +3,6 @@
 
 pub use crate::audio_channel::*;
 pub use crate::audio_device::*;
-pub use crate::audio_effect::*;
 pub use crate::audio_mixer::*;
 pub use crate::audio_spatial::*;
 pub use crate::audio_stream::*;

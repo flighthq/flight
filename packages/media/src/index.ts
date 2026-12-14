@@ -4,13 +4,8 @@ export type {
   AudioBusMixerOperation,
   AudioBusOptions,
   AudioChannel,
-  AudioCompressorEffect,
-  AudioDelayEffect,
-  AudioEffect,
-  AudioFilterEffect,
   AudioMixer,
   AudioMixerOptions,
-  AudioReverbEffect,
   AudioEmitter,
   AudioListener,
   AudioStream,
@@ -41,16 +36,6 @@ export {
   stopAudioChannel,
 } from './audioChannel.ts';
 export * from './audioDevice.ts';
-export {
-  AUDIO_COMPRESSOR_EFFECT_KIND,
-  AUDIO_DELAY_EFFECT_KIND,
-  AUDIO_FILTER_EFFECT_KIND,
-  AUDIO_REVERB_EFFECT_KIND,
-  createAudioCompressorEffect,
-  createAudioDelayEffect,
-  createAudioFilterEffect,
-  createAudioReverbEffect,
-} from './audioEffect.ts';
 export {
   addAudioBusToMixer,
   createAudioBus,

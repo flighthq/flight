@@ -8,7 +8,7 @@ use flight_host::{AudioBufferHandle, AudioDeviceHandle, AudioSourceHandle};
 use flight_signals::{create_signal, emit_signal};
 
 use crate::audio_device::apply_audio_voice_effects;
-use crate::audio_effect::AudioEffectRef;
+use flight_audio_effects::contract::AudioEffectRef;
 use crate::media_channel_signals::get_audio_channel_signals;
 use crate::media_clamp::clamp_media_value;
 use crate::types::*;

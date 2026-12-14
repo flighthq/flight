@@ -1,15 +1,13 @@
-import type { AudioDeviceHandle, AudioMixerGraphHandle, AudioSourceHandle } from '@flighthq/host/contract';
 import {
-  AudioDistanceModel,
   AudioFilterType,
   createAudioCompressorEffect,
   createAudioDelayEffect,
-  createAudioEmitter,
   createAudioFilterEffect,
-  createAudioListener,
   createAudioReverbEffect,
-} from '@flighthq/media/contract';
-import type { AudioEffect } from '@flighthq/media/contract';
+} from '@flighthq/audio-effects/contract';
+import type { AudioEffect } from '@flighthq/audio-effects/contract';
+import type { AudioDeviceHandle, AudioMixerGraphHandle, AudioSourceHandle } from '@flighthq/host/contract';
+import { AudioDistanceModel, createAudioEmitter, createAudioListener } from '@flighthq/media/contract';
 
 import { webHostAudioDevice } from './webAudioDevice.ts';
 import { webHostAudioMixer } from './webAudioMixer.ts';

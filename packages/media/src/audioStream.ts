@@ -1,8 +1,9 @@
+import type { AudioEffect } from '@flighthq/audio-effects/contract';
 import type { AudioDeviceHandle, AudioSourceHandle } from '@flighthq/host/contract';
 import { clamp } from '@flighthq/math/contract';
 import { createSignal, emitSignal } from '@flighthq/signals/contract';
 
-import type { AudioEffect, AudioStream, HostAudioDeviceCapability, HostAudioStreamCapability } from './types.ts';
+import type { AudioStream, HostAudioDeviceCapability, HostAudioStreamCapability } from './types.ts';
 
 // Allocates a stopped stream for interleaved PCM with the given channel count and sample rate, at unit
 // gain and centre pan. It owns no host source until playAudioStream.

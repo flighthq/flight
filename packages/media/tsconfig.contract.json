@@ -33,6 +33,9 @@
   },
   "references": [
     {
+      "path": "../audio-effects"
+    },
+    {
       "path": "../app/tsconfig.contract.json"
     },
     {

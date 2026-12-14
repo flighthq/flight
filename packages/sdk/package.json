@@ -52,6 +52,10 @@
       "types": "./dist/audio.d.ts",
       "default": "./dist/audio.js"
     },
+    "./audio-effects": {
+      "types": "./dist/audio-effects.d.ts",
+      "default": "./dist/audio-effects.js"
+    },
     "./binpack": {
       "types": "./dist/binpack.d.ts",
       "default": "./dist/binpack.js"
@@ -684,6 +688,7 @@
     "@flighthq/app": "*",
     "@flighthq/assets": "*",
     "@flighthq/audio": "*",
+    "@flighthq/audio-effects": "*",
     "@flighthq/binpack": "*",
     "@flighthq/bitmap": "*",
     "@flighthq/bitmapfont": "*",

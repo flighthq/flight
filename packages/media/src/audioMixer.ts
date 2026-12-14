@@ -1,3 +1,4 @@
+import type { AudioEffect } from '@flighthq/audio-effects/contract';
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
 import type {
@@ -22,7 +23,6 @@ import type {
   AudioBusMixerOperation,
   AudioBusOptions,
   AudioChannel,
-  AudioEffect,
   AudioEmitter,
   AudioListener,
   AudioMixer,

@@ -7,6 +7,9 @@ concept first, then the engine's own.
 
 ## Shared tier
 
+Effect descriptors (filter, delay, reverb, compressor, and custom kinds) live in `flight-audio-effects`
+(`@flighthq/audio-effects`); `flight-media` applies them through the slots below.
+
 | Shared concept                         | Host capability slot                                                |
 | -------------------------------------- | ------------------------------------------------------------------- |
 | Voice (clip channel or stream)         | `HostAudioDeviceCapability` sources, `HostAudioStreamCapability`    |

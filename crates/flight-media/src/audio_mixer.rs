@@ -11,7 +11,7 @@ use crate::audio_channel::{
     get_audio_channel_source_handle, pause_audio_channel, resume_audio_channel,
     set_audio_channel_source_route, stop_audio_channel,
 };
-use crate::audio_effect::AudioEffectRef;
+use flight_audio_effects::contract::AudioEffectRef;
 use crate::audio_spatial::{AudioEmitter, AudioListener};
 use crate::audio_stream::{get_audio_stream_source_handle, set_audio_stream_source_route};
 use crate::media_clamp::clamp_media_value;

@@ -1,7 +1,7 @@
+import { createAudioFilterEffect } from '@flighthq/audio-effects/contract';
 import type { AudioDeviceHandle } from '@flighthq/host/contract';
 import type { AudioSourceHandle } from '@flighthq/host/contract';
 import type { HostAudioDeviceCapability } from '@flighthq/media/contract';
-import { createAudioFilterEffect } from '@flighthq/media/contract';
 
 import {
   getAudioDeviceContext,

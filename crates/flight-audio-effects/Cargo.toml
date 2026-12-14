@@ -1,0 +1,23 @@
+[package]
+name = "flight-audio-effects"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Open audio effect descriptors: filter, delay, reverb and compressor as plain data"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+flight-entity = { workspace = true }
+
+[lints]
+workspace = true

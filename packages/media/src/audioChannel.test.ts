@@ -1,3 +1,4 @@
+import { createAudioDelayEffect, createAudioFilterEffect } from '@flighthq/audio-effects/contract';
 import { createAudioBuffer, createAudioResource } from '@flighthq/audio/contract';
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { AudioDeviceHandle, AudioSourceHandle } from '@flighthq/host/contract';
@@ -26,7 +27,6 @@ import {
   setAudioChannelSourceRoute,
   stopAudioChannel,
 } from './audioChannel.ts';
-import { createAudioDelayEffect, createAudioFilterEffect } from './audioEffect.ts';
 import type { HostAudioDeviceCapability } from './types.ts';
 
 let deviceTime = 0;

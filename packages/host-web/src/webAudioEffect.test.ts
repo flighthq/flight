@@ -1,5 +1,5 @@
-import { AudioFilterType, createAudioDelayEffect, createAudioFilterEffect } from '@flighthq/media/contract';
-import type { AudioEffect } from '@flighthq/media/contract';
+import { AudioFilterType, createAudioDelayEffect, createAudioFilterEffect } from '@flighthq/audio-effects/contract';
+import type { AudioEffect } from '@flighthq/audio-effects/contract';
 
 import {
   buildWebAudioEffectStage,

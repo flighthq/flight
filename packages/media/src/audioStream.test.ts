@@ -1,8 +1,8 @@
+import { createAudioFilterEffect } from '@flighthq/audio-effects/contract';
 import type { AudioDeviceHandle, AudioSourceHandle } from '@flighthq/host/contract';
 import { connectSignal } from '@flighthq/signals/contract';
 import { describe, expect, it } from 'vitest';
 
-import { createAudioFilterEffect } from './audioEffect.ts';
 import {
   createAudioStream,
   destroyAudioStream,

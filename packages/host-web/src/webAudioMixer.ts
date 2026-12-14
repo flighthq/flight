@@ -1,3 +1,4 @@
+import type { AudioEffect } from '@flighthq/audio-effects/contract';
 import type {
   AudioBusNodeHandle,
   AudioDeviceHandle,
@@ -6,7 +7,6 @@ import type {
 } from '@flighthq/host/contract';
 import { AudioDistanceModel } from '@flighthq/media/contract';
 import type {
-  AudioEffect,
   AudioEmitter,
   AudioListener,
   HostAudioDeviceCapability,

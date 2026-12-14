@@ -28,6 +28,9 @@
   },
   "references": [
     {
+      "path": "../audio-effects"
+    },
+    {
       "path": "../accessibility/tsconfig.contract.json"
     },
     {

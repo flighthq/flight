@@ -21,6 +21,7 @@ path = "tests/main.rs"
 
 [dependencies]
 flight-audio = { workspace = true }
+flight-audio-effects = { workspace = true }
 flight-bitmap = { workspace = true }
 flight-entity = { workspace = true }
 flight-host = { workspace = true }

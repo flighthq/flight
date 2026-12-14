@@ -670,6 +670,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-audio-effects"
+version = "0.8.0"
+dependencies = [
+ "flight-entity",
+]
+
+[[package]]
 name = "flight-bindgen"
 version = "0.8.0"
 dependencies = [
@@ -1175,6 +1182,7 @@ dependencies = [
 name = "flight-host-audio-mixer"
 version = "0.8.0"
 dependencies = [
+ "flight-audio-effects",
  "flight-entity",
  "flight-host",
  "flight-media",
@@ -1677,6 +1685,7 @@ name = "flight-media"
 version = "0.8.0"
 dependencies = [
  "flight-audio",
+ "flight-audio-effects",
  "flight-bitmap",
  "flight-entity",
  "flight-host",
@@ -2508,6 +2517,7 @@ dependencies = [
  "flight-app",
  "flight-assets",
  "flight-audio",
+ "flight-audio-effects",
  "flight-binpack",
  "flight-bitmap",
  "flight-bitmapfont",

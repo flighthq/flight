@@ -27,6 +27,7 @@ pub use flight_animation::*;
 pub use flight_app::*;
 pub use flight_assets::*;
 pub use flight_audio::*;
+pub use flight_audio_effects::*;
 pub use flight_binpack::*;
 pub use flight_bitmap::*;
 pub use flight_bitmapfont::*;
@@ -222,6 +223,10 @@ pub mod assets {
 
 pub mod audio {
     pub use flight_audio::*;
+}
+
+pub mod audio_effects {
+    pub use flight_audio_effects::*;
 }
 
 pub mod binpack {

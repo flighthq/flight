@@ -3,13 +3,13 @@ use std::sync::{Arc, RwLock};
 
 use flight_host::{AudioBufferHandle, AudioDeviceHandle, AudioSourceHandle, ProviderRef};
 use flight_host_audio_mixer::*;
-use flight_media::{
+use flight_audio_effects::{
     AUDIO_COMPRESSOR_EFFECT_KIND, AUDIO_DELAY_EFFECT_KIND, AUDIO_FILTER_EFFECT_KIND,
     AUDIO_REVERB_EFFECT_KIND, AudioEffectFields, AudioEffectRef, AudioFilterType,
-    HostAudioDeviceCapability, HostAudioMixerCapability, HostAudioStreamCapability,
     create_audio_delay_effect, create_audio_filter_effect, impl_audio_effect,
     initialize_audio_effect,
 };
+use flight_media::{HostAudioDeviceCapability, HostAudioMixerCapability, HostAudioStreamCapability};
 
 const RATE: f32 = 48_000.0;
 

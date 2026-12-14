@@ -103,6 +103,7 @@
     { "path": "./packages/textureatlas-formats" },
     { "path": "./packages/assets" },
     { "path": "./packages/audio" },
+    { "path": "./packages/audio-effects" },
     { "path": "./packages/font" },
     { "path": "./packages/font-formats" },
     { "path": "./packages/glyphatlas" },

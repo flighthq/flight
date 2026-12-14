@@ -41,6 +41,7 @@
     "@flighthq/accessibility": "*",
     "@flighthq/app": "*",
     "@flighthq/audio": "*",
+    "@flighthq/audio-effects": "*",
     "@flighthq/bitmap": "*",
     "@flighthq/clipboard": "*",
     "@flighthq/connectivity": "*",

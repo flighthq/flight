@@ -2,7 +2,7 @@
 
 use std::f32::consts::PI;
 
-use flight_media::{
+use flight_audio_effects::{
     AUDIO_DELAY_EFFECT_KIND, AUDIO_FILTER_EFFECT_KIND, AudioDelayEffect, AudioEffect,
     AudioFilterEffect, AudioFilterType,
 };

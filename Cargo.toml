@@ -13,6 +13,7 @@ default-members = [
     "crates/flight-app",
     "crates/flight-assets",
     "crates/flight-audio",
+    "crates/flight-audio-effects",
     "crates/flight-bindgen",
     "crates/flight-binpack",
     "crates/flight-bitmap",
@@ -198,6 +199,7 @@ type_complexity = "allow"
 flight-abc = { path = "crates/flight-abc", version = "0.8.0" }
 flight-assets = { path = "crates/flight-assets", version = "0.8.0" }
 flight-audio = { path = "crates/flight-audio", version = "0.8.0" }
+flight-audio-effects = { path = "crates/flight-audio-effects", version = "0.8.0" }
 flight-adjustments = { path = "crates/flight-adjustments", version = "0.8.0" }
 flight-binpack = { path = "crates/flight-binpack", version = "0.8.0" }
 flight-collision = { path = "crates/flight-collision", version = "0.8.0" }

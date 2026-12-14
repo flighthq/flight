@@ -2,7 +2,7 @@
 
 use flight_host::{AudioDeviceHandle, AudioSourceHandle};
 
-use crate::audio_effect::AudioEffectRef;
+use flight_audio_effects::contract::AudioEffectRef;
 use crate::types::*;
 
 // Gives a source its voice's chain; false when the host's sources apply no effects. The zero handle (a

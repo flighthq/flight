@@ -185,7 +185,7 @@ Rendering: `render`, `render-gl` / `render-wgpu`, 2D renderers (`scene2d-canvas`
 
 3D data: `mesh`, `lighting`, `texture`, `camera` (3D and 2D), `camera-controls`, `animation`, `skeleton3d`, `picking`, `scene3d-formats`.
 
-Resources: `image`, `image-codec`, `font`, `video`, `audio`, `binpack`, `textureatlas`, `loader`, `assets`, codecs (`texture-formats` / `textureatlas-formats` / `tilemap-formats`), `scene2d-resources` / `scene3d-resources`, `importdiagnostics`.
+Resources: `image`, `image-codec`, `font`, `video`, `audio`, `audio-effects`, `binpack`, `textureatlas`, `loader`, `assets`, codecs (`texture-formats` / `textureatlas-formats` / `tilemap-formats`), `scene2d-resources` / `scene3d-resources`, `importdiagnostics`.
 
 Animation and simulation: `spritesheet` / `spritesheet-formats`, `particles` / `particleemitter` / `particles-formats`, `timeline` / `movieclip`, `tween`, `motionpath`, `clock`, `easing`, `spring`, `skeleton2d` / `skeleton2d-formats`.
 

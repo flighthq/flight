@@ -34,6 +34,7 @@ const packageNamesByLayer: Readonly<Record<PackageLayer, readonly string[]>> = {
     '@flighthq/app',
     '@flighthq/assets',
     '@flighthq/audio',
+    '@flighthq/audio-effects',
     '@flighthq/binpack',
     '@flighthq/bitmap',
     '@flighthq/bitmapfont',

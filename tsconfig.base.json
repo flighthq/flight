@@ -145,6 +145,8 @@
       "@flighthq/assets/*": ["./packages/assets/src/*"],
       "@flighthq/audio": ["./packages/audio/src/index.ts"],
       "@flighthq/audio/*": ["./packages/audio/src/*"],
+      "@flighthq/audio-effects": ["./packages/audio-effects/src/index.ts"],
+      "@flighthq/audio-effects/*": ["./packages/audio-effects/src/*"],
       "@flighthq/font": ["./packages/font/src/index.ts"],
       "@flighthq/font/*": ["./packages/font/src/*"],
       "@flighthq/font-formats": ["./packages/font-formats/src/index.ts"],

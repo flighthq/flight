@@ -45,6 +45,7 @@ export type {
   AssetType,
 } from '@flighthq/assets/contract';
 export * from '@flighthq/audio';
+export * from '@flighthq/audio-effects';
 export * from '@flighthq/binpack';
 export type {
   BinPackHeuristic,

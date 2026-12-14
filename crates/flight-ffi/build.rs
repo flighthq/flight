@@ -637,6 +637,7 @@ const SCAN_CRATES: &[&str] = &[
     "flight-app",
     "flight-assets",
     "flight-audio",
+    "flight-audio-effects",
     "flight-binpack",
     "flight-bitmap",
     "flight-bitmapfont",

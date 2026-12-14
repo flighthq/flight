@@ -1,3 +1,4 @@
+import { createAudioDelayEffect, createAudioFilterEffect } from '@flighthq/audio-effects/contract';
 import { createAudioBuffer, createAudioResource } from '@flighthq/audio/contract';
 import type {
   AudioBusNodeHandle,
@@ -7,7 +8,6 @@ import type {
 } from '@flighthq/host/contract';
 
 import { pauseAudioChannel, playAudioResource, stopAudioChannel } from './audioChannel.ts';
-import { createAudioDelayEffect, createAudioFilterEffect } from './audioEffect.ts';
 import {
   addAudioBusToMixer,
   createAudioBus,

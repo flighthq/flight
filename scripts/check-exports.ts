@@ -27,6 +27,7 @@ const GOVERNED_PACKAGES = [
   'app',
   'assets',
   'audio',
+  'audio-effects',
   'binpack',
   'bitmap',
   'bitmapfont',

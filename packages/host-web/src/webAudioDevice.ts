@@ -1,5 +1,6 @@
+import type { AudioEffect } from '@flighthq/audio-effects/contract';
 import type { AudioBufferHandle, AudioDeviceHandle, AudioSourceHandle } from '@flighthq/host/contract';
-import type { AudioEffect, HostAudioDeviceCapability, HostAudioStreamCapability } from '@flighthq/media/contract';
+import type { HostAudioDeviceCapability, HostAudioStreamCapability } from '@flighthq/media/contract';
 
 import type { WebAudioEffectStage } from './webAudioEffect.ts';
 import { connectWebAudioEffectChain, isWebAudioEffectKindSupported } from './webAudioEffect.ts';

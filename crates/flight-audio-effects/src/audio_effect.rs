@@ -18,9 +18,10 @@ pub struct AudioEffectFields {
     pub kind: Kind,
 }
 
-/// The open audio-effect family: plain descriptors an engine applies in order on a bus. Custom kinds
-/// compose `AudioEffectFields` and implement this trait through `impl_audio_effect!`; an engine with no
-/// handler for a kind leaves it out and says so through `explain_audio_mixer_effect`. `Any` is a
+/// The open audio-effect family: plain descriptors an engine applies in order on a bus or voice. Custom
+/// kinds compose `AudioEffectFields` and implement this trait through `impl_audio_effect!`; an engine with
+/// no handler for a kind leaves it out and says so through `explain_audio_mixer_effect` or
+/// `explain_audio_device_effect`. `Any` is a
 /// supertrait so an engine can narrow a `&dyn AudioEffect` to the kind it looked up.
 pub trait AudioEffect: flight_entity::Entity + std::any::Any + fmt::Debug + Send + Sync {
     fn audio_effect_fields(&self) -> &AudioEffectFields;

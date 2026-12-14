@@ -4,14 +4,14 @@ import {
   AUDIO_FILTER_EFFECT_KIND,
   AUDIO_REVERB_EFFECT_KIND,
   AudioFilterType,
-} from '@flighthq/media/contract';
+} from '@flighthq/audio-effects/contract';
 import type {
   AudioCompressorEffect,
   AudioDelayEffect,
   AudioEffect,
   AudioFilterEffect,
   AudioReverbEffect,
-} from '@flighthq/media/contract';
+} from '@flighthq/audio-effects/contract';
 
 /**
  * The nodes of `effect` on `context`, or null for a kind the browser engine has no handler for. Bus and

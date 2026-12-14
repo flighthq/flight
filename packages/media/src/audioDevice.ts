@@ -1,6 +1,7 @@
+import type { AudioEffect } from '@flighthq/audio-effects/contract';
 import type { AudioDeviceHandle } from '@flighthq/host/contract';
 
-import type { AudioEffect, HostAudioDeviceCapability } from './types.ts';
+import type { HostAudioDeviceCapability } from './types.ts';
 import { AudioEffectExplanationReason } from './types.ts';
 
 /**
