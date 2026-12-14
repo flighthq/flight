@@ -84,6 +84,22 @@ export interface WindowBounds {
   height: number;
 }
 
+/** One portable focus observation for a caller-owned window target. */
+export interface WindowFocusData {
+  focused: boolean;
+}
+
+/** One portable logical content-size observation for a caller-owned window target. */
+export interface WindowResizeData {
+  width: number;
+  height: number;
+}
+
+/** One portable device-scale observation for a caller-owned window target. */
+export interface WindowScaleData {
+  devicePixelRatio: number;
+}
+
 // A host-defined native window identity. Electron supplies a BrowserWindow, Tauri supplies its Window,
 // and lower-level hosts may use an integer or opaque object handle, so the common contract deliberately
 // does not narrow the representation.

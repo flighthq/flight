@@ -122,6 +122,29 @@ pub struct WindowBounds {
     pub height: f32,
 }
 
+/// One portable focus observation for a caller-owned window target.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(C)]
+pub struct WindowFocusData {
+    pub focused: bool,
+}
+
+/// One portable logical content-size observation for a caller-owned window target.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(C)]
+pub struct WindowResizeData {
+    pub width: f32,
+    pub height: f32,
+}
+
+/// One portable device-scale observation for a caller-owned window target.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+// flight-lint: allow(f64) device pixel ratio is a platform scale factor carried as a TS number
+#[repr(C)]
+pub struct WindowScaleData {
+    pub device_pixel_ratio: f64,
+}
+
 /// Provider-bound identity of an element that can enter fullscreen (TS `FullscreenTargetHandle`, a
 /// branded Entity).
 #[derive(Default)]

@@ -42,6 +42,9 @@ import {
   detachWindowResize,
   detachWindowState,
   detachWindowVisibility,
+  dispatchWindowFocus,
+  dispatchWindowResize,
+  dispatchWindowScale,
   disposeAppWindow,
   exitAppWindowFullscreen,
   exitAppInputPointerLock,
@@ -666,13 +669,17 @@ describe('attachWindowDropFile', () => {
 describe('attachWindowFocus', () => {
   it('emits onFocusIn from host focus ingress', () => {
     const win = createAppWindow();
-    let called = false;
+    let called = 0;
     connectSignal(win.onFocusIn, () => {
-      called = true;
+      called++;
     });
     attachWindowFocus(host.input.focus, win, createHostTarget());
     host.input.focus.emitFocus();
-    expect(called).toBe(true);
+    expect(win.focused).toBe(true);
+    dispatchWindowFocus(win, { focused: false });
+    dispatchWindowFocus(win, { focused: true });
+    expect(win.focused).toBe(true);
+    expect(called).toBe(2);
   });
 
   it('emits onFocusOut from host blur ingress', () => {
@@ -767,18 +774,20 @@ describe('attachWindowOrientation', () => {
 describe('attachWindowResize', () => {
   it('emits onResize and updates dimensions', () => {
     const win = createAppWindow();
-    let called = false;
+    let called = 0;
     connectSignal(win.onResize, () => {
-      called = true;
+      called++;
     });
 
     attachWindowResize(host.window, win, createWindowResizeTarget());
     host.window.emitResize(1280, 720, 2);
+    dispatchWindowResize(win, { width: 800, height: 600 });
+    dispatchWindowScale(win, { devicePixelRatio: 1.5 });
 
-    expect(called).toBe(true);
-    expect(win.width).toBe(1280);
-    expect(win.height).toBe(720);
-    expect(win.devicePixelRatio).toBe(2);
+    expect(called).toBe(3);
+    expect(win.width).toBe(800);
+    expect(win.height).toBe(600);
+    expect(win.devicePixelRatio).toBe(1.5);
   });
 
   it('replaces a previous observer when called again', () => {

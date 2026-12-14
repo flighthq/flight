@@ -137,67 +137,67 @@ function buildInputIngressSink(manager: InputManagerRaw): InputIngressSink {
   const captured = manager;
   const gamepadAxisMove: (arg0: Readonly<InputGamepadAxisData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputGamepadAxisData>) => emitGamepadAxisMove(manager_1, data);
+    return (data: Readonly<InputGamepadAxisData>) => dispatchInputGamepadAxisMove(manager_1, data);
   })();
   const gamepadButtonDown: (arg0: Readonly<InputGamepadButtonData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputGamepadButtonData>) => emitGamepadButtonDown(manager_1, data);
+    return (data: Readonly<InputGamepadButtonData>) => dispatchInputGamepadButtonDown(manager_1, data);
   })();
   const gamepadButtonUp: (arg0: Readonly<InputGamepadButtonData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputGamepadButtonData>) => emitGamepadButtonUp(manager_1, data);
+    return (data: Readonly<InputGamepadButtonData>) => dispatchInputGamepadButtonUp(manager_1, data);
   })();
   const gamepadConnect: (arg0: Readonly<InputGamepadConnectData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputGamepadConnectData>) => emitGamepadConnect(manager_1, data);
+    return (data: Readonly<InputGamepadConnectData>) => dispatchInputGamepadConnect(manager_1, data);
   })();
   const gamepadDisconnect: (arg0: Readonly<InputGamepadConnectData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputGamepadConnectData>) => emitGamepadDisconnect(manager_1, data);
+    return (data: Readonly<InputGamepadConnectData>) => dispatchInputGamepadDisconnect(manager_1, data);
   })();
   const keyDown: (arg0: Readonly<InputKeyboardData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputKeyboardData>) => emitKeyDown(manager_1, data);
+    return (data: Readonly<InputKeyboardData>) => dispatchInputKeyDown(manager_1, data);
   })();
   const keyUp: (arg0: Readonly<InputKeyboardData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputKeyboardData>) => emitKeyUp(manager_1, data);
+    return (data: Readonly<InputKeyboardData>) => dispatchInputKeyUp(manager_1, data);
   })();
   const pointerCancel: (arg0: Readonly<InputPointerData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputPointerData>) => emitPointerCancel(manager_1, data);
+    return (data: Readonly<InputPointerData>) => dispatchInputPointerCancel(manager_1, data);
   })();
   const pointerDown: (arg0: Readonly<InputPointerData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputPointerData>) => emitPointerDown(manager_1, data);
+    return (data: Readonly<InputPointerData>) => dispatchInputPointerDown(manager_1, data);
   })();
   const pointerLeave: (arg0: Readonly<InputPointerData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputPointerData>) => emitPointerLeave(manager_1, data);
+    return (data: Readonly<InputPointerData>) => dispatchInputPointerLeave(manager_1, data);
   })();
   const pointerMove: (arg0: Readonly<InputPointerData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputPointerData>) => emitPointerMove(manager_1, data);
+    return (data: Readonly<InputPointerData>) => dispatchInputPointerMove(manager_1, data);
   })();
   const pointerMoveRelative: (arg0: Readonly<InputPointerData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputPointerData>) => emitPointerMoveRelative(manager_1, data);
+    return (data: Readonly<InputPointerData>) => dispatchInputPointerMoveRelative(manager_1, data);
   })();
   const pointerUp: (arg0: Readonly<InputPointerData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputPointerData>) => emitPointerUp(manager_1, data);
+    return (data: Readonly<InputPointerData>) => dispatchInputPointerUp(manager_1, data);
   })();
   const textEdit: (arg0: Readonly<InputTextData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputTextData>) => emitTextEdit(manager_1, data);
+    return (data: Readonly<InputTextData>) => dispatchInputTextEdit(manager_1, data);
   })();
   const textInput: (arg0: Readonly<InputTextData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputTextData>) => emitTextInput(manager_1, data);
+    return (data: Readonly<InputTextData>) => dispatchInputTextInput(manager_1, data);
   })();
   const wheel: (arg0: Readonly<InputPointerData>) => void = (() => {
     const manager_1 = captured;
-    return (data: Readonly<InputPointerData>) => emitWheel(manager_1, data);
+    return (data: Readonly<InputPointerData>) => dispatchInputWheel(manager_1, data);
   })();
   const isEnabled: () => boolean = (() => {
     const manager_1 = captured;
@@ -283,7 +283,11 @@ export function setInputTextCandidateRectangle(
   return hostInputTextInput.setCandidateRectangle(source, rectangle);
 }
 
-function emitGamepadAxisMove(manager: InputManagerRaw, data: Readonly<InputGamepadAxisData>): void {
+/** Dispatches one normalized gamepad-axis event directly to `manager`, honoring its enabled flag. */
+export function dispatchInputGamepadAxisMove(
+  manager: InputManagerRaw,
+  data: Readonly<InputGamepadAxisData>,
+): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -291,7 +295,11 @@ function emitGamepadAxisMove(manager: InputManagerRaw, data: Readonly<InputGamep
   emitSignal(signal, data);
 }
 
-function emitGamepadButtonDown(manager: InputManagerRaw, data: Readonly<InputGamepadButtonData>): void {
+/** Dispatches one normalized gamepad-button-down event directly to `manager`. */
+export function dispatchInputGamepadButtonDown(
+  manager: InputManagerRaw,
+  data: Readonly<InputGamepadButtonData>,
+): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -299,7 +307,11 @@ function emitGamepadButtonDown(manager: InputManagerRaw, data: Readonly<InputGam
   emitSignal(signal, data);
 }
 
-function emitGamepadButtonUp(manager: InputManagerRaw, data: Readonly<InputGamepadButtonData>): void {
+/** Dispatches one normalized gamepad-button-up event directly to `manager`. */
+export function dispatchInputGamepadButtonUp(
+  manager: InputManagerRaw,
+  data: Readonly<InputGamepadButtonData>,
+): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -307,7 +319,11 @@ function emitGamepadButtonUp(manager: InputManagerRaw, data: Readonly<InputGamep
   emitSignal(signal, data);
 }
 
-function emitGamepadConnect(manager: InputManagerRaw, data: Readonly<InputGamepadConnectData>): void {
+/** Dispatches one normalized gamepad-connect event directly to `manager`. */
+export function dispatchInputGamepadConnect(
+  manager: InputManagerRaw,
+  data: Readonly<InputGamepadConnectData>,
+): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -315,7 +331,11 @@ function emitGamepadConnect(manager: InputManagerRaw, data: Readonly<InputGamepa
   emitSignal(signal, data);
 }
 
-function emitGamepadDisconnect(manager: InputManagerRaw, data: Readonly<InputGamepadConnectData>): void {
+/** Dispatches one normalized gamepad-disconnect event directly to `manager`. */
+export function dispatchInputGamepadDisconnect(
+  manager: InputManagerRaw,
+  data: Readonly<InputGamepadConnectData>,
+): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -323,7 +343,8 @@ function emitGamepadDisconnect(manager: InputManagerRaw, data: Readonly<InputGam
   emitSignal(signal, data);
 }
 
-function emitKeyDown(manager: InputManagerRaw, data: Readonly<InputKeyboardData>): void {
+/** Dispatches one normalized key-down event directly to `manager`. */
+export function dispatchInputKeyDown(manager: InputManagerRaw, data: Readonly<InputKeyboardData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -331,7 +352,8 @@ function emitKeyDown(manager: InputManagerRaw, data: Readonly<InputKeyboardData>
   emitSignal(signal, data);
 }
 
-function emitKeyUp(manager: InputManagerRaw, data: Readonly<InputKeyboardData>): void {
+/** Dispatches one normalized key-up event directly to `manager`. */
+export function dispatchInputKeyUp(manager: InputManagerRaw, data: Readonly<InputKeyboardData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -339,7 +361,8 @@ function emitKeyUp(manager: InputManagerRaw, data: Readonly<InputKeyboardData>):
   emitSignal(signal, data);
 }
 
-function emitPointerCancel(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+/** Dispatches one normalized pointer-cancel event directly to `manager`. */
+export function dispatchInputPointerCancel(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -347,7 +370,8 @@ function emitPointerCancel(manager: InputManagerRaw, data: Readonly<InputPointer
   emitSignal(signal, data);
 }
 
-function emitPointerDown(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+/** Dispatches one normalized pointer-down event directly to `manager`. */
+export function dispatchInputPointerDown(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -355,7 +379,8 @@ function emitPointerDown(manager: InputManagerRaw, data: Readonly<InputPointerDa
   emitSignal(signal, data);
 }
 
-function emitPointerLeave(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+/** Dispatches one normalized pointer-leave event directly to `manager`. */
+export function dispatchInputPointerLeave(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -363,7 +388,8 @@ function emitPointerLeave(manager: InputManagerRaw, data: Readonly<InputPointerD
   emitSignal(signal, data);
 }
 
-function emitPointerMove(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+/** Dispatches one normalized pointer-move event directly to `manager`. */
+export function dispatchInputPointerMove(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -371,7 +397,8 @@ function emitPointerMove(manager: InputManagerRaw, data: Readonly<InputPointerDa
   emitSignal(signal, data);
 }
 
-function emitPointerMoveRelative(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+/** Dispatches one normalized relative-pointer-move event directly to `manager`. */
+export function dispatchInputPointerMoveRelative(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -379,7 +406,8 @@ function emitPointerMoveRelative(manager: InputManagerRaw, data: Readonly<InputP
   emitSignal(signal, data);
 }
 
-function emitPointerUp(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+/** Dispatches one normalized pointer-up event directly to `manager`. */
+export function dispatchInputPointerUp(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -387,7 +415,8 @@ function emitPointerUp(manager: InputManagerRaw, data: Readonly<InputPointerData
   emitSignal(signal, data);
 }
 
-function emitTextEdit(manager: InputManagerRaw, data: Readonly<InputTextData>): void {
+/** Dispatches one normalized in-progress text-edit event directly to `manager`. */
+export function dispatchInputTextEdit(manager: InputManagerRaw, data: Readonly<InputTextData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -395,7 +424,8 @@ function emitTextEdit(manager: InputManagerRaw, data: Readonly<InputTextData>): 
   emitSignal(signal, data);
 }
 
-function emitTextInput(manager: InputManagerRaw, data: Readonly<InputTextData>): void {
+/** Dispatches one normalized committed text-input event directly to `manager`. */
+export function dispatchInputTextInput(manager: InputManagerRaw, data: Readonly<InputTextData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -403,7 +433,8 @@ function emitTextInput(manager: InputManagerRaw, data: Readonly<InputTextData>):
   emitSignal(signal, data);
 }
 
-function emitWheel(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+/** Dispatches one normalized wheel event directly to `manager`. */
+export function dispatchInputWheel(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }

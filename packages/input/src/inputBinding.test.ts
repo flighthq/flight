@@ -16,6 +16,8 @@ import {
   detachRelativePointerInput,
   detachTextInput,
   detachWheelInput,
+  dispatchInputKeyDown,
+  dispatchInputPointerLeave,
   setInputTextCandidateRectangle,
 } from './contract.ts';
 import type {
@@ -120,10 +122,12 @@ describe('attachKeyboardInput', () => {
     attachKeyboardInput(host, manager, createSource(), undefined);
     const sink = recorder.sinks.value[0];
     sink.keyDown(keyboardData(65));
-    expect(events.value.length !== 0).toBe(true);
+    dispatchInputKeyDown(manager, keyboardData(66));
+    expect(events.value.length).toEqual(2);
     manager!.enabled = false;
     sink.keyDown(keyboardData(65));
-    expect(events.value.length).toEqual(1);
+    dispatchInputKeyDown(manager, keyboardData(66));
+    expect(events.value.length).toEqual(2);
   });
 });
 
@@ -148,7 +152,7 @@ describe('attachPointerInput', () => {
       isPrimary: true,
       metaKey: false,
       pointerId: 0,
-      pointerType: 'mouse',
+      pointerType: 'touch',
       pressure: 0,
       shiftKey: false,
       tiltX: 0,
@@ -161,9 +165,14 @@ describe('attachPointerInput', () => {
       y: 4,
     };
     sink.pointerLeave(data);
+    dispatchInputPointerLeave(manager, data);
     manager!.enabled = false;
     sink.pointerLeave(data);
-    expect(seen).toEqual([[12, 3]]);
+    dispatchInputPointerLeave(manager, data);
+    expect(seen).toEqual([
+      [12, 3],
+      [12, 3],
+    ]);
   });
 
   it('reattaching the same source releases the old origin once', () => {

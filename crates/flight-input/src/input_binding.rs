@@ -115,67 +115,79 @@ fn build_input_ingress_sink(manager: &Ref<InputManager>) -> InputIngressSink {
     let captured = manager.clone();
     let gamepad_axis_move: Arc<dyn Fn(&InputGamepadAxisData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputGamepadAxisData| emit_gamepad_axis_move(&manager, data))
+        Arc::new(move |data: &InputGamepadAxisData| {
+            dispatch_input_gamepad_axis_move(&manager, data)
+        })
     };
     let gamepad_button_down: Arc<dyn Fn(&InputGamepadButtonData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputGamepadButtonData| emit_gamepad_button_down(&manager, data))
+        Arc::new(move |data: &InputGamepadButtonData| {
+            dispatch_input_gamepad_button_down(&manager, data)
+        })
     };
     let gamepad_button_up: Arc<dyn Fn(&InputGamepadButtonData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputGamepadButtonData| emit_gamepad_button_up(&manager, data))
+        Arc::new(move |data: &InputGamepadButtonData| {
+            dispatch_input_gamepad_button_up(&manager, data)
+        })
     };
     let gamepad_connect: Arc<dyn Fn(&InputGamepadConnectData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputGamepadConnectData| emit_gamepad_connect(&manager, data))
+        Arc::new(move |data: &InputGamepadConnectData| {
+            dispatch_input_gamepad_connect(&manager, data)
+        })
     };
     let gamepad_disconnect: Arc<dyn Fn(&InputGamepadConnectData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputGamepadConnectData| emit_gamepad_disconnect(&manager, data))
+        Arc::new(move |data: &InputGamepadConnectData| {
+            dispatch_input_gamepad_disconnect(&manager, data)
+        })
     };
     let key_down: Arc<dyn Fn(&InputKeyboardData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputKeyboardData| emit_key_down(&manager, data))
+        Arc::new(move |data: &InputKeyboardData| dispatch_input_key_down(&manager, data))
     };
     let key_up: Arc<dyn Fn(&InputKeyboardData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputKeyboardData| emit_key_up(&manager, data))
+        Arc::new(move |data: &InputKeyboardData| dispatch_input_key_up(&manager, data))
     };
     let pointer_cancel: Arc<dyn Fn(&InputPointerData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputPointerData| emit_pointer_cancel(&manager, data))
+        Arc::new(move |data: &InputPointerData| dispatch_input_pointer_cancel(&manager, data))
     };
     let pointer_down: Arc<dyn Fn(&InputPointerData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputPointerData| emit_pointer_down(&manager, data))
+        Arc::new(move |data: &InputPointerData| dispatch_input_pointer_down(&manager, data))
     };
     let pointer_leave: Arc<dyn Fn(&InputPointerData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputPointerData| emit_pointer_leave(&manager, data))
+        Arc::new(move |data: &InputPointerData| dispatch_input_pointer_leave(&manager, data))
     };
     let pointer_move: Arc<dyn Fn(&InputPointerData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputPointerData| emit_pointer_move(&manager, data))
+        Arc::new(move |data: &InputPointerData| dispatch_input_pointer_move(&manager, data))
     };
     let pointer_move_relative: Arc<dyn Fn(&InputPointerData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputPointerData| emit_pointer_move_relative(&manager, data))
+        Arc::new(move |data: &InputPointerData| {
+            dispatch_input_pointer_move_relative(&manager, data)
+        })
     };
     let pointer_up: Arc<dyn Fn(&InputPointerData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputPointerData| emit_pointer_up(&manager, data))
+        Arc::new(move |data: &InputPointerData| dispatch_input_pointer_up(&manager, data))
     };
     let text_edit: Arc<dyn Fn(&InputTextData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputTextData| emit_text_edit(&manager, data))
+        Arc::new(move |data: &InputTextData| dispatch_input_text_edit(&manager, data))
     };
     let text_input: Arc<dyn Fn(&InputTextData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputTextData| emit_text_input(&manager, data))
+        Arc::new(move |data: &InputTextData| dispatch_input_text_input(&manager, data))
     };
     let wheel: Arc<dyn Fn(&InputPointerData) + Send + Sync> = {
         let manager = captured.clone();
-        Arc::new(move |data: &InputPointerData| emit_wheel(&manager, data))
+        Arc::new(move |data: &InputPointerData| dispatch_input_wheel(&manager, data))
     };
     let is_enabled: Arc<dyn Fn() -> bool + Send + Sync> = {
         let manager = captured.clone();
@@ -242,7 +254,8 @@ pub fn detach_wheel_input(manager: &Ref<InputManager>, source: &InputIngressSour
     clear_input_binding(manager, source, InputBindingKind::Wheel);
 }
 
-fn emit_gamepad_axis_move(manager: &Ref<InputManager>, data: &InputGamepadAxisData) {
+/// Dispatches one normalized gamepad-axis event directly to `manager`, honoring its enabled flag.
+pub fn dispatch_input_gamepad_axis_move(manager: &Ref<InputManager>, data: &InputGamepadAxisData) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -250,7 +263,11 @@ fn emit_gamepad_axis_move(manager: &Ref<InputManager>, data: &InputGamepadAxisDa
     emit_signal(&signal, data);
 }
 
-fn emit_gamepad_button_down(manager: &Ref<InputManager>, data: &InputGamepadButtonData) {
+/// Dispatches one normalized gamepad-button-down event directly to `manager`.
+pub fn dispatch_input_gamepad_button_down(
+    manager: &Ref<InputManager>,
+    data: &InputGamepadButtonData,
+) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -258,7 +275,11 @@ fn emit_gamepad_button_down(manager: &Ref<InputManager>, data: &InputGamepadButt
     emit_signal(&signal, data);
 }
 
-fn emit_gamepad_button_up(manager: &Ref<InputManager>, data: &InputGamepadButtonData) {
+/// Dispatches one normalized gamepad-button-up event directly to `manager`.
+pub fn dispatch_input_gamepad_button_up(
+    manager: &Ref<InputManager>,
+    data: &InputGamepadButtonData,
+) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -266,7 +287,8 @@ fn emit_gamepad_button_up(manager: &Ref<InputManager>, data: &InputGamepadButton
     emit_signal(&signal, data);
 }
 
-fn emit_gamepad_connect(manager: &Ref<InputManager>, data: &InputGamepadConnectData) {
+/// Dispatches one normalized gamepad-connect event directly to `manager`.
+pub fn dispatch_input_gamepad_connect(manager: &Ref<InputManager>, data: &InputGamepadConnectData) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -274,7 +296,11 @@ fn emit_gamepad_connect(manager: &Ref<InputManager>, data: &InputGamepadConnectD
     emit_signal(&signal, data);
 }
 
-fn emit_gamepad_disconnect(manager: &Ref<InputManager>, data: &InputGamepadConnectData) {
+/// Dispatches one normalized gamepad-disconnect event directly to `manager`.
+pub fn dispatch_input_gamepad_disconnect(
+    manager: &Ref<InputManager>,
+    data: &InputGamepadConnectData,
+) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -282,7 +308,8 @@ fn emit_gamepad_disconnect(manager: &Ref<InputManager>, data: &InputGamepadConne
     emit_signal(&signal, data);
 }
 
-fn emit_key_down(manager: &Ref<InputManager>, data: &InputKeyboardData) {
+/// Dispatches one normalized key-down event directly to `manager`.
+pub fn dispatch_input_key_down(manager: &Ref<InputManager>, data: &InputKeyboardData) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -290,7 +317,8 @@ fn emit_key_down(manager: &Ref<InputManager>, data: &InputKeyboardData) {
     emit_signal(&signal, data);
 }
 
-fn emit_key_up(manager: &Ref<InputManager>, data: &InputKeyboardData) {
+/// Dispatches one normalized key-up event directly to `manager`.
+pub fn dispatch_input_key_up(manager: &Ref<InputManager>, data: &InputKeyboardData) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -298,7 +326,8 @@ fn emit_key_up(manager: &Ref<InputManager>, data: &InputKeyboardData) {
     emit_signal(&signal, data);
 }
 
-fn emit_pointer_cancel(manager: &Ref<InputManager>, data: &InputPointerData) {
+/// Dispatches one normalized pointer-cancel event directly to `manager`.
+pub fn dispatch_input_pointer_cancel(manager: &Ref<InputManager>, data: &InputPointerData) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -306,7 +335,8 @@ fn emit_pointer_cancel(manager: &Ref<InputManager>, data: &InputPointerData) {
     emit_signal(&signal, data);
 }
 
-fn emit_pointer_down(manager: &Ref<InputManager>, data: &InputPointerData) {
+/// Dispatches one normalized pointer-down event directly to `manager`.
+pub fn dispatch_input_pointer_down(manager: &Ref<InputManager>, data: &InputPointerData) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -314,7 +344,8 @@ fn emit_pointer_down(manager: &Ref<InputManager>, data: &InputPointerData) {
     emit_signal(&signal, data);
 }
 
-fn emit_pointer_leave(manager: &Ref<InputManager>, data: &InputPointerData) {
+/// Dispatches one normalized pointer-leave event directly to `manager`.
+pub fn dispatch_input_pointer_leave(manager: &Ref<InputManager>, data: &InputPointerData) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -322,7 +353,8 @@ fn emit_pointer_leave(manager: &Ref<InputManager>, data: &InputPointerData) {
     emit_signal(&signal, data);
 }
 
-fn emit_pointer_move(manager: &Ref<InputManager>, data: &InputPointerData) {
+/// Dispatches one normalized pointer-move event directly to `manager`.
+pub fn dispatch_input_pointer_move(manager: &Ref<InputManager>, data: &InputPointerData) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -330,7 +362,8 @@ fn emit_pointer_move(manager: &Ref<InputManager>, data: &InputPointerData) {
     emit_signal(&signal, data);
 }
 
-fn emit_pointer_move_relative(manager: &Ref<InputManager>, data: &InputPointerData) {
+/// Dispatches one normalized relative-pointer-move event directly to `manager`.
+pub fn dispatch_input_pointer_move_relative(manager: &Ref<InputManager>, data: &InputPointerData) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -338,7 +371,8 @@ fn emit_pointer_move_relative(manager: &Ref<InputManager>, data: &InputPointerDa
     emit_signal(&signal, data);
 }
 
-fn emit_pointer_up(manager: &Ref<InputManager>, data: &InputPointerData) {
+/// Dispatches one normalized pointer-up event directly to `manager`.
+pub fn dispatch_input_pointer_up(manager: &Ref<InputManager>, data: &InputPointerData) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -346,7 +380,8 @@ fn emit_pointer_up(manager: &Ref<InputManager>, data: &InputPointerData) {
     emit_signal(&signal, data);
 }
 
-fn emit_text_edit(manager: &Ref<InputManager>, data: &InputTextData) {
+/// Dispatches one normalized in-progress text-edit event directly to `manager`.
+pub fn dispatch_input_text_edit(manager: &Ref<InputManager>, data: &InputTextData) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -354,7 +389,8 @@ fn emit_text_edit(manager: &Ref<InputManager>, data: &InputTextData) {
     emit_signal(&signal, data);
 }
 
-fn emit_text_input(manager: &Ref<InputManager>, data: &InputTextData) {
+/// Dispatches one normalized committed text-input event directly to `manager`.
+pub fn dispatch_input_text_input(manager: &Ref<InputManager>, data: &InputTextData) {
     if !is_manager_enabled(manager) {
         return;
     }
@@ -362,7 +398,8 @@ fn emit_text_input(manager: &Ref<InputManager>, data: &InputTextData) {
     emit_signal(&signal, data);
 }
 
-fn emit_wheel(manager: &Ref<InputManager>, data: &InputPointerData) {
+/// Dispatches one normalized wheel event directly to `manager`.
+pub fn dispatch_input_wheel(manager: &Ref<InputManager>, data: &InputPointerData) {
     if !is_manager_enabled(manager) {
         return;
     }

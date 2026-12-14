@@ -36,8 +36,11 @@ import type {
   NativeWindowHandle,
   WindowAttachmentOwnership,
   WindowBounds,
+  WindowFocusData,
   WindowOptions,
+  WindowResizeData,
   WindowResizeTargetHandle,
+  WindowScaleData,
 } from './types/contract.ts';
 
 const kClose = Symbol();
@@ -131,8 +134,8 @@ export function attachWindowFocus(
     kFocus,
     hostInputFocus.subscribe(
       target,
-      () => emitSignal(win.onFocusIn, undefined),
-      () => emitSignal(win.onFocusOut, undefined),
+      () => dispatchWindowFocus(win, { focused: true }),
+      () => dispatchWindowFocus(win, { focused: false }),
     ),
   );
 }
@@ -197,12 +200,44 @@ export function attachWindowResize(
   observers.set(
     kResize,
     hostWindowGeometry.subscribeResize(target, (width, height, devicePixelRatio) => {
-      win.width = width;
-      win.height = height;
-      win.devicePixelRatio = devicePixelRatio;
-      emitSignal(win.onResize, undefined);
+      dispatchWindowMetrics(win, { width, height }, { devicePixelRatio });
     }),
   );
+}
+
+/**
+ * Dispatches a portable focus observation to `win`, updating its mirror and emitting the matching
+ * focus signal. Native hosts and embedding callers use this same normalized path.
+ */
+export function dispatchWindowFocus(win: AppWindow, data: Readonly<WindowFocusData>): void {
+  win.focused = data.focused;
+  emitSignal(data.focused ? win.onFocusIn : win.onFocusOut, undefined);
+}
+
+/** Dispatches a portable logical content-size observation to `win`. */
+export function dispatchWindowResize(win: AppWindow, data: Readonly<WindowResizeData>): void {
+  dispatchWindowMetrics(win, data, undefined);
+}
+
+/**
+ * Dispatches a portable device-scale observation to `win`. Scale affects layout in the same way
+ * as a resize, so it emits `onResize` after updating the window mirror.
+ */
+export function dispatchWindowScale(win: AppWindow, data: Readonly<WindowScaleData>): void {
+  dispatchWindowMetrics(win, undefined, data);
+}
+
+function dispatchWindowMetrics(
+  win: AppWindow,
+  resize: Readonly<WindowResizeData> | undefined,
+  scale: Readonly<WindowScaleData> | undefined,
+): void {
+  if (resize !== undefined) {
+    win.width = resize.width;
+    win.height = resize.height;
+  }
+  if (scale !== undefined) win.devicePixelRatio = scale.devicePixelRatio;
+  emitSignal(win.onResize, undefined);
 }
 
 // Mirrors host minimize/maximize state onto win.minimized / win.maximized, emitting onMinimize when the

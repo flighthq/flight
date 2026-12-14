@@ -882,15 +882,21 @@ pub fn attach_window_focus(
     win: &Ref<AppWindow>,
     target: &InputTargetHandle,
 ) {
-    let (focus_in, focus_out) = {
-        let guard = win.read().unwrap();
-        (guard.on_focus_in.clone(), guard.on_focus_out.clone())
-    };
+    let focus_owner = Arc::downgrade(win);
+    let blur_owner = Arc::downgrade(win);
     replace_window_observer(win, AppWindowObserverKey::Focus, || {
         return (host_input_focus.subscribe)(
             target,
-            Arc::new(move || emit_signal(&focus_in, &())),
-            Arc::new(move || emit_signal(&focus_out, &())),
+            Arc::new(move || {
+                if let Some(win) = focus_owner.upgrade() {
+                    dispatch_window_focus(&win, &WindowFocusData { focused: true });
+                }
+            }),
+            Arc::new(move || {
+                if let Some(win) = blur_owner.upgrade() {
+                    dispatch_window_focus(&win, &WindowFocusData { focused: false });
+                }
+            }),
         );
     });
 }
@@ -992,17 +998,59 @@ pub fn attach_window_resize(
                 let Some(win) = owner.upgrade() else {
                     return;
                 };
-                let signal = {
-                    let mut guard = win.write().unwrap();
-                    guard.width = width;
-                    guard.height = height;
-                    guard.device_pixel_ratio = device_pixel_ratio;
-                    guard.on_resize.clone()
-                };
-                emit_signal(&signal, &());
+                dispatch_window_metrics(
+                    &win,
+                    Some(&WindowResizeData { width, height }),
+                    Some(&WindowScaleData { device_pixel_ratio }),
+                );
             }),
         );
     });
+}
+
+/// Dispatches a portable focus observation to `win`, updating its mirror and emitting the matching
+/// focus signal. Native hosts and embedding callers use this same normalized path.
+pub fn dispatch_window_focus(win: &Ref<AppWindow>, data: &WindowFocusData) {
+    let signal = {
+        let mut guard = win.write().unwrap();
+        guard.focused = data.focused;
+        if data.focused {
+            guard.on_focus_in.clone()
+        } else {
+            guard.on_focus_out.clone()
+        }
+    };
+    emit_signal(&signal, &());
+}
+
+/// Dispatches a portable logical content-size observation to `win`.
+pub fn dispatch_window_resize(win: &Ref<AppWindow>, data: &WindowResizeData) {
+    dispatch_window_metrics(win, Some(data), None);
+}
+
+/// Dispatches a portable device-scale observation to `win`. Scale affects layout in the same way
+/// as a resize, so it emits `on_resize` after updating the window mirror.
+pub fn dispatch_window_scale(win: &Ref<AppWindow>, data: &WindowScaleData) {
+    dispatch_window_metrics(win, None, Some(data));
+}
+
+fn dispatch_window_metrics(
+    win: &Ref<AppWindow>,
+    resize: Option<&WindowResizeData>,
+    scale: Option<&WindowScaleData>,
+) {
+    let signal = {
+        let mut guard = win.write().unwrap();
+        if let Some(resize) = resize {
+            guard.width = resize.width;
+            guard.height = resize.height;
+        }
+        if let Some(scale) = scale {
+            guard.device_pixel_ratio = scale.device_pixel_ratio;
+        }
+        guard.on_resize.clone()
+    };
+    emit_signal(&signal, &());
 }
 
 /// Mirrors host minimize/maximize state onto `win.minimized` / `win.maximized`, emitting

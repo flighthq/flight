@@ -306,7 +306,11 @@ mod attach_window_focus {
         let focused = count(&win, |w| &w.on_focus_in);
         attach_window_focus(&backend.capability, &win, &target());
         backend.emit_focus();
-        assert_eq!(hits(&focused), 1);
+        assert!(win.read().unwrap().focused);
+        dispatch_window_focus(&win, &WindowFocusData { focused: false });
+        dispatch_window_focus(&win, &WindowFocusData { focused: true });
+        assert!(win.read().unwrap().focused);
+        assert_eq!(hits(&focused), 2);
     }
 
     #[test]
@@ -405,11 +409,24 @@ mod attach_window_resize {
         let resized = count(&win, |w| &w.on_resize);
         attach_window_resize(&backend.geometry(), &win, &resize_target());
         backend.emit_resize(1280.0, 720.0, 2.0);
-        assert_eq!(hits(&resized), 1);
+        dispatch_window_resize(
+            &win,
+            &WindowResizeData {
+                width: 800.0,
+                height: 600.0,
+            },
+        );
+        dispatch_window_scale(
+            &win,
+            &WindowScaleData {
+                device_pixel_ratio: 1.5,
+            },
+        );
+        assert_eq!(hits(&resized), 3);
         let guard = win.read().unwrap();
         assert_eq!(
             (guard.width, guard.height, guard.device_pixel_ratio),
-            (1280.0, 720.0, 2.0)
+            (800.0, 600.0, 1.5)
         );
     }
 

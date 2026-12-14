@@ -141,11 +141,13 @@ mod attach_keyboard_input {
         attach_keyboard_input(&host, &manager, &create_source(), None);
         let sink = recorder.sinks.lock().unwrap()[0].clone();
         (sink.key_down)(&keyboard_data(65));
-        assert!(!events.lock().unwrap().is_empty());
+        dispatch_input_key_down(&manager, &keyboard_data(66));
+        assert_eq!(events.lock().unwrap().len(), 2);
 
         manager.write().unwrap().enabled = false;
         (sink.key_down)(&keyboard_data(65));
-        assert_eq!(events.lock().unwrap().len(), 1);
+        dispatch_input_key_down(&manager, &keyboard_data(66));
+        assert_eq!(events.lock().unwrap().len(), 2);
     }
 }
 
@@ -158,23 +160,46 @@ mod attach_pointer_input {
         let recorder = create_recorder();
         let host = recording_host(recorder.clone());
         let manager = create_input_manager();
-        let seen = Arc::new(Mutex::new(None));
+        let seen = Arc::new(Mutex::new(Vec::new()));
         let captured = seen.clone();
         connect_signal(
             &manager.read().unwrap().on_pointer_down.clone(),
             Arc::new(move |data: &InputPointerData| {
-                *captured.lock().unwrap() = Some((data.x, data.y, data.width, data.height));
+                captured.lock().unwrap().push((
+                    data.x,
+                    data.y,
+                    data.width,
+                    data.height,
+                    data.pointer_type,
+                ));
             }),
             None,
         );
         attach_pointer_input(&host, &manager, &create_source(), None);
         let sink = recorder.sinks.lock().unwrap()[0].clone();
 
-        (sink.pointer_down)(&pointer_data(0.1, 1_000_000_000.5, 0.1, 1_000_000_000.5));
+        let data = pointer_data(0.1, 1_000_000_000.5, 0.1, 1_000_000_000.5);
+        (sink.pointer_down)(&data);
+        dispatch_input_pointer_down(&manager, &data);
 
         assert_eq!(
             *seen.lock().unwrap(),
-            Some((0.1, 1_000_000_000.5, 0.1, 1_000_000_000.5))
+            [
+                (
+                    0.1,
+                    1_000_000_000.5,
+                    0.1,
+                    1_000_000_000.5,
+                    PointerType::Touch
+                ),
+                (
+                    0.1,
+                    1_000_000_000.5,
+                    0.1,
+                    1_000_000_000.5,
+                    PointerType::Touch
+                ),
+            ]
         );
     }
 
