@@ -10,7 +10,16 @@ expect.addEqualityTesters([
     if (!Object.hasOwn(left, ENTITY_RUNTIME_KEY) && !Object.hasOwn(right, ENTITY_RUNTIME_KEY)) {
       return undefined;
     }
-    return this.equals(withoutEntityRuntime(left), withoutEntityRuntime(right), customTesters);
+    // The stripped copies are new objects, so the comparison's own cycle tracking never sees the
+    // same pair twice; a scene graph's parent links would recurse without end. A pair already
+    // being compared is taken as equal, as that tracking does for an ordinary cycle.
+    if (comparingEntityPairs.some((pair) => pair[0] === left && pair[1] === right)) return true;
+    comparingEntityPairs.push([left, right]);
+    try {
+      return this.equals(withoutEntityRuntime(left), withoutEntityRuntime(right), customTesters);
+    } finally {
+      comparingEntityPairs.pop();
+    }
   },
 ]);
 
@@ -23,6 +32,8 @@ function withoutEntityRuntime(value: Record<PropertyKey, unknown>): Record<Prope
   delete copy[ENTITY_RUNTIME_KEY];
   return copy;
 }
+
+const comparingEntityPairs: [unknown, unknown][] = [];
 
 interface FakeGlErrorAuditState {
   takePendingAuditMessage(): string | null;

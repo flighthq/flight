@@ -13,6 +13,19 @@ import type { EntityRaw, EntityRuntime } from './types.ts';
 import { EntityRuntimeKey } from './types.ts';
 
 describe('allocateEntity', () => {
+  it('compares cyclic entity graphs structurally without exhausting the stack', () => {
+    const createLinkedPair = (value: number) => {
+      const parent = Object.assign(allocateEntity(), { child: null as unknown, value });
+      const child = Object.assign(allocateEntity(), { parent, value });
+      parent.child = child;
+      writeEntityRuntime(parent, createEntityRuntime());
+      return parent;
+    };
+
+    expect(createLinkedPair(1)).toEqual(createLinkedPair(1));
+    expect(createLinkedPair(1)).not.toEqual(createLinkedPair(2));
+  });
+
   it('keeps private runtime metadata out of structural value comparisons', () => {
     const out = Object.assign(allocateEntity(), { value: 7 });
     writeEntityRuntime(out, createEntityRuntime());
