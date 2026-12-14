@@ -80,6 +80,7 @@ export { registerCanvasShapeCommands } from './canvasShapeRegistry.ts';
 export { canvasSpriteRenderer } from './canvasSprite.ts';
 export { enableCanvasTextInput } from './canvasTextInput.ts';
 export { canvasTextLabelRenderer } from './canvasTextLabel.ts';
+export { explainCanvasScene2DTextRaster } from './canvasTextRaster.ts';
 export {
   createCanvasTextureRenderTarget,
   destroyCanvasTextureRenderTarget,

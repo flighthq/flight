@@ -9,6 +9,7 @@ protected:
   - CANVAS_SCALE9_SPRITE_SLICE_STRIDE
   - acquireCanvasTextureResolverSurface
   - applyCanvasMaterial
+  - applyCanvasTextRaster
   - buildScale9Mapper
   - createBitmapPattern
   - createCanvasRenderStateRuntime
