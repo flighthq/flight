@@ -8,9 +8,9 @@ construction is withdrawn from the alpha ABI. The machine-readable companion is
 
 - 256 structs whose exact name starts with `Host` and contains `Capabilit`
 - 256 public SDK-lane structs
-- 841 fields in declaration order
-- 460 callable fields: 377 required and 83 optional
-- 324 canonical signature families
+- 844 fields in declaration order
+- 463 callable fields: 377 required and 86 optional
+- 326 canonical signature families
 - 198 public callback-bearing structs
 - 313 synchronous and 141 future-returning callbacks
 - Borrow shapes: 238 owned/scalar-only, 201 shared-borrow, and 15 shared-plus-mutable-borrow
@@ -77,5 +77,5 @@ borrow and the existing retained callback release contract.
   owned-string runtime tokens. Mutation cases inject `flight_create_string(` and
   `struct FfiHostFuture` and require both reintroductions to be detected.
 - The source oracle reparses every workspace crate with `syn`, compares a frozen 1,405-line
-  inventory, and independently cross-checks the generated 256-struct/841-field/460-callback report
+  inventory, and independently cross-checks the generated 256-struct/844-field/463-callback report
   and the exact 29 withdrawn priorities.

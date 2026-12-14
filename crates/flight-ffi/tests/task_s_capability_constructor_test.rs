@@ -596,11 +596,11 @@ fn structural_inventory_has_the_exact_accepted_census() {
         capabilities.iter().filter(|item| item.root_public).count(),
         256
     );
-    assert_eq!(fields, 841);
-    assert_eq!(callbacks.len(), 460);
+    assert_eq!(fields, 844);
+    assert_eq!(callbacks.len(), 463);
     assert_eq!(callbacks.iter().filter(|item| !item.optional).count(), 377);
-    assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 83);
-    assert_eq!(families.len(), 324);
+    assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 86);
+    assert_eq!(families.len(), 326);
 }
 
 #[test]
@@ -686,7 +686,7 @@ fn parse_generated_inventory() -> GeneratedInventory {
     assert_eq!(
         report.lines().next(),
         Some(
-            "Host capability inventory: 256 structs, 841 fields, 460 callback fields (377 required, 83 optional), 324 signature families"
+            "Host capability inventory: 256 structs, 844 fields, 463 callback fields (377 required, 86 optional), 326 signature families"
         )
     );
     let mut capabilities = Vec::<GeneratedCapability>::new();
@@ -1117,11 +1117,11 @@ fn mapping_report_is_pinned_to_the_frozen_inventory() {
     let report = include_str!("task_s_capability_mapping.md");
     for evidence in [
         "256 structs",
-        "841 fields",
-        "460 callable fields",
+        "844 fields",
+        "463 callable fields",
         "377 required",
-        "83 optional",
-        "324 canonical signature families",
+        "86 optional",
+        "326 canonical signature families",
         "29 callback-bearing leaf structs",
         "79 callbacks",
         "86 public symbols",
