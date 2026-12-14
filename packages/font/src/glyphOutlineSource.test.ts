@@ -74,7 +74,9 @@ describe('allocateGlyphRasterizerBackendFromGlyphOutlineSource', () => {
   });
 
   it('rasterizes full or empty pixels without antialiasing', () => {
-    const backend = allocateGlyphRasterizerBackendFromGlyphOutlineSource(createRectangleGlyphOutlineSource(0, 0, 2.6, 1, 3));
+    const backend = allocateGlyphRasterizerBackendFromGlyphOutlineSource(
+      createRectangleGlyphOutlineSource(0, 0, 2.6, 1, 3),
+    );
     const raster = backend.rasterize(0x41, { antialiasing: 'none', fontFamily: 'embedded', fontSize: 1 })!;
     const alphas = readRasterAlphas(raster);
 
@@ -85,7 +87,9 @@ describe('allocateGlyphRasterizerBackendFromGlyphOutlineSource', () => {
   });
 
   it('shifts the outline right by a subpixel offset and rejects offsets outside a pixel', () => {
-    const backend = allocateGlyphRasterizerBackendFromGlyphOutlineSource(createRectangleGlyphOutlineSource(0, 0, 1, 1, 1));
+    const backend = allocateGlyphRasterizerBackendFromGlyphOutlineSource(
+      createRectangleGlyphOutlineSource(0, 0, 1, 1, 1),
+    );
     const raster = backend.rasterize(0x41, { fontFamily: 'embedded', fontSize: 1, subpixelOffsetX: 0.5 })!;
     const row = readRasterAlphaRows(raster).find((alphas) => alphas.some((alpha) => alpha > 0))!;
     const inked = row.flatMap((alpha, column) => (alpha > 0 ? [[raster.bearingX + column, alpha]] : []));
@@ -174,7 +178,8 @@ function readRasterAlphaRows(raster: Readonly<GlyphRasterizedBitmap>): number[][
   const rows: number[][] = [];
   for (let row = 0; row < raster.height; row++) {
     const alphas: number[] = [];
-    for (let column = 0; column < raster.width; column++) alphas.push(raster.pixels[(row * raster.width + column) * 4 + 3]);
+    for (let column = 0; column < raster.width; column++)
+      alphas.push(raster.pixels[(row * raster.width + column) * 4 + 3]);
     rows.push(alphas);
   }
   return rows;

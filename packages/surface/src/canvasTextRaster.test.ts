@@ -23,7 +23,11 @@ const surface: Surface = allocateSurface<CanvasSurface>(null);
 
 describe('createCanvasTextRaster', () => {
   it('defaults to greyscale, light hinting and fractional positioning', () => {
-    expect(createCanvasTextRaster()).toEqual({ antialiasing: 'greyscale', fractionalPositioning: true, hinting: 'light' });
+    expect(createCanvasTextRaster()).toEqual({
+      antialiasing: 'greyscale',
+      fractionalPositioning: true,
+      hinting: 'light',
+    });
   });
 });
 

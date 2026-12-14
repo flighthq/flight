@@ -1,6 +1,6 @@
 import type { AppWindow } from '@flighthq/app/contract';
-import type { GlyphAntialiasing, GlyphHinting } from '@flighthq/font/contract';
 import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { GlyphAntialiasing, GlyphHinting } from '@flighthq/font/contract';
 
 // A host-defined native drawable identity. Web supplies an HTMLCanvasElement, SDL an SDL_Window, EGL an
 // EGLSurface, and lower-level hosts may use an integer, so the common contract deliberately does not
