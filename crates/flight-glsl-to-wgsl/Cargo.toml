@@ -1,0 +1,17 @@
+[package]
+name = "flight-glsl-to-wgsl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Translate modern Vulkan-style GLSL shader source to WGSL"
+
+[dependencies]
+naga = { version = "30.0.2", default-features = false, features = ["glsl-in", "wgsl-out"] }
+
+[dev-dependencies]
+naga = { version = "30.0.2", default-features = false, features = ["wgsl-in"] }
+
+[lints]
+workspace = true
