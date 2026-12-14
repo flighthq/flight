@@ -136,6 +136,15 @@ describe('XML target representations', () => {
     expect(document.text).toBe('<tag>&amp;<!-- literal -->tail');
   });
 
+  it('slices CDATA by UTF-16 units and runs an unterminated section to the end', () => {
+    const document = parseXmlDocument('<root><![CDATA[a\u{1F600}b]]><child/></root>')!;
+    expect(document.content[0]).toBe('a\u{1F600}b');
+    expect(document.children.map((child) => child.name)).toEqual(['child']);
+    const open = parseXmlDocument('<root>x<![CDATA[\u{1F600} tail')!;
+    expect(open.content).toEqual(['x', '\u{1F600} tail']);
+    expect(open.text).toBe('x\u{1F600} tail');
+  });
+
   it('preserves attribute insertion order and duplicate position', () => {
     const attributes = parseXmlAttributes('z="first" a="second" z="updated"');
     expect(Object.keys(attributes)).toEqual(['z', 'a']);

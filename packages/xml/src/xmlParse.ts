@@ -105,22 +105,19 @@ function parseElement(source: string, scanner: Readonly<XmlScanner>, state: Pars
       }
       if (xmlScannerStartsWith(scanner, state.pos, '<![CDATA[')) {
         const cdataStart = state.pos + 9;
-        const cdataEnd = xmlScannerFind(scanner, ']]>', cdataStart);
-        if (cdataEnd !== null) {
-          const end = cdataEnd;
-          const cdata = xmlUtf16Slice(source, cdataStart, end);
-          text += xmlTrim(cdata);
-          if (cdata.length !== 0) {
-            pushXmlTextContent(content, cdata);
+        let cdataEnd = len;
+        state.pos = len;
+        {
+          const end = xmlScannerFind(scanner, ']]>', cdataStart);
+          if (end !== null) {
+            cdataEnd = end;
+            state.pos = end + 3;
           }
-          state.pos = end + 3;
-        } else {
-          const cdata = xmlUtf16Slice(source, cdataStart, len);
-          text += xmlTrim(cdata);
-          if (cdata.length !== 0) {
-            pushXmlTextContent(content, cdata);
-          }
-          state.pos = len;
+        }
+        const cdata = xmlUtf16Slice(source, cdataStart, cdataEnd);
+        text += xmlTrim(cdata);
+        if (cdata.length !== 0) {
+          pushXmlTextContent(content, cdata);
         }
         continue;
       }

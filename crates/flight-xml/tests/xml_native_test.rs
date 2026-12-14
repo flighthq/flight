@@ -63,6 +63,26 @@ fn preserves_markup_and_comment_syntax_inside_cdata_as_text() {
 }
 
 #[test]
+fn slices_cdata_by_utf16_units_and_runs_an_unterminated_section_to_the_end() {
+    let doc = parse_xml_document("<root><![CDATA[a\u{1F600}b]]><child/></root>").unwrap();
+    match &doc.content[0] {
+        XmlContent::Text(text) => assert_eq!(text, "a\u{1F600}b"),
+        _ => panic!("expected text content at index 0"),
+    }
+    assert_eq!(doc.children[0].read().unwrap().name, "child");
+    let open = parse_xml_document("<root>x<![CDATA[\u{1F600} tail").unwrap();
+    match &open.content[0] {
+        XmlContent::Text(text) => assert_eq!(text, "x"),
+        _ => panic!("expected text content at index 0"),
+    }
+    match &open.content[1] {
+        XmlContent::Text(text) => assert_eq!(text, "\u{1F600} tail"),
+        _ => panic!("expected text content at index 1"),
+    }
+    assert_eq!(open.text, "x\u{1F600} tail");
+}
+
+#[test]
 fn preserves_attribute_insertion_order_and_duplicate_position() {
     let attributes = parse_xml_attributes(r#"z="first" a="second" z="updated""#);
     let keys: Vec<&String> = attributes.keys().collect();

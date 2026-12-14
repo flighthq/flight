@@ -112,21 +112,17 @@ fn parse_element(source: &str, scanner: &XmlScanner, state: &mut ParseState) -> 
 
             if xml_scanner_starts_with(scanner, state.pos, "<![CDATA[") {
                 let cdata_start = state.pos + 9;
-                let cdata_end = xml_scanner_find(scanner, "]]>", cdata_start);
-                if let Some(end) = cdata_end {
-                    let cdata = xml_utf16_slice(source, cdata_start, end);
-                    text += &xml_trim(&cdata);
-                    if !cdata.is_empty() {
-                        push_xml_text_content(&mut content, cdata);
-                    }
+                // An unterminated section runs to the end of the source.
+                let mut cdata_end = len;
+                state.pos = len;
+                if let Some(end) = xml_scanner_find(scanner, "]]>", cdata_start) {
+                    cdata_end = end;
                     state.pos = end + 3;
-                } else {
-                    let cdata = xml_utf16_slice(source, cdata_start, len);
-                    text += &xml_trim(&cdata);
-                    if !cdata.is_empty() {
-                        push_xml_text_content(&mut content, cdata);
-                    }
-                    state.pos = len;
+                }
+                let cdata = xml_utf16_slice(source, cdata_start, cdata_end);
+                text += &xml_trim(&cdata);
+                if !cdata.is_empty() {
+                    push_xml_text_content(&mut content, cdata);
                 }
                 continue;
             }
