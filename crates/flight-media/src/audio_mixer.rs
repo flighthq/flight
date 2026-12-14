@@ -11,6 +11,7 @@ use crate::audio_channel::{
     get_audio_channel_source_handle, pause_audio_channel, resume_audio_channel,
     set_audio_channel_source_route, stop_audio_channel,
 };
+use crate::audio_effect::{AudioEffect, AudioEffectRef};
 use crate::audio_stream::{get_audio_stream_source_handle, set_audio_stream_source_route};
 use crate::media_clamp::clamp_media_value;
 use crate::types::*;
@@ -102,11 +103,20 @@ pub fn add_audio_bus_to_mixer(
             node,
         });
     }
-    bus.write().unwrap().memberships.push(AudioBusMembership {
-        graph,
-        mixer: Arc::downgrade(mixer),
-        node,
-    });
+    let effects = {
+        let mut bus = bus.write().unwrap();
+        bus.memberships.push(AudioBusMembership {
+            graph,
+            mixer: Arc::downgrade(mixer),
+            node,
+        });
+        bus.effects.clone()
+    };
+    if !effects.is_empty()
+        && let Some(set_effects) = host_audio_mixer.set_bus_node_effects.as_ref()
+    {
+        set_effects(graph, node, &effects);
+    }
 }
 
 pub fn destroy_audio_mixer(host_audio_mixer: &HostAudioMixerCapability, mixer: &Ref<AudioMixer>) {
@@ -135,6 +145,26 @@ pub fn destroy_audio_mixer(host_audio_mixer: &HostAudioMixerCapability, mixer: &
         (host_audio_mixer.destroy_bus_node)(runtime.graph, binding.node);
     }
     (host_audio_mixer.destroy_mixer_graph)(runtime.graph);
+}
+
+/// Whether `host_audio_mixer` applies `effect` on a bus, and if not, why: the host applies no bus
+/// effects at all, or has no handler for the effect's kind. A bus given an effect the host cannot
+/// apply leaves it out of the chain; this is how a caller learns that instead of hearing it.
+pub fn explain_audio_mixer_effect(
+    host_audio_mixer: &HostAudioMixerCapability,
+    effect: &AudioEffectRef,
+) -> AudioEffectExplanationReason {
+    let (Some(_), Some(is_supported)) = (
+        host_audio_mixer.set_bus_node_effects.as_ref(),
+        host_audio_mixer.is_effect_kind_supported.as_ref(),
+    ) else {
+        return AudioEffectExplanationReason::EffectsUnsupported;
+    };
+    let kind = effect.read().unwrap().audio_effect_fields().kind.clone();
+    if !is_supported(&kind) {
+        return AudioEffectExplanationReason::KindUnsupported;
+    }
+    return AudioEffectExplanationReason::Ready;
 }
 
 pub fn fade_audio_bus_gain(
@@ -167,6 +197,11 @@ pub fn fade_audio_bus_gain(
             duration_ms,
         );
     }
+}
+
+/// The bus's ordered effect chain, as last set by `set_audio_bus_effects`.
+pub fn get_audio_bus_effects(bus: &Ref<AudioBus>) -> Vec<AudioEffectRef> {
+    return bus.read().unwrap().effects.clone();
 }
 
 // flight-lint: allow(conform-params) D24 caller-owned computed output (foreman-c420b5f8): out is first, required, cleared and refilled in active-channel order
@@ -361,6 +396,32 @@ pub fn route_audio_stream_to_mixer_bus(
         (host.route_source_to_bus)(route.0, source, route.1);
     });
     set_audio_stream_source_route(stream, Some(source_route));
+}
+
+/// Replaces the ordered effect chain `bus` applies before its gain and pan, in every mixer it is in
+/// and in any it joins later. An effect is a plain descriptor read when this is called: after
+/// changing an effect's fields, call this again to apply them. Returns false, storing the chain for a
+/// later host, when the host's buses apply no effects; kinds the host cannot apply are left out, and
+/// `explain_audio_mixer_effect` says which.
+pub fn set_audio_bus_effects(
+    host_audio_mixer: &HostAudioMixerCapability,
+    bus: &Ref<AudioBus>,
+    effects: &[AudioEffectRef],
+) -> bool {
+    let memberships = {
+        let mut bus = bus.write().unwrap();
+        bus.effects = effects.to_vec();
+        bus.memberships.clone()
+    };
+    let Some(set_effects) = host_audio_mixer.set_bus_node_effects.as_ref() else {
+        return false;
+    };
+    for membership in memberships {
+        if membership.mixer.upgrade().is_some() {
+            set_effects(membership.graph, membership.node, effects);
+        }
+    }
+    return true;
 }
 
 // flight-lint: allow(conform-params) D5: caller-owned guard state replaces the source module-global guard slot

@@ -6,13 +6,18 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::audio_effect_processor::{
+    AudioEffectProcessor, create_audio_effect_processor, is_audio_effect_kind_processed,
+    process_audio_effect,
+};
+
 use flight_host::{
     AudioBufferHandle, AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle,
     AudioSourceHandle, ProviderRef,
 };
 use flight_media::{
-    AudioStreamNeedsSamplesListener, HostAudioCapabilities, HostAudioDeviceCapability,
-    HostAudioMixerCapability, HostAudioStreamCapability,
+    AudioEffectRef, AudioStreamNeedsSamplesListener, HostAudioCapabilities,
+    HostAudioDeviceCapability, HostAudioMixerCapability, HostAudioStreamCapability,
 };
 
 /// Device work only the host's owning thread can do, in request order.
@@ -34,15 +39,10 @@ struct AudioBusState {
     fade: Option<AudioFade>,
     gain: f32,
     pan: f32,
+    /// The ordered effect chain, run before the bus's gain and pan.
+    effects: Vec<AudioEffectProcessor>,
     /// The bus this one feeds, or `None` for the graph's master.
     parent: Option<i32>,
-}
-
-/// One bus's contribution to a source routed through it: its gain, any running fade, and its pan.
-struct AudioBusLevel {
-    fade: Option<AudioFade>,
-    gain: f32,
-    pan: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -69,6 +69,14 @@ struct AudioGraphState {
     graphs: BTreeMap<i32, (AudioDeviceHandle, f32)>,
     pending_callbacks: Vec<(i32, Arc<dyn Fn() + Send + Sync>)>,
     sources: BTreeMap<i32, AudioSourceState>,
+}
+
+#[derive(Clone, Copy)]
+enum AudioMixDestination {
+    Bus(i32),
+    Master(i32),
+    Output,
+    Silent,
 }
 
 #[derive(Clone, Copy)]
@@ -199,6 +207,7 @@ fn create_audio_bus(
                 fade: None,
                 gain: gain.max(0.0),
                 pan: pan.clamp(-1.0, 1.0),
+                effects: Vec::new(),
                 parent: None,
             },
         ),
@@ -362,6 +371,7 @@ pub fn create_software_audio_mixer_capabilities(
     let unroute_state = state.clone();
     let route_default_state = state.clone();
     let parent_state = state.clone();
+    let effects_state = state.clone();
     let create_stream_state = state.clone();
     let pending_state = state.clone();
     let position_state = state.clone();
@@ -487,6 +497,10 @@ pub fn create_software_audio_mixer_capabilities(
             route_source_to_default: Arc::new(move |graph, source| {
                 set_audio_route(&route_default_state, graph, source, None);
             }),
+            set_bus_node_effects: Some(Arc::new(move |graph, bus, effects| {
+                return set_audio_bus_effects(&effects_state, graph, bus, effects);
+            })),
+            is_effect_kind_supported: Some(Arc::new(is_audio_effect_kind_processed)),
             set_bus_node_parent: Some(Arc::new(move |graph, bus, parent| {
                 return set_audio_bus_parent(&parent_state, graph, bus, parent);
             })),
@@ -690,29 +704,38 @@ fn fade_audio_bus_gain(
     });
 }
 
-/// Returns a device's readiness, or `Invalid` for a handle that names no live device.
-/// The gain, fade and pan of `bus` and every bus it feeds through to the master, nearest first.
-/// Parents are validated acyclic when set, so the walk ends at the master.
-fn get_audio_bus_path(
-    buses: &BTreeMap<i32, (AudioMixerGraphHandle, AudioBusState)>,
-    bus: i32,
-) -> Vec<AudioBusLevel> {
-    let mut path = Vec::new();
-    let mut next = Some(bus);
-    while let Some(id) = next {
-        let Some((_, state)) = buses.get(&id) else {
-            break;
-        };
-        path.push(AudioBusLevel {
-            fade: state.fade,
-            gain: state.gain,
-            pan: state.pan,
-        });
-        next = state.parent;
-    }
-    return path;
+/// Renders the next frames of `device` into `out`, interleaved stereo, and advances its clock. `out` is
+/// silent when the device or the mixer is gone. A native audio callback calls this on its own thread.
+/// Where a source's frames go this mix: its bus, its graph's master, straight out when unrouted, or
+/// nowhere when its route names a stale or foreign graph or bus.
+fn get_audio_mix_destination(
+    audio: &AudioGraphState,
+    device: AudioDeviceHandle,
+    route: Option<AudioRoute>,
+) -> AudioMixDestination {
+    let owned = |graph: AudioMixerGraphHandle| {
+        audio
+            .graphs
+            .get(&graph.0)
+            .is_some_and(|(owner, _)| *owner == device)
+    };
+    return match route {
+        None => AudioMixDestination::Output,
+        Some(AudioRoute::Default(graph)) if owned(graph) => AudioMixDestination::Master(graph.0),
+        Some(AudioRoute::Bus(graph, bus))
+            if owned(graph)
+                && audio
+                    .buses
+                    .get(&bus.0)
+                    .is_some_and(|(owner, _)| *owner == graph) =>
+        {
+            AudioMixDestination::Bus(bus.0)
+        }
+        Some(_) => AudioMixDestination::Silent,
+    };
 }
 
+/// Returns a device's readiness, or `Invalid` for a handle that names no live device.
 fn get_audio_stream_pending_frames(stream: &AudioStreamQueue) -> usize {
     return (stream.samples.len() / stream.channels).saturating_sub(stream.cursor.floor() as usize);
 }
@@ -732,8 +755,67 @@ pub fn get_software_audio_device_status(
         });
 }
 
-/// Renders the next frames of `device` into `out`, interleaved stereo, and advances its clock. `out` is
-/// silent when the device or the mixer is gone. A native audio callback calls this on its own thread.
+/// Runs every bus of `device`'s graphs, deepest first so each bus has all its inputs: its effect chain,
+/// then its gain (fading per frame) and pan, into its parent bus or its graph's master. Buses with no
+/// input this mix still run, so a delay's repeats ring out.
+fn mix_audio_buses(
+    audio: &mut AudioGraphState,
+    device: AudioDeviceHandle,
+    rendered_start: u64,
+    frame_count: usize,
+    bus_buffers: &mut BTreeMap<i32, Vec<f32>>,
+    master_buffers: &mut BTreeMap<i32, Vec<f32>>,
+) {
+    let length = frame_count * 2;
+    let mut order: Vec<(usize, i32)> = audio
+        .buses
+        .iter()
+        .filter(|(_, (graph, _))| {
+            audio
+                .graphs
+                .get(&graph.0)
+                .is_some_and(|(owner, _)| *owner == device)
+        })
+        .map(|(id, _)| {
+            let mut depth = 0;
+            let mut next = audio.buses.get(id).and_then(|(_, bus)| bus.parent);
+            while let Some(parent) = next {
+                depth += 1;
+                next = audio.buses.get(&parent).and_then(|(_, bus)| bus.parent);
+            }
+            (depth, *id)
+        })
+        .collect();
+    order.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    for (_, id) in order {
+        let Some((graph, bus)) = audio.buses.get_mut(&id) else {
+            continue;
+        };
+        let mut buffer = bus_buffers.remove(&id).unwrap_or_else(|| vec![0.0; length]);
+        for effect in &mut bus.effects {
+            process_audio_effect(effect, &mut buffer);
+        }
+        let pan = bus.pan.clamp(-1.0, 1.0);
+        for (frame, pair) in buffer.chunks_exact_mut(2).enumerate() {
+            let at = rendered_start.saturating_add(frame as u64);
+            let gain = bus.fade.map_or(bus.gain, |fade| audio_fade_gain(fade, at));
+            pair[0] *= gain * if pan > 0.0 { 1.0 - pan } else { 1.0 };
+            pair[1] *= gain * if pan < 0.0 { 1.0 + pan } else { 1.0 };
+        }
+        let target = match bus.parent {
+            Some(parent) => bus_buffers
+                .entry(parent)
+                .or_insert_with(|| vec![0.0; length]),
+            None => master_buffers
+                .entry(graph.0)
+                .or_insert_with(|| vec![0.0; length]),
+        };
+        for (sum, sample) in target.iter_mut().zip(buffer) {
+            *sum += sample;
+        }
+    }
+}
+
 pub fn mix_software_audio_frames(
     out: &mut [f32],
     state: &SoftwareAudioMixer,
@@ -760,6 +842,10 @@ pub fn mix_software_audio_frames(
             .iter()
             .filter_map(|(id, source)| (source.device == device && source.playing).then_some(*id))
             .collect();
+        // Each bus and graph master sums its inputs here before its own stage runs.
+        let mut bus_buffers: BTreeMap<i32, Vec<f32>> = BTreeMap::new();
+        let mut master_buffers: BTreeMap<i32, Vec<f32>> = BTreeMap::new();
+        let mut silent = vec![0.0; frame_count * 2];
         for source_id in source_ids {
             let Some(mut source) = audio.sources.remove(&source_id) else {
                 continue;
@@ -773,28 +859,8 @@ pub fn mix_software_audio_frames(
                 audio.sources.insert(source_id, source);
                 continue;
             };
-            let (route_master, route_bus, route_pan) = match source.route {
-                None => (1.0, None, 0.0),
-                Some(AudioRoute::Default(graph)) => audio
-                    .graphs
-                    .get(&graph.0)
-                    .filter(|(owner, _)| *owner == device)
-                    .map(|(_, gain)| (*gain, None, 0.0))
-                    .unwrap_or((0.0, None, 0.0)),
-                Some(AudioRoute::Bus(graph, bus)) => {
-                    match (audio.graphs.get(&graph.0), audio.buses.get(&bus.0)) {
-                        (Some((owner, master)), Some((bus_owner, _)))
-                            if *owner == device && *bus_owner == graph =>
-                        {
-                            let path = get_audio_bus_path(&audio.buses, bus.0);
-                            let pan = path.iter().map(|bus| bus.pan).sum();
-                            (*master, Some(path), pan)
-                        }
-                        _ => (0.0, None, 0.0),
-                    }
-                }
-            };
-            let pan = (source.pan + route_pan).clamp(-1.0, 1.0);
+            let destination = get_audio_mix_destination(&audio, device, source.route);
+            let pan = source.pan.clamp(-1.0, 1.0);
             let source_rate = match (&source.stream, buffer) {
                 (Some(stream), _) => stream.sample_rate,
                 (None, Some(buffer)) => buffer.sample_rate,
@@ -807,6 +873,18 @@ pub fn mix_software_audio_frames(
                     .unwrap_or(buffer.length as f64)
                     .min(buffer.length as f64)
             });
+            let target: &mut [f32] = match destination {
+                AudioMixDestination::Bus(bus) => bus_buffers
+                    .entry(bus)
+                    .or_insert_with(|| vec![0.0; frame_count * 2]),
+                AudioMixDestination::Master(graph) => master_buffers
+                    .entry(graph)
+                    .or_insert_with(|| vec![0.0; frame_count * 2]),
+                AudioMixDestination::Output => &mut *out,
+                AudioMixDestination::Silent => &mut silent,
+            };
+            let left_gain = source.gain * if pan > 0.0 { 1.0 - pan } else { 1.0 };
+            let right_gain = source.gain * if pan < 0.0 { 1.0 + pan } else { 1.0 };
             for frame in 0..frame_count {
                 let (left, right) = if let Some(stream) = source.stream.as_ref() {
                     // A dry queue renders silence for the rest of this mix; the cursor waits for the
@@ -839,18 +917,8 @@ pub fn mix_software_audio_frames(
                         .map_or(left, |channel| channel[index]);
                     (left, right)
                 };
-                let bus_gain = route_bus.as_ref().map_or(1.0, |path| {
-                    let at = rendered_start.saturating_add(frame as u64);
-                    return path
-                        .iter()
-                        .map(|bus| bus.fade.map_or(bus.gain, |fade| audio_fade_gain(fade, at)))
-                        .product();
-                });
-                let route_gain = route_master * bus_gain;
-                let left_gain = source.gain * route_gain * if pan > 0.0 { 1.0 - pan } else { 1.0 };
-                let right_gain = source.gain * route_gain * if pan < 0.0 { 1.0 + pan } else { 1.0 };
-                out[frame * 2] += left * left_gain;
-                out[frame * 2 + 1] += right * right_gain;
+                target[frame * 2] += left * left_gain;
+                target[frame * 2 + 1] += right * right_gain;
                 match source.stream.as_mut() {
                     Some(stream) => stream.cursor += step,
                     None => source.position += step,
@@ -879,6 +947,20 @@ pub fn mix_software_audio_frames(
                 due.push((source_id, listener));
             }
             audio.sources.insert(source_id, source);
+        }
+        mix_audio_buses(
+            &mut audio,
+            device,
+            rendered_start,
+            frame_count,
+            &mut bus_buffers,
+            &mut master_buffers,
+        );
+        for (graph, buffer) in master_buffers {
+            let gain = audio.graphs.get(&graph).map_or(0.0, |(_, gain)| *gain);
+            for (sample, master) in out.iter_mut().zip(buffer) {
+                *sample += master * gain;
+            }
         }
         for sample in out.iter_mut() {
             *sample = sample.clamp(-1.0, 1.0);
@@ -929,6 +1011,37 @@ fn queue_audio_stream_samples(
     {
         needs_samples.armed = true;
     }
+    return true;
+}
+
+// The processors are built at the rate of the device the bus's graph plays on; a kind this mixer has no
+// handler for is left out of the chain.
+fn set_audio_bus_effects(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    effects: &[AudioEffectRef],
+) -> bool {
+    let mut audio = state.graph.lock().unwrap();
+    let Some(sample_rate) = audio
+        .graphs
+        .get(&graph.0)
+        .and_then(|(device, _)| audio.devices.get(&device.0))
+        .map(|device| device.sample_rate.max(1.0))
+    else {
+        return false;
+    };
+    let Some((_, bus)) = audio
+        .buses
+        .get_mut(&bus.0)
+        .filter(|(owner, _)| *owner == graph)
+    else {
+        return false;
+    };
+    bus.effects = effects
+        .iter()
+        .filter_map(|effect| create_audio_effect_processor(&*effect.read().unwrap(), sample_rate))
+        .collect();
     return true;
 }
 

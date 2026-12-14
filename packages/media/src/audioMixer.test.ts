@@ -7,12 +7,15 @@ import type {
 } from '@flighthq/host/contract';
 
 import { pauseAudioChannel, playAudioResource } from './audioChannel.ts';
+import { createAudioDelayEffect, createAudioFilterEffect } from './audioEffect.ts';
 import {
   addAudioBusToMixer,
   createAudioBus,
   createAudioMixer,
   destroyAudioMixer,
+  explainAudioMixerEffect,
   fadeAudioBusGain,
+  getAudioBusEffects,
   getAudioMixerActiveChannels,
   initializeAudioBus,
   pauseAllAudioMixerChannels,
@@ -20,6 +23,7 @@ import {
   routeAudioBusToMixerBus,
   routeAudioChannelToMixerBus,
   routeAudioStreamToMixerBus,
+  setAudioBusEffects,
   setAudioBusGain,
   setAudioBusMixerGuard,
   setAudioBusMuted,
@@ -33,6 +37,7 @@ import {
 } from './audioMixer.ts';
 import { createAudioStream, destroyAudioStream, playAudioStream } from './audioStream.ts';
 import type { HostAudioDeviceCapability, HostAudioMixerCapability, HostAudioStreamCapability } from './types.ts';
+import { AudioEffectExplanationReason } from './types.ts';
 
 let nextSourceHandle = 1;
 let mockBackend: HostAudioDeviceCapability;
@@ -85,6 +90,14 @@ function createMockBusTreeMixer(): HostAudioMixerCapability {
   out.setBusNodeParent = vi.fn(
     (_graph: AudioMixerGraphHandle, bus: AudioBusNodeHandle, parent: AudioBusNodeHandle | null) => bus !== parent,
   );
+  return out;
+}
+
+// A mixer whose buses apply effect chains, with handlers for filters only.
+function createMockEffectMixer(): HostAudioMixerCapability {
+  const out = createMockMixer();
+  out.setBusNodeEffects = vi.fn(() => true);
+  out.isEffectKindSupported = vi.fn((kind: string) => kind === 'AudioFilterEffect');
   return out;
 }
 
@@ -180,6 +193,17 @@ describe('destroyAudioMixer', () => {
   });
 });
 
+describe('explainAudioMixerEffect', () => {
+  it('says whether the host applies the effect and why not', () => {
+    const host = createMockEffectMixer();
+    expect(explainAudioMixerEffect(host, createAudioFilterEffect())).toBe(AudioEffectExplanationReason.Ready);
+    expect(explainAudioMixerEffect(host, createAudioDelayEffect())).toBe(AudioEffectExplanationReason.KindUnsupported);
+    expect(explainAudioMixerEffect(mockMixer, createAudioFilterEffect())).toBe(
+      AudioEffectExplanationReason.EffectsUnsupported,
+    );
+  });
+});
+
 describe('explicit provider-first mixer operations', () => {
   it('uses the provider supplied to each host operation instead of retaining the construction provider', () => {
     const operationProvider = createMockMixer();
@@ -228,6 +252,16 @@ describe('fadeAudioBusGain', () => {
     const bus = createAudioBus({ gain: 1 });
     fadeAudioBusGain(mockMixer, mixer, bus, 0.3, 200);
     expect(bus.gain).toBe(0.3);
+  });
+});
+
+describe('getAudioBusEffects', () => {
+  it('returns the chain in order', () => {
+    const filter = createAudioFilterEffect();
+    const delay = createAudioDelayEffect();
+    const bus = createAudioBus();
+    setAudioBusEffects(createMockEffectMixer(), bus, [filter, delay]);
+    expect(getAudioBusEffects(bus)).toEqual([filter, delay]);
   });
 });
 
@@ -410,6 +444,24 @@ describe('routeAudioStreamToMixerBus', () => {
     routeAudioStreamToMixerBus(mockMixer, mixer, stream, createAudioBus());
     expect(mockMixer.createBusNode).toHaveBeenCalledTimes(2);
     expect(mockMixer.routeSourceToBus).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('setAudioBusEffects', () => {
+  it('applies the chain in every mixer and in one joined later', () => {
+    const host = createMockEffectMixer();
+    const bus = createAudioBus();
+    addAudioBusToMixer(host, createAudioMixer(host, device), bus);
+    const chain = [createAudioFilterEffect(), createAudioDelayEffect()];
+    expect(setAudioBusEffects(host, bus, chain)).toBe(true);
+    addAudioBusToMixer(host, createAudioMixer(host, device), bus);
+    expect(host.setBusNodeEffects).toHaveBeenCalledTimes(2);
+    expect(host.setBusNodeEffects).toHaveBeenLastCalledWith(graph, busNode, chain);
+  });
+  it('stores the chain but returns false when the host applies no effects', () => {
+    const bus = createAudioBus();
+    expect(setAudioBusEffects(mockMixer, bus, [createAudioFilterEffect()])).toBe(false);
+    expect(getAudioBusEffects(bus)).toHaveLength(1);
   });
 });
 

@@ -579,7 +579,7 @@ callback	flight-media	crates/flight-media/src/types.rs	HostAudioDeviceCapability
 callback	flight-media	crates/flight-media/src/types.rs	HostAudioDeviceCapability	public	14	start_source	required	fn(AudioSourceHandle, f64, f64) -> ()	AudioSourceHandle, f64, f64	()	no	none	mapped:scalar
 callback	flight-media	crates/flight-media/src/types.rs	HostAudioDeviceCapability	public	15	stop_source	required	fn(AudioSourceHandle) -> ()	AudioSourceHandle	()	no	none	mapped:scalar
 callback	flight-media	crates/flight-media/src/types.rs	HostAudioDeviceCapability	public	16	suspend_device	optional	fn(AudioDeviceHandle) -> ()	AudioDeviceHandle	()	no	none	mapped:scalar
-struct	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	public				13 fields
+struct	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	public				15 fields
 field	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	public	0	provider	non-callback	ProviderRef
 callback	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	public	1	create_mixer_graph	required	fn(AudioDeviceHandle, f32) -> AudioMixerGraphHandle	AudioDeviceHandle, f32	AudioMixerGraphHandle	no	none	mapped:scalar
 callback	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	public	2	destroy_mixer_graph	required	fn(AudioMixerGraphHandle) -> ()	AudioMixerGraphHandle	()	no	none	mapped:scalar
@@ -592,7 +592,9 @@ callback	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	
 callback	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	public	9	route_source_to_bus	required	fn(AudioMixerGraphHandle, AudioSourceHandle, AudioBusNodeHandle) -> ()	AudioMixerGraphHandle, AudioSourceHandle, AudioBusNodeHandle	()	no	none	mapped:scalar
 callback	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	public	10	unroute_source	required	fn(AudioMixerGraphHandle, AudioSourceHandle) -> ()	AudioMixerGraphHandle, AudioSourceHandle	()	no	none	mapped:scalar
 callback	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	public	11	route_source_to_default	required	fn(AudioMixerGraphHandle, AudioSourceHandle) -> ()	AudioMixerGraphHandle, AudioSourceHandle	()	no	none	mapped:scalar
-callback	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	public	12	set_bus_node_parent	optional	fn(AudioMixerGraphHandle, AudioBusNodeHandle, Option < AudioBusNodeHandle >) -> bool	AudioMixerGraphHandle, AudioBusNodeHandle, Option < AudioBusNodeHandle >	bool	no	none	mapped:scalar
+callback	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	public	12	set_bus_node_effects	optional	fn(AudioMixerGraphHandle, AudioBusNodeHandle, & [AudioEffectRef]) -> bool	AudioMixerGraphHandle, AudioBusNodeHandle, & [AudioEffectRef]	bool	no	shared	mapped:pointer
+callback	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	public	13	is_effect_kind_supported	optional	fn(& str) -> bool	& str	bool	no	shared	mapped:string
+callback	flight-media	crates/flight-media/src/types.rs	HostAudioMixerCapability	public	14	set_bus_node_parent	optional	fn(AudioMixerGraphHandle, AudioBusNodeHandle, Option < AudioBusNodeHandle >) -> bool	AudioMixerGraphHandle, AudioBusNodeHandle, Option < AudioBusNodeHandle >	bool	no	none	mapped:scalar
 struct	flight-media	crates/flight-media/src/types.rs	HostAudioStreamCapability	public				6 fields
 field	flight-media	crates/flight-media/src/types.rs	HostAudioStreamCapability	public	0	provider	non-callback	ProviderRef
 callback	flight-media	crates/flight-media/src/types.rs	HostAudioStreamCapability	public	1	create_stream_source	required	fn(AudioDeviceHandle, usize, f32) -> AudioSourceHandle	AudioDeviceHandle, usize, f32	AudioSourceHandle	no	none	mapped:scalar

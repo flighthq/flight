@@ -1,4 +1,6 @@
 import type { AudioDeviceHandle } from '@flighthq/host/contract';
+import { AudioFilterType, createAudioDelayEffect, createAudioFilterEffect } from '@flighthq/media/contract';
+import type { AudioEffect } from '@flighthq/media/contract';
 
 import { webHostAudioDevice } from './webAudioDevice.ts';
 import { webHostAudioMixer } from './webAudioMixer.ts';
@@ -19,8 +21,10 @@ describe('webHostAudioMixer', () => {
       'destroyBusNode',
       'destroyMixerGraph',
       'fadeBusNodeGain',
+      'isEffectKindSupported',
       'routeSourceToBus',
       'routeSourceToDefault',
+      'setBusNodeEffects',
       'setBusNodeGain',
       'setBusNodePan',
       'setBusNodeParent',
@@ -73,6 +77,41 @@ describe('webHostAudioMixer', () => {
     expect(panner.disconnect).toHaveBeenCalledOnce();
   });
 
+  it('builds a bus effect chain between its input and its gain, leaving out kinds it cannot apply', () => {
+    const audio = installFakeAudioContext();
+    device = webHostAudioDevice.createDevice(48_000);
+    const graph = webHostAudioMixer.createMixerGraph(device, 1);
+    const bus = webHostAudioMixer.createBusNode(graph, 1, 0);
+    const busGain = audio.gains[1]!;
+    const busInput = audio.gains[2]!;
+    const filter = createAudioFilterEffect();
+    const peak = createAudioFilterEffect();
+    peak.filterType = AudioFilterType.Peak;
+    peak.q = 2;
+    const delay = createAudioDelayEffect();
+    const vendor = { kind: 'acme:chorus' } as AudioEffect;
+
+    expect(webHostAudioMixer.isEffectKindSupported!('acme:chorus')).toBe(false);
+    expect(webHostAudioMixer.setBusNodeEffects!(graph, bus, [filter, vendor, peak, delay])).toBe(true);
+    const [lowPass, peaking] = audio.biquads;
+    expect(lowPass!.type).toBe('lowpass');
+    expect(lowPass!.Q.value).toBeCloseTo(-3.0103, 3);
+    expect(peaking!.type).toBe('peaking');
+    expect(peaking!.Q.value).toBe(2);
+    expect(busInput.connect).toHaveBeenLastCalledWith(lowPass);
+    expect(lowPass!.connect).toHaveBeenLastCalledWith(peaking);
+    // The delay stage: input, then dry, wet and feedback gains around the line, then output into the gain.
+    const delayInput = audio.gains[3]!;
+    const delayOutput = audio.gains[4]!;
+    expect(peaking!.connect).toHaveBeenLastCalledWith(delayInput);
+    expect(audio.delays[0]!.delayTime.value).toBe(0.25);
+    expect(delayOutput.connect).toHaveBeenLastCalledWith(busGain);
+
+    expect(webHostAudioMixer.setBusNodeEffects!(graph, bus, [])).toBe(true);
+    expect(lowPass!.disconnect).toHaveBeenCalled();
+    expect(busInput.connect).toHaveBeenLastCalledWith(busGain);
+  });
+
   it('feeds a bus into a parent bus, refuses a cycle, and frees its children to the master', () => {
     const audio = installFakeAudioContext();
     device = webHostAudioDevice.createDevice(48_000);
@@ -80,12 +119,12 @@ describe('webHostAudioMixer', () => {
     const group = webHostAudioMixer.createBusNode(graph, 1, 0);
     const music = webHostAudioMixer.createBusNode(graph, 1, 0);
     const master = audio.gains[0]!;
-    const groupGain = audio.gains[1]!;
+    const groupInput = audio.gains[2]!;
     const musicPanner = audio.panners[1]!;
 
     expect(webHostAudioMixer.setBusNodeParent!(graph, music, group)).toBe(true);
     expect(musicPanner.disconnect).toHaveBeenCalledOnce();
-    expect(musicPanner.connect).toHaveBeenLastCalledWith(groupGain);
+    expect(musicPanner.connect).toHaveBeenLastCalledWith(groupInput);
     expect(webHostAudioMixer.setBusNodeParent!(graph, group, music)).toBe(false);
     expect(webHostAudioMixer.setBusNodeParent!(graph, group, group)).toBe(false);
 
@@ -102,13 +141,13 @@ describe('webHostAudioMixer', () => {
     const bus = webHostAudioMixer.createBusNode(graph, 1, 0);
     const buffer = webHostAudioDevice.createBuffer(device, 1, 1, 48_000, [new Float32Array(1)]);
     const source = webHostAudioDevice.createSource(device, buffer);
-    const busGain = audio.gains[1]!;
-    const sourceGain = audio.gains[2]!;
+    const busInput = audio.gains[2]!;
+    const sourceGain = audio.gains[3]!;
 
     expect(sourceGain.connect).toHaveBeenCalledWith(audio.destination);
     webHostAudioMixer.routeSourceToBus(graph, source, bus);
     expect(sourceGain.disconnect).toHaveBeenCalledOnce();
-    expect(sourceGain.connect).toHaveBeenLastCalledWith(busGain);
+    expect(sourceGain.connect).toHaveBeenLastCalledWith(busInput);
 
     webHostAudioMixer.unrouteSource(graph, source);
     expect(sourceGain.disconnect).toHaveBeenCalledTimes(2);
@@ -127,11 +166,26 @@ describe('webHostAudioMixer', () => {
 });
 
 interface FakeAudioGraph {
+  biquads: FakeBiquadNode[];
+  delays: FakeDelayNode[];
   destination: object;
   gains: FakeGainNode[];
   panners: FakePannerNode[];
 }
 
+interface FakeBiquadNode {
+  connect: ReturnType<typeof vi.fn>;
+  disconnect: ReturnType<typeof vi.fn>;
+  frequency: { value: number };
+  gain: { value: number };
+  Q: { value: number };
+  type: string;
+}
+interface FakeDelayNode {
+  connect: ReturnType<typeof vi.fn>;
+  delayTime: { value: number };
+  disconnect: ReturnType<typeof vi.fn>;
+}
 interface FakeGainNode {
   connect: ReturnType<typeof vi.fn>;
   context: AudioContext;
@@ -153,6 +207,8 @@ interface FakePannerNode {
 
 function installFakeAudioContext(): FakeAudioGraph {
   const destination = {};
+  const biquads: FakeBiquadNode[] = [];
+  const delays: FakeDelayNode[] = [];
   const gains: FakeGainNode[] = [];
   const panners: FakePannerNode[] = [];
 
@@ -162,6 +218,19 @@ function installFakeAudioContext(): FakeAudioGraph {
     close = vi.fn(async (): Promise<void> => {});
     resume = vi.fn(async (): Promise<void> => {});
 
+    createBiquadFilter(): BiquadFilterNode {
+      const node: FakeBiquadNode = {
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        frequency: { value: 350 },
+        gain: { value: 0 },
+        Q: { value: 1 },
+        type: 'lowpass',
+      };
+      biquads.push(node);
+      return node as unknown as BiquadFilterNode;
+    }
+
     createBufferSource(): AudioBufferSourceNode {
       return {
         connect: vi.fn(),
@@ -170,6 +239,12 @@ function installFakeAudioContext(): FakeAudioGraph {
         start: vi.fn(),
         stop: vi.fn(),
       } as unknown as AudioBufferSourceNode;
+    }
+
+    createDelay(): DelayNode {
+      const node: FakeDelayNode = { connect: vi.fn(), delayTime: { value: 0 }, disconnect: vi.fn() };
+      delays.push(node);
+      return node as unknown as DelayNode;
     }
 
     createGain(): GainNode {
@@ -206,5 +281,5 @@ function installFakeAudioContext(): FakeAudioGraph {
 
   vi.stubGlobal('AudioContext', FakeAudioContext);
   vi.stubGlobal('AudioBuffer', FakeAudioBuffer);
-  return { destination, gains, panners };
+  return { biquads, delays, destination, gains, panners };
 }

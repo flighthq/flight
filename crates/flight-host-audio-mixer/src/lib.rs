@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+mod audio_effect_processor;
 mod software_audio_mixer;
 
 pub mod contract;

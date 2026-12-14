@@ -21,17 +21,28 @@ export {
 } from './audioChannel.ts';
 export { resumeAudioDevice, suspendAudioDevice } from './audioDevice.ts';
 export {
+  AUDIO_DELAY_EFFECT_KIND,
+  AUDIO_FILTER_EFFECT_KIND,
+  createAudioDelayEffect,
+  createAudioFilterEffect,
+  initializeAudioDelayEffect,
+  initializeAudioFilterEffect,
+} from './audioEffect.ts';
+export {
   addAudioBusToMixer,
   createAudioBus,
   createAudioMixer,
   destroyAudioMixer,
+  explainAudioMixerEffect,
   fadeAudioBusGain,
+  getAudioBusEffects,
   getAudioMixerActiveChannels,
   pauseAllAudioMixerChannels,
   resumeAllAudioMixerChannels,
   routeAudioChannelToMixerBus,
   routeAudioBusToMixerBus,
   routeAudioStreamToMixerBus,
+  setAudioBusEffects,
   setAudioBusGain,
   setAudioBusMuted,
   setAudioBusPan,
@@ -61,12 +72,16 @@ export {
 export * from './enableAudioMixerGuards.ts';
 export * from './mediaChannelSignals.ts';
 export * from './videoChannel.ts';
+export { AudioEffectExplanationReason, AudioFilterType } from './types.ts';
 export type {
   AudioBus,
   AudioBusMixerGuard,
   AudioBusMixerOperation,
   AudioBusOptions,
   AudioChannel,
+  AudioDelayEffect,
+  AudioEffect,
+  AudioFilterEffect,
   AudioMixer,
   AudioMixerOptions,
   AudioStream,

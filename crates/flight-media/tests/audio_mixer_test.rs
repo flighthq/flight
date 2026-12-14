@@ -197,6 +197,30 @@ mod destroy_audio_mixer {
     }
 }
 
+mod explain_audio_mixer_effect {
+    use super::*;
+
+    #[test]
+    fn says_whether_the_host_applies_the_effect_and_why_not() {
+        let (_, mut host) = mixer_host();
+        let filter: AudioEffectRef = create_audio_filter_effect();
+        let delay: AudioEffectRef = create_audio_delay_effect();
+        assert_eq!(
+            explain_audio_mixer_effect(&host, &filter),
+            AudioEffectExplanationReason::Ready
+        );
+        assert_eq!(
+            explain_audio_mixer_effect(&host, &delay),
+            AudioEffectExplanationReason::KindUnsupported
+        );
+        host.set_bus_node_effects = None;
+        assert_eq!(
+            explain_audio_mixer_effect(&host, &filter),
+            AudioEffectExplanationReason::EffectsUnsupported
+        );
+    }
+}
+
 mod fade_audio_bus_gain {
     use super::*;
 
@@ -215,6 +239,21 @@ mod fade_audio_bus_gain {
         let orphan = create_audio_bus();
         fade_audio_bus_gain(&host, &mixer, &orphan, 0.7, 10.0);
         assert_eq!(orphan.read().unwrap().gain, 0.7);
+    }
+}
+
+mod get_audio_bus_effects {
+    use super::*;
+
+    #[test]
+    fn returns_the_chain_in_order() {
+        let (_, host) = mixer_host();
+        let bus = create_audio_bus();
+        let filter: AudioEffectRef = create_audio_filter_effect();
+        let delay: AudioEffectRef = create_audio_delay_effect();
+        set_audio_bus_effects(&host, &bus, &[filter.clone(), delay.clone()]);
+        let effects = get_audio_bus_effects(&bus);
+        assert!(Arc::ptr_eq(&effects[0], &filter) && Arc::ptr_eq(&effects[1], &delay));
     }
 }
 
@@ -549,6 +588,44 @@ mod route_audio_stream_to_mixer_bus {
             &stream
         ));
         assert!(state.lock().unwrap().events.is_empty());
+    }
+}
+
+mod set_audio_bus_effects {
+    use super::*;
+
+    #[test]
+    fn applies_the_chain_in_every_mixer_and_in_one_joined_later() {
+        let (state, host) = mixer_host();
+        let mixer = create_audio_mixer(&host, AudioDeviceHandle(1), None);
+        let bus = create_audio_bus();
+        add_audio_bus_to_mixer(&host, &mixer, &bus);
+        let chain: Vec<AudioEffectRef> =
+            vec![create_audio_filter_effect(), create_audio_delay_effect()];
+        assert!(set_audio_bus_effects(&host, &bus, &chain));
+        let later = create_audio_mixer(&host, AudioDeviceHandle(1), None);
+        add_audio_bus_to_mixer(&host, &later, &bus);
+        let events = state.lock().unwrap().events.clone();
+        let applied: Vec<&String> = events
+            .iter()
+            .filter(|event| event.starts_with("effects:"))
+            .collect();
+        assert_eq!(applied.len(), 2);
+        assert!(
+            applied
+                .iter()
+                .all(|event| event.ends_with(":AudioFilterEffect,AudioDelayEffect"))
+        );
+    }
+
+    #[test]
+    fn stores_the_chain_but_returns_false_when_the_host_applies_no_effects() {
+        let (_, mut host) = mixer_host();
+        host.set_bus_node_effects = None;
+        let bus = create_audio_bus();
+        let chain: Vec<AudioEffectRef> = vec![create_audio_filter_effect()];
+        assert!(!set_audio_bus_effects(&host, &bus, &chain));
+        assert_eq!(get_audio_bus_effects(&bus).len(), 1);
     }
 }
 

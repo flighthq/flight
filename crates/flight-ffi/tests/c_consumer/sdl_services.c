@@ -134,6 +134,22 @@ int main(int argc, char **argv) {
   CHECK(audio_group != NULL);
   CHECK(flight_route_audio_bus_to_mixer_bus(audio_mixer_host, audio_mixer, audio_bus, audio_group));
   CHECK(!flight_route_audio_bus_to_mixer_bus(audio_mixer_host, audio_mixer, audio_group, audio_bus));
+  /* The group runs a high-pass then an echo; the software mixer applies both kinds. */
+  void *high_pass = flight_create_audio_filter_effect();
+  void *echo = flight_create_audio_delay_effect();
+  CHECK(high_pass != NULL && echo != NULL);
+  CHECK(flight_set_audio_filter_effect_filter_type(high_pass, 1));
+  void *group_effects[2] = {flight_upcast_audio_filter_effect(high_pass), flight_upcast_audio_delay_effect(echo)};
+  CHECK(group_effects[0] != NULL && group_effects[1] != NULL);
+  char *effect_kind = flight_get_audio_effect_kind(group_effects[1]);
+  CHECK(effect_kind != NULL && strcmp(effect_kind, "AudioDelayEffect") == 0);
+  flight_free_string(effect_kind);
+  CHECK(flight_explain_audio_mixer_effect(audio_mixer_host, group_effects[0]) == 0);
+  CHECK(flight_explain_audio_mixer_effect(audio_mixer_host, group_effects[1]) == 0);
+  CHECK(flight_set_audio_bus_effects(audio_mixer_host, audio_group, (const void *const *)group_effects, 2));
+  void *applied_effects = flight_get_audio_bus_effects(audio_group);
+  CHECK(applied_effects != NULL && flight_get_audio_bus_effects_result_len(applied_effects) == 2);
+  flight_get_audio_bus_effects_result_free(applied_effects);
   CHECK(flight_play_audio_stream(audio, audio_stream_host, audio_handle, audio_stream));
   CHECK(flight_is_audio_stream_playing(audio_stream));
   CHECK(!flight_play_audio_stream(audio, audio_stream_host, audio_handle, audio_stream));
@@ -175,6 +191,10 @@ int main(int argc, char **argv) {
   flight_destroy_audio_mixer(audio_mixer_host, audio_mixer);
   flight_free_audio_bus_ref(audio_bus);
   flight_free_audio_bus_ref(audio_group);
+  flight_free_audio_effect_ref(group_effects[0]);
+  flight_free_audio_effect_ref(group_effects[1]);
+  flight_free_audio_filter_effect_ref(high_pass);
+  flight_free_audio_delay_effect_ref(echo);
   flight_free_audio_mixer_ref(audio_mixer);
   flight_destroy_audio_stream(audio_stream);
   CHECK(!flight_is_audio_stream_playing(audio_stream));

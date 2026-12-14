@@ -4,7 +4,14 @@ import type {
   AudioMixerGraphHandle,
   AudioSourceHandle,
 } from '@flighthq/host/contract';
-import type { HostAudioDeviceCapability, HostAudioMixerCapability } from '@flighthq/media/contract';
+import { AUDIO_DELAY_EFFECT_KIND, AUDIO_FILTER_EFFECT_KIND, AudioFilterType } from '@flighthq/media/contract';
+import type {
+  AudioDelayEffect,
+  AudioEffect,
+  AudioFilterEffect,
+  HostAudioDeviceCapability,
+  HostAudioMixerCapability,
+} from '@flighthq/media/contract';
 
 import { webHostAudioDevice } from './webAudioDevice.ts';
 
@@ -52,8 +59,11 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
       gainNode.connect(outputNode);
       outputNode.connect(entry.masterGainNode);
     }
+    // Sources and child buses enter here, so an effect chain can sit between the input and the gain.
+    const inputNode = entry.context.createGain();
+    inputNode.connect(gainNode);
     const bus = nextHandle++ as AudioBusNodeHandle;
-    buses.set(bus as number, { gainNode, graph, outputNode, parent: null });
+    buses.set(bus as number, { effects: [], gainNode, graph, inputNode, outputNode, parent: null });
     entry.buses.add(bus);
     return bus;
   };
@@ -98,7 +108,7 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     const sourceNode = getSourceGainNode(webHostAudioDevice, source);
     if (graphEntry === undefined || busEntry === null || !belongsToContext(sourceNode, graphEntry.context)) return;
     sourceNode.disconnect();
-    sourceNode.connect(busEntry.gainNode);
+    sourceNode.connect(busEntry.inputNode);
   };
 
   out.unrouteSource = (graph: AudioMixerGraphHandle, source: AudioSourceHandle): void => {
@@ -108,6 +118,30 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     sourceNode.disconnect();
   };
 
+  out.isEffectKindSupported = (kind: string): boolean => webAudioEffectBuilders.has(kind);
+  out.setBusNodeEffects = (
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    effects: readonly Readonly<AudioEffect>[],
+  ): boolean => {
+    const graphEntry = graphs.get(graph as number);
+    const busEntry = getBus(graph, bus, graphs, buses);
+    if (graphEntry === undefined || busEntry === null) return false;
+    busEntry.inputNode.disconnect();
+    for (const effect of busEntry.effects) for (const node of effect.nodes) node.disconnect();
+    busEntry.effects = [];
+    let tail: AudioNode = busEntry.inputNode;
+    for (const effect of effects) {
+      const build = webAudioEffectBuilders.get(effect.kind);
+      if (build === undefined) continue;
+      const stage = build(graphEntry.context, effect);
+      tail.connect(stage.input);
+      tail = stage.output;
+      busEntry.effects.push(stage);
+    }
+    tail.connect(busEntry.gainNode);
+    return true;
+  };
   out.setBusNodeParent = (
     graph: AudioMixerGraphHandle,
     bus: AudioBusNodeHandle,
@@ -123,7 +157,7 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     }
     const output = busEntry.outputNode ?? busEntry.gainNode;
     output.disconnect();
-    output.connect(parentEntry === null ? graphEntry.masterGainNode : parentEntry.gainNode);
+    output.connect(parentEntry === null ? graphEntry.masterGainNode : parentEntry.inputNode);
     busEntry.parent = parent;
     return true;
   };
@@ -138,7 +172,11 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
 export const webHostAudioMixer: HostAudioMixerCapability = createWebAudioMixerBackend();
 
 interface WebAudioBusNode {
+  /** The built stages of the bus's effect chain, between its input and its gain. */
+  effects: WebAudioEffectStage[];
   gainNode: GainNode;
+  /** Where sources and child buses enter the bus. */
+  inputNode: GainNode;
   graph: AudioMixerGraphHandle;
   outputNode: StereoPannerNode | null;
   /** The bus this one feeds, or null for the graph's master. */
@@ -171,6 +209,8 @@ function destroyBus(
   if (graphEntry === undefined || busEntry === null) return;
   busEntry.outputNode?.disconnect();
   busEntry.gainNode.disconnect();
+  busEntry.inputNode.disconnect();
+  for (const effect of busEntry.effects) for (const node of effect.nodes) node.disconnect();
   graphEntry.buses.delete(bus);
   buses.delete(bus as number);
   // Its children feed the master instead of going silent.
@@ -211,3 +251,65 @@ function hasMixerAccess(backend: Readonly<HostAudioDeviceCapability>): backend i
 
 const INVALID_GRAPH = 0 as AudioMixerGraphHandle;
 const INVALID_BUS = 0 as AudioBusNodeHandle;
+
+/** One effect built as nodes: where the chain enters and leaves it, and every node to disconnect. */
+interface WebAudioEffectStage {
+  input: AudioNode;
+  nodes: AudioNode[];
+  output: AudioNode;
+}
+
+function buildWebAudioDelay(context: AudioContext, effect: Readonly<AudioEffect>): WebAudioEffectStage {
+  const delay = effect as Readonly<AudioDelayEffect>;
+  const time = Number.isFinite(delay.delayTime) ? Math.min(Math.max(delay.delayTime, 0), 10) : 0;
+  const mix = Number.isFinite(delay.mix) ? Math.min(Math.max(delay.mix, 0), 1) : 0;
+  const input = context.createGain();
+  const output = context.createGain();
+  const dry = context.createGain();
+  const wet = context.createGain();
+  const feedback = context.createGain();
+  const line = context.createDelay(Math.max(time, 1));
+  line.delayTime.value = time;
+  dry.gain.value = 1 - mix;
+  wet.gain.value = mix;
+  feedback.gain.value = Number.isFinite(delay.feedback) ? Math.min(Math.max(delay.feedback, 0), 0.99) : 0;
+  input.connect(dry);
+  dry.connect(output);
+  input.connect(line);
+  line.connect(wet);
+  wet.connect(output);
+  line.connect(feedback);
+  feedback.connect(line);
+  return { input, nodes: [input, dry, wet, feedback, line, output], output };
+}
+
+// The browser's pass filters take Q in dB while the band, peak and notch types take it linear, as the
+// descriptor does; its shelves use a slope of 1 and ignore Q, matching the descriptor's shelves.
+function buildWebAudioFilter(context: AudioContext, effect: Readonly<AudioEffect>): WebAudioEffectStage {
+  const filter = effect as Readonly<AudioFilterEffect>;
+  const node = context.createBiquadFilter();
+  node.type = WEB_AUDIO_FILTER_TYPES[filter.filterType] ?? 'lowpass';
+  node.frequency.value = filter.frequency;
+  node.gain.value = filter.gain;
+  const passes = filter.filterType === AudioFilterType.LowPass || filter.filterType === AudioFilterType.HighPass;
+  node.Q.value = passes ? 20 * Math.log10(Math.max(filter.q, 1e-4)) : filter.q;
+  return { input: node, nodes: [node], output: node };
+}
+
+const WEB_AUDIO_FILTER_TYPES: Readonly<Record<string, BiquadFilterType>> = {
+  [AudioFilterType.BandPass]: 'bandpass',
+  [AudioFilterType.HighPass]: 'highpass',
+  [AudioFilterType.HighShelf]: 'highshelf',
+  [AudioFilterType.LowPass]: 'lowpass',
+  [AudioFilterType.LowShelf]: 'lowshelf',
+  [AudioFilterType.Notch]: 'notch',
+  [AudioFilterType.Peak]: 'peaking',
+};
+
+const webAudioEffectBuilders: ReadonlyMap<
+  string,
+  (context: AudioContext, effect: Readonly<AudioEffect>) => WebAudioEffectStage
+> = new Map([
+  [AUDIO_DELAY_EFFECT_KIND, buildWebAudioDelay],
+  [AUDIO_FILTER_EFFECT_KIND, buildWebAudioFilter],
+]);

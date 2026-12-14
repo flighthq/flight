@@ -1,5 +1,6 @@
 //! flight-compiler: rust-only
 
+use crate::audio_effect::AudioEffectRef;
 use std::sync::{Arc, Weak};
 
 use flight_audio::{AudioChannelState, AudioResource};
@@ -88,6 +89,19 @@ pub struct HostAudioMixerCapability {
     /// returns whether it did. A host refuses a parent that would make a cycle or that belongs to
     /// another graph, and leaves the routing as it was. Absent when the host's buses only feed the
     /// master.
+    /// Replaces the ordered effect chain `bus` applies before its gain and pan, and returns whether it
+    /// did. Effects whose kind the host has no handler for are left out; `is_effect_kind_supported`
+    /// says which. Absent when the host's buses apply no effects.
+    pub set_bus_node_effects: Option<
+        Arc<
+            dyn Fn(AudioMixerGraphHandle, AudioBusNodeHandle, &[AudioEffectRef]) -> bool
+                + Send
+                + Sync,
+        >,
+    >,
+    /// Whether the host applies effects of `kind` (an `AudioEffect` kind such as
+    /// `AudioFilterEffect`). Absent when the host's buses apply no effects.
+    pub is_effect_kind_supported: Option<Arc<dyn Fn(&str) -> bool + Send + Sync>>,
     pub set_bus_node_parent: Option<
         Arc<
             dyn Fn(AudioMixerGraphHandle, AudioBusNodeHandle, Option<AudioBusNodeHandle>) -> bool
@@ -151,6 +165,17 @@ pub enum AudioDeviceOperation {
 }
 
 /// Which bus property a write targeted when no mixer node received it.
+/// Why `explain_audio_mixer_effect` says a host cannot apply an effect on a bus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum AudioEffectExplanationReason {
+    Ready,
+    /// The host's buses apply no effects.
+    EffectsUnsupported,
+    /// The host applies effects, but has no handler for this effect's kind.
+    KindUnsupported,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum AudioBusMixerOperation {
@@ -306,6 +331,8 @@ pub struct AudioBus {
     pub muted: bool,
     pub name: String,
     pub pan: f32,
+    /// The ordered effect chain, applied on the bus before its gain and pan in every mixer it joins.
+    pub(crate) effects: Vec<AudioEffectRef>,
     pub(crate) memberships: Vec<AudioBusMembership>,
 }
 
@@ -448,6 +475,7 @@ impl Default for AudioBus {
             muted: false,
             name: String::new(),
             pan: 0.0,
+            effects: Vec::new(),
             memberships: Vec::new(),
         };
     }

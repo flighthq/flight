@@ -785,6 +785,7 @@ const SCAN_CRATES: &[&str] = &[
 ];
 
 const DYN_OPAQUE_TRAITS: &[(&str, &str)] = &[
+    ("AudioEffect", "AudioEffectRef"),
     ("Node", "NodeRef"),
     ("Node2D", "Node2DRef"),
     ("Node3D", "Node3DRef"),
@@ -2280,6 +2281,7 @@ fn dispatch_node_trait_wrapper(wrapper: &str, dispatch: &NodeTraitDispatch) -> S
 // scanned implementer gets one upcast, `flight_upcast_<implementer>`, returning an owned alias handle
 // released by the alias's own free; consumers take arrays of those handles.
 const DYN_UPCAST_TRAITS: &[&str] = &[
+    "AudioEffect",
     "Command",
     "Effect",
     "Modifier",

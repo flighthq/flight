@@ -81,6 +81,18 @@ export interface HostAudioMixerCapability {
    * leaves the routing as it was. Absent when the host's buses only feed the master.
    */
   setBusNodeParent?(graph: AudioMixerGraphHandle, bus: AudioBusNodeHandle, parent: AudioBusNodeHandle | null): boolean;
+  /**
+   * Replaces the ordered effect chain `bus` applies before its gain and pan, and returns whether it did.
+   * Effects whose kind the host has no handler for are left out; `isEffectKindSupported` says which.
+   * Absent when the host's buses apply no effects.
+   */
+  setBusNodeEffects?(
+    graph: AudioMixerGraphHandle,
+    bus: AudioBusNodeHandle,
+    effects: readonly Readonly<AudioEffect>[],
+  ): boolean;
+  /** Whether the host applies effects of `kind`. Absent when the host's buses apply no effects. */
+  isEffectKindSupported?(kind: string): boolean;
 }
 
 export interface HostAudioCapabilities {
@@ -151,6 +163,60 @@ export interface AudioStream {
   readonly sampleRate: number;
   state: AudioChannelState;
 }
+
+/**
+ * The open audio-effect family: plain descriptors an engine applies in order on a bus. An engine with no
+ * handler for a kind leaves it out and says so through `explainAudioMixerEffect`.
+ */
+export interface AudioEffect extends MediaEntity {
+  kind: string;
+}
+
+/** A repeating echo: the input mixed with itself `delayTime` seconds later, each repeat scaled by `feedback`. */
+export interface AudioDelayEffect extends AudioEffect {
+  /** Seconds between the input and its first repeat. */
+  delayTime: number;
+  /** How much of each repeat feeds the next, from 0 (one repeat) toward 1 (endless). */
+  feedback: number;
+  /** The share of the output that is repeats, from 0 (dry) to 1 (only repeats). */
+  mix: number;
+}
+
+/** Why `explainAudioMixerEffect` says a host cannot apply an effect on a bus. */
+export const AudioEffectExplanationReason = {
+  EffectsUnsupported: 'effectsUnsupported',
+  KindUnsupported: 'kindUnsupported',
+  Ready: 'ready',
+} as const;
+
+export type AudioEffectExplanationReason =
+  (typeof AudioEffectExplanationReason)[keyof typeof AudioEffectExplanationReason];
+
+/** A second-order filter of `filterType` at `frequency` Hz. */
+export interface AudioFilterEffect extends AudioEffect {
+  filterType: AudioFilterType;
+  /** The cutoff, centre or corner frequency in Hz. */
+  frequency: number;
+  /** Boost or cut in dB for the shelves and peak; the other types ignore it. */
+  gain: number;
+  /**
+   * The linear quality factor of the pass, peak and notch types; 0.7071 is the flattest pass band. The
+   * shelves use a slope of 1 and ignore it.
+   */
+  q: number;
+}
+
+export const AudioFilterType = {
+  BandPass: 'bandPass',
+  HighPass: 'highPass',
+  HighShelf: 'highShelf',
+  LowPass: 'lowPass',
+  LowShelf: 'lowShelf',
+  Notch: 'notch',
+  Peak: 'peak',
+} as const;
+
+export type AudioFilterType = (typeof AudioFilterType)[keyof typeof AudioFilterType];
 
 export interface AudioBus extends MediaEntity {
   gain: number;

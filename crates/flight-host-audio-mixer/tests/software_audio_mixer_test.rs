@@ -4,7 +4,9 @@ use std::sync::{Arc, RwLock};
 use flight_host::{AudioBufferHandle, AudioDeviceHandle, AudioSourceHandle, ProviderRef};
 use flight_host_audio_mixer::*;
 use flight_media::{
-    HostAudioDeviceCapability, HostAudioMixerCapability, HostAudioStreamCapability,
+    AudioEffectFields, AudioEffectRef, AudioFilterType, HostAudioDeviceCapability,
+    HostAudioMixerCapability, HostAudioStreamCapability, create_audio_delay_effect,
+    create_audio_filter_effect, impl_audio_effect, initialize_audio_effect,
 };
 
 const RATE: f32 = 48_000.0;
@@ -43,6 +45,30 @@ fn start(rig: &Rig) -> AudioSourceHandle {
     (rig.device.start_source)(source, 0.0, 0.0);
     return source;
 }
+
+// A mono stream on a bus of a fresh graph whose master gain is 1, already playing `samples`.
+fn play_on_bus(
+    rig: &Rig,
+    samples: &[f32],
+) -> (
+    flight_host::AudioMixerGraphHandle,
+    flight_host::AudioBusNodeHandle,
+) {
+    let graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+    let bus = (rig.mixer.create_bus_node)(graph, 1.0, 0.0);
+    let source = (rig.stream.create_stream_source)(rig.handle, 1, RATE);
+    assert!((rig.stream.queue_stream_samples)(source, samples));
+    (rig.mixer.route_source_to_bus)(graph, source, bus);
+    (rig.device.start_source)(source, 0.0, 0.0);
+    return (graph, bus);
+}
+
+#[derive(Clone, Debug, Default)]
+struct VendorAudioEffect {
+    fields: AudioEffectFields,
+}
+
+impl_audio_effect!(VendorAudioEffect);
 
 fn mix(rig: &Rig, frames: usize) -> Vec<f32> {
     let mut out = vec![9.0; frames * 2];
@@ -114,6 +140,76 @@ mod create_software_audio_mixer_capabilities {
         assert_samples(&mix(&rig, 3), &[0.0, 0.0, 0.05, 0.15, 0.15, 0.35]);
         (rig.mixer.route_source_to_default)(graph, source);
         assert_samples(&mix(&rig, 1), &[0.2, 0.4]);
+    }
+
+    #[test]
+    fn echoes_a_bus_through_its_delay_and_rings_out_after_the_input_ends() {
+        let rig = rig();
+        let (graph, bus) = play_on_bus(&rig, &[1.0, 0.0, 0.0, 0.0]);
+        let delay = create_audio_delay_effect();
+        {
+            let mut delay = delay.write().unwrap();
+            delay.delay_time = 2.0 / RATE;
+            delay.feedback = 0.5;
+            delay.mix = 0.5;
+        }
+        let chain: Vec<AudioEffectRef> = vec![delay];
+        assert!((rig.mixer.set_bus_node_effects.clone().unwrap())(
+            graph, bus, &chain
+        ));
+        // Dry half of the impulse, then a repeat every two frames at half the previous one.
+        assert_samples(&mix(&rig, 4), &[0.5, 0.5, 0.0, 0.0, 0.5, 0.5, 0.0, 0.0]);
+        assert_samples(
+            &mix(&rig, 4),
+            &[0.25, 0.25, 0.0, 0.0, 0.125, 0.125, 0.0, 0.0],
+        );
+    }
+
+    #[test]
+    fn filters_a_bus_so_a_low_pass_keeps_a_steady_level_and_a_high_pass_removes_it() {
+        for (filter_type, expected) in [
+            (AudioFilterType::LowPass, 1.0),
+            (AudioFilterType::HighPass, 0.0),
+        ] {
+            let rig = rig();
+            let (graph, bus) = play_on_bus(&rig, &[1.0; 4_800]);
+            let filter = create_audio_filter_effect();
+            filter.write().unwrap().filter_type = filter_type;
+            let chain: Vec<AudioEffectRef> = vec![filter];
+            assert!((rig.mixer.set_bus_node_effects.clone().unwrap())(
+                graph, bus, &chain
+            ));
+            let out = mix(&rig, 4_800);
+            let settled = &out[out.len() - 2..];
+            assert!(
+                (settled[0] - expected).abs() < 1e-3,
+                "{filter_type:?}: {settled:?}"
+            );
+            // The first frame is shaped too: a 1 kHz low-pass lets only part of a step through at once.
+            assert!(
+                out[0] < 0.1 || filter_type == AudioFilterType::HighPass,
+                "{:?}",
+                &out[..2]
+            );
+        }
+    }
+
+    #[test]
+    fn leaves_out_an_effect_kind_it_has_no_handler_for() {
+        let rig = rig();
+        let (graph, bus) = play_on_bus(&rig, &[1.0, 0.0, 0.0, 0.0]);
+        assert!(!(rig.mixer.is_effect_kind_supported.clone().unwrap())(
+            "acme:chorus"
+        ));
+        let mut vendor: VendorAudioEffect = flight_entity::allocate_entity();
+        initialize_audio_effect(&mut vendor, "acme:chorus");
+        let vendor: AudioEffectRef = Arc::new(RwLock::new(vendor));
+        assert!((rig.mixer.set_bus_node_effects.clone().unwrap())(
+            graph,
+            bus,
+            &[vendor]
+        ));
+        assert_samples(&mix(&rig, 2), &[1.0, 1.0, 0.0, 0.0]);
     }
 
     #[test]

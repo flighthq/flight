@@ -22,11 +22,13 @@ import type {
   AudioBusMixerOperation,
   AudioBusOptions,
   AudioChannel,
+  AudioEffect,
   AudioMixer,
   AudioMixerOptions,
   AudioStream,
 } from './types.ts';
 import type { HostAudioMixerCapability } from './types.ts';
+import { AudioEffectExplanationReason } from './types.ts';
 
 export function addAudioBusToMixer(
   hostAudioMixer: Readonly<HostAudioMixerCapability>,
@@ -40,6 +42,8 @@ export function addAudioBusToMixer(
   runtime.busNodes.set(bus, busNode);
   runtime.buses.set(bus.name, bus);
   registerBusInReverseMap(bus, runtime);
+  const effects = busEffects.get(bus);
+  if (effects !== undefined && effects.length > 0) hostAudioMixer.setBusNodeEffects?.(runtime.graph, busNode, effects);
 }
 
 export function createAudioBus(options?: Readonly<AudioBusOptions>): AudioBus {
@@ -97,6 +101,22 @@ export function destroyAudioMixer(
   mixerRuntimes.delete(mixer);
 }
 
+/**
+ * Whether `hostAudioMixer` applies `effect` on a bus, and if not, why: the host applies no bus effects at
+ * all, or has no handler for the effect's kind. A bus given an effect the host cannot apply leaves it out
+ * of the chain; this is how a caller learns that instead of hearing it.
+ */
+export function explainAudioMixerEffect(
+  hostAudioMixer: Readonly<HostAudioMixerCapability>,
+  effect: Readonly<AudioEffect>,
+): AudioEffectExplanationReason {
+  if (hostAudioMixer.setBusNodeEffects === undefined || hostAudioMixer.isEffectKindSupported === undefined) {
+    return AudioEffectExplanationReason.EffectsUnsupported;
+  }
+  if (!hostAudioMixer.isEffectKindSupported(effect.kind)) return AudioEffectExplanationReason.KindUnsupported;
+  return AudioEffectExplanationReason.Ready;
+}
+
 export function fadeAudioBusGain(
   hostAudioMixer: Readonly<HostAudioMixerCapability>,
   mixer: Readonly<AudioMixer>,
@@ -112,6 +132,11 @@ export function fadeAudioBusGain(
   }
   hostAudioMixer.fadeBusNodeGain(runtime.graph, busNode, bus.muted ? 0 : targetGain, durationMs);
   bus.gain = targetGain;
+}
+
+/** The bus's ordered effect chain, as last set by `setAudioBusEffects`. */
+export function getAudioBusEffects(bus: Readonly<AudioBus>): AudioEffect[] {
+  return [...(busEffects.get(bus as AudioBus) ?? [])];
 }
 
 export function getAudioMixerActiveChannels(mixer: Readonly<AudioMixer>): readonly AudioChannel[] {
@@ -212,6 +237,27 @@ export function routeAudioStreamToMixerBus(
   setAudioStreamSourceRoute(stream, (source) => {
     hostAudioMixer.routeSourceToBus(runtime.graph, source, busNode);
   });
+}
+
+/**
+ * Replaces the ordered effect chain `bus` applies before its gain and pan, in every mixer it is in and in
+ * any it joins later. An effect is a plain descriptor read when this is called: after changing an effect's
+ * fields, call this again to apply them. Returns false, storing the chain for a later host, when the host's
+ * buses apply no effects; kinds the host cannot apply are left out, and `explainAudioMixerEffect` says which.
+ */
+export function setAudioBusEffects(
+  hostAudioMixer: Readonly<HostAudioMixerCapability>,
+  bus: AudioBus,
+  effects: readonly AudioEffect[],
+): boolean {
+  const chain = [...effects];
+  busEffects.set(bus, chain);
+  if (hostAudioMixer.setBusNodeEffects === undefined) return false;
+  for (const runtime of busToMixerRuntimes.get(bus) ?? []) {
+    const busNode = runtime.busNodes.get(bus);
+    if (busNode !== undefined) hostAudioMixer.setBusNodeEffects(runtime.graph, busNode, chain);
+  }
+  return true;
 }
 
 // Sets the bus gain and pushes it to the bus node of every mixer holding this bus, found by reverse
@@ -328,6 +374,8 @@ const mixerRuntimes = new WeakMap<AudioMixer, AudioMixerRuntime>();
 // This allows setAudioBusGain/setAudioBusMuted/setAudioBusPan to update each host graph
 // without requiring the caller to pass the mixer.
 const busToMixerRuntimes = new Map<AudioBus, Set<AudioMixerRuntime>>();
+// Each bus's effect chain, kept apart from the plain bus entity and pushed to every node it has.
+const busEffects = new WeakMap<AudioBus, readonly AudioEffect[]>();
 
 function registerBusInReverseMap(bus: AudioBus, runtime: AudioMixerRuntime): void {
   let runtimes = busToMixerRuntimes.get(bus);

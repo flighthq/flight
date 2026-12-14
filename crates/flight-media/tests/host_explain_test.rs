@@ -78,6 +78,8 @@ fn fixture_host_audio_mixer_capability() -> HostAudioMixerCapability {
         unroute_source: Arc::new(|_, _| unreachable!("fixture")),
         route_source_to_default: Arc::new(|_, _| unreachable!("fixture")),
         set_bus_node_parent: None,
+        set_bus_node_effects: None,
+        is_effect_kind_supported: None,
     };
 }
 

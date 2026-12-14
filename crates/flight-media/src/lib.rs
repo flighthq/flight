@@ -2,6 +2,7 @@
 
 mod audio_channel;
 mod audio_device;
+mod audio_effect;
 mod audio_mixer;
 mod audio_stream;
 mod enable_audio_mixer_guards;
@@ -15,6 +16,8 @@ mod video_channel_runtime;
 
 pub mod contract;
 
+pub use contract::AUDIO_DELAY_EFFECT_KIND;
+pub use contract::AUDIO_FILTER_EFFECT_KIND;
 pub use contract::AudioBus;
 pub use contract::AudioBusMethods;
 pub use contract::AudioBusMixerGuard;
@@ -22,7 +25,13 @@ pub use contract::AudioBusMixerOperation;
 pub use contract::AudioBusOptions;
 pub use contract::AudioChannel;
 pub use contract::AudioChannelMethods;
+pub use contract::AudioDelayEffect;
 pub use contract::AudioDeviceOperation;
+pub use contract::AudioEffect;
+pub use contract::AudioEffectFields;
+pub use contract::AudioEffectRef;
+pub use contract::AudioFilterEffect;
+pub use contract::AudioFilterType;
 pub use contract::AudioMixer;
 pub use contract::AudioMixerGuardState;
 pub use contract::AudioMixerGuardStateMethods;
@@ -41,10 +50,11 @@ pub use contract::VideoChannel;
 pub use contract::VideoChannelMethods;
 pub use contract::VideoChannelRuntimeState;
 pub use contract::VideoChannelRuntimeStateRef;
-
 pub use contract::add_audio_bus_to_mixer;
 pub use contract::clear_audio_channel_loop_region;
 pub use contract::create_audio_bus;
+pub use contract::create_audio_delay_effect;
+pub use contract::create_audio_filter_effect;
 pub use contract::create_audio_mixer;
 pub use contract::create_audio_stream;
 pub use contract::destroy_audio_channel;
@@ -73,6 +83,9 @@ pub use contract::get_video_channel_height;
 pub use contract::get_video_channel_signals;
 pub use contract::get_video_channel_width;
 pub use contract::has_audio_channel_fade;
+pub use contract::initialize_audio_delay_effect;
+pub use contract::initialize_audio_effect;
+pub use contract::initialize_audio_filter_effect;
 pub use contract::is_audio_channel_muted;
 pub use contract::is_audio_channel_playing;
 pub use contract::is_audio_stream_playing;
