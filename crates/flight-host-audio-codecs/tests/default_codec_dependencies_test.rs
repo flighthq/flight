@@ -50,6 +50,7 @@ const REGISTRY_PACKAGES: &[&str] = &[
 ];
 
 fn is_allowed(workspace_crates: &Path, package: &str) -> bool {
+    let package = package.strip_suffix(" (proc-macro)").unwrap_or(package);
     if REGISTRY_PACKAGES.contains(&package) {
         return true;
     }
