@@ -644,6 +644,7 @@ mod portable_module_tests {
         assert_eq!(
             skips,
             [
+                "acquire_power_keep_awake",
                 "append_rive_shape_geometry",
                 "apply_particle_collisions",
                 "apply_particle_forces",
@@ -705,6 +706,7 @@ mod portable_module_tests {
                 "particle_curve_from_keyframes",
                 "register_scene2d_document_importer",
                 "register_wgpu_mesh_material_renderer",
+                "release_power_keep_awake",
                 "set_signal_timeout",
                 "set_storage_items",
                 "start_input_key_repeat_timer",
