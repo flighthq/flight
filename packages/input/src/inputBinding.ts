@@ -272,22 +272,8 @@ export function detachWheelInput(manager: InputManagerRaw, source: Readonly<Inpu
   clearInputBinding(manager, source, InputBindingKind.Wheel);
 }
 
-/**
- * Sets the logical-coordinate area that the native text-input candidate window should avoid.
- */
-export function setInputTextCandidateRectangle(
-  hostInputTextInput: Readonly<HostInputTextInputCapability>,
-  source: Readonly<InputIngressSource>,
-  rectangle: Readonly<InputTextCandidateRectangle>,
-): boolean {
-  return hostInputTextInput.setCandidateRectangle(source, rectangle);
-}
-
 /** Dispatches one normalized gamepad-axis event directly to `manager`, honoring its enabled flag. */
-export function dispatchInputGamepadAxisMove(
-  manager: InputManagerRaw,
-  data: Readonly<InputGamepadAxisData>,
-): void {
+export function dispatchInputGamepadAxisMove(manager: InputManagerRaw, data: Readonly<InputGamepadAxisData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -296,10 +282,7 @@ export function dispatchInputGamepadAxisMove(
 }
 
 /** Dispatches one normalized gamepad-button-down event directly to `manager`. */
-export function dispatchInputGamepadButtonDown(
-  manager: InputManagerRaw,
-  data: Readonly<InputGamepadButtonData>,
-): void {
+export function dispatchInputGamepadButtonDown(manager: InputManagerRaw, data: Readonly<InputGamepadButtonData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -308,10 +291,7 @@ export function dispatchInputGamepadButtonDown(
 }
 
 /** Dispatches one normalized gamepad-button-up event directly to `manager`. */
-export function dispatchInputGamepadButtonUp(
-  manager: InputManagerRaw,
-  data: Readonly<InputGamepadButtonData>,
-): void {
+export function dispatchInputGamepadButtonUp(manager: InputManagerRaw, data: Readonly<InputGamepadButtonData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -320,10 +300,7 @@ export function dispatchInputGamepadButtonUp(
 }
 
 /** Dispatches one normalized gamepad-connect event directly to `manager`. */
-export function dispatchInputGamepadConnect(
-  manager: InputManagerRaw,
-  data: Readonly<InputGamepadConnectData>,
-): void {
+export function dispatchInputGamepadConnect(manager: InputManagerRaw, data: Readonly<InputGamepadConnectData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -440,6 +417,17 @@ export function dispatchInputWheel(manager: InputManagerRaw, data: Readonly<Inpu
   }
   const signal = manager.onWheel;
   emitSignal(signal, data);
+}
+
+/**
+ * Sets the logical-coordinate area that the native text-input candidate window should avoid.
+ */
+export function setInputTextCandidateRectangle(
+  hostInputTextInput: Readonly<HostInputTextInputCapability>,
+  source: Readonly<InputIngressSource>,
+  rectangle: Readonly<InputTextCandidateRectangle>,
+): boolean {
+  return hostInputTextInput.setCandidateRectangle(source, rectangle);
 }
 
 function getInputManagerRegistry(manager: InputManagerRaw): InputManagerRuntime {

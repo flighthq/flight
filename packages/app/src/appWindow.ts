@@ -205,41 +205,6 @@ export function attachWindowResize(
   );
 }
 
-/**
- * Dispatches a portable focus observation to `win`, updating its mirror and emitting the matching
- * focus signal. Native hosts and embedding callers use this same normalized path.
- */
-export function dispatchWindowFocus(win: AppWindow, data: Readonly<WindowFocusData>): void {
-  win.focused = data.focused;
-  emitSignal(data.focused ? win.onFocusIn : win.onFocusOut, undefined);
-}
-
-/** Dispatches a portable logical content-size observation to `win`. */
-export function dispatchWindowResize(win: AppWindow, data: Readonly<WindowResizeData>): void {
-  dispatchWindowMetrics(win, data, undefined);
-}
-
-/**
- * Dispatches a portable device-scale observation to `win`. Scale affects layout in the same way
- * as a resize, so it emits `onResize` after updating the window mirror.
- */
-export function dispatchWindowScale(win: AppWindow, data: Readonly<WindowScaleData>): void {
-  dispatchWindowMetrics(win, undefined, data);
-}
-
-function dispatchWindowMetrics(
-  win: AppWindow,
-  resize: Readonly<WindowResizeData> | undefined,
-  scale: Readonly<WindowScaleData> | undefined,
-): void {
-  if (resize !== undefined) {
-    win.width = resize.width;
-    win.height = resize.height;
-  }
-  if (scale !== undefined) win.devicePixelRatio = scale.devicePixelRatio;
-  emitSignal(win.onResize, undefined);
-}
-
 // Mirrors host minimize/maximize state onto win.minimized / win.maximized, emitting onMinimize when the
 // window becomes minimized, onMaximize when it becomes maximized and onRestore when it returns to
 // neither. A report that changes nothing emits nothing, so an app command and its host echo emit once.
@@ -285,6 +250,19 @@ export function centerWindow(
   win: AppWindow,
 ): void {
   hostWindowGeometry.center(win);
+}
+
+function dispatchWindowMetrics(
+  win: AppWindow,
+  resize: Readonly<WindowResizeData> | undefined,
+  scale: Readonly<WindowScaleData> | undefined,
+): void {
+  if (resize !== undefined) {
+    win.width = resize.width;
+    win.height = resize.height;
+  }
+  if (scale !== undefined) win.devicePixelRatio = scale.devicePixelRatio;
+  emitSignal(win.onResize, undefined);
 }
 
 // Closes the window. First emits onCloseRequest; if a listener vetoes (cancelSignal), the close is
@@ -382,6 +360,28 @@ export function detachWindowVisibility(win: AppWindow): void {
   const observers = getAppWindowObservers(win);
   observers.get(kVisibility)?.();
   observers.delete(kVisibility);
+}
+
+/**
+ * Dispatches a portable focus observation to `win`, updating its mirror and emitting the matching
+ * focus signal. Native hosts and embedding callers use this same normalized path.
+ */
+export function dispatchWindowFocus(win: AppWindow, data: Readonly<WindowFocusData>): void {
+  win.focused = data.focused;
+  emitSignal(data.focused ? win.onFocusIn : win.onFocusOut, undefined);
+}
+
+/** Dispatches a portable logical content-size observation to `win`. */
+export function dispatchWindowResize(win: AppWindow, data: Readonly<WindowResizeData>): void {
+  dispatchWindowMetrics(win, data, undefined);
+}
+
+/**
+ * Dispatches a portable device-scale observation to `win`. Scale affects layout in the same way
+ * as a resize, so it emits `onResize` after updating the window mirror.
+ */
+export function dispatchWindowScale(win: AppWindow, data: Readonly<WindowScaleData>): void {
+  dispatchWindowMetrics(win, undefined, data);
 }
 
 export function disposeAppWindow(win: AppWindow): void {
