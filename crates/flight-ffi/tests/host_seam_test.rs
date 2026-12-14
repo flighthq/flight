@@ -370,6 +370,20 @@ mod generate_host_section {
         ] {
             assert!(!sdl.surface.iter().any(|surface| surface == name), "{name}");
         }
+
+        let winit = host_seam::generate_host_section(host_feature("host-winit"));
+        assert!(!winit.output.contains("thread_local!"));
+        assert!(
+            winit
+                .output
+                .contains("flight_create_winit_native_event_loop()")
+        );
+        assert!(winit.output.contains("flight_create_winit_native_window("));
+        assert!(
+            winit
+                .output
+                .contains("ffi_resolve_native_window_carrier(handle)")
+        );
     }
 
     // Host handles and every carrier a host lends are registry tokens of their own family: the tag

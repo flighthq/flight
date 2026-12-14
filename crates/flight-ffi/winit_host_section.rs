@@ -215,10 +215,6 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_winit_lent_lifecycle",
     ),
     (
-        "*const flight_sdk::HostPowerCapabilities",
-        "ffi_resolve_winit_lent_power",
-    ),
-    (
         "*const flight_sdk::HostPowerKeepAwakeCapability",
         "ffi_resolve_winit_lent_keep_awake",
     ),
@@ -307,7 +303,6 @@ const TOKEN_NAMES: &[&str] = &[
     "FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG",
     "FFI_WINIT_SURFACE_TOKEN_TAG",
     "FFI_WINIT_WGPU_TOKEN_TAG",
-    "FFI_WINIT_WINDOW_CARRIER_TOKEN_TAG",
 ];
 
 const TRANSLATION: &[&str] = &[

@@ -27,6 +27,8 @@ enum FfiNativeWindowBackend {
     Sdl(std::cell::RefCell<flight_host_sdl::SdlHost>),
     #[cfg(feature = "host-winit")]
     Winit(std::cell::RefCell<flight_host_winit::WinitHost>),
+    #[cfg(test)]
+    Test,
 }
 
 struct FfiNativeWindowSlot {
@@ -263,6 +265,8 @@ fn ffi_pump_native_window(pointer: *mut FfiNativeWindowOwner) -> Option<(u32, i3
                 flight_host_winit::WinitPumpStatus::Unavailable => Some((2, 0)),
             }
         }
+        #[cfg(test)]
+        FfiNativeWindowBackend::Test => Some((0, 0)),
     };
 }
 
@@ -276,7 +280,27 @@ fn ffi_destroy_native_window_backend(backend: FfiNativeWindowBackend) -> bool {
         FfiNativeWindowBackend::Winit(host) => {
             flight_host_winit::destroy_winit_host(host.into_inner()).is_ok()
         }
+        #[cfg(test)]
+        FfiNativeWindowBackend::Test => true,
     };
+}
+
+fn ffi_destroy_native_window_carriers(carriers: &mut Vec<Box<FfiNativeWindowCarrier>>) {
+    for carrier in carriers.drain(..).rev() {
+        let value = carrier.value;
+        let Ok(target) = value.downcast::<flight_sdk::WgpuRenderTarget>() else {
+            continue;
+        };
+        if let flight_sdk::WgpuRenderTarget::Screen(screen) = *target
+            && let Ok(screen) = std::sync::Arc::try_unwrap(screen)
+        {
+            flight_sdk::destroy_wgpu_screen_render_target(
+                &mut screen
+                    .into_inner()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+            );
+        }
+    }
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
@@ -375,6 +399,8 @@ pub unsafe extern "C" fn flight_destroy_native_window(window: *mut FfiNativeWind
                         .is_some_and(|host| flight_host_sdl::is_sdl_host_wgpu_frame_open(&host)),
                     #[cfg(feature = "host-winit")]
                     FfiNativeWindowBackend::Winit(_) => false,
+                    #[cfg(test)]
+                    FfiNativeWindowBackend::Test => false,
                 })
             {
                 return false;
@@ -390,7 +416,7 @@ pub unsafe extern "C" fn flight_destroy_native_window(window: *mut FfiNativeWind
             return false;
         };
         drop(backend_slot);
-        carriers.clear();
+        ffi_destroy_native_window_carriers(&mut carriers);
         drop(carriers);
         let destroyed = ffi_destroy_native_window_backend(backend);
         let Ok(mut windows) = parent.windows.try_borrow_mut() else {

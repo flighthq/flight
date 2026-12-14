@@ -92,6 +92,11 @@ independently without adding SDL to this window provider.
 
 ## Pump and run
 
+The C ABI exposes the event loop and native window as separate creator-thread owners so an embedder
+can pump explicitly and keep presentation caller-driven. The older `flight_create_winit_host`
+single-call API remains available as a compatibility owner over that same explicit loop/window
+pair; it does not install a process-global or thread-local routing registry.
+
 `pump_winit_host` is the primitive for Windows, Linux, macOS and Android. It uses a zero-duration
 winit pump and returns `WinitPumpStatus`; after the event loop has been consumed it returns
 `Unavailable`, whose diagnostic points callers to `run_winit_host`.

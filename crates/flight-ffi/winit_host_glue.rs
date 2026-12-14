@@ -1,78 +1,50 @@
-// This file is included in the feature's generated host section.
-// A winit event loop is !Send. Only its creator thread can look up its host
-// and carriers. The shared registry sequence keeps tokens unique across threads.
+// This file is included in the feature's generated host section. The legacy single-call handle is
+// a compatibility owner over the explicit native loop/window pair; neither lane uses an ambient
+// registry. Winit and all of its lent carriers remain confined to the creator thread.
 pub struct FfiWinitHostHandle {
     _private: [u8; 0],
 }
 
-#[derive(Clone)]
-enum FfiWinitCarrier {
-    AppLocale(flight_sdk::HostAppLocaleCapability),
-    AppLoop(flight_sdk::HostAppLoopCapability),
-    Device(flight_sdk::WgpuDevice),
-    ElementFullscreen(flight_sdk::HostElementFullscreenCapability),
-    Input(flight_sdk::HostInputIngressCapability),
-    InputSource(flight_sdk::InputIngressSource),
-    Lifecycle(flight_sdk::HostLifecycleCapability),
-    Power(flight_sdk::HostPowerCapabilities),
-    PowerKeepAwake(flight_sdk::HostPowerKeepAwakeCapability),
-    RenderTarget(flight_sdk::WgpuRenderTarget),
-    ShellExternal(flight_sdk::HostShellExternalCapability),
-    Surface(flight_sdk::SurfaceRef),
-    Wgpu(flight_sdk::HostWgpuCapability),
-}
+const FFI_WINIT_LEGACY_MAGIC: u64 = 0x464C_574C_4547_3031;
 
+#[repr(C, align(256))]
 struct FfiWinitHostEntry {
-    // The resolver test supplies carriers without requiring a native display.
-    host: Option<std::cell::RefCell<flight_host_winit::WinitHost>>,
-    lent: Box<[(usize, usize, FfiWinitCarrier)]>,
-    target: std::cell::OnceCell<(usize, FfiWinitCarrier)>,
-    // Window and input records, each lent under its own token and found by its Rust type. The
-    // window's input target is kept here too, as the shared Ref C receives owned clones of.
-    window: std::collections::BTreeMap<usize, Box<dyn std::any::Any>>,
+    magic: std::cell::Cell<u64>,
+    created_thread: std::thread::ThreadId,
+    event_loop: std::cell::Cell<*mut FfiNativeEventLoopHandle>,
+    window: std::cell::Cell<*mut FfiNativeWindowHandle>,
 }
 
-std::thread_local! {
-    static FFI_WINIT_HOSTS: std::cell::RefCell<std::collections::BTreeMap<usize, std::rc::Rc<FfiWinitHostEntry>>> =
-        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
-}
-
-fn ffi_find_winit_host(token: usize) -> Option<std::rc::Rc<FfiWinitHostEntry>> {
-    if !ffi_is_registry_token(token, FFI_WINIT_HOST_TOKEN_TAG) {
+fn ffi_find_winit_host(token: usize) -> Option<&'static FfiWinitHostEntry> {
+    let pointer = ffi_resolve_direct_handle::<FfiWinitHostEntry>(token, FFI_WINIT_HOST_TOKEN_TAG)?;
+    let entry = unsafe { pointer.as_ref() }?;
+    if entry.magic.get() != FFI_WINIT_LEGACY_MAGIC
+        || entry.created_thread != std::thread::current().id()
+    {
         return None;
     }
-    return FFI_WINIT_HOSTS
-        .try_with(|hosts| hosts.try_borrow().ok()?.get(&token).cloned())
-        .ok()
-        .flatten();
+    return Some(entry);
 }
 
 fn ffi_get_winit_carrier(host: *mut FfiWinitHostHandle, tag: usize) -> Option<usize> {
-    return ffi_find_winit_host(host.addr())?
-        .lent
-        .iter()
-        .find_map(|(kind, token, _)| (*kind == tag).then_some(*token));
-}
-
-fn ffi_resolve_winit_carrier(token: usize, tag: usize) -> Option<FfiWinitCarrier> {
-    if !ffi_is_registry_token(token, tag) {
-        return None;
-    }
-    return FFI_WINIT_HOSTS
-        .try_with(|hosts| {
-            hosts.try_borrow().ok()?.values().find_map(|entry| {
-                entry
-                    .lent
-                    .iter()
-                    .find_map(|(_, handle, value)| (*handle == token).then(|| value.clone()))
-                    .or_else(|| {
-                        let (handle, value) = entry.target.get()?;
-                        return (*handle == token).then(|| value.clone());
-                    })
-            })
-        })
-        .ok()
-        .flatten();
+    let window = ffi_find_winit_host(host.addr())?.window.get();
+    let pointer = match tag {
+        FFI_WINIT_APP_LOCALE_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::HostAppLocaleCapability>(window).addr(),
+        FFI_WINIT_APP_LOOP_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::HostAppLoopCapability>(window).addr(),
+        FFI_WINIT_DEVICE_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::WgpuDevice>(window).addr(),
+        FFI_WINIT_ELEMENT_FULLSCREEN_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::HostElementFullscreenCapability>(window).addr(),
+        FFI_WINIT_INPUT_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::HostInputIngressCapability>(window).addr(),
+        FFI_WINIT_INPUT_SOURCE_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::InputIngressSource>(window).addr(),
+        FFI_WINIT_LIFECYCLE_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::HostLifecycleCapability>(window).addr(),
+        FFI_WINIT_POWER_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::HostPowerCapabilities>(window).addr(),
+        FFI_WINIT_POWER_KEEP_AWAKE_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::HostPowerKeepAwakeCapability>(window).addr(),
+        FFI_WINIT_RENDER_TARGET_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::WgpuRenderTarget>(window).addr(),
+        FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::HostShellExternalCapability>(window).addr(),
+        FFI_WINIT_SURFACE_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::SurfaceRef>(window).addr(),
+        FFI_WINIT_WGPU_TOKEN_TAG => ffi_get_native_window_carrier::<flight_sdk::HostWgpuCapability>(window).addr(),
+        _ => 0,
+    };
+    return (pointer != 0).then_some(pointer);
 }
 
 fn ffi_clone_winit_window_target<T: 'static>(
@@ -80,376 +52,122 @@ fn ffi_clone_winit_window_target<T: 'static>(
 ) -> *mut std::ffi::c_void {
     return ffi_find_winit_host(host.addr())
         .and_then(|entry| {
-            entry
-                .window
-                .values()
-                .find_map(|value| value.downcast_ref::<flight_sdk::Ref<T>>().cloned())
+            let handle = ffi_get_native_window_carrier::<flight_sdk::Ref<T>>(entry.window.get());
+            return ffi_resolve_native_window_carrier(handle);
         })
         .map_or(std::ptr::null_mut(), |target| {
             Box::into_raw(Box::new(target)).cast()
         });
 }
 
-fn ffi_collect_winit_window(
-    host: &flight_host_winit::WinitHost,
-) -> Option<std::collections::BTreeMap<usize, Box<dyn std::any::Any>>> {
-    use flight_host_winit as winit;
-
-    let mut window: std::collections::BTreeMap<usize, Box<dyn std::any::Any>> =
-        std::collections::BTreeMap::new();
-    let mut lend = |value: Box<dyn std::any::Any>| -> Option<()> {
-        let token = ffi_mint_registry_token(FFI_WINIT_WINDOW_CARRIER_TOKEN_TAG)?;
-        window.insert(token, value);
-        return Some(());
-    };
-    lend(Box::new(
-        winit::get_winit_host_input_cursor_position_capability(host).clone(),
-    ))?;
-    lend(Box::new(
-        winit::get_winit_host_input_drop_file_capability(host).clone(),
-    ))?;
-    lend(Box::new(
-        winit::get_winit_host_input_focus_capability(host).clone(),
-    ))?;
-    lend(Box::new(
-        winit::get_winit_host_input_pointer_lock_capability(host).clone(),
-    ))?;
-    lend(Box::new(winit::get_winit_host_input_target(host).clone()))?;
-    lend(Box::new(
-        winit::get_winit_host_input_text_input_capability(host).clone(),
-    ))?;
-    if let Some(display_mode) = winit::get_winit_host_screen_display_mode_capability(host) {
-        lend(Box::new(display_mode.clone()))?;
-    }
-    lend(Box::new(winit::get_winit_host_window_capabilities(host).clone()))?;
-    let capabilities = winit::get_winit_host_window_capabilities(host);
-    let leaves: [Option<Box<dyn std::any::Any>>; 10] = [
-        capabilities.appearance.clone().map(|value| Box::new(value) as _),
-        capabilities.attention.clone().map(|value| Box::new(value) as _),
-        capabilities.focus.clone().map(|value| Box::new(value) as _),
-        capabilities.fullscreen.clone().map(|value| Box::new(value) as _),
-        capabilities.geometry.clone().map(|value| Box::new(value) as _),
-        capabilities.lifecycle.clone().map(|value| Box::new(value) as _),
-        capabilities.size_constraints.clone().map(|value| Box::new(value) as _),
-        capabilities.state.clone().map(|value| Box::new(value) as _),
-        capabilities.visibility.clone().map(|value| Box::new(value) as _),
-        capabilities.z_order.clone().map(|value| Box::new(value) as _),
-    ];
-    for leaf in leaves.into_iter().flatten() {
-        lend(leaf)?;
-    }
-    return Some(window);
-}
-
 fn ffi_get_winit_window_carrier<T: 'static>(host: *mut FfiWinitHostHandle) -> *const T {
-    return ffi_find_winit_host(host.addr())
-        .and_then(|entry| {
-            entry
-                .window
-                .iter()
-                .find_map(|(token, value)| value.is::<T>().then_some(*token))
-        })
-        .map_or(std::ptr::null(), std::ptr::without_provenance);
+    return ffi_find_winit_host(host.addr()).map_or(std::ptr::null(), |entry| {
+        ffi_get_native_window_carrier(entry.window.get())
+    });
 }
 
 fn ffi_resolve_winit_window_carrier<T: Clone + 'static>(handle: *const T) -> Option<T> {
-    if !ffi_is_registry_token(handle.addr(), FFI_WINIT_WINDOW_CARRIER_TOKEN_TAG) {
-        return None;
-    }
-    return FFI_WINIT_HOSTS
-        .try_with(|hosts| {
-            hosts.try_borrow().ok()?.values().find_map(|entry| {
-                entry.window.get(&handle.addr())?.downcast_ref::<T>().cloned()
-            })
-        })
-        .ok()
-        .flatten();
+    return ffi_resolve_native_window_carrier(handle);
 }
 
 fn ffi_resolve_winit_lent_app_loop(
     handle: *const flight_sdk::HostAppLoopCapability,
 ) -> Option<flight_sdk::HostAppLoopCapability> {
-    let FfiWinitCarrier::AppLoop(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_APP_LOOP_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
+    return ffi_resolve_native_window_carrier(handle);
 }
 
 fn ffi_resolve_winit_lent_app_locale(
     handle: *const flight_sdk::HostAppLocaleCapability,
 ) -> Option<flight_sdk::HostAppLocaleCapability> {
-    let FfiWinitCarrier::AppLocale(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_APP_LOCALE_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
+    return ffi_resolve_native_window_carrier(handle);
 }
 
 fn ffi_resolve_winit_lent_capability(
     handle: *const flight_sdk::HostWgpuCapability,
 ) -> Option<flight_sdk::HostWgpuCapability> {
-    let FfiWinitCarrier::Wgpu(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_WGPU_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
+    return ffi_resolve_native_window_carrier(handle);
 }
 
 fn ffi_resolve_winit_lent_device(
     handle: *const flight_sdk::WgpuDevice,
 ) -> Option<flight_sdk::WgpuDevice> {
-    let FfiWinitCarrier::Device(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_DEVICE_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
+    return ffi_resolve_native_window_carrier(handle);
 }
 
 fn ffi_resolve_winit_lent_element_fullscreen(
     handle: *const flight_sdk::HostElementFullscreenCapability,
 ) -> Option<flight_sdk::HostElementFullscreenCapability> {
-    let FfiWinitCarrier::ElementFullscreen(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_ELEMENT_FULLSCREEN_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
+    return ffi_resolve_native_window_carrier(handle);
 }
 
 fn ffi_resolve_winit_lent_input(
     handle: *const flight_sdk::HostInputIngressCapability,
 ) -> Option<flight_sdk::HostInputIngressCapability> {
-    let FfiWinitCarrier::Input(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_INPUT_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
+    return ffi_resolve_native_window_carrier(handle);
 }
 
 fn ffi_resolve_winit_lent_input_source(
     handle: *const flight_sdk::InputIngressSource,
 ) -> Option<flight_sdk::InputIngressSource> {
-    let FfiWinitCarrier::InputSource(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_INPUT_SOURCE_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
+    return ffi_resolve_native_window_carrier(handle);
 }
 
 fn ffi_resolve_winit_lent_lifecycle(
     handle: *const flight_sdk::HostLifecycleCapability,
 ) -> Option<flight_sdk::HostLifecycleCapability> {
-    let FfiWinitCarrier::Lifecycle(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_LIFECYCLE_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
-}
-
-fn ffi_resolve_winit_lent_power(
-    handle: *const flight_sdk::HostPowerCapabilities,
-) -> Option<flight_sdk::HostPowerCapabilities> {
-    let FfiWinitCarrier::Power(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_POWER_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
+    return ffi_resolve_native_window_carrier(handle);
 }
 
 fn ffi_resolve_winit_lent_keep_awake(
     handle: *const flight_sdk::HostPowerKeepAwakeCapability,
 ) -> Option<flight_sdk::HostPowerKeepAwakeCapability> {
-    let FfiWinitCarrier::PowerKeepAwake(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_POWER_KEEP_AWAKE_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
+    return ffi_resolve_native_window_carrier(handle);
 }
 
 fn ffi_resolve_winit_lent_shell_external(
     handle: *const flight_sdk::HostShellExternalCapability,
 ) -> Option<flight_sdk::HostShellExternalCapability> {
-    let FfiWinitCarrier::ShellExternal(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
+    return ffi_resolve_native_window_carrier(handle);
 }
 
 fn ffi_resolve_winit_lent_render_target(
     handle: *const flight_sdk::WgpuRenderTarget,
 ) -> Option<flight_sdk::WgpuRenderTarget> {
-    let FfiWinitCarrier::RenderTarget(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_RENDER_TARGET_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
+    return ffi_resolve_native_window_carrier(handle);
 }
 
 fn ffi_resolve_winit_lent_surface(
     handle: *const flight_sdk::SurfaceRef,
 ) -> Option<flight_sdk::SurfaceRef> {
-    let FfiWinitCarrier::Surface(value) =
-        ffi_resolve_winit_carrier(handle.addr(), FFI_WINIT_SURFACE_TOKEN_TAG)?
-    else {
-        return None;
-    };
-    return Some(value);
+    return ffi_resolve_native_window_carrier(handle);
 }
 
-fn ffi_open_winit_host(
-    title: &str,
-    width: u32,
-    height: u32,
-    visible: bool,
-    power_preference: flight_host_winit::WinitHostPowerPreference,
-) -> Option<usize> {
-    use flight_host_winit as winit;
-
-    let token = ffi_mint_registry_token(FFI_WINIT_HOST_TOKEN_TAG)?;
-    let tags = [
-        FFI_WINIT_APP_LOCALE_TOKEN_TAG,
-        FFI_WINIT_APP_LOOP_TOKEN_TAG,
-        FFI_WINIT_DEVICE_TOKEN_TAG,
-        FFI_WINIT_ELEMENT_FULLSCREEN_TOKEN_TAG,
-        FFI_WINIT_INPUT_TOKEN_TAG,
-        FFI_WINIT_INPUT_SOURCE_TOKEN_TAG,
-        FFI_WINIT_LIFECYCLE_TOKEN_TAG,
-        FFI_WINIT_POWER_TOKEN_TAG,
-        FFI_WINIT_SHELL_EXTERNAL_TOKEN_TAG,
-        FFI_WINIT_SURFACE_TOKEN_TAG,
-        FFI_WINIT_WGPU_TOKEN_TAG,
-    ];
-    let [
-        Some(locale),
-        Some(app),
-        Some(device),
-        Some(element_fullscreen),
-        Some(input),
-        Some(source),
-        Some(lifecycle),
-        Some(power_token),
-        Some(shell_external),
-        Some(surface),
-        Some(wgpu),
-    ] = tags.map(ffi_mint_registry_token)
-    else {
+fn ffi_with_winit_host<R>(
+    entry: &FfiWinitHostEntry,
+    call: impl FnOnce(&flight_host_winit::WinitHost) -> Option<R>,
+) -> Option<R> {
+    let pointer = ffi_native_window_pointer(entry.window.get())?;
+    let owner = unsafe { pointer.as_ref() }?;
+    let backend = owner.backend.try_borrow().ok()?;
+    let Some(FfiNativeWindowBackend::Winit(host)) = backend.as_ref() else {
         return None;
     };
-    let options = winit::WinitHostOptions {
-        power_preference,
-        ..winit::create_winit_host_options(title, f64::from(width), f64::from(height), visible)
-    };
-    let host = winit::create_winit_host(&options).ok()?;
-    let power = winit::get_winit_host_power_capabilities(&host);
-    let window = ffi_collect_winit_window(&host)?;
-    let carriers = [
-        (
-            locale,
-            FfiWinitCarrier::AppLocale(
-                winit::get_winit_host_app_locale_capability(&host).clone(),
-            ),
-        ),
-        (
-            app,
-            FfiWinitCarrier::AppLoop(winit::get_winit_host_app_loop_capability(&host).clone()),
-        ),
-        (
-            device,
-            FfiWinitCarrier::Device(winit::get_winit_host_wgpu_device(&host).clone()),
-        ),
-        (
-            element_fullscreen,
-            FfiWinitCarrier::ElementFullscreen(
-                winit::get_winit_host_element_fullscreen_capability(&host).clone(),
-            ),
-        ),
-        (
-            input,
-            FfiWinitCarrier::Input(winit::get_winit_host_input_ingress_capability(&host).clone()),
-        ),
-        (
-            source,
-            FfiWinitCarrier::InputSource(winit::get_winit_host_input_source(&host).clone()),
-        ),
-        (
-            lifecycle,
-            FfiWinitCarrier::Lifecycle(winit::get_winit_host_lifecycle_capability(&host).clone()),
-        ),
-        (power_token, FfiWinitCarrier::Power(power.clone())),
-        (
-            shell_external,
-            FfiWinitCarrier::ShellExternal(
-                winit::get_winit_host_shell_external_capability(&host).clone(),
-            ),
-        ),
-        (
-            surface,
-            FfiWinitCarrier::Surface(winit::create_winit_host_surface(&host)),
-        ),
-        (
-            wgpu,
-            FfiWinitCarrier::Wgpu(winit::get_winit_host_wgpu_capability(&host).clone()),
-        ),
-    ];
-    let mut lent: Vec<_> = tags
-        .into_iter()
-        .zip(carriers)
-        .map(|(tag, (token, carrier))| (tag, token, carrier))
-        .collect();
-    if let Some(capability) = &power.keep_awake {
-        let tag = FFI_WINIT_POWER_KEEP_AWAKE_TOKEN_TAG;
-        let token = ffi_mint_registry_token(tag)?;
-        lent.push((
-            tag,
-            token,
-            FfiWinitCarrier::PowerKeepAwake(capability.clone()),
-        ));
-    }
-    let entry = std::rc::Rc::new(FfiWinitHostEntry {
-        host: Some(std::cell::RefCell::new(host)),
-        lent: lent.into_boxed_slice(),
-        target: std::cell::OnceCell::new(),
-        window,
-    });
-    return FFI_WINIT_HOSTS
-        .try_with(|hosts| {
-            hosts.try_borrow_mut().ok()?.insert(token, entry);
-            return Some(token);
-        })
-        .ok()
-        .flatten();
+    let host = host.try_borrow().ok()?;
+    return call(&host);
 }
 
-fn ffi_take_winit_host(token: usize) -> Option<FfiWinitHostEntry> {
-    if !ffi_is_registry_token(token, FFI_WINIT_HOST_TOKEN_TAG) {
+fn ffi_with_winit_host_mut<R>(
+    entry: &FfiWinitHostEntry,
+    call: impl FnOnce(&mut flight_host_winit::WinitHost) -> Option<R>,
+) -> Option<R> {
+    let pointer = ffi_native_window_pointer(entry.window.get())?;
+    let owner = unsafe { pointer.as_ref() }?;
+    let backend = owner.backend.try_borrow().ok()?;
+    let Some(FfiNativeWindowBackend::Winit(host)) = backend.as_ref() else {
         return None;
-    }
-    return FFI_WINIT_HOSTS
-        .try_with(|hosts| {
-            let mut hosts = hosts.try_borrow_mut().ok()?;
-            // A pump or run owns a local reference throughout native dispatch.
-            // A callback on that stack can lend carriers but cannot tear down
-            // the active event loop.
-            if std::rc::Rc::strong_count(hosts.get(&token)?) != 1 {
-                return None;
-            }
-            return std::rc::Rc::try_unwrap(hosts.remove(&token)?).ok();
-        })
-        .ok()
-        .flatten();
+    };
+    let mut host = host.try_borrow_mut().ok()?;
+    return call(&mut host);
 }
 
 fn ffi_winit_operation<T>(call: impl FnOnce() -> Option<T>) -> Option<T> {
@@ -471,11 +189,32 @@ fn ffi_populate_winit_native_window(pointer: *mut FfiNativeWindowOwner) -> Optio
     )?;
     ffi_native_window_lend(
         pointer,
+        flight_host_winit::get_winit_host_app_locale_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_winit::get_winit_host_element_fullscreen_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
         flight_host_winit::get_winit_host_input_ingress_capability(&host).clone(),
     )?;
     ffi_native_window_lend(
         pointer,
         flight_host_winit::get_winit_host_input_source(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_winit::get_winit_host_lifecycle_capability(&host).clone(),
+    )?;
+    let power = flight_host_winit::get_winit_host_power_capabilities(&host);
+    ffi_native_window_lend(pointer, power.clone())?;
+    if let Some(capability) = &power.keep_awake {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    ffi_native_window_lend(
+        pointer,
+        flight_host_winit::get_winit_host_shell_external_capability(&host).clone(),
     )?;
     ffi_native_window_lend(pointer, flight_host_winit::create_winit_host_surface(&host))?;
     ffi_native_window_lend(
@@ -494,8 +233,68 @@ fn ffi_populate_winit_native_window(pointer: *mut FfiNativeWindowOwner) -> Optio
     }
     ffi_native_window_lend(
         pointer,
-        flight_host_winit::get_winit_host_window_capabilities(&host).clone(),
+        flight_host_winit::get_winit_host_input_cursor_position_capability(&host).clone(),
     )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_winit::get_winit_host_input_drop_file_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_winit::get_winit_host_input_focus_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_winit::get_winit_host_input_pointer_lock_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_winit::get_winit_host_input_target(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_winit::get_winit_host_input_text_input_capability(&host).clone(),
+    )?;
+    if let Some(capability) =
+        flight_host_winit::get_winit_host_screen_display_mode_capability(&host)
+    {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    let window = flight_host_winit::get_winit_host_window_capabilities(&host);
+    ffi_native_window_lend(
+        pointer,
+        window.clone(),
+    )?;
+    if let Some(capability) = &window.appearance {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = &window.attention {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = &window.focus {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = &window.fullscreen {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = &window.geometry {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = &window.lifecycle {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = &window.size_constraints {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = &window.state {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = &window.visibility {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = &window.z_order {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
     ffi_native_window_lend(
         pointer,
         flight_host_winit::get_winit_host_native_window(&host).clone(),
@@ -596,22 +395,39 @@ pub unsafe extern "C" fn flight_create_winit_host(
     visible: bool,
     power_preference: u32,
 ) -> *mut FfiWinitHostHandle {
-    let power_preference = match power_preference {
-        0 => flight_host_winit::WinitHostPowerPreference::None,
-        1 => flight_host_winit::WinitHostPowerPreference::LowPower,
-        2 => flight_host_winit::WinitHostPowerPreference::HighPerformance,
-        _ => return std::ptr::null_mut(),
-    };
-    if width == 0 || height == 0 {
-        return std::ptr::null_mut();
-    }
     return ffi_winit_operation(|| {
-        let title = if title.is_null() {
-            "Flight"
-        } else {
-            unsafe { std::ffi::CStr::from_ptr(title) }.to_str().ok()?
+        let event_loop = unsafe { flight_create_winit_native_event_loop() };
+        if event_loop.is_null() {
+            return None;
+        }
+        let window = unsafe {
+            flight_create_winit_native_window(
+                event_loop,
+                title,
+                width,
+                height,
+                visible,
+                power_preference,
+                std::ptr::null_mut(),
+            )
         };
-        return ffi_open_winit_host(title, width, height, visible, power_preference);
+        if window.is_null() {
+            let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+            return None;
+        }
+        let pointer = Box::into_raw(Box::new(FfiWinitHostEntry {
+            magic: std::cell::Cell::new(FFI_WINIT_LEGACY_MAGIC),
+            created_thread: std::thread::current().id(),
+            event_loop: std::cell::Cell::new(event_loop),
+            window: std::cell::Cell::new(window),
+        }));
+        let Some(token) = ffi_tag_direct_handle(pointer, FFI_WINIT_HOST_TOKEN_TAG) else {
+            let _ = unsafe { flight_destroy_native_window(window) };
+            let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+            unsafe { drop(Box::from_raw(pointer)) };
+            return None;
+        };
+        return Some(token);
     })
     .map_or(std::ptr::null_mut(), std::ptr::without_provenance_mut);
 }
@@ -625,25 +441,26 @@ pub unsafe extern "C" fn flight_create_winit_host_render_target(
 ) -> *const flight_sdk::WgpuRenderTarget {
     return ffi_winit_operation(|| {
         let entry = ffi_find_winit_host(host.addr())?;
-        if let Some((token, _)) = entry.target.get() {
-            return Some(*token);
+        let window = entry.window.get();
+        let existing = ffi_get_native_window_carrier::<flight_sdk::WgpuRenderTarget>(window);
+        if !existing.is_null() {
+            return Some(existing.addr());
         }
-        let token = ffi_mint_registry_token(FFI_WINIT_RENDER_TARGET_TOKEN_TAG)?;
-        let host = entry.host.as_ref()?.try_borrow().ok()?;
-        let screen = flight_sdk::create_wgpu_screen_render_target(
-            flight_host_winit::get_winit_host_wgpu_capability(&host),
-            flight_host_winit::get_winit_host_wgpu_device(&host),
-            &flight_host_winit::create_winit_host_surface(&host),
-            None,
-        );
+        let screen = ffi_with_winit_host(entry, |host| {
+            Some(flight_sdk::create_wgpu_screen_render_target(
+                flight_host_winit::get_winit_host_wgpu_capability(host),
+                flight_host_winit::get_winit_host_wgpu_device(host),
+                &flight_host_winit::create_winit_host_surface(host),
+                None,
+            ))
+        })?;
         let target = flight_sdk::WgpuRenderTarget::Screen(std::sync::Arc::new(
             std::sync::RwLock::new(screen),
         ));
-        entry
-            .target
-            .set((token, FfiWinitCarrier::RenderTarget(target)))
-            .ok()?;
-        return Some(token);
+        let pointer = ffi_native_window_pointer(window)?;
+        ffi_native_window_lend(pointer, target)?;
+        let target = ffi_get_native_window_carrier::<flight_sdk::WgpuRenderTarget>(window);
+        return (!target.is_null()).then_some(target.addr());
     })
     .map_or(std::ptr::null(), std::ptr::without_provenance);
 }
@@ -664,27 +481,28 @@ pub unsafe extern "C" fn flight_create_winit_host_surface(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_destroy_winit_host(host: *mut FfiWinitHostHandle) -> bool {
     return ffi_winit_operation(|| {
-        let FfiWinitHostEntry {
-            host,
-            lent,
-            target,
-            window,
-        } = ffi_take_winit_host(host.addr())?;
-        if let Some((
-            _,
-            FfiWinitCarrier::RenderTarget(flight_sdk::WgpuRenderTarget::Screen(screen)),
-        )) = target.into_inner()
-            && let Ok(screen) = std::sync::Arc::try_unwrap(screen)
-        {
-            flight_sdk::destroy_wgpu_screen_render_target(
-                &mut screen
-                    .into_inner()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner),
-            );
+        let entry = ffi_find_winit_host(host.addr())?;
+        let window = entry.window.get();
+        if !window.is_null() {
+            if !unsafe { flight_destroy_native_window(window) } {
+                return None;
+            }
+            entry.window.set(std::ptr::null_mut());
         }
-        drop(lent);
-        drop(window);
-        return flight_host_winit::destroy_winit_host(host?.into_inner()).ok();
+        let event_loop = entry.event_loop.get();
+        if !event_loop.is_null() {
+            if !unsafe { flight_destroy_native_event_loop(event_loop) } {
+                return None;
+            }
+            entry.event_loop.set(std::ptr::null_mut());
+        }
+        entry.magic.set(0);
+        let pointer = ffi_resolve_direct_handle::<FfiWinitHostEntry>(
+            host.addr(),
+            FFI_WINIT_HOST_TOKEN_TAG,
+        )?;
+        unsafe { drop(Box::from_raw(pointer)) };
+        return Some(());
     })
     .is_some();
 }
@@ -732,9 +550,10 @@ pub unsafe extern "C" fn flight_set_winit_host_cursor(
             Some(unsafe { std::ffi::CStr::from_ptr(cursor) }.to_str().ok()?)
         };
         let entry = ffi_find_winit_host(host.addr())?;
-        let host = entry.host.as_ref()?.try_borrow().ok()?;
-        flight_host_winit::get_winit_host_cursor_backend(&host).set_cursor(cursor);
-        return Some(());
+        return ffi_with_winit_host(entry, |host| {
+            flight_host_winit::get_winit_host_cursor_backend(host).set_cursor(cursor);
+            Some(())
+        });
     })
     .is_some();
 }
@@ -759,13 +578,14 @@ pub unsafe extern "C" fn flight_get_winit_host_fullscreen_target(
 ) -> *mut std::ffi::c_void {
     return ffi_winit_operation(|| {
         let entry = ffi_find_winit_host(host.addr())?;
-        let host = entry.host.as_ref()?.try_borrow().ok()?;
-        return Some(
-            Box::into_raw(Box::new(
-                flight_host_winit::get_winit_host_fullscreen_target(&host).clone(),
-            ))
-            .cast::<std::ffi::c_void>(),
-        );
+        return ffi_with_winit_host(entry, |host| {
+            Some(
+                Box::into_raw(Box::new(
+                    flight_host_winit::get_winit_host_fullscreen_target(host).clone(),
+                ))
+                .cast::<std::ffi::c_void>(),
+            )
+        });
     })
     .unwrap_or(std::ptr::null_mut());
 }
@@ -873,22 +693,10 @@ pub unsafe extern "C" fn flight_pump_winit_host(
     host: *mut FfiWinitHostHandle,
     out_exit_code: *mut i32,
 ) -> u32 {
-    use flight_host_winit::{WinitPumpStatus, pump_winit_host};
-    let status = ffi_winit_operation(|| {
-        let entry = ffi_find_winit_host(host.addr())?;
-        let mut host = entry.host.as_ref()?.try_borrow_mut().ok()?;
-        return pump_winit_host(&mut host).ok();
-    });
-    return match status {
-        Some(WinitPumpStatus::Continue) => 0,
-        Some(WinitPumpStatus::Exit(code)) => {
-            if !out_exit_code.is_null() {
-                unsafe { out_exit_code.write(code) };
-            }
-            1
-        }
-        Some(WinitPumpStatus::Unavailable) | None => 2,
+    let Some(entry) = ffi_find_winit_host(host.addr()) else {
+        return 2;
     };
+    return unsafe { flight_pump_native_event_loop(entry.event_loop.get(), out_exit_code) };
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
@@ -904,9 +712,15 @@ pub unsafe extern "C" fn flight_run_winit_host(
     };
     return ffi_winit_operation(|| {
         let entry = ffi_find_winit_host(host.addr())?;
-        let mut host = entry.host.as_ref()?.try_borrow_mut().ok()?;
-        return flight_host_winit::run_winit_host(&mut host, move |time| frame(frame_ctx, time))
-            .ok();
+        let loop_pointer = ffi_native_event_loop_pointer(entry.event_loop.get())?;
+        let loop_owner = unsafe { loop_pointer.as_ref() }?;
+        if loop_owner.dispatch_active.replace(true) {
+            return None;
+        }
+        let _claim = FfiNativeDispatchClaim(&loop_owner.dispatch_active);
+        return ffi_with_winit_host_mut(entry, |host| {
+            flight_host_winit::run_winit_host(host, move |time| frame(frame_ctx, time)).ok()
+        });
     })
     .is_some();
 }
@@ -1100,9 +914,10 @@ pub unsafe extern "C" fn flight_get_winit_host_adapter_backend(
 ) -> *mut std::ffi::c_char {
     return ffi_winit_operation(|| {
         let entry = ffi_find_winit_host(host.addr())?;
-        let host = entry.host.as_ref()?.try_borrow().ok()?;
-        let backend = flight_host_winit::get_winit_host_adapter_backend(&host);
-        return std::ffi::CString::new(backend.replace('\0', "")).ok();
+        return ffi_with_winit_host(entry, |host| {
+            let backend = flight_host_winit::get_winit_host_adapter_backend(host);
+            std::ffi::CString::new(backend.replace('\0', "")).ok()
+        });
     })
     .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw);
 }
@@ -1116,9 +931,10 @@ pub unsafe extern "C" fn flight_get_winit_host_adapter_name(
 ) -> *mut std::ffi::c_char {
     return ffi_winit_operation(|| {
         let entry = ffi_find_winit_host(host.addr())?;
-        let host = entry.host.as_ref()?.try_borrow().ok()?;
-        let name = flight_host_winit::get_winit_host_adapter_name(&host);
-        return std::ffi::CString::new(name.replace('\0', "")).ok();
+        return ffi_with_winit_host(entry, |host| {
+            let name = flight_host_winit::get_winit_host_adapter_name(host);
+            std::ffi::CString::new(name.replace('\0', "")).ok()
+        });
     })
     .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw);
 }
@@ -1131,8 +947,9 @@ pub unsafe extern "C" fn flight_is_winit_host_software_adapter(
 ) -> bool {
     return ffi_winit_operation(|| {
         let entry = ffi_find_winit_host(host.addr())?;
-        let host = entry.host.as_ref()?.try_borrow().ok()?;
-        return Some(flight_host_winit::is_winit_host_software_adapter(&host));
+        return ffi_with_winit_host(entry, |host| {
+            Some(flight_host_winit::is_winit_host_software_adapter(host))
+        });
     })
     .unwrap_or(false);
 }
@@ -1145,9 +962,10 @@ pub unsafe extern "C" fn flight_enable_winit_host_presented_frame_capture(
 ) -> bool {
     return ffi_winit_operation(|| {
         let entry = ffi_find_winit_host(host.addr())?;
-        let host = entry.host.as_ref()?.try_borrow().ok()?;
-        flight_host_winit::enable_winit_host_presented_frame_capture(&host);
-        return Some(());
+        return ffi_with_winit_host(entry, |host| {
+            flight_host_winit::enable_winit_host_presented_frame_capture(host);
+            Some(())
+        });
     })
     .is_some();
 }
@@ -1162,11 +980,12 @@ pub unsafe extern "C" fn flight_read_winit_host_presented_frame(
 ) -> *mut std::ffi::c_void {
     return ffi_winit_operation(|| {
         let entry = ffi_find_winit_host(host.addr())?;
-        let host = entry.host.as_ref()?.try_borrow().ok()?;
-        let bitmap = flight_host_winit::read_winit_host_presented_frame(&host, timeout_ms)?;
-        let shared: flight_sdk::Ref<flight_sdk::Bitmap> =
-            std::sync::Arc::new(std::sync::RwLock::new(bitmap));
-        return Some(Box::into_raw(Box::new(shared)).cast::<std::ffi::c_void>());
+        return ffi_with_winit_host(entry, |host| {
+            let bitmap = flight_host_winit::read_winit_host_presented_frame(host, timeout_ms)?;
+            let shared: flight_sdk::Ref<flight_sdk::Bitmap> =
+                std::sync::Arc::new(std::sync::RwLock::new(bitmap));
+            Some(Box::into_raw(Box::new(shared)).cast::<std::ffi::c_void>())
+        });
     })
     .unwrap_or(std::ptr::null_mut());
 }
