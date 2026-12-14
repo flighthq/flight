@@ -520,21 +520,22 @@ export interface Scene3DRenderProxy {
 }
 
 // Numeric registry identifiers keep diagnostic policy and human-readable messages out of render core.
-// Guard modules translate these values only after the opt-in signal seam is enabled. The values are
-// assigned by declaration order and nothing persists them, so members stay alphabetized and emitters
-// name the member rather than its number — a literal at a callsite would silently mean a different
-// registry the moment one is inserted above it.
-export enum RenderRegistryTable {
-  BlendRealization,
-  EffectPaddingResolver,
-  MaterialRenderer,
-  MaterialTextureLister,
-  ModifierSnippet,
-  NodeRenderer,
-  ShapeCommandHandler,
-  ShapeRasterizer,
-  TextureResolver,
-}
+// Guard modules translate these values only after the opt-in signal seam is enabled, and capture tools
+// recognise a miss by its numeric registry. It is a `const` namespace rather than a TS `enum`, so a
+// renderer that names one member does not carry a reverse-mapped object. Nothing persists the
+// numbers; members stay alphabetized, and emitters name the member rather than its number.
+export const RenderRegistryTable = {
+  BlendRealization: 0,
+  EffectPaddingResolver: 1,
+  MaterialRenderer: 2,
+  MaterialTextureLister: 3,
+  ModifierSnippet: 4,
+  NodeRenderer: 5,
+  ShapeCommandHandler: 6,
+  ShapeRasterizer: 7,
+  TextureResolver: 8,
+} as const;
+export type RenderRegistryTable = (typeof RenderRegistryTable)[keyof typeof RenderRegistryTable];
 
 export interface RenderRegistriesMiss {
   readonly kind: Kind;
