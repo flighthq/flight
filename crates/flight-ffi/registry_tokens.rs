@@ -445,6 +445,11 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_CALLER_GL_OBJECT_TOKEN_TAG",
         tag: 169,
     },
+    TokenFamily {
+        name: "direct SDL WGPU compatibility owner",
+        tag_const: "FFI_SDL_WGPU_LEGACY_TOKEN_TAG",
+        tag: 171,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

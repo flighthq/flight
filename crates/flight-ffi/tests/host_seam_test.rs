@@ -378,6 +378,20 @@ mod generate_host_section {
         }
         assert!(sdl.output.contains("attributes.stencil = Some(stencil)"));
         assert!(sdl.output.contains("SdlHostRenderBackend::Gl"));
+        let legacy_wgpu = sdl
+            .output
+            .split_once("fn ffi_create_sdl_wgpu_window(")
+            .and_then(|(_, rest)| rest.split_once("fn ffi_destroy_sdl_wgpu_window("))
+            .map(|(body, _)| body)
+            .unwrap();
+        assert!(legacy_wgpu.contains("flight_create_sdl_native_event_loop()"));
+        assert!(legacy_wgpu.contains("flight_create_sdl_native_wgpu_window("));
+        assert!(legacy_wgpu.contains("Box::new(FfiSdlWgpuCompatOwner"));
+        assert!(!legacy_wgpu.contains("ffi_insert_sdl_window("));
+        assert!(
+            sdl.output
+                .contains("if let Some(value) = ffi_resolve_native_window_carrier(handle)")
+        );
         for name in [
             "flight_create_caller_gl_context",
             "flight_destroy_caller_gl_context",

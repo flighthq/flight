@@ -511,7 +511,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
     // SDL GL objects use their existing token guards. Common window records use lent carriers.
     lent_carriers: SDL_WINDOW_LENT_CARRIERS,
     excluded: SDL_HOST_EXCLUDED,
-    token_names: &["FFI_SDL_WINDOW_CARRIER_TOKEN_TAG"],
+    token_names: &[
+        "FFI_SDL_WINDOW_CARRIER_TOKEN_TAG",
+        "FFI_SDL_WGPU_LEGACY_TOKEN_TAG",
+    ],
     support: "",
     wrappers: SDL_GL_WRAPPERS,
     guard_consumers: None,
@@ -3402,11 +3405,11 @@ pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl:
 #[doc = "flight-ffi nullable|host"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_destroy_sdl_host(host: *mut FfiGlContextHandle) {
-    if ffi_find_sdl_window(host.addr()).is_some_and(|entry| entry.run_active.get()) {
+    if ffi_is_sdl_host_run_active(host.addr()) {
         ffi_record_sdl_gl_failure("return from the SDL run callback before destroying the host".to_string());
         return;
     }
-    if ffi_find_sdl_window(host.addr()).is_some_and(|entry| entry.wgpu_host.is_some()) {
+    if ffi_sdl_wgpu_compat_pointer(host.addr()).is_some() {
         ffi_destroy_sdl_wgpu_window(host.addr());
         return;
     }
@@ -3447,7 +3450,7 @@ pub unsafe extern "C" fn flight_explain_sdl_host_failure() -> *mut std::ffi::c_c
 #[doc = "flight-ffi nullable|exit_code"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_pump_sdl_host(host: *mut FfiGlContextHandle, exit_code: *mut i32) -> i32 {
-    if ffi_find_sdl_window(host.addr()).is_some_and(|window| window.run_active.get()) {
+    if ffi_is_sdl_host_run_active(host.addr()) {
         return -1;
     }
     let pumped = ffi_pump_sdl_window_once(host);

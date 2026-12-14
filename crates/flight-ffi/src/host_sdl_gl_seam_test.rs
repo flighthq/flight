@@ -71,6 +71,30 @@ mod flight_sdl_gl_host_section {
         assert!(!unsafe { flight_destroy_native_event_loop(event_loop) });
         owner.windows.borrow_mut()[0].live = false;
         assert!(unsafe { flight_destroy_native_event_loop(event_loop) });
+
+        let event_loop = unsafe { flight_create_sdl_native_event_loop() };
+        let window_pointer = ffi_create_native_window(
+            event_loop,
+            FfiNativeBackendKind::Sdl,
+            FfiNativeWindowBackend::Test,
+        )
+        .unwrap();
+        ffi_native_window_lend(window_pointer, 41_u32).unwrap();
+        let window = ffi_native_window_handle(window_pointer).unwrap();
+        let compat_pointer = Box::into_raw(Box::new(FfiSdlWgpuCompatOwner {
+            magic: std::cell::Cell::new(FFI_SDL_WGPU_LEGACY_MAGIC),
+            created_thread: std::thread::current().id(),
+            event_loop: std::cell::Cell::new(event_loop),
+            window: std::cell::Cell::new(window),
+            run_active: std::cell::Cell::new(false),
+        }));
+        let compat = ffi_tag_direct_handle(compat_pointer, FFI_SDL_WGPU_LEGACY_TOKEN_TAG)
+            .map(std::ptr::without_provenance_mut::<FfiSdlGlHostHandle>)
+            .unwrap();
+        assert!(ffi_find_sdl_window(compat.addr()).is_none());
+        let carrier = ffi_get_sdl_window_carrier::<u32>(compat);
+        assert_eq!(ffi_resolve_sdl_window_carrier(carrier), Some(41));
+        ffi_destroy_sdl_wgpu_window(compat.addr());
         assert_eq!(crate::count_sdl_gl_objects(), 0);
     }
 
@@ -78,7 +102,6 @@ mod flight_sdl_gl_host_section {
     fn reports_destroy_refusal_while_the_gl_pump_borrows_the_registry() {
         let host = forged_host();
         let window = FfiSdlWindowEntry {
-            wgpu_host: None,
             run_active: std::cell::Cell::new(false),
             carriers: std::cell::RefCell::new(std::collections::BTreeMap::new()),
         };
@@ -101,9 +124,10 @@ mod flight_sdl_gl_host_section {
     #[test]
     fn scoped_foreign_gl_callback_refuses_registry_reentry() {
         assert!(ffi_with_sdl_gl_registry(|_| ()).is_some());
-        let scope = FfiSdlGlCallbackScope::enter().expect("the first callback scope enters");
+        let host = forged_host().addr();
+        let scope = FfiSdlGlCallbackScope::enter(host).expect("the first callback scope enters");
         assert!(ffi_with_sdl_gl_registry(|_| ()).is_none());
-        assert!(FfiSdlGlCallbackScope::enter().is_none());
+        assert!(FfiSdlGlCallbackScope::enter(host).is_none());
         drop(scope);
         assert!(ffi_with_sdl_gl_registry(|_| ()).is_some());
     }

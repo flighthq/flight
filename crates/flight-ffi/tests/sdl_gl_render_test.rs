@@ -51,7 +51,7 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         .nth(1)
         .and_then(|rest| return rest.split("\n}\n").next())
         .expect("the SDL GL state bracket wrapper is emitted");
-    assert!(with_state.contains("FfiSdlGlCallbackScope::enter()"));
+    assert!(with_state.contains("FfiSdlGlCallbackScope::enter(host)"));
     assert!(with_state.contains("flight_sdk::with_gl_render_state("));
 
     let with_textures = generated
@@ -59,7 +59,7 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         .nth(1)
         .and_then(|rest| return rest.split("\n}\n").next())
         .expect("the SDL GL render-texture pool bracket wrapper is emitted");
-    assert!(with_textures.contains("FfiSdlGlCallbackScope::enter()"));
+    assert!(with_textures.contains("FfiSdlGlCallbackScope::enter(state_host)"));
     assert!(with_textures.contains("flight_sdk::with_gl_render_textures("));
     assert!(with_textures.contains("FfiGlRenderTextureLeaseList"));
 

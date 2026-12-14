@@ -1,15 +1,69 @@
 // The native SDL window remains on its creator thread. During event dispatch the host is mutably
 // borrowed, while its lent records remain readable from callbacks.
 struct FfiSdlWindowEntry {
-    // The existing GL registry owns the SDL host for GL windows.
-    wgpu_host: Option<std::cell::RefCell<flight_host_sdl::SdlHost>>,
     run_active: std::cell::Cell<bool>,
     carriers: std::cell::RefCell<std::collections::BTreeMap<usize, Box<dyn std::any::Any>>>,
+}
+
+const FFI_SDL_WGPU_LEGACY_MAGIC: u64 = 0x464C_5357_4C45_4731;
+
+// The legacy single-call WGPU handle owns the same explicit loop/window pair exposed to C. It is
+// only an adapter over those owners: SDL state and carriers remain in the direct native window.
+#[repr(C, align(256))]
+struct FfiSdlWgpuCompatOwner {
+    magic: std::cell::Cell<u64>,
+    created_thread: std::thread::ThreadId,
+    event_loop: std::cell::Cell<*mut FfiNativeEventLoopHandle>,
+    window: std::cell::Cell<*mut FfiNativeWindowHandle>,
+    run_active: std::cell::Cell<bool>,
 }
 
 thread_local! {
     static FFI_SDL_WINDOWS: std::cell::RefCell<std::collections::BTreeMap<usize, std::rc::Rc<FfiSdlWindowEntry>>> =
         const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+fn ffi_sdl_wgpu_compat_pointer(token: usize) -> Option<*mut FfiSdlWgpuCompatOwner> {
+    let pointer = ffi_resolve_direct_handle::<FfiSdlWgpuCompatOwner>(
+        token,
+        FFI_SDL_WGPU_LEGACY_TOKEN_TAG,
+    )?;
+    let owner = unsafe { pointer.as_ref() }?;
+    if owner.magic.get() != FFI_SDL_WGPU_LEGACY_MAGIC
+        || owner.created_thread != std::thread::current().id()
+    {
+        return None;
+    }
+    return Some(pointer);
+}
+
+fn ffi_find_sdl_wgpu_compat(token: usize) -> Option<&'static FfiSdlWgpuCompatOwner> {
+    let owner = ffi_sdl_wgpu_compat_pointer(token).and_then(|pointer| unsafe { pointer.as_ref() })?;
+    if owner.event_loop.get().is_null() || owner.window.get().is_null() {
+        return None;
+    }
+    return Some(owner);
+}
+
+fn ffi_with_sdl_wgpu_compat_host<R>(
+    owner: &FfiSdlWgpuCompatOwner,
+    call: impl FnOnce(&flight_host_sdl::SdlHost) -> Option<R>,
+) -> Option<R> {
+    let pointer = ffi_native_window_pointer(owner.window.get())?;
+    let window = unsafe { pointer.as_ref() }?;
+    let backend = window.backend.try_borrow().ok()?;
+    let Some(FfiNativeWindowBackend::Sdl(host)) = backend.as_ref() else {
+        return None;
+    };
+    let host = host.try_borrow().ok()?;
+    return call(&host);
+}
+
+fn ffi_is_sdl_host_run_active(token: usize) -> bool {
+    if let Some(owner) = ffi_find_sdl_wgpu_compat(token) {
+        return owner.run_active.get();
+    }
+    return ffi_find_sdl_window(token).is_some_and(|window| window.run_active.get());
 }
 
 impl FfiSdlWindowEntry {
@@ -29,7 +83,6 @@ impl FfiSdlWindowEntry {
 fn ffi_collect_sdl_window(host: &flight_host_sdl::SdlHost) -> Option<FfiSdlWindowEntry> {
     use flight_host_sdl as sdl;
     let window = FfiSdlWindowEntry {
-        wgpu_host: None,
         run_active: std::cell::Cell::new(false),
         carriers: std::cell::RefCell::new(std::collections::BTreeMap::new()),
     };
@@ -137,12 +190,6 @@ fn ffi_take_sdl_window(token: usize) -> Option<FfiSdlWindowEntry> {
             if std::rc::Rc::strong_count(window) != 1 {
                 return None;
             }
-            if let Some(host) = &window.wgpu_host {
-                let host = host.try_borrow().ok()?;
-                if flight_host_sdl::is_sdl_host_wgpu_frame_open(&host) {
-                    return None;
-                }
-            }
             std::rc::Rc::try_unwrap(hosts.remove(&token)?).ok()
         })
         .ok()
@@ -152,6 +199,9 @@ fn ffi_take_sdl_window(token: usize) -> Option<FfiSdlWindowEntry> {
 fn ffi_get_sdl_window_carrier<T: 'static>(
     host: *const FfiSdlGlHostHandle,
 ) -> *const T {
+    if let Some(owner) = ffi_find_sdl_wgpu_compat(host.addr()) {
+        return ffi_get_native_window_carrier(owner.window.get());
+    }
     return ffi_find_sdl_window(host.addr())
         .and_then(|entry| entry.get::<T>())
         .map_or(std::ptr::null(), std::ptr::without_provenance);
@@ -162,6 +212,13 @@ fn ffi_get_sdl_window_carrier<T: 'static>(
 fn ffi_clone_sdl_window_target<T: 'static>(
     host: *const FfiSdlGlHostHandle,
 ) -> *mut std::ffi::c_void {
+    if let Some(owner) = ffi_find_sdl_wgpu_compat(host.addr()) {
+        let handle = ffi_get_native_window_carrier::<flight_sdk::Ref<T>>(owner.window.get());
+        return ffi_resolve_native_window_carrier(handle).map_or(
+            std::ptr::null_mut(),
+            |target| Box::into_raw(Box::new(target)).cast(),
+        );
+    }
     let Some(entry) = ffi_find_sdl_window(host.addr()) else {
         return std::ptr::null_mut();
     };
@@ -175,6 +232,9 @@ fn ffi_clone_sdl_window_target<T: 'static>(
 }
 
 fn ffi_resolve_sdl_window_carrier<T: Clone + 'static>(handle: *const T) -> Option<T> {
+    if let Some(value) = ffi_resolve_native_window_carrier(handle) {
+        return Some(value);
+    }
     if !ffi_is_registry_token(handle.addr(), FFI_SDL_WINDOW_CARRIER_TOKEN_TAG) {
         return None;
     }
@@ -192,38 +252,76 @@ fn ffi_resolve_sdl_window_carrier<T: Clone + 'static>(handle: *const T) -> Optio
 fn ffi_create_sdl_wgpu_window(
     options: &flight_host_sdl::SdlHostOptions,
 ) -> Result<usize, String> {
-    let token = ffi_mint_registry_token(FFI_SDL_GL_HOST_TOKEN_TAG)
-        .ok_or_else(|| "SDL host tokens are exhausted".to_string())?;
-    let host = flight_host_sdl::create_sdl_host(options)
-        .map_err(|failure| flight_host_sdl::explain_sdl_host_failure(&failure))?;
-    let mut entry = ffi_collect_sdl_window(&host)
-        .ok_or_else(|| "could not register SDL window capabilities".to_string())?;
-    entry.wgpu_host = Some(std::cell::RefCell::new(host));
-    ffi_insert_sdl_window(token, entry)
-        .ok_or_else(|| "could not register the SDL WGPU window".to_string())?;
+    let event_loop = unsafe { flight_create_sdl_native_event_loop() };
+    if event_loop.is_null() {
+        return Err("could not create the SDL native event loop".to_string());
+    }
+    let title = std::ffi::CString::new(options.title.replace('\0', " "))
+        .expect("replacing NUL makes the SDL title representable");
+    let mut error = std::ptr::null_mut();
+    let window = unsafe {
+        flight_create_sdl_native_wgpu_window(
+            event_loop,
+            title.as_ptr(),
+            options.width,
+            options.height,
+            options.visible,
+            &mut error,
+        )
+    };
+    if window.is_null() {
+        let message = if error.is_null() {
+            "could not create the SDL native WGPU window".to_string()
+        } else {
+            unsafe { std::ffi::CString::from_raw(error) }
+                .into_string()
+                .unwrap_or_else(|error| error.into_cstring().to_string_lossy().into_owned())
+        };
+        let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+        return Err(message);
+    }
+    let pointer = Box::into_raw(Box::new(FfiSdlWgpuCompatOwner {
+        magic: std::cell::Cell::new(FFI_SDL_WGPU_LEGACY_MAGIC),
+        created_thread: std::thread::current().id(),
+        event_loop: std::cell::Cell::new(event_loop),
+        window: std::cell::Cell::new(window),
+        run_active: std::cell::Cell::new(false),
+    }));
+    let Some(token) = ffi_tag_direct_handle(pointer, FFI_SDL_WGPU_LEGACY_TOKEN_TAG) else {
+        let _ = unsafe { flight_destroy_native_window(window) };
+        let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+        unsafe { drop(Box::from_raw(pointer)) };
+        return Err("the SDL compatibility owner alignment could not be tagged".to_string());
+    };
     return Ok(token);
 }
 
 
 fn ffi_destroy_sdl_wgpu_window(token: usize) {
-    let Some(entry) = ffi_take_sdl_window(token) else {
-        ffi_record_sdl_gl_failure("finish the SDL WGPU frame or return from the pump before destroying the host".to_string());
+    let Some(pointer) = ffi_sdl_wgpu_compat_pointer(token) else {
         return;
     };
-    let FfiSdlWindowEntry {
-        wgpu_host, carriers, ..
-    } = entry;
-    drop(carriers);
-    if let Some(host) = wgpu_host {
-        let destroyed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            flight_host_sdl::destroy_sdl_host(host.into_inner())
-        }));
-        match destroyed {
-            Ok(Ok(())) => {}
-            Ok(Err(failure)) => ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure)),
-            Err(_) => ffi_record_sdl_gl_failure("the SDL WGPU host panicked during teardown".to_string()),
-        }
+    let Some(owner) = (unsafe { pointer.as_ref() }) else {
+        return;
+    };
+    if owner.run_active.get() {
+        ffi_record_sdl_gl_failure("return from the SDL run callback before destroying the host".to_string());
+        return;
     }
+    let window = owner.window.get();
+    if !window.is_null() && !unsafe { flight_destroy_native_window(window) } {
+        ffi_record_sdl_gl_failure("finish the SDL WGPU frame or return from the pump before destroying the host".to_string());
+        return;
+    }
+    owner.window.set(std::ptr::null_mut());
+    let event_loop = owner.event_loop.get();
+    if !event_loop.is_null() && !unsafe { flight_destroy_native_event_loop(event_loop) } {
+        ffi_record_sdl_gl_failure("destroy the SDL native window before its event loop".to_string());
+        return;
+    }
+    owner.event_loop.set(std::ptr::null_mut());
+    owner.magic.set(0);
+    unsafe { drop(Box::from_raw(pointer)) };
 }
 
 fn ffi_populate_sdl_native_window(pointer: *mut FfiNativeWindowOwner) -> Option<()> {
@@ -239,13 +337,80 @@ fn ffi_populate_sdl_native_window(pointer: *mut FfiNativeWindowOwner) -> Option<
     )?;
     ffi_native_window_lend(
         pointer,
+        flight_host_sdl::get_sdl_host_app_locale_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_sdl::get_sdl_host_power_capabilities(&host).clone(),
+    )?;
+    if let Some(capability) = flight_host_sdl::get_sdl_host_power_keep_awake_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = flight_host_sdl::get_sdl_host_screen_display_mode_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = flight_host_sdl::get_sdl_host_screen_query_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    ffi_native_window_lend(
+        pointer,
+        flight_host_sdl::get_sdl_host_element_fullscreen_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_sdl::get_sdl_host_fullscreen_target(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_sdl::get_sdl_host_input_drop_file_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_sdl::get_sdl_host_input_focus_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_sdl::get_sdl_host_input_cursor_position_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_sdl::get_sdl_host_input_pointer_lock_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_sdl::get_sdl_host_input_text_input_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_sdl::get_sdl_host_pointer_lock_target(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_sdl::get_sdl_host_window_resize_target(&host).clone(),
+    )?;
+    if let Some(capability) = flight_host_sdl::get_sdl_host_canvas_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    ffi_native_window_lend(
+        pointer,
         flight_host_sdl::get_sdl_host_input_ingress_capability(&host).clone(),
     )?;
     ffi_native_window_lend(
         pointer,
         flight_host_sdl::get_sdl_host_input_source(&host).clone(),
     )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_sdl::get_sdl_host_lifecycle_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_sdl::get_sdl_host_shell_external_capability(&host).clone(),
+    )?;
     ffi_native_window_lend(pointer, flight_host_sdl::create_sdl_host_surface(&host))?;
+    if let Some(capability) = flight_host_sdl::get_sdl_host_gl_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
     ffi_native_window_lend(
         pointer,
         flight_host_sdl::get_sdl_host_wgpu_capability(&host)?.clone(),
@@ -261,6 +426,36 @@ fn ffi_populate_sdl_native_window(pointer: *mut FfiNativeWindowOwner) -> Option<
         ffi_native_window_lend(pointer, capability.clone())?;
     }
     if let Some(capability) = flight_host_sdl::get_sdl_host_window_attach_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = flight_host_sdl::get_sdl_host_window_appearance_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = flight_host_sdl::get_sdl_host_window_attention_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = flight_host_sdl::get_sdl_host_window_focus_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = flight_host_sdl::get_sdl_host_window_fullscreen_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = flight_host_sdl::get_sdl_host_window_geometry_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = flight_host_sdl::get_sdl_host_window_lifecycle_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = flight_host_sdl::get_sdl_host_window_size_constraints_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = flight_host_sdl::get_sdl_host_window_state_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = flight_host_sdl::get_sdl_host_window_visibility_capability(&host) {
+        ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(capability) = flight_host_sdl::get_sdl_host_window_z_order_capability(&host) {
         ffi_native_window_lend(pointer, capability.clone())?;
     }
     ffi_native_window_lend(
@@ -359,22 +554,30 @@ pub unsafe extern "C" fn flight_create_sdl_host_wgpu_options(title: *const std::
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_sdl_host_render_target(host: *const FfiSdlGlHostHandle) -> *const flight_sdk::WgpuRenderTarget {
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let entry = ffi_find_sdl_window(host.addr())?;
-        if let Some(token) = entry.get::<flight_sdk::WgpuRenderTarget>() {
-            return Some(token);
+        let owner = ffi_find_sdl_wgpu_compat(host.addr())?;
+        let window = owner.window.get();
+        let existing = ffi_get_native_window_carrier::<flight_sdk::WgpuRenderTarget>(window);
+        if !existing.is_null() {
+            return Some(existing.addr());
         }
-        let host = entry.wgpu_host.as_ref()?.try_borrow().ok()?;
-        let options = flight_sdk::WgpuScreenRenderTargetOptions {
-            format: flight_host_sdl::get_sdl_host_wgpu_format(&host),
-            ..Default::default()
-        };
-        let target = flight_sdk::create_wgpu_screen_render_target(
-            flight_host_sdl::get_sdl_host_wgpu_capability(&host)?,
-            flight_host_sdl::get_sdl_host_wgpu_device(&host)?,
-            &flight_host_sdl::create_sdl_host_surface(&host),
-            Some(&options),
-        );
-        entry.lend(flight_sdk::WgpuRenderTarget::Screen(std::sync::Arc::new(std::sync::RwLock::new(target))))
+        let target = ffi_with_sdl_wgpu_compat_host(owner, |host| {
+            let options = flight_sdk::WgpuScreenRenderTargetOptions {
+                format: flight_host_sdl::get_sdl_host_wgpu_format(host),
+                ..Default::default()
+            };
+            return Some(flight_sdk::WgpuRenderTarget::Screen(std::sync::Arc::new(
+                std::sync::RwLock::new(flight_sdk::create_wgpu_screen_render_target(
+                    flight_host_sdl::get_sdl_host_wgpu_capability(host)?,
+                    flight_host_sdl::get_sdl_host_wgpu_device(host)?,
+                    &flight_host_sdl::create_sdl_host_surface(host),
+                    Some(&options),
+                )),
+            )));
+        })?;
+        let pointer = ffi_native_window_pointer(window)?;
+        ffi_native_window_lend(pointer, target)?;
+        let target = ffi_get_native_window_carrier::<flight_sdk::WgpuRenderTarget>(window);
+        return (!target.is_null()).then_some(target.addr());
     }))
     .ok()
     .flatten()
@@ -437,19 +640,22 @@ pub unsafe extern "C" fn flight_set_sdl_host_cursor(host: *const FfiSdlGlHostHan
         Some(cursor)
     };
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let entry = ffi_find_sdl_window(host.addr())?;
-        if let Some(wgpu_host) = &entry.wgpu_host {
-            let wgpu_host = wgpu_host.try_borrow().ok()?;
-            flight_host_sdl::get_sdl_host_cursor_backend(&wgpu_host).set_cursor(cursor);
-            return Some(());
+        if let Some(owner) = ffi_find_sdl_wgpu_compat(host.addr()) {
+            return ffi_with_sdl_wgpu_compat_host(owner, |host| {
+                flight_host_sdl::get_sdl_host_cursor_backend(host).set_cursor(cursor);
+                return Some(());
+            });
         }
-        return ffi_with_sdl_gl_registry(|registry| {
-            let gl_host = registry.hosts.get(&host.addr())?;
-            let host = ffi_get_sdl_gl_host(gl_host)?;
-            flight_host_sdl::get_sdl_host_cursor_backend(host).set_cursor(cursor);
-            return Some(());
-        })
-        .flatten();
+        if ffi_find_sdl_window(host.addr()).is_some() {
+            return ffi_with_sdl_gl_registry(|registry| {
+                let gl_host = registry.hosts.get(&host.addr())?;
+                let host = ffi_get_sdl_gl_host(gl_host)?;
+                flight_host_sdl::get_sdl_host_cursor_backend(host).set_cursor(cursor);
+                return Some(());
+            })
+            .flatten();
+        }
+        return None;
     }))
     .ok()
     .flatten()
@@ -612,11 +818,17 @@ fn ffi_pump_sdl_window_once(
     handle: *const FfiSdlGlHostHandle,
 ) -> Option<Result<flight_host_sdl::SdlPumpStatus, flight_host_sdl::SdlHostFailure>> {
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let entry = ffi_find_sdl_window(handle.addr())?;
-        if let Some(host) = &entry.wgpu_host {
-            let mut host = host.try_borrow_mut().ok()?;
-            return Some(flight_host_sdl::pump_sdl_host(&mut host));
+        if let Some(owner) = ffi_find_sdl_wgpu_compat(handle.addr()) {
+            let mut exit_code = 0;
+            return match unsafe {
+                flight_pump_native_event_loop(owner.event_loop.get(), &mut exit_code)
+            } {
+                0 => Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)),
+                1 => Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(exit_code))),
+                _ => None,
+            };
         }
+        ffi_find_sdl_window(handle.addr())?;
         return ffi_with_sdl_gl_registry(|registry| {
             let entry = registry.hosts.get_mut(&handle.addr())?;
             let host = ffi_get_sdl_gl_host_mut(entry)?;
@@ -625,9 +837,9 @@ fn ffi_pump_sdl_window_once(
     })).ok().flatten();
 }
 
-fn ffi_stop_sdl_window(entry: &FfiSdlWindowEntry, token: usize) -> bool {
-    if let Some(host) = &entry.wgpu_host {
-        return host.try_borrow().ok().is_some_and(|host| flight_host_sdl::request_sdl_host_exit(&host).is_ok());
+fn ffi_stop_sdl_window(token: usize) -> bool {
+    if let Some(owner) = ffi_find_sdl_wgpu_compat(token) {
+        return unsafe { flight_request_native_event_loop_exit(owner.event_loop.get()) };
     }
     return ffi_with_sdl_gl_registry(|registry| {
         registry.hosts.get(&token).and_then(ffi_get_sdl_gl_host).is_some_and(|host| flight_host_sdl::request_sdl_host_exit(host).is_ok())
@@ -635,11 +847,39 @@ fn ffi_stop_sdl_window(entry: &FfiSdlWindowEntry, token: usize) -> bool {
 }
 
 // Keeps the run active between pumps, when foreign callbacks can access lent records and draw.
-struct FfiSdlRunClaim<'a>(&'a std::cell::Cell<bool>);
+enum FfiSdlRunClaim {
+    Wgpu(*mut FfiSdlWgpuCompatOwner),
+    Gl(std::rc::Rc<FfiSdlWindowEntry>),
+}
 
-impl Drop for FfiSdlRunClaim<'_> {
+fn ffi_claim_sdl_run(token: usize) -> Option<FfiSdlRunClaim> {
+    if let Some(pointer) = ffi_sdl_wgpu_compat_pointer(token) {
+        let owner = unsafe { pointer.as_ref() }?;
+        if owner.window.get().is_null()
+            || owner.event_loop.get().is_null()
+            || owner.run_active.replace(true)
+        {
+            return None;
+        }
+        return Some(FfiSdlRunClaim::Wgpu(pointer));
+    }
+    let entry = ffi_find_sdl_window(token)?;
+    if entry.run_active.replace(true) {
+        return None;
+    }
+    return Some(FfiSdlRunClaim::Gl(entry));
+}
+
+impl Drop for FfiSdlRunClaim {
     fn drop(&mut self) {
-        self.0.set(false);
+        match self {
+            Self::Wgpu(pointer) => {
+                if let Some(owner) = unsafe { pointer.as_ref() } {
+                    owner.run_active.set(false);
+                }
+            }
+            Self::Gl(entry) => entry.run_active.set(false),
+        }
     }
 }
 
@@ -648,15 +888,11 @@ impl Drop for FfiSdlRunClaim<'_> {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_run_sdl_host(host: *mut FfiSdlGlHostHandle, frame: Option<extern "C" fn(*mut std::ffi::c_void, f64) -> bool>, frame_ctx: *mut std::ffi::c_void) -> bool {
     let Some(frame) = frame else { return false };
-    let Some(entry) = ffi_find_sdl_window(host.addr()) else { return false };
     let app_loop = ffi_get_sdl_window_carrier::<flight_sdk::HostAppLoopCapability>(host);
     let Some(app_loop) = ffi_resolve_sdl_window_carrier(app_loop) else { return false };
     // A callback during a standalone pump also finds the native host already mutably borrowed.
     // The first pump below then refuses it without calling the frame callback.
-    if entry.run_active.replace(true) {
-        return false;
-    }
-    let _claim = FfiSdlRunClaim(&entry.run_active);
+    let Some(_claim) = ffi_claim_sdl_run(host.addr()) else { return false };
     loop {
         match ffi_pump_sdl_window_once(host) {
             Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)) => {}
@@ -668,7 +904,7 @@ pub unsafe extern "C" fn flight_run_sdl_host(host: *mut FfiSdlGlHostHandle, fram
             None => return false,
         }
         if !frame(frame_ctx, (app_loop.now)()) {
-            return ffi_stop_sdl_window(&entry, host.addr());
+            return ffi_stop_sdl_window(host.addr());
         }
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
