@@ -38,9 +38,9 @@ const RESIDUAL_PATH: &str = "crates/flight-ffi/tests/ffi_root_census_residual.ts
 // generic; a native owner resolved for a constant or for a callable whose carrier is missing; and
 // a generic function projected onto concrete instantiations whose carrier is missing. Every other
 // cause change, every reversal and every added row is growth.
-// The host-sdl and native builds scan the four active GL crates, so their first real classification
-// replaces unscanned_crate. These forward transitions are accepted only for those crates and only in
-// those builds; each row stays actionable.
+// Every `gl` build scans the four active GL crates, so its first real classification replaces
+// unscanned_crate. These forward transitions are accepted only for those crates and only in those
+// builds; each row stays actionable.
 const HOST_GL_CRATES: &[&str] = &["effects-gl", "render-gl", "scene2d-gl", "scene3d-gl"];
 const HOST_GL_FORWARD_CAUSE_TRANSITIONS: &[(&str, &str)] = &[
     ("unscanned_crate", "generic_function"),
@@ -52,7 +52,7 @@ const HOST_GL_FORWARD_CAUSE_TRANSITIONS: &[(&str, &str)] = &[
     ("unscanned_crate", "skip:safety_policy_skip"),
     ("unscanned_crate", "skip:trait_carrier_policy_skip"),
 ];
-const HOST_GL_BUILD: bool = cfg!(any(feature = "host-sdl", feature = "native"));
+const HOST_GL_BUILD: bool = cfg!(feature = "gl");
 const FORWARD_CAUSE_TRANSITIONS: &[(&str, &str)] = &[
     ("skip:async_uncapturable_argument", "unreachable_carrier"),
     ("no_rust_implementation", "generic_function"),
@@ -364,9 +364,9 @@ const TASK_S_REOPENED_ROWS: &[(&str, &str)] = &[
 ];
 const TASK_S_FIX_MARKER: &str = "fn is_host_supplied_type(";
 // Public GL exports the default build cannot reach: it does not scan the GL crates, so each reads as
-// unscanned_crate there, the class of every other scene2d-gl export, while a GL-scanning build (host-sdl
-// or native) generates it and adds nothing to the native residual. The shrink check accepts exactly
-// these rows, with exactly that cause, only in a build that does not scan GL.
+// unscanned_crate there, the class of every other scene2d-gl export, while a GL-scanning build
+// generates it and adds nothing to the native residual. The shrink check accepts exactly these
+// rows, with exactly that cause, only in a build that does not scan GL.
 const GL_PROFILE_ROWS: &[(&str, &str)] = &[
     ("scene2d-gl", "areGlCustomShaderBatchGuardsEnabled"),
     ("scene2d-gl", "enableGlCustomShaderBatchGuards"),

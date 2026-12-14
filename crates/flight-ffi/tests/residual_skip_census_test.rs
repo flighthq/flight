@@ -392,23 +392,24 @@ const BACKEND_SCAN_TOTAL_SOURCES: usize =
 // the kind-taking registrar with a borrowed built-in renderer handle replaced.
 const BACKEND_SCAN_GENERATED_SOURCES: usize = 168 - REMOVED_FIXED_KIND_RENDERER_REGISTRARS
     + WGPU_FUNCTION_VALUE_SOURCES
-    + HOST_SDL_SCAN_GENERATED_SOURCES;
+    + GL_SCAN_GENERATED_SOURCES;
 const BACKEND_SCAN_SKIPPED_SOURCES: usize =
-    64 - WGPU_FUNCTION_VALUE_SOURCES + HOST_SDL_SCAN_SKIPPED_SOURCES;
+    64 - WGPU_FUNCTION_VALUE_SOURCES + GL_SCAN_SKIPPED_SOURCES;
 // The 45 wgpu effect runners and 2 wgpu velocity writers were backend behavior policy skips; each
 // now crosses as an owned WgpuEffectRunner or WgpuVelocityWriter value.
 const WGPU_FUNCTION_VALUE_SOURCES: usize = 47;
 const BACKEND_SCAN_PUBLIC_SOURCES: usize =
     BACKEND_SCAN_TOTAL_SOURCES - BACKEND_SCAN_NON_PUBLIC_SOURCES;
-const BACKEND_SCAN_NON_PUBLIC_SOURCES: usize = 1 + HOST_SDL_SCAN_NON_PUBLIC_SOURCES;
-const BACKEND_SCAN_MONOMORPHIZED_EXTRAS: usize = 8 + HOST_SDL_SCAN_MONOMORPHIZED_EXTRAS;
-// The host-sdl build also scans the GL backend crates through the SDL host section: 172
-// TypeScript-public sources generate, 82 are public backend, safety or host-seam policy skips, 99
-// are non-public, and 4 more monomorphized extras emit. Every other build adds none.
-const HOST_SDL_SCAN_GENERATED_SOURCES: usize = if cfg!(feature = "host-sdl") { 172 } else { 0 };
-const HOST_SDL_SCAN_SKIPPED_SOURCES: usize = if cfg!(feature = "host-sdl") { 181 } else { 0 };
-const HOST_SDL_SCAN_NON_PUBLIC_SOURCES: usize = if cfg!(feature = "host-sdl") { 99 } else { 0 };
-const HOST_SDL_SCAN_MONOMORPHIZED_EXTRAS: usize = if cfg!(feature = "host-sdl") { 4 } else { 0 };
+const BACKEND_SCAN_NON_PUBLIC_SOURCES: usize = 1 + GL_SCAN_NON_PUBLIC_SOURCES;
+const BACKEND_SCAN_MONOMORPHIZED_EXTRAS: usize = 8 + GL_SCAN_MONOMORPHIZED_EXTRAS;
+// A `gl` build scans the GL backend crates: 172 TypeScript-public sources generate, 82 are public
+// backend, safety or host-seam policy skips, 99 are non-public, and 4 more monomorphized extras
+// emit. Builds without GL add none. Host SDL implies `gl`, but the GL-only profile scans the same
+// crates and therefore carries the same source ledger.
+const GL_SCAN_GENERATED_SOURCES: usize = if cfg!(feature = "gl") { 172 } else { 0 };
+const GL_SCAN_SKIPPED_SOURCES: usize = if cfg!(feature = "gl") { 181 } else { 0 };
+const GL_SCAN_NON_PUBLIC_SOURCES: usize = if cfg!(feature = "gl") { 99 } else { 0 };
+const GL_SCAN_MONOMORPHIZED_EXTRAS: usize = if cfg!(feature = "gl") { 4 } else { 0 };
 
 // The TypeScript-root census fixed scanner discovery (braced, globbed and renamed crate-root
 // re-exports, contract-only TypeScript-root functions, library files named like tests, and string

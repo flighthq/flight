@@ -77,6 +77,10 @@ const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_native.
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_sdl.tsv");
 #[cfg(any(feature = "host-headless", feature = "host-winit"))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_headless.tsv");
+// The SDL ceiling is also the existing committed source of GL scan rows. A standalone `gl` build
+// composes only those GL-named rows and carriers over its otherwise selected ceiling; it does not
+// inherit the SDL host's unrelated allowances.
+const GL_SCAN_BASELINE: &str = include_str!("ffi_reachability_baseline_host_sdl.tsv");
 // A host whose capabilities only change rows of its committed baseline carries the change as a
 // delta: the hosted summary line, then the rows it removes. Winit's carriers change the headless
 // baseline; the SDL native services host supplies the file system, preferences, clipboard, audio
@@ -192,6 +196,24 @@ const PROVEN_HOST_DEPENDENT_EXEMPTION: &str =
     "exempt|flight_create_scene3d_resource_resolver_context|host_capability|transitive";
 const PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION: &str =
     "exempt|flight_enable_scene3d_resource_failure_guards|host_capability|transitive";
+const PROVEN_GL_SURFACE_EXEMPTIONS: &[(&str, &str)] = &[
+    (
+        "flight_attach_window_render_context",
+        "exempt|flight_attach_window_render_context|provisional_wgpu_host|*const flight_sdk::SurfaceRef",
+    ),
+    (
+        "flight_create_gl_surface",
+        "exempt|flight_create_gl_surface|host_capability|*const flight_sdk::HostGlCapability",
+    ),
+    (
+        "flight_create_gl_surface_from_native_handle",
+        "exempt|flight_create_gl_surface_from_native_handle|provisional_wgpu_host|*const flight_sdk::SurfaceRef",
+    ),
+    (
+        "flight_destroy_gl_surface",
+        "exempt|flight_destroy_gl_surface|host_capability|*const flight_sdk::HostGlCapability",
+    ),
+];
 
 const JSON_PREFERENCES_FUNCTIONS: &[&str] = &[
     "flight_get_storage_json",
@@ -299,6 +321,13 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
             .lines()
             .any(|line| line == PROVEN_SCENE3D_RESOURCE_FAILURE_GUARD_EXEMPTION);
     }
+    if cfg!(feature = "gl")
+        && let Some((_, row)) = PROVEN_GL_SURFACE_EXEMPTIONS
+            .iter()
+            .find(|(name, _)| *name == function)
+    {
+        return generated.lines().any(|line| line == *row);
+    }
     if (WGPU_BLEND_FUNCTIONS.contains(&function)
         || WGPU_CUSTOM_EFFECT_HOST_FUNCTIONS.contains(&function)
         || function == WGPU_GLSL_EFFECT_HOST_FUNCTION)
@@ -389,11 +418,10 @@ fn baseline_regressions(committed: &str, generated: &str) -> Vec<String> {
     return regressions;
 }
 
-fn committed_ceiling() -> String {
-    let ceiling = get_delta_ceiling();
-    let Some(additions) = HOST_BASELINE_ADDITIONS else {
+fn with_ceiling_additions(ceiling: String, additions: &str) -> String {
+    if additions.is_empty() {
         return ceiling;
-    };
+    }
     let added_exempt = additions
         .lines()
         .filter(|line| line.starts_with("exempt|"))
@@ -423,6 +451,50 @@ fn committed_ceiling() -> String {
     }
     out.push_str(additions);
     return out;
+}
+
+// GL-only has no native host, so it keeps the default host assumptions while adding the rows from
+// the already committed GL scan. Selecting only missing `_gl_` wrappers and `Gl*` carriers avoids
+// importing the SDL host's unrelated ceiling.
+fn gl_scan_ceiling_additions(ceiling: &str) -> String {
+    if !cfg!(all(feature = "gl", not(feature = "host-sdl"))) {
+        return String::new();
+    }
+    let functions = gate_rows(ceiling);
+    let carriers = carrier_rows(ceiling);
+    return GL_SCAN_BASELINE
+        .lines()
+        .filter(|line| {
+            if let Some(rest) = line
+                .strip_prefix("unreachable|")
+                .or_else(|| line.strip_prefix("exempt|"))
+            {
+                let function = rest.split('|').next().unwrap();
+                return function.contains("_gl_") && !functions.contains_key(function);
+            }
+            if let Some((_, carrier)) = line
+                .strip_prefix("carrier|")
+                .and_then(|row| row.split_once('|'))
+            {
+                return carrier.contains("flight_sdk::Gl") && !carriers.contains(carrier);
+            }
+            false
+        })
+        .fold(String::new(), |mut additions, line| {
+            additions.push_str(line);
+            additions.push('\n');
+            additions
+        });
+}
+
+fn committed_ceiling() -> String {
+    let mut ceiling = get_delta_ceiling();
+    let gl_additions = gl_scan_ceiling_additions(&ceiling);
+    ceiling = with_ceiling_additions(ceiling, &gl_additions);
+    if let Some(additions) = HOST_BASELINE_ADDITIONS {
+        ceiling = with_ceiling_additions(ceiling, additions);
+    }
+    return ceiling;
 }
 
 // The committed baseline less the rows the build's host delta removes, under its hosted summary.
@@ -811,6 +883,11 @@ fn floor_losses(floor: &str, functions: &BTreeMap<&str, FunctionRow<'_>>) -> Vec
 fn gate_rejects_regressions_and_accepts_improvements() {
     let generated = generated_baseline();
     let ceiling = committed_ceiling();
+    if cfg!(all(feature = "gl", not(feature = "host-sdl"))) {
+        assert!(ceiling.contains("unreachable|flight_clear_gl_texture_descriptor_anisotropy|"));
+        assert!(ceiling.contains("carrier|1|Box<flight_sdk::GlEffectRunner>"));
+        assert!(!ceiling.contains("|flight_attach_window_render_context|"));
+    }
     let summary = generated
         .lines()
         .find(|line| line.starts_with("summary|"))
@@ -936,6 +1013,25 @@ fn proof_backed_exemption_accepts_only_exact_scene3d_rows() {
             ],
             "{function}"
         );
+    }
+    if cfg!(feature = "gl") {
+        for (function, row) in PROVEN_GL_SURFACE_EXEMPTIONS {
+            let exact =
+                format!("summary|policy-exempt|1|unreachable|0|blocking-carriers|0\n{row}\n");
+            assert!(
+                baseline_regressions(ceiling, &exact).is_empty(),
+                "{function}"
+            );
+            let wrong_blocker = exact.replace("*const flight_sdk::", "*const flight_sdk::Removed");
+            assert_eq!(
+                baseline_regressions(ceiling, &wrong_blocker),
+                [
+                    format!("new exempt: {function}"),
+                    "unreachable or exempt count 0 -> 1".to_string(),
+                ],
+                "{function}"
+            );
+        }
     }
 }
 
