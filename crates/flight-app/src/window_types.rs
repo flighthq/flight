@@ -57,6 +57,9 @@ pub struct AppWindow {
     pub on_close_request: Signal<()>,
     pub on_deactivate: Signal<()>,
     pub on_drop_file: Signal<String>,
+    /// Emitted when the host reports that part of the window's content must be drawn again: it
+    /// was uncovered, restored or otherwise damaged. An app that draws on demand redraws here.
+    pub on_expose: Signal<()>,
     pub on_focus_in: Signal<()>,
     pub on_focus_out: Signal<()>,
     pub on_fullscreen_changed: Signal<()>,
@@ -78,6 +81,7 @@ pub struct AppWindow {
 pub(crate) enum AppWindowObserverKey {
     Close,
     DropFile,
+    Expose,
     Focus,
     Fullscreen,
     Move,
@@ -197,6 +201,9 @@ pub struct AppPointerLockState {
 
 /// A host listener for a window close request: returns whether a listener vetoed the close.
 pub type WindowCloseRequestListener = Arc<dyn Fn() -> bool + Send + Sync>;
+
+/// A host listener for window exposure: part of the content must be drawn again.
+pub type WindowExposeListener = Arc<dyn Fn() + Send + Sync>;
 
 /// A host listener for host-originated window movement, with the new position.
 pub type WindowMoveListener = Arc<dyn Fn(f32, f32) + Send + Sync>;
@@ -359,6 +366,9 @@ pub struct HostWindowVisibilityCapability {
     pub provider: ProviderRef,
     pub hide: Arc<dyn Fn(&Ref<AppWindow>) + Send + Sync>,
     pub show: Arc<dyn Fn(&Ref<AppWindow>) + Send + Sync>,
+    /// Reports each exposure of the window's content. `None` when the host composites the content
+    /// itself and never asks for a redraw.
+    pub subscribe_expose: Option<Arc<dyn Fn(WindowExposeListener) -> AppUnsubscribe + Send + Sync>>,
     pub subscribe_visibility:
         Option<Arc<dyn Fn(WindowVisibilityListener) -> AppUnsubscribe + Send + Sync>>,
 }
@@ -422,6 +432,7 @@ impl Default for AppWindow {
             on_close_request: Signal::default(),
             on_deactivate: Signal::default(),
             on_drop_file: Signal::default(),
+            on_expose: Signal::default(),
             on_focus_in: Signal::default(),
             on_focus_out: Signal::default(),
             on_fullscreen_changed: Signal::default(),

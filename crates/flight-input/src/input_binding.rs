@@ -150,6 +150,10 @@ fn build_input_ingress_sink(manager: &Ref<InputManager>) -> InputIngressSink {
         let manager = captured.clone();
         Arc::new(move |data: &InputPointerData| dispatch_input_pointer_down(&manager, data))
     };
+    let pointer_enter: Arc<dyn Fn(&InputPointerData) + Send + Sync> = {
+        let manager = captured.clone();
+        Arc::new(move |data: &InputPointerData| dispatch_input_pointer_enter(&manager, data))
+    };
     let pointer_leave: Arc<dyn Fn(&InputPointerData) + Send + Sync> = {
         let manager = captured.clone();
         Arc::new(move |data: &InputPointerData| dispatch_input_pointer_leave(&manager, data))
@@ -195,6 +199,7 @@ fn build_input_ingress_sink(manager: &Ref<InputManager>) -> InputIngressSink {
         key_up,
         pointer_cancel,
         pointer_down,
+        pointer_enter,
         pointer_leave,
         pointer_move,
         pointer_move_relative,
@@ -332,6 +337,15 @@ pub fn dispatch_input_pointer_down(manager: &Ref<InputManager>, data: &InputPoin
         return;
     }
     let signal = manager.read().unwrap().on_pointer_down.clone();
+    emit_signal(&signal, data);
+}
+
+/// Dispatches one normalized pointer-enter event directly to `manager`.
+pub fn dispatch_input_pointer_enter(manager: &Ref<InputManager>, data: &InputPointerData) {
+    if !is_manager_enabled(manager) {
+        return;
+    }
+    let signal = manager.read().unwrap().on_pointer_enter.clone();
     emit_signal(&signal, data);
 }
 

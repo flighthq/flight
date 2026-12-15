@@ -43,6 +43,7 @@ struct outcome {
 struct visibility_counts {
   int shown;
   int hidden;
+  int exposed;
 };
 
 static void on_shown(void *ctx) {
@@ -53,6 +54,11 @@ static void on_shown(void *ctx) {
 static void on_hidden(void *ctx) {
   struct visibility_counts *counts = ctx;
   counts->hidden++;
+}
+
+static void on_exposed(void *ctx) {
+  struct visibility_counts *counts = ctx;
+  counts->exposed++;
 }
 
 static void on_settled(void *ctx, bool value, char *error) {
@@ -190,13 +196,20 @@ int main(int argc, char **argv) {
       win, on_shown, &visibility_counts, NULL, 0, false, NULL);
   void *hidden = flight_connect_app_window_on_deactivate(
       win, on_hidden, &visibility_counts, NULL, 0, false, NULL);
-  CHECK(shown != NULL && hidden != NULL);
+  void *exposed = flight_connect_app_window_on_expose(
+      win, on_exposed, &visibility_counts, NULL, 0, false, NULL);
+  CHECK(shown != NULL && hidden != NULL && exposed != NULL);
   flight_attach_window_visibility(visibility, win);
+  flight_attach_window_expose(visibility, win);
   flight_hide_window(visibility, win);
   CHECK(pump_until_called(host, &visibility_counts.hidden));
+  visibility_counts.exposed = 0;
   flight_show_window(visibility, win);
   CHECK(pump_until_called(host, &visibility_counts.shown));
   CHECK(visibility_counts.hidden == 1 && visibility_counts.shown == 1);
+  /* Mapping the window again makes the X server expose its content. */
+  CHECK(pump_until_called(host, &visibility_counts.exposed));
+  flight_detach_window_expose(win);
   flight_flash_window_frame(attention, win);
   flight_request_window_attention(attention, win, true);
   flight_request_window_attention(attention, win, false);
@@ -315,8 +328,10 @@ int main(int argc, char **argv) {
   CHECK(orphaned.calls == 1 && !orphaned.value && !orphaned.has_error);
   flight_disconnect_signal_connection(shown);
   flight_disconnect_signal_connection(hidden);
+  flight_disconnect_signal_connection(exposed);
   flight_free_signal_connection(shown);
   flight_free_signal_connection(hidden);
+  flight_free_signal_connection(exposed);
   flight_dispose_app_window(win);
   flight_free_app_window_ref(win);
 

@@ -26,6 +26,7 @@ import {
   attachWindowOrientation,
   attachWindowResize,
   attachWindowState,
+  attachWindowExpose,
   attachWindowVisibility,
   centerWindow,
   closeWindow,
@@ -41,6 +42,7 @@ import {
   detachWindowOrientation,
   detachWindowResize,
   detachWindowState,
+  detachWindowExpose,
   detachWindowVisibility,
   dispatchWindowFocus,
   dispatchWindowResize,
@@ -132,6 +134,7 @@ type RecordingWindowBackend = Required<
   emitClosed(): void;
   emitMove(x: number, y: number): void;
   emitResize(width: number, height: number, devicePixelRatio: number): void;
+  emitExpose(): void;
   emitState(minimized: boolean, maximized: boolean): void;
   emitVisibility(visible: boolean): void;
 };
@@ -184,6 +187,7 @@ function recordingWindowBackend(): RecordingWindowBackend {
   const moveListeners = new Set<(x: number, y: number) => void>();
   const resizeListeners = new Set<(width: number, height: number, devicePixelRatio: number) => void>();
   const stateListeners = new Set<(minimized: boolean, maximized: boolean) => void>();
+  const exposeListeners = new Set<() => void>();
   const visibilityListeners = new Set<(visible: boolean) => void>();
   const calls: string[] = [];
   const out = {} as RecordingWindowBackend;
@@ -203,6 +207,9 @@ function recordingWindowBackend(): RecordingWindowBackend {
   };
   out.emitResize = (width, height, devicePixelRatio) => {
     for (const listener of resizeListeners) listener(width, height, devicePixelRatio);
+  };
+  out.emitExpose = () => {
+    for (const listener of exposeListeners) listener();
   };
   out.emitState = (minimized, maximized) => {
     for (const listener of stateListeners) listener(minimized, maximized);
@@ -331,6 +338,10 @@ function recordingWindowBackend(): RecordingWindowBackend {
   out.subscribeState = (listener) => {
     stateListeners.add(listener);
     return () => stateListeners.delete(listener);
+  };
+  out.subscribeExpose = (listener) => {
+    exposeListeners.add(listener);
+    return () => exposeListeners.delete(listener);
   };
   out.subscribeVisibility = (listener) => {
     visibilityListeners.add(listener);
@@ -667,6 +678,36 @@ describe('attachWindowDropFile', () => {
     expect(targetHost.input.focus.calls).toEqual(['subscribe']);
     expect(targetHost.input.pointerLock.calls).toEqual(['request']);
     await exitAppInputPointerLock(targetHost.input.pointerLock);
+  });
+});
+
+describe('attachWindowExpose', () => {
+  it('emits onExpose for each host exposure', () => {
+    const win = createAppWindow();
+    let exposed = 0;
+    connectSignal(win.onExpose, () => {
+      exposed++;
+    });
+
+    attachWindowExpose(host.window, win);
+    host.window.emitExpose();
+    host.window.emitExpose();
+
+    expect(exposed).toBe(2);
+  });
+
+  it('reattaching replaces the previous subscription', () => {
+    const win = createAppWindow();
+    let exposed = 0;
+    connectSignal(win.onExpose, () => {
+      exposed++;
+    });
+
+    attachWindowExpose(host.window, win);
+    attachWindowExpose(host.window, win);
+    host.window.emitExpose();
+
+    expect(exposed).toBe(1);
   });
 });
 
@@ -1033,6 +1074,22 @@ describe('detachWindowDropFile', () => {
 
     expect(called).toBe(false);
     expect(host.input.dropFile.calls).toEqual(['subscribe', 'release']);
+  });
+});
+
+describe('detachWindowExpose', () => {
+  it('removes the listener', () => {
+    const win = createAppWindow();
+    let exposed = 0;
+    connectSignal(win.onExpose, () => {
+      exposed++;
+    });
+
+    attachWindowExpose(host.window, win);
+    detachWindowExpose(win);
+    host.window.emitExpose();
+
+    expect(exposed).toBe(0);
   });
 });
 

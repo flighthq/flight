@@ -1278,6 +1278,7 @@ function createInputSource(): InputSignals {
     onKeyUp: createSignal(),
     onPointerCancel: createSignal(),
     onPointerDown: createSignal(),
+    onPointerEnter: createSignal(),
     onPointerLeave: createSignal(),
     onPointerMove: createSignal(),
     onPointerMoveRelative: createSignal(),

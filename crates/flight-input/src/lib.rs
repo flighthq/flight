@@ -50,6 +50,7 @@ pub use contract::dispatch_input_key_down;
 pub use contract::dispatch_input_key_up;
 pub use contract::dispatch_input_pointer_cancel;
 pub use contract::dispatch_input_pointer_down;
+pub use contract::dispatch_input_pointer_enter;
 pub use contract::dispatch_input_pointer_leave;
 pub use contract::dispatch_input_pointer_move;
 pub use contract::dispatch_input_pointer_move_relative;

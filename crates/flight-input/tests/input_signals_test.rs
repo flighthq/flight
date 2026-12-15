@@ -18,12 +18,13 @@ mod create_input_manager {
     }
 
     #[test]
-    fn creates_all_fifteen_inert_signals() {
+    fn creates_every_inert_signal() {
         let manager = create_input_manager();
         let borrowed = manager.read().unwrap();
         assert!(signal_is_inert(&borrowed.on_key_down));
         assert!(signal_is_inert(&borrowed.on_key_up));
         assert!(signal_is_inert(&borrowed.on_pointer_down));
+        assert!(signal_is_inert(&borrowed.on_pointer_enter));
         assert!(signal_is_inert(&borrowed.on_pointer_leave));
         assert!(signal_is_inert(&borrowed.on_pointer_up));
         assert!(signal_is_inert(&borrowed.on_pointer_move));
@@ -44,7 +45,7 @@ mod create_input_signals {
     use super::*;
 
     #[test]
-    fn creates_all_fifteen_inert_signals() {
+    fn creates_every_inert_signal() {
         let signals = create_input_signals();
         let borrowed = signals.read().unwrap();
         assert!(signal_is_inert(&borrowed.on_key_down));

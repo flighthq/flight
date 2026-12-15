@@ -42,6 +42,9 @@ export interface AppWindow extends EntityRaw {
   onCloseRequest: Signal<void>;
   onDeactivate: Signal<void>;
   onDropFile: Signal<string>;
+  // Emitted when the host reports that part of the window's content must be drawn again: it was
+  // uncovered, restored or otherwise damaged. An app that draws on demand redraws here.
+  onExpose: Signal<void>;
   onFocusIn: Signal<void>;
   onFocusOut: Signal<void>;
   onFullscreenChanged: Signal<void>;
@@ -206,6 +209,9 @@ export interface HostWindowStateCapability {
 export interface HostWindowVisibilityCapability {
   hide(win: AppWindow): void;
   show(win: AppWindow): void;
+  // Reports each exposure of the window's content; absent where the host composites the content
+  // itself and never asks for a redraw, as a browser page does.
+  subscribeExpose?(listener: () => void): () => void;
   subscribeVisibility?(listener: (visible: boolean) => void): () => void;
 }
 

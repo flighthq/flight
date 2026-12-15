@@ -285,6 +285,11 @@ export interface InputIngressSink {
   pointerCancel: (arg0: Readonly<InputPointerData>) => void;
   pointerDown: (arg0: Readonly<InputPointerData>) => void;
   /**
+   * The pointer entered the target's surface. A host reports it once per entry, for a hovering pointer,
+   * with the first position it has inside; it pairs with `pointerLeave`.
+   */
+  pointerEnter: (arg0: Readonly<InputPointerData>) => void;
+  /**
    * The pointer left the target's surface. A host reports it once per exit, for a hovering pointer,
    * with the last position it had inside; pressed buttons stay pressed.
    */
@@ -409,6 +414,7 @@ export interface InputSignalsRaw extends EntityRaw {
   onKeyUp: SignalRaw<InputKeyboardData>;
   onPointerCancel: SignalRaw<InputPointerData>;
   onPointerDown: SignalRaw<InputPointerData>;
+  onPointerEnter: SignalRaw<InputPointerData>;
   onPointerLeave: SignalRaw<InputPointerData>;
   onPointerMove: SignalRaw<InputPointerData>;
   onPointerMoveRelative: SignalRaw<InputPointerData>;
@@ -433,6 +439,7 @@ export interface InputManagerRaw extends EntityRaw {
   onKeyUp: SignalRaw<InputKeyboardData>;
   onPointerCancel: SignalRaw<InputPointerData>;
   onPointerDown: SignalRaw<InputPointerData>;
+  onPointerEnter: SignalRaw<InputPointerData>;
   onPointerLeave: SignalRaw<InputPointerData>;
   onPointerMove: SignalRaw<InputPointerData>;
   onPointerMoveRelative: SignalRaw<InputPointerData>;

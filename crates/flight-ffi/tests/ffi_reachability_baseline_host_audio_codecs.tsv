@@ -1080,6 +1080,7 @@ exempt|flight_attach_status_bar|host_capability|*const flight_sdk::HostStatusBar
 exempt|flight_attach_storage|host_capability|*const flight_sdk::HostPreferencesChangeCapability
 exempt|flight_attach_window_close|host_capability|*const flight_sdk::HostWindowLifecycleCapability
 exempt|flight_attach_window_drop_file|host_capability|*const flight_sdk::HostInputDropFileCapability
+exempt|flight_attach_window_expose|host_capability|*const flight_sdk::HostWindowVisibilityCapability
 exempt|flight_attach_window_focus|host_capability|*const flight_sdk::HostInputFocusCapability
 exempt|flight_attach_window_fullscreen|host_capability|*const flight_sdk::HostElementFullscreenCapability
 exempt|flight_attach_window_move|host_capability|*const flight_sdk::HostWindowGeometryCapability

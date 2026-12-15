@@ -13,12 +13,13 @@ describe('createInputManager', () => {
     const manager = createInputManager();
     expect(manager!.enabled).toBe(true);
   });
-  it('creates all fifteen inert signals', () => {
+  it('creates every inert signal', () => {
     const manager = createInputManager();
     const borrowed = manager!;
     expect(signalIsInert(borrowed.onKeyDown)).toBe(true);
     expect(signalIsInert(borrowed.onKeyUp)).toBe(true);
     expect(signalIsInert(borrowed.onPointerDown)).toBe(true);
+    expect(signalIsInert(borrowed.onPointerEnter)).toBe(true);
     expect(signalIsInert(borrowed.onPointerLeave)).toBe(true);
     expect(signalIsInert(borrowed.onPointerUp)).toBe(true);
     expect(signalIsInert(borrowed.onPointerMove)).toBe(true);
@@ -36,7 +37,7 @@ describe('createInputManager', () => {
 });
 
 describe('createInputSignals', () => {
-  it('creates all fifteen inert signals', () => {
+  it('creates every inert signal', () => {
     const signals = createInputSignals();
     const borrowed = signals!;
     expect(signalIsInert(borrowed.onKeyDown)).toBe(true);

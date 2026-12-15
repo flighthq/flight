@@ -61,6 +61,7 @@ fn recording_sink(recorded: &Arc<Mutex<RecordedInput>>) -> InputIngressSink {
         key_up: Arc::new(|_| {}),
         pointer_cancel: Arc::new(|_| {}),
         pointer_down: Arc::new(|_| {}),
+        pointer_enter: Arc::new(|_| {}),
         pointer_leave: Arc::new(|_| {}),
         pointer_move: Arc::new(move |data| {
             pointer_move

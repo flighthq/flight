@@ -296,6 +296,32 @@ mod attach_window_drop_file {
     }
 }
 
+mod attach_window_expose {
+    use super::*;
+
+    #[test]
+    fn emits_on_expose_for_each_host_exposure() {
+        let backend = window_backend();
+        let win = create_app_window();
+        let exposed = count(&win, |w| &w.on_expose);
+        attach_window_expose(&backend.visibility(), &win);
+        backend.emit_expose();
+        backend.emit_expose();
+        assert_eq!(hits(&exposed), 2);
+    }
+
+    #[test]
+    fn reattaching_replaces_the_previous_subscription() {
+        let backend = window_backend();
+        let win = create_app_window();
+        let exposed = count(&win, |w| &w.on_expose);
+        attach_window_expose(&backend.visibility(), &win);
+        attach_window_expose(&backend.visibility(), &win);
+        backend.emit_expose();
+        assert_eq!(hits(&exposed), 1);
+    }
+}
+
 mod attach_window_focus {
     use super::*;
 
@@ -710,6 +736,21 @@ mod detach_window_drop_file {
         backend.emit("ignored.txt");
         assert_eq!(hits(&dropped), 0);
         assert_eq!(calls_of(&backend.calls), vec!["subscribe", "release"]);
+    }
+}
+
+mod detach_window_expose {
+    use super::*;
+
+    #[test]
+    fn removes_the_listener() {
+        let backend = window_backend();
+        let win = create_app_window();
+        let exposed = count(&win, |w| &w.on_expose);
+        attach_window_expose(&backend.visibility(), &win);
+        detach_window_expose(&win);
+        backend.emit_expose();
+        assert_eq!(hits(&exposed), 0);
     }
 }
 

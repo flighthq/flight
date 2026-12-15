@@ -92,6 +92,7 @@ pub fn initialize_input_manager(out: &mut InputManager) {
     out.on_key_up = borrowed.on_key_up.clone();
     out.on_pointer_cancel = borrowed.on_pointer_cancel.clone();
     out.on_pointer_down = borrowed.on_pointer_down.clone();
+    out.on_pointer_enter = borrowed.on_pointer_enter.clone();
     out.on_pointer_leave = borrowed.on_pointer_leave.clone();
     out.on_pointer_move = borrowed.on_pointer_move.clone();
     out.on_pointer_move_relative = borrowed.on_pointer_move_relative.clone();
@@ -116,6 +117,7 @@ pub fn initialize_input_signals(out: &mut InputSignals) {
     out.on_key_up = create_signal();
     out.on_pointer_cancel = create_signal();
     out.on_pointer_down = create_signal();
+    out.on_pointer_enter = create_signal();
     out.on_pointer_leave = create_signal();
     out.on_pointer_move = create_signal();
     out.on_pointer_move_relative = create_signal();

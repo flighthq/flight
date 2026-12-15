@@ -315,6 +315,9 @@ pub struct InputIngressSink {
     pub key_up: Arc<dyn Fn(&InputKeyboardData) + Send + Sync>,
     pub pointer_cancel: Arc<dyn Fn(&InputPointerData) + Send + Sync>,
     pub pointer_down: Arc<dyn Fn(&InputPointerData) + Send + Sync>,
+    /// The pointer entered the target's surface. A host reports it once per entry, for a hovering
+    /// pointer, with the first position it has inside; it pairs with `pointer_leave`.
+    pub pointer_enter: Arc<dyn Fn(&InputPointerData) + Send + Sync>,
     /// The pointer left the target's surface. A host reports it once per exit, for a hovering
     /// pointer, with the last position it had inside; pressed buttons stay pressed.
     pub pointer_leave: Arc<dyn Fn(&InputPointerData) + Send + Sync>,
@@ -452,6 +455,7 @@ pub struct InputSignals {
     pub on_key_up: Signal<InputKeyboardData>,
     pub on_pointer_cancel: Signal<InputPointerData>,
     pub on_pointer_down: Signal<InputPointerData>,
+    pub on_pointer_enter: Signal<InputPointerData>,
     pub on_pointer_leave: Signal<InputPointerData>,
     pub on_pointer_move: Signal<InputPointerData>,
     pub on_pointer_move_relative: Signal<InputPointerData>,
@@ -478,6 +482,7 @@ pub struct InputManager {
     pub on_key_up: Signal<InputKeyboardData>,
     pub on_pointer_cancel: Signal<InputPointerData>,
     pub on_pointer_down: Signal<InputPointerData>,
+    pub on_pointer_enter: Signal<InputPointerData>,
     pub on_pointer_leave: Signal<InputPointerData>,
     pub on_pointer_move: Signal<InputPointerData>,
     pub on_pointer_move_relative: Signal<InputPointerData>,

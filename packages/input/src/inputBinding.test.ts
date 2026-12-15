@@ -26,6 +26,7 @@ import {
   dispatchInputKeyUp,
   dispatchInputPointerCancel,
   dispatchInputPointerDown,
+  dispatchInputPointerEnter,
   dispatchInputPointerLeave,
   dispatchInputPointerMove,
   dispatchInputPointerMoveRelative,
@@ -194,6 +195,49 @@ describe('attachKeyboardInput', () => {
 });
 
 describe('attachPointerInput', () => {
+  it('forwards a pointer enter with its device while enabled', () => {
+    const recorder = createRecorder();
+    const host = recordingHost(recorder);
+    const manager = createInputManager();
+    const seen: Array<[number, number]> = [];
+    connectSignal(manager!.onPointerEnter, (data: Readonly<InputPointerData>) => seen.push([data.x, data.deviceId]));
+    attachPointerInput(host, manager, createSource(), undefined);
+    const sink = recorder.sinks.value[0];
+    const data: InputPointerData = {
+      altKey: false,
+      button: 0,
+      buttons: 0,
+      ctrlKey: false,
+      deltaX: 0,
+      deltaY: 0,
+      deviceId: 3,
+      height: 1,
+      isPrimary: true,
+      metaKey: false,
+      pointerId: 0,
+      pointerType: 'touch',
+      pressure: 0,
+      shiftKey: false,
+      tiltX: 0,
+      tiltY: 0,
+      timeStamp: 0,
+      twist: 0,
+      wheelMode: 'unknown',
+      width: 1,
+      x: 12,
+      y: 4,
+    };
+    sink.pointerEnter(data);
+    dispatchInputPointerEnter(manager, data);
+    manager!.enabled = false;
+    sink.pointerEnter(data);
+    dispatchInputPointerEnter(manager, data);
+    expect(seen).toEqual([
+      [12, 3],
+      [12, 3],
+    ]);
+  });
+
   it('forwards a pointer leave with its device while enabled', () => {
     const recorder = createRecorder();
     const host = recordingHost(recorder);
@@ -428,6 +472,14 @@ describe('dispatchInputPointerDown', () => {
     const manager: InputManagerRaw = createInputManager();
     const data = pointerData(1);
     expectPortableDispatch(manager.onPointerDown, (event) => dispatchInputPointerDown(manager, event), data);
+  });
+});
+
+describe('dispatchInputPointerEnter', () => {
+  it('emits the normalized event through the manager signal', () => {
+    const manager: InputManagerRaw = createInputManager();
+    const data = pointerData(1);
+    expectPortableDispatch(manager.onPointerEnter, (event) => dispatchInputPointerEnter(manager, event), data);
   });
 });
 

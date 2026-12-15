@@ -158,7 +158,7 @@ fn main() {
     get_winit_host_input_cursor_position_capability::verify(&host);
     get_winit_host_input_drop_file_capability::verify(&host);
     get_winit_host_input_focus_capability::verify(&host);
-    get_winit_host_input_ingress_capability::verify(&host);
+    get_winit_host_input_ingress_capability::verify(&mut host);
     get_winit_host_input_pointer_lock_capability::verify(&mut host);
     get_winit_host_input_target::verify(&host);
     get_winit_host_input_text_input_capability::verify(&host);
@@ -722,8 +722,9 @@ mod get_winit_host_input_ingress_capability {
     use super::*;
 
     // Text attachments toggle IME idempotently; foreign sources stay inert and gamepad ingress is
-    // explicitly absent without probing the sink.
-    pub fn verify(host: &WinitHost) {
+    // explicitly absent without probing the sink. On X11 a real pointer crossing reports a leave
+    // and then an enter.
+    pub fn verify(host: &mut WinitHost) {
         let ingress = get_winit_host_input_ingress_capability(host).clone();
         let source = get_winit_host_input_source(host).clone();
         let first = (ingress.attach_text)(&source, inert_sink(), None);
@@ -745,6 +746,67 @@ mod get_winit_host_input_ingress_capability {
         });
         (ingress.attach_gamepad)(&source, gamepad, None)();
         assert_eq!(enabled_checks.load(Ordering::Acquire), 0);
+        verify_x11_pointer_crossing(host, &ingress, &source);
+    }
+
+    fn verify_x11_pointer_crossing(
+        host: &mut WinitHost,
+        ingress: &flight_input::HostInputIngressCapability,
+        source: &flight_host::InputIngressSource,
+    ) {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            return;
+        }
+        let Ok(found) = Command::new("xdotool")
+            .args(["search", "--name", &format!("^{TITLE}$")])
+            .output()
+        else {
+            eprintln!("SKIP winit pointer crossing: xdotool is unavailable");
+            return;
+        };
+        let Some(id) = String::from_utf8_lossy(&found.stdout)
+            .lines()
+            .next()
+            .map(|line| line.trim().to_string())
+        else {
+            eprintln!("SKIP winit pointer crossing: the host window is not mapped");
+            return;
+        };
+        let crossings = Arc::new(Mutex::new(Vec::new()));
+        let mut sink = inert_sink();
+        let entered = crossings.clone();
+        sink.pointer_enter = Arc::new(move |_| entered.lock().unwrap().push("enter"));
+        let left = crossings.clone();
+        sink.pointer_leave = Arc::new(move |_| left.lock().unwrap().push("leave"));
+        let release = (ingress.attach_pointer)(source, sink, None);
+        let move_pointer = |args: &[&str]| {
+            let status = Command::new("xdotool").args(args).status().unwrap();
+            assert!(status.success(), "xdotool {args:?}");
+        };
+        move_pointer(&["mousemove", "--window", &id, "4", "4"]);
+        pump_for(host, Duration::from_millis(100));
+        crossings.lock().unwrap().clear();
+        // A point just past the window's bottom-right corner, in screen coordinates.
+        let geometry = Command::new("xdotool")
+            .args(["getwindowgeometry", "--shell", &id])
+            .output()
+            .unwrap();
+        let geometry = String::from_utf8_lossy(&geometry.stdout).to_string();
+        let field = |name: &str| -> i32 {
+            return geometry
+                .lines()
+                .find_map(|line| line.strip_prefix(&format!("{name}=")))
+                .and_then(|value| value.trim().parse().ok())
+                .unwrap();
+        };
+        let outside_x = (field("X") + field("WIDTH") + 8).to_string();
+        let outside_y = (field("Y") + field("HEIGHT") + 8).to_string();
+        move_pointer(&["mousemove", &outside_x, &outside_y]);
+        pump_for(host, Duration::from_millis(100));
+        move_pointer(&["mousemove", "--window", &id, "6", "6"]);
+        pump_for(host, Duration::from_millis(100));
+        release();
+        assert_eq!(*crossings.lock().unwrap(), ["leave", "enter"]);
     }
 
     pub(super) fn inert_sink() -> flight_input::InputIngressSink {
@@ -759,6 +821,7 @@ mod get_winit_host_input_ingress_capability {
             key_up: Arc::new(|_| {}),
             pointer_cancel: Arc::new(|_| {}),
             pointer_down: Arc::new(|_| {}),
+            pointer_enter: Arc::new(|_| {}),
             pointer_leave: Arc::new(|_| {}),
             pointer_move: Arc::new(|_| {}),
             pointer_move_relative: Arc::new(|_| {}),
@@ -1476,6 +1539,70 @@ mod get_winit_host_window_state_capability {
         if reports.contains(&(false, true)) {
             assert_eq!(reports.last(), Some(&(false, false)));
         }
+        verify_window_manager_minimize(host, &state);
+    }
+
+    // Under an EWMH window manager on X11, a minimize and a restore made by the window manager,
+    // not by Flight, each reach the subscription exactly once, also while another window holds
+    // focus. Without a window manager nothing can minimize the window, so this is skipped.
+    fn verify_window_manager_minimize(
+        host: &mut WinitHost,
+        state: &flight_app::HostWindowStateCapability,
+    ) {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            return;
+        }
+        let has_window_manager = Command::new("xdotool")
+            .arg("get_num_desktops")
+            .output()
+            .is_ok_and(|output| output.status.success());
+        if !has_window_manager {
+            eprintln!("SKIP winit window-manager minimize: no EWMH window manager");
+            return;
+        }
+        let found = Command::new("xdotool")
+            .args(["search", "--name", &format!("^{TITLE}$")])
+            .output()
+            .unwrap();
+        let id = String::from_utf8_lossy(&found.stdout)
+            .lines()
+            .next()
+            .expect("the host window is mapped")
+            .trim()
+            .to_string();
+        let xdotool = |args: &[&str]| {
+            let status = Command::new("xdotool").args(args).status().unwrap();
+            assert!(status.success(), "xdotool {args:?}");
+        };
+        // Another window takes focus first, so the minimize is not also a focus change.
+        let mut other = Command::new("xlogo").spawn().ok();
+        if other.is_some() {
+            xdotool(&[
+                "search",
+                "--sync",
+                "--name",
+                "^xlogo$",
+                "windowactivate",
+                "--sync",
+            ]);
+        }
+        pump_for(host, Duration::from_millis(200));
+        let reports = Arc::new(Mutex::new(Vec::new()));
+        let received = reports.clone();
+        let release = (state.subscribe_state.as_ref().expect("state reports"))(Arc::new(
+            move |minimized, maximized| received.lock().unwrap().push((minimized, maximized)),
+        ));
+        xdotool(&["windowminimize", "--sync", &id]);
+        pump_for(host, Duration::from_millis(300));
+        assert_eq!(*reports.lock().unwrap(), [(true, false)]);
+        xdotool(&["windowactivate", "--sync", &id]);
+        pump_for(host, Duration::from_millis(300));
+        assert_eq!(*reports.lock().unwrap(), [(true, false), (false, false)]);
+        release();
+        if let Some(other) = other.as_mut() {
+            let _ = other.kill();
+            let _ = other.wait();
+        }
     }
 
     #[test]
@@ -1517,6 +1644,48 @@ mod get_winit_host_window_visibility_capability {
         (visibility.show)(&window);
         // A repeated show is not a change; a released listener hears nothing.
         assert_eq!(*reports.lock().unwrap(), [false, true]);
+        verify_expose(host, &visibility);
+    }
+
+    // A redraw the host requested for a frame is not an exposure; mapping the window again on X11
+    // is, and a released listener hears neither.
+    fn verify_expose(
+        host: &mut WinitHost,
+        visibility: &flight_app::HostWindowVisibilityCapability,
+    ) {
+        let window = flight_app::create_app_window();
+        pump_for(host, Duration::from_millis(100));
+        let exposures = Arc::new(AtomicU32::new(0));
+        let counted = exposures.clone();
+        let release = (visibility
+            .subscribe_expose
+            .as_ref()
+            .expect("expose reports"))(Arc::new(move || {
+            counted.fetch_add(1, Ordering::AcqRel);
+        }));
+        let app_loop = get_winit_host_app_loop_capability(host).clone();
+        let frames = Arc::new(AtomicU32::new(0));
+        let fired = frames.clone();
+        (app_loop.request_frame)(Arc::new(move |_| {
+            fired.fetch_add(1, Ordering::AcqRel);
+        }));
+        pump_for(host, Duration::from_millis(100));
+        assert_eq!(frames.load(Ordering::Acquire), 1);
+        assert_eq!(exposures.load(Ordering::Acquire), 0);
+        if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+            (visibility.hide)(&window);
+            pump_for(host, Duration::from_millis(100));
+            (visibility.show)(&window);
+            pump_for(host, Duration::from_millis(200));
+            assert!(exposures.load(Ordering::Acquire) >= 1);
+        }
+        release();
+        let heard = exposures.load(Ordering::Acquire);
+        (visibility.hide)(&window);
+        pump_for(host, Duration::from_millis(100));
+        (visibility.show)(&window);
+        pump_for(host, Duration::from_millis(200));
+        assert_eq!(exposures.load(Ordering::Acquire), heard);
     }
 
     #[test]

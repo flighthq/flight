@@ -368,6 +368,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
         ("present_sdl_host_gl", "flight_present_sdl_host_gl"),
         ("pump_sdl_host", "flight_pump_sdl_host"),
         (
+            "restore_sdl_host_gl_context",
+            "flight_restore_sdl_host_gl_context",
+        ),
+        (
             "get_sdl_host_app_loop_capability",
             "flight_get_sdl_host_app_loop_capability",
         ),
@@ -2690,6 +2694,18 @@ fn ffi_with_sdl_gl_host<R>(
     };
 }
 
+fn ffi_with_sdl_gl_host_mut<R>(
+    entry: &FfiSdlGlHostEntry,
+    body: impl FnOnce(&mut flight_host_sdl::SdlHost) -> R,
+) -> Option<R> {
+    return match &entry.origin {
+        FfiGlContextOrigin::Caller => None,
+        FfiGlContextOrigin::Sdl { window, .. } => {
+            ffi_with_sdl_native_window_host_mut(*window, body)
+        }
+    };
+}
+
 // The object a token names, as a pointer into its stable box, when the token is of `tag`, lent on
 // this thread through a live host whose context is current, and holds a `T`.
 fn ffi_resolve_sdl_gl_object<T: 'static>(token: usize, tag: usize) -> Option<*mut T> {
@@ -3528,6 +3544,33 @@ pub unsafe extern "C" fn flight_make_sdl_host_gl_context_current(host: *mut FfiG
     })
     .flatten();
     return match made {
+        Some(Ok(())) => true,
+        Some(Err(failure)) => {
+            ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));
+            false
+        }
+        None => false,
+    };
+}"#,
+    },
+    HostWrapper {
+        name: "flight_restore_sdl_host_gl_context",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Replaces the host's GL context with a new one on the same window, created with the window's original GL options, and makes it current. Use it after the context is lost; on a live context it replaces that one too. Every GL subscriber hears lost before the old context goes and restored only once the new one is current. Everything made through the old context is invalid afterwards: GL objects, render states and any context token acquired before the call; rebuild them on restored. Returns false for a refused host or when SDL cannot make the new context (flight_explain_sdl_host_failure says why); the host then stays lost and the call may be repeated. SDL GL host calls must come from the thread that created the host. A Rust panic is contained and returns the failure value."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_restore_sdl_host_gl_context(host: *mut FfiGlContextHandle) -> bool {
+    let Some(token) = ffi_resolve_sdl_gl_host(host) else {
+        return false;
+    };
+    let restored = ffi_with_sdl_gl_registry(|registry| {
+        let entry = registry.hosts.get(&token)?;
+        return ffi_with_sdl_gl_host_mut(entry, |host| {
+            return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_host_sdl::restore_sdl_host_gl_context(host))).ok();
+        })
+        .flatten();
+    })
+    .flatten();
+    return match restored {
         Some(Ok(())) => true,
         Some(Err(failure)) => {
             ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));

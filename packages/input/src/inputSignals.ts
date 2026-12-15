@@ -32,6 +32,7 @@ export function createInputManager(): InputManagerRaw {
     onKeyUp: allocateEntity<SignalRaw<InputKeyboardData>>(),
     onPointerCancel: allocateEntity<SignalRaw<InputPointerData>>(),
     onPointerDown: allocateEntity<SignalRaw<InputPointerData>>(),
+    onPointerEnter: allocateEntity<SignalRaw<InputPointerData>>(),
     onPointerLeave: allocateEntity<SignalRaw<InputPointerData>>(),
     onPointerMove: allocateEntity<SignalRaw<InputPointerData>>(),
     onPointerMoveRelative: allocateEntity<SignalRaw<InputPointerData>>(),
@@ -69,6 +70,7 @@ export function initializeInputManager(out: InputManagerRaw): void {
   out.onKeyUp = borrowed.onKeyUp;
   out.onPointerCancel = borrowed.onPointerCancel;
   out.onPointerDown = borrowed.onPointerDown;
+  out.onPointerEnter = borrowed.onPointerEnter;
   out.onPointerLeave = borrowed.onPointerLeave;
   out.onPointerMove = borrowed.onPointerMove;
   out.onPointerMoveRelative = borrowed.onPointerMoveRelative;
@@ -92,6 +94,7 @@ export function initializeInputSignals(out: InputSignalsRaw): void {
   out.onKeyUp = createSignal();
   out.onPointerCancel = createSignal();
   out.onPointerDown = createSignal();
+  out.onPointerEnter = createSignal();
   out.onPointerLeave = createSignal();
   out.onPointerMove = createSignal();
   out.onPointerMoveRelative = createSignal();

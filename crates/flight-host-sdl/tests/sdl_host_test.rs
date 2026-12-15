@@ -500,9 +500,11 @@ fn sdl_text_input_area() -> (i32, i32, i32, i32, i32) {
 
 fn pointer_mask_sink(
     masks: &Arc<Mutex<Vec<u32>>>,
+    enters: &Arc<Mutex<Vec<(i32, i32, f64)>>>,
     leaves: &Arc<Mutex<Vec<(i32, i32, f64)>>>,
 ) -> flight_input::InputIngressSink {
     let down = masks.clone();
+    let enter = enters.clone();
     let leave = leaves.clone();
     let up = masks.clone();
     return flight_input::InputIngressSink {
@@ -516,6 +518,12 @@ fn pointer_mask_sink(
         key_up: Arc::new(|_| {}),
         pointer_cancel: Arc::new(|_| {}),
         pointer_down: Arc::new(move |data| down.lock().unwrap().push(data.buttons)),
+        pointer_enter: Arc::new(move |data| {
+            enter
+                .lock()
+                .unwrap()
+                .push((data.device_id, data.pointer_id, data.time_stamp));
+        }),
         pointer_leave: Arc::new(move |data| {
             leave
                 .lock()
@@ -549,6 +557,7 @@ fn touch_identity_sink(observed: &Arc<Mutex<Vec<(i32, i32)>>>) -> flight_input::
                 .unwrap()
                 .push((data.device_id, data.pointer_id));
         }),
+        pointer_enter: Arc::new(|_| {}),
         pointer_leave: Arc::new(|_| {}),
         pointer_move: Arc::new(|_| {}),
         pointer_move_relative: Arc::new(|_| {}),
@@ -796,10 +805,11 @@ fn main() {
     let synthetic_sdl = sdl3::init().expect("obtain a ref-counted SDL event sender");
     let synthetic_events = synthetic_sdl.event().expect("obtain SDL event subsystem");
     let pointer_masks = Arc::new(Mutex::new(Vec::new()));
+    let pointer_enters = Arc::new(Mutex::new(Vec::new()));
     let pointer_leaves = Arc::new(Mutex::new(Vec::new()));
     let pointer_release = (get_sdl_host_input_ingress_capability(&host).attach_pointer)(
         get_sdl_host_input_source(&host),
-        pointer_mask_sink(&pointer_masks, &pointer_leaves),
+        pointer_mask_sink(&pointer_masks, &pointer_enters, &pointer_leaves),
         None,
     );
     let window_id = only_sdl_window_id();
@@ -838,6 +848,15 @@ fn main() {
             .expect("window visibility subscription"))(Arc::new(move |visible| {
             recorded_visibility.lock().unwrap().push(visible);
         }));
+    let expose_count = Arc::new(AtomicUsize::new(0));
+    let exposed = expose_count.clone();
+    let expose_release = (get_sdl_host_window_visibility_capability(&host)
+        .expect("window visibility capability")
+        .subscribe_expose
+        .as_ref()
+        .expect("window expose subscription"))(Arc::new(move || {
+        exposed.fetch_add(1, Ordering::AcqRel);
+    }));
     let state_release =
         (get_sdl_host_window_state_capability(&host)
             .expect("window state capability")
@@ -861,6 +880,7 @@ fn main() {
         (5, sdl3::event::WindowEvent::Minimized),
         (6, sdl3::event::WindowEvent::Maximized),
         (7, sdl3::event::WindowEvent::Restored),
+        (8, sdl3::event::WindowEvent::Exposed),
     ] {
         synthetic_events
             .push_event(sdl3::event::Event::Window {
@@ -879,6 +899,22 @@ fn main() {
     assert_eq!(focus_count.load(Ordering::Acquire), 1);
     assert_eq!(blur_count.load(Ordering::Acquire), 1);
     assert_eq!(*visibility_values.lock().unwrap(), [true, false]);
+    // The display server may add its own exposures; the pushed one always arrives.
+    let exposures = expose_count.load(Ordering::Acquire);
+    assert!(exposures >= 1, "the pushed exposure was not reported");
+    expose_release();
+    synthetic_events
+        .push_event(sdl3::event::Event::Window {
+            timestamp: 9,
+            window_id,
+            win_event: sdl3::event::WindowEvent::Exposed,
+        })
+        .expect("push exposure after release");
+    assert_eq!(
+        pump_sdl_host(&mut host).expect("pump the released exposure"),
+        SdlPumpStatus::Continue
+    );
+    assert_eq!(expose_count.load(Ordering::Acquire), exposures);
     assert_eq!(
         *state_values.lock().unwrap(),
         [(true, false), (false, true), (false, false)]
@@ -915,6 +951,11 @@ fn main() {
             timestamp: 5,
             window_id,
             win_event: sdl3::event::WindowEvent::MouseLeave,
+        },
+        sdl3::event::Event::Window {
+            timestamp: 6,
+            window_id,
+            win_event: sdl3::event::WindowEvent::MouseEnter,
         },
         sdl3::event::Event::MouseButtonDown {
             timestamp: 1,
@@ -972,6 +1013,7 @@ fn main() {
     assert_eq!(cancelled_count.load(Ordering::Acquire), 0);
     assert_eq!(*pointer_masks.lock().unwrap(), [1, 3, 2, 0]);
     assert_eq!(*pointer_leaves.lock().unwrap(), [(-1, 0, 0.000_005)]);
+    assert_eq!(*pointer_enters.lock().unwrap(), [(-1, 0, 0.000_006)]);
     pointer_release();
     let touch_identities = Arc::new(Mutex::new(Vec::new()));
     let touch_release = (get_sdl_host_input_ingress_capability(&host).attach_pointer)(
@@ -1060,7 +1102,7 @@ fn main() {
         false,
         SdlHostRenderBackend::Gl,
     );
-    let gl_host = create_sdl_host(&gl_options).expect("create GL host");
+    let mut gl_host = create_sdl_host(&gl_options).expect("create GL host");
     assert_common_capabilities(&gl_host);
     assert!(get_sdl_host_gl_capabilities(&gl_host).context.is_some());
     assert!(get_sdl_host_wgpu_capabilities(&gl_host).context.is_none());
@@ -1074,6 +1116,7 @@ fn main() {
     let gl = get_sdl_host_gl_capability(&gl_host).unwrap().clone();
     let surface = create_sdl_host_surface(&gl_host);
     assert!((gl.acquire)(&surface, None).is_some());
+    restore_sdl_host_gl_context::verify(&mut gl_host, &gl, &surface);
     let lost_count = Arc::new(AtomicUsize::new(0));
     let lost = lost_count.clone();
     let _release = (gl.subscribe)(
@@ -1492,6 +1535,95 @@ mod present_sdl_host_gl {
 }
 
 mod pump_sdl_host {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod restore_sdl_host_gl_context {
+    use super::*;
+    use glow::HasContext;
+
+    // Clears the window's back buffer through a glow context made from `token` and reads back
+    // its first pixel.
+    fn clear_and_read(token: &flight_host::GlContext, rgba: [f32; 4]) -> [u8; 4] {
+        // SAFETY: the caller made the host's context current on this thread, and the SDL token
+        // resolves entry points for it.
+        let gl = unsafe { flight_render_gl::create_gl_context(token) }.expect("glow context");
+        let mut pixel = [0u8; 4];
+        // SAFETY: plain GL calls on the current context; `pixel` holds one RGBA8 texel.
+        unsafe {
+            gl.clear_color(rgba[0], rgba[1], rgba[2], rgba[3]);
+            gl.clear(glow::COLOR_BUFFER_BIT);
+            gl.read_pixels(
+                0,
+                0,
+                1,
+                1,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelPackData::Slice(Some(&mut pixel)),
+            );
+        }
+        return pixel;
+    }
+
+    // Replaces the context on the same window: subscribers hear lost then restored, a fresh token
+    // renders and reads back on the window, the old context's objects are gone, and the call can
+    // be repeated.
+    pub fn verify(
+        host: &mut SdlHost,
+        gl: &flight_surface::HostGlCapability,
+        surface: &flight_surface::SurfaceRef,
+    ) {
+        let window_before = only_sdl_window_id();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let (lost, restored) = (events.clone(), events.clone());
+        let release = (gl.subscribe)(
+            surface,
+            Arc::new(move || lost.lock().unwrap().push("lost")),
+            Arc::new(move || restored.lock().unwrap().push("restored")),
+        );
+        make_sdl_host_gl_context_current(host).expect("make the first context current");
+        let first = (gl.acquire)(surface, None).expect("acquire the first context");
+        assert_eq!(
+            clear_and_read(&first, [1.0, 0.0, 0.0, 1.0]),
+            [255, 0, 0, 255]
+        );
+        // SAFETY: the first context is current on this thread.
+        let old_texture = unsafe {
+            let old = flight_render_gl::create_gl_context(&first).expect("glow context");
+            let texture = old.create_texture().expect("texture on the first context");
+            old.bind_texture(glow::TEXTURE_2D, Some(texture));
+            assert!(old.is_texture(texture));
+            texture
+        };
+
+        restore_sdl_host_gl_context(host).expect("replace the context");
+        assert_eq!(*events.lock().unwrap(), ["lost", "restored"]);
+        assert!(is_sdl_host_gl_context_current(host));
+        let second = (gl.acquire)(surface, None).expect("acquire the replacement context");
+        assert!(!Arc::ptr_eq(&first.handle, &second.handle));
+        assert_eq!(only_sdl_window_id(), window_before);
+        assert_eq!(
+            clear_and_read(&second, [0.0, 1.0, 0.0, 1.0]),
+            [0, 255, 0, 255]
+        );
+        // SAFETY: the replacement context is current on this thread.
+        unsafe {
+            let new = flight_render_gl::create_gl_context(&second).expect("glow context");
+            assert!(!new.is_texture(old_texture));
+        }
+        present_sdl_host_gl(host).expect("present on the replacement context");
+
+        restore_sdl_host_gl_context(host).expect("replace the context again");
+        assert_eq!(
+            *events.lock().unwrap(),
+            ["lost", "restored", "lost", "restored"]
+        );
+        make_sdl_host_gl_context_current(host).expect("make the third context current");
+        release();
+    }
+
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

@@ -189,6 +189,67 @@ static bool near_channel(unsigned char actual, unsigned char expected) {
 }
 
 /* The default framebuffer reads bottom-up, so row y of the window is row height - 1 - y. */
+typedef struct {
+  int lost;
+  int restored;
+} RenderContextEvents;
+
+static void count_render_context_lost(void *opaque) {
+  ((RenderContextEvents *)opaque)->lost++;
+}
+
+static void count_render_context_restored(void *opaque) {
+  ((RenderContextEvents *)opaque)->restored++;
+}
+
+/* Replaces the GL context on the host's own window. The window hears the loss and then the
+ * restoration, and a render state made afresh on the new context clears and reads back that same
+ * window. Everything built on the old context was released before this runs. */
+static int verify_gl_context_restore(FlightSdlGlHost *host, void *gl_capability, void *app_window,
+                                     void *host_surface) {
+  RenderContextEvents events = {0, 0};
+  void *lost = flight_connect_app_window_on_render_context_lost(
+      app_window, count_render_context_lost, &events, NULL, 0, false, NULL);
+  void *restored = flight_connect_app_window_on_render_context_restored(
+      app_window, count_render_context_restored, &events, NULL, 0, false, NULL);
+  CHECK(lost != NULL && restored != NULL);
+  flight_attach_window_render_context(gl_capability, app_window, host_surface);
+
+  CHECK(flight_restore_sdl_host_gl_context(host));
+  CHECK(events.lost == 1 && events.restored == 1);
+  CHECK(flight_is_sdl_host_gl_context_current(host));
+
+  void *options = flight_gl_render_infrastructure();
+  CHECK(options != NULL);
+  void *state = flight_create_gl_render_state(host, options);
+  flight_free_gl_render_state_options(options);
+  CHECK(state != NULL);
+  void *target = flight_create_gl_screen_render_target(host, SCENE_WIDTH, SCENE_HEIGHT);
+  CHECK(target != NULL);
+  void *green = flight_create_render_target_clear_color(0.0f, 1.0f, 0.0f, 1.0f);
+  CHECK(green != NULL);
+  CHECK(flight_clear_gl_render_target(target, green));
+  flight_free_render_target_clear(green);
+  unsigned char pixel[4] = {0};
+  CHECK(flight_read_sdl_host_gl_pixels(host, 0, 0, 1, 1, pixel, sizeof pixel));
+  CHECK(pixel[0] <= 2 && pixel[1] >= 253 && pixel[2] <= 2 && pixel[3] >= 253);
+  CHECK(flight_present_sdl_host_gl(host));
+  flight_free_gl_screen_render_target(target);
+  flight_free_gl_render_state(state);
+
+  /* A replacement can be repeated, and each one is reported once. */
+  CHECK(flight_restore_sdl_host_gl_context(host));
+  CHECK(events.lost == 2 && events.restored == 2);
+  CHECK(flight_make_sdl_host_gl_context_current(host));
+
+  flight_detach_window_render_context(app_window);
+  flight_disconnect_signal_connection(lost);
+  flight_disconnect_signal_connection(restored);
+  flight_free_signal_connection(lost);
+  flight_free_signal_connection(restored);
+  return 0;
+}
+
 static bool pixel_matches(const unsigned char *frame, int x, int y, uint32_t rgba) {
   const unsigned char *pixel = frame + ((SCENE_HEIGHT - 1 - y) * SCENE_WIDTH + x) * 4;
   return near_channel(pixel[0], (unsigned char)(rgba >> 24)) &&
@@ -2100,6 +2161,7 @@ int main(void) {
   flight_destroy_wgpu_image_host(image_host);
   CHECK(flight_is_wgpu_image_host_destroyed(image_host));
 #endif
+  CHECK(verify_gl_context_restore(host, gl_capability, app_window, host_surface) == 0);
 
   /* Destroying the host makes every handle it lent stale, the host's own included. */
   flight_destroy_sdl_host(host);

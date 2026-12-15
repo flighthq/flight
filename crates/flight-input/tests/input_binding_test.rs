@@ -204,6 +204,31 @@ mod attach_pointer_input {
     }
 
     #[test]
+    fn forwards_a_pointer_enter_with_its_device_while_enabled() {
+        let recorder = create_recorder();
+        let host = recording_host(recorder.clone());
+        let manager = create_input_manager();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let captured = seen.clone();
+        connect_signal(
+            &manager.read().unwrap().on_pointer_enter.clone(),
+            Arc::new(move |data: &InputPointerData| {
+                captured.lock().unwrap().push((data.x, data.device_id));
+            }),
+            None,
+        );
+        attach_pointer_input(&host, &manager, &create_source(), None);
+        let sink = recorder.sinks.lock().unwrap()[0].clone();
+        let mut data = pointer_data(7.0, 4.0, 1.0, 1.0);
+        data.device_id = 2;
+        (sink.pointer_enter)(&data);
+        manager.write().unwrap().enabled = false;
+        (sink.pointer_enter)(&data);
+
+        assert_eq!(*seen.lock().unwrap(), [(7.0, 2)]);
+    }
+
+    #[test]
     fn forwards_a_pointer_leave_with_its_device_while_enabled() {
         let recorder = create_recorder();
         let host = recording_host(recorder.clone());
@@ -373,6 +398,46 @@ mod detach_wheel_input {
         attach_wheel_input(&host, &manager, &source, None);
         detach_wheel_input(&manager, &source);
         assert_eq!(recorder.releases.lock().unwrap().len(), 1);
+    }
+}
+
+mod dispatch_input_pointer_enter {
+    use super::*;
+
+    #[test]
+    fn emits_on_pointer_enter_only_while_the_manager_is_enabled() {
+        let manager = create_input_manager();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let captured = seen.clone();
+        connect_signal(
+            &manager.read().unwrap().on_pointer_enter.clone(),
+            Arc::new(move |data: &InputPointerData| captured.lock().unwrap().push(data.x)),
+            None,
+        );
+        dispatch_input_pointer_enter(&manager, &pointer_data(5.0, 6.0, 1.0, 1.0));
+        manager.write().unwrap().enabled = false;
+        dispatch_input_pointer_enter(&manager, &pointer_data(7.0, 6.0, 1.0, 1.0));
+        assert_eq!(*seen.lock().unwrap(), [5.0]);
+    }
+}
+
+mod dispatch_input_pointer_leave {
+    use super::*;
+
+    #[test]
+    fn emits_on_pointer_leave_only_while_the_manager_is_enabled() {
+        let manager = create_input_manager();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let captured = seen.clone();
+        connect_signal(
+            &manager.read().unwrap().on_pointer_leave.clone(),
+            Arc::new(move |data: &InputPointerData| captured.lock().unwrap().push(data.x)),
+            None,
+        );
+        dispatch_input_pointer_leave(&manager, &pointer_data(5.0, 6.0, 1.0, 1.0));
+        manager.write().unwrap().enabled = false;
+        dispatch_input_pointer_leave(&manager, &pointer_data(7.0, 6.0, 1.0, 1.0));
+        assert_eq!(*seen.lock().unwrap(), [5.0]);
     }
 }
 

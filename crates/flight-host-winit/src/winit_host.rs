@@ -21,8 +21,8 @@ use flight_app::{
     HostWindowFocusCapability, HostWindowFullscreenCapability, HostWindowGeometryCapability,
     HostWindowLifecycleCapability, HostWindowSizeConstraintsCapability, HostWindowStateCapability,
     HostWindowVisibilityCapability, HostWindowZOrderCapability, WindowBounds,
-    WindowCloseRequestListener, WindowMoveListener, WindowOptions, WindowResizeListener,
-    WindowStateListener, WindowVisibilityListener,
+    WindowCloseRequestListener, WindowExposeListener, WindowMoveListener, WindowOptions,
+    WindowResizeListener, WindowStateListener, WindowVisibilityListener,
 };
 use flight_bitmap::{Bitmap, create_bitmap};
 use flight_entity::{Ref, allocate_entity};
@@ -239,6 +239,9 @@ struct ProviderState {
     // The last minimize/maximize state reported to state listeners.
     minimized: AtomicBool,
     maximized: AtomicBool,
+    // Set while a redraw the host itself asked for is pending. A `RedrawRequested` that arrives
+    // without one is the windowing system asking for the content again: an expose.
+    host_redraw_pending: AtomicBool,
     // Touch devices in first-seen order; a device's index is its reported `device_id`.
     touch_devices: Mutex<Vec<DeviceId>>,
     close_listeners: Mutex<Vec<Arc<CloseSubscription>>>,
@@ -249,6 +252,7 @@ struct ProviderState {
     drop_file_listeners: Mutex<Vec<Arc<Listener<dyn Fn(&str) + Send + Sync>>>>,
     focus_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
     visibility_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
+    expose_listeners: Mutex<Vec<Arc<Listener<dyn Fn() + Send + Sync>>>>,
     state_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool, bool) + Send + Sync>>>>,
     presented_capture: Mutex<PresentedFrameCapture>,
 }
@@ -364,7 +368,7 @@ fn create_app_loop_capability(state: &Arc<ProviderState>) -> HostAppLoopCapabili
                 .lock()
                 .unwrap()
                 .insert(handle, callback);
-            window.request_redraw();
+            request_state.request_host_redraw(&window);
             FrameRequestHandle(handle)
         }),
         cancel_frame: Arc::new(move |handle| {
@@ -1111,6 +1115,14 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         provider: provider.clone(),
         hide: Arc::new(move |_win| hide_state.set_shown(false)),
         show: Arc::new(move |_win| show_state.set_shown(true)),
+        subscribe_expose: Some(Arc::new({
+            let state = state.clone();
+            move |callback: WindowExposeListener| {
+                let (listener, release) = active_listener(callback);
+                state.expose_listeners.lock().unwrap().push(listener);
+                release
+            }
+        })),
         subscribe_visibility: Some(Arc::new({
             let state = state.clone();
             move |callback: WindowVisibilityListener| {
@@ -1255,6 +1267,7 @@ fn create_winit_window_host(
             occluded: AtomicBool::new(false),
             visible_reported: AtomicBool::new(options.visible),
             minimized: AtomicBool::new(false),
+            host_redraw_pending: AtomicBool::new(false),
             maximized: AtomicBool::new(false),
             touch_devices: Mutex::new(Vec::new()),
             close_listeners: Mutex::new(Vec::new()),
@@ -1265,6 +1278,7 @@ fn create_winit_window_host(
             drop_file_listeners: Mutex::new(Vec::new()),
             focus_listeners: Mutex::new(Vec::new()),
             visibility_listeners: Mutex::new(Vec::new()),
+            expose_listeners: Mutex::new(Vec::new()),
             state_listeners: Mutex::new(Vec::new()),
             presented_capture: Mutex::new(PresentedFrameCapture::default()),
         };
@@ -2267,6 +2281,15 @@ impl ProviderState {
         }
     }
 
+    fn notify_expose(&self) {
+        let listeners = self.expose_listeners.lock().unwrap().clone();
+        for listener in listeners {
+            if listener.active.load(Ordering::Acquire) {
+                (listener.callback)();
+            }
+        }
+    }
+
     fn notify_focus(&self, focused: bool) {
         let listeners = self.focus_listeners.lock().unwrap().clone();
         for listener in listeners {
@@ -2383,6 +2406,11 @@ impl ProviderState {
 
     // Wayland applies a requested size immediately, returns it, and may never send `Resized`, so the
     // returned size is applied here; platforms that resize asynchronously deliver `Resized` later.
+    fn request_host_redraw(&self, window: &Window) {
+        self.host_redraw_pending.store(true, Ordering::Release);
+        window.request_redraw();
+    }
+
     fn request_inner_size(&self, size: LogicalSize<f64>) {
         let Some(window) = self.window() else {
             return;
@@ -2555,8 +2583,9 @@ impl WinitApplication {
         }
     }
 
-    // winit reports the exit without a position, so the leave carries the last position inside.
-    fn dispatch_pointer_leave(&self) {
+    // winit reports an entry or exit without a position, so the crossing carries the last position
+    // the host saw; winit follows an entry with a move carrying the position inside.
+    fn dispatch_pointer_crossing(&self, entered: bool) {
         let (x, y) = *self.state.pointer_position.lock().unwrap();
         let data = build_winit_pointer_data(
             x,
@@ -2566,7 +2595,11 @@ impl WinitApplication {
             self.state.now(),
         );
         for sink in self.state.input_sinks(InputAttachmentKind::Pointer) {
-            (sink.pointer_leave)(&data);
+            if entered {
+                (sink.pointer_enter)(&data);
+            } else {
+                (sink.pointer_leave)(&data);
+            }
         }
     }
 
@@ -2653,7 +2686,7 @@ impl ApplicationHandler for WinitApplication {
         if self.run_frame.is_some()
             && let Some(window) = self.state.window()
         {
-            window.request_redraw();
+            self.state.request_host_redraw(&window);
         }
     }
 
@@ -2746,7 +2779,8 @@ impl WinitApplication {
                 *self.state.modifiers.lock().unwrap() = modifiers.state();
             }
             WindowEvent::CursorMoved { position, .. } => self.dispatch_pointer_move(position),
-            WindowEvent::CursorLeft { .. } => self.dispatch_pointer_leave(),
+            WindowEvent::CursorEntered { .. } => self.dispatch_pointer_crossing(true),
+            WindowEvent::CursorLeft { .. } => self.dispatch_pointer_crossing(false),
             WindowEvent::MouseInput { state, button, .. } => {
                 self.dispatch_pointer_button(button, is_winit_press(state));
             }
@@ -2774,7 +2808,14 @@ impl WinitApplication {
                     self.dispatch_resize(window.inner_size());
                 }
             }
-            WindowEvent::RedrawRequested => self.fire_frame_point(event_loop),
+            WindowEvent::RedrawRequested => {
+                // winit merges a pending host request with a windowing-system redraw, so an expose
+                // that lands while a frame is already requested is folded into that frame.
+                if !self.state.host_redraw_pending.swap(false, Ordering::AcqRel) {
+                    self.state.notify_expose();
+                }
+                self.fire_frame_point(event_loop);
+            }
             _ => {}
         }
     }

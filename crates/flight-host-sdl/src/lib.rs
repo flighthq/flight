@@ -108,4 +108,5 @@ pub use contract::make_sdl_host_gl_context_current;
 pub use contract::present_sdl_host_gl;
 pub use contract::pump_sdl_host;
 pub use contract::request_sdl_host_exit;
+pub use contract::restore_sdl_host_gl_context;
 pub use contract::run_sdl_host;

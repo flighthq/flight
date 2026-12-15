@@ -24,8 +24,8 @@ use flight_app::{
     HostWindowGeometryCapability, HostWindowLifecycleCapability,
     HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
     HostWindowZOrderCapability, WindowAttachmentOwnership, WindowBounds,
-    WindowCloseRequestListener, WindowMoveListener, WindowOptions, WindowResizeListener,
-    WindowResizeTargetHandle, WindowStateListener, WindowVisibilityListener,
+    WindowCloseRequestListener, WindowExposeListener, WindowMoveListener, WindowOptions,
+    WindowResizeListener, WindowResizeTargetHandle, WindowStateListener, WindowVisibilityListener,
 };
 use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Vector2;
@@ -197,7 +197,7 @@ struct SdlCursorBackend {
 struct GlSubscription {
     active: AtomicBool,
     lost: Arc<dyn Fn() + Send + Sync>,
-    _restored: Arc<dyn Fn() + Send + Sync>,
+    restored: Arc<dyn Fn() + Send + Sync>,
 }
 
 struct FocusSubscription {
@@ -341,13 +341,16 @@ struct ProviderState {
     resize_listeners: Mutex<Vec<Arc<Listener<dyn Fn(f32, f32, f64) + Send + Sync>>>>,
     state_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool, bool) + Send + Sync>>>>,
     visibility_listeners: Mutex<Vec<Arc<Listener<dyn Fn(bool) + Send + Sync>>>>,
+    expose_listeners: Mutex<Vec<Arc<Listener<dyn Fn() + Send + Sync>>>>,
     // The one app window attached to the host's own native window, and who owns that window.
     attachment: Mutex<Option<(Weak<RwLock<AppWindow>>, WindowAttachmentOwnership)>>,
     gl_lost: AtomicBool,
     gl_subscriptions: Mutex<Vec<Arc<GlSubscription>>>,
     gpu: Option<SdlWgpuShared>,
     gl_options: Option<GlContextOptions>,
-    gl_token: Option<flight_host::GlContext>,
+    // The token `acquire` lends for the current context. A replacement mints a new one, so a token
+    // acquired before the replacement never names the new context.
+    gl_token: Mutex<Option<flight_host::GlContext>>,
 }
 
 struct SdlNativeState {
@@ -364,6 +367,10 @@ struct SdlNativeState {
     cursor: Option<Cursor>,
     gpu: Option<SdlWgpuNativeResources>,
     gl_context: Option<GLContext>,
+    // The attribute choices the window's context was finally created with, so a replacement
+    // context matches the window's visual and the original request.
+    gl_request_srgb: bool,
+    gl_reset_requested: bool,
     get_graphics_reset_status: Option<GlGetGraphicsResetStatus>,
     window: Option<Window>,
 }
@@ -567,9 +574,9 @@ fn create_element_fullscreen_capability(
 }
 
 fn create_gl_capabilities(state: &Arc<ProviderState>) -> HostGlCapabilities {
-    let Some(token) = state.gl_token.clone() else {
+    if state.gl_token.lock().unwrap().is_none() {
         return HostGlCapabilities::default();
-    };
+    }
     let create_state = state.clone();
     let acquire_state = state.clone();
     let release_state = state.clone();
@@ -603,7 +610,7 @@ fn create_gl_capabilities(state: &Arc<ProviderState>) -> HostGlCapabilities {
                 {
                     return None;
                 }
-                Some(token.clone())
+                acquire_state.gl_token.lock().unwrap().clone()
             }),
             release: Arc::new(move |surface| {
                 if release_state.is_our_surface(surface) {
@@ -619,16 +626,18 @@ fn create_gl_capabilities(state: &Arc<ProviderState>) -> HostGlCapabilities {
                 let subscription = Arc::new(GlSubscription {
                     active: AtomicBool::new(true),
                     lost,
-                    _restored: restored,
+                    restored,
                 });
-                let mut subscriptions = subscribe_state.gl_subscriptions.lock().unwrap();
-                if subscribe_state.gl_lost.load(Ordering::Acquire) {
-                    subscription.active.store(false, Ordering::Release);
-                    drop(subscriptions);
+                // A subscriber joining during a loss hears it at once and stays subscribed, so a
+                // later `restore_sdl_host_gl_context` reaches it too.
+                let lost_now = {
+                    let mut subscriptions = subscribe_state.gl_subscriptions.lock().unwrap();
+                    subscriptions.push(subscription.clone());
+                    subscribe_state.gl_lost.load(Ordering::Acquire)
+                };
+                if lost_now {
                     (subscription.lost)();
-                    return Arc::new(|| {});
                 }
-                subscriptions.push(subscription.clone());
                 Arc::new(move || subscription.active.store(false, Ordering::Release))
             }),
         }),
@@ -1092,6 +1101,17 @@ pub fn create_sdl_event_loop_host(
     return create_sdl_window_host(&event_loop.shared, options);
 }
 
+// The acquire token for the context current on the creator thread; SDL resolves GL entry points
+// against whichever context is current.
+fn create_sdl_gl_context_token(provider: &ProviderRef) -> flight_host::GlContext {
+    return flight_host::GlContext {
+        provider: provider.clone(),
+        handle: Arc::new(GlContextToken {
+            get_proc_address: Arc::new(sdl_gl_get_proc_address),
+        }),
+    };
+}
+
 /// Creates a single-window SDL host that owns a private event loop: exactly
 /// [`create_sdl_event_loop`] followed by one [`create_sdl_event_loop_host`].
 pub fn create_sdl_host(options: &SdlHostOptions) -> Result<SdlHost, SdlHostFailure> {
@@ -1249,25 +1269,11 @@ fn create_sdl_window_host(
                 } else {
                     None
                 };
-            let desynchronized = options
-                .gl_context_options
-                .as_ref()
-                .and_then(|options| options.context_attributes.as_ref())
-                .and_then(|attributes| attributes.desynchronized)
-                .unwrap_or(false);
-            let swap_interval = if desynchronized {
-                SwapInterval::Immediate
-            } else {
-                SwapInterval::VSync
-            };
             // SDL documents swap-interval refusal as a valid platform outcome; rendering remains usable.
-            let _ = video.gl_set_swap_interval(swap_interval);
-            let token = flight_host::GlContext {
-                provider: provider.clone(),
-                handle: Arc::new(GlContextToken {
-                    get_proc_address: Arc::new(sdl_gl_get_proc_address),
-                }),
-            };
+            let _ = video.gl_set_swap_interval(get_sdl_gl_swap_interval(
+                options.gl_context_options.as_ref(),
+            ));
+            let token = create_sdl_gl_context_token(&provider);
             (Some(context), Some(token), get_graphics_reset_status, None)
         }
         SdlHostRenderBackend::Wgpu => (
@@ -1329,12 +1335,13 @@ fn create_sdl_window_host(
         resize_listeners: Mutex::new(Vec::new()),
         state_listeners: Mutex::new(Vec::new()),
         visibility_listeners: Mutex::new(Vec::new()),
+        expose_listeners: Mutex::new(Vec::new()),
         attachment: Mutex::new(None),
         gl_lost: AtomicBool::new(false),
         gl_subscriptions: Mutex::new(Vec::new()),
         gpu: gpu.as_ref().map(|gpu| gpu.shared.clone()),
         gl_options: options.gl_context_options.clone(),
-        gl_token,
+        gl_token: Mutex::new(gl_token),
     });
     let window_capabilities = create_window_capabilities(&state);
     let native_canvas_host = flight_host_canvas::create_native_canvas_host(None);
@@ -1400,6 +1407,8 @@ fn create_sdl_window_host(
         cursor: None,
         gpu,
         gl_context,
+        gl_request_srgb,
+        gl_reset_requested,
         get_graphics_reset_status,
         window: Some(window),
     };
@@ -1817,6 +1826,14 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         provider: provider.clone(),
         hide: Arc::new(move |_window| hide_state.enqueue(SdlWindowCommand::Hide)),
         show: Arc::new(move |_window| show_state.enqueue(SdlWindowCommand::Show)),
+        subscribe_expose: Some(Arc::new({
+            let state = state.clone();
+            move |callback: WindowExposeListener| {
+                let (listener, release) = active_listener(callback);
+                state.expose_listeners.lock().unwrap().push(listener);
+                release
+            }
+        })),
         subscribe_visibility: Some(Arc::new({
             let state = state.clone();
             move |callback: WindowVisibilityListener| {
@@ -1863,6 +1880,14 @@ fn active_listener<T: ?Sized + Send + Sync + 'static>(
         release_listener.active.store(false, Ordering::Release);
     });
     return (listener, release);
+}
+
+fn dispatch_expose_listeners(state: &ProviderState) {
+    for listener in state.expose_listeners.lock().unwrap().clone() {
+        if listener.active.load(Ordering::Acquire) {
+            (listener.callback)();
+        }
+    }
 }
 
 fn dispatch_visibility_listeners(state: &ProviderState, visible: bool) {
@@ -2152,6 +2177,19 @@ fn failure(kind: SdlHostFailureKind, message: impl ToString) -> SdlHostFailure {
     return SdlHostFailure {
         kind,
         message: message.to_string(),
+    };
+}
+
+// A desynchronized context presents immediately; every other context waits for vertical sync.
+fn get_sdl_gl_swap_interval(options: Option<&GlContextOptions>) -> SwapInterval {
+    let desynchronized = options
+        .and_then(|options| options.context_attributes.as_ref())
+        .and_then(|attributes| attributes.desynchronized)
+        .unwrap_or(false);
+    return if desynchronized {
+        SwapInterval::Immediate
+    } else {
+        SwapInterval::VSync
     };
 }
 
@@ -2644,6 +2682,66 @@ fn require_creator_thread(host: &SdlHost) -> Result<(), SdlHostFailure> {
     return Ok(());
 }
 
+/// Replaces the host's GL context with a new one on the same SDL window, created with the window's
+/// original GL options, on the creator thread. Use it after the context is lost; on a live context
+/// it replaces that one too, reporting its loss first.
+///
+/// Every GL subscriber hears `lost` (unless it already has for this loss) before the old context is
+/// dropped, and `restored` only once the new context is current. Everything bound to the old
+/// context is then invalid: the token an earlier `acquire` lent, any `glow` context made from it,
+/// and every texture, buffer, program and render state created through it. A caller rebuilds those
+/// from a fresh `acquire` on `restored`. On failure the host stays lost and no `restored` is sent,
+/// so the call may simply be repeated.
+pub fn restore_sdl_host_gl_context(host: &mut SdlHost) -> Result<(), SdlHostFailure> {
+    require_creator_thread(host)?;
+    if host.state.backend != SdlHostRenderBackend::Gl {
+        return Err(failure(
+            SdlHostFailureKind::GlContext,
+            "this SDL host selected the wgpu backend",
+        ));
+    }
+    if !host.state.alive.load(Ordering::Acquire) {
+        return Err(failure(
+            SdlHostFailureKind::GlContext,
+            "the SDL host is no longer live",
+        ));
+    }
+    let (Some(window), Some(video)) = (host.native.window.as_ref(), host.native.video.as_ref())
+    else {
+        return Err(failure(
+            SdlHostFailureKind::GlContext,
+            "the SDL window is no longer live",
+        ));
+    };
+    notify_sdl_host_gl_context_lost(&host.state);
+    let _ = video.gl_release_current_context();
+    host.native.get_graphics_reset_status = None;
+    host.native.gl_context.take();
+    let reset_requested = configure_gl_attributes(
+        video,
+        host.state.gl_options.as_ref(),
+        host.native.gl_request_srgb,
+        host.native.gl_reset_requested,
+    );
+    let context = window
+        .gl_create_context()
+        .map_err(|error| failure(SdlHostFailureKind::GlContext, error))?;
+    window
+        .gl_make_current(&context)
+        .map_err(|error| failure(SdlHostFailureKind::GlContext, error))?;
+    let _ = video.gl_set_swap_interval(get_sdl_gl_swap_interval(host.state.gl_options.as_ref()));
+    host.native.get_graphics_reset_status =
+        if reset_requested && sdl_gl_context_has_reset_notification() {
+            load_gl_get_graphics_reset_status()
+        } else {
+            None
+        };
+    host.native.gl_context = Some(context);
+    *host.state.gl_token.lock().unwrap() = Some(create_sdl_gl_context_token(&host.state.provider));
+    notify_gl_context_restored_subscribers(&host.state.gl_lost, &host.state.gl_subscriptions);
+    return Ok(());
+}
+
 /// Runs SDL's polling loop until `frame` returns false or the host exits.
 pub fn run_sdl_host(
     host: &mut SdlHost,
@@ -2732,6 +2830,22 @@ fn notify_gl_context_lost_subscribers(
     for subscription in subscriptions {
         if subscription.active.load(Ordering::Acquire) {
             (subscription.lost)();
+        }
+    }
+}
+
+// Clears the loss and tells each active subscriber the context is back, once per loss.
+fn notify_gl_context_restored_subscribers(
+    gl_lost: &AtomicBool,
+    subscriptions: &Mutex<Vec<Arc<GlSubscription>>>,
+) {
+    if !gl_lost.swap(false, Ordering::AcqRel) {
+        return;
+    }
+    let subscriptions = subscriptions.lock().unwrap().clone();
+    for subscription in subscriptions {
+        if subscription.active.load(Ordering::Acquire) {
+            (subscription.restored)();
         }
     }
 }
@@ -3914,6 +4028,29 @@ impl SdlHost {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
+    // SDL's window enter and leave events carry no position, so a crossing reports the last
+    // position the host saw.
+    fn dispatch_pointer_crossing(&self, timestamp: u64, entered: bool) {
+        let (x, y) = *self.state.pointer_position.lock().unwrap();
+        let data = build_sdl_pointer_data(
+            x,
+            y,
+            0.0,
+            0.0,
+            self.state.pointer_buttons.load(Ordering::Acquire),
+            *self.state.modifiers.lock().unwrap(),
+            timestamp,
+        );
+        for sink in self.state.input_sinks(InputAttachmentKind::Pointer) {
+            if entered {
+                (sink.pointer_enter)(&data);
+            } else {
+                (sink.pointer_leave)(&data);
+            }
+        }
+    }
+
     fn dispatch_resize_listeners(&self) {
         let width = self.state.logical_width() as f32;
         let height = self.state.logical_height() as f32;
@@ -3927,7 +4064,6 @@ impl SdlHost {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn dispatch_touch(
         &self,
         timestamp: u64,
@@ -4051,6 +4187,7 @@ impl SdlHost {
                 self.native.reconfigure_wgpu(width, height);
             }
             WindowEvent::DisplayChanged(_) => self.refresh_screens(),
+            WindowEvent::Exposed => dispatch_expose_listeners(&self.state),
             WindowEvent::Shown => {
                 dispatch_visibility_listeners(&self.state, true);
                 self.refresh_window_snapshot();
@@ -4071,21 +4208,8 @@ impl SdlHost {
                 self.refresh_window_snapshot();
                 dispatch_state_listeners(&self.state, false, false);
             }
-            WindowEvent::MouseLeave => {
-                let (x, y) = *self.state.pointer_position.lock().unwrap();
-                let data = build_sdl_pointer_data(
-                    x,
-                    y,
-                    0.0,
-                    0.0,
-                    self.state.pointer_buttons.load(Ordering::Acquire),
-                    *self.state.modifiers.lock().unwrap(),
-                    timestamp,
-                );
-                for sink in self.state.input_sinks(InputAttachmentKind::Pointer) {
-                    (sink.pointer_leave)(&data);
-                }
-            }
+            WindowEvent::MouseEnter => self.dispatch_pointer_crossing(timestamp, true),
+            WindowEvent::MouseLeave => self.dispatch_pointer_crossing(timestamp, false),
             WindowEvent::EnterFullscreen => {
                 self.state.set_fullscreen(true);
                 self.refresh_window_snapshot();

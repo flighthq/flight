@@ -235,6 +235,21 @@ mod sugar_tests {
     }
 
     #[test]
+    fn app_window_methods_detach_window_expose_matches_detach_window_expose() {
+        let b = window_backend();
+        let (wa, wb) = (create_app_window(), create_app_window());
+        attach_window_expose(&b.visibility(), &wa);
+        attach_window_expose(&b.visibility(), &wb);
+        wa.detach_window_expose();
+        detach_window_expose(&wb);
+        assert_eq!(
+            wa.read().unwrap().observers.len(),
+            wb.read().unwrap().observers.len()
+        );
+        assert_eq!(wa.read().unwrap().observers.len(), 0);
+    }
+
+    #[test]
     fn app_window_methods_detach_window_visibility_matches_detach_window_visibility() {
         let b = window_backend();
         let (wa, wb) = (create_app_window(), create_app_window());
@@ -691,6 +706,21 @@ mod sugar_tests {
     }
 
     #[test]
+    fn host_window_visibility_capability_attach_window_expose_matches_attach_window_expose() {
+        let (ba, bb) = (window_backend(), window_backend());
+        let (wa, wb) = (create_app_window(), create_app_window());
+        ba.visibility().attach_window_expose(&wa);
+        attach_window_expose(&bb.visibility(), &wb);
+        assert_eq!(
+            wa.read().unwrap().observers.len(),
+            wb.read().unwrap().observers.len()
+        );
+        assert_eq!(wa.read().unwrap().observers.len(), 1);
+        assert_eq!(ba.calls(), bb.calls());
+        assert_eq!(mirror(&wa), mirror(&wb));
+    }
+
+    #[test]
     fn host_window_visibility_capability_attach_window_visibility_matches_attach_window_visibility()
     {
         let (ba, bb) = (window_backend(), window_backend());
@@ -747,6 +777,7 @@ pub trait AppWindowMethods {
     fn compute_window_device_transform(&self, out: &mut Matrix);
     fn detach_window_close(&self);
     fn detach_window_drop_file(&self);
+    fn detach_window_expose(&self);
     fn detach_window_focus(&self);
     fn detach_window_fullscreen(&self);
     fn detach_window_move(&self);
@@ -809,6 +840,7 @@ pub fn initialize_app_window(out: &mut AppWindow) {
     out.on_close_request = create_signal();
     out.on_deactivate = create_signal();
     out.on_drop_file = create_signal();
+    out.on_expose = create_signal();
     out.on_focus_in = create_signal();
     out.on_focus_out = create_signal();
     out.on_fullscreen_changed = create_signal();
@@ -886,6 +918,21 @@ pub fn attach_window_drop_file(
             target,
             Arc::new(move |path: &str| emit_signal(&signal, &path.to_string())),
         );
+    });
+}
+
+/// Forwards each host exposure report to `win.on_expose`.
+pub fn attach_window_expose(
+    host_window_visibility: &HostWindowVisibilityCapability,
+    win: &Ref<AppWindow>,
+) {
+    let expose = win.read().unwrap().on_expose.clone();
+    replace_window_observer(win, AppWindowObserverKey::Expose, || {
+        let subscribe_expose = require_slot(
+            &host_window_visibility.subscribe_expose,
+            "hostWindowVisibility.subscribeExpose",
+        );
+        return subscribe_expose(Arc::new(move || emit_signal(&expose, &())));
     });
 }
 
@@ -1176,6 +1223,11 @@ pub fn detach_window_close(win: &Ref<AppWindow>) {
 /// Releases the window's file-drop attachment.
 pub fn detach_window_drop_file(win: &Ref<AppWindow>) {
     remove_window_observer(win, AppWindowObserverKey::DropFile);
+}
+
+/// Releases the window's expose attachment.
+pub fn detach_window_expose(win: &Ref<AppWindow>) {
+    remove_window_observer(win, AppWindowObserverKey::Expose);
 }
 
 /// Releases the window's focus attachment.
@@ -2085,6 +2137,10 @@ impl HostWindowStateCapability {
 
 #[cfg(feature = "object-api")]
 impl HostWindowVisibilityCapability {
+    pub fn attach_window_expose(&self, win: &Ref<AppWindow>) {
+        attach_window_expose(self, win);
+    }
+
     pub fn attach_window_visibility(&self, win: &Ref<AppWindow>) {
         attach_window_visibility(self, win);
     }
@@ -2144,6 +2200,10 @@ impl AppWindowMethods for Ref<AppWindow> {
 
     fn detach_window_drop_file(&self) {
         detach_window_drop_file(self);
+    }
+
+    fn detach_window_expose(&self) {
+        detach_window_expose(self);
     }
 
     fn detach_window_focus(&self) {

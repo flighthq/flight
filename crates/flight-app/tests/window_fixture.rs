@@ -39,6 +39,7 @@ type CloseSubscription = (
 pub struct WindowBackend {
     pub calls: Calls,
     close: Arc<Mutex<Vec<CloseSubscription>>>,
+    exposes: Arc<Mutex<Vec<(usize, WindowExposeListener)>>>,
     moves: Arc<Mutex<Vec<(usize, WindowMoveListener)>>>,
     next: Arc<AtomicUsize>,
     provider: ProviderRef,
@@ -59,6 +60,7 @@ pub fn window_backend() -> WindowBackend {
     return WindowBackend {
         calls: Arc::new(Mutex::new(Vec::new())),
         close: Arc::new(Mutex::new(Vec::new())),
+        exposes: Arc::new(Mutex::new(Vec::new())),
         moves: Arc::new(Mutex::new(Vec::new())),
         next: Arc::new(AtomicUsize::new(0)),
         provider: Arc::new(()),
@@ -339,10 +341,16 @@ impl WindowBackend {
     pub fn visibility(&self) -> HostWindowVisibilityCapability {
         let (c1, c2) = (self.calls.clone(), self.calls.clone());
         let (listeners, next) = (self.visibility.clone(), self.next.clone());
+        let (exposes, expose_next) = (self.exposes.clone(), self.next.clone());
         return HostWindowVisibilityCapability {
             provider: self.provider.clone(),
             hide: Arc::new(move |_win: &Ref<AppWindow>| record(&c1, "hide".to_string())),
             show: Arc::new(move |_win: &Ref<AppWindow>| record(&c2, "show".to_string())),
+            subscribe_expose: Some(Arc::new(move |listener: WindowExposeListener| {
+                let id = expose_next.fetch_add(1, Ordering::SeqCst);
+                exposes.lock().unwrap().push((id, listener));
+                return release_entry(&exposes, id);
+            })),
             subscribe_visibility: Some(Arc::new(move |listener: WindowVisibilityListener| {
                 let id = next.fetch_add(1, Ordering::SeqCst);
                 listeners.lock().unwrap().push((id, listener));
@@ -427,6 +435,19 @@ impl WindowBackend {
             .collect();
         for listener in listeners {
             listener(minimized, maximized);
+        }
+    }
+
+    pub fn emit_expose(&self) {
+        let listeners: Vec<WindowExposeListener> = self
+            .exposes
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, l)| l.clone())
+            .collect();
+        for listener in listeners {
+            listener();
         }
     }
 

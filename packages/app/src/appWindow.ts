@@ -45,6 +45,7 @@ import type {
 
 const kClose = Symbol();
 const kDropFile = Symbol();
+const kExpose = Symbol();
 const kFocus = Symbol();
 const kFullscreen = Symbol();
 const kMove = Symbol();
@@ -120,6 +121,20 @@ export function attachWindowDropFile(
   observers.set(
     kDropFile,
     hostInputDropFile.subscribe(target, (path) => emitSignal(win.onDropFile, path)),
+  );
+}
+
+export function attachWindowExpose(
+  hostWindowVisibility: Readonly<
+    HostWindowVisibilityCapability & Required<Pick<HostWindowVisibilityCapability, 'subscribeExpose'>>
+  >,
+  win: AppWindow,
+): void {
+  const observers = getAppWindowObservers(win);
+  observers.get(kExpose)?.();
+  observers.set(
+    kExpose,
+    hostWindowVisibility.subscribeExpose(() => emitSignal(win.onExpose, undefined)),
   );
 }
 
@@ -320,6 +335,12 @@ export function detachWindowDropFile(win: AppWindow): void {
   observers.delete(kDropFile);
 }
 
+export function detachWindowExpose(win: AppWindow): void {
+  const observers = getAppWindowObservers(win);
+  observers.get(kExpose)?.();
+  observers.delete(kExpose);
+}
+
 export function detachWindowFocus(win: AppWindow): void {
   const observers = getAppWindowObservers(win);
   observers.get(kFocus)?.();
@@ -465,6 +486,7 @@ export function initializeAppWindow(out: EntityConstruction<AppWindow>): void {
   out.onCloseRequest = createSignal();
   out.onDeactivate = createSignal();
   out.onDropFile = createSignal();
+  out.onExpose = createSignal();
   out.onFocusIn = createSignal();
   out.onFocusOut = createSignal();
   out.onFullscreenChanged = createSignal();

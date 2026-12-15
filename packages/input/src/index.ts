@@ -31,6 +31,7 @@ export {
   dispatchInputKeyUp,
   dispatchInputPointerCancel,
   dispatchInputPointerDown,
+  dispatchInputPointerEnter,
   dispatchInputPointerLeave,
   dispatchInputPointerMove,
   dispatchInputPointerMoveRelative,

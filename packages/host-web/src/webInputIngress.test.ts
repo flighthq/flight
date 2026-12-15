@@ -211,6 +211,20 @@ describe('web input ingress listeners', () => {
     detachPointerInput(manager, createWebInputIngressSource(second));
   });
 
+  it('reports the pointer entering its target with an unreported device', () => {
+    const manager = createInputManager();
+    const element = document.createElement('div');
+    const received: InputPointerData[] = [];
+    connectSignal(manager.onPointerEnter, (data) => received.push({ ...data }));
+    attachPointerInput(webHostInputIngress, manager, createWebInputIngressSource(element));
+
+    element.dispatchEvent(createPointerEvent('pointerenter', { clientX: 3, clientY: 5, pointerId: 6 }));
+    detachPointerInput(manager, createWebInputIngressSource(element));
+    element.dispatchEvent(createPointerEvent('pointerenter'));
+    expect(received).toHaveLength(1);
+    expect(received[0]).toMatchObject({ deviceId: -1, pointerId: 6, x: 3, y: 5 });
+  });
+
   it('reports the pointer leaving its target with an unreported device', () => {
     const manager = createInputManager();
     const element = document.createElement('div');
