@@ -144,6 +144,9 @@ int main(int argc, char **argv) {
   void *high_pass = flight_create_audio_filter_effect();
   void *echo = flight_create_audio_delay_effect();
   CHECK(high_pass != NULL && echo != NULL);
+  CHECK(flight_set_audio_delay_effect_damping(echo, 0.5f) == 0.5f);
+  CHECK(flight_set_audio_delay_effect_left_delay_time(echo, 0.25f) == 0.25f);
+  CHECK(flight_set_audio_delay_effect_right_delay_time(echo, 0.125f) == 0.125f);
   CHECK(flight_set_audio_filter_effect_filter_type(high_pass, 1));
   void *group_effects[2] = {flight_upcast_audio_filter_effect(high_pass), flight_upcast_audio_delay_effect(echo)};
   CHECK(group_effects[0] != NULL && group_effects[1] != NULL);

@@ -30,12 +30,18 @@ export interface AudioCompressorEffect extends AudioEffect {
 
 /** A repeating echo: the input mixed with itself `delayTime` seconds later, each repeat scaled by `feedback`. */
 export interface AudioDelayEffect extends AudioEffect {
+  /** Feedback low-pass smoothing, from 0 (clear) to 1 (dark). */
+  damping: number;
   /** Seconds between the input and its first repeat. */
   delayTime: number;
   /** How much of each repeat feeds the next, from 0 (one repeat) toward 1 (endless). */
   feedback: number;
+  /** Left tap in seconds. Zero uses delayTime. */
+  leftDelayTime: number;
   /** The share of the output that is repeats, from 0 (dry) to 1 (only repeats). */
   mix: number;
+  /** Right tap in seconds. Zero uses delayTime. */
+  rightDelayTime: number;
 }
 
 /** A second-order filter of `filterType` at `frequency` Hz. */

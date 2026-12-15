@@ -53,12 +53,18 @@ pub struct AudioCompressorEffect {
 #[derive(Clone, Debug)]
 pub struct AudioDelayEffect {
     fields: AudioEffectFields,
+    /// Feedback low-pass smoothing, from 0 (clear) to 1 (dark).
+    pub damping: f32,
     /// Seconds between the input and its first repeat.
     pub delay_time: f32,
     /// How much of each repeat feeds the next, from 0 (one repeat) toward 1 (endless).
     pub feedback: f32,
+    /// Left tap in seconds. Zero uses delay_time.
+    pub left_delay_time: f32,
     /// The share of the output that is repeats, from 0 (dry) to 1 (only repeats).
     pub mix: f32,
+    /// Right tap in seconds. Zero uses delay_time.
+    pub right_delay_time: f32,
 }
 
 /// A second-order filter of `filter_type` at `frequency` Hz.
@@ -144,6 +150,9 @@ pub fn initialize_audio_compressor_effect(out: &mut AudioCompressorEffect) {
 // flight-lint: allow(conform-params) D23 entity construction takes no field/options arguments
 pub fn initialize_audio_delay_effect(out: &mut AudioDelayEffect) {
     initialize_audio_effect(out, AUDIO_DELAY_EFFECT_KIND);
+    out.damping = 0.0;
+    out.left_delay_time = 0.0;
+    out.right_delay_time = 0.0;
     out.delay_time = 0.25;
     out.feedback = 0.3;
     out.mix = 0.5;
@@ -232,6 +241,9 @@ impl Default for AudioDelayEffect {
     fn default() -> Self {
         return Self {
             fields: AudioEffectFields::default(),
+            damping: 0.0,
+            left_delay_time: 0.0,
+            right_delay_time: 0.0,
             delay_time: 0.25,
             feedback: 0.3,
             mix: 0.5,

@@ -49,7 +49,10 @@ export function initializeAudioCompressorEffect(out: AudioCompressorEffect): voi
 
 export function initializeAudioDelayEffect(out: AudioDelayEffect): void {
   initializeAudioEffect(out, AUDIO_DELAY_EFFECT_KIND);
+  out.damping = 0;
   out.delayTime = 0.25;
+  out.leftDelayTime = 0;
+  out.rightDelayTime = 0;
   out.feedback = 0.3;
   out.mix = 0.5;
 }

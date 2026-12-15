@@ -25,10 +25,12 @@ pub type SoftwareAudioEffectProcessorFactory = Arc<
 
 /// A feedback delay line per channel.
 struct AudioDelayProcessor {
+    damping: f32,
+    low: [f32; 2],
     feedback: f32,
     lines: [Vec<f32>; 2],
     mix: f32,
-    position: usize,
+    position: [usize; 2],
 }
 
 /// A second-order filter in direct form I, one history per channel.
@@ -51,12 +53,22 @@ fn create_audio_delay_processor(
     } else {
         0.0
     };
-    let length = ((seconds * sample_rate).round() as usize).max(1);
+    let rate = finite_or(sample_rate, 48_000.0).clamp(1.0, 384_000.0);
+    let lines = [effect.left_delay_time, effect.right_delay_time].map(|tap| {
+        let time = if tap.is_finite() && tap > 0.0 {
+            tap.min(10.0)
+        } else {
+            seconds
+        };
+        vec![0.0; ((time * rate).round() as usize).max(1)]
+    });
     return AudioDelayProcessor {
+        damping: finite_or(effect.damping, 0.0).clamp(0.0, 0.99),
+        low: [0.0; 2],
         feedback: finite_or(effect.feedback, 0.0).clamp(0.0, 0.99),
-        lines: [vec![0.0; length], vec![0.0; length]],
+        lines,
         mix: finite_or(effect.mix, 0.0).clamp(0.0, 1.0),
-        position: 0,
+        position: [0; 2],
     };
 }
 
@@ -159,14 +171,17 @@ fn finite_or(value: f32, fallback: f32) -> f32 {
 }
 
 fn process_audio_delay(delay: &mut AudioDelayProcessor, frames: &mut [f32]) {
-    let length = delay.lines[0].len();
     for frame in frames.chunks_exact_mut(2) {
         for (channel, sample) in frame.iter_mut().enumerate() {
-            let repeat = delay.lines[channel][delay.position];
-            delay.lines[channel][delay.position] = *sample + repeat * delay.feedback;
+            let position = delay.position[channel];
+            let line = &mut delay.lines[channel];
+            let repeat = line[position];
+            let low = repeat * (1.0 - delay.damping) + delay.low[channel] * delay.damping;
+            delay.low[channel] = low;
+            line[position] = *sample + low * delay.feedback;
+            delay.position[channel] = (position + 1) % line.len();
             *sample = *sample * (1.0 - delay.mix) + repeat * delay.mix;
         }
-        delay.position = (delay.position + 1) % length;
     }
 }
 

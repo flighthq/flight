@@ -122,6 +122,18 @@ describe('webHostAudioMixer', () => {
     expect(busInput.connect).toHaveBeenLastCalledWith(busGain);
   });
 
+  it('builds separate damped delay taps when the channel times differ', () => {
+    const audio = installFakeAudioContext();
+    device = webHostAudioDevice.createDevice(48_000);
+    const graph = webHostAudioMixer.createMixerGraph(device, 1);
+    const bus = webHostAudioMixer.createBusNode(graph, 1, 0);
+    const delay = createAudioDelayEffect();
+    delay.damping = 0.5;
+    delay.rightDelayTime = 0.125;
+    expect(webHostAudioMixer.setBusNodeEffects!(graph, bus, [delay])).toBe(true);
+    expect(audio.delays.map((line) => line.delayTime.value)).toEqual([0.25, 0.125]);
+  });
+
   it('builds a compressor within the browser bounds and a reverb from a synthesized impulse', () => {
     const audio = installFakeAudioContext();
     device = webHostAudioDevice.createDevice(48_000);
@@ -428,6 +440,20 @@ function installFakeAudioContext(): FakeAudioGraph {
         start: vi.fn(),
         stop: vi.fn(),
       } as unknown as AudioBufferSourceNode;
+    }
+
+    createChannelSplitter(): ChannelSplitterNode {
+      return { connect: vi.fn(), disconnect: vi.fn() } as unknown as ChannelSplitterNode;
+    }
+
+    createChannelMerger(): ChannelMergerNode {
+      return { connect: vi.fn(), disconnect: vi.fn() } as unknown as ChannelMergerNode;
+    }
+
+    createIIRFilter(feedforward: number[], feedback: number[]): IIRFilterNode {
+      expect(feedforward).toEqual([0.5]);
+      expect(feedback).toEqual([1, -0.5]);
+      return { connect: vi.fn(), disconnect: vi.fn() } as unknown as IIRFilterNode;
     }
 
     createDelay(): DelayNode {

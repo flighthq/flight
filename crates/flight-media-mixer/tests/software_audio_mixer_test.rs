@@ -222,6 +222,27 @@ mod create_software_audio_mixer_capabilities {
     }
 
     #[test]
+    fn places_stereo_taps_independently_and_damps_only_feedback() {
+        let rig = rig();
+        let (graph, bus) = play_on_bus(&rig, &[1.0]);
+        let delay = create_audio_delay_effect();
+        {
+            let mut params = delay.write().unwrap();
+            params.left_delay_time = 1.0 / RATE;
+            params.right_delay_time = 2.0 / RATE;
+            params.damping = 0.5;
+            params.feedback = 0.5;
+            params.mix = 1.0;
+        }
+        let chain: Vec<AudioEffectRef> = vec![delay];
+        assert!((rig.mixer.set_bus_node_effects.as_ref().unwrap())(
+            graph, bus, &chain
+        ));
+        assert_samples(&mix(&rig, 2), &[0.0, 0.0, 1.0, 0.0]);
+        assert_samples(&mix(&rig, 2), &[0.25, 1.0, 0.1875, 0.0]);
+    }
+
+    #[test]
     fn echoes_a_bus_through_its_delay_and_rings_out_after_the_input_ends() {
         let rig = rig();
         let (graph, bus) = play_on_bus(&rig, &[1.0, 0.0, 0.0, 0.0]);

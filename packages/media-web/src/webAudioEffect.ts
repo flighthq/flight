@@ -81,20 +81,52 @@ function buildWebAudioDelay(context: AudioContext, effect: Readonly<AudioEffect>
   const output = context.createGain();
   const dry = context.createGain();
   const wet = context.createGain();
-  const feedback = context.createGain();
-  const line = context.createDelay(Math.max(time, 1));
-  line.delayTime.value = time;
+  const nodes: AudioNode[] = [input, dry, wet, output];
+  const damping = clampWebAudioValue(delay.damping, 0, 0.99, 0);
+  const tap = (seconds: number) => (seconds > 0 ? clampWebAudioValue(seconds, 0, 10, time) : time);
+  const left = tap(delay.leftDelayTime);
+  const right = tap(delay.rightDelayTime);
   dry.gain.value = 1 - mix;
   wet.gain.value = mix;
-  feedback.gain.value = Number.isFinite(delay.feedback) ? Math.min(Math.max(delay.feedback, 0), 0.99) : 0;
   input.connect(dry);
   dry.connect(output);
-  input.connect(line);
-  line.connect(wet);
   wet.connect(output);
-  line.connect(feedback);
-  feedback.connect(line);
-  return { input, nodes: [input, dry, wet, feedback, line, output], output };
+
+  function buildLine(seconds: number): DelayNode {
+    const line = context.createDelay(Math.max(seconds, 1));
+    line.delayTime.value = seconds;
+    const feedback = context.createGain();
+    feedback.gain.value = clampWebAudioValue(delay.feedback, 0, 0.99, 0);
+    nodes.push(line, feedback);
+    if (damping > 0) {
+      const low = context.createIIRFilter([1 - damping], [1, -damping]);
+      nodes.push(low);
+      line.connect(low);
+      low.connect(feedback);
+    } else line.connect(feedback);
+    feedback.connect(line);
+    return line;
+  }
+
+  if (left === right) {
+    const line = buildLine(left);
+    input.connect(line);
+    line.connect(wet);
+  } else {
+    input.channelCount = 2;
+    input.channelCountMode = 'explicit';
+    const split = context.createChannelSplitter(2);
+    const merge = context.createChannelMerger(2);
+    nodes.push(split, merge);
+    input.connect(split);
+    for (const [channel, seconds] of [left, right].entries()) {
+      const line = buildLine(seconds);
+      split.connect(line, channel);
+      line.connect(merge, 0, channel);
+    }
+    merge.connect(wet);
+  }
+  return { input, nodes, output };
 }
 
 // The browser's pass filters take Q in dB while the band, peak and notch types take it linear, as the

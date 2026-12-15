@@ -29,6 +29,7 @@ describe('createAudioDelayEffect', () => {
   it('describes a quarter second echo at half mix', () => {
     const effect = createAudioDelayEffect();
     expect(effect.kind).toBe(AUDIO_DELAY_EFFECT_KIND);
+    expect([effect.damping, effect.leftDelayTime, effect.rightDelayTime]).toEqual([0, 0, 0]);
     expect([effect.delayTime, effect.feedback, effect.mix]).toEqual([0.25, 0.3, 0.5]);
   });
 });
