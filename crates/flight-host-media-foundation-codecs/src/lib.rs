@@ -30,6 +30,7 @@ pub use contract::MediaFoundationPictureLayout;
 pub use contract::copy_media_foundation_picture_planes;
 pub use contract::create_media_foundation_audio_host;
 pub use contract::create_media_foundation_audio_host_options;
+pub use contract::create_media_foundation_video_stream_codec_registration;
 pub use contract::decode_audio_with_media_foundation_audio_host;
 pub use contract::deinterleave_media_foundation_float_samples;
 pub use contract::dispose_media_foundation_audio_host;

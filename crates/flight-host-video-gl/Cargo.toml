@@ -22,6 +22,7 @@ flight-host = { workspace = true }
 flight-host-video-native = { path = "../flight-host-video-native", version = "0.8.0" }
 flight-render-gl = { workspace = true }
 flight-video = { workspace = true }
+flight-video-codec = { workspace = true }
 
 [dev-dependencies]
 base64 = "0.23"

@@ -115,3 +115,43 @@ fn isolates_elements_by_provider_identity() {
     );
     assert!(!set_gl_video_host_current_time(&second, &source, 0.75));
 }
+
+mod create_gl_video_host_with_stream_codecs {
+    use flight_video_codec::{
+        VideoStreamFailureReason, create_video_stream_failure, register_video_demuxer,
+    };
+
+    use super::*;
+
+    // Each registration runs once, at creation, and adds to the built-in registry: the added
+    // container type is playable on this owner only, beside the built-in ones.
+    #[test]
+    fn adds_registrations_to_this_owner_only() {
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let calls = Arc::new(calls);
+        let counted = calls.clone();
+        let registration: flight_video_codec::VideoStreamCodecRegistration =
+            Arc::new(move |registry| {
+                counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                register_video_demuxer(
+                    registry,
+                    "video/x-flight-test",
+                    Arc::new(|_, _| {
+                        Err(create_video_stream_failure(
+                            VideoStreamFailureReason::UnsupportedContainer,
+                            "test container",
+                        ))
+                    }),
+                );
+            });
+        let host = create_gl_video_host_with_stream_codecs(&[registration]);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 1);
+        let capability = get_gl_video_host_capability(&host);
+        assert!((capability.can_play_type)("video/x-flight-test"));
+        assert!((capability.can_play_type)("video/webm"));
+        let plain = create_gl_video_host();
+        assert!(!(get_gl_video_host_capability(&plain).can_play_type)(
+            "video/x-flight-test"
+        ));
+    }
+}

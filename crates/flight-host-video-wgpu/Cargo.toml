@@ -22,6 +22,7 @@ flight-host = { workspace = true }
 flight-host-video-native = { path = "../flight-host-video-native", version = "0.8.0" }
 flight-render-wgpu = { workspace = true }
 flight-video = { workspace = true }
+flight-video-codec = { workspace = true }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl"] }
 
 [dev-dependencies]

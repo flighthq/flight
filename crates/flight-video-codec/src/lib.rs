@@ -29,6 +29,7 @@ pub use contract::VideoPacketDecoder;
 pub use contract::VideoPacketDecoderFactory;
 pub use contract::VideoPicture;
 pub use contract::VideoStream;
+pub use contract::VideoStreamCodecRegistration;
 pub use contract::VideoStreamFailure;
 pub use contract::VideoStreamFailureReason;
 pub use contract::VideoStreamLimits;

@@ -1,8 +1,23 @@
 //! flight-compiler: rust-only
 
-use flight_video_codec::VideoCodecRegistry;
+use std::sync::Arc;
 
+use flight_video_codec::{VideoCodecRegistry, VideoStreamCodecRegistration};
+
+use crate::media_foundation_api::load_media_foundation_api;
 use crate::types::MediaFoundationApi;
+
+/// Loads Media Foundation and returns a registration that adds its `avc1` and `hvc1` decoders
+/// (`register_media_foundation_video_packet_decoders`) to a playback owner's stream registry, such as
+/// `create_gl_video_host_with_stream_codecs` takes. `None` off Windows or when Media Foundation
+/// cannot be loaded; `explain_media_foundation_api` says why.
+pub fn create_media_foundation_video_stream_codec_registration()
+-> Option<VideoStreamCodecRegistration> {
+    let api = load_media_foundation_api()?;
+    return Some(Arc::new(move |registry| {
+        register_media_foundation_video_packet_decoders(&api, registry);
+    }));
+}
 
 /// Registers decoders for `avc1` (H.264) and `hvc1` (H.265) that hand Annex B access units to the
 /// first synchronous Media Foundation decoder registered for the codec and read 8-bit I420

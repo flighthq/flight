@@ -69,6 +69,30 @@ fn verify_reference_pictures(actual: &[(String, i64)], expected: &[String]) {
     );
 }
 
+mod create_media_foundation_video_stream_codec_registration {
+    use super::*;
+
+    #[cfg(not(windows))]
+    #[test]
+    fn returns_none_off_windows() {
+        assert!(create_media_foundation_video_stream_codec_registration().is_none());
+    }
+
+    // The registration adds exactly the two codec keys, the same ones direct registration adds.
+    #[test]
+    fn adds_both_codec_keys_when_media_foundation_loads() {
+        if load_test_media_foundation().is_none() {
+            return;
+        }
+        let registration = create_media_foundation_video_stream_codec_registration().unwrap();
+        let mut registry = create_video_codec_registry();
+        registration(&mut registry);
+        assert!(registry.decoders.contains_key("avc1"));
+        assert!(registry.decoders.contains_key("hvc1"));
+        assert!(registry.demuxers.is_empty());
+    }
+}
+
 mod register_media_foundation_video_packet_decoders {
     use super::*;
 

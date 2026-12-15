@@ -1,2 +1,4 @@
 mod support;
-mod video_host_test;
+
+#[path = "video_host_test.rs"]
+mod flight_host_video_wgpu_video_host_test;

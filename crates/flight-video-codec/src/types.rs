@@ -219,6 +219,11 @@ pub struct VideoTrackInfo {
     pub width: usize,
 }
 
+/// One provider's additions to a stream registry, such as an installed platform decoder for `avc1`
+/// or `hvc1`: a value a playback owner runs once against its registry when it is created. It is
+/// shareable and opaque, so a provider can hand it to an owner it does not depend on.
+pub type VideoStreamCodecRegistration = Arc<dyn Fn(&mut VideoCodecRegistry) + Send + Sync>;
+
 /// Registry key for AV1 packet decoders.
 pub const VIDEO_CODEC_AV1: &str = "av01";
 /// Registry key for VP8 packet decoders.
