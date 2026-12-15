@@ -13,7 +13,8 @@ use flight_video::HostVideoCapability;
 use crate::types::WgpuVideoHost;
 use crate::video_source::WgpuVideoExternalSource;
 
-/// Creates one bounded Y4M video-only playback owner with WGPU external-image payloads.
+/// Creates one bounded native video playback owner with WGPU external-image payloads. It plays Y4M
+/// and AV1, VP8 or VP9 streams in IVF, WebM, Ogg or MP4.
 pub fn create_wgpu_video_host() -> WgpuVideoHost {
     let source_factory: NativeVideoSourceFactory = Arc::new(|provider, source| {
         let external: Arc<dyn WgpuExternalImageSource> =
@@ -39,7 +40,7 @@ pub fn destroy_wgpu_video_host(host: &mut WgpuVideoHost) {
     destroy_native_video_host(&mut host.core);
 }
 
-/// The Y4M playback capability borrowed from the live owner.
+/// The video playback capability borrowed from the live owner.
 pub fn get_wgpu_video_host_capability(host: &WgpuVideoHost) -> &HostVideoCapability {
     return get_native_video_host_capability(&host.core);
 }

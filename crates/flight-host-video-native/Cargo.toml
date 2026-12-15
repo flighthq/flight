@@ -6,11 +6,15 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
-description = "Renderer-neutral native HTTP Y4M video playback owner"
+description = "Renderer-neutral native video playback owner: Y4M and timed AV1, VP8 and VP9 streams"
 autotests = false
 
 [lib]
 doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
 
 [dependencies]
 base64 = "0.23"
@@ -23,6 +27,11 @@ flight-net = { workspace = true }
 flight-stream = { workspace = true }
 flight-video = { workspace = true }
 flight-video-codec = { workspace = true }
+
+# The playback regression encodes its own AV1 clip; assembly stays off so the test build compiles
+# and assembles nothing.
+[dev-dependencies]
+rav1e = { version = "=0.8.1", default-features = false }
 
 [lints]
 workspace = true

@@ -13,7 +13,8 @@ use flight_video::HostVideoCapability;
 use crate::types::GlVideoHost;
 use crate::video_source::GlVideoExternalSource;
 
-/// Creates one bounded Y4M video-only playback owner with GL external-image payloads.
+/// Creates one bounded native video playback owner with GL external-image payloads. It plays Y4M
+/// and AV1, VP8 or VP9 streams in IVF, WebM, Ogg or MP4.
 pub fn create_gl_video_host() -> GlVideoHost {
     let source_factory: NativeVideoSourceFactory = Arc::new(|provider, source| {
         let external: Arc<dyn GlExternalImageSource> = Arc::new(GlVideoExternalSource { source });
@@ -38,7 +39,7 @@ pub fn destroy_gl_video_host(host: &mut GlVideoHost) {
     destroy_native_video_host(&mut host.core);
 }
 
-/// The Y4M playback capability borrowed from the live owner.
+/// The video playback capability borrowed from the live owner.
 pub fn get_gl_video_host_capability(host: &GlVideoHost) -> &HostVideoCapability {
     return get_native_video_host_capability(&host.core);
 }

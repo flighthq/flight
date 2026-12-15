@@ -90,7 +90,8 @@ int main(void) {
   CHECK(video != NULL && foreign_video != NULL && video != foreign_video);
   CHECK(flight_get_wgpu_video_host_capability(owner) == video);
   CHECK(flight_can_play_video_type(video, "video/x-yuv4mpeg"));
-  CHECK(!flight_can_play_video_type(video, "video/mp4"));
+  CHECK(flight_can_play_video_type(video, "video/mp4"));
+  CHECK(!flight_can_play_video_type(video, "video/quicktime"));
 
   Completion loaded;
   init_completion(&loaded);

@@ -16,7 +16,9 @@ mod create_wgpu_video_host {
         let host = create_wgpu_video_host();
         let capability = get_wgpu_video_host_capability(&host);
         assert!((capability.can_play_type)("video/x-yuv4mpeg; codecs=y4m"));
-        assert!(!(capability.can_play_type)("video/mp4"));
+        assert!((capability.can_play_type)("video/mp4"));
+        assert!((capability.can_play_type)("video/webm; codecs=vp9"));
+        assert!(!(capability.can_play_type)("video/quicktime"));
         let options = VideoResourceLoadOptions {
             cross_origin: None,
             muted: Some(true),
