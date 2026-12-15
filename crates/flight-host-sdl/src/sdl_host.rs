@@ -2521,6 +2521,12 @@ pub fn get_sdl_host_window_z_order_capability(
     return host.window_capabilities.z_order.as_ref();
 }
 
+// SDL synthesizes finger events from the mouse under SDL_MOUSE_TOUCHID; the mouse itself is already
+// reported as the pointer, so those fingers are duplicates.
+fn is_mouse_generated_touch(touch_id: u64) -> bool {
+    return touch_id == sdl3::sys::touch::SDL_MOUSE_TOUCHID.0;
+}
+
 fn live_presentation_surface(state: Arc<ProviderState>) -> WgpuPresentationSurface {
     let width_state = state.clone();
     return WgpuPresentationSurface {
@@ -3782,7 +3788,7 @@ impl SdlHost {
                 pressure,
                 window_id,
                 ..
-            } if self.is_our_window(window_id) => {
+            } if self.is_our_window(window_id) && !is_mouse_generated_touch(touch_id) => {
                 self.dispatch_touch(
                     timestamp,
                     touch_id,
@@ -3806,7 +3812,7 @@ impl SdlHost {
                 pressure,
                 window_id,
                 ..
-            } if self.is_our_window(window_id) => {
+            } if self.is_our_window(window_id) && !is_mouse_generated_touch(touch_id) => {
                 self.dispatch_touch(
                     timestamp,
                     touch_id,
@@ -3830,7 +3836,7 @@ impl SdlHost {
                 pressure,
                 window_id,
                 ..
-            } if self.is_our_window(window_id) => {
+            } if self.is_our_window(window_id) && !is_mouse_generated_touch(touch_id) => {
                 self.dispatch_touch(
                     timestamp,
                     touch_id,
@@ -3854,7 +3860,7 @@ impl SdlHost {
                 pressure,
                 window_id,
                 ..
-            } if self.is_our_window(window_id) => {
+            } if self.is_our_window(window_id) && !is_mouse_generated_touch(touch_id) => {
                 self.dispatch_touch(
                     timestamp,
                     touch_id,

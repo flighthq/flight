@@ -1021,6 +1021,9 @@ fn main() {
         touch_identity_sink(&touch_identities),
         None,
     );
+    // SDL's mouse-synthesized finger (SDL_MOUSE_TOUCHID) duplicates the mouse pointer the host
+    // already reports, so it must not become a touch device of its own.
+    push_touch_down(window_id, sdl3::sys::touch::SDL_MOUSE_TOUCHID.0, 1);
     for (touch_id, finger_id) in [(10, 101), (10, 102), (20, 201)] {
         push_touch_down(window_id, touch_id, finger_id);
     }
