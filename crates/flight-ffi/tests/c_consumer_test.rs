@@ -2251,6 +2251,31 @@ fn media_foundation_section_reports_its_platform_and_feeds_the_video_owners_unde
     }
 }
 
+#[cfg(all(
+    feature = "host-audiotoolbox",
+    feature = "host-gstreamer",
+    feature = "host-mediacodec",
+    feature = "host-videotoolbox",
+    feature = "host-video-gl",
+    feature = "host-video-wgpu"
+))]
+#[test]
+fn platform_codec_sections_report_their_platforms_and_feed_the_video_owners_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::HostPlatformCodecs,
+        "platform_codecs_host.c",
+        "platform_codecs_host",
+        true,
+        false,
+    ) {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.starts_with("flight-ffi platform codecs host: ok"),
+            "{stdout}"
+        );
+    }
+}
+
 // Candidate URLs and reference lists cross as handle arrays, and an external reference resolves
 // through a C fetch whose completion the caller settles after the fetch returned.
 #[cfg(feature = "host-audio-codecs")]
@@ -3764,6 +3789,18 @@ fn build_static_library_with_cargo(library: Library) -> PathBuf {
             "host-media-foundation,host-video-gl,host-video-wgpu",
             "flight-ffi-host-media-foundation",
         )),
+        #[cfg(all(
+            feature = "host-audiotoolbox",
+            feature = "host-gstreamer",
+            feature = "host-mediacodec",
+            feature = "host-videotoolbox",
+            feature = "host-video-gl",
+            feature = "host-video-wgpu"
+        ))]
+        Library::HostPlatformCodecs => Some((
+            "host-audiotoolbox,host-gstreamer,host-mediacodec,host-videotoolbox,host-video-gl,host-video-wgpu",
+            "flight-ffi-host-platform-codecs",
+        )),
         #[cfg(feature = "host-image-codecs")]
         Library::HostImageCodecs => Some(("host-image-codecs", "flight-ffi-host-image-codecs")),
         #[cfg(all(
@@ -3942,6 +3979,15 @@ fn static_library_identifier(library: Library) -> &'static str {
             feature = "host-video-wgpu"
         ))]
         Library::HostMediaFoundation => "host-media-foundation",
+        #[cfg(all(
+            feature = "host-audiotoolbox",
+            feature = "host-gstreamer",
+            feature = "host-mediacodec",
+            feature = "host-videotoolbox",
+            feature = "host-video-gl",
+            feature = "host-video-wgpu"
+        ))]
+        Library::HostPlatformCodecs => "host-platform-codecs",
         #[cfg(feature = "host-image-codecs")]
         Library::HostImageCodecs => "host-image-codecs",
         #[cfg(all(
@@ -4262,6 +4308,24 @@ fn z_compile_and_link(
         feature = "host-video-wgpu"
     )))]
     let media_foundation_section = false;
+    #[cfg(all(
+        feature = "host-audiotoolbox",
+        feature = "host-gstreamer",
+        feature = "host-mediacodec",
+        feature = "host-videotoolbox",
+        feature = "host-video-gl",
+        feature = "host-video-wgpu"
+    ))]
+    let platform_codecs_section = library == Library::HostPlatformCodecs;
+    #[cfg(not(all(
+        feature = "host-audiotoolbox",
+        feature = "host-gstreamer",
+        feature = "host-mediacodec",
+        feature = "host-videotoolbox",
+        feature = "host-video-gl",
+        feature = "host-video-wgpu"
+    )))]
+    let platform_codecs_section = false;
     #[cfg(feature = "host-image-codecs")]
     let image_codecs_section = library == Library::HostImageCodecs;
     #[cfg(not(feature = "host-image-codecs"))]
@@ -4393,6 +4457,14 @@ fn z_compile_and_link(
     }
     if media_foundation_section {
         compile.arg("-DFLIGHT_HOST_MEDIA_FOUNDATION");
+        compile.arg("-DFLIGHT_HOST_VIDEO_GL");
+        compile.arg("-DFLIGHT_HOST_VIDEO_WGPU");
+    }
+    if platform_codecs_section {
+        compile.arg("-DFLIGHT_HOST_AUDIOTOOLBOX");
+        compile.arg("-DFLIGHT_HOST_GSTREAMER");
+        compile.arg("-DFLIGHT_HOST_MEDIACODEC");
+        compile.arg("-DFLIGHT_HOST_VIDEOTOOLBOX");
         compile.arg("-DFLIGHT_HOST_VIDEO_GL");
         compile.arg("-DFLIGHT_HOST_VIDEO_WGPU");
     }
@@ -4559,6 +4631,15 @@ enum Library {
         feature = "host-video-wgpu"
     ))]
     HostMediaFoundation,
+    #[cfg(all(
+        feature = "host-audiotoolbox",
+        feature = "host-gstreamer",
+        feature = "host-mediacodec",
+        feature = "host-videotoolbox",
+        feature = "host-video-gl",
+        feature = "host-video-wgpu"
+    ))]
+    HostPlatformCodecs,
     #[cfg(feature = "host-image-codecs")]
     HostImageCodecs,
     #[cfg(all(

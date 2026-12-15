@@ -118,6 +118,18 @@ fn enabled_features() -> Vec<&'static str> {
     if cfg!(feature = "host-media-foundation") {
         features.push("host-media-foundation");
     }
+    if cfg!(feature = "host-audiotoolbox") {
+        features.push("host-audiotoolbox");
+    }
+    if cfg!(feature = "host-gstreamer") {
+        features.push("host-gstreamer");
+    }
+    if cfg!(feature = "host-mediacodec") {
+        features.push("host-mediacodec");
+    }
+    if cfg!(feature = "host-videotoolbox") {
+        features.push("host-videotoolbox");
+    }
     if cfg!(feature = "host-net") {
         features.push("host-net");
     }

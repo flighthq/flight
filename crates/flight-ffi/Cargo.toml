@@ -74,6 +74,27 @@ host-openal = ["dep:flight-media-openal"]
 # registration the GL and WGPU video owners take. Default-off and outside `native`; off Windows
 # every creator returns NULL.
 host-media-foundation = ["dep:flight-host-media-foundation-codecs", "dep:flight-video-codec"]
+# Links and scans flight-host-audiotoolbox-codecs: Apple's AudioToolbox, loaded at run time, in the
+# header's FLIGHT_HOST_AUDIOTOOLBOX section: its availability query and an AAC decode host lending
+# the audio decode group and codec capability. Default-off and outside `native`; off macOS and iOS
+# the creator returns NULL.
+host-audiotoolbox = ["dep:flight-host-audiotoolbox-codecs"]
+# Links and scans flight-host-gstreamer-codecs: an installed GStreamer, loaded at run time, in the
+# header's FLIGHT_HOST_GSTREAMER section: its availability query and an H.264/H.265 stream codec
+# registration the GL and WGPU video owners take. Default-off and outside `native`; without
+# GStreamer the creator returns NULL.
+host-gstreamer = ["dep:flight-host-gstreamer-codecs", "dep:flight-video-codec"]
+# Links and scans flight-host-mediacodec-codecs: Android's NDK MediaCodec, loaded at run time, in
+# the header's FLIGHT_HOST_MEDIACODEC section: its availability queries, an AAC decode host lending
+# the audio decode group and codec capability, and an H.264/H.265 stream codec registration the GL
+# and WGPU video owners take. Default-off and outside `native`; off Android every creator returns
+# NULL.
+host-mediacodec = ["dep:flight-host-mediacodec-codecs", "dep:flight-video-codec"]
+# Links and scans flight-host-videotoolbox-codecs: Apple's VideoToolbox, loaded at run time, in the
+# header's FLIGHT_HOST_VIDEOTOOLBOX section: its availability query and an H.264/H.265 stream codec
+# registration the GL and WGPU video owners take. Default-off and outside `native`; off macOS and
+# iOS the creator returns NULL.
+host-videotoolbox = ["dep:flight-host-videotoolbox-codecs", "dep:flight-video-codec"]
 host-headless = ["dep:flight-host-headless"]
 # Links and scans flight-host-image-codecs: an opaque native PNG and JPEG codec host and the decode
 # and encode capability groups it lends to the SDK's image consumers, in the header's
@@ -139,6 +160,10 @@ flight-host-audio-codecs = { path = "../flight-host-audio-codecs", version = "0.
 flight-media-mixer = { path = "../flight-media-mixer", version = "0.8.0", optional = true }
 flight-media-openal = { path = "../flight-media-openal", version = "0.8.0", optional = true }
 flight-host-media-foundation-codecs = { path = "../flight-host-media-foundation-codecs", version = "0.8.0", optional = true }
+flight-host-audiotoolbox-codecs = { path = "../flight-host-audiotoolbox-codecs", version = "0.8.0", optional = true }
+flight-host-gstreamer-codecs = { path = "../flight-host-gstreamer-codecs", version = "0.8.0", optional = true }
+flight-host-mediacodec-codecs = { path = "../flight-host-mediacodec-codecs", version = "0.8.0", optional = true }
+flight-host-videotoolbox-codecs = { path = "../flight-host-videotoolbox-codecs", version = "0.8.0", optional = true }
 flight-video-codec = { workspace = true, optional = true }
 flight-host-canvas = { path = "../flight-host-canvas", version = "0.8.0", optional = true }
 flight-host-canvas-gl = { path = "../flight-host-canvas-gl", version = "0.8.0", optional = true }

@@ -1640,8 +1640,10 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
                     native_window_descriptor_declared = true;
                 }
                 writeln!(header, "#ifdef {guard}").unwrap();
+                // A section that lends no host object (a codec registration provider) names no
+                // handle type.
                 for feature in crate::host_seam::HOST_FEATURES {
-                    if feature.guard == guard {
+                    if feature.guard == guard && !feature.c_handle.is_empty() {
                         writeln!(header, "typedef struct {0} {0};", feature.c_handle).unwrap();
                     }
                 }

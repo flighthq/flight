@@ -11,12 +11,16 @@
 
 #[path = "audio_codecs_host_section.rs"]
 mod audio_codecs_host_section;
+#[path = "audiotoolbox_host_section.rs"]
+mod audiotoolbox_host_section;
 #[path = "canvas_gl_host_section.rs"]
 mod canvas_gl_host_section;
 #[path = "canvas_host_section.rs"]
 mod canvas_host_section;
 #[path = "canvas_wgpu_host_section.rs"]
 mod canvas_wgpu_host_section;
+#[path = "gstreamer_host_section.rs"]
+mod gstreamer_host_section;
 #[path = "image_codecs_host_section.rs"]
 mod image_codecs_host_section;
 #[path = "image_wgpu_host_section.rs"]
@@ -25,6 +29,8 @@ mod image_wgpu_host_section;
 mod ipc_unix_host_section;
 #[path = "media_foundation_host_section.rs"]
 mod media_foundation_host_section;
+#[path = "mediacodec_host_section.rs"]
+mod mediacodec_host_section;
 #[path = "net_host_section.rs"]
 mod net_host_section;
 #[path = "openal_host_section.rs"]
@@ -41,6 +47,8 @@ mod text_host_section;
 mod video_gl_host_section;
 #[path = "video_wgpu_host_section.rs"]
 mod video_wgpu_host_section;
+#[path = "videotoolbox_host_section.rs"]
+mod videotoolbox_host_section;
 #[path = "winit_host_section.rs"]
 mod winit_host_section;
 
@@ -81,17 +89,20 @@ pub const SECTION_DOC_PREFIX: &str = "flight-ffi section|";
 
 pub const HOST_FEATURES: &[HostFeature] = &[
     audio_codecs_host_section::FEATURE,
+    audiotoolbox_host_section::FEATURE,
     CALLER_WGPU_FEATURE,
     canvas_gl_host_section::FEATURE,
     canvas_host_section::FEATURE,
     canvas_wgpu_host_section::FEATURE,
     GL_FEATURE,
+    gstreamer_host_section::FEATURE,
     HEADLESS_FEATURE,
     NATIVE_LOOP_FEATURE,
     image_codecs_host_section::FEATURE,
     image_wgpu_host_section::FEATURE,
     ipc_unix_host_section::FEATURE,
     media_foundation_host_section::FEATURE,
+    mediacodec_host_section::FEATURE,
     net_host_section::FEATURE,
     openal_host_section::FEATURE,
     platform_native_host_section::FEATURE,
@@ -101,6 +112,7 @@ pub const HOST_FEATURES: &[HostFeature] = &[
     text_host_section::FEATURE,
     video_gl_host_section::FEATURE,
     video_wgpu_host_section::FEATURE,
+    videotoolbox_host_section::FEATURE,
     winit_host_section::FEATURE,
 ];
 
@@ -903,6 +915,18 @@ pub fn check_host_scan_membership(
     if feature.feature == media_foundation_host_section::FEATURE.feature {
         return media_foundation_host_section::check_exports(exports);
     }
+    if feature.feature == videotoolbox_host_section::FEATURE.feature {
+        return videotoolbox_host_section::check_exports(exports);
+    }
+    if feature.feature == mediacodec_host_section::FEATURE.feature {
+        return mediacodec_host_section::check_exports(exports);
+    }
+    if feature.feature == gstreamer_host_section::FEATURE.feature {
+        return gstreamer_host_section::check_exports(exports);
+    }
+    if feature.feature == audiotoolbox_host_section::FEATURE.feature {
+        return audiotoolbox_host_section::check_exports(exports);
+    }
     if feature.feature == openal_host_section::FEATURE.feature {
         return openal_host_section::check_exports(exports);
     }
@@ -1030,6 +1054,18 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     }
     if feature.feature == media_foundation_host_section::FEATURE.feature {
         return media_foundation_host_section::generate();
+    }
+    if feature.feature == videotoolbox_host_section::FEATURE.feature {
+        return videotoolbox_host_section::generate();
+    }
+    if feature.feature == mediacodec_host_section::FEATURE.feature {
+        return mediacodec_host_section::generate();
+    }
+    if feature.feature == gstreamer_host_section::FEATURE.feature {
+        return gstreamer_host_section::generate();
+    }
+    if feature.feature == audiotoolbox_host_section::FEATURE.feature {
+        return audiotoolbox_host_section::generate();
     }
     if feature.feature == openal_host_section::FEATURE.feature {
         return openal_host_section::generate();

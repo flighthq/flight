@@ -56,6 +56,70 @@ mod check_host_scan_membership {
     }
 
     #[test]
+    fn accepts_exactly_the_public_functions_of_the_audiotoolbox_crate() {
+        let feature = host_feature("host-audiotoolbox");
+        let mut exports = crate_exports("flight-host-audiotoolbox-codecs");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.insert("set_audiotoolbox_low_latency".to_string());
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("unaccounted [\"set_audiotoolbox_low_latency\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn accepts_exactly_the_public_functions_of_the_gstreamer_crate() {
+        let feature = host_feature("host-gstreamer");
+        let mut exports = crate_exports("flight-host-gstreamer-codecs");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.insert("set_gstreamer_pipeline".to_string());
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("unaccounted [\"set_gstreamer_pipeline\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn accepts_exactly_the_public_functions_of_the_mediacodec_crate() {
+        let feature = host_feature("host-mediacodec");
+        let mut exports = crate_exports("flight-host-mediacodec-codecs");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.insert("set_mediacodec_low_latency".to_string());
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("unaccounted [\"set_mediacodec_low_latency\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn accepts_exactly_the_public_functions_of_the_videotoolbox_crate() {
+        let feature = host_feature("host-videotoolbox");
+        let mut exports = crate_exports("flight-host-videotoolbox-codecs");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.insert("set_videotoolbox_low_latency".to_string());
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("unaccounted [\"set_videotoolbox_low_latency\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn accepts_exactly_the_public_functions_of_the_openal_crate() {
         let feature = host_feature("host-openal");
         let mut exports = crate_exports("flight-media-openal");
@@ -1110,6 +1174,82 @@ mod media_foundation_build_section {
         for (_, name) in host_feature("host-media-foundation").lowerings {
             assert!(section.contains(&format!(" {name}(")), "{name}");
             assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "host-audiotoolbox",
+    feature = "host-gstreamer",
+    feature = "host-mediacodec",
+    feature = "host-videotoolbox"
+))]
+mod platform_codecs_build_section {
+    use super::*;
+
+    const FEATURES: &[(&str, &str, &str)] = &[
+        (
+            "host-audiotoolbox",
+            "flight-host-audiotoolbox-codecs",
+            "FLIGHT_HOST_AUDIOTOOLBOX",
+        ),
+        (
+            "host-gstreamer",
+            "flight-host-gstreamer-codecs",
+            "FLIGHT_HOST_GSTREAMER",
+        ),
+        (
+            "host-mediacodec",
+            "flight-host-mediacodec-codecs",
+            "FLIGHT_HOST_MEDIACODEC",
+        ),
+        (
+            "host-videotoolbox",
+            "flight-host-videotoolbox-codecs",
+            "FLIGHT_HOST_VIDEOTOOLBOX",
+        ),
+    ];
+
+    #[test]
+    fn records_every_lowering_in_the_census() {
+        for (feature, crate_dir, _) in FEATURES {
+            let lowerings = host_feature(feature).lowerings;
+            assert!(
+                STATS.contains(&format!(
+                    "FFI host feature {feature}: {} crate functions lowered from {crate_dir}\n",
+                    lowerings.len()
+                )),
+                "{feature}"
+            );
+            for (source, name) in lowerings {
+                assert!(
+                    STATS.contains(&format!("  host: {feature} {name} <- {source}\n")),
+                    "{name}"
+                );
+            }
+        }
+    }
+
+    // Each provider's declarations sit once, inside its own guard; a section that lends no host
+    // object declares no handle type.
+    #[test]
+    fn wraps_each_provider_in_one_guarded_section() {
+        for (feature, _, guard) in FEATURES {
+            let section = HEADER
+                .split_once(&format!("#ifdef {guard}\n"))
+                .and_then(|(_, rest)| rest.split_once(&format!("#endif /* {guard} */")))
+                .map(|(section, _)| section)
+                .expect("the header has the provider's guarded section");
+            let host = host_feature(feature);
+            assert_eq!(
+                section.contains("typedef struct"),
+                !host.c_handle.is_empty(),
+                "{guard}"
+            );
+            for (_, name) in host.lowerings {
+                assert!(section.contains(&format!(" {name}(")), "{name}");
+                assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
+            }
         }
     }
 }

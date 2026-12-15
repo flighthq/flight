@@ -485,6 +485,36 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_MEDIA_FOUNDATION_CODEC_TOKEN_TAG",
         tag: 187,
     },
+    TokenFamily {
+        name: "AudioToolbox audio host handle",
+        tag_const: "FFI_AUDIOTOOLBOX_HOST_TOKEN_TAG",
+        tag: 189,
+    },
+    TokenFamily {
+        name: "AudioToolbox audio host lent decode capabilities",
+        tag_const: "FFI_AUDIOTOOLBOX_DECODE_TOKEN_TAG",
+        tag: 191,
+    },
+    TokenFamily {
+        name: "AudioToolbox audio host lent codec capability",
+        tag_const: "FFI_AUDIOTOOLBOX_CODEC_TOKEN_TAG",
+        tag: 193,
+    },
+    TokenFamily {
+        name: "MediaCodec audio host handle",
+        tag_const: "FFI_MEDIACODEC_HOST_TOKEN_TAG",
+        tag: 195,
+    },
+    TokenFamily {
+        name: "MediaCodec audio host lent decode capabilities",
+        tag_const: "FFI_MEDIACODEC_DECODE_TOKEN_TAG",
+        tag: 197,
+    },
+    TokenFamily {
+        name: "MediaCodec audio host lent codec capability",
+        tag_const: "FFI_MEDIACODEC_CODEC_TOKEN_TAG",
+        tag: 199,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.
