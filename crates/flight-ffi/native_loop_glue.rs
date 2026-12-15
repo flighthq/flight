@@ -50,6 +50,10 @@ struct FfiNativeEventLoopOwner {
     // window and released with the owner, so windows come and go while the loop stays live.
     #[cfg(feature = "host-sdl")]
     sdl_event_loop: std::cell::RefCell<Option<flight_host_sdl::SdlEventLoop>>,
+    // The shared winit loop every winit window of this owner is created on, claimed by the first
+    // window and released with the owner. winit refuses a second loop for the life of the process.
+    #[cfg(feature = "host-winit")]
+    winit_event_loop: std::cell::RefCell<Option<flight_host_winit::WinitEventLoop>>,
 }
 
 #[repr(C, align(256))]
@@ -117,6 +121,8 @@ fn ffi_create_native_event_loop(backend: FfiNativeBackendKind) -> *mut FfiNative
         windows: std::cell::RefCell::new(Vec::new()),
         #[cfg(feature = "host-sdl")]
         sdl_event_loop: std::cell::RefCell::new(None),
+        #[cfg(feature = "host-winit")]
+        winit_event_loop: std::cell::RefCell::new(None),
     }));
     let Some(token) = ffi_tag_direct_handle(pointer, FFI_NATIVE_EVENT_LOOP_TOKEN_TAG) else {
         unsafe { drop(Box::from_raw(pointer)) };

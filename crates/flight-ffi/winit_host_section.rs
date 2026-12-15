@@ -347,6 +347,18 @@ fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
         }))
         .chain([
             (
+                "create_winit_event_loop",
+                "C shares one winit event loop through its native loop owner and window constructors",
+            ),
+            (
+                "create_winit_event_loop_host",
+                "C shares one winit event loop through its native loop owner and window constructors",
+            ),
+            (
+                "destroy_winit_event_loop",
+                "C shares one winit event loop through its native loop owner and window constructors",
+            ),
+            (
                 "create_winit_host_options",
                 "plain fields are arguments to flight_create_winit_host",
             ),
