@@ -26,6 +26,8 @@ pollster = "0.4"
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "vulkan", "metal", "dx12"] }
 
 [dev-dependencies]
+flight-effects = { workspace = true }
+flight-effects-wgpu = { workspace = true }
 flight-node = { workspace = true }
 flight-render = { workspace = true }
 flight-scene2d = { workspace = true }

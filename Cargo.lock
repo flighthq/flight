@@ -1441,6 +1441,8 @@ name = "flight-host-headless"
 version = "0.8.0"
 dependencies = [
  "flight-bitmap",
+ "flight-effects",
+ "flight-effects-wgpu",
  "flight-entity",
  "flight-host",
  "flight-node",

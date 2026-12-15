@@ -8,5 +8,7 @@ mod flight_host_headless_explain_headless_screen_render_target_read_back_test;
 mod flight_host_headless_headless_host_test;
 #[path = "headless_surface_test.rs"]
 mod flight_host_headless_headless_surface_test;
+#[path = "wgpu_convolution_preserve_alpha_test.rs"]
+mod flight_host_headless_wgpu_convolution_preserve_alpha_test;
 #[path = "wgpu_mipmap_layers_test.rs"]
 mod flight_host_headless_wgpu_mipmap_layers_test;

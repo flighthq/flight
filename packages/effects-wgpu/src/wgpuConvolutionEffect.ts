@@ -127,9 +127,8 @@ fn fs_main(@location(0) uv : vec2f) -> @location(0) vec4f {
   sum += uni.bias / 255.0;
   sum = clamp(sum, vec4f(0.0), vec4f(1.0));
   if (uni.preserveAlpha != 0) {
-    let origAlpha = textureSampleLevel(tex, smp, uv, 0.0).a;
-    let straightRGB = select(vec3f(0.0), clamp(sum.rgb / sum.a, vec3f(0.0), vec3f(1.0)), sum.a > 0.0);
-    sum = vec4f(straightRGB * origAlpha, origAlpha);
+    // Keep the convolved color and restore the source alpha, as the CPU and GL paths do.
+    sum.a = textureSampleLevel(tex, smp, uv, 0.0).a;
   }
   return sum;
 }`;

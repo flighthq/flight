@@ -65,6 +65,8 @@
       "effect-color-grade/webgl": ["fingerprint", "referenceImage", "sceneAssertion", "screenshot"],
       "effect-color-grade/webgpu": ["fingerprint", "referenceImage", "sceneAssertion", "screenshot"],
       "effect-composite/webgpu": ["sceneAssertion", "screenshot"],
+      "effect-convolution-preserve-alpha/webgl": ["fingerprint", "sceneAssertion", "screenshot"],
+      "effect-convolution-preserve-alpha/webgpu": ["fingerprint", "sceneAssertion", "screenshot"],
       "effect-crt/webgl": ["fingerprint", "referenceImage", "sceneAssertion", "screenshot"],
       "effect-crt/webgpu": ["fingerprint", "referenceImage", "sceneAssertion", "screenshot"],
       "effect-directional-blur/webgl": ["fingerprint", "referenceImage", "sceneAssertion", "screenshot"],
