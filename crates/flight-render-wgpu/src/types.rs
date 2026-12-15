@@ -1099,6 +1099,10 @@ pub struct WgpuRenderStateRuntime {
     pub shape_mesh_pipelines: Option<HashMap<String, WgpuShapeMeshPipeline>>,
     pub scissor_stack: Vec<WgpuScissorRect>,
     pub current_scissor_rect: Option<WgpuScissorRect>,
+    /// Re-issues `current_scissor_rect` on a resumed pass's fresh encoder (TS `scissorResume`).
+    /// Installed by the first scissor the state sets, so a scene that never clips does not carry
+    /// the restore.
+    pub scissor_resume: Option<fn(&mut WgpuRenderState)>,
     pub render_target_viewport: Option<WgpuRenderPassViewport>,
     pub current_color_format: Option<wgpu::TextureFormat>,
     pub current_render_target: Option<WgpuRenderTarget>,

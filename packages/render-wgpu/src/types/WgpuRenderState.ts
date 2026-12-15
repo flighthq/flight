@@ -319,6 +319,9 @@ export interface WgpuRenderStateRuntime extends RenderStateRuntime {
   // Clip rectangle scissor stack
   scissorStack: WgpuScissorRect[];
   currentScissorRect: WgpuScissorRect | null;
+  // Re-issues currentScissorRect on a resumed pass's fresh encoder. Installed by the first scissor the
+  // state sets, so a scene that never clips does not carry the restore.
+  scissorResume?: (state: WgpuRenderState, encoder: WgpuRenderPassEncoder) => void;
 
   // Logical extent of the active pass — the target's extent divided by its supersample scale. Null
   // outside any pass.

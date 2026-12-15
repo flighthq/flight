@@ -21,7 +21,6 @@ use crate::wgpu_render_target::{
     get_wgpu_render_target_depth_stencil_view, get_wgpu_render_target_extent,
     get_wgpu_render_target_format, get_wgpu_render_target_supersample_scale,
 };
-use crate::wgpu_scissor::set_wgpu_render_pass_scissor_rect;
 use crate::wgpu_screen_render_target::bind_wgpu_screen_render_target;
 
 /// Exclusively borrows the existing encoder for a custom draw in its active pass.
@@ -378,20 +377,9 @@ fn resume_wgpu_render_pass_at(state: &mut WgpuRenderState, index: usize) {
     let (width, height) = get_wgpu_render_target_extent(&target);
     state.runtime.pass_stack[index].physical_scissor = [0, 0, width, height];
     state.runtime.render_pass = Some(encoder);
-    let Some(rect) = state.runtime.current_scissor_rect else {
-        return;
-    };
-    // An empty clip keeps the 1x1 degenerate scissor its push installed.
-    if rect.width <= 0.0 || rect.height <= 0.0 {
-        set_wgpu_render_pass_scissor_rect(state, 0, 0, 1, 1);
-    } else {
-        set_wgpu_render_pass_scissor_rect(
-            state,
-            rect.x as u32,
-            rect.y as u32,
-            rect.width as u32,
-            rect.height as u32,
-        );
+    // Only a state that has set a scissor carries the restore (TS parity with the shakeable slot).
+    if let Some(scissor_resume) = state.runtime.scissor_resume {
+        scissor_resume(state);
     }
 }
 

@@ -18,7 +18,6 @@ import type {
 import { beginWgpuFrame, submitWgpuFrame } from './wgpuFrame.ts';
 import { getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
 import { getWgpuRenderTargetSupersampleScale } from './wgpuRenderTarget.ts';
-import { setWgpuRenderPassScissorRect } from './wgpuScissor.ts';
 import { bindWgpuScreenRenderTarget, isWgpuScreenRenderTarget } from './wgpuScreenRenderTarget.ts';
 
 export type WgpuCustomDraw = { readonly state: WgpuRenderState };
@@ -228,11 +227,8 @@ export function resumeWgpuRenderPass(pass: WgpuRenderPass): void {
   pass.encoder = recordWgpuRenderPassEncoder(pass.state, pass.target, pass.colorView, undefined, true);
   pass.physicalScissor = [0, 0, pass.target.width, pass.target.height];
   runtime.renderPass = pass.encoder;
-  const rect = runtime.currentScissorRect;
-  if (rect === null) return;
-  // An empty clip keeps the 1x1 degenerate scissor its push installed.
-  if (rect.width <= 0 || rect.height <= 0) setWgpuRenderPassScissorRect(pass.state, pass.encoder, 0, 0, 1, 1);
-  else setWgpuRenderPassScissorRect(pass.state, pass.encoder, rect.x, rect.y, rect.width, rect.height);
+  // Only a state that has set a scissor carries the restore, so clip-free scenes shake it out.
+  runtime.scissorResume?.(pass.state, pass.encoder);
 }
 
 // Ends the pass's GPU encoder while leaving the pass open, so a caller can record its own render passes

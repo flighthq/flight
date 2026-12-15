@@ -266,6 +266,7 @@ fn create_wgpu_render_state_runtime_internal(
         shape_mesh_pipelines: None,
         scissor_stack: Vec::new(),
         current_scissor_rect: None,
+        scissor_resume: None,
         render_target_viewport: None,
         current_color_format: None,
         current_render_target: None,

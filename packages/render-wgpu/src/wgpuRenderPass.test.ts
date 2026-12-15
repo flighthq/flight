@@ -17,7 +17,7 @@ import {
   suspendWgpuRenderPass,
 } from './wgpuRenderPass.ts';
 import { getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
-import { setWgpuRenderPassScissorRect } from './wgpuScissor.ts';
+import { applyWgpuScissorRect, pushWgpuScissorRect, setWgpuRenderPassScissorRect } from './wgpuScissor.ts';
 import {
   beginWgpuScreenRenderPassForTest,
   createWgpuRenderStateForTest,
@@ -315,14 +315,25 @@ describe('resumeWgpuRenderPass', () => {
   it('re-issues the open clip scissor after an inner pass ends', async () => {
     const state = await createWgpuRenderStateForTest();
     const outer = beginWgpuScreenRenderPassForTest(state);
-    const runtime = getWgpuRenderStateRuntime(state);
-    runtime.currentScissorRect = { height: 40, width: 30, x: 10, y: 20 };
-    runtime.scissorStack.push(runtime.currentScissorRect);
+    pushWgpuScissorRect(state, { height: 40, width: 30, x: 10, y: 20 });
+    applyWgpuScissorRect(state, outer.encoder!);
 
     const inner = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 32));
     endWgpuRenderPass(inner);
 
     expect(outer.physicalScissor).toEqual([10, 20, 30, 40]);
+    endWgpuRenderPass(outer);
+  });
+
+  it('leaves a never-clipped pass at the full-target scissor without a restore', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const outer = beginWgpuScreenRenderPassForTest(state);
+    const runtime = getWgpuRenderStateRuntime(state);
+    const inner = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 32));
+    endWgpuRenderPass(inner);
+
+    expect(runtime.scissorResume).toBeUndefined();
+    expect(outer.physicalScissor).toEqual([0, 0, 800, 600]);
     endWgpuRenderPass(outer);
   });
 

@@ -67,6 +67,32 @@ mod push_wgpu_clip_rectangle {
     use super::*;
 
     #[test]
+    fn keeps_its_scissor_on_the_enclosing_pass_across_an_inner_pass() {
+        let mut state = create_test_state_in_pass();
+        let records = record_test_commands(&get_wgpu_render_state_native_device(&state));
+        push_wgpu_clip_rectangle(
+            &mut state,
+            &create_rectangle(10.0, 20.0, 30.0, 40.0),
+            &create_matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0),
+        );
+        let target = WgpuRenderTarget::Texture(std::sync::Arc::new(std::sync::RwLock::new(
+            create_wgpu_texture_render_target(&state, 32.0, 32.0, Some(state.format), None, None),
+        )));
+
+        let before = scissors(&records).len();
+        let inner = begin_wgpu_render_pass(&mut state, &target, None);
+        end_wgpu_render_pass(inner);
+
+        // The resumed encoder received the clip again, after the inner pass.
+        let reissued: Vec<_> = scissors(&records)[before..]
+            .iter()
+            .map(|rect| (rect.x, rect.y, rect.width, rect.height))
+            .collect();
+        assert_eq!(reissued, vec![(10, 20, 30, 40)]);
+        submit_wgpu_frame(&mut state);
+    }
+
+    #[test]
     fn pushes_a_scissor_rect_onto_the_stack() {
         let mut state = create_test_state_in_pass();
         let records = record_test_commands(&get_wgpu_render_state_native_device(&state));

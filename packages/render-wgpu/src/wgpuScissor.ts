@@ -56,6 +56,16 @@ export function setWgpuRenderPassScissorRect(
   const scale = target === null ? 1 : getWgpuRenderTargetSupersampleScale(target);
   const physicalScissor: [number, number, number, number] = [x * scale, y * scale, width * scale, height * scale];
   pass.setScissorRect(...physicalScissor);
+  runtime.scissorResume = resumeWgpuScissorRect;
   const active = runtime.passStack.at(-1);
   if (active?.encoder === pass) active.physicalScissor = physicalScissor;
+}
+
+// A resumed pass records into a fresh encoder whose scissor is the full target, so the open clip's
+// rectangle is set again; an empty clip keeps the 1x1 degenerate scissor its push installed.
+function resumeWgpuScissorRect(state: WgpuRenderState, encoder: WgpuRenderPassEncoder): void {
+  const rect = getWgpuRenderStateRuntime(state).currentScissorRect;
+  if (rect === null) return;
+  if (rect.width <= 0 || rect.height <= 0) setWgpuRenderPassScissorRect(state, encoder, 0, 0, 1, 1);
+  else setWgpuRenderPassScissorRect(state, encoder, rect.x, rect.y, rect.width, rect.height);
 }

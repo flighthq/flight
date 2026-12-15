@@ -521,22 +521,52 @@ mod resume_wgpu_render_pass {
             x: 10.0,
             y: 20.0,
         };
-        let runtime = get_wgpu_render_state_runtime_mut(outer.state);
-        runtime.current_scissor_rect = Some(rect);
-        runtime.scissor_stack.push(rect);
+        push_wgpu_scissor_rect(outer.state, &rect);
+        apply_wgpu_scissor_rect(outer.state);
+
+        let before = records.lock().unwrap().len();
+        let inner = begin_wgpu_render_pass(outer.state, &texture, None);
+        end_wgpu_render_pass(inner);
+
+        // Only commands recorded after the inner pass began count: the resumed encoder got the clip.
+        let last_scissor = records.lock().unwrap()[before..]
+            .iter()
+            .rev()
+            .find_map(|record| {
+                return match record {
+                    WgpuCommandRecord::SetScissorRect(rect) => {
+                        Some((rect.x, rect.y, rect.width, rect.height))
+                    }
+                    _ => None,
+                };
+            });
+        assert_eq!(last_scissor, Some((10, 20, 30, 40)));
+        end_wgpu_render_pass(outer);
+    }
+
+    #[test]
+    fn leaves_a_never_clipped_pass_at_the_full_target_scissor_without_a_restore() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let native = get_wgpu_render_state_native_device(&state);
+        let records = record_test_commands(&native);
+        let texture = texture_target_for_test(&state, 32.0, 32.0, None, None);
+        let outer = begin_wgpu_screen_render_pass_for_test(&mut state, None, None, false);
 
         let inner = begin_wgpu_render_pass(outer.state, &texture, None);
         end_wgpu_render_pass(inner);
 
-        let last_scissor = records.lock().unwrap().iter().rev().find_map(|record| {
-            return match record {
-                WgpuCommandRecord::SetScissorRect(rect) => {
-                    Some((rect.x, rect.y, rect.width, rect.height))
-                }
-                _ => None,
-            };
-        });
-        assert_eq!(last_scissor, Some((10, 20, 30, 40)));
+        assert!(
+            get_wgpu_render_state_runtime(outer.state)
+                .scissor_resume
+                .is_none()
+        );
+        let scissors = records
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|record| matches!(record, WgpuCommandRecord::SetScissorRect(_)))
+            .count();
+        assert_eq!(scissors, 0);
         end_wgpu_render_pass(outer);
     }
 

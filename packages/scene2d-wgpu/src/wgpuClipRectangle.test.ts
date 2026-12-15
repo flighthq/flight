@@ -1,4 +1,10 @@
-import { beginWgpuScreenRenderPassForTest, submitWgpuFrame } from '@flighthq/render-wgpu/contract';
+import {
+  beginWgpuRenderPass,
+  beginWgpuScreenRenderPassForTest,
+  createWgpuTextureRenderTarget,
+  endWgpuRenderPass,
+  submitWgpuFrame,
+} from '@flighthq/render-wgpu/contract';
 import { getWgpuRenderStateRuntime } from '@flighthq/render-wgpu/contract';
 import { createWgpuRenderStateForTest, installWgpuMock } from '@flighthq/render-wgpu/contract';
 
@@ -31,6 +37,19 @@ describe('popWgpuClipRectangle', () => {
 });
 
 describe('pushWgpuClipRectangle', () => {
+  it('keeps its scissor on the enclosing pass across an inner pass', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const outer = beginWgpuScreenRenderPassForTest(state);
+    pushWgpuClipRectangle(state, { x: 10, y: 20, width: 30, height: 40 }, { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 });
+
+    const inner = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 32));
+    endWgpuRenderPass(inner);
+
+    expect(outer.physicalScissor).toEqual([10, 20, 30, 40]);
+    popWgpuClipRectangle(state);
+    endWgpuRenderPass(outer);
+  });
+
   it('pushes a scissor rect onto the stack', async () => {
     const state = await createWgpuRenderStateForTest();
     beginWgpuScreenRenderPassForTest(state);
