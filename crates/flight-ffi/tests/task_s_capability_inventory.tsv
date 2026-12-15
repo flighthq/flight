@@ -1,5 +1,5 @@
 # task-s capability inventory v1
-# structs=256 root_public=256 contract_only=0 fields=853 callbacks=472 required=377 optional=95 families=332
+# structs=257 root_public=257 contract_only=0 fields=856 callbacks=472 required=377 optional=95 families=332
 kind	crate	source	struct	root_lane	field_index	field	requirement	type_or_signature	arguments	return	async	borrow	carrier
 struct	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public				1 fields
 field	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public	0	tree	non-callback	Option < HostAccessibilityCapability >
@@ -1105,11 +1105,15 @@ callback	flight-video	crates/flight-video/src/types.rs	HostVideoCapability	publi
 callback	flight-video	crates/flight-video/src/types.rs	HostVideoCapability	public	23	set_muted	optional	fn(& Arc < HostImageSource >, bool) -> ()	& Arc < HostImageSource >, bool	()	no	shared	mapped:pointer
 callback	flight-video	crates/flight-video/src/types.rs	HostVideoCapability	public	24	set_playback_rate	optional	fn(& Arc < HostImageSource >, f32) -> ()	& Arc < HostImageSource >, f32	()	no	shared	mapped:pointer
 callback	flight-video	crates/flight-video/src/types.rs	HostVideoCapability	public	25	set_volume	optional	fn(& Arc < HostImageSource >, f32) -> ()	& Arc < HostImageSource >, f32	()	no	shared	mapped:pointer
-struct	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeCapabilities	public				1 fields
-field	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeCapabilities	public	0	y4m	non-callback	Option < HostVideoDecodeFormatCapability >
+struct	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeCapabilities	public				2 fields
+field	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeCapabilities	public	0	streams	non-callback	Option < HostVideoStreamCapability >
+field	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeCapabilities	public	1	y4m	non-callback	Option < HostVideoDecodeFormatCapability >
 struct	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeFormatCapability	public				2 fields
 callback	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeFormatCapability	public	0	decode	required	fn(Vec < u8 >, AbortSignal) -> VideoDecodeFuture	Vec < u8 >, AbortSignal	VideoDecodeFuture	yes	none	unsupported:future
 field	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoDecodeFormatCapability	public	1	provider	non-callback	ProviderRef
+struct	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoStreamCapability	public				2 fields
+field	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoStreamCapability	public	0	provider	non-callback	ProviderRef
+field	flight-video-codec	crates/flight-video-codec/src/types.rs	HostVideoStreamCapability	public	1	registry	non-callback	Arc < VideoCodecRegistry >
 family			F001				1 uses	fn(& AccessibilityNode) -> AccessibilityOperationOutcome < AccessibilityTreeBlockReason >
 family			F002				1 uses	fn(& AppLoginItemLike) -> ()
 family			F003				1 uses	fn(& Arc < Blob >) -> String

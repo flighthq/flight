@@ -6,6 +6,8 @@ use flight_host::ProviderRef;
 use flight_stream::AbortSignal;
 use flight_video_codec::{
     DecodedVideo, HostVideoDecodeCapabilities, HostVideoDecodeFormatCapability,
+    HostVideoStreamCapability, VideoCodecRegistry, VideoDemuxerFactory, VideoStreamFailureReason,
+    create_video_codec_registry, create_video_stream_failure,
 };
 
 use crate::decoded_video::{DecodeFailure, DecodeWatch, check_decode_watch, create_decode_failure};
@@ -16,9 +18,14 @@ fn create_decode_capabilities(
     options: &VideoCodecsHostOptions,
     provider: &ProviderRef,
 ) -> HostVideoDecodeCapabilities {
+    let streams = HostVideoStreamCapability {
+        provider: provider.clone(),
+        registry: Arc::new(create_host_stream_registry(state)),
+    };
     let state = state.clone();
     let options = options.clone();
     return HostVideoDecodeCapabilities {
+        streams: Some(streams),
         y4m: Some(HostVideoDecodeFormatCapability {
             decode: Arc::new(move |bytes, signal| {
                 let state = state.clone();
@@ -37,6 +44,27 @@ fn create_decode_capabilities(
             provider: provider.clone(),
         }),
     };
+}
+
+// Every compiled stream codec, with each demuxer wrapped so a retained registry fails closed once
+// the host is disposed or dropped.
+fn create_host_stream_registry(state: &Arc<VideoCodecsHostState>) -> VideoCodecRegistry {
+    let mut registry = create_video_codec_registry();
+    register_video_codecs_host_stream_codecs(&mut registry);
+    for factory in registry.demuxers.values_mut() {
+        let inner: VideoDemuxerFactory = factory.clone();
+        let state = state.clone();
+        *factory = Arc::new(move |bytes, limits| {
+            if !state.alive.load(Ordering::Acquire) {
+                return Err(create_video_stream_failure(
+                    VideoStreamFailureReason::DecoderFailed,
+                    "video-codecs host has been disposed",
+                ));
+            }
+            return inner(bytes, limits);
+        });
+    }
+    return registry;
 }
 
 /// Creates a bounded Y4M video-only decode host, or `None` when an option is zero.
@@ -186,6 +214,25 @@ fn is_y4m_mime_type(mime_type: &str) -> bool {
         .split(';')
         .next()
         .is_some_and(|essence| essence.trim().eq_ignore_ascii_case("video/x-yuv4mpeg"));
+}
+
+/// Registers every stream demuxer and packet decoder this build compiles in: IVF always, then
+/// WebM, Ogg and MP4 demuxers and AV1, VP8 and VP9 decoders as their features allow. AV1 is absent
+/// on wasm32.
+pub fn register_video_codecs_host_stream_codecs(registry: &mut VideoCodecRegistry) {
+    crate::ivf_demuxer::register_ivf_video_demuxer(registry);
+    #[cfg(feature = "mp4")]
+    crate::mp4_demuxer::register_mp4_video_demuxer(registry);
+    #[cfg(feature = "ogg")]
+    crate::ogg_demuxer::register_ogg_video_demuxer(registry);
+    #[cfg(feature = "webm")]
+    crate::webm_demuxer::register_webm_video_demuxer(registry);
+    #[cfg(all(feature = "av1", not(target_arch = "wasm32")))]
+    crate::av1_packet_decoder::register_av1_video_packet_decoder(registry);
+    #[cfg(feature = "vp8")]
+    crate::vp8_packet_decoder::register_vp8_video_packet_decoder(registry);
+    #[cfg(feature = "vp9")]
+    crate::vp9_packet_decoder::register_vp9_video_packet_decoder(registry);
 }
 
 fn validate_options(

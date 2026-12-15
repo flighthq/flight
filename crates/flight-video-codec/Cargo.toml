@@ -7,9 +7,14 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 description = "Renderer-neutral decoded video frames and host decode capability contracts"
+autotests = false
 
 [lib]
 doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
 
 [dependencies]
 flight-host = { workspace = true }

@@ -2,8 +2,10 @@ use std::sync::Arc;
 
 use flight_host_video_codecs::*;
 use flight_stream::{abort_controller, create_abort_controller};
+use flight_video_codec::*;
 
 use crate::support::{block_on, encode_y4m_420, encode_y4m_444};
+use crate::video_media::*;
 
 fn valid_y4m() -> Vec<u8> {
     return encode_y4m_444(1, 1, 1, 1, &[(&[81], &[90], &[240])]);
@@ -67,6 +69,25 @@ mod decode_video_with_video_codecs_host {
 
 mod dispose_video_codecs_host {
     use super::*;
+
+    #[test]
+    fn fails_retained_stream_demuxers_closed_after_disposal() {
+        let mut host = create_video_codecs_host(None).unwrap();
+        let registry = get_video_codecs_host_decode_capabilities(&host)
+            .streams
+            .clone()
+            .unwrap()
+            .registry;
+        dispose_video_codecs_host(&mut host);
+        let bytes = write_ivf(b"VP80", 2, 2, 30, 1, &[]);
+        let limits = create_video_stream_limits();
+        let failure =
+            open_video_stream(&registry, bytes.into(), "video/x-ivf", &limits, None).err();
+        assert_eq!(
+            failure.map(|failure| failure.reason),
+            Some(VideoStreamFailureReason::DecoderFailed)
+        );
+    }
 
     #[test]
     fn is_idempotent_and_invalidates_retained_decode_callbacks() {
@@ -250,14 +271,19 @@ mod explain_video_codecs_host_options {
 mod get_video_codecs_host_decode_capabilities {
     use super::*;
 
+    // The always-compiled IVF demuxer stands for the registry; the full default set is checked
+    // under register_video_codecs_host_stream_codecs.
     #[test]
-    fn exposes_only_the_y4m_video_slot() {
+    fn exposes_the_y4m_slot_beside_the_stream_registry() {
         let host = create_video_codecs_host(None).unwrap();
-        assert!(
-            get_video_codecs_host_decode_capabilities(&host)
-                .y4m
-                .is_some()
-        );
+        let capabilities = get_video_codecs_host_decode_capabilities(&host);
+        assert!(capabilities.y4m.is_some());
+        let streams = capabilities.streams.as_ref().unwrap();
+        assert!(Arc::ptr_eq(
+            &streams.provider,
+            get_video_codecs_host_provider(&host)
+        ));
+        assert!(streams.registry.demuxers.contains_key("video/x-ivf"));
     }
 }
 
@@ -287,5 +313,100 @@ mod is_video_codecs_host_disposed {
         assert!(!is_video_codecs_host_disposed(&host));
         dispose_video_codecs_host(&mut host);
         assert!(is_video_codecs_host_disposed(&host));
+    }
+}
+
+mod register_video_codecs_host_stream_codecs {
+    use super::*;
+
+    #[test]
+    #[cfg(all(
+        feature = "av1",
+        feature = "mp4",
+        feature = "ogg",
+        feature = "vp8",
+        feature = "vp9",
+        feature = "webm"
+    ))]
+    fn registers_every_default_container_and_codec() {
+        let mut registry = create_video_codec_registry();
+        register_video_codecs_host_stream_codecs(&mut registry);
+        for mime_type in [
+            "video/mp4",
+            "video/ogg",
+            "video/webm",
+            "video/x-ivf",
+            "video/x-matroska",
+        ] {
+            assert!(registry.demuxers.contains_key(mime_type), "{mime_type}");
+        }
+        for codec in [VIDEO_CODEC_AV1, VIDEO_CODEC_VP8, VIDEO_CODEC_VP9] {
+            assert!(registry.decoders.contains_key(codec), "{codec}");
+        }
+    }
+
+    #[test]
+    fn stops_at_the_picture_limit() {
+        let registry = create_echo_registry(register_video_codecs_host_stream_codecs, "test");
+        let frames = [[1u8], [2], [3]];
+        let packets: Vec<_> = frames
+            .iter()
+            .enumerate()
+            .map(|(index, data)| MuxedPacket {
+                data,
+                is_keyframe: false,
+                ticks: index as u64,
+            })
+            .collect();
+        let bytes = write_ivf(b"TEST", 2, 2, 30, 1, &packets);
+        let mut limits = create_video_stream_limits();
+        limits.max_pictures = 2;
+        let mut stream =
+            open_video_stream(&registry, bytes.into(), "video/x-ivf", &limits, None).unwrap();
+        assert!(
+            read_video_stream_picture(&mut stream, None)
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            read_video_stream_picture(&mut stream, None)
+                .unwrap()
+                .is_some()
+        );
+        let failure = read_video_stream_picture(&mut stream, None).unwrap_err();
+        assert_eq!(
+            failure.reason,
+            VideoStreamFailureReason::ResourceLimitExceeded
+        );
+    }
+
+    #[test]
+    fn stops_when_the_signal_aborts() {
+        let registry = create_echo_registry(register_video_codecs_host_stream_codecs, "test");
+        let bytes = write_ivf(
+            b"TEST",
+            2,
+            2,
+            30,
+            1,
+            &[MuxedPacket {
+                data: &[1],
+                is_keyframe: false,
+                ticks: 0,
+            }],
+        );
+        let controller = create_abort_controller();
+        let limits = create_video_stream_limits();
+        let mut stream = open_video_stream(
+            &registry,
+            bytes.into(),
+            "video/x-ivf",
+            &limits,
+            Some(&controller.signal),
+        )
+        .unwrap();
+        abort_controller(&controller, None);
+        let failure = read_video_stream_picture(&mut stream, Some(&controller.signal)).unwrap_err();
+        assert_eq!(failure.reason, VideoStreamFailureReason::Aborted);
     }
 }

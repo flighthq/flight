@@ -375,6 +375,16 @@ debug = false
 opt-level = 3
 debug = false
 
+# Unoptimized, the video codec test vectors take a minute to decode through rav1d and vp9dec; the
+# codecs are optimized in dev builds so the reference-hash tests stay quick.
+[profile.dev.package.rav1d]
+opt-level = 3
+debug = false
+
+[profile.dev.package.vp9dec]
+opt-level = 3
+debug = false
+
 [profile.dev.package.syn]
 opt-level = 3
 debug = false
