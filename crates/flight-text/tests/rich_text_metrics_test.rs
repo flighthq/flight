@@ -107,6 +107,8 @@ mod compute_rich_text_text_width {
 mod get_rich_text_scroll_y_offset {
     use super::*;
 
+    /// flight-compiler: rust-only — TypeScript numbers are already double precision, so the f32
+    /// rounding this guards against cannot occur there.
     #[test]
     fn sums_f32_line_heights_in_double_precision() {
         // 0.1f32 + 0.2f32 rounds differently in f32 than when each height widens and sums in f64.

@@ -12,6 +12,7 @@ mod rich_text_content;
 mod rich_text_query;
 mod sugar;
 mod text_bounds;
+mod text_bounds_native;
 mod text_layout;
 mod text_layout_group;
 mod text_layout_measure;

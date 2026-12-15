@@ -9,7 +9,7 @@ import type { TextFormat } from '@flighthq/textformat/contract';
  * unless the format sets `kerning` to false, so a context that measures or draws the format sets
  * this beside its font string; a browser's default would kern a run that layout placed unkerned.
  */
-export function computeTextFormatFontKerningString(format: Readonly<TextFormat>): 'none' | 'normal' {
+export function computeTextFormatFontKerningString(format: Readonly<TextFormat>): string {
   if (format.kerning === false) {
     return 'none';
   }

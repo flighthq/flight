@@ -74,7 +74,7 @@ describe('computeRichTextContent', () => {
     const ranges: Array<readonly [number, number, boolean | undefined]> = content.formatRanges.map((range) => [
       range.start,
       range.end,
-      range.format!.italic,
+      range.format.italic,
     ]);
     expect(ranges).toEqual([
       [0, 1, undefined],
@@ -130,7 +130,7 @@ describe('computeRichTextContent', () => {
     color.color = 0xff00_00ff;
     data.textFormatRanges = [formatRange(color, 1, 4)];
     computeRichTextContent(content, data, undefined);
-    expect(content.formatRanges[1].format!.color).toEqual(0xff00_00ff);
+    expect(content.formatRanges[1].format.color).toEqual(0xff00_00ff);
   });
   it('renders plain text under the base format', () => {
     let content = createRichTextContent();
@@ -140,7 +140,7 @@ describe('computeRichTextContent', () => {
     computeRichTextContent(content, data, undefined);
     expect(content.text).toEqual('hello');
     expect(content.formatRanges.length).toEqual(1);
-    expect(content.formatRanges[0].format!.color).toEqual(0x3366_99ff);
+    expect(content.formatRanges[0].format.color).toEqual(0x3366_99ff);
   });
 });
 

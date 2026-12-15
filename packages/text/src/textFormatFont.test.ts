@@ -67,6 +67,7 @@ describe('computeTextFormatFontKerningString', () => {
     expect(computeTextFormatFontKerningString(format)).toEqual('none');
   });
 });
+
 describe('computeTextFormatFontString', () => {
   it('returns a css font string from format properties', () => {
     let format = emptyTextFormat();
@@ -98,6 +99,7 @@ describe('computeTextFormatFontString', () => {
     expect(computeTextFormatFontString(format).includes(' bold ')).toBe(true);
   });
 });
+
 describe('computeTextFormatLetterSpacingString', () => {
   it('returns the tracking as a css pixel length', () => {
     let format = emptyTextFormat();

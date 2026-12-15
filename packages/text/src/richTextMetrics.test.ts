@@ -141,6 +141,7 @@ describe('computeRichTextTextWidth', () => {
 });
 
 describe('getRichTextScrollYOffset', () => {
+  // Rust-only: sums f32 line heights in double precision
   it('clamps to the available line count', () => {
     expect(getRichTextScrollYOffset([10, 12], 5)).toEqual(22);
   });

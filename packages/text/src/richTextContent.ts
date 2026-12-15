@@ -9,8 +9,8 @@ import type { RichTextContent } from '@flighthq/textlayout/contract';
 import type { RichTextData, RichTextRuntime } from './types.ts';
 
 function createBaseFormat(data: Readonly<RichTextData>): TextFormat {
-  const defaultFormat = data.defaultTextFormat!;
-  const textFormat = data.textFormat!;
+  const defaultFormat = data.defaultTextFormat;
+  const textFormat = data.textFormat;
   let format = mergeTextFormat(defaultFormat, textFormat);
   if (format.color === undefined) {
     format.color = data.textColor;
@@ -73,10 +73,10 @@ function applyTextFormatRanges(out: RichTextContent, overrides: Readonly<TextFor
     if (start === end) {
       continue;
     }
-    const overrideFormat = override.format!;
+    const overrideFormat = override.format;
     let next: TextFormatRangeRaw[] = [];
     for (const range of ranges) {
-      const rangeFormat = range.format!;
+      const rangeFormat = range.format;
       if (range.end <= start || range.start >= end) {
         writeFormatRange(next, rangeFormat, range.start, range.end);
         continue;
@@ -93,7 +93,7 @@ function applyTextFormatRanges(out: RichTextContent, overrides: Readonly<TextFor
     ranges = next;
   }
   for (const range of ranges) {
-    const format = range.format!;
+    const format = range.format;
     writeFormatRange(out.formatRanges, format, range.start, range.end);
   }
 }
@@ -153,7 +153,7 @@ export function computeRichTextContent(
 function condenseWhitespace(value: string): string {
   let out = '';
   let whitespace = false;
-  for (const character of [...value]) {
+  for (const character of value) {
     if (isCondensedWhitespace(character)) {
       if (!whitespace) {
         out = `${out}${' '}`;
@@ -315,7 +315,7 @@ function stringStartsWith(value: string, prefix: string): boolean {
 function takeUtf16Prefix(value: string, limit: number): string {
   let units = 0;
   let out = '';
-  for (const character of [...value]) {
+  for (const character of value) {
     const next = units + characterUtf16Len(character);
     if (next > limit) {
       break;
@@ -342,7 +342,7 @@ function writeFormatRange(
   if (ranges.length !== 0) {
     const previousIndex = ranges.length - 1;
     const previous = ranges[previousIndex];
-    if (previous.end === start && previous.format! === format) {
+    if (previous.end === start && previous.format === format) {
       previous.end = end;
       return;
     }
