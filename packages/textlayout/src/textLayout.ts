@@ -308,12 +308,14 @@ function buildGroups(
 
   // Letter spacing follows every glyph, but none belongs after the last glyph of a line: drop it
   // from the line's final advance so line widths, alignment and justification measure the ink.
-  // A line ending in a space or tab keeps its advance, since that glyph is spacing already.
+  // A line ending in a space or tab keeps its advance, since that glyph is spacing already. A
+  // zero-length group (a bullet in the hanging indent) ends no glyph of the line's text, so it is
+  // passed over rather than read as the character before it.
   function removeLineEndTracking(): void {
     for (let i = groups.length - 1; i >= 0; i--) {
       const group = groups[i];
       if (group.lineIndex < lineIndex) return;
-      if (group.positions.length === 0) continue;
+      if (group.positions.length === 0 || group.startIndex === group.endIndex) continue;
       const last = text.charCodeAt(group.endIndex - 1);
       if (last === 0x20 || last === 0x09) return;
       const tracking = group.format.letterSpacing ?? 0;

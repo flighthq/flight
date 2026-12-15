@@ -923,12 +923,14 @@ impl<'a> LayoutBuilder<'a> {
     /// Letter spacing follows every glyph, but none belongs after the last glyph of a line: drops
     /// it from the line's final advance so line widths, alignment and justification measure the
     /// ink. A line ending in a space or tab keeps its advance, since that glyph is spacing already.
+    /// A zero-length group (a bullet in the hanging indent) ends no glyph of the line's text, so it
+    /// is passed over rather than read as the character before it.
     fn remove_line_end_tracking(&mut self) {
         for group in self.groups.iter_mut().rev() {
             if group.line_index < self.line_index {
                 return;
             }
-            if group.positions.is_empty() {
+            if group.positions.is_empty() || group.start_index == group.end_index {
                 continue;
             }
             let last = self.text[group.end_index - 1];

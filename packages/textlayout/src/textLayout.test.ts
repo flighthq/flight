@@ -281,6 +281,18 @@ describe('computeTextLayout', () => {
     const bullet = result.groups.find((group) => group.startIndex === group.endIndex)!;
     expect(bullet.lineIndex).toEqual(0);
   });
+  it('keeps the bullet advance on an empty bullet line, since a zero-length group ends no glyph', () => {
+    let format = baseFormat();
+    format.bullet = true;
+    format.letterSpacing = 5;
+    for (const text of ['\n', 'a\n']) {
+      let params = paramsWithFormat(text, 200.0, format);
+      params.multiline = true;
+      const bullets = doLayout(params).groups.filter((group) => group.startIndex === group.endIndex);
+      expect(bullets.map((group) => group.width)).toEqual(bullets.map(() => 15));
+      expect(bullets.map((group) => group.positions)).toEqual(bullets.map(() => [15]));
+    }
+  });
   it('emits a bullet group when list marker is absent', () => {
     let format = baseFormat();
     format.bullet = true;

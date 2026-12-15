@@ -299,6 +299,28 @@ mod compute_text_layout {
     }
 
     #[test]
+    fn keeps_the_bullet_advance_on_an_empty_bullet_line_since_a_zero_length_group_ends_no_glyph() {
+        for text in ["\n", "a\n"] {
+            let mut format = base_format();
+            format.bullet = Some(true);
+            format.letter_spacing = Some(5.0);
+            let mut params = params_with_format(text, 200.0, format);
+            params.multiline = Some(true);
+            let result = do_layout(params);
+            let bullets: Vec<_> = result
+                .groups
+                .iter()
+                .filter(|group| group.start_index == group.end_index)
+                .collect();
+            assert_eq!(bullets.len(), text.matches('\n').count() + 1);
+            for bullet in bullets {
+                assert_eq!(bullet.width, 15.0);
+                assert_eq!(bullet.positions, vec![15.0]);
+            }
+        }
+    }
+
+    #[test]
     fn emits_a_bullet_group_when_list_marker_is_absent() {
         let mut format = base_format();
         format.bullet = Some(true);
