@@ -127,8 +127,12 @@ fn main() {
 #[cfg(unix)]
 fn configure_dummy_drivers() {
     // SAFETY: The harness is single-threaded and changes the process environment before SDL init.
+    // SDL3 reads SDL_VIDEO_DRIVER and SDL_AUDIO_DRIVER before the legacy names, so both are pinned
+    // to keep an inherited driver choice from overriding the dummy drivers.
     unsafe {
+        std::env::set_var("SDL_AUDIO_DRIVER", "dummy");
         std::env::set_var("SDL_AUDIODRIVER", "dummy");
+        std::env::set_var("SDL_VIDEO_DRIVER", "dummy");
         std::env::set_var("SDL_VIDEODRIVER", "dummy");
     }
 }

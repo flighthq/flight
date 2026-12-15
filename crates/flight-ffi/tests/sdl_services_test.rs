@@ -59,7 +59,9 @@ fn sdl_services_consumer_preserves_clipboard_completion_and_lifetimes() {
     std::fs::create_dir(&root).unwrap();
     let result = Command::new(&consumer.executable)
         .arg(root.canonicalize().unwrap())
+        .env("SDL_AUDIO_DRIVER", "dummy")
         .env("SDL_AUDIODRIVER", "dummy")
+        .env("SDL_VIDEO_DRIVER", "dummy")
         .env("SDL_VIDEODRIVER", "dummy")
         .output();
     std::fs::remove_dir_all(root).unwrap();
@@ -127,7 +129,9 @@ fn sdl_service_gamepad_rumble_reaches_a_virtual_pad_from_c() {
     std::fs::create_dir(&root).unwrap();
     let result = Command::new(&consumer.executable)
         .arg(root.canonicalize().unwrap())
+        .env("SDL_AUDIO_DRIVER", "dummy")
         .env("SDL_AUDIODRIVER", "dummy")
+        .env("SDL_VIDEO_DRIVER", "dummy")
         .env("SDL_VIDEODRIVER", "dummy")
         .output();
     std::fs::remove_dir_all(root).unwrap();
@@ -199,7 +203,9 @@ fn sdl_service_power_keep_awake_holds_per_owner_from_c() {
     std::fs::create_dir(&root).unwrap();
     let result = Command::new(&consumer.executable)
         .arg(root.canonicalize().unwrap())
+        .env("SDL_AUDIO_DRIVER", "dummy")
         .env("SDL_AUDIODRIVER", "dummy")
+        .env("SDL_VIDEO_DRIVER", "dummy")
         .env("SDL_VIDEODRIVER", "dummy")
         .output();
     std::fs::remove_dir_all(root).unwrap();
@@ -262,7 +268,9 @@ fn sdl_open_file_dialog_hands_c_a_host_issued_file_handle() {
     let result = Command::new(&consumer.executable)
         .arg(storage.canonicalize().unwrap())
         .arg(&picked)
+        .env("SDL_AUDIO_DRIVER", "dummy")
         .env("SDL_AUDIODRIVER", "dummy")
+        .env("SDL_VIDEO_DRIVER", "dummy")
         .env("SDL_VIDEODRIVER", "dummy")
         .env("SDL_FILE_DIALOG_DRIVER", "zenity")
         .env("FLIGHT_PICKED_FILE", &picked)
@@ -305,7 +313,9 @@ fn sdl_services_lend_spawn_to_a_c_byte_loader_that_reaches_resident_through_the_
     std::fs::create_dir(&root).unwrap();
     let result = Command::new(&consumer.executable)
         .arg(root.canonicalize().unwrap())
+        .env("SDL_AUDIO_DRIVER", "dummy")
         .env("SDL_AUDIODRIVER", "dummy")
+        .env("SDL_VIDEO_DRIVER", "dummy")
         .env("SDL_VIDEODRIVER", "dummy")
         .output();
     std::fs::remove_dir_all(root).unwrap();
@@ -340,7 +350,9 @@ fn sdl_services_asset_library_registers_a_c_manifest_of_descriptor_copies() {
     std::fs::create_dir(&root).unwrap();
     let result = Command::new(&consumer.executable)
         .arg(root.canonicalize().unwrap())
+        .env("SDL_AUDIO_DRIVER", "dummy")
         .env("SDL_AUDIODRIVER", "dummy")
+        .env("SDL_VIDEO_DRIVER", "dummy")
         .env("SDL_VIDEODRIVER", "dummy")
         .output();
     std::fs::remove_dir_all(root).unwrap();
