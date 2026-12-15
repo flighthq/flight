@@ -66,6 +66,8 @@ pub use contract::is_input_gamepad_button_down;
 pub use contract::is_input_key_down;
 pub use contract::is_input_pointer_button_down;
 pub use contract::key_modifier;
+pub use contract::play_input_gamepad_rumble;
+pub use contract::reset_input_gamepad_rumble;
 pub use contract::set_input_cursor_position;
 pub use contract::set_input_text_candidate_rectangle;
 pub use contract::start_input_key_repeat_timer;

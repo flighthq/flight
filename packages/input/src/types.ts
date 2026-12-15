@@ -140,6 +140,13 @@ export interface InputGamepadConnectData {
   gamepad: number;
   id: string;
   mapping: GamepadMapping;
+  /**
+   * The unit's persistent native identity, stable across reconnects, when the host can read one
+   * (SDL: the joystick GUID joined with the unit's serial number). Distinct from the display name
+   * `id` and from the session slot `gamepad`. `undefined` when the host cannot identify the unit itself:
+   * a model identifier alone would give two identical controllers one value, so none is reported.
+   */
+  nativeDeviceId?: string;
   productId?: number;
   vendorId?: number;
 }

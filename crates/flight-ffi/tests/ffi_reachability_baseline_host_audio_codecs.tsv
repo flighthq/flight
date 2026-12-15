@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|905|unreachable|3675|blocking-carriers|1038
+summary|policy-exempt|907|unreachable|3675|blocking-carriers|1038
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1397,6 +1397,8 @@ exempt|flight_load_font_resource_from_urls|host_capability|*const flight_sdk::Ho
 exempt|flight_load_font_resource_from_url_with_fetch|host_capability|*const flight_sdk::HostFontLoadingCapability
 exempt|flight_load_font_resource_from_urls_with_fetch|host_capability|*const flight_sdk::HostFontLoadingCapability
 exempt|flight_register_wgpu_custom_batch_shader|provisional_wgpu_host|transitive
+exempt|flight_play_input_gamepad_rumble|host_capability|*const flight_sdk::HostInputGamepadRumbleCapability
+exempt|flight_reset_input_gamepad_rumble|host_capability|*const flight_sdk::HostInputGamepadRumbleCapability
 exempt|flight_resume_audio_device|host_capability|*const flight_sdk::HostAudioDeviceCapability
 exempt|flight_explain_audio_device_effect|host_capability|*const flight_sdk::HostAudioDeviceCapability
 exempt|flight_explain_audio_mixer_effect|host_capability|*const flight_sdk::HostAudioMixerCapability

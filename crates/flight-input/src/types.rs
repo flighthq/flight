@@ -138,6 +138,11 @@ pub struct InputGamepadConnectData {
     pub gamepad: i32,
     pub id: String,
     pub mapping: GamepadMapping,
+    /// The unit's persistent native identity, stable across reconnects, when the host can read one
+    /// (SDL: the joystick GUID joined with the unit's serial number). Distinct from the display name
+    /// `id` and from the session slot `gamepad`. `None` when the host cannot identify the unit itself:
+    /// a model identifier alone would give two identical controllers one value, so none is reported.
+    pub native_device_id: Option<String>,
     pub product_id: Option<u16>,
     pub vendor_id: Option<u16>,
 }

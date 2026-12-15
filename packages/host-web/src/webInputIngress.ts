@@ -734,6 +734,8 @@ const _connectData: InputGamepadConnectData = {
   gamepad: 0,
   id: '',
   mapping: '',
+  // The browser exposes no persistent per-unit identity; its Gamepad id names only the model.
+  nativeDeviceId: undefined,
   productId: undefined,
   vendorId: undefined,
 };

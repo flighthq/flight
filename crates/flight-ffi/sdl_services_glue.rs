@@ -15,6 +15,7 @@ enum FfiSdlServiceCarrier {
     FileSaveDialog(flight_sdk::HostFileSaveDialogCapability),
     FileSystem(flight_sdk::HostFileSystemCapability),
     GamepadInput(flight_sdk::HostInputIngressCapability),
+    GamepadRumble(flight_sdk::HostInputGamepadRumbleCapability),
     GamepadSource(flight_sdk::InputIngressSource),
     MessageDialog(flight_sdk::HostMessageDialogCapability),
     Preferences(flight_sdk::HostPreferencesCapability),
@@ -171,6 +172,17 @@ fn ffi_resolve_sdl_service_gamepad_input_ingress(
     Some(carrier)
 }
 
+fn ffi_resolve_sdl_service_gamepad_rumble(
+    handle: *const flight_sdk::HostInputGamepadRumbleCapability,
+) -> Option<flight_sdk::HostInputGamepadRumbleCapability> {
+    let FfiSdlServiceCarrier::GamepadRumble(carrier) =
+        ffi_find_sdl_service_carrier(handle.addr())?
+    else {
+        return None;
+    };
+    Some(carrier)
+}
+
 fn ffi_resolve_sdl_service_gamepad_input_source(
     handle: *const flight_sdk::InputIngressSource,
 ) -> Option<flight_sdk::InputIngressSource> {
@@ -295,6 +307,9 @@ pub unsafe extern "C" fn flight_create_sdl_service_host(
         }
         lend(FfiSdlServiceCarrier::GamepadInput(
             flight_host_sdl::get_sdl_service_gamepad_input_ingress_capability(&host).clone(),
+        ))?;
+        lend(FfiSdlServiceCarrier::GamepadRumble(
+            flight_host_sdl::get_sdl_service_gamepad_rumble_capability(&host).clone(),
         ))?;
         lend(FfiSdlServiceCarrier::GamepadSource(
             flight_host_sdl::get_sdl_service_gamepad_input_source(&host).clone(),
@@ -570,6 +585,26 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_input_ingress(
         .iter()
         .find_map(|(token, carrier)| {
             matches!(carrier, FfiSdlServiceCarrier::GamepadInput(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable gamepad rumble capability token, accepted by flight_play_input_gamepad_rumble and flight_reset_input_gamepad_rumble. Requests run on the next flight_pump_sdl_service_host. Returns NULL if the host or capability is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_rumble(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostInputGamepadRumbleCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::GamepadRumble(_))
                 .then(|| std::ptr::without_provenance(*token))
         })
         .unwrap_or(std::ptr::null())

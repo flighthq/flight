@@ -60,6 +60,7 @@ fn gamepad_button(gamepad: i32, button: i32, value: f32) -> InputGamepadButtonDa
 
 fn gamepad_connect(gamepad: i32) -> InputGamepadConnectData {
     return InputGamepadConnectData {
+        native_device_id: None,
         gamepad,
         id: "Pad".to_string(),
         mapping: GamepadMapping::Standard,

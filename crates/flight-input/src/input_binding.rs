@@ -446,6 +446,25 @@ fn set_input_binding(
     });
 }
 
+/// Starts rumble on one gamepad through the host's rumble capability (TS `playInputGamepadRumble`).
+/// Returns false when the host cannot rumble that gamepad, such as one that has disconnected.
+pub fn play_input_gamepad_rumble(
+    host_input_gamepad_rumble: &HostInputGamepadRumbleCapability,
+    gamepad: i32,
+    options: &GamepadRumbleOptions,
+) -> bool {
+    return (host_input_gamepad_rumble.play)(gamepad, options);
+}
+
+/// Stops rumble on one gamepad through the host's rumble capability (TS `resetInputGamepadRumble`).
+/// Returns false when the host cannot rumble that gamepad.
+pub fn reset_input_gamepad_rumble(
+    host_input_gamepad_rumble: &HostInputGamepadRumbleCapability,
+    gamepad: i32,
+) -> bool {
+    return (host_input_gamepad_rumble.reset)(gamepad);
+}
+
 /// Moves the system cursor to `x`, `y` in logical pixels relative to the content area of the
 /// window `source` belongs to. Returns `false` when the host cannot move the cursor now.
 // flight-lint: allow(f64) D1: cursor x/y share the pointer coordinate lane, whose InputPointerData x/y are JS Number spatial values (Task Q)

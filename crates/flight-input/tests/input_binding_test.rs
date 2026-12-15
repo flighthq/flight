@@ -457,6 +457,48 @@ mod provider_identity {
     }
 }
 
+mod play_input_gamepad_rumble {
+    use super::*;
+
+    #[test]
+    fn delegates_the_gamepad_and_options_to_the_capability() {
+        let capability = HostInputGamepadRumbleCapability {
+            provider: identity(),
+            play: Arc::new(|gamepad, options| {
+                return gamepad == 2
+                    && (
+                        options.duration_ms,
+                        options.strong_magnitude,
+                        options.weak_magnitude,
+                    ) == (120.0, 0.75, 0.25);
+            }),
+            reset: Arc::new(|_| false),
+        };
+        let options = GamepadRumbleOptions {
+            duration_ms: 120.0,
+            strong_magnitude: 0.75,
+            weak_magnitude: 0.25,
+        };
+        assert!(play_input_gamepad_rumble(&capability, 2, &options));
+        assert!(!play_input_gamepad_rumble(&capability, 3, &options));
+    }
+}
+
+mod reset_input_gamepad_rumble {
+    use super::*;
+
+    #[test]
+    fn delegates_the_gamepad_to_the_capability() {
+        let capability = HostInputGamepadRumbleCapability {
+            provider: identity(),
+            play: Arc::new(|_, _| false),
+            reset: Arc::new(|gamepad| gamepad == 1),
+        };
+        assert!(reset_input_gamepad_rumble(&capability, 1));
+        assert!(!reset_input_gamepad_rumble(&capability, 0));
+    }
+}
+
 mod set_input_cursor_position {
     use super::*;
 

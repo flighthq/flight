@@ -64,6 +64,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_service_host_gamepad_input_source",
         ),
         (
+            "get_sdl_service_gamepad_rumble_capability",
+            "flight_get_sdl_service_host_gamepad_rumble",
+        ),
+        (
             "get_sdl_service_preferences_capabilities",
             "flight_get_sdl_service_host_preferences",
         ),
@@ -123,6 +127,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "ffi_resolve_sdl_service_gamepad_input_ingress",
         ),
         (
+            "*const flight_sdk::HostInputGamepadRumbleCapability",
+            "ffi_resolve_sdl_service_gamepad_rumble",
+        ),
+        (
             "*const flight_sdk::InputIngressSource",
             "ffi_resolve_sdl_service_gamepad_input_source",
         ),
@@ -167,10 +175,6 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
         (
             "get_sdl_service_audio_device_status",
             "Rust diagnostic AudioDeviceStatus enum",
-        ),
-        (
-            "get_sdl_service_gamepad_rumble_capability",
-            "the SDL gamepad rumble capability is currently Rust-only",
         ),
     ],
     token_names: &[

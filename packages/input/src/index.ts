@@ -45,6 +45,8 @@ export {
   isInputGamepadButtonDown,
   isInputKeyDown,
   isInputPointerButtonDown,
+  playInputGamepadRumble,
+  resetInputGamepadRumble,
   setInputCursorPosition,
   setInputTextCandidateRectangle,
   startInputKeyRepeatTimer,

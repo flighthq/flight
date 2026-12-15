@@ -33,11 +33,15 @@ import {
   dispatchInputTextEdit,
   dispatchInputTextInput,
   dispatchInputWheel,
+  playInputGamepadRumble,
+  resetInputGamepadRumble,
   setInputCursorPosition,
   setInputTextCandidateRectangle,
 } from './contract.ts';
 import type {
   AttachInputOptions,
+  GamepadRumbleOptions,
+  HostInputGamepadRumbleCapability,
   HostInputCursorPositionCapability,
   HostInputIngressCapability,
   HostInputTextInputCapability,
@@ -522,6 +526,23 @@ describe('explicitInputIngressParameter', () => {
   });
 });
 
+describe('playInputGamepadRumble', () => {
+  it('delegates the gamepad and options to the capability', () => {
+    const capability: HostInputGamepadRumbleCapability = {
+      play: (gamepad, options) =>
+        gamepad === 2 &&
+        options.durationMs === 120 &&
+        options.strongMagnitude === 0.75 &&
+        options.weakMagnitude === 0.25,
+      provider: identity(),
+      reset: () => false,
+    };
+    const options: GamepadRumbleOptions = { durationMs: 120, strongMagnitude: 0.75, weakMagnitude: 0.25 };
+    expect(playInputGamepadRumble(capability, 2, options)).toBe(true);
+    expect(playInputGamepadRumble(capability, 3, options)).toBe(false);
+  });
+});
+
 describe('providerIdentity', () => {
   function hostWith(provider: ProviderRef, attach: InputIngressAttach): HostInputIngressCapability {
     return {
@@ -550,6 +571,18 @@ describe('providerIdentity', () => {
     expect(first.attachGamepad === second.attachGamepad).toBe(true);
     const other = hostWith(identity(), attach);
     expect(!(first.provider === other.provider)).toBe(true);
+  });
+});
+
+describe('resetInputGamepadRumble', () => {
+  it('delegates the gamepad to the capability', () => {
+    const capability: HostInputGamepadRumbleCapability = {
+      play: () => false,
+      provider: identity(),
+      reset: (gamepad) => gamepad === 1,
+    };
+    expect(resetInputGamepadRumble(capability, 1)).toBe(true);
+    expect(resetInputGamepadRumble(capability, 0)).toBe(false);
   });
 });
 

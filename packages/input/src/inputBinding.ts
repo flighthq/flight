@@ -20,6 +20,7 @@ import type {
   InputTextCandidateRectangle,
   InputTextData,
 } from './types.ts';
+import type { GamepadRumbleOptions, HostInputGamepadRumbleCapability } from './types.ts';
 import { inputManagerRegistryStore } from './types.ts';
 
 enum InputBindingKind {
@@ -418,6 +419,29 @@ export function dispatchInputWheel(manager: InputManagerRaw, data: Readonly<Inpu
   }
   const signal = manager.onWheel;
   emitSignal(signal, data);
+}
+
+/**
+ * Starts rumble on one gamepad through the host's rumble capability (TS `playInputGamepadRumble`).
+ * Returns false when the host cannot rumble that gamepad, such as one that has disconnected.
+ */
+export function playInputGamepadRumble(
+  hostInputGamepadRumble: Readonly<HostInputGamepadRumbleCapability>,
+  gamepad: number,
+  options: Readonly<GamepadRumbleOptions>,
+): boolean {
+  return hostInputGamepadRumble.play(gamepad, options);
+}
+
+/**
+ * Stops rumble on one gamepad through the host's rumble capability (TS `resetInputGamepadRumble`).
+ * Returns false when the host cannot rumble that gamepad.
+ */
+export function resetInputGamepadRumble(
+  hostInputGamepadRumble: Readonly<HostInputGamepadRumbleCapability>,
+  gamepad: number,
+): boolean {
+  return hostInputGamepadRumble.reset(gamepad);
 }
 
 /**

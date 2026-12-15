@@ -27,6 +27,8 @@ export {
   dispatchInputTextEdit,
   dispatchInputTextInput,
   dispatchInputWheel,
+  playInputGamepadRumble,
+  resetInputGamepadRumble,
   setInputCursorPosition,
   setInputTextCandidateRectangle,
 } from './inputBinding.ts';

@@ -4,7 +4,7 @@ policy|provisional_wgpu_host|native hosts must supply the borrowed WGPU device, 
 seed|provisional_wgpu_host|*const flight_sdk::SurfaceRef
 seed|provisional_wgpu_host|*const flight_sdk::WgpuDevice
 seed|provisional_wgpu_host|*const flight_sdk::WgpuRenderTarget
-summary|policy-exempt|881|unreachable|3680|blocking-carriers|1039
+summary|policy-exempt|883|unreachable|3680|blocking-carriers|1039
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|3|*const flight_sdk::AbcInstruction
@@ -1442,6 +1442,7 @@ exempt|flight_pause_resource_load|host_capability|transitive
 exempt|flight_pause_video_channel|host_capability|*const flight_sdk::HostVideoCapability
 exempt|flight_play_audio_resource|host_capability|*const flight_sdk::HostAudioDeviceCapability
 exempt|flight_play_audio_stream|host_capability|*const flight_sdk::HostAudioDeviceCapability,*const flight_sdk::HostAudioStreamCapability
+exempt|flight_play_input_gamepad_rumble|host_capability|*const flight_sdk::HostInputGamepadRumbleCapability
 exempt|flight_play_video_resource|host_capability|*const flight_sdk::HostSpawnCapability,*const flight_sdk::HostVideoCapability
 exempt|flight_pop_status_bar_style_entry|host_capability|*const flight_sdk::HostStatusBarInfoCapability
 exempt|flight_popup_tray_context_menu|host_capability|*const flight_sdk::HostTrayPopupMenuCapability
@@ -1494,6 +1495,7 @@ exempt|flight_request_screen_details|host_capability|*const flight_sdk::HostScre
 exempt|flight_request_sensors_permission|host_capability|*const flight_sdk::HostSensorsCapability
 exempt|flight_request_storage_persistence|host_capability|*const flight_sdk::HostPreferencesPersistenceRequestCapability
 exempt|flight_request_window_attention|host_capability|*const flight_sdk::HostWindowAttentionCapability
+exempt|flight_reset_input_gamepad_rumble|host_capability|*const flight_sdk::HostInputGamepadRumbleCapability
 exempt|flight_reset_resource_loader|host_capability|transitive
 exempt|flight_restore_window|host_capability|*const flight_sdk::HostWindowStateCapability
 exempt|flight_resume_all_audio_mixer_channels|host_capability|transitive

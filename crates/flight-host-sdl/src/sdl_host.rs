@@ -4148,6 +4148,7 @@ impl SdlHost {
             .name()
             .unwrap_or_else(|| format!("SDL gamepad {}", subsystem.guid_for_id(joystick)));
         let data = InputGamepadConnectData {
+            native_device_id: None,
             gamepad: id,
             id: label,
             mapping: GamepadMapping::Standard,
@@ -4188,6 +4189,7 @@ impl SdlHost {
             .map_err(|error| failure(SdlHostFailureKind::Gamepad, error))?;
         let id = connect_sdl_gamepad_id(&mut self.native.gamepad_ids, joystick);
         let data = InputGamepadConnectData {
+            native_device_id: None,
             gamepad: id,
             id: raw.name(),
             mapping: GamepadMapping::Raw,
