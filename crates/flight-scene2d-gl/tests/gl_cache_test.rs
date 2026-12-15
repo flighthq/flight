@@ -184,6 +184,35 @@ mod gl_render_cache_renderer {
     }
 
     #[test]
+    fn applies_the_node_colour_scale_and_bias_to_the_composite_through_the_colour_fold() {
+        let mut state = fake_screen();
+        register_gl_color_adjustment_material_feature(&mut state);
+        let object = display_node();
+        let cache = cache_ref();
+        use_render_cache(&mut state, &object, cache.clone());
+        ensure_gl_render_cache_target(&state, &cache.read().unwrap(), 16.0, 8.0);
+        let mut proxy = make_scene2d_proxy(&mut state, object);
+        proxy.kind = RENDER_CACHE_KIND.to_string();
+        let mut color = flight_materials::create_color_scale_bias();
+        color.red_scale = 0.5;
+        color.red_bias = 0.25;
+        proxy.color_scale_bias = Some(color);
+        let screen = create_gl_screen_render_target(Rc::clone(&state.gl), 200, 100);
+        let pass = begin_gl_render_pass(&mut state, &screen, None, None).unwrap();
+
+        (GL_RENDER_CACHE_RENDERER.submit)(&mut state, &proxy);
+        end_gl_render_pass(&mut state, &pass).unwrap();
+
+        let vectors: Vec<Vec<f32>> = calls_with("uniform_4_f32")
+            .into_iter()
+            .map(|call| call.floats)
+            .collect();
+        assert!(vectors.contains(&vec![0.5, 0.0, 0.0, 0.0]), "{vectors:?}");
+        assert!(vectors.contains(&vec![0.25, 0.0, 0.0, 0.0]), "{vectors:?}");
+        assert_eq!(calls_with("draw_elements").len(), 1);
+    }
+
+    #[test]
     fn flushes_pending_batched_geometry_before_the_immediate_composite() {
         let mut state = fake_screen();
         let object = display_node();

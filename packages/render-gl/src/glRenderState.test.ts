@@ -284,6 +284,7 @@ describe('createGlRenderState (context sharing)', () => {
     const effectRunner = vi.fn();
     const colorAdjustmentFeature: GlColorAdjustmentMaterialFeature = {
       drawShapeMeshes: vi.fn(),
+      drawTextureRenderTargetResult: vi.fn(),
       flush: vi.fn(() => false),
       fragmentShaderChunk: '',
       matrixFragmentShaderChunk: '',
@@ -574,6 +575,7 @@ describe('getGlColorAdjustmentMaterialFeature', () => {
     const state = createTestGlRenderState(gl);
     const feature: GlColorAdjustmentMaterialFeature = {
       drawShapeMeshes: vi.fn(),
+      drawTextureRenderTargetResult: vi.fn(),
       flush: vi.fn(() => false),
       fragmentShaderChunk: '',
       matrixFragmentShaderChunk: '',

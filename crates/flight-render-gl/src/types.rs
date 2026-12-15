@@ -143,13 +143,16 @@ pub type GlCompressedTextureDecoder =
 /// `GlColorAdjustmentMaterialFeature`). Registered as persistent per-state policy by scene2d-gl's
 /// `register_gl_color_adjustment_material_feature`; absent on a state that never opted in. The
 /// shader chunks are the backend-authored pointwise color remap that material-family compilers
-/// splice into promoted variants; `draw_shape_meshes` is the tessellated solid-fill hook; `record`
+/// splice into promoted variants; `draw_shape_meshes` is the tessellated solid-fill hook;
+/// `draw_texture_render_target_result` composites an adjusted node's baked render cache; `record`
 /// folds one instance's adjustment into the active batch; `flush` draws a folded batch, returning
 /// `false` when the batch had no adjustment so the caller runs the lean material path.
 pub struct GlColorAdjustmentMaterialFeature {
     pub fragment_shader_chunk: &'static str,
     pub matrix_fragment_shader_chunk: &'static str,
     pub draw_shape_meshes: fn(&mut GlRenderState, &RenderProxy2D<GlRenderState>, &[GlShapeMesh]),
+    pub draw_texture_render_target_result:
+        fn(&mut GlRenderState, &RenderProxy2D<GlRenderState>, &GlTextureRenderTarget),
     pub flush: fn(&mut GlRenderState, usize) -> bool,
     pub record: fn(&mut GlRenderStateRuntime, Option<&GlColorAdjustmentData>, usize),
 }

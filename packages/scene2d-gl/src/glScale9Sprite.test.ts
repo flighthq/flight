@@ -105,6 +105,7 @@ describe('drawGlScale9Sprite', () => {
     const record = vi.fn();
     const colorAdjustmentFeature: GlColorAdjustmentMaterialFeature = {
       drawShapeMeshes: vi.fn(),
+      drawTextureRenderTargetResult: vi.fn(),
       flush: vi.fn(() => false),
       fragmentShaderChunk: '',
       matrixFragmentShaderChunk: '',

@@ -488,6 +488,7 @@ static TEST_COLOR_ADJUSTMENT_FEATURE: GlColorAdjustmentMaterialFeature =
         fragment_shader_chunk: "",
         matrix_fragment_shader_chunk: "",
         draw_shape_meshes: |_, _, _| {},
+        draw_texture_render_target_result: |_, _, _| {},
         flush: |_, _| false,
         record: |_, _, _| {},
     };

@@ -74,6 +74,7 @@ static RECORDING_FEATURE: GlColorAdjustmentMaterialFeature = GlColorAdjustmentMa
     fragment_shader_chunk: "",
     matrix_fragment_shader_chunk: "",
     draw_shape_meshes: draw_no_meshes,
+    draw_texture_render_target_result: |_, _, _| {},
     flush: flush_unhandled,
     record: record_adjustment,
 };

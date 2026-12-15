@@ -18,7 +18,8 @@ use flight_render::{
 use flight_render_gl::{
     GlRenderState, GlRenderStateOptions, GlTextureRenderTarget, begin_gl_render_pass,
     create_gl_render_state, create_gl_texture_render_target, destroy_gl_texture_render_target,
-    draw_gl_texture_render_target_result, end_gl_render_pass, get_gl_current_render_pass,
+    draw_gl_texture_render_target_result, end_gl_render_pass,
+    get_gl_color_adjustment_material_feature, get_gl_current_render_pass,
     register_gl_render_state_teardown, resize_gl_texture_render_target,
 };
 use glow::HasContext;
@@ -72,6 +73,14 @@ fn draw_gl_render_cache(state: &mut GlRenderState, render_proxy: &RenderProxy2D<
     };
     // The proxy transform already carries the cache placement transform (folded in by the adapter),
     // so the target composites with an identity offset.
+    // The bake leaves out the node's own colour adjustment, so an adjusted node composites through
+    // the opt-in colour fold; without it the plain textured quad keeps the adjustment's code out.
+    if let Some(fold) = get_gl_color_adjustment_material_feature(state)
+        && (render_proxy.color_matrix.is_some() || render_proxy.color_scale_bias.is_some())
+    {
+        (fold.draw_texture_render_target_result)(state, render_proxy, &target.borrow());
+        return;
+    }
     let identity = create_matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
     let _ = draw_gl_texture_render_target_result(
         state,

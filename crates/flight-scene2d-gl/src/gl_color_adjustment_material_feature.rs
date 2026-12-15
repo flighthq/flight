@@ -4,18 +4,24 @@
 
 use flight_entity::throw_error;
 use flight_materials::{ColorScaleBias, MaterialData, TintMaterialData};
-use flight_render::{RenderProxy2D, enable_color_adjustments};
+use flight_render::{
+    RenderProxy2D, RenderTriangleCulling, RenderTrianglesLike, enable_color_adjustments,
+};
 use flight_render_gl::{
     GlColorAdjustmentData, GlColorAdjustmentMaterialFeature, GlColorAdjustmentResources,
     GlColorScaleBiasInstancedShader, GlRenderState, GlRenderStateRuntime, GlShapeMesh,
-    GlShapeMeshBinding, GlShapeMeshColorScaleBiasShader, GlUniformColorScaleBiasShader,
-    create_gl_program, get_gl_color_adjustment_material_feature,
+    GlShapeMeshBinding, GlShapeMeshColorScaleBiasShader, GlTextureRealization,
+    GlTextureRenderTarget, GlUniformColorScaleBiasShader, create_gl_program, draw_gl_triangles,
+    get_gl_color_adjustment_material_feature,
 };
 use glow::{HasContext, NativeBuffer};
 
 use crate::gl_quad_batch_writer::{
     QUAD_BATCH_VS, bind_gl_quad_batch_base_attributes, gl_f32_bytes, gl_u32_bytes,
     set_gl_quad_batch_world_and_texture, use_gl_quad_batch_program,
+};
+use crate::gl_render_proxy_2d_draw::{
+    get_gl_render_proxy_2d_color_matrix, write_gl_render_proxy_2d_clip_matrix,
 };
 use crate::gl_shape_mesh::{draw_gl_shape_mesh_batch, ensure_gl_shape_mesh_program};
 
@@ -339,6 +345,7 @@ static GL_COLOR_ADJUSTMENT_MATERIAL_FEATURE: GlColorAdjustmentMaterialFeature =
         fragment_shader_chunk: GL_COLOR_ADJUSTMENT_FRAGMENT_CHUNK,
         matrix_fragment_shader_chunk: GL_COLOR_MATRIX_FRAGMENT_CHUNK,
         draw_shape_meshes: draw_gl_shape_meshes_color_scale_bias,
+        draw_texture_render_target_result: draw_gl_texture_render_target_result_color_adjusted,
         flush: flush_gl_color_adjustment_material_feature,
         record: record_gl_color_adjustment,
     };
@@ -542,6 +549,47 @@ fn draw_gl_shape_meshes_color_scale_bias(
         }
     };
     draw_gl_shape_mesh_batch(state, render_proxy, meshes, &binding, Some(&upload));
+}
+
+// The render-cache composite for an adjusted node (TS `drawGlTextureRenderTargetResultColorAdjusted`):
+// the bake draws the subtree without the node's own colour adjustment (it is the node's, applied where
+// the node composites), so the baked target draws through the triangle program, which applies the
+// scale/bias or matrix to the premultiplied result. The V flip matches the plain composite:
+// render-target textures keep GL's bottom-left origin.
+fn draw_gl_texture_render_target_result_color_adjusted(
+    state: &mut GlRenderState,
+    render_proxy: &RenderProxy2D<GlRenderState>,
+    target: &GlTextureRenderTarget,
+) {
+    if target.axes.width == 0 || target.axes.height == 0 {
+        return;
+    }
+    if let Some(apply_blend_mode) = state.apply_blend_mode {
+        apply_blend_mode(state, render_proxy.blend_mode.as_ref());
+    }
+    let (width, height) = (target.axes.width as f32, target.axes.height as f32);
+    let positions = [0.0, 0.0, width, 0.0, 0.0, height, width, height];
+    let matrix = write_gl_render_proxy_2d_clip_matrix(state, render_proxy);
+    let color_matrix = get_gl_render_proxy_2d_color_matrix(render_proxy);
+    draw_gl_triangles(
+        state,
+        &RenderTrianglesLike {
+            colors: None,
+            culling: RenderTriangleCulling::None,
+            index_count: RENDER_TARGET_QUAD_INDICES.len(),
+            indices: &RENDER_TARGET_QUAD_INDICES,
+            positions: &positions,
+            uvs: &RENDER_TARGET_QUAD_UVS,
+            vertex_count: 4,
+        },
+        Some(GlTextureRealization {
+            straight_alpha: false,
+            texture: target.texture,
+        }),
+        &matrix,
+        render_proxy.alpha,
+        color_matrix.as_ref(),
+    );
 }
 
 fn ensure_gl_color_adjustment_resources(state: &GlRenderState) -> GlColorAdjustmentResources {
@@ -1378,3 +1426,7 @@ fn writer_color_scale_bias_buffer(state: &GlRenderState) -> Option<NativeBuffer>
         .as_ref()
         .and_then(|resources| resources.writer_color_scale_bias_buffer);
 }
+
+const RENDER_TARGET_QUAD_INDICES: [u32; 6] = [0, 1, 2, 1, 3, 2];
+const RENDER_TARGET_QUAD_UVS: [f32; 12] =
+    [0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0];

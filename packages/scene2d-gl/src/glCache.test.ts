@@ -14,6 +14,7 @@ import {
   refreshGlRenderCache,
   releaseGlRenderCache,
 } from './glCache.ts';
+import { registerGlColorAdjustmentMaterialFeature } from './glColorAdjustmentMaterialFeature.ts';
 import * as glNode2D from './glNode2D.ts';
 import * as glQuadBatchWriter from './glQuadBatchWriter.ts';
 
@@ -86,7 +87,15 @@ function fakeScreen(options = {}): GlRenderState {
 }
 
 function makeCacheNode(source: unknown): any {
-  return { source, kind: RenderCacheKind, transform2D: createMatrix(), alpha: 1, blendMode: null };
+  return {
+    source,
+    kind: RenderCacheKind,
+    transform2D: createMatrix(),
+    alpha: 1,
+    blendMode: null,
+    colorMatrix: null,
+    colorScaleBias: null,
+  };
 }
 
 describe('createGlCacheState', () => {
@@ -184,6 +193,41 @@ describe('glRenderCacheRenderer', () => {
       target,
       expect.anything(),
     );
+  });
+
+  it('applies the node colour scale and bias to the composite through the colour fold', () => {
+    const state = fakeScreen();
+    registerGlColorAdjustmentMaterialFeature(state);
+    const drawTriangles = vi.spyOn(renderGl, 'drawGlTriangles').mockImplementation((() => {}) as never);
+    const obj = createDisplayObject();
+    const cache = createRenderCache();
+    useRenderCache(state, obj, cache);
+    const target = ensureGlRenderCacheTarget(state, cache, 16, 8);
+    const node = makeCacheNode(obj);
+    node.alpha = 0.5;
+    node.colorScaleBias = {
+      alphaBias: 0,
+      alphaScale: 1,
+      blueBias: 0,
+      blueScale: 1,
+      greenBias: 0,
+      greenScale: 1,
+      redBias: 0.2,
+      redScale: 0.5,
+    };
+
+    glRenderCacheRenderer.submit(state, node);
+
+    expect(renderGl.drawGlTextureRenderTargetResult).not.toHaveBeenCalled();
+    const [, quad, texture, , alpha, colorMatrix] = drawTriangles.mock.calls[0];
+    expect(Array.from(quad.positions)).toEqual([0, 0, 16, 0, 0, 8, 16, 8]);
+    // V flipped like the plain composite: render-target textures store GL's bottom-left origin.
+    expect(Array.from(quad.uvs)).toEqual([0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0]);
+    expect(texture).toEqual({ straightAlpha: false, texture: target.texture });
+    expect(alpha).toBe(0.5);
+    expect(colorMatrix![0]).toBe(0.5);
+    expect(colorMatrix![4]).toBeCloseTo(0.2, 6);
+    expect([colorMatrix![6], colorMatrix![12], colorMatrix![18]]).toEqual([1, 1, 1]);
   });
 
   it('flushes pending batched geometry before the immediate composite', () => {

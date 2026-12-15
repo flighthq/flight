@@ -1,6 +1,6 @@
 import type { ColorScaleBias } from '@flighthq/adjustments/contract';
 import type { TintMaterialData } from '@flighthq/materials/contract';
-import { createGlProgram } from '@flighthq/render-gl/contract';
+import { createGlProgram, drawGlTriangles } from '@flighthq/render-gl/contract';
 import { getGlRenderStateRuntime } from '@flighthq/render-gl/contract';
 import type {
   GlColorAdjustmentMaterialFeature,
@@ -8,10 +8,11 @@ import type {
   GlRenderState,
   GlRenderStateRuntime,
   GlShapeMeshColorScaleBiasShader,
+  GlTextureRenderTarget,
   GlUniformColorScaleBiasShader,
 } from '@flighthq/render-gl/contract';
 import { enableColorAdjustments } from '@flighthq/render/contract';
-import type { RenderProxy2D } from '@flighthq/render/contract';
+import type { RenderProxy2D, RenderTrianglesLike } from '@flighthq/render/contract';
 
 import {
   bindGlQuadBatchBaseAttributes,
@@ -19,6 +20,7 @@ import {
   setGlQuadBatchWorldAndTexture,
   useGlQuadBatchProgram,
 } from './glQuadBatchWriter.ts';
+import { getGlRenderProxy2DColorMatrix, writeGlRenderProxy2DClipMatrix } from './glRenderProxy2DDraw.ts';
 import { drawGlShapeMeshBatch, ensureGlShapeMeshProgram } from './glShapeMesh.ts';
 import type { GlColorAdjustmentResources, GlShapeMesh, GlShapeMeshBinding } from './types.ts';
 
@@ -923,6 +925,30 @@ function drawGlShapeMeshesColorScaleBias(
   });
 }
 
+// The render-cache composite for an adjusted node: the bake draws the subtree without the node's own
+// colour adjustment (it is the node's, applied where the node composites), so the baked target draws
+// through the triangle program, which applies the scale/bias or matrix to the premultiplied result.
+// The V flip matches the plain composite: render-target textures keep GL's bottom-left origin.
+function drawGlTextureRenderTargetResultColorAdjusted(
+  state: GlRenderState,
+  renderProxy: RenderProxy2D,
+  target: Readonly<GlTextureRenderTarget>,
+): void {
+  if (target.width <= 0 || target.height <= 0) return;
+  state.applyBlendMode?.(state, renderProxy.blendMode);
+  const positions = _renderTargetQuad.positions as Float32Array;
+  positions[2] = positions[6] = target.width;
+  positions[5] = positions[7] = target.height;
+  drawGlTriangles(
+    state,
+    _renderTargetQuad,
+    { straightAlpha: false, texture: target.texture },
+    writeGlRenderProxy2DClipMatrix(state, renderProxy),
+    renderProxy.alpha,
+    getGlRenderProxy2DColorMatrix(renderProxy),
+  );
+}
+
 function ensureGlShapeMeshColorMatrixShader(state: GlRenderState): GlShapeMeshColorScaleBiasShader {
   const runtime = getGlRenderStateRuntime(state);
   const smr = runtime.context.shapeMeshResources!;
@@ -1021,6 +1047,17 @@ const glColorAdjustmentMaterialFeature: GlColorAdjustmentMaterialFeature = {
   fragmentShaderChunk: GL_COLOR_ADJUSTMENT_FRAGMENT_CHUNK,
   matrixFragmentShaderChunk: GL_COLOR_MATRIX_FRAGMENT_CHUNK,
   drawShapeMeshes: drawGlShapeMeshesColorScaleBias,
+  drawTextureRenderTargetResult: drawGlTextureRenderTargetResultColorAdjusted,
   flush: flushGlColorAdjustmentMaterialFeature,
   record: recordGlColorAdjustment,
+};
+
+const _renderTargetQuad: RenderTrianglesLike = {
+  colors: null,
+  culling: 'none',
+  indexCount: 6,
+  indices: new Uint32Array([0, 1, 2, 1, 3, 2]),
+  positions: new Float32Array(8),
+  uvs: new Float32Array([0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0]),
+  vertexCount: 4,
 };

@@ -40,6 +40,7 @@ const COLOR_FEATURE: GlColorAdjustmentMaterialFeature = {
   matrixFragmentShaderChunk:
     'vec4 applyFlightColorMatrix(vec4 c, vec4 a, vec4 b, vec4 d, vec4 e, vec4 o) { return c; }',
   drawShapeMeshes: () => {},
+  drawTextureRenderTargetResult: () => {},
   flush: () => false,
   record: () => {},
 };

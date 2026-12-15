@@ -47,6 +47,7 @@ static COLOR_FEATURE: GlColorAdjustmentMaterialFeature = GlColorAdjustmentMateri
     fragment_shader_chunk: "vec4 applyFlightColorAdjustment(vec4 c, vec4 m, vec4 o) { return c * m + o; }",
     matrix_fragment_shader_chunk: "vec4 applyFlightColorMatrix(vec4 c, vec4 a, vec4 b, vec4 d, vec4 e, vec4 o) { return c; }",
     draw_shape_meshes: no_draw_shape_meshes,
+    draw_texture_render_target_result: |_, _, _| {},
     flush: no_flush,
     record: no_record,
 };

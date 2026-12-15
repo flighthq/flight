@@ -30,7 +30,7 @@ import type {
 import type { GlPbrExtensionRegistration } from './glPbrExtensionRegistrationTypes.ts';
 import type { GlQuadMaterialRenderer } from './glQuadMaterialRendererTypes.ts';
 import type { GlRenderPass } from './glRenderPassTypes.ts';
-import type { GlRenderTarget } from './glRenderTargetTypes.ts';
+import type { GlRenderTarget, GlTextureRenderTarget } from './glRenderTargetTypes.ts';
 import type { GlRenderTextureGuard } from './glRenderTextureTypes.ts';
 import type { GlTextureResolver } from './glTextureResolverTypes.ts';
 import type { GlContext } from './types.ts';
@@ -134,6 +134,13 @@ export interface GlColorAdjustmentMaterialFeature {
   readonly fragmentShaderChunk: string;
   readonly matrixFragmentShaderChunk: string;
   drawShapeMeshes(state: GlRenderState, renderProxy: RenderProxy2D, meshes: readonly GlShapeMesh[]): void;
+  // The render-cache composite's hook: an adjusted node composites its baked target through here, so
+  // the plain composite stays a lean textured quad and the adjusted draw shakes out with the fold.
+  drawTextureRenderTargetResult(
+    state: GlRenderState,
+    renderProxy: RenderProxy2D,
+    target: Readonly<GlTextureRenderTarget>,
+  ): void;
   flush(state: GlRenderState, count: number): boolean;
   record(
     runtime: GlRenderStateRuntime,

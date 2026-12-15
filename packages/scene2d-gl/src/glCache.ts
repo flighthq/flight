@@ -9,6 +9,7 @@ import {
   destroyGlTextureRenderTarget,
   drawGlTextureRenderTargetResult,
   endGlRenderPass,
+  getGlColorAdjustmentMaterialFeature,
   getGlCurrentRenderPass,
   resizeGlTextureRenderTarget,
   registerGlRenderStateTeardown,
@@ -23,7 +24,7 @@ import {
   prepareScene2DRender,
   registerRenderCacheNodeRenderer,
 } from '@flighthq/render/contract';
-import type { Scene2DRenderer, RenderProxy2D } from '@flighthq/render/contract';
+import type { RenderProxy2D, Scene2DRenderer } from '@flighthq/render/contract';
 import type { RenderCache, RenderCacheRefreshOptions } from '@flighthq/render/contract';
 import type { Node2D } from '@flighthq/scene2d/contract';
 
@@ -137,6 +138,13 @@ function drawGlRenderCache(state: GlRenderState, renderProxy: RenderProxy2D): vo
   flushGlQuadBatchWriter(state);
   // renderProxy.transform2D already carries the cache placement transform (folded in by the
   // adapter), so the target composites with an identity offset.
+  // The bake leaves out the node's own colour adjustment, so an adjusted node composites through the
+  // opt-in colour fold; without it the plain textured quad keeps the adjustment's code out of the bundle.
+  const fold = getGlColorAdjustmentMaterialFeature(state);
+  if (fold != null && (renderProxy.colorMatrix != null || renderProxy.colorScaleBias != null)) {
+    fold.drawTextureRenderTargetResult(state, renderProxy, target);
+    return;
+  }
   drawGlTextureRenderTargetResult(getGlCurrentRenderPass(state)!, renderProxy, target, _identity);
 }
 
