@@ -66,10 +66,15 @@ pub type WgpuShapeRasterizer = Arc<
 // flight-lint: allow(f64) logical and allocated surface sizes, scales and the pixel ratio are f64 CPU cache values (Task Q)
 pub struct WgpuShapeRendererData {
     pub(crate) renderer_data: RendererDataFields,
+    /// The raster surface's allocated size in device pixels. It only grows: a smaller raster draws into
+    /// its top-left corner and samples that part, so a shape whose scale animates does not reallocate.
+    pub alloc_h: f64,
+    pub alloc_w: f64,
     pub image: Option<Ref<ImageResource>>,
     pub last_content_id: i64,
     pub last_h: f64,
-    pub last_pixel_ratio: f64,
+    pub last_pixel_ratio_x: f64,
+    pub last_pixel_ratio_y: f64,
     pub last_w: f64,
     pub mesh_buffers: WgpuShapeMeshBuffers,
     pub mesh_version: i64,

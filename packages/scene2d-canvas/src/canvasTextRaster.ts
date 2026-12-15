@@ -21,7 +21,7 @@ export function applyCanvasTextRaster(state: CanvasRenderState, raster: Readonly
 
 // Explains which of a text node's raster controls the canvas renderer leaves unapplied. Glyph
 // antialiasing, hinting and positioning are the canvas host's to apply (see explainCanvasTextRaster); a
-// browser canvas applies none. A fixed raster scale is always unapplied here: text is filled at the
+// browser canvas applies none. A fixed or screen raster scale is always unapplied here: text is filled at the
 // target's own resolution, never rasterized once and stretched, and it is reported as 'rasterScale'
 // rather than approximated. Smoothing samples a rasterized bitmap, which this renderer does not make,
 // so it is never listed.
@@ -39,5 +39,5 @@ export function explainCanvasScene2DTextRaster(
     out.unsupported.length = 0;
     out.unsupported.push('antialiasing', 'fractionalPositioning', 'hinting');
   }
-  if (rasterScaleMode === 'fixed') out.unsupported.push('rasterScale');
+  if (rasterScaleMode !== 'display') out.unsupported.push('rasterScale');
 }

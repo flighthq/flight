@@ -119,7 +119,10 @@ function makeShapeData() {
     image: null,
     surface: null,
     lastContentId: -1,
-    lastPixelRatio: 0,
+    allocH: 0,
+    allocW: 0,
+    lastPixelRatioX: 0,
+    lastPixelRatioY: 0,
     lastW: 0,
     lastH: 0,
     meshVersion: -1,
@@ -214,6 +217,70 @@ describe('drawWgpuRasterShape', () => {
     // Device span x 0.75..15.75 grows to 0..16 and y 0.375..3.375 to 0..4, replayed from the grid origin.
     expect(created.sizes.filter(([width]) => width > 1)).toEqual([[16, 4]]);
     expect(created.transforms[0].map((value) => value + 0)).toEqual([1.5, 0, 0, 1.5, 0, 0]);
+  });
+
+  // The newest quad's sampled texture extent: the axis-aligned UV width and height.
+  function lastQuadUvExtent(state: Awaited<ReturnType<typeof createWgpuRenderStateForTest>>): [number, number] {
+    const runtime = getWgpuRenderStateRuntime(state);
+    const base = (runtime.quadBatchWriterCount - 1) * 13;
+    return [runtime.quadBatchWriterInstanceData[base + 8], runtime.quadBatchWriterInstanceData[base + 11]];
+  }
+
+  async function screenState() {
+    const state = await createWgpuRenderStateForTest();
+    setTestHosts(state);
+    beginWgpuScreenRenderPassForTest(state);
+    getWgpuRenderStateRuntime(state).renderPass = makeMeshPassSpy();
+    const created = recordTestRasterSurfaces(state);
+    registerWgpuStandardMaterial(state);
+    const rasterizer = vi.fn();
+    registerWgpuShapeRasterizer(state, rasterizer);
+    return { created, rasterizer, state };
+  }
+
+  function screenNode(scaleX: number, scaleY: number): RenderProxy2D {
+    const node = makeShapeProxy({ commands: solidShape().data.commands, version: 1, rasterScaleMode: 'screen' });
+    node.transform2D.a = scaleX;
+    node.transform2D.d = scaleY;
+    return node;
+  }
+
+  it('rasterizes at the on-screen scale on each axis under screen', async () => {
+    // The 64 x 48 bounds at 3x by 0.5x on a 1x display: 192 by 24 pixels, where 'display' gives 64 by 48.
+    const { created, state } = await screenState();
+    drawWgpuRasterShape(state, screenNode(3, 0.5));
+    expect(created.sizes.filter(([width]) => width > 1)).toEqual([[192, 24]]);
+    expect(lastQuadUvExtent(state)).toEqual([1, 1]);
+  });
+
+  it('grows the backing per axis and samples a smaller raster from its corner', async () => {
+    const { created, rasterizer, state } = await screenState();
+    const node = screenNode(3, 0.5);
+    drawWgpuRasterShape(state, node);
+    node.transform2D.a = 1;
+    node.transform2D.d = 1;
+    drawWgpuRasterShape(state, node);
+    node.transform2D.a = 0.5;
+    node.transform2D.d = 0.5;
+    drawWgpuRasterShape(state, node);
+    // Each side grows to the largest raster so far; the last, smaller raster reuses the backing.
+    expect(created.sizes.filter(([width]) => width > 1)).toEqual([
+      [192, 24],
+      [192, 48],
+    ]);
+    expect(rasterizer).toHaveBeenCalledTimes(3);
+    // The instance data is Float32Array, so the 32 / 192 fraction is stored at single precision.
+    expect(lastQuadUvExtent(state)).toEqual([Math.fround(32 / 192), 24 / 48]);
+  });
+
+  it('caps the raster to the device texture limit on each axis', async () => {
+    const { created, state } = await screenState();
+    const limit = state.device.limits.maxTextureDimension2D;
+    drawWgpuRasterShape(state, screenNode(1000, 1000));
+    const [width, height] = created.sizes.filter(([w]) => w > 1)[0];
+    expect(width).toBeLessThanOrEqual(limit);
+    expect(height).toBeLessThanOrEqual(limit);
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(limit - 8);
   });
 
   it('rasterizes once at a fixed raster scale and ignores later display ratio changes', async () => {

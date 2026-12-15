@@ -18,6 +18,112 @@ fn writer_count(state: &WgpuRenderState) -> u32 {
 mod draw_wgpu_raster_shape {
     use super::*;
 
+    // The newest quad's sampled texture extent: the axis-aligned UV width and height.
+    fn last_quad_uv_extent(state: &WgpuRenderState) -> (f32, f32) {
+        let runtime = get_wgpu_render_state_runtime(state);
+        let base = (runtime.quad_batch_writer_count as usize - 1) * QUAD_BATCH_INSTANCE_FLOATS;
+        let data = &runtime.quad_batch_writer_instance_data;
+        return (data[base + 8], data[base + 11]);
+    }
+
+    fn screen_shape(
+        state: &mut WgpuRenderState,
+        scale_x: f64,
+        scale_y: f64,
+    ) -> flight_render::RenderProxy2D<WgpuRenderState> {
+        let shape = create_test_solid_shape();
+        shape.write().unwrap().data.raster_scale_mode = flight_scene2d::RasterScaleMode::Screen;
+        let node: NodeRef = shape;
+        let mut proxy = create_test_shape_proxy(state, &node);
+        proxy.transform_2d.a = scale_x;
+        proxy.transform_2d.d = scale_y;
+        return proxy;
+    }
+
+    // Under Screen the 32 x 24 unit shape rasterizes at its on-screen scale on each axis: 3x by 0.5x
+    // at a 1x display is 96 by 12 pixels, where the display ratio alone would give 32 by 24.
+    #[test]
+    fn rasterizes_at_the_on_screen_scale_on_each_axis_under_screen() {
+        let mut state = create_test_state_in_pass();
+        let hosts = set_test_hosts(&mut state);
+        register_wgpu_standard_material(&mut state);
+        let (rasterizer, _calls) = create_test_counting_rasterizer();
+        register_wgpu_shape_rasterizer(&mut state, Some(rasterizer));
+        let proxy = screen_shape(&mut state, 3.0, 0.5);
+
+        draw_wgpu_raster_shape(&mut state, &proxy);
+
+        assert_eq!(hosts.last_size(), (96.0, 12.0));
+        assert_eq!(last_quad_uv_extent(&state), (1.0, 1.0));
+        submit_wgpu_frame(&mut state);
+    }
+
+    // The backing only grows. Shrinking the x scale and growing the y scale reallocates to the larger of
+    // each; shrinking both after that re-rasterizes into the existing backing and samples only the part
+    // the smaller raster covers.
+    #[test]
+    fn grows_the_backing_per_axis_and_samples_a_smaller_raster_from_its_corner() {
+        let mut state = create_test_state_in_pass();
+        let hosts = set_test_hosts(&mut state);
+        register_wgpu_standard_material(&mut state);
+        let (rasterizer, calls) = create_test_counting_rasterizer();
+        register_wgpu_shape_rasterizer(&mut state, Some(rasterizer));
+        // One draw per frame, flushed as a scene render flushes, as a scale animation would draw it.
+        let mut proxy = screen_shape(&mut state, 3.0, 0.5);
+        draw_wgpu_raster_shape(&mut state, &proxy);
+        flush_wgpu_quad_batch_writer(&mut state);
+        submit_wgpu_frame(&mut state);
+
+        open_test_screen_pass(&mut state);
+        proxy.transform_2d.a = 1.0;
+        proxy.transform_2d.d = 1.0;
+        draw_wgpu_raster_shape(&mut state, &proxy);
+        flush_wgpu_quad_batch_writer(&mut state);
+        submit_wgpu_frame(&mut state);
+        assert_eq!(hosts.last_size(), (96.0, 24.0));
+
+        let created = hosts.created_count();
+        open_test_screen_pass(&mut state);
+        proxy.transform_2d.a = 0.5;
+        proxy.transform_2d.d = 0.5;
+        draw_wgpu_raster_shape(&mut state, &proxy);
+        assert_eq!(hosts.created_count(), created);
+        assert_eq!(calls.lock().unwrap().len(), 3);
+        // 16 of 96 pixels wide and 12 of 24 high.
+        assert_eq!(last_quad_uv_extent(&state), (16.0 / 96.0, 0.5));
+        submit_wgpu_frame(&mut state);
+    }
+
+    // A raster larger than the device's largest texture is capped to it on each axis.
+    #[test]
+    fn caps_the_raster_to_the_device_texture_limit() {
+        let mut state = create_test_state_in_pass();
+        let hosts = set_test_hosts(&mut state);
+        register_wgpu_standard_material(&mut state);
+        let (rasterizer, _calls) = create_test_counting_rasterizer();
+        register_wgpu_shape_rasterizer(&mut state, Some(rasterizer));
+        let limit = f64::from(
+            get_wgpu_render_state_native_device(&state)
+                .device
+                .limits()
+                .max_texture_dimension_2d,
+        );
+        let proxy = screen_shape(&mut state, 1000.0, 1000.0);
+
+        draw_wgpu_raster_shape(&mut state, &proxy);
+
+        let (width, height) = hosts.last_size();
+        assert!(
+            width <= limit && height <= limit,
+            "{width} x {height} over {limit}"
+        );
+        assert!(
+            width >= limit - 8.0 && height >= limit - 8.0,
+            "{width} x {height}"
+        );
+        submit_wgpu_frame(&mut state);
+    }
+
     // Fractional bounds grow to whole raster pixels: device x 0.75..15.75 becomes 0..16 and y
     // 0.375..3.375 becomes 0..4, so the texture holds the rectangle's pixels without stretching.
     #[test]

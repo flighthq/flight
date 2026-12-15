@@ -54,14 +54,18 @@ export function getGlShapeData(data: RendererData): GlShapeRendererData {
 // start empty: nothing is allocated until a strategy needs it.
 export function initializeGlShapeData(
   out: EntityConstruction<GlShapeRendererData>,
-  _state: GlRenderState,
+  state: GlRenderState,
   _source: NodeAny,
 ): void {
+  out.allocH = 0;
+  out.allocW = 0;
   out.image = null;
   out.lastContentId = -1;
   out.lastH = 0;
-  out.lastPixelRatio = 0;
+  out.lastPixelRatioX = 0;
+  out.lastPixelRatioY = 0;
   out.lastW = 0;
+  out.maxTextureSize = (state.gl.getParameter(state.gl.MAX_TEXTURE_SIZE) as number | null) ?? 0;
   out.meshVersion = -1;
   out.meshes = null;
   out.surface = null;

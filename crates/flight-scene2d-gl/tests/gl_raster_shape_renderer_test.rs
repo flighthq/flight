@@ -59,6 +59,94 @@ fn counting_rasterizer(state: &mut GlRenderState) -> Arc<Mutex<usize>> {
 mod draw_gl_raster_shape {
     use super::*;
 
+    // The newest quad's sampled texture extent: the axis-aligned UV width and height.
+    fn last_quad_uv_extent(state: &GlRenderState) -> (f32, f32) {
+        let runtime = state.gl_runtime.borrow();
+        let base = (runtime.quad_batch_writer_count - 1) * QUAD_BATCH_INSTANCE_FLOATS;
+        let data = &runtime.quad_batch_writer_instance_data;
+        return (data[base + 8], data[base + 11]);
+    }
+
+    fn screen_shape(
+        state: &mut GlRenderState,
+        scale_x: f64,
+        scale_y: f64,
+    ) -> RenderProxy2D<GlRenderState> {
+        let shape = solid_shape();
+        shape.write().unwrap().data.raster_scale_mode = flight_scene2d::RasterScaleMode::Screen;
+        let mut proxy = make_shape_node(state, shape, true);
+        proxy.transform_2d.a = scale_x;
+        proxy.transform_2d.d = scale_y;
+        return proxy;
+    }
+
+    // Under Screen the 32 x 24 unit shape rasterizes at its on-screen scale on each axis: 3x by 0.5x
+    // at a 1x display is 96 by 12 pixels, where the display ratio alone would give 32 by 24.
+    #[test]
+    fn rasterizes_at_the_on_screen_scale_on_each_axis_under_screen() {
+        let (mut state, hosts) = create_gl_state_with_hosts();
+        register_gl_standard_material(&mut state);
+        counting_rasterizer(&mut state);
+        let proxy = screen_shape(&mut state, 3.0, 0.5);
+
+        draw_gl_raster_shape(&mut state, &proxy);
+
+        assert_eq!(
+            hosts.created.lock().unwrap().last().copied(),
+            Some((96.0, 12.0))
+        );
+        assert_eq!(last_quad_uv_extent(&state), (1.0, 1.0));
+    }
+
+    // The backing only grows. Shrinking the x scale and growing the y scale reallocates to the larger of
+    // each; shrinking both after that re-rasterizes into the existing backing and samples only the part
+    // the smaller raster covers.
+    #[test]
+    fn grows_the_backing_per_axis_and_samples_a_smaller_raster_from_its_corner() {
+        let (mut state, hosts) = create_gl_state_with_hosts();
+        register_gl_standard_material(&mut state);
+        let calls = counting_rasterizer(&mut state);
+        let mut proxy = screen_shape(&mut state, 3.0, 0.5);
+        draw_gl_raster_shape(&mut state, &proxy);
+
+        proxy.transform_2d.a = 1.0;
+        proxy.transform_2d.d = 1.0;
+        draw_gl_raster_shape(&mut state, &proxy);
+        assert_eq!(
+            hosts.created.lock().unwrap().last().copied(),
+            Some((96.0, 24.0))
+        );
+
+        let created = hosts.created.lock().unwrap().len();
+        proxy.transform_2d.a = 0.5;
+        proxy.transform_2d.d = 0.5;
+        draw_gl_raster_shape(&mut state, &proxy);
+        assert_eq!(hosts.created.lock().unwrap().len(), created);
+        assert_eq!(*calls.lock().unwrap(), 3);
+        // 16 of 96 pixels wide and 12 of 24 high.
+        assert_eq!(last_quad_uv_extent(&state), (16.0 / 96.0, 0.5));
+    }
+
+    // A raster larger than the device's largest texture is capped to it on each axis.
+    #[test]
+    fn caps_the_raster_to_the_device_texture_limit() {
+        let (mut state, hosts) = create_gl_state_with_hosts();
+        register_gl_standard_material(&mut state);
+        counting_rasterizer(&mut state);
+        let proxy = screen_shape(&mut state, 100.0, 100.0);
+        {
+            let data = proxy.renderer_data.clone().unwrap();
+            let mut data = data.write().unwrap();
+            get_gl_shape_data(&mut *data).unwrap().max_texture_size = 512.0;
+        }
+
+        draw_gl_raster_shape(&mut state, &proxy);
+
+        let (width, height) = hosts.created.lock().unwrap().last().copied().unwrap();
+        assert!(width <= 512.0 && height <= 512.0, "{width} x {height}");
+        assert!(width >= 500.0 && height >= 500.0, "{width} x {height}");
+    }
+
     // Fractional bounds grow to whole raster pixels: device x 0.75..15.75 becomes 0..16 and y
     // 0.375..3.375 becomes 0..4, so the texture holds the rectangle's pixels without stretching.
     #[test]

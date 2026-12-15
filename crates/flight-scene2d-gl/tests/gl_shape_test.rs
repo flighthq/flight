@@ -212,7 +212,7 @@ mod draw_gl_shape {
         assert_eq!(*calls.lock().unwrap(), 1);
         // The raster is the bounds grown outward to whole raster pixels at the pixel ratio.
         let mut raster = create_rectangle(0.0, 0.0, 0.0, 0.0);
-        compute_raster_rectangle(&mut raster, &bounds, 3.0);
+        compute_raster_rectangle(&mut raster, &bounds, 3.0, 3.0);
         let expected = ((raster.width * 3.0).round(), (raster.height * 3.0).round());
         assert_eq!(
             hosts.created.lock().unwrap().last().copied(),
@@ -248,8 +248,7 @@ mod draw_gl_shape {
         draw_gl_shape(&mut state, &proxy);
 
         let mut raster = create_rectangle(0.0, 0.0, 0.0, 0.0);
-        compute_raster_rectangle(&mut raster, &bounds, 1.1);
-        let (w, h) = (raster.width, raster.height);
+        compute_raster_rectangle(&mut raster, &bounds, 1.1, 1.1);
         assert_eq!(
             hosts.created.lock().unwrap().last().copied(),
             Some((
@@ -271,7 +270,10 @@ mod draw_gl_shape {
             -raster.x * 1.1,
             -raster.y * 1.1
         )));
-        assert!(calls.contains(&format!("clearRect({},{},{w},{h})", raster.x, raster.y)));
+        // The whole backing is cleared in surface pixels before the scaled replay, so a smaller raster
+        // never sits beside the remains of a larger one.
+        let (cw, ch) = hosts.created.lock().unwrap().last().copied().unwrap();
+        assert!(calls.contains(&format!("clearRect(0,0,{cw},{ch})")));
     }
 
     #[test]

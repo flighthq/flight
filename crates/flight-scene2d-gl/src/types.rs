@@ -21,11 +21,18 @@ use flight_surface::{CanvasSurface, CanvasTextRaster};
 // flight-lint: allow(f64) logical and allocated surface sizes, scales and the pixel ratio are f64 CPU cache values (Task Q)
 pub struct GlShapeRendererData {
     pub(crate) renderer_data: RendererDataFields,
+    /// The raster surface's allocated size in device pixels. It only grows: a smaller raster draws into
+    /// its top-left corner and samples that part, so a shape whose scale animates does not reallocate.
+    pub alloc_h: f64,
+    pub alloc_w: f64,
     pub image: Option<Ref<ImageResource>>,
     pub last_content_id: i64,
     pub last_h: f64,
-    pub last_pixel_ratio: f64,
+    pub last_pixel_ratio_x: f64,
+    pub last_pixel_ratio_y: f64,
     pub last_w: f64,
+    /// The device's largest texture side (`MAX_TEXTURE_SIZE`), read once when the data is created.
+    pub max_texture_size: f64,
     pub mesh_version: i64,
     pub meshes: Option<Vec<GlShapeMesh>>,
     pub surface: Option<Ref<CanvasSurface>>,

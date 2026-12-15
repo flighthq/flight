@@ -30,10 +30,13 @@ export function acquireWgpuShapeRasterSurface(
 // start empty: nothing is allocated until a strategy needs it.
 export function createWgpuShapeData(_state: RenderState, _source: NodeAny): RendererData {
   return createWgpuRendererData({
+    allocH: 0,
+    allocW: 0,
     image: null,
     surface: null,
     lastContentId: -1,
-    lastPixelRatio: 0,
+    lastPixelRatioX: 0,
+    lastPixelRatioY: 0,
     lastW: 0,
     lastH: 0,
     meshVersion: -1,

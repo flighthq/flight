@@ -12,11 +12,11 @@ use flight_render::{
     create_canvas_host_surface, destroy_canvas_host_surface, emit_render_registry_miss,
 };
 use flight_render_wgpu::{
-    WgpuRenderState, bind_wgpu_image_resource_texture, get_wgpu_render_state_runtime,
-    get_wgpu_render_state_runtime_mut,
+    WgpuRenderState, bind_wgpu_image_resource_texture, get_wgpu_render_state_native_device,
+    get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut,
 };
 use flight_scene2d::{
-    RasterScaleMode, compute_raster_origin, compute_raster_pixel_ratio, compute_raster_rectangle,
+    RasterScaleMode, compute_raster_origin, compute_raster_pixel_scale, compute_raster_rectangle,
 };
 use flight_shape::Shape;
 use flight_shape::contract::SHAPE_KIND;
@@ -96,16 +96,34 @@ pub fn draw_wgpu_raster_shape(
         return;
     }
 
-    // The raster is sized at the scale the shape asks for, over its bounds grown outward to whole
-    // raster pixels, so the texture holds exactly w * pixel_ratio by h * pixel_ratio pixels and the quad
-    // covers exactly that rectangle: each texel lands on one pixel cell, unstretched.
+    // The raster is sized at the scale the shape asks for (the display's pixel ratio, a fixed scale, or
+    // its on-screen scale on each axis, capped to the device's largest texture) over its bounds grown
+    // outward to whole raster pixels, so the raster holds exactly w * ratio_x by h * ratio_y pixels and
+    // the quad covers exactly that rectangle: each texel lands on one pixel cell, unstretched.
     let display_pixel_ratio = state.render_state().pixel_ratio;
-    let pixel_ratio =
-        compute_raster_pixel_ratio(raster_scale_mode, raster_scale, display_pixel_ratio);
+    let max_texture_dimension = f64::from(
+        get_wgpu_render_state_native_device(state)
+            .device
+            .limits()
+            .max_texture_dimension_2d,
+    );
+    let mut scale = create_vector2(0.0, 0.0);
+    compute_raster_pixel_scale(
+        &mut scale,
+        raster_scale_mode,
+        raster_scale,
+        &render_proxy.transform_2d,
+        display_pixel_ratio,
+        &bounds,
+        max_texture_dimension,
+    );
+    let (ratio_x, ratio_y) = (scale.x, scale.y);
     let mut raster = create_rectangle(0.0, 0.0, 0.0, 0.0);
-    compute_raster_rectangle(&mut raster, &bounds, pixel_ratio);
+    compute_raster_rectangle(&mut raster, &bounds, ratio_x, ratio_y);
     let w = raster.width;
     let h = raster.height;
+    let pw = (w * ratio_x).round();
+    let ph = (h * ratio_y).round();
     let (Some(canvas_host), Some(image_host)) =
         (state.canvas_host.clone(), state.image_host.clone())
     else {
@@ -120,59 +138,70 @@ pub fn draw_wgpu_raster_shape(
         return;
     };
     if version != shape_data.last_content_id
-        || w != f64::from(shape_data.last_w)
-        || h != f64::from(shape_data.last_h)
-        || pixel_ratio != f64::from(shape_data.last_pixel_ratio)
+        || w != shape_data.last_w
+        || h != shape_data.last_h
+        || ratio_x != shape_data.last_pixel_ratio_x
+        || ratio_y != shape_data.last_pixel_ratio_y
     {
-        let pw = (w * pixel_ratio).round();
-        let ph = (h * pixel_ratio).round();
-        let old_pw = if shape_data.last_w > 0.0 {
-            (shape_data.last_w * shape_data.last_pixel_ratio).round()
-        } else {
-            0.0
-        };
-        let old_ph = if shape_data.last_h > 0.0 {
-            (shape_data.last_h * shape_data.last_pixel_ratio).round()
-        } else {
-            0.0
-        };
-        if pw != f64::from(old_pw) || ph != f64::from(old_ph) {
+        // The backing only grows, each side to the largest raster it has had to hold.
+        if pw > shape_data.alloc_w || ph > shape_data.alloc_h {
+            let alloc_w = pw.max(shape_data.alloc_w);
+            let alloc_h = ph.max(shape_data.alloc_h);
             if let Some(image) = &shape_data.image {
                 destroy_wgpu_premultiplied_image_texture(state, image);
             }
             let surfaces = &mut ensure_scene2d_wgpu_runtime(state).canvas_host_surfaces;
             destroy_canvas_host_surface(surfaces, &surface);
-            let Some(new_surface) = create_canvas_host_surface(surfaces, &canvas_host, pw, ph)
+            let Some(new_surface) =
+                create_canvas_host_surface(surfaces, &canvas_host, alloc_w, alloc_h)
             else {
                 shape_data.surface = None;
                 shape_data.image = None;
+                shape_data.alloc_w = 0.0;
+                shape_data.alloc_h = 0.0;
                 return;
             };
             shape_data.surface = Some(new_surface.clone());
             shape_data.image = create_wgpu_surface_image(&image_host, &new_surface);
+            shape_data.alloc_w = alloc_w;
+            shape_data.alloc_h = alloc_h;
             surface = new_surface;
         }
         let context_handle = surface.read().unwrap().context.clone();
         let context = context_handle.handle.clone();
+        // A raster smaller than the backing must not leave an earlier, larger one around it.
+        context.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+        context.clear_rect(0.0, 0.0, shape_data.alloc_w, shape_data.alloc_h);
         context.set_transform(
-            pixel_ratio,
+            ratio_x,
             0.0,
             0.0,
-            pixel_ratio,
-            -raster.x * pixel_ratio,
-            -raster.y * pixel_ratio,
+            ratio_y,
+            -raster.x * ratio_x,
+            -raster.y * ratio_y,
         );
-        context.clear_rect(raster.x, raster.y, w, h);
         rasterizer(&context_handle, &commands, state);
         context.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         if let Some(image) = &shape_data.image {
             invalidate_wgpu_surface_image(state, image);
         }
         shape_data.last_content_id = version;
-        shape_data.last_pixel_ratio = pixel_ratio;
+        shape_data.last_pixel_ratio_x = ratio_x;
+        shape_data.last_pixel_ratio_y = ratio_y;
         shape_data.last_w = w;
         shape_data.last_h = h;
     }
+    // The raster occupies the backing's top-left pw by ph pixels.
+    let u1 = if shape_data.alloc_w > 0.0 {
+        (pw / shape_data.alloc_w) as f32
+    } else {
+        1.0
+    };
+    let v1 = if shape_data.alloc_h > 0.0 {
+        (ph / shape_data.alloc_h) as f32
+    } else {
+        1.0
+    };
 
     ensure_wgpu_quad_batch_resources(state);
 
@@ -214,8 +243,8 @@ pub fn draw_wgpu_raster_shape(
         h,
         0.0,
         0.0,
-        1.0,
-        1.0,
+        u1,
+        v1,
         render_proxy.alpha,
     );
     pack_wgpu_quad_batch_material_instance(

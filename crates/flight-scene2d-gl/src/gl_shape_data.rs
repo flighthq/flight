@@ -27,16 +27,21 @@ pub fn create_gl_shape_data(
 
 // Shared by all three shape strategies so a node keeps one cache whichever one draws it. Both halves
 // start empty: nothing is allocated until a strategy needs it.
+// flight-lint: allow(f64) the texture limit joins the f64 raster sizes it caps (Task Q)
 pub fn initialize_gl_shape_data(
     out: &mut GlShapeRendererData,
-    _state: &GlRenderState,
+    state: &GlRenderState,
     _source: &NodeRef,
 ) {
+    out.alloc_h = 0.0;
+    out.alloc_w = 0.0;
     out.image = None;
     out.last_content_id = -1;
     out.last_h = 0.0;
-    out.last_pixel_ratio = 0.0;
+    out.last_pixel_ratio_x = 0.0;
+    out.last_pixel_ratio_y = 0.0;
     out.last_w = 0.0;
+    out.max_texture_size = f64::from(unsafe { state.gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE) });
     out.mesh_version = -1;
     out.meshes = None;
     out.surface = None;

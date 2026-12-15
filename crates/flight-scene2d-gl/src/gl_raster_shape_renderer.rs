@@ -9,7 +9,7 @@ use flight_render::{
     destroy_canvas_host_surface, emit_render_registry_miss,
 };
 use flight_render_gl::{GlRenderState, bind_gl_image_resource_texture};
-use flight_scene2d::{compute_raster_origin, compute_raster_pixel_ratio, compute_raster_rectangle};
+use flight_scene2d::{compute_raster_origin, compute_raster_pixel_scale, compute_raster_rectangle};
 use flight_shape::contract::SHAPE_KIND;
 use flight_surface::SurfaceRef;
 use flight_texture::TextureColorSpace;
@@ -80,19 +80,14 @@ pub fn draw_gl_raster_shape(
         return;
     }
 
-    // The raster is the shape's own pixels at the scale it asks for: the display's pixel ratio, or a
-    // fixed scale the transform then stretches. Its rectangle is the bounds grown outward to whole
-    // raster pixels, so the texture holds exactly w * pixel_ratio by h * pixel_ratio pixels and the
-    // quad below covers exactly that rectangle: each texel lands on one pixel cell, unstretched. The
-    // pixel ratio joins the invalidation check because a changed scale must re-rasterize.
+    // The raster is the shape's own pixels at the scale it asks for: the display's pixel ratio, a fixed
+    // scale the transform then stretches, or the shape's on-screen scale on each axis, capped to the
+    // device's largest texture. Its rectangle is the bounds grown outward to whole raster pixels, so the
+    // raster holds exactly w * ratio_x by h * ratio_y pixels and the quad below covers exactly that
+    // rectangle: each texel lands on one pixel cell, unstretched. The ratios join the invalidation
+    // check because a changed scale must re-rasterize.
     let (raster_scale_mode, raster_scale) = get_gl_shape_raster_scale(&*source);
     let display_pixel_ratio = state.render.pixel_ratio;
-    let pixel_ratio =
-        compute_raster_pixel_ratio(raster_scale_mode, raster_scale, display_pixel_ratio);
-    let mut raster = create_rectangle(0.0, 0.0, 0.0, 0.0);
-    compute_raster_rectangle(&mut raster, &bounds, pixel_ratio);
-    let w = raster.width;
-    let h = raster.height;
     let (Some(canvas_host), Some(image_host)) =
         (state.canvas_host.clone(), state.image_host.clone())
     else {
@@ -102,6 +97,23 @@ pub fn draw_gl_raster_shape(
     let Some(shape_data) = get_gl_shape_data(&mut *guard) else {
         return;
     };
+    let mut scale = create_vector2(0.0, 0.0);
+    compute_raster_pixel_scale(
+        &mut scale,
+        raster_scale_mode,
+        raster_scale,
+        &render_proxy.transform_2d,
+        display_pixel_ratio,
+        &bounds,
+        shape_data.max_texture_size,
+    );
+    let (ratio_x, ratio_y) = (scale.x, scale.y);
+    let mut raster = create_rectangle(0.0, 0.0, 0.0, 0.0);
+    compute_raster_rectangle(&mut raster, &bounds, ratio_x, ratio_y);
+    let w = raster.width;
+    let h = raster.height;
+    let pw = (w * ratio_x).round();
+    let ph = (h * ratio_y).round();
     let Some(mut surface) = acquire_gl_shape_raster_surface(
         &mut state.gl_runtime.borrow_mut().canvas_host_surfaces,
         &canvas_host,
@@ -111,23 +123,15 @@ pub fn draw_gl_raster_shape(
         return;
     };
     if version != shape_data.last_content_id
-        || w != f64::from(shape_data.last_w)
-        || h != f64::from(shape_data.last_h)
-        || pixel_ratio != f64::from(shape_data.last_pixel_ratio)
+        || w != shape_data.last_w
+        || h != shape_data.last_h
+        || ratio_x != shape_data.last_pixel_ratio_x
+        || ratio_y != shape_data.last_pixel_ratio_y
     {
-        let pw = (w * pixel_ratio).round();
-        let ph = (h * pixel_ratio).round();
-        let old_pw = if shape_data.last_w > 0.0 {
-            (shape_data.last_w * shape_data.last_pixel_ratio).round()
-        } else {
-            0.0
-        };
-        let old_ph = if shape_data.last_h > 0.0 {
-            (shape_data.last_h * shape_data.last_pixel_ratio).round()
-        } else {
-            0.0
-        };
-        if pw != f64::from(old_pw) || ph != f64::from(old_ph) {
+        // The backing only grows, each side to the largest raster it has had to hold.
+        if pw > shape_data.alloc_w || ph > shape_data.alloc_h {
+            let alloc_w = pw.max(shape_data.alloc_w);
+            let alloc_h = ph.max(shape_data.alloc_h);
             if let Some(image) = &shape_data.image {
                 delete_gl_premultiplied_image_texture(state, image);
             }
@@ -138,12 +142,14 @@ pub fn draw_gl_raster_shape(
             let new_surface = create_canvas_host_surface(
                 &mut state.gl_runtime.borrow_mut().canvas_host_surfaces,
                 &canvas_host,
-                pw,
-                ph,
+                alloc_w,
+                alloc_h,
             );
             let Some(new_surface) = new_surface else {
                 shape_data.surface = None;
                 shape_data.image = None;
+                shape_data.alloc_w = 0.0;
+                shape_data.alloc_h = 0.0;
                 return;
             };
             shape_data.surface = Some(new_surface.clone());
@@ -152,19 +158,23 @@ pub fn draw_gl_raster_shape(
                 .create_image_from_surface
                 .as_ref()
                 .map(|create| create(&erased));
+            shape_data.alloc_w = alloc_w;
+            shape_data.alloc_h = alloc_h;
             surface = new_surface;
         }
         let context = surface.read().unwrap().context.clone();
         let canvas = context.handle.clone();
+        // A raster smaller than the backing must not leave an earlier, larger one around it.
+        canvas.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+        canvas.clear_rect(0.0, 0.0, shape_data.alloc_w, shape_data.alloc_h);
         canvas.set_transform(
-            pixel_ratio,
+            ratio_x,
             0.0,
             0.0,
-            pixel_ratio,
-            -raster.x * pixel_ratio,
-            -raster.y * pixel_ratio,
+            ratio_y,
+            -raster.x * ratio_x,
+            -raster.y * ratio_y,
         );
-        canvas.clear_rect(raster.x, raster.y, w, h);
         rasterizer(&context, commands, state);
         canvas.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         // Re-reads the surface dimensions and bumps the resource version so the batch's
@@ -173,10 +183,22 @@ pub fn draw_gl_raster_shape(
             invalidate_gl_surface_image(state, image);
         }
         shape_data.last_content_id = version;
-        shape_data.last_pixel_ratio = pixel_ratio;
+        shape_data.last_pixel_ratio_x = ratio_x;
+        shape_data.last_pixel_ratio_y = ratio_y;
         shape_data.last_w = w;
         shape_data.last_h = h;
     }
+    // The raster occupies the backing's top-left pw by ph pixels.
+    let u1 = if shape_data.alloc_w > 0.0 {
+        (pw / shape_data.alloc_w) as f32
+    } else {
+        1.0
+    };
+    let v1 = if shape_data.alloc_h > 0.0 {
+        (ph / shape_data.alloc_h) as f32
+    } else {
+        1.0
+    };
     let image = shape_data.image.clone();
     drop(guard);
     drop(source);
@@ -226,8 +248,8 @@ pub fn draw_gl_raster_shape(
         h,
         0.0,
         0.0,
-        1.0,
-        1.0,
+        u1,
+        v1,
         render_proxy.alpha,
     );
     pack_gl_proxy_material_instance(state, render_proxy.material_data.as_ref(), start_instance);

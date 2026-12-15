@@ -892,4 +892,8 @@ pub enum RasterScaleMode {
     Display = 0,
     /// The node's `raster_scale`: rasterized once, then stretched by the transform.
     Fixed = 1,
+    /// The node's on-screen scale on each axis (its transform's axis lengths times the display ratio),
+    /// capped to the device's largest texture: a magnified shape stays sharp and re-rasterizes as its
+    /// scale changes. Shapes honour it; text rasterizes at the display ratio under it.
+    Screen = 2,
 }

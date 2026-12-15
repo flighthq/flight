@@ -79,7 +79,11 @@ function makeShapeData() {
     image: null,
     surface: null,
     lastContentId: -1,
-    lastPixelRatio: 0,
+    allocH: 0,
+    allocW: 0,
+    lastPixelRatioX: 0,
+    lastPixelRatioY: 0,
+    maxTextureSize: 0,
     lastW: 0,
     lastH: 0,
     meshVersion: -1,
@@ -149,6 +153,78 @@ describe('drawGlRasterShape', () => {
     // Device span x 0.75..15.75 grows to 0..16 and y 0.375..3.375 to 0..4, replayed from the grid origin.
     expect(created.sizes.filter(([width]) => width > 1)).toEqual([[16, 4]]);
     expect(created.transforms[0].map((value) => value + 0)).toEqual([1.5, 0, 0, 1.5, 0, 0]);
+  });
+
+  // The newest quad's sampled texture extent: the axis-aligned UV width and height.
+  function lastQuadUvExtent(state: ReturnType<typeof createGlState>['state']): [number, number] {
+    const runtime = getGlRenderStateRuntime(state);
+    const base = (runtime.quadBatchWriterCount - 1) * 13;
+    return [runtime.quadBatchWriterInstanceData[base + 8], runtime.quadBatchWriterInstanceData[base + 11]];
+  }
+
+  function screenNode(scaleX: number, scaleY: number): RenderProxy2D {
+    const node = makeShapeNode({ commands: solidShape().data.commands, version: 1, rasterScaleMode: 'screen' });
+    node.transform2D.a = scaleX;
+    node.transform2D.d = scaleY;
+    return node;
+  }
+
+  it('rasterizes at the on-screen scale on each axis under screen', () => {
+    // The 64 x 48 bounds at 3x by 0.5x on a 1x display: 192 by 24 pixels, where 'display' gives 64 by 48.
+    const { state } = createGlState();
+    setTestRasterHosts(state);
+    const created = recordTestRasterSurfaces(state);
+    registerGlStandardMaterial(state);
+    registerGlShapeRasterizer(state, vi.fn());
+
+    drawGlRasterShape(state, screenNode(3, 0.5));
+
+    expect(created.sizes.filter(([width]) => width > 1)).toEqual([[192, 24]]);
+    expect(lastQuadUvExtent(state)).toEqual([1, 1]);
+  });
+
+  it('grows the backing per axis and samples a smaller raster from its corner', () => {
+    const { state } = createGlState();
+    setTestRasterHosts(state);
+    const created = recordTestRasterSurfaces(state);
+    registerGlStandardMaterial(state);
+    const rasterizer = vi.fn();
+    registerGlShapeRasterizer(state, rasterizer);
+    const node = screenNode(3, 0.5);
+
+    drawGlRasterShape(state, node);
+    node.transform2D.a = 1;
+    node.transform2D.d = 1;
+    drawGlRasterShape(state, node);
+    node.transform2D.a = 0.5;
+    node.transform2D.d = 0.5;
+    drawGlRasterShape(state, node);
+
+    // Each side grows to the largest raster so far; the last, smaller raster reuses the backing.
+    expect(created.sizes.filter(([width]) => width > 1)).toEqual([
+      [192, 24],
+      [192, 48],
+    ]);
+    expect(rasterizer).toHaveBeenCalledTimes(3);
+    // The instance data is Float32Array, so the 32 / 192 fraction is stored at single precision.
+    expect(lastQuadUvExtent(state)).toEqual([Math.fround(32 / 192), 24 / 48]);
+  });
+
+  it('caps the raster to the device texture limit on each axis', () => {
+    const { state } = createGlState();
+    setTestRasterHosts(state);
+    const created = recordTestRasterSurfaces(state);
+    registerGlStandardMaterial(state);
+    registerGlShapeRasterizer(state, vi.fn());
+    const node = screenNode(100, 100);
+    (node.rendererData as { maxTextureSize: number }).maxTextureSize = 512;
+
+    drawGlRasterShape(state, node);
+
+    const [width, height] = created.sizes.filter(([w]) => w > 1)[0];
+    expect(width).toBeLessThanOrEqual(512);
+    expect(height).toBeLessThanOrEqual(512);
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(500);
   });
 
   it('rasterizes once at a fixed raster scale and ignores later display ratio changes', () => {

@@ -43,19 +43,66 @@ pub fn compute_raster_pixel_ratio(
     return display_pixel_ratio;
 }
 
-/// The local rectangle a raster of `bounds` covers at `pixel_ratio` device pixels per unit: `bounds`
-/// grown outward to whole raster pixels, so the raster is exactly `width * pixel_ratio` by
-/// `height * pixel_ratio` whole pixels and each texel maps onto one pixel cell of the local grid at that
-/// scale. Drawing the raster over this rectangle neither stretches it nor places its origin between
-/// pixels.
+/// The device pixels per unit a shape rasterizes at along each axis, written to `out`: under
+/// `RasterScaleMode::Screen` the node's on-screen scale (the length of `transform`'s x and y axes) times
+/// `display_pixel_ratio`, so a magnified shape stays sharp; under the other modes both axes take
+/// [`compute_raster_pixel_ratio`]. Each axis is then capped so a raster of `bounds` stays within
+/// `max_dimension` device pixels, the device's largest texture, after growing to whole pixels.
+// flight-lint: allow(f64) 2D geometry and the pixel ratio are f64 CPU values (Task Q)
+pub fn compute_raster_pixel_scale(
+    out: &mut Vector2,
+    mode: RasterScaleMode,
+    raster_scale: f64,
+    transform: &Matrix,
+    display_pixel_ratio: f64,
+    bounds: &Rectangle,
+    max_dimension: f64,
+) {
+    let ratio = compute_raster_pixel_ratio(mode, raster_scale, display_pixel_ratio);
+    let (mut x, mut y) = (ratio, ratio);
+    if mode == RasterScaleMode::Screen {
+        let axis = |a: f64, b: f64| {
+            let scale = a.hypot(b) * display_pixel_ratio;
+            if scale.is_finite() && scale > 0.0 {
+                scale
+            } else {
+                display_pixel_ratio
+            }
+        };
+        x = axis(transform.a, transform.b);
+        y = axis(transform.c, transform.d);
+    }
+    // Growing to whole pixels adds at most one pixel at each edge.
+    if max_dimension > 2.0 {
+        if bounds.width > 0.0 {
+            x = x.min((max_dimension - 2.0) / bounds.width);
+        }
+        if bounds.height > 0.0 {
+            y = y.min((max_dimension - 2.0) / bounds.height);
+        }
+    }
+    out.x = x;
+    out.y = y;
+}
+
+/// The local rectangle a raster of `bounds` covers at `pixel_ratio_x` by `pixel_ratio_y` device pixels
+/// per unit: `bounds` grown outward to whole raster pixels on each axis, so the raster is exactly
+/// `width * pixel_ratio_x` by `height * pixel_ratio_y` whole pixels and each texel maps onto one pixel
+/// cell of the local grid at that scale. Drawing the raster over this rectangle neither stretches it
+/// nor places its origin between pixels.
 // flight-lint: allow(f64) local geometry and the pixel ratio are f64 CPU values (Task Q)
-pub fn compute_raster_rectangle(out: &mut Rectangle, bounds: &Rectangle, pixel_ratio: f64) {
-    let left = (bounds.x * pixel_ratio).floor();
-    let top = (bounds.y * pixel_ratio).floor();
-    let right = ((bounds.x + bounds.width) * pixel_ratio).ceil();
-    let bottom = ((bounds.y + bounds.height) * pixel_ratio).ceil();
-    out.x = left / pixel_ratio;
-    out.y = top / pixel_ratio;
-    out.width = (right - left) / pixel_ratio;
-    out.height = (bottom - top) / pixel_ratio;
+pub fn compute_raster_rectangle(
+    out: &mut Rectangle,
+    bounds: &Rectangle,
+    pixel_ratio_x: f64,
+    pixel_ratio_y: f64,
+) {
+    let left = (bounds.x * pixel_ratio_x).floor();
+    let top = (bounds.y * pixel_ratio_y).floor();
+    let right = ((bounds.x + bounds.width) * pixel_ratio_x).ceil();
+    let bottom = ((bounds.y + bounds.height) * pixel_ratio_y).ceil();
+    out.x = left / pixel_ratio_x;
+    out.y = top / pixel_ratio_y;
+    out.width = (right - left) / pixel_ratio_x;
+    out.height = (bottom - top) / pixel_ratio_y;
 }

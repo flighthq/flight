@@ -7,7 +7,7 @@ import type { GlRenderState } from '@flighthq/render-gl/contract';
 import { createCanvasHostSurface, destroyCanvasHostSurface, BatchFormat } from '@flighthq/render/contract';
 import { RenderRegistryTable } from '@flighthq/render/contract';
 import type { RenderProxy2D, Scene2DRenderer } from '@flighthq/render/contract';
-import { computeRasterOrigin, computeRasterPixelRatio, computeRasterRectangle } from '@flighthq/scene2d/contract';
+import { computeRasterOrigin, computeRasterPixelScale, computeRasterRectangle } from '@flighthq/scene2d/contract';
 import type { Shape } from '@flighthq/shape/contract';
 import { ShapeKind } from '@flighthq/shape/contract';
 
@@ -50,23 +50,27 @@ export function drawGlRasterShape(state: GlRenderState, renderProxy: RenderProxy
   const bounds = getNodeLocalBoundsRectangle(source);
   if (bounds.width <= 0 || bounds.height <= 0) return;
 
-  // The raster is the shape's own pixels, so it is sized in device pixels and the replay is pre-scaled
-  // to match — the same treatment glTextLabel and glRichText give their offscreen canvases. The quad
-  // below stays in local units and samples the whole texture, so a denser raster is only sharper: none
-  // of the geometry, bounds, or batching moves with it. pixelRatio joins the invalidation check because
-  // a state that changes it must re-rasterize at the new density.
-  // The raster is the shape's own pixels at the scale it asks for: the display's pixel ratio, or a fixed
-  // scale the transform then stretches. Its rectangle is the bounds grown outward to whole raster pixels,
-  // so the texture holds exactly w * pixelRatio by h * pixelRatio pixels and the quad covers exactly that
-  // rectangle: each texel lands on one pixel cell, unstretched.
-  const pixelRatio = computeRasterPixelRatio(
+  // The raster is the shape's own pixels at the scale it asks for: the display's pixel ratio, a fixed scale
+  // the transform then stretches, or its on-screen scale on each axis, capped to the device's largest
+  // texture. Its rectangle is the bounds grown outward to whole raster pixels, so the raster holds exactly
+  // w * ratioX by h * ratioY pixels and the quad covers exactly that rectangle: each texel lands on one
+  // pixel cell, unstretched. The ratios join the invalidation check because a changed scale re-rasterizes.
+  computeRasterPixelScale(
+    rasterScale,
     source.data.rasterScaleMode ?? 'display',
     source.data.rasterScale ?? 1,
+    renderProxy.transform2D,
     state.pixelRatio,
+    bounds,
+    shapeData.maxTextureSize,
   );
-  computeRasterRectangle(rasterRectangle, bounds, pixelRatio);
+  const ratioX = rasterScale.x;
+  const ratioY = rasterScale.y;
+  computeRasterRectangle(rasterRectangle, bounds, ratioX, ratioY);
   const w = rasterRectangle.width;
   const h = rasterRectangle.height;
+  const pw = Math.round(w * ratioX);
+  const ph = Math.round(h * ratioY);
   if (state.canvasHost === null || state.imageHost === null) return;
   let surface = acquireGlShapeRasterSurface(state.canvasHost, state.imageHost, shapeData);
   if (surface === null) return;
@@ -74,13 +78,13 @@ export function drawGlRasterShape(state: GlRenderState, renderProxy: RenderProxy
     version !== shapeData.lastContentId ||
     w !== shapeData.lastW ||
     h !== shapeData.lastH ||
-    pixelRatio !== shapeData.lastPixelRatio
+    ratioX !== shapeData.lastPixelRatioX ||
+    ratioY !== shapeData.lastPixelRatioY
   ) {
-    const pw = Math.round(w * pixelRatio);
-    const ph = Math.round(h * pixelRatio);
-    const oldPw = shapeData.lastW > 0 ? Math.round(shapeData.lastW * shapeData.lastPixelRatio) : 0;
-    const oldPh = shapeData.lastH > 0 ? Math.round(shapeData.lastH * shapeData.lastPixelRatio) : 0;
-    if (pw !== oldPw || ph !== oldPh) {
+    // The backing only grows, each side to the largest raster it has had to hold.
+    if (pw > shapeData.allocW || ph > shapeData.allocH) {
+      const allocW = Math.max(pw, shapeData.allocW);
+      const allocH = Math.max(ph, shapeData.allocH);
       if (shapeData.image !== null) {
         const entry = runtime.context.textureSourcePremultipliedTextureCache.get(shapeData.image);
         if (entry !== undefined) {
@@ -89,36 +93,39 @@ export function drawGlRasterShape(state: GlRenderState, renderProxy: RenderProxy
         }
       }
       destroyCanvasHostSurface(surface);
-      const newSurface = createCanvasHostSurface(state.canvasHost, pw, ph);
+      const newSurface = createCanvasHostSurface(state.canvasHost, allocW, allocH);
       if (newSurface === null) {
         shapeData.surface = null;
         shapeData.image = null;
+        shapeData.allocW = 0;
+        shapeData.allocH = 0;
         return;
       }
       shapeData.surface = newSurface;
       shapeData.image = state.imageHost.createImageFromSurface?.(newSurface) ?? null;
+      shapeData.allocW = allocW;
+      shapeData.allocH = allocH;
       surface = newSurface;
     }
     const { context } = surface;
-    context.setTransform(
-      pixelRatio,
-      0,
-      0,
-      pixelRatio,
-      -rasterRectangle.x * pixelRatio,
-      -rasterRectangle.y * pixelRatio,
-    );
-    context.clearRect(rasterRectangle.x, rasterRectangle.y, w, h);
+    // A raster smaller than the backing must not leave an earlier, larger one around it.
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, shapeData.allocW, shapeData.allocH);
+    context.setTransform(ratioX, 0, 0, ratioY, -rasterRectangle.x * ratioX, -rasterRectangle.y * ratioY);
     rasterizer(context, commands, state);
     context.setTransform(1, 0, 0, 1, 0, 0);
     // Re-reads the surface dimensions and bumps the resource version so the batch's version-aware cache
     // re-uploads from the updated backing store.
     if (shapeData.image !== null) invalidateImageResource(shapeData.image);
     shapeData.lastContentId = version;
-    shapeData.lastPixelRatio = pixelRatio;
+    shapeData.lastPixelRatioX = ratioX;
+    shapeData.lastPixelRatioY = ratioY;
     shapeData.lastW = w;
     shapeData.lastH = h;
   }
+  // The raster occupies the backing's top-left pw by ph pixels.
+  const u1 = shapeData.allocW > 0 ? pw / shapeData.allocW : 1;
+  const v1 = shapeData.allocH > 0 ? ph / shapeData.allocH : 1;
 
   ensureGlQuadBatchShader(state);
 
@@ -148,7 +155,7 @@ export function drawGlRasterShape(state: GlRenderState, renderProxy: RenderProxy
   rasterShapeTransform.d = t.d;
   rasterShapeTransform.tx = tx;
   rasterShapeTransform.ty = ty;
-  writeGlQuadBatchInstance(d, base, rasterShapeTransform, w, h, 0, 0, 1, 1, renderProxy.alpha);
+  writeGlQuadBatchInstance(d, base, rasterShapeTransform, w, h, 0, 0, u1, v1, renderProxy.alpha);
   packGlQuadBatchMaterialInstance(state, renderProxy.materialData, startInstance);
   recordGlQuadBatchColorScaleBias(state, renderProxy.colorMatrix ?? renderProxy.colorScaleBias, startInstance);
   runtime.quadBatchWriterCount++;
@@ -171,3 +178,4 @@ export const glRasterShapeRenderer: Scene2DRenderer = {
 const rasterShapeTransform = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 const rasterRectangle = createRectangle();
 const rasterOrigin = createVector2();
+const rasterScale = createVector2();

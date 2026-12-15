@@ -29,7 +29,19 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 function makeShapeData() {
-  return { surface: null, lastContentId: -1, lastPixelRatio: 0, lastW: 0, lastH: 0, meshVersion: -1, meshes: null };
+  return {
+    surface: null,
+    lastContentId: -1,
+    allocH: 0,
+    allocW: 0,
+    lastPixelRatioX: 0,
+    lastPixelRatioY: 0,
+    maxTextureSize: 0,
+    lastW: 0,
+    lastH: 0,
+    meshVersion: -1,
+    meshes: null,
+  };
 }
 
 function makeShapeNode(data: Record<string, unknown>, rendererData: unknown = makeShapeData()): RenderProxy2D {

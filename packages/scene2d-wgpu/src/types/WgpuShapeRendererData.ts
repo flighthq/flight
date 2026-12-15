@@ -15,10 +15,15 @@ import type { WgpuShapeMesh } from './WgpuShapeMesh.ts';
 // and the surface is allocated on first rasterization rather than with the node, so a mesh-only scene
 // carries none. `surface` provides the 2D drawing context; `image` is the uploadable texture source.
 export interface WgpuShapeRendererData extends RendererData {
+  // The raster surface's allocated size in device pixels. It only grows: a smaller raster draws into its
+  // top-left corner and samples that part, so a shape whose scale animates does not reallocate.
+  allocH: number;
+  allocW: number;
   image: ImageResource | null;
   lastContentId: number;
   lastH: number;
-  lastPixelRatio: number;
+  lastPixelRatioX: number;
+  lastPixelRatioY: number;
   lastW: number;
   meshBuffers: WgpuShapeMeshBuffers;
   meshVersion: number;

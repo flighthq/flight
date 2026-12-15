@@ -24,10 +24,13 @@ pub fn create_wgpu_shape_data(
     _source: &NodeRef,
 ) -> Option<RendererDataRef> {
     let mut out: WgpuShapeRendererData = allocate_entity();
+    out.alloc_h = 0.0;
+    out.alloc_w = 0.0;
     out.image = None;
     out.surface = None;
     out.last_content_id = -1;
-    out.last_pixel_ratio = 0.0;
+    out.last_pixel_ratio_x = 0.0;
+    out.last_pixel_ratio_y = 0.0;
     out.last_w = 0.0;
     out.last_h = 0.0;
     out.mesh_version = -1;

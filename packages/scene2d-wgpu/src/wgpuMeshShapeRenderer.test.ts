@@ -53,7 +53,10 @@ function makeShapeData() {
   return {
     surface: null,
     lastContentId: -1,
-    lastPixelRatio: 0,
+    allocH: 0,
+    allocW: 0,
+    lastPixelRatioX: 0,
+    lastPixelRatioY: 0,
     lastW: 0,
     lastH: 0,
     meshVersion: -1,

@@ -32,17 +32,57 @@ export function computeRasterPixelRatio(mode: RasterScaleMode, rasterScale: numb
   return displayPixelRatio;
 }
 
-// The local rectangle a raster of `bounds` covers at `pixelRatio` device pixels per unit: `bounds` grown
-// outward to whole raster pixels, so the raster is exactly width * pixelRatio by height * pixelRatio whole
-// pixels and each texel maps onto one pixel cell of the local grid at that scale. Drawing the raster over
-// this rectangle neither stretches it nor places its origin between pixels. `out` may alias `bounds`.
-export function computeRasterRectangle(out: RectangleLike, bounds: Readonly<RectangleLike>, pixelRatio: number): void {
-  const left = Math.floor(bounds.x * pixelRatio);
-  const top = Math.floor(bounds.y * pixelRatio);
-  const right = Math.ceil((bounds.x + bounds.width) * pixelRatio);
-  const bottom = Math.ceil((bounds.y + bounds.height) * pixelRatio);
-  out.x = left / pixelRatio;
-  out.y = top / pixelRatio;
-  out.width = (right - left) / pixelRatio;
-  out.height = (bottom - top) / pixelRatio;
+// The device pixels per unit a shape rasterizes at along each axis, written to `out`: under 'screen' the
+// node's on-screen scale (the length of `transform`'s x and y axes) times displayPixelRatio, so a magnified
+// shape stays sharp; under the other modes both axes take computeRasterPixelRatio. Each axis is then capped
+// so a raster of `bounds` stays within `maxDimension` device pixels, the device's largest texture, after
+// growing to whole pixels.
+export function computeRasterPixelScale(
+  out: Vector2Like,
+  mode: RasterScaleMode,
+  rasterScale: number,
+  transform: Readonly<MatrixLike>,
+  displayPixelRatio: number,
+  bounds: Readonly<RectangleLike>,
+  maxDimension: number,
+): void {
+  const ratio = computeRasterPixelRatio(mode, rasterScale, displayPixelRatio);
+  let x = ratio;
+  let y = ratio;
+  if (mode === 'screen') {
+    const axis = (a: number, b: number): number => {
+      const scale = Math.hypot(a, b) * displayPixelRatio;
+      return Number.isFinite(scale) && scale > 0 ? scale : displayPixelRatio;
+    };
+    x = axis(transform.a, transform.b);
+    y = axis(transform.c, transform.d);
+  }
+  // Growing to whole pixels adds at most one pixel at each edge.
+  if (maxDimension > 2) {
+    if (bounds.width > 0) x = Math.min(x, (maxDimension - 2) / bounds.width);
+    if (bounds.height > 0) y = Math.min(y, (maxDimension - 2) / bounds.height);
+  }
+  out.x = x;
+  out.y = y;
+}
+
+// The local rectangle a raster of `bounds` covers at pixelRatioX by pixelRatioY device pixels per unit:
+// `bounds` grown outward to whole raster pixels on each axis, so the raster is exactly width * pixelRatioX by
+// height * pixelRatioY whole pixels and each texel maps onto one pixel cell of the local grid at that scale.
+// Drawing the raster over this rectangle neither stretches it nor places its origin between pixels. `out`
+// may alias `bounds`.
+export function computeRasterRectangle(
+  out: RectangleLike,
+  bounds: Readonly<RectangleLike>,
+  pixelRatioX: number,
+  pixelRatioY: number,
+): void {
+  const left = Math.floor(bounds.x * pixelRatioX);
+  const top = Math.floor(bounds.y * pixelRatioY);
+  const right = Math.ceil((bounds.x + bounds.width) * pixelRatioX);
+  const bottom = Math.ceil((bounds.y + bounds.height) * pixelRatioY);
+  out.x = left / pixelRatioX;
+  out.y = top / pixelRatioY;
+  out.width = (right - left) / pixelRatioX;
+  out.height = (bottom - top) / pixelRatioY;
 }

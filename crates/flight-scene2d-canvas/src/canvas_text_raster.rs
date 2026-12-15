@@ -30,7 +30,7 @@ pub fn apply_canvas_text_raster(state: &CanvasRenderState, raster: &CanvasTextRa
 
 /// Explains which of a text node's raster controls the canvas renderer leaves unapplied. Glyph
 /// antialiasing, hinting and positioning are the active target's canvas host's to apply (see
-/// `explain_canvas_text_raster`); a browser canvas applies none. A fixed raster scale is always
+/// `explain_canvas_text_raster`); a browser canvas applies none. A fixed or screen raster scale is always
 /// unapplied here: text is filled at the target's own resolution, never rasterized once and
 /// stretched, and it is reported as `rasterScale` rather than approximated. Smoothing samples a
 /// rasterized bitmap, which this renderer does not make, so it is never listed.
@@ -55,7 +55,7 @@ pub fn explain_canvas_scene2d_text_raster(
             out.unsupported.push("hinting".to_string());
         }
     }
-    if raster_scale_mode == RasterScaleMode::Fixed {
+    if raster_scale_mode != RasterScaleMode::Display {
         out.unsupported.push("rasterScale".to_string());
     }
 }

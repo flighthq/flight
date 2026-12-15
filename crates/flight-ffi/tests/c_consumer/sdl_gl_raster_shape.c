@@ -5,7 +5,10 @@
  * (11, 5), so red covers exactly columns 11..30 and rows 5..14 with crisp edges: column 10 and row 4 are
  * background, and column 30 and row 14 are red. Without the snap the quad sits at 10.5 and its columns
  * shift to 10..29. The caller-chosen raster scale then reaches the shape through the generated accessors:
- * a fixed scale of 3 rasterizes once at 3x and draws the same crisp rectangle.
+ * a fixed scale of 3 rasterizes once at 3x and draws the same crisp rectangle. Under the screen mode (2)
+ * the shape rasterizes at its on-screen scale on each axis: scaled 1.5x by 2x at whole-pixel (10, 4) it
+ * covers exactly columns 10..39 and rows 4..23, and its edge pixels are full red rather than the blend a
+ * 20x10 raster stretched by the transform would leave.
  */
 
 #include <stdbool.h>
@@ -41,6 +44,41 @@ static bool is_red(int x, int y) {
 static bool is_blue(int x, int y) {
   const unsigned char *pixel = pixel_at(x, y);
   return pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 255;
+}
+
+/* Draws root into a blue target and reads it back into frame. */
+static int draw_frame(FlightSdlGlHost *host, void *state, FlightNode *root) {
+  void *target = flight_create_gl_screen_render_target(host, WIDTH, HEIGHT);
+  void *proxies = flight_create_gl_scene_2d_render_proxies(host);
+  void *blue = flight_create_render_target_clear_color(0.0f, 0.0f, 1.0f, 1.0f);
+  CHECK(target != NULL && proxies != NULL && blue != NULL);
+  CHECK(flight_clear_gl_render_target(target, blue));
+  CHECK(flight_prepare_gl_scene_2d_render(state, proxies, root));
+  void *pass = flight_begin_gl_render_pass(state, target, NULL);
+  CHECK(pass != NULL);
+  flight_render_gl_scene2d(state, proxies, pass, root, NULL);
+  CHECK(flight_end_gl_render_pass(state, pass));
+  flight_free_gl_render_pass(pass);
+  CHECK(flight_read_sdl_host_gl_pixels(host, 0, 0, WIDTH, HEIGHT, frame, sizeof frame));
+  flight_free_render_target_clear(blue);
+  flight_free_gl_scene_2d_render_proxies(proxies);
+  flight_free_gl_screen_render_target(target);
+  return 0;
+}
+
+/* The screen-mode rectangle: columns 10..39 and rows 4..23, edges full red, surroundings blue. */
+static int check_screen_scaled(FlightSdlGlHost *host, void *state, FlightNode *root) {
+  CHECK(draw_frame(host, state, root) == 0);
+  for (int y = 5; y <= 22; y += 17) {
+    if (!is_blue(9, y) || !is_red(10, y) || !is_red(39, y) || !is_blue(40, y)) {
+      const unsigned char *a = pixel_at(10, y);
+      const unsigned char *b = pixel_at(39, y);
+      fprintf(stderr, "screen row %d: x10=%u,%u,%u x39=%u,%u,%u\n", y, a[0], a[1], a[2], b[0], b[1], b[2]);
+      return 1;
+    }
+  }
+  CHECK(is_blue(20, 3) && is_red(20, 4) && is_red(20, 23) && is_blue(20, 24));
+  return 0;
 }
 
 static int draw_and_check(FlightSdlGlHost *host, void *state, FlightNode *root) {
@@ -138,6 +176,13 @@ int main(void) {
   CHECK(!flight_set_shape_raster_scale_mode(shape, 7u));
   CHECK(!flight_set_shape_raster_scale(root, 2.0));
   CHECK(draw_and_check(host, state, root) == 0);
+
+  /* Screen mode rasterizes at the node's on-screen scale on each axis. */
+  CHECK(flight_set_shape_raster_scale_mode(shape, 2u));
+  CHECK(flight_get_shape_raster_scale_mode(shape) == 2u);
+  CHECK(flight_set_node2d_x(shape, 10.0) && flight_set_node2d_y(shape, 4.0));
+  CHECK(flight_set_node2d_scale_x(shape, 1.5) && flight_set_node2d_scale_y(shape, 2.0));
+  CHECK(check_screen_scaled(host, state, root) == 0);
 
   flight_free_node(shape);
   flight_free_node(root);
