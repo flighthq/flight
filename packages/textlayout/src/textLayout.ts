@@ -110,6 +110,7 @@ function charAdvances(
   start: number,
   end: number,
   measure: TextMeasureFunction,
+  widths: Map<number, number>,
   startX = 0,
 ): void {
   out.length = 0;
@@ -124,10 +125,9 @@ function charAdvances(
   while (i < end) {
     const cp = text.codePointAt(i) ?? 0;
     const charLen = cp > 0xffff ? 2 : 1;
-    const char = text.slice(i, i + charLen);
     let advance: number;
 
-    if (char === '\t') {
+    if (cp === 9 /* \t */) {
       advance = getTabAdvance(currentX, tabStops, measure, format);
       out.push(advance);
       currentX += advance;
@@ -140,17 +140,50 @@ function charAdvances(
     if (kerningEnabled && nextStart < end && text.charCodeAt(nextStart) !== 9 /* \t */) {
       const nextCp = text.codePointAt(nextStart) ?? 0;
       const nextLen = nextCp > 0xffff ? 2 : 1;
-      const nextChar = text.slice(nextStart, nextStart + nextLen);
-      const nextW = measure(nextChar, format);
-      const pairW = measure(char + nextChar, format);
+      let nextW = widths.get(nextCp);
+      if (nextW === undefined) {
+        const measured: number = measure(text.slice(nextStart, nextStart + nextLen), format);
+        widths.set(nextCp, measured);
+        nextW = measured;
+      }
+      // A pair key sits above every single code point: first + (second + 1) * 0x110000.
+      const pairKey = cp + (nextCp + 1) * 0x110000;
+      let pairW = widths.get(pairKey);
+      if (pairW === undefined) {
+        const measured: number = measure(
+          text.slice(i, i + charLen) + text.slice(nextStart, nextStart + nextLen),
+          format,
+        );
+        widths.set(pairKey, measured);
+        pairW = measured;
+      }
       advance = pairW - nextW;
     } else {
-      advance = measure(char, format);
+      let charW = widths.get(cp);
+      if (charW === undefined) {
+        const measured: number = measure(text.slice(i, i + charLen), format);
+        widths.set(cp, measured);
+        charW = measured;
+      }
+      advance = charW;
     }
     out.push(advance);
     currentX += advance;
     i += charLen;
   }
+}
+
+// Layout measures every character and every kerning pair on its own, so the same one- and
+// two-code-point strings are measured over and over. A layout remembers those widths for its own
+// duration only, so a face loaded between layouts is always seen. Widths are kept per format object:
+// a different object, even an equal one, measures afresh.
+function getShortRunWidths(shortRuns: Map<TextFormat, Map<number, number>>, format: TextFormat): Map<number, number> {
+  let widths = shortRuns.get(format);
+  if (widths === undefined) {
+    widths = new Map();
+    shortRuns.set(format, widths);
+  }
+  return widths;
 }
 
 // Writes a format's line ascent and descent in pixels to _verticalMetrics: the host font's own values
@@ -216,6 +249,8 @@ function buildGroups(
   let rangeIndex = 0;
   let formatRange = formatRanges[0];
   let currentFormat: TextFormat = { ...formatRange.format };
+  // Short-run widths measured so far in this layout, per format object (see getShortRunWidths).
+  const shortRuns = new Map<TextFormat, Map<number, number>>();
 
   // Paragraph-level properties — taken from the first character of each paragraph.
   let leftMargin = currentFormat.leftMargin ?? 0;
@@ -427,7 +462,16 @@ function buildGroups(
           activeGroup.endIndex = rangeEnd;
         }
 
-        charAdvances(activeGroup.positions, text, currentFormat, idx, rangeEnd, measure, offsetX + baseX());
+        charAdvances(
+          activeGroup.positions,
+          text,
+          currentFormat,
+          idx,
+          rangeEnd,
+          measure,
+          getShortRunWidths(shortRuns, currentFormat),
+          offsetX + baseX(),
+        );
         const spanWidth = sumAdvances(activeGroup.positions);
         activeGroup.offsetX = offsetX + baseX();
         activeGroup.ascent = ascent;
@@ -466,7 +510,9 @@ function buildGroups(
     if (start >= end) return { inkWidth: 0, positions: [], tracking: [], width: 0 };
 
     const savedRangeIndex = rangeIndex;
-    const savedFormat = { ...currentFormat };
+    // currentFormat is only ever replaced, never mutated, so the reference itself is the snapshot,
+    // and spans measured after the restore keep sharing its short-run widths.
+    const savedFormat = currentFormat;
     const savedFormatRange = formatRange;
 
     let idx = start;
@@ -483,6 +529,7 @@ function buildGroups(
           idx,
           rangeEnd,
           measure,
+          getShortRunWidths(shortRuns, currentFormat),
           offsetX + baseX() + sumAdvances(allPositions),
         );
         const tracking = currentFormat.letterSpacing ?? 0;

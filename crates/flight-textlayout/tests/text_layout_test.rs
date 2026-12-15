@@ -955,6 +955,84 @@ mod compute_text_layout {
         let result = do_layout(params);
         assert!(result.num_lines >= 2);
     }
+
+    // A measure that records every string it is asked for, at 10 per code point.
+    fn recording_measure() -> (TextMeasureFunction, Arc<std::sync::Mutex<Vec<String>>>) {
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let record = asked.clone();
+        let measure: TextMeasureFunction = Arc::new(move |text: &str, _format: &TextFormat| {
+            record.lock().unwrap().push(text.to_string());
+            return text.chars().count() as f32 * 10.0;
+        });
+        return (measure, asked);
+    }
+
+    #[test]
+    fn measures_each_repeated_character_and_kerning_pair_once_per_layout() {
+        let (measure, asked) = recording_measure();
+        let mut params = single_range_params("abab", 200.0);
+        params.measure = measure;
+        let result = do_layout(params);
+        let mut asked = asked.lock().unwrap().clone();
+        asked.sort();
+        assert_eq!(asked, ["a", "ab", "b", "ba"]);
+        assert_eq!(result.groups[0].positions, [10.0, 10.0, 10.0, 10.0]);
+    }
+
+    // Nothing is remembered between layouts, so a measure that changes (a face loaded between
+    // them) is seen by the next one.
+    #[test]
+    fn sees_a_changed_measure_on_the_next_layout() {
+        let scale = Arc::new(AtomicU32::new(10));
+        let read = scale.clone();
+        let mut params = single_range_params("aaaa", 200.0);
+        params.measure = Arc::new(move |text: &str, _format: &TextFormat| {
+            return text.chars().count() as f32 * read.load(Ordering::SeqCst) as f32;
+        });
+        assert_eq!(do_layout(params.clone()).groups[0].positions, [10.0; 4]);
+        scale.store(20, Ordering::SeqCst);
+        assert_eq!(do_layout(params).groups[0].positions, [20.0; 4]);
+    }
+
+    #[test]
+    fn measures_formats_that_differ_only_in_variations_separately() {
+        let plain = base_format();
+        let mut varied = base_format();
+        varied.variations = Some(Arc::new(vec![flight_textformat::FontVariation {
+            axis: "wght".to_string(),
+            value: 700.0,
+        }]));
+        let mut params = single_range_params("aaaa", 200.0);
+        params.format_ranges = vec![range(plain, 0, 2), range(varied, 2, 4)];
+        params.measure = Arc::new(|text: &str, format: &TextFormat| {
+            let per = if format.variations.is_some() {
+                20.0
+            } else {
+                10.0
+            };
+            return text.chars().count() as f32 * per;
+        });
+        let result = do_layout(params);
+        let positions: Vec<f32> = result
+            .groups
+            .iter()
+            .flat_map(|group| group.positions.clone())
+            .collect();
+        assert_eq!(positions, [10.0, 10.0, 20.0, 20.0]);
+    }
+
+    // A format range that ends inside a surrogate pair splits it: each half is measured as U+FFFD,
+    // the string the lossy slice yields, whether or not it repeats.
+    #[test]
+    fn measures_a_split_surrogate_pair_as_the_replacement_character() {
+        let (measure, asked) = recording_measure();
+        let mut params = single_range_params("\u{1F600}\u{1F600}", 200.0);
+        params.format_ranges = vec![range(base_format(), 0, 1), range(base_format(), 1, 4)];
+        params.measure = measure;
+        do_layout(params);
+        let asked = asked.lock().unwrap().clone();
+        assert!(asked.contains(&"\u{FFFD}".to_string()), "{asked:?}");
+    }
 }
 
 mod create_text_layout_result {

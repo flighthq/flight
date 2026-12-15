@@ -757,6 +757,52 @@ describe('computeTextLayout', () => {
     const result = doLayout(params);
     expect(result.numLines >= 2).toBe(true);
   });
+
+  // A measure that records every string it is asked for, at 10 per UTF-16 unit.
+  function recordingMeasure(asked: string[]): TextMeasureFunction {
+    return (text: string) => {
+      asked.push(text);
+      return text.length * 10;
+    };
+  }
+
+  it('measures each repeated character and kerning pair once per layout', () => {
+    const asked: string[] = [];
+    const params = singleRangeParams('abab', 200);
+    params.measure = recordingMeasure(asked);
+    const result = doLayout(params);
+    expect([...asked].sort()).toEqual(['a', 'ab', 'b', 'ba']);
+    expect(result.groups[0].positions).toEqual([10, 10, 10, 10]);
+  });
+
+  it('sees a changed measure on the next layout, as after a face loads', () => {
+    let scale = 10;
+    const params = singleRangeParams('aaaa', 200);
+    params.measure = (text: string) => text.length * scale;
+    expect(doLayout(params).groups[0].positions).toEqual([10, 10, 10, 10]);
+    scale = 20;
+    expect(doLayout(params).groups[0].positions).toEqual([20, 20, 20, 20]);
+  });
+
+  it('measures formats that differ only in variations separately', () => {
+    const plain = baseFormat();
+    const varied = { ...baseFormat(), variations: [{ axis: 'wght', value: 700 }] };
+    const params = singleRangeParams('aaaa', 200);
+    params.formatRanges = [range(plain, 0, 2), range(varied, 2, 4)];
+    params.measure = (text: string, format: Readonly<TextFormat>) =>
+      text.length * (format.variations !== undefined ? 20 : 10);
+    const positions = doLayout(params).groups.flatMap((group) => group.positions);
+    expect(positions).toEqual([10, 10, 20, 20]);
+  });
+
+  it('measures a lone surrogate as itself', () => {
+    const asked: string[] = [];
+    const params = singleRangeParams('\uD800a\uD800a', 200);
+    params.measure = recordingMeasure(asked);
+    doLayout(params);
+    expect(asked).toContain('\uD800');
+    expect(asked).toContain('\uD800a');
+  });
 });
 
 describe('createTextLayoutResult', () => {

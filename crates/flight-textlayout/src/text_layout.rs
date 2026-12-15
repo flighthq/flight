@@ -63,6 +63,8 @@ struct LayoutBuilder<'a> {
     break_index: Option<usize>,
     space_index: Option<usize>,
     active_group: Option<usize>,
+    // Short-run widths measured so far in this layout, per format (see `get_short_run_widths`).
+    short_runs: Vec<(TextFormat, ShortRunWidths)>,
 }
 
 pub fn create_text_layout_result() -> TextLayoutResult {
@@ -169,6 +171,7 @@ fn char_advances(
     start: usize,
     end: usize,
     measure: &TextMeasureFunction,
+    widths: &mut ShortRunWidths,
     start_x: f32,
 ) {
     out.clear();
@@ -180,8 +183,8 @@ fn char_advances(
     let mut index = start;
     while index < end {
         let char_length = utf16_code_point_len(text, index).min(end - index);
-        let character = utf16_slice(text, index, index + char_length);
-        if character == "\t" {
+        let code_point = get_utf16_lossy_code_point(text, index, char_length);
+        if code_point == 0x0009 {
             let advance = get_tab_advance(current_x, tab_stops, measure, format);
             out.push(advance);
             current_x += advance;
@@ -189,15 +192,25 @@ fn char_advances(
             continue;
         }
 
+        // Strings are built only when the memo misses; a key names exactly the string it stands for.
+        let character = || utf16_slice(text, index, index + char_length);
         let next_start = index + char_length;
         let advance = if kerning_enabled && next_start < end && text[next_start] != 0x0009 {
             let next_length = utf16_code_point_len(text, next_start).min(end - next_start);
-            let next_character = utf16_slice(text, next_start, next_start + next_length);
-            let next_width = measure(&next_character, format);
-            let pair = format!("{character}{next_character}");
-            measure(&pair, format) - next_width
+            let next_code_point = get_utf16_lossy_code_point(text, next_start, next_length);
+            let next_character = || utf16_slice(text, next_start, next_start + next_length);
+            let next_width = get_short_run_width(widths, u64::from(next_code_point), || {
+                return measure(&next_character(), format);
+            });
+            let pair_key = u64::from(code_point) | ((u64::from(next_code_point) + 1) << 21);
+            let pair_width = get_short_run_width(widths, pair_key, || {
+                return measure(&format!("{}{}", character(), next_character()), format);
+            });
+            pair_width - next_width
         } else {
-            measure(&character, format)
+            get_short_run_width(widths, u64::from(code_point), || {
+                measure(&character(), format)
+            })
         };
         out.push(advance);
         current_x += advance;
@@ -285,6 +298,42 @@ fn get_format_vertical_metrics(
     );
 }
 
+// The remembered width for `key`, or the one `measure` returns, which is then remembered.
+fn get_short_run_width(
+    widths: &mut ShortRunWidths,
+    key: u64,
+    measure: impl FnOnce() -> f32,
+) -> f32 {
+    return match widths.binary_search_by_key(&key, |(known, _)| *known) {
+        Ok(slot) => widths[slot].1,
+        Err(slot) => {
+            let width = measure();
+            widths.insert(slot, (key, width));
+            width
+        }
+    };
+}
+
+// Layout measures every character and every kerning pair on its own, so the same one- and
+// two-code-point strings are measured over and over. A layout remembers those widths for its own
+// duration only, so a face loaded between layouts is always seen; widths are kept per format, matched
+// by full equality, so any format difference (variations included) measures afresh.
+fn get_short_run_widths<'b>(
+    short_runs: &'b mut Vec<(TextFormat, ShortRunWidths)>,
+    format: &TextFormat,
+) -> &'b mut ShortRunWidths {
+    let slot = match short_runs.iter().position(|(known, _)| known == format) {
+        Some(slot) => slot,
+        None => {
+            // One allocation covers a typical label's characters and pairs without regrowing.
+            let widths = ShortRunWidths::with_capacity(64);
+            short_runs.push((format.clone(), widths));
+            short_runs.len() - 1
+        }
+    };
+    return &mut short_runs[slot].1;
+}
+
 fn get_tab_advance(
     current_x: f32,
     tab_stops: Option<&[f32]>,
@@ -301,6 +350,19 @@ fn get_tab_advance(
     let space_width = measure("    ", format) / 4.0;
     let tab_width = js_max(space_width, 1.0) * 4.0;
     return tab_width - (current_x % tab_width);
+}
+
+// The code point `utf16_slice` yields for `length` units at `index`: a lone surrogate decodes to
+// U+FFFD, as the lossy slice does, so equal keys always stand for equal measured strings.
+fn get_utf16_lossy_code_point(text: &[u16], index: usize, length: usize) -> u32 {
+    let first = u32::from(text[index]);
+    if length == 2 {
+        return 0x10000 + ((first - 0xd800) << 10) + (u32::from(text[index + 1]) - 0xdc00);
+    }
+    if (0xd800..0xe000).contains(&first) {
+        return 0xfffd;
+    }
+    return first;
 }
 
 pub fn is_text_layout_truncated(layout: &TextLayoutResult, params: &TextLayoutParams) -> bool {
@@ -477,6 +539,10 @@ fn write_line_metrics(out: &mut TextLayoutResult, groups: &[TextLayoutGroup]) {
     }
 }
 
+// Widths sorted by short-run key: one code point, or a pair packed as `first | (second + 1) << 21`.
+// A layout holds tens to a few hundred, so a binary search beats hashing.
+type ShortRunWidths = Vec<(u64, f32)>;
+
 // flight-lint: allow(sugar-delegates) private builder methods carry the pinned source closure's mutable layout algorithm state and are not public D18 method sugar
 impl<'a> LayoutBuilder<'a> {
     fn new(
@@ -532,6 +598,7 @@ impl<'a> LayoutBuilder<'a> {
             break_index: line_breaks.first().copied(),
             space_index: text.iter().position(|unit| *unit == 0x0020),
             active_group: None,
+            short_runs: Vec::new(),
         };
     }
 
@@ -801,6 +868,7 @@ impl<'a> LayoutBuilder<'a> {
             let range_end = end.min(self.format_ranges[self.range_index].end);
             if index < range_end {
                 let mut range_positions = Vec::new();
+                let start_x = self.offset_x + self.base_x() + sum_advances(&positions);
                 char_advances(
                     &mut range_positions,
                     self.text,
@@ -808,7 +876,8 @@ impl<'a> LayoutBuilder<'a> {
                     index,
                     range_end,
                     self.measure,
-                    self.offset_x + self.base_x() + sum_advances(&positions),
+                    get_short_run_widths(&mut self.short_runs, &self.current_format),
+                    start_x,
                 );
                 let range_tracking = self.current_format.letter_spacing.unwrap_or(0.0);
                 for position in range_positions {
@@ -867,6 +936,7 @@ impl<'a> LayoutBuilder<'a> {
                     index,
                     range_end,
                     self.measure,
+                    get_short_run_widths(&mut self.short_runs, &self.current_format),
                     self.offset_x + base_x,
                 );
                 let span_width = sum_advances(&positions);
