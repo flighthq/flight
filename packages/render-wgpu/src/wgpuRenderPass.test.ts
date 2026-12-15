@@ -11,6 +11,7 @@ import {
   endWgpuRenderPass,
   getWgpuActiveRenderPass,
   getWgpuCustomDrawPass,
+  getWgpuCustomDrawTarget,
   getWgpuRenderPassViewport,
   registerWgpuCustomNodeRenderer,
   resumeWgpuRenderPass,
@@ -250,6 +251,45 @@ describe('getWgpuCustomDrawPass', () => {
     endWgpuCustomDraw(draw);
     expect(getWgpuCustomDrawPass(draw)).toBeNull();
     expect(() => encoder.draw(3)).toThrow(/custom draw has ended/);
+    endWgpuRenderPass(pass);
+  });
+});
+
+describe('getWgpuCustomDrawTarget', () => {
+  it('reports the live attachments of the active pass, single-sample even when supersampled', async () => {
+    const state = await createWgpuRenderStateForTest();
+    for (const sampleCount of [1, 4]) {
+      const target = createWgpuTextureRenderTarget(state, 32, 16, undefined, undefined, sampleCount);
+      const pass = beginWgpuRenderPass(state, target);
+      const draw = beginWgpuCustomDraw(state)!;
+      expect(getWgpuCustomDrawTarget(draw)).toEqual({
+        colorFormat: target.format,
+        depthStencilFormat: 'depth24plus-stencil8',
+        sampleCount: 1,
+        stencilReference: 0,
+      });
+      endWgpuCustomDraw(draw);
+      endWgpuRenderPass(pass);
+    }
+  });
+
+  it('reports the stencil reference of the enclosing clip', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 16));
+    getWgpuRenderStateRuntime(state).currentMaskDepth = 2;
+    const draw = beginWgpuCustomDraw(state)!;
+    expect(getWgpuCustomDrawTarget(draw)!.stencilReference).toBe(2);
+    endWgpuCustomDraw(draw);
+    getWgpuRenderStateRuntime(state).currentMaskDepth = 0;
+    endWgpuRenderPass(pass);
+  });
+
+  it('returns null once the custom draw ends', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 16));
+    const draw = beginWgpuCustomDraw(state)!;
+    endWgpuCustomDraw(draw);
+    expect(getWgpuCustomDrawTarget(draw)).toBeNull();
     endWgpuRenderPass(pass);
   });
 });

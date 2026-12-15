@@ -5,6 +5,7 @@ import type { RenderProxy, RenderTargetClear } from '@flighthq/render/contract';
 
 import type {
   WgpuColor,
+  WgpuCustomDrawTarget,
   WgpuRenderPass,
   WgpuRenderPassEncoder,
   WgpuRenderPassViewport,
@@ -184,6 +185,22 @@ export function getWgpuCustomDrawPass(draw: WgpuCustomDraw): Omit<WgpuRenderPass
     setStencilReference: (reference) => pass().setStencilReference(reference),
     setVertexBuffer: (...args) => pass().setVertexBuffer(...args),
     setViewport: (...args) => pass().setViewport(...args),
+  };
+}
+
+// The formats, sample count and stencil reference a custom draw's pipelines must match, or null for an
+// ended draw.
+export function getWgpuCustomDrawTarget(draw: WgpuCustomDraw): WgpuCustomDrawTarget | null {
+  if (_customDraws.get(draw.state) !== draw) return null;
+  const runtime = getWgpuRenderStateRuntime(draw.state);
+  const pass = runtime.passStack[runtime.passStack.length - 1];
+  // Attachments in one pass share a sample count, so the depth-stencil texture reports the pass's.
+  const depthStencil = pass.target.depthStencilTexture;
+  return {
+    colorFormat: pass.target.format,
+    depthStencilFormat: depthStencil.format,
+    sampleCount: depthStencil.sampleCount,
+    stencilReference: runtime.currentMaskDepth,
   };
 }
 

@@ -40,6 +40,8 @@ export interface WgpuTexture {
   readonly dimension: WgpuTextureDimension;
   readonly format: WgpuTextureFormat;
   readonly height: number;
+  // Samples per texel of an attachment; Flight renders into single-sample (1) attachments.
+  readonly sampleCount: number;
   readonly width: number;
   createView(descriptor?: Readonly<WgpuTextureViewDescriptor>): WgpuTextureView;
   destroy(): void;

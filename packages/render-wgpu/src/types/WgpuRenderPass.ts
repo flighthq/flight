@@ -6,6 +6,16 @@ import type { WgpuRenderTarget } from './WgpuRenderTarget.ts';
 import type { WgpuTextureFormat } from './WgpuTextureFormat.ts';
 import type { WgpuTextureView } from './WgpuTextureView.ts';
 
+// What a custom draw's pipelines must match: the active pass's color and depth-stencil attachment
+// formats, their sample count, and the stencil reference of the clip the draw sits inside. Read from the
+// live attachments, so a pipeline built from it is compatible with the pass.
+export interface WgpuCustomDrawTarget {
+  colorFormat: WgpuTextureFormat;
+  depthStencilFormat: WgpuTextureFormat;
+  sampleCount: number;
+  stencilReference: number;
+}
+
 // The drawing bracket. beginWgpuRenderPass acquires one from a pool and endWgpuRenderPass returns it,
 // so a render loop allocates no pass per frame; using a handle after its end is a bug, exactly as with
 // any other acquire/release pair.

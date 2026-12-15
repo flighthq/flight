@@ -891,6 +891,18 @@ pub enum WgpuClipForm {
     Rect,
 }
 
+/// What a custom draw's pipelines must match (TS `WgpuCustomDrawTarget`): the active pass's color and
+/// depth-stencil attachment formats, their sample count, and the stencil reference of the clip the
+/// draw sits inside. Read from the live attachments, so a pipeline built from it is compatible with
+/// the pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WgpuCustomDrawTarget {
+    pub color_format: wgpu::TextureFormat,
+    pub depth_stencil_format: wgpu::TextureFormat,
+    pub sample_count: u32,
+    pub stencil_reference: u32,
+}
+
 /// The enclosing pass state one begin/end bracket saves and restores (TS `WgpuSavedPassState`).
 #[derive(Clone)]
 pub struct WgpuSavedPassState {

@@ -429,6 +429,148 @@ mod get_wgpu_active_render_pass_handle {
     }
 }
 
+mod get_wgpu_custom_draw_target {
+    use super::*;
+
+    fn compilation_options() -> wgpu::PipelineCompilationOptions<'static> {
+        return wgpu::PipelineCompilationOptions {
+            constants: &[],
+            zero_initialize_workgroup_memory: true,
+        };
+    }
+
+    // A depth-tested pipeline built only from the reported target, as a 3D caller would build it.
+    fn create_depth_tested_pipeline(
+        device: &wgpu::Device,
+        target: &WgpuCustomDrawTarget,
+    ) -> wgpu::RenderPipeline {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: None,
+            source: wgpu::ShaderSource::Wgsl(
+                "@vertex fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+                    let x = f32(i & 1u) * 2.0 - 1.0;
+                    let y = f32(i >> 1u) * 2.0 - 1.0;
+                    return vec4<f32>(x, y, 0.5, 1.0);
+                }
+                @fragment fn fs_main() -> @location(0) vec4<f32> { return vec4<f32>(1.0, 0.0, 0.0, 1.0); }"
+                    .into(),
+            ),
+        });
+        let stencil = wgpu::StencilFaceState {
+            compare: wgpu::CompareFunction::Equal,
+            fail_op: wgpu::StencilOperation::Keep,
+            depth_fail_op: wgpu::StencilOperation::Keep,
+            pass_op: wgpu::StencilOperation::Keep,
+        };
+        return device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: compilation_options(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                strip_index_format: None,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: None,
+                unclipped_depth: false,
+                polygon_mode: wgpu::PolygonMode::Fill,
+                conservative: false,
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: target.depth_stencil_format,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: wgpu::StencilState {
+                    front: stencil,
+                    back: stencil,
+                    read_mask: 0xff,
+                    write_mask: 0,
+                },
+                bias: wgpu::DepthBiasState {
+                    constant: 0,
+                    slope_scale: 0.0,
+                    clamp: 0.0,
+                },
+            }),
+            multisample: wgpu::MultisampleState {
+                count: target.sample_count,
+                mask: !0,
+                alpha_to_coverage_enabled: false,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: compilation_options(),
+                targets: &[Some(target.color_format.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+    }
+
+    #[test]
+    fn reports_the_live_attachments_of_the_active_pass() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let format = state.format;
+        for sample_count in [None, Some(4)] {
+            let target = texture_target_for_test(&state, 32.0, 16.0, None, sample_count);
+            let pass = begin_wgpu_render_pass(&mut state, &target, None);
+            let draw = begin_wgpu_custom_draw(pass.state).unwrap();
+            // A supersampled target renders at twice the extent; its attachments stay single-sample.
+            assert_eq!(
+                get_wgpu_custom_draw_target(&draw),
+                WgpuCustomDrawTarget {
+                    color_format: format,
+                    depth_stencil_format: wgpu::TextureFormat::Depth24PlusStencil8,
+                    sample_count: 1,
+                    stencil_reference: 0,
+                }
+            );
+            end_wgpu_custom_draw(draw);
+            end_wgpu_render_pass(pass);
+        }
+    }
+
+    #[test]
+    fn reports_the_stencil_reference_of_the_enclosing_clip() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let target = texture_target_for_test(&state, 32.0, 16.0, None, None);
+        let pass = begin_wgpu_render_pass(&mut state, &target, None);
+        get_wgpu_render_state_runtime_mut(pass.state).current_mask_depth = 2;
+        let draw = begin_wgpu_custom_draw(pass.state).unwrap();
+        assert_eq!(get_wgpu_custom_draw_target(&draw).stencil_reference, 2);
+        end_wgpu_custom_draw(draw);
+        get_wgpu_render_state_runtime_mut(pass.state).current_mask_depth = 0;
+        end_wgpu_render_pass(pass);
+    }
+
+    #[test]
+    fn builds_a_depth_tested_pipeline_the_pass_accepts() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let native = get_wgpu_render_state_native_device(&state);
+        let target = texture_target_for_test(&state, 32.0, 16.0, None, None);
+        let scope = native
+            .device
+            .push_error_scope(wgpu::ErrorFilter::Validation);
+        let pass = begin_wgpu_render_pass(&mut state, &target, None);
+        let mut draw = begin_wgpu_custom_draw(pass.state).unwrap();
+        let reported = get_wgpu_custom_draw_target(&draw);
+        let pipeline = create_depth_tested_pipeline(&native.device, &reported);
+        // SAFETY: only records commands on the lent encoder. The scope retains ownership.
+        let encoder = unsafe { get_wgpu_custom_draw_pass(&mut draw) };
+        encoder.set_pipeline(&pipeline);
+        encoder.set_stencil_reference(reported.stencil_reference);
+        encoder.draw(0..4, 0..1);
+        end_wgpu_custom_draw(draw);
+        end_wgpu_render_pass(pass);
+        assert!(block_on(scope.pop()).is_none());
+    }
+}
+
 mod get_wgpu_render_pass_viewport {
     use super::*;
 

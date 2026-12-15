@@ -48,45 +48,6 @@ pub fn begin_wgpu_custom_draw(state: &mut WgpuRenderState) -> Option<WgpuCustomD
     Some(WgpuCustomDraw { state })
 }
 
-/// Restores Flight's dynamic draw state in the same pass and frame.
-pub fn end_wgpu_custom_draw(draw: WgpuCustomDraw<'_>) {
-    drop(draw);
-}
-
-/// Lends the live native pass encoder with its borrow bounded by the custom draw.
-///
-/// # Safety
-/// The caller may record commands into this encoder and must leave the encoder in this slot.
-/// Moving, replacing, or ending the encoder would break the owning render pass's scope.
-pub unsafe fn get_wgpu_custom_draw_pass<'scope>(
-    draw: &'scope mut WgpuCustomDraw<'_>,
-) -> &'scope mut wgpu::RenderPass<'static> {
-    draw.state
-        .runtime
-        .render_pass
-        .as_mut()
-        .expect("an active custom draw has a pass encoder")
-}
-
-/// Gets the device, attachment format and current stencil depth for a custom pipeline.
-// flight-lint: allow(conform-extra) the native C recorder validates pipelines for the active pass
-pub fn get_wgpu_custom_draw_pipeline_target(
-    draw: &WgpuCustomDraw<'_>,
-) -> (wgpu::Device, wgpu::TextureFormat, u32) {
-    let state = &*draw.state;
-    let target = &state
-        .runtime
-        .pass_stack
-        .last()
-        .expect("an active custom draw has a target")
-        .target;
-    (
-        get_wgpu_render_state_native_device(state).device,
-        get_wgpu_render_target_format(target),
-        state.runtime.current_mask_depth,
-    )
-}
-
 /// Opens a render pass into `target` and returns the handle to draw through (TS
 /// `beginWgpuRenderPass`). Aspects named in `clear` are overwritten; omitted aspects load. Passes
 /// nest across targets: an offscreen pass opened inside a screen pass suspends it, and ending the
@@ -172,6 +133,11 @@ fn bind_wgpu_render_pass_target(
     };
 }
 
+/// Restores Flight's dynamic draw state in the same pass and frame.
+pub fn end_wgpu_custom_draw(draw: WgpuCustomDraw<'_>) {
+    drop(draw);
+}
+
 /// Ends the pass (TS `endWgpuRenderPass`): closes its encoder, restores the enclosing pass state,
 /// resumes the enclosing pass with load, and submits the frame when this pass opened it. The
 /// handle is consumed, so ending twice or out of order cannot be written; a stack the borrow did not
@@ -219,6 +185,61 @@ pub fn get_wgpu_active_render_pass_handle(
 ) -> Option<WgpuRenderPass<'_>> {
     let index = state.runtime.pass_stack.len().checked_sub(1)?;
     return Some(WgpuRenderPass { state, index });
+}
+
+/// Lends the live native pass encoder with its borrow bounded by the custom draw.
+///
+/// # Safety
+/// The caller may record commands into this encoder and must leave the encoder in this slot.
+/// Moving, replacing, or ending the encoder would break the owning render pass's scope.
+pub unsafe fn get_wgpu_custom_draw_pass<'scope>(
+    draw: &'scope mut WgpuCustomDraw<'_>,
+) -> &'scope mut wgpu::RenderPass<'static> {
+    draw.state
+        .runtime
+        .render_pass
+        .as_mut()
+        .expect("an active custom draw has a pass encoder")
+}
+
+/// Gets the device, attachment format and current stencil depth for a custom pipeline.
+// flight-lint: allow(conform-extra) the native C recorder validates pipelines for the active pass
+pub fn get_wgpu_custom_draw_pipeline_target(
+    draw: &WgpuCustomDraw<'_>,
+) -> (wgpu::Device, wgpu::TextureFormat, u32) {
+    let state = &*draw.state;
+    let target = &state
+        .runtime
+        .pass_stack
+        .last()
+        .expect("an active custom draw has a target")
+        .target;
+    (
+        get_wgpu_render_state_native_device(state).device,
+        get_wgpu_render_target_format(target),
+        state.runtime.current_mask_depth,
+    )
+}
+
+/// The formats, sample count and stencil reference a custom draw's pipelines must match (TS
+/// `getWgpuCustomDrawTarget`).
+pub fn get_wgpu_custom_draw_target(draw: &WgpuCustomDraw<'_>) -> WgpuCustomDrawTarget {
+    let state = &*draw.state;
+    let target = &state
+        .runtime
+        .pass_stack
+        .last()
+        .expect("an active custom draw has a target")
+        .target;
+    // Attachments in one pass share a sample count, so the depth-stencil texture reports the pass's.
+    let depth_stencil = get_wgpu_render_target_depth_stencil_view(target);
+    let depth_stencil = depth_stencil.texture();
+    return WgpuCustomDrawTarget {
+        color_format: get_wgpu_render_target_format(target),
+        depth_stencil_format: depth_stencil.format(),
+        sample_count: depth_stencil.sample_count(),
+        stencil_reference: state.runtime.current_mask_depth,
+    };
 }
 
 /// The logical extent of the innermost open pass (TS `getWgpuRenderPassViewport`). Panics outside

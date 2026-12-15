@@ -38,7 +38,12 @@ export type { WgpuQuadBatchResources } from './types/WgpuQuadBatchResources.ts';
 export type { WgpuTrianglesBuffers, WgpuTrianglesResources } from './types/WgpuTrianglesResources.ts';
 export type { WgpuQuadMaterialRenderer } from './types/WgpuQuadMaterialRenderer.ts';
 export type { WgpuRenderOptions } from './types/WgpuRenderOptions.ts';
-export type { WgpuRenderPass, WgpuRenderPassViewport, WgpuSavedPassState } from './types/WgpuRenderPass.ts';
+export type {
+  WgpuCustomDrawTarget,
+  WgpuRenderPass,
+  WgpuRenderPassViewport,
+  WgpuSavedPassState,
+} from './types/WgpuRenderPass.ts';
 export type {
   WgpuBindGroupLayouts,
   WgpuBitmapShader,
