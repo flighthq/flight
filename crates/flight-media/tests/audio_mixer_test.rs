@@ -817,6 +817,20 @@ mod set_audio_channel_emitter {
     }
 }
 
+mod set_audio_channel_send {
+    use super::*;
+
+    #[test]
+    fn requires_a_host_send_and_passes_the_live_source() {
+        let (_, _, _, mut host, mixer, bus, channel) = routed();
+        assert!(!set_audio_channel_send(&host, &mixer, &channel, &bus, 0.5));
+        host.set_source_send = Some(Arc::new(|graph, source, _, gain| {
+            graph.0 == 1 && source.0 == 20 && gain == 0.5
+        }));
+        assert!(set_audio_channel_send(&host, &mixer, &channel, &bus, 0.5));
+    }
+}
+
 mod set_audio_mixer_master_gain {
     use super::*;
 
@@ -872,6 +886,20 @@ mod set_audio_stream_emitter {
         );
         let events = state.lock().unwrap().events.clone();
         assert!(events.contains(&format!("emitter:1:{}:0,0,0", source.0)));
+    }
+}
+
+mod set_audio_stream_send {
+    use super::*;
+
+    #[test]
+    fn requires_a_live_stream_and_sanitizes_gain() {
+        let (_, device, streams, _, mut host, mixer, stream) = routed_stream();
+        let bus = create_audio_bus();
+        host.set_source_send = Some(Arc::new(|_, source, _, gain| source.0 != 0 && gain == 0.0));
+        assert!(!set_audio_stream_send(&host, &mixer, &stream, &bus, 0.0));
+        assert!(play_audio_stream(&device, &streams, AudioDeviceHandle(1), &stream));
+        assert!(set_audio_stream_send(&host, &mixer, &stream, &bus, f32::NAN));
     }
 }
 

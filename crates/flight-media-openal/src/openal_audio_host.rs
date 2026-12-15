@@ -534,6 +534,7 @@ fn create_openal_audio_capabilities(engine: &Arc<OpenAlEngine>) -> HostAudioCapa
                 });
             }))
         },
+        set_source_send: None,
         set_source_emitter: {
             let e = e.clone();
             Some(Arc::new(move |graph, source, emitter| {

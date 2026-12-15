@@ -404,6 +404,7 @@ pub(crate) fn mixer_host() -> (Arc<Mutex<MixerMockState>>, HostAudioMixerCapabil
             ));
             return true;
         })),
+        set_source_send: None,
         set_source_emitter: Some(Arc::new(move |graph, source, emitter| {
             let emitter_text = emitter.map_or("none".to_string(), |emitter| {
                 format!("{},{},{}", emitter.x, emitter.y, emitter.z)

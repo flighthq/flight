@@ -173,6 +173,8 @@ int main(int argc, char **argv) {
   CHECK(applied_effects != NULL && flight_get_audio_bus_effects_result_len(applied_effects) == 2);
   flight_get_audio_bus_effects_result_free(applied_effects);
   CHECK(flight_play_audio_stream(audio, audio_stream_host, audio_handle, audio_stream));
+  CHECK(flight_set_audio_stream_send(audio_mixer_host, audio_mixer, audio_stream, audio_aux, 0.5f));
+  CHECK(flight_set_audio_stream_send(audio_mixer_host, audio_mixer, audio_stream, audio_aux, 0.0f));
   CHECK(flight_is_audio_stream_playing(audio_stream));
   /* The stream carries its own chain, run on the voice before its gain and pan; the built-in engine
    * applies a high-pass there as it does on a bus, and the chain reads back. */

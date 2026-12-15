@@ -389,6 +389,48 @@ mod create_software_audio_mixer_capabilities {
     }
 
     #[test]
+    fn source_sends_copy_the_voice_after_pan_without_moving_the_dry_route() {
+        let rig = rig();
+        let graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+        let other = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+        let dry = (rig.mixer.create_bus_node)(graph, 0.5, 0.0);
+        let aux = (rig.mixer.create_bus_node)(graph, 1.0, 0.0);
+        let source = start(&rig);
+        (rig.mixer.route_source_to_bus)(graph, source, dry);
+        (rig.device.set_source_pan)(source, 1.0);
+        (rig.device.set_source_gain)(source, 0.5);
+        let send = rig.mixer.set_source_send.as_ref().unwrap();
+        assert!(send(graph, source, aux, 0.5));
+        assert!(!send(other, source, aux, 1.0));
+        assert_samples(&mix(&rig, 1), &[0.0, 0.25]);
+        assert!(send(graph, source, aux, 0.25));
+        assert_samples(&mix(&rig, 1), &[0.0, 0.225]);
+        assert!(send(graph, source, aux, 0.0));
+        assert_samples(&mix(&rig, 1), &[0.0, 0.175]);
+        assert!(send(graph, source, aux, 1.0));
+        (rig.mixer.destroy_bus_node)(graph, aux);
+        assert!(!send(graph, source, aux, 1.0));
+        assert_samples(&mix(&rig, 1), &[0.0, 0.2]);
+    }
+
+    #[test]
+    fn stream_sends_sum_on_the_bus_and_expire_with_the_graph() {
+        let rig = rig();
+        let graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+        let aux = (rig.mixer.create_bus_node)(graph, 0.5, 0.0);
+        let send = rig.mixer.set_source_send.as_ref().unwrap();
+        for _ in 0..2 {
+            let source = (rig.stream.create_stream_source)(rig.handle, 1, RATE);
+            assert!((rig.stream.queue_stream_samples)(source, &[0.2, 0.2]));
+            (rig.device.start_source)(source, 0.0, 0.0);
+            assert!(send(graph, source, aux, 0.5));
+        }
+        assert_samples(&mix(&rig, 1), &[0.5, 0.5]);
+        (rig.mixer.destroy_mixer_graph)(graph);
+        assert_samples(&mix(&rig, 1), &[0.4, 0.4]);
+    }
+
+    #[test]
     fn copies_a_bus_into_another_bus_through_a_send() {
         let rig = rig();
         let graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);

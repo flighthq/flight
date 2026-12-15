@@ -557,6 +557,19 @@ pub fn set_audio_channel_emitter(
     set_audio_mixer_voice_emitter(mixer, AudioMixerVoice::Channel(channel.clone()), emitter);
 }
 
+/// Sends a copy of the channel's current source to `target`. A new source starts without sends.
+/// Zero removes this send. Returns false when there is no live source or the host lacks sends.
+pub fn set_audio_channel_send(
+    host_audio_mixer: &HostAudioMixerCapability,
+    mixer: &Ref<AudioMixer>,
+    channel: &Ref<AudioChannel>,
+    target: &Ref<AudioBus>,
+    gain: f32,
+) -> bool {
+    let source = get_audio_channel_source_handle(channel);
+    return set_audio_voice_send(host_audio_mixer, mixer, source, target, gain);
+}
+
 pub fn set_audio_mixer_master_gain(
     host_audio_mixer: &HostAudioMixerCapability,
     mixer: &Ref<AudioMixer>,
@@ -632,6 +645,40 @@ pub fn set_audio_stream_emitter(
     emitter: Option<&Ref<AudioEmitter>>,
 ) {
     set_audio_mixer_voice_emitter(mixer, AudioMixerVoice::Stream(stream.clone()), emitter);
+}
+
+/// Sends a copy of the stream's current source to `target`. A new source starts without sends.
+/// Zero removes this send. Returns false when there is no live source or the host lacks sends.
+pub fn set_audio_stream_send(
+    host_audio_mixer: &HostAudioMixerCapability,
+    mixer: &Ref<AudioMixer>,
+    stream: &Ref<AudioStream>,
+    target: &Ref<AudioBus>,
+    gain: f32,
+) -> bool {
+    let source = get_audio_stream_source_handle(stream);
+    return set_audio_voice_send(host_audio_mixer, mixer, source, target, gain);
+}
+
+fn set_audio_voice_send(
+    host: &HostAudioMixerCapability,
+    mixer: &Ref<AudioMixer>,
+    source: AudioSourceHandle,
+    target: &Ref<AudioBus>,
+    gain: f32,
+) -> bool {
+    let Some(send) = host.set_source_send.as_ref() else {
+        return false;
+    };
+    if source.0 == 0 {
+        return false;
+    }
+    add_audio_bus_to_mixer(host, mixer, target);
+    let Some((graph, node, _)) = get_audio_mixer_bus_nodes(mixer, target, None) else {
+        return false;
+    };
+    let gain = if gain.is_finite() { gain.max(0.0) } else { 0.0 };
+    return send(graph, source, node, gain);
 }
 
 pub fn stop_all_audio_mixer_channels(mixer: &Ref<AudioMixer>) {

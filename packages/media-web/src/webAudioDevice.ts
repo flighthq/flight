@@ -157,6 +157,7 @@ function initializeWebAudioDeviceBackend(
     s.effectInput?.disconnect();
     for (const stage of s.effects) for (const node of stage.nodes) node.disconnect();
     s.pannerNode.disconnect();
+    s.releaseMixer?.();
     s.gainNode.disconnect();
     sources.delete(source as number);
   };
@@ -189,8 +190,9 @@ function initializeWebAudioDeviceBackend(
     return s?.sourceNode ?? null;
   };
 
-  out.getSourceGainNode = (source: AudioSourceHandle): GainNode | null => {
+  out.getSourceGainNode = (source: AudioSourceHandle, releaseMixer?: () => void): GainNode | null => {
     const s = sources.get(source as number);
+    if (s !== undefined && releaseMixer !== undefined) s.releaseMixer = releaseMixer;
     return s?.gainNode ?? null;
   };
 
@@ -457,12 +459,13 @@ interface AudioDeviceContextExtension extends HostAudioDeviceCapability {
 
 interface AudioDeviceSourceNodeExtension extends HostAudioDeviceCapability {
   getSourceBufferSourceNode(source: AudioSourceHandle): AudioBufferSourceNode | null;
-  getSourceGainNode(source: AudioSourceHandle): GainNode | null;
+  getSourceGainNode(source: AudioSourceHandle, releaseMixer?: () => void): GainNode | null;
 }
 
 interface AudioDeviceBackendWebExtension extends AudioDeviceContextExtension, AudioDeviceSourceNodeExtension {}
 
 interface AudioSourceEntry {
+  releaseMixer?: () => void;
   // The decoded clip a buffer source plays; null for a stream source.
   buffer: AudioBuffer | null;
   context: AudioContext;

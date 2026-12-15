@@ -146,6 +146,15 @@ pub struct HostAudioMixerCapability {
     /// The engine's per-frame step, run once by `update_audio_mixer` after it has pushed the
     /// listener and emitters. Absent when the host needs none.
     pub update_mixer_graph: Option<Arc<dyn Fn(AudioMixerGraphHandle) + Send + Sync>>,
+    /// Copies a live source after its effects, gain, pan and placement into a bus. Zero removes
+    /// that tap. The source's main destination is independent of its sends.
+    pub set_source_send: Option<
+        Arc<
+            dyn Fn(AudioMixerGraphHandle, AudioSourceHandle, AudioBusNodeHandle, f32) -> bool
+                + Send
+                + Sync,
+        >,
+    >,
 }
 
 /// Streamed-PCM operations a host supplies beside its clip operations (TS

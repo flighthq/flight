@@ -119,6 +119,13 @@ export interface HostAudioMixerCapability {
    * only through another call. Returns whether it did. Absent when the host does not position sound.
    */
   setGraphListener?(graph: AudioMixerGraphHandle, listener: Readonly<AudioListener>): boolean;
+  /** Copies a live source to the target after gain and placement. Zero removes this tap. */
+  setSourceSend?(
+    graph: AudioMixerGraphHandle,
+    source: AudioSourceHandle,
+    target: AudioBusNodeHandle,
+    gain: number,
+  ): boolean;
   /**
    * Positions `source` as `emitter`, reading its fields now, or makes it unpositioned again for `null`; a
    * positioned source is heard relative to the graph's listener, after its own gain and pan. Returns

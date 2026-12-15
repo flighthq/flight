@@ -158,6 +158,7 @@ fn mixer_host() -> HostAudioMixerCapability {
         set_bus_node_parent: None,
         set_bus_node_send: None,
         set_graph_listener: None,
+        set_source_send: None,
         set_source_emitter: None,
         update_mixer_graph: None,
         set_bus_node_effects: None,

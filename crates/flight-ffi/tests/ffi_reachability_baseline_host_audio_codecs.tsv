@@ -1574,6 +1574,8 @@ exempt|flight_set_audio_bus_gain|host_capability|*const flight_sdk::HostAudioMix
 exempt|flight_set_audio_bus_muted|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_set_audio_bus_pan|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_set_audio_bus_send|host_capability|*const flight_sdk::HostAudioMixerCapability
+exempt|flight_set_audio_channel_send|host_capability|*const flight_sdk::HostAudioMixerCapability
+exempt|flight_set_audio_stream_send|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_set_audio_mixer_master_gain|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_set_audio_mixer_master_muted|host_capability|*const flight_sdk::HostAudioMixerCapability
 exempt|flight_set_backend_operation_explanation_implemented|host_capability|transitive

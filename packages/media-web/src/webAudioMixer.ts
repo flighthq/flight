@@ -35,6 +35,13 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
   const getSourceOutput = (source: AudioSourceHandle, gainNode: GainNode): AudioNode =>
     positioned.get(source)?.pannerNode ?? gainNode;
 
+  const reconnectSends = (source: AudioSourceHandle, output: AudioNode): void => {
+    for (const bus of buses.values()) {
+      const tap = bus.sourceSends.get(source);
+      if (tap !== undefined) output.connect(tap);
+    }
+  };
+
   out.createMixerGraph = (device: AudioDeviceHandle, masterGain: number): AudioMixerGraphHandle => {
     const context = getDeviceAudioContext(webHostAudioDevice, device);
     if (context === null) return INVALID_GRAPH;
@@ -49,9 +56,9 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
   out.destroyMixerGraph = (graph: AudioMixerGraphHandle): void => {
     const entry = graphs.get(graph as number);
     if (entry === undefined) return;
-    for (const bus of entry.buses) destroyBus(graph, bus, graphs, buses);
+    for (const bus of entry.buses) destroyBus(graph, bus, graphs, buses, getSourceOutput);
     for (const [source, spatial] of positioned) {
-      if (spatial.graph === graph) removeSourcePanner(source, spatial, positioned, destinations);
+      if (spatial.graph === graph) removeSourcePanner(source, spatial, positioned, destinations, reconnectSends);
     }
     entry.masterGainNode.disconnect();
     graphs.delete(graph as number);
@@ -75,13 +82,22 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     const inputNode = entry.context.createGain();
     inputNode.connect(gainNode);
     const bus = nextHandle++ as AudioBusNodeHandle;
-    buses.set(bus as number, { effects: [], gainNode, graph, inputNode, outputNode, parent: null, sends: new Map() });
+    buses.set(bus as number, {
+      effects: [],
+      gainNode,
+      graph,
+      inputNode,
+      outputNode,
+      parent: null,
+      sends: new Map(),
+      sourceSends: new Map(),
+    });
     entry.buses.add(bus);
     return bus;
   };
 
   out.destroyBusNode = (graph: AudioMixerGraphHandle, bus: AudioBusNodeHandle): void => {
-    destroyBus(graph, bus, graphs, buses);
+    destroyBus(graph, bus, graphs, buses, getSourceOutput);
   };
 
   out.setBusNodeGain = (graph: AudioMixerGraphHandle, bus: AudioBusNodeHandle, gain: number): void => {
@@ -121,6 +137,7 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     if (graphEntry === undefined || busEntry === null || !belongsToContext(sourceNode, graphEntry.context)) return;
     const output = getSourceOutput(source, sourceNode);
     output.disconnect();
+    reconnectSends(source, output);
     output.connect(busEntry.inputNode);
     destinations.set(source, busEntry.inputNode);
   };
@@ -129,7 +146,9 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     const entry = graphs.get(graph as number);
     const sourceNode = getSourceGainNode(webHostAudioDevice, source);
     if (entry === undefined || !belongsToContext(sourceNode, entry.context)) return;
-    getSourceOutput(source, sourceNode).disconnect();
+    const output = getSourceOutput(source, sourceNode);
+    output.disconnect();
+    reconnectSends(source, output);
     destinations.set(source, null);
   };
 
@@ -193,6 +212,38 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     busEntry.sends.set(target, sendNode);
     return true;
   };
+  out.setSourceSend = (graph, source, target, gain): boolean => {
+    const bus = getBus(graph, target, graphs, buses);
+    if (bus === null || !hasMixerAccess(webHostAudioDevice)) return false;
+    const sourceNode = webHostAudioDevice.getSourceGainNode(source, () => {
+      for (const entry of buses.values()) {
+        entry.sourceSends.get(source)?.disconnect();
+        entry.sourceSends.delete(source);
+      }
+      positioned.get(source)?.pannerNode.disconnect();
+      positioned.delete(source);
+      destinations.delete(source);
+    });
+    if (!belongsToContext(sourceNode, bus.inputNode.context as AudioContext)) return false;
+    const output = getSourceOutput(source, sourceNode);
+    let tap = bus.sourceSends.get(source);
+    if (!Number.isFinite(gain) || gain <= 0) {
+      if (tap !== undefined) {
+        output.disconnect(tap);
+        tap.disconnect();
+        bus.sourceSends.delete(source);
+      }
+    } else {
+      if (tap === undefined) {
+        tap = sourceNode.context.createGain();
+        bus.sourceSends.set(source, tap);
+        output.connect(tap);
+        tap.connect(bus.inputNode);
+      }
+      tap.gain.value = gain;
+    }
+    return true;
+  };
   out.routeSourceToDefault = (graph: AudioMixerGraphHandle, source: AudioSourceHandle): void => {
     const entry = graphs.get(graph as number);
     const sourceNode = getSourceGainNode(webHostAudioDevice, source);
@@ -226,7 +277,7 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
     if (entry === undefined || !belongsToContext(sourceNode, entry.context)) return false;
     let spatial = positioned.get(source);
     if (emitter === null) {
-      if (spatial !== undefined) removeSourcePanner(source, spatial, positioned, destinations);
+      if (spatial !== undefined) removeSourcePanner(source, spatial, positioned, destinations, reconnectSends);
       return true;
     }
     if (spatial === undefined) {
@@ -236,6 +287,7 @@ function initializeWebAudioMixerBackend(out: HostAudioMixerCapability): void {
       const destination = destinations.has(source) ? destinations.get(source)! : entry.context.destination;
       sourceNode.disconnect();
       sourceNode.connect(pannerNode);
+      reconnectSends(source, pannerNode);
       if (destination !== null) pannerNode.connect(destination);
       spatial = { gainNode: sourceNode, graph, pannerNode };
       positioned.set(source, spatial);
@@ -259,6 +311,7 @@ interface WebAudioBusNode {
   parent: AudioBusNodeHandle | null;
   /** The gain tap from this bus's output into each bus it sends to. */
   sends: Map<AudioBusNodeHandle, GainNode>;
+  sourceSends: Map<AudioSourceHandle, GainNode>;
 }
 
 interface WebAudioPositionedSource {
@@ -269,7 +322,7 @@ interface WebAudioPositionedSource {
 
 interface WebAudioDeviceMixerAccess extends HostAudioDeviceCapability {
   getDeviceAudioContext(device: AudioDeviceHandle): AudioContext | null;
-  getSourceGainNode(source: AudioSourceHandle): GainNode | null;
+  getSourceGainNode(source: AudioSourceHandle, releaseMixer?: () => void): GainNode | null;
 }
 
 interface WebAudioMixerGraph {
@@ -307,6 +360,7 @@ function destroyBus(
   bus: AudioBusNodeHandle,
   graphs: Map<number, WebAudioMixerGraph>,
   buses: Map<number, WebAudioBusNode>,
+  getSourceOutput: (source: AudioSourceHandle, gainNode: GainNode) => AudioNode,
 ): void {
   const graphEntry = graphs.get(graph as number);
   const busEntry = getBus(graph, bus, graphs, buses);
@@ -316,6 +370,11 @@ function destroyBus(
   busEntry.inputNode.disconnect();
   for (const effect of busEntry.effects) for (const node of effect.nodes) node.disconnect();
   for (const sendNode of busEntry.sends.values()) sendNode.disconnect();
+  for (const [source, tap] of busEntry.sourceSends) {
+    const gain = getSourceGainNode(webHostAudioDevice, source);
+    if (gain !== null) getSourceOutput(source, gain).disconnect(tap);
+    tap.disconnect();
+  }
   graphEntry.buses.delete(bus);
   buses.delete(bus as number);
   // Its children feed the master instead of going silent, and sends into it are dropped.
@@ -338,9 +397,11 @@ function removeSourcePanner(
   spatial: Readonly<WebAudioPositionedSource>,
   positioned: Map<AudioSourceHandle, WebAudioPositionedSource>,
   destinations: ReadonlyMap<AudioSourceHandle, AudioNode | null>,
+  reconnectSends: (source: AudioSourceHandle, output: AudioNode) => void,
 ): void {
   spatial.pannerNode.disconnect();
   spatial.gainNode.disconnect(spatial.pannerNode);
+  reconnectSends(source, spatial.gainNode);
   const destination = destinations.has(source) ? destinations.get(source)! : spatial.pannerNode.context.destination;
   if (destination !== null) spatial.gainNode.connect(destination);
   positioned.delete(source);

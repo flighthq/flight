@@ -31,9 +31,11 @@ import {
   setAudioBusPan,
   setAudioBusSend,
   setAudioChannelEmitter,
+  setAudioChannelSend,
   setAudioMixerMasterGain,
   setAudioMixerMasterMuted,
   setAudioStreamEmitter,
+  setAudioStreamSend,
   stopAllAudioMixerChannels,
   unrouteAudioBusFromMixerBus,
   unrouteAudioChannelFromMixerBus,
@@ -610,6 +612,20 @@ describe('setAudioChannelEmitter', () => {
   });
 });
 
+describe('setAudioChannelSend', () => {
+  it('sends the live source and removes the tap at zero gain', () => {
+    const host = createMockMixer();
+    host.setSourceSend = vi.fn(() => true);
+    const mixer = createAudioMixer(host, device);
+    const bus = createAudioBus();
+    const channel = playChannel();
+    expect(setAudioChannelSend(host, mixer, channel, bus, 0.25)).toBe(true);
+    expect(host.setSourceSend).toHaveBeenLastCalledWith(graph, 1, 1, 0.25);
+    expect(setAudioChannelSend(host, mixer, channel, bus, Number.NaN)).toBe(true);
+    expect(host.setSourceSend).toHaveBeenLastCalledWith(graph, 1, 1, 0);
+  });
+});
+
 describe('setAudioMixerMasterGain', () => {
   it('updates the master gain', () => {
     const mixer = createAudioMixer(mockMixer, device);
@@ -640,6 +656,22 @@ describe('setAudioStreamEmitter', () => {
     expect(playAudioStream(mockBackend, createMockStream(), device, stream)).toBe(true);
     updateAudioMixer(host, mixer, createAudioListener());
     expect(host.setSourceEmitter).toHaveBeenCalledWith(graph, 1, emitter);
+  });
+});
+
+describe('setAudioStreamSend', () => {
+  it('sends the live source and removes the tap at zero gain', () => {
+    const host = createMockMixer();
+    host.setSourceSend = vi.fn(() => true);
+    const mixer = createAudioMixer(host, device);
+    const bus = createAudioBus();
+    const stream = createAudioStream(2, 48000);
+    expect(setAudioStreamSend(host, mixer, stream, bus, 1)).toBe(false);
+    expect(playAudioStream(mockBackend, createMockStream(), device, stream)).toBe(true);
+    expect(setAudioStreamSend(host, mixer, stream, bus, 0.25)).toBe(true);
+    expect(host.setSourceSend).toHaveBeenLastCalledWith(graph, 1, 1, 0.25);
+    expect(setAudioStreamSend(host, mixer, stream, bus, Number.NaN)).toBe(true);
+    expect(host.setSourceSend).toHaveBeenLastCalledWith(graph, 1, 1, 0);
   });
 });
 

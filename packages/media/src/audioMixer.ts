@@ -364,6 +364,17 @@ export function setAudioChannelEmitter(
   setAudioMixerVoiceEmitter(mixer, channel, false, emitter);
 }
 
+/** Sends the channel's current source to a bus. Zero removes the tap. New sources start without sends. */
+export function setAudioChannelSend(
+  hostAudioMixer: Readonly<HostAudioMixerCapability>,
+  mixer: Readonly<AudioMixer>,
+  channel: Readonly<AudioChannel>,
+  target: AudioBus,
+  gain: number,
+): boolean {
+  return setAudioVoiceSend(hostAudioMixer, mixer, getAudioChannelSourceHandle(channel), target, gain);
+}
+
 export function setAudioMixerMasterGain(
   hostAudioMixer: Readonly<HostAudioMixerCapability>,
   mixer: AudioMixer,
@@ -400,6 +411,32 @@ export function setAudioStreamEmitter(
   emitter: Readonly<AudioEmitter> | null,
 ): void {
   setAudioMixerVoiceEmitter(mixer, stream, true, emitter);
+}
+
+/** Sends the stream's current source to a bus. Zero removes the tap. New sources start without sends. */
+export function setAudioStreamSend(
+  hostAudioMixer: Readonly<HostAudioMixerCapability>,
+  mixer: Readonly<AudioMixer>,
+  stream: Readonly<AudioStream>,
+  target: AudioBus,
+  gain: number,
+): boolean {
+  return setAudioVoiceSend(hostAudioMixer, mixer, getAudioStreamSourceHandle(stream), target, gain);
+}
+
+function setAudioVoiceSend(
+  host: Readonly<HostAudioMixerCapability>,
+  mixer: Readonly<AudioMixer>,
+  source: AudioSourceHandle,
+  target: AudioBus,
+  gain: number,
+): boolean {
+  const runtime = mixerRuntimes.get(mixer);
+  if (source === INVALID_SOURCE || runtime === undefined || host.setSourceSend === undefined) return false;
+  addAudioBusToMixer(host, mixer, target);
+  const node = runtime.busNodes.get(target);
+  if (node === undefined) return false;
+  return host.setSourceSend(runtime.graph, source, node, Number.isFinite(gain) ? Math.max(gain, 0) : 0);
 }
 
 export function stopAllAudioMixerChannels(mixer: Readonly<AudioMixer>): void {

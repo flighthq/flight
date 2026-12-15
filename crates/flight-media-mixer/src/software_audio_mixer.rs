@@ -113,6 +113,7 @@ struct AudioSourceState {
     playing: bool,
     position: f64,
     route: Option<AudioRoute>,
+    sends: Vec<(AudioMixerGraphHandle, AudioBusNodeHandle, f32)>,
     /// The emitter the source is heard as, and the graph whose listener hears it.
     spatial: Option<(AudioMixerGraphHandle, AudioEmitterPlacement)>,
     stream: Option<AudioStreamQueue>,
@@ -308,6 +309,7 @@ fn create_audio_source(
             playing: false,
             position: 0.0,
             route: None,
+            sends: Vec::new(),
             spatial: None,
             stream: None,
         },
@@ -343,6 +345,7 @@ fn create_audio_stream_source(
             playing: false,
             position: 0.0,
             route: None,
+            sends: Vec::new(),
             spatial: None,
             stream: Some(AudioStreamQueue {
                 channels,
@@ -419,6 +422,7 @@ pub fn create_software_audio_mixer_capabilities(
     let parent_state = state.clone();
     let effects_state = state.clone();
     let send_state = state.clone();
+    let source_send_state = state.clone();
     let source_effects_state = state.clone();
     let listener_state = state.clone();
     let emitter_state = state.clone();
@@ -574,6 +578,9 @@ pub fn create_software_audio_mixer_capabilities(
                 return set_audio_source_emitter(&emitter_state, graph, source, emitter);
             })),
             update_mixer_graph: None,
+            set_source_send: Some(Arc::new(move |graph, source, target, gain| {
+                set_audio_source_send(&source_send_state, graph, source, target, gain)
+            })),
         }),
         stream: Some(HostAudioStreamCapability {
             provider: state.provider.clone(),
@@ -697,6 +704,7 @@ fn destroy_audio_bus(
             child.sends.retain(|(target, _)| *target != bus.0);
         }
         for source in audio.sources.values_mut() {
+            source.sends.retain(|(_, target, _)| *target != bus);
             if matches!(source.route, Some(AudioRoute::Bus(owner, node)) if owner == graph && node == bus)
             {
                 source.route = None;
@@ -735,6 +743,7 @@ fn destroy_audio_graph(state: &SoftwareAudioMixer, graph: AudioMixerGraphHandle)
     audio.buses.retain(|_, (owner, _)| *owner != graph);
     audio.listeners.remove(&graph.0);
     for source in audio.sources.values_mut() {
+        source.sends.retain(|(owner, _, _)| *owner != graph);
         if source.spatial.is_some_and(|(owner, _)| owner == graph) {
             source.spatial = None;
         }
@@ -1098,14 +1107,23 @@ pub fn mix_software_audio_frames(
             for effect in &mut source.effects {
                 effect.process(&mut frames);
             }
-            for (frame, pair) in frames.chunks_exact(2).enumerate() {
+            for (frame, pair) in frames.chunks_exact_mut(2).enumerate() {
                 let (left, right) = (pair[0] * left_gain, pair[1] * right_gain);
                 let (left, right) = match spatial {
                     Some(gains) => apply_audio_spatial_gains(gains, left, right),
                     None => (left, right),
                 };
+                pair[0] = left;
+                pair[1] = right;
                 target[frame * 2] += left;
                 target[frame * 2 + 1] += right;
+            }
+            // Reuse the post-fader voice and the same bus accumulator as the dry route.
+            for (_, bus, gain) in &source.sends {
+                let aux = bus_buffers.entry(bus.0).or_insert_with(|| vec![0.0; frames.len()]);
+                for (sum, sample) in aux.iter_mut().zip(&frames) {
+                    *sum += *sample * *gain;
+                }
             }
             if let Some(stream) = source.stream.as_mut() {
                 let queued = stream.samples.len() / stream.channels;
@@ -1425,7 +1443,31 @@ fn set_audio_source_effects(
     return true;
 }
 
-// A source is positioned only within a graph on its own device.
+// Only buses on the source device can receive a copy.
+fn set_audio_source_send(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    source: AudioSourceHandle,
+    target: AudioBusNodeHandle,
+    gain: f32,
+) -> bool {
+    let mut audio = state.graph.lock().unwrap();
+    let Some(&(device, _)) = audio.graphs.get(&graph.0) else {
+        return false;
+    };
+    if !audio.buses.get(&target.0).is_some_and(|(owner, _)| *owner == graph) {
+        return false;
+    }
+    let Some(voice) = audio.sources.get_mut(&source.0).filter(|s| s.device == device) else {
+        return false;
+    };
+    voice.sends.retain(|(_, bus, _)| *bus != target);
+    if gain.is_finite() && gain > 0.0 {
+        voice.sends.push((graph, target, gain));
+    }
+    return true;
+}
+
 fn set_audio_source_emitter(
     state: &SoftwareAudioMixer,
     graph: AudioMixerGraphHandle,

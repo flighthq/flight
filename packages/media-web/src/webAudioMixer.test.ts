@@ -39,6 +39,7 @@ describe('webHostAudioMixer', () => {
       'setGraphListener',
       'setMasterGain',
       'setSourceEmitter',
+      'setSourceSend',
       'unrouteSource',
     ]);
   });
@@ -243,6 +244,28 @@ describe('webHostAudioMixer', () => {
     expect(sourceGain.disconnect).toHaveBeenCalledTimes(2);
     webHostAudioMixer.routeSourceToDefault(graph, source);
     expect(sourceGain.connect).toHaveBeenLastCalledWith(audio.destination);
+  });
+
+  it('keeps source taps through rerouting and drops them on source destruction', () => {
+    const audio = installFakeAudioContext();
+    device = webHostAudioDevice.createDevice(48_000);
+    const graph = webHostAudioMixer.createMixerGraph(device, 1);
+    const bus = webHostAudioMixer.createBusNode(graph, 1, 0);
+    const buffer = webHostAudioDevice.createBuffer(device, 1, 1, 48_000, [new Float32Array(1)]);
+    const source = webHostAudioDevice.createSource(device, buffer);
+    const send = webHostAudioMixer.setSourceSend!;
+    expect(send(graph, source, bus, 0.5)).toBe(true);
+    const tap = audio.gains[4]!;
+    expect(tap.gain.value).toBe(0.5);
+    expect(send(graph, source, bus, 0.25)).toBe(true);
+    expect(tap.gain.value).toBe(0.25);
+    webHostAudioMixer.routeSourceToBus(graph, source, bus);
+    expect(audio.gains[3]!.connect).toHaveBeenCalledWith(tap);
+    expect(webHostAudioMixer.setSourceEmitter!(graph, source, createAudioEmitter())).toBe(true);
+    expect(audio.spatialPanners[0]!.connect).toHaveBeenCalledWith(tap);
+    webHostAudioDevice.destroySource(source);
+    expect(tap.disconnect).toHaveBeenCalled();
+    expect(send(graph, source, bus, 1)).toBe(false);
   });
 
   it('places the context listener and positions a source through an equal-power panner after its gain', () => {
