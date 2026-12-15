@@ -143,7 +143,11 @@ mod spawn_shell_process_native {
         )
         .err()
         .expect("a missing executable cannot have a process handle");
-        assert!(error.message.contains("flight-host-shell-definitely-missing-executable"));
+        assert!(
+            error
+                .message
+                .contains("flight-host-shell-definitely-missing-executable")
+        );
         assert!(error.message.contains("os error"));
     }
 }
