@@ -1120,7 +1120,9 @@ pub fn mix_software_audio_frames(
             }
             // Reuse the post-fader voice and the same bus accumulator as the dry route.
             for (_, bus, gain) in &source.sends {
-                let aux = bus_buffers.entry(bus.0).or_insert_with(|| vec![0.0; frames.len()]);
+                let aux = bus_buffers
+                    .entry(bus.0)
+                    .or_insert_with(|| vec![0.0; frames.len()]);
                 for (sum, sample) in aux.iter_mut().zip(&frames) {
                     *sum += *sample * *gain;
                 }
@@ -1455,10 +1457,18 @@ fn set_audio_source_send(
     let Some(&(device, _)) = audio.graphs.get(&graph.0) else {
         return false;
     };
-    if !audio.buses.get(&target.0).is_some_and(|(owner, _)| *owner == graph) {
+    if !audio
+        .buses
+        .get(&target.0)
+        .is_some_and(|(owner, _)| *owner == graph)
+    {
         return false;
     }
-    let Some(voice) = audio.sources.get_mut(&source.0).filter(|s| s.device == device) else {
+    let Some(voice) = audio
+        .sources
+        .get_mut(&source.0)
+        .filter(|s| s.device == device)
+    else {
         return false;
     };
     voice.sends.retain(|(_, bus, _)| *bus != target);

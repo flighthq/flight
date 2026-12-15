@@ -898,8 +898,19 @@ mod set_audio_stream_send {
         let bus = create_audio_bus();
         host.set_source_send = Some(Arc::new(|_, source, _, gain| source.0 != 0 && gain == 0.0));
         assert!(!set_audio_stream_send(&host, &mixer, &stream, &bus, 0.0));
-        assert!(play_audio_stream(&device, &streams, AudioDeviceHandle(1), &stream));
-        assert!(set_audio_stream_send(&host, &mixer, &stream, &bus, f32::NAN));
+        assert!(play_audio_stream(
+            &device,
+            &streams,
+            AudioDeviceHandle(1),
+            &stream
+        ));
+        assert!(set_audio_stream_send(
+            &host,
+            &mixer,
+            &stream,
+            &bus,
+            f32::NAN
+        ));
     }
 }
 
