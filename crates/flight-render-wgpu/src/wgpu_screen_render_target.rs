@@ -16,6 +16,31 @@ use crate::wgpu_canvas_context::{
 };
 use crate::wgpu_texture_format::get_wgpu_texture_format_name;
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A non-default configured usage carries over; bits an ordinary texture of every surface format
+    // cannot take are dropped; a render attachment is always kept.
+    #[test]
+    fn skipped_frame_usage_follows_the_configured_surface_usage() {
+        let sampled = wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_DST;
+        assert_eq!(get_skipped_wgpu_screen_frame_usage(sampled), sampled);
+        assert_eq!(
+            get_skipped_wgpu_screen_frame_usage(
+                wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::STORAGE_BINDING
+            ),
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC
+        );
+        assert_eq!(
+            get_skipped_wgpu_screen_frame_usage(wgpu::TextureUsages::empty()),
+            wgpu::TextureUsages::RENDER_ATTACHMENT
+        );
+    }
+}
+
 fn create_wgpu_screen_depth_stencil_texture(
     device: &WgpuNativeDevice,
     width: u32,
@@ -255,6 +280,17 @@ fn ensure_wgpu_screen_render_target_depth_stencil(target: &mut WgpuScreenRenderT
     target.depth_stencil_texture = replacement;
 }
 
+// The usage a skipped frame's scratch storage takes: the configured surface usage, so every use the
+// surface frame would allow (a copy out of it, sampling it) is allowed on the fallback too, kept to
+// the bits an ordinary texture of any surface format accepts, and always a render attachment.
+fn get_skipped_wgpu_screen_frame_usage(configured: wgpu::TextureUsages) -> wgpu::TextureUsages {
+    let ordinary = wgpu::TextureUsages::RENDER_ATTACHMENT
+        | wgpu::TextureUsages::COPY_SRC
+        | wgpu::TextureUsages::COPY_DST
+        | wgpu::TextureUsages::TEXTURE_BINDING;
+    return (configured & ordinary) | wgpu::TextureUsages::RENDER_ATTACHMENT;
+}
+
 fn get_wgpu_surface_height(target: &WgpuScreenRenderTarget) -> u32 {
     return (((target.surface.height)()).max(1.0)) as u32;
 }
@@ -268,14 +304,18 @@ pub fn is_wgpu_screen_render_target(target: &WgpuRenderTarget) -> bool {
     return matches!(target, WgpuRenderTarget::Screen(_));
 }
 
-// The unpresented scratch storage a skipped frame draws into, sized to the target's extent.
+// The unpresented scratch storage a skipped frame draws into, sized to the target's extent and
+// usable as its configured surface frame would be.
 fn skipped_wgpu_screen_frame_view(target: &mut WgpuScreenRenderTarget) -> wgpu::TextureView {
     let width = target.width;
     let height = target.height;
+    let usage = get_skipped_wgpu_screen_frame_usage(target.configuration.usage);
     let reuse = target
         .skipped_frame_texture
         .as_ref()
-        .is_some_and(|texture| texture.width() == width && texture.height() == height);
+        .is_some_and(|texture| {
+            texture.width() == width && texture.height() == height && texture.usage() == usage
+        });
     if !reuse {
         target.skipped_frame_texture = Some(target.device.device.create_texture(
             &wgpu::TextureDescriptor {
@@ -289,7 +329,7 @@ fn skipped_wgpu_screen_frame_view(target: &mut WgpuScreenRenderTarget) -> wgpu::
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: target.format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                usage,
                 view_formats: &[],
             },
         ));

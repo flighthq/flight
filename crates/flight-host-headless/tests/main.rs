@@ -12,3 +12,5 @@ mod flight_host_headless_headless_surface_test;
 mod flight_host_headless_wgpu_convolution_preserve_alpha_test;
 #[path = "wgpu_mipmap_layers_test.rs"]
 mod flight_host_headless_wgpu_mipmap_layers_test;
+#[path = "wgpu_skipped_screen_frame_test.rs"]
+mod flight_host_headless_wgpu_skipped_screen_frame_test;
