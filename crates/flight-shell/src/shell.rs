@@ -1,5 +1,6 @@
 use std::task::Poll;
 
+use flight_entity::FlightError;
 use url::Url;
 
 use crate::types::*;
@@ -217,19 +218,19 @@ mod sugar_tests {
         let method_host = HostShellProcessCapability {
             spawn: Arc::new(
                 |_command: &str, _args: &[String], _options: Option<&ShellProcessOptions>| {
-                    return process();
+                    return Ok(process());
                 },
             ),
         };
         let free_host = HostShellProcessCapability {
             spawn: Arc::new(
                 |_command: &str, _args: &[String], _options: Option<&ShellProcessOptions>| {
-                    return process();
+                    return Ok(process());
                 },
             ),
         };
-        let via_method = method_host.spawn_process("/bin/tool", &[], None);
-        let via_free = spawn_shell_process(&free_host, "/bin/tool", &[], None);
+        let via_method = method_host.spawn_process("/bin/tool", &[], None).unwrap();
+        let via_free = spawn_shell_process(&free_host, "/bin/tool", &[], None).unwrap();
         assert_eq!(
             block_on(via_method.exit.clone()).read().unwrap().code,
             block_on(via_free.exit.clone()).read().unwrap().code
@@ -449,7 +450,7 @@ pub fn spawn_shell_process(
     command: &str,
     args: &[String],
     options: Option<&ShellProcessOptions>,
-) -> ShellProcess {
+) -> Result<ShellProcess, FlightError> {
     return (host_shell_process.spawn)(command, args, options);
 }
 
@@ -508,7 +509,7 @@ impl HostShellProcessCapability {
         command: &str,
         args: &[String],
         options: Option<&ShellProcessOptions>,
-    ) -> ShellProcess {
+    ) -> Result<ShellProcess, FlightError> {
         return spawn_shell_process(self, command, args, options);
     }
 }

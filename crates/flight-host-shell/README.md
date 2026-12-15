@@ -7,3 +7,11 @@ directory is applied before launch. Every child owns piped stdin, stdout, and st
 a shared exit status, and an idempotent termination request.
 
 This is a native host crate. Web hosts keep the optional process capability absent.
+
+A launch refusal returns `Err(FlightError)` from `spawn_shell_process` immediately.
+The message names the command and includes the operating system error. A child that
+started and exited with a nonzero status still returns a process. In C, pass an
+optional final `char **out_error` to `flight_spawn_native_shell_process`. A refusal
+returns NULL and fills the output with a string to release with `flight_free_string`.
+Success clears the output. Native Haxe exposes the same output on
+`flight.HostShell.spawnNativeShellProcess`.

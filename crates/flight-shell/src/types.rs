@@ -5,7 +5,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 
-use flight_entity::{EntityRuntimeSlot, Ref};
+use flight_entity::{EntityRuntimeSlot, FlightError, Ref};
 use flight_stream::{
     ReadableStream, SharedFuture, WritableStream, create_readable_stream, create_shared_future,
     create_writable_stream,
@@ -229,8 +229,12 @@ pub struct HostShellPathRevealCapability {
 /// the backend receives an argument vector rather than a shell command string to parse.
 #[derive(Clone)]
 pub struct HostShellProcessCapability {
-    pub spawn:
-        Arc<dyn Fn(&str, &[String], Option<&ShellProcessOptions>) -> ShellProcess + Send + Sync>,
+    /// A launch refusal is returned immediately. Only a started child has an exit future.
+    pub spawn: Arc<
+        dyn Fn(&str, &[String], Option<&ShellProcessOptions>) -> Result<ShellProcess, FlightError>
+            + Send
+            + Sync,
+    >,
 }
 
 /// One host capability record (TS `HostShellShortcutLinkCapability`). The link is owned because a

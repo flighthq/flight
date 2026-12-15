@@ -149,8 +149,8 @@ pub unsafe extern "C" fn flight_get_native_shell_host_process_capability(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SHELL"]
-#[doc = "flight-ffi contract|Spawns an argument-vector child with piped stdin, stdout, and stderr. Environment key/value entries overlay the ambient environment and cwd may be NULL. Arrays are borrowed for this call. A launch failure still returns an inert process whose exit has neither code nor signal. Malformed input, a retired capability, or token exhaustion returns NULL."]
-#[doc = "flight-ffi nullable|cwd"]
+#[doc = "flight-ffi contract|Spawns an argument-vector child with piped stdin, stdout, and stderr. Environment key/value entries overlay the ambient environment and cwd may be NULL. Arrays are borrowed for this call. A refusal returns NULL and writes an owned reason through optional out_error. Release it with flight_free_string. Success clears out_error."]
+#[doc = "flight-ffi nullable|args,cwd,environment_keys,environment_values,out_error"]
 #[doc = "flight-ffi ownership|owned-return|flight_free_native_shell_process|FfiNativeShellProcessHandle"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_spawn_native_shell_process(
@@ -162,10 +162,20 @@ pub unsafe extern "C" fn flight_spawn_native_shell_process(
     environment_keys: *const *const std::ffi::c_char,
     environment_values: *const *const std::ffi::c_char,
     environment_count: usize,
+    out_error: *mut *mut std::ffi::c_char,
 ) -> *mut FfiNativeShellProcessHandle {
+    let refuse = |message: &str| {
+        if !out_error.is_null() {
+            unsafe { out_error.write(ffi_native_shell_owned_c_string(message)) };
+        }
+        return std::ptr::null_mut();
+    };
+    if !out_error.is_null() {
+        unsafe { out_error.write(std::ptr::null_mut()) };
+    }
     let capability_token = capability.addr();
     if !ffi_is_registry_token(capability_token, FFI_NATIVE_SHELL_CAPABILITY_TOKEN_TAG) {
-        return std::ptr::null_mut();
+        return refuse("Invalid shell process capability");
     }
     let capability = ffi_native_shell()
         .capabilities
@@ -185,13 +195,13 @@ pub unsafe extern "C" fn flight_spawn_native_shell_process(
         unsafe { ffi_native_shell_strings(environment_values, environment_count) },
     )
     else {
-        return std::ptr::null_mut();
+        return refuse("Invalid or retired capability, command, argument or environment");
     };
     let cwd = if cwd.is_null() {
         None
     } else {
         let Some(cwd) = (unsafe { ffi_native_shell_string(cwd) }) else {
-            return std::ptr::null_mut();
+            return refuse("Invalid working directory");
         };
         Some(cwd)
     };
@@ -203,9 +213,12 @@ pub unsafe extern "C" fn flight_spawn_native_shell_process(
     });
     let options = flight_sdk::ShellProcessOptions { cwd, environment };
     let Some(token) = ffi_mint_registry_token(FFI_NATIVE_SHELL_PROCESS_TOKEN_TAG) else {
-        return std::ptr::null_mut();
+        return refuse("Shell process token space exhausted");
     };
-    let mut process = flight_sdk::spawn_shell_process(&capability, &command, &args, Some(&options));
+    let mut process = match flight_sdk::spawn_shell_process(&capability, &command, &args, Some(&options)) {
+        Ok(process) => process,
+        Err(error) => return refuse(&error.message),
+    };
     let entry = FfiNativeShellProcessEntry {
         exit: process.exit.clone(),
         stderr: std::sync::Mutex::new(std::mem::replace(

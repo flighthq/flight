@@ -737,7 +737,7 @@ mod spawn_shell_process {
                         args.to_vec(),
                         options.cloned(),
                     ));
-                    return process();
+                    return Ok(process());
                 },
             ),
         };
@@ -746,7 +746,7 @@ mod spawn_shell_process {
             cwd: Some("/work".to_string()),
             environment: Some(HashMap::from([("MODE".to_string(), "test".to_string())])),
         };
-        let spawned = spawn_shell_process(&host, "/bin/tool", &args, Some(&options));
+        let spawned = spawn_shell_process(&host, "/bin/tool", &args, Some(&options)).unwrap();
         assert_eq!(
             *calls.lock().unwrap(),
             vec![("/bin/tool".to_string(), args.clone(), Some(options.clone()))]
@@ -771,17 +771,17 @@ mod spawn_shell_process {
         let host = HostShellProcessCapability {
             spawn: Arc::new(
                 move |_command: &str, _args: &[String], _options: Option<&ShellProcessOptions>| {
-                    return create_shell_process(
+                    return Ok(create_shell_process(
                         exit_status(7),
                         empty_readable(),
                         empty_writable(),
                         empty_readable(),
                         expected.clone(),
-                    );
+                    ));
                 },
             ),
         };
-        let spawned = spawn_shell_process(&host, "/bin/tool", &[], None);
+        let spawned = spawn_shell_process(&host, "/bin/tool", &[], None).unwrap();
         assert!(Arc::ptr_eq(&spawned.terminate, &terminate));
         terminate_shell_process(&spawned);
         assert_eq!(*terminate_seen.lock().unwrap(), 1);

@@ -78,6 +78,7 @@ export interface HostShellPathRevealCapability {
 // API: completion is observed through ShellProcess.exit. The backend receives an argument vector and
 // never a shell command string to parse.
 export interface HostShellProcessCapability {
+  // Throws synchronously with the launch reason if no child was started.
   spawn(command: string, args: readonly string[], options?: Readonly<ShellProcessOptions>): ShellProcess;
 }
 

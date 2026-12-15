@@ -1582,6 +1582,7 @@ dependencies = [
 name = "flight-host-shell"
 version = "0.8.0"
 dependencies = [
+ "flight-entity",
  "flight-shell",
  "flight-stream",
  "futures",

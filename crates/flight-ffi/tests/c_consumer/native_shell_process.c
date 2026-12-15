@@ -52,7 +52,7 @@ static void read_all(FlightNativeShellProcess *process, bool stderr_stream, char
 static FlightNativeShellProcess *spawn_sh(const FlightNativeShellProcessCapability *capability,
                                           const char *script) {
   const char *args[] = {"-c", script};
-  return flight_spawn_native_shell_process(capability, "/bin/sh", args, 2, NULL, NULL, NULL, 0);
+  return flight_spawn_native_shell_process(capability, "/bin/sh", args, 2, NULL, NULL, NULL, 0, NULL);
 }
 
 int main(void) {
@@ -71,8 +71,10 @@ int main(void) {
   };
   const char *environment_keys[] = {"FLIGHT_SHELL_TEST"};
   const char *environment_values[] = {"env-ok"};
+  char *reason = (char *)"must be cleared";
   FlightNativeShellProcess *echo = flight_spawn_native_shell_process(
-      capability, "/bin/sh", echo_args, 2, "/tmp", environment_keys, environment_values, 1);
+      capability, "/bin/sh", echo_args, 2, "/tmp", environment_keys, environment_values, 1, &reason);
+  check(reason == NULL, "success clears the failure output");
   check(echo != NULL, "echo process spawns");
   check(write_all(echo, "hello process\n"), "stdin accepts bytes");
   check(flight_close_native_shell_process_stdin(echo), "stdin closes");
@@ -103,7 +105,7 @@ int main(void) {
 
   const char *sleep_args[] = {"60"};
   FlightNativeShellProcess *sleeping = flight_spawn_native_shell_process(
-      capability, "/bin/sleep", sleep_args, 1, NULL, NULL, NULL, 0);
+      capability, "/bin/sleep", sleep_args, 1, NULL, NULL, NULL, 0, NULL);
   check(sleeping != NULL && flight_terminate_native_shell_process(sleeping),
         "terminate reaches a live child");
   check(flight_terminate_native_shell_process(sleeping), "terminate is idempotent");
@@ -116,19 +118,16 @@ int main(void) {
   flight_free_string(signal);
 
   FlightNativeShellProcess *missing = flight_spawn_native_shell_process(
-      capability, "/tmp/flight-host-shell-definitely-missing", NULL, 0, NULL, NULL, NULL, 0);
-  code = -1;
-  has_code = true;
-  signal = NULL;
-  check(missing != NULL &&
-            flight_wait_native_shell_process_exit(missing, &code, &has_code, &signal),
-        "missing executable returns a settled process");
-  check(!has_code && signal == NULL, "missing executable has no exit code or signal");
+      capability, "/tmp/flight-host-shell-definitely-missing", NULL, 0, NULL, NULL, NULL, 0, &reason);
+  check(missing == NULL, "no child was started");
+  check(reason && strstr(reason, "definitely-missing") && strstr(reason, "os error"),
+        "spawn reports the launch failure immediately");
+  flight_free_string(reason);
 
   flight_destroy_native_shell_host(host);
   check(flight_get_native_shell_host_process_capability(host) == NULL,
         "destroy retires the process capability");
-  check(flight_spawn_native_shell_process(capability, "/bin/sh", NULL, 0, NULL, NULL, NULL, 0) ==
+  check(flight_spawn_native_shell_process(capability, "/bin/sh", NULL, 0, NULL, NULL, NULL, 0, NULL) ==
             NULL,
         "a retired capability cannot spawn");
 

@@ -203,6 +203,16 @@ describe('shellBeep', () => {
 });
 
 describe('spawnShellProcess', () => {
+  it('propagates a launch refusal at the call', () => {
+    const refusal = new Error('executable unavailable');
+    const host = processHost({
+      spawn() {
+        throw refusal;
+      },
+    });
+    expect(() => spawnShellProcess(host.shell.process, '/missing', [])).toThrow(refusal);
+  });
+
   it('exposes the explicit host, command, argument-vector, and optional-options API', () => {
     expectTypeOf(spawnShellProcess).parameters.toEqualTypeOf<
       [Readonly<HostShellProcessCapability>, string, readonly string[], Readonly<ShellProcessOptions>?]

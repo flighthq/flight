@@ -129,22 +129,22 @@ mod spawn_shell_process_native {
     }
 
     #[test]
-    fn a_missing_executable_returns_a_settled_inert_process() {
+    fn a_missing_executable_is_refused_at_spawn_with_the_os_reason() {
         let host = create_native_shell_host();
         let command = std::env::temp_dir()
             .join("flight-host-shell-definitely-missing-executable")
             .to_string_lossy()
             .to_string();
-        let process = spawn_shell_process(
+        let error = spawn_shell_process(
             get_native_shell_host_process_capability(&host),
             &command,
             &[],
             None,
-        );
-        let status = block_on(process.exit.clone());
-        let status = status.read().unwrap();
-        assert_eq!(status.code, None);
-        assert_eq!(status.signal, None);
+        )
+        .err()
+        .expect("a missing executable cannot have a process handle");
+        assert!(error.message.contains("flight-host-shell-definitely-missing-executable"));
+        assert!(error.message.contains("os error"));
     }
 }
 
@@ -163,7 +163,8 @@ fn spawn_test_child(host: &NativeShellHost, options: &ShellProcessOptions) -> Sh
         &command,
         &args,
         Some(options),
-    );
+    )
+    .expect("launch the test executable");
 }
 
 fn write_all(process: &mut ShellProcess, mut bytes: &[u8]) {

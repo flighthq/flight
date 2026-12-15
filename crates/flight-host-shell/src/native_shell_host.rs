@@ -6,6 +6,7 @@ use std::sync::{Arc, RwLock, mpsc};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use flight_entity::{FlightError, FlightErrorKind};
 use flight_shell::{
     HostShellCapabilities, HostShellProcessCapability, ShellProcess, ShellProcessExitStatus,
     ShellProcessOptions, create_shell_process,
@@ -46,7 +47,7 @@ fn spawn_native_shell_process(
     command: &str,
     args: &[String],
     options: Option<&ShellProcessOptions>,
-) -> ShellProcess {
+) -> Result<ShellProcess, FlightError> {
     let mut child = Command::new(command);
     child
         .args(args)
@@ -61,9 +62,10 @@ fn spawn_native_shell_process(
             child.envs(environment);
         }
     }
-    let Ok(mut child) = child.spawn() else {
-        return create_inert_shell_process();
-    };
+    let mut child = child.spawn().map_err(|error| FlightError {
+        kind: FlightErrorKind::Error,
+        message: format!("Could not launch {command:?}: {error}"),
+    })?;
     let stdin = child.stdin.take().unwrap();
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
@@ -97,7 +99,7 @@ fn spawn_native_shell_process(
         let status = exit_receiver.await.unwrap_or_default();
         return Arc::new(RwLock::new(status));
     }));
-    return create_shell_process(
+    return Ok(create_shell_process(
         exit,
         create_readable_stream(Box::new(AllowStdIo::new(stderr))),
         create_writable_stream(Box::new(ChildStdinWriter::new(stdin))),
@@ -105,20 +107,7 @@ fn spawn_native_shell_process(
         Arc::new(move || {
             let _ = terminate_sender.send(());
         }),
-    );
-}
-
-fn create_inert_shell_process() -> ShellProcess {
-    let exit = create_shared_future(Box::pin(async {
-        return Arc::new(RwLock::new(ShellProcessExitStatus::default()));
-    }));
-    return create_shell_process(
-        exit,
-        create_readable_stream(Box::new(futures::io::empty())),
-        create_writable_stream(Box::new(futures::io::sink())),
-        create_readable_stream(Box::new(futures::io::empty())),
-        Arc::new(|| {}),
-    );
+    ));
 }
 
 fn to_shell_process_exit_status(status: ExitStatus) -> ShellProcessExitStatus {
