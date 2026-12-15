@@ -10,32 +10,23 @@ mod append_annexb_packet {
             parameter_sets: vec![],
         });
         let mut out = vec![9];
-        flight_video_codec::append_annexb_packet(
-            &config,
-            &[0, 2, 0x65, 1, 0, 1, 0x41],
-            &mut out,
-        )
-        .unwrap();
+        flight_video_codec::append_annexb_packet(&config, &[0, 2, 0x65, 1, 0, 1, 0x41], &mut out)
+            .unwrap();
         assert_eq!(out, [9, 0, 0, 0, 1, 0x65, 1, 0, 0, 0, 1, 0x41]);
     }
 
     #[test]
     fn passes_annexb_packets_through_and_rejects_overruns() {
         let mut out = Vec::new();
-        flight_video_codec::append_annexb_packet(
-            &AnnexBConfig::AnnexB,
-            &[0, 0, 1, 5],
-            &mut out,
-        )
-        .unwrap();
+        flight_video_codec::append_annexb_packet(&AnnexBConfig::AnnexB, &[0, 0, 1, 5], &mut out)
+            .unwrap();
         assert_eq!(out, [0, 0, 1, 5]);
         let config = AnnexBConfig::LengthPrefixed(AnnexBLengthPrefixedConfig {
             length_size: 4,
             parameter_sets: vec![],
         });
-        let failure =
-            flight_video_codec::append_annexb_packet(&config, &[0, 0, 0, 9, 1], &mut out)
-                .unwrap_err();
+        let failure = flight_video_codec::append_annexb_packet(&config, &[0, 0, 0, 9, 1], &mut out)
+            .unwrap_err();
         assert_eq!(failure.reason, VideoStreamFailureReason::MalformedInput);
     }
 }
@@ -77,11 +68,9 @@ mod parse_annexb_config {
             flight_video_codec::parse_annexb_config("avc1", &[]).unwrap(),
             AnnexBConfig::AnnexB
         );
-        let failure = flight_video_codec::parse_annexb_config(
-            "avc1",
-            &[1, 0, 0, 0, 0xff, 0xe1, 0, 9],
-        )
-        .unwrap_err();
+        let failure =
+            flight_video_codec::parse_annexb_config("avc1", &[1, 0, 0, 0, 0xff, 0xe1, 0, 9])
+                .unwrap_err();
         assert_eq!(failure.reason, VideoStreamFailureReason::MalformedInput);
         let failure = flight_video_codec::parse_annexb_config("vp09", &[1]).unwrap_err();
         assert_eq!(failure.reason, VideoStreamFailureReason::UnsupportedCodec);
