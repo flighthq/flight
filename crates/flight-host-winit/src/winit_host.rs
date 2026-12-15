@@ -2124,7 +2124,9 @@ impl ProviderState {
     fn current_screen_id(&self) -> Option<f64> {
         let window = self.window()?;
         let current = window.current_monitor()?;
-        let index = window.available_monitors().position(|item| item == current)?;
+        let index = window
+            .available_monitors()
+            .position(|item| item == current)?;
         return Some(index as f64 + 1.0);
     }
 
