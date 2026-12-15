@@ -262,6 +262,7 @@ pub struct HostWindowContentProtectionCapability {
 /// TS `HostWindowFocusCapability`.
 #[derive(Clone)]
 pub struct HostWindowFocusCapability {
+    pub is_focused: Option<Arc<dyn Fn(&Ref<AppWindow>) -> Option<bool> + Send + Sync>>,
     pub provider: ProviderRef,
     pub focus: Arc<dyn Fn(&Ref<AppWindow>) + Send + Sync>,
 }
@@ -272,6 +273,7 @@ pub struct HostWindowFocusCapability {
 #[derive(Clone)]
 // flight-lint: allow(f64) the screen id is ScreenInfo.id, a JS Number identity
 pub struct HostWindowFullscreenCapability {
+    pub is_fullscreen: Option<Arc<dyn Fn(&Ref<AppWindow>) -> Option<bool> + Send + Sync>>,
     pub provider: ProviderRef,
     pub set_exclusive_fullscreen:
         Option<Arc<dyn Fn(&Ref<AppWindow>, f64, &ScreenMode) -> bool + Send + Sync>>,
@@ -281,6 +283,8 @@ pub struct HostWindowFullscreenCapability {
 /// TS `HostWindowGeometryCapability`. The provider fills `out` for `get_bounds` (D9b).
 #[derive(Clone)]
 pub struct HostWindowGeometryCapability {
+    // flight-lint: allow(f64) ScreenInfo.id is a JS Number identity
+    pub get_screen_id: Option<Arc<dyn Fn(&Ref<AppWindow>) -> Option<f64> + Send + Sync>>,
     pub provider: ProviderRef,
     pub center: Option<Arc<dyn Fn(&Ref<AppWindow>) + Send + Sync>>,
     pub get_bounds: Arc<dyn Fn(&mut WindowBounds, &Ref<AppWindow>) + Send + Sync>,
@@ -353,6 +357,8 @@ pub struct HostWindowSizeConstraintsCapability {
 /// TS `HostWindowStateCapability`.
 #[derive(Clone)]
 pub struct HostWindowStateCapability {
+    pub is_minimized: Option<Arc<dyn Fn(&Ref<AppWindow>) -> Option<bool> + Send + Sync>>,
+    pub is_maximized: Option<Arc<dyn Fn(&Ref<AppWindow>) -> Option<bool> + Send + Sync>>,
     pub provider: ProviderRef,
     pub maximize: Arc<dyn Fn(&Ref<AppWindow>) + Send + Sync>,
     pub minimize: Arc<dyn Fn(&Ref<AppWindow>) + Send + Sync>,

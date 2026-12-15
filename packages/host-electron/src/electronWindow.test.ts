@@ -77,6 +77,12 @@ function fakeElectron(): { electron: ElectronApi; created: FakeBrowserWindow[] }
     restore() {
       this.record('restore');
     }
+    isFocused() {
+      return true;
+    }
+    isFullScreen() {
+      return false;
+    }
     isMinimized() {
       return this.minimized;
     }
@@ -153,7 +159,10 @@ function fakeElectron(): { electron: ElectronApi; created: FakeBrowserWindow[] }
       return this.listeners.get(event)?.length ?? 0;
     }
   }
-  const electron = { BrowserWindow: FakeWindow } as unknown as ElectronApi;
+  const electron = {
+    BrowserWindow: FakeWindow,
+    screen: { getDisplayMatching: (bounds: { x: number }) => ({ id: bounds.x === 500 ? 42 : 7 }) },
+  } as unknown as ElectronApi;
   return { electron, created };
 }
 
@@ -226,6 +235,20 @@ describe('electronHostWindow', () => {
     expect(created[0].options.title).toBe('Flight');
     backend.appearance!.setTitle(win, 'Renamed');
     expect(created[0].calls).toContainEqual({ method: 'setTitle', args: ['Renamed'] });
+  });
+
+  it('reads native state before the first window event', () => {
+    const { electron, created } = fakeElectron();
+    const backend = electronHostWindow(electron);
+    const win = createAppWindow();
+    expect(backend.focus.isFocused?.(win)).toBeNull();
+    backend.lifecycle.open(win, {});
+    created[0].bounds = { x: 500, y: 0, width: 200, height: 100 };
+    expect(backend.geometry.getScreenId?.(win)).toBe(42);
+    expect(backend.focus.isFocused?.(win)).toBe(true);
+    expect(backend.fullscreen.isFullscreen?.(win)).toBe(false);
+    expect(backend.state.isMaximized?.(win)).toBe(false);
+    expect(backend.state.isMinimized?.(win)).toBe(false);
   });
 
   it('getBounds reads from the BrowserWindow into out', () => {
@@ -353,13 +376,13 @@ describe('electronHostWindowContentProtection', () => {
 
 describe('electronHostWindowFocus', () => {
   it('publishes the focus hook', () => {
-    expect(Object.keys(electronHostWindowFocus()).sort()).toEqual(['focus']);
+    expect(Object.keys(electronHostWindowFocus()).sort()).toEqual(['focus', 'isFocused']);
   });
 });
 
 describe('electronHostWindowFullscreen', () => {
   it('publishes the window-fullscreen hook', () => {
-    expect(Object.keys(electronHostWindowFullscreen()).sort()).toEqual(['setFullscreen']);
+    expect(Object.keys(electronHostWindowFullscreen()).sort()).toEqual(['isFullscreen', 'setFullscreen']);
   });
 });
 
@@ -412,7 +435,13 @@ describe('electronHostWindowSizeConstraints', () => {
 
 describe('electronHostWindowState', () => {
   it('publishes all three state hooks', () => {
-    expect(Object.keys(electronHostWindowState()).sort()).toEqual(['maximize', 'minimize', 'restore']);
+    expect(Object.keys(electronHostWindowState()).sort()).toEqual([
+      'isMaximized',
+      'isMinimized',
+      'maximize',
+      'minimize',
+      'restore',
+    ]);
   });
 });
 

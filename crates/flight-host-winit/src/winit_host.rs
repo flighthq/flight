@@ -902,12 +902,20 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
 
     let focus_window = with_window(state);
     let focus = HostWindowFocusCapability {
+        is_focused: Some(Arc::new({
+            let state = state.clone();
+            move |_win| Some(state.window()?.has_focus())
+        })),
         provider: provider.clone(),
         focus: Arc::new(move |_win| focus_window(&|window| window.focus_window())),
     };
 
     let fullscreen_state = state.clone();
     let fullscreen = HostWindowFullscreenCapability {
+        is_fullscreen: Some(Arc::new({
+            let state = state.clone();
+            move |_win| Some(state.window()?.fullscreen().is_some())
+        })),
         provider: provider.clone(),
         set_exclusive_fullscreen: Some(Arc::new({
             let state = state.clone();
@@ -925,6 +933,10 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let move_window = with_window(state);
     let resize_state = state.clone();
     let geometry = HostWindowGeometryCapability {
+        get_screen_id: Some(Arc::new({
+            let state = state.clone();
+            move |_win| state.current_screen_id()
+        })),
         provider: provider.clone(),
         center: Some(Arc::new(move |_win| {
             center_window(&|window| {
@@ -1075,6 +1087,14 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let minimize_state = state.clone();
     let restore_state = state.clone();
     let window_state = HostWindowStateCapability {
+        is_minimized: Some(Arc::new({
+            let state = state.clone();
+            move |_win| state.window()?.is_minimized()
+        })),
+        is_maximized: Some(Arc::new({
+            let state = state.clone();
+            move |_win| Some(state.window()?.is_maximized())
+        })),
         provider: provider.clone(),
         maximize: Arc::new(move |_win| {
             maximize_state.with_window_then_refresh_state(&|window| window.set_maximized(true));
@@ -2100,6 +2120,14 @@ impl WinitCanvasContext {
 }
 
 impl ProviderState {
+    // flight-lint: allow(f64) ScreenInfo.id is the one-based monitor index
+    fn current_screen_id(&self) -> Option<f64> {
+        let window = self.window()?;
+        let current = window.current_monitor()?;
+        let index = window.available_monitors().position(|item| item == current)?;
+        return Some(index as f64 + 1.0);
+    }
+
     fn apply_cursor_visibility(&self, window: &Window) {
         let hidden = self.cursor_hidden.load(Ordering::Acquire)
             || self.pointer_locked.load(Ordering::Acquire);

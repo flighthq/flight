@@ -46,7 +46,7 @@ export function electronHostWindow(electron: ElectronApi): Required<HostWindowCa
     contentProtection: electronHostWindowContentProtection(),
     focus: electronHostWindowFocus(),
     fullscreen: electronHostWindowFullscreen(),
-    geometry: electronHostWindowGeometry(),
+    geometry: electronHostWindowGeometry(electron),
     hierarchy: electronHostWindowHierarchy(),
     lifecycle: electronHostWindowLifecycle(electron),
     progress: electronHostWindowProgress(),
@@ -139,6 +139,7 @@ export function electronHostWindowContentProtection(): HostWindowContentProtecti
 
 export function electronHostWindowFocus(): HostWindowFocusCapability {
   const out = {} as HostWindowFocusCapability;
+  out.isFocused = (win) => readWindow(win, (bw) => bw.isFocused?.());
   out.focus = (win) => {
     const bw = _windows.get(win);
     if (bw === undefined) return;
@@ -153,6 +154,7 @@ export function electronHostWindowFocus(): HostWindowFocusCapability {
 
 export function electronHostWindowFullscreen(): HostWindowFullscreenCapability {
   const out = {} as HostWindowFullscreenCapability;
+  out.isFullscreen = (win) => readWindow(win, (bw) => bw.isFullScreen?.());
   out.setFullscreen = (win, fullscreen) => {
     const bw = _windows.get(win);
     if (bw === undefined) return;
@@ -165,8 +167,9 @@ export function electronHostWindowFullscreen(): HostWindowFullscreenCapability {
   return out;
 }
 
-export function electronHostWindowGeometry(): HostWindowGeometryCapability {
+export function electronHostWindowGeometry(electron?: ElectronApi): HostWindowGeometryCapability {
   const out = {} as HostWindowGeometryCapability;
+  out.getScreenId = (win) => readWindow(win, (bw) => electron?.screen?.getDisplayMatching?.(bw.getBounds()).id);
   out.setPosition = (win, x, y) => {
     const bw = _windows.get(win);
     if (bw === undefined) return;
@@ -355,6 +358,8 @@ export function electronHostWindowSizeConstraints(): HostWindowSizeConstraintsCa
 
 export function electronHostWindowState(): HostWindowStateCapability {
   const out = {} as HostWindowStateCapability;
+  out.isMinimized = (win) => readWindow(win, (bw) => bw.isMinimized());
+  out.isMaximized = (win) => readWindow(win, (bw) => bw.isMaximized());
   out.minimize = (win) => {
     const bw = _windows.get(win);
     if (bw === undefined) return;
@@ -464,6 +469,16 @@ let _windowRecords = new WeakMap<AppWindow, ElectronWindowRecord>();
 // Reverse lookup by Electron BrowserWindow id for getAppWindowForElectronId. Maintained in
 // lockstep with _windows; entries are removed on close as well.
 const _windowsById = new Map<number, AppWindow>();
+
+function readWindow<T>(win: Readonly<AppWindow>, read: (bw: ElectronBrowserWindow) => T | undefined): T | null {
+  const bw = _windows.get(win);
+  if (bw === undefined) return null;
+  try {
+    return read(bw) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 function attachElectronWindow(
   win: AppWindow,

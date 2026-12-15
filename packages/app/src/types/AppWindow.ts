@@ -145,10 +145,12 @@ export interface HostWindowContentProtectionCapability {
 }
 
 export interface HostWindowFocusCapability {
+  isFocused?(win: Readonly<AppWindow>): boolean | null;
   focus(win: AppWindow): void;
 }
 
 export interface HostWindowFullscreenCapability {
+  isFullscreen?(win: Readonly<AppWindow>): boolean | null;
   // Exclusive fullscreen on the screen whose ScreenInfo.id is given, switched to one of its display
   // modes; returns whether the host applied it. setFullscreen(win, false) leaves it.
   setExclusiveFullscreen?(win: AppWindow, screenId: number, mode: Readonly<ScreenMode>): boolean;
@@ -156,6 +158,7 @@ export interface HostWindowFullscreenCapability {
 }
 
 export interface HostWindowGeometryCapability {
+  getScreenId?(win: Readonly<AppWindow>): number | null;
   center?(win: AppWindow): void;
   getBounds(win: AppWindow, out: WindowBounds): void;
   setPosition(win: AppWindow, x: number, y: number): void;
@@ -199,6 +202,8 @@ export interface HostWindowSizeConstraintsCapability {
 }
 
 export interface HostWindowStateCapability {
+  isMinimized?(win: Readonly<AppWindow>): boolean | null;
+  isMaximized?(win: Readonly<AppWindow>): boolean | null;
   maximize(win: AppWindow): void;
   minimize(win: AppWindow): void;
   restore(win: AppWindow): void;

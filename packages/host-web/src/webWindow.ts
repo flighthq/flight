@@ -91,6 +91,7 @@ export const webHostWindowAttach: HostWindowAttachCapability = {
 };
 
 export const webHostWindowFocus: HostWindowFocusCapability = {
+  isFocused: (win) => getWebWindowHandle(win)?.document.hasFocus?.() ?? null,
   focus: (win) => {
     const handle = getWebWindowHandle(win);
     if (handle !== null && typeof handle.focus === 'function') handle.focus();
@@ -100,6 +101,10 @@ export const webHostWindowFocus: HostWindowFocusCapability = {
 // Page fullscreen, the window-level counterpart of the element-level `host.fullscreen` capability: the
 // subject here is the window handle, the browser's only scripting surface for it being the document.
 export const webHostWindowFullscreen: HostWindowFullscreenCapability = {
+  isFullscreen: (win) => {
+    const element = getWebWindowHandle(win)?.document.fullscreenElement;
+    return element === undefined ? null : element !== null;
+  },
   setFullscreen: (win, fullscreen) => {
     const document = getWebWindowHandle(win)?.document;
     if (document === undefined) return;

@@ -12,6 +12,19 @@ class NativeWinitWindowRuntime {
 			flight.WinitHostPowerPreference.HighPerformance);
 		require(host != null, "Haxe extern did not open a winit window");
 		var live:flight.WinitHost = cast host;
+		var probe = flight.App.createAppWindow();
+		var focus = flight.HostWinit.getWinitHostWindowFocusCapability(live);
+		var fullscreen = flight.HostWinit.getWinitHostWindowFullscreenCapability(live);
+		var state = flight.HostWinit.getWinitHostWindowStateCapability(live);
+		var geometry = flight.HostWinit.getWinitHostWindowGeometryCapability(live);
+		if (focus == null || fullscreen == null || state == null || geometry == null)
+			throw new haxe.Exception("Missing winit window query capability");
+		require(flight.App.isWindowFocused(focus, probe) >= 0, "No initial focus state");
+		require(flight.App.isWindowFullscreen(fullscreen, probe) == 0, "Unexpected initial fullscreen");
+		require(flight.App.isWindowMaximized(state, probe) >= 0, "No initial maximize state");
+		require(flight.App.isWindowMinimized(state, probe) >= 0, "No initial minimize state");
+		require(flight.App.getWindowScreenId(geometry, probe) >= 1, "No initial screen");
+		flight.App.freeAppWindowRef(probe);
 		var keepAwake = flight.HostWinit.getWinitHostPowerKeepAwakeCapability(live);
 		if (keepAwake == null) throw new haxe.Exception("Haxe extern did not borrow display keep-awake");
 		require(flight.HostWinit.setWinitHostDisplayKeepAwake(keepAwake, true), "Haxe extern could not hold the display awake");

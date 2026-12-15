@@ -11,6 +11,16 @@ one event loop per process: a second `create_winit_host`, including one after `d
 fails with `WinitHostFailureKind::EventLoop` ("EventLoop can't be recreated"). Create one host per
 process and keep it for the process lifetime.
 
+## Synchronous window queries
+
+Before pumping events, borrow the window focus, fullscreen, state and geometry capabilities.
+Pass them with an app window to `is_window_focused`, `is_window_fullscreen`,
+`is_window_minimized`, `is_window_maximized` and `get_window_screen_id`. These reads leave
+the app window unchanged. The screen id uses the same one-based numbering as `ScreenInfo.id`.
+A platform can withhold a value, for example before a compositor assigns the window a monitor.
+Rust returns `None` for unavailable values. C and native Haxe use −1 for an unavailable
+boolean (0 for false, 1 for true) and NaN for an unavailable screen id.
+
 ## Destroy and held capabilities
 
 `destroy_winit_host` revokes access to the wgpu surface and native window and pumps pending native

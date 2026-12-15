@@ -330,6 +330,19 @@ int main(void) {
   CHECK(flight_set_winit_host_display_keep_awake(keep_awake, false));
   CHECK(!flight_is_power_keep_awake_active(keep_awake));
   flight_destroy_power_keep_awake(keep_awake_caps, 1, power_context);
+  /* Read the host before pumping events or requesting any window changes. */
+  void *probe = flight_create_app_window();
+  void *window_focus = flight_get_winit_host_window_focus_capability(host);
+  void *window_state = flight_get_winit_host_window_state_capability(host);
+  void *window_fullscreen = flight_get_winit_host_window_fullscreen_capability(host);
+  void *geometry = flight_get_winit_host_window_geometry_capability(host);
+  CHECK(probe && window_focus && window_state && window_fullscreen && geometry);
+  CHECK(flight_is_window_focused(window_focus, probe) >= 0);
+  CHECK(flight_is_window_fullscreen(window_fullscreen, probe) == 0);
+  CHECK(flight_is_window_maximized(window_state, probe) >= 0);
+  CHECK(flight_is_window_minimized(window_state, probe) >= 0);
+  CHECK(flight_get_window_screen_id(geometry, probe) >= 1.0);
+  flight_free_app_window_ref(probe);
   struct fullscreen_completion entered = {false, false, 0};
   flight_request_app_window_fullscreen(fullscreen, fullscreen_target, complete_fullscreen,
                                        &entered);

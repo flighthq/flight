@@ -75,6 +75,7 @@ fn empty_window() -> HostWindowCapabilities {
 // filled.
 fn fixture_host_window_geometry_capability() -> HostWindowGeometryCapability {
     return HostWindowGeometryCapability {
+        get_screen_id: None,
         provider: Arc::new(()),
         center: None,
         get_bounds: Arc::new(|_, _| unreachable!("fixture")),

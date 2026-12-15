@@ -159,6 +159,16 @@ int main(int argc, char **argv) {
 
   /* A resize the window reports reaches the app window through the host's resize target. */
   void *win = flight_create_app_window();
+  void *window_focus = flight_get_sdl_host_window_focus_capability(host);
+  CHECK(win && window_focus);
+  CHECK(flight_is_window_focused(window_focus, win) >= 0);
+  CHECK(flight_is_window_fullscreen(window_fullscreen, win) == 0);
+  CHECK(flight_is_window_minimized(window_state, win) == 0);
+  CHECK(flight_is_window_maximized(window_state, win) == 0);
+  CHECK(flight_get_window_screen_id(geometry, win) >= 1.0);
+  char *reset = flight_explain_sdl_host_gl_reset_detection(host);
+  CHECK(reset && (strstr(reset, "enabled") || strstr(reset, "unavailable")));
+  flight_free_string(reset);
   const uint8_t icon[] = {255, 0, 0, 128};
   CHECK(!flight_set_window_icon_pixels(appearance, win, 1, 1, (void *)icon, 3));
   CHECK(flight_set_window_icon_pixels(appearance, win, 1, 1, (void *)icon, sizeof(icon)));

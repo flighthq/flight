@@ -452,6 +452,46 @@ export function getWindowBounds(
   return;
 }
 
+// Reads the host screen id in the same namespace as ScreenInfo.id. Returns null when unavailable.
+export function getWindowScreenId(
+  hostWindowGeometry: Readonly<HostWindowGeometryCapability>,
+  win: Readonly<AppWindow>,
+): number | null {
+  return hostWindowGeometry.getScreenId?.(win) ?? null;
+}
+
+// Reads whether the native window is focused. Returns null when unavailable.
+export function isWindowFocused(
+  hostWindowFocus: Readonly<HostWindowFocusCapability>,
+  win: Readonly<AppWindow>,
+): boolean | null {
+  return hostWindowFocus.isFocused?.(win) ?? null;
+}
+
+// Reads whether the native window is fullscreen. Returns null when unavailable.
+export function isWindowFullscreen(
+  hostWindowFullscreen: Readonly<HostWindowFullscreenCapability>,
+  win: Readonly<AppWindow>,
+): boolean | null {
+  return hostWindowFullscreen.isFullscreen?.(win) ?? null;
+}
+
+// Reads whether the native window is maximized. Returns null when unavailable.
+export function isWindowMaximized(
+  hostWindowState: Readonly<HostWindowStateCapability>,
+  win: Readonly<AppWindow>,
+): boolean | null {
+  return hostWindowState.isMaximized?.(win) ?? null;
+}
+
+// Reads whether the native window is minimized. Returns null when unavailable.
+export function isWindowMinimized(
+  hostWindowState: Readonly<HostWindowStateCapability>,
+  win: Readonly<AppWindow>,
+): boolean | null {
+  return hostWindowState.isMinimized?.(win) ?? null;
+}
+
 // Hides the window without closing it.
 export function hideWindow(hostWindowVisibility: Readonly<HostWindowVisibilityCapability>, win: AppWindow): void {
   if (!win.visible) return;

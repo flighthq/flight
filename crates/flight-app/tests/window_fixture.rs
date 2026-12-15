@@ -154,6 +154,7 @@ impl WindowBackend {
     pub fn focus(&self) -> HostWindowFocusCapability {
         let calls = self.calls.clone();
         return HostWindowFocusCapability {
+            is_focused: None,
             provider: self.provider.clone(),
             focus: Arc::new(move |_win: &Ref<AppWindow>| record(&calls, "focus".to_string())),
         };
@@ -163,6 +164,7 @@ impl WindowBackend {
         let calls = self.calls.clone();
         let exclusive = self.calls.clone();
         return HostWindowFullscreenCapability {
+            is_fullscreen: None,
             provider: self.provider.clone(),
             // A negative screen id stands for a mode the host refuses.
             set_exclusive_fullscreen: Some(Arc::new(
@@ -193,6 +195,7 @@ impl WindowBackend {
         let (moves, resizes) = (self.moves.clone(), self.resizes.clone());
         let (next_move, next_resize) = (self.next.clone(), self.next.clone());
         return HostWindowGeometryCapability {
+            get_screen_id: None,
             provider: self.provider.clone(),
             center: Some(Arc::new(move |_win: &Ref<AppWindow>| {
                 record(&c1, "center".to_string())
@@ -323,6 +326,8 @@ impl WindowBackend {
     pub fn state(&self) -> HostWindowStateCapability {
         let (c1, c2, c3) = (self.calls.clone(), self.calls.clone(), self.calls.clone());
         return HostWindowStateCapability {
+            is_minimized: None,
+            is_maximized: None,
             provider: self.provider.clone(),
             maximize: Arc::new(move |_win: &Ref<AppWindow>| record(&c1, "maximize".to_string())),
             minimize: Arc::new(move |_win: &Ref<AppWindow>| record(&c2, "minimize".to_string())),

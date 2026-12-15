@@ -246,6 +246,14 @@ describe('webHostWindowAttach', () => {
 });
 
 describe('webHostWindowFocus', () => {
+  it('queries the attached document before events', () => {
+    const win = createAppWindow();
+    expect(webHostWindowFocus.isFocused?.(win)).toBeNull();
+    expect(webHostWindowAttach.attach(win, window, 'host')).toBe(true);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    expect(webHostWindowFocus.isFocused?.(win)).toBe(true);
+  });
+
   it('focuses the attached page-window handle', () => {
     const win = createAppWindow();
     expect(webHostWindowAttach.attach(win, window, 'host')).toBe(true);
@@ -258,6 +266,22 @@ describe('webHostWindowFocus', () => {
 });
 
 describe('webHostWindowFullscreen', () => {
+  it('distinguishes an unavailable document from an inactive fullscreen element', () => {
+    const win = createAppWindow();
+    expect(webHostWindowFullscreen.isFullscreen?.(win)).toBeNull();
+    expect(webHostWindowAttach.attach(win, window, 'host')).toBe(true);
+    const prior = Object.getOwnPropertyDescriptor(document, 'fullscreenElement');
+    try {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+      expect(webHostWindowFullscreen.isFullscreen?.(win)).toBe(false);
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: document.body });
+      expect(webHostWindowFullscreen.isFullscreen?.(win)).toBe(true);
+    } finally {
+      if (prior) Object.defineProperty(document, 'fullscreenElement', prior);
+      else Reflect.deleteProperty(document, 'fullscreenElement');
+    }
+  });
+
   it('requests document fullscreen for an attached window', () => {
     const win = createAppWindow();
     expect(webHostWindowAttach.attach(win, window, 'host')).toBe(true);

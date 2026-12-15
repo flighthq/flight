@@ -1103,6 +1103,25 @@ fn main() {
         SdlHostRenderBackend::Gl,
     );
     let mut gl_host = create_sdl_host(&gl_options).expect("create GL host");
+    // No event pump or app subscriptions have populated this entity.
+    let queries = get_sdl_host_window_capabilities(&gl_host);
+    let probe = flight_app::create_app_window();
+    probe.write().unwrap().fullscreen = true;
+    let state = queries.state.as_ref().unwrap();
+    assert!(flight_app::is_window_focused(queries.focus.as_ref().unwrap(), &probe).is_some());
+    assert_eq!(
+        flight_app::is_window_fullscreen(queries.fullscreen.as_ref().unwrap(), &probe),
+        Some(false)
+    );
+    assert!(probe.read().unwrap().fullscreen);
+    assert!(flight_app::is_window_maximized(state, &probe).is_some());
+    let minimized = flight_app::is_window_minimized(state, &probe);
+    let screen = flight_app::get_window_screen_id(queries.geometry.as_ref().unwrap(), &probe);
+    assert_eq!(minimized, Some(false));
+    assert!(screen.is_some_and(|id| id >= 1.0));
+    let reset = explain_sdl_host_gl_reset_detection(&gl_host);
+    assert!(reset.contains("enabled") || reset.contains("unavailable"));
+    eprintln!("{reset}");
     assert_common_capabilities(&gl_host);
     assert!(get_sdl_host_gl_capabilities(&gl_host).context.is_some());
     assert!(get_sdl_host_wgpu_capabilities(&gl_host).context.is_none());
@@ -1245,6 +1264,11 @@ mod destroy_sdl_host {
 }
 
 mod explain_sdl_host_failure {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod explain_sdl_host_gl_reset_detection {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

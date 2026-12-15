@@ -1668,6 +1668,10 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
 
     let focus_state = state.clone();
     let focus = HostWindowFocusCapability {
+        is_focused: Some(Arc::new({
+            let state = state.clone();
+            move |_win| state.window_flag(sdl3::sys::video::SDL_WINDOW_INPUT_FOCUS)
+        })),
         provider: provider.clone(),
         focus: Arc::new(move |_window| focus_state.enqueue(SdlWindowCommand::Focus)),
     };
@@ -1675,6 +1679,10 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let exclusive_fullscreen_state = state.clone();
     let fullscreen_state = state.clone();
     let fullscreen = HostWindowFullscreenCapability {
+        is_fullscreen: Some(Arc::new({
+            let state = state.clone();
+            move |_win| state.window_flag(sdl3::sys::video::SDL_WINDOW_FULLSCREEN)
+        })),
         provider: provider.clone(),
         set_exclusive_fullscreen: Some(Arc::new(move |_window, screen_id, mode| {
             set_sdl_exclusive_fullscreen(&exclusive_fullscreen_state, screen_id, mode)
@@ -1689,6 +1697,10 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let position_state = state.clone();
     let size_state = state.clone();
     let geometry = HostWindowGeometryCapability {
+        get_screen_id: Some(Arc::new({
+            let state = state.clone();
+            move |_win| state.current_screen_id()
+        })),
         provider: provider.clone(),
         center: Some(Arc::new(move |_window| {
             center_state.enqueue(SdlWindowCommand::Center)
@@ -1801,6 +1813,14 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let minimize_state = state.clone();
     let restore_state = state.clone();
     let window_state = HostWindowStateCapability {
+        is_minimized: Some(Arc::new({
+            let state = state.clone();
+            move |_win| state.window_flag(sdl3::sys::video::SDL_WINDOW_MINIMIZED)
+        })),
+        is_maximized: Some(Arc::new({
+            let state = state.clone();
+            move |_win| state.window_flag(sdl3::sys::video::SDL_WINDOW_MAXIMIZED)
+        })),
         provider: provider.clone(),
         maximize: Arc::new(move |_window| maximize_state.enqueue(SdlWindowCommand::Maximize)),
         minimize: Arc::new(move |_window| minimize_state.enqueue(SdlWindowCommand::Minimize)),
@@ -3022,6 +3042,36 @@ impl SdlWgpuCanvasContext {
 }
 
 impl ProviderState {
+    fn window_flag(&self, flag: sdl3::sys::video::SDL_WindowFlags) -> Option<bool> {
+        if !self.is_alive_on_creator_thread() {
+            return None;
+        }
+        // SAFETY: the creator thread owns the window until the alive guard is cleared.
+        let flags = unsafe { sdl3::sys::video::SDL_GetWindowFlags(self.window_address as *mut _) };
+        return Some(flags & flag != 0);
+    }
+
+    // flight-lint: allow(f64) ScreenInfo.id is the one-based display index
+    fn current_screen_id(&self) -> Option<f64> {
+        if !self.is_alive_on_creator_thread() {
+            return None;
+        }
+        use sdl3::sys::video::{SDL_GetDisplayForWindow, SDL_GetDisplays};
+        // SAFETY: the guarded window is live. SDL owns the display ids and transfers
+        // the array to the caller. Copy only the index before freeing the array.
+        unsafe {
+            let display = SDL_GetDisplayForWindow(self.window_address as *mut _);
+            let mut count = 0;
+            let ids = SDL_GetDisplays(&mut count);
+            if ids.is_null() {
+                return None;
+            }
+            let index = (0..count).find(|&i| *ids.add(i as usize) == display);
+            sdl3::sys::stdinc::SDL_free(ids.cast());
+            return index.map(|i| f64::from(i) + 1.0);
+        }
+    }
+
     fn configure_wgpu_alpha_mode(&self, _alpha_mode: GpuCanvasAlphaMode) -> bool {
         if !self.is_alive_on_creator_thread() {
             return false;

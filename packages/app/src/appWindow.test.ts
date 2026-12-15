@@ -53,8 +53,13 @@ import {
   flashWindowFrame,
   focusWindow,
   getWindowBounds,
+  getWindowScreenId,
   hideWindow,
   initializeAppWindow,
+  isWindowFocused,
+  isWindowFullscreen,
+  isWindowMaximized,
+  isWindowMinimized,
   lockAppInputPointer,
   maximizeWindow,
   minimizeWindow,
@@ -1335,6 +1340,16 @@ describe('getWindowBounds', () => {
   });
 });
 
+describe('getWindowScreenId', () => {
+  it('reads the provider before any event and preserves absence', () => {
+    const win = createAppWindow();
+    const backend = recordingWindowBackend();
+    expect(getWindowScreenId(backend, win)).toBeNull();
+    expect(getWindowScreenId({ ...backend, getScreenId: () => 0 }, win)).toBe(0);
+    expect(getWindowScreenId({ ...backend, getScreenId: () => null }, win)).toBeNull();
+  });
+});
+
 describe('hideWindow', () => {
   it('marks not visible and delegates to the backend', () => {
     const backend = recordingWindowBackend();
@@ -1349,6 +1364,46 @@ describe('hideWindow', () => {
 describe('initializeAppWindow', () => {
   it('is the construction initializer of createAppWindow', () => {
     expect(typeof initializeAppWindow).toBe('function');
+  });
+});
+
+describe('isWindowFocused', () => {
+  it('reads the provider before any event and preserves absence', () => {
+    const win = createAppWindow();
+    const backend = recordingWindowBackend();
+    expect(isWindowFocused(backend, win)).toBeNull();
+    expect(isWindowFocused({ ...backend, isFocused: () => true }, win)).toBe(true);
+    expect(isWindowFocused({ ...backend, isFocused: () => null }, win)).toBeNull();
+  });
+});
+
+describe('isWindowFullscreen', () => {
+  it('reads the provider before any event and preserves absence', () => {
+    const win = createAppWindow();
+    const backend = recordingWindowBackend();
+    expect(isWindowFullscreen(backend, win)).toBeNull();
+    expect(isWindowFullscreen({ ...backend, isFullscreen: () => true }, win)).toBe(true);
+    expect(isWindowFullscreen({ ...backend, isFullscreen: () => null }, win)).toBeNull();
+  });
+});
+
+describe('isWindowMaximized', () => {
+  it('reads the provider before any event and preserves absence', () => {
+    const win = createAppWindow();
+    const backend = recordingWindowBackend();
+    expect(isWindowMaximized(backend, win)).toBeNull();
+    expect(isWindowMaximized({ ...backend, isMaximized: () => true }, win)).toBe(true);
+    expect(isWindowMaximized({ ...backend, isMaximized: () => null }, win)).toBeNull();
+  });
+});
+
+describe('isWindowMinimized', () => {
+  it('reads the provider before any event and preserves absence', () => {
+    const win = createAppWindow();
+    const backend = recordingWindowBackend();
+    expect(isWindowMinimized(backend, win)).toBeNull();
+    expect(isWindowMinimized({ ...backend, isMinimized: () => true }, win)).toBe(true);
+    expect(isWindowMinimized({ ...backend, isMinimized: () => null }, win)).toBeNull();
   });
 });
 

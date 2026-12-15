@@ -1021,6 +1021,81 @@ mod get_window_bounds {
     }
 }
 
+mod get_window_screen_id {
+    use super::*;
+
+    #[test]
+    fn reads_the_provider_before_any_event_and_preserves_absence() {
+        let win = create_app_window();
+        let mut capability = window_backend().geometry();
+        assert_eq!(get_window_screen_id(&capability, &win), None);
+        capability.get_screen_id = Some(Arc::new(|_| Some(3.0)));
+        assert_eq!(get_window_screen_id(&capability, &win), Some(3.0));
+        capability.get_screen_id = Some(Arc::new(|_| None));
+        assert_eq!(get_window_screen_id(&capability, &win), None);
+    }
+}
+
+mod is_window_focused {
+    use super::*;
+
+    #[test]
+    fn reads_the_provider_before_any_event_and_preserves_absence() {
+        let win = create_app_window();
+        let mut capability = window_backend().focus();
+        assert_eq!(is_window_focused(&capability, &win), None);
+        capability.is_focused = Some(Arc::new(|_| Some(true)));
+        assert_eq!(is_window_focused(&capability, &win), Some(true));
+        capability.is_focused = Some(Arc::new(|_| None));
+        assert_eq!(is_window_focused(&capability, &win), None);
+    }
+}
+
+mod is_window_fullscreen {
+    use super::*;
+
+    #[test]
+    fn reads_the_provider_before_any_event_and_preserves_absence() {
+        let win = create_app_window();
+        let mut capability = window_backend().fullscreen();
+        assert_eq!(is_window_fullscreen(&capability, &win), None);
+        capability.is_fullscreen = Some(Arc::new(|_| Some(true)));
+        assert_eq!(is_window_fullscreen(&capability, &win), Some(true));
+        capability.is_fullscreen = Some(Arc::new(|_| None));
+        assert_eq!(is_window_fullscreen(&capability, &win), None);
+    }
+}
+
+mod is_window_maximized {
+    use super::*;
+
+    #[test]
+    fn reads_the_provider_before_any_event_and_preserves_absence() {
+        let win = create_app_window();
+        let mut capability = window_backend().state();
+        assert_eq!(is_window_maximized(&capability, &win), None);
+        capability.is_maximized = Some(Arc::new(|_| Some(true)));
+        assert_eq!(is_window_maximized(&capability, &win), Some(true));
+        capability.is_maximized = Some(Arc::new(|_| None));
+        assert_eq!(is_window_maximized(&capability, &win), None);
+    }
+}
+
+mod is_window_minimized {
+    use super::*;
+
+    #[test]
+    fn reads_the_provider_before_any_event_and_preserves_absence() {
+        let win = create_app_window();
+        let mut capability = window_backend().state();
+        assert_eq!(is_window_minimized(&capability, &win), None);
+        capability.is_minimized = Some(Arc::new(|_| Some(true)));
+        assert_eq!(is_window_minimized(&capability, &win), Some(true));
+        capability.is_minimized = Some(Arc::new(|_| None));
+        assert_eq!(is_window_minimized(&capability, &win), None);
+    }
+}
+
 mod hide_window {
     use super::*;
 

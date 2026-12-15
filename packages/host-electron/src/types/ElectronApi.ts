@@ -202,6 +202,7 @@ export interface ElectronGlobalShortcut {
 
 export interface ElectronScreen {
   getPrimaryDisplay(): ElectronDisplay;
+  getDisplayMatching?(bounds: ElectronRectangle): ElectronDisplay;
   getAllDisplays(): ElectronDisplay[];
   getCursorScreenPoint(): { x: number; y: number };
   on(event: string, listener: (...args: unknown[]) => void): void;
@@ -338,6 +339,8 @@ export interface ElectronBrowserWindow {
   maximize(): void;
   unmaximize(): void;
   restore(): void;
+  isFocused?(): boolean;
+  isFullScreen?(): boolean;
   isMinimized(): boolean;
   isMaximized(): boolean;
   focus(): void;
