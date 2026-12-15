@@ -214,6 +214,13 @@ fn ffi_get_native_window_carrier<T: 'static>(window: *const FfiNativeWindowHandl
         .map_or(std::ptr::null(), std::ptr::without_provenance);
 }
 
+fn ffi_native_window_carrier_value<T: Clone + 'static>(owner: &FfiNativeWindowOwner) -> Option<T> {
+    let carriers = owner.carriers.try_borrow().ok()?;
+    return carriers
+        .iter()
+        .find_map(|carrier| return carrier.value.downcast_ref::<T>().cloned());
+}
+
 fn ffi_resolve_native_window_carrier<T: Clone + 'static>(handle: *const T) -> Option<T> {
     let pointer = ffi_resolve_direct_handle::<FfiNativeWindowCarrier>(
         handle.addr(),
@@ -618,6 +625,40 @@ pub unsafe extern "C" fn flight_get_native_window_surface(
     window: *const FfiNativeWindowHandle,
 ) -> *const flight_sdk::SurfaceRef {
     return ffi_get_native_window_carrier(window);
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Lends the canonical WGPU screen render target of a native window, built from the window's own WGPU capability, device and surface on first call. Every later call on the live window returns the same target token; pass it to flight_begin_wgpu_render_pass to draw and present to the window. A target made with flight_create_wgpu_screen_render_target is a different type and is not a render target. Returns NULL for NULL, destroyed, wrong-thread or GL-only windows. The window destroys the target's GPU storage when it is destroyed."]
+#[doc = "flight-ffi ownership|borrowed|the native window remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_native_window_render_target(
+    window: *const FfiNativeWindowHandle,
+) -> *const flight_sdk::WgpuRenderTarget {
+    let existing = ffi_get_native_window_carrier::<flight_sdk::WgpuRenderTarget>(window);
+    if !existing.is_null() {
+        return existing;
+    }
+    let created = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let pointer = ffi_native_window_pointer(window)?;
+        let owner = unsafe { pointer.as_ref() }?;
+        if owner.created_thread != std::thread::current().id()
+            || owner.backend.try_borrow().ok()?.is_none()
+        {
+            return None;
+        }
+        let wgpu = ffi_native_window_carrier_value::<flight_sdk::HostWgpuCapability>(owner)?;
+        let device = ffi_native_window_carrier_value::<flight_sdk::WgpuDevice>(owner)?;
+        let surface = ffi_native_window_carrier_value::<flight_sdk::SurfaceRef>(owner)?;
+        let screen = flight_sdk::create_wgpu_screen_render_target(&wgpu, &device, &surface, None);
+        let target =
+            flight_sdk::WgpuRenderTarget::Screen(std::sync::Arc::new(std::sync::RwLock::new(screen)));
+        ffi_native_window_lend(pointer, target)?;
+        return Some(());
+    }));
+    if !matches!(created, Ok(Some(()))) {
+        return std::ptr::null();
+    }
+    return ffi_get_native_window_carrier::<flight_sdk::WgpuRenderTarget>(window);
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]

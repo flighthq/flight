@@ -313,24 +313,43 @@ fn run_winit_window_consumer(blocking: bool) {
 }
 
 // Two winit windows share one caller-owned native event loop: a real window-manager close request
-// ends only the window it names, and the other keeps pumping and presenting until it closes too.
+// ends only the window it names, and the other keeps rendering until it closes too.
 #[cfg(target_os = "linux")]
 #[test]
 fn winit_windows_share_one_native_event_loop_through_strict_c() {
-    for tool in ["xvfb-run", "xdotool", "python3", "timeout"] {
+    run_native_loop_consumer("winit_shared_loop", "flight-ffi winit shared loop: ok");
+}
+
+// A winit native window draws and presents through the canonical render target it lends to C.
+#[cfg(target_os = "linux")]
+#[test]
+fn winit_native_window_renders_through_its_render_target_from_strict_c() {
+    run_native_loop_consumer(
+        "winit_native_window_render",
+        "flight-ffi winit native render: ok",
+    );
+}
+
+// Runs one strict-C native-loop consumer on a private X11 server with Mesa lavapipe. The timeout
+// bounds a hung frame acquisition so it fails instead of stalling the suite.
+#[cfg(target_os = "linux")]
+fn run_native_loop_consumer(name: &str, expected: &str) {
+    for tool in [
+        "xvfb-run", "xdotool", "xwd", "convert", "python3", "timeout",
+    ] {
         if Command::new(tool).arg("--help").output().is_err() {
-            eprintln!("SKIP winit shared loop C consumer: {tool} is unavailable");
+            eprintln!("SKIP {name} C consumer: {tool} is unavailable");
             return;
         }
     }
     let Some(icd) = find_software_vulkan_icd() else {
-        eprintln!("SKIP winit shared loop C consumer: Mesa lavapipe is unavailable");
+        eprintln!("SKIP {name} C consumer: Mesa lavapipe is unavailable");
         return;
     };
     let Some(consumer) = z_compile_and_link(
         Library::HostWinit,
-        "winit_shared_loop.c",
-        "winit_shared_loop",
+        &format!("{name}.c"),
+        name,
         false,
         false,
         |_| vec!["-DFLIGHT_HOST_WINIT=1".to_string()],
@@ -345,7 +364,7 @@ fn winit_windows_share_one_native_event_loop_through_strict_c() {
     let display_dir = executable
         .parent()
         .unwrap()
-        .join(format!("shared-x11-{}-{timestamp}", std::process::id()));
+        .join(format!("{name}-x11-{}-{timestamp}", std::process::id()));
     std::fs::DirBuilder::new()
         .mode(0o700)
         .create(&display_dir)
@@ -373,17 +392,17 @@ fn winit_windows_share_one_native_event_loop_through_strict_c() {
         .env_remove("WAYLAND_SOCKET")
         .output();
     std::fs::remove_dir_all(&display_dir).unwrap();
-    let output = output.expect("start private X11 and the strict-C winit shared-loop consumer");
+    let output = output.expect("start private X11 and the strict-C native-loop consumer");
     assert!(
         output.status.success(),
-        "winit shared loop C consumer failed ({}):\n{}\n{}",
+        "{name} C consumer failed ({}):\n{}\n{}",
         output.status,
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).lines().last(),
-        Some("flight-ffi winit shared loop: ok")
+        Some(expected)
     );
 }
 
