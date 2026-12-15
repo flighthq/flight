@@ -5,7 +5,8 @@
 // flight-lint: allow-file(contract-vocabulary, f64, hidden-state, sugar-delegates) This native host owns SDL and GPU platform values, Flight's f64 geometry/clock boundary, its monotonic clock, and queued native commands
 
 use std::any::Any;
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::{CString, c_void};
 use std::fmt;
 use std::marker::PhantomData;
@@ -349,12 +350,13 @@ struct ProviderState {
 }
 
 struct SdlNativeState {
-    process_slot: bool,
+    event_loop: Option<Rc<SdlEventLoopShared>>,
+    events: Rc<RefCell<VecDeque<Event>>>,
+    window_id: u32,
     sdl: Option<Sdl>,
     video: Option<VideoSubsystem>,
     gamepad: Option<GamepadSubsystem>,
     joystick: Option<JoystickSubsystem>,
-    event_pump: Option<EventPump>,
     gamepads: BTreeMap<JoystickId, Gamepad>,
     joysticks: BTreeMap<JoystickId, Joystick>,
     gamepad_ids: SdlGamepadIdMap,
@@ -366,6 +368,25 @@ struct SdlNativeState {
 }
 
 static SDL_HOST_LIVE: AtomicBool = AtomicBool::new(false);
+
+/// Owns the process's one SDL context, its video, gamepad and joystick subsystems, and its single
+/// event pump, shared by every window created on it. Windows hold the shared state too, so the
+/// loop may be dropped before or after any of its windows; SDL shuts down with the last of them.
+pub struct SdlEventLoop {
+    shared: Rc<SdlEventLoopShared>,
+}
+
+// SDL keeps one event queue per process. The first window pump in a turn drains it and routes each
+// event to the queue of the window it names; events that name no window reach every live window.
+struct SdlEventLoopShared {
+    created_thread: ThreadId,
+    sdl: Sdl,
+    video: VideoSubsystem,
+    gamepad: GamepadSubsystem,
+    joystick: JoystickSubsystem,
+    event_pump: RefCell<Option<EventPump>>,
+    windows: RefCell<Vec<(u32, std::rc::Weak<RefCell<VecDeque<Event>>>)>>,
+}
 
 /// Owns one SDL context, window, event pump, and the capabilities backed by that window.
 pub struct SdlHost {
@@ -1094,7 +1115,10 @@ fn create_shell_external_capability(state: &Arc<ProviderState>) -> HostShellExte
 }
 
 /// Creates one SDL context, window, event pump, and selected renderer backend.
-pub fn create_sdl_host(options: &SdlHostOptions) -> Result<SdlHost, SdlHostFailure> {
+/// Creates the process's one SDL event loop on the calling thread. Windows created on it with
+/// [`create_sdl_event_loop_host`] share its SDL context and event pump, each receiving only its own
+/// window events. Fails while another SDL event loop or single-call host is live.
+pub fn create_sdl_event_loop() -> Result<SdlEventLoop, SdlHostFailure> {
     if SDL_HOST_LIVE
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
@@ -1104,14 +1128,38 @@ pub fn create_sdl_host(options: &SdlHostOptions) -> Result<SdlHost, SdlHostFailu
             "another flight-host-sdl instance is already live; SDL event ownership is process-global",
         ));
     }
-    let result = create_sdl_host_claimed(options);
+    let result = create_sdl_event_loop_claimed();
     if result.is_err() {
         SDL_HOST_LIVE.store(false, Ordering::Release);
     }
-    return result;
+    return result.map(|shared| SdlEventLoop {
+        shared: Rc::new(shared),
+    });
 }
 
-fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostFailure> {
+/// Creates one window host on a shared SDL event loop. The host pumps, renders and is destroyed
+/// independently of the loop's other windows.
+pub fn create_sdl_event_loop_host(
+    event_loop: &SdlEventLoop,
+    options: &SdlHostOptions,
+) -> Result<SdlHost, SdlHostFailure> {
+    if event_loop.shared.created_thread != std::thread::current().id() {
+        return Err(failure(
+            SdlHostFailureKind::Thread,
+            "SDL event-loop windows must be created on the loop's creating thread",
+        ));
+    }
+    return create_sdl_window_host(&event_loop.shared, options);
+}
+
+/// Creates a single-window SDL host that owns a private event loop: exactly
+/// [`create_sdl_event_loop`] followed by one [`create_sdl_event_loop_host`].
+pub fn create_sdl_host(options: &SdlHostOptions) -> Result<SdlHost, SdlHostFailure> {
+    let event_loop = create_sdl_event_loop()?;
+    return create_sdl_event_loop_host(&event_loop, options);
+}
+
+fn create_sdl_event_loop_claimed() -> Result<SdlEventLoopShared, SdlHostFailure> {
     let sdl = sdl3::init().map_err(|error| failure(SdlHostFailureKind::Sdl, error))?;
     let video = sdl
         .video()
@@ -1119,17 +1167,36 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
     let gamepad = sdl
         .gamepad()
         .map_err(|error| failure(SdlHostFailureKind::Gamepad, error))?;
-    for mapping in &options.gamepad_mappings {
-        gamepad
-            .add_mapping(mapping)
-            .map_err(|error| failure(SdlHostFailureKind::Gamepad, error))?;
-    }
     let joystick = sdl
         .joystick()
         .map_err(|error| failure(SdlHostFailureKind::Gamepad, error))?;
     let event_pump = sdl
         .event_pump()
         .map_err(|error| failure(SdlHostFailureKind::EventPump, error))?;
+    return Ok(SdlEventLoopShared {
+        created_thread: std::thread::current().id(),
+        sdl,
+        video,
+        gamepad,
+        joystick,
+        event_pump: RefCell::new(Some(event_pump)),
+        windows: RefCell::new(Vec::new()),
+    });
+}
+
+fn create_sdl_window_host(
+    shared: &Rc<SdlEventLoopShared>,
+    options: &SdlHostOptions,
+) -> Result<SdlHost, SdlHostFailure> {
+    let sdl = shared.sdl.clone();
+    let video = shared.video.clone();
+    let gamepad = shared.gamepad.clone();
+    for mapping in &options.gamepad_mappings {
+        gamepad
+            .add_mapping(mapping)
+            .map_err(|error| failure(SdlHostFailureKind::Gamepad, error))?;
+    }
+    let joystick = shared.joystick.clone();
     let mut gl_request_srgb = true;
     let mut gl_reset_requested = false;
     if options.render_backend == SdlHostRenderBackend::Gl {
@@ -1370,13 +1437,20 @@ fn create_sdl_host_claimed(options: &SdlHostOptions) -> Result<SdlHost, SdlHostF
         provider,
         handle: source_handle,
     }));
+    let window_id = window.id();
+    let events = Rc::new(RefCell::new(VecDeque::new()));
+    shared
+        .windows
+        .borrow_mut()
+        .push((window_id, Rc::downgrade(&events)));
     let native = SdlNativeState {
-        process_slot: true,
+        event_loop: Some(shared.clone()),
+        events,
+        window_id,
         sdl: Some(sdl),
         video: Some(video),
         gamepad: Some(gamepad),
         joystick: Some(joystick),
-        event_pump: Some(event_pump),
         gamepads: BTreeMap::new(),
         joysticks: BTreeMap::new(),
         gamepad_ids: create_sdl_gamepad_id_map(),
@@ -1986,6 +2060,20 @@ fn configure_gl_attributes(
     return request_reset_notification;
 }
 
+/// Releases the caller's hold on a shared SDL event loop on its creating thread. Windows created on
+/// it keep working: SDL's context and event pump end only when the loop and every one of its
+/// windows are gone, and no further window can be created after this.
+pub fn destroy_sdl_event_loop(event_loop: SdlEventLoop) -> Result<(), SdlHostFailure> {
+    if event_loop.shared.created_thread != std::thread::current().id() {
+        return Err(failure(
+            SdlHostFailureKind::Thread,
+            "the SDL event loop must be destroyed on its creating thread",
+        ));
+    }
+    drop(event_loop);
+    return Ok(());
+}
+
 /// Ends the host's lifetime on the creator thread.
 pub fn destroy_sdl_host(mut host: SdlHost) -> Result<(), SdlHostFailure> {
     require_creator_thread(&host)?;
@@ -2518,18 +2606,17 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
         ));
     }
     host.drain_commands();
-    let events: Vec<Event> = host
-        .native
-        .event_pump
-        .as_mut()
+    host.native
+        .event_loop
+        .as_ref()
         .ok_or_else(|| {
             failure(
                 SdlHostFailureKind::EventPump,
                 "the SDL event pump is no longer live",
             )
         })?
-        .poll_iter()
-        .collect();
+        .route_pending_events()?;
+    let events: Vec<Event> = host.native.events.borrow_mut().drain(..).collect();
     host.close_requested_in_pump = false;
     for event in events {
         host.dispatch_event(event)?;
@@ -3008,7 +3095,10 @@ impl SdlNativeState {
         self.gamepads.clear();
         self.joysticks.clear();
         self.cursor.take();
-        self.event_pump.take();
+        if let Some(event_loop) = &self.event_loop {
+            event_loop.unregister_window(self.window_id);
+        }
+        self.events.borrow_mut().clear();
         if let (Some(video), Some(window)) = (&self.video, &self.window) {
             let text_input = video.text_input();
             if text_input.is_active(window) {
@@ -3020,10 +3110,64 @@ impl SdlNativeState {
         self.gamepad.take();
         self.video.take();
         self.sdl.take();
-        if self.process_slot {
-            self.process_slot = false;
-            SDL_HOST_LIVE.store(false, Ordering::Release);
+        self.event_loop.take();
+    }
+}
+
+impl SdlEventLoopShared {
+    // Drains SDL's process-wide queue once and hands each event to the window it names. An event
+    // naming no window (quit, app lifecycle, devices, displays) reaches every live window; one
+    // naming a window this loop no longer holds is dropped.
+    fn route_pending_events(&self) -> Result<(), SdlHostFailure> {
+        let events: Vec<Event> = {
+            let mut event_pump = self.event_pump.try_borrow_mut().map_err(|_| {
+                failure(
+                    SdlHostFailureKind::EventPump,
+                    "the SDL event pump is already draining",
+                )
+            })?;
+            let Some(event_pump) = event_pump.as_mut() else {
+                return Err(failure(
+                    SdlHostFailureKind::EventPump,
+                    "the SDL event pump is no longer live",
+                ));
+            };
+            event_pump.poll_iter().collect()
+        };
+        let mut windows = self.windows.borrow_mut();
+        windows.retain(|(_, queue)| return queue.strong_count() > 0);
+        for event in events {
+            match event.get_window_id().filter(|window_id| return *window_id != 0) {
+                Some(window_id) => {
+                    let queue = windows
+                        .iter()
+                        .find(|(id, _)| return *id == window_id)
+                        .and_then(|(_, queue)| return queue.upgrade());
+                    if let Some(queue) = queue {
+                        queue.borrow_mut().push_back(event);
+                    }
+                }
+                None => {
+                    for queue in windows.iter().filter_map(|(_, queue)| return queue.upgrade()) {
+                        queue.borrow_mut().push_back(event.clone());
+                    }
+                }
+            }
         }
+        return Ok(());
+    }
+
+    fn unregister_window(&self, window_id: u32) {
+        if let Ok(mut windows) = self.windows.try_borrow_mut() {
+            windows.retain(|(id, _)| return *id != window_id);
+        }
+    }
+}
+
+impl Drop for SdlEventLoopShared {
+    fn drop(&mut self) {
+        self.event_pump.get_mut().take();
+        SDL_HOST_LIVE.store(false, Ordering::Release);
     }
 }
 

@@ -1,8 +1,10 @@
 # flight-host-sdl
 
-`flight-host-sdl` provides two explicit SDL3 owners:
+`flight-host-sdl` provides explicit SDL3 owners:
 
-- `SdlHost` owns one native window, event pump, input devices, and one GL or wgpu renderer.
+- `SdlEventLoop` owns the process's one SDL context, its video, gamepad and joystick subsystems,
+  and its single event pump, shared by every window created on it.
+- `SdlHost` owns one native window, its input devices, and one GL or wgpu renderer.
 - `SdlServiceHost` owns opt-in SDL core services without creating a renderer or native window.
 
 Both owners expose borrowed capability records. Callers create an owner, borrow its capabilities,
@@ -237,6 +239,24 @@ work. Destroy it on the same thread to invalidate its tokens and settle pending 
 The strict-C service fixture checks gamepad attachment and pumping, clipboard completion, teardown,
 and rejection of stale, wrong-thread, and wrong-kind tokens.
 
+## Shared event loop and windows
+
+SDL keeps one event queue per process, so one `SdlEventLoop` (`create_sdl_event_loop`) serves every
+window. `create_sdl_event_loop_host(&event_loop, &options)` opens one window host on it, with its
+own capabilities, renderer and per-window event queue. The first window pump in a turn drains SDL's
+queue and routes each event to the window it names; an event naming no window (quit, app
+lifecycle, devices, displays) reaches every live window. `pump_sdl_host` then dispatches only that
+host's events, so a window's close request ends only that window, and the host can be destroyed
+while the loop's other windows keep pumping and rendering.
+
+Each window holds the shared loop as well, so the loop may be released with
+`destroy_sdl_event_loop` before or after any of its windows: SDL shuts down when the loop and every
+one of its windows are gone. A second loop, or a single-call host, is refused while any of them is
+live.
+
+`create_sdl_host(&options)` is exactly a private `create_sdl_event_loop` followed by one
+`create_sdl_event_loop_host`, so single-window callers need no loop of their own.
+
 ## Window and renderer capabilities
 
 `SdlHost` continues to expose the window, app-loop, lifecycle, screen query, surface resize,
@@ -288,6 +308,14 @@ WGPU and the same `flight_create_sdl_host` to open the window. Before opening a 
 `flight_set_sdl_host_options_stencil(options, true)` when vector path clipping needs an 8-bit
 stencil buffer; the setter rejects WGPU options because that backend owns its depth-stencil
 attachment.
+
+`flight_create_sdl_host_on_native_event_loop(event_loop, options)` opens the same GL or WGPU host
+as one window of a caller-owned `flight_create_sdl_native_event_loop`. Every window of that loop
+shares one SDL context and event queue and receives only its own window events. Such a host pumps
+and exits only its own window, so one window can close and be destroyed while the others keep
+running. `flight_pump_native_event_loop` pumps every open window of the loop, and
+`flight_is_native_window_open` reports a window whose close was accepted. The caller destroys every
+window, then the loop, which outlives its windows.
 
 The window lends its surface, WGPU capability and device, input source and ingress, lifecycle,
 app-loop and window capabilities. These tokens are valid on the creator thread until the host is

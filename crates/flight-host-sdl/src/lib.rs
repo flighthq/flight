@@ -36,15 +36,19 @@ pub use native_services::*;
 
 pub mod contract;
 
+pub use contract::SdlEventLoop;
 pub use contract::SdlHost;
 pub use contract::SdlHostFailure;
 pub use contract::SdlHostFailureKind;
 pub use contract::SdlHostOptions;
 pub use contract::SdlHostRenderBackend;
 pub use contract::SdlPumpStatus;
+pub use contract::create_sdl_event_loop;
+pub use contract::create_sdl_event_loop_host;
 pub use contract::create_sdl_host;
 pub use contract::create_sdl_host_options;
 pub use contract::create_sdl_host_surface;
+pub use contract::destroy_sdl_event_loop;
 pub use contract::destroy_sdl_host;
 pub use contract::explain_sdl_host_failure;
 pub use contract::explain_sdl_pump_status;

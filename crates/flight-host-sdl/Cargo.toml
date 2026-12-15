@@ -92,6 +92,10 @@ name = "i3_sdl_wgpu_test"
 harness = false
 
 [[test]]
+name = "sdl_event_loop_test"
+harness = false
+
+[[test]]
 name = "sdl_host_test"
 harness = false
 
