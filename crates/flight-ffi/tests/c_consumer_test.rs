@@ -3770,6 +3770,11 @@ fn build_static_library_with_cargo(library: Library) -> PathBuf {
             command.args(["--locked", "--features", "host-winit"]);
             None
         }
+        #[cfg(all(feature = "caller-wgpu", feature = "host-winit"))]
+        Library::HostWinitCallerWgpu => Some((
+            "caller-wgpu,host-winit",
+            "flight-ffi-host-winit-caller-wgpu",
+        )),
     };
     if let Some((feature, directory)) = isolated_build {
         let profile_dir = Path::new(env!("OUT_DIR"))
@@ -3913,6 +3918,8 @@ fn static_library_identifier(library: Library) -> &'static str {
         Library::Native => "native",
         #[cfg(feature = "host-winit")]
         Library::HostWinit => "host-winit",
+        #[cfg(all(feature = "caller-wgpu", feature = "host-winit"))]
+        Library::HostWinitCallerWgpu => "host-winit-caller-wgpu",
         Library::StandInWgpuHost => "stand-in-wgpu-host",
     };
 }
@@ -4505,6 +4512,8 @@ enum Library {
     Native,
     #[cfg(feature = "host-winit")]
     HostWinit,
+    #[cfg(all(feature = "caller-wgpu", feature = "host-winit"))]
+    HostWinitCallerWgpu,
     StandInWgpuHost,
 }
 

@@ -70,7 +70,9 @@ use flight_surface::{
 };
 use futures::channel::oneshot;
 use futures::executor::block_on;
-use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+use raw_window_handle::{
+    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
+};
 use sdl3::event::{Event, WindowEvent};
 use sdl3::gamepad::Gamepad;
 use sdl3::joystick::{Joystick, JoystickId};
@@ -2178,6 +2180,22 @@ pub fn get_sdl_host_cursor_backend(host: &SdlHost) -> &Arc<dyn CursorBackend> {
     return &host.cursor_backend;
 }
 
+/// Borrows the platform display handle of the host's native window, as raw-window-handle defines it.
+/// The handle is a borrowed value: SDL owns the window, the borrow cannot outlive the host, and it is
+/// only valid on the host's creating thread. A call from another thread, or after the native window
+/// is released, returns `HandleError::Unavailable`.
+pub fn get_sdl_host_display_handle(host: &SdlHost) -> Result<DisplayHandle<'_>, HandleError> {
+    if host.created_thread != std::thread::current().id() {
+        return Err(HandleError::Unavailable);
+    }
+    let window = host
+        .native
+        .window
+        .as_ref()
+        .ok_or(HandleError::Unavailable)?;
+    return window.display_handle();
+}
+
 /// Borrows the element fullscreen capability. It accepts only the host window's own target from
 /// [`get_sdl_host_fullscreen_target`] and settles once a pump has applied the change.
 pub fn get_sdl_host_element_fullscreen_capability(
@@ -2380,6 +2398,22 @@ pub fn get_sdl_host_window_geometry_capability(
     host: &SdlHost,
 ) -> Option<&HostWindowGeometryCapability> {
     return host.window_capabilities.geometry.as_ref();
+}
+
+/// Borrows the platform window handle of the host's native window, as raw-window-handle defines it.
+/// The handle is a borrowed value: SDL owns the window, the borrow cannot outlive the host, and it is
+/// only valid on the host's creating thread. A call from another thread, or after the native window
+/// is released, returns `HandleError::Unavailable`.
+pub fn get_sdl_host_window_handle(host: &SdlHost) -> Result<WindowHandle<'_>, HandleError> {
+    if host.created_thread != std::thread::current().id() {
+        return Err(HandleError::Unavailable);
+    }
+    let window = host
+        .native
+        .window
+        .as_ref()
+        .ok_or(HandleError::Unavailable)?;
+    return window.window_handle();
 }
 
 /// Borrows the filled window lifecycle capability.
@@ -4259,6 +4293,18 @@ impl SdlHost {
             destroy_sdl_keep_awake_state(&mut self.state.keep_awake.lock().unwrap());
         }
         self.native.shutdown();
+    }
+}
+
+impl HasDisplayHandle for SdlHost {
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        return get_sdl_host_display_handle(self);
+    }
+}
+
+impl HasWindowHandle for SdlHost {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        return get_sdl_host_window_handle(self);
     }
 }
 

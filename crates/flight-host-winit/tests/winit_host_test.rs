@@ -127,6 +127,8 @@ fn main() {
 
     let event_loop = create_winit_event_loop::verify();
     let mut host = create_winit_event_loop_host::verify(&event_loop, &options);
+    get_winit_host_window_handle::verify(&host);
+    get_winit_host_display_handle::verify(&host);
     create_winit_host::verify(&options);
     pump_for(&mut host, Duration::from_millis(200));
     destroy_winit_event_loop::verify(event_loop, &mut host);
@@ -525,6 +527,33 @@ mod get_winit_host_cursor_backend {
         cursor.set_cursor(Some("pointer"));
         cursor.set_cursor(Some("none"));
         cursor.set_cursor(None);
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_display_handle {
+    use super::*;
+    use winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+
+    // On X11 the lent display is the live Xlib Display the window belongs to.
+    pub fn verify(host: &WinitHost) {
+        let raw = get_winit_host_display_handle(host)
+            .expect("display handle")
+            .as_raw();
+        assert_eq!(
+            HasDisplayHandle::display_handle(host)
+                .expect("trait display handle")
+                .as_raw(),
+            raw
+        );
+        if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+            let RawDisplayHandle::Xlib(display) = raw else {
+                panic!("an X11 winit window lends an Xlib display, got {raw:?}");
+            };
+            assert!(display.display.is_some());
+        }
     }
 
     #[test]
@@ -1301,6 +1330,49 @@ mod get_winit_host_window_geometry_capability {
         );
         let release = (geometry.subscribe_move.as_ref().unwrap())(Arc::new(|_, _| {}));
         release();
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod get_winit_host_window_handle {
+    use super::*;
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    // On X11 the lent window is the X window the server knows by the host window's title.
+    pub fn verify(host: &WinitHost) {
+        let raw = get_winit_host_window_handle(host)
+            .expect("window handle")
+            .as_raw();
+        assert_eq!(
+            HasWindowHandle::window_handle(host)
+                .expect("trait window handle")
+                .as_raw(),
+            raw
+        );
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            return;
+        }
+        let RawWindowHandle::Xlib(window) = raw else {
+            panic!("an X11 winit window lends an Xlib window, got {raw:?}");
+        };
+        let Ok(found) = Command::new("xdotool")
+            .args(["search", "--name", &format!("^{TITLE}$")])
+            .output()
+        else {
+            eprintln!("SKIP winit raw window id check: xdotool is unavailable");
+            return;
+        };
+        let ids: Vec<u64> = String::from_utf8_lossy(&found.stdout)
+            .lines()
+            .filter_map(|line| line.trim().parse().ok())
+            .collect();
+        assert!(
+            ids.contains(&u64::from(window.window)),
+            "lent X window {} is not the window titled {TITLE}: {ids:?}",
+            window.window
+        );
     }
 
     #[test]

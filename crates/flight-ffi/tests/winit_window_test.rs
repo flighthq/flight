@@ -334,6 +334,29 @@ fn winit_native_window_renders_through_its_render_target_from_strict_c() {
 // bounds a hung frame acquisition so it fails instead of stalling the suite.
 #[cfg(target_os = "linux")]
 fn run_native_loop_consumer(name: &str, expected: &str) {
+    run_native_loop_consumer_with(
+        Library::HostWinit,
+        &["-DFLIGHT_HOST_WINIT=1"],
+        name,
+        expected,
+    );
+}
+
+// A winit window lends its raw platform handles through a v1 descriptor that the X server confirms
+// and that round-trips into a caller-WGPU presenter drawing a known colour.
+#[cfg(all(target_os = "linux", feature = "caller-wgpu"))]
+#[test]
+fn winit_native_window_lends_its_raw_handles_to_caller_wgpu_from_strict_c() {
+    run_native_loop_consumer_with(
+        Library::HostWinitCallerWgpu,
+        &["-DFLIGHT_CALLER_WGPU=1", "-DFLIGHT_HOST_WINIT=1"],
+        "native_window_descriptor",
+        "flight-ffi native window descriptor: ok",
+    );
+}
+
+#[cfg(target_os = "linux")]
+fn run_native_loop_consumer_with(library: Library, defines: &[&str], name: &str, expected: &str) {
     for tool in [
         "xvfb-run", "xdotool", "xwd", "convert", "python3", "timeout",
     ] {
@@ -346,14 +369,11 @@ fn run_native_loop_consumer(name: &str, expected: &str) {
         eprintln!("SKIP {name} C consumer: Mesa lavapipe is unavailable");
         return;
     };
-    let Some(consumer) = z_compile_and_link(
-        Library::HostWinit,
-        &format!("{name}.c"),
-        name,
-        false,
-        false,
-        |_| vec!["-DFLIGHT_HOST_WINIT=1".to_string()],
-    ) else {
+    let Some(consumer) =
+        z_compile_and_link(library, &format!("{name}.c"), name, false, false, |_| {
+            defines.iter().map(|define| define.to_string()).collect()
+        })
+    else {
         return;
     };
     let executable = consumer.executable.canonicalize().unwrap();

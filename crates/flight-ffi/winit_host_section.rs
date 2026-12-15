@@ -347,6 +347,14 @@ fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
         }))
         .chain([
             (
+                "get_winit_host_display_handle",
+                super::NATIVE_WINDOW_RAW_HANDLES,
+            ),
+            (
+                "get_winit_host_window_handle",
+                super::NATIVE_WINDOW_RAW_HANDLES,
+            ),
+            (
                 "create_winit_event_loop",
                 "C shares one winit event loop through its native loop owner and window constructors",
             ),

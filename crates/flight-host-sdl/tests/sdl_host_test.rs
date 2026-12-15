@@ -1068,6 +1068,8 @@ fn main() {
     assert!(get_sdl_host_wgpu_capability(&gl_host).is_none());
     assert!(get_sdl_host_wgpu_device(&gl_host).is_none());
     make_sdl_host_gl_context_current(&gl_host).expect("make current");
+    get_sdl_host_window_handle::verify(&gl_host, "Flight SDL GL API test");
+    get_sdl_host_display_handle::verify(&gl_host);
     present_sdl_host_gl(&gl_host).expect("present empty GL drawable");
     let gl = get_sdl_host_gl_capability(&gl_host).unwrap().clone();
     let surface = create_sdl_host_surface(&gl_host);
@@ -1229,6 +1231,33 @@ mod get_sdl_host_cursor_backend {
     fn is_exercised_on_the_main_thread() {}
 }
 
+mod get_sdl_host_display_handle {
+    use super::*;
+    use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+
+    // On X11 the lent display is the live Xlib Display the window belongs to.
+    pub fn verify(host: &SdlHost) {
+        let raw = get_sdl_host_display_handle(host)
+            .expect("display handle")
+            .as_raw();
+        assert_eq!(
+            HasDisplayHandle::display_handle(host)
+                .expect("trait display handle")
+                .as_raw(),
+            raw
+        );
+        if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+            let RawDisplayHandle::Xlib(display) = raw else {
+                panic!("an X11 SDL window lends an Xlib display, got {raw:?}");
+            };
+            assert!(display.display.is_some());
+        }
+    }
+
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
 mod get_sdl_host_input_cursor_position_capability {
     #[test]
     fn is_exercised_on_the_main_thread() {}
@@ -1375,6 +1404,49 @@ mod get_sdl_host_window_fullscreen_capability {
 }
 
 mod get_sdl_host_window_geometry_capability {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+mod get_sdl_host_window_handle {
+    use super::*;
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    // On X11 the lent window is the X window the server knows by the host window's title.
+    pub fn verify(host: &SdlHost, title: &str) {
+        let raw = get_sdl_host_window_handle(host)
+            .expect("window handle")
+            .as_raw();
+        assert_eq!(
+            HasWindowHandle::window_handle(host)
+                .expect("trait window handle")
+                .as_raw(),
+            raw
+        );
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            return;
+        }
+        let RawWindowHandle::Xlib(window) = raw else {
+            panic!("an X11 SDL window lends an Xlib window, got {raw:?}");
+        };
+        let Ok(found) = std::process::Command::new("xdotool")
+            .args(["search", "--name", &format!("^{title}$")])
+            .output()
+        else {
+            eprintln!("SKIP SDL raw window id check: xdotool is unavailable");
+            return;
+        };
+        let ids: Vec<u64> = String::from_utf8_lossy(&found.stdout)
+            .lines()
+            .filter_map(|line| line.trim().parse().ok())
+            .collect();
+        assert!(
+            ids.contains(&u64::from(window.window)),
+            "lent X window {} is not the window titled {title}: {ids:?}",
+            window.window
+        );
+    }
+
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

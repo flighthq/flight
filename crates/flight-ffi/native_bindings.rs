@@ -1636,25 +1636,17 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
                         writeln!(header, "typedef struct {0} {0};", feature.c_handle).unwrap();
                     }
                 }
+                // The native-window record belongs to the caller-WGPU section when that section is
+                // built; a native-loop-only build declares it in the native-loop section instead.
+                if guard == "FLIGHT_CALLER_WGPU"
+                    || (guard == "FLIGHT_NATIVE_LOOP"
+                        && !crate::is_cargo_feature_enabled("CARGO_FEATURE_CALLER_WGPU"))
+                {
+                    header.push_str(NATIVE_WINDOW_DESCRIPTOR_C);
+                }
                 if guard == "FLIGHT_CALLER_WGPU" {
                     header.push_str(
-                        "/* FlightNativeWindowDescriptor v1 uses only scalar fields. Set struct_size\n\
-to sizeof(FlightNativeWindowDescriptor); larger future records are accepted and trailing bytes\n\
-are ignored. The caller keeps the tagged native objects live on the creating thread through\n\
-FlightCallerWgpuContext destruction. Android lifecycle descriptors are not part of v1. */\n\
-#define FLIGHT_NATIVE_WINDOW_XLIB 1u\n\
-#define FLIGHT_NATIVE_WINDOW_XCB 2u\n\
-#define FLIGHT_NATIVE_WINDOW_WAYLAND 3u\n\
-typedef struct FlightNativeWindowDescriptor {\n\
-  uint32_t struct_size;\n\
-  uint32_t kind; /* one FLIGHT_NATIVE_WINDOW_* tag */\n\
-  uintptr_t display; /* optional Xlib Display/XCB connection; required wl_display */\n\
-  uintptr_t window; /* Xlib Window, XCB xcb_window_t, or wl_surface pointer bits */\n\
-  uintptr_t auxiliary; /* reserved in v1; must be zero */\n\
-  int32_t screen; /* X11 screen; zero for Wayland */\n\
-  uint32_t visual_id; /* optional Xlib/XCB visual; zero when unspecified */\n\
-} FlightNativeWindowDescriptor;\n\
-#define FLIGHT_CALLER_WGPU_POWER_NONE 0u\n\
+                        "#define FLIGHT_CALLER_WGPU_POWER_NONE 0u\n\
 #define FLIGHT_CALLER_WGPU_POWER_LOW 1u\n\
 #define FLIGHT_CALLER_WGPU_POWER_HIGH 2u\n\
 typedef struct FlightCallerWgpuOptions {\n\
@@ -1859,3 +1851,27 @@ fn mentions_sdk_type(source: &str, rust: &str) -> bool {
         return source[path_start..index].starts_with("flight_sdk") && !rest.starts_with(is_ident);
     });
 }
+
+// The v1 native-window record, shared by the caller-WGPU section (the caller lends Flight its window)
+// and the native-loop section (Flight lends a caller its own window). Either section may come first,
+// so the declaration is include-guarded.
+const NATIVE_WINDOW_DESCRIPTOR_C: &str = "#ifndef FLIGHT_NATIVE_WINDOW_DESCRIPTOR_V1\n\
+#define FLIGHT_NATIVE_WINDOW_DESCRIPTOR_V1 1\n\
+/* FlightNativeWindowDescriptor v1 uses only scalar fields. Set struct_size\n\
+to sizeof(FlightNativeWindowDescriptor); larger future records are accepted and trailing bytes\n\
+are ignored. Handed to Flight, the caller keeps the tagged native objects live on the\n\
+creating thread through FlightCallerWgpuContext destruction; lent by Flight, the values are\n\
+borrowed from a Flight window. Android lifecycle descriptors are not part of v1. */\n\
+#define FLIGHT_NATIVE_WINDOW_XLIB 1u\n\
+#define FLIGHT_NATIVE_WINDOW_XCB 2u\n\
+#define FLIGHT_NATIVE_WINDOW_WAYLAND 3u\n\
+typedef struct FlightNativeWindowDescriptor {\n\
+  uint32_t struct_size;\n\
+  uint32_t kind; /* one FLIGHT_NATIVE_WINDOW_* tag */\n\
+  uintptr_t display; /* optional Xlib Display/XCB connection; required wl_display */\n\
+  uintptr_t window; /* Xlib Window, XCB xcb_window_t, or wl_surface pointer bits */\n\
+  uintptr_t auxiliary; /* reserved in v1; must be zero */\n\
+  int32_t screen; /* X11 screen; zero for Wayland */\n\
+  uint32_t visual_id; /* optional Xlib/XCB visual; zero when unspecified */\n\
+} FlightNativeWindowDescriptor;\n\
+#endif\n";

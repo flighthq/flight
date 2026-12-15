@@ -661,6 +661,7 @@ mod enabled_host_features {
                 "bool flight_destroy_native_event_loop(",
                 "flight_get_native_window_input_source(",
                 "flight_get_native_window_surface(",
+                "bool flight_get_native_window_descriptor(const FlightNativeWindow * arg0, FlightNativeWindowDescriptor * arg1);",
             ] {
                 assert!(native_loop.contains(declaration), "{declaration}");
                 assert_eq!(HEADER.matches(declaration).count(), 1, "{declaration}");
@@ -671,8 +672,20 @@ mod enabled_host_features {
                     .count(),
                 1
             );
+            // The lent record is declared once: with the caller-WGPU section when it is built,
+            // otherwise with the native-loop section that lends it.
+            assert_eq!(
+                HEADER
+                    .matches("typedef struct FlightNativeWindowDescriptor {")
+                    .count(),
+                1
+            );
+            if !cfg!(feature = "caller-wgpu") {
+                assert!(native_loop.contains("typedef struct FlightNativeWindowDescriptor {"));
+            }
             for contract in [
                 "Pumps every open window",
+                "borrowed: Flight keeps owning the window",
                 "caller driven",
                 "Starts no thread",
                 "refused destroy leaves",

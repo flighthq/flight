@@ -167,6 +167,7 @@ const NATIVE_LOOP_FEATURE: HostFeature = HostFeature {
 };
 
 const NATIVE_LOOP_SURFACE: &[&str] = &[
+    "flight_get_native_window_descriptor",
     "flight_pump_native_event_loop",
     "flight_request_native_event_loop_exit",
     "flight_destroy_native_window",
@@ -229,6 +230,7 @@ const CALLER_WGPU_FEATURE: HostFeature = HostFeature {
 
 const CALLER_WGPU_SURFACE: &[&str] = &[
     "flight_create_caller_wgpu_context",
+    "flight_create_caller_wgpu_render_target",
     "flight_destroy_caller_wgpu_context",
     "flight_free_caller_wgpu_context",
     "flight_poll_caller_wgpu_context",
@@ -815,6 +817,8 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
     ),
     ("get_sdl_host_wgpu_capabilities", SDL_WGPU_PATH),
     ("create_sdl_event_loop", SDL_NATIVE_LOOP_OWNER),
+    ("get_sdl_host_display_handle", NATIVE_WINDOW_RAW_HANDLES),
+    ("get_sdl_host_window_handle", NATIVE_WINDOW_RAW_HANDLES),
     ("create_sdl_event_loop_host", SDL_NATIVE_LOOP_OWNER),
     ("destroy_sdl_event_loop", SDL_NATIVE_LOOP_OWNER),
     (
@@ -840,6 +844,8 @@ const SDL_RUST_SERVICE_CAPABILITY: &str =
     "opt-in Rust native services use a separate service owner from the SDL GL C host";
 const SDL_INPUT_TRANSLATION: &str =
     "event translation the host applies internally to SDL event values C never holds";
+pub(crate) const NATIVE_WINDOW_RAW_HANDLES: &str =
+    "C reads the window's raw platform handles through flight_get_native_window_descriptor";
 const SDL_NATIVE_LOOP_OWNER: &str =
     "C shares one SDL event loop through its native loop owner and window constructors";
 const SDL_WGPU_PATH: &str = "C borrows the selected WGPU capability from the SDL window host";

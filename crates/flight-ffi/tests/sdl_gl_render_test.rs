@@ -653,6 +653,17 @@ fn gl_raster_shape_lands_on_whole_pixels_through_strict_c() {
     );
 }
 
+// An SDL window lends its raw platform handles as a v1 descriptor the X server confirms, and a
+// destroyed window lends nothing while its loop is still live.
+#[cfg(target_os = "linux")]
+#[test]
+fn sdl_native_window_lends_its_raw_handles_through_strict_c() {
+    run_strict_c_sdl_consumer_under_xvfb(
+        "sdl_native_window_descriptor",
+        "flight-ffi SDL native window descriptor: ok",
+    );
+}
+
 // Compiles tests/c_consumer/<name>.c as strict C against the SDL host library and runs it on a
 // private X11 server with Mesa's software GL, requiring `expected` as its last line.
 #[cfg(target_os = "linux")]

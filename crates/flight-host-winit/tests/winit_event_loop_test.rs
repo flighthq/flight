@@ -2,6 +2,8 @@
 //! only that window, it closes and is destroyed while the other keeps pumping and presenting, and
 //! the loop may be released before its last window.
 
+// The pump example's scene; this test draws it but never moves its shape.
+#[allow(dead_code)]
 #[path = "../examples/pump/scene.rs"]
 mod scene;
 

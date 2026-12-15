@@ -619,6 +619,91 @@ pub unsafe extern "C" fn flight_get_native_window_wgpu_device(
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Lends the platform handles of a native window's own SDL or winit window as a v1 FlightNativeWindowDescriptor: kind 1 Xlib (display is the Display pointer, window the Window id, plus screen and visual_id), 2 XCB (display is the xcb_connection_t pointer, window the xcb_window_t), or 3 Wayland (display is the wl_display pointer, window the wl_surface pointer). Pointer-width values are copied losslessly into uintptr_t fields. out->struct_size must be at least the v1 size; only the v1 fields after struct_size are written and trailing bytes are left alone. The values are borrowed: Flight keeps owning the window, the caller must not destroy, release or retain them, uses them only on the window's creating thread, and they become invalid when the window is destroyed. A record lent this way is accepted by flight_create_caller_wgpu_context. Returns false and writes nothing for NULL out, a too-small struct_size, a NULL, destroyed, wrong-thread or foreign window, or a platform with no v1 tag."]
+#[doc = "flight-ffi nullable|out"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_native_window_descriptor(
+    window: *const FfiNativeWindowHandle,
+    out: *mut FlightNativeWindowDescriptor,
+) -> bool {
+    let Some(out) = (unsafe { out.as_mut() }) else {
+        return false;
+    };
+    if (out.struct_size as usize) < std::mem::size_of::<FlightNativeWindowDescriptor>() {
+        return false;
+    }
+    let lent = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let pointer = ffi_native_window_pointer(window)?;
+        let owner = unsafe { pointer.as_ref() }?;
+        let backend = owner.backend.try_borrow().ok()?;
+        return match backend.as_ref()? {
+            #[cfg(feature = "host-sdl")]
+            FfiNativeWindowBackend::Sdl(host) => {
+                let host = host.try_borrow().ok()?;
+                ffi_native_window_descriptor_fields(
+                    flight_host_sdl::get_sdl_host_display_handle(&host).ok()?.as_raw(),
+                    flight_host_sdl::get_sdl_host_window_handle(&host).ok()?.as_raw(),
+                )
+            }
+            #[cfg(feature = "host-winit")]
+            FfiNativeWindowBackend::Winit(host) => {
+                let host = host.try_borrow().ok()?;
+                ffi_native_window_descriptor_fields(
+                    flight_host_winit::get_winit_host_display_handle(&host).ok()?.as_raw(),
+                    flight_host_winit::get_winit_host_window_handle(&host).ok()?.as_raw(),
+                )
+            }
+            #[cfg(test)]
+            FfiNativeWindowBackend::Test => None,
+        };
+    }));
+    let Ok(Some((kind, display, window, screen, visual_id))) = lent else {
+        return false;
+    };
+    out.kind = kind;
+    out.display = display;
+    out.window = window;
+    out.auxiliary = 0;
+    out.screen = screen;
+    out.visual_id = visual_id;
+    return true;
+}
+
+// The v1 tag and fields for one raw display/window pair, or None for a platform v1 has no tag for.
+// Every pointer and id is pointer width or narrower, so the uintptr_t fields carry it losslessly.
+#[allow(unreachable_code, unused_variables)]
+fn ffi_native_window_descriptor_fields(
+    display: raw_window_handle::RawDisplayHandle,
+    window: raw_window_handle::RawWindowHandle,
+) -> Option<(u32, usize, usize, i32, u32)> {
+    use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
+    return match (display, window) {
+        (RawDisplayHandle::Xlib(display), RawWindowHandle::Xlib(window)) => Some((
+            FFI_NATIVE_WINDOW_XLIB,
+            display.display.map_or(0, |pointer| pointer.as_ptr().addr()),
+            usize::try_from(window.window).ok()?,
+            display.screen,
+            u32::try_from(window.visual_id).ok()?,
+        )),
+        (RawDisplayHandle::Xcb(display), RawWindowHandle::Xcb(window)) => Some((
+            FFI_NATIVE_WINDOW_XCB,
+            display.connection.map_or(0, |pointer| pointer.as_ptr().addr()),
+            window.window.get() as usize,
+            display.screen,
+            window.visual_id.map_or(0, std::num::NonZeroU32::get),
+        )),
+        (RawDisplayHandle::Wayland(display), RawWindowHandle::Wayland(window)) => Some((
+            FFI_NATIVE_WINDOW_WAYLAND,
+            display.display.as_ptr().addr(),
+            window.surface.as_ptr().addr(),
+            0,
+            0,
+        )),
+        _ => None,
+    };
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
 #[doc = "flight-ffi ownership|borrowed|the native window remains live"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_native_window_surface(

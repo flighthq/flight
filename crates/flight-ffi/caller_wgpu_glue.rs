@@ -4,32 +4,6 @@
 
 const FFI_CALLER_WGPU_MAGIC: u64 = 0x464C_5747_5055_3031;
 
-const FFI_NATIVE_WINDOW_XLIB: u32 = 1;
-const FFI_NATIVE_WINDOW_XCB: u32 = 2;
-const FFI_NATIVE_WINDOW_WAYLAND: u32 = 3;
-
-/// A fixed-layout v1 native-window record. struct_size accepts this v1 size or a larger future
-/// record; Flight reads only the v1 prefix. Pointers and numeric handles are copied, never retained
-/// or released. The caller keeps every referenced object live on the creating thread until the
-/// caller-WGPU context is destroyed.
-#[repr(C)]
-pub struct FlightNativeWindowDescriptor {
-    /// Byte size of this record. V1 accepts this record's size or a larger future size.
-    pub struct_size: u32,
-    /// One exercised platform tag: 1 Xlib, 2 XCB, or 3 Wayland.
-    pub kind: u32,
-    /// Display/connection pointer bits. Required for Wayland; optional for Xlib and XCB.
-    pub display: usize,
-    /// Window/surface scalar. Xlib Window, XCB xcb_window_t, or Wayland wl_surface pointer bits.
-    pub window: usize,
-    /// Reserved in V1 and required to be zero.
-    pub auxiliary: usize,
-    /// X11 screen number; zero for Wayland.
-    pub screen: i32,
-    /// Optional Xlib/XCB visual id; zero means unspecified.
-    pub visual_id: u32,
-}
-
 const FFI_CALLER_WGPU_POWER_NONE: u32 = 0;
 const FFI_CALLER_WGPU_POWER_LOW: u32 = 1;
 const FFI_CALLER_WGPU_POWER_HIGH: u32 = 2;
@@ -137,6 +111,9 @@ struct FfiCallerWgpuContextOwner {
     device: Box<FfiCallerWgpuCarrier<flight_sdk::WgpuDevice>>,
     surface: Box<FfiCallerWgpuCarrier<flight_sdk::SurfaceRef>>,
     resize: Box<FfiCallerWgpuCarrier<flight_sdk::HostSurfaceResizeCapability>>,
+    // The canonical render target, built on first request with the context's own format and an alpha
+    // mode its surface offers, so a stock C caller can present without choosing either.
+    render_target: std::cell::OnceCell<Box<flight_sdk::WgpuRenderTarget>>,
     state: std::sync::Arc<FfiCallerWgpuState>,
     surface_owner: std::sync::Arc<FfiCallerWgpuSurfaceOwner>,
     _adapter: wgpu::Adapter,
@@ -720,6 +697,7 @@ fn ffi_create_caller_wgpu_owner(
         device: ffi_caller_wgpu_carrier(created_thread, wgpu_device),
         surface: ffi_caller_wgpu_carrier(created_thread, surface),
         resize: ffi_caller_wgpu_carrier(created_thread, resize),
+        render_target: std::cell::OnceCell::new(),
         state,
         surface_owner,
         _adapter: adapter,
@@ -930,6 +908,51 @@ pub unsafe extern "C" fn flight_get_caller_wgpu_device(
             &owner.device,
             FFI_CALLER_WGPU_DEVICE_TOKEN_TAG,
         )
+    });
+}
+
+#[doc = "flight-ffi section|FLIGHT_CALLER_WGPU"]
+#[doc = "flight-ffi contract|Lends the canonical screen render target of a caller-WGPU context, built on first call with the context's own surface format and an alpha mode its surface offers (opaque when available), on the creating thread. Every later call on the live context returns the same target; pass it to flight_begin_wgpu_render_pass to draw and present to the caller's window. The context owns the target and releases it when destroyed. Returns NULL for a refused context or a surface that cannot present."]
+#[doc = "flight-ffi ownership|borrowed|the caller-WGPU context remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_caller_wgpu_render_target(
+    context: *const FfiCallerWgpuContextHandle,
+) -> *const flight_sdk::WgpuRenderTarget {
+    return ffi_caller_wgpu_with_context(context, std::ptr::null(), |owner| {
+        if let Some(target) = owner.render_target.get() {
+            return std::ptr::from_ref(target.as_ref());
+        }
+        let alpha_mode = if owner
+            .state
+            .alpha_modes
+            .contains(&wgpu::CompositeAlphaMode::Opaque)
+        {
+            flight_sdk::GpuCanvasAlphaMode::Opaque
+        } else {
+            flight_sdk::GpuCanvasAlphaMode::Premultiplied
+        };
+        let options = flight_sdk::WgpuScreenRenderTargetOptions {
+            alpha_mode: Some(alpha_mode),
+            color_space: None,
+            format: Some(owner.state.format),
+        };
+        let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            flight_sdk::create_wgpu_screen_render_target(
+                &owner.capability.value,
+                &owner.device.value,
+                &owner.surface.value,
+                Some(&options),
+            )
+        }));
+        let Ok(screen) = built else {
+            return std::ptr::null();
+        };
+        let target = owner.render_target.get_or_init(|| {
+            Box::new(flight_sdk::WgpuRenderTarget::Screen(std::sync::Arc::new(
+                std::sync::RwLock::new(screen),
+            )))
+        });
+        return std::ptr::from_ref(target.as_ref());
     });
 }
 

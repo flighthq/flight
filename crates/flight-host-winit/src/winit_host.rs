@@ -71,6 +71,9 @@ use winit::event::{DeviceEvent, DeviceId, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
+use winit::raw_window_handle::{
+    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
+};
 use winit::window::{
     CursorGrabMode, Fullscreen, Icon, UserAttentionType, Window, WindowAttributes, WindowId,
     WindowLevel,
@@ -1518,6 +1521,22 @@ pub fn get_winit_host_cursor_backend(host: &WinitHost) -> &Arc<dyn CursorBackend
     return &host.cursor_backend;
 }
 
+/// Borrows the platform display handle of the host's native window, as raw-window-handle defines it.
+/// The handle is a borrowed value: winit owns the window, the borrow cannot outlive the host, and it
+/// is only valid on the host's creating thread. A call from another thread, or after the native
+/// window is released, returns `HandleError::Unavailable`.
+pub fn get_winit_host_display_handle(host: &WinitHost) -> Result<DisplayHandle<'_>, HandleError> {
+    let state = &host.application.state;
+    if state.created_thread != std::thread::current().id() {
+        return Err(HandleError::Unavailable);
+    }
+    let window = state.window().ok_or(HandleError::Unavailable)?;
+    let raw = window.display_handle()?.as_raw();
+    // SAFETY: the host owns the window until `destroy_winit_host` consumes it, or until the blocking
+    // run releases it while holding `&mut WinitHost`, so no `&WinitHost` borrow outlives the window.
+    return Ok(unsafe { DisplayHandle::borrow_raw(raw) });
+}
+
 /// Borrows the element-fullscreen capability for the canonical host window target.
 pub fn get_winit_host_element_fullscreen_capability(
     host: &WinitHost,
@@ -1691,6 +1710,21 @@ pub fn get_winit_host_window_geometry_capability(
     host: &WinitHost,
 ) -> Option<&HostWindowGeometryCapability> {
     return host.window_capabilities.geometry.as_ref();
+}
+
+/// Borrows the platform window handle of the host's native window, as raw-window-handle defines it.
+/// The handle is a borrowed value: winit owns the window, the borrow cannot outlive the host, and it
+/// is only valid on the host's creating thread. A call from another thread, or after the native
+/// window is released, returns `HandleError::Unavailable`.
+pub fn get_winit_host_window_handle(host: &WinitHost) -> Result<WindowHandle<'_>, HandleError> {
+    let state = &host.application.state;
+    if state.created_thread != std::thread::current().id() {
+        return Err(HandleError::Unavailable);
+    }
+    let window = state.window().ok_or(HandleError::Unavailable)?;
+    let raw = window.window_handle()?.as_raw();
+    // SAFETY: as for `get_winit_host_display_handle`: the window outlives every `&WinitHost` borrow.
+    return Ok(unsafe { WindowHandle::borrow_raw(raw) });
 }
 
 /// Borrows the filled window lifecycle capability.
@@ -2758,6 +2792,18 @@ impl WinitApplication {
             .state
             .window()
             .map_or(1.0, |window| window.scale_factor());
+    }
+}
+
+impl HasDisplayHandle for WinitHost {
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        return get_winit_host_display_handle(self);
+    }
+}
+
+impl HasWindowHandle for WinitHost {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        return get_winit_host_window_handle(self);
     }
 }
 
