@@ -1,4 +1,6 @@
-use crate::types::{TextAutoSize, TextJustification, TextVerticalAlign};
+use crate::types::{
+    TextAutoSize, TextJustification, TextVerticalAlign, TextWrappedTrailingWhitespace,
+};
 
 // flight-lint: allow(conform-extra) D9 exact string table for types/TextAutoSize.ts; no source helper function exists
 pub fn get_text_auto_size_string(value: TextAutoSize) -> &'static str {
@@ -25,6 +27,16 @@ pub fn get_text_vertical_align_string(value: TextVerticalAlign) -> &'static str 
         TextVerticalAlign::Bottom => "bottom",
         TextVerticalAlign::Middle => "middle",
         TextVerticalAlign::Top => "top",
+    };
+}
+
+// flight-lint: allow(conform-extra) D9 exact string table for types/TextWrappedTrailingWhitespace.ts; no source helper function exists
+pub fn get_text_wrapped_trailing_whitespace_string(
+    value: TextWrappedTrailingWhitespace,
+) -> &'static str {
+    return match value {
+        TextWrappedTrailingWhitespace::Hang => "hang",
+        TextWrappedTrailingWhitespace::Preserve => "preserve",
     };
 }
 
@@ -55,6 +67,17 @@ pub fn parse_text_vertical_align(value: &str) -> Option<TextVerticalAlign> {
         "bottom" => Some(TextVerticalAlign::Bottom),
         "middle" => Some(TextVerticalAlign::Middle),
         "top" => Some(TextVerticalAlign::Top),
+        _ => None,
+    };
+}
+
+// flight-lint: allow(conform-extra) D9 parser paired with the TextWrappedTrailingWhitespace table
+pub fn parse_text_wrapped_trailing_whitespace(
+    value: &str,
+) -> Option<TextWrappedTrailingWhitespace> {
+    return match value {
+        "hang" => Some(TextWrappedTrailingWhitespace::Hang),
+        "preserve" => Some(TextWrappedTrailingWhitespace::Preserve),
         _ => None,
     };
 }

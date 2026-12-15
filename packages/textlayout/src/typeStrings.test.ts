@@ -4,9 +4,11 @@ import {
   getTextAutoSizeString,
   getTextJustificationString,
   getTextVerticalAlignString,
+  getTextWrappedTrailingWhitespaceString,
   parseTextAutoSize,
   parseTextJustification,
   parseTextVerticalAlign,
+  parseTextWrappedTrailingWhitespace,
 } from './contract.ts';
 
 describe('getTextAutoSizeString', () => {
@@ -31,6 +33,13 @@ describe('getTextVerticalAlignString', () => {
     expect(getTextVerticalAlignString('bottom')).toEqual('bottom');
     expect(getTextVerticalAlignString('middle')).toEqual('middle');
     expect(getTextVerticalAlignString('top')).toEqual('top');
+  });
+});
+
+describe('getTextWrappedTrailingWhitespaceString', () => {
+  it('returns every exact source literal', () => {
+    expect(getTextWrappedTrailingWhitespaceString('hang')).toEqual('hang');
+    expect(getTextWrappedTrailingWhitespaceString('preserve')).toEqual('preserve');
   });
 });
 
@@ -62,5 +71,14 @@ describe('parseTextVerticalAlign', () => {
     expect(parseTextVerticalAlign('top')).toEqual('top');
     expect(parseTextVerticalAlign('baseline')).toEqual(undefined);
     expect(parseTextVerticalAlign('justify')).toEqual(undefined);
+  });
+});
+
+describe('parseTextWrappedTrailingWhitespace', () => {
+  it('accepts every literal and rejects non source spellings', () => {
+    expect(parseTextWrappedTrailingWhitespace('hang')).toEqual('hang');
+    expect(parseTextWrappedTrailingWhitespace('preserve')).toEqual('preserve');
+    expect(parseTextWrappedTrailingWhitespace('Preserve')).toEqual(undefined);
+    expect(parseTextWrappedTrailingWhitespace('')).toEqual(undefined);
   });
 });

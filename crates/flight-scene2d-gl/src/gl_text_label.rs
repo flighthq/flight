@@ -191,6 +191,7 @@ pub fn draw_gl_text_label(state: &mut GlRenderState, render_proxy: &RenderProxy2
                 }),
                 width: field_width as f32,
                 word_wrap: None,
+                wrapped_trailing_whitespace: None,
             },
         );
 

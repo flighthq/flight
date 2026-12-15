@@ -35,11 +35,13 @@ export {
   getTextAutoSizeString,
   getTextJustificationString,
   getTextVerticalAlignString,
+  getTextWrappedTrailingWhitespaceString,
   parseTextAutoSize,
   parseTextJustification,
   parseTextVerticalAlign,
+  parseTextWrappedTrailingWhitespace,
 } from './typeStrings.ts';
-export { TextAutoSize, TextJustification, TextVerticalAlign } from './types.ts';
+export { TextAutoSize, TextJustification, TextVerticalAlign, TextWrappedTrailingWhitespace } from './types.ts';
 export type {
   RichTextContent,
   TextBoundsSpec,

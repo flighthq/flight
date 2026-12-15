@@ -197,6 +197,7 @@ pub fn draw_wgpu_text_label(
                 }),
                 width: field_width as f32,
                 word_wrap: None,
+                wrapped_trailing_whitespace: None,
             },
         );
 

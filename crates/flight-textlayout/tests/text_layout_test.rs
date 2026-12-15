@@ -688,6 +688,62 @@ mod compute_text_layout {
     }
 
     #[test]
+    fn hangs_the_spaces_at_an_automatic_wrap_by_default_and_keeps_them_on_the_line_when_preserved()
+    {
+        let wrapped = |mode: Option<TextWrappedTrailingWhitespace>| {
+            let mut params = single_range_params("aaa bbb", 60.0);
+            params.multiline = Some(true);
+            params.word_wrap = Some(true);
+            params.wrapped_trailing_whitespace = mode;
+            let result = do_layout(params);
+            let end = result
+                .groups
+                .iter()
+                .filter(|group| group.line_index == 0)
+                .last()
+                .unwrap()
+                .end_index;
+            return (end, result.num_lines, result.line_widths[0]);
+        };
+        assert_eq!(wrapped(None), (3, 2, 30.0));
+        assert_eq!(
+            wrapped(Some(TextWrappedTrailingWhitespace::Hang)),
+            (3, 2, 30.0)
+        );
+        assert_eq!(
+            wrapped(Some(TextWrappedTrailingWhitespace::Preserve)),
+            (4, 2, 40.0)
+        );
+    }
+
+    #[test]
+    fn leaves_the_spaces_before_an_explicit_break_alone_whichever_wrapped_space_mode_is_set() {
+        let explicit = |mode: TextWrappedTrailingWhitespace| {
+            let mut params = single_range_params("aaa \nbbb", 60.0);
+            params.multiline = Some(true);
+            params.word_wrap = Some(true);
+            params.wrapped_trailing_whitespace = Some(mode);
+            let result = do_layout(params);
+            return result
+                .groups
+                .iter()
+                .map(|group| {
+                    (
+                        group.line_index,
+                        group.start_index,
+                        group.end_index,
+                        group.width,
+                    )
+                })
+                .collect::<Vec<_>>();
+        };
+        assert_eq!(
+            explicit(TextWrappedTrailingWhitespace::Preserve),
+            explicit(TextWrappedTrailingWhitespace::Hang)
+        );
+    }
+
+    #[test]
     fn aligns_a_letter_spaced_line_by_its_ink_without_the_tracking_after_its_last_glyph() {
         let mut format = base_format();
         format.align = Some(TextFormatAlign::Center);

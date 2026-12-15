@@ -37,6 +37,7 @@ pub use contract::TextLineMetrics;
 pub use contract::TextMetrics;
 pub use contract::TextSelectionRectangle;
 pub use contract::TextVerticalAlign;
+pub use contract::TextWrappedTrailingWhitespace;
 
 pub use contract::compute_rich_text_char_index_at_point;
 pub use contract::compute_rich_text_line_metrics;

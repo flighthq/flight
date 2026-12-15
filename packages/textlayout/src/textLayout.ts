@@ -18,6 +18,7 @@ import type {
   TextLayoutParams,
   TextLayoutResult,
   TextVerticalAlign,
+  TextWrappedTrailingWhitespace,
 } from './types.ts';
 
 /** Inner padding (px) between a text box edge and its content, applied on every side. */
@@ -45,6 +46,7 @@ export function computeTextLayout(out: TextLayoutResult, params: TextLayoutParam
     maxLines = -1,
     truncationCharacter = '…',
     verticalAlign = 'top',
+    wrappedTrailingWhitespace = 'hang',
   } = params;
 
   if (!text || formatRanges.length === 0) {
@@ -72,6 +74,7 @@ export function computeTextLayout(out: TextLayoutResult, params: TextLayoutParam
     measure,
     fontMetrics,
     wordWrap,
+    wrappedTrailingWhitespace,
     multiline,
     maxLines,
     truncationCharacter,
@@ -202,6 +205,7 @@ function buildGroups(
   measure: TextMeasureFunction,
   fontMetrics: TextFontMetricsFunction | null,
   wordWrap: boolean,
+  wrappedTrailingWhitespace: TextWrappedTrailingWhitespace,
   multiline: boolean,
   maxLines: number,
   truncationCharacter: string,
@@ -548,7 +552,7 @@ function buildGroups(
     }
     let wordWidth = measureSpan(textIndex, wordEnd).inkWidth;
     if (offsetX > 0 && offsetX + wordWidth > wrapWidth()) {
-      trimTrailingSpace();
+      if (wrappedTrailingWhitespace === 'hang') trimTrailingSpace();
       commitLine();
       if (checkTruncation()) return;
       wordWidth = measureSpan(textIndex, wordEnd).inkWidth;

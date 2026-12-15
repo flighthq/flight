@@ -73,6 +73,11 @@ export interface TextLayoutParams {
   verticalAlign?: TextVerticalAlign;
   width: number;
   wordWrap?: boolean;
+  /**
+   * What spaces at an automatic wrap do: hang past the wrap edge (the default) or stay on the line
+   * and count toward its width. A line ended by an explicit break is unaffected.
+   */
+  wrappedTrailingWhitespace?: TextWrappedTrailingWhitespace;
 }
 
 export interface TextLayoutResult extends EntityRaw {
@@ -119,3 +124,16 @@ export const TextVerticalAlign = {
 } as const;
 
 export type TextVerticalAlign = (typeof TextVerticalAlign)[keyof typeof TextVerticalAlign];
+
+/**
+ * The spaces before an automatic wrap: `hang` lets them hang past the wrap edge, out of the line's
+ * width, alignment and justification, as CSS does; `preserve` keeps them on the line as ordinary
+ * advances, so the line measures and aligns with them.
+ */
+export const TextWrappedTrailingWhitespace = {
+  Hang: 'hang',
+  Preserve: 'preserve',
+} as const;
+
+export type TextWrappedTrailingWhitespace =
+  (typeof TextWrappedTrailingWhitespace)[keyof typeof TextWrappedTrailingWhitespace];

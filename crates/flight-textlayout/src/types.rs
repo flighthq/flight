@@ -78,6 +78,9 @@ pub struct TextLayoutParams {
     pub vertical_align: Option<TextVerticalAlign>,
     pub width: f32,
     pub word_wrap: Option<bool>,
+    /// What spaces at an automatic wrap do: hang past the wrap edge (the default) or stay on the
+    /// line and count toward its width. A line ended by an explicit break is unaffected.
+    pub wrapped_trailing_whitespace: Option<TextWrappedTrailingWhitespace>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -165,3 +168,14 @@ flight_entity::impl_entity!(RichTextContent);
 flight_entity::impl_entity!(TextLayoutGroup);
 flight_entity::impl_entity!(TextLayoutResult);
 flight_entity::impl_entity!(TextMetrics);
+
+/// The spaces before an automatic wrap (TS `TextWrappedTrailingWhitespace`): `Hang` lets them hang past
+/// the wrap edge, out of the line's width, alignment and justification, as CSS does; `Preserve` keeps
+/// them on the line as ordinary advances, so the line measures and aligns with them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum TextWrappedTrailingWhitespace {
+    #[default]
+    Hang,
+    Preserve,
+}

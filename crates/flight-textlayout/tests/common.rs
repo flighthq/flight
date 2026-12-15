@@ -68,6 +68,7 @@ pub fn single_range_params(text: &str, width: f32) -> TextLayoutParams {
         vertical_align: None,
         width,
         word_wrap: None,
+        wrapped_trailing_whitespace: None,
     };
 }
 

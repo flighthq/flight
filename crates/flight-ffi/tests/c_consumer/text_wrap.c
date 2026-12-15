@@ -1,10 +1,13 @@
 /* Strict C word wrap of a RichText whose word is wider than the line. A fixed-width C measure
  * callback (8 per byte) gives a 56-wide wrap edge in a 60-wide box: seven glyphs. The overlong
  * word moves off the line holding "ab", breaks at glyph boundaries into "cdefghi" and "jklmnop",
- * and every line keeps the source indices of the text it shows. */
+ * and every line keeps the source indices of the text it shows. The space before the automatic
+ * wrap after "ab" hangs off the line by default; with the layout's wrapped trailing whitespace set
+ * to preserve (1) it stays on that line, and the explicit break before "qr" is unaffected. */
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -57,6 +60,18 @@ int main(void) {
   check_line(layout, 0, 0, "ab");
   check_line(layout, 1, 3, "cdefghi");
   check_line(layout, 2, 10, "jklmnop");
+  check_line(layout, 3, 18, "qr");
+
+  uint32_t mode = 7;
+  check(!flight_has_text_layout_params_wrapped_trailing_whitespace(params),
+        "wrapped trailing whitespace defaults to unset (hang)");
+  check(flight_set_text_layout_params_wrapped_trailing_whitespace(params, 1), "set preserve");
+  check(flight_get_text_layout_params_wrapped_trailing_whitespace(params, &mode) && mode == 1,
+        "read preserve back");
+  flight_compute_text_layout(layout, params);
+  check(flight_get_text_layout_result_num_lines(layout) == 4, "four preserved lines");
+  check_line(layout, 0, 0, "ab ");
+  check_line(layout, 1, 3, "cdefghi");
   check_line(layout, 3, 18, "qr");
 
   flight_free_text_layout_params(params);

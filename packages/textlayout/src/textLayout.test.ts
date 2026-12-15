@@ -10,7 +10,7 @@ import {
   initializeTextLayoutResult,
   isTextLayoutTruncated,
 } from './contract.ts';
-import type { TextLayoutParams, TextLayoutResult } from './contract.ts';
+import type { TextLayoutParams, TextLayoutResult, TextWrappedTrailingWhitespace } from './contract.ts';
 
 function emptyTextFormat(): TextFormat {
   return {
@@ -579,6 +579,31 @@ describe('computeTextLayout', () => {
     // Ink is 20 + 10 + 10 = 30px wide inside 100px of room.
     expect(result.groups[0].offsetX).toEqual(TEXT_LAYOUT_GUTTER + 35.0);
     expect(result.lineWidths[0]).toEqual(30.0);
+  });
+  it('hangs the spaces at an automatic wrap by default, and keeps them on the line when preserved', () => {
+    const wrapped = (mode?: TextWrappedTrailingWhitespace) => {
+      let params = singleRangeParams('aaa bbb', 60.0);
+      params.multiline = true;
+      params.wordWrap = true;
+      params.wrappedTrailingWhitespace = mode;
+      const result = doLayout(params);
+      const firstLine = result.groups.filter((group) => group.lineIndex === 0);
+      return { end: firstLine.at(-1)!.endIndex, lines: result.numLines, width: result.lineWidths[0] };
+    };
+    expect(wrapped()).toEqual({ end: 3, lines: 2, width: 30.0 });
+    expect(wrapped('hang')).toEqual({ end: 3, lines: 2, width: 30.0 });
+    expect(wrapped('preserve')).toEqual({ end: 4, lines: 2, width: 40.0 });
+  });
+  it('leaves the spaces before an explicit break alone whichever wrapped-space mode is set', () => {
+    const explicit = (mode: TextWrappedTrailingWhitespace) => {
+      let params = singleRangeParams('aaa \nbbb', 60.0);
+      params.multiline = true;
+      params.wordWrap = true;
+      params.wrappedTrailingWhitespace = mode;
+      const result = doLayout(params);
+      return result.groups.map((group) => [group.lineIndex, group.startIndex, group.endIndex, group.width]);
+    };
+    expect(explicit('preserve')).toEqual(explicit('hang'));
   });
   it('takes line ascent and descent from the host font metrics, scaled from font units', () => {
     let format = baseFormat();

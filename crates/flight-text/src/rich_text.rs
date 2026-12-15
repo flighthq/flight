@@ -217,6 +217,7 @@ pub fn build_rich_text_layout_params(
             10_000.0
         },
         word_wrap: Some(source.data.word_wrap),
+        wrapped_trailing_whitespace: None,
     };
 }
 

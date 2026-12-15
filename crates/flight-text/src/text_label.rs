@@ -141,6 +141,7 @@ fn build_text_label_layout_params(
         }),
         width: data.width as f32,
         word_wrap: None,
+        wrapped_trailing_whitespace: None,
     });
 }
 

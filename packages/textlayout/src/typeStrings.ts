@@ -2,6 +2,7 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import type { TextAutoSize, TextJustification, TextVerticalAlign } from './types.ts';
+import { TextWrappedTrailingWhitespace } from './types.ts';
 
 export function getTextAutoSizeString(value: TextAutoSize): string {
   switch (value) {
@@ -35,6 +36,15 @@ export function getTextVerticalAlignString(value: TextVerticalAlign): string {
       return 'middle';
     case 'top':
       return 'top';
+  }
+}
+
+export function getTextWrappedTrailingWhitespaceString(value: TextWrappedTrailingWhitespace): string {
+  switch (value) {
+    case TextWrappedTrailingWhitespace.Hang:
+      return 'hang';
+    case TextWrappedTrailingWhitespace.Preserve:
+      return 'preserve';
   }
 }
 
@@ -74,6 +84,17 @@ export function parseTextVerticalAlign(value: string): TextVerticalAlign | undef
       return 'middle';
     case 'top':
       return 'top';
+    default:
+      return undefined;
+  }
+}
+
+export function parseTextWrappedTrailingWhitespace(value: string): TextWrappedTrailingWhitespace | undefined {
+  switch (value) {
+    case 'hang':
+      return TextWrappedTrailingWhitespace.Hang;
+    case 'preserve':
+      return TextWrappedTrailingWhitespace.Preserve;
     default:
       return undefined;
   }

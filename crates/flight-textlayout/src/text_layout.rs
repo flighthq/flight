@@ -18,6 +18,7 @@ use crate::text_line_breaks::get_text_line_breaks;
 use crate::text_units::{js_max, utf16_code_point_len, utf16_slice};
 use crate::types::{
     TextJustification, TextLayoutGroup, TextLayoutParams, TextLayoutResult, TextVerticalAlign,
+    TextWrappedTrailingWhitespace,
 };
 
 pub const TEXT_LAYOUT_GUTTER: f32 = 2.0;
@@ -35,6 +36,7 @@ struct LayoutBuilder<'a> {
     measure: &'a TextMeasureFunction,
     font_metrics: Option<&'a TextFontMetricsFunction>,
     word_wrap: bool,
+    wrapped_trailing_whitespace: TextWrappedTrailingWhitespace,
     multiline: bool,
     max_lines: i32,
     truncation_character: &'a str,
@@ -233,6 +235,7 @@ pub fn compute_text_layout(out: &mut TextLayoutResult, params: &TextLayoutParams
             &params.measure,
             params.font_metrics.as_ref(),
             params.word_wrap.unwrap_or(false),
+            params.wrapped_trailing_whitespace.unwrap_or_default(),
             params.multiline.unwrap_or(false),
             params.max_lines.unwrap_or(-1),
             truncation_character,
@@ -486,6 +489,7 @@ impl<'a> LayoutBuilder<'a> {
         measure: &'a TextMeasureFunction,
         font_metrics: Option<&'a TextFontMetricsFunction>,
         word_wrap: bool,
+        wrapped_trailing_whitespace: TextWrappedTrailingWhitespace,
         multiline: bool,
         max_lines: i32,
         truncation_character: &'a str,
@@ -501,6 +505,7 @@ impl<'a> LayoutBuilder<'a> {
             measure,
             font_metrics,
             word_wrap,
+            wrapped_trailing_whitespace,
             multiline,
             max_lines,
             truncation_character,
@@ -906,7 +911,9 @@ impl<'a> LayoutBuilder<'a> {
         }
         let (_, _, mut word_width) = self.measure_span(self.text_index, word_end);
         if self.offset_x > 0.0 && self.offset_x + word_width > self.wrap_width() {
-            self.trim_trailing_space();
+            if self.wrapped_trailing_whitespace == TextWrappedTrailingWhitespace::Hang {
+                self.trim_trailing_space();
+            }
             self.commit_line();
             if self.check_truncation() {
                 return;

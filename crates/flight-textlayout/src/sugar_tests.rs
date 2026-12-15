@@ -54,6 +54,7 @@ fn params() -> TextLayoutParams {
         vertical_align: None,
         width: 100.0,
         word_wrap: None,
+        wrapped_trailing_whitespace: None,
     };
 }
 

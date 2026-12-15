@@ -41,4 +41,5 @@ export type {
   TextMetrics,
   TextSelectionRectangle,
   TextVerticalAlign,
+  TextWrappedTrailingWhitespace,
 } from './contract.ts';
