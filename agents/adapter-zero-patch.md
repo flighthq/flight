@@ -261,6 +261,10 @@ that proves it. A report without one does not close an item.
    shared carrier. The Haxe binding repo carries a one-file patch for it; absorb the behaviour so that
    repo carries none.
 
+9. **Cached nodes on Canvas and DOM.** The fleet found the cached-clip offset may also affect these
+   two renderers, and suspects cached alpha is applied twice somewhere. Prove each with a test; fix
+   what is real, and record what is not.
+
 ### L2. Several windows on one loop (re-opens F)
 
 The explicit loop and window owners exist only in the C layer; each window is still a whole host. On
@@ -315,7 +319,8 @@ In this order:
 ## Order
 
 A, then B and C; E, F, G, H and J beside them. Then L in its own order (L1, L2, L3, with the L4 items
-where they fit), ahead of the rest of J. Then I. K last. Nothing is held.
+where they fit), ahead of the rest of J. Then I. Then [the class package](oop-package.md). K last.
+Nothing is held.
 
 ## Acceptance
 

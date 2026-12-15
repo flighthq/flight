@@ -1,6 +1,7 @@
 # The class layer: `@flighthq/oop`
 
-Approved scope (2026-12-14). Low priority: behind the [adapter zero-patch](adapter-zero-patch.md) work.
+Approved scope (2026-12-14). Sequenced after sections A to J, L and I of the
+[adapter zero-patch](adapter-zero-patch.md) work, and before its section K (Android).
 
 ## Where it stands in the SDK
 
