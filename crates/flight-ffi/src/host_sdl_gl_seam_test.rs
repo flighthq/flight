@@ -103,6 +103,8 @@ mod flight_sdl_gl_host_section {
             magic: std::cell::Cell::new(FFI_SDL_WGPU_LEGACY_MAGIC),
             created_thread: std::thread::current().id(),
             event_loop: std::cell::Cell::new(event_loop),
+            // Each test opens its own loop, so the owner destroys it.
+            owns_event_loop: true,
             window: std::cell::Cell::new(window),
             run_active: std::cell::Cell::new(false),
         }));
@@ -127,6 +129,8 @@ mod flight_sdl_gl_host_section {
             magic: std::cell::Cell::new(FFI_SDL_GL_LEGACY_MAGIC),
             created_thread: std::thread::current().id(),
             event_loop: std::cell::Cell::new(event_loop),
+            // Each test opens its own loop, so the owner destroys it.
+            owns_event_loop: true,
             window: std::cell::Cell::new(window),
             run_active: std::cell::Cell::new(false),
         }));
@@ -154,6 +158,8 @@ mod flight_sdl_gl_host_section {
             magic: std::cell::Cell::new(FFI_SDL_GL_LEGACY_MAGIC),
             created_thread: std::thread::current().id(),
             event_loop: std::cell::Cell::new(event_loop),
+            // Each test opens its own loop, so the owner destroys it.
+            owns_event_loop: true,
             window: std::cell::Cell::new(window),
             run_active: std::cell::Cell::new(false),
         }));
