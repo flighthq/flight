@@ -1,8 +1,7 @@
 //! flight-compiler: rust-only
 
-use flight_video_codec::{
-    VideoStreamFailure, VideoStreamFailureReason, create_video_stream_failure,
-};
+use crate::types::{VideoStreamFailure, VideoStreamFailureReason};
+use crate::video_stream::create_video_stream_failure;
 
 /// How a track's packets reach a byte-stream decoder: already Annex B (raw elementary streams), or
 /// length-prefixed NAL units (MP4 and Matroska) whose parameter sets come from the track's
