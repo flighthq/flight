@@ -1695,6 +1695,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-host-videotoolbox-codecs"
+version = "0.8.0"
+dependencies = [
+ "flight-video-codec",
+ "libloading",
+]
+
+[[package]]
 name = "flight-host-winit"
 version = "0.8.0"
 dependencies = [
