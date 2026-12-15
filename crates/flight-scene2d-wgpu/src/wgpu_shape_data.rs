@@ -11,7 +11,7 @@ use flight_entity::{Ref, allocate_entity, get_entity_id};
 use flight_image::{HostImageCapability, ImageResource};
 use flight_node::{NodeRef, RendererData, RendererDataRef};
 use flight_render::{CanvasHostSurfaces, create_canvas_host_surface, destroy_canvas_host_surface};
-use flight_render_wgpu::{WgpuRenderState, get_wgpu_render_state_runtime};
+use flight_render_wgpu::{WgpuRenderState, get_wgpu_render_state_runtime, retire_wgpu_texture};
 use flight_surface::{CanvasSurface, HostCanvasCapability, SurfaceRef};
 
 use crate::scene2d_wgpu_runtime::ensure_scene2d_wgpu_runtime;
@@ -135,4 +135,28 @@ pub fn destroy_wgpu_shape_data(state: &mut WgpuRenderState, data: RendererDataRe
 /// Narrows renderer data to the shape cache (TS `getWgpuShapeData`).
 pub fn get_wgpu_shape_data(data: &mut dyn RendererData) -> Option<&mut WgpuShapeRendererData> {
     return data.as_any_mut().downcast_mut::<WgpuShapeRendererData>();
+}
+
+// Retires the premultiplied GPU texture uploaded for `image` to the frame's post-submit list and
+// removes its cache key (TS `retireWgpuTexture`). Used when a raster's backing is replaced mid-frame:
+// a quad queued earlier in the frame may still sample the old texture, so it must outlive the submit.
+pub(crate) fn retire_wgpu_premultiplied_image_texture(
+    state: &mut WgpuRenderState,
+    image: &Ref<ImageResource>,
+) {
+    let key = get_entity_id(&*image.read().unwrap_or_else(PoisonError::into_inner));
+    let context = get_wgpu_render_state_runtime(state).context.clone();
+    let entry = context
+        .write()
+        .unwrap_or_else(PoisonError::into_inner)
+        .texture_source_premultiplied_texture_cache
+        .remove(&key);
+    if let Some(entry) = entry {
+        let texture = entry
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .texture
+            .clone();
+        retire_wgpu_texture(state, texture);
+    }
 }

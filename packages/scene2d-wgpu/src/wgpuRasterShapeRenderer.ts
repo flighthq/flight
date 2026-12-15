@@ -2,7 +2,7 @@ import { createRectangle, createVector2 } from '@flighthq/geometry/contract';
 import { invalidateImageResource } from '@flighthq/image/contract';
 import { getNodeLocalBoundsRectangle, getNodeLocalContentRevision } from '@flighthq/node/contract';
 import { bindWgpuImageResourceTexture, resolveWgpuQuadMaterialRenderer } from '@flighthq/render-wgpu/contract';
-import { getWgpuRenderStateRuntime } from '@flighthq/render-wgpu/contract';
+import { getWgpuRenderStateRuntime, retireWgpuTexture } from '@flighthq/render-wgpu/contract';
 import type { WgpuRenderState } from '@flighthq/render-wgpu/contract';
 import { createCanvasHostSurface, destroyCanvasHostSurface, BatchFormat } from '@flighthq/render/contract';
 import { RenderRegistryTable } from '@flighthq/render/contract';
@@ -90,11 +90,12 @@ export function drawWgpuRasterShape(state: WgpuRenderState, renderProxy: RenderP
     if (pw > shapeData.allocW || ph > shapeData.allocH) {
       const allocW = Math.max(pw, shapeData.allocW);
       const allocH = Math.max(ph, shapeData.allocH);
+      // Retired, not destroyed: a quad queued earlier this frame may still sample it.
       if (shapeData.image !== null) {
         const cache = runtime.context.textureSourcePremultipliedTextureCache;
         const entry = cache.get(shapeData.image);
         if (entry !== undefined) {
-          entry.texture.destroy();
+          retireWgpuTexture(state, entry.texture);
           cache.delete(shapeData.image);
         }
       }

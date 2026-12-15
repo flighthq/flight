@@ -94,6 +94,31 @@ mod draw_wgpu_raster_shape {
         submit_wgpu_frame(&mut state);
     }
 
+    // One shape drawn twice in one frame at increasing Screen scales grows its backing while the first
+    // draw's quad, sampling the old texture, is still queued. The old texture must outlive that draw
+    // until the frame submits; destroying it at the realloc fails submission.
+    #[test]
+    fn keeps_the_outgrown_backing_alive_for_a_draw_queued_earlier_in_the_frame() {
+        let mut state = create_test_state_in_pass();
+        let hosts = set_test_hosts(&mut state);
+        register_wgpu_standard_material(&mut state);
+        let (rasterizer, _calls) = create_test_counting_rasterizer();
+        register_wgpu_shape_rasterizer(&mut state, Some(rasterizer));
+        let mut proxy = screen_shape(&mut state, 1.0, 1.0);
+        draw_wgpu_raster_shape(&mut state, &proxy);
+        proxy.transform_2d.a = 2.0;
+        proxy.transform_2d.d = 2.0;
+        draw_wgpu_raster_shape(&mut state, &proxy);
+        assert_eq!(hosts.last_size(), (64.0, 48.0));
+        // The texture change flushed the first quad into the open pass: a recorded draw on the old texture.
+        assert_eq!(writer_count(&state), 1);
+
+        flush_wgpu_quad_batch_writer(&mut state);
+        submit_wgpu_frame(&mut state);
+        let device = get_wgpu_render_state_native_device(&state).device.clone();
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    }
+
     // A raster larger than the device's largest texture is capped to it on each axis.
     #[test]
     fn caps_the_raster_to_the_device_texture_limit() {

@@ -31,7 +31,7 @@ use crate::wgpu_quad_batch_writer::{
 };
 use crate::wgpu_shape_data::{
     acquire_wgpu_shape_raster_surface, create_wgpu_shape_data, create_wgpu_surface_image,
-    destroy_wgpu_premultiplied_image_texture, destroy_wgpu_shape_data, get_wgpu_shape_data,
+    destroy_wgpu_shape_data, get_wgpu_shape_data, retire_wgpu_premultiplied_image_texture,
 };
 use crate::wgpu_shape_rasterizer::get_wgpu_shape_rasterizer;
 
@@ -147,8 +147,9 @@ pub fn draw_wgpu_raster_shape(
         if pw > shape_data.alloc_w || ph > shape_data.alloc_h {
             let alloc_w = pw.max(shape_data.alloc_w);
             let alloc_h = ph.max(shape_data.alloc_h);
+            // Retired, not destroyed: a quad queued earlier this frame may still sample it.
             if let Some(image) = &shape_data.image {
-                destroy_wgpu_premultiplied_image_texture(state, image);
+                retire_wgpu_premultiplied_image_texture(state, image);
             }
             let surfaces = &mut ensure_scene2d_wgpu_runtime(state).canvas_host_surfaces;
             destroy_canvas_host_surface(surfaces, &surface);

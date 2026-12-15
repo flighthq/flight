@@ -32,11 +32,12 @@ import {
   ShapeKind,
 } from '@flighthq/shape/contract';
 import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/contract';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { wgpuMeshShapeRenderer } from './wgpuMeshShapeRenderer.ts';
 import { wgpuRasterShapeRenderer, drawWgpuRasterShape } from './wgpuRasterShapeRenderer.ts';
 import { wgpuShapeRenderer } from './wgpuShape.ts';
+import { getWgpuShapeData } from './wgpuShapeData.ts';
 import { registerWgpuShapeRasterizer } from './wgpuShapeRasterizer.ts';
 import { registerWgpuStandardMaterial } from './wgpuStandardMaterial.ts';
 
@@ -271,6 +272,23 @@ describe('drawWgpuRasterShape', () => {
     expect(rasterizer).toHaveBeenCalledTimes(3);
     // The instance data is Float32Array, so the 32 / 192 fraction is stored at single precision.
     expect(lastQuadUvExtent(state)).toEqual([Math.fround(32 / 192), 24 / 48]);
+  });
+
+  it('keeps the outgrown backing alive for a draw queued earlier in the frame', async () => {
+    // Growing mid-frame replaces the texture an earlier draw this frame already recorded; it is retired
+    // to the frame's post-submit list rather than destroyed while that draw is still queued.
+    const { state } = await screenState();
+    const node = screenNode(1, 1);
+    drawWgpuRasterShape(state, node);
+    const runtime = getWgpuRenderStateRuntime(state);
+    const image = getWgpuShapeData(node.rendererData!).image!;
+    const outgrown = runtime.context.textureSourcePremultipliedTextureCache.get(image)!.texture;
+    const destroy = vi.spyOn(outgrown, 'destroy');
+    node.transform2D.a = 2;
+    node.transform2D.d = 2;
+    drawWgpuRasterShape(state, node);
+    expect(destroy).not.toHaveBeenCalled();
+    expect(runtime.retiredTextures).toContain(outgrown);
   });
 
   it('caps the raster to the device texture limit on each axis', async () => {
