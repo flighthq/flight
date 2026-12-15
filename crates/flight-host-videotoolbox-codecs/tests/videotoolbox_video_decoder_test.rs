@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
-use flight_host_videotoolbox_codecs::register_videotoolbox_video_packet_decoders;
+use flight_host_videotoolbox_codecs::{
+    create_videotoolbox_video_stream_codec_registration,
+    register_videotoolbox_video_packet_decoders,
+};
 use flight_video_codec::*;
 
 use crate::support::*;
@@ -95,6 +98,16 @@ fn verify_pictures(pictures: &[VideoPicture]) {
             *picture.v == *plane(seed, 2, chroma_width, chroma_height),
             "Cr of {seed}"
         );
+    }
+}
+
+mod create_videotoolbox_video_stream_codec_registration {
+    use super::*;
+
+    #[cfg(not(target_vendor = "apple"))]
+    #[test]
+    fn returns_none_where_the_platform_library_is_absent() {
+        assert!(create_videotoolbox_video_stream_codec_registration().is_none());
     }
 }
 

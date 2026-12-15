@@ -7,8 +7,8 @@ use std::sync::Arc;
 use flight_video_codec::{
     AnnexBConfig, AnnexBLengthPrefixedConfig, EncodedVideoPacket, VideoChromaSubsampling,
     VideoCodecRegistry, VideoColorMatrix, VideoColorRange, VideoPacketDecoder, VideoPicture,
-    VideoStreamFailure, VideoStreamFailureReason, VideoStreamLimits, VideoTrackInfo,
-    append_annexb_packet, create_video_stream_failure, parse_annexb_config,
+    VideoStreamCodecRegistration, VideoStreamFailure, VideoStreamFailureReason, VideoStreamLimits,
+    VideoTrackInfo, append_annexb_packet, create_video_stream_failure, parse_annexb_config,
     register_video_packet_decoder,
 };
 
@@ -82,6 +82,17 @@ fn create_gstreamer_packet_decoder(
         return Err(failed("the GStreamer pipeline would not start"));
     }
     return Ok(decoder);
+}
+
+/// Loads GStreamer and returns a registration that adds its `avc1` and `hvc1` decoders
+/// (`register_gstreamer_video_packet_decoders`) to a playback owner's stream registry, such as
+/// `create_gl_video_host_with_stream_codecs` takes. `None` on a machine without an installed GStreamer; `explain_gstreamer_api` says
+/// why.
+pub fn create_gstreamer_video_stream_codec_registration() -> Option<VideoStreamCodecRegistration> {
+    let api = crate::gstreamer_api::load_gstreamer_api()?;
+    return Some(Arc::new(move |registry| {
+        register_gstreamer_video_packet_decoders(&api, registry);
+    }));
 }
 
 fn check_gstreamer_bus(decoder: &GstreamerPacketDecoder) -> Result<(), VideoStreamFailure> {

@@ -24,6 +24,7 @@ pub use contract::MediaCodecDataSourceGetSize;
 pub use contract::MediaCodecDataSourceReadAt;
 pub use contract::create_mediacodec_audio_host;
 pub use contract::create_mediacodec_audio_host_options;
+pub use contract::create_mediacodec_video_stream_codec_registration;
 pub use contract::decode_audio_with_mediacodec_audio_host;
 pub use contract::dispose_mediacodec_audio_host;
 pub use contract::explain_mediacodec_api;

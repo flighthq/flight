@@ -9,8 +9,9 @@ use std::sync::{Arc, Mutex};
 use flight_video_codec::{
     AnnexBConfig, AnnexBLengthPrefixedConfig, EncodedVideoPacket, VideoChromaSubsampling,
     VideoCodecRegistry, VideoColorMatrix, VideoColorRange, VideoPacketDecoder, VideoPicture,
-    VideoStreamFailure, VideoStreamFailureReason, VideoStreamLimits, VideoTrackInfo,
-    create_video_stream_failure, parse_annexb_config, register_video_packet_decoder,
+    VideoStreamCodecRegistration, VideoStreamFailure, VideoStreamFailureReason, VideoStreamLimits,
+    VideoTrackInfo, create_video_stream_failure, parse_annexb_config,
+    register_video_packet_decoder,
 };
 
 use crate::videotoolbox_api::{
@@ -145,6 +146,18 @@ fn create_videotoolbox_packet_decoder(
         ));
     }
     return Ok(decoder);
+}
+
+/// Loads VideoToolbox and returns a registration that adds its `avc1` and `hvc1` decoders
+/// (`register_videotoolbox_video_packet_decoders`) to a playback owner's stream registry, such as
+/// `create_gl_video_host_with_stream_codecs` takes. `None` off macOS and iOS; `explain_videotoolbox_api` says
+/// why.
+pub fn create_videotoolbox_video_stream_codec_registration() -> Option<VideoStreamCodecRegistration>
+{
+    let api = crate::videotoolbox_api::load_videotoolbox_api()?;
+    return Some(Arc::new(move |registry| {
+        register_videotoolbox_video_packet_decoders(&api, registry);
+    }));
 }
 
 fn close_videotoolbox_packet_decoder(decoder: &mut VideoToolboxPacketDecoder) {

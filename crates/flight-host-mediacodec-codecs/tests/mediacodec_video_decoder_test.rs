@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use flight_host_mediacodec_codecs::register_mediacodec_video_packet_decoders;
+use flight_host_mediacodec_codecs::{
+    create_mediacodec_video_stream_codec_registration, register_mediacodec_video_packet_decoders,
+};
 use flight_video_codec::*;
 
 use crate::support::*;
@@ -98,6 +100,16 @@ fn verify_pictures(pictures: &[VideoPicture], width: usize, height: usize) {
         assert!(*picture.u == *u, "picture {index} U");
         assert!(*picture.v == *v, "picture {index} V");
         assert_eq!(picture.timestamp_us, index as i64 * 40_000);
+    }
+}
+
+mod create_mediacodec_video_stream_codec_registration {
+    use super::*;
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn returns_none_where_the_platform_library_is_absent() {
+        assert!(create_mediacodec_video_stream_codec_registration().is_none());
     }
 }
 

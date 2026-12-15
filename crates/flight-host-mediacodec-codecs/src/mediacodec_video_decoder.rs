@@ -9,8 +9,8 @@ use std::sync::Arc;
 use flight_video_codec::{
     AnnexBConfig, AnnexBLengthPrefixedConfig, EncodedVideoPacket, VideoChromaSubsampling,
     VideoCodecRegistry, VideoColorMatrix, VideoColorRange, VideoPacketDecoder, VideoPicture,
-    VideoStreamFailure, VideoStreamFailureReason, VideoStreamLimits, VideoTrackInfo,
-    append_annexb_packet, create_video_stream_failure, parse_annexb_config,
+    VideoStreamCodecRegistration, VideoStreamFailure, VideoStreamFailureReason, VideoStreamLimits,
+    VideoTrackInfo, append_annexb_packet, create_video_stream_failure, parse_annexb_config,
     register_video_packet_decoder,
 };
 
@@ -102,6 +102,17 @@ fn create_mediacodec_packet_decoder(
     }
     decoder.started = true;
     return Ok(decoder);
+}
+
+/// Loads MediaCodec and returns a registration that adds its `avc1` and `hvc1` decoders
+/// (`register_mediacodec_video_packet_decoders`) to a playback owner's stream registry, such as
+/// `create_gl_video_host_with_stream_codecs` takes. `None` off Android; `explain_mediacodec_api` says
+/// why.
+pub fn create_mediacodec_video_stream_codec_registration() -> Option<VideoStreamCodecRegistration> {
+    let api = crate::mediacodec_api::load_mediacodec_api()?;
+    return Some(Arc::new(move |registry| {
+        register_mediacodec_video_packet_decoders(&api, registry);
+    }));
 }
 
 fn close_mediacodec_packet_decoder(decoder: &mut MediaCodecPacketDecoder) {

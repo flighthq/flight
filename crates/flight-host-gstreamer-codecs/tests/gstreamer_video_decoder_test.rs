@@ -60,6 +60,25 @@ fn verify_reference_pictures(actual: &[(String, i64)], expected: &[String]) {
     );
 }
 
+mod create_gstreamer_video_stream_codec_registration {
+    use super::*;
+
+    // With GStreamer installed, the registration adds exactly the keys direct registration adds.
+    #[test]
+    fn adds_both_codec_keys_when_gstreamer_loads() {
+        if load_test_gstreamer().is_none() {
+            assert!(create_gstreamer_video_stream_codec_registration().is_none());
+            return;
+        }
+        let registration = create_gstreamer_video_stream_codec_registration().unwrap();
+        let mut registry = create_video_codec_registry();
+        registration(&mut registry);
+        assert!(registry.decoders.contains_key("avc1"));
+        assert!(registry.decoders.contains_key("hvc1"));
+        assert!(registry.demuxers.is_empty());
+    }
+}
+
 mod register_gstreamer_video_packet_decoders {
     use super::*;
 
