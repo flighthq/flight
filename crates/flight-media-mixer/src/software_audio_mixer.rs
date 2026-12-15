@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use crate::audio_effect_processor::{
     SoftwareAudioEffectProcessor, SoftwareAudioEffectProcessorFactory,
-    create_software_audio_delay_effect_processor, create_software_audio_filter_effect_processor,
+    create_software_audio_compressor_effect_processor, create_software_audio_delay_effect_processor,
+    create_software_audio_filter_effect_processor, create_software_audio_reverb_effect_processor,
 };
 use crate::audio_spatial_processor::{
     AudioEmitterPlacement, AudioListenerPlacement, apply_audio_spatial_gains,
@@ -16,7 +17,10 @@ use crate::audio_spatial_processor::{
     get_default_audio_listener_placement,
 };
 
-use flight_audio_effects::{AUDIO_DELAY_EFFECT_KIND, AUDIO_FILTER_EFFECT_KIND, AudioEffectRef};
+use flight_audio_effects::{
+    AUDIO_COMPRESSOR_EFFECT_KIND, AUDIO_DELAY_EFFECT_KIND, AUDIO_FILTER_EFFECT_KIND,
+    AUDIO_REVERB_EFFECT_KIND, AudioEffectRef,
+};
 use flight_host::{
     AudioBufferHandle, AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle,
     AudioSourceHandle, ProviderRef,
@@ -353,12 +357,7 @@ fn create_audio_stream_source(
 }
 
 /// Creates a live mixer whose capabilities carry the host's provider identity.
-/// Creates a mixer that processes the built-in delay and filter effects: it registers
-/// [`create_software_audio_delay_effect_processor`] and
-/// [`create_software_audio_filter_effect_processor`] on itself, and nothing anywhere else. The
-/// reverb and compressor kinds that `flight-audio-effects` describes have no built-in processor
-/// here; a caller registers one with [`register_software_audio_effect_processor`], and until then
-/// they are left out of a chain and explained as unsupported.
+/// The four built-ins can be replaced or removed independently on this mixer.
 pub fn create_software_audio_mixer(provider: &ProviderRef) -> Arc<SoftwareAudioMixer> {
     let mut effect_processors = BTreeMap::<String, SoftwareAudioEffectProcessorFactory>::new();
     effect_processors.insert(
@@ -368,6 +367,14 @@ pub fn create_software_audio_mixer(provider: &ProviderRef) -> Arc<SoftwareAudioM
     effect_processors.insert(
         AUDIO_FILTER_EFFECT_KIND.to_string(),
         Arc::new(create_software_audio_filter_effect_processor),
+    );
+    effect_processors.insert(
+        AUDIO_COMPRESSOR_EFFECT_KIND.to_string(),
+        Arc::new(create_software_audio_compressor_effect_processor),
+    );
+    effect_processors.insert(
+        AUDIO_REVERB_EFFECT_KIND.to_string(),
+        Arc::new(create_software_audio_reverb_effect_processor),
     );
     return Arc::new(SoftwareAudioMixer {
         alive: AtomicBool::new(true),

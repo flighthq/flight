@@ -4,8 +4,8 @@ use std::sync::{Arc, RwLock};
 use flight_audio_effects::{
     AUDIO_COMPRESSOR_EFFECT_KIND, AUDIO_DELAY_EFFECT_KIND, AUDIO_FILTER_EFFECT_KIND,
     AUDIO_REVERB_EFFECT_KIND, AudioEffectFields, AudioEffectRef, AudioFilterType,
-    create_audio_delay_effect, create_audio_filter_effect, impl_audio_effect,
-    initialize_audio_effect,
+    create_audio_compressor_effect, create_audio_delay_effect, create_audio_filter_effect,
+    create_audio_reverb_effect, impl_audio_effect, initialize_audio_effect,
 };
 use flight_host::{AudioBufferHandle, AudioDeviceHandle, AudioSourceHandle, ProviderRef};
 use flight_media::{
@@ -178,6 +178,50 @@ mod create_software_audio_mixer_capabilities {
     }
 
     #[test]
+    fn compresses_above_the_knee_and_releases_below_it() {
+        let rig = rig();
+        let (graph, bus) = play_on_bus(&rig, &[1.0, 0.01]);
+        let compressor = create_audio_compressor_effect();
+        {
+            let mut params = compressor.write().unwrap();
+            params.attack = 0.0;
+            params.release = 0.0;
+            params.knee = 0.0;
+            params.threshold = -20.0;
+            params.ratio = 2.0;
+        }
+        let chain: Vec<AudioEffectRef> = vec![compressor];
+        assert!((rig.mixer.set_bus_node_effects.as_ref().unwrap())(
+            graph, bus, &chain
+        ));
+        let peak = 0.1_f32.sqrt();
+        assert_samples(&mix(&rig, 2), &[peak, peak, 0.01, 0.01]);
+    }
+
+    #[test]
+    fn reverb_delays_the_wet_signal_then_rings_across_callbacks() {
+        let rig = rig();
+        let (graph, bus) = play_on_bus(&rig, &[1.0]);
+        let room = create_audio_reverb_effect();
+        {
+            let mut params = room.write().unwrap();
+            params.pre_delay = 2.0 / RATE;
+            params.mix = 1.0;
+            params.decay_time = 0.1;
+        }
+        let chain: Vec<AudioEffectRef> = vec![room];
+        assert!((rig.mixer.set_bus_node_effects.as_ref().unwrap())(
+            graph, bus, &chain
+        ));
+        assert_samples(&mix(&rig, 2), &[0.0; 4]);
+        assert_samples(&mix(&rig, 1), &[0.25, 0.25]);
+        let tail = mix(&rig, 4096);
+        assert!(tail.iter().all(|s| s.is_finite()));
+        assert!(tail.iter().filter(|s| s.abs() > 0.001).count() > 4);
+        assert!(mix(&rig, 4096).iter().all(|s| s.abs() < 0.01));
+    }
+
+    #[test]
     fn echoes_a_bus_through_its_delay_and_rings_out_after_the_input_ends() {
         let rig = rig();
         let (graph, bus) = play_on_bus(&rig, &[1.0, 0.0, 0.0, 0.0]);
@@ -268,10 +312,7 @@ mod create_software_audio_mixer_capabilities {
         let (graph, bus) = play_on_bus(&rig, &[1.0, 0.0, 0.0, 0.0]);
         let is_supported = rig.mixer.is_effect_kind_supported.clone().unwrap();
         assert!(!is_supported("acme:chorus"));
-        // The built-in engine starts with filters and delay; reverb and compressor are reported, not faked.
-        assert!(
-            !is_supported(AUDIO_REVERB_EFFECT_KIND) && !is_supported(AUDIO_COMPRESSOR_EFFECT_KIND)
-        );
+        assert!(is_supported(AUDIO_REVERB_EFFECT_KIND) && is_supported(AUDIO_COMPRESSOR_EFFECT_KIND));
         assert!(is_supported(AUDIO_FILTER_EFFECT_KIND) && is_supported(AUDIO_DELAY_EFFECT_KIND));
         let mut vendor: VendorAudioEffect = flight_entity::allocate_entity();
         initialize_audio_effect(&mut vendor, "acme:chorus");
@@ -682,35 +723,19 @@ mod get_software_audio_device_status {
 mod is_software_audio_effect_kind_registered {
     use super::*;
 
-    // A new mixer processes the built-in delay and filter only. Reverb and compressor are described
-    // by flight-audio-effects but have no built-in processor here, until a caller registers one.
     #[test]
-    fn starts_with_the_delay_and_filter_built_ins_only() {
+    fn registers_all_four_built_ins_per_mixer() {
         let rig = rig();
-        assert!(is_software_audio_effect_kind_registered(
-            &rig.state,
-            AUDIO_DELAY_EFFECT_KIND
-        ));
-        assert!(is_software_audio_effect_kind_registered(
-            &rig.state,
-            AUDIO_FILTER_EFFECT_KIND
-        ));
         for kind in [
+            AUDIO_DELAY_EFFECT_KIND,
+            AUDIO_FILTER_EFFECT_KIND,
             AUDIO_REVERB_EFFECT_KIND,
             AUDIO_COMPRESSOR_EFFECT_KIND,
-            "acme:gain",
         ] {
-            assert!(
-                !is_software_audio_effect_kind_registered(&rig.state, kind),
-                "{kind}"
-            );
+            assert!(is_software_audio_effect_kind_registered(&rig.state, kind));
         }
-        register_software_audio_effect_processor(
-            &rig.state,
-            AUDIO_REVERB_EFFECT_KIND,
-            Some(counting_gain_factory(1.0, &Arc::new(AtomicUsize::new(0)))),
-        );
-        assert!(is_software_audio_effect_kind_registered(
+        register_software_audio_effect_processor(&rig.state, AUDIO_REVERB_EFFECT_KIND, None);
+        assert!(!is_software_audio_effect_kind_registered(
             &rig.state,
             AUDIO_REVERB_EFFECT_KIND
         ));

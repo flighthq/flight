@@ -3,7 +3,10 @@
 use std::f32::consts::PI;
 use std::sync::Arc;
 
-use flight_audio_effects::{AudioDelayEffect, AudioEffect, AudioFilterEffect, AudioFilterType};
+use flight_audio_effects::{
+    AudioCompressorEffect, AudioDelayEffect, AudioEffect, AudioFilterEffect, AudioFilterType,
+    AudioReverbEffect,
+};
 
 /// The running state of one effect in one bus or source chain: built by its kind's factory when the
 /// chain is set, owned by that chain alone, and run on the audio thread. `process` works in place
@@ -191,4 +194,134 @@ impl SoftwareAudioEffectProcessor for AudioFilterProcessor {
     fn process(&mut self, frames: &mut [f32]) {
         process_audio_filter(self, frames);
     }
+}
+
+struct Compressor {
+    attack: f32,
+    knee: f32,
+    reduction: f32,
+    release: f32,
+    slope: f32,
+    threshold: f32,
+}
+
+impl SoftwareAudioEffectProcessor for Compressor {
+    fn process(&mut self, frames: &mut [f32]) {
+        for frame in frames.chunks_exact_mut(2) {
+            // Link the channels so a peak on one side cannot move the stereo image.
+            let peak = frame[0].abs().max(frame[1].abs()).max(1.0e-12);
+            let over = 20.0 * peak.log10() - self.threshold;
+            let half = self.knee * 0.5;
+            let target = self.slope
+                * if over <= -half {
+                    0.0
+                } else if over >= half {
+                    over
+                } else {
+                    (over + half).powi(2) / (2.0 * self.knee)
+                };
+            let smoothing = if target > self.reduction {
+                self.attack
+            } else {
+                self.release
+            };
+            self.reduction = target + smoothing * (self.reduction - target);
+            let gain = 10.0_f32.powf(-self.reduction / 20.0);
+            frame[0] *= gain;
+            frame[1] *= gain;
+        }
+    }
+}
+
+// flight-lint: allow(contract-vocabulary) the registry owns boxed effect processors
+/// Builds a stereo-linked compressor with a soft knee and attack/release smoothing in dB.
+pub fn create_software_audio_compressor_effect_processor(
+    effect: &dyn AudioEffect,
+    sample_rate: f32,
+) -> Option<Box<dyn SoftwareAudioEffectProcessor>> {
+    let any: &dyn std::any::Any = effect;
+    let effect = any.downcast_ref::<AudioCompressorEffect>()?;
+    let coefficient = |seconds: f32| {
+        if seconds > 0.0 {
+            (-1.0 / (seconds * sample_rate.max(1.0))).exp()
+        } else {
+            0.0
+        }
+    };
+    return Some(Box::new(Compressor {
+        attack: coefficient(finite_or(effect.attack, 0.003)),
+        knee: finite_or(effect.knee, 6.0).clamp(0.0, 40.0),
+        reduction: 0.0,
+        release: coefficient(finite_or(effect.release, 0.25)),
+        slope: 1.0 - 1.0 / finite_or(effect.ratio, 4.0).clamp(1.0, 20.0),
+        threshold: finite_or(effect.threshold, -24.0).clamp(-100.0, 0.0),
+    }));
+}
+
+struct Reflection {
+    samples: Vec<f32>,
+    cursor: usize,
+    feedback: f32,
+    low: f32,
+}
+
+struct Reverb {
+    pre_delay: Vec<[f32; 2]>,
+    cursor: usize,
+    lines: [Reflection; 4],
+    damping: f32,
+    mix: f32,
+}
+
+impl SoftwareAudioEffectProcessor for Reverb {
+    fn process(&mut self, frames: &mut [f32]) {
+        for frame in frames.chunks_exact_mut(2) {
+            let mut input = [frame[0], frame[1]];
+            if !self.pre_delay.is_empty() {
+                std::mem::swap(&mut input, &mut self.pre_delay[self.cursor]);
+                self.cursor = (self.cursor + 1) % self.pre_delay.len();
+            }
+            // Orthogonal feedback mixes four unequal paths without adding loop gain.
+            let [a, b, c, d] = self.lines.each_ref().map(|line| line.samples[line.cursor]);
+            let paths = [a + b + c + d, a - b + c - d, a + b - c - d, a - b - c + d];
+            for (i, line) in self.lines.iter_mut().enumerate() {
+                line.low += (1.0 - self.damping) * (0.5 * paths[i] - line.low);
+                line.samples[line.cursor] = input[i % 2] + line.feedback * line.low;
+                line.cursor = (line.cursor + 1) % line.samples.len();
+            }
+            for (i, tail) in [a + c, b + d].into_iter().enumerate() {
+                let wet = 0.25 * (input[i] + tail);
+                frame[i] += self.mix * (wet - frame[i]);
+            }
+        }
+    }
+}
+
+// flight-lint: allow(contract-vocabulary) the registry owns boxed effect processors
+/// Builds a damped feedback network with each path scaled to fall 60 dB over the decay time.
+pub fn create_software_audio_reverb_effect_processor(
+    effect: &dyn AudioEffect,
+    sample_rate: f32,
+) -> Option<Box<dyn SoftwareAudioEffectProcessor>> {
+    let any: &dyn std::any::Any = effect;
+    let effect = any.downcast_ref::<AudioReverbEffect>()?;
+    let rate = finite_or(sample_rate, 48_000.0).clamp(1.0, 384_000.0);
+    let decay = finite_or(effect.decay_time, 1.5).clamp(0.01, 30.0);
+    let pre_delay = finite_or(effect.pre_delay, 0.02).clamp(0.0, 1.0);
+    let lines = [0.0137, 0.0173, 0.0199, 0.0239].map(|seconds: f32| {
+        let length = (seconds * rate).round().max(1.0) as usize;
+        Reflection {
+            samples: vec![0.0; length],
+            cursor: 0,
+            feedback: 0.001_f32.powf(length as f32 / (rate * decay)),
+            low: 0.0,
+        }
+    });
+    return Some(Box::new(Reverb {
+        pre_delay: vec![[0.0; 2]; (rate * pre_delay).round() as usize],
+        cursor: 0,
+        lines,
+        damping: finite_or(effect.damping, 0.5).clamp(0.0, 0.99),
+        mix: finite_or(effect.mix, 0.3).clamp(0.0, 1.0),
+    }));
 }
