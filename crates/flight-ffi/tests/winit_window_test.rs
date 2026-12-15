@@ -311,3 +311,113 @@ fn run_winit_window_consumer(blocking: bool) {
         Some(expected)
     );
 }
+
+// Two winit windows share one caller-owned native event loop: a real window-manager close request
+// ends only the window it names, and the other keeps pumping and presenting until it closes too.
+#[cfg(target_os = "linux")]
+#[test]
+fn winit_windows_share_one_native_event_loop_through_strict_c() {
+    for tool in ["xvfb-run", "xdotool", "python3", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP winit shared loop C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    let Some(icd) = find_software_vulkan_icd() else {
+        eprintln!("SKIP winit shared loop C consumer: Mesa lavapipe is unavailable");
+        return;
+    };
+    let Some(consumer) = z_compile_and_link(
+        Library::HostWinit,
+        "winit_shared_loop.c",
+        "winit_shared_loop",
+        false,
+        false,
+        |_| vec!["-DFLIGHT_HOST_WINIT=1".to_string()],
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable
+        .parent()
+        .unwrap()
+        .join(format!("shared-x11-{}-{timestamp}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let close_script = display_dir.join("close_window.py");
+    std::fs::write(&close_script, X11_CLOSE_REQUEST).unwrap();
+    let output = Command::new("timeout")
+        .args([
+            "-k",
+            "5s",
+            "90s",
+            "xvfb-run",
+            "-a",
+            "-s",
+            "-screen 0 1280x720x24 -nolisten tcp",
+        ])
+        .arg(&executable)
+        .current_dir(&display_dir)
+        .env("FLIGHT_FFI_X11_CLOSE", &close_script)
+        .env("TMPDIR", &display_dir)
+        .env("VK_DRIVER_FILES", &icd)
+        .env("VK_ICD_FILENAMES", &icd)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output();
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    let output = output.expect("start private X11 and the strict-C winit shared-loop consumer");
+    assert!(
+        output.status.success(),
+        "winit shared loop C consumer failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi winit shared loop: ok")
+    );
+}
+
+// Sends WM_PROTOCOLS / WM_DELETE_WINDOW to the one X11 window titled argv[1].
+#[cfg(target_os = "linux")]
+const X11_CLOSE_REQUEST: &str = r#"
+import ctypes, subprocess, sys
+found = subprocess.run(["xdotool", "search", "--name", "^" + sys.argv[1] + "$"],
+                       capture_output=True, text=True, check=True).stdout.split()
+assert len(found) == 1, found
+x11 = ctypes.cdll.LoadLibrary("libX11.so.6")
+x11.XOpenDisplay.restype = ctypes.c_void_p
+x11.XInternAtom.restype = ctypes.c_ulong
+x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+x11.XFlush.argtypes = [ctypes.c_void_p]
+x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+class ClientMessage(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int),
+                ("display", ctypes.c_void_p), ("window", ctypes.c_ulong),
+                ("message_type", ctypes.c_ulong), ("format", ctypes.c_int),
+                ("data", ctypes.c_long * 5)]
+class XEvent(ctypes.Union):
+    _fields_ = [("xclient", ClientMessage), ("pad", ctypes.c_long * 24)]
+x11.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_long,
+                           ctypes.POINTER(XEvent)]
+display = x11.XOpenDisplay(None)
+window = int(found[0])
+event = XEvent()
+event.xclient.type = 33
+event.xclient.window = window
+event.xclient.message_type = x11.XInternAtom(display, b"WM_PROTOCOLS", 0)
+event.xclient.format = 32
+event.xclient.data[0] = x11.XInternAtom(display, b"WM_DELETE_WINDOW", 0)
+assert x11.XSendEvent(display, window, 0, 0, ctypes.byref(event)) != 0
+x11.XFlush(display)
+x11.XCloseDisplay(display)
+"#;
