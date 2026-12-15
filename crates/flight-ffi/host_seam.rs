@@ -356,6 +356,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "explain_sdl_host_failure",
             "flight_explain_sdl_host_failure",
         ),
+        (
+            "explain_sdl_host_gl_reset_detection",
+            "flight_explain_sdl_host_gl_reset_detection",
+        ),
         ("explain_sdl_pump_status", "flight_explain_sdl_pump_status"),
         (
             "is_sdl_host_gl_context_current",
@@ -3578,6 +3582,18 @@ pub unsafe extern "C" fn flight_restore_sdl_host_gl_context(host: *mut FfiGlCont
         }
         None => false,
     };
+}"#,
+    },
+    HostWrapper {
+        name: "flight_explain_sdl_host_gl_reset_detection",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Describes GL reset polling without consuming a reset. Returns NULL for a refused host. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_explain_sdl_host_gl_reset_detection(host: *mut FfiGlContextHandle) -> *mut std::ffi::c_char {
+    return ffi_with_ready_sdl_gl_host(host, |entry| {
+        ffi_with_sdl_gl_host(entry, flight_host_sdl::explain_sdl_host_gl_reset_detection)
+    }).flatten().map(ffi_sdl_gl_owned_c_string).unwrap_or(std::ptr::null_mut());
 }"#,
     },
     HostWrapper {

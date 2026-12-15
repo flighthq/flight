@@ -206,7 +206,7 @@ struct FocusSubscription {
     blur: Arc<dyn Fn() + Send + Sync>,
 }
 
-type GlGetGraphicsResetStatus = unsafe extern "C" fn() -> u32;
+type GlGetGraphicsResetStatus = unsafe extern "system" fn() -> u32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InputAttachmentKind {
@@ -1263,12 +1263,7 @@ fn create_sdl_window_host(
             window
                 .gl_make_current(&context)
                 .map_err(|error| failure(SdlHostFailureKind::GlContext, error))?;
-            let get_graphics_reset_status =
-                if gl_reset_requested && sdl_gl_context_has_reset_notification() {
-                    load_gl_get_graphics_reset_status()
-                } else {
-                    None
-                };
+            let get_graphics_reset_status = load_gl_get_graphics_reset_status();
             // SDL documents swap-interval refusal as a valid platform outcome; rendering remains usable.
             let _ = video.gl_set_swap_interval(get_sdl_gl_swap_interval(
                 options.gl_context_options.as_ref(),
@@ -2146,6 +2141,20 @@ fn set_sdl_exclusive_fullscreen(
     return true;
 }
 
+/// Describes reset polling for the live context without consuming a pending reset.
+pub fn explain_sdl_host_gl_reset_detection(host: &SdlHost) -> &'static str {
+    if host.native.gl_context.is_none() {
+        return "Reset detection unavailable: no live SDL GL context";
+    }
+    if host.native.get_graphics_reset_status.is_some() {
+        return "GL reset detection enabled during presentation";
+    }
+    if !host.native.gl_reset_requested {
+        return "Reset detection unavailable: SDL fell back to an ordinary context";
+    }
+    return "Reset detection unavailable: GL did not confirm lose-context notification with a usable reset status function";
+}
+
 /// Produces a stable creation/run diagnostic without ambient SDL last-error state.
 pub fn explain_sdl_host_failure(failure: &SdlHostFailure) -> String {
     let stage = match failure.kind {
@@ -2717,7 +2726,7 @@ pub fn restore_sdl_host_gl_context(host: &mut SdlHost) -> Result<(), SdlHostFail
     let _ = video.gl_release_current_context();
     host.native.get_graphics_reset_status = None;
     host.native.gl_context.take();
-    let reset_requested = configure_gl_attributes(
+    configure_gl_attributes(
         video,
         host.state.gl_options.as_ref(),
         host.native.gl_request_srgb,
@@ -2730,12 +2739,7 @@ pub fn restore_sdl_host_gl_context(host: &mut SdlHost) -> Result<(), SdlHostFail
         .gl_make_current(&context)
         .map_err(|error| failure(SdlHostFailureKind::GlContext, error))?;
     let _ = video.gl_set_swap_interval(get_sdl_gl_swap_interval(host.state.gl_options.as_ref()));
-    host.native.get_graphics_reset_status =
-        if reset_requested && sdl_gl_context_has_reset_notification() {
-            load_gl_get_graphics_reset_status()
-        } else {
-            None
-        };
+    host.native.get_graphics_reset_status = load_gl_get_graphics_reset_status();
     host.native.gl_context = Some(context);
     *host.state.gl_token.lock().unwrap() = Some(create_sdl_gl_context_token(&host.state.provider));
     notify_gl_context_restored_subscribers(&host.state.gl_lost, &host.state.gl_subscriptions);
@@ -2780,35 +2784,51 @@ fn sdl_gl_get_proc_address(name: &str) -> *const c_void {
     });
 }
 
-fn sdl_gl_context_has_reset_notification() -> bool {
-    let mut notification = sdl3::sys::video::SDL_GLContextResetNotification::NO_NOTIFICATION.0;
-    let available = unsafe {
-        sdl3::sys::video::SDL_GL_GetAttribute(
-            sdl3::sys::video::SDL_GLAttr::CONTEXT_RESET_NOTIFICATION,
-            &mut notification,
-        )
+// EGL can accept the context request without enabling reset notification. Query
+// the current desktop GL context, and never treat a dispatch stub as capability evidence.
+fn load_gl_get_graphics_reset_status() -> Option<GlGetGraphicsResetStatus> {
+    let address = sdl_gl_get_proc_address("glGetIntegerv");
+    if address.is_null() {
+        return None;
+    }
+    type GetInteger = unsafe extern "system" fn(u32, *mut i32);
+    // SAFETY: the newly created GL 3.3+ context is current on this thread.
+    let get_integer = unsafe { std::mem::transmute::<*const c_void, GetInteger>(address) };
+    let query = |parameter| {
+        let mut value = 0;
+        unsafe { get_integer(parameter, &mut value) };
+        return value;
     };
-    return available
-        && notification == sdl3::sys::video::SDL_GLContextResetNotification::LOSE_CONTEXT.0;
+    let version = (query(0x821B), query(0x821C)); // GL_MAJOR_VERSION, GL_MINOR_VERSION
+    let name = select_reset_status_function(
+        version,
+        |extension| unsafe { sdl3::sys::video::SDL_GL_ExtensionSupported(extension.as_ptr()) },
+        query,
+    )?;
+    let address = sdl_gl_get_proc_address(name);
+    if address.is_null() {
+        return None;
+    }
+    // SAFETY: the selected core or extension function returns GLenum and takes no arguments.
+    return Some(unsafe {
+        std::mem::transmute::<*const c_void, GlGetGraphicsResetStatus>(address)
+    });
 }
 
-fn load_gl_get_graphics_reset_status() -> Option<GlGetGraphicsResetStatus> {
-    for name in [
-        "glGetGraphicsResetStatus",
-        "glGetGraphicsResetStatusARB",
-        "glGetGraphicsResetStatusKHR",
-        "glGetGraphicsResetStatusEXT",
-    ] {
-        let address = sdl_gl_get_proc_address(name);
-        if !address.is_null() {
-            // SAFETY: each named OpenGL entry point has the no-argument GLenum-returning
-            // signature represented by GlGetGraphicsResetStatus.
-            return Some(unsafe {
-                std::mem::transmute::<*const c_void, GlGetGraphicsResetStatus>(address)
-            });
-        }
-    }
-    return None;
+fn select_reset_status_function(
+    version: (i32, i32),
+    supports: impl Fn(&std::ffi::CStr) -> bool,
+    query: impl Fn(u32) -> i32,
+) -> Option<&'static str> {
+    let name = if version >= (4, 5) || supports(c"GL_KHR_robustness") {
+        "glGetGraphicsResetStatus"
+    } else if supports(c"GL_ARB_robustness") {
+        "glGetGraphicsResetStatusARB"
+    } else {
+        return None;
+    };
+    // GL_RESET_NOTIFICATION_STRATEGY must be GL_LOSE_CONTEXT_ON_RESET.
+    return (query(0x8256) == 0x8252).then_some(name);
 }
 
 fn sdl_gl_context_is_reset(get_graphics_reset_status: Option<GlGetGraphicsResetStatus>) -> bool {

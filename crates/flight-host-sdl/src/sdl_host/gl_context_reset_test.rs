@@ -1,10 +1,10 @@
 use super::*;
 
-unsafe extern "C" fn no_reset() -> u32 {
+unsafe extern "system" fn no_reset() -> u32 {
     return 0;
 }
 
-unsafe extern "C" fn guilty_reset() -> u32 {
+unsafe extern "system" fn guilty_reset() -> u32 {
     return 0x8253;
 }
 
@@ -75,4 +75,34 @@ fn reports_restoration_to_each_active_subscriber_once_per_loss() {
     assert!(lost.load(Ordering::Acquire));
     notify_gl_context_restored_subscribers(&lost, &subscriptions);
     assert_eq!(calls.load(Ordering::Acquire), 2);
+}
+
+#[test]
+fn requires_a_live_lose_context_strategy_even_when_egl_accepts_the_request() {
+    for strategy in [0, 0x8261] {
+        assert_eq!(
+            select_reset_status_function((4, 5), |_| false, |_| strategy),
+            None
+        );
+    }
+    assert_eq!(
+        select_reset_status_function((3, 3), |_| false, |_| panic!("unsupported query")),
+        None
+    );
+    let lose = |parameter| {
+        assert_eq!(parameter, 0x8256);
+        return 0x8252;
+    };
+    assert_eq!(
+        select_reset_status_function((4, 5), |_| false, lose),
+        Some("glGetGraphicsResetStatus")
+    );
+    assert_eq!(
+        select_reset_status_function((3, 3), |name| name == c"GL_ARB_robustness", lose),
+        Some("glGetGraphicsResetStatusARB")
+    );
+    assert_eq!(
+        select_reset_status_function((3, 3), |name| name == c"GL_KHR_robustness", lose),
+        Some("glGetGraphicsResetStatus")
+    );
 }
