@@ -16,7 +16,10 @@ fn read_reference_file(name: &str) -> Option<Vec<u8>> {
     static CACHE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = CACHE.lock().unwrap();
     let bytes = read_verified_stream_file(name);
-    assert!(bytes.is_some() || !require_aac(), "missing AAC fixture {name}");
+    assert!(
+        bytes.is_some() || !require_aac(),
+        "missing AAC fixture {name}"
+    );
     return bytes;
 }
 
@@ -108,8 +111,7 @@ mod decode_audio_with_gstreamer_audio_host {
         let Some(bytes) = read_reference_file("sfx.adts") else {
             return;
         };
-        let decoded =
-            decode_audio_with_gstreamer_audio_host(&host, &bytes, "audio/aac", None);
+        let decoded = decode_audio_with_gstreamer_audio_host(&host, &bytes, "audio/aac", None);
         verify_reference_effect(&decoded.expect("an AAC buffer"));
     }
 
@@ -121,8 +123,7 @@ mod decode_audio_with_gstreamer_audio_host {
         let Some(bytes) = read_reference_file("sfx.m4a") else {
             return;
         };
-        let decoded =
-            decode_audio_with_gstreamer_audio_host(&host, &bytes, "audio/mp4", None);
+        let decoded = decode_audio_with_gstreamer_audio_host(&host, &bytes, "audio/mp4", None);
         verify_reference_effect(&decoded.expect("an AAC buffer"));
     }
 
@@ -205,7 +206,10 @@ mod explain_gstreamer_audio_host_decode {
         assert!(slots.aac.is_none() && slots.mp4.is_none());
         assert!(!(get_gstreamer_audio_host_codec_capability(&host).can_play_type)("audio/aac"));
         let why = explain_gstreamer_audio_host_decode(&host, &[1], "audio/aac", None);
-        assert_eq!(why.reason, GstreamerAudioDecodeExplanationReason::DecoderMissing);
+        assert_eq!(
+            why.reason,
+            GstreamerAudioDecodeExplanationReason::DecoderMissing
+        );
         assert!(why.message.contains("appsrc"));
     }
 
@@ -217,12 +221,18 @@ mod explain_gstreamer_audio_host_decode {
         let mut options = create_gstreamer_audio_host_options();
         options.max_decoded_samples = 1;
         let host = create_gstreamer_audio_host(&api, Some(&options)).unwrap();
-        if get_gstreamer_audio_host_decode_capabilities(&host).aac.is_none() {
+        if get_gstreamer_audio_host_decode_capabilities(&host)
+            .aac
+            .is_none()
+        {
             return;
         }
         if let Some(bytes) = read_reference_file("sfx.adts") {
             let why = explain_gstreamer_audio_host_decode(&host, &bytes, "audio/aac", None);
-            assert_eq!(why.reason, GstreamerAudioDecodeExplanationReason::ResourceLimitExceeded);
+            assert_eq!(
+                why.reason,
+                GstreamerAudioDecodeExplanationReason::ResourceLimitExceeded
+            );
         }
     }
 

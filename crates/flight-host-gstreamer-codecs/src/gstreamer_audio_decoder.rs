@@ -17,7 +17,8 @@ use crate::gstreamer_audio_host::{
     check_gstreamer_audio_watch,
 };
 use crate::types::{
-    GstreamerAudioDecodeExplanationReason as Reason, GstreamerAudioFormat, GstreamerAudioHostOptions,
+    GstreamerAudioDecodeExplanationReason as Reason, GstreamerAudioFormat,
+    GstreamerAudioHostOptions,
 };
 
 struct GstreamerAudioSession {
@@ -70,7 +71,10 @@ pub(crate) fn select_aac_decoder(
         }
     }
     if format == GstreamerAudioFormat::Mp4 && !available(c"qtdemux") {
-        return Err(failure(Reason::DecoderMissing, "GStreamer qtdemux is missing"));
+        return Err(failure(
+            Reason::DecoderMissing,
+            "GStreamer qtdemux is missing",
+        ));
     }
     for name in [c"avdec_aac", c"avdec_aac_fixed", c"fdkaacdec", c"faad"] {
         if available(name) {
@@ -93,7 +97,9 @@ fn start_audio_session(
     // so a video track cannot be linked to the parser, and constrain MP4 to AAC.
     let input = match format {
         GstreamerAudioFormat::Aac => r#"caps="audio/mpeg,mpegversion=4,stream-format=adts""#,
-        GstreamerAudioFormat::Mp4 => "! qtdemux name=demux demux.audio_0 ! audio/mpeg,mpegversion=4",
+        GstreamerAudioFormat::Mp4 => {
+            "! qtdemux name=demux demux.audio_0 ! audio/mpeg,mpegversion=4"
+        }
     };
     let description = CString::new(format!(
         "appsrc name=src format=bytes {input} ! aacparse ! {decoder} ! audioconvert \
@@ -114,7 +120,9 @@ fn start_audio_session(
             sink: (api.bin_get_by_name)(pipeline, c"sink".as_ptr()),
             source: (api.bin_get_by_name)(pipeline, c"src".as_ptr()),
         };
-        if session.bus.is_null() || session.source.is_null() || session.sink.is_null()
+        if session.bus.is_null()
+            || session.source.is_null()
+            || session.sink.is_null()
             || (api.element_set_state)(pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE
         {
             return Err(failed("GStreamer could not start the AAC pipeline"));
@@ -145,7 +153,12 @@ fn append_audio_sample(
     rate: &mut i32,
 ) -> Result<(), Failure> {
     let invalid = || failure(Reason::DecodeFailed, "invalid GStreamer PCM sample");
-    let limit = || failure(Reason::ResourceLimitExceeded, "decoded audio exceeds the host limit");
+    let limit = || {
+        failure(
+            Reason::ResourceLimitExceeded,
+            "decoded audio exceeds the host limit",
+        )
+    };
     let mut count = 0;
     let mut frequency = 0;
     // SAFETY: caps and buffer are borrowed from the caller's live sample. The map is read
@@ -164,10 +177,16 @@ fn append_audio_sample(
             return Err(invalid());
         }
         if count < 1 || count as usize > MAX_AUDIO_BUFFER_CHANNELS {
-            return Err(failure(Reason::UnsupportedChannelCount, "invalid AAC channel count"));
+            return Err(failure(
+                Reason::UnsupportedChannelCount,
+                "invalid AAC channel count",
+            ));
         }
         if !(3_000..=768_000).contains(&frequency) {
-            return Err(failure(Reason::UnsupportedSampleRate, "invalid AAC sample rate"));
+            return Err(failure(
+                Reason::UnsupportedSampleRate,
+                "invalid AAC sample rate",
+            ));
         }
         let count = count as usize;
         if count > options.max_channels {
@@ -177,7 +196,10 @@ fn append_audio_sample(
             channels.resize_with(count, Vec::new);
             *rate = frequency;
         } else if channels.len() != count || *rate != frequency {
-            return Err(failure(Reason::DecodeFailed, "AAC layout changed during decode"));
+            return Err(failure(
+                Reason::DecodeFailed,
+                "AAC layout changed during decode",
+            ));
         }
         let mut map: GstreamerMapInfo = std::mem::zeroed();
         if (api.buffer_map)(buffer, &mut map, GST_MAP_READ) == 0 {
@@ -222,7 +244,10 @@ pub(crate) fn decode_gstreamer_audio(
             let error = (api.bus_pop_filtered)(session.bus, GST_MESSAGE_ERROR);
             if !error.is_null() {
                 (api.mini_object_unref)(error);
-                return Err(failure(Reason::MalformedInput, "GStreamer rejected the AAC stream"));
+                return Err(failure(
+                    Reason::MalformedInput,
+                    "GStreamer rejected the AAC stream",
+                ));
             }
             let sample = (api.app_sink_try_pull_sample)(session.sink, 20_000_000);
             if sample.is_null() {
@@ -230,7 +255,10 @@ pub(crate) fn decode_gstreamer_audio(
                     break;
                 }
                 if last_sample.elapsed() > Duration::from_secs(5) {
-                    return Err(failure(Reason::DecodeFailed, "GStreamer AAC pipeline stalled"));
+                    return Err(failure(
+                        Reason::DecodeFailed,
+                        "GStreamer AAC pipeline stalled",
+                    ));
                 }
                 continue;
             }
@@ -243,7 +271,10 @@ pub(crate) fn decode_gstreamer_audio(
     check_gstreamer_audio_watch(watch)?;
     let length = channels.first().map_or(0, Vec::len);
     if length == 0 {
-        return Err(failure(Reason::NoAudioFrames, "AAC stream yielded no frames"));
+        return Err(failure(
+            Reason::NoAudioFrames,
+            "AAC stream yielded no frames",
+        ));
     }
     let channels: Vec<Ref<Box<[f32]>>> = channels
         .into_iter()

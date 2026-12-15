@@ -9,12 +9,14 @@
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_gstreamer_video_stream_codec_registration()
 -> *mut std::ffi::c_void {
-    return std::panic::catch_unwind(flight_host_gstreamer_codecs::create_gstreamer_video_stream_codec_registration)
-        .ok()
-        .flatten()
-        .map_or(std::ptr::null_mut(), |registration| {
-            Box::into_raw(Box::new(registration)).cast::<std::ffi::c_void>()
-        });
+    return std::panic::catch_unwind(
+        flight_host_gstreamer_codecs::create_gstreamer_video_stream_codec_registration,
+    )
+    .ok()
+    .flatten()
+    .map_or(std::ptr::null_mut(), |registration| {
+        Box::into_raw(Box::new(registration)).cast::<std::ffi::c_void>()
+    });
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_GSTREAMER"]
@@ -28,7 +30,9 @@ pub unsafe extern "C" fn flight_explain_gstreamer_api() -> u32 {
 #[doc = "flight-ffi section|FLIGHT_HOST_GSTREAMER"]
 #[doc = "flight-ffi contract|Releases an owned GStreamer stream codec registration. Owners created with it keep their decoders. NULL is a no-op."]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_gstreamer_video_stream_codec_registration(ptr: *mut std::ffi::c_void) {
+pub unsafe extern "C" fn flight_free_gstreamer_video_stream_codec_registration(
+    ptr: *mut std::ffi::c_void,
+) {
     if !ptr.is_null() {
         unsafe {
             drop(Box::from_raw(
@@ -130,15 +134,14 @@ pub unsafe extern "C" fn flight_create_gstreamer_audio_host(
     let options = unsafe { options.as_ref() }.cloned();
     let Ok(Some(mut host)) = std::panic::catch_unwind(|| {
         let api = flight_host_gstreamer_codecs::load_gstreamer_api()?;
-        flight_host_gstreamer_codecs::create_gstreamer_audio_host(
-            &api,
-            options.as_ref(),
-        )
+        flight_host_gstreamer_codecs::create_gstreamer_audio_host(&api, options.as_ref())
     }) else {
         return std::ptr::null_mut();
     };
-    let decode = flight_host_gstreamer_codecs::get_gstreamer_audio_host_decode_capabilities(&host).clone();
-    let codec = flight_host_gstreamer_codecs::get_gstreamer_audio_host_codec_capability(&host).clone();
+    let decode =
+        flight_host_gstreamer_codecs::get_gstreamer_audio_host_decode_capabilities(&host).clone();
+    let codec =
+        flight_host_gstreamer_codecs::get_gstreamer_audio_host_codec_capability(&host).clone();
     let (Some(token), Some(decode_token), Some(codec_token)) = (
         ffi_mint_registry_token(FFI_GSTREAMER_HOST_TOKEN_TAG),
         ffi_mint_registry_token(FFI_GSTREAMER_DECODE_TOKEN_TAG),
@@ -177,7 +180,9 @@ pub unsafe extern "C" fn flight_create_gstreamer_audio_host_options()
 #[doc = "flight-ffi section|FLIGHT_HOST_GSTREAMER"]
 #[doc = "flight-ffi contract|Disposes the host now and releases its handle. Its lent handles stop resolving first, so a decode group or codec capability used afterwards makes its consumer return its failure value; a closure a call already holds fails closed, and a decode in progress stops at its next sample. The GStreamer runtime stays loaded for the process. NULL, a disposed, unknown or foreign handle is a no-op, so disposing twice is safe. A Rust panic inside the host is contained."]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_dispose_gstreamer_audio_host(host: *mut FfiGstreamerAudioHostHandle) {
+pub unsafe extern "C" fn flight_dispose_gstreamer_audio_host(
+    host: *mut FfiGstreamerAudioHostHandle,
+) {
     let token = host.addr();
     if !ffi_is_registry_token(token, FFI_GSTREAMER_HOST_TOKEN_TAG) {
         return;
