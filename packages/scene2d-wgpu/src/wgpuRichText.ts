@@ -32,7 +32,9 @@ import {
   computeTextBoundsOffsetX,
   computeTextBoundsWidth,
   computeTextLayout,
+  computeTextLayoutGroupRuns,
 } from '@flighthq/textlayout/contract';
+import type { TextLayoutGroupRun } from '@flighthq/textlayout/contract';
 
 import type { WgpuRichTextOverlay } from './contract.scene2d-wgpu-types.ts';
 import { flushWgpuQuadBatchWriter } from './wgpuQuadBatchWriter.ts';
@@ -187,10 +189,14 @@ function drawRichTextToCanvas(
     context.letterSpacing = computeTextFormatLetterSpacingString(group.format);
     context.fontKerning = computeTextFormatFontKerningString(group.format);
     context.fillStyle = computeRgbaCssString(group.format.color ?? data.textColor);
-    const slice = text.substring(group.startIndex, group.endIndex);
     const x = group.offsetX - scrollXOffset;
     const y = group.offsetY + group.ascent - scrollYOffset;
-    context.fillText(slice, x, y);
+    // Each tab-free run draws at its layout x, so text after a tab sits on the layout's tab stop.
+    const runCount = computeTextLayoutGroupRuns(_groupRuns, text, group);
+    for (let r = 0; r < runCount; r++) {
+      const run = _groupRuns[r];
+      context.fillText(text.substring(run.start, run.end), x + run.x, y);
+    }
 
     if (group.format.underline || group.format.strikethrough) {
       context.strokeStyle = computeRgbaCssString(group.format.color ?? data.textColor);
@@ -300,3 +306,5 @@ let _webgpuTextInputOverlay: WgpuRichTextOverlay | null = null;
 export function registerWgpuTextInputOverlay(overlay: WgpuRichTextOverlay): void {
   _webgpuTextInputOverlay = overlay;
 }
+
+const _groupRuns: TextLayoutGroupRun[] = [];

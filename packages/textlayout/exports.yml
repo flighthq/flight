@@ -1,4 +1,5 @@
 protected:
+  - computeTextLayoutGroupRuns
   - TextAutoSize
   - TextJustification
   - TextVerticalAlign

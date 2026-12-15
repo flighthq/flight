@@ -49,6 +49,14 @@ export interface TextLayoutGroup extends EntityRaw {
   width: number;
 }
 
+// One tab-free stretch of a layout group: UTF-16 indices [start, end) into the laid-out text, and its x
+// offset from the group origin in pixels, summed from the group's own advances.
+export interface TextLayoutGroupRun {
+  end: number;
+  start: number;
+  x: number;
+}
+
 export interface TextLayoutParams {
   autoSize?: TextAutoSize;
   border?: boolean;

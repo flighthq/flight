@@ -36,6 +36,23 @@ describe('canvasRichTextRenderer', () => {
 });
 
 describe('drawCanvasRichText', () => {
+  it('draws text after a tab at the layout tab stop', () => {
+    const state = makeState();
+    vi.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(
+      (t: string) => ({ width: t.length * 7 }) as TextMetrics,
+    );
+    const node = createRichText();
+    node.data.text = 'ab\tcd';
+    node.data.defaultTextFormat = { tabStops: [40] };
+    node.data.textFormat = { tabStops: [40] };
+    const calls: [string, number][] = [];
+    vi.spyOn(state.context, 'fillText').mockImplementation((t: string, x: number) => void calls.push([t, x]));
+    drawCanvasRichText(state, getOrCreateRenderProxy2D(state, node));
+    expect(calls.map(([t]) => t)).toEqual(['ab', 'cd']);
+    expect(calls[1][1] - calls[0][1]).toBe(38);
+    vi.restoreAllMocks();
+  });
+
   it('passes the node wrapped trailing whitespace to layout', () => {
     const state = makeState();
     const node = createRichText();

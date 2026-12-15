@@ -27,7 +27,7 @@ export {
   initializeTextLayoutResult,
   isTextLayoutTruncated,
 } from './textLayout.ts';
-export { createTextLayoutGroup, initializeTextLayoutGroup } from './textLayoutGroup.ts';
+export { computeTextLayoutGroupRuns, createTextLayoutGroup, initializeTextLayoutGroup } from './textLayoutGroup.ts';
 export { getTextLayoutMeasureProvider, setTextLayoutMeasureProvider } from './textLayoutMeasure.ts';
 export { getTextLineBreakIndex, getTextLineBreaks } from './textLineBreaks.ts';
 export { createTextMetrics, getTextMetrics, initializeTextMetrics } from './textMetrics.ts';
@@ -46,6 +46,7 @@ export type {
   RichTextContent,
   TextBoundsSpec,
   TextLayoutGroup,
+  TextLayoutGroupRun,
   TextLayoutParams,
   TextLayoutResult,
   TextLineMetrics,

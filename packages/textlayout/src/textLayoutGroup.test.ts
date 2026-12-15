@@ -3,8 +3,8 @@ import type { TextFormat, TextFormatRangeRaw } from '@flighthq/textformat/contra
 import type { TextMeasureFunction } from '@flighthq/textshaper/contract';
 import { describe, expect, it } from 'vitest';
 
-import { createTextLayoutGroup, initializeTextLayoutGroup } from './contract.ts';
-import type { TextLayoutParams } from './contract.ts';
+import { computeTextLayoutGroupRuns, createTextLayoutGroup, initializeTextLayoutGroup } from './contract.ts';
+import type { TextLayoutGroupRun, TextLayoutParams } from './contract.ts';
 
 function emptyTextFormat(): TextFormat {
   return {
@@ -72,6 +72,52 @@ function singleRangeParams(text: string, width: number): TextLayoutParams {
 function range(format: TextFormat, start: number, end: number): TextFormatRangeRaw {
   return createTextFormatRange(formatRef(format), start, end);
 }
+
+describe('computeTextLayoutGroupRuns', () => {
+  function group(text: string, positions: number[], start = 0, end = text.length) {
+    const out = createTextLayoutGroup({}, start, end);
+    out.positions = positions;
+    return out;
+  }
+
+  it('splits a group at each tab and places each run at its summed advance', () => {
+    const runs: TextLayoutGroupRun[] = [];
+    // "ab\tcd": a and b advance 7, the tab advances to the 40 px stop, c starts at 54.
+    const count = computeTextLayoutGroupRuns(runs, 'ab\tcd', group('ab\tcd', [7, 7, 26, 7, 7]));
+    expect(count).toBe(2);
+    expect(runs).toEqual([
+      { end: 2, start: 0, x: 0 },
+      { end: 5, start: 3, x: 40 },
+    ]);
+  });
+
+  it('starts after leading and repeated tabs and yields nothing for tabs alone', () => {
+    const runs: TextLayoutGroupRun[] = [];
+    computeTextLayoutGroupRuns(runs, '\t\tx', group('\t\tx', [40, 40, 7]));
+    expect(runs).toEqual([{ end: 3, start: 2, x: 80 }]);
+    expect(computeTextLayoutGroupRuns(runs, '\t\t', group('\t\t', [40, 40]))).toBe(0);
+    expect(runs).toEqual([]);
+  });
+
+  it('counts one advance per code point across a surrogate pair', () => {
+    const runs: TextLayoutGroupRun[] = [];
+    const text = '\u{1F600}\tz';
+    computeTextLayoutGroupRuns(runs, text, group(text, [20, 12, 7]));
+    expect(runs).toEqual([
+      { end: 2, start: 0, x: 0 },
+      { end: 4, start: 3, x: 32 },
+    ]);
+  });
+
+  it('reads only the group range and reuses the out entries', () => {
+    const runs: TextLayoutGroupRun[] = [];
+    computeTextLayoutGroupRuns(runs, 'aa\tbb', group('aa\tbb', [7, 7, 26, 7, 7]));
+    const first = runs[0];
+    computeTextLayoutGroupRuns(runs, 'xx\tyy', group('xx\tyy', [7, 7], 3, 5));
+    expect(runs).toEqual([{ end: 5, start: 3, x: 0 }]);
+    expect(runs[0]).toBe(first);
+  });
+});
 
 describe('createTextLayoutGroup', () => {
   it('initializes with zero metrics', () => {

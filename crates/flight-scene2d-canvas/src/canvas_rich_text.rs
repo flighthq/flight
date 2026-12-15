@@ -15,6 +15,7 @@ use flight_text::contract::{
     compute_text_format_letter_spacing_string, get_rich_text_runtime,
     get_rich_text_scroll_y_offset, get_text_layout_result,
 };
+use flight_textlayout::contract::compute_text_layout_group_runs;
 use flight_textlayout::{
     TextBoundsSpec, TextLayoutResult, compute_text_bounds_height, compute_text_bounds_width,
     compute_text_layout, create_text_layout_result, get_rich_text_selection_rectangles,
@@ -166,6 +167,7 @@ fn paint_canvas_rich_text_runs(
     context.set_text_align("start");
     let utf16: Vec<u16> = text.encode_utf16().collect();
     let mut last_bullet_line = None;
+    let mut runs = Vec::new();
     for group in &layout.groups {
         if group.line_index < viewport.first_line {
             continue;
@@ -175,9 +177,6 @@ fn paint_canvas_rich_text_runs(
         context.set_font(&compute_text_format_font_string(&format));
         context.set_letter_spacing(&compute_text_format_letter_spacing_string(&format));
         context.set_fill_style(&color);
-        let end = group.end_index.min(utf16.len());
-        let start = group.start_index.min(end);
-        let slice = String::from_utf16_lossy(&utf16[start..end]);
         let x = f64::from(group.offset_x) - viewport.scroll_x;
         let y = f64::from(group.offset_y + group.ascent) - viewport.scroll_y;
 
@@ -187,7 +186,12 @@ fn paint_canvas_rich_text_runs(
             let bullet_width = f64::from(context.measure_text(bullet).width);
             context.fill_text(bullet, x - bullet_width - 4.0, y);
         }
-        context.fill_text(&slice, x, y);
+        // Each tab-free run draws at its layout x, so text after a tab sits on the layout's tab stop.
+        compute_text_layout_group_runs(&mut runs, &utf16, group);
+        for run in &runs {
+            let slice = String::from_utf16_lossy(&utf16[run.start..run.end]);
+            context.fill_text(&slice, x + f64::from(run.x), y);
+        }
 
         let underline = format.underline.unwrap_or(false);
         let strike = format.strikethrough.unwrap_or(false);

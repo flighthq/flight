@@ -5,6 +5,7 @@
 //! rasterizes its glyph runs into a per-node 2D surface at device-pixel density, and draws the
 //! surface's image as one quad through the shared batch.
 
+use flight_textlayout::contract::compute_text_layout_group_runs;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use flight_color::compute_rgba_css_string;
@@ -248,17 +249,23 @@ pub fn draw_wgpu_text_label(
         ctx.set_text_baseline("alphabetic");
         ctx.set_text_align("start");
 
+        let utf16: Vec<u16> = text.encode_utf16().collect();
+        let mut runs = Vec::new();
         for group in &result.groups {
             let format = group.format.read().unwrap();
             ctx.set_font(&compute_text_format_font_string(&format));
             ctx.set_letter_spacing(&compute_text_format_letter_spacing_string(&format));
             ctx.set_fill_style(&compute_rgba_css_string(format.color.unwrap_or(0x000000ff)));
-            let slice = utf16_substring(&text, group.start_index, group.end_index);
-            ctx.fill_text(
-                &slice,
-                f64::from(group.offset_x),
-                f64::from(group.offset_y + group.ascent * 0.815),
-            );
+            // Each tab-free run draws at its layout x, so text after a tab sits on the layout's tab stop.
+            compute_text_layout_group_runs(&mut runs, &utf16, group);
+            for run in &runs {
+                let slice = String::from_utf16_lossy(&utf16[run.start..run.end]);
+                ctx.fill_text(
+                    &slice,
+                    f64::from(group.offset_x + run.x),
+                    f64::from(group.offset_y + group.ascent * 0.815),
+                );
+            }
         }
 
         if let Some(image) = &text_data.image {
@@ -380,12 +387,4 @@ fn ensure_wgpu_text_label_surface(
 // TS `text.length`: the UTF-16 length the layout indexes in.
 pub(crate) fn utf16_length(text: &str) -> usize {
     return text.encode_utf16().count();
-}
-
-// TS `text.substring(start, end)` over UTF-16 code units.
-pub(crate) fn utf16_substring(text: &str, start: usize, end: usize) -> String {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let end = end.min(units.len());
-    let start = start.min(end);
-    return String::from_utf16_lossy(&units[start..end]);
 }

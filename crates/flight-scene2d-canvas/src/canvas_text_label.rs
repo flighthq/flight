@@ -16,6 +16,7 @@ use flight_text::contract::{
     TextLabel, compute_text_format_font_string, compute_text_format_letter_spacing_string,
     get_text_label_runtime, get_text_layout_result,
 };
+use flight_textlayout::contract::compute_text_layout_group_runs;
 use flight_textlayout::{TextLayoutResult, compute_text_layout, create_text_layout_result};
 
 use crate::canvas_node2d::draw_canvas_scene2d;
@@ -137,18 +138,21 @@ fn paint_canvas_text_label(context: &dyn Canvas2DContext, text: &str, layout: &T
     context.set_text_baseline("alphabetic");
     context.set_text_align("start");
     let text: Vec<u16> = text.encode_utf16().collect();
+    let mut runs = Vec::new();
     for group in &layout.groups {
         let format = group.format.read().unwrap();
         let color = compute_rgba_css_string(format.color.unwrap_or(0x000000ff));
         context.set_font(&compute_text_format_font_string(&format));
         context.set_letter_spacing(&compute_text_format_letter_spacing_string(&format));
         context.set_fill_style(&color);
-        let end = group.end_index.min(text.len());
-        let start = group.start_index.min(end);
-        let run = String::from_utf16_lossy(&text[start..end]);
         let x = f64::from(group.offset_x);
         let y = f64::from(group.offset_y + group.ascent * 0.815);
-        context.fill_text(&run, x, y);
+        // Each tab-free run draws at its layout x, so text after a tab sits on the layout's tab stop.
+        compute_text_layout_group_runs(&mut runs, &text, group);
+        for run in &runs {
+            let slice = String::from_utf16_lossy(&text[run.start..run.end]);
+            context.fill_text(&slice, x + f64::from(run.x), y);
+        }
 
         if format.underline.unwrap_or(false) {
             let line_y = y + f64::from(group.descent);

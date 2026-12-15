@@ -56,6 +56,53 @@ fn quad_count(state: &GlRenderState) -> usize {
 mod draw_gl_text_label {
     use super::*;
 
+    // Every fillText call as (text, x).
+    fn fill_text_calls(calls: &[String]) -> Vec<(String, f64)> {
+        return calls
+            .iter()
+            .filter_map(|call| call.strip_prefix("fillText("))
+            .map(|rest| {
+                let mut parts = rest.rsplitn(3, ',');
+                let _y = parts.next();
+                let x = parts.next().unwrap().parse::<f64>().unwrap();
+                return (parts.next().unwrap().to_string(), x);
+            })
+            .collect();
+    }
+
+    // "ab\tcd" with a 40 px tab stop: "ab" at the group origin, "cd" on the stop, 38 px later
+    // whatever the test font's advance, since the stop is absolute and the group starts at the gutter.
+    fn assert_tab_stop_runs(calls: &[String]) {
+        let fills = fill_text_calls(calls);
+        assert_eq!(
+            fills
+                .iter()
+                .map(|(text, _)| text.as_str())
+                .collect::<Vec<_>>(),
+            ["ab", "cd"]
+        );
+        assert_eq!(fills[1].1 - fills[0].1, 38.0);
+    }
+
+    #[test]
+    fn draws_text_after_a_tab_at_the_layout_tab_stop() {
+        let (mut state, _host) = create_gl_state_with_hosts();
+        register_gl_standard_material(&mut state);
+        let data = create_data(&mut state);
+        let node = make_text_node("ab\tcd");
+        node.read()
+            .unwrap()
+            .data
+            .text_format
+            .write()
+            .unwrap()
+            .tab_stops = Some(vec![40.0]);
+        let proxy = make_text_proxy(&mut state, &node, Some(data.clone()));
+        draw_gl_text_label(&mut state, &proxy);
+        let surface = with_data(&data, |data| data.surface.clone().unwrap());
+        assert_tab_stop_runs(&surface_calls(&surface));
+    }
+
     #[test]
     fn keeps_different_text_nodes_on_distinct_surfaces_and_gpu_textures_in_one_frame() {
         let (mut state, _host) = create_gl_state_with_hosts();

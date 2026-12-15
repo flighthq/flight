@@ -58,6 +58,16 @@ pub struct TextLayoutGroup {
     pub width: f32,
 }
 
+/// One tab-free stretch of a layout group (TS `TextLayoutGroupRun`): UTF-16 indices `[start, end)`
+/// into the laid-out text, and its x offset from the group origin in pixels, summed from the group's
+/// own advances.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TextLayoutGroupRun {
+    pub end: usize,
+    pub start: usize,
+    pub x: f32,
+}
+
 #[derive(Clone)]
 pub struct TextLayoutParams {
     pub auto_size: Option<TextAutoSize>,

@@ -18,9 +18,10 @@ import {
   computeTextBoundsHeight,
   computeTextBoundsWidth,
   computeTextLayout,
+  computeTextLayoutGroupRuns,
   getRichTextSelectionRectangles,
 } from '@flighthq/textlayout/contract';
-import type { TextSelectionRectangle } from '@flighthq/textlayout/contract';
+import type { TextLayoutGroupRun, TextSelectionRectangle } from '@flighthq/textlayout/contract';
 
 import { drawCanvasScene2D } from './canvasNode2D.ts';
 import { applyCanvasTextRaster } from './canvasTextRaster.ts';
@@ -135,7 +136,6 @@ function drawCanvasRichTextField(state: CanvasRenderState, renderProxy: RenderPr
     context.letterSpacing = computeTextFormatLetterSpacingString(group.format);
     context.fontKerning = computeTextFormatFontKerningString(group.format);
     context.fillStyle = computeRgbaCssString(group.format.color ?? data.textColor);
-    const slice = text.substring(group.startIndex, group.endIndex);
     const x = group.offsetX - scrollXOffset;
     const y = group.offsetY + group.ascent - scrollYOffset;
 
@@ -145,7 +145,12 @@ function drawCanvasRichTextField(state: CanvasRenderState, renderProxy: RenderPr
       context.fillText(BULLET_CHAR, x - bulletW - BULLET_GAP, y);
     }
 
-    context.fillText(slice, x, y);
+    // Each tab-free run draws at its layout x, so text after a tab sits on the layout's tab stop.
+    const runCount = computeTextLayoutGroupRuns(_groupRuns, text, group);
+    for (let r = 0; r < runCount; r++) {
+      const run = _groupRuns[r];
+      context.fillText(text.substring(run.start, run.end), x + run.x, y);
+    }
 
     const lineColor = computeRgbaCssString(group.format.color ?? data.textColor);
     const lineWidth = Math.max(1, (group.format.size ?? 12) / 16);
@@ -185,3 +190,5 @@ export const canvasRichTextRenderer: Scene2DRenderer = {
   createData: noopRendererData,
   submit: drawCanvasRichText,
 };
+
+const _groupRuns: TextLayoutGroupRun[] = [];

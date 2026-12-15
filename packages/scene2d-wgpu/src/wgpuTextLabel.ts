@@ -21,7 +21,8 @@ import {
 import type { TextLabel, TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import type { TextFormat } from '@flighthq/textformat/contract';
-import { computeTextLayout } from '@flighthq/textlayout/contract';
+import { computeTextLayout, computeTextLayoutGroupRuns } from '@flighthq/textlayout/contract';
+import type { TextLayoutGroupRun } from '@flighthq/textlayout/contract';
 
 import {
   QUAD_BATCH_INSTANCE_FLOATS,
@@ -166,8 +167,12 @@ export function drawWgpuTextLabel(state: WgpuRenderState, renderProxy: RenderPro
       ctx.letterSpacing = computeTextFormatLetterSpacingString(group.format);
       ctx.fontKerning = computeTextFormatFontKerningString(group.format);
       ctx.fillStyle = computeRgbaCssString(group.format.color ?? 0x000000ff);
-      const slice = text.substring(group.startIndex, group.endIndex);
-      ctx.fillText(slice, group.offsetX, group.offsetY + group.ascent * 0.815);
+      // Each tab-free run draws at its layout x, so text after a tab sits on the layout's tab stop.
+      const runCount = computeTextLayoutGroupRuns(_groupRuns, text, group);
+      for (let r = 0; r < runCount; r++) {
+        const run = _groupRuns[r];
+        ctx.fillText(text.substring(run.start, run.end), group.offsetX + run.x, group.offsetY + group.ascent * 0.815);
+      }
     }
 
     if (textData.image !== null) invalidateImageResource(textData.image);
@@ -250,3 +255,5 @@ function _ensureWgpuTextLabelSurface(
   data.allocH = ph;
   return surface;
 }
+
+const _groupRuns: TextLayoutGroupRun[] = [];

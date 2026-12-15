@@ -52,6 +52,7 @@ beforeEach(() => {
       format: params.formatRanges[0]?.format ?? {},
       startIndex: 0,
       endIndex: 5,
+      positions: [10, 10, 10, 10, 10],
     });
   }) as never);
 });
@@ -118,6 +119,40 @@ function installTestHosts(
 }
 
 describe('drawGlTextLabel', () => {
+  it('draws text after a tab at the layout tab stop', () => {
+    const { state } = createGlState();
+    installTestHosts(state);
+    registerGlStandardMaterial(state);
+    // The stubbed layout gives the tab a 20 px advance, so "cd" starts at 40.
+    vi.mocked(textlayout.computeTextLayout).mockImplementation(((
+      result: { groups: object[] },
+      params: { formatRanges: Array<{ format: object }> },
+    ) => {
+      result.groups.push({
+        offsetX: 0,
+        offsetY: 0,
+        width: 60,
+        ascent: 12,
+        descent: 4,
+        format: params.formatRanges[0]?.format ?? {},
+        startIndex: 0,
+        endIndex: 5,
+        positions: [10, 10, 20, 10, 10],
+      });
+    }) as never);
+    const calls: [string, number][] = [];
+    (state.canvasHost as HostCanvasCapability).createSurface = (w: number, h: number) => {
+      const surface = createTestSurface(w, h);
+      vi.spyOn(surface.context, 'fillText').mockImplementation((t: string, x: number) => void calls.push([t, x]));
+      return surface;
+    };
+    drawGlTextLabel(state, makeTextProxy('ab\tcd', makeTextData()));
+    expect(calls).toEqual([
+      ['ab', 0],
+      ['cd', 40],
+    ]);
+  });
+
   it('passes the label wrapped trailing whitespace to layout', () => {
     const { state } = createGlState();
     installTestHosts(state);

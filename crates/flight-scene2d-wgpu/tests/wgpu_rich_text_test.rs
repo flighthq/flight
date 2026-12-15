@@ -84,6 +84,50 @@ mod destroy_wgpu_rich_text_data {
 mod draw_wgpu_rich_text {
     use super::*;
 
+    // Every fillText call as (text, x).
+    fn fill_text_calls(calls: &[String]) -> Vec<(String, f64)> {
+        return calls
+            .iter()
+            .filter_map(|call| call.strip_prefix("fillText("))
+            .map(|rest| {
+                let mut parts = rest.rsplitn(3, ',');
+                let _y = parts.next();
+                let x = parts.next().unwrap().parse::<f64>().unwrap();
+                return (parts.next().unwrap().to_string(), x);
+            })
+            .collect();
+    }
+
+    // "ab\tcd" with a 40 px tab stop: "ab" at the group origin, "cd" on the stop, 38 px later
+    // whatever the test font's advance, since the stop is absolute and the group starts at the gutter.
+    fn assert_tab_stop_runs(calls: &[String]) {
+        let fills = fill_text_calls(calls);
+        assert_eq!(
+            fills
+                .iter()
+                .map(|(text, _)| text.as_str())
+                .collect::<Vec<_>>(),
+            ["ab", "cd"]
+        );
+        assert_eq!(fills[1].1 - fills[0].1, 38.0);
+    }
+
+    #[test]
+    fn draws_text_after_a_tab_at_the_layout_tab_stop() {
+        let mut state = create_test_state_in_pass();
+        let record = set_test_hosts(&mut state);
+        let source = create_test_rich_text("ab\tcd", 100.0, 40.0);
+        {
+            let source = source.read().unwrap();
+            source.data.text_format.write().unwrap().tab_stops = Some(vec![40.0]);
+            source.data.default_text_format.write().unwrap().tab_stops = Some(vec![40.0]);
+        }
+        let proxy = create_test_rich_text_proxy(&mut state, &source);
+        draw_wgpu_rich_text(&mut state, &proxy);
+        assert_tab_stop_runs(&record.last_context().calls());
+        submit_wgpu_frame(&mut state);
+    }
+
     // "aaaa bbbb" wraps after "aaaa " in a 50 px box at MEASURE_PER_CHAR a character.
     fn draw_wrapped_first_line(value: flight_textlayout::TextWrappedTrailingWhitespace) -> f32 {
         let mut state = create_test_state_in_pass();

@@ -8,6 +8,7 @@
 //! The raster surface belongs to the render node rather than the module: its image identity is the
 //! GPU-cache key, so two RichText nodes drawn in one frame cannot overwrite each other's upload.
 
+use flight_textlayout::contract::compute_text_layout_group_runs;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use flight_color::compute_rgba_css_string;
@@ -44,7 +45,6 @@ use crate::types::*;
 use crate::wgpu_quad_batch_writer::flush_wgpu_quad_batch_writer;
 use crate::wgpu_renderer_data::get_wgpu_renderer_data_mut;
 use crate::wgpu_shape_data::{create_wgpu_surface_image, destroy_wgpu_premultiplied_image_texture};
-use crate::wgpu_text_label::utf16_substring;
 
 /// The RichText renderer (TS `wgpuRichTextRenderer`).
 pub static WGPU_RICH_TEXT_RENDERER: NodeRenderer<WgpuRenderState> = NodeRenderer {
@@ -113,6 +113,8 @@ fn draw_rich_text_to_canvas(
     context.set_text_baseline("alphabetic");
     context.set_text_align("start");
 
+    let utf16: Vec<u16> = text.encode_utf16().collect();
+    let mut runs = Vec::new();
     for group in &result.groups {
         if (group.line_index as f64) < first_visible_line {
             continue;
@@ -124,12 +126,16 @@ fn draw_rich_text_to_canvas(
         context.set_fill_style(&compute_rgba_css_string(
             format.color.unwrap_or(data.text_color),
         ));
-        let slice = utf16_substring(text, group.start_index, group.end_index);
         // Declared f32 text-layout values widen exactly; the scroll is subtracted in f64 and the
         // result goes straight to the f64 canvas.
         let x = f64::from(group.offset_x) - scroll_x_offset;
         let y = f64::from(group.offset_y) + f64::from(group.ascent) - scroll_y_offset;
-        context.fill_text(&slice, x, y);
+        // Each tab-free run draws at its layout x, so text after a tab sits on the layout's tab stop.
+        compute_text_layout_group_runs(&mut runs, &utf16, group);
+        for run in &runs {
+            let slice = String::from_utf16_lossy(&utf16[run.start..run.end]);
+            context.fill_text(&slice, x + f64::from(run.x), y);
+        }
 
         let underline = format.underline.unwrap_or(false);
         let strikethrough = format.strikethrough.unwrap_or(false);

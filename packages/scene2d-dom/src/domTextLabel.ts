@@ -13,7 +13,8 @@ import {
 import type { TextLabel, TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import type { TextFormat } from '@flighthq/textformat/contract';
-import { computeTextLayout } from '@flighthq/textlayout/contract';
+import { computeTextLayout, computeTextLayoutGroupRuns } from '@flighthq/textlayout/contract';
+import type { TextLayoutGroupRun } from '@flighthq/textlayout/contract';
 
 import type { DomRenderState } from './contract.scene2d-dom-types.ts';
 import { applyDomStyle, prepareDomElement, setDomRendererElement } from './domStyle.ts';
@@ -84,16 +85,22 @@ export function drawDomTextLabel(state: DomRenderState, renderProxy: RenderProxy
   let html = '';
   for (const group of result.groups) {
     const fmt = group.format;
-    const slice = escapeDomHtmlString(text.substring(group.startIndex, group.endIndex));
     const x = group.offsetX;
     const y = group.offsetY;
 
-    let style = `position:absolute;left:${x}px;top:${y}px;font:${computeTextFormatFontString(fmt)};`;
+    let style = `position:absolute;top:${y}px;font:${computeTextFormatFontString(fmt)};`;
     style += `letter-spacing:${computeTextFormatLetterSpacingString(fmt)};font-kerning:${computeTextFormatFontKerningString(fmt)};`;
     style += `color:${computeRgbaCssString(fmt.color ?? 0x000000ff)};white-space:nowrap;`;
     if (fmt.underline) style += 'text-decoration:underline;';
 
-    html += `<div style="${style}">${slice}</div>`;
+    // One div per tab-free run at its layout x, so text after a tab sits on the layout's tab stop;
+    // HTML would otherwise collapse the tab to a space.
+    const runCount = computeTextLayoutGroupRuns(_groupRuns, text, group);
+    for (let r = 0; r < runCount; r++) {
+      const run = _groupRuns[r];
+      const slice = escapeDomHtmlString(text.substring(run.start, run.end));
+      html += `<div style="left:${x + run.x}px;${style}">${slice}</div>`;
+    }
   }
 
   data.div.innerHTML = html;
@@ -110,3 +117,5 @@ export const domTextLabelRenderer: Scene2DRenderer = {
   createData: createDomTextData,
   submit: drawDomTextLabel,
 };
+
+const _groupRuns: TextLayoutGroupRun[] = [];

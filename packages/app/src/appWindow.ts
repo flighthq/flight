@@ -460,38 +460,6 @@ export function getWindowScreenId(
   return hostWindowGeometry.getScreenId?.(win) ?? null;
 }
 
-// Reads whether the native window is focused. Returns null when unavailable.
-export function isWindowFocused(
-  hostWindowFocus: Readonly<HostWindowFocusCapability>,
-  win: Readonly<AppWindow>,
-): boolean | null {
-  return hostWindowFocus.isFocused?.(win) ?? null;
-}
-
-// Reads whether the native window is fullscreen. Returns null when unavailable.
-export function isWindowFullscreen(
-  hostWindowFullscreen: Readonly<HostWindowFullscreenCapability>,
-  win: Readonly<AppWindow>,
-): boolean | null {
-  return hostWindowFullscreen.isFullscreen?.(win) ?? null;
-}
-
-// Reads whether the native window is maximized. Returns null when unavailable.
-export function isWindowMaximized(
-  hostWindowState: Readonly<HostWindowStateCapability>,
-  win: Readonly<AppWindow>,
-): boolean | null {
-  return hostWindowState.isMaximized?.(win) ?? null;
-}
-
-// Reads whether the native window is minimized. Returns null when unavailable.
-export function isWindowMinimized(
-  hostWindowState: Readonly<HostWindowStateCapability>,
-  win: Readonly<AppWindow>,
-): boolean | null {
-  return hostWindowState.isMinimized?.(win) ?? null;
-}
-
 // Hides the window without closing it.
 export function hideWindow(hostWindowVisibility: Readonly<HostWindowVisibilityCapability>, win: AppWindow): void {
   if (!win.visible) return;
@@ -538,6 +506,38 @@ export function initializeAppWindow(out: EntityConstruction<AppWindow>): void {
   out.onRenderContextRestored = createSignal();
   out.onResize = createSignal();
   out.onRestore = createSignal();
+}
+
+// Reads whether the native window is focused. Returns null when unavailable.
+export function isWindowFocused(
+  hostWindowFocus: Readonly<HostWindowFocusCapability>,
+  win: Readonly<AppWindow>,
+): boolean | null {
+  return hostWindowFocus.isFocused?.(win) ?? null;
+}
+
+// Reads whether the native window is fullscreen. Returns null when unavailable.
+export function isWindowFullscreen(
+  hostWindowFullscreen: Readonly<HostWindowFullscreenCapability>,
+  win: Readonly<AppWindow>,
+): boolean | null {
+  return hostWindowFullscreen.isFullscreen?.(win) ?? null;
+}
+
+// Reads whether the native window is maximized. Returns null when unavailable.
+export function isWindowMaximized(
+  hostWindowState: Readonly<HostWindowStateCapability>,
+  win: Readonly<AppWindow>,
+): boolean | null {
+  return hostWindowState.isMaximized?.(win) ?? null;
+}
+
+// Reads whether the native window is minimized. Returns null when unavailable.
+export function isWindowMinimized(
+  hostWindowState: Readonly<HostWindowStateCapability>,
+  win: Readonly<AppWindow>,
+): boolean | null {
+  return hostWindowState.isMinimized?.(win) ?? null;
 }
 
 // Requests Pointer Lock on an opaque target, hiding and confining the cursor so raw mouse deltas are

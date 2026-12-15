@@ -8,6 +8,35 @@ use crate::text_support::create_test_text_canvas;
 mod draw_canvas_rich_text {
     use super::*;
 
+    // "A\tA" with a 30 px tab stop: the second 14 px square inks from x 30 (field at 0), and the
+    // span the tab advanced over stays empty.
+    #[test]
+    fn draws_text_after_a_tab_at_the_layout_tab_stop() {
+        let (canvas, _text_host) = create_test_text_canvas(60.0, 34.0);
+        let mut state = create_test_scene_render_state(&canvas);
+        let field = create_rich_text(None);
+        {
+            let mut field = field.write().unwrap();
+            field.data.width = 60.0;
+            field.data.height = 28.0;
+            let format = get_rich_text_default_text_format(&field);
+            let mut format = format.write().unwrap();
+            format.color = Some(0xff0000ff);
+            format.font = Some("square".into());
+            format.size = Some(20.0);
+            format.tab_stops = Some(vec![30.0]);
+        }
+        set_rich_text_string(&field, "A\tA");
+        let root: NodeRef = field;
+        let (proxies, pass) = begin_test_proxy_pass(&canvas, &mut state, &root);
+        draw_canvas_rich_text(&mut state, proxies.entries.iter().flatten().next().unwrap());
+        end_canvas_render_pass(&mut state, pass);
+
+        assert_eq!(get_test_pixel(&canvas, 4, 12), [255, 0, 0, 255]);
+        assert_eq!(get_test_pixel(&canvas, 22, 12), [0, 0, 0, 0]);
+        assert_eq!(get_test_pixel(&canvas, 34, 12), [255, 0, 0, 255]);
+    }
+
     #[test]
     fn paints_the_background_and_clips_formatted_glyphs_on_a_native_surface() {
         let (canvas, _text_host) = create_test_text_canvas(24.0, 34.0);

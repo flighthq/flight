@@ -4,6 +4,7 @@
 
 // flight-lint: allow-file(contract-vocabulary) D17 node renderers are backend-typed dispatch tables over thread-bound render-gl state
 
+use flight_textlayout::contract::compute_text_layout_group_runs;
 use std::sync::{Arc, RwLock};
 
 use flight_color::compute_rgba_css_string;
@@ -304,6 +305,7 @@ fn draw_rich_text_to_canvas(
     context.set_text_align("start");
 
     let utf16 = text.encode_utf16().collect::<Vec<_>>();
+    let mut runs = Vec::new();
     for group in &result.groups {
         if (group.line_index as f64) < first_visible_line {
             continue;
@@ -314,14 +316,16 @@ fn draw_rich_text_to_canvas(
         context.set_letter_spacing(&compute_text_format_letter_spacing_string(&format));
         let color = format.color.unwrap_or(data.text_color);
         context.set_fill_style(&compute_rgba_css_string(color));
-        let end = group.end_index.min(utf16.len());
-        let start = group.start_index.min(end);
-        let slice = String::from_utf16_lossy(&utf16[start..end]);
         // Declared f32 text-layout values widen exactly; the scroll is subtracted in f64 and the
         // result goes straight to the f64 canvas.
         let x = f64::from(group.offset_x) - scroll_x_offset;
         let y = f64::from(group.offset_y) + f64::from(group.ascent) - scroll_y_offset;
-        context.fill_text(&slice, x, y);
+        // Each tab-free run draws at its layout x, so text after a tab sits on the layout's tab stop.
+        compute_text_layout_group_runs(&mut runs, &utf16, group);
+        for run in &runs {
+            let slice = String::from_utf16_lossy(&utf16[run.start..run.end]);
+            context.fill_text(&slice, x + f64::from(run.x), y);
+        }
 
         let underline = format.underline.unwrap_or(false);
         let strikethrough = format.strikethrough.unwrap_or(false);

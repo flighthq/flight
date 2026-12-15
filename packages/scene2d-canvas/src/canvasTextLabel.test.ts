@@ -21,6 +21,25 @@ function makeState() {
 }
 
 describe('drawCanvasTextLabel', () => {
+  it('draws text after a tab at the layout tab stop', () => {
+    const state = makeState();
+    vi.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(
+      (t: string) => ({ width: t.length * 7 }) as TextMetrics,
+    );
+    const node = createTextLabel();
+    node.data.text = 'ab\tcd';
+    node.data.textFormat = { tabStops: [40] };
+    const calls: [string, number][] = [];
+    vi.spyOn(state.context, 'fillText').mockImplementation((t: string, x: number) => void calls.push([t, x]));
+    drawCanvasTextLabel(state, getOrCreateRenderProxy2D(state, node));
+    // The gutter places "ab" at 2; the tab advances the pen to the 40 px stop.
+    expect(calls).toEqual([
+      ['ab', 2],
+      ['cd', 40],
+    ]);
+    vi.restoreAllMocks();
+  });
+
   it('passes the label wrapped trailing whitespace to layout', () => {
     const state = makeState();
     const node = createTextLabel();

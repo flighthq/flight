@@ -14,7 +14,8 @@ import {
 import type { TextLabel, TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import type { TextFormat } from '@flighthq/textformat/contract';
-import { computeTextLayout } from '@flighthq/textlayout/contract';
+import { computeTextLayout, computeTextLayoutGroupRuns } from '@flighthq/textlayout/contract';
+import type { TextLayoutGroupRun } from '@flighthq/textlayout/contract';
 
 import { drawCanvasScene2D } from './canvasNode2D.ts';
 import { applyCanvasTextRaster } from './canvasTextRaster.ts';
@@ -82,10 +83,14 @@ export function drawCanvasTextLabel(state: CanvasRenderState, renderProxy: Rende
     context.letterSpacing = computeTextFormatLetterSpacingString(group.format);
     context.fontKerning = computeTextFormatFontKerningString(group.format);
     context.fillStyle = computeRgbaCssString(group.format.color ?? 0x000000ff);
-    const slice = text.substring(group.startIndex, group.endIndex);
     const x = group.offsetX;
     const y = group.offsetY + group.ascent * 0.815;
-    context.fillText(slice, x, y);
+    // Each tab-free run draws at its layout x, so text after a tab sits on the layout's tab stop.
+    const runCount = computeTextLayoutGroupRuns(_groupRuns, text, group);
+    for (let r = 0; r < runCount; r++) {
+      const run = _groupRuns[r];
+      context.fillText(text.substring(run.start, run.end), x + run.x, y);
+    }
 
     if (group.format.underline) {
       const lineY = y + group.descent;
@@ -107,3 +112,5 @@ export const canvasTextLabelRenderer: Scene2DRenderer = {
   createData: createCanvasTextLabelData,
   submit: drawCanvasTextLabel,
 };
+
+const _groupRuns: TextLayoutGroupRun[] = [];

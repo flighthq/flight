@@ -2,6 +2,7 @@
 
 // flight-lint: allow-file(contract-vocabulary) D17 node renderers are backend-typed dispatch tables over thread-bound render-gl state
 
+use flight_textlayout::contract::compute_text_layout_group_runs;
 use std::sync::{Arc, RwLock};
 
 use flight_color::compute_rgba_css_string;
@@ -242,19 +243,22 @@ pub fn draw_gl_text_label(state: &mut GlRenderState, render_proxy: &RenderProxy2
         context.set_text_align("start");
 
         let utf16 = text.encode_utf16().collect::<Vec<_>>();
+        let mut runs = Vec::new();
         for group in &result.groups {
             let format = group.format.read().unwrap();
             context.set_font(&compute_text_format_font_string(&format));
             context.set_letter_spacing(&compute_text_format_letter_spacing_string(&format));
             context.set_fill_style(&compute_rgba_css_string(format.color.unwrap_or(0x000000ff)));
-            let end = group.end_index.min(utf16.len());
-            let start = group.start_index.min(end);
-            let slice = String::from_utf16_lossy(&utf16[start..end]);
-            context.fill_text(
-                &slice,
-                f64::from(group.offset_x),
-                f64::from(group.offset_y + group.ascent * 0.815),
-            );
+            // Each tab-free run draws at its layout x, so text after a tab sits on the layout's tab stop.
+            compute_text_layout_group_runs(&mut runs, &utf16, group);
+            for run in &runs {
+                let slice = String::from_utf16_lossy(&utf16[run.start..run.end]);
+                context.fill_text(
+                    &slice,
+                    f64::from(group.offset_x + run.x),
+                    f64::from(group.offset_y + group.ascent * 0.815),
+                );
+            }
         }
 
         if let Some(image) = &text_data.image {

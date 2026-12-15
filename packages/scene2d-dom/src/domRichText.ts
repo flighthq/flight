@@ -20,8 +20,10 @@ import {
   computeTextBoundsHeight,
   computeTextBoundsWidth,
   computeTextLayout,
+  computeTextLayoutGroupRuns,
   getRichTextSelectionRectangles,
 } from '@flighthq/textlayout/contract';
+import type { TextLayoutGroupRun } from '@flighthq/textlayout/contract';
 
 import type { DomRenderState, DomTextInputOverlay } from './contract.scene2d-dom-types.ts';
 import { getDomFontAscentCached, setDomFontAscentCached } from './domFontSource.ts';
@@ -143,7 +145,6 @@ function drawDomRichTextField(state: DomRenderState, renderProxy: RenderProxy2D)
     if (group.lineIndex < firstVisibleLine) continue;
 
     const fmt = group.format;
-    const slice = escapeDomHtmlString(text.substring(group.startIndex, group.endIndex));
     const x = group.offsetX - scrollXOffset;
     const fontStr = computeTextFormatFontString(fmt);
     // Align the CSS alphabetic baseline with canvas: canvas draws at offsetY + group.ascent
@@ -160,7 +161,7 @@ function drawDomRichTextField(state: DomRenderState, renderProxy: RenderProxy2D)
       html += `<div style="${bulletStyle}">•</div>`;
     }
 
-    let style = `position:absolute;left:${x}px;top:${y}px;font:${fontStr};letter-spacing:${computeTextFormatLetterSpacingString(fmt)};font-kerning:${computeTextFormatFontKerningString(fmt)};line-height:1;`;
+    let style = `position:absolute;top:${y}px;font:${fontStr};letter-spacing:${computeTextFormatLetterSpacingString(fmt)};font-kerning:${computeTextFormatFontKerningString(fmt)};line-height:1;`;
     style += `color:${computeRgbaCssString(fmt.color ?? source.data.textColor)};white-space:nowrap;`;
     if (fmt.underline || fmt.strikethrough) {
       const decorations = [];
@@ -188,7 +189,14 @@ function drawDomRichTextField(state: DomRenderState, renderProxy: RenderProxy2D)
     if (fmt.rightMargin != null) style += `padding-right:${fmt.rightMargin}px;`;
     if (fmt.indent != null) style += `text-indent:${fmt.indent}px;`;
 
-    html += `<div style="${style}">${slice}</div>`;
+    // One div per tab-free run at its layout x, so text after a tab sits on the layout's tab stop;
+    // HTML would otherwise collapse the tab to a space.
+    const runCount = computeTextLayoutGroupRuns(_groupRuns, text, group);
+    for (let r = 0; r < runCount; r++) {
+      const run = _groupRuns[r];
+      const slice = escapeDomHtmlString(text.substring(run.start, run.end));
+      html += `<div style="left:${x + run.x}px;${style}">${slice}</div>`;
+    }
   }
 
   div.innerHTML = html;
@@ -246,3 +254,5 @@ export const domRichTextRenderer: Scene2DRenderer = {
   createData: createDomRichTextData,
   submit: drawDomRichText,
 };
+
+const _groupRuns: TextLayoutGroupRun[] = [];

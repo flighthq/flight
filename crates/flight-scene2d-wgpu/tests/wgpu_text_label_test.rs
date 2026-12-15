@@ -46,6 +46,53 @@ fn writer_count(state: &WgpuRenderState) -> u32 {
 mod draw_wgpu_text_label {
     use super::*;
 
+    // Every fillText call as (text, x).
+    fn fill_text_calls(calls: &[String]) -> Vec<(String, f64)> {
+        return calls
+            .iter()
+            .filter_map(|call| call.strip_prefix("fillText("))
+            .map(|rest| {
+                let mut parts = rest.rsplitn(3, ',');
+                let _y = parts.next();
+                let x = parts.next().unwrap().parse::<f64>().unwrap();
+                return (parts.next().unwrap().to_string(), x);
+            })
+            .collect();
+    }
+
+    // "ab\tcd" with a 40 px tab stop: "ab" at the group origin, "cd" on the stop, 38 px later
+    // whatever the test font's advance, since the stop is absolute and the group starts at the gutter.
+    fn assert_tab_stop_runs(calls: &[String]) {
+        let fills = fill_text_calls(calls);
+        assert_eq!(
+            fills
+                .iter()
+                .map(|(text, _)| text.as_str())
+                .collect::<Vec<_>>(),
+            ["ab", "cd"]
+        );
+        assert_eq!(fills[1].1 - fills[0].1, 38.0);
+    }
+
+    #[test]
+    fn draws_text_after_a_tab_at_the_layout_tab_stop() {
+        let mut state = create_test_state_in_pass();
+        let record = set_test_hosts(&mut state);
+        register_wgpu_standard_material(&mut state);
+        let proxy = text_proxy(&mut state, "ab\tcd", None);
+        {
+            let source = proxy.source.read().unwrap();
+            let label = source
+                .as_any()
+                .downcast_ref::<flight_text::TextLabel>()
+                .unwrap();
+            label.data.text_format.write().unwrap().tab_stops = Some(vec![40.0]);
+        }
+        draw_wgpu_text_label(&mut state, &proxy);
+        assert_tab_stop_runs(&record.last_context().calls());
+        submit_wgpu_frame(&mut state);
+    }
+
     #[test]
     fn keeps_different_text_nodes_on_distinct_surfaces_and_gpu_textures_in_one_frame() {
         let mut state = create_test_state_in_pass();

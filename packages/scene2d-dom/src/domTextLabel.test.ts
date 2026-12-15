@@ -34,6 +34,23 @@ describe('domTextLabelRenderer', () => {
 });
 
 describe('drawDomTextLabel', () => {
+  it('places text after a tab at the layout tab stop', () => {
+    const state = makeState();
+    vi.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(
+      (t: string) => ({ width: t.length * 7 }) as TextMetrics,
+    );
+    const node = createTextLabel();
+    node.data.text = 'ab\tcd';
+    node.data.textFormat = { tabStops: [40] };
+    const el = drawGetEl(state, () => drawDomTextLabel(state, getOrCreateRenderProxy2D(state, node)));
+    const runs = Array.from(el!.querySelectorAll('div')).filter((div) => div.children.length === 0);
+    expect(runs.map((div) => [div.textContent, div.style.left])).toEqual([
+      ['ab', '2px'],
+      ['cd', '40px'],
+    ]);
+    vi.restoreAllMocks();
+  });
+
   it('passes the label wrapped trailing whitespace to layout', () => {
     const state = makeState();
     const node = createTextLabel();
