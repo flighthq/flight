@@ -121,7 +121,7 @@ host-shell = ["dep:flight-host-shell"]
 host-sdl = ["dep:flight-host-sdl", "gl", "native-loop"]
 # Independently links the SDL core services and exposes the creator-thread owner and its borrowed
 # capabilities under FLIGHT_HOST_SDL_SERVICES.
-host-sdl-services = ["dep:flight-host-sdl", "flight-host-sdl/native-services"]
+host-sdl-services = ["dep:flight-host-sdl", "dep:flight-media-mixer", "flight-host-sdl/native-services"]
 # Links and scans the native wgpu window seam declared under FLIGHT_HOST_WINIT.
 # Links and scans flight-host-text: an opaque native text host and the shaper and font-loading
 # capabilities it lends to the SDK's text consumers, in the header's FLIGHT_HOST_TEXT section.
@@ -130,6 +130,7 @@ host-winit = ["dep:flight-host-winit", "native-loop"]
 
 [dependencies]
 flight-host-audio-codecs = { path = "../flight-host-audio-codecs", version = "0.8.0", optional = true }
+flight-media-mixer = { path = "../flight-media-mixer", version = "0.8.0", optional = true }
 flight-media-openal = { path = "../flight-media-openal", version = "0.8.0", optional = true }
 flight-host-canvas = { path = "../flight-host-canvas", version = "0.8.0", optional = true }
 flight-host-canvas-gl = { path = "../flight-host-canvas-gl", version = "0.8.0", optional = true }

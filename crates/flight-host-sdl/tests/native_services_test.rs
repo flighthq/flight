@@ -150,6 +150,18 @@ fn test_audio(host: &mut flight_host_sdl::SdlServiceHost) {
         .as_ref()
         .expect("audio mixer slot")
         .clone();
+    let registry = flight_host_sdl::get_sdl_service_software_audio_mixer(host);
+    let supported = mixer.is_effect_kind_supported.as_ref().unwrap();
+    let kind = "AudioReverbEffect";
+    assert!(supported(kind));
+    flight_media_mixer::register_software_audio_effect_processor(registry, kind, None);
+    assert!(!supported(kind));
+    flight_media_mixer::register_software_audio_effect_processor(
+        registry,
+        kind,
+        Some(Arc::new(flight_media_mixer::create_software_audio_reverb_effect_processor)),
+    );
+    assert!(supported(kind));
     let device_handle = (device.create_device)(48_000.0);
     assert_ne!(device_handle.0, 0);
     assert_eq!(
@@ -950,6 +962,12 @@ mod explain_sdl_service_failure {
 
 #[cfg(unix)]
 mod get_sdl_service_audio_capabilities {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+#[cfg(unix)]
+mod get_sdl_service_software_audio_mixer {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

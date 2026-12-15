@@ -441,11 +441,15 @@ fn return_host_type(
         return HostType::Opaque(name);
     }
     if metadata.ownership.as_deref() == Some("borrowed") {
-        // Window loans are opaque tokens accepted by the SDK's generic window operations.
-        // Both native hosts must expose the same capability type at that boundary.
+        // Window and audio loans are opaque tokens accepted by the SDK's generic operations.
         if let Some(name) = existing_haxe_type(&metadata.ret.rust_type)
             && (canonical_rust_type(&metadata.ret.rust_type).starts_with("*mut")
-                || (name.starts_with("HostWindow") && name.ends_with("Capability")))
+                || (name.starts_with("HostWindow") && name.ends_with("Capability"))
+                || (guard == "FLIGHT_HOST_SDL_SERVICES"
+                    && matches!(
+                        name.as_str(),
+                        "HostAudioDeviceCapability" | "HostAudioMixerCapability" | "HostAudioStreamCapability"
+                    )))
         {
             return HostType::Existing(name);
         }
@@ -1243,6 +1247,27 @@ mod tests {
             cpp.contains("App.freeString(untyped __cpp__(\"const_cast<char *>({0})\", value));"),
             "{cpp}"
         );
+    }
+
+    #[test]
+    fn audio_loans_match_the_portable_media_capabilities() {
+        for name in [
+            "HostAudioDeviceCapability",
+            "HostAudioMixerCapability",
+            "HostAudioStreamCapability",
+        ] {
+            let ty = format!("* const flight_sdk :: {name}");
+            let loan = function(&[], (&ty, true, None), Some(("borrowed", name)));
+            assert_eq!(
+                return_host_type(
+                    "FLIGHT_HOST_SDL_SERVICES",
+                    "flight_get_sdl_service_host_audio_mixer",
+                    "void *",
+                    &loan
+                ),
+                HostType::Existing(name.to_string())
+            );
+        }
     }
 
     #[test]

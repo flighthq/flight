@@ -18,6 +18,7 @@ Effect descriptors (filter, delay, reverb, compressor, and custom kinds) live in
 | Ordered effect chain on a bus          | `set_bus_node_effects`, `is_effect_kind_supported`                  |
 | Ordered effect chain on a voice        | `set_source_effects`, `is_source_effect_kind_supported` (before the voice's gain and pan) |
 | Send: a copy at a gain to another bus  | `set_bus_node_send` (after the bus's gain and pan)                  |
+| Live channel or stream send            | `set_source_send` after effects, gain, pan and spatial placement |
 | Listener                               | `set_graph_listener`                                                |
 | Positioned emitter on a voice          | `set_source_emitter`                                                |
 | Per-frame step                         | `update_mixer_graph`, run last by `update_audio_mixer`              |
@@ -34,20 +35,22 @@ the linear law. Panning of a positioned stereo voice is the equal-power law of a
 | Bus                     | `GainNode` input, effect nodes, `GainNode` fader, `StereoPannerNode`                         |
 | Bus feeds bus           | the bus output connects to the parent bus input instead of the graph's master `GainNode`    |
 | Filter                  | `BiquadFilterNode`; low- and high-pass `Q` is converted from linear to dB                    |
-| Delay                   | `DelayNode` inside a feedback `GainNode` loop, with dry and wet `GainNode`s                   |
+| Delay                   | one or two `DelayNode`s with optional `IIRFilterNode` damping in the feedback loop                   |
 | Reverb                  | `ConvolverNode` over a generated impulse (pre-delay, 60 dB decay over `decay_time`, damping) |
 | Compressor              | `DynamicsCompressorNode`, parameters held to the browser's ranges                            |
 | Voice effect chain      | the same effect nodes between the voice's buffer source (or stream worklet) and its `StereoPannerNode` |
-| Send                    | a `GainNode` tap from the bus output into the target bus input                               |
+| Send                    | a `GainNode` tap from the voice or bus output into the target bus input                               |
 | Listener                | the context's `AudioListener`; graphs on one device share it                                 |
 | Emitter                 | an equal-power `PannerNode` after the voice's gain; every distance law and the cone map 1:1 |
 | Per-frame step          | none needed                                                                                 |
 
 ## Built-in engine (`flight-media-mixer`)
 
-The software mixer applies gain, pan, fades, bus trees, sends, the filter and delay kinds on buses and on
-voices, and the listener and emitters with the same laws as the browser. Reverb and compressor are reported as
-unsupported kinds.
+The software mixer supports bus and live source sends alongside the main route. Each source and target
+pair has one gain. Setting it to zero removes the send. A newly created source starts without sends.
+The built-in processor registry includes filters, stereo delay, a damped four-line reverb and a stereo-linked
+compressor. Positive left and right delay times override the common time in seconds. Damping smooths
+the feedback signal so the first repeat retains the original tone.
 
 ## Opt-in positional engine (`flight-media-openal`, OpenAL Soft)
 

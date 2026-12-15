@@ -1,4 +1,5 @@
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,6 +15,15 @@
       return 1;                                                      \
     }                                                                \
   } while (0)
+
+static atomic_bool processed;
+
+static void process_voice(float *samples, size_t frames, float *scratch, size_t count, float rate) {
+  if (count != 1 || rate <= 0 || frames == 0) return;
+  scratch[0] += 1;
+  for (size_t i = 0; i < 2 * frames; ++i) samples[i] *= 0.5f;
+  atomic_store(&processed, true);
+}
 
 struct bool_result {
   unsigned calls;
@@ -84,6 +94,8 @@ static int write_and_pump(FlightSdlServiceHost *host, void *clipboard, const cha
 static int reject_wrong_thread(void *context) {
   FlightSdlServiceHost *host = context;
   CHECK(!flight_pump_sdl_service_host(host));
+  CHECK(!flight_is_sdl_service_audio_effect_registered(host, "AudioDelayEffect"));
+  CHECK(!flight_set_sdl_service_audio_builtin_enabled(host, "AudioDelayEffect", false));
   CHECK(!flight_destroy_sdl_service_host(host));
   CHECK(flight_get_sdl_service_host_clipboard_text(host) == NULL);
   return 0;
@@ -158,6 +170,11 @@ int main(int argc, char **argv) {
   /* Both dynamics and room processing are installed on the service mixer. */
   void *room = flight_create_audio_reverb_effect();
   void *room_effect = flight_upcast_audio_reverb_effect(room);
+  CHECK(flight_is_sdl_service_audio_effect_registered(host, "AudioReverbEffect"));
+  CHECK(!flight_set_sdl_service_audio_builtin_enabled(host, "unknown", true));
+  CHECK(flight_set_sdl_service_audio_builtin_enabled(host, "AudioReverbEffect", false));
+  CHECK(flight_explain_audio_mixer_effect(audio_mixer_host, room_effect) == 2);
+  CHECK(flight_set_sdl_service_audio_builtin_enabled(host, "AudioReverbEffect", true));
   CHECK(room_effect != NULL && flight_explain_audio_mixer_effect(audio_mixer_host, room_effect) == 0);
   void *compressor = flight_create_audio_compressor_effect();
   void *dynamics = flight_upcast_audio_compressor_effect(compressor);
@@ -176,10 +193,16 @@ int main(int argc, char **argv) {
   CHECK(flight_set_audio_stream_send(audio_mixer_host, audio_mixer, audio_stream, audio_aux, 0.5f));
   CHECK(flight_set_audio_stream_send(audio_mixer_host, audio_mixer, audio_stream, audio_aux, 0.0f));
   CHECK(flight_is_audio_stream_playing(audio_stream));
-  /* The stream carries its own chain, run on the voice before its gain and pan; the built-in engine
-   * applies a high-pass there as it does on a bus, and the chain reads back. */
+  /* Override the voice processor after installing the bus chain. */
   CHECK(flight_explain_audio_device_effect(audio, group_effects[0]) == 0);
+  CHECK(!flight_register_sdl_service_audio_effect_processor(host, NULL, 1, process_voice));
+  CHECK(!flight_register_sdl_service_audio_effect_processor(host, "AudioFilterEffect", SIZE_MAX, process_voice));
+  CHECK(flight_register_sdl_service_audio_effect_processor(host, "AudioFilterEffect", 1, process_voice));
   CHECK(flight_set_audio_stream_effects(audio_stream, (const void *const *)group_effects, 1));
+  /* Replacing the factory cannot invalidate the installed stream processor. */
+  CHECK(flight_register_sdl_service_audio_effect_processor(host, "AudioFilterEffect", 0, NULL));
+  CHECK(!flight_is_sdl_service_audio_effect_registered(host, "AudioFilterEffect"));
+  CHECK(flight_set_sdl_service_audio_builtin_enabled(host, "AudioFilterEffect", true));
   void *voice_effects = flight_get_audio_stream_effects(audio_stream);
   CHECK(voice_effects != NULL && flight_get_audio_stream_effects_result_len(voice_effects) == 1);
   flight_get_audio_stream_effects_result_free(voice_effects);
@@ -219,6 +242,7 @@ int main(int argc, char **argv) {
   CHECK(flight_set_audio_stream_low_water_length(audio_stream, 64) == 64);
   CHECK(flight_get_audio_stream_low_water_length(audio_stream) == 64);
   CHECK(pump_until_counted(host, &needs_samples));
+  CHECK(atomic_load(&processed));
 
   /* A suspended device renders nothing, so the stream's position holds while frames stay queued;
    * resuming continues from the next queued frame. */
@@ -420,6 +444,7 @@ int main(int argc, char **argv) {
   flight_read_clipboard_text(clipboard, complete_text, &pending);
   CHECK(pending.calls == 0);
   CHECK(flight_destroy_sdl_service_host(host));
+  CHECK(!flight_is_sdl_service_audio_effect_registered(host, "AudioFilterEffect"));
   CHECK(pending.calls == 1 && pending.value == NULL && pending.error != NULL);
   flight_free_string(pending.error);
   CHECK(!flight_pump_sdl_service_host(host));

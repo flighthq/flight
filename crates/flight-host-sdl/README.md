@@ -144,6 +144,18 @@ string released with `flight_free_string`.
 
 ### Audio
 
+Rust callers borrow the service mixer with `get_sdl_service_software_audio_mixer` and use
+`flight_media_mixer::register_software_audio_effect_processor`. C callers use the creator-thread service
+handle with `flight_is_sdl_service_audio_effect_registered`, `flight_register_sdl_service_audio_effect_processor`
+and `flight_set_sdl_service_audio_builtin_enabled`. Registration changes affect future chains on this service.
+Existing chains keep their processors until replaced or destroyed.
+
+A C callback receives interleaved stereo samples, frame count, private scratch storage in floats, scratch
+length and sample rate. Each chain instance gets fresh zeroed storage before rendering. The callback
+must process in place without allocating, blocking, retaining pointers or reentering the mixer. Keep its
+code loaded until service destruction. Passing NULL removes a factory. Enabling a built-in restores
+its default factory.
+
 | Contract slot | Filled | Backing and lifecycle |
 | --- | --- | --- |
 | `HostAudioCapabilities.codec` | no | codec ownership remains in `flight-audio` |

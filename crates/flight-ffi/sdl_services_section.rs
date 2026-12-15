@@ -139,6 +139,18 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "get_sdl_service_timer_capability",
             "flight_get_sdl_service_host_timer",
         ),
+        (
+            "get_sdl_service_software_audio_mixer",
+            "flight_is_sdl_service_audio_effect_registered",
+        ),
+        (
+            "get_sdl_service_software_audio_mixer",
+            "flight_register_sdl_service_audio_effect_processor",
+        ),
+        (
+            "get_sdl_service_software_audio_mixer",
+            "flight_set_sdl_service_audio_builtin_enabled",
+        ),
         ("pump_sdl_service_host", "flight_pump_sdl_service_host"),
     ],
     lent_carriers: &[

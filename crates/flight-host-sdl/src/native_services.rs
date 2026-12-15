@@ -1265,6 +1265,13 @@ pub fn get_sdl_service_preferences_capabilities(
     return &host.preferences_capabilities;
 }
 
+#[cfg(feature = "audio")]
+/// Borrows the actual service mixer for processor registration. Changes affect future chains
+/// on both the device and mixer capabilities. The service owns the mixer and its audio thread.
+pub fn get_sdl_service_software_audio_mixer(host: &SdlServiceHost) -> &SoftwareAudioMixer {
+    return &host.state.audio;
+}
+
 /// Borrows the service executor capability. Submissions may come from any thread, but only
 /// the creator-thread pump polls them. Destroying the host drops unfinished work.
 pub fn get_sdl_service_spawn_capability(host: &SdlServiceHost) -> &HostSpawnCapability {

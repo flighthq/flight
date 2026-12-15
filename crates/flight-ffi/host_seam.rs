@@ -789,6 +789,10 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
         SDL_RUST_SERVICE_CAPABILITY,
     ),
     (
+        "get_sdl_service_software_audio_mixer",
+        SDL_RUST_SERVICE_CAPABILITY,
+    ),
+    (
         "get_sdl_service_spawn_capability",
         SDL_RUST_SERVICE_CAPABILITY,
     ),
