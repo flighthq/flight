@@ -56,6 +56,58 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_service_host_file_system",
         ),
         (
+            "set_sdl_service_gamepad_raw_mapped",
+            "flight_set_sdl_service_host_gamepad_raw_mapped",
+        ),
+        (
+            "get_sdl_service_gamepad_connection",
+            "flight_get_sdl_service_host_gamepad_instance_id",
+        ),
+        (
+            "get_sdl_service_gamepad_connection",
+            "flight_get_sdl_service_host_gamepad_axis_count",
+        ),
+        (
+            "get_sdl_service_gamepad_connection",
+            "flight_get_sdl_service_host_gamepad_button_count",
+        ),
+        (
+            "get_sdl_service_gamepad_connection",
+            "flight_get_sdl_service_host_gamepad_hat_count",
+        ),
+        (
+            "get_sdl_service_gamepad_connection",
+            "flight_get_sdl_service_host_gamepad_model_id",
+        ),
+        (
+            "get_sdl_service_gamepad_events",
+            "flight_get_sdl_service_host_gamepad_event_count",
+        ),
+        (
+            "get_sdl_service_gamepad_events",
+            "flight_get_sdl_service_host_gamepad_event_kind",
+        ),
+        (
+            "get_sdl_service_gamepad_events",
+            "flight_get_sdl_service_host_gamepad_event_slot",
+        ),
+        (
+            "get_sdl_service_gamepad_events",
+            "flight_get_sdl_service_host_gamepad_event_instance_id",
+        ),
+        (
+            "get_sdl_service_gamepad_events",
+            "flight_get_sdl_service_host_gamepad_event_index",
+        ),
+        (
+            "get_sdl_service_gamepad_events",
+            "flight_get_sdl_service_host_gamepad_event_value",
+        ),
+        (
+            "get_sdl_service_gamepad_events",
+            "flight_get_sdl_service_host_gamepad_event_time_stamp",
+        ),
+        (
             "get_sdl_service_gamepad_input_ingress_capability",
             "flight_get_sdl_service_host_gamepad_input_ingress",
         ),

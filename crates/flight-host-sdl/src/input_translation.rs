@@ -448,6 +448,16 @@ fn standard_gamepad_button_index(button: GamepadButtonKind) -> i32 {
         GamepadButtonKind::DpadRight => 15,
         GamepadButtonKind::Home => 16,
         GamepadButtonKind::Touchpad => 17,
+        GamepadButtonKind::Misc1 => 18,
+        GamepadButtonKind::Misc2 => 19,
+        GamepadButtonKind::Misc3 => 20,
+        GamepadButtonKind::Misc4 => 21,
+        GamepadButtonKind::Misc5 => 22,
+        GamepadButtonKind::Misc6 => 23,
+        GamepadButtonKind::RightPaddle1 => 24,
+        GamepadButtonKind::LeftPaddle1 => 25,
+        GamepadButtonKind::RightPaddle2 => 26,
+        GamepadButtonKind::LeftPaddle2 => 27,
     };
 }
 
@@ -462,7 +472,7 @@ pub fn translate_sdl_gamepad_axis(axis: Axis) -> Option<GamepadAxisKind> {
     };
 }
 
-/// Maps every representable SDL gamepad button and ignores extras Flight cannot name.
+/// Maps standard SDL buttons, miscellaneous controls and rear paddles.
 pub fn translate_sdl_gamepad_button(button: Button) -> Option<GamepadButtonKind> {
     return match button {
         Button::South => Some(GamepadButtonKind::ButtonSouth),
@@ -481,16 +491,16 @@ pub fn translate_sdl_gamepad_button(button: Button) -> Option<GamepadButtonKind>
         Button::DPadLeft => Some(GamepadButtonKind::DpadLeft),
         Button::DPadRight => Some(GamepadButtonKind::DpadRight),
         Button::Touchpad => Some(GamepadButtonKind::Touchpad),
-        Button::Misc1
-        | Button::Misc2
-        | Button::Misc3
-        | Button::Misc4
-        | Button::Misc5
-        | Button::Misc6
-        | Button::RightPaddle1
-        | Button::LeftPaddle1
-        | Button::RightPaddle2
-        | Button::LeftPaddle2 => None,
+        Button::Misc1 => Some(GamepadButtonKind::Misc1),
+        Button::Misc2 => Some(GamepadButtonKind::Misc2),
+        Button::Misc3 => Some(GamepadButtonKind::Misc3),
+        Button::Misc4 => Some(GamepadButtonKind::Misc4),
+        Button::Misc5 => Some(GamepadButtonKind::Misc5),
+        Button::Misc6 => Some(GamepadButtonKind::Misc6),
+        Button::RightPaddle1 => Some(GamepadButtonKind::RightPaddle1),
+        Button::LeftPaddle1 => Some(GamepadButtonKind::LeftPaddle1),
+        Button::RightPaddle2 => Some(GamepadButtonKind::RightPaddle2),
+        Button::LeftPaddle2 => Some(GamepadButtonKind::LeftPaddle2),
     };
 }
 

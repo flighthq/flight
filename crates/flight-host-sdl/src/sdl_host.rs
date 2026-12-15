@@ -4334,6 +4334,7 @@ impl SdlHost {
             mapping: GamepadMapping::Standard,
             product_id: gamepad.product_id(),
             vendor_id: gamepad.vendor_id(),
+            ..InputGamepadConnectData::default()
         };
         self.native.gamepads.insert(joystick, gamepad);
         self.state.gamepads.lock().unwrap().insert(id, data.clone());
@@ -4375,6 +4376,7 @@ impl SdlHost {
             mapping: GamepadMapping::Raw,
             product_id: raw_joystick_product_id(&raw),
             vendor_id: raw_joystick_vendor_id(&raw),
+            ..InputGamepadConnectData::default()
         };
         self.native.joysticks.insert(joystick, raw);
         self.state.gamepads.lock().unwrap().insert(id, data.clone());

@@ -1170,6 +1170,57 @@ pub fn get_sdl_service_file_system_capabilities(
     return &host.file_system_capabilities;
 }
 
+/// Supplemental SDL events in dispatch order during the most recent service pump.
+#[cfg(feature = "gamepad")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum SdlServiceGamepadEventKind {
+    Remapped = 0,
+    RawAxis = 1,
+    RawButton = 2,
+    RawHat = 3,
+}
+
+/// A mapped controller's physical control change or mapping notification. Raw values
+/// are signed stick samples, 0/1 button states, or SDL hat masks. Remaps use index and
+/// value zero. The instance id survives slot reuse within a single pump.
+#[cfg(feature = "gamepad")]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SdlServiceGamepadEvent {
+    pub gamepad: i32,
+    pub instance_id: u32,
+    pub kind: SdlServiceGamepadEventKind,
+    pub index: u8,
+    pub value: i32,
+    pub time_stamp: f64,
+}
+
+#[cfg(feature = "gamepad")]
+/// Copies the latest connection record for a live session slot.
+pub fn get_sdl_service_gamepad_connection(
+    host: &SdlServiceHost,
+    gamepad: i32,
+) -> Option<flight_input::InputGamepadConnectData> {
+    return host.state.gamepads.lock().unwrap().get(&gamepad).cloned();
+}
+
+#[cfg(feature = "gamepad")]
+/// Borrows the last pump's remaps and optional raw events without consuming them.
+pub fn get_sdl_service_gamepad_events(host: &SdlServiceHost) -> &[SdlServiceGamepadEvent] {
+    return host.native.gamepad.as_ref().map_or(&[], |pad| pad.events.as_slice());
+}
+
+#[cfg(feature = "gamepad")]
+/// Includes the mapped devices' raw joystick controls alongside normalized ingress
+/// on subsequent pumps. Unmapped joysticks always use their ordinary raw ingress.
+pub fn set_sdl_service_gamepad_raw_mapped(host: &mut SdlServiceHost, enabled: bool) -> bool {
+    let Some(gamepad) = host.native.gamepad.as_mut() else {
+        return false;
+    };
+    gamepad.raw_mapped = enabled;
+    return true;
+}
+
 #[cfg(feature = "gamepad")]
 /// Borrows gamepad-only input ingress. Its source and pump belong to this service host.
 pub fn get_sdl_service_gamepad_input_ingress_capability(

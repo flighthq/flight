@@ -40,6 +40,16 @@ export const GamepadButtonKind = {
   Touchpad: 'Touchpad',
   TriggerLeft: 'TriggerLeft',
   TriggerRight: 'TriggerRight',
+  Misc1: 'Misc1',
+  Misc2: 'Misc2',
+  Misc3: 'Misc3',
+  Misc4: 'Misc4',
+  Misc5: 'Misc5',
+  Misc6: 'Misc6',
+  RightPaddle1: 'RightPaddle1',
+  LeftPaddle1: 'LeftPaddle1',
+  RightPaddle2: 'RightPaddle2',
+  LeftPaddle2: 'LeftPaddle2',
 } as const;
 export type GamepadButtonKind = (typeof GamepadButtonKind)[keyof typeof GamepadButtonKind];
 
@@ -147,6 +157,20 @@ export interface InputGamepadConnectData {
    * a model identifier alone would give two identical controllers one value, so none is reported.
    */
   nativeDeviceId?: string;
+  /**
+   * Native connection identity, independent of the reusable gamepad slot.
+   */
+  instanceId?: number;
+  /**
+   * Model identity shared by identical controllers, even without a serial.
+   */
+  modelId?: string;
+  /**
+   * Physical controls before mapping or hat expansion.
+   */
+  axisCount?: number;
+  buttonCount?: number;
+  hatCount?: number;
   productId?: number;
   vendorId?: number;
 }
@@ -534,6 +558,26 @@ export function getGamepadButtonKindString(value: GamepadButtonKind): string {
       return 'TriggerLeft';
     case 'TriggerRight':
       return 'TriggerRight';
+    case 'Misc1':
+      return 'Misc1';
+    case 'Misc2':
+      return 'Misc2';
+    case 'Misc3':
+      return 'Misc3';
+    case 'Misc4':
+      return 'Misc4';
+    case 'Misc5':
+      return 'Misc5';
+    case 'Misc6':
+      return 'Misc6';
+    case 'RightPaddle1':
+      return 'RightPaddle1';
+    case 'LeftPaddle1':
+      return 'LeftPaddle1';
+    case 'RightPaddle2':
+      return 'RightPaddle2';
+    case 'LeftPaddle2':
+      return 'LeftPaddle2';
   }
 }
 
@@ -653,6 +697,26 @@ export function parseGamepadButtonKind(value: string): GamepadButtonKind | undef
       return 'TriggerLeft';
     case 'TriggerRight':
       return 'TriggerRight';
+    case 'Misc1':
+      return 'Misc1';
+    case 'Misc2':
+      return 'Misc2';
+    case 'Misc3':
+      return 'Misc3';
+    case 'Misc4':
+      return 'Misc4';
+    case 'Misc5':
+      return 'Misc5';
+    case 'Misc6':
+      return 'Misc6';
+    case 'RightPaddle1':
+      return 'RightPaddle1';
+    case 'LeftPaddle1':
+      return 'LeftPaddle1';
+    case 'RightPaddle2':
+      return 'RightPaddle2';
+    case 'LeftPaddle2':
+      return 'LeftPaddle2';
     default:
       return undefined;
   }

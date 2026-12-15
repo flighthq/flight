@@ -53,6 +53,16 @@ describe('getGamepadButtonKindString', () => {
       ['Touchpad', 'Touchpad'],
       ['TriggerLeft', 'TriggerLeft'],
       ['TriggerRight', 'TriggerRight'],
+      ['Misc1', 'Misc1'],
+      ['Misc2', 'Misc2'],
+      ['Misc3', 'Misc3'],
+      ['Misc4', 'Misc4'],
+      ['Misc5', 'Misc5'],
+      ['Misc6', 'Misc6'],
+      ['RightPaddle1', 'RightPaddle1'],
+      ['LeftPaddle1', 'LeftPaddle1'],
+      ['RightPaddle2', 'RightPaddle2'],
+      ['LeftPaddle2', 'LeftPaddle2'],
     ];
     for (const [value, string] of cases) {
       expect(getGamepadButtonKindString(value)).toEqual(string);
@@ -145,6 +155,16 @@ describe('parseGamepadButtonKind', () => {
       'Touchpad',
       'TriggerLeft',
       'TriggerRight',
+      'Misc1',
+      'Misc2',
+      'Misc3',
+      'Misc4',
+      'Misc5',
+      'Misc6',
+      'RightPaddle1',
+      'LeftPaddle1',
+      'RightPaddle2',
+      'LeftPaddle2',
     ] as const;
     for (const value of values) {
       expect(parseGamepadButtonKind(getGamepadButtonKindString(value))).toEqual(value);

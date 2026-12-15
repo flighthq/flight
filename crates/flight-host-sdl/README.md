@@ -127,10 +127,20 @@ window. The caller must invoke `pump_sdl_service_host` once per frame on the sam
 created the service host. That pump polls and translates native events; destroying the owner drops
 open gamepad and joystick handles and makes cloned ingress/source/rumble records inert.
 
-Known limitation: the service samples button and axis state on each pump and reports the change
-since the previous pump, so it never drains SDL's event queue. A button pressed and released
-between two pumps produces no events, and transitions within one pump share its timestamp. The
-window host reads SDL events and does not have this limitation.
+An event watch preserves dispatch order and timestamps, including a complete press and
+release between pumps. Only the caller drains SDL's process queue. Connect and disconnect
+records carry the dense Flight slot, SDL instance id for this connection, model GUID,
+and physical axis, button and hat counts. The persistent device id requires a serial.
+Standard buttons 18–23 are Misc1–Misc6 and 24–27 are RightPaddle1, LeftPaddle1,
+RightPaddle2 and LeftPaddle2. The original indices 0–17 are unchanged.
+
+Use `get_sdl_service_gamepad_connection` to read a slot without attaching a listener.
+`get_sdl_service_gamepad_events` borrows the last pump's supplemental events. An SDL remap
+on a mapped device keeps the slot. Enable `set_sdl_service_gamepad_raw_mapped` for signed raw
+axis samples, button states and hat masks alongside normalized ingress. These events are
+replaced at the next pump. The C and Haxe service APIs expose the same data by position
+through the gamepad event count and field getters. A model id returned to C is an owned
+string released with `flight_free_string`.
 
 ### Audio
 
@@ -287,7 +297,8 @@ foreign-thread call reports `operation-failed`; unsupported shell operations rem
 
 The wgpu surface is dropped before the SDL window whose raw handles it uses. GL hosts request
 desktop core GL 3.3 on Windows/Linux and core 4.1 forward-compatible GL on macOS. The window host
-uses the same standard/raw input, ID, rumble, and host-local mapping behavior as the gamepad service;
+supports standard and raw input, rumble and host-local mappings. Supplemental raw events and
+connection metadata belong to the windowless service.
 `SdlHostOptions.gamepad_mappings` is applied before device enumeration. Gamepad and joystick handles
 remain open until disconnect. Shutdown marks the provider dead before clearing listeners and then
 releases renderer, input, event, window, subsystem, and SDL objects in dependency order.

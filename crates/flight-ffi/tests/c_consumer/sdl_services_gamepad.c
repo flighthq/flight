@@ -51,6 +51,10 @@ typedef struct {
 
 extern uint32_t SDL_AttachVirtualJoystick(const virtual_joystick_desc *desc);
 extern bool SDL_DetachVirtualJoystick(uint32_t instance_id);
+extern void *SDL_OpenJoystick(uint32_t instance_id);
+extern void SDL_CloseJoystick(void *joystick);
+extern bool SDL_SetJoystickVirtualButton(void *joystick, int button, bool down);
+extern void SDL_UpdateJoysticks(void);
 
 enum { JOYSTICK_TYPE_GAMEPAD = 1, GAMEPAD_AXIS_COUNT = 6, GAMEPAD_BUTTON_COUNT = 26 };
 
@@ -111,6 +115,36 @@ int main(int argc, char **argv) {
   CHECK(pad != 0);
   CHECK(flight_pump_sdl_service_host(host));
 
+  CHECK(flight_get_sdl_service_host_gamepad_instance_id(host, 0) == pad);
+  CHECK(flight_get_sdl_service_host_gamepad_axis_count(host, 0) == desc.naxes);
+  CHECK(flight_get_sdl_service_host_gamepad_button_count(host, 0) == desc.nbuttons);
+  CHECK(flight_get_sdl_service_host_gamepad_hat_count(host, 0) == 0);
+  char *model = flight_get_sdl_service_host_gamepad_model_id(host, 0);
+  CHECK(model && strlen(model) == 32);
+  flight_free_string(model);
+  CHECK(flight_get_sdl_service_host_gamepad_instance_id(host, 1) == -1);
+  CHECK(flight_get_sdl_service_host_gamepad_model_id(host, 1) == NULL);
+  void *joystick = SDL_OpenJoystick(pad);
+  CHECK(joystick);
+  CHECK(flight_set_sdl_service_host_gamepad_raw_mapped(host, true));
+  CHECK(SDL_SetJoystickVirtualButton(joystick, 0, true));
+  SDL_UpdateJoysticks();
+  CHECK(SDL_SetJoystickVirtualButton(joystick, 0, false));
+  SDL_UpdateJoysticks();
+  CHECK(flight_pump_sdl_service_host(host));
+  CHECK(flight_get_sdl_service_host_gamepad_event_count(host) == 2);
+  CHECK(flight_get_sdl_service_host_gamepad_event_kind(host, 0) == 2);
+  CHECK(flight_get_sdl_service_host_gamepad_event_slot(host, 0) == 0);
+  CHECK(flight_get_sdl_service_host_gamepad_event_instance_id(host, 0) == pad);
+  CHECK(flight_get_sdl_service_host_gamepad_event_index(host, 0) == 0);
+  CHECK(flight_get_sdl_service_host_gamepad_event_value(host, 0) == 1);
+  CHECK(flight_get_sdl_service_host_gamepad_event_value(host, 1) == 0);
+  CHECK(flight_get_sdl_service_host_gamepad_event_time_stamp(host, 0) <=
+        flight_get_sdl_service_host_gamepad_event_time_stamp(host, 1));
+  CHECK(flight_get_sdl_service_host_gamepad_event_kind(host, 2) == -1);
+  CHECK(flight_set_sdl_service_host_gamepad_raw_mapped(host, false));
+  SDL_CloseJoystick(joystick);
+
   /* The request is queued on the capability and reaches SDL on the next pump. */
   CHECK(flight_play_input_gamepad_rumble(rumble, 0, options));
   CHECK(record.calls == 0);
@@ -127,6 +161,8 @@ int main(int argc, char **argv) {
   CHECK(flight_destroy_sdl_service_host(host));
   CHECK(!flight_destroy_sdl_service_host(host));
   CHECK(flight_get_sdl_service_host_gamepad_rumble(host) == NULL);
+  CHECK(!flight_set_sdl_service_host_gamepad_raw_mapped(host, true));
+  CHECK(flight_get_sdl_service_host_gamepad_instance_id(host, 0) == -1);
   /* The token dies with its host. */
   CHECK(!flight_play_input_gamepad_rumble(rumble, 0, options));
   CHECK(!flight_reset_input_gamepad_rumble(rumble, 0));

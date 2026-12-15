@@ -586,6 +586,200 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_file_system(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Enables raw physical input alongside normalized mapped devices on subsequent pumps. Returns false for a refused service host."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_sdl_service_host_gamepad_raw_mapped(
+    host: *mut FfiSdlServiceHostHandle,
+    enabled: bool,
+) -> bool {
+    ffi_sdl_service_operation(|| {
+        let entry = ffi_find_sdl_service_host(host.addr())?;
+        let mut slot = entry.host.try_borrow_mut().ok()?;
+        let owner = slot.as_mut()?;
+        Some(flight_host_sdl::set_sdl_service_gamepad_raw_mapped(owner, enabled))
+    })
+    .unwrap_or(false)
+}
+
+fn ffi_read_sdl_gamepad<T>(
+    host: *mut FfiSdlServiceHostHandle,
+    read: impl FnOnce(&flight_host_sdl::SdlServiceHost) -> Option<T>,
+) -> Option<T> {
+    ffi_sdl_service_operation(|| {
+        let entry = ffi_find_sdl_service_host(host.addr())?;
+        let slot = entry.host.try_borrow().ok()?;
+        read(slot.as_ref()?)
+    })
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Returns the SDL instance id for this connection or -1 for an unavailable value or slot."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_instance_id(
+    host: *mut FfiSdlServiceHostHandle,
+    gamepad: i32,
+) -> i64 {
+    ffi_read_sdl_gamepad(host, |owner| {
+        let data = flight_host_sdl::get_sdl_service_gamepad_connection(owner, gamepad)?;
+        data.instance_id.map(i64::from)
+    })
+    .unwrap_or(-1)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Returns the physical axis count or -1 for an unavailable value or slot."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_axis_count(
+    host: *mut FfiSdlServiceHostHandle,
+    gamepad: i32,
+) -> i64 {
+    ffi_read_sdl_gamepad(host, |owner| {
+        let data = flight_host_sdl::get_sdl_service_gamepad_connection(owner, gamepad)?;
+        data.axis_count.map(i64::from)
+    })
+    .unwrap_or(-1)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Returns the physical button count before hat expansion or -1 for an unavailable value or slot."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_button_count(
+    host: *mut FfiSdlServiceHostHandle,
+    gamepad: i32,
+) -> i64 {
+    ffi_read_sdl_gamepad(host, |owner| {
+        let data = flight_host_sdl::get_sdl_service_gamepad_connection(owner, gamepad)?;
+        data.button_count.map(i64::from)
+    })
+    .unwrap_or(-1)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Returns the physical hat count or -1 for an unavailable value or slot."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_hat_count(
+    host: *mut FfiSdlServiceHostHandle,
+    gamepad: i32,
+) -> i64 {
+    ffi_read_sdl_gamepad(host, |owner| {
+        let data = flight_host_sdl::get_sdl_service_gamepad_connection(owner, gamepad)?;
+        data.hat_count.map(i64::from)
+    })
+    .unwrap_or(-1)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Returns the owned model GUID without a serial. Identical devices can share it. Returns NULL for a refused host or missing slot."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_model_id(
+    host: *mut FfiSdlServiceHostHandle,
+    gamepad: i32,
+) -> *mut std::ffi::c_char {
+    ffi_read_sdl_gamepad(host, |owner| {
+        let model = flight_host_sdl::get_sdl_service_gamepad_connection(owner, gamepad)?.model_id?;
+        Some(std::ffi::CString::new(model).ok()?.into_raw())
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Returns the number of remaps and optional physical events in the last pump. Returns zero for a refused host."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_count(
+    host: *mut FfiSdlServiceHostHandle,
+) -> usize {
+    ffi_read_sdl_gamepad(host, |owner| {
+        Some(flight_host_sdl::get_sdl_service_gamepad_events(owner).len())
+    })
+    .unwrap_or(0)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Reads the last pump event kind (0 remap, 1 raw axis, 2 raw button, 3 raw hat) without consuming it. Returns -1 for an invalid host or position."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_kind(
+    host: *mut FfiSdlServiceHostHandle,
+    position: usize,
+) -> i32 {
+    ffi_read_sdl_gamepad(host, |owner| {
+        let event = flight_host_sdl::get_sdl_service_gamepad_events(owner).get(position)?;
+        Some(event.kind as i32)
+    })
+    .unwrap_or(-1)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Reads the last pump event gamepad slot without consuming it. Returns -1 for an invalid host or position."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_slot(
+    host: *mut FfiSdlServiceHostHandle,
+    position: usize,
+) -> i32 {
+    ffi_read_sdl_gamepad(host, |owner| {
+        let event = flight_host_sdl::get_sdl_service_gamepad_events(owner).get(position)?;
+        Some(event.gamepad)
+    })
+    .unwrap_or(-1)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Reads the last pump event connection instance id without consuming it. Returns -1 for an invalid host or position."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_instance_id(
+    host: *mut FfiSdlServiceHostHandle,
+    position: usize,
+) -> i64 {
+    ffi_read_sdl_gamepad(host, |owner| {
+        let event = flight_host_sdl::get_sdl_service_gamepad_events(owner).get(position)?;
+        Some(i64::from(event.instance_id))
+    })
+    .unwrap_or(-1)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Reads the last pump event physical control index without consuming it. Returns -1 for an invalid host or position."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_index(
+    host: *mut FfiSdlServiceHostHandle,
+    position: usize,
+) -> i32 {
+    ffi_read_sdl_gamepad(host, |owner| {
+        let event = flight_host_sdl::get_sdl_service_gamepad_events(owner).get(position)?;
+        Some(i32::from(event.index))
+    })
+    .unwrap_or(-1)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Reads the last pump event signed axis sample, button state or hat mask without consuming it. Returns INT32_MIN for an invalid host or position."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_value(
+    host: *mut FfiSdlServiceHostHandle,
+    position: usize,
+) -> i32 {
+    ffi_read_sdl_gamepad(host, |owner| {
+        let event = flight_host_sdl::get_sdl_service_gamepad_events(owner).get(position)?;
+        Some(event.value)
+    })
+    .unwrap_or(i32::MIN)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Reads the last pump event timestamp in milliseconds without consuming it. Returns NaN for an invalid host or position."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_time_stamp(
+    host: *mut FfiSdlServiceHostHandle,
+    position: usize,
+) -> f64 {
+    ffi_read_sdl_gamepad(host, |owner| {
+        let event = flight_host_sdl::get_sdl_service_gamepad_events(owner).get(position)?;
+        Some(event.time_stamp)
+    })
+    .unwrap_or(f64::NAN)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
 #[doc = "flight-ffi contract|Lends the stable gamepad-only input ingress capability token. Pump the service host on its creator thread once per frame. Returns NULL if the host or capability is unavailable."]
 #[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
 #[unsafe(no_mangle)]

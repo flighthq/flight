@@ -262,6 +262,16 @@ mod parse_gamepad_button_kind {
             GamepadButtonKind::Touchpad,
             GamepadButtonKind::TriggerLeft,
             GamepadButtonKind::TriggerRight,
+            GamepadButtonKind::Misc1,
+            GamepadButtonKind::Misc2,
+            GamepadButtonKind::Misc3,
+            GamepadButtonKind::Misc4,
+            GamepadButtonKind::Misc5,
+            GamepadButtonKind::Misc6,
+            GamepadButtonKind::RightPaddle1,
+            GamepadButtonKind::LeftPaddle1,
+            GamepadButtonKind::RightPaddle2,
+            GamepadButtonKind::LeftPaddle2,
         ];
         for value in values {
             assert_eq!(
@@ -376,7 +386,7 @@ mod parse_pointer_type {
     }
 }
 
-const BUTTON_KIND_LABELS: [(GamepadButtonKind, &str); 18] = [
+const BUTTON_KIND_LABELS: [(GamepadButtonKind, &str); 28] = [
     (GamepadButtonKind::ButtonEast, "ButtonEast"),
     (GamepadButtonKind::ButtonNorth, "ButtonNorth"),
     (GamepadButtonKind::ButtonSouth, "ButtonSouth"),
@@ -395,4 +405,14 @@ const BUTTON_KIND_LABELS: [(GamepadButtonKind, &str); 18] = [
     (GamepadButtonKind::Touchpad, "Touchpad"),
     (GamepadButtonKind::TriggerLeft, "TriggerLeft"),
     (GamepadButtonKind::TriggerRight, "TriggerRight"),
+    (GamepadButtonKind::Misc1, "Misc1"),
+    (GamepadButtonKind::Misc2, "Misc2"),
+    (GamepadButtonKind::Misc3, "Misc3"),
+    (GamepadButtonKind::Misc4, "Misc4"),
+    (GamepadButtonKind::Misc5, "Misc5"),
+    (GamepadButtonKind::Misc6, "Misc6"),
+    (GamepadButtonKind::RightPaddle1, "RightPaddle1"),
+    (GamepadButtonKind::LeftPaddle1, "LeftPaddle1"),
+    (GamepadButtonKind::RightPaddle2, "RightPaddle2"),
+    (GamepadButtonKind::LeftPaddle2, "LeftPaddle2"),
 ];

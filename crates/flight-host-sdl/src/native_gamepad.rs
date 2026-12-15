@@ -8,13 +8,21 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use flight_input::{
-    GamepadAxisKind, GamepadButtonKind, GamepadMapping, GamepadRumbleOptions, InputGamepadAxisData,
-    InputGamepadButtonData, InputGamepadConnectData,
+    GamepadMapping, GamepadRumbleOptions, InputGamepadAxisData, InputGamepadButtonData,
+    InputGamepadConnectData,
 };
 use sdl3::event::{Event, EventWatch, EventWatchCallback};
 use sdl3::gamepad::{Axis, Button, Gamepad};
 use sdl3::joystick::{Joystick, JoystickId};
 use sdl3::{EventSubsystem, GamepadSubsystem, JoystickSubsystem, Sdl};
+
+use crate::input_translation::{
+    build_sdl_gamepad_axis_data as build_axis_data,
+    build_sdl_gamepad_button_data as build_button_data,
+    build_sdl_trigger_data as build_trigger_data,
+    sdl_timestamp_milliseconds as timestamp_milliseconds,
+};
+use crate::native_services::{SdlServiceGamepadEvent, SdlServiceGamepadEventKind};
 
 const TRIGGER_PRESS_THRESHOLD: f32 = 0.5;
 pub(crate) enum NativeGamepadEvent {
@@ -30,6 +38,11 @@ pub(crate) enum NativeGamepadEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input_translation::{
+        normalize_sdl_gamepad_stick as normalize_stick,
+        normalize_sdl_gamepad_trigger as normalize_trigger,
+    };
+    use flight_input::GamepadAxisKind;
 
     #[test]
     fn normalizes_sticks_triggers_and_timestamps() {
@@ -60,7 +73,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_standard_buttons_and_ignores_extensions() {
+    fn maps_standard_buttons_and_extensions() {
         for (button, expected) in [
             (Button::South, 0),
             (Button::East, 1),
@@ -78,13 +91,22 @@ mod tests {
             (Button::DPadRight, 15),
             (Button::Guide, 16),
             (Button::Touchpad, 17),
+            (Button::Misc1, 18),
+            (Button::Misc2, 19),
+            (Button::Misc3, 20),
+            (Button::Misc4, 21),
+            (Button::Misc5, 22),
+            (Button::Misc6, 23),
+            (Button::RightPaddle1, 24),
+            (Button::LeftPaddle1, 25),
+            (Button::RightPaddle2, 26),
+            (Button::LeftPaddle2, 27),
         ] {
             let pressed = build_button_data(4, button, true, 2_000_000).unwrap();
             assert_eq!(pressed.button, expected);
             assert_eq!(pressed.value, 1.0);
             assert_eq!(pressed.time_stamp, 2.0);
         }
-        assert!(build_button_data(4, Button::Misc1, true, 0).is_none());
         assert_eq!(
             build_trigger_data(4, Axis::TriggerRight, i16::MAX, 0)
                 .unwrap()
@@ -149,47 +171,13 @@ pub(crate) struct NativeGamepadBackend {
     gamepads: BTreeMap<JoystickId, Gamepad>,
     joysticks: BTreeMap<JoystickId, Joystick>,
     ids: GamepadIds,
+    pub(crate) raw_mapped: bool,
+    pub(crate) events: Vec<SdlServiceGamepadEvent>,
     connected: BTreeMap<i32, InputGamepadConnectData>,
     // Last delivered value per axis: SDL can repeat an unchanged value, and a resting axis reads 0.
     axes: BTreeMap<(i32, i32), i16>,
     hats: BTreeMap<(i32, u8), u8>,
     trigger_buttons: BTreeMap<(i32, i32), bool>,
-}
-
-fn build_axis_data(
-    gamepad: i32,
-    axis: Axis,
-    value: i16,
-    timestamp: u64,
-) -> Option<InputGamepadAxisData> {
-    let axis = match axis {
-        Axis::LeftX => GamepadAxisKind::StickLeftX,
-        Axis::LeftY => GamepadAxisKind::StickLeftY,
-        Axis::RightX => GamepadAxisKind::StickRightX,
-        Axis::RightY => GamepadAxisKind::StickRightY,
-        Axis::TriggerLeft | Axis::TriggerRight => return None,
-    };
-    return Some(InputGamepadAxisData {
-        axis: axis as i32,
-        gamepad,
-        time_stamp: timestamp_milliseconds(timestamp),
-        value: normalize_stick(value),
-    });
-}
-
-fn build_button_data(
-    gamepad: i32,
-    button: Button,
-    pressed: bool,
-    timestamp: u64,
-) -> Option<InputGamepadButtonData> {
-    let button = translate_button(button)?;
-    return Some(InputGamepadButtonData {
-        button: standard_button_index(button),
-        gamepad,
-        time_stamp: timestamp_milliseconds(timestamp),
-        value: if pressed { 1.0 } else { 0.0 },
-    });
 }
 
 fn build_hat_button_data(
@@ -204,25 +192,6 @@ fn build_hat_button_data(
         time_stamp: timestamp_milliseconds(timestamp),
         value: if pressed { 1.0 } else { 0.0 },
     };
-}
-
-fn build_trigger_data(
-    gamepad: i32,
-    axis: Axis,
-    value: i16,
-    timestamp: u64,
-) -> Option<InputGamepadButtonData> {
-    let button = match axis {
-        Axis::TriggerLeft => GamepadButtonKind::TriggerLeft,
-        Axis::TriggerRight => GamepadButtonKind::TriggerRight,
-        _ => return None,
-    };
-    return Some(InputGamepadButtonData {
-        button: standard_button_index(button),
-        gamepad,
-        time_stamp: timestamp_milliseconds(timestamp),
-        value: normalize_trigger(value),
-    });
 }
 
 // Reads an SDL-owned C string, treating null and empty as absent.
@@ -245,6 +214,31 @@ fn format_sdl_device_id(guid: &str, serial: Option<&str>) -> Option<String> {
     return Some(format!("{guid}/{serial}"));
 }
 
+// SAFETY: the caller keeps the joystick or its owning gamepad open for these queries.
+unsafe fn connection_details(
+    joystick: JoystickId,
+    handle: *mut sdl3::sys::joystick::SDL_Joystick,
+    serial: Option<&str>,
+) -> InputGamepadConnectData {
+    use sdl3::sys::joystick::{
+        SDL_GetNumJoystickAxes, SDL_GetNumJoystickButtons, SDL_GetNumJoystickHats, SDL_JoystickID,
+    };
+    let model = sdl_guid_string(joystick);
+    let instance: SDL_JoystickID = joystick.into();
+    let mut data = InputGamepadConnectData {
+        instance_id: Some(instance.0),
+        native_device_id: format_sdl_device_id(&model, serial),
+        model_id: Some(model),
+        ..InputGamepadConnectData::default()
+    };
+    if !handle.is_null() {
+        data.axis_count = u32::try_from(unsafe { SDL_GetNumJoystickAxes(handle) }).ok();
+        data.button_count = u32::try_from(unsafe { SDL_GetNumJoystickButtons(handle) }).ok();
+        data.hat_count = u32::try_from(unsafe { SDL_GetNumJoystickHats(handle) }).ok();
+    }
+    return data;
+}
+
 fn is_gamepad_event(event: &Event) -> bool {
     return matches!(
         event,
@@ -261,18 +255,6 @@ fn is_gamepad_event(event: &Event) -> bool {
             | Event::GamepadButtonDown { .. }
             | Event::GamepadButtonUp { .. }
     );
-}
-
-fn normalize_stick(value: i16) -> f32 {
-    return if value < 0 {
-        f32::from(value) / 32_768.0
-    } else {
-        f32::from(value) / 32_767.0
-    };
-}
-
-fn normalize_trigger(value: i16) -> f32 {
-    return f32::from(value.max(0)) / 32_767.0;
 }
 
 fn raw_joystick_product_id(joystick: &Joystick) -> Option<u16> {
@@ -316,64 +298,6 @@ fn sdl_guid_string(joystick: JoystickId) -> String {
     }
 }
 
-fn standard_button_index(button: GamepadButtonKind) -> i32 {
-    return match button {
-        GamepadButtonKind::ButtonSouth => 0,
-        GamepadButtonKind::ButtonEast => 1,
-        GamepadButtonKind::ButtonWest => 2,
-        GamepadButtonKind::ButtonNorth => 3,
-        GamepadButtonKind::ShoulderLeft => 4,
-        GamepadButtonKind::ShoulderRight => 5,
-        GamepadButtonKind::TriggerLeft => 6,
-        GamepadButtonKind::TriggerRight => 7,
-        GamepadButtonKind::Select => 8,
-        GamepadButtonKind::Start => 9,
-        GamepadButtonKind::StickLeft => 10,
-        GamepadButtonKind::StickRight => 11,
-        GamepadButtonKind::DpadUp => 12,
-        GamepadButtonKind::DpadDown => 13,
-        GamepadButtonKind::DpadLeft => 14,
-        GamepadButtonKind::DpadRight => 15,
-        GamepadButtonKind::Home => 16,
-        GamepadButtonKind::Touchpad => 17,
-    };
-}
-
-fn timestamp_milliseconds(timestamp_ns: u64) -> f64 {
-    return timestamp_ns as f64 / 1_000_000.0;
-}
-
-fn translate_button(button: Button) -> Option<GamepadButtonKind> {
-    return match button {
-        Button::South => Some(GamepadButtonKind::ButtonSouth),
-        Button::East => Some(GamepadButtonKind::ButtonEast),
-        Button::West => Some(GamepadButtonKind::ButtonWest),
-        Button::North => Some(GamepadButtonKind::ButtonNorth),
-        Button::Back => Some(GamepadButtonKind::Select),
-        Button::Guide => Some(GamepadButtonKind::Home),
-        Button::Start => Some(GamepadButtonKind::Start),
-        Button::LeftStick => Some(GamepadButtonKind::StickLeft),
-        Button::RightStick => Some(GamepadButtonKind::StickRight),
-        Button::LeftShoulder => Some(GamepadButtonKind::ShoulderLeft),
-        Button::RightShoulder => Some(GamepadButtonKind::ShoulderRight),
-        Button::DPadUp => Some(GamepadButtonKind::DpadUp),
-        Button::DPadDown => Some(GamepadButtonKind::DpadDown),
-        Button::DPadLeft => Some(GamepadButtonKind::DpadLeft),
-        Button::DPadRight => Some(GamepadButtonKind::DpadRight),
-        Button::Touchpad => Some(GamepadButtonKind::Touchpad),
-        Button::Misc1
-        | Button::Misc2
-        | Button::Misc3
-        | Button::Misc4
-        | Button::Misc5
-        | Button::Misc6
-        | Button::RightPaddle1
-        | Button::LeftPaddle1
-        | Button::RightPaddle2
-        | Button::LeftPaddle2 => None,
-    };
-}
-
 impl EventWatchCallback for GamepadEventWatch {
     fn callback(&mut self, event: Event) {
         if is_gamepad_event(&event) {
@@ -403,6 +327,8 @@ impl NativeGamepadBackend {
             gamepads: BTreeMap::new(),
             joysticks: BTreeMap::new(),
             ids: GamepadIds::default(),
+            raw_mapped: false,
+            events: Vec::new(),
             connected: BTreeMap::new(),
             axes: BTreeMap::new(),
             hats: BTreeMap::new(),
@@ -450,13 +376,16 @@ impl NativeGamepadBackend {
             .unwrap_or_else(|| format!("SDL gamepad {}", self.subsystem.guid_for_id(joystick)));
         // SAFETY: the backend owns this live SDL gamepad handle.
         let serial = unsafe { c_string(sdl3::sys::gamepad::SDL_GetGamepadSerial(gamepad.raw())) };
+        // SAFETY: the live gamepad owns the underlying joystick through all count queries.
+        let handle = unsafe { sdl3::sys::gamepad::SDL_GetGamepadJoystick(gamepad.raw()) };
         let data = InputGamepadConnectData {
-            native_device_id: format_sdl_device_id(&sdl_guid_string(joystick), serial.as_deref()),
             gamepad: id,
             id: label,
             mapping: GamepadMapping::Standard,
             product_id: gamepad.product_id(),
             vendor_id: gamepad.vendor_id(),
+            // SAFETY: the device stays open in this backend until removal.
+            ..unsafe { connection_details(joystick, handle, serial.as_deref()) }
         };
         self.gamepads.insert(joystick, gamepad);
         self.connected.insert(id, data.clone());
@@ -478,12 +407,13 @@ impl NativeGamepadBackend {
         // SAFETY: the backend owns this live SDL joystick handle.
         let serial = unsafe { c_string(sdl3::sys::joystick::SDL_GetJoystickSerial(raw.raw())) };
         let data = InputGamepadConnectData {
-            native_device_id: format_sdl_device_id(&sdl_guid_string(joystick), serial.as_deref()),
             gamepad: id,
             id: raw.name(),
             mapping: GamepadMapping::Raw,
             product_id: raw_joystick_product_id(&raw),
             vendor_id: raw_joystick_vendor_id(&raw),
+            // SAFETY: the device stays open in this backend until removal.
+            ..unsafe { connection_details(joystick, raw.raw(), serial.as_deref()) }
         };
         self.joysticks.insert(joystick, raw);
         self.connected.insert(id, data.clone());
@@ -583,19 +513,69 @@ impl NativeGamepadBackend {
         }
     }
 
+    // Mapped devices already emit normalized events. Their physical controls must
+    // never feed the normalized axis cache, trigger state or hat expansion.
+    fn mapped_control(
+        &mut self,
+        which: JoystickId,
+        timestamp: u64,
+        kind: SdlServiceGamepadEventKind,
+        index: u8,
+        value: i32,
+    ) -> bool {
+        if !self.gamepads.contains_key(&which) {
+            return false;
+        }
+        if self.raw_mapped {
+            self.record_mapped_event(which, timestamp, kind, index, value);
+        }
+        return true;
+    }
+
+    fn record_mapped_event(
+        &mut self,
+        which: JoystickId,
+        timestamp: u64,
+        kind: SdlServiceGamepadEventKind,
+        index: u8,
+        value: i32,
+    ) {
+        if !self.gamepads.contains_key(&which) {
+            return;
+        }
+        let Some(gamepad) = self.ids.get(which) else {
+            return;
+        };
+        let instance: sdl3::sys::joystick::SDL_JoystickID = which.into();
+        self.events.push(SdlServiceGamepadEvent {
+            gamepad,
+            instance_id: instance.0,
+            kind,
+            index,
+            value,
+            time_stamp: timestamp_milliseconds(timestamp),
+        });
+    }
+
     fn translate_event(
         &mut self,
         event: Event,
         events: &mut Vec<NativeGamepadEvent>,
     ) -> Result<(), String> {
         match event {
-            Event::JoyDeviceAdded { which, .. } | Event::GamepadAdded { which, .. } => {
+            Event::JoyDeviceAdded { which, timestamp, .. }
+            | Event::GamepadAdded { which, timestamp, .. } => {
                 if self.joysticks.contains_key(&which) && self.subsystem.is_gamepad(which) {
-                    // SDL gained a mapping for a raw joystick. The remap stays inside the service:
-                    // the device keeps its session slot and identity, and is announced again
-                    // because its record's mapping changed.
+                    // Keep the original slot when SDL adds a mapping to a raw joystick.
                     if let Some(data) = self.promote(which)? {
                         events.extend(data);
+                        self.record_mapped_event(
+                            which,
+                            timestamp,
+                            SdlServiceGamepadEventKind::Remapped,
+                            0,
+                            0,
+                        );
                     }
                 } else if let Some(data) = self.open(which)? {
                     events.push(NativeGamepadEvent::Connect(data));
@@ -606,9 +586,15 @@ impl NativeGamepadBackend {
                     events.push(NativeGamepadEvent::Disconnect(data));
                 }
             }
-            // A changed mapping on a device that already has one keeps the standard layout, so it
-            // needs no Flight event.
-            Event::GamepadRemapped { .. } => {}
+            Event::GamepadRemapped { timestamp, which, .. } => {
+                if self.joysticks.contains_key(&which)
+                    && self.subsystem.is_gamepad(which)
+                    && let Some(data) = self.promote(which)?
+                {
+                    events.extend(data);
+                }
+                self.record_mapped_event(which, timestamp, SdlServiceGamepadEventKind::Remapped, 0, 0);
+            }
             Event::GamepadAxisMotion {
                 timestamp,
                 which,
@@ -631,13 +617,21 @@ impl NativeGamepadBackend {
             } if self.gamepads.contains_key(&which) => {
                 self.translate_button(which, button, false, timestamp, events);
             }
-            // SDL also reports a mapped gamepad's raw joystick events; only unmapped joysticks use them.
             Event::JoyAxisMotion {
                 timestamp,
                 which,
                 axis_idx,
                 value,
-            } if self.joysticks.contains_key(&which) => {
+            } => {
+                if self.mapped_control(
+                    which,
+                    timestamp,
+                    SdlServiceGamepadEventKind::RawAxis,
+                    axis_idx,
+                    i32::from(value),
+                ) {
+                    return Ok(());
+                }
                 if let Some(gamepad) = self.ids.get(which)
                     && self.axis_changed(gamepad, i32::from(axis_idx), value)
                 {
@@ -650,14 +644,32 @@ impl NativeGamepadBackend {
                 timestamp,
                 which,
                 button_idx,
-            } if self.joysticks.contains_key(&which) => {
+            } => {
+                if self.mapped_control(
+                    which,
+                    timestamp,
+                    SdlServiceGamepadEventKind::RawButton,
+                    button_idx,
+                    1,
+                ) {
+                    return Ok(());
+                }
                 self.translate_raw_button(which, button_idx, true, timestamp, events);
             }
             Event::JoyButtonUp {
                 timestamp,
                 which,
                 button_idx,
-            } if self.joysticks.contains_key(&which) => {
+            } => {
+                if self.mapped_control(
+                    which,
+                    timestamp,
+                    SdlServiceGamepadEventKind::RawButton,
+                    button_idx,
+                    0,
+                ) {
+                    return Ok(());
+                }
                 self.translate_raw_button(which, button_idx, false, timestamp, events);
             }
             Event::JoyHatMotion {
@@ -665,7 +677,16 @@ impl NativeGamepadBackend {
                 which,
                 hat_idx,
                 state,
-            } if self.joysticks.contains_key(&which) => {
+            } => {
+                if self.mapped_control(
+                    which,
+                    timestamp,
+                    SdlServiceGamepadEventKind::RawHat,
+                    hat_idx,
+                    i32::from(state.to_raw()),
+                ) {
+                    return Ok(());
+                }
                 self.translate_hat(which, hat_idx, state.to_raw(), timestamp, events);
             }
             _ => {}
@@ -725,6 +746,7 @@ impl NativeGamepadBackend {
     // Delivers every joystick and gamepad event SDL generated since the previous update, in SDL's
     // order and with SDL's timestamps: a press and release between two updates arrive as both.
     pub(crate) fn update(&mut self) -> Result<Vec<NativeGamepadEvent>, String> {
+        self.events.clear();
         let _ = &self.watch;
         // Polls the devices; any change SDL detects is pushed through the watch.
         self.subsystem.update();

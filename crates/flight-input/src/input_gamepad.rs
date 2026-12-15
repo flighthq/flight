@@ -1,6 +1,6 @@
 use crate::types::*;
 
-const STANDARD_BUTTON_NAMES: [Option<GamepadButtonKind>; 18] = [
+const STANDARD_BUTTON_NAMES: [Option<GamepadButtonKind>; 28] = [
     Some(GamepadButtonKind::ButtonSouth),
     Some(GamepadButtonKind::ButtonEast),
     Some(GamepadButtonKind::ButtonWest),
@@ -19,6 +19,16 @@ const STANDARD_BUTTON_NAMES: [Option<GamepadButtonKind>; 18] = [
     Some(GamepadButtonKind::DpadRight),
     Some(GamepadButtonKind::Home),
     Some(GamepadButtonKind::Touchpad),
+    Some(GamepadButtonKind::Misc1),
+    Some(GamepadButtonKind::Misc2),
+    Some(GamepadButtonKind::Misc3),
+    Some(GamepadButtonKind::Misc4),
+    Some(GamepadButtonKind::Misc5),
+    Some(GamepadButtonKind::Misc6),
+    Some(GamepadButtonKind::RightPaddle1),
+    Some(GamepadButtonKind::LeftPaddle1),
+    Some(GamepadButtonKind::RightPaddle2),
+    Some(GamepadButtonKind::LeftPaddle2),
 ];
 
 const STANDARD_AXIS_NAMES: [Option<GamepadAxisKind>; 4] = [

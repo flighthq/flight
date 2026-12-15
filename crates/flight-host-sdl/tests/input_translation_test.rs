@@ -66,7 +66,8 @@ mod build_sdl_gamepad_button_data {
                 0.0
             );
         }
-        assert!(build_sdl_gamepad_button_data(4, Button::Misc1, true, 0).is_none());
+        let misc = build_sdl_gamepad_button_data(4, Button::Misc1, true, 0).unwrap();
+        assert_eq!(misc.button, 18);
     }
 }
 
@@ -398,12 +399,20 @@ mod translate_sdl_gamepad_button {
             (Button::DPadLeft, GamepadButtonKind::DpadLeft),
             (Button::DPadRight, GamepadButtonKind::DpadRight),
             (Button::Touchpad, GamepadButtonKind::Touchpad),
+            (Button::Misc1, GamepadButtonKind::Misc1),
+            (Button::Misc2, GamepadButtonKind::Misc2),
+            (Button::Misc3, GamepadButtonKind::Misc3),
+            (Button::Misc4, GamepadButtonKind::Misc4),
+            (Button::Misc5, GamepadButtonKind::Misc5),
+            (Button::Misc6, GamepadButtonKind::Misc6),
+            (Button::RightPaddle1, GamepadButtonKind::RightPaddle1),
+            (Button::LeftPaddle1, GamepadButtonKind::LeftPaddle1),
+            (Button::RightPaddle2, GamepadButtonKind::RightPaddle2),
+            (Button::LeftPaddle2, GamepadButtonKind::LeftPaddle2),
         ];
         for (button, expected) in cases {
             assert_eq!(translate_sdl_gamepad_button(button), Some(expected));
         }
-        assert_eq!(translate_sdl_gamepad_button(Button::Misc6), None);
-        assert_eq!(translate_sdl_gamepad_button(Button::LeftPaddle2), None);
     }
 }
 

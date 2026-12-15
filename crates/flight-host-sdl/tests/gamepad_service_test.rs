@@ -6,7 +6,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use flight_host_sdl::SdlServiceHost;
+use flight_host_sdl::{
+    SdlServiceGamepadEventKind, SdlServiceHost, get_sdl_service_gamepad_connection,
+    get_sdl_service_gamepad_events, set_sdl_service_gamepad_raw_mapped,
+};
 use flight_host_sdl::{
     create_sdl_service_host, create_sdl_service_host_options, destroy_sdl_service_host,
     get_sdl_service_gamepad_input_ingress_capability, get_sdl_service_gamepad_input_source,
@@ -203,6 +206,8 @@ fn delivers_a_press_and_release_between_two_updates_in_order_and_leaves_the_call
         matches!(&connected[..], [Recorded::Connect(data)] if data.mapping == GamepadMapping::Standard),
         "{connected:?}"
     );
+    assert!(get_sdl_service_gamepad_events(&host).is_empty());
+    assert!(set_sdl_service_gamepad_raw_mapped(&mut host, true));
     caller_pump.poll_iter().for_each(drop);
 
     // SAFETY: the virtual joystick stays attached while this test drives it on its creator thread.
@@ -229,6 +234,22 @@ fn delivers_a_press_and_release_between_two_updates_in_order_and_leaves_the_call
         );
         assert!(delivered.windows(2).all(|pair| pair[0].1 <= pair[1].1));
 
+        let physical: Vec<_> = get_sdl_service_gamepad_events(&host)
+            .iter()
+            .map(|event| {
+                assert_eq!(event.instance_id, pad.0);
+                assert_eq!(event.gamepad, 0);
+                (event.kind, event.index, event.value)
+            })
+            .collect();
+        assert_eq!(
+            physical,
+            [
+                (SdlServiceGamepadEventKind::RawButton, 0, 1),
+                (SdlServiceGamepadEventKind::RawAxis, 0, i32::from(i16::MAX)),
+                (SdlServiceGamepadEventKind::RawButton, 0, 0),
+            ]
+        );
         // The caller's own queue still holds every gamepad event: the watch observes, it never takes.
         let caller: Vec<_> = caller_pump
             .poll_iter()
@@ -268,6 +289,10 @@ fn reports_raw_hats_as_four_directional_buttons_after_the_native_buttons() {
     unsafe {
         let joystick = SDL_OpenJoystick(pad);
         assert!(!joystick.is_null());
+        let connection = get_sdl_service_gamepad_connection(&host, 0).unwrap();
+        assert_eq!(connection.axis_count, Some(2));
+        assert_eq!(connection.button_count, Some(2));
+        assert_eq!(connection.hat_count, Some(1));
         // Two native buttons put hat 0 at raw buttons 2 up, 3 right, 4 down, 5 left.
         for state in [
             SDL_HAT_UP,
@@ -322,6 +347,12 @@ fn keeps_two_same_model_pads_apart_and_claims_no_identity_without_a_serial() {
         .collect();
     assert_eq!(connects.len(), 2);
     assert_eq!(connects[0].id, connects[1].id);
+    assert_eq!(connects[0].instance_id, Some(first.0));
+    assert_eq!(connects[1].instance_id, Some(second.0));
+    assert_eq!(connects[0].model_id.as_deref().unwrap().len(), 32);
+    assert_eq!(connects[0].model_id, connects[1].model_id);
+    assert_eq!(connects[0].axis_count, Some(6));
+    assert_eq!(connects[0].hat_count, Some(0));
     assert_ne!(connects[0].gamepad, connects[1].gamepad);
     // SDL reports no serial for these units, so neither gets a unit identity; a model GUID would
     // have conflated them.
@@ -336,7 +367,9 @@ fn keeps_two_same_model_pads_apart_and_claims_no_identity_without_a_serial() {
     let reconnected = take(&recorded);
     assert!(
         matches!(&reconnected[..], [Recorded::Disconnect(gone), Recorded::Connect(back)]
-            if gone.gamepad == connects[0].gamepad && back.native_device_id.is_none()),
+            if gone.gamepad == connects[0].gamepad && back.native_device_id.is_none()
+                && back.instance_id == Some(again.0) && gone.instance_id != back.instance_id
+                && gone.model_id == back.model_id),
         "{reconnected:?}"
     );
     // SAFETY: as above.
@@ -390,6 +423,44 @@ fn keeps_the_session_slot_when_sdl_gains_a_mapping_for_a_raw_joystick() {
     assert!(unsafe { sdl3::sys::joystick::SDL_DetachVirtualJoystick(pad) });
     release();
     destroy_sdl_service_host(host).expect("destroy the service host");
+}
+
+#[test]
+fn mapped_remaps_and_opt_in_controls_leave_the_queue_and_slot_intact() {
+    use sdl3::sys::events::*;
+    let _serial = serialize();
+    let owner = sdl3::init().unwrap();
+    let mut caller = owner.event_pump().unwrap();
+    let mut host = create_host("mapped-controls");
+    let pad = attach_virtual(true, 0, 0);
+    pump_sdl_service_host(&mut host).unwrap();
+    caller.poll_iter().for_each(drop);
+    let before = get_sdl_service_gamepad_connection(&host, 0).unwrap();
+    // SAFETY: these are initialized SDL events for the live virtual joystick.
+    unsafe {
+        let mut event: SDL_Event = std::mem::zeroed();
+        event.jbutton.r#type = SDL_EVENT_JOYSTICK_BUTTON_DOWN;
+        event.jbutton.which = pad;
+        event.jbutton.button = 1;
+        event.jbutton.down = true;
+        assert!(SDL_PushEvent(&mut event));
+        let mut remap: SDL_Event = std::mem::zeroed();
+        remap.gdevice.r#type = SDL_EVENT_GAMEPAD_REMAPPED;
+        remap.gdevice.which = pad;
+        assert!(SDL_PushEvent(&mut remap));
+    }
+    pump_sdl_service_host(&mut host).unwrap();
+    let events = get_sdl_service_gamepad_events(&host);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, SdlServiceGamepadEventKind::Remapped);
+    assert_eq!(events[0].instance_id, pad.0);
+    assert_eq!(get_sdl_service_gamepad_connection(&host, 0), Some(before));
+    assert!(caller.poll_iter().any(|event| matches!(event, sdl3::event::Event::GamepadRemapped { .. })));
+    pump_sdl_service_host(&mut host).unwrap();
+    assert!(get_sdl_service_gamepad_events(&host).is_empty());
+    // SAFETY: the test attached this virtual joystick.
+    assert!(unsafe { sdl3::sys::joystick::SDL_DetachVirtualJoystick(pad) });
+    destroy_sdl_service_host(host).unwrap();
 }
 
 #[test]

@@ -22,6 +22,16 @@ const STANDARD_BUTTON_NAMES: (GamepadButtonKind | undefined)[] = [
   'DpadRight',
   'Home',
   'Touchpad',
+  'Misc1',
+  'Misc2',
+  'Misc3',
+  'Misc4',
+  'Misc5',
+  'Misc6',
+  'RightPaddle1',
+  'LeftPaddle1',
+  'RightPaddle2',
+  'LeftPaddle2',
 ];
 
 const STANDARD_AXIS_NAMES: (GamepadAxisKind | undefined)[] = ['StickLeftX', 'StickLeftY', 'StickRightX', 'StickRightY'];

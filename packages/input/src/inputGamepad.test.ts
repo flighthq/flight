@@ -83,6 +83,10 @@ describe('getGamepadButtonName', () => {
     expect(getGamepadButtonName('standard', 0)).toEqual('ButtonSouth');
     expect(getGamepadButtonName('standard', 12)).toEqual('DpadUp');
     expect(getGamepadButtonName('standard', 16)).toEqual('Home');
+    expect(getGamepadButtonName('standard', 18)).toEqual('Misc1');
+    expect(getGamepadButtonName('standard', 23)).toEqual('Misc6');
+    expect(getGamepadButtonName('standard', 24)).toEqual('RightPaddle1');
+    expect(getGamepadButtonName('standard', 27)).toEqual('LeftPaddle2');
   });
   it('returns none for non standard mapping or out of range indices', () => {
     expect(getGamepadButtonName('raw', 0)).toEqual(undefined);

@@ -124,6 +124,22 @@ mod get_gamepad_button_name {
             get_gamepad_button_name(GamepadMapping::Standard, 16),
             Some(GamepadButtonKind::Home)
         );
+        assert_eq!(
+            get_gamepad_button_name(GamepadMapping::Standard, 18),
+            Some(GamepadButtonKind::Misc1)
+        );
+        assert_eq!(
+            get_gamepad_button_name(GamepadMapping::Standard, 23),
+            Some(GamepadButtonKind::Misc6)
+        );
+        assert_eq!(
+            get_gamepad_button_name(GamepadMapping::Standard, 24),
+            Some(GamepadButtonKind::RightPaddle1)
+        );
+        assert_eq!(
+            get_gamepad_button_name(GamepadMapping::Standard, 27),
+            Some(GamepadButtonKind::LeftPaddle2)
+        );
     }
 
     #[test]

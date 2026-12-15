@@ -23,6 +23,16 @@
 //! flight-compiler: string-union-value GamepadButtonKind Touchpad "Touchpad"
 //! flight-compiler: string-union-value GamepadButtonKind TriggerLeft "TriggerLeft"
 //! flight-compiler: string-union-value GamepadButtonKind TriggerRight "TriggerRight"
+//! flight-compiler: string-union-value GamepadButtonKind Misc1 "Misc1"
+//! flight-compiler: string-union-value GamepadButtonKind Misc2 "Misc2"
+//! flight-compiler: string-union-value GamepadButtonKind Misc3 "Misc3"
+//! flight-compiler: string-union-value GamepadButtonKind Misc4 "Misc4"
+//! flight-compiler: string-union-value GamepadButtonKind Misc5 "Misc5"
+//! flight-compiler: string-union-value GamepadButtonKind Misc6 "Misc6"
+//! flight-compiler: string-union-value GamepadButtonKind RightPaddle1 "RightPaddle1"
+//! flight-compiler: string-union-value GamepadButtonKind LeftPaddle1 "LeftPaddle1"
+//! flight-compiler: string-union-value GamepadButtonKind RightPaddle2 "RightPaddle2"
+//! flight-compiler: string-union-value GamepadButtonKind LeftPaddle2 "LeftPaddle2"
 //! flight-compiler: string-union-value GamepadMapping Standard "standard"
 //! flight-compiler: string-union-value GamepadMapping Raw "raw"
 //! flight-compiler: string-union-value GamepadMapping Unspecified ""
@@ -74,6 +84,16 @@ pub enum GamepadButtonKind {
     Touchpad,
     TriggerLeft,
     TriggerRight,
+    Misc1,
+    Misc2,
+    Misc3,
+    Misc4,
+    Misc5,
+    Misc6,
+    RightPaddle1,
+    LeftPaddle1,
+    RightPaddle2,
+    LeftPaddle2,
 }
 
 /// The gamepad layout convention (TS `GamepadMapping`). `Unspecified` is the source's empty
@@ -143,6 +163,14 @@ pub struct InputGamepadConnectData {
     /// `id` and from the session slot `gamepad`. `None` when the host cannot identify the unit itself:
     /// a model identifier alone would give two identical controllers one value, so none is reported.
     pub native_device_id: Option<String>,
+    /// Native connection identity, independent of the reusable gamepad slot.
+    pub instance_id: Option<u32>,
+    /// Model identity shared by identical controllers, even without a serial.
+    pub model_id: Option<String>,
+    /// Physical controls before mapping or hat expansion.
+    pub axis_count: Option<u32>,
+    pub button_count: Option<u32>,
+    pub hat_count: Option<u32>,
     pub product_id: Option<u16>,
     pub vendor_id: Option<u16>,
 }
@@ -584,6 +612,16 @@ pub fn get_gamepad_button_kind_string(value: GamepadButtonKind) -> &'static str 
         GamepadButtonKind::Touchpad => "Touchpad",
         GamepadButtonKind::TriggerLeft => "TriggerLeft",
         GamepadButtonKind::TriggerRight => "TriggerRight",
+        GamepadButtonKind::Misc1 => "Misc1",
+        GamepadButtonKind::Misc2 => "Misc2",
+        GamepadButtonKind::Misc3 => "Misc3",
+        GamepadButtonKind::Misc4 => "Misc4",
+        GamepadButtonKind::Misc5 => "Misc5",
+        GamepadButtonKind::Misc6 => "Misc6",
+        GamepadButtonKind::RightPaddle1 => "RightPaddle1",
+        GamepadButtonKind::LeftPaddle1 => "LeftPaddle1",
+        GamepadButtonKind::RightPaddle2 => "RightPaddle2",
+        GamepadButtonKind::LeftPaddle2 => "LeftPaddle2",
     };
 }
 
@@ -672,6 +710,16 @@ pub fn parse_gamepad_button_kind(value: &str) -> Option<GamepadButtonKind> {
         "Touchpad" => Some(GamepadButtonKind::Touchpad),
         "TriggerLeft" => Some(GamepadButtonKind::TriggerLeft),
         "TriggerRight" => Some(GamepadButtonKind::TriggerRight),
+        "Misc1" => Some(GamepadButtonKind::Misc1),
+        "Misc2" => Some(GamepadButtonKind::Misc2),
+        "Misc3" => Some(GamepadButtonKind::Misc3),
+        "Misc4" => Some(GamepadButtonKind::Misc4),
+        "Misc5" => Some(GamepadButtonKind::Misc5),
+        "Misc6" => Some(GamepadButtonKind::Misc6),
+        "RightPaddle1" => Some(GamepadButtonKind::RightPaddle1),
+        "LeftPaddle1" => Some(GamepadButtonKind::LeftPaddle1),
+        "RightPaddle2" => Some(GamepadButtonKind::RightPaddle2),
+        "LeftPaddle2" => Some(GamepadButtonKind::LeftPaddle2),
         _ => None,
     };
 }
