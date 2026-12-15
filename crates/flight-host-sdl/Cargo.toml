@@ -100,6 +100,10 @@ name = "sdl_host_test"
 harness = false
 
 [[test]]
+name = "sdl_window_frame_test"
+harness = false
+
+[[test]]
 name = "sdl_gamepad_service_test"
 path = "tests/gamepad_service_test.rs"
 required-features = ["gamepad"]
