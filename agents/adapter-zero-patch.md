@@ -228,9 +228,94 @@ architecture.
 - The soft keyboard goes through the text-input capability.
 - Packaging an application is the builder of the app's concern, not Flight's.
 
+## L. Audit of 2026-12-15: what the adapter's current patches still need
+
+The adapter re-pinned and now carries 47 patches. Each was read against the base at `d1878d01d0`. About
+21 still need work here. This section is that work, in the order to do it. It runs ahead of the rest of
+J, and ahead of I and K.
+
+Three earlier outcomes recorded as done were not in the code. Re-open them, and for every item below
+record a test that fails before the change and passes after; for any "already present" outcome, a test
+that proves it. A report without one does not close an item.
+
+### L1. Defects
+
+1. **Clip on a cached node.** The clip is applied with a transform that already includes the cache
+   placement, so it lands offset whenever the cached bounds do not start at the padding. Fix in GL and
+   wgpu, Rust and TypeScript (four places). Test with a non-zero cache origin under a translated, scaled
+   parent. Previously recorded as already present.
+2. **Colour adjustment on a cached node under GL.** The cache composite applies alpha only; wgpu applies
+   the full colour scale and bias. Make GL match, in both languages. Previously recorded as already
+   present.
+3. **SDL host creation fails when stencil is requested from C.** Creation acquires the GL context with
+   no options, which no longer matches a host that was given options. Pass the host's own options, and
+   add a test that creates a stencil host.
+4. **A resumed wgpu render pass loses stencil and scissor.** After a nested pass ends inside a clip, the
+   outer pass resumes with stencil cleared and scissor reset. Rust and TypeScript.
+5. **Compressed texture upload extents.** Mip levels smaller than a block are copied with their logical
+   size instead of the block-rounded size. Rust and TypeScript.
+6. **Text layout reads before the start of a zero-length group** when trimming line-end tracking (an
+   empty bulleted paragraph). Rust and TypeScript.
+7. **The wgpu scene walk has no cleanup after a failed node draw**, unlike GL.
+8. **The binding generator drops the Haxe release function for paths** when the owned path moved to the
+   shared carrier. The Haxe binding repo carries a one-file patch for it; absorb the behaviour so that
+   repo carries none.
+
+### L2. Several windows on one loop (re-opens F)
+
+The explicit loop and window owners exist only in the C layer; each window is still a whole host. On
+SDL a second host is refused and the pump drains the whole queue, discarding other windows' events. On
+winit each host creates its own event loop and discards it on drop. Deliver what F states: one loop,
+several windows with per-window event routing and destruction, a loop that outlives any one window and
+can be shared with another library, on both hosts, in Rust and through C. Proof is two windows on one
+loop on each host, each receiving only its own events, one closed while the other keeps rendering.
+Include a window decorations toggle.
+
+### L3. Capabilities
+
+In this order:
+
+1. **Gamepad service:** events delivered in order (a press and release between two updates is not
+   lost), hats, a stable native device identity, and rumble reachable from C. SDL controller remapping
+   stays inside the SDL service.
+2. **Compression:** decode a single member returning the bytes consumed and, on failure, a reason
+   (incomplete, header, dictionary, data, checksum, output limit) through an `explain*` query; and
+   reject over-subscribed or incomplete Huffman tables, more than 30 distance codes and a missing
+   end-of-block code in every decode path. Rust and TypeScript.
+3. **Shape rasterisation:** an option on raster shapes for a pixel-snapped origin and a caller-chosen
+   raster scale, as text nodes now have, on GL and wgpu in both languages. Sizing policy stays with the
+   caller.
+4. **Keep the display awake with no window open**, on the SDL service host.
+5. **A raw platform window handle** (the standard raw-window-handle values) lent from both hosts, for
+   callers that must talk to the platform themselves.
+6. **Mipmap generation for cube and array textures** on wgpu.
+7. **Software mixer:** process the reverb and compressor effects it already describes, and give the
+   delay damping and per-channel tap times; or open the processor set as a registry so a caller can add
+   one. Prefer the registry if both are similar work.
+8. **Small symmetry gaps:** pointer enter beside pointer leave; a window expose signal; replacing a lost
+   GL context on the same window. Confirm an X11 minimise reaches the winit state subscription and fix
+   it if not.
+
+### L4. Rulings
+
+- **Wrapped trailing whitespace:** add a general text layout option choosing between hanging (today's
+  behaviour, the default) and preserving trailing whitespace at an automatic wrap. It is a layout
+  option, not a text format field.
+- **Tracking after an explicit trailing space** stays as it is.
+- **Build optimisation levels** for development builds are the builder's to pass to cargo; no change
+  here.
+- **Performance:** take these where the change is a plain win with no behaviour change, each with a
+  before-and-after measurement, at lowest priority within L: row-wise bitmap region read, write and
+  fill; using the existing shaped-run cache on the layout path for short runs; encoding the
+  presented-frame capture into the frame's own submission. Leave out upload de-duplication by comparing
+  bytes and queued prefix command buffers unless a measurement shows a real cost.
+- **Nothing here is copied from the adapter's patches.** Build each from Flight's own design; nothing in
+  Flight names the adapter or its framework.
+
 ## Order
 
-A, then B and C; E, F, G, H and J may run beside them where builders are free; I after those; K last. Nothing is held.
+A, then B and C; E, F, G, H and J beside them. Then L in its own order (L1, L2, L3, with the L4 items
+where they fit), ahead of the rest of J. Then I. K last. Nothing is held.
 
 ## Acceptance
 
