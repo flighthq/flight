@@ -274,7 +274,11 @@ describe('WebGL Scene2D size fixtures', () => {
 
       it('keeps the Host, renderer, and registrars feature-tight', () => {
         const source = readFileSync(resolve(directory, 'src', 'render.webgl.ts'), 'utf8');
-        const imports = [...source.matchAll(/from '(@flighthq\/[^']+)'/g)].map((match) => match[1]).sort();
+        // The profile lists each package the fixture depends on once; a package imported over two
+        // statements (a value import and its kind, say) is still one dependency.
+        const imports = [
+          ...new Set([...source.matchAll(/from '(@flighthq\/[^']+)'/g)].map((match) => match[1])),
+        ].sort();
         const constructors = [
           ...source.matchAll(
             /\b(create(?:BitmapText|DisplayObject|MorphShape|ParticleEmitter2D|QuadBatch|RichText|Scale9Shape|Shape|Sprite|TextLabel|Tilemap))\s*\(/g,
