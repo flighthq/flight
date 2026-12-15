@@ -1365,6 +1365,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-host-audiotoolbox-codecs"
+version = "0.8.0"
+dependencies = [
+ "flight-audio",
+ "flight-entity",
+ "flight-host",
+ "flight-stream",
+ "libloading",
+]
+
+[[package]]
 name = "flight-host-canvas"
 version = "0.8.0"
 dependencies = [

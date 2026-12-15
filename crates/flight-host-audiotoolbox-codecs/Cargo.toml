@@ -1,0 +1,27 @@
+[package]
+name = "flight-host-audiotoolbox-codecs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Opt-in AAC audio decoding backed by Apple's AudioToolbox, loaded at run time"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+flight-audio = { workspace = true }
+flight-entity = { workspace = true }
+flight-host = { workspace = true }
+flight-stream = { workspace = true }
+libloading = "0.8.9"
+
+[lints]
+workspace = true
