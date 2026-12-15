@@ -83,18 +83,21 @@ export function compositeBitmapRegion(
  * height=source.bitmap.height).
  */
 export function extractBitmapPixels(out: Uint8Array, source: Readonly<BitmapRegion>): void {
-  for (let py = 0; py < source.height; py++) {
-    const sourceY = source.y + py;
-    if (sourceY < 0 || sourceY >= source.bitmap.height) continue;
-    for (let px = 0; px < source.width; px++) {
-      const sourceX = source.x + px;
-      if (sourceX < 0 || sourceX >= source.bitmap.width) continue;
-      const si = (sourceY * source.bitmap.width + sourceX) * 4;
-      const di = (py * source.width + px) * 4;
-      out[di] = source.bitmap.data[si];
-      out[di + 1] = source.bitmap.data[si + 1];
-      out[di + 2] = source.bitmap.data[si + 2];
-      out[di + 3] = source.bitmap.data[si + 3];
+  const bitmap = source.bitmap;
+  const x0 = Math.max(source.x, 0);
+  const x1 = Math.min(source.x + source.width, bitmap.width);
+  const y0 = Math.max(source.y, 0);
+  const y1 = Math.min(source.y + source.height, bitmap.height);
+  const bytes = (x1 - x0) * 4;
+  if (bytes <= 0) return;
+  for (let y = y0; y < y1; y++) {
+    const si = (y * bitmap.width + x0) * 4;
+    const di = ((y - source.y) * source.width + (x0 - source.x)) * 4;
+    if (di + bytes <= out.length) {
+      out.set(bitmap.data.subarray(si, si + bytes), di);
+    } else {
+      // A short `out` keeps the bytes that fit, as indexed writes past the end are dropped.
+      for (let i = 0; i < bytes; i++) out[di + i] = bitmap.data[si + i];
     }
   }
 }
@@ -110,19 +113,18 @@ export function extractBitmapPixels(out: Uint8Array, source: Readonly<BitmapRegi
  * regions of colors without reassembling channel bytes.
  */
 export function extractBitmapPixels32(out: Uint32Array, source: Readonly<BitmapRegion>): void {
-  for (let py = 0; py < source.height; py++) {
-    const sourceY = source.y + py;
-    if (sourceY < 0 || sourceY >= source.bitmap.height) continue;
-    for (let px = 0; px < source.width; px++) {
-      const sourceX = source.x + px;
-      if (sourceX < 0 || sourceX >= source.bitmap.width) continue;
-      const si = (sourceY * source.bitmap.width + sourceX) * 4;
-      out[py * source.width + px] =
-        ((source.bitmap.data[si] << 24) |
-          (source.bitmap.data[si + 1] << 16) |
-          (source.bitmap.data[si + 2] << 8) |
-          source.bitmap.data[si + 3]) >>>
-        0;
+  const bitmap = source.bitmap;
+  const data = bitmap.data;
+  const x0 = Math.max(source.x, 0);
+  const x1 = Math.min(source.x + source.width, bitmap.width);
+  const y0 = Math.max(source.y, 0);
+  const y1 = Math.min(source.y + source.height, bitmap.height);
+  if (x1 <= x0) return;
+  for (let y = y0; y < y1; y++) {
+    let si = (y * bitmap.width + x0) * 4;
+    let di = (y - source.y) * source.width + (x0 - source.x);
+    for (let x = x0; x < x1; x++, si += 4, di++) {
+      out[di] = ((data[si] << 24) | (data[si + 1] << 16) | (data[si + 2] << 8) | data[si + 3]) >>> 0;
     }
   }
 }
@@ -133,21 +135,25 @@ export function extractBitmapPixels32(out: Uint32Array, source: Readonly<BitmapR
  * row-major RGBA order.
  */
 export function writeBitmapPixels(dest: Readonly<BitmapRegion>, pixels: Readonly<Uint8Array>): void {
-  for (let py = 0; py < dest.height; py++) {
-    const y = dest.y + py;
-    if (y < 0 || y >= dest.bitmap.height) continue;
-    for (let px = 0; px < dest.width; px++) {
-      const x = dest.x + px;
-      if (x < 0 || x >= dest.bitmap.width) continue;
-      const si = (py * dest.width + px) * 4;
-      const di = (y * dest.bitmap.width + x) * 4;
-      dest.bitmap.data[di] = pixels[si];
-      dest.bitmap.data[di + 1] = pixels[si + 1];
-      dest.bitmap.data[di + 2] = pixels[si + 2];
-      dest.bitmap.data[di + 3] = pixels[si + 3];
+  const bitmap = dest.bitmap;
+  const x0 = Math.max(dest.x, 0);
+  const x1 = Math.min(dest.x + dest.width, bitmap.width);
+  const y0 = Math.max(dest.y, 0);
+  const y1 = Math.min(dest.y + dest.height, bitmap.height);
+  const bytes = (x1 - x0) * 4;
+  if (bytes > 0) {
+    for (let y = y0; y < y1; y++) {
+      const si = ((y - dest.y) * dest.width + (x0 - dest.x)) * 4;
+      const di = (y * bitmap.width + x0) * 4;
+      if (si + bytes <= pixels.length) {
+        bitmap.data.set(pixels.subarray(si, si + bytes), di);
+      } else {
+        // A short `pixels` writes 0 past its end, as an out-of-range read stores undefined.
+        for (let i = 0; i < bytes; i++) bitmap.data[di + i] = pixels[si + i];
+      }
     }
   }
-  invalidateBitmap(dest.bitmap);
+  invalidateBitmap(bitmap);
 }
 
 /**
@@ -157,21 +163,26 @@ export function writeBitmapPixels(dest: Readonly<BitmapRegion>, pixels: Readonly
  * entries. This is the color-per-element counterpart to `writeBitmapPixels`.
  */
 export function writeBitmapPixels32(dest: Readonly<BitmapRegion>, pixels: ArrayLike<number>): void {
-  for (let py = 0; py < dest.height; py++) {
-    const y = dest.y + py;
-    if (y < 0 || y >= dest.bitmap.height) continue;
-    for (let px = 0; px < dest.width; px++) {
-      const x = dest.x + px;
-      if (x < 0 || x >= dest.bitmap.width) continue;
-      const color = pixels[py * dest.width + px];
-      const di = (y * dest.bitmap.width + x) * 4;
-      dest.bitmap.data[di] = (color >>> 24) & 0xff;
-      dest.bitmap.data[di + 1] = (color >> 16) & 0xff;
-      dest.bitmap.data[di + 2] = (color >> 8) & 0xff;
-      dest.bitmap.data[di + 3] = color & 0xff;
+  const bitmap = dest.bitmap;
+  const data = bitmap.data;
+  const x0 = Math.max(dest.x, 0);
+  const x1 = Math.min(dest.x + dest.width, bitmap.width);
+  const y0 = Math.max(dest.y, 0);
+  const y1 = Math.min(dest.y + dest.height, bitmap.height);
+  if (x1 > x0) {
+    for (let y = y0; y < y1; y++) {
+      let si = (y - dest.y) * dest.width + (x0 - dest.x);
+      let di = (y * bitmap.width + x0) * 4;
+      for (let x = x0; x < x1; x++, si++, di += 4) {
+        const color = pixels[si];
+        data[di] = (color >>> 24) & 0xff;
+        data[di + 1] = (color >> 16) & 0xff;
+        data[di + 2] = (color >> 8) & 0xff;
+        data[di + 3] = color & 0xff;
+      }
     }
   }
-  invalidateBitmap(dest.bitmap);
+  invalidateBitmap(bitmap);
 }
 
 // Premultiplied-free Porter-Duff coverage factors [Fa, Fb] for a BitmapCompositeMode, applied to the

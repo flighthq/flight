@@ -228,6 +228,29 @@ mod extract_bitmap_pixels {
         assert_eq!(out[0], 0xaa);
         assert_eq!(out[3], 0xff);
     }
+
+    #[test]
+    fn maps_bitmap_pixels_into_the_region_when_clipped_on_every_edge() {
+        let mut source = create_bitmap(3, 3, None);
+        for y in 0..3 {
+            for x in 0..3 {
+                set_bitmap_pixel(&mut source, x, y, 0x10203000 | (y * 3 + x));
+            }
+        }
+        let sr = region_at(source, -1, -1, 5, 5);
+        let mut out = vec![0x77_u8; 100];
+        extract_bitmap_pixels(&mut out, &sr);
+        for ry in 0..5usize {
+            for rx in 0..5usize {
+                let pixel = &out[(ry * 5 + rx) * 4..(ry * 5 + rx) * 4 + 4];
+                if (1..4).contains(&rx) && (1..4).contains(&ry) {
+                    assert_eq!(pixel, &[0x10, 0x20, 0x30, ((ry - 1) * 3 + rx - 1) as u8]);
+                } else {
+                    assert_eq!(pixel, &[0x77; 4], "({rx},{ry})");
+                }
+            }
+        }
+    }
 }
 
 mod extract_bitmap_pixels32 {
@@ -290,6 +313,31 @@ mod extract_bitmap_pixels32 {
         assert_eq!(out[1 * 2 + 1], 0xffffffff);
         assert_eq!(out[0], 0);
     }
+
+    // The inverse mapping: bitmap (x, y) lands on region pixel (x+1, y+1); the region's border that
+    // falls off the bitmap is left untouched.
+    #[test]
+    fn maps_bitmap_pixels_into_the_region_when_clipped_on_every_edge() {
+        let mut source = create_bitmap(3, 3, None);
+        for y in 0..3 {
+            for x in 0..3 {
+                set_bitmap_pixel(&mut source, x, y, 0x0a0b0c00 | (y * 3 + x));
+            }
+        }
+        let sr = region_at(source, -1, -1, 5, 5);
+        let mut out = vec![0xdeadbeef_u32; 25];
+        extract_bitmap_pixels32(&mut out, &sr);
+        for ry in 0..5u32 {
+            for rx in 0..5u32 {
+                let expected = if (1..4).contains(&rx) && (1..4).contains(&ry) {
+                    0x0a0b0c00 | ((ry - 1) * 3 + rx - 1)
+                } else {
+                    0xdeadbeef
+                };
+                assert_eq!(out[(ry * 5 + rx) as usize], expected, "({rx},{ry})");
+            }
+        }
+    }
 }
 
 mod write_bitmap_pixels {
@@ -330,6 +378,24 @@ mod write_bitmap_pixels {
         write_bitmap_pixels(&mut dr, &pixels);
         assert_eq!(dr.bitmap.read().unwrap().data[3], 0);
     }
+
+    #[test]
+    fn maps_region_pixels_onto_the_bitmap_when_clipped_on_every_edge() {
+        let mut dr = region_at(create_bitmap(3, 3, None), -1, -1, 5, 5);
+        let pixels: Vec<u8> = (0..100).map(|i| i as u8).collect();
+        write_bitmap_pixels(&mut dr, &pixels);
+        let bitmap = dr.bitmap.read().unwrap();
+        for y in 0..3usize {
+            for x in 0..3usize {
+                let source = ((y + 1) * 5 + x + 1) * 4;
+                let target = (y * 3 + x) * 4;
+                assert_eq!(
+                    &bitmap.data[target..target + 4],
+                    &pixels[source..source + 4]
+                );
+            }
+        }
+    }
 }
 
 mod write_bitmap_pixels32 {
@@ -368,5 +434,31 @@ mod write_bitmap_pixels32 {
         let mut dr = region_at(dest, 5, 5, 1, 1);
         write_bitmap_pixels32(&mut dr, &[0xffffffff]);
         assert_eq!(dr.bitmap.read().unwrap().data[3], 0);
+    }
+
+    // A 5x5 region at (-1,-1) over a 3x3 bitmap: region pixel (rx, ry) lands on bitmap (rx-1, ry-1),
+    // and only the inner 3x3 of the region is written.
+    #[test]
+    fn maps_region_pixels_onto_the_bitmap_when_clipped_on_every_edge() {
+        let mut dr = region_at(create_bitmap(3, 3, None), -1, -1, 5, 5);
+        let pixels: Vec<u32> = (0..25).map(|i| 0x01020300 | i).collect();
+        write_bitmap_pixels32(&mut dr, &pixels);
+        let bitmap = dr.bitmap.read().unwrap();
+        for y in 0..3 {
+            for x in 0..3 {
+                assert_eq!(
+                    get_bitmap_pixel(&bitmap, x, y),
+                    0x01020300 | ((y + 1) * 5 + x + 1)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bumps_the_version_even_when_the_region_misses_the_bitmap() {
+        let mut dr = region_at(create_bitmap(1, 1, None), 5, 5, 1, 1);
+        let before = dr.bitmap.read().unwrap().version;
+        write_bitmap_pixels32(&mut dr, &[0xffffffff]);
+        assert_eq!(dr.bitmap.read().unwrap().version, before + 1);
     }
 }

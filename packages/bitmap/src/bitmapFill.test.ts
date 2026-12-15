@@ -34,6 +34,21 @@ describe('fillBitmapRectangle', () => {
     expect(getBitmapPixel(img, 0, 0)).toBe(0xffffffff);
     expect(getBitmapPixel(img, 1, 1)).toBe(0xffffffff);
   });
+
+  it('fills only the part on the bitmap when clipped on every edge', () => {
+    const bitmap = createBitmap(3, 3, 0x000000ff);
+    fillBitmapRectangle(region(bitmap, -1, -1, 3, 5), 0x11223344);
+    for (let y = 0; y < 3; y++) {
+      for (let x = 0; x < 3; x++) expect(getBitmapPixel(bitmap, x, y)).toBe(x < 2 ? 0x11223344 : 0x000000ff);
+    }
+  });
+
+  it('bumps the version even when the region misses the bitmap', () => {
+    const bitmap = createBitmap(2, 2);
+    const before = bitmap.version;
+    fillBitmapRectangle(region(bitmap, 4, 0, 2, 2), 0xffffffff);
+    expect(bitmap.version).toBe(before + 1);
+  });
 });
 
 describe('floodFillBitmap', () => {

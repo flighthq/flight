@@ -68,6 +68,27 @@ mod fill_bitmap_rectangle {
             0xffffffff
         );
     }
+
+    #[test]
+    fn fills_only_the_part_on_the_bitmap_when_clipped_on_every_edge() {
+        let mut r = region_at(create_bitmap(3, 3, Some(0x000000ff)), -1, -1, 3, 5);
+        fill_bitmap_rectangle(&mut r, 0x11223344);
+        let bitmap = r.bitmap.read().unwrap();
+        for y in 0..3 {
+            for x in 0..3 {
+                let expected = if x < 2 { 0x11223344 } else { 0x000000ff };
+                assert_eq!(get_bitmap_pixel(&bitmap, x, y), expected, "({x},{y})");
+            }
+        }
+    }
+
+    #[test]
+    fn bumps_the_version_even_when_the_region_misses_the_bitmap() {
+        let mut r = region_at(create_bitmap(2, 2, None), 4, 0, 2, 2);
+        let before = r.bitmap.read().unwrap().version;
+        fill_bitmap_rectangle(&mut r, 0xffffffff);
+        assert_eq!(r.bitmap.read().unwrap().version, before + 1);
+    }
 }
 
 mod flood_fill_bitmap {

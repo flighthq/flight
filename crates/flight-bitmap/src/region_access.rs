@@ -51,6 +51,26 @@ fn get_lock_order<'a>(bitmaps: impl Iterator<Item = &'a Ref<Bitmap>>) -> Vec<&'a
     return order;
 }
 
+/// The part of one region axis that lies on the bitmap: `(offset into the region, first bitmap
+/// coordinate, length)`, or `None` when the axis misses the bitmap. Row operations clip their span
+/// once with this instead of testing every pixel.
+pub(crate) fn get_region_axis_span(
+    origin: i32,
+    extent: i32,
+    limit: u32,
+) -> Option<(usize, usize, usize)> {
+    let start = i64::from(origin).max(0);
+    let end = (i64::from(origin) + i64::from(extent)).min(i64::from(limit));
+    if start >= end {
+        return None;
+    }
+    return Some((
+        (start - i64::from(origin)) as usize,
+        start as usize,
+        (end - start) as usize,
+    ));
+}
+
 fn get_scratch_source<'a>(bitmap: &Bitmap, region: &BitmapRegion) -> SourcePixels<'a> {
     let width = bitmap.width;
     let height = bitmap.height;

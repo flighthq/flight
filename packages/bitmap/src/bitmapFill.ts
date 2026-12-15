@@ -12,20 +12,28 @@ export function fillBitmapRectangle(dest: Readonly<BitmapRegion>, color: number)
   const g = (color >> 16) & 0xff;
   const b = (color >> 8) & 0xff;
   const a = color & 0xff;
-  for (let py = 0; py < dest.height; py++) {
-    const y = dest.y + py;
-    if (y < 0 || y >= dest.bitmap.height) continue;
-    for (let px = 0; px < dest.width; px++) {
-      const x = dest.x + px;
-      if (x < 0 || x >= dest.bitmap.width) continue;
-      const i = (y * dest.bitmap.width + x) * 4;
-      dest.bitmap.data[i] = r;
-      dest.bitmap.data[i + 1] = g;
-      dest.bitmap.data[i + 2] = b;
-      dest.bitmap.data[i + 3] = a;
+  const bitmap = dest.bitmap;
+  const data = bitmap.data;
+  const x0 = Math.max(dest.x, 0);
+  const x1 = Math.min(dest.x + dest.width, bitmap.width);
+  const y0 = Math.max(dest.y, 0);
+  const y1 = Math.min(dest.y + dest.height, bitmap.height);
+  if (x1 > x0 && y1 > y0) {
+    // The first clipped row is written pixel by pixel; every other row copies it.
+    const first = (y0 * bitmap.width + x0) * 4;
+    const bytes = (x1 - x0) * 4;
+    for (let i = first; i < first + bytes; i += 4) {
+      data[i] = r;
+      data[i + 1] = g;
+      data[i + 2] = b;
+      data[i + 3] = a;
+    }
+    for (let y = y0 + 1; y < y1; y++) {
+      const start = (y * bitmap.width + x0) * 4;
+      data.copyWithin(start, first, first + bytes);
     }
   }
-  invalidateBitmap(dest.bitmap);
+  invalidateBitmap(bitmap);
 }
 
 /**

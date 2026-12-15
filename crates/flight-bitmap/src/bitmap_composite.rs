@@ -229,23 +229,18 @@ fn composite_pixel_into(
 // flight-lint: allow(conform-array) pixel ruling (agents/rust/ir-vocabulary.md): no clamped array in the IR; TS Uint8ClampedArray pixel buffers become Uint8Array, stores clamp explicitly
 pub fn extract_bitmap_pixels(out: &mut [u8], source: &BitmapRegion) {
     return read_region_bitmap(source, |source_bitmap| {
-        for py in 0..source.height {
-            let source_y = source.y + py;
-            if source_y < 0 || source_y >= source_bitmap.height as i32 {
-                continue;
-            }
-            for px in 0..source.width {
-                let source_x = source.x + px;
-                if source_x < 0 || source_x >= source_bitmap.width as i32 {
-                    continue;
-                }
-                let si = (source_y as usize * source_bitmap.width as usize + source_x as usize) * 4;
-                let di = (py as usize * source.width as usize + px as usize) * 4;
-                out[di] = source_bitmap.data[si];
-                out[di + 1] = source_bitmap.data[si + 1];
-                out[di + 2] = source_bitmap.data[si + 2];
-                out[di + 3] = source_bitmap.data[si + 3];
-            }
+        let (Some((region_x, x, columns)), Some((region_y, y, rows))) = (
+            get_region_axis_span(source.x, source.width, source_bitmap.width),
+            get_region_axis_span(source.y, source.height, source_bitmap.height),
+        ) else {
+            return;
+        };
+        let source_stride = source_bitmap.width as usize * 4;
+        let out_stride = source.width as usize * 4;
+        for row in 0..rows {
+            let si = (y + row) * source_stride + x * 4;
+            let di = (region_y + row) * out_stride + region_x * 4;
+            out[di..di + columns * 4].copy_from_slice(&source_bitmap.data[si..si + columns * 4]);
         }
     });
 }
@@ -253,22 +248,20 @@ pub fn extract_bitmap_pixels(out: &mut [u8], source: &BitmapRegion) {
 /// Extracts source region as packed 0xRRGGBBAA u32 values.
 pub fn extract_bitmap_pixels32(out: &mut [u32], source: &BitmapRegion) {
     return read_region_bitmap(source, |source_bitmap| {
-        for py in 0..source.height {
-            let source_y = source.y + py;
-            if source_y < 0 || source_y >= source_bitmap.height as i32 {
-                continue;
-            }
-            for px in 0..source.width {
-                let source_x = source.x + px;
-                if source_x < 0 || source_x >= source_bitmap.width as i32 {
-                    continue;
-                }
-                let si = (source_y as usize * source_bitmap.width as usize + source_x as usize) * 4;
-                let d = &source_bitmap.data;
-                out[py as usize * source.width as usize + px as usize] = ((d[si] as u32) << 24)
-                    | ((d[si + 1] as u32) << 16)
-                    | ((d[si + 2] as u32) << 8)
-                    | (d[si + 3] as u32);
+        let (Some((region_x, x, columns)), Some((region_y, y, rows))) = (
+            get_region_axis_span(source.x, source.width, source_bitmap.width),
+            get_region_axis_span(source.y, source.height, source_bitmap.height),
+        ) else {
+            return;
+        };
+        let source_stride = source_bitmap.width as usize * 4;
+        let out_stride = source.width as usize;
+        for row in 0..rows {
+            let si = (y + row) * source_stride + x * 4;
+            let di = (region_y + row) * out_stride + region_x;
+            let pixels = source_bitmap.data[si..si + columns * 4].chunks_exact(4);
+            for (target, pixel) in out[di..di + columns].iter_mut().zip(pixels) {
+                *target = u32::from_be_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
             }
         }
     });
@@ -310,23 +303,21 @@ fn soft_light_channel(cb: f32, cs: f32) -> f32 {
 // flight-lint: allow(conform-array) pixel ruling (agents/rust/ir-vocabulary.md): no clamped array in the IR; TS Uint8ClampedArray pixel buffers become Uint8Array, stores clamp explicitly
 pub fn write_bitmap_pixels(dest: &mut BitmapRegion, pixels: &Uint8Array) {
     return write_region_bitmap(dest, |bitmap| {
-        for py in 0..dest.height {
-            let y = dest.y + py;
-            if y < 0 || y >= bitmap.height as i32 {
-                continue;
+        let (Some((region_x, x, columns)), Some((region_y, y, rows))) = (
+            get_region_axis_span(dest.x, dest.width, bitmap.width),
+            get_region_axis_span(dest.y, dest.height, bitmap.height),
+        ) else {
+            {
+                invalidate_bitmap(bitmap);
+                return;
             }
-            for px in 0..dest.width {
-                let x = dest.x + px;
-                if x < 0 || x >= bitmap.width as i32 {
-                    continue;
-                }
-                let si = (py as usize * dest.width as usize + px as usize) * 4;
-                let di = (y as usize * bitmap.width as usize + x as usize) * 4;
-                bitmap.data[di] = pixels[si];
-                bitmap.data[di + 1] = pixels[si + 1];
-                bitmap.data[di + 2] = pixels[si + 2];
-                bitmap.data[di + 3] = pixels[si + 3];
-            }
+        };
+        let stride = bitmap.width as usize * 4;
+        let source_stride = dest.width as usize * 4;
+        for row in 0..rows {
+            let si = (region_y + row) * source_stride + region_x * 4;
+            let di = (y + row) * stride + x * 4;
+            bitmap.data[di..di + columns * 4].copy_from_slice(&pixels[si..si + columns * 4]);
         }
         invalidate_bitmap(bitmap);
     });
@@ -335,22 +326,23 @@ pub fn write_bitmap_pixels(dest: &mut BitmapRegion, pixels: &Uint8Array) {
 /// Writes packed 0xRRGGBBAA pixels into dest.
 pub fn write_bitmap_pixels32(dest: &mut BitmapRegion, pixels: &[u32]) {
     return write_region_bitmap(dest, |bitmap| {
-        for py in 0..dest.height {
-            let y = dest.y + py;
-            if y < 0 || y >= bitmap.height as i32 {
-                continue;
+        let (Some((region_x, x, columns)), Some((region_y, y, rows))) = (
+            get_region_axis_span(dest.x, dest.width, bitmap.width),
+            get_region_axis_span(dest.y, dest.height, bitmap.height),
+        ) else {
+            {
+                invalidate_bitmap(bitmap);
+                return;
             }
-            for px in 0..dest.width {
-                let x = dest.x + px;
-                if x < 0 || x >= bitmap.width as i32 {
-                    continue;
-                }
-                let color = pixels[py as usize * dest.width as usize + px as usize];
-                let di = (y as usize * bitmap.width as usize + x as usize) * 4;
-                bitmap.data[di] = ((color >> 24) & 0xff) as u8;
-                bitmap.data[di + 1] = ((color >> 16) & 0xff) as u8;
-                bitmap.data[di + 2] = ((color >> 8) & 0xff) as u8;
-                bitmap.data[di + 3] = (color & 0xff) as u8;
+        };
+        let stride = bitmap.width as usize * 4;
+        let source_stride = dest.width as usize;
+        for row in 0..rows {
+            let si = (region_y + row) * source_stride + region_x;
+            let di = (y + row) * stride + x * 4;
+            let targets = bitmap.data[di..di + columns * 4].chunks_exact_mut(4);
+            for (target, color) in targets.zip(&pixels[si..si + columns]) {
+                target.copy_from_slice(&color.to_be_bytes());
             }
         }
         invalidate_bitmap(bitmap);

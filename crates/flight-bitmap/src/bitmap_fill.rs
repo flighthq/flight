@@ -49,26 +49,19 @@ mod sugar_tests {
 /// Fills the rectangular dest region with a packed RGBA color.
 pub fn fill_bitmap_rectangle(dest: &mut BitmapRegion, color: u32) {
     return write_region_bitmap(dest, |bitmap| {
-        let r = ((color >> 24) & 0xff) as u8;
-        let g = ((color >> 16) & 0xff) as u8;
-        let b = ((color >> 8) & 0xff) as u8;
-        let a = (color & 0xff) as u8;
-        let bw = bitmap.width as i32;
-        for py in 0..dest.height {
-            let y = dest.y + py;
-            if y < 0 || y >= bitmap.height as i32 {
-                continue;
-            }
-            for px in 0..dest.width {
-                let x = dest.x + px;
-                if x < 0 || x >= bw {
-                    continue;
-                }
-                let i = (y as usize * bw as usize + x as usize) * 4;
-                bitmap.data[i] = r;
-                bitmap.data[i + 1] = g;
-                bitmap.data[i + 2] = b;
-                bitmap.data[i + 3] = a;
+        let rgba = color.to_be_bytes();
+        let (Some((_, x, columns)), Some((_, y, rows))) = (
+            get_region_axis_span(dest.x, dest.width, bitmap.width),
+            get_region_axis_span(dest.y, dest.height, bitmap.height),
+        ) else {
+            invalidate_bitmap(bitmap);
+            return;
+        };
+        let stride = bitmap.width as usize * 4;
+        for row in y..y + rows {
+            let start = row * stride + x * 4;
+            for pixel in bitmap.data[start..start + columns * 4].chunks_exact_mut(4) {
+                pixel.copy_from_slice(&rgba);
             }
         }
         invalidate_bitmap(bitmap);
