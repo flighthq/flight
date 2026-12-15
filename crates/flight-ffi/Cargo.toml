@@ -80,9 +80,9 @@ host-media-foundation = ["dep:flight-host-media-foundation-codecs", "dep:flight-
 # the creator returns NULL.
 host-audiotoolbox = ["dep:flight-host-audiotoolbox-codecs"]
 # Links and scans flight-host-gstreamer-codecs: an installed GStreamer, loaded at run time, in the
-# header's FLIGHT_HOST_GSTREAMER section: its availability query and an H.264/H.265 stream codec
-# registration the GL and WGPU video owners take. Default-off and outside `native`; without
-# GStreamer the creator returns NULL.
+# header's FLIGHT_HOST_GSTREAMER section. Exposes its availability query, an AAC host lending
+# decode and codec capabilities, and an H.264/H.265 registration for GL and WGPU video owners.
+# Default-off and outside `native`. Without GStreamer both host and registration return NULL.
 host-gstreamer = ["dep:flight-host-gstreamer-codecs", "dep:flight-video-codec"]
 # Links and scans flight-host-mediacodec-codecs: Android's NDK MediaCodec, loaded at run time, in
 # the header's FLIGHT_HOST_MEDIACODEC section: its availability queries, an AAC decode host lending

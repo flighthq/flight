@@ -515,6 +515,21 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_MEDIACODEC_CODEC_TOKEN_TAG",
         tag: 199,
     },
+    TokenFamily {
+        name: "GStreamer audio host handle",
+        tag_const: "FFI_GSTREAMER_HOST_TOKEN_TAG",
+        tag: 201,
+    },
+    TokenFamily {
+        name: "GStreamer audio host lent decode capabilities",
+        tag_const: "FFI_GSTREAMER_DECODE_TOKEN_TAG",
+        tag: 203,
+    },
+    TokenFamily {
+        name: "GStreamer audio host lent codec capability",
+        tag_const: "FFI_GSTREAMER_CODEC_TOKEN_TAG",
+        tag: 205,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

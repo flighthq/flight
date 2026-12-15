@@ -3,15 +3,27 @@
 //! hashes is committed.
 
 use std::collections::VecDeque;
+use std::future::Future;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
+use std::task::{Context, Poll, Waker};
+
+use flight_entity::{Ref, Uint8Array};
 
 use flight_video_codec::*;
 
 const STREAM_SOURCE: &str = "https://raw.githubusercontent.com/chromium/chromium/bee5ad6727b9b58456e3612489ae8831850df7de/media/test/data";
 
 const STREAM_HASHES: &[(&str, &str)] = &[
+    (
+        "sfx.adts",
+        "37fbe1221a9da383f857b2ce9407892386be93da1f3101545917866476c93cad",
+    ),
+    (
+        "sfx.m4a",
+        "55d22abaade1ba04cc7a5063c4d5ef008be82965b1a1ef6675c3bce6d30acb77",
+    ),
     (
         "test-25fps.h264",
         "c018857e2eb964837dc033d77e56505e2417494f6542864b71a33c6895077db8",
@@ -29,6 +41,22 @@ const STREAM_HASHES: &[(&str, &str)] = &[
         "131ef61d61221b5657ab05ebd08458fb4bf77c171e23e0d0d405b4a5dc9fbc8a",
     ),
 ];
+
+/// Polls `future` to completion on this thread.
+pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
+    let mut future = Box::pin(future);
+    let mut context = Context::from_waker(Waker::noop());
+    loop {
+        match future.as_mut().poll(&mut context) {
+            Poll::Ready(value) => return value,
+            Poll::Pending => std::thread::yield_now(),
+        }
+    }
+}
+
+pub(crate) fn create_byte_handle(bytes: &[u8]) -> Ref<Box<Uint8Array>> {
+    return Arc::new(RwLock::new(bytes.to_vec().into_boxed_slice()));
+}
 
 /// The installed GStreamer, or `None` (with the reason printed) on a machine without one.
 pub(crate) fn load_test_gstreamer() -> Option<flight_host_gstreamer_codecs::GstreamerApi> {
@@ -327,7 +355,7 @@ impl VideoDemuxer for TestElementaryDemuxer {
     }
 }
 
-fn read_verified_stream_file(name: &str) -> Option<Vec<u8>> {
+pub(crate) fn read_verified_stream_file(name: &str) -> Option<Vec<u8>> {
     let expected = STREAM_HASHES
         .iter()
         .find(|(file, _)| *file == name)

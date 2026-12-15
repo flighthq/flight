@@ -1,8 +1,10 @@
 /* Strict C coverage for the GStreamer, MediaCodec, VideoToolbox and AudioToolbox sections of the
  * header and the video owners' stream codec creators. Each provider reports whether it loads on
  * this platform; a provider that loads hands both video owners a registration, and one that does
- * not returns its failure values from every creator. The two AAC hosts' options records behave the
+ * not returns its failure values from every creator. The three AAC hosts' options records behave the
  * same everywhere. */
+
+#define _POSIX_C_SOURCE 200809L
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -11,6 +13,7 @@
 #include <string.h>
 
 #include "flight_ffi.h"
+#include "audio_decode_support.h"
 
 #define CHECK(condition)                                                                          \
   do {                                                                                            \
@@ -118,9 +121,58 @@ static int check_mediacodec(void) {
   return 0;
 }
 
-int main(void) {
+static int check_aac_file(FlightGstreamerAudioHost *host, const char *path, const char *mime) {
+  size_t size = 0;
+  uint8_t *bytes = read_file(path, &size);
+  CHECK(bytes != NULL && size > 0);
+  void *why = flight_explain_gstreamer_audio_host_decode(host, bytes, size, mime);
+  CHECK(why != NULL);
+  CHECK(flight_get_gstreamer_audio_host_decode_explanation_reason(why) == 0);
+  flight_free_gstreamer_audio_host_decode_explanation(why);
+  const void *codec = flight_get_gstreamer_audio_host_codec_capability(host);
+  CHECK(flight_can_play_audio_type((void *)codec, mime));
+  const void *slots = flight_get_gstreamer_audio_host_decode_capabilities(host);
+  char *error = NULL;
+  void *resource = load(slots, bytes, size, mime, &error);
+  free(bytes);
+  CHECK(error == NULL && resource != NULL);
+  CHECK(flight_get_audio_resource_channel_count(resource) == 1);
+  void *data = flight_get_audio_resource_channel_data(resource, 0);
+  CHECK(data != NULL);
+  size_t length = flight_get_float32_array_ref_length(data);
+  CHECK(length >= 10 * 1024 && length <= 14 * 1024);
+  float *samples = malloc(length * sizeof(float));
+  CHECK(samples != NULL);
+  CHECK(flight_read_float32_array_ref(data, 0, samples, length) == length);
+  bool audible = false;
+  for (size_t index = 0; index < length; index++) {
+    audible |= samples[index] > 0.01f || samples[index] < -0.01f;
+  }
+  CHECK(audible);
+  free(samples);
+  flight_free_float32_array_ref(data);
+  flight_free_audio_resource_ref(resource);
+  return 0;
+}
+
+int main(int argc, char **argv) {
   uint32_t gstreamer = flight_explain_gstreamer_api();
   CHECK(gstreamer <= 4);
+  FlightGstreamerAudioHost *host = flight_create_gstreamer_audio_host(NULL);
+  CHECK((host != NULL) == (gstreamer == 0));
+  if (argc == 3) {
+    CHECK(host != NULL);
+    CHECK(check_aac_file(host, argv[1], "audio/aac") == 0);
+    CHECK(check_aac_file(host, argv[2], "audio/mp4") == 0);
+  }
+  if (host != NULL) {
+    const void *codec = flight_get_gstreamer_audio_host_codec_capability(host);
+    CHECK(codec != NULL);
+    CHECK(!flight_can_play_audio_type((void *)codec, "audio/mp4; codecs=opus"));
+    flight_dispose_gstreamer_audio_host(host);
+    CHECK(flight_is_gstreamer_audio_host_disposed(host));
+    CHECK(!flight_can_play_audio_type((void *)codec, "audio/aac"));
+  }
   CHECK(check_registration(gstreamer, flight_create_gstreamer_video_stream_codec_registration,
                            flight_free_gstreamer_video_stream_codec_registration) == 0);
 

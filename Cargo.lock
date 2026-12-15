@@ -1448,6 +1448,8 @@ dependencies = [
 name = "flight-host-gstreamer-codecs"
 version = "0.8.0"
 dependencies = [
+ "flight-audio",
+ "flight-entity",
  "flight-host",
  "flight-host-video-codecs",
  "flight-host-video-native",

@@ -2261,18 +2261,30 @@ fn media_foundation_section_reports_its_platform_and_feeds_the_video_owners_unde
 ))]
 #[test]
 fn platform_codec_sections_report_their_platforms_and_feed_the_video_owners_under_sanitizers() {
-    if let Some(output) = z_compile_link_and_run_against(
+    let directory = std::env::var_os("FLIGHT_VIDEO_VECTORS_DIR").map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/fixtures/video-vectors"),
+        PathBuf::from,
+    );
+    let adts = directory.join("sfx.adts");
+    let m4a = directory.join("sfx.m4a");
+    let required = std::env::var("FLIGHT_GSTREAMER_AAC_TEST").as_deref() == Ok("1");
+    let fixtures = [adts.as_path(), m4a.as_path()];
+    let args: &[&Path] = if required { &fixtures } else { &[] };
+    if let Some(output) = z_compile_link_and_run_with_args(
         Library::HostPlatformCodecs,
         "platform_codecs_host.c",
         "platform_codecs_host",
         true,
         false,
+        args,
     ) {
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(
             stdout.starts_with("flight-ffi platform codecs host: ok"),
             "{stdout}"
         );
+    } else {
+        assert!(!required, "the requested GStreamer AAC C proof did not run");
     }
 }
 

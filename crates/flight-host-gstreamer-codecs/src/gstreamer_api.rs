@@ -9,6 +9,7 @@ use std::ffi::{c_char, c_int, c_uint, c_void};
 /// building Flight never needs GStreamer and a machine without it simply has no provider.
 #[derive(Clone, Copy)]
 pub struct GstreamerApi {
+    pub app_sink_is_eos: unsafe extern "C" fn(*mut c_void) -> c_int,
     pub app_sink_try_pull_sample: unsafe extern "C" fn(*mut c_void, u64) -> *mut c_void,
     pub app_src_end_of_stream: unsafe extern "C" fn(*mut c_void) -> c_int,
     pub app_src_push_buffer: unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int,
@@ -19,6 +20,7 @@ pub struct GstreamerApi {
     pub buffer_unmap: unsafe extern "C" fn(*mut c_void, *mut GstreamerMapInfo),
     pub bus_pop_filtered: unsafe extern "C" fn(*mut c_void, c_uint) -> *mut c_void,
     pub caps_get_structure: unsafe extern "C" fn(*mut c_void, c_uint) -> *mut c_void,
+    pub element_factory_make: unsafe extern "C" fn(*const c_char, *const c_char) -> *mut c_void,
     pub element_get_bus: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
     pub element_set_state: unsafe extern "C" fn(*mut c_void, c_int) -> c_int,
     pub init_check:
@@ -105,6 +107,7 @@ fn read_gstreamer_api() -> Result<GstreamerApi, GstreamerApiExplanationReason> {
         };
     }
     let api = GstreamerApi {
+        app_sink_is_eos: entry!(app, "gst_app_sink_is_eos"),
         app_sink_try_pull_sample: entry!(app, "gst_app_sink_try_pull_sample"),
         app_src_end_of_stream: entry!(app, "gst_app_src_end_of_stream"),
         app_src_push_buffer: entry!(app, "gst_app_src_push_buffer"),
@@ -115,6 +118,7 @@ fn read_gstreamer_api() -> Result<GstreamerApi, GstreamerApiExplanationReason> {
         buffer_unmap: entry!(core, "gst_buffer_unmap"),
         bus_pop_filtered: entry!(core, "gst_bus_pop_filtered"),
         caps_get_structure: entry!(core, "gst_caps_get_structure"),
+        element_factory_make: entry!(core, "gst_element_factory_make"),
         element_get_bus: entry!(core, "gst_element_get_bus"),
         element_set_state: entry!(core, "gst_element_set_state"),
         init_check: entry!(core, "gst_init_check"),
