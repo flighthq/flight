@@ -265,13 +265,17 @@ fn delivers_a_press_and_release_between_two_updates_in_order_and_leaves_the_call
             })
             .collect();
         assert_eq!(physical, raw);
+        // SDL can repeat axis samples and initialize undriven triggers to i16::MIN.
+        // Check the gesture separately from the exact queue comparison above.
+        let mut gesture: Vec<_> = physical
+            .into_iter()
+            .filter(|(kind, index, value)| {
+                *kind != SdlServiceGamepadEventKind::RawAxis || (*index == 0 && *value != 0)
+            })
+            .collect();
+        gesture.dedup_by(|a, b| a.0 == SdlServiceGamepadEventKind::RawAxis && a == b);
         assert_eq!(
-            physical
-                .into_iter()
-                .filter(|(kind, _, value)| {
-                    *kind != SdlServiceGamepadEventKind::RawAxis || *value != 0
-                })
-                .collect::<Vec<_>>(),
+            gesture,
             [
                 (SdlServiceGamepadEventKind::RawButton, 0, 1),
                 (SdlServiceGamepadEventKind::RawAxis, 0, i32::from(i16::MAX)),
