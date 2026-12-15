@@ -18,6 +18,7 @@ enum FfiSdlServiceCarrier {
     GamepadRumble(flight_sdk::HostInputGamepadRumbleCapability),
     GamepadSource(flight_sdk::InputIngressSource),
     MessageDialog(flight_sdk::HostMessageDialogCapability),
+    PowerKeepAwake(flight_sdk::HostPowerKeepAwakeCapability),
     Preferences(flight_sdk::HostPreferencesCapability),
     PreferencesChange(flight_sdk::HostPreferencesChangeCapability),
     Spawn(flight_sdk::HostSpawnCapability),
@@ -204,6 +205,17 @@ fn ffi_resolve_sdl_service_message_dialog(
     Some(carrier)
 }
 
+fn ffi_resolve_sdl_service_power_keep_awake(
+    handle: *const flight_sdk::HostPowerKeepAwakeCapability,
+) -> Option<flight_sdk::HostPowerKeepAwakeCapability> {
+    let FfiSdlServiceCarrier::PowerKeepAwake(carrier) =
+        ffi_find_sdl_service_carrier(handle.addr())?
+    else {
+        return None;
+    };
+    Some(carrier)
+}
+
 fn ffi_resolve_sdl_service_preferences(
     handle: *const flight_sdk::HostPreferencesCapability,
 ) -> Option<flight_sdk::HostPreferencesCapability> {
@@ -316,6 +328,9 @@ pub unsafe extern "C" fn flight_create_sdl_service_host(
         ))?;
         if let Some(value) = &flight_host_sdl::get_sdl_service_dialog_capabilities(&host).message {
             lend(FfiSdlServiceCarrier::MessageDialog(value.clone()))?;
+        }
+        if let Some(value) = flight_host_sdl::get_sdl_service_power_keep_awake_capability(&host) {
+            lend(FfiSdlServiceCarrier::PowerKeepAwake(value.clone()))?;
         }
         if let Some(value) = &flight_host_sdl::get_sdl_service_preferences_capabilities(&host).local
         {
@@ -645,6 +660,26 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_message_dialog(
         .iter()
         .find_map(|(token, carrier)| {
             matches!(carrier, FfiSdlServiceCarrier::MessageDialog(_))
+                .then(|| std::ptr::without_provenance(*token))
+        })
+        .unwrap_or(std::ptr::null())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Lends the stable windowless display keep-awake capability token, accepted by flight_acquire_power_keep_awake, flight_release_power_keep_awake and flight_is_power_keep_awake_active. Calls on the creator thread settle at once; calls from other threads settle on the next flight_pump_sdl_service_host. The screen saver returns only once every SDL owner's hold, window host included, is released. Returns NULL if the host is unavailable or SDL video is unavailable."]
+#[doc = "flight-ffi ownership|borrowed|the SDL service host remains live on its creator thread"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_host_power_keep_awake(
+    host: *mut FfiSdlServiceHostHandle,
+) -> *const flight_sdk::HostPowerKeepAwakeCapability {
+    let Some(entry) = ffi_find_sdl_service_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    entry
+        .carriers
+        .iter()
+        .find_map(|(token, carrier)| {
+            matches!(carrier, FfiSdlServiceCarrier::PowerKeepAwake(_))
                 .then(|| std::ptr::without_provenance(*token))
         })
         .unwrap_or(std::ptr::null())

@@ -143,6 +143,79 @@ fn sdl_service_gamepad_rumble_reaches_a_virtual_pad_from_c() {
     );
 }
 
+#[test]
+fn sdl_service_power_consumer_compiles_as_strict_c() {
+    let compiler = cc::Build::new()
+        .cargo_metadata(false)
+        .target(env!("FLIGHT_FFI_TARGET"))
+        .host(env!("FLIGHT_FFI_HOST"))
+        .opt_level(0)
+        .debug(false)
+        .out_dir(env!("OUT_DIR"))
+        .get_compiler();
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/c_consumer/sdl_services_power.c");
+    run(
+        compiler
+            .to_command()
+            .args([
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-Wpedantic",
+                "-Werror",
+                "-DFLIGHT_HOST_SDL_SERVICES=1",
+                "-fsyntax-only",
+                "-I",
+                env!("OUT_DIR"),
+            ])
+            .arg(source),
+        "compile the SDL service keep-awake consumer against the generated header",
+    );
+}
+
+// C reaches windowless keep-awake through the service's lent token and the stock power functions;
+// two coexisting service owners each keep their own hold on SDL's process-wide screen-saver switch.
+#[test]
+fn sdl_service_power_keep_awake_holds_per_owner_from_c() {
+    let Some(consumer) = z_compile_and_link(
+        Library::HostSdlServices,
+        "sdl_services_power.c",
+        "sdl_services_power",
+        false,
+        false,
+        |_| vec!["-DFLIGHT_HOST_SDL_SERVICES=1".to_string()],
+    ) else {
+        return;
+    };
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = consumer.executable.parent().unwrap().join(format!(
+        "sdl-power-storage-{}-{timestamp}",
+        std::process::id()
+    ));
+    std::fs::create_dir(&root).unwrap();
+    let result = Command::new(&consumer.executable)
+        .arg(root.canonicalize().unwrap())
+        .env("SDL_AUDIODRIVER", "dummy")
+        .env("SDL_VIDEODRIVER", "dummy")
+        .output();
+    std::fs::remove_dir_all(root).unwrap();
+    let result = result.unwrap();
+    assert!(
+        result.status.success(),
+        "SDL service keep-awake C consumer failed: {}{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout).trim(),
+        "flight-ffi sdl service keep-awake: ok"
+    );
+}
+
 // The open-file dialog runs through SDL's zenity driver. A `zenity` script first on PATH stands in for
 // the user: it reports a zenity version and prints the chosen file's absolute path, exactly the
 // output the real program gives SDL. The handle C reads back is the one the SDL host built from it.

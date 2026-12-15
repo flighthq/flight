@@ -68,6 +68,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_service_host_gamepad_rumble",
         ),
         (
+            "get_sdl_service_power_keep_awake_capability",
+            "flight_get_sdl_service_host_power_keep_awake",
+        ),
+        (
             "get_sdl_service_preferences_capabilities",
             "flight_get_sdl_service_host_preferences",
         ),
@@ -137,6 +141,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
         (
             "*const flight_sdk::HostMessageDialogCapability",
             "ffi_resolve_sdl_service_message_dialog",
+        ),
+        (
+            "*const flight_sdk::HostPowerKeepAwakeCapability",
+            "ffi_resolve_sdl_service_power_keep_awake",
         ),
         (
             "*const flight_sdk::HostPreferencesCapability",
