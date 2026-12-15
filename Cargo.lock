@@ -1518,6 +1518,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-host-mediacodec-codecs"
+version = "0.8.0"
+dependencies = [
+ "flight-video-codec",
+ "libloading",
+]
+
+[[package]]
 name = "flight-host-net"
 version = "0.8.0"
 dependencies = [
