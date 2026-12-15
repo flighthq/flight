@@ -20,6 +20,8 @@ pub use contract::SDK_HOST_DECOMPRESS_LZMA;
 pub use contract::compress_deflate;
 pub use contract::compress_deflate_zlib;
 pub use contract::compress_lzma;
+pub use contract::copy_deflate_decode_data;
+pub use contract::decode_deflate_member;
 pub use contract::decompress_deflate;
 pub use contract::decompress_deflate_member;
 pub use contract::decompress_lzma;

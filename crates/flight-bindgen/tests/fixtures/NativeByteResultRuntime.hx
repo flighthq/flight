@@ -36,7 +36,27 @@ class NativeByteResultRuntime {
 		Sys.println('NATIVE_BYTE_RESULT_RUNTIME_OK target=$target bytes=$originalLength');
 	}
 
+	static function verifyPrefix(hex:String, limit:Int, expected:flight.DeflateDecodeFailureReason, consumed:Int):Void {
+		var input = haxe.io.Bytes.ofHex(hex);
+		#if hl
+		var ptr:hl.Bytes = input.getData();
+		#elseif cpp
+		var ptr:cpp.Star<cpp.Void> = untyped __cpp__("(void*){0}->GetBase()", input.getData());
+		#end
+		var raw = 0; // CompressionFraming.Raw
+		var member = flight.Compression.decodeDeflateMember(ptr, input.length, limit, raw);
+		require(member.reason == expected, "wrong member failure");
+		require(member.consumedLength == consumed, "wrong consumed length");
+		var prefix = flight.Compression.copyDeflateDecodeData(member);
+		NativeMemberFfi.free(member);
+		require(prefix.length == 2 && prefix.toBytes().toString() == "AB", "wrong independent prefix");
+		prefix.free();
+	}
+
 	static function main():Void {
+		verifyPrefix("010300fcff4142", 0, flight.DeflateDecodeFailureReason.Incomplete, 7);
+		verifyPrefix("000200fdff41420763", 0, flight.DeflateDecodeFailureReason.Data, 8);
+		verifyPrefix("010300fcff414243", 2, flight.DeflateDecodeFailureReason.OutputLimit, 7);
 		#if hl
 		var input = haxe.io.Bytes.ofString("native-byte-result-native-byte-result");
 		var nativeInput:hl.Bytes = input.getData();
@@ -48,3 +68,15 @@ class NativeByteResultRuntime {
 		#end
 	}
 }
+
+#if hl
+private extern class NativeMemberFfi {
+	@:hlNative("flight", "flight_free_deflate_decode_result")
+	static function free(member:flight._hl.DeflateDecodeResult):Void;
+}
+#elseif cpp
+private extern class NativeMemberFfi {
+	@:native("flight_free_deflate_decode_result")
+	static function free(member:flight._cpp.DeflateDecodeResult):Void;
+}
+#end

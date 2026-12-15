@@ -52,14 +52,14 @@ pub enum DeflateDecodeFailureReason {
     OutputLimit = 6,
 }
 
-/// One decoded DEFLATE or zlib member and the number of input bytes it occupied, counted from the
-/// start of the input (TS `DeflateDecodeResult`). For zlib this includes the header and the Adler-32
-/// trailer; for a raw stream it ends at the byte that holds the final block's last bit. Whatever
-/// follows starts at `consumed_length`.
+/// One member's decoded prefix and input bytes consumed, including framing and partially read bytes.
+/// Only `None` certifies a complete member. On failure the bytes are unverified and the count is
+/// diagnostic, not a boundary at which to restart decoding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeflateDecodeResult {
     pub consumed_length: usize,
     pub data: Box<Uint8Array>,
+    pub reason: DeflateDecodeFailureReason,
 }
 
 /// The compression (encoding) capability group (TS `HostCompressCapabilities`). An omitted slot is

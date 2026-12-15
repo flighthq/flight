@@ -40,12 +40,12 @@ export const DeflateDecodeFailureReason = {
 
 export type DeflateDecodeFailureReason = (typeof DeflateDecodeFailureReason)[keyof typeof DeflateDecodeFailureReason];
 
-// One decoded DEFLATE or zlib member and the number of input bytes it occupied, counted from the start
-// of the input. For zlib that includes the header and the Adler-32 trailer; for a raw stream it ends at
-// the byte holding the final block's last bit. Whatever follows starts at `consumedLength`.
+// Decoded prefix and input bytes consumed, including framing and partially read bytes. Only None
+// certifies a complete member. On failure data is unverified and consumedLength is diagnostic.
 export interface DeflateDecodeResult {
   consumedLength: number;
   data: Uint8Array;
+  reason: DeflateDecodeFailureReason;
 }
 
 // The compression algorithms a container can carry, named by algorithm rather than by any one format's

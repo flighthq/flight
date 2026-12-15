@@ -1,4 +1,6 @@
 import {
+  copyDeflateDecodeData,
+  decodeDeflateMember,
   decompressDeflate,
   decompressDeflateMember,
   explainDeflateDecompress,
@@ -281,6 +283,55 @@ function zlibAbc(): Uint8Array {
 }
 
 const ABC = new TextEncoder().encode('ABC');
+
+describe('copyDeflateDecodeData', () => {
+  it('keeps the prefix independent of the result', () => {
+    const member = decodeDeflateMember(STORED_ABC, 2, CompressionFraming.Raw);
+    const copy = copyDeflateDecodeData(member);
+    member.data.fill(0);
+    expect(copy).toEqual(new Uint8Array([65, 66]));
+  });
+});
+
+describe('decodeDeflateMember', () => {
+  it('stops inside a back-reference after growing the output buffer', () => {
+    const result = decodeDeflateMember(decodeBase64(FIXTURES.HIGH_RATIO), 1025, CompressionFraming.Rfc1950);
+    expect(result.reason).toBe(DeflateDecodeFailureReason.OutputLimit);
+    expect(result.consumedLength).toBe(24);
+    expect(result.data).toEqual(Uint8Array.from({ length: 1025 }, (_, i) => i % 7));
+  });
+
+  it('retains only the bounded prefix and counts bytes through the failure', () => {
+    const { Raw, Rfc1950 } = CompressionFraming;
+    const { None, Incomplete, Data, Header, Dictionary, Checksum, OutputLimit } = DeflateDecodeFailureReason;
+    const corrupt = zlibAbc();
+    corrupt[13] ^= 1;
+    function check(
+      input: Uint8Array,
+      limit: number,
+      framing: CompressionFraming,
+      reason: DeflateDecodeFailureReason,
+      consumedLength: number,
+      prefix: string,
+    ) {
+      const result = decodeDeflateMember(input, limit, framing);
+      const data = new TextEncoder().encode(prefix);
+      expect(result).toEqual({ consumedLength, data, reason });
+      expect(explainDeflateDecompress(input, limit, framing)).toBe(reason);
+      expect(decompressDeflate(input, limit, framing)).toEqual(reason === None ? data : null);
+    }
+    check(new Uint8Array([1, 4, 0, 251, 255, 65, 66]), 0, Raw, Incomplete, 7, 'AB');
+    check(new Uint8Array([1, 4, 0, 251, 255, 65, 66]), 1, Raw, Incomplete, 7, 'A');
+    check(new Uint8Array([0, 2, 0, 253, 255, 65, 66, 7, 99]), 0, Raw, Data, 8, 'AB');
+    check(STORED_ABC, 2, Raw, OutputLimit, 7, 'AB');
+    check(new Uint8Array([0x78]), 0, Rfc1950, Incomplete, 1, '');
+    check(new Uint8Array([0x77, 9, 99]), 0, Rfc1950, Header, 2, '');
+    check(new Uint8Array([0x78, 0x20, 99]), 0, Rfc1950, Dictionary, 2, '');
+    check(corrupt.subarray(0, 12), 0, Rfc1950, Incomplete, 12, 'ABC');
+    check(corrupt, 0, Rfc1950, Checksum, 14, 'ABC');
+    check(zlibAbc(), 3, Rfc1950, None, 14, 'ABC');
+  });
+});
 
 describe('decompressDeflate', () => {
   it('round-trips empty input', () => {

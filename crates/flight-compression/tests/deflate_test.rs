@@ -313,6 +313,61 @@ fn zlib_abc() -> Vec<u8> {
     return out;
 }
 
+mod copy_deflate_decode_data {
+    use super::*;
+
+    #[test]
+    fn keeps_the_prefix_independent_of_the_result() {
+        let mut member = decode_deflate_member(&STORED_ABC, 2, CompressionFraming::Raw);
+        let copy = copy_deflate_decode_data(&member);
+        member.data.fill(0);
+        assert_eq!(&*copy, b"AB");
+    }
+}
+
+mod decode_deflate_member {
+    use super::*;
+
+    #[test]
+    fn stops_inside_a_back_reference_after_growing_the_output_buffer() {
+        let compressed = decode_base64(FIXTURE_HIGH_RATIO);
+        let result = decode_deflate_member(&compressed, 1025, CompressionFraming::Rfc1950);
+        assert_eq!(result.reason, DeflateDecodeFailureReason::OutputLimit);
+        assert_eq!(result.consumed_length, 24);
+        let expected: Vec<u8> = (0..1025).map(|i| (i % 7) as u8).collect();
+        assert_eq!(&*result.data, expected.as_slice());
+    }
+
+    #[test]
+    fn retains_only_the_bounded_prefix_and_counts_bytes_through_the_failure() {
+        use CompressionFraming::{Raw, Rfc1950};
+        use DeflateDecodeFailureReason::*;
+        let mut corrupt = zlib_abc();
+        corrupt[13] ^= 1;
+        let check = |input: &[u8], limit, framing, reason, consumed: usize, prefix: &[u8]| {
+            let result = decode_deflate_member(input, limit, framing);
+            assert_eq!(result.reason, reason);
+            assert_eq!(result.consumed_length, consumed);
+            assert_eq!(&*result.data, prefix);
+            assert_eq!(explain_deflate_decompress(input, limit, framing), reason);
+            assert_eq!(
+                decompress_deflate(input, limit, framing).is_some(),
+                reason == None
+            );
+        };
+        check(&[1, 4, 0, 251, 255, 65, 66], 0, Raw, Incomplete, 7, b"AB");
+        check(&[1, 4, 0, 251, 255, 65, 66], 1, Raw, Incomplete, 7, b"A");
+        check(&[0, 2, 0, 253, 255, 65, 66, 7, 99], 0, Raw, Data, 8, b"AB");
+        check(&STORED_ABC, 2, Raw, OutputLimit, 7, b"AB");
+        check(&[0x78], 0, Rfc1950, Incomplete, 1, b"");
+        check(&[0x77, 9, 99], 0, Rfc1950, Header, 2, b"");
+        check(&[0x78, 0x20, 99], 0, Rfc1950, Dictionary, 2, b"");
+        check(&corrupt[..12], 0, Rfc1950, Incomplete, 12, b"ABC");
+        check(&corrupt, 0, Rfc1950, Checksum, 14, b"ABC");
+        check(&zlib_abc(), 3, Rfc1950, None, 14, b"ABC");
+    }
+}
+
 mod decompress_deflate {
     use super::*;
 
