@@ -371,6 +371,12 @@ of section L applies: a test that fails before and passes after, or a test provi
 7. **A public way to rasterise rich text to a native canvas surface** if the canvas renderer's existing
    entry point does not already serve a caller that owns the surface; record which.
 
+8. **Window state queries.** The window capabilities can set and subscribe but not read: there is no
+   query for whether a window is focused, whether it is fullscreen, its minimised or maximised state,
+   or which screen holds it. A caller tracking these from subscriptions cannot know the state before
+   the first event. Add the reads beside the existing setters and subscriptions, on SDL and winit, in
+   Rust, TypeScript where the host exists, and C.
+
 Left with the adapter: legacy touch numbering and the synthesised mouse stream; clamped positions while
 the pointer is locked; fine-grained decompression message names; enabling build features of
 dependencies; upload de-duplication and queued prefix command buffers.
