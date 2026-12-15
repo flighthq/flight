@@ -379,6 +379,8 @@
       "scene2d-cache-clip-alpha/dom": ["fingerprint", "sceneAssertion", "screenshot"],
       "scene2d-cache-clip-alpha/webgl": ["fingerprint", "sceneAssertion", "screenshot"],
       "scene2d-cache-clip-alpha/webgpu": ["fingerprint", "sceneAssertion", "screenshot"],
+      "scene2d-cache-color-matrix/webgl": ["fingerprint", "sceneAssertion", "screenshot"],
+      "scene2d-cache-color-matrix/webgpu": ["fingerprint", "sceneAssertion", "screenshot"],
       "scene2d-cache/canvas": ["fingerprint", "referenceImage", "sceneAssertion", "screenshot"],
       "scene2d-cache/dom": ["fingerprint", "referenceImage", "sceneAssertion", "screenshot"],
       "scene2d-cache/webgl": ["fingerprint", "referenceImage", "sceneAssertion", "screenshot"],
