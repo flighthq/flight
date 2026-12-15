@@ -1,6 +1,8 @@
 use std::sync::{Arc, RwLock};
 
+use flight_clip::create_clip_region_from_rectangle;
 use flight_entity::Ref;
+use flight_geometry::create_rectangle;
 use flight_node::{NodeRef, add_node_child, remove_node_child};
 use flight_render::{
     RENDER_CACHE_KIND, RenderCache, RenderCacheRefreshOptions, RenderProxies2D,
@@ -167,6 +169,54 @@ mod get_canvas_render_cache_target {
 
 mod refresh_canvas_render_cache {
     use super::*;
+
+    // The cached node's own clip maps in its own space: a nonzero cache origin under a scaled parent
+    // must not shift it.
+    #[test]
+    fn composites_a_cached_clip_in_the_node_space_under_a_scaled_parent() {
+        let canvas = create_test_canvas(100.0, 8.0);
+        let mut screen = create_test_scene_render_state(&canvas);
+        enable_canvas_render_cache(&mut screen);
+        enable_canvas_clip(&mut screen);
+        let mut cache_state = create_canvas_cache_state(&screen);
+        let mut cache_proxies: RenderProxies2D<CanvasRenderState> = test_default();
+        let cache = create_test_cache();
+        let root: NodeRef = create_display_object();
+        let parent = create_display_object();
+        parent.write().unwrap().scale_x = 2.0;
+        parent.write().unwrap().scale_y = 2.0;
+        let parent: NodeRef = parent;
+        let container = create_display_object();
+        container.write().unwrap().clip = Some(create_clip_region_from_rectangle(
+            &create_rectangle(10.0, 0.0, 20.0, 2.0),
+        ));
+        let container: NodeRef = container;
+        // A 40x2 red shape at local x = 5, so the cache origin is (5, 0).
+        let shape = create_test_filled_shape(0xff0000ff, 40.0, 2.0);
+        shape.write().unwrap().x = 5.0;
+        let bounds_state = shape.read().unwrap().data.bounds_state.clone();
+        flight_shape::register_default_shape_bounds_commands(&bounds_state);
+        let shape: NodeRef = shape;
+        add_node_child(&container, &shape);
+        add_node_child(&parent, &container);
+        add_node_child(&root, &parent);
+        refresh_canvas_render_cache(
+            &mut screen,
+            &mut cache_state,
+            &mut cache_proxies,
+            &cache,
+            &container,
+            None,
+        );
+        use_render_cache(&mut screen, &container, cache.clone());
+        render_test_scene(&canvas, &mut screen, &root, None);
+        // Local clip x 10..30 under scale 2 is device x 20..60. A clip shifted by the cache origin
+        // would cover device 30..70 instead.
+        assert_eq!(get_test_pixel(&canvas, 15, 1), [0, 0, 0, 0]);
+        assert_eq!(get_test_pixel(&canvas, 25, 1), [255, 0, 0, 255]);
+        assert_eq!(get_test_pixel(&canvas, 55, 1), [255, 0, 0, 255]);
+        assert_eq!(get_test_pixel(&canvas, 65, 1), [0, 0, 0, 0]);
+    }
 
     #[test]
     fn bakes_the_subtree_and_composites_it_in_place() {

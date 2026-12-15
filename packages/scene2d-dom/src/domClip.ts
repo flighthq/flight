@@ -1,3 +1,4 @@
+import { resolveRenderProxyClipTransform } from '@flighthq/render/contract';
 import type { Scene2DClipHooks, RenderProxy2D, RenderState } from '@flighthq/render/contract';
 import type { Node2D } from '@flighthq/scene2d/contract';
 
@@ -30,10 +31,11 @@ const domScene2DClipHooks: Scene2DClipHooks = {
     const clip = source.clip;
     if (clip === null) return;
     const runtime = getDomRenderStateRuntime(state as DomRenderState);
+    const transform = resolveRenderProxyClipTransform(state, data, source);
     if (clip.contours === null) {
-      pushDomClipRectangle(runtime.domClipStack, clip.rect, data.transform2D);
+      pushDomClipRectangle(runtime.domClipStack, clip.rect, transform);
     } else {
-      pushDomClipContours(runtime.domClipStack, clip.contours, clip.winding, data.transform2D);
+      pushDomClipContours(runtime.domClipStack, clip.contours, clip.winding, transform);
     }
     state.currentClipDepth++;
   },

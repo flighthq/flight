@@ -13,6 +13,7 @@ import {
   isRenderCache,
   isRenderCacheAdapter,
   registerRenderCacheNodeRenderer,
+  resolveRenderProxyClipTransform,
   useRenderCache,
 } from './renderCache.ts';
 import { createRenderProxy2D } from './renderProxy.ts';
@@ -159,6 +160,33 @@ describe('registerRenderCacheNodeRenderer', () => {
     const renderer = { createData: () => null, submit: vi.fn() };
     registerRenderCacheNodeRenderer(state, renderer as any);
     expect(getRenderStateRuntime(state).registries.nodeRenderers.get(RenderCacheKind) ?? null).toBe(renderer);
+  });
+});
+
+describe('resolveRenderProxyClipTransform', () => {
+  it('returns an uncached node transform unchanged', () => {
+    const state = createRenderState();
+    const source = createDisplayObject();
+    const proxy = createRenderProxy2D(state, source);
+    expect(resolveRenderProxyClipTransform(state, proxy, source)).toBe(proxy.transform2D);
+  });
+
+  it('undoes the cache placement so a cached node clip stays in its own space', () => {
+    const state = createRenderState();
+    const source = createDisplayObject();
+    const cache = createRenderCache();
+    cache.transform.tx = 30;
+    cache.transform.ty = 20;
+    useRenderCache(state, source, cache);
+    const proxy = createRenderProxy2D(state, source);
+    proxy.kind = RenderCacheKind;
+    // World: scale 2 at (100, 100), with the placement folded in as the cache adapter does.
+    proxy.transform2D.a = 2;
+    proxy.transform2D.d = 2;
+    proxy.transform2D.tx = 160;
+    proxy.transform2D.ty = 140;
+    const transform = resolveRenderProxyClipTransform(state, proxy, source);
+    expect([transform.a, transform.d, transform.tx, transform.ty]).toEqual([2, 2, 100, 100]);
   });
 });
 

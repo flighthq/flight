@@ -8,7 +8,7 @@
 use flight_clip::ClipRegion;
 use flight_entity::Ref;
 use flight_node::NodeRef;
-use flight_render::{RenderProxy2D, Scene2DClipHooks};
+use flight_render::{RenderProxy2D, Scene2DClipHooks, resolve_render_proxy_clip_transform};
 
 use crate::canvas_clip_rectangle::{
     pop_canvas_clip_rectangle, push_canvas_clip_contours, push_canvas_clip_rectangle,
@@ -59,10 +59,11 @@ fn push_canvas_clip(
         return;
     };
     let clip = clip.read().unwrap();
+    let transform = resolve_render_proxy_clip_transform(state, data, source);
     match &clip.contours {
-        None => push_canvas_clip_rectangle(state, &clip.rect, &data.transform_2d),
+        None => push_canvas_clip_rectangle(state, &clip.rect, &transform),
         Some(contours) => {
-            push_canvas_clip_contours(state, contours, clip.winding, &data.transform_2d);
+            push_canvas_clip_contours(state, contours, clip.winding, &transform);
         }
     }
     state.render.current_clip_depth += 1;

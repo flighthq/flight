@@ -1,6 +1,7 @@
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
-import { createMatrix, multiplyMatrix } from '@flighthq/geometry/contract';
+import { createMatrix, inverseMatrix, multiplyMatrix } from '@flighthq/geometry/contract';
+import type { Matrix } from '@flighthq/geometry/contract';
 import type { NodeAny } from '@flighthq/node/contract';
 import { createSignal } from '@flighthq/signals/contract';
 
@@ -101,6 +102,26 @@ export function registerRenderCacheNodeRenderer(state: RenderState, renderer: No
  * instead of rendering the source subtree. Reuses an existing cache adapter on the source
  * if present. The cache shows nothing until it is refreshed with content.
  */
+/**
+ * The transform a node's own clip maps through. A cached node's transform2D carries its cache
+ * placement (the bake origin, folded in by the cache adapter so the composite lands in place), but its
+ * clip is authored in the node's own space, so the placement is undone first; otherwise a nonzero cache
+ * origin shifts the clip by that origin mapped through the node's world transform. Any other node
+ * returns its transform2D. The returned matrix is scratch storage, valid until the next call.
+ */
+export function resolveRenderProxyClipTransform(
+  state: RenderState,
+  data: Readonly<RenderProxy2D>,
+  source: NodeAny,
+): Readonly<Matrix> {
+  if (data.kind !== RenderCacheKind) return data.transform2D;
+  const cache = getRenderProxyCache(state, source);
+  if (cache === null) return data.transform2D;
+  inverseMatrix(_cacheInverse, cache.transform);
+  multiplyMatrix(_clipTransform, data.transform2D, _cacheInverse);
+  return _clipTransform;
+}
+
 export function useRenderCache(state: RenderState, source: NodeAny, cache: RenderCache): RenderCacheAdapter {
   const existing = getRenderProxyAdapter(state, source);
   if (isRenderCacheAdapter(existing)) {
@@ -111,3 +132,6 @@ export function useRenderCache(state: RenderState, source: NodeAny, cache: Rende
   setRenderProxyAdapter(state, source, adapter);
   return adapter;
 }
+
+const _cacheInverse = createMatrix();
+const _clipTransform = createMatrix();

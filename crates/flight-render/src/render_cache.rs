@@ -3,7 +3,7 @@
 use std::sync::{Arc, RwLock};
 
 use flight_entity::{EntityRuntimeSlot, Ref, allocate_entity};
-use flight_geometry::{create_matrix, multiply_matrix};
+use flight_geometry::{Matrix, create_matrix, inverse_matrix, multiply_matrix};
 use flight_node::NodeRef;
 use flight_signals::{create_signal, emit_signal};
 
@@ -108,6 +108,29 @@ pub fn register_render_cache_node_renderer<S: RenderState>(
     renderer: &'static NodeRenderer<S>,
 ) {
     register_node_renderer(state, RENDER_CACHE_KIND.to_string(), renderer);
+}
+
+/// The transform a node's own clip maps through. A cached node's transform carries its cache
+/// placement (the bake origin, folded in by the cache adapter so the composite lands in place), but
+/// its clip is authored in the node's own space, so the placement is undone first; otherwise a
+/// nonzero cache origin shifts the clip by that origin mapped through the node's world transform.
+/// Any other node returns its transform.
+pub fn resolve_render_proxy_clip_transform<S: RenderState>(
+    state: &S,
+    data: &RenderProxy2D<S>,
+    source: &NodeRef,
+) -> Matrix {
+    if data.kind != RENDER_CACHE_KIND {
+        return data.transform_2d.clone();
+    }
+    let Some(cache) = get_render_proxy_cache(state, source) else {
+        return data.transform_2d.clone();
+    };
+    let mut inverse = create_matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+    inverse_matrix(&mut inverse, &cache.read().unwrap().transform);
+    let mut out = create_matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+    multiply_matrix(&mut out, &data.transform_2d, &inverse);
+    return out;
 }
 
 pub fn use_render_cache<S: RenderState>(

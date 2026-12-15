@@ -259,6 +259,30 @@ mod register_render_cache_node_renderer {
     }
 }
 
+mod resolve_render_proxy_clip_transform {
+    use super::*;
+
+    #[test]
+    fn undoes_the_cache_placement_and_leaves_uncached_nodes_alone() {
+        let mut state = create_render_state();
+        let source = display_node();
+        let mut proxy = create_render_proxy_2d(&mut state, &source);
+        proxy.transform_2d = flight_geometry::create_matrix(2.0, 0.0, 0.0, 2.0, 160.0, 140.0);
+        let unchanged = resolve_render_proxy_clip_transform(&state, &proxy, &source);
+        assert_eq!((unchanged.tx, unchanged.ty), (160.0, 140.0));
+        let cache = Arc::new(RwLock::new(create_render_cache()));
+        cache.write().unwrap().transform.tx = 30.0;
+        cache.write().unwrap().transform.ty = 20.0;
+        use_render_cache(&mut state, &source, cache);
+        proxy.kind = RENDER_CACHE_KIND.to_string();
+        let resolved = resolve_render_proxy_clip_transform(&state, &proxy, &source);
+        assert_eq!(
+            (resolved.a, resolved.d, resolved.tx, resolved.ty),
+            (2.0, 2.0, 100.0, 100.0)
+        );
+    }
+}
+
 mod use_render_cache {
     use super::*;
 
