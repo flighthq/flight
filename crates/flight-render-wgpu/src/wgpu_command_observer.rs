@@ -70,6 +70,8 @@ pub struct WgpuRenderPassBeginRecord {
     pub color_view: wgpu::TextureView,
     pub depth_clear: Option<f32>,
     pub stencil_clear: u32,
+    /// The stencil loaded what an earlier encoder of the same pass stored, rather than clearing.
+    pub stencil_load: bool,
 }
 
 /// The depth attachment a depth-only pass began with.

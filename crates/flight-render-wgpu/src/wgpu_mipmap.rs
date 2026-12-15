@@ -138,6 +138,7 @@ pub fn generate_wgpu_mipmaps(
                 color_view: dst_view.clone(),
                 depth_clear: None,
                 stencil_clear: 0,
+                stencil_load: false,
             });
         });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

@@ -21,6 +21,7 @@ use crate::wgpu_render_target::{
     get_wgpu_render_target_depth_stencil_view, get_wgpu_render_target_extent,
     get_wgpu_render_target_format, get_wgpu_render_target_supersample_scale,
 };
+use crate::wgpu_scissor::set_wgpu_render_pass_scissor_rect;
 use crate::wgpu_screen_render_target::bind_wgpu_screen_render_target;
 
 /// Exclusively borrows the existing encoder for a custom draw in its active pass.
@@ -149,7 +150,7 @@ pub fn begin_wgpu_render_pass<'a>(
     runtime.current_scissor_rect = None;
     runtime.scissor_stack = Vec::new();
 
-    let encoder = record_wgpu_render_pass_encoder(state, target, &color_view, clear);
+    let encoder = record_wgpu_render_pass_encoder(state, target, &color_view, clear, false);
     let index = state.runtime.pass_stack.len() - 1;
     state.runtime.pass_stack[index].has_encoder = true;
     state.runtime.render_pass = Some(encoder);
@@ -235,6 +236,7 @@ fn record_wgpu_render_pass_encoder(
     target: &WgpuRenderTarget,
     color_view: &wgpu::TextureView,
     clear: Option<&RenderTargetClear>,
+    resume: bool,
 ) -> wgpu::RenderPass<'static> {
     let has_color = clear.is_some_and(|clear| clear.color.is_some() || clear.colors.is_some());
     let depth_stencil_view = get_wgpu_render_target_depth_stencil_view(target);
@@ -262,6 +264,7 @@ fn record_wgpu_render_pass_encoder(
             color_view: color_view.clone(),
             depth_clear,
             stencil_clear,
+            stencil_load: resume,
         });
     });
     let encoder = state
@@ -290,9 +293,15 @@ fn record_wgpu_render_pass_encoder(
                     },
                     store: wgpu::StoreOp::Discard,
                 }),
+                // The stencil holds the open contour clips, so it survives a suspend or an inner
+                // pass: stored by every encoder and loaded by a resumed one.
                 stencil_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(stencil_clear),
-                    store: wgpu::StoreOp::Discard,
+                    load: if resume {
+                        wgpu::LoadOp::Load
+                    } else {
+                        wgpu::LoadOp::Clear(stencil_clear)
+                    },
+                    store: wgpu::StoreOp::Store,
                 }),
             }),
             timestamp_writes: None,
@@ -352,7 +361,9 @@ fn resolve_wgpu_clear_color(clear: Option<&RenderTargetClear>) -> wgpu::Color {
 }
 
 /// Re-records the pass's encoder over the same attachments with load, after a suspend or an inner
-/// pass (TS `resumeWgpuRenderPass`).
+/// pass (TS `resumeWgpuRenderPass`). A new encoder starts with a full-target scissor, so the open
+/// clip's scissor is re-issued, and the stencil loads what the earlier encoder stored, so contour
+/// clips stamped before the break still gate draws.
 pub fn resume_wgpu_render_pass(pass: &mut WgpuRenderPass<'_>) {
     let index = pass.index;
     resume_wgpu_render_pass_at(pass.state, index);
@@ -362,11 +373,26 @@ fn resume_wgpu_render_pass_at(state: &mut WgpuRenderState, index: usize) {
     let target = state.runtime.pass_stack[index].target.clone();
     let color_view = bind_wgpu_render_pass_target(state, &target);
     state.runtime.pass_stack[index].color_view = color_view.clone();
-    let encoder = record_wgpu_render_pass_encoder(state, &target, &color_view, None);
+    let encoder = record_wgpu_render_pass_encoder(state, &target, &color_view, None, true);
     state.runtime.pass_stack[index].has_encoder = true;
     let (width, height) = get_wgpu_render_target_extent(&target);
     state.runtime.pass_stack[index].physical_scissor = [0, 0, width, height];
     state.runtime.render_pass = Some(encoder);
+    let Some(rect) = state.runtime.current_scissor_rect else {
+        return;
+    };
+    // An empty clip keeps the 1x1 degenerate scissor its push installed.
+    if rect.width <= 0.0 || rect.height <= 0.0 {
+        set_wgpu_render_pass_scissor_rect(state, 0, 0, 1, 1);
+    } else {
+        set_wgpu_render_pass_scissor_rect(
+            state,
+            rect.x as u32,
+            rect.y as u32,
+            rect.width as u32,
+            rect.height as u32,
+        );
+    }
 }
 
 /// Ends the pass's encoder while leaving the pass open, so a caller can record its own passes into

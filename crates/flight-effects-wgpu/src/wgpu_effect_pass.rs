@@ -171,6 +171,7 @@ pub(crate) fn begin_effect_pass(
             color_view: view.clone(),
             depth_clear: None,
             stencil_clear: 0,
+            stencil_load: false,
         });
     });
     let encoder = flight_render_wgpu::get_wgpu_render_state_runtime_mut(state)

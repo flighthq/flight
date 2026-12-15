@@ -311,6 +311,34 @@ describe('resumeWgpuRenderPass', () => {
     expect(getWgpuRenderStateRuntime(state).renderPass).toBe(pass.encoder);
     endWgpuRenderPass(pass);
   });
+
+  it('re-issues the open clip scissor after an inner pass ends', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const outer = beginWgpuScreenRenderPassForTest(state);
+    const runtime = getWgpuRenderStateRuntime(state);
+    runtime.currentScissorRect = { height: 40, width: 30, x: 10, y: 20 };
+    runtime.scissorStack.push(runtime.currentScissorRect);
+
+    const inner = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 32));
+    endWgpuRenderPass(inner);
+
+    expect(outer.physicalScissor).toEqual([10, 20, 30, 40]);
+    endWgpuRenderPass(outer);
+  });
+
+  it('loads the stencil the suspended encoder stored, so open contour clips still gate draws', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const pass = beginWgpuScreenRenderPassForTest(state);
+    const runtime = getWgpuRenderStateRuntime(state);
+    const beginRenderPass = vi.spyOn(runtime.commandEncoder!, 'beginRenderPass');
+    suspendWgpuRenderPass(pass);
+
+    resumeWgpuRenderPass(pass);
+
+    const attachment = beginRenderPass.mock.calls.at(-1)![0].depthStencilAttachment!;
+    expect([attachment.stencilLoadOp, attachment.stencilStoreOp]).toEqual(['load', 'store']);
+    endWgpuRenderPass(pass);
+  });
 });
 
 describe('suspendWgpuRenderPass', () => {

@@ -18,6 +18,7 @@ import type {
 import { beginWgpuFrame, submitWgpuFrame } from './wgpuFrame.ts';
 import { getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
 import { getWgpuRenderTargetSupersampleScale } from './wgpuRenderTarget.ts';
+import { setWgpuRenderPassScissorRect } from './wgpuScissor.ts';
 import { bindWgpuScreenRenderTarget, isWgpuScreenRenderTarget } from './wgpuScreenRenderTarget.ts';
 
 export type WgpuCustomDraw = { readonly state: WgpuRenderState };
@@ -217,14 +218,21 @@ export function registerWgpuCustomNodeRenderer(
 }
 
 // Re-records the pass's GPU encoder over the same attachments with loadOp 'load', after a suspend or an
-// inner pass. Pixels already drawn are preserved; a suspended pass is resumed exactly once.
+// inner pass. Pixels already drawn are preserved; a suspended pass is resumed exactly once. A new GPU
+// encoder starts with a full-target scissor, so the open clip's scissor is re-issued, and the stencil
+// loads what the earlier encoder stored, so contour clips stamped before the break still gate draws.
 export function resumeWgpuRenderPass(pass: WgpuRenderPass): void {
   if (_customDraws.has(pass.state)) throw new Error('resumeWgpuRenderPass: a custom draw owns this pass');
   const runtime = getWgpuRenderStateRuntime(pass.state);
   pass.colorView = bindWgpuRenderPassTarget(pass.state, pass.target);
-  pass.encoder = recordWgpuRenderPassEncoder(pass.state, pass.target, pass.colorView, undefined);
+  pass.encoder = recordWgpuRenderPassEncoder(pass.state, pass.target, pass.colorView, undefined, true);
   pass.physicalScissor = [0, 0, pass.target.width, pass.target.height];
   runtime.renderPass = pass.encoder;
+  const rect = runtime.currentScissorRect;
+  if (rect === null) return;
+  // An empty clip keeps the 1x1 degenerate scissor its push installed.
+  if (rect.width <= 0 || rect.height <= 0) setWgpuRenderPassScissorRect(pass.state, pass.encoder, 0, 0, 1, 1);
+  else setWgpuRenderPassScissorRect(pass.state, pass.encoder, rect.x, rect.y, rect.width, rect.height);
 }
 
 // Ends the pass's GPU encoder while leaving the pass open, so a caller can record its own render passes
@@ -284,6 +292,7 @@ function recordWgpuRenderPassEncoder(
   target: Readonly<WgpuRenderTarget>,
   colorView: WgpuTextureView,
   clear: Readonly<RenderTargetClear> | undefined,
+  resume: boolean = false,
 ): WgpuRenderPassEncoder {
   const runtime = getWgpuRenderStateRuntime(state);
   const hasColor = clear !== undefined && (clear.color !== undefined || clear.colors !== undefined);
@@ -302,8 +311,10 @@ function recordWgpuRenderPassEncoder(
       depthLoadOp: clear?.depth !== undefined ? 'clear' : 'load',
       depthStoreOp: 'discard',
       stencilClearValue: clear?.stencil ?? 0,
-      stencilLoadOp: 'clear',
-      stencilStoreOp: 'discard',
+      // The stencil holds the open contour clips, so it survives a suspend or an inner pass: stored
+      // by every encoder and loaded by a resumed one.
+      stencilLoadOp: resume ? 'load' : 'clear',
+      stencilStoreOp: 'store',
     },
   });
   encoder.setViewport(0, 0, target.width, target.height, 0, 1);

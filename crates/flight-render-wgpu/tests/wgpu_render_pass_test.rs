@@ -507,6 +507,53 @@ mod resume_wgpu_render_pass {
 
         assert_eq!(block_on(scope.pop()).map(|error| error.to_string()), None);
     }
+
+    #[test]
+    fn re_issues_the_open_clip_scissor_after_an_inner_pass_ends() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let native = get_wgpu_render_state_native_device(&state);
+        let records = record_test_commands(&native);
+        let texture = texture_target_for_test(&state, 32.0, 32.0, None, None);
+        let outer = begin_wgpu_screen_render_pass_for_test(&mut state, None, None, false);
+        let rect = WgpuScissorRect {
+            height: 40.0,
+            width: 30.0,
+            x: 10.0,
+            y: 20.0,
+        };
+        let runtime = get_wgpu_render_state_runtime_mut(outer.state);
+        runtime.current_scissor_rect = Some(rect);
+        runtime.scissor_stack.push(rect);
+
+        let inner = begin_wgpu_render_pass(outer.state, &texture, None);
+        end_wgpu_render_pass(inner);
+
+        let last_scissor = records.lock().unwrap().iter().rev().find_map(|record| {
+            return match record {
+                WgpuCommandRecord::SetScissorRect(rect) => {
+                    Some((rect.x, rect.y, rect.width, rect.height))
+                }
+                _ => None,
+            };
+        });
+        assert_eq!(last_scissor, Some((10, 20, 30, 40)));
+        end_wgpu_render_pass(outer);
+    }
+
+    #[test]
+    fn loads_the_stencil_the_suspended_encoder_stored() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let native = get_wgpu_render_state_native_device(&state);
+        let records = record_test_commands(&native);
+        let mut pass = begin_wgpu_screen_render_pass_for_test(&mut state, None, None, false);
+        assert!(!last_render_pass_begin(&records).stencil_load);
+        suspend_wgpu_render_pass(&mut pass);
+
+        resume_wgpu_render_pass(&mut pass);
+
+        assert!(last_render_pass_begin(&records).stencil_load);
+        end_wgpu_render_pass(pass);
+    }
 }
 
 mod suspend_wgpu_render_pass {
