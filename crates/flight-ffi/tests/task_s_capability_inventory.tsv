@@ -1,5 +1,5 @@
 # task-s capability inventory v1
-# structs=256 root_public=256 contract_only=0 fields=852 callbacks=471 required=377 optional=94 families=331
+# structs=256 root_public=256 contract_only=0 fields=853 callbacks=472 required=377 optional=95 families=332
 kind	crate	source	struct	root_lane	field_index	field	requirement	type_or_signature	arguments	return	async	borrow	carrier
 struct	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public				1 fields
 field	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public	0	tree	non-callback	Option < HostAccessibilityCapability >
@@ -212,11 +212,12 @@ callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowStateCapabil
 callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowStateCapability	public	2	minimize	required	fn(& Ref < AppWindow >) -> ()	& Ref < AppWindow >	()	no	shared	mapped:pointer
 callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowStateCapability	public	3	restore	required	fn(& Ref < AppWindow >) -> ()	& Ref < AppWindow >	()	no	shared	mapped:pointer
 callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowStateCapability	public	4	subscribe_state	optional	fn(WindowStateListener) -> AppUnsubscribe	WindowStateListener	AppUnsubscribe	no	none	needs:nested-callback
-struct	flight-app	crates/flight-app/src/window_types.rs	HostWindowVisibilityCapability	public				4 fields
+struct	flight-app	crates/flight-app/src/window_types.rs	HostWindowVisibilityCapability	public				5 fields
 field	flight-app	crates/flight-app/src/window_types.rs	HostWindowVisibilityCapability	public	0	provider	non-callback	ProviderRef
 callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowVisibilityCapability	public	1	hide	required	fn(& Ref < AppWindow >) -> ()	& Ref < AppWindow >	()	no	shared	mapped:pointer
 callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowVisibilityCapability	public	2	show	required	fn(& Ref < AppWindow >) -> ()	& Ref < AppWindow >	()	no	shared	mapped:pointer
-callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowVisibilityCapability	public	3	subscribe_visibility	optional	fn(WindowVisibilityListener) -> AppUnsubscribe	WindowVisibilityListener	AppUnsubscribe	no	none	needs:nested-callback
+callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowVisibilityCapability	public	3	subscribe_expose	optional	fn(WindowExposeListener) -> AppUnsubscribe	WindowExposeListener	AppUnsubscribe	no	none	needs:nested-callback
+callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowVisibilityCapability	public	4	subscribe_visibility	optional	fn(WindowVisibilityListener) -> AppUnsubscribe	WindowVisibilityListener	AppUnsubscribe	no	none	needs:nested-callback
 struct	flight-app	crates/flight-app/src/window_types.rs	HostWindowZOrderCapability	public				2 fields
 field	flight-app	crates/flight-app/src/window_types.rs	HostWindowZOrderCapability	public	0	provider	non-callback	ProviderRef
 callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowZOrderCapability	public	1	set_always_on_top	required	fn(& Ref < AppWindow >, bool) -> ()	& Ref < AppWindow >, bool	()	no	shared	mapped:pointer
@@ -1418,25 +1419,26 @@ family			F306				1 uses	fn(Vec < String >) -> ClipboardItemsFuture
 family			F307				1 uses	fn(Vec < u8 >, AbortSignal) -> VideoDecodeFuture
 family			F308				1 uses	fn(Vec < u8 >, Option < ImageDecodeOptions >) -> ImageDecodeFuture
 family			F309				1 uses	fn(WindowCloseRequestListener, Arc < dyn Fn () + Send + Sync >) -> AppUnsubscribe
-family			F310				1 uses	fn(WindowMoveListener) -> AppUnsubscribe
-family			F311				1 uses	fn(WindowStateListener) -> AppUnsubscribe
-family			F312				1 uses	fn(WindowVisibilityListener) -> AppUnsubscribe
-family			F313				1 uses	fn(bool) -> ()
-family			F314				2 uses	fn(bool) -> SoftKeyboardSetterFuture
-family			F315				1 uses	fn(bool) -> i32
-family			F316				1 uses	fn(bool, Option < StatusBarAnimation >) -> ()
-family			F317				1 uses	fn(f32) -> AudioDeviceHandle
-family			F318				1 uses	fn(f32) -> PowerIdleState
-family			F319				1 uses	fn(f32) -> bool
-family			F320				1 uses	fn(f64, & mut Vec < ScreenMode >) -> ()
-family			F321				2 uses	fn(f64, Arc < dyn Fn () + Send + Sync >) -> TimerHandle
-family			F322				1 uses	fn(f64, f64) -> Option < Ref < CanvasSurface > >
-family			F323				3 uses	fn(i32) -> ()
-family			F324				1 uses	fn(i32) -> AppProviderFuture < bool >
-family			F325				1 uses	fn(i32) -> Option < GlyphExtents >
-family			F326				1 uses	fn(i32) -> String
-family			F327				1 uses	fn(i32) -> bool
-family			F328				2 uses	fn(i32) -> i32
-family			F329				1 uses	fn(i32, & GamepadRumbleOptions) -> bool
-family			F330				1 uses	fn(u32, & GlyphRasterizeOptions) -> Option < GlyphRasterizedBitmap >
-family			F331				1 uses	fn(u32, Option < bool >) -> ()
+family			F310				1 uses	fn(WindowExposeListener) -> AppUnsubscribe
+family			F311				1 uses	fn(WindowMoveListener) -> AppUnsubscribe
+family			F312				1 uses	fn(WindowStateListener) -> AppUnsubscribe
+family			F313				1 uses	fn(WindowVisibilityListener) -> AppUnsubscribe
+family			F314				1 uses	fn(bool) -> ()
+family			F315				2 uses	fn(bool) -> SoftKeyboardSetterFuture
+family			F316				1 uses	fn(bool) -> i32
+family			F317				1 uses	fn(bool, Option < StatusBarAnimation >) -> ()
+family			F318				1 uses	fn(f32) -> AudioDeviceHandle
+family			F319				1 uses	fn(f32) -> PowerIdleState
+family			F320				1 uses	fn(f32) -> bool
+family			F321				1 uses	fn(f64, & mut Vec < ScreenMode >) -> ()
+family			F322				2 uses	fn(f64, Arc < dyn Fn () + Send + Sync >) -> TimerHandle
+family			F323				1 uses	fn(f64, f64) -> Option < Ref < CanvasSurface > >
+family			F324				3 uses	fn(i32) -> ()
+family			F325				1 uses	fn(i32) -> AppProviderFuture < bool >
+family			F326				1 uses	fn(i32) -> Option < GlyphExtents >
+family			F327				1 uses	fn(i32) -> String
+family			F328				1 uses	fn(i32) -> bool
+family			F329				2 uses	fn(i32) -> i32
+family			F330				1 uses	fn(i32, & GamepadRumbleOptions) -> bool
+family			F331				1 uses	fn(u32, & GlyphRasterizeOptions) -> Option < GlyphRasterizedBitmap >
+family			F332				1 uses	fn(u32, Option < bool >) -> ()

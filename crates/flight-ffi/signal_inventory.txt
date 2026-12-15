@@ -1,4 +1,4 @@
-Signal inventory: 259 occurrences in 49 owning crates (45 named-export, 4 glob-export: flight-assets, flight-loader, flight-net, flight-share; each occurrence counted once under its defining crate) (255 fields, 4 function parameters/returns, 30 Ref-wrapped), 90 payload types
+Signal inventory: 262 occurrences in 49 owning crates (45 named-export, 4 glob-export: flight-assets, flight-loader, flight-net, flight-share; each occurrence counted once under its defining crate) (258 fields, 4 function parameters/returns, 30 Ref-wrapped), 90 payload types
 signal|flight-animation|flight-animation/src/types.rs|AnimationPlayer.on_event|Option<Signal<AnimationClipEvent>>|AnimationClipEvent
 signal|flight-animation|flight-animation/src/types.rs|AnimationPlayer.on_finished|Option<Signal<()>>|()
 signal|flight-animation|flight-animation/src/types.rs|AnimationPlayer.on_looped|Option<Signal<()>>|()
@@ -20,6 +20,7 @@ signal|flight-app|flight-app/src/window_types.rs|AppWindow.on_close|Signal<()>|(
 signal|flight-app|flight-app/src/window_types.rs|AppWindow.on_close_request|Signal<()>|()
 signal|flight-app|flight-app/src/window_types.rs|AppWindow.on_deactivate|Signal<()>|()
 signal|flight-app|flight-app/src/window_types.rs|AppWindow.on_drop_file|Signal<String>|String
+signal|flight-app|flight-app/src/window_types.rs|AppWindow.on_expose|Signal<()>|()
 signal|flight-app|flight-app/src/window_types.rs|AppWindow.on_focus_in|Signal<()>|()
 signal|flight-app|flight-app/src/window_types.rs|AppWindow.on_focus_out|Signal<()>|()
 signal|flight-app|flight-app/src/window_types.rs|AppWindow.on_fullscreen_changed|Signal<()>|()
@@ -82,6 +83,7 @@ signal|flight-input|flight-input/src/types.rs|InputManager.on_key_down|Signal<In
 signal|flight-input|flight-input/src/types.rs|InputManager.on_key_up|Signal<InputKeyboardData>|InputKeyboardData
 signal|flight-input|flight-input/src/types.rs|InputManager.on_pointer_cancel|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputManager.on_pointer_down|Signal<InputPointerData>|InputPointerData
+signal|flight-input|flight-input/src/types.rs|InputManager.on_pointer_enter|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputManager.on_pointer_leave|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputManager.on_pointer_move|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputManager.on_pointer_move_relative|Signal<InputPointerData>|InputPointerData
@@ -98,6 +100,7 @@ signal|flight-input|flight-input/src/types.rs|InputSignals.on_key_down|Signal<In
 signal|flight-input|flight-input/src/types.rs|InputSignals.on_key_up|Signal<InputKeyboardData>|InputKeyboardData
 signal|flight-input|flight-input/src/types.rs|InputSignals.on_pointer_cancel|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputSignals.on_pointer_down|Signal<InputPointerData>|InputPointerData
+signal|flight-input|flight-input/src/types.rs|InputSignals.on_pointer_enter|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputSignals.on_pointer_leave|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputSignals.on_pointer_move|Signal<InputPointerData>|InputPointerData
 signal|flight-input|flight-input/src/types.rs|InputSignals.on_pointer_move_relative|Signal<InputPointerData>|InputPointerData
@@ -260,7 +263,7 @@ signal|flight-tray|flight-tray/src/types.rs|HostTrayInteractionEventsCapability.
 signal|flight-tray|flight-tray/src/types.rs|HostTrayMenuSelectionEventsCapability.get_signal|Arc<dyn Fn(&Ref<TrayIcon>) -> Option<Signal<TrayMenuSelectionEvent>> + Send + Sync>|TrayMenuSelectionEvent
 signal|flight-trianglebatch|flight-trianglebatch/src/types.rs|TriangleBatchSignals.on_cleared|Signal<()>|()
 signal|flight-trianglebatch|flight-trianglebatch/src/types.rs|TriangleBatchSignals.on_invalidated|Signal<u32>|u32
-payload|()|84
+payload|()|85
 payload|(Ref<Notification>, String)|1
 payload|(Ref<Notification>, String, String)|1
 payload|(Ref<TreeViewControllerItem>, bool)|1
@@ -287,7 +290,7 @@ payload|InputGamepadAxisData|2
 payload|InputGamepadButtonData|4
 payload|InputGamepadConnectData|4
 payload|InputKeyboardData|5
-payload|InputPointerData|14
+payload|InputPointerData|16
 payload|InputTextData|5
 payload|InstancedMeshInstanceRemoved|1
 payload|KeyboardEventData|3
@@ -372,6 +375,7 @@ producer|flight-app|AppWindow.on_close|ref-connect
 producer|flight-app|AppWindow.on_close_request|ref-connect
 producer|flight-app|AppWindow.on_deactivate|ref-connect
 producer|flight-app|AppWindow.on_drop_file|skip|payload has no connect wrapper
+producer|flight-app|AppWindow.on_expose|ref-connect
 producer|flight-app|AppWindow.on_focus_in|ref-connect
 producer|flight-app|AppWindow.on_focus_out|ref-connect
 producer|flight-app|AppWindow.on_fullscreen_changed|ref-connect
@@ -434,6 +438,7 @@ producer|flight-input|InputManager.on_key_down|ref-connect
 producer|flight-input|InputManager.on_key_up|ref-connect
 producer|flight-input|InputManager.on_pointer_cancel|ref-connect
 producer|flight-input|InputManager.on_pointer_down|ref-connect
+producer|flight-input|InputManager.on_pointer_enter|ref-connect
 producer|flight-input|InputManager.on_pointer_leave|ref-connect
 producer|flight-input|InputManager.on_pointer_move|ref-connect
 producer|flight-input|InputManager.on_pointer_move_relative|ref-connect
@@ -450,6 +455,7 @@ producer|flight-input|InputSignals.on_key_down|get
 producer|flight-input|InputSignals.on_key_up|get
 producer|flight-input|InputSignals.on_pointer_cancel|get
 producer|flight-input|InputSignals.on_pointer_down|get
+producer|flight-input|InputSignals.on_pointer_enter|get
 producer|flight-input|InputSignals.on_pointer_leave|get
 producer|flight-input|InputSignals.on_pointer_move|get
 producer|flight-input|InputSignals.on_pointer_move_relative|get

@@ -21,7 +21,7 @@ const PRIORITY_CAPABILITIES: &[(&str, &str, usize)] = &[
     ("window", "HostWindowShellCapability", 2),
     ("window", "HostWindowSizeConstraintsCapability", 3),
     ("window", "HostWindowStateCapability", 4),
-    ("window", "HostWindowVisibilityCapability", 3),
+    ("window", "HostWindowVisibilityCapability", 4),
     ("window", "HostWindowZOrderCapability", 1),
     ("screen", "HostScreenChangeCapability", 1),
     ("screen", "HostScreenDetailsCapability", 2),
@@ -601,15 +601,15 @@ fn structural_inventory_has_the_exact_accepted_census() {
         capabilities.iter().filter(|item| item.root_public).count(),
         256
     );
-    assert_eq!(fields, 852);
-    assert_eq!(callbacks.len(), 471);
+    assert_eq!(fields, 853);
+    assert_eq!(callbacks.len(), 472);
     assert_eq!(callbacks.iter().filter(|item| !item.optional).count(), 377);
-    assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 94);
-    assert_eq!(families.len(), 331);
+    assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 95);
+    assert_eq!(families.len(), 332);
 }
 
 #[test]
-fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_81_callbacks() {
+fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_82_callbacks() {
     let capabilities = source_inventory();
     let mut groups = BTreeMap::<&str, (usize, usize)>::new();
     for (group, name, expected_callbacks) in PRIORITY_CAPABILITIES {
@@ -649,7 +649,7 @@ fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_81_callbacks() {
             ("screen", (4, 8)),
             ("surface", (5, 17)),
             ("timer", (1, 3)),
-            ("window", (16, 37)),
+            ("window", (16, 38)),
         ])
     );
     assert_eq!(PRIORITY_CAPABILITIES.len(), 29);
@@ -658,7 +658,7 @@ fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_81_callbacks() {
             .iter()
             .map(|item| item.2)
             .sum::<usize>(),
-        81
+        82
     );
 }
 
@@ -691,7 +691,7 @@ fn parse_generated_inventory() -> GeneratedInventory {
     assert_eq!(
         report.lines().next(),
         Some(
-            "Host capability inventory: 256 structs, 852 fields, 471 callback fields (377 required, 94 optional), 331 signature families"
+            "Host capability inventory: 256 structs, 853 fields, 472 callback fields (377 required, 95 optional), 332 signature families"
         )
     );
     let mut capabilities = Vec::<GeneratedCapability>::new();
@@ -1122,13 +1122,13 @@ fn mapping_report_is_pinned_to_the_frozen_inventory() {
     let report = include_str!("task_s_capability_mapping.md");
     for evidence in [
         "256 structs",
-        "852 fields",
-        "471 callable fields",
+        "853 fields",
+        "472 callable fields",
         "377 required",
-        "94 optional",
-        "331 canonical signature families",
+        "95 optional",
+        "332 canonical signature families",
         "29 callback-bearing leaf structs",
-        "81 callbacks",
+        "82 callbacks",
         "86 public symbols",
     ] {
         assert!(
