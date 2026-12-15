@@ -360,6 +360,10 @@ pub fn upload_wgpu_compressed_texture_container(
             let mip_level = flat % container.mip_levels;
             let slice = flat / container.mip_levels;
             let bytes = &payload[level.byte_offset..level.byte_offset + level.byte_length];
+            // A compressed copy covers whole blocks: a mip smaller than one block (2x2 or 1x1 of a
+            // 4x4 format) still copies one full block, and wgpu validates the extent against the
+            // mip's block-rounded physical size, so the extent is rounded up like the row layout.
+            let block_columns = level.width.div_ceil(info.block_width as usize) as u32;
             let block_rows = level.height.div_ceil(info.block_height as usize) as u32;
             write_wgpu_texture(
                 &native,
@@ -376,15 +380,12 @@ pub fn upload_wgpu_compressed_texture_container(
                 bytes,
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(
-                        level.width.div_ceil(info.block_width as usize) as u32
-                            * info.bytes_per_block,
-                    ),
+                    bytes_per_row: Some(block_columns * info.bytes_per_block),
                     rows_per_image: Some(block_rows),
                 },
                 wgpu::Extent3d {
-                    width: level.width as u32,
-                    height: level.height as u32,
+                    width: block_columns * info.block_width,
+                    height: block_rows * info.block_height,
                     depth_or_array_layers: 1,
                 },
             );

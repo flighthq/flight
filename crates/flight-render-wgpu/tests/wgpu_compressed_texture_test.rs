@@ -341,6 +341,44 @@ mod upload_wgpu_compressed_texture_container {
     }
 
     #[test]
+    fn copies_whole_blocks_for_mips_smaller_than_one_block() {
+        let state = create_state_with_bc();
+        let native = native_of(&state);
+        let records = record_test_commands(&native);
+        let mut mips = container();
+        mips.width = 8;
+        mips.height = 8;
+        mips.mip_levels = 4;
+        mips.levels = vec![
+            level(0, 32, 8, 8),
+            level(32, 8, 4, 4),
+            level(40, 8, 2, 2),
+            level(48, 8, 1, 1),
+        ];
+        let mut texture = None;
+        let error = capture_test_validation_error(&native, || {
+            texture =
+                upload_wgpu_compressed_texture_container(&state, &mips, &[0u8; 56], None, None);
+        });
+        assert!(error.is_none(), "{error:?}");
+        assert_eq!(texture.expect("a native texture").mip_level_count(), 4);
+        let writes = recorded_texture_writes(&records);
+        let layouts: Vec<_> = writes
+            .iter()
+            .map(|write| (write.bytes_per_row, write.rows_per_image, write.size))
+            .collect();
+        assert_eq!(
+            layouts,
+            vec![
+                (Some(16), Some(2), [8, 8, 1]),
+                (Some(8), Some(1), [4, 4, 1]),
+                (Some(8), Some(1), [4, 4, 1]),
+                (Some(8), Some(1), [4, 4, 1]),
+            ]
+        );
+    }
+
+    #[test]
     fn decodes_plain_2d_levels_to_rgba_when_native_support_is_absent() {
         let state = create_state_without_compression();
         let native = native_of(&state);

@@ -151,6 +151,30 @@ describe('uploadWgpuCompressedTextureContainer', () => {
     );
   });
 
+  it('copies whole blocks for mips smaller than one block', async () => {
+    const state = await createWgpuRenderStateForTest();
+    (state.device.features as Set<WgpuFeatureName>).add('texture-compression-bc');
+    const mips = container({
+      height: 8,
+      levels: [
+        { byteLength: 32, byteOffset: 0, height: 8, width: 8 },
+        { byteLength: 8, byteOffset: 32, height: 4, width: 4 },
+        { byteLength: 8, byteOffset: 40, height: 2, width: 2 },
+        { byteLength: 8, byteOffset: 48, height: 1, width: 1 },
+      ],
+      mipLevels: 4,
+      width: 8,
+    });
+    const writeTexture = vi.spyOn(state.device.queue, 'writeTexture');
+    expect(uploadWgpuCompressedTextureContainer(state, mips, new Uint8Array(56))).not.toBeNull();
+    expect(writeTexture.mock.calls.map((call) => [call[2], call[3]])).toEqual([
+      [{ bytesPerRow: 16, rowsPerImage: 2 }, [8, 8, 1]],
+      [{ bytesPerRow: 8, rowsPerImage: 1 }, [4, 4, 1]],
+      [{ bytesPerRow: 8, rowsPerImage: 1 }, [4, 4, 1]],
+      [{ bytesPerRow: 8, rowsPerImage: 1 }, [4, 4, 1]],
+    ]);
+  });
+
   it('decodes plain 2D levels to RGBA when native support is absent', async () => {
     const state = await createWgpuRenderStateForTest();
     const decoder = vi.fn(() => new Uint8Array(64));

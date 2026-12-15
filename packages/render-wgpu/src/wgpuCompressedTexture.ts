@@ -123,15 +123,19 @@ export function uploadWgpuCompressedTextureContainer(
       // WebGPU writeTexture deliberately accepts ArrayBuffer-backed views only. Copy this upload-sized
       // subresource into an ordinary ArrayBuffer view at the API boundary.
       const uploadBytes = new Uint8Array(bytes);
+      // A compressed copy covers whole blocks: a mip smaller than one block (2x2 or 1x1 of a 4x4
+      // format) still copies one full block, and WebGPU validates the extent against the mip's
+      // block-rounded physical size, so the extent is rounded up like the row layout.
+      const blockColumns = Math.ceil(level.width / info.blockWidth);
       const blockRows = Math.ceil(level.height / info.blockHeight);
       state.device.queue.writeTexture(
         { texture, mipLevel, origin: [0, 0, slice] },
         uploadBytes,
         {
-          bytesPerRow: Math.ceil(level.width / info.blockWidth) * info.bytesPerBlock,
+          bytesPerRow: blockColumns * info.bytesPerBlock,
           rowsPerImage: blockRows,
         },
-        [level.width, level.height, 1],
+        [blockColumns * info.blockWidth, blockRows * info.blockHeight, 1],
       );
     }
     return texture;
