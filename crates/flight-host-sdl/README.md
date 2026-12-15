@@ -35,6 +35,7 @@ dependency graph.
 | `dialogs` | `flight-dialog`, `flight-stream` | SDL file, directory, and message dialogs |
 | `filesystem` | `flight-filesystem` | filesystem rooted below caller-supplied storage |
 | `gamepad` | none | windowless SDL standard/raw gamepad ingress and rumble |
+| `power` | none | windowless SDL display keep-awake, counted with every other SDL owner's hold |
 | `preferences` | `flight-preferences` | local storage and in-process change delivery |
 | `timers` | none | monotonic pump-driven timers |
 | `native-services` | all of the above | convenience aggregate |

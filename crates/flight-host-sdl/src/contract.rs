@@ -7,6 +7,7 @@ pub use crate::input_translation::*;
     feature = "dialogs",
     feature = "filesystem",
     feature = "gamepad",
+    feature = "power",
     feature = "preferences",
     feature = "timers"
 ))]

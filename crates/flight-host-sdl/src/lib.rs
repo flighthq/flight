@@ -12,6 +12,7 @@ mod native_power;
     feature = "dialogs",
     feature = "filesystem",
     feature = "gamepad",
+    feature = "power",
     feature = "preferences",
     feature = "timers"
 ))]
@@ -29,6 +30,7 @@ pub use input_translation::*;
     feature = "dialogs",
     feature = "filesystem",
     feature = "gamepad",
+    feature = "power",
     feature = "preferences",
     feature = "timers"
 ))]

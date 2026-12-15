@@ -29,8 +29,14 @@ use flight_host_sdl::{
     explain_sdl_service_failure, get_sdl_service_audio_capabilities,
     get_sdl_service_audio_device_status, get_sdl_service_clipboard_capabilities,
     get_sdl_service_dialog_capabilities, get_sdl_service_file_system_capabilities,
-    get_sdl_service_preferences_capabilities, get_sdl_service_spawn_capability,
-    get_sdl_service_timer_capability, pump_sdl_service_host,
+    get_sdl_service_power_keep_awake_capability, get_sdl_service_preferences_capabilities,
+    get_sdl_service_spawn_capability, get_sdl_service_timer_capability, pump_sdl_service_host,
+};
+#[cfg(unix)]
+use flight_power::{
+    HostPowerKeepAwakeCapability, PowerKeepAwakeAcquireReason, PowerKeepAwakeMode,
+    PowerKeepAwakeReleaseReason, acquire_power_keep_awake, is_power_keep_awake_active,
+    release_power_keep_awake,
 };
 #[cfg(unix)]
 use flight_preferences::{StorageMutationOutcome, StorageValueOutcome};
@@ -62,6 +68,7 @@ fn main() {
     test_clipboard(&mut host);
     test_dialog_facets(&mut host);
     test_audio(&mut host);
+    test_power(&mut host, &root);
 
     let stale_timer = get_sdl_service_timer_capability(&host).clone();
     let stale_audio = get_sdl_service_audio_capabilities(&host)
@@ -540,6 +547,132 @@ fn test_file_system(host: &flight_host_sdl::SdlServiceHost, root: &Path) {
 }
 
 #[cfg(unix)]
+fn acquire_keep_awake_off_thread(
+    host: &mut flight_host_sdl::SdlServiceHost,
+    capability: &HostPowerKeepAwakeCapability,
+) -> PowerKeepAwakeAcquireReason {
+    let capability = capability.clone();
+    let worker =
+        std::thread::spawn(move || block_on(acquire_power_keep_awake(&capability, None)).reason);
+    // Another thread's request waits for the owner's pump, which applies it on the creator thread.
+    while !worker.is_finished() {
+        pump_sdl_service_host(host).unwrap();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    return worker.join().unwrap();
+}
+
+#[cfg(unix)]
+fn create_power_service_host(root: &Path, name: &str) -> flight_host_sdl::SdlServiceHost {
+    let owner_root = root.join(name);
+    std::fs::create_dir_all(&owner_root).unwrap();
+    return create_sdl_service_host(&create_sdl_service_host_options(owner_root, name)).unwrap();
+}
+
+#[cfg(unix)]
+fn get_keep_awake(host: &flight_host_sdl::SdlServiceHost) -> HostPowerKeepAwakeCapability {
+    return get_sdl_service_power_keep_awake_capability(host)
+        .expect("dummy SDL video keep-awake")
+        .clone();
+}
+
+#[cfg(unix)]
+fn is_screen_saver_enabled() -> bool {
+    // SAFETY: the service owners initialized SDL video and the query runs on their creator thread.
+    return unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() };
+}
+
+#[cfg(unix)]
+fn acquire(capability: &HostPowerKeepAwakeCapability) -> PowerKeepAwakeAcquireReason {
+    return block_on(acquire_power_keep_awake(capability, None)).reason;
+}
+
+#[cfg(unix)]
+fn release(capability: &HostPowerKeepAwakeCapability) -> PowerKeepAwakeReleaseReason {
+    return block_on(release_power_keep_awake(capability)).reason;
+}
+
+#[cfg(unix)]
+fn test_power(host: &mut flight_host_sdl::SdlServiceHost, root: &Path) {
+    // The dummy driver has no screen-saver facility, so a real enable or disable is refused and
+    // only SDL's default (already suspended) state can be held. The process-wide overlap of
+    // holders is proven on a live display in sdl_host_test; this covers each owner's lifecycle.
+    let first = get_keep_awake(host);
+    let default_enabled = is_screen_saver_enabled();
+    assert!(!is_power_keep_awake_active(&first));
+    assert_eq!(
+        block_on(acquire_power_keep_awake(
+            &first,
+            Some(PowerKeepAwakeMode::PreventAppSuspension)
+        ))
+        .reason,
+        PowerKeepAwakeAcquireReason::Unavailable
+    );
+    assert_eq!(release(&first), PowerKeepAwakeReleaseReason::Inactive);
+
+    if !default_enabled {
+        // A refused disable leaves no hold and puts back the switch SDL flipped first.
+        // SAFETY: SDL video is initialized and this is the owner's creator thread.
+        let _ = unsafe { sdl3::sys::video::SDL_EnableScreenSaver() };
+        assert!(is_screen_saver_enabled());
+        assert_eq!(acquire(&first), PowerKeepAwakeAcquireReason::Failed);
+        assert!(!is_power_keep_awake_active(&first));
+        assert!(is_screen_saver_enabled());
+        // SAFETY: as above; restores SDL's default for the rest of the suite.
+        let _ = unsafe { sdl3::sys::video::SDL_DisableScreenSaver() };
+    }
+
+    let mut second = create_power_service_host(root, "power-second");
+    let second_keep_awake = get_keep_awake(&second);
+    assert_eq!(acquire(&first), PowerKeepAwakeAcquireReason::Ok);
+    assert_eq!(acquire(&first), PowerKeepAwakeAcquireReason::Ok);
+    assert_eq!(
+        acquire_keep_awake_off_thread(&mut second, &second_keep_awake),
+        PowerKeepAwakeAcquireReason::Ok
+    );
+    assert!(is_power_keep_awake_active(&first));
+    assert!(is_power_keep_awake_active(&second_keep_awake));
+
+    // Each owner releases only its own hold.
+    assert_eq!(release(&first), PowerKeepAwakeReleaseReason::Ok);
+    assert_eq!(release(&first), PowerKeepAwakeReleaseReason::Inactive);
+    assert!(is_power_keep_awake_active(&second_keep_awake));
+
+    // Destroying an owner drops its hold and refuses its stale capability.
+    assert_eq!(
+        acquire_keep_awake_off_thread(host, &first),
+        PowerKeepAwakeAcquireReason::Ok
+    );
+    destroy_sdl_service_host(second).unwrap();
+    assert!(!is_power_keep_awake_active(&second_keep_awake));
+    assert_eq!(
+        acquire(&second_keep_awake),
+        PowerKeepAwakeAcquireReason::Unavailable
+    );
+    assert_eq!(
+        release(&second_keep_awake),
+        PowerKeepAwakeReleaseReason::Inactive
+    );
+    assert!(is_power_keep_awake_active(&first));
+
+    // A capability-level destroy drops the hold and refuses later requests on a live owner.
+    let third = create_power_service_host(root, "power-third");
+    let third_keep_awake = get_keep_awake(&third);
+    assert_eq!(acquire(&third_keep_awake), PowerKeepAwakeAcquireReason::Ok);
+    (third_keep_awake.destroy.as_ref().unwrap())();
+    assert!(!is_power_keep_awake_active(&third_keep_awake));
+    assert_eq!(
+        acquire(&third_keep_awake),
+        PowerKeepAwakeAcquireReason::Unavailable
+    );
+    drop(third);
+
+    assert_eq!(release(&first), PowerKeepAwakeReleaseReason::Ok);
+    assert!(!is_power_keep_awake_active(&first));
+    assert_eq!(is_screen_saver_enabled(), default_enabled);
+}
+
+#[cfg(unix)]
 fn test_preferences(host: &flight_host_sdl::SdlServiceHost, root: &Path) {
     let capabilities = get_sdl_service_preferences_capabilities(host);
     let local = capabilities.local.as_ref().unwrap();
@@ -837,6 +970,12 @@ mod get_sdl_service_dialog_capabilities {
 
 #[cfg(unix)]
 mod get_sdl_service_file_system_capabilities {
+    #[test]
+    fn is_exercised_on_the_main_thread() {}
+}
+
+#[cfg(unix)]
+mod get_sdl_service_power_keep_awake_capability {
     #[test]
     fn is_exercised_on_the_main_thread() {}
 }

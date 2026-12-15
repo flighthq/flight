@@ -46,11 +46,7 @@ use flight_lifecycle::{
     AppLaunchKind, AppLifecycleState, HostLifecycleCapability, LifecycleListener,
     LifecycleUnsubscribe,
 };
-use flight_power::{
-    HostPowerCapabilities, HostPowerKeepAwakeCapability, PowerKeepAwakeAcquireReason,
-    PowerKeepAwakeAcquireResult, PowerKeepAwakeMode, PowerKeepAwakeReleaseReason,
-    PowerKeepAwakeReleaseResult,
-};
+use flight_power::{HostPowerCapabilities, HostPowerKeepAwakeCapability};
 use flight_render_gl::GlContextToken;
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrame, WgpuCanvasFrameError,
@@ -91,9 +87,8 @@ use sdl3::{EventPump, GamepadSubsystem, JoystickSubsystem, Sdl, VideoSubsystem};
 use crate::native_cursor::translate_sdl_cursor;
 use crate::native_locale::create_sdl_app_locale_capability;
 use crate::native_power::{
-    SdlKeepAwakeCommand, SdlKeepAwakeState, acquire_sdl_keep_awake, apply_sdl_keep_awake_command,
-    close_sdl_keep_awake_state, destroy_sdl_keep_awake_state, is_sdl_keep_awake_active,
-    release_sdl_keep_awake,
+    SdlKeepAwakeCommand, SdlKeepAwakeOwner, SdlKeepAwakeState, apply_sdl_keep_awake_command,
+    create_sdl_keep_awake_capability, destroy_sdl_keep_awake_state,
 };
 use crate::{
     SdlGamepadIdMap, build_sdl_gamepad_axis_data, build_sdl_gamepad_button_data,
@@ -465,69 +460,8 @@ fn create_app_loop_capability(state: &Arc<ProviderState>) -> HostAppLoopCapabili
 }
 
 fn create_sdl_power_capabilities(state: &Arc<ProviderState>) -> HostPowerCapabilities {
-    let acquire = state.clone();
-    let release = state.clone();
-    let active = state.clone();
-    let destroy = state.clone();
     return HostPowerCapabilities {
-        keep_awake: Some(HostPowerKeepAwakeCapability {
-            acquire: Arc::new(move |mode| {
-                let state = acquire.clone();
-                Box::pin(async move {
-                    let reason = if mode == PowerKeepAwakeMode::PreventAppSuspension
-                        || !state.alive.load(Ordering::Acquire)
-                    {
-                        PowerKeepAwakeAcquireReason::Unavailable
-                    } else if std::thread::current().id() == state.creator_thread {
-                        acquire_sdl_keep_awake(&mut state.keep_awake.lock().unwrap())
-                    } else {
-                        let (sender, receiver) = oneshot::channel();
-                        state.enqueue(SdlWindowCommand::KeepAwake(SdlKeepAwakeCommand::Acquire(
-                            sender,
-                        )));
-                        receiver
-                            .await
-                            .unwrap_or(PowerKeepAwakeAcquireReason::Unavailable)
-                    };
-                    return PowerKeepAwakeAcquireResult { reason };
-                })
-            }),
-            destroy: Some(Arc::new(move || {
-                if !destroy.alive.load(Ordering::Acquire) {
-                    return;
-                }
-                if std::thread::current().id() == destroy.creator_thread {
-                    destroy_sdl_keep_awake_state(&mut destroy.keep_awake.lock().unwrap());
-                } else {
-                    close_sdl_keep_awake_state(&mut destroy.keep_awake.lock().unwrap());
-                    destroy.enqueue(SdlWindowCommand::KeepAwake(SdlKeepAwakeCommand::Destroy));
-                }
-            })),
-            is_active: Arc::new(move || {
-                active.alive.load(Ordering::Acquire)
-                    && is_sdl_keep_awake_active(&active.keep_awake.lock().unwrap())
-            }),
-            provider: state.provider.clone(),
-            release: Arc::new(move || {
-                let state = release.clone();
-                Box::pin(async move {
-                    let reason = if !state.alive.load(Ordering::Acquire) {
-                        PowerKeepAwakeReleaseReason::Inactive
-                    } else if std::thread::current().id() == state.creator_thread {
-                        release_sdl_keep_awake(&mut state.keep_awake.lock().unwrap())
-                    } else {
-                        let (sender, receiver) = oneshot::channel();
-                        state.enqueue(SdlWindowCommand::KeepAwake(SdlKeepAwakeCommand::Release(
-                            sender,
-                        )));
-                        receiver
-                            .await
-                            .unwrap_or(PowerKeepAwakeReleaseReason::Inactive)
-                    };
-                    return PowerKeepAwakeReleaseResult { reason };
-                })
-            }),
-        }),
+        keep_awake: Some(create_sdl_keep_awake_capability(state, &state.provider)),
         ..HostPowerCapabilities::default()
     };
 }
@@ -3181,6 +3115,24 @@ impl SdlEventLoopShared {
         if let Ok(mut windows) = self.windows.try_borrow_mut() {
             windows.retain(|(id, _)| return *id != window_id);
         }
+    }
+}
+
+impl SdlKeepAwakeOwner for ProviderState {
+    fn enqueue_keep_awake(&self, command: SdlKeepAwakeCommand) {
+        self.enqueue(SdlWindowCommand::KeepAwake(command));
+    }
+
+    fn is_alive(&self) -> bool {
+        return self.alive.load(Ordering::Acquire);
+    }
+
+    fn is_creator_thread(&self) -> bool {
+        return std::thread::current().id() == self.creator_thread;
+    }
+
+    fn keep_awake(&self) -> &Mutex<SdlKeepAwakeState> {
+        return &self.keep_awake;
     }
 }
 

@@ -422,6 +422,52 @@ fn verify_keep_awake(host: &SdlHost) -> HostPowerKeepAwakeCapability {
     return capability.clone();
 }
 
+#[cfg(feature = "power")]
+fn verify_keep_awake_shared_with_service(window: &HostPowerKeepAwakeCapability) {
+    // A service host shares the window host's SDL video, and with it the one screen-saver switch.
+    let root = std::env::current_dir()
+        .unwrap()
+        .join("review-output")
+        .join(format!("flight-host-sdl-keep-awake-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let service_host =
+        create_sdl_service_host(&create_sdl_service_host_options(root.clone(), "keep-awake"))
+            .expect("create a service host beside the window host");
+    let service = get_sdl_service_power_keep_awake_capability(&service_host)
+        .expect("the shared SDL video supplies keep-awake")
+        .clone();
+    assert!(is_power_keep_awake_active(window));
+    assert_eq!(
+        block_on(acquire_power_keep_awake(&service, None)).reason,
+        PowerKeepAwakeAcquireReason::Ok,
+    );
+    assert_eq!(
+        block_on(release_power_keep_awake(window)).reason,
+        PowerKeepAwakeReleaseReason::Ok,
+    );
+    // SAFETY: the SDL screen-saver state is queried on the video thread.
+    assert!(!unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() });
+    assert_eq!(
+        block_on(acquire_power_keep_awake(window, None)).reason,
+        PowerKeepAwakeAcquireReason::Ok,
+    );
+    destroy_sdl_service_host(service_host).expect("destroy the service host");
+    assert!(!is_power_keep_awake_active(&service));
+    // SAFETY: as above.
+    assert!(!unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() });
+    assert_eq!(
+        block_on(release_power_keep_awake(window)).reason,
+        PowerKeepAwakeReleaseReason::Ok,
+    );
+    // SAFETY: as above.
+    assert!(unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() });
+    assert_eq!(
+        block_on(acquire_power_keep_awake(window, None)).reason,
+        PowerKeepAwakeAcquireReason::Ok,
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 fn only_sdl_window_id() -> u32 {
     let mut count = 0;
     // SAFETY: SDL owns the live host window; SDL_GetWindows returns an SDL-allocated pointer array.
@@ -977,6 +1023,8 @@ fn main() {
     (canvas.destroy_surface)(&canvas_surface);
     let surface = create_sdl_host_surface(&host);
     let keep_awake = verify_keep_awake(&host);
+    #[cfg(feature = "power")]
+    verify_keep_awake_shared_with_service(&keep_awake);
     destroy_sdl_host(host).expect("destroy wgpu host");
     assert!(!flight_input::set_input_text_candidate_rectangle(
         &text_input,

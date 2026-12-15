@@ -85,6 +85,8 @@ use flight_media_mixer::{
     get_software_audio_device_status, mix_software_audio_frames, set_software_audio_device_status,
     take_software_audio_mixer_commands,
 };
+#[cfg(feature = "power")]
+use flight_power::HostPowerKeepAwakeCapability;
 #[cfg(feature = "preferences")]
 use flight_preferences::HostPreferencesCapabilities;
 #[cfg(all(unix, feature = "preferences"))]
@@ -99,6 +101,11 @@ use sdl3::sys::audio as sdl_audio;
 
 #[cfg(feature = "gamepad")]
 use crate::native_gamepad::{NativeGamepadBackend, NativeGamepadEvent};
+#[cfg(feature = "power")]
+use crate::native_power::{
+    SdlKeepAwakeCommand, SdlKeepAwakeOwner, SdlKeepAwakeState, apply_sdl_keep_awake_command,
+    create_sdl_keep_awake_capability, destroy_sdl_keep_awake_state,
+};
 
 #[cfg(all(unix, feature = "filesystem"))]
 use flight_stream::{AbortSignal, is_abort_signal_aborted};
@@ -223,6 +230,12 @@ struct ServiceState {
     gamepad_source_handle: Arc<dyn Any + Send + Sync>,
     #[cfg(feature = "gamepad")]
     gamepads: Mutex<BTreeMap<i32, flight_input::InputGamepadConnectData>>,
+    #[cfg(feature = "power")]
+    created_thread: ThreadId,
+    #[cfg(feature = "power")]
+    keep_awake: Mutex<SdlKeepAwakeState>,
+    #[cfg(feature = "power")]
+    keep_awake_commands: Mutex<Vec<SdlKeepAwakeCommand>>,
     #[cfg(all(unix, feature = "preferences"))]
     next_preferences_subscription: AtomicU64,
     #[cfg(all(unix, feature = "preferences"))]
@@ -249,7 +262,7 @@ struct SdlServiceNativeState {
     clipboard_watch: Option<sdl3::event::EventWatch<ClipboardWatch>>,
     #[cfg(feature = "clipboard")]
     _clipboard_events: Option<sdl3::EventSubsystem>,
-    #[cfg(any(feature = "clipboard", feature = "dialogs"))]
+    #[cfg(any(feature = "clipboard", feature = "dialogs", feature = "power"))]
     video: Option<sdl3::VideoSubsystem>,
 }
 
@@ -297,6 +310,8 @@ pub struct SdlServiceHost {
     gamepad_input_source: InputIngressSource,
     #[cfg(feature = "gamepad")]
     gamepad_rumble_capability: HostInputGamepadRumbleCapability,
+    #[cfg(feature = "power")]
+    power_keep_awake_capability: Option<HostPowerKeepAwakeCapability>,
     #[cfg(feature = "preferences")]
     preferences_capabilities: HostPreferencesCapabilities,
     executor: ServiceExecutor,
@@ -661,7 +676,8 @@ pub fn create_sdl_service_host(
         .map_err(|error| service_failure(SdlServiceFailureKind::Gamepad, error))?;
     #[cfg(feature = "audio")]
     let audio = sdl.audio().ok();
-    #[cfg(any(feature = "clipboard", feature = "dialogs"))]
+    // Windowless video serves the clipboard, dialogs, and the process screen-saver switch.
+    #[cfg(any(feature = "clipboard", feature = "dialogs", feature = "power"))]
     let video = sdl.video().ok();
     let provider: ProviderRef = Arc::new(ServiceProviderIdentity);
     #[cfg(feature = "gamepad")]
@@ -691,6 +707,12 @@ pub fn create_sdl_service_host(
         gamepad_source_handle,
         #[cfg(feature = "gamepad")]
         gamepads: Mutex::new(gamepad.connected()),
+        #[cfg(feature = "power")]
+        created_thread: std::thread::current().id(),
+        #[cfg(feature = "power")]
+        keep_awake: Mutex::new(SdlKeepAwakeState::default()),
+        #[cfg(feature = "power")]
+        keep_awake_commands: Mutex::new(Vec::new()),
         #[cfg(all(unix, feature = "preferences"))]
         next_preferences_subscription: AtomicU64::new(1),
         #[cfg(all(unix, feature = "preferences"))]
@@ -733,6 +755,10 @@ pub fn create_sdl_service_host(
     let preferences_capabilities = create_preferences_capabilities(&state)?;
     #[cfg(all(not(unix), feature = "preferences"))]
     let preferences_capabilities = HostPreferencesCapabilities::default();
+    #[cfg(feature = "power")]
+    let power_keep_awake_capability = video
+        .as_ref()
+        .map(|_| create_sdl_keep_awake_capability(&state, &state.provider));
     #[cfg(feature = "dialogs")]
     let dialogs = Arc::new(create_service_dialogs());
     #[cfg(feature = "dialogs")]
@@ -757,7 +783,7 @@ pub fn create_sdl_service_host(
             clipboard_watch,
             #[cfg(feature = "clipboard")]
             _clipboard_events: clipboard_events,
-            #[cfg(any(feature = "clipboard", feature = "dialogs"))]
+            #[cfg(any(feature = "clipboard", feature = "dialogs", feature = "power"))]
             video,
         },
         state,
@@ -775,6 +801,8 @@ pub fn create_sdl_service_host(
         gamepad_input_source,
         #[cfg(feature = "gamepad")]
         gamepad_rumble_capability,
+        #[cfg(feature = "power")]
+        power_keep_awake_capability,
         #[cfg(feature = "preferences")]
         preferences_capabilities,
         executor,
@@ -1164,6 +1192,16 @@ pub fn get_sdl_service_gamepad_rumble_capability(
     return &host.gamepad_rumble_capability;
 }
 
+#[cfg(feature = "power")]
+/// Borrows windowless display keep-awake. None when SDL video is unavailable. SDL keeps one
+/// screen-saver switch per process, so the screen saver returns only after every SDL owner's
+/// hold, window host included, is released.
+pub fn get_sdl_service_power_keep_awake_capability(
+    host: &SdlServiceHost,
+) -> Option<&HostPowerKeepAwakeCapability> {
+    return host.power_keep_awake_capability.as_ref();
+}
+
 #[cfg(feature = "preferences")]
 /// Borrows the isolated preferences capability group.
 pub fn get_sdl_service_preferences_capabilities(
@@ -1276,6 +1314,8 @@ pub fn pump_sdl_service_host(host: &mut SdlServiceHost) -> Result<(), SdlService
     host.native.process_gamepad_events(&host.state)?;
     #[cfg(feature = "clipboard")]
     host.native.process_clipboard_commands(&host.state);
+    #[cfg(feature = "power")]
+    host.state.process_keep_awake_commands();
     #[cfg(feature = "dialogs")]
     if host.native.video.is_some() {
         pump_service_dialogs(&host.native.dialogs);
@@ -1763,6 +1803,15 @@ impl ServiceState {
         }
     }
 
+    #[cfg(feature = "power")]
+    fn process_keep_awake_commands(&self) {
+        // Apply outside the queue lock so a settled future may queue the next request at once.
+        let commands = std::mem::take(&mut *self.keep_awake_commands.lock().unwrap());
+        for command in commands {
+            apply_sdl_keep_awake_command(&mut self.keep_awake.lock().unwrap(), command);
+        }
+    }
+
     fn shutdown(&self) {
         if !self.alive.swap(false, Ordering::AcqRel) {
             return;
@@ -1791,8 +1840,37 @@ impl ServiceState {
         self.gamepad_attachments.lock().unwrap().clear();
         #[cfg(feature = "gamepad")]
         self.gamepad_rumble_commands.lock().unwrap().clear();
+        #[cfg(feature = "power")]
+        {
+            // Queued requests settle as refused; this owner's hold drops while video is still up.
+            let commands = std::mem::take(&mut *self.keep_awake_commands.lock().unwrap());
+            drop(commands);
+            destroy_sdl_keep_awake_state(&mut self.keep_awake.lock().unwrap());
+        }
         #[cfg(feature = "audio")]
         dispose_software_audio_mixer(&self.audio);
+    }
+}
+
+#[cfg(feature = "power")]
+impl SdlKeepAwakeOwner for ServiceState {
+    fn enqueue_keep_awake(&self, command: SdlKeepAwakeCommand) {
+        let mut commands = self.keep_awake_commands.lock().unwrap();
+        if self.alive.load(Ordering::Acquire) {
+            commands.push(command);
+        }
+    }
+
+    fn is_alive(&self) -> bool {
+        return self.alive.load(Ordering::Acquire);
+    }
+
+    fn is_creator_thread(&self) -> bool {
+        return std::thread::current().id() == self.created_thread;
+    }
+
+    fn keep_awake(&self) -> &Mutex<SdlKeepAwakeState> {
+        return &self.keep_awake;
     }
 }
 
@@ -1881,7 +1959,7 @@ impl SdlServiceHost {
         {
             self.native.clipboard_watch.take();
         }
-        #[cfg(any(feature = "clipboard", feature = "dialogs"))]
+        #[cfg(any(feature = "clipboard", feature = "dialogs", feature = "power"))]
         {
             self.native.video.take();
         }
