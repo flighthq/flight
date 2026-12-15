@@ -563,8 +563,12 @@ impl NativeGamepadBackend {
         events: &mut Vec<NativeGamepadEvent>,
     ) -> Result<(), String> {
         match event {
-            Event::JoyDeviceAdded { which, timestamp, .. }
-            | Event::GamepadAdded { which, timestamp, .. } => {
+            Event::JoyDeviceAdded {
+                which, timestamp, ..
+            }
+            | Event::GamepadAdded {
+                which, timestamp, ..
+            } => {
                 if self.joysticks.contains_key(&which) && self.subsystem.is_gamepad(which) {
                     // Keep the original slot when SDL adds a mapping to a raw joystick.
                     if let Some(data) = self.promote(which)? {
@@ -586,14 +590,22 @@ impl NativeGamepadBackend {
                     events.push(NativeGamepadEvent::Disconnect(data));
                 }
             }
-            Event::GamepadRemapped { timestamp, which, .. } => {
+            Event::GamepadRemapped {
+                timestamp, which, ..
+            } => {
                 if self.joysticks.contains_key(&which)
                     && self.subsystem.is_gamepad(which)
                     && let Some(data) = self.promote(which)?
                 {
                     events.extend(data);
                 }
-                self.record_mapped_event(which, timestamp, SdlServiceGamepadEventKind::Remapped, 0, 0);
+                self.record_mapped_event(
+                    which,
+                    timestamp,
+                    SdlServiceGamepadEventKind::Remapped,
+                    0,
+                    0,
+                );
             }
             Event::GamepadAxisMotion {
                 timestamp,

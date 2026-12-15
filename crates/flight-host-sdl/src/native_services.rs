@@ -1207,7 +1207,11 @@ pub fn get_sdl_service_gamepad_connection(
 #[cfg(feature = "gamepad")]
 /// Borrows the last pump's remaps and optional raw events without consuming them.
 pub fn get_sdl_service_gamepad_events(host: &SdlServiceHost) -> &[SdlServiceGamepadEvent] {
-    return host.native.gamepad.as_ref().map_or(&[], |pad| pad.events.as_slice());
+    return host
+        .native
+        .gamepad
+        .as_ref()
+        .map_or(&[], |pad| pad.events.as_slice());
 }
 
 #[cfg(feature = "gamepad")]

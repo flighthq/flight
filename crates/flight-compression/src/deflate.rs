@@ -153,7 +153,9 @@ pub fn decode_deflate_member(
         position: 0,
     };
 
-    let reason = inflate_member(&mut state, framing).err().unwrap_or_default();
+    let reason = inflate_member(&mut state, framing)
+        .err()
+        .unwrap_or_default();
     state.output.truncate(state.output_length);
     return DeflateDecodeResult {
         consumed_length: state.position,

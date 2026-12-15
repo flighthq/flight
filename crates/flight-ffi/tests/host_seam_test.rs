@@ -761,7 +761,10 @@ mod shell_build_section {
             .split_once('{')
             .unwrap()
             .0;
-        assert!(signature.contains("-> *mut flight_sdk::ShellProcess"), "{signature}");
+        assert!(
+            signature.contains("-> *mut flight_sdk::ShellProcess"),
+            "{signature}"
+        );
     }
 
     #[test]

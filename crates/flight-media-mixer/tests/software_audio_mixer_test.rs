@@ -312,7 +312,9 @@ mod create_software_audio_mixer_capabilities {
         let (graph, bus) = play_on_bus(&rig, &[1.0, 0.0, 0.0, 0.0]);
         let is_supported = rig.mixer.is_effect_kind_supported.clone().unwrap();
         assert!(!is_supported("acme:chorus"));
-        assert!(is_supported(AUDIO_REVERB_EFFECT_KIND) && is_supported(AUDIO_COMPRESSOR_EFFECT_KIND));
+        assert!(
+            is_supported(AUDIO_REVERB_EFFECT_KIND) && is_supported(AUDIO_COMPRESSOR_EFFECT_KIND)
+        );
         assert!(is_supported(AUDIO_FILTER_EFFECT_KIND) && is_supported(AUDIO_DELAY_EFFECT_KIND));
         let mut vendor: VendorAudioEffect = flight_entity::allocate_entity();
         initialize_audio_effect(&mut vendor, "acme:chorus");

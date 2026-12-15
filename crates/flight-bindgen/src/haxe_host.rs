@@ -1250,7 +1250,11 @@ mod tests {
         for guard in ["FLIGHT_HOST_WINIT", "FLIGHT_HOST_SDL"] {
             let loan = function(
                 &[],
-                ("* const flight_sdk :: HostWindowFocusCapability", true, None),
+                (
+                    "* const flight_sdk :: HostWindowFocusCapability",
+                    true,
+                    None,
+                ),
                 Some(("borrowed", "HostWindowFocusCapability")),
             );
             assert_eq!(

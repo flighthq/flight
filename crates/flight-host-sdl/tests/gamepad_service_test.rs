@@ -455,7 +455,11 @@ fn mapped_remaps_and_opt_in_controls_leave_the_queue_and_slot_intact() {
     assert_eq!(events[0].kind, SdlServiceGamepadEventKind::Remapped);
     assert_eq!(events[0].instance_id, pad.0);
     assert_eq!(get_sdl_service_gamepad_connection(&host, 0), Some(before));
-    assert!(caller.poll_iter().any(|event| matches!(event, sdl3::event::Event::GamepadRemapped { .. })));
+    assert!(
+        caller
+            .poll_iter()
+            .any(|event| matches!(event, sdl3::event::Event::GamepadRemapped { .. }))
+    );
     pump_sdl_service_host(&mut host).unwrap();
     assert!(get_sdl_service_gamepad_events(&host).is_empty());
     // SAFETY: the test attached this virtual joystick.

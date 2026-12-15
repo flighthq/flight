@@ -8607,13 +8607,10 @@ fn lower_result_return(ret: Option<String>) -> (Option<String>, &'static str) {
     let Some(ty) = ret.as_deref() else {
         return (ret, "");
     };
-    let Some(ok) = ty
-        .strip_prefix("Result<")
-        .and_then(|rest| {
-            rest.strip_suffix(", String>")
-                .or_else(|| rest.strip_suffix(", FlightError>"))
-        })
-    else {
+    let Some(ok) = ty.strip_prefix("Result<").and_then(|rest| {
+        rest.strip_suffix(", String>")
+            .or_else(|| rest.strip_suffix(", FlightError>"))
+    }) else {
         return (ret, "");
     };
     let ok = ok.trim();
