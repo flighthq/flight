@@ -2524,6 +2524,40 @@ fn native_canvas_scene_renders_through_the_canvas_renderer_under_sanitizers() {
     );
 }
 
+// A caller-owned native Canvas surface renders rich text through the public scene path from strict C:
+// two runs of "AA" read back in their own formatted colours.
+#[cfg(all(feature = "host-canvas", feature = "host-text"))]
+#[test]
+fn native_canvas_surface_draws_rich_text_through_the_public_scene_path_under_sanitizers() {
+    let text = text_fixture::write();
+    let Some(consumer) = z_compile_and_link(
+        Library::HostCanvasText,
+        "native_canvas_rich_text.c",
+        "native_canvas_rich_text",
+        true,
+        false,
+        |_| {
+            return vec![
+                "-DFLIGHT_HOST_CANVAS=1".to_string(),
+                "-DFLIGHT_HOST_TEXT=1".to_string(),
+            ];
+        },
+    ) else {
+        return;
+    };
+    let output = consumer.command().arg(&text.font).output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi native canvas rich text: ok"
+    );
+}
+
 // A canvas host created over a live text host draws a text label in the generated font through the
 // canvas renderer from strict C: the glyph's pixels read back in the label's color, and once the
 // text host is disposed the canvas host keeps drawing but text draws nothing.
