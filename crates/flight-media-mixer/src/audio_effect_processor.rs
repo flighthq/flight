@@ -1,20 +1,27 @@
 //! flight-compiler: rust-only
 
 use std::f32::consts::PI;
+use std::sync::Arc;
 
-use flight_audio_effects::{
-    AUDIO_DELAY_EFFECT_KIND, AUDIO_FILTER_EFFECT_KIND, AudioDelayEffect, AudioEffect,
-    AudioFilterEffect, AudioFilterType,
-};
+use flight_audio_effects::{AudioDelayEffect, AudioEffect, AudioFilterEffect, AudioFilterType};
 
-/// The running state of one effect in a bus chain, built from its descriptor at the device rate.
-pub(crate) enum AudioEffectProcessor {
-    Delay(AudioDelayProcessor),
-    Filter(AudioFilterProcessor),
+/// The running state of one effect in one bus or source chain: built by its kind's factory when the
+/// chain is set, owned by that chain alone, and run on the audio thread. `process` works in place
+/// over interleaved stereo frames and must not allocate, block or touch the mixer.
+pub trait SoftwareAudioEffectProcessor: Send {
+    fn process(&mut self, frames: &mut [f32]);
 }
 
+// flight-lint: allow(contract-vocabulary) the open processor family is a boxed trait object built by a shared factory callback, the Rust shape of a caller-supplied engine extension
+/// Builds a fresh processor for one effect descriptor at the device's sample rate, or `None` when
+/// the descriptor is not one it handles. It runs on the thread that sets a chain, never on the audio
+/// thread, so it may allocate everything the processor needs up front.
+pub type SoftwareAudioEffectProcessorFactory = Arc<
+    dyn Fn(&dyn AudioEffect, f32) -> Option<Box<dyn SoftwareAudioEffectProcessor>> + Send + Sync,
+>;
+
 /// A feedback delay line per channel.
-pub(crate) struct AudioDelayProcessor {
+struct AudioDelayProcessor {
     feedback: f32,
     lines: [Vec<f32>; 2],
     mix: f32,
@@ -22,7 +29,7 @@ pub(crate) struct AudioDelayProcessor {
 }
 
 /// A second-order filter in direct form I, one history per channel.
-pub(crate) struct AudioFilterProcessor {
+struct AudioFilterProcessor {
     a1: f32,
     a2: f32,
     b0: f32,
@@ -48,27 +55,6 @@ fn create_audio_delay_processor(
         mix: finite_or(effect.mix, 0.0).clamp(0.0, 1.0),
         position: 0,
     };
-}
-
-/// The processor for `effect` at `sample_rate`, or `None` for a kind this mixer has no handler for.
-pub(crate) fn create_audio_effect_processor(
-    effect: &dyn AudioEffect,
-    sample_rate: f32,
-) -> Option<AudioEffectProcessor> {
-    let any: &dyn std::any::Any = effect;
-    if let Some(filter) = any.downcast_ref::<AudioFilterEffect>() {
-        return Some(AudioEffectProcessor::Filter(create_audio_filter_processor(
-            filter,
-            sample_rate,
-        )));
-    }
-    if let Some(delay) = any.downcast_ref::<AudioDelayEffect>() {
-        return Some(AudioEffectProcessor::Delay(create_audio_delay_processor(
-            delay,
-            sample_rate,
-        )));
-    }
-    return None;
 }
 
 // The coefficients are the standard second-order audio equalizer forms, normalized by a0. The shelves
@@ -141,13 +127,32 @@ fn create_audio_filter_processor(
     };
 }
 
-fn finite_or(value: f32, fallback: f32) -> f32 {
-    return if value.is_finite() { value } else { fallback };
+// flight-lint: allow(contract-vocabulary) returns the boxed processor the registry's factory type requires
+/// The built-in delay processor for an `AudioDelayEffect` at `sample_rate`: a feedback line per
+/// channel at `delay_time`, with `feedback` and `mix`. Any other descriptor returns `None`.
+pub fn create_software_audio_delay_effect_processor(
+    effect: &dyn AudioEffect,
+    sample_rate: f32,
+) -> Option<Box<dyn SoftwareAudioEffectProcessor>> {
+    let any: &dyn std::any::Any = effect;
+    let delay = any.downcast_ref::<AudioDelayEffect>()?;
+    return Some(Box::new(create_audio_delay_processor(delay, sample_rate)));
 }
 
-/// Whether this mixer applies effects of `kind`.
-pub(crate) fn is_audio_effect_kind_processed(kind: &str) -> bool {
-    return kind == AUDIO_DELAY_EFFECT_KIND || kind == AUDIO_FILTER_EFFECT_KIND;
+// flight-lint: allow(contract-vocabulary) returns the boxed processor the registry's factory type requires
+/// The built-in filter processor for an `AudioFilterEffect` at `sample_rate`: a second-order filter
+/// per channel. Any other descriptor returns `None`.
+pub fn create_software_audio_filter_effect_processor(
+    effect: &dyn AudioEffect,
+    sample_rate: f32,
+) -> Option<Box<dyn SoftwareAudioEffectProcessor>> {
+    let any: &dyn std::any::Any = effect;
+    let filter = any.downcast_ref::<AudioFilterEffect>()?;
+    return Some(Box::new(create_audio_filter_processor(filter, sample_rate)));
+}
+
+fn finite_or(value: f32, fallback: f32) -> f32 {
+    return if value.is_finite() { value } else { fallback };
 }
 
 fn process_audio_delay(delay: &mut AudioDelayProcessor, frames: &mut [f32]) {
@@ -162,14 +167,6 @@ fn process_audio_delay(delay: &mut AudioDelayProcessor, frames: &mut [f32]) {
     }
 }
 
-/// Runs `processor` in place over interleaved stereo `frames`.
-pub(crate) fn process_audio_effect(processor: &mut AudioEffectProcessor, frames: &mut [f32]) {
-    match processor {
-        AudioEffectProcessor::Delay(delay) => process_audio_delay(delay, frames),
-        AudioEffectProcessor::Filter(filter) => process_audio_filter(filter, frames),
-    }
-}
-
 // History per channel: [x1, x2, y1, y2].
 fn process_audio_filter(filter: &mut AudioFilterProcessor, frames: &mut [f32]) {
     for frame in frames.chunks_exact_mut(2) {
@@ -181,5 +178,17 @@ fn process_audio_filter(filter: &mut AudioFilterProcessor, frames: &mut [f32]) {
             filter.history[channel] = [x, x1, y, y1];
             *sample = y;
         }
+    }
+}
+
+impl SoftwareAudioEffectProcessor for AudioDelayProcessor {
+    fn process(&mut self, frames: &mut [f32]) {
+        process_audio_delay(self, frames);
+    }
+}
+
+impl SoftwareAudioEffectProcessor for AudioFilterProcessor {
+    fn process(&mut self, frames: &mut [f32]) {
+        process_audio_filter(self, frames);
     }
 }

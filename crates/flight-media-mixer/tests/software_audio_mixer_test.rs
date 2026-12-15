@@ -74,6 +74,37 @@ struct VendorAudioEffect {
 
 impl_audio_effect!(VendorAudioEffect);
 
+// A caller processor that scales every sample: enough to see it run, with no allocation in process.
+struct ScaleProcessor {
+    gain: f32,
+}
+
+impl SoftwareAudioEffectProcessor for ScaleProcessor {
+    fn process(&mut self, frames: &mut [f32]) {
+        for sample in frames.iter_mut() {
+            *sample *= self.gain;
+        }
+    }
+}
+
+// A factory for "acme:gain" that counts how many processors it builds.
+fn counting_gain_factory(
+    gain: f32,
+    built: &Arc<AtomicUsize>,
+) -> SoftwareAudioEffectProcessorFactory {
+    let built = built.clone();
+    return Arc::new(move |_effect, _sample_rate| {
+        built.fetch_add(1, Ordering::SeqCst);
+        return Some(Box::new(ScaleProcessor { gain }) as Box<dyn SoftwareAudioEffectProcessor>);
+    });
+}
+
+fn vendor_effect(kind: &str) -> AudioEffectRef {
+    let mut vendor: VendorAudioEffect = flight_entity::allocate_entity();
+    initialize_audio_effect(&mut vendor, kind);
+    return Arc::new(RwLock::new(vendor));
+}
+
 fn mix(rig: &Rig, frames: usize) -> Vec<f32> {
     let mut out = vec![9.0; frames * 2];
     mix_software_audio_frames(&mut out, &rig.state, rig.handle);
@@ -648,6 +679,44 @@ mod get_software_audio_device_status {
     }
 }
 
+mod is_software_audio_effect_kind_registered {
+    use super::*;
+
+    // A new mixer processes the built-in delay and filter only. Reverb and compressor are described
+    // by flight-audio-effects but have no built-in processor here, until a caller registers one.
+    #[test]
+    fn starts_with_the_delay_and_filter_built_ins_only() {
+        let rig = rig();
+        assert!(is_software_audio_effect_kind_registered(
+            &rig.state,
+            AUDIO_DELAY_EFFECT_KIND
+        ));
+        assert!(is_software_audio_effect_kind_registered(
+            &rig.state,
+            AUDIO_FILTER_EFFECT_KIND
+        ));
+        for kind in [
+            AUDIO_REVERB_EFFECT_KIND,
+            AUDIO_COMPRESSOR_EFFECT_KIND,
+            "acme:gain",
+        ] {
+            assert!(
+                !is_software_audio_effect_kind_registered(&rig.state, kind),
+                "{kind}"
+            );
+        }
+        register_software_audio_effect_processor(
+            &rig.state,
+            AUDIO_REVERB_EFFECT_KIND,
+            Some(counting_gain_factory(1.0, &Arc::new(AtomicUsize::new(0)))),
+        );
+        assert!(is_software_audio_effect_kind_registered(
+            &rig.state,
+            AUDIO_REVERB_EFFECT_KIND
+        ));
+    }
+}
+
 mod mix_software_audio_frames {
     use super::*;
 
@@ -683,6 +752,107 @@ mod mix_software_audio_frames {
         start(&rig);
         start(&rig);
         assert_samples(&mix(&rig, 1), &[0.2, 1.0]);
+    }
+}
+
+mod register_software_audio_effect_processor {
+    use super::*;
+
+    // The caller's processor runs inside the actual mixer: a bus chain with the registered kind is
+    // scaled, the capabilities and explain query now accept the kind, each chain gets its own fresh
+    // processor, and mixing never builds another one.
+    #[test]
+    fn runs_a_caller_processor_on_a_bus_with_a_fresh_instance_per_chain() {
+        let rig = rig();
+        let built = Arc::new(AtomicUsize::new(0));
+        let effect = vendor_effect("acme:gain");
+        assert_eq!(
+            flight_media::explain_audio_mixer_effect(&rig.mixer, &effect),
+            flight_media::contract::AudioEffectExplanationReason::KindUnsupported
+        );
+        register_software_audio_effect_processor(
+            &rig.state,
+            "acme:gain",
+            Some(counting_gain_factory(0.25, &built)),
+        );
+        assert!((rig.mixer.is_effect_kind_supported.clone().unwrap())(
+            "acme:gain"
+        ));
+        assert!((rig
+            .device
+            .is_source_effect_kind_supported
+            .clone()
+            .unwrap())("acme:gain"));
+        assert_eq!(
+            flight_media::explain_audio_mixer_effect(&rig.mixer, &effect),
+            flight_media::contract::AudioEffectExplanationReason::Ready
+        );
+        let (graph, bus) = play_on_bus(&rig, &[1.0, 0.5, 0.0, 0.0]);
+        let quiet = (rig.mixer.create_bus_node)(graph, 1.0, 0.0);
+        let chain: Vec<AudioEffectRef> = vec![effect];
+        let set_effects = rig.mixer.set_bus_node_effects.clone().unwrap();
+        assert!(set_effects(graph, bus, &chain));
+        assert!(set_effects(graph, quiet, &chain));
+        assert_eq!(built.load(Ordering::SeqCst), 2);
+        assert_samples(&mix(&rig, 2), &[0.25, 0.25, 0.125, 0.125]);
+        for _ in 0..8 {
+            mix(&rig, 64);
+        }
+        assert_eq!(built.load(Ordering::SeqCst), 2);
+    }
+
+    // Chains already set keep the processors they were built with; a chain set after the kind is
+    // unregistered leaves it out, and the explain query reports it unsupported again.
+    #[test]
+    fn unregistering_affects_only_chains_set_afterwards() {
+        let rig = rig();
+        let built = Arc::new(AtomicUsize::new(0));
+        register_software_audio_effect_processor(
+            &rig.state,
+            "acme:gain",
+            Some(counting_gain_factory(0.5, &built)),
+        );
+        let (graph, bus) = play_on_bus(&rig, &[1.0; 8]);
+        let effect = vendor_effect("acme:gain");
+        let chain: Vec<AudioEffectRef> = vec![effect.clone()];
+        let set_effects = rig.mixer.set_bus_node_effects.clone().unwrap();
+        assert!(set_effects(graph, bus, &chain));
+        register_software_audio_effect_processor(&rig.state, "acme:gain", None);
+        assert!(!is_software_audio_effect_kind_registered(
+            &rig.state,
+            "acme:gain"
+        ));
+        assert_samples(&mix(&rig, 1), &[0.5, 0.5]);
+        assert!(set_effects(graph, bus, &chain));
+        assert_samples(&mix(&rig, 1), &[1.0, 1.0]);
+        assert_eq!(
+            flight_media::explain_audio_mixer_effect(&rig.mixer, &effect),
+            flight_media::contract::AudioEffectExplanationReason::KindUnsupported
+        );
+        assert_eq!(built.load(Ordering::SeqCst), 1);
+    }
+
+    // The registry belongs to one mixer: registering on it changes no other mixer.
+    #[test]
+    fn registers_per_mixer_without_ambient_state() {
+        let first = rig();
+        let second = rig();
+        register_software_audio_effect_processor(
+            &first.state,
+            "acme:gain",
+            Some(counting_gain_factory(0.5, &Arc::new(AtomicUsize::new(0)))),
+        );
+        assert!(is_software_audio_effect_kind_registered(
+            &first.state,
+            "acme:gain"
+        ));
+        assert!(!is_software_audio_effect_kind_registered(
+            &second.state,
+            "acme:gain"
+        ));
+        assert!(!(second.mixer.is_effect_kind_supported.clone().unwrap())(
+            "acme:gain"
+        ));
     }
 }
 

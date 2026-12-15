@@ -4,11 +4,11 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use crate::audio_effect_processor::{
-    AudioEffectProcessor, create_audio_effect_processor, is_audio_effect_kind_processed,
-    process_audio_effect,
+    SoftwareAudioEffectProcessor, SoftwareAudioEffectProcessorFactory,
+    create_software_audio_delay_effect_processor, create_software_audio_filter_effect_processor,
 };
 use crate::audio_spatial_processor::{
     AudioEmitterPlacement, AudioListenerPlacement, apply_audio_spatial_gains,
@@ -16,7 +16,7 @@ use crate::audio_spatial_processor::{
     get_default_audio_listener_placement,
 };
 
-use flight_audio_effects::AudioEffectRef;
+use flight_audio_effects::{AUDIO_DELAY_EFFECT_KIND, AUDIO_FILTER_EFFECT_KIND, AudioEffectRef};
 use flight_host::{
     AudioBufferHandle, AudioBusNodeHandle, AudioDeviceHandle, AudioMixerGraphHandle,
     AudioSourceHandle, ProviderRef,
@@ -46,7 +46,7 @@ struct AudioBusState {
     gain: f32,
     pan: f32,
     /// The ordered effect chain, run before the bus's gain and pan.
-    effects: Vec<AudioEffectProcessor>,
+    effects: Vec<Box<dyn SoftwareAudioEffectProcessor>>,
     /// The bus this one feeds, or `None` for the graph's master.
     parent: Option<i32>,
     /// Post-fader copies of the bus's output into other buses, as (bus, gain).
@@ -101,7 +101,7 @@ struct AudioSourceState {
     duration_frames: Option<f64>,
     ended: Option<Arc<dyn Fn() + Send + Sync>>,
     /// The ordered effect chain, run on the source's frames before its gain and pan.
-    effects: Vec<AudioEffectProcessor>,
+    effects: Vec<Box<dyn SoftwareAudioEffectProcessor>>,
     gain: f32,
     pan: f32,
     playback_rate: f32,
@@ -145,6 +145,9 @@ pub enum SoftwareAudioDeviceStatus {
 /// takes its commands, opens native streams, and feeds them from [`mix_software_audio_frames`].
 pub struct SoftwareAudioMixer {
     alive: AtomicBool,
+    // This mixer's own processor factories by effect kind. A chain is built from them when it is set,
+    // so registering or unregistering a kind changes only chains set afterwards.
+    effect_processors: RwLock<BTreeMap<String, SoftwareAudioEffectProcessorFactory>>,
     graph: Mutex<AudioGraphState>,
     next_handle: AtomicI32,
     provider: ProviderRef,
@@ -350,9 +353,25 @@ fn create_audio_stream_source(
 }
 
 /// Creates a live mixer whose capabilities carry the host's provider identity.
+/// Creates a mixer that processes the built-in delay and filter effects: it registers
+/// [`create_software_audio_delay_effect_processor`] and
+/// [`create_software_audio_filter_effect_processor`] on itself, and nothing anywhere else. The
+/// reverb and compressor kinds that `flight-audio-effects` describes have no built-in processor
+/// here; a caller registers one with [`register_software_audio_effect_processor`], and until then
+/// they are left out of a chain and explained as unsupported.
 pub fn create_software_audio_mixer(provider: &ProviderRef) -> Arc<SoftwareAudioMixer> {
+    let mut effect_processors = BTreeMap::<String, SoftwareAudioEffectProcessorFactory>::new();
+    effect_processors.insert(
+        AUDIO_DELAY_EFFECT_KIND.to_string(),
+        Arc::new(create_software_audio_delay_effect_processor),
+    );
+    effect_processors.insert(
+        AUDIO_FILTER_EFFECT_KIND.to_string(),
+        Arc::new(create_software_audio_filter_effect_processor),
+    );
     return Arc::new(SoftwareAudioMixer {
         alive: AtomicBool::new(true),
+        effect_processors: RwLock::new(effect_processors),
         graph: Mutex::new(AudioGraphState::default()),
         next_handle: AtomicI32::new(1),
         provider: provider.clone(),
@@ -478,7 +497,10 @@ pub fn create_software_audio_mixer_capabilities(
             set_source_effects: Some(Arc::new(move |source, effects| {
                 return set_audio_source_effects(&source_effects_state, source, effects);
             })),
-            is_source_effect_kind_supported: Some(Arc::new(is_audio_effect_kind_processed)),
+            is_source_effect_kind_supported: Some(Arc::new({
+                let state = state.clone();
+                move |kind: &str| is_software_audio_effect_kind_registered(&state, kind)
+            })),
         }),
         mixer: Some(HostAudioMixerCapability {
             provider: state.provider.clone(),
@@ -527,7 +549,10 @@ pub fn create_software_audio_mixer_capabilities(
             set_bus_node_effects: Some(Arc::new(move |graph, bus, effects| {
                 return set_audio_bus_effects(&effects_state, graph, bus, effects);
             })),
-            is_effect_kind_supported: Some(Arc::new(is_audio_effect_kind_processed)),
+            is_effect_kind_supported: Some(Arc::new({
+                let state = state.clone();
+                move |kind: &str| is_software_audio_effect_kind_registered(&state, kind)
+            })),
             set_bus_node_parent: Some(Arc::new(move |graph, bus, parent| {
                 return set_audio_bus_parent(&parent_state, graph, bus, parent);
             })),
@@ -616,6 +641,35 @@ fn audio_fade_gain(fade: AudioFade, frame: u64) -> f32 {
     return fade.from + (fade.to - fade.from) * (elapsed / duration);
 }
 
+// One fresh processor per effect from this mixer's factories, in chain order. An effect whose kind has
+// no factory, or whose factory declines it, is left out. The factories are cloned out of the registry
+// first, so neither the registry lock nor the graph lock is held while caller code runs.
+fn build_software_audio_effect_chain(
+    state: &SoftwareAudioMixer,
+    effects: &[AudioEffectRef],
+    sample_rate: f32,
+) -> Vec<Box<dyn SoftwareAudioEffectProcessor>> {
+    let factories: Vec<Option<SoftwareAudioEffectProcessorFactory>> = {
+        let processors = state.effect_processors.read().unwrap();
+        effects
+            .iter()
+            .map(|effect| {
+                let kind = effect.read().unwrap().audio_effect_fields().kind.clone();
+                return processors.get(&kind).cloned();
+            })
+            .collect()
+    };
+    return effects
+        .iter()
+        .zip(factories)
+        .filter_map(|(effect, factory)| {
+            let factory = factory?;
+            let effect = effect.read().unwrap();
+            return factory(&*effect, sample_rate);
+        })
+        .collect();
+}
+
 fn destroy_audio_bus(
     state: &SoftwareAudioMixer,
     graph: AudioMixerGraphHandle,
@@ -683,9 +737,6 @@ fn destroy_audio_graph(state: &SoftwareAudioMixer, graph: AudioMixerGraphHandle)
     }
 }
 
-/// Runs the completion listeners of sources that ended, and the refill listeners of streams that fell
-/// to their low-water length, since the last call. Hosts call this from their pump, so listeners never
-/// run on the audio thread.
 pub fn dispatch_software_audio_mixer_callbacks(state: &SoftwareAudioMixer) {
     let callbacks = std::mem::take(&mut state.graph.lock().unwrap().pending_callbacks);
     for (source, callback) in callbacks {
@@ -846,6 +897,14 @@ fn is_audio_bus_feeding(audio: &AudioGraphState, from: i32, to: i32) -> bool {
     return false;
 }
 
+/// Runs the completion listeners of sources that ended, and the refill listeners of streams that fell
+/// to their low-water length, since the last call. Hosts call this from their pump, so listeners never
+/// run on the audio thread.
+/// Whether `state` has a processor factory for effects of `kind`, so a chain it builds keeps them.
+pub fn is_software_audio_effect_kind_registered(state: &SoftwareAudioMixer, kind: &str) -> bool {
+    return state.effect_processors.read().unwrap().contains_key(kind);
+}
+
 fn mix_audio_buses(
     audio: &mut AudioGraphState,
     device: AudioDeviceHandle,
@@ -877,7 +936,7 @@ fn mix_audio_buses(
         };
         let mut buffer = bus_buffers.remove(&id).unwrap_or_else(|| vec![0.0; length]);
         for effect in &mut bus.effects {
-            process_audio_effect(effect, &mut buffer);
+            effect.process(&mut buffer);
         }
         let pan = bus.pan.clamp(-1.0, 1.0);
         for (frame, pair) in buffer.chunks_exact_mut(2).enumerate() {
@@ -1029,7 +1088,7 @@ pub fn mix_software_audio_frames(
                 }
             }
             for effect in &mut source.effects {
-                process_audio_effect(effect, &mut frames);
+                effect.process(&mut frames);
             }
             for (frame, pair) in frames.chunks_exact(2).enumerate() {
                 let (left, right) = (pair[0] * left_gain, pair[1] * right_gain);
@@ -1130,6 +1189,26 @@ fn queue_audio_stream_samples(
     return true;
 }
 
+/// Registers `factory` as `state`'s processor for effects of `kind`, replacing any it had, or
+/// unregisters the kind with `None`. The registry belongs to this mixer alone. Chains already set keep
+/// the processors they were built with; chains set afterwards use the new factory, and leave the kind
+/// out when it is unregistered. A vendor kind (for example `"acme.chorus"`) registers the same way.
+pub fn register_software_audio_effect_processor(
+    state: &SoftwareAudioMixer,
+    kind: &str,
+    factory: Option<SoftwareAudioEffectProcessorFactory>,
+) {
+    let mut processors = state.effect_processors.write().unwrap();
+    match factory {
+        Some(factory) => {
+            processors.insert(kind.to_string(), factory);
+        }
+        None => {
+            processors.remove(kind);
+        }
+    }
+}
+
 // The processors are built at the rate of the device the bus's graph plays on; a kind this mixer has no
 // handler for is left out of the chain.
 fn set_audio_bus_effects(
@@ -1138,15 +1217,19 @@ fn set_audio_bus_effects(
     bus: AudioBusNodeHandle,
     effects: &[AudioEffectRef],
 ) -> bool {
-    let mut audio = state.graph.lock().unwrap();
-    let Some(sample_rate) = audio
-        .graphs
-        .get(&graph.0)
-        .and_then(|(device, _)| audio.devices.get(&device.0))
-        .map(|device| device.sample_rate.max(1.0))
-    else {
+    let Some(sample_rate) = ({
+        let audio = state.graph.lock().unwrap();
+        audio
+            .graphs
+            .get(&graph.0)
+            .and_then(|(device, _)| audio.devices.get(&device.0))
+            .map(|device| device.sample_rate.max(1.0))
+    }) else {
         return false;
     };
+    // Factories are caller code: they run before the graph lock is taken, never under it.
+    let processors = build_software_audio_effect_chain(state, effects, sample_rate);
+    let mut audio = state.graph.lock().unwrap();
     let Some((_, bus)) = audio
         .buses
         .get_mut(&bus.0)
@@ -1154,10 +1237,7 @@ fn set_audio_bus_effects(
     else {
         return false;
     };
-    bus.effects = effects
-        .iter()
-        .filter_map(|effect| create_audio_effect_processor(&*effect.read().unwrap(), sample_rate))
-        .collect();
+    bus.effects = processors;
     return true;
 }
 
@@ -1316,21 +1396,24 @@ fn set_audio_source_effects(
     source: AudioSourceHandle,
     effects: &[AudioEffectRef],
 ) -> bool {
-    let mut audio = state.graph.lock().unwrap();
-    let Some(device) = audio.sources.get(&source.0).map(|source| source.device) else {
+    let Some(sample_rate) = ({
+        let audio = state.graph.lock().unwrap();
+        audio.sources.get(&source.0).map(|source| {
+            audio
+                .devices
+                .get(&source.device.0)
+                .map_or(1.0, |device| device.sample_rate.max(1.0))
+        })
+    }) else {
         return false;
     };
-    let sample_rate = audio
-        .devices
-        .get(&device.0)
-        .map_or(1.0, |device| device.sample_rate.max(1.0));
+    // Factories are caller code: they run before the graph lock is taken, never under it.
+    let processors = build_software_audio_effect_chain(state, effects, sample_rate);
+    let mut audio = state.graph.lock().unwrap();
     let Some(source) = audio.sources.get_mut(&source.0) else {
         return false;
     };
-    source.effects = effects
-        .iter()
-        .filter_map(|effect| create_audio_effect_processor(&*effect.read().unwrap(), sample_rate))
-        .collect();
+    source.effects = processors;
     return true;
 }
 
