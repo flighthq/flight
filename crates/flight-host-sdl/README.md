@@ -26,8 +26,8 @@ builds therefore do not acquire SDL, CMake, or a C compiler.
 ## Synchronous window queries
 
 Before pumping events, borrow the window focus, fullscreen, state and geometry capabilities.
-Pass them with an app window to `is_window_focused`, `is_window_fullscreen`,
-`is_window_minimized`, `is_window_maximized` and `get_window_screen_id`. These reads leave
+Pass them with an app window to `get_window_focus_state`, `get_window_fullscreen_state`,
+`get_window_minimized_state`, `get_window_maximized_state` and `get_window_screen_id`. These reads leave
 the app window unchanged. The screen id uses the same one-based numbering as `ScreenInfo.id`.
 A platform can withhold a value, for example before a compositor assigns the window a monitor.
 Rust returns `None` for unavailable values. C and native Haxe use −1 for an unavailable

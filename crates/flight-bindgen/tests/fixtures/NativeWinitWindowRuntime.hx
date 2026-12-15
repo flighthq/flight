@@ -19,10 +19,10 @@ class NativeWinitWindowRuntime {
 		var geometry = flight.HostWinit.getWinitHostWindowGeometryCapability(live);
 		if (focus == null || fullscreen == null || state == null || geometry == null)
 			throw new haxe.Exception("Missing winit window query capability");
-		require(flight.App.isWindowFocused(focus, probe) >= 0, "No initial focus state");
-		require(flight.App.isWindowFullscreen(fullscreen, probe) == 0, "Unexpected initial fullscreen");
-		require(flight.App.isWindowMaximized(state, probe) >= 0, "No initial maximize state");
-		require(flight.App.isWindowMinimized(state, probe) >= 0, "No initial minimize state");
+		require(flight.App.getWindowFocusState(focus, probe) >= 0, "No initial focus state");
+		require(flight.App.getWindowFullscreenState(fullscreen, probe) == 0, "Unexpected initial fullscreen");
+		require(flight.App.getWindowMaximizedState(state, probe) >= 0, "No initial maximize state");
+		require(flight.App.getWindowMinimizedState(state, probe) >= 0, "No initial minimize state");
 		require(flight.App.getWindowScreenId(geometry, probe) >= 1, "No initial screen");
 		flight.App.freeAppWindowRef(probe);
 		var keepAwake = flight.HostWinit.getWinitHostPowerKeepAwakeCapability(live);

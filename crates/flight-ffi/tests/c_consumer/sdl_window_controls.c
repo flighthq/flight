@@ -161,10 +161,10 @@ int main(int argc, char **argv) {
   void *win = flight_create_app_window();
   void *window_focus = flight_get_sdl_host_window_focus_capability(host);
   CHECK(win && window_focus);
-  CHECK(flight_is_window_focused(window_focus, win) >= 0);
-  CHECK(flight_is_window_fullscreen(window_fullscreen, win) == 0);
-  CHECK(flight_is_window_minimized(window_state, win) == 0);
-  CHECK(flight_is_window_maximized(window_state, win) == 0);
+  CHECK(flight_get_window_focus_state(window_focus, win) >= 0);
+  CHECK(flight_get_window_fullscreen_state(window_fullscreen, win) == 0);
+  CHECK(flight_get_window_minimized_state(window_state, win) == 0);
+  CHECK(flight_get_window_maximized_state(window_state, win) == 0);
   CHECK(flight_get_window_screen_id(geometry, win) >= 1.0);
   char *reset = flight_explain_sdl_host_gl_reset_detection(host);
   CHECK(reset && (strstr(reset, "enabled") || strstr(reset, "unavailable")));

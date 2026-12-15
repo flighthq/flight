@@ -154,7 +154,7 @@ export function electronHostWindowFocus(): HostWindowFocusCapability {
 
 export function electronHostWindowFullscreen(): HostWindowFullscreenCapability {
   const out = {} as HostWindowFullscreenCapability;
-  out.isFullscreen = (win) => readWindow(win, (bw) => bw.isFullScreen?.());
+  out.isFullscreen = (win) => readWindow(win, (bw) => bw.isFullScreen());
   out.setFullscreen = (win, fullscreen) => {
     const bw = _windows.get(win);
     if (bw === undefined) return;

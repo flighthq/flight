@@ -53,13 +53,13 @@ import {
   flashWindowFrame,
   focusWindow,
   getWindowBounds,
+  getWindowFocusState,
+  getWindowFullscreenState,
+  getWindowMaximizedState,
+  getWindowMinimizedState,
   getWindowScreenId,
   hideWindow,
   initializeAppWindow,
-  isWindowFocused,
-  isWindowFullscreen,
-  isWindowMaximized,
-  isWindowMinimized,
   lockAppInputPointer,
   maximizeWindow,
   minimizeWindow,
@@ -1340,6 +1340,46 @@ describe('getWindowBounds', () => {
   });
 });
 
+describe('getWindowFocusState', () => {
+  it('reads the provider before any event and preserves absence', () => {
+    const win = createAppWindow();
+    const backend = recordingWindowBackend();
+    expect(getWindowFocusState(backend, win)).toBeNull();
+    expect(getWindowFocusState({ ...backend, isFocused: () => true }, win)).toBe(true);
+    expect(getWindowFocusState({ ...backend, isFocused: () => null }, win)).toBeNull();
+  });
+});
+
+describe('getWindowFullscreenState', () => {
+  it('reads the provider before any event and preserves absence', () => {
+    const win = createAppWindow();
+    const backend = recordingWindowBackend();
+    expect(getWindowFullscreenState(backend, win)).toBeNull();
+    expect(getWindowFullscreenState({ ...backend, isFullscreen: () => true }, win)).toBe(true);
+    expect(getWindowFullscreenState({ ...backend, isFullscreen: () => null }, win)).toBeNull();
+  });
+});
+
+describe('getWindowMaximizedState', () => {
+  it('reads the provider before any event and preserves absence', () => {
+    const win = createAppWindow();
+    const backend = recordingWindowBackend();
+    expect(getWindowMaximizedState(backend, win)).toBeNull();
+    expect(getWindowMaximizedState({ ...backend, isMaximized: () => true }, win)).toBe(true);
+    expect(getWindowMaximizedState({ ...backend, isMaximized: () => null }, win)).toBeNull();
+  });
+});
+
+describe('getWindowMinimizedState', () => {
+  it('reads the provider before any event and preserves absence', () => {
+    const win = createAppWindow();
+    const backend = recordingWindowBackend();
+    expect(getWindowMinimizedState(backend, win)).toBeNull();
+    expect(getWindowMinimizedState({ ...backend, isMinimized: () => true }, win)).toBe(true);
+    expect(getWindowMinimizedState({ ...backend, isMinimized: () => null }, win)).toBeNull();
+  });
+});
+
 describe('getWindowScreenId', () => {
   it('reads the provider before any event and preserves absence', () => {
     const win = createAppWindow();
@@ -1364,46 +1404,6 @@ describe('hideWindow', () => {
 describe('initializeAppWindow', () => {
   it('is the construction initializer of createAppWindow', () => {
     expect(typeof initializeAppWindow).toBe('function');
-  });
-});
-
-describe('isWindowFocused', () => {
-  it('reads the provider before any event and preserves absence', () => {
-    const win = createAppWindow();
-    const backend = recordingWindowBackend();
-    expect(isWindowFocused(backend, win)).toBeNull();
-    expect(isWindowFocused({ ...backend, isFocused: () => true }, win)).toBe(true);
-    expect(isWindowFocused({ ...backend, isFocused: () => null }, win)).toBeNull();
-  });
-});
-
-describe('isWindowFullscreen', () => {
-  it('reads the provider before any event and preserves absence', () => {
-    const win = createAppWindow();
-    const backend = recordingWindowBackend();
-    expect(isWindowFullscreen(backend, win)).toBeNull();
-    expect(isWindowFullscreen({ ...backend, isFullscreen: () => true }, win)).toBe(true);
-    expect(isWindowFullscreen({ ...backend, isFullscreen: () => null }, win)).toBeNull();
-  });
-});
-
-describe('isWindowMaximized', () => {
-  it('reads the provider before any event and preserves absence', () => {
-    const win = createAppWindow();
-    const backend = recordingWindowBackend();
-    expect(isWindowMaximized(backend, win)).toBeNull();
-    expect(isWindowMaximized({ ...backend, isMaximized: () => true }, win)).toBe(true);
-    expect(isWindowMaximized({ ...backend, isMaximized: () => null }, win)).toBeNull();
-  });
-});
-
-describe('isWindowMinimized', () => {
-  it('reads the provider before any event and preserves absence', () => {
-    const win = createAppWindow();
-    const backend = recordingWindowBackend();
-    expect(isWindowMinimized(backend, win)).toBeNull();
-    expect(isWindowMinimized({ ...backend, isMinimized: () => true }, win)).toBe(true);
-    expect(isWindowMinimized({ ...backend, isMinimized: () => null }, win)).toBeNull();
   });
 });
 

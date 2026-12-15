@@ -20,7 +20,14 @@ command -v haxelib >/dev/null
 haxelib path hxcpp >/dev/null
 
 cd "$REPO_DIR"
-cargo build -p flight-ffi --features host-winit --message-format=json-render-diagnostics > "$WORK_DIR/build.jsonl"
+# Select one host profile per build so unrelated feature sections stay out of the proof.
+case "${1:-winit}" in
+    winit) features=host-winit; fixture=NativeWinitWindowRuntime ;;
+    shell) features=host-shell; fixture=NativeShellSpawnRuntime ;;
+    gamepad) features=host-sdl-services; fixture=NativeSdlGamepadRuntime ;;
+    *) echo "usage: $0 [winit|shell|gamepad]" >&2; exit 2 ;;
+esac
+cargo build -p flight-ffi --features "$features" --message-format=json-render-diagnostics > "$WORK_DIR/build.jsonl"
 FFI_BUILD_DIR=$(node -e '
 const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n");
 const dirs = lines
@@ -50,8 +57,8 @@ cargo run -p flight-bindgen -- \
     --ffi-dir "$FFI_BUILD_DIR"
 
 mkdir -p "$WORK_DIR/source"
-node - "$REPO_DIR/crates/flight-bindgen/tests/fixtures/NativeWinitWindowRuntime.hx" \
-    "$WORK_DIR/source/NativeWinitWindowRuntime.hx" "$FFI_BUILD_DIR" "$FFI_LIBRARY_DIR" <<'NODE'
+node - "$REPO_DIR/crates/flight-bindgen/tests/fixtures/${fixture}.hx" \
+    "$WORK_DIR/source/${fixture}.hx" "$FFI_BUILD_DIR" "$FFI_LIBRARY_DIR" <<'NODE'
 const fs = require("fs");
 const [source, destination, includeDir, libraryDir] = process.argv.slice(2);
 const rendered = fs.readFileSync(source, "utf8")
@@ -61,16 +68,16 @@ const rendered = fs.readFileSync(source, "utf8")
 fs.writeFileSync(destination, rendered);
 NODE
 
-echo "==> Compiling hxcpp winit-window runtime..."
+echo "==> Compiling hxcpp $fixture..."
 "$HAXE_BIN" \
     -cp "$WORK_DIR/generated" \
     -cp "$WORK_DIR/source" \
     --cpp "$WORK_DIR/cpp" \
-    -main NativeWinitWindowRuntime
+    -main ${fixture}
 
-echo "==> Opening a winit window through generated Haxe externs..."
+echo "==> Running $fixture through generated Haxe externs..."
 if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then
-    FLIGHT_FFI_PRIVATE_X11=1 xvfb-run -a "$WORK_DIR/cpp/NativeWinitWindowRuntime"
+    FLIGHT_FFI_PRIVATE_X11=1 xvfb-run -a "$WORK_DIR/cpp/${fixture}"
 else
-    FLIGHT_FFI_PRIVATE_X11=1 "$WORK_DIR/cpp/NativeWinitWindowRuntime"
+    FLIGHT_FFI_PRIVATE_X11=1 "$WORK_DIR/cpp/${fixture}"
 fi

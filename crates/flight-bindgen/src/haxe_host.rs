@@ -441,8 +441,11 @@ fn return_host_type(
         return HostType::Opaque(name);
     }
     if metadata.ownership.as_deref() == Some("borrowed") {
-        if canonical_rust_type(&metadata.ret.rust_type).starts_with("*mut")
-            && let Some(name) = existing_haxe_type(&metadata.ret.rust_type)
+        // Window loans are opaque tokens accepted by the SDK's generic window operations.
+        // Both native hosts must expose the same capability type at that boundary.
+        if let Some(name) = existing_haxe_type(&metadata.ret.rust_type)
+            && (canonical_rust_type(&metadata.ret.rust_type).starts_with("*mut")
+                || (name.starts_with("HostWindow") && name.ends_with("Capability")))
         {
             return HostType::Existing(name);
         }
@@ -1240,6 +1243,21 @@ mod tests {
             cpp.contains("App.freeString(untyped __cpp__(\"const_cast<char *>({0})\", value));"),
             "{cpp}"
         );
+    }
+
+    #[test]
+    fn window_queries_accept_borrowed_native_capabilities() {
+        for guard in ["FLIGHT_HOST_WINIT", "FLIGHT_HOST_SDL"] {
+            let loan = function(
+                &[],
+                ("* const flight_sdk :: HostWindowFocusCapability", true, None),
+                Some(("borrowed", "HostWindowFocusCapability")),
+            );
+            assert_eq!(
+                return_host_type(guard, "flight_get_window_focus_capability", "void *", &loan),
+                HostType::Existing("HostWindowFocusCapability".to_string())
+            );
+        }
     }
 
     #[test]

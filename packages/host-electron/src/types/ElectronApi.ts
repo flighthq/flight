@@ -340,7 +340,6 @@ export interface ElectronBrowserWindow {
   unmaximize(): void;
   restore(): void;
   isFocused?(): boolean;
-  isFullScreen?(): boolean;
   isMinimized(): boolean;
   isMaximized(): boolean;
   focus(): void;

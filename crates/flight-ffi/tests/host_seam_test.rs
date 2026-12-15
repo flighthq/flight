@@ -753,6 +753,18 @@ mod shell_build_section {
     use super::*;
 
     #[test]
+    fn spawn_returns_a_nullable_process_instead_of_an_sdk_result_record() {
+        let signature = GENERATED
+            .split_once("fn flight_spawn_shell_process(")
+            .unwrap()
+            .1
+            .split_once('{')
+            .unwrap()
+            .0;
+        assert!(signature.contains("-> *mut flight_sdk::ShellProcess"), "{signature}");
+    }
+
+    #[test]
     fn records_every_lowering_and_omission_in_the_census() {
         let feature = host_feature("host-shell");
         assert!(STATS.contains(&format!(

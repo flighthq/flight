@@ -132,14 +132,14 @@ fn main() {
     let probe = flight_app::create_app_window();
     probe.write().unwrap().fullscreen = true;
     let state = queries.state.as_ref().unwrap();
-    assert!(flight_app::is_window_focused(queries.focus.as_ref().unwrap(), &probe).is_some());
+    assert!(flight_app::get_window_focus_state(queries.focus.as_ref().unwrap(), &probe).is_some());
     assert_eq!(
-        flight_app::is_window_fullscreen(queries.fullscreen.as_ref().unwrap(), &probe),
+        flight_app::get_window_fullscreen_state(queries.fullscreen.as_ref().unwrap(), &probe),
         Some(false)
     );
     assert!(probe.read().unwrap().fullscreen);
-    assert!(flight_app::is_window_maximized(state, &probe).is_some());
-    let minimized = flight_app::is_window_minimized(state, &probe);
+    assert!(flight_app::get_window_maximized_state(state, &probe).is_some());
+    let minimized = flight_app::get_window_minimized_state(state, &probe);
     let screen = flight_app::get_window_screen_id(queries.geometry.as_ref().unwrap(), &probe);
     // Wayland may withhold the monitor and minimized state before the first configure.
     if std::env::var_os("WAYLAND_DISPLAY").is_none() {

@@ -337,10 +337,10 @@ int main(void) {
   void *window_fullscreen = flight_get_winit_host_window_fullscreen_capability(host);
   void *geometry = flight_get_winit_host_window_geometry_capability(host);
   CHECK(probe && window_focus && window_state && window_fullscreen && geometry);
-  CHECK(flight_is_window_focused(window_focus, probe) >= 0);
-  CHECK(flight_is_window_fullscreen(window_fullscreen, probe) == 0);
-  CHECK(flight_is_window_maximized(window_state, probe) >= 0);
-  CHECK(flight_is_window_minimized(window_state, probe) >= 0);
+  CHECK(flight_get_window_focus_state(window_focus, probe) >= 0);
+  CHECK(flight_get_window_fullscreen_state(window_fullscreen, probe) == 0);
+  CHECK(flight_get_window_maximized_state(window_state, probe) >= 0);
+  CHECK(flight_get_window_minimized_state(window_state, probe) >= 0);
   CHECK(flight_get_window_screen_id(geometry, probe) >= 1.0);
   flight_free_app_window_ref(probe);
   struct fullscreen_completion entered = {false, false, 0};

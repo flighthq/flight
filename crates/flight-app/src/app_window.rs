@@ -1360,7 +1360,7 @@ pub fn get_window_screen_id(
 }
 
 /// Reads whether the native window is focused. Returns None when unavailable.
-pub fn is_window_focused(
+pub fn get_window_focus_state(
     host_window_focus: &HostWindowFocusCapability,
     win: &Ref<AppWindow>,
 ) -> Option<bool> {
@@ -1368,7 +1368,7 @@ pub fn is_window_focused(
 }
 
 /// Reads whether the native window is fullscreen. Returns None when unavailable.
-pub fn is_window_fullscreen(
+pub fn get_window_fullscreen_state(
     host_window_fullscreen: &HostWindowFullscreenCapability,
     win: &Ref<AppWindow>,
 ) -> Option<bool> {
@@ -1376,7 +1376,7 @@ pub fn is_window_fullscreen(
 }
 
 /// Reads whether the native window is maximized. Returns None when unavailable.
-pub fn is_window_maximized(
+pub fn get_window_maximized_state(
     host_window_state: &HostWindowStateCapability,
     win: &Ref<AppWindow>,
 ) -> Option<bool> {
@@ -1384,7 +1384,7 @@ pub fn is_window_maximized(
 }
 
 /// Reads whether the native window is minimized. Returns None when unavailable.
-pub fn is_window_minimized(
+pub fn get_window_minimized_state(
     host_window_state: &HostWindowStateCapability,
     win: &Ref<AppWindow>,
 ) -> Option<bool> {
@@ -2037,8 +2037,8 @@ impl HostWindowContentProtectionCapability {
 
 #[cfg(feature = "object-api")]
 impl HostWindowFocusCapability {
-    pub fn is_window_focused(&self, win: &Ref<AppWindow>) -> Option<bool> {
-        return is_window_focused(self, win);
+    pub fn get_window_focus_state(&self, win: &Ref<AppWindow>) -> Option<bool> {
+        return get_window_focus_state(self, win);
     }
 
     pub fn focus_window(&self, win: &Ref<AppWindow>) {
@@ -2048,8 +2048,8 @@ impl HostWindowFocusCapability {
 
 #[cfg(feature = "object-api")]
 impl HostWindowFullscreenCapability {
-    pub fn is_window_fullscreen(&self, win: &Ref<AppWindow>) -> Option<bool> {
-        return is_window_fullscreen(self, win);
+    pub fn get_window_fullscreen_state(&self, win: &Ref<AppWindow>) -> Option<bool> {
+        return get_window_fullscreen_state(self, win);
     }
 
     // flight-lint: allow(f64) the screen id is ScreenInfo.id, a JS Number identity
@@ -2172,12 +2172,12 @@ impl HostWindowSizeConstraintsCapability {
 
 #[cfg(feature = "object-api")]
 impl HostWindowStateCapability {
-    pub fn is_window_minimized(&self, win: &Ref<AppWindow>) -> Option<bool> {
-        return is_window_minimized(self, win);
+    pub fn get_window_minimized_state(&self, win: &Ref<AppWindow>) -> Option<bool> {
+        return get_window_minimized_state(self, win);
     }
 
-    pub fn is_window_maximized(&self, win: &Ref<AppWindow>) -> Option<bool> {
-        return is_window_maximized(self, win);
+    pub fn get_window_maximized_state(&self, win: &Ref<AppWindow>) -> Option<bool> {
+        return get_window_maximized_state(self, win);
     }
 
     pub fn attach_window_state(&self, win: &Ref<AppWindow>) {

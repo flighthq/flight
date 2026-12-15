@@ -7179,7 +7179,7 @@ struct ParsedFn {
     name: String,
     params: Vec<Param>,
     ret: Option<String>,
-    // A `Result<T, String>` return is lowered to the sentinel this suffix produces from the call:
+    // A synchronous fallible return is lowered to the sentinel this suffix produces from the call:
     // `Option<T>` (NULL on `Err`), or `bool` for `Result<(), String>`. Empty for every other return.
     ret_sentinel: &'static str,
     // Async functions lower to owned completion callbacks when every argument and output has a
@@ -8600,7 +8600,7 @@ fn parse_fn_signature(sig: &str) -> Option<ParsedFn> {
     .map(normalize_canonical_return)
 }
 
-// Lowers a `Result<T, String>` return to the sentinel C reads: `T` as `Option<T>` (an `Option`
+// Lowers a synchronous String or FlightError result to the sentinel C reads: `T` as `Option<T>` (an `Option`
 // payload is flattened), `()` as `bool`. The error text has no C carrier; the sentinel is the
 // whole answer. Any other return passes through with an empty call suffix.
 fn lower_result_return(ret: Option<String>) -> (Option<String>, &'static str) {
@@ -8609,7 +8609,10 @@ fn lower_result_return(ret: Option<String>) -> (Option<String>, &'static str) {
     };
     let Some(ok) = ty
         .strip_prefix("Result<")
-        .and_then(|rest| return rest.strip_suffix(", String>"))
+        .and_then(|rest| {
+            rest.strip_suffix(", String>")
+                .or_else(|| rest.strip_suffix(", FlightError>"))
+        })
     else {
         return (ret, "");
     };

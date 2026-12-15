@@ -388,7 +388,13 @@ describe('electronHostWindowFullscreen', () => {
 
 describe('electronHostWindowGeometry', () => {
   it('publishes the geometry hooks', () => {
-    expect(Object.keys(electronHostWindowGeometry()).sort()).toEqual(['center', 'getBounds', 'setPosition', 'setSize']);
+    expect(Object.keys(electronHostWindowGeometry()).sort()).toEqual([
+      'center',
+      'getBounds',
+      'getScreenId',
+      'setPosition',
+      'setSize',
+    ]);
   });
 });
 
