@@ -3,7 +3,8 @@
 //! flight-compiler: contract createTextLabelData createTextLabelRuntime getTextLabelFormat getTextLabelRuntime
 //! flight-compiler: contract getTextLabelString initializeTextLabelData setTextLabelAutoSize setTextLabelFormat
 //! flight-compiler: contract setTextLabelHeight setTextLabelString setTextLabelVerticalAlign setTextLabelWidth
-//! flight-compiler: root-only appendTextLabelString computeTextLabelLocalBoundsRectangle createTextLabel getTextLabelFormat getTextLabelString setTextLabelAutoSize setTextLabelFormat setTextLabelHeight setTextLabelString setTextLabelVerticalAlign setTextLabelWidth
+//! flight-compiler: contract setTextLabelWrappedTrailingWhitespace
+//! flight-compiler: root-only appendTextLabelString computeTextLabelLocalBoundsRectangle createTextLabel getTextLabelFormat getTextLabelString setTextLabelAutoSize setTextLabelFormat setTextLabelHeight setTextLabelString setTextLabelVerticalAlign setTextLabelWidth setTextLabelWrappedTrailingWhitespace
 
 use std::sync::{Arc, RwLock};
 
