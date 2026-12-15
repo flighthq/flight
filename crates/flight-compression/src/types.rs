@@ -27,6 +27,41 @@ pub enum CompressionFraming {
 pub type Decompressor =
     Arc<dyn Fn(&Uint8Array, usize, CompressionFraming) -> Option<Box<Uint8Array>> + Send + Sync>;
 
+/// Why a DEFLATE or zlib decode stopped (TS `DeflateDecodeFailureReason`). `None` means the member
+/// decoded.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum DeflateDecodeFailureReason {
+    #[default]
+    None = 0,
+    /// The zlib Adler-32 trailer does not match the decoded bytes.
+    Checksum = 1,
+    /// The DEFLATE data is invalid: a reserved block type, an over-subscribed or incomplete Huffman
+    /// table, a missing end-of-block code, more than 30 distance codes, a code that names no symbol, a
+    /// stored length whose complement does not match, or a back-reference before the start of the
+    /// output.
+    Data = 2,
+    /// The zlib header asks for a preset dictionary, which the decoder does not have.
+    Dictionary = 3,
+    /// The zlib header does not describe DEFLATE: another method, a window over 32 KiB, or check bits
+    /// that do not hold.
+    Header = 4,
+    /// The input ends before the member does.
+    Incomplete = 5,
+    /// The output would exceed the declared uncompressed length or the decoder's safety cap.
+    OutputLimit = 6,
+}
+
+/// One decoded DEFLATE or zlib member and the number of input bytes it occupied, counted from the
+/// start of the input (TS `DeflateDecodeResult`). For zlib this includes the header and the Adler-32
+/// trailer; for a raw stream it ends at the byte that holds the final block's last bit. Whatever
+/// follows starts at `consumed_length`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeflateDecodeResult {
+    pub consumed_length: usize,
+    pub data: Box<Uint8Array>,
+}
+
 /// The compression (encoding) capability group (TS `HostCompressCapabilities`). An omitted slot is
 /// capability absence.
 #[derive(Clone, Default)]

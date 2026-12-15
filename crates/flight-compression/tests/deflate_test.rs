@@ -303,6 +303,16 @@ const FIXTURE_LOREM: &str = "eJztzdENQyEMQ9FVPEDVSd4SlESVJUIQSfYvQ/STb+v6PL7VwBV
 const FIXTURE_STORED_L0: &str =
     "eAEBKwDU/3RoZSBxdWljayBicm93biBmb3gganVtcHMgb3ZlciB0aGUgbGF6eSBkb2dhPA/6";
 
+// A raw stored block holding "ABC", and the same bytes wrapped in zlib (header 78 01, Adler-32 of "ABC").
+const STORED_ABC: [u8; 8] = [0x01, 0x03, 0x00, 0xfc, 0xff, 0x41, 0x42, 0x43];
+
+fn zlib_abc() -> Vec<u8> {
+    let mut out = vec![0x78, 0x01];
+    out.extend_from_slice(&STORED_ABC);
+    out.extend_from_slice(&[0x01, 0x8d, 0x00, 0xc7]);
+    return out;
+}
+
 mod decompress_deflate {
     use super::*;
 
@@ -776,6 +786,154 @@ mod decompress_deflate {
         assert_eq!(result.unwrap().len(), 64 * 1024);
         assert!(
             decompress_deflate(&compressed, 64 * 1024 - 1, CompressionFraming::Rfc1950).is_none()
+        );
+    }
+}
+
+mod decompress_deflate_member {
+    use super::*;
+
+    #[test]
+    fn reports_the_zlib_member_length_through_its_trailer_and_leaves_what_follows() {
+        let mut two = zlib_abc();
+        two.extend(zlib_abc());
+        two.extend_from_slice(&[0xaa, 0xbb]);
+        let first = decompress_deflate_member(&two, 0, CompressionFraming::Rfc1950).unwrap();
+        assert_eq!(&*first.data, b"ABC");
+        assert_eq!(first.consumed_length, 14);
+        let second = decompress_deflate_member(
+            &two[first.consumed_length..],
+            0,
+            CompressionFraming::Rfc1950,
+        )
+        .unwrap();
+        assert_eq!(&*second.data, b"ABC");
+        assert_eq!(second.consumed_length, 14);
+        assert_eq!(&two[28..], &[0xaa, 0xbb]);
+    }
+
+    #[test]
+    fn reports_a_raw_member_through_the_byte_holding_its_last_bit() {
+        // Fixed block: 3 header bits, literal 'A' (8 bits), EOB (7 bits) = 18 bits in 3 bytes.
+        let mut bits: Vec<u8> = Vec::new();
+        push_lsb_value(&mut bits, 1, 1);
+        push_lsb_value(&mut bits, 1, 2);
+        push_fixed_literal_code(&mut bits, 65);
+        push_fixed_literal_code(&mut bits, 256);
+        let mut stream = pack_deflate_bits(&bits);
+        assert_eq!(stream.len(), 3);
+        stream.extend_from_slice(&[0xff, 0xff]);
+        let member = decompress_deflate_member(&stream, 0, CompressionFraming::Raw).unwrap();
+        assert_eq!(&*member.data, b"A");
+        assert_eq!(member.consumed_length, 3);
+        let stored = decompress_deflate_member(&STORED_ABC, 0, CompressionFraming::Raw).unwrap();
+        assert_eq!(stored.consumed_length, STORED_ABC.len());
+    }
+
+    #[test]
+    fn refuses_exactly_what_decompress_deflate_refuses() {
+        let mut corrupt = zlib_abc();
+        corrupt[13] ^= 1;
+        for input in [&corrupt[..], &zlib_abc()[..10], &[0x78, 0x20][..]] {
+            assert!(decompress_deflate(input, 0, CompressionFraming::Rfc1950).is_none());
+            assert!(decompress_deflate_member(input, 0, CompressionFraming::Rfc1950).is_none());
+        }
+    }
+}
+
+mod explain_deflate_decompress {
+    use super::*;
+
+    #[test]
+    fn names_each_failure_category_and_none_for_a_member_that_decodes() {
+        use DeflateDecodeFailureReason as Reason;
+        let zlib = CompressionFraming::Rfc1950;
+        let raw = CompressionFraming::Raw;
+        assert_eq!(
+            explain_deflate_decompress(&zlib_abc(), 0, zlib),
+            Reason::None
+        );
+        assert_eq!(
+            explain_deflate_decompress(&STORED_ABC, 0, raw),
+            Reason::None
+        );
+
+        // Input that ends early, wherever it ends.
+        assert_eq!(
+            explain_deflate_decompress(&[0x78], 0, zlib),
+            Reason::Incomplete
+        );
+        assert_eq!(
+            explain_deflate_decompress(&zlib_abc()[..9], 0, zlib),
+            Reason::Incomplete
+        );
+        assert_eq!(
+            explain_deflate_decompress(&zlib_abc()[..12], 0, zlib),
+            Reason::Incomplete
+        );
+        assert_eq!(
+            explain_deflate_decompress(&STORED_ABC[..6], 0, raw),
+            Reason::Incomplete
+        );
+
+        // Headers that are not DEFLATE (method 7; window 2^16), then a preset dictionary.
+        assert_eq!(
+            explain_deflate_decompress(&[0x77, 0x09, 0, 0, 0, 0], 0, zlib),
+            Reason::Header
+        );
+        assert_eq!(
+            explain_deflate_decompress(&[0x88, 0x1c, 0, 0, 0, 0], 0, zlib),
+            Reason::Header
+        );
+        assert_eq!(
+            explain_deflate_decompress(&[0x78, 0x02, 0, 0, 0, 0], 0, zlib),
+            Reason::Header
+        );
+        assert_eq!(
+            explain_deflate_decompress(&[0x78, 0x20, 0, 0, 0, 0], 0, zlib),
+            Reason::Dictionary
+        );
+
+        let mut corrupt = zlib_abc();
+        corrupt[13] ^= 1;
+        assert_eq!(
+            explain_deflate_decompress(&corrupt, 0, zlib),
+            Reason::Checksum
+        );
+        assert_eq!(
+            explain_deflate_decompress(&STORED_ABC, 2, raw),
+            Reason::OutputLimit
+        );
+        assert_eq!(
+            explain_deflate_decompress(&STORED_ABC, 3, raw),
+            Reason::None
+        );
+
+        // Reserved block type 3, then an over-subscribed literal table.
+        assert_eq!(
+            explain_deflate_decompress(&[0x07, 0, 0], 0, raw),
+            Reason::Data
+        );
+        let over_subscribed = create_dynamic_stream(
+            &[(256, 1), (65, 2), (66, 2), (67, 2)],
+            257,
+            &[],
+            1,
+            &LITERAL_A_BODY,
+        );
+        assert_eq!(
+            explain_deflate_decompress(&over_subscribed, 0, raw),
+            Reason::Data
+        );
+    }
+
+    #[test]
+    fn calls_a_literal_table_without_an_end_of_block_code_data_not_truncation() {
+        // Without the end-of-block check this block decodes 'A' and then runs out of input.
+        let no_end = create_dynamic_stream(&[(65, 1), (66, 1)], 257, &[], 1, &[Body::Literal(65)]);
+        assert_eq!(
+            explain_deflate_decompress(&no_end, 0, CompressionFraming::Raw),
+            DeflateDecodeFailureReason::Data
         );
     }
 }

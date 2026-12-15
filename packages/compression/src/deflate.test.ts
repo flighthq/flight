@@ -1,5 +1,10 @@
-import { decompressDeflate, sdkHostDecompressDeflate } from './deflate.ts';
-import { Compression, CompressionFraming } from './types.ts';
+import {
+  decompressDeflate,
+  decompressDeflateMember,
+  explainDeflateDecompress,
+  sdkHostDecompressDeflate,
+} from './deflate.ts';
+import { Compression, CompressionFraming, DeflateDecodeFailureReason } from './types.ts';
 
 // The compressed fixtures below are precomputed with Node's zlib and embedded as base64 rather than
 // generated at test time: `scene-formats` is a browser-clean package whose build carries no `@types/node`,
@@ -267,6 +272,15 @@ function createRawStoredStreamStartingWithZlibHeader(): { payload: Uint8Array; s
   stream.set([0x01, 0x00, 0x00, 0xff, 0xff], 5 + payload.length);
   return { payload, stream };
 }
+
+// A raw stored block holding "ABC", and the same bytes wrapped in zlib (header 78 01, Adler-32 of "ABC").
+const STORED_ABC = new Uint8Array([0x01, 0x03, 0x00, 0xfc, 0xff, 0x41, 0x42, 0x43]);
+
+function zlibAbc(): Uint8Array {
+  return new Uint8Array([0x78, 0x01, ...STORED_ABC, 0x01, 0x8d, 0x00, 0xc7]);
+}
+
+const ABC = new TextEncoder().encode('ABC');
 
 describe('decompressDeflate', () => {
   it('round-trips empty input', () => {
@@ -596,6 +610,106 @@ describe('decompressDeflate', () => {
     );
     expect(decompressDeflate(decodeHex('f5c0210900000000a0ffaf7d22'), 0, CompressionFraming.Raw)).toBeNull();
     expect(decompressDeflate(decodeHex('fdc0210900000000a0ffaf9d22'), 0, CompressionFraming.Raw)).toBeNull();
+  });
+});
+
+describe('decompressDeflateMember', () => {
+  it('reports the zlib member length through its trailer and leaves what follows', () => {
+    const two = new Uint8Array([...zlibAbc(), ...zlibAbc(), 0xaa, 0xbb]);
+    const first = decompressDeflateMember(two, 0, CompressionFraming.Rfc1950)!;
+    expect(first.data).toEqual(ABC);
+    expect(first.consumedLength).toBe(14);
+    const second = decompressDeflateMember(two.subarray(first.consumedLength), 0, CompressionFraming.Rfc1950)!;
+    expect(second.data).toEqual(ABC);
+    expect(second.consumedLength).toBe(14);
+    expect(Array.from(two.subarray(28))).toEqual([0xaa, 0xbb]);
+  });
+
+  it('reports a raw member through the byte holding its last bit', () => {
+    // Fixed block: 3 header bits, literal 'A' (8 bits), EOB (7 bits) = 18 bits in 3 bytes.
+    const bits: number[] = [];
+    pushLsbValue(bits, 1, 1);
+    pushLsbValue(bits, 1, 2);
+    pushFixedLiteralCode(bits, 65);
+    pushFixedLiteralCode(bits, 256);
+    const packed = packDeflateBits(bits);
+    expect(packed.length).toBe(3);
+    const member = decompressDeflateMember(new Uint8Array([...packed, 0xff, 0xff]), 0, CompressionFraming.Raw)!;
+    expect(member.data).toEqual(new TextEncoder().encode('A'));
+    expect(member.consumedLength).toBe(3);
+    expect(decompressDeflateMember(STORED_ABC, 0, CompressionFraming.Raw)!.consumedLength).toBe(STORED_ABC.length);
+  });
+
+  it('refuses exactly what decompressDeflate refuses', () => {
+    const corrupt = zlibAbc();
+    corrupt[13] ^= 1;
+    for (const input of [corrupt, zlibAbc().subarray(0, 10), new Uint8Array([0x78, 0x20])]) {
+      expect(decompressDeflate(input, 0, CompressionFraming.Rfc1950)).toBeNull();
+      expect(decompressDeflateMember(input, 0, CompressionFraming.Rfc1950)).toBeNull();
+    }
+  });
+});
+
+describe('explainDeflateDecompress', () => {
+  it('names each failure category and none for a member that decodes', () => {
+    const zlib = CompressionFraming.Rfc1950;
+    const raw = CompressionFraming.Raw;
+    const Reason = DeflateDecodeFailureReason;
+    expect(explainDeflateDecompress(zlibAbc(), 0, zlib)).toBe(Reason.None);
+    expect(explainDeflateDecompress(STORED_ABC, 0, raw)).toBe(Reason.None);
+
+    // Input that ends early, wherever it ends.
+    expect(explainDeflateDecompress(new Uint8Array([0x78]), 0, zlib)).toBe(Reason.Incomplete);
+    expect(explainDeflateDecompress(zlibAbc().subarray(0, 9), 0, zlib)).toBe(Reason.Incomplete);
+    expect(explainDeflateDecompress(zlibAbc().subarray(0, 12), 0, zlib)).toBe(Reason.Incomplete);
+    expect(explainDeflateDecompress(STORED_ABC.subarray(0, 6), 0, raw)).toBe(Reason.Incomplete);
+
+    // Headers that are not DEFLATE (method 7; window 2^16; bad check bits), then a preset dictionary.
+    expect(explainDeflateDecompress(new Uint8Array([0x77, 0x09, 0, 0, 0, 0]), 0, zlib)).toBe(Reason.Header);
+    expect(explainDeflateDecompress(new Uint8Array([0x88, 0x1c, 0, 0, 0, 0]), 0, zlib)).toBe(Reason.Header);
+    expect(explainDeflateDecompress(new Uint8Array([0x78, 0x02, 0, 0, 0, 0]), 0, zlib)).toBe(Reason.Header);
+    expect(explainDeflateDecompress(new Uint8Array([0x78, 0x20, 0, 0, 0, 0]), 0, zlib)).toBe(Reason.Dictionary);
+    expect(explainDeflateDecompress(STORED_ABC, 0, 'Gzip' as CompressionFraming)).toBe(Reason.Header);
+
+    const corrupt = zlibAbc();
+    corrupt[13] ^= 1;
+    expect(explainDeflateDecompress(corrupt, 0, zlib)).toBe(Reason.Checksum);
+    expect(explainDeflateDecompress(STORED_ABC, 2, raw)).toBe(Reason.OutputLimit);
+    expect(explainDeflateDecompress(STORED_ABC, 3, raw)).toBe(Reason.None);
+
+    // Reserved block type 3, then an over-subscribed literal table.
+    expect(explainDeflateDecompress(new Uint8Array([0x07, 0, 0]), 0, raw)).toBe(Reason.Data);
+    const overSubscribed = createDynamicStream(
+      new Map([
+        [256, 1],
+        [65, 2],
+        [66, 2],
+        [67, 2],
+      ]),
+      257,
+      new Map(),
+      1,
+      [
+        [65, 'literal'],
+        [256, 'literal'],
+      ],
+    );
+    expect(explainDeflateDecompress(overSubscribed, 0, raw)).toBe(Reason.Data);
+  });
+
+  it('calls a literal table without an end-of-block code data, not truncation', () => {
+    // Without the end-of-block check this block decodes 'A' and then runs out of input.
+    const noEnd = createDynamicStream(
+      new Map([
+        [65, 1],
+        [66, 1],
+      ]),
+      257,
+      new Map(),
+      1,
+      [[65, 'literal']],
+    );
+    expect(explainDeflateDecompress(noEnd, 0, CompressionFraming.Raw)).toBe(DeflateDecodeFailureReason.Data);
   });
 });
 

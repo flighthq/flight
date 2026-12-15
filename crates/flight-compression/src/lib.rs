@@ -21,10 +21,14 @@ pub use contract::compress_deflate;
 pub use contract::compress_deflate_zlib;
 pub use contract::compress_lzma;
 pub use contract::decompress_deflate;
+pub use contract::decompress_deflate_member;
 pub use contract::decompress_lzma;
+pub use contract::explain_deflate_decompress;
 
 pub use contract::CompressionFraming;
 pub use contract::Decompressor;
+pub use contract::DeflateDecodeFailureReason;
+pub use contract::DeflateDecodeResult;
 pub use contract::HostCompressCapabilities;
 pub use contract::HostCompressDeflateCapability;
 pub use contract::HostCompressLzmaCapability;

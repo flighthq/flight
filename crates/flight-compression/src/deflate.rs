@@ -7,7 +7,10 @@ use std::sync::{Arc, LazyLock};
 
 use flight_entity::Uint8Array;
 
-use crate::types::{CompressionFraming, HostDecompressDeflateCapability};
+use crate::types::{
+    CompressionFraming, DeflateDecodeFailureReason, DeflateDecodeResult,
+    HostDecompressDeflateCapability,
+};
 
 // Dependency-free, synchronous RFC 1951 (DEFLATE) and RFC 1950 (zlib) decoding. Kept in its own module
 // so this stays tree-shakable: a bundle that never references `sdk_host_decompress_deflate` pays
@@ -93,7 +96,10 @@ fn build_huffman_tree(lengths: &[i32], count: usize) -> HuffmanTree {
 // leaves code space unused. The one incomplete form allowed is a literal/length or distance table whose
 // only code is one bit long, which section 3.2.7 permits for a lone distance code. A table with no codes
 // passes, and decoding any symbol from it fails. The fixed tables are constants and are not checked.
-fn check_huffman_lengths(lengths: &[i32], allow_lone_one_bit_code: bool) -> Result<(), String> {
+fn check_huffman_lengths(
+    lengths: &[i32],
+    allow_lone_one_bit_code: bool,
+) -> Result<(), DeflateDecodeFailureReason> {
     let mut counts = [0i32; 16];
     let mut max_length = 0i32;
     for &length in lengths {
@@ -110,16 +116,54 @@ fn check_huffman_lengths(lengths: &[i32], allow_lone_one_bit_code: bool) -> Resu
     for count in &counts[1..] {
         left = (left << 1) - count;
         if left < 0 {
-            return Err("deflate: over-subscribed Huffman table".to_string());
+            return Err(DeflateDecodeFailureReason::Data);
         }
     }
     if left > 0 && !(allow_lone_one_bit_code && max_length == 1) {
-        return Err("deflate: incomplete Huffman table".to_string());
+        return Err(DeflateDecodeFailureReason::Data);
     }
     return Ok(());
 }
 
-fn decode_symbol(state: &mut InflateState, tree: &HuffmanTree) -> Result<i32, String> {
+// Decodes one member and returns its bytes with the input length it occupied.
+fn decode_deflate_member(
+    input: &Uint8Array,
+    uncompressed_length: usize,
+    framing: CompressionFraming,
+) -> Result<(Vec<u8>, usize), DeflateDecodeFailureReason> {
+    let mut start: usize = 0;
+    if framing == CompressionFraming::Rfc1950 {
+        if input.len() < ZLIB_HEADER_BYTES {
+            return Err(DeflateDecodeFailureReason::Incomplete);
+        }
+        let cmf = input[0];
+        let flg = input[1];
+        if (cmf & 0x0f) != 8 || cmf >> 4 > 7 || ((cmf as u16) << 8 | flg as u16) % 31 != 0 {
+            return Err(DeflateDecodeFailureReason::Header);
+        }
+        if (flg & 0x20) != 0 {
+            return Err(DeflateDecodeFailureReason::Dictionary);
+        }
+        start = ZLIB_HEADER_BYTES;
+    }
+
+    let (output, deflate_end) = raw_inflate(input, start, uncompressed_length)?;
+    if framing == CompressionFraming::Raw {
+        return Ok((output, deflate_end));
+    }
+    if deflate_end + ZLIB_TRAILER_BYTES > input.len() {
+        return Err(DeflateDecodeFailureReason::Incomplete);
+    }
+    if read_zlib_adler32(input, deflate_end) != compute_adler32(&output) {
+        return Err(DeflateDecodeFailureReason::Checksum);
+    }
+    return Ok((output, deflate_end + ZLIB_TRAILER_BYTES));
+}
+
+fn decode_symbol(
+    state: &mut InflateState,
+    tree: &HuffmanTree,
+) -> Result<i32, DeflateDecodeFailureReason> {
     let mut code: i32 = 0;
     let mut first: i32 = 0;
     let mut index: i32 = 0;
@@ -134,63 +178,62 @@ fn decode_symbol(state: &mut InflateState, tree: &HuffmanTree) -> Result<i32, St
         first <<= 1;
         code <<= 1;
     }
-    return Err("deflate: invalid Huffman code".to_string());
+    return Err(DeflateDecodeFailureReason::Data);
 }
 
 /// Decompress a DEFLATE or zlib stream. Returns None on any error, invalid input, or checksum mismatch.
 /// RFC 1950 decoding validates the first stream's Adler-32 trailer and ignores bytes that follow it.
+/// `explain_deflate_decompress` names the failure.
 pub fn decompress_deflate(
     compressed: &Uint8Array,
     uncompressed_length: usize,
     framing: CompressionFraming,
 ) -> Option<Box<Uint8Array>> {
-    let input = compressed;
-    let mut start: usize = 0;
-
-    match framing {
-        CompressionFraming::Rfc1950 => {
-            if input.len() < ZLIB_HEADER_BYTES + ZLIB_TRAILER_BYTES {
-                return None;
-            }
-            let cmf = input[0];
-            let flg = input[1];
-            if (cmf & 0x0f) != 8
-                || cmf >> 4 > 7
-                || ((cmf as u16) << 8 | flg as u16) % 31 != 0
-                || (flg & 0x20) != 0
-            {
-                return None;
-            }
-            start = 2;
-        }
-        CompressionFraming::Raw => {}
-    }
-
-    match raw_inflate(input, start, uncompressed_length) {
-        Ok((output, deflate_end)) => {
-            if framing == CompressionFraming::Rfc1950
-                && (deflate_end + ZLIB_TRAILER_BYTES > input.len()
-                    || read_zlib_adler32(input, deflate_end) != compute_adler32(&output))
-            {
-                return None;
-            }
-            return Some(output.into_boxed_slice());
-        }
-        Err(_) => {
-            return None;
-        }
-    }
+    return decode_deflate_member(compressed, uncompressed_length, framing)
+        .ok()
+        .map(|(output, _)| output.into_boxed_slice());
 }
 
-fn inflate_dynamic_block(state: &mut InflateState) -> Result<(), String> {
+/// Decompresses the first DEFLATE or zlib member of `compressed` and reports how many input bytes it
+/// occupied (TS `decompressDeflateMember`), so a caller reading a container of concatenated members,
+/// or a member followed by other fields, knows where the next one starts. Accepts and refuses exactly
+/// what `decompress_deflate` does; `explain_deflate_decompress` names a refusal.
+pub fn decompress_deflate_member(
+    compressed: &Uint8Array,
+    uncompressed_length: usize,
+    framing: CompressionFraming,
+) -> Option<DeflateDecodeResult> {
+    let (output, consumed_length) =
+        decode_deflate_member(compressed, uncompressed_length, framing).ok()?;
+    return Some(DeflateDecodeResult {
+        consumed_length,
+        data: output.into_boxed_slice(),
+    });
+}
+
+/// Why `decompress_deflate` and `decompress_deflate_member` refuse these arguments, or `None` when
+/// they decode (TS `explainDeflateDecompress`). A truncated member is `Incomplete` wherever the input
+/// runs out, including inside the zlib trailer.
+pub fn explain_deflate_decompress(
+    compressed: &Uint8Array,
+    uncompressed_length: usize,
+    framing: CompressionFraming,
+) -> DeflateDecodeFailureReason {
+    return match decode_deflate_member(compressed, uncompressed_length, framing) {
+        Ok(_) => DeflateDecodeFailureReason::None,
+        Err(reason) => reason,
+    };
+}
+
+fn inflate_dynamic_block(state: &mut InflateState) -> Result<(), DeflateDecodeFailureReason> {
     let literal_count = inflate_state_read_bits(state, 5, 257)?;
     let distance_count = inflate_state_read_bits(state, 5, 1)?;
     let code_length_count = inflate_state_read_bits(state, 4, 4)?;
     if literal_count > 286 {
-        return Err("deflate: too many literal/length symbols".to_string());
+        return Err(DeflateDecodeFailureReason::Data);
     }
     if distance_count > 30 {
-        return Err("deflate: too many distance symbols".to_string());
+        return Err(DeflateDecodeFailureReason::Data);
     }
 
     let mut code_length_lengths = vec![0i32; 19];
@@ -212,11 +255,11 @@ fn inflate_dynamic_block(state: &mut InflateState) -> Result<(), String> {
             i += 1;
         } else if symbol == 16 {
             if i == 0 {
-                return Err("deflate: repeat with no previous length".to_string());
+                return Err(DeflateDecodeFailureReason::Data);
             }
             let repeat = inflate_state_read_bits(state, 2, 3)? as usize;
             if i + repeat > lengths.len() {
-                return Err("deflate: code-length repeat exceeds the declared table".to_string());
+                return Err(DeflateDecodeFailureReason::Data);
             }
             let previous = lengths[i - 1];
             for _ in 0..repeat {
@@ -226,7 +269,7 @@ fn inflate_dynamic_block(state: &mut InflateState) -> Result<(), String> {
         } else if symbol == 17 {
             let repeat = inflate_state_read_bits(state, 3, 3)? as usize;
             if i + repeat > lengths.len() {
-                return Err("deflate: code-length repeat exceeds the declared table".to_string());
+                return Err(DeflateDecodeFailureReason::Data);
             }
             for _ in 0..repeat {
                 lengths[i] = 0;
@@ -236,7 +279,7 @@ fn inflate_dynamic_block(state: &mut InflateState) -> Result<(), String> {
             // The code-length alphabet has exactly symbols 0-18, so after the cases above this is 18.
             let repeat = inflate_state_read_bits(state, 7, 11)? as usize;
             if i + repeat > lengths.len() {
-                return Err("deflate: code-length repeat exceeds the declared table".to_string());
+                return Err(DeflateDecodeFailureReason::Data);
             }
             for _ in 0..repeat {
                 lengths[i] = 0;
@@ -246,7 +289,7 @@ fn inflate_dynamic_block(state: &mut InflateState) -> Result<(), String> {
     }
 
     if lengths[256] == 0 {
-        return Err("deflate: missing end-of-block code".to_string());
+        return Err(DeflateDecodeFailureReason::Data);
     }
     let (literal_lengths, distance_lengths) = lengths.split_at(literal_count as usize);
     check_huffman_lengths(literal_lengths, true)?;
@@ -261,7 +304,7 @@ fn inflate_huffman_block(
     state: &mut InflateState,
     literal_tree: &HuffmanTree,
     distance_tree: &HuffmanTree,
-) -> Result<(), String> {
+) -> Result<(), DeflateDecodeFailureReason> {
     loop {
         let symbol = decode_symbol(state, literal_tree)?;
         if symbol == 256 {
@@ -273,7 +316,7 @@ fn inflate_huffman_block(
         }
         let length_index = symbol - 257;
         if length_index >= LENGTH_BASE.len() as i32 {
-            return Err("deflate: invalid length symbol".to_string());
+            return Err(DeflateDecodeFailureReason::Data);
         }
         let length = inflate_state_read_bits(
             state,
@@ -282,7 +325,7 @@ fn inflate_huffman_block(
         )?;
         let distance_symbol = decode_symbol(state, distance_tree)?;
         if distance_symbol >= DISTANCE_BASE.len() as i32 {
-            return Err("deflate: invalid distance symbol".to_string());
+            return Err(DeflateDecodeFailureReason::Data);
         }
         let distance = inflate_state_read_bits(
             state,
@@ -291,7 +334,7 @@ fn inflate_huffman_block(
         )?;
         let mut source = state.output_length as i32 - distance;
         if source < 0 {
-            return Err("deflate: back-reference before start of output".to_string());
+            return Err(DeflateDecodeFailureReason::Data);
         }
         for _ in 0..length {
             let byte = state.output[source as usize];
@@ -301,10 +344,10 @@ fn inflate_huffman_block(
     }
 }
 
-fn inflate_state_read_bit(state: &mut InflateState) -> Result<i32, String> {
+fn inflate_state_read_bit(state: &mut InflateState) -> Result<i32, DeflateDecodeFailureReason> {
     if state.bit_count == 0 {
         if state.position >= state.input.len() {
-            return Err("deflate: read past end of stream".to_string());
+            return Err(DeflateDecodeFailureReason::Incomplete);
         }
         state.bit_buffer = state.input[state.position] as u32;
         state.position += 1;
@@ -316,7 +359,11 @@ fn inflate_state_read_bit(state: &mut InflateState) -> Result<i32, String> {
     return Ok(bit);
 }
 
-fn inflate_state_read_bits(state: &mut InflateState, count: i32, base: i32) -> Result<i32, String> {
+fn inflate_state_read_bits(
+    state: &mut InflateState,
+    count: i32,
+    base: i32,
+) -> Result<i32, DeflateDecodeFailureReason> {
     let mut value = 0i32;
     for i in 0..count {
         value |= inflate_state_read_bit(state)? << i;
@@ -324,9 +371,12 @@ fn inflate_state_read_bits(state: &mut InflateState, count: i32, base: i32) -> R
     return Ok(value + base);
 }
 
-fn inflate_state_write_byte(state: &mut InflateState, byte: u8) -> Result<(), String> {
+fn inflate_state_write_byte(
+    state: &mut InflateState,
+    byte: u8,
+) -> Result<(), DeflateDecodeFailureReason> {
     if state.output_length >= state.output_limit {
-        return Err("deflate: output exceeds the inflate limit".to_string());
+        return Err(DeflateDecodeFailureReason::OutputLimit);
     }
     if state.output_length >= state.output.len() {
         let new_len = (state.output.len() * 2).min(state.output_limit);
@@ -337,21 +387,21 @@ fn inflate_state_write_byte(state: &mut InflateState, byte: u8) -> Result<(), St
     return Ok(());
 }
 
-fn inflate_stored_block(state: &mut InflateState) -> Result<(), String> {
+fn inflate_stored_block(state: &mut InflateState) -> Result<(), DeflateDecodeFailureReason> {
     state.bit_buffer = 0;
     state.bit_count = 0;
     if state.position + 4 > state.input.len() {
-        return Err("deflate: truncated stored block header".to_string());
+        return Err(DeflateDecodeFailureReason::Incomplete);
     }
     let len = state.input[state.position] as u32 | ((state.input[state.position + 1] as u32) << 8);
     let nlen =
         state.input[state.position + 2] as u32 | ((state.input[state.position + 3] as u32) << 8);
     state.position += 4;
     if (len ^ 0xffff) != nlen {
-        return Err("deflate: stored block length mismatch".to_string());
+        return Err(DeflateDecodeFailureReason::Data);
     }
     if state.position + len as usize > state.input.len() {
-        return Err("deflate: truncated stored block data".to_string());
+        return Err(DeflateDecodeFailureReason::Incomplete);
     }
     for _ in 0..len {
         inflate_state_write_byte(state, state.input[state.position])?;
@@ -364,7 +414,7 @@ fn raw_inflate(
     input: &[u8],
     start: usize,
     uncompressed_length: usize,
-) -> Result<(Vec<u8>, usize), String> {
+) -> Result<(Vec<u8>, usize), DeflateDecodeFailureReason> {
     let declared_limit = if uncompressed_length > 0 {
         uncompressed_length
     } else {
@@ -394,7 +444,7 @@ fn raw_inflate(
         } else if block_type == 2 {
             inflate_dynamic_block(&mut state)?;
         } else {
-            return Err("deflate: invalid block type".to_string());
+            return Err(DeflateDecodeFailureReason::Data);
         }
         if final_flag != 0 {
             break;

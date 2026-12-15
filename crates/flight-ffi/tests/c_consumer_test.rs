@@ -399,6 +399,17 @@ fn shape_commands_map_through_scale9_and_report_their_ends_under_sanitizers() {
 // Image resource values from C: failures built from error and null causes, a compressed resource
 // sized by its C container, and same-origin checks across scheme, host, port and relative URLs.
 #[test]
+fn deflate_member_decode_and_failure_categories_reach_c_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run("deflate_member.c", "deflate_member", true, false)
+    {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi deflate member: ok"
+        );
+    }
+}
+
+#[test]
 fn image_resource_values_and_origins_reach_c_under_sanitizers() {
     if let Some(output) = z_compile_link_and_run(
         "image_resource_values.c",

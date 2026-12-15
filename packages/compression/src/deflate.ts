@@ -1,6 +1,6 @@
 import { computeAdler32, DISTANCE_BASE, DISTANCE_EXTRA, LENGTH_BASE, LENGTH_EXTRA } from './deflateFormat.ts';
-import type { Decompressor, HostDecompressDeflateCapability } from './types.ts';
-import { CompressionFraming } from './types.ts';
+import type { DeflateDecodeResult, Decompressor, HostDecompressDeflateCapability } from './types.ts';
+import { CompressionFraming, DeflateDecodeFailureReason } from './types.ts';
 
 // Dependency-free, synchronous RFC 1951 (DEFLATE) and RFC 1950 (zlib) decoding. Kept in its own module so
 // this stays tree-shakable: a bundle that never references `sdkHostDecompressDeflate` pays nothing for
@@ -17,30 +17,41 @@ import { CompressionFraming } from './types.ts';
 /**
  * Decompresses a DEFLATE or zlib stream, returning null on invalid input.
  * RFC 1950 decoding validates the first stream's Adler-32 trailer and ignores bytes that follow it.
+ * `explainDeflateDecompress` names the failure.
  */
 export const decompressDeflate: Decompressor = (compressed, uncompressedLength, framing) => {
-  const input = compressed as Uint8Array;
-  let start = 0;
-  if (framing === CompressionFraming.Rfc1950) {
-    if (input.length < ZLIB_HEADER_BYTES + ZLIB_TRAILER_BYTES) return null;
-    const cmf = input[0];
-    const flg = input[1];
-    if ((cmf & 0x0f) !== 8 || cmf >> 4 > 7 || ((cmf << 8) | flg) % 31 !== 0 || (flg & 0x20) !== 0) return null;
-    start = 2;
-  } else if (framing !== CompressionFraming.Raw) return null;
-
-  try {
-    const { output, deflateEnd } = rawInflate(input, start, uncompressedLength);
-    if (
-      framing === CompressionFraming.Rfc1950 &&
-      (deflateEnd + ZLIB_TRAILER_BYTES > input.length || readZlibAdler32(input, deflateEnd) !== computeAdler32(output))
-    )
-      return null;
-    return output;
-  } catch {
-    return null;
-  }
+  const member = decodeDeflateMember(compressed as Uint8Array, uncompressedLength, framing);
+  return typeof member === 'string' ? null : member.data;
 };
+
+/**
+ * Decompresses the first DEFLATE or zlib member of `compressed` and reports how many input bytes it
+ * occupied, so a caller reading a container of concatenated members, or a member followed by other
+ * fields, knows where the next one starts. Accepts and refuses exactly what `decompressDeflate` does;
+ * `explainDeflateDecompress` names a refusal.
+ */
+export function decompressDeflateMember(
+  compressed: Readonly<Uint8Array>,
+  uncompressedLength: number,
+  framing: CompressionFraming,
+): DeflateDecodeResult | null {
+  const member = decodeDeflateMember(compressed as Uint8Array, uncompressedLength, framing);
+  return typeof member === 'string' ? null : member;
+}
+
+/**
+ * Why `decompressDeflate` and `decompressDeflateMember` refuse these arguments, or `None` when they
+ * decode. A truncated member is `Incomplete` wherever the input runs out, including inside the zlib
+ * trailer.
+ */
+export function explainDeflateDecompress(
+  compressed: Readonly<Uint8Array>,
+  uncompressedLength: number,
+  framing: CompressionFraming,
+): DeflateDecodeFailureReason {
+  const member = decodeDeflateMember(compressed as Uint8Array, uncompressedLength, framing);
+  return typeof member === 'string' ? member : DeflateDecodeFailureReason.None;
+}
 
 // The deflate slot Flight itself can fill, ready to drop into a Host's `decompress` group. A caller
 // that wants the portable decoder passes this; a host with a native or wasm codec supplies its own
@@ -59,7 +70,7 @@ interface HuffmanTree {
 }
 
 // An LSB-first bit reader over the DEFLATE stream, plus the growable output buffer. Throwing on overrun
-// keeps the decode a straight line; inflateAwdDeflate turns the throw into a null return.
+// keeps the decode a straight line; decodeDeflateMember turns the throw into a returned reason.
 class InflateState {
   bitBuffer = 0;
   bitCount = 0;
@@ -76,7 +87,7 @@ class InflateState {
 
   readBit(): number {
     if (this.bitCount === 0) {
-      if (this.position >= this.input.length) throw new Error('deflate: read past end of stream');
+      if (this.position >= this.input.length) fail(DeflateDecodeFailureReason.Incomplete);
       this.bitBuffer = this.input[this.position++];
       this.bitCount = 8;
     }
@@ -93,7 +104,7 @@ class InflateState {
   }
 
   writeByte(byte: number): void {
-    if (this.outputLength >= this.outputLimit) throw new Error('deflate: output exceeds the inflate limit');
+    if (this.outputLength >= this.outputLimit) fail(DeflateDecodeFailureReason.OutputLimit);
     if (this.outputLength >= this.output.length) {
       // Every other bound in this package is a field checked against the buffer. This one cannot be:
       // the quantity that sizes the allocation is the COMPRESSION RATIO, which is not in the file, is
@@ -107,6 +118,41 @@ class InflateState {
     }
     this.output[this.outputLength++] = byte;
   }
+}
+
+// Decodes one member, returning its bytes with the input length it occupied, or why it stopped.
+function decodeDeflateMember(
+  input: Uint8Array,
+  uncompressedLength: number,
+  framing: CompressionFraming,
+): DeflateDecodeResult | DeflateDecodeFailureReason {
+  let start = 0;
+  if (framing === CompressionFraming.Rfc1950) {
+    if (input.length < ZLIB_HEADER_BYTES) return DeflateDecodeFailureReason.Incomplete;
+    const cmf = input[0];
+    const flg = input[1];
+    if ((cmf & 0x0f) !== 8 || cmf >> 4 > 7 || ((cmf << 8) | flg) % 31 !== 0) return DeflateDecodeFailureReason.Header;
+    if ((flg & 0x20) !== 0) return DeflateDecodeFailureReason.Dictionary;
+    start = ZLIB_HEADER_BYTES;
+  } else if (framing !== CompressionFraming.Raw) return DeflateDecodeFailureReason.Header;
+
+  let inflated: { output: Uint8Array; deflateEnd: number };
+  try {
+    inflated = rawInflate(input, start, uncompressedLength);
+  } catch (error) {
+    return typeof error === 'string' ? (error as DeflateDecodeFailureReason) : DeflateDecodeFailureReason.Data;
+  }
+  const { output, deflateEnd } = inflated;
+  if (framing === CompressionFraming.Raw) return { consumedLength: deflateEnd, data: output };
+  if (deflateEnd + ZLIB_TRAILER_BYTES > input.length) return DeflateDecodeFailureReason.Incomplete;
+  if (readZlibAdler32(input, deflateEnd) !== computeAdler32(output)) return DeflateDecodeFailureReason.Checksum;
+  return { consumedLength: deflateEnd + ZLIB_TRAILER_BYTES, data: output };
+}
+
+// Stops the decode at its first failure and names it; decodeDeflateMember turns the throw back into a
+// returned reason, so no failure escapes the public functions.
+function fail(reason: DeflateDecodeFailureReason): never {
+  throw reason;
 }
 
 // Inflates the raw DEFLATE block stream at `start`, returning exactly the decompressed bytes.
@@ -124,7 +170,7 @@ function rawInflate(
     if (type === 0) inflateStoredBlock(state);
     else if (type === 1) inflateHuffmanBlock(state, FIXED_LITERAL_TREE, FIXED_DISTANCE_TREE);
     else if (type === 2) inflateDynamicBlock(state);
-    else throw new Error('deflate: invalid block type');
+    else fail(DeflateDecodeFailureReason.Data);
   } while (final === 0);
   const output = state.outputLength === state.output.length ? state.output : state.output.slice(0, state.outputLength);
   return { output, deflateEnd: state.position };
@@ -135,12 +181,12 @@ function rawInflate(
 function inflateStoredBlock(state: InflateState): void {
   state.bitBuffer = 0;
   state.bitCount = 0;
-  if (state.position + 4 > state.input.length) throw new Error('deflate: truncated stored block header');
+  if (state.position + 4 > state.input.length) fail(DeflateDecodeFailureReason.Incomplete);
   const len = state.input[state.position] | (state.input[state.position + 1] << 8);
   const nlen = state.input[state.position + 2] | (state.input[state.position + 3] << 8);
   state.position += 4;
-  if ((len ^ 0xffff) !== nlen) throw new Error('deflate: stored block length mismatch');
-  if (state.position + len > state.input.length) throw new Error('deflate: truncated stored block data');
+  if ((len ^ 0xffff) !== nlen) fail(DeflateDecodeFailureReason.Data);
+  if (state.position + len > state.input.length) fail(DeflateDecodeFailureReason.Incomplete);
   for (let i = 0; i < len; i++) state.writeByte(state.input[state.position++]);
 }
 
@@ -155,13 +201,13 @@ function inflateHuffmanBlock(state: InflateState, literalTree: HuffmanTree, dist
       continue;
     }
     const lengthIndex = symbol - 257;
-    if (lengthIndex >= LENGTH_BASE.length) throw new Error('deflate: invalid length symbol');
+    if (lengthIndex >= LENGTH_BASE.length) fail(DeflateDecodeFailureReason.Data);
     const length = state.readBits(LENGTH_EXTRA[lengthIndex], LENGTH_BASE[lengthIndex]);
     const distanceSymbol = decodeSymbol(state, distanceTree);
-    if (distanceSymbol >= DISTANCE_BASE.length) throw new Error('deflate: invalid distance symbol');
+    if (distanceSymbol >= DISTANCE_BASE.length) fail(DeflateDecodeFailureReason.Data);
     const distance = state.readBits(DISTANCE_EXTRA[distanceSymbol], DISTANCE_BASE[distanceSymbol]);
     let source = state.outputLength - distance;
-    if (source < 0) throw new Error('deflate: back-reference before start of output');
+    if (source < 0) fail(DeflateDecodeFailureReason.Data);
     for (let i = 0; i < length; i++) state.writeByte(state.output[source++]);
   }
 }
@@ -172,8 +218,8 @@ function inflateDynamicBlock(state: InflateState): void {
   const literalCount = state.readBits(5, 257);
   const distanceCount = state.readBits(5, 1);
   const codeLengthCount = state.readBits(4, 4);
-  if (literalCount > 286) throw new Error('deflate: too many literal/length symbols');
-  if (distanceCount > 30) throw new Error('deflate: too many distance symbols');
+  if (literalCount > 286) fail(DeflateDecodeFailureReason.Data);
+  if (distanceCount > 30) fail(DeflateDecodeFailureReason.Data);
 
   const codeLengthLengths = new Array<number>(19).fill(0);
   for (let i = 0; i < codeLengthCount; i++) codeLengthLengths[CODE_LENGTH_ORDER[i]] = state.readBits(3, 0);
@@ -189,24 +235,24 @@ function inflateDynamicBlock(state: InflateState): void {
     if (symbol < 16) {
       lengths[i++] = symbol;
     } else if (symbol === 16) {
-      if (i === 0) throw new Error('deflate: repeat with no previous length');
+      if (i === 0) fail(DeflateDecodeFailureReason.Data);
       const repeat = state.readBits(2, 3);
-      if (i + repeat > lengths.length) throw new Error('deflate: code-length repeat exceeds the declared table');
+      if (i + repeat > lengths.length) fail(DeflateDecodeFailureReason.Data);
       const previous = lengths[i - 1];
       for (let r = 0; r < repeat; r++) lengths[i++] = previous;
     } else if (symbol === 17) {
       const repeat = state.readBits(3, 3);
-      if (i + repeat > lengths.length) throw new Error('deflate: code-length repeat exceeds the declared table');
+      if (i + repeat > lengths.length) fail(DeflateDecodeFailureReason.Data);
       for (let r = 0; r < repeat; r++) lengths[i++] = 0;
     } else {
       // The code-length alphabet has exactly symbols 0-18, so after the cases above this is 18.
       const repeat = state.readBits(7, 11);
-      if (i + repeat > lengths.length) throw new Error('deflate: code-length repeat exceeds the declared table');
+      if (i + repeat > lengths.length) fail(DeflateDecodeFailureReason.Data);
       for (let r = 0; r < repeat; r++) lengths[i++] = 0;
     }
   }
 
-  if (lengths[256] === 0) throw new Error('deflate: missing end-of-block code');
+  if (lengths[256] === 0) fail(DeflateDecodeFailureReason.Data);
   const literalLengths = lengths.slice(0, literalCount);
   const distanceLengths = lengths.slice(literalCount);
   checkHuffmanLengths(literalLengths, true);
@@ -250,9 +296,9 @@ function checkHuffmanLengths(lengths: readonly number[], allowLoneOneBitCode: bo
   let left = 1;
   for (let length = 1; length < 16; length++) {
     left = (left << 1) - counts[length];
-    if (left < 0) throw new Error('deflate: over-subscribed Huffman table');
+    if (left < 0) fail(DeflateDecodeFailureReason.Data);
   }
-  if (left > 0 && !(allowLoneOneBitCode && maxLength === 1)) throw new Error('deflate: incomplete Huffman table');
+  if (left > 0 && !(allowLoneOneBitCode && maxLength === 1)) fail(DeflateDecodeFailureReason.Data);
 }
 
 // Reads bits until they identify one canonical Huffman symbol (the tinf decode: extend the code one bit
@@ -270,7 +316,7 @@ function decodeSymbol(state: InflateState, tree: HuffmanTree): number {
     first <<= 1;
     code <<= 1;
   }
-  throw new Error('deflate: invalid Huffman code');
+  fail(DeflateDecodeFailureReason.Data);
 }
 
 function readZlibAdler32(input: Uint8Array, offset: number): number {
