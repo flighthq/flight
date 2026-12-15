@@ -8,8 +8,8 @@ import type { RendererData } from '@flighthq/node/contract';
 import { getGlRenderStateRuntime } from '@flighthq/render-gl/contract';
 import type { RenderProxy2D } from '@flighthq/render/contract';
 import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/contract';
-import { createRichText } from '@flighthq/text/contract';
-import type { RichText } from '@flighthq/text/contract';
+import { createRichText, getRichTextRuntime, getTextLayoutResult } from '@flighthq/text/contract';
+import type { RichText, TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import { enableTextInput } from '@flighthq/textinput/contract';
 import { computeTextLayout } from '@flighthq/textlayout/contract';
@@ -76,6 +76,19 @@ function installTestHosts(
     },
     loadImageFromUrl: () => Promise.reject(new Error('not implemented')),
   } satisfies HostImageCapability;
+}
+
+// Runs `draw` as on an engine whose 2D context lacks `names`.
+function withoutCanvasTextFormat<T>(names: readonly string[], draw: () => T): T {
+  const prototype = CanvasRenderingContext2D.prototype as unknown as Record<string, unknown>;
+  const saved = names.map((name) => [name, Object.getOwnPropertyDescriptor(prototype, name)] as const);
+  for (const name of names) delete prototype[name];
+  try {
+    return draw();
+  } finally {
+    for (const [name, descriptor] of saved)
+      if (descriptor !== undefined) Object.defineProperty(prototype, name, descriptor);
+  }
 }
 
 describe('createGlRichTextData', () => {
@@ -217,6 +230,28 @@ describe('drawGlRichText', () => {
     expect(gl.drawElements).toHaveBeenCalled();
   });
 
+  it('lays out unspaced where the surface context cannot apply letter spacing', () => {
+    const { state } = createGlState();
+    installTestHosts(state);
+    (state.canvasHost as HostCanvasCapability).createSurface = (w: number, h: number) => {
+      const surface = createTestSurface(w, h);
+      vi.spyOn(surface.context, 'measureText').mockImplementation(
+        (t: string) => ({ width: t.length * 7 }) as TextMetrics,
+      );
+      return surface;
+    };
+    const renderProxy = makeRichTextNode();
+    const premade = (renderProxy.rendererData as { surface: CanvasSurface }).surface;
+    vi.spyOn(premade.context, 'measureText').mockImplementation(
+      (t: string) => ({ width: t.length * 7 }) as TextMetrics,
+    );
+    const node = renderProxy.source as RichText;
+    node.data.text = 'ab';
+    node.data.textFormatRanges = [createTextFormatRange({ letterSpacing: 10 }, 0, 2)];
+    withoutCanvasTextFormat(['letterSpacing'], () => drawGlRichText(state, renderProxy));
+    // The surface draws "ab" 14 px wide; no trailing spacing comes off what was never measured.
+    expect(getTextLayoutResult(getRichTextRuntime(node) as unknown as TextLabelRuntime).lineWidths[0]).toBe(14);
+  });
   it('draws each run with its own letter spacing, resetting it for a run that sets none', () => {
     const { state } = createGlState();
     installTestHosts(state);

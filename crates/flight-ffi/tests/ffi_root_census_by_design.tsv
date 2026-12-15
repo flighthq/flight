@@ -30,6 +30,7 @@ scene2d-canvas	*	browser_runtime: draws through a Canvas 2D rendering context
 scene2d-dom	*	browser_runtime: draws by creating and styling DOM elements
 statechart	Statechart	javascript_runtime: JavaScript wrapper class attaches to StatechartRaw, which C already constructs and passes directly
 statechart	StatechartInstance	javascript_runtime: JavaScript wrapper class attaches to StatechartInstanceRaw, which C already constructs and updates directly
+text	explainCanvasTextFormatSupport	browser_runtime: reads which text properties a browser Canvas 2D context object carries
 tool-capture	*	build_tooling: drives browser capture of examples during development
 tool-manifest	*	build_tooling: writes asset manifests at build time
 tool-pipeline	*	build_tooling: runs the asset pipeline at build time

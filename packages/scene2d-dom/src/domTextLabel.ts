@@ -4,9 +4,11 @@ import type { EntityConstruction } from '@flighthq/entity/contract';
 import type { NodeAny, RendererData } from '@flighthq/node/contract';
 import type { RenderProxy2D, RenderState, Scene2DRenderer } from '@flighthq/render/contract';
 import {
+  computeCanvasTextLetterSpacingFallback,
   computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
+  explainCanvasTextFormatSupport,
   getTextLabelRuntime,
   getTextLayoutResult,
 } from '@flighthq/text/contract';
@@ -56,11 +58,13 @@ export function drawDomTextLabel(state: DomRenderState, renderProxy: RenderProxy
     data.div.style.overflow = 'hidden';
   }
 
+  const support = explainCanvasTextFormatSupport(ctx);
   const measure = (t: string, format: TextFormat): number => {
     ctx.font = computeTextFormatFontString(format);
     ctx.letterSpacing = computeTextFormatLetterSpacingString(format);
     ctx.fontKerning = computeTextFormatFontKerningString(format);
-    return ctx.measureText(t).width;
+    // CSS draws the spacing even where this measuring context cannot apply it.
+    return ctx.measureText(t).width + computeCanvasTextLetterSpacingFallback(t, format, support);
   };
 
   const result = getTextLayoutResult(getTextLabelRuntime(source) as TextLabelRuntime);

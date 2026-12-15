@@ -139,6 +139,13 @@ export interface TextFieldScrollEvent {
   scrollV: number;
 }
 
+// Which text-format properties a 2D canvas context applies. An engine without `letterSpacing` or
+// `fontKerning` on its context silently ignores the assignment.
+export interface CanvasTextFormatSupport {
+  fontKerning: boolean;
+  letterSpacing: boolean;
+}
+
 export interface TextFieldSignals extends EntityRaw {
   onTextFieldChange: Signal<Readonly<TextFieldChangeEvent>>;
   onTextFieldLink: Signal<Readonly<TextFieldLinkEvent>>;

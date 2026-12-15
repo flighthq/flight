@@ -1,5 +1,6 @@
 ﻿import { getOrCreateRenderProxy2D } from '@flighthq/render/contract';
-import { createRichText } from '@flighthq/text/contract';
+import { createRichText, getRichTextRuntime, getTextLayoutResult } from '@flighthq/text/contract';
+import type { TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import { enableTextInput } from '@flighthq/textinput/contract';
 import { computeTextLayout } from '@flighthq/textlayout/contract';
@@ -25,6 +26,20 @@ function makeState() {
   return createCanvasRenderState(canvas);
 }
 
+// Runs `draw` as on an engine whose 2D context lacks `names`. The canvas mock measures each context
+// through its own measureText, which ignores spacing and kerning as such an engine would.
+function withoutCanvasTextFormat<T>(names: readonly string[], draw: () => T): T {
+  const prototype = CanvasRenderingContext2D.prototype as unknown as Record<string, unknown>;
+  const saved = names.map((name) => [name, Object.getOwnPropertyDescriptor(prototype, name)] as const);
+  for (const name of names) delete prototype[name];
+  try {
+    return draw();
+  } finally {
+    for (const [name, descriptor] of saved)
+      if (descriptor !== undefined) Object.defineProperty(prototype, name, descriptor);
+  }
+}
+
 describe('canvasRichTextRenderer', () => {
   it('has noopRendererData as createData', () => {
     expect(typeof canvasRichTextRenderer.createData).toBe('function');
@@ -36,6 +51,41 @@ describe('canvasRichTextRenderer', () => {
 });
 
 describe('drawCanvasRichText', () => {
+  it('lays out unspaced where the context cannot apply letter spacing', () => {
+    const state = makeState();
+    const node = createRichText();
+    node.data.text = 'ab';
+    node.data.defaultTextFormat = { letterSpacing: 10 };
+    node.data.textFormat = { letterSpacing: 10 };
+    vi.spyOn(state.context, 'measureText').mockImplementation(
+      (text: string) => ({ width: text.length * 7 }) as TextMetrics,
+    );
+    const layout = withoutCanvasTextFormat(['letterSpacing'], () => {
+      drawCanvasRichText(state, getOrCreateRenderProxy2D(state, node));
+      return getTextLayoutResult(getRichTextRuntime(node) as unknown as TextLabelRuntime);
+    });
+    // The context draws "ab" 14 px wide; no trailing spacing is taken off what was never measured.
+    expect(layout.lineWidths[0]).toBe(14);
+  });
+
+  it('lays out kerned where the context cannot turn kerning off', () => {
+    const state = makeState();
+    const node = createRichText();
+    node.data.text = 'ab';
+    node.data.defaultTextFormat = { kerning: false };
+    node.data.textFormat = { kerning: false };
+    // The engine kerns the "ab" pair to 12 px whatever fontKerning would have asked.
+    vi.spyOn(state.context, 'measureText').mockImplementation(
+      (text: string) => ({ width: text === 'ab' ? 12 : text.length * 7 }) as TextMetrics,
+    );
+    const layout = withoutCanvasTextFormat(['fontKerning'], () => {
+      drawCanvasRichText(state, getOrCreateRenderProxy2D(state, node));
+      return getTextLayoutResult(getRichTextRuntime(node) as unknown as TextLabelRuntime);
+    });
+    // fillText("ab") kerns to 12 px whatever the format says, so layout places the pair kerned.
+    expect(layout.groups[0].positions.reduce((sum, advance) => sum + advance, 0)).toBe(12);
+  });
+
   it('draws text after a tab at the layout tab stop', () => {
     const state = makeState();
     vi.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(

@@ -8,8 +8,10 @@ import {
   computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
+  explainCanvasTextFormatSupport,
   getTextLabelRuntime,
   getTextLayoutResult,
+  resolveCanvasTextFormatRanges,
 } from '@flighthq/text/contract';
 import type { TextLabel, TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
@@ -64,7 +66,11 @@ export function drawCanvasTextLabel(state: CanvasRenderState, renderProxy: Rende
 
     computeTextLayout(result, {
       text,
-      formatRanges: [createTextFormatRange(textFormat, 0, text.length)],
+      // Measure what this context draws: see resolveCanvasTextFormatRanges.
+      formatRanges: resolveCanvasTextFormatRanges(
+        [createTextFormatRange(textFormat, 0, text.length)],
+        explainCanvasTextFormatSupport(context),
+      ),
       width: source.data.width,
       height: source.data.height,
       measure,

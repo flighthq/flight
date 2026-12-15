@@ -19,11 +19,13 @@ import {
   computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
+  explainCanvasTextFormatSupport,
   getRichTextContent,
   getRichTextPasswordCharacter,
   getRichTextRuntime,
   getRichTextScrollYOffset,
   getTextLayoutResult,
+  resolveCanvasTextFormatRanges,
 } from '@flighthq/text/contract';
 import type { RichText, RichTextRuntime, TextLabelRuntime } from '@flighthq/text/contract';
 import type { TextFormat } from '@flighthq/textformat/contract';
@@ -244,7 +246,8 @@ function layoutRichText(
 
   const result = getTextLayoutResult(richTextRuntime as TextLabelRuntime);
   computeTextLayout(result, {
-    formatRanges,
+    // Measure what this context draws: see resolveCanvasTextFormatRanges.
+    formatRanges: resolveCanvasTextFormatRanges(formatRanges, explainCanvasTextFormatSupport(context)),
     height: Math.min(data.height, maxLogical),
     measure,
     multiline: data.multiline,

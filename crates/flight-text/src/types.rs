@@ -3,12 +3,13 @@
 //! flight-compiler: export-name NATIVE_TEXT_KIND NativeTextKind
 //! flight-compiler: export-name RICH_TEXT_KIND RichTextKind
 //! flight-compiler: export-name TEXT_LABEL_KIND TextLabelKind
+//! flight-compiler: contract CanvasTextFormatSupport
 //! flight-compiler: contract NativeText NativeTextData NativeTextRuntime NativeTextStyle NativeTextKind
 //! flight-compiler: contract RichText RichTextData RichTextRuntime RichTextKind
 //! flight-compiler: contract TextFieldChangeEvent TextFieldLinkEvent TextFieldScrollEvent TextFieldSignals
 //! flight-compiler: contract TextInputHistoryEntry TextInputOptions TextInputState
 //! flight-compiler: contract TextLabel TextLabelContentExplanation TextLabelData TextLabelRuntime TextLabelKind
-//! flight-compiler: root-only NativeText NativeTextData NativeTextKind NativeTextStyle RichText RichTextData RichTextKind TextFieldChangeEvent TextFieldLinkEvent TextFieldScrollEvent TextFieldSignals TextInputHistoryEntry TextInputOptions TextInputState TextLabel TextLabelContentExplanation TextLabelData TextLabelKind
+//! flight-compiler: root-only CanvasTextFormatSupport NativeText NativeTextData NativeTextKind NativeTextStyle RichText RichTextData RichTextKind TextFieldChangeEvent TextFieldLinkEvent TextFieldScrollEvent TextFieldSignals TextInputHistoryEntry TextInputOptions TextInputState TextLabel TextLabelContentExplanation TextLabelData TextLabelKind
 
 use std::sync::Arc;
 
@@ -81,6 +82,14 @@ pub struct TextLabelRuntime {
     pub text_layout: Option<Ref<TextLayoutResult>>,
     pub text_layout_using_content_id: i32,
     pub text_layout_using_text: Option<String>,
+}
+
+/// Which text-format properties a 2D canvas context applies (TS `CanvasTextFormatSupport`). An engine
+/// without `letterSpacing` or `fontKerning` on its context silently ignores the assignment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CanvasTextFormatSupport {
+    pub font_kerning: bool,
+    pub letter_spacing: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -21,7 +21,8 @@ import {
   registerNodeRenderer,
 } from '@flighthq/render/contract';
 import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/contract';
-import { createRichText, RichTextKind } from '@flighthq/text/contract';
+import { createRichText, getRichTextRuntime, getTextLayoutResult, RichTextKind } from '@flighthq/text/contract';
+import type { TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import { enableTextInput } from '@flighthq/textinput/contract';
 import { computeTextLayout } from '@flighthq/textlayout/contract';
@@ -104,6 +105,19 @@ function setTestHosts(
 ): void {
   state.canvasHost = createTestCanvasHost(onDestroy);
   state.imageHost = createTestImageHost();
+}
+
+// Runs `draw` as on an engine whose 2D context lacks `names`.
+function withoutCanvasTextFormat<T>(names: readonly string[], draw: () => T): T {
+  const prototype = CanvasRenderingContext2D.prototype as unknown as Record<string, unknown>;
+  const saved = names.map((name) => [name, Object.getOwnPropertyDescriptor(prototype, name)] as const);
+  for (const name of names) delete prototype[name];
+  try {
+    return draw();
+  } finally {
+    for (const [name, descriptor] of saved)
+      if (descriptor !== undefined) Object.defineProperty(prototype, name, descriptor);
+  }
 }
 
 describe('createWgpuRichTextData', () => {
@@ -210,6 +224,28 @@ describe('drawWgpuRichText', () => {
     submitWgpuFrame(state);
   });
 
+  it('lays out unspaced where the surface context cannot apply letter spacing', async () => {
+    const state = await createWgpuRenderStateForTest();
+    setTestHosts(state);
+    beginWgpuScreenRenderPassForTest(state);
+    (state.canvasHost as HostCanvasCapability).createSurface = (w: number, h: number): CanvasSurface => {
+      const surface = createTestSurface(w, h);
+      vi.spyOn(surface.context, 'measureText').mockImplementation(
+        (t: string) => ({ width: t.length * 7 }) as TextMetrics,
+      );
+      return surface;
+    };
+    const richText = createRichText();
+    Object.assign(richText.data, { height: 40, text: 'ab', width: 200 });
+    richText.data.textFormatRanges = [createTextFormatRange({ letterSpacing: 10 }, 0, 2)];
+    prepareScene2DRender(state, richText);
+    const renderProxy = getOrCreateRenderProxy2D(state, richText);
+    renderProxy.rendererData = createWgpuRichTextData(state, richText);
+    withoutCanvasTextFormat(['letterSpacing'], () => drawWgpuRichText(state, renderProxy));
+    // The surface draws "ab" 14 px wide; no trailing spacing comes off what was never measured.
+    expect(getTextLayoutResult(getRichTextRuntime(richText) as unknown as TextLabelRuntime).lineWidths[0]).toBe(14);
+    submitWgpuFrame(state);
+  });
   it('draws each run with its own letter spacing, resetting it for a run that sets none', async () => {
     const state = await createWgpuRenderStateForTest();
     setTestHosts(state);

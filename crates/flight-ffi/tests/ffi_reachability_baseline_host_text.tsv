@@ -11,6 +11,7 @@ carrier|2|*const flight_sdk::WgpuCustomDrawTarget
 carrier|2|*mut flight_sdk::WgpuCustomDrawTarget
 carrier|3|*const flight_sdk::AbcInstruction
 carrier|2|*const flight_sdk::AbortError
+carrier|3|*const flight_sdk::text::contract::CanvasTextFormatSupport
 carrier|4|*const flight_sdk::AmbientLightReading
 carrier|4|*const flight_sdk::AnimationCrossfadeChannel
 carrier|1|*const flight_sdk::AppUpdateCheckOutcomeCheckInProgress
@@ -2285,6 +2286,7 @@ unreachable|flight_close_midi_port|*const flight_sdk::MidiPort
 unreachable|flight_collide_physics_3d_collider_shapes|Box<flight_sdk::CollisionColliderShape3D>
 unreachable|flight_composite_bitmap_pixels|*const flight_sdk::BitmapCompositeMode
 unreachable|flight_composite_bitmap_region|*const flight_sdk::BitmapCompositeMode
+unreachable|flight_compute_canvas_text_letter_spacing_fallback|*const flight_sdk::text::contract::CanvasTextFormatSupport
 unreachable|flight_compute_physics_3d_collider_mass_data|*const flight_sdk::Physics3DCollider
 unreachable|flight_compute_scene2d_fit_align_x|*const flight_sdk::ViewportAlign
 unreachable|flight_compute_scene2d_fit_align_y|*const flight_sdk::ViewportAlign
@@ -4178,6 +4180,8 @@ unreachable|flight_replace_flow_state|Box<flight_sdk::Ref<flight_sdk::FlowState>
 unreachable|flight_request_app_window_fullscreen|Box<flight_sdk::Ref<flight_sdk::FullscreenTargetHandle>>
 unreachable|flight_reset_failed_audio_resource_reference|Box<flight_sdk::AudioResourceReference>
 unreachable|flight_resolve_audio_resource_reference|*const flight_sdk::AudioResourceFetch
+unreachable|flight_resolve_canvas_text_format_ranges|*const flight_sdk::text::contract::CanvasTextFormatSupport
+unreachable|flight_resolve_canvas_text_format|*const flight_sdk::text::contract::CanvasTextFormatSupport
 unreachable|flight_resolve_flight_document_scene_tokens|Box<flight_sdk::FlightDocumentScene>
 unreachable|flight_resolve_image_resource_reference|*const flight_sdk::HostImageDecodeCapabilities
 unreachable|flight_resolve_layout_tree|*const flight_sdk::LayoutTree

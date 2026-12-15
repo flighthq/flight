@@ -4,10 +4,12 @@ import type { EntityConstruction } from '@flighthq/entity/contract';
 import type { NodeAny, RendererData } from '@flighthq/node/contract';
 import type { RenderProxy2D, RenderState, Scene2DRenderer } from '@flighthq/render/contract';
 import {
+  computeCanvasTextLetterSpacingFallback,
   computeRichTextContent,
   computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
+  explainCanvasTextFormatSupport,
   getRichTextContent,
   getRichTextPasswordCharacter,
   getRichTextRuntime,
@@ -88,11 +90,13 @@ function drawDomRichTextField(state: DomRenderState, renderProxy: RenderProxy2D)
   const ctx = getMeasureCtx();
   if (ctx === null) return;
 
+  const support = explainCanvasTextFormatSupport(ctx);
   const measure = (t: string, fmt: TextFormat): number => {
     ctx.font = computeTextFormatFontString(fmt);
     ctx.letterSpacing = computeTextFormatLetterSpacingString(fmt);
     ctx.fontKerning = computeTextFormatFontKerningString(fmt);
-    return ctx.measureText(t).width;
+    // CSS draws the spacing even where this measuring context cannot apply it.
+    return ctx.measureText(t).width + computeCanvasTextLetterSpacingFallback(t, fmt, support);
   };
 
   const result = getTextLayoutResult(richTextRuntime as TextLabelRuntime);

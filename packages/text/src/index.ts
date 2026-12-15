@@ -21,6 +21,7 @@ export {
   dispatchRichTextWheel,
   enableTextFieldSignals,
   enableTextLabelGuards,
+  explainCanvasTextFormatSupport,
   explainTextLabelContent,
   getNativeTextMeasuredHeight,
   getNativeTextMeasuredWidth,
@@ -88,6 +89,7 @@ export {
 } from './contract.ts';
 
 export type {
+  CanvasTextFormatSupport,
   NativeText,
   NativeTextData,
   NativeTextStyle,

@@ -15,8 +15,10 @@ import {
   computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
+  explainCanvasTextFormatSupport,
   getTextLabelRuntime,
   getTextLayoutResult,
+  resolveCanvasTextFormatRanges,
 } from '@flighthq/text/contract';
 import type { TextLabel, TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
@@ -114,13 +116,18 @@ export function drawWgpuTextLabel(state: WgpuRenderState, renderProxy: RenderPro
     const measure = (t: string, format: TextFormat): number => {
       surface!.context.font = computeTextFormatFontString(format);
       surface!.context.letterSpacing = computeTextFormatLetterSpacingString(format);
+      surface!.context.fontKerning = computeTextFormatFontKerningString(format);
       return surface!.context.measureText(t).width;
     };
 
     const result = getTextLayoutResult(getTextLabelRuntime(source) as TextLabelRuntime);
     computeTextLayout(result, {
       text,
-      formatRanges: [createTextFormatRange(textFormat, 0, text.length)],
+      // Measure what this context draws: see resolveCanvasTextFormatRanges.
+      formatRanges: resolveCanvasTextFormatRanges(
+        [createTextFormatRange(textFormat, 0, text.length)],
+        explainCanvasTextFormatSupport(surface!.context),
+      ),
       width: fieldWidth,
       height: fieldHeight,
       measure,

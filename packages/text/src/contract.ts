@@ -1,6 +1,12 @@
 // Generated from crates/flight-text/src/lib.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
+export {
+  computeCanvasTextLetterSpacingFallback,
+  explainCanvasTextFormatSupport,
+  resolveCanvasTextFormat,
+  resolveCanvasTextFormatRanges,
+} from './canvasTextFormatSupport.ts';
 export { disableTextLabelGuards, enableTextLabelGuards } from './enableTextLabelGuards.ts';
 export { explainTextLabelContent } from './explainTextLabelContent.ts';
 export {
@@ -121,6 +127,7 @@ export {
 export { clearTextLayoutResult, getTextLayoutResult } from './textLayoutRuntime.ts';
 export { NativeTextKind, RichTextKind, TextLabelKind } from './types.ts';
 export type {
+  CanvasTextFormatSupport,
   NativeText,
   NativeTextData,
   NativeTextRuntime,

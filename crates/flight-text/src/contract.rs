@@ -1,5 +1,6 @@
 //! Full text contract lane, including construction/runtime helpers omitted by the curated root.
 
+pub use crate::canvas_text_format_support::*;
 pub use crate::enable_text_label_guards::*;
 pub use crate::explain_text_label_content::*;
 pub use crate::native_text::*;

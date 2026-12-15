@@ -33,6 +33,20 @@ function drawGetEl(state: ReturnType<typeof makeState>, drawFn: () => void): HTM
   return getDomRenderStateRuntime(state).domCurrentElement;
 }
 
+// Runs `draw` as on an engine whose 2D context lacks `names`. The canvas mock measures each context
+// through its own measureText, which ignores spacing and kerning as such an engine would.
+function withoutCanvasTextFormat<T>(names: readonly string[], draw: () => T): T {
+  const prototype = CanvasRenderingContext2D.prototype as unknown as Record<string, unknown>;
+  const saved = names.map((name) => [name, Object.getOwnPropertyDescriptor(prototype, name)] as const);
+  for (const name of names) delete prototype[name];
+  try {
+    return draw();
+  } finally {
+    for (const [name, descriptor] of saved)
+      if (descriptor !== undefined) Object.defineProperty(prototype, name, descriptor);
+  }
+}
+
 describe('domRichTextRenderer', () => {
   it('has submit, and createData', () => {
     expect(typeof domRichTextRenderer.submit).toBe('function');
@@ -41,6 +55,23 @@ describe('domRichTextRenderer', () => {
 });
 
 describe('drawDomRichText', () => {
+  it('measures the letter spacing CSS draws where the measuring context cannot apply it', () => {
+    const lineWidth = (): number => {
+      const state = makeState();
+      const node = createRichText();
+      node.data.text = 'ab';
+      node.data.defaultTextFormat = { letterSpacing: 10 };
+      node.data.textFormat = { letterSpacing: 10 };
+      drawDomRichText(state, getOrCreateRenderProxy2D(state, node));
+      return getTextLayoutResult(getRichTextRuntime(node) as unknown as Parameters<typeof getTextLayoutResult>[0])
+        .lineWidths[0];
+    };
+    // The mock context measures "ab" without spacing. CSS draws 10 px after each of the two code points,
+    // so the measurement carries 20 px, and the line's ink drops the trailing 10.
+    const glyphs = document.createElement('canvas').getContext('2d')!.measureText('ab').width;
+    expect(withoutCanvasTextFormat(['letterSpacing'], lineWidth)).toBe(glyphs + 10);
+  });
+
   it('passes the node wrapped trailing whitespace to layout', () => {
     const state = makeState();
     const node = createRichText();

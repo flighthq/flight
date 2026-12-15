@@ -1,4 +1,7 @@
 protected:
+  - computeCanvasTextLetterSpacingFallback
+  - resolveCanvasTextFormat
+  - resolveCanvasTextFormatRanges
   - createNativeTextData
   - createRichTextData
   - createTextFieldSignals

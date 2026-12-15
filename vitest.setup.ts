@@ -76,6 +76,7 @@ if (typeof window !== 'undefined' && 'document' in window) {
   await import('vitest-webgl-canvas-mock');
   installCanvas2dPixelReadbackValidation();
   installCanvas2dRoundRectValidation();
+  installCanvas2dTextFormatProperties();
 
   // jsdom has no webgl2 context, and vitest-webgl-canvas-mock only covers webgl /
   // experimental-webgl, so patch getContext('webgl2') to return a vi.fn()-stubbed mock.
@@ -668,4 +669,28 @@ function validateFakeGlDrawElements(
     return false;
   }
   return true;
+}
+
+// Current browsers carry letterSpacing and fontKerning on a 2D context, and renderers feature-detect them
+// (explainCanvasTextFormatSupport). The canvas mock predates both, so it would read as an engine that
+// lacks them; give it the browser's per-context state with the platform defaults. A test of the
+// fallback deletes them from its own context.
+function installCanvas2dTextFormatProperties(): void {
+  const prototype = CanvasRenderingContext2D.prototype as unknown as Record<string, unknown>;
+  for (const [name, initial] of [
+    ['letterSpacing', '0px'],
+    ['fontKerning', 'auto'],
+  ] as const) {
+    if (name in prototype) continue;
+    const values = new WeakMap<object, string>();
+    Object.defineProperty(prototype, name, {
+      configurable: true,
+      get(this: object): string {
+        return values.get(this) ?? initial;
+      },
+      set(this: object, value: string): void {
+        values.set(this, String(value));
+      },
+    });
+  }
 }

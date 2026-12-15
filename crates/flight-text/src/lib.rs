@@ -1,6 +1,7 @@
 //! Portable TextLabel, NativeText, and RichText display nodes over the canonical Node2D and
 //! TextLayout layers.
 
+mod canvas_text_format_support;
 mod enable_text_label_guards;
 mod explain_text_label_content;
 mod native_text;

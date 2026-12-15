@@ -4,6 +4,8 @@ mod support;
 use flight_text::contract::*;
 use support::*;
 
+#[path = "canvas_text_format_support_test.rs"]
+mod flight_text_canvas_text_format_support_test;
 #[path = "enable_text_label_guards_test.rs"]
 mod flight_text_enable_text_label_guards_test;
 #[path = "explain_text_label_content_test.rs"]
