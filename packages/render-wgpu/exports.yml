@@ -16,6 +16,7 @@ protected:
   - endWgpuCustomDraw
   - ensureWgpuTrianglesResources
   - getWgpuCustomDrawPass
+  - getWgpuCustomDrawTarget
   - registerWgpuCustomNodeRenderer
   - bindWgpuRenderTexture
   - resolveWgpuApplyBlendMode
