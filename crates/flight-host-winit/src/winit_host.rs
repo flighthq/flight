@@ -232,6 +232,10 @@ struct ProviderState {
     // locked; either owner restores visibility without overriding the other.
     cursor_hidden: AtomicBool,
     pointer_locked: AtomicBool,
+    // Set while the lock is the X11 confine fallback, under which the X server delivers each raw
+    // motion twice; `last_raw_motion` holds the first copy so its twin can be dropped.
+    pointer_motion_doubled: AtomicBool,
+    last_raw_motion: Mutex<Option<(f64, f64)>>,
     // Reported visibility is shown-and-not-occluded; `visible_reported` deduplicates notifications.
     shown: AtomicBool,
     occluded: AtomicBool,
@@ -1283,6 +1287,8 @@ fn create_winit_window_host(
             fullscreen: AtomicBool::new(false),
             cursor_hidden: AtomicBool::new(false),
             pointer_locked: AtomicBool::new(false),
+            pointer_motion_doubled: AtomicBool::new(false),
+            last_raw_motion: Mutex::new(None),
             shown: AtomicBool::new(options.visible),
             occluded: AtomicBool::new(false),
             visible_reported: AtomicBool::new(options.visible),
@@ -1801,6 +1807,15 @@ pub fn is_winit_host_software_adapter(host: &WinitHost) -> bool {
     return host.software_adapter;
 }
 
+// Whether the window lives on an X11 display, where a confined pointer reports raw motion twice.
+fn is_x11_window(window: &Window) -> bool {
+    return matches!(
+        window.display_handle().map(|handle| handle.as_raw()),
+        Ok(winit::raw_window_handle::RawDisplayHandle::Xlib(_)
+            | winit::raw_window_handle::RawDisplayHandle::Xcb(_))
+    );
+}
+
 fn live_presentation_surface(state: Arc<ProviderState>) -> WgpuPresentationSurface {
     let width_state = state.clone();
     return WgpuPresentationSurface {
@@ -2278,15 +2293,23 @@ impl ProviderState {
         let Some(window) = self.window() else {
             return false;
         };
+        let mut confined = false;
         let applied = if locked {
             window
                 .set_cursor_grab(CursorGrabMode::Locked)
-                .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined))
+                .or_else(|_| {
+                    confined = true;
+                    window.set_cursor_grab(CursorGrabMode::Confined)
+                })
                 .is_ok()
         } else {
             window.set_cursor_grab(CursorGrabMode::None).is_ok()
         };
         if applied {
+            let doubled = locked && confined && is_x11_window(&window);
+            self.pointer_motion_doubled
+                .store(doubled, Ordering::Release);
+            *self.last_raw_motion.lock().unwrap() = None;
             self.pointer_locked.store(locked, Ordering::Release);
             self.apply_cursor_visibility(&window);
         }
@@ -2760,6 +2783,17 @@ impl ApplicationHandler for WinitApplication {
 impl WinitApplication {
     fn handle_device_event(&self, event: DeviceEvent) {
         if let DeviceEvent::MouseMotion { delta } = event {
+            if self.state.pointer_motion_doubled.load(Ordering::Acquire) {
+                // Each raw motion arrives as an identical back-to-back pair under the X11 confine
+                // grab: keep the first, drop its twin, and start over, so a run of identical real
+                // movements still reports every one.
+                let mut last = self.state.last_raw_motion.lock().unwrap();
+                if *last == Some(delta) {
+                    *last = None;
+                    return;
+                }
+                *last = Some(delta);
+            }
             let mut data = build_winit_pointer_data(
                 delta.0,
                 delta.1,

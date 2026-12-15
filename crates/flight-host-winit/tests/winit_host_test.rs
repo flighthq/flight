@@ -872,6 +872,7 @@ mod get_winit_host_input_pointer_lock_capability {
         let granted = futures::executor::block_on((capability.request)(&target.read().unwrap()));
         pump_for(host, Duration::from_millis(30));
         if granted.reason == flight_input::InputPointerLockRequestReason::Ok {
+            verify_x11_confined_relative_motion(host);
             let exit = futures::executor::block_on((capability.exit)());
             assert_eq!(exit.reason, flight_input::InputPointerLockExitReason::Ok);
         } else {
@@ -880,6 +881,42 @@ mod get_winit_host_input_pointer_lock_capability {
                 flight_input::InputPointerLockRequestReason::OperationFailed
             );
         }
+    }
+
+    // X11 has no locked pointer, so the lock confines the cursor instead. Under that grab the X
+    // server delivers each raw motion twice, once for the root selection and once to the grabbing
+    // client; the host must report each movement once, exactly as it does unlocked.
+    fn verify_x11_confined_relative_motion(host: &mut WinitHost) {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            return;
+        }
+        if Command::new("xdotool").arg("version").output().is_err() {
+            eprintln!("SKIP winit confined relative motion: xdotool is unavailable");
+            return;
+        }
+        let ingress = get_winit_host_input_ingress_capability(host).clone();
+        let source = get_winit_host_input_source(host).clone();
+        let deltas = Arc::new(Mutex::new(Vec::<(f64, f64)>::new()));
+        let mut sink = super::get_winit_host_input_ingress_capability::inert_sink();
+        let record = deltas.clone();
+        sink.pointer_move_relative = Arc::new(move |data| {
+            record.lock().unwrap().push((data.delta_x, data.delta_y));
+        });
+        let release = (ingress.attach_relative_pointer)(&source, sink, None);
+        pump_for(host, Duration::from_millis(50));
+        deltas.lock().unwrap().clear();
+        // Repeated identical moves: each real movement must survive, only the grab copy drops.
+        for _ in 0..4 {
+            let status = Command::new("xdotool")
+                .args(["mousemove_relative", "--", "7", "3"])
+                .status()
+                .unwrap();
+            assert!(status.success(), "xdotool mousemove_relative");
+            pump_for(host, Duration::from_millis(40));
+        }
+        pump_for(host, Duration::from_millis(100));
+        release();
+        assert_eq!(*deltas.lock().unwrap(), [(7.0, 3.0); 4]);
     }
 
     #[test]
