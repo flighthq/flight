@@ -3137,7 +3137,10 @@ impl SdlEventLoopShared {
         let mut windows = self.windows.borrow_mut();
         windows.retain(|(_, queue)| return queue.strong_count() > 0);
         for event in events {
-            match event.get_window_id().filter(|window_id| return *window_id != 0) {
+            match event
+                .get_window_id()
+                .filter(|window_id| return *window_id != 0)
+            {
                 Some(window_id) => {
                     let queue = windows
                         .iter()
@@ -3148,7 +3151,10 @@ impl SdlEventLoopShared {
                     }
                 }
                 None => {
-                    for queue in windows.iter().filter_map(|(_, queue)| return queue.upgrade()) {
+                    for queue in windows
+                        .iter()
+                        .filter_map(|(_, queue)| return queue.upgrade())
+                    {
                         queue.borrow_mut().push_back(event.clone());
                     }
                 }
