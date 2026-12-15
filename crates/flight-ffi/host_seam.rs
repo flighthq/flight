@@ -975,8 +975,17 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
         };
     }
     if feature.feature == NATIVE_LOOP_FEATURE.feature {
+        let mut output = include_str!("native_loop_glue.rs").to_string();
+        // The native-window record is defined by exactly one generated section: the caller-WGPU
+        // section when it is built, otherwise this one.
+        // A build script sees features as CARGO_FEATURE_* variables; the test crate sees them as cfg.
+        let caller_wgpu = std::env::var_os("CARGO_FEATURE_CALLER_WGPU").is_some()
+            || cfg!(feature = "caller-wgpu");
+        if !caller_wgpu {
+            output.push_str(include_str!("native_window_descriptor_glue.rs"));
+        }
         return HostSection {
-            output: include_str!("native_loop_glue.rs").to_string(),
+            output,
             surface: NATIVE_LOOP_SURFACE
                 .iter()
                 .map(|name| name.to_string())

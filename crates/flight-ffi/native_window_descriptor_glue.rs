@@ -1,11 +1,11 @@
 // The v1 native-window record both directions share: a caller lends Flight its window through
 // flight_create_caller_wgpu_context, and Flight lends a caller its own SDL or winit window through
-// flight_get_native_window_descriptor. Its C declaration is emitted with the caller-WGPU and native-loop
-// sections.
+// flight_get_native_window_descriptor. The caller-WGPU section carries it when built; otherwise the
+// native-loop section does, so exactly one generated section defines it.
 
-pub(crate) const FFI_NATIVE_WINDOW_XLIB: u32 = 1;
-pub(crate) const FFI_NATIVE_WINDOW_XCB: u32 = 2;
-pub(crate) const FFI_NATIVE_WINDOW_WAYLAND: u32 = 3;
+const FFI_NATIVE_WINDOW_XLIB: u32 = 1;
+const FFI_NATIVE_WINDOW_XCB: u32 = 2;
+const FFI_NATIVE_WINDOW_WAYLAND: u32 = 3;
 
 /// A fixed-layout v1 native-window record. struct_size accepts this v1 size or a larger future
 /// record; Flight reads or writes only the v1 prefix. Pointers and numeric handles are copied, never

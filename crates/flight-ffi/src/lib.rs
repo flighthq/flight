@@ -136,8 +136,4 @@ mod union_all_paths_runtime_test;
 #[cfg(all(test, feature = "host-headless", feature = "host-winit"))]
 mod winit_lent_carriers_test;
 
-#[cfg(any(feature = "caller-wgpu", feature = "native-loop"))]
-mod native_window_descriptor;
-#[cfg(any(feature = "caller-wgpu", feature = "native-loop"))]
-pub use native_window_descriptor::*;
 include!(concat!(env!("OUT_DIR"), "/ffi_generated.rs"));

@@ -1601,6 +1601,7 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
     // closes it after its last; sections never interleave with the unguarded surface.
     let mut open_section: Option<String> = None;
     let mut closed_sections = std::collections::BTreeSet::new();
+    let mut native_window_descriptor_declared = false;
     for item in file.items {
         let Item::Fn(function) = item else {
             continue;
@@ -1630,19 +1631,19 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
                     !closed_sections.contains(guard),
                     "the {guard} section must be contiguous"
                 );
+                // The native-window record is named by both the caller-WGPU and the native-loop
+                // sections, so it is declared once, outside either guard, before the first of them.
+                if (guard == "FLIGHT_CALLER_WGPU" || guard == "FLIGHT_NATIVE_LOOP")
+                    && !native_window_descriptor_declared
+                {
+                    header.push_str(NATIVE_WINDOW_DESCRIPTOR_C);
+                    native_window_descriptor_declared = true;
+                }
                 writeln!(header, "#ifdef {guard}").unwrap();
                 for feature in crate::host_seam::HOST_FEATURES {
                     if feature.guard == guard {
                         writeln!(header, "typedef struct {0} {0};", feature.c_handle).unwrap();
                     }
-                }
-                // The native-window record belongs to the caller-WGPU section when that section is
-                // built; a native-loop-only build declares it in the native-loop section instead.
-                if guard == "FLIGHT_CALLER_WGPU"
-                    || (guard == "FLIGHT_NATIVE_LOOP"
-                        && !crate::is_cargo_feature_enabled("CARGO_FEATURE_CALLER_WGPU"))
-                {
-                    header.push_str(NATIVE_WINDOW_DESCRIPTOR_C);
                 }
                 if guard == "FLIGHT_CALLER_WGPU" {
                     header.push_str(

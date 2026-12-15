@@ -623,11 +623,6 @@ mod enabled_host_features {
                 .map(|(section, _)| section)
                 .expect("the header has one guarded caller-WGPU section");
             for declaration in [
-                "#define FLIGHT_NATIVE_WINDOW_XLIB 1u",
-                "#define FLIGHT_NATIVE_WINDOW_XCB 2u",
-                "#define FLIGHT_NATIVE_WINDOW_WAYLAND 3u",
-                "typedef struct FlightNativeWindowDescriptor {",
-                "uintptr_t auxiliary; /* reserved in v1; must be zero */",
                 "typedef struct FlightCallerWgpuOptions {",
                 "FlightCallerWgpuContext * flight_create_caller_wgpu_context(const FlightNativeWindowDescriptor * arg0, const FlightCallerWgpuOptions * arg1, char * * arg2);",
                 "bool flight_destroy_caller_wgpu_context(FlightCallerWgpuContext * arg0);",
@@ -637,14 +632,40 @@ mod enabled_host_features {
                 assert_eq!(HEADER.matches(declaration).count(), 1, "{declaration}");
             }
             for contract in [
-                "larger future records are accepted and trailing bytes",
-                "creating thread through",
-                "Android lifecycle descriptors are not part of v1",
                 "released with flight_free_string",
                 "Starts no thread",
                 "never resizes the caller's native window",
             ] {
                 assert!(caller.contains(contract), "{contract}");
+            }
+        }
+        if cfg!(any(feature = "caller-wgpu", feature = "native-loop")) {
+            // The caller-WGPU section takes the record and the native-loop section lends it, so it is
+            // declared once, outside either guard, before the first of them: a consumer of either
+            // section sees it.
+            let record = HEADER
+                .find("typedef struct FlightNativeWindowDescriptor {")
+                .expect("the header declares the native-window record");
+            for guard in ["#ifdef FLIGHT_CALLER_WGPU\n", "#ifdef FLIGHT_NATIVE_LOOP\n"] {
+                if let Some(section) = HEADER.find(guard) {
+                    assert!(record < section, "the record precedes {guard}");
+                }
+            }
+            for declaration in [
+                "#define FLIGHT_NATIVE_WINDOW_XLIB 1u",
+                "#define FLIGHT_NATIVE_WINDOW_XCB 2u",
+                "#define FLIGHT_NATIVE_WINDOW_WAYLAND 3u",
+                "typedef struct FlightNativeWindowDescriptor {",
+                "uintptr_t auxiliary; /* reserved in v1; must be zero */",
+            ] {
+                assert_eq!(HEADER.matches(declaration).count(), 1, "{declaration}");
+            }
+            for contract in [
+                "larger future records are accepted and trailing bytes",
+                "creating thread through",
+                "Android lifecycle descriptors are not part of v1",
+            ] {
+                assert!(HEADER.contains(contract), "{contract}");
             }
         }
         if cfg!(feature = "native-loop") {
@@ -672,17 +693,6 @@ mod enabled_host_features {
                     .count(),
                 1
             );
-            // The lent record is declared once: with the caller-WGPU section when it is built,
-            // otherwise with the native-loop section that lends it.
-            assert_eq!(
-                HEADER
-                    .matches("typedef struct FlightNativeWindowDescriptor {")
-                    .count(),
-                1
-            );
-            if !cfg!(feature = "caller-wgpu") {
-                assert!(native_loop.contains("typedef struct FlightNativeWindowDescriptor {"));
-            }
             for contract in [
                 "Pumps every open window",
                 "borrowed: Flight keeps owning the window",
