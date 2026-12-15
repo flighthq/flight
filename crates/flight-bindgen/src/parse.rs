@@ -433,8 +433,25 @@ pub fn is_ffi_incompatible(ty: &str) -> bool {
         || SKIP_TYPES.iter().any(|s| ty.contains(s))
 }
 
-fn relocate_synthesized_frees(crate_exports: &mut [CrateExports]) {
+// A synthesized free belongs to the crate that owns its type. Parsed structs and enums own their
+// names, and so does every exported struct a crate declares itself: an owned handle such as `Path`
+// whose fields are all collections or enums parses no field, yet it still owns its shared-carrier
+// free, which would otherwise stay in whichever crate first returned it.
+fn relocate_synthesized_frees(
+    crate_exports: &mut [CrateExports],
+    declared_types: &BTreeMap<String, BTreeSet<String>>,
+) {
     let mut owners: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+    for (type_name, dir_names) in declared_types {
+        for (crate_index, exports) in crate_exports.iter().enumerate() {
+            if dir_names.contains(&exports.dir_name) {
+                owners
+                    .entry(type_name.clone())
+                    .or_default()
+                    .insert(crate_index);
+            }
+        }
+    }
     for (crate_index, exports) in crate_exports.iter().enumerate() {
         for parsed_struct in &exports.structs {
             owners
@@ -522,6 +539,7 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
 
     let mut results = Vec::new();
     let mut seen_names: BTreeSet<String> = BTreeSet::new();
+    let mut declared_types: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
     for dir_name in SCAN_CRATES {
         let src_dir = crates_dir.join(dir_name).join("src");
@@ -529,6 +547,12 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
             continue;
         }
 
+        for type_name in collect_declared_exported_struct_names(&src_dir) {
+            declared_types
+                .entry(type_name)
+                .or_default()
+                .insert(dir_name.to_string());
+        }
         let fns = collect_pub_fns(&src_dir);
         let structs = collect_pub_structs(&src_dir);
         let enums = collect_pub_enums(&src_dir);
@@ -651,7 +675,7 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
             });
         }
     }
-    relocate_synthesized_frees(&mut results);
+    relocate_synthesized_frees(&mut results, &declared_types);
     results
 }
 
@@ -1899,6 +1923,46 @@ pub fn collect_pub_enums(src_dir: &Path) -> Vec<ParsedEnum> {
     enums
 }
 
+// The exported structs a crate declares in its own sources, whether or not any field parses. A
+// re-export of another crate's type is not a declaration, so it never claims ownership.
+fn collect_declared_exported_struct_names(src_dir: &Path) -> BTreeSet<String> {
+    let lib_path = src_dir.join("lib.rs");
+    if !lib_path.exists() {
+        return BTreeSet::new();
+    }
+    let exported_names = collect_exported_type_names(&lib_path, src_dir);
+    let mut declared = BTreeSet::new();
+    let mut entries: Vec<_> = fs::read_dir(src_dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.path().extension().is_some_and(|ext| ext == "rs")
+                && !e.file_name().to_string_lossy().contains("test")
+        })
+        .collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let fname = entry.file_name().to_string_lossy().to_string();
+        if fname == "contract.rs" || fname == "lib.rs" {
+            continue;
+        }
+        let content = fs::read_to_string(entry.path()).unwrap();
+        for line in content.lines() {
+            let Some(declaration) = line.strip_prefix("pub struct ") else {
+                continue;
+            };
+            let name = declaration
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .next()
+                .unwrap_or_default();
+            if exported_names.contains(name) && !SKIP_TYPES.contains(&name) {
+                declared.insert(name.to_string());
+            }
+        }
+    }
+    return declared;
+}
+
 fn collect_exported_type_names(lib_path: &Path, src_dir: &Path) -> BTreeSet<String> {
     let content = fs::read_to_string(lib_path).unwrap();
     let mut names = BTreeSet::new();
@@ -2699,7 +2763,7 @@ mod native_abi_tests {
         ];
         exports[1].enums.push(parsed_enum("Apple"));
 
-        relocate_synthesized_frees(&mut exports);
+        relocate_synthesized_frees(&mut exports, &BTreeMap::new());
 
         assert_eq!(
             function_names(&exports[0]),
@@ -2785,6 +2849,7 @@ mod native_abi_tests {
         for (function_name, type_name, owner) in [
             ("free_rectangle", "Rectangle", "flight-geometry"),
             ("free_bitmap_ref", "Bitmap", "flight-bitmap"),
+            ("free_path_ref", "Path", "flight-path"),
             (
                 "free_command_history_ref",
                 "CommandHistory",
@@ -2822,6 +2887,34 @@ mod native_abi_tests {
     }
 
     #[test]
+    fn moves_a_shared_carrier_free_to_the_crate_declaring_a_fieldless_type() {
+        let mut exports = vec![
+            crate_exports(
+                "flight-reader",
+                vec![free_function("free_outline_ref", "Outline")],
+                vec![],
+            ),
+            crate_exports(
+                "flight-outline",
+                vec![declared_function("create_outline")],
+                vec![],
+            ),
+        ];
+        let declared = BTreeMap::from([(
+            "Outline".to_string(),
+            BTreeSet::from(["flight-outline".to_string()]),
+        )]);
+
+        relocate_synthesized_frees(&mut exports, &declared);
+
+        assert!(exports[0].fns.is_empty());
+        assert_eq!(
+            function_names(&exports[1]),
+            ["create_outline", "free_outline_ref"]
+        );
+    }
+
+    #[test]
     fn retains_synthesized_frees_without_a_unique_owner() {
         let mut exports = vec![
             crate_exports(
@@ -2836,7 +2929,7 @@ mod native_abi_tests {
             crate_exports("flight-owner-b", vec![], vec![parsed_struct("Shared")]),
         ];
 
-        relocate_synthesized_frees(&mut exports);
+        relocate_synthesized_frees(&mut exports, &BTreeMap::new());
 
         assert_eq!(function_names(&exports[0]), ["free_missing", "free_shared"]);
         assert!(exports[1].fns.is_empty());
