@@ -202,6 +202,7 @@ pub use contract::set_app_user_model_id;
 pub use contract::set_window_always_on_top;
 pub use contract::set_window_content_protection;
 pub use contract::set_window_exclusive_fullscreen;
+pub use contract::set_window_frame;
 pub use contract::set_window_fullscreen;
 pub use contract::set_window_has_shadow;
 pub use contract::set_window_icon;

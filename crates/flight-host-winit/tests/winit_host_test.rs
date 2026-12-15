@@ -206,6 +206,7 @@ mod create_winit_host_options {
                 width: 160.0,
                 height: 120.0,
                 visible: true,
+                frame: true,
                 power_preference: WinitHostPowerPreference::None,
             }
         );

@@ -73,6 +73,7 @@ import {
   setWindowMaximumSize,
   setWindowMenuBarVisible,
   setWindowMinimumSize,
+  setWindowFrame,
   setWindowOpacity,
   setWindowParent,
   setWindowPosition,
@@ -283,6 +284,9 @@ function recordingWindowBackend(): RecordingWindowBackend {
   out.setExclusiveFullscreen = (_win, screenId, mode) => {
     calls.push(`setExclusiveFullscreen:${screenId}:${mode.width}x${mode.height}`);
     return screenId >= 0;
+  };
+  out.setFrame = (_win, frame) => {
+    calls.push(`setFrame:${frame}`);
   };
   out.setOpacity = (_win, opacity) => {
     calls.push(`setOpacity:${opacity}`);
@@ -1445,11 +1449,18 @@ describe('openWindow', () => {
     host = createTestHost(backend);
     const win = createAppWindow();
     expect(
-      openWindow(host.window, host.window, win, { title: 'Game', width: 640, height: 480, alwaysOnTop: true }),
+      openWindow(host.window, host.window, win, {
+        title: 'Game',
+        width: 640,
+        height: 480,
+        alwaysOnTop: true,
+        frame: false,
+      }),
     ).toBe(true);
     expect(win.title).toBe('Game');
     expect(win.width).toBe(640);
     expect(win.alwaysOnTop).toBe(true);
+    expect(win.frame).toBe(false);
     expect(backend.calls).toContain('open:Game');
   });
 
@@ -1627,6 +1638,18 @@ describe('setWindowExclusiveFullscreen', () => {
     expect(setWindowExclusiveFullscreen(host.window, win, -1, mode)).toBe(false);
     expect(setWindowExclusiveFullscreen({ setFullscreen: () => {} }, win, 2, mode)).toBe(false);
     expect(win.fullscreen).toBe(false);
+  });
+});
+
+describe('setWindowFrame', () => {
+  it('records the frame and delegates', () => {
+    const backend = recordingWindowBackend();
+    host = createTestHost(backend);
+    const win = createAppWindow();
+    expect(win.frame).toBe(true);
+    setWindowFrame(host.window, win, false);
+    expect(win.frame).toBe(false);
+    expect(backend.calls).toEqual(['setFrame:false']);
   });
 });
 

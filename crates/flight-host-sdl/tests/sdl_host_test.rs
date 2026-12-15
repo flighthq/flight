@@ -562,6 +562,7 @@ fn main() {
             width: 160.0,
             height: 120.0,
             visible: false,
+            frame: true,
             render_backend: SdlHostRenderBackend::Wgpu,
             gl_context_options: None,
             gamepad_mappings: Vec::new(),

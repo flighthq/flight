@@ -8,8 +8,8 @@ construction is withdrawn from the alpha ABI. The machine-readable companion is
 
 - 256 structs whose exact name starts with `Host` and contains `Capabilit`
 - 256 public SDK-lane structs
-- 851 fields in declaration order
-- 470 callable fields: 377 required and 93 optional
+- 852 fields in declaration order
+- 471 callable fields: 377 required and 94 optional
 - 331 canonical signature families
 - 198 public callback-bearing structs
 - 314 synchronous and 141 future-returning callbacks
@@ -21,12 +21,12 @@ and `HostTextSegmenterCapability.segment`. Omitting them produces the misleading
 
 ## Withdrawn HostLime priorities
 
-The seven former implementation priorities resolve to 29 callback-bearing leaf structs and 80 callbacks.
+The seven former implementation priorities resolve to 29 callback-bearing leaf structs and 81 callbacks.
 All 29 are explicitly inventoried as `withdrawn_priority=true`; none has a public FFI constructor:
 
 | Priority | Exact leaf types | Callbacks |
 | --- | --- | ---: |
-| Window | `HostWindowAppearanceCapability`, `HostWindowAttachCapability`, `HostWindowAttentionCapability`, `HostWindowContentProtectionCapability`, `HostWindowFocusCapability`, `HostWindowFullscreenCapability`, `HostWindowGeometryCapability`, `HostWindowHierarchyCapability`, `HostWindowLifecycleCapability`, `HostWindowProgressCapability`, `HostWindowShadowCapability`, `HostWindowShellCapability`, `HostWindowSizeConstraintsCapability`, `HostWindowStateCapability`, `HostWindowVisibilityCapability`, `HostWindowZOrderCapability` | 36 |
+| Window | `HostWindowAppearanceCapability`, `HostWindowAttachCapability`, `HostWindowAttentionCapability`, `HostWindowContentProtectionCapability`, `HostWindowFocusCapability`, `HostWindowFullscreenCapability`, `HostWindowGeometryCapability`, `HostWindowHierarchyCapability`, `HostWindowLifecycleCapability`, `HostWindowProgressCapability`, `HostWindowShadowCapability`, `HostWindowShellCapability`, `HostWindowSizeConstraintsCapability`, `HostWindowStateCapability`, `HostWindowVisibilityCapability`, `HostWindowZOrderCapability` | 37 |
 | Screen | `HostScreenChangeCapability`, `HostScreenDetailsCapability`, `HostScreenPermissionChangeCapability`, `HostScreenQueryCapability` | 8 |
 | Device | `HostDeviceCapability` | 6 |
 | Input ingress | `HostInputIngressCapability` | 6 |
@@ -77,5 +77,5 @@ borrow and the existing retained callback release contract.
   owned-string runtime tokens. Mutation cases inject `flight_create_string(` and
   `struct FfiHostFuture` and require both reintroductions to be detected.
 - The source oracle reparses every workspace crate with `syn`, compares a frozen 1,405-line
-  inventory, and independently cross-checks the generated 256-struct/851-field/470-callback report
+  inventory, and independently cross-checks the generated 256-struct/852-field/471-callback report
   and the exact 29 withdrawn priorities.

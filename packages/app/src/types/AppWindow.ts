@@ -21,6 +21,8 @@ export interface AppWindow extends EntityRaw {
   focused: boolean;
   visible: boolean;
   resizable: boolean;
+  // Whether the window shows native chrome (title bar and border). Native hosts only.
+  frame: boolean;
   alwaysOnTop: boolean;
   // Whether the window is hidden from the taskbar/dock switcher.
   skipTaskbar: boolean;
@@ -117,6 +119,8 @@ export type WindowResizeTargetHandle = EntityRaw & {
 };
 
 export interface HostWindowAppearanceCapability {
+  // Shows or hides native chrome (title bar and border) on a live window.
+  setFrame?(win: AppWindow, frame: boolean): void;
   setIcon?(win: AppWindow, icon: string): void;
   // Straight-alpha RGBA8 pixels, row-major from the top row, exactly width * height * 4 bytes.
   setIconPixels?(win: AppWindow, width: number, height: number, pixels: Readonly<Uint8Array>): void;

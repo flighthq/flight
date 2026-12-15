@@ -1,5 +1,5 @@
 # task-s capability inventory v1
-# structs=256 root_public=256 contract_only=0 fields=851 callbacks=470 required=377 optional=93 families=331
+# structs=256 root_public=256 contract_only=0 fields=852 callbacks=471 required=377 optional=94 families=331
 kind	crate	source	struct	root_lane	field_index	field	requirement	type_or_signature	arguments	return	async	borrow	carrier
 struct	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public				1 fields
 field	flight-accessibility	crates/flight-accessibility/src/types.rs	HostAccessibilityCapabilities	public	0	tree	non-callback	Option < HostAccessibilityCapability >
@@ -134,12 +134,13 @@ callback	flight-app	crates/flight-app/src/window_types.rs	HostElementFullscreenC
 callback	flight-app	crates/flight-app/src/window_types.rs	HostElementFullscreenCapability	public	3	subscribe	optional	fn(Arc < dyn Fn (bool) + Send + Sync >) -> AppUnsubscribe	Arc < dyn Fn (bool) + Send + Sync >	AppUnsubscribe	no	none	needs:nested-callback
 struct	flight-app	crates/flight-app/src/window_types.rs	HostFullscreenCapabilities	public				1 fields
 field	flight-app	crates/flight-app/src/window_types.rs	HostFullscreenCapabilities	public	0	element	non-callback	Option < HostElementFullscreenCapability >
-struct	flight-app	crates/flight-app/src/window_types.rs	HostWindowAppearanceCapability	public				5 fields
+struct	flight-app	crates/flight-app/src/window_types.rs	HostWindowAppearanceCapability	public				6 fields
 field	flight-app	crates/flight-app/src/window_types.rs	HostWindowAppearanceCapability	public	0	provider	non-callback	ProviderRef
-callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowAppearanceCapability	public	1	set_icon	optional	fn(& Ref < AppWindow >, & str) -> ()	& Ref < AppWindow >, & str	()	no	shared	mapped:string
-callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowAppearanceCapability	public	2	set_icon_pixels	optional	fn(& Ref < AppWindow >, u32, u32, & [u8]) -> ()	& Ref < AppWindow >, u32, u32, & [u8]	()	no	shared	mapped:pointer
-callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowAppearanceCapability	public	3	set_opacity	optional	fn(& Ref < AppWindow >, f32) -> ()	& Ref < AppWindow >, f32	()	no	shared	mapped:pointer
-callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowAppearanceCapability	public	4	set_title	required	fn(& Ref < AppWindow >, & str) -> ()	& Ref < AppWindow >, & str	()	no	shared	mapped:string
+callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowAppearanceCapability	public	1	set_frame	optional	fn(& Ref < AppWindow >, bool) -> ()	& Ref < AppWindow >, bool	()	no	shared	mapped:pointer
+callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowAppearanceCapability	public	2	set_icon	optional	fn(& Ref < AppWindow >, & str) -> ()	& Ref < AppWindow >, & str	()	no	shared	mapped:string
+callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowAppearanceCapability	public	3	set_icon_pixels	optional	fn(& Ref < AppWindow >, u32, u32, & [u8]) -> ()	& Ref < AppWindow >, u32, u32, & [u8]	()	no	shared	mapped:pointer
+callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowAppearanceCapability	public	4	set_opacity	optional	fn(& Ref < AppWindow >, f32) -> ()	& Ref < AppWindow >, f32	()	no	shared	mapped:pointer
+callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowAppearanceCapability	public	5	set_title	required	fn(& Ref < AppWindow >, & str) -> ()	& Ref < AppWindow >, & str	()	no	shared	mapped:string
 struct	flight-app	crates/flight-app/src/window_types.rs	HostWindowAttachCapability	public				2 fields
 field	flight-app	crates/flight-app/src/window_types.rs	HostWindowAttachCapability	public	0	provider	non-callback	ProviderRef
 callback	flight-app	crates/flight-app/src/window_types.rs	HostWindowAttachCapability	public	1	attach	required	fn(& Ref < AppWindow >, & NativeWindowHandle, WindowAttachmentOwnership) -> bool	& Ref < AppWindow >, & NativeWindowHandle, WindowAttachmentOwnership	bool	no	shared	mapped:pointer
@@ -1156,7 +1157,7 @@ family			F045				1 uses	fn(& Ref < AppWindow >, & NativeWindowHandle, WindowAtta
 family			F046				1 uses	fn(& Ref < AppWindow >, & WindowOptions) -> bool
 family			F047				2 uses	fn(& Ref < AppWindow >, & str) -> ()
 family			F048				1 uses	fn(& Ref < AppWindow >, Option < & Ref < AppWindow > >) -> ()
-family			F049				8 uses	fn(& Ref < AppWindow >, bool) -> ()
+family			F049				9 uses	fn(& Ref < AppWindow >, bool) -> ()
 family			F050				2 uses	fn(& Ref < AppWindow >, f32) -> ()
 family			F051				4 uses	fn(& Ref < AppWindow >, f32, f32) -> ()
 family			F052				1 uses	fn(& Ref < AppWindow >, f64, & ScreenMode) -> bool

@@ -42,6 +42,7 @@ function fakeTauri() {
     setIcon: record('setIcon'),
     setSkipTaskbar: record('setSkipTaskbar'),
     setContentProtected: record('setContentProtected'),
+    setDecorations: record('setDecorations'),
     setShadow: record('setShadow'),
     requestUserAttention: record('requestUserAttention'),
     minimize: record('minimize'),
@@ -133,6 +134,7 @@ describe('tauriHostWindow', () => {
         'restore',
         'setAlwaysOnTop',
         'setContentProtection',
+        'setFrame',
         'setFullscreen',
         'setHasShadow',
         'setIcon',
@@ -156,8 +158,16 @@ describe('tauriHostWindow', () => {
     const backend = tauriHostWindow(tauri);
     const win = createAppWindow();
     expect(
-      backend.lifecycle!.open(win, { title: 'Hi', width: 640, height: 480, resizable: false, visible: true }),
+      backend.lifecycle!.open(win, {
+        title: 'Hi',
+        width: 640,
+        height: 480,
+        resizable: false,
+        frame: false,
+        visible: true,
+      }),
     ).toBe(true);
+    expect(state.calls).toContainEqual({ method: 'setDecorations', args: [false] });
     expect(methods(state)).toContain('setTitle');
     expect(methods(state)).toContain('setSize');
     expect(methods(state)).toContain('setResizable');
@@ -192,10 +202,11 @@ describe('tauriHostWindow', () => {
     backend.lifecycle!.open(win, {});
     state.calls.length = 0;
     backend.appearance!.setTitle(win, 'New');
+    backend.appearance!.setFrame!(win, false);
     backend.state!.minimize(win);
     backend.fullscreen!.setFullscreen(win, true);
     backend.attention!.requestAttention(win, true);
-    expect(methods(state)).toEqual(['setTitle', 'minimize', 'setFullscreen', 'requestUserAttention']);
+    expect(methods(state)).toEqual(['setTitle', 'setDecorations', 'minimize', 'setFullscreen', 'requestUserAttention']);
   });
 
   it('reports mirrored bounds from the entity', () => {

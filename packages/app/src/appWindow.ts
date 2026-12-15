@@ -442,6 +442,7 @@ export function initializeAppWindow(out: EntityConstruction<AppWindow>): void {
   out.alwaysOnTop = false;
   out.devicePixelRatio = 1;
   out.focused = false;
+  out.frame = true;
   out.fullscreen = false;
   out.height = 0;
   out.icon = '';
@@ -538,6 +539,7 @@ export function openWindow(
   if (options.height !== undefined) win.height = options.height;
   if (options.resizable !== undefined) win.resizable = options.resizable;
   if (options.alwaysOnTop !== undefined) win.alwaysOnTop = options.alwaysOnTop;
+  if (options.frame !== undefined) win.frame = options.frame;
   if (options.fullscreen !== undefined) win.fullscreen = options.fullscreen;
   if (options.minimized !== undefined) win.minimized = options.minimized;
   if (options.maximized !== undefined) win.maximized = options.maximized;
@@ -634,6 +636,18 @@ export function setWindowExclusiveFullscreen(
     emitSignal(win.onFullscreenChanged, undefined);
   }
   return true;
+}
+
+// Shows or hides native chrome (title bar and border) on a live window. Native hosts only.
+export function setWindowFrame(
+  hostWindowAppearance: Readonly<
+    HostWindowAppearanceCapability & Required<Pick<HostWindowAppearanceCapability, 'setFrame'>>
+  >,
+  win: AppWindow,
+  frame: boolean,
+): void {
+  win.frame = frame;
+  hostWindowAppearance.setFrame(win, frame);
 }
 
 // Sets fullscreen state. Updates state and emits onFullscreenChanged when the state changes.

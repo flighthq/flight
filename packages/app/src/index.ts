@@ -101,6 +101,7 @@ export {
   setWindowAlwaysOnTop,
   setWindowContentProtection,
   setWindowExclusiveFullscreen,
+  setWindowFrame,
   setWindowFullscreen,
   setWindowHasShadow,
   setWindowIcon,

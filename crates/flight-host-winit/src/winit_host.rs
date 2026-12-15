@@ -95,6 +95,8 @@ pub struct WinitHostOptions {
     pub width: f64,
     pub height: f64,
     pub visible: bool,
+    /// Whether the window opens with native chrome (title bar and border).
+    pub frame: bool,
     /// Which graphics adapter to prefer when several can present to the window. A preference is a
     /// hint: the platform still chooses, and the chosen adapter is reported by
     /// [`get_winit_host_adapter_name`] and [`get_winit_host_adapter_backend`].
@@ -842,8 +844,12 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     };
 
     let title = with_window(state);
+    let frame_window = with_window(state);
     let appearance = HostWindowAppearanceCapability {
         provider: provider.clone(),
+        set_frame: Some(Arc::new(move |_win, frame| {
+            frame_window(&|window| window.set_decorations(frame));
+        })),
         set_icon: None,
         set_icon_pixels: Some(Arc::new({
             let icon_window = with_window(state);
@@ -961,6 +967,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
             let win = win.read().unwrap();
             window.set_title(&win.title);
             window.set_resizable(win.resizable);
+            window.set_decorations(win.frame);
             // A position is promised only when the caller passed one; otherwise the platform
             // places the window. It is requested before the window is shown, because an X11
             // window manager places a window as it maps and would otherwise race the request.
@@ -1123,7 +1130,8 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
             options.width.max(1.0),
             options.height.max(1.0),
         ))
-        .with_visible(options.visible);
+        .with_visible(options.visible)
+        .with_decorations(options.frame);
     #[allow(deprecated)]
     let window = Arc::new(
         event_loop
@@ -1259,6 +1267,7 @@ pub fn create_winit_host_options(
         width,
         height,
         visible,
+        frame: true,
         power_preference: WinitHostPowerPreference::None,
     };
 }
@@ -1832,6 +1841,7 @@ impl Default for WinitHostOptions {
             width: 800.0,
             height: 600.0,
             visible: true,
+            frame: true,
             power_preference: WinitHostPowerPreference::None,
         };
     }

@@ -310,6 +310,7 @@ export interface TauriWindow {
   requestUserAttention(kind: number | null): Promise<void>;
   setAlwaysOnTop(alwaysOnTop: boolean): Promise<void>;
   setContentProtected(protected_: boolean): Promise<void>;
+  setDecorations(decorations: boolean): Promise<void>;
   setFocus(): Promise<void>;
   setFullscreen(fullscreen: boolean): Promise<void>;
   setIcon(icon: string): Promise<void>;

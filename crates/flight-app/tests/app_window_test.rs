@@ -1245,6 +1245,7 @@ mod open_window {
             o.width = Some(640.0);
             o.height = Some(480.0);
             o.always_on_top = Some(true);
+            o.frame = Some(false);
         });
         assert!(open_window(
             &backend.lifecycle(),
@@ -1256,6 +1257,7 @@ mod open_window {
         assert_eq!(guard.title, "Game");
         assert_eq!(guard.width, 640.0);
         assert!(guard.always_on_top);
+        assert!(!guard.frame);
         assert!(backend.calls().contains(&"open:Game".to_string()));
     }
 
@@ -1508,6 +1510,34 @@ mod set_window_exclusive_fullscreen {
         absent.set_exclusive_fullscreen = None;
         assert!(!set_window_exclusive_fullscreen(&absent, &win, 2.0, &mode));
         assert!(!win.read().unwrap().fullscreen);
+    }
+}
+
+mod set_window_frame {
+    use super::*;
+
+    #[test]
+    fn records_the_frame_and_delegates() {
+        let backend = window_backend();
+        let win = create_app_window();
+        assert!(win.read().unwrap().frame);
+        set_window_frame(&backend.appearance(), &win, false);
+        assert!(!win.read().unwrap().frame);
+        assert_eq!(backend.calls(), vec!["setFrame:false"]);
+    }
+
+    #[test]
+    fn throws_a_type_error_when_the_host_cannot_toggle_chrome() {
+        let backend = window_backend();
+        let mut appearance = backend.appearance();
+        appearance.set_frame = None;
+        let raised = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            set_window_frame(&appearance, &create_app_window(), false)
+        }));
+        assert_eq!(
+            raised.unwrap_err().downcast::<FlightError>().unwrap().kind,
+            FlightErrorKind::TypeError
+        );
     }
 }
 

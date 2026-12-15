@@ -36,6 +36,8 @@ pub struct AppWindow {
     pub focused: bool,
     pub visible: bool,
     pub resizable: bool,
+    /// Whether the window shows native chrome (title bar and border). Native hosts only.
+    pub frame: bool,
     pub always_on_top: bool,
     /// Whether the window is hidden from the taskbar/dock switcher.
     pub skip_taskbar: bool,
@@ -214,6 +216,8 @@ pub type WindowVisibilityListener = Arc<dyn Fn(bool) + Send + Sync>;
 #[derive(Clone)]
 pub struct HostWindowAppearanceCapability {
     pub provider: ProviderRef,
+    /// Shows or hides native chrome (title bar and border) on a live window.
+    pub set_frame: Option<Arc<dyn Fn(&Ref<AppWindow>, bool) + Send + Sync>>,
     pub set_icon: Option<Arc<dyn Fn(&Ref<AppWindow>, &str) + Send + Sync>>,
     /// Sets the icon from straight-alpha RGBA8 pixels, row-major from the top row, exactly
     /// `width * height * 4` bytes.
@@ -404,6 +408,7 @@ impl Default for AppWindow {
             focused: false,
             visible: true,
             resizable: true,
+            frame: true,
             always_on_top: false,
             skip_taskbar: false,
             opacity: 1.0,

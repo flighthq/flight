@@ -75,9 +75,12 @@ impl WindowBackend {
 
     pub fn appearance(&self) -> HostWindowAppearanceCapability {
         let (c1, c2, c3) = (self.calls.clone(), self.calls.clone(), self.calls.clone());
-        let c4 = self.calls.clone();
+        let (c4, c5) = (self.calls.clone(), self.calls.clone());
         return HostWindowAppearanceCapability {
             provider: self.provider.clone(),
+            set_frame: Some(Arc::new(move |_win: &Ref<AppWindow>, frame: bool| {
+                record(&c5, format!("setFrame:{}", frame))
+            })),
             set_icon: Some(Arc::new(move |_win: &Ref<AppWindow>, icon: &str| {
                 record(&c1, format!("setIcon:{}", icon))
             })),

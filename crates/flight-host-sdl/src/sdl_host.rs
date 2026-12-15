@@ -124,6 +124,8 @@ pub struct SdlHostOptions {
     pub width: f64,
     pub height: f64,
     pub visible: bool,
+    /// Whether the window opens with native chrome (title bar and border).
+    pub frame: bool,
     pub render_backend: SdlHostRenderBackend,
     pub gl_context_options: Option<GlContextOptions>,
     /// Additional SDL GameControllerDB mapping rows applied before devices are enumerated.
@@ -230,6 +232,7 @@ enum SdlWindowCommand {
         height: f32,
         position: Option<(i32, i32)>,
         resizable: bool,
+        frame: bool,
         fullscreen: bool,
         minimized: bool,
         maximized: bool,
@@ -257,6 +260,7 @@ enum SdlWindowCommand {
     },
     SetMaximumSize(u32, u32),
     SetMinimumSize(u32, u32),
+    SetFrame(bool),
     SetResizable(bool),
     SetSize(u32, u32),
     SetTitle(String),
@@ -1212,6 +1216,9 @@ fn create_sdl_window_host(
     if !options.visible {
         builder.hidden();
     }
+    if !options.frame {
+        builder.borderless();
+    }
     match options.render_backend {
         SdlHostRenderBackend::Gl => {
             builder.opengl();
@@ -1509,6 +1516,7 @@ pub fn create_sdl_host_options(
         width,
         height,
         visible,
+        frame: true,
         render_backend,
         gl_context_options: None,
         gamepad_mappings: Vec::new(),
@@ -1635,9 +1643,13 @@ fn create_wgpu_capabilities(state: &Arc<ProviderState>) -> HostWgpuCapabilities 
 fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilities {
     let provider = state.provider.clone();
     let appearance_state = state.clone();
+    let frame_state = state.clone();
     let icon_state = state.clone();
     let appearance = HostWindowAppearanceCapability {
         provider: provider.clone(),
+        set_frame: Some(Arc::new(move |_window, frame| {
+            frame_state.enqueue(SdlWindowCommand::SetFrame(frame));
+        })),
         set_icon: None,
         set_icon_pixels: Some(Arc::new(move |_window, width, height, pixels| {
             let Some(length) = width
@@ -1797,6 +1809,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
                     None
                 },
                 resizable: window.resizable,
+                frame: window.frame,
                 fullscreen: window.fullscreen,
                 minimized: window.minimized,
                 maximized: window.maximized,
@@ -2802,6 +2815,7 @@ impl Default for SdlHostOptions {
             width: 800.0,
             height: 600.0,
             visible: true,
+            frame: true,
             render_backend: SdlHostRenderBackend::Wgpu,
             gl_context_options: None,
             gamepad_mappings: Vec::new(),
@@ -3318,6 +3332,7 @@ impl SdlHost {
                 height,
                 position,
                 resizable,
+                frame,
                 fullscreen,
                 minimized,
                 maximized,
@@ -3332,6 +3347,7 @@ impl SdlHost {
                 }
                 unsafe {
                     sdl3::sys::video::SDL_SetWindowResizable(window.raw(), resizable);
+                    sdl3::sys::video::SDL_SetWindowBordered(window.raw(), frame);
                 }
                 let _ = window.set_display_mode(None::<DisplayMode>);
                 let _ = window.set_fullscreen(fullscreen);
@@ -3403,6 +3419,9 @@ impl SdlHost {
             SdlWindowCommand::SetMinimumSize(width, height) => {
                 let _ = window.set_minimum_size(width, height);
             }
+            SdlWindowCommand::SetFrame(enabled) => unsafe {
+                sdl3::sys::video::SDL_SetWindowBordered(window.raw(), enabled);
+            },
             SdlWindowCommand::SetResizable(enabled) => unsafe {
                 sdl3::sys::video::SDL_SetWindowResizable(window.raw(), enabled);
             },

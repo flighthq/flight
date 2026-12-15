@@ -63,6 +63,9 @@ function tauriHostWindowAppearance(context: Readonly<TauriWindowContext>): HostW
   out.setTitle = (win, title) => {
     context.run(win, (w) => w.setTitle(title));
   };
+  out.setFrame = (win, frame) => {
+    context.run(win, (w) => w.setDecorations(frame));
+  };
   out.setIcon = (win, icon) => {
     context.run(win, (w) => w.setIcon(icon));
   };
@@ -153,6 +156,7 @@ function tauriHostWindowLifecycle(context: Readonly<TauriWindowContext>): HostWi
       w.setPosition(new windowModule.LogicalPosition(options.x, options.y)).catch(() => {});
     }
     if (options.resizable !== undefined) w.setResizable(options.resizable).catch(() => {});
+    if (options.frame !== undefined) w.setDecorations(options.frame).catch(() => {});
     if (options.alwaysOnTop !== undefined) w.setAlwaysOnTop(options.alwaysOnTop).catch(() => {});
     if (options.fullscreen !== undefined) w.setFullscreen(options.fullscreen).catch(() => {});
     if (options.minWidth !== undefined && options.minHeight !== undefined) {

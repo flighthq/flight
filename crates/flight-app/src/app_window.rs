@@ -43,7 +43,7 @@ mod sugar_tests {
     fn mirror(win: &Ref<AppWindow>) -> String {
         let w = win.read().unwrap();
         return format!(
-            "{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+            "{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             w.title,
             w.x,
             w.y,
@@ -56,6 +56,7 @@ mod sugar_tests {
             w.focused,
             w.visible,
             w.resizable,
+            w.frame,
             w.always_on_top,
             w.skip_taskbar,
             w.opacity,
@@ -323,6 +324,17 @@ mod sugar_tests {
             .unwrap()
         );
         assert_eq!(ba.calls(), bb.calls());
+    }
+
+    #[test]
+    fn host_window_appearance_capability_set_window_frame_matches_set_window_frame() {
+        let (ba, bb) = (window_backend(), window_backend());
+        let (wa, wb) = (create_app_window(), create_app_window());
+        ba.appearance().set_window_frame(&wa, false);
+        set_window_frame(&bb.appearance(), &wb, false);
+        assert_eq!(ba.calls(), bb.calls());
+        assert_eq!(ba.calls().len(), 1);
+        assert_eq!(mirror(&wa), mirror(&wb));
     }
 
     #[test]
@@ -774,6 +786,7 @@ pub fn initialize_app_window(out: &mut AppWindow) {
     out.always_on_top = false;
     out.device_pixel_ratio = 1.0;
     out.focused = false;
+    out.frame = true;
     out.fullscreen = false;
     out.height = 0.0;
     out.icon = String::new();
@@ -1430,6 +1443,9 @@ pub fn open_window(
         if let Some(always_on_top) = options.always_on_top {
             guard.always_on_top = always_on_top;
         }
+        if let Some(frame) = options.frame {
+            guard.frame = frame;
+        }
         if let Some(fullscreen) = options.fullscreen {
             guard.fullscreen = fullscreen;
         }
@@ -1615,6 +1631,19 @@ pub fn set_window_exclusive_fullscreen(
         emit_signal(&signal, &());
     }
     return true;
+}
+
+/// Shows or hides native chrome (title bar and border) on a live window. Native hosts only.
+pub fn set_window_frame(
+    host_window_appearance: &HostWindowAppearanceCapability,
+    win: &Ref<AppWindow>,
+    frame: bool,
+) {
+    win.write().unwrap().frame = frame;
+    require_slot(
+        &host_window_appearance.set_frame,
+        "hostWindowAppearance.setFrame",
+    )(win, frame);
 }
 
 /// Sets fullscreen state, emitting `on_fullscreen_changed` when it changes.
@@ -1855,6 +1884,10 @@ impl HostElementFullscreenCapability {
 
 #[cfg(feature = "object-api")]
 impl HostWindowAppearanceCapability {
+    pub fn set_window_frame(&self, win: &Ref<AppWindow>, frame: bool) {
+        set_window_frame(self, win, frame);
+    }
+
     pub fn set_window_icon(&self, win: &Ref<AppWindow>, icon: &str) {
         set_window_icon(self, win, icon);
     }

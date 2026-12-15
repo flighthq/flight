@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use syn::{Fields, GenericArgument, Item, PathArguments, ReturnType, Type, TypeParamBound};
 
 const PRIORITY_CAPABILITIES: &[(&str, &str, usize)] = &[
-    ("window", "HostWindowAppearanceCapability", 4),
+    ("window", "HostWindowAppearanceCapability", 5),
     ("window", "HostWindowAttachCapability", 1),
     ("window", "HostWindowAttentionCapability", 2),
     ("window", "HostWindowContentProtectionCapability", 1),
@@ -601,15 +601,15 @@ fn structural_inventory_has_the_exact_accepted_census() {
         capabilities.iter().filter(|item| item.root_public).count(),
         256
     );
-    assert_eq!(fields, 851);
-    assert_eq!(callbacks.len(), 470);
+    assert_eq!(fields, 852);
+    assert_eq!(callbacks.len(), 471);
     assert_eq!(callbacks.iter().filter(|item| !item.optional).count(), 377);
-    assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 93);
+    assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 94);
     assert_eq!(families.len(), 331);
 }
 
 #[test]
-fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_80_callbacks() {
+fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_81_callbacks() {
     let capabilities = source_inventory();
     let mut groups = BTreeMap::<&str, (usize, usize)>::new();
     for (group, name, expected_callbacks) in PRIORITY_CAPABILITIES {
@@ -649,7 +649,7 @@ fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_80_callbacks() {
             ("screen", (4, 8)),
             ("surface", (5, 17)),
             ("timer", (1, 3)),
-            ("window", (16, 36)),
+            ("window", (16, 37)),
         ])
     );
     assert_eq!(PRIORITY_CAPABILITIES.len(), 29);
@@ -658,7 +658,7 @@ fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_80_callbacks() {
             .iter()
             .map(|item| item.2)
             .sum::<usize>(),
-        80
+        81
     );
 }
 
@@ -691,7 +691,7 @@ fn parse_generated_inventory() -> GeneratedInventory {
     assert_eq!(
         report.lines().next(),
         Some(
-            "Host capability inventory: 256 structs, 851 fields, 470 callback fields (377 required, 93 optional), 331 signature families"
+            "Host capability inventory: 256 structs, 852 fields, 471 callback fields (377 required, 94 optional), 331 signature families"
         )
     );
     let mut capabilities = Vec::<GeneratedCapability>::new();
@@ -1122,13 +1122,13 @@ fn mapping_report_is_pinned_to_the_frozen_inventory() {
     let report = include_str!("task_s_capability_mapping.md");
     for evidence in [
         "256 structs",
-        "851 fields",
-        "470 callable fields",
+        "852 fields",
+        "471 callable fields",
         "377 required",
-        "93 optional",
+        "94 optional",
         "331 canonical signature families",
         "29 callback-bearing leaf structs",
-        "80 callbacks",
+        "81 callbacks",
         "86 public symbols",
     ] {
         assert!(
