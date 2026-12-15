@@ -12,11 +12,11 @@ use flight_host::HostImageSource;
 use flight_node::{NodeRef, compute_node_root_local_bounds_rectangle};
 use flight_render::{
     NodeRenderer, RenderCache, RenderCacheRefreshOptions, RenderProxies2D, RenderProxy2D,
-    RenderTargetPadding, RenderTargetSize, compute_render_cache_transform,
-    compute_render_target_size, compute_scene_2d_render_target_transform,
-    copy_all_renderers_from_render_state, copy_render_state_registrations, destroy_render_state,
-    get_render_proxy_cache, noop_renderer_data, prepare_scene_2d_render,
-    register_render_cache_node_renderer,
+    RenderState, RenderTargetPadding, RenderTargetSize, compute_render_cache_bake_alpha,
+    compute_render_cache_transform, compute_render_target_size,
+    compute_scene_2d_render_target_transform, copy_all_renderers_from_render_state,
+    copy_render_state_registrations, destroy_render_state, get_render_proxy_cache,
+    noop_renderer_data, prepare_scene_2d_render, register_render_cache_node_renderer,
 };
 use flight_surface::get_surface_handle;
 
@@ -262,6 +262,8 @@ pub fn refresh_canvas_render_cache(
 
     // An ordinary pass into the cache target that keeps its pixels: the bake clears only when it
     // redraws, so an unchanged subtree keeps its retained content.
+    // The bake leaves out the node's own alpha; the composite applies it once, as group opacity.
+    cache_state.render_state_mut().render_alpha = compute_render_cache_bake_alpha(source);
     let pass = begin_canvas_render_pass(cache_state, &target, None);
     let dirty = prepare_scene_2d_render(cache_state, cache_proxies, source);
     if dirty || resized {

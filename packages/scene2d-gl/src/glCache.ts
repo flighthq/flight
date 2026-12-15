@@ -16,6 +16,7 @@ import {
 } from '@flighthq/render-gl/contract';
 import type { GlRenderState, GlRenderStateOptions, GlTextureRenderTarget } from '@flighthq/render-gl/contract';
 import {
+  computeRenderCacheBakeAlpha,
   computeScene2DRenderTargetTransform,
   computeRenderCacheTransform,
   computeRenderTargetSize,
@@ -103,6 +104,8 @@ export function refreshGlRenderCache(
   const pass = beginGlRenderPass(cacheState, target);
   let dirty = false;
   try {
+    // The bake leaves out the node's own alpha; the composite applies it once, as group opacity.
+    cacheState.renderAlpha = computeRenderCacheBakeAlpha(source);
     dirty = prepareScene2DRender(cacheState, source);
     if (dirty || resized) {
       cacheState.gl.clearColor(0, 0, 0, 0);

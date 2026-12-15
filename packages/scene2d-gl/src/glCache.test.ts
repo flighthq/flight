@@ -2,7 +2,7 @@ import { allocateEntity } from '@flighthq/entity/contract';
 import { createMatrix } from '@flighthq/geometry/contract';
 import * as renderGl from '@flighthq/render-gl/contract';
 import type { GlRenderState, GlTextureRenderTarget } from '@flighthq/render-gl/contract';
-import { createRenderCache, RenderCacheKind, useRenderCache } from '@flighthq/render/contract';
+import { createRenderCache, getRenderProxy2D, RenderCacheKind, useRenderCache } from '@flighthq/render/contract';
 import { createDisplayObject } from '@flighthq/scene2d/contract';
 
 import {
@@ -247,6 +247,15 @@ describe('glRenderCacheRenderer', () => {
 });
 
 describe('refreshGlRenderCache', () => {
+  it('bakes the source without its own alpha, which the composite applies once', () => {
+    const screen = fakeScreen();
+    const cacheState = createGlCacheState(screen, screen.registries);
+    const obj = createDisplayObject();
+    obj.alpha = 0.5;
+    refreshGlRenderCache(screen, cacheState, createRenderCache(), obj);
+    expect(getRenderProxy2D(cacheState, obj)?.alpha).toBe(1);
+  });
+
   it('bakes on the first call and allocates the target on the screen state', () => {
     const screen = fakeScreen();
     const cacheState = createGlCacheState(screen, screen.registries);

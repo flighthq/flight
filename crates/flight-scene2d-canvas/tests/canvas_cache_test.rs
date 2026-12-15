@@ -218,6 +218,46 @@ mod refresh_canvas_render_cache {
         assert_eq!(get_test_pixel(&canvas, 65, 1), [0, 0, 0, 0]);
     }
 
+    // The bake leaves out the node's own alpha and the composite applies node times parent alpha
+    // once, as group opacity: 0.5 under a 0.8 parent is 0.4, not 0.5 * 0.4.
+    #[test]
+    fn composites_a_cached_node_alpha_once_with_its_parent_alpha() {
+        let canvas = create_test_canvas(8.0, 4.0);
+        let mut screen = create_test_scene_render_state(&canvas);
+        enable_canvas_render_cache(&mut screen);
+        let mut cache_state = create_canvas_cache_state(&screen);
+        let mut cache_proxies: RenderProxies2D<CanvasRenderState> = test_default();
+        let cache = create_test_cache();
+        let root = create_display_object();
+        root.write().unwrap().alpha = 0.8;
+        let root: NodeRef = root;
+        let container = create_display_object();
+        container.write().unwrap().alpha = 0.5;
+        container.write().unwrap().x = 3.0;
+        let container: NodeRef = container;
+        let shape = create_test_filled_shape(0xff0000ff, 2.0, 2.0);
+        let bounds_state = shape.read().unwrap().data.bounds_state.clone();
+        flight_shape::register_default_shape_bounds_commands(&bounds_state);
+        let shape: NodeRef = shape;
+        add_node_child(&container, &shape);
+        add_node_child(&root, &container);
+        refresh_canvas_render_cache(
+            &mut screen,
+            &mut cache_state,
+            &mut cache_proxies,
+            &cache,
+            &container,
+            None,
+        );
+        use_render_cache(&mut screen, &container, cache.clone());
+        render_test_scene(&canvas, &mut screen, &root, None);
+        let alpha = i32::from(get_test_pixel(&canvas, 3, 0)[3]);
+        assert!(
+            (alpha - 102).abs() <= 2,
+            "composited alpha {alpha}, expected about 102"
+        );
+    }
+
     #[test]
     fn bakes_the_subtree_and_composites_it_in_place() {
         let canvas = create_test_canvas(8.0, 4.0);

@@ -2,6 +2,7 @@ import { createMatrix, createRectangle } from '@flighthq/geometry/contract';
 import type { Matrix } from '@flighthq/geometry/contract';
 import { computeNodeBoundsRectangle } from '@flighthq/node/contract';
 import {
+  computeRenderCacheBakeAlpha,
   computeScene2DRenderTargetTransform,
   computeRenderCacheTransform,
   computeRenderTargetSize,
@@ -20,6 +21,7 @@ import {
   createCanvasRenderState,
   destroyCanvasRenderState,
   registerCanvasRenderStateTeardown,
+  setCanvasGlobalAlpha,
 } from './canvasRenderState.ts';
 import { getCanvasHost } from './canvasRenderSurface.ts';
 import {
@@ -148,6 +150,7 @@ export function refreshCanvasRenderCache(
   // compositing, and end restores whatever the caller was drawing through.
   const pass = beginCanvasRenderPass(cacheState, target);
   try {
+    cacheState.renderAlpha = computeRenderCacheBakeAlpha(source);
     const dirty = prepareScene2DRender(cacheState, source);
     if (dirty || resized) {
       pass.context.clearRect(0, 0, target.canvas.width, target.canvas.height);
@@ -174,8 +177,10 @@ function drawCanvasRenderCache(state: RenderState, renderProxy: RenderProxy2D): 
   const target = getTargets(canvasState).get(cache);
   if (target === undefined) return;
   // renderProxy.transform2D already carries the cache placement transform (folded in by the
-  // adapter), so the cached canvas composites at the origin.
+  // adapter), so the cached canvas composites at the origin. The bake left out the node's own
+  // alpha, so the composite applies the node's whole alpha once, as group opacity.
   setCanvasTransform(canvasState, canvasState.context, renderProxy.transform2D);
+  setCanvasGlobalAlpha(canvasState, renderProxy.alpha);
   canvasState.context.drawImage(target.canvas, 0, 0);
 }
 

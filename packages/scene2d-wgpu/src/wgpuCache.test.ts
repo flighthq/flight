@@ -20,6 +20,7 @@ import {
   createRenderState,
   enableColorAdjustmentGuards,
   getColorAdjustmentUnsupportedGuard,
+  getRenderProxy2D,
   RenderCacheKind,
   useRenderCache,
   getRenderStateRuntime,
@@ -379,6 +380,15 @@ describe('getWgpuRenderCacheTarget', () => {
 });
 
 describe('refreshWgpuRenderCache', () => {
+  it('bakes the source without its own alpha, which the composite applies once', () => {
+    const screen = fakeScreen();
+    const cacheState = createCacheState(screen);
+    const obj = createDisplayObject();
+    obj.alpha = 0.5;
+    refreshWgpuRenderCache(screen, cacheState, createRenderCache(), obj);
+    expect(getRenderProxy2D(cacheState, obj)?.alpha).toBe(1);
+  });
+
   it('opens and submits a standalone frame when called outside the visible frame', () => {
     const screen = fakeScreen();
     const cacheState = createCacheState(screen);

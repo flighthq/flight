@@ -2,7 +2,7 @@ import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
 import { createMatrix, inverseMatrix, multiplyMatrix } from '@flighthq/geometry/contract';
 import type { Matrix } from '@flighthq/geometry/contract';
-import type { NodeAny } from '@flighthq/node/contract';
+import type { HasAppearance, NodeAny } from '@flighthq/node/contract';
 import { createSignal } from '@flighthq/signals/contract';
 
 import { registerNodeRenderer } from './renderer.ts';
@@ -12,6 +12,16 @@ import type { RenderCache } from './types.ts';
 import { RenderCacheKind } from './types.ts';
 
 export { RenderCacheKind };
+
+/**
+ * The render alpha a cache state bakes `source` at, so the bake leaves out the source's own alpha:
+ * the cache holds the subtree at full opacity and the composite applies the node's alpha once, as
+ * group opacity. Write it to the cache state's `renderAlpha` before preparing the bake. A source
+ * with no positive alpha bakes at 1; it composites invisibly anyway.
+ */
+export function computeRenderCacheBakeAlpha(source: Readonly<HasAppearance>): number {
+  return source.alpha > 0 ? 1 / source.alpha : 1;
+}
 
 export function createRenderCache(): RenderCache {
   const out = allocateEntity<RenderCache>();

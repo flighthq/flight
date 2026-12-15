@@ -10,8 +10,8 @@ use flight_geometry::{create_matrix, create_rectangle};
 use flight_node::{NodeRef, compute_node_root_local_bounds_rectangle};
 use flight_render::{
     NodeRenderer, RenderCache, RenderCacheRefreshOptions, RenderProxies2D, RenderProxy2D,
-    RenderTargetDepth, RenderTargetDescriptor, RenderTargetPadding, RenderTargetSize,
-    compute_render_cache_transform, compute_render_target_size,
+    RenderState, RenderTargetDepth, RenderTargetDescriptor, RenderTargetPadding, RenderTargetSize,
+    compute_render_cache_bake_alpha, compute_render_cache_transform, compute_render_target_size,
     compute_scene_2d_render_target_transform, get_render_proxy_cache, noop_renderer_data,
     prepare_scene_2d_render, register_render_cache_node_renderer,
 };
@@ -227,6 +227,8 @@ pub fn refresh_gl_render_cache(
 
     // Preserve on begin — the bake below clears and redraws only when dirty; clearing here would wipe
     // the retained cache content on the not-dirty path.
+    // The bake leaves out the node's own alpha; the composite applies it once, as group opacity.
+    cache_state.render_state_mut().render_alpha = compute_render_cache_bake_alpha(source);
     let pass = begin_gl_render_pass(cache_state, &*target.borrow(), None, None)
         .unwrap_or_else(|error| throw_error(&error));
     let dirty = prepare_scene_2d_render(cache_state, cache_proxies, source);

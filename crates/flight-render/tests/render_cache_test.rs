@@ -20,6 +20,29 @@ fn adapt(
     return callback(&mut adapter, state, source, data);
 }
 
+mod compute_render_cache_bake_alpha {
+    use super::*;
+
+    #[test]
+    fn cancels_the_source_alpha_and_bakes_a_transparent_source_at_one() {
+        let source = flight_scene2d::create_display_object();
+        assert_eq!(
+            compute_render_cache_bake_alpha(&(source.clone() as flight_node::NodeRef)),
+            1.0
+        );
+        source.write().unwrap().alpha = 0.5;
+        assert_eq!(
+            compute_render_cache_bake_alpha(&(source.clone() as flight_node::NodeRef)),
+            2.0
+        );
+        source.write().unwrap().alpha = 0.0;
+        assert_eq!(
+            compute_render_cache_bake_alpha(&(source as flight_node::NodeRef)),
+            1.0
+        );
+    }
+}
+
 mod create_render_cache {
     use super::*;
 

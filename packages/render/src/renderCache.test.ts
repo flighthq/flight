@@ -4,6 +4,7 @@ import { connectSignal } from '@flighthq/signals/contract';
 
 import {
   RenderCacheKind,
+  computeRenderCacheBakeAlpha,
   createRenderCache,
   createRenderCacheAdapter,
   enableRenderCacheAdapterSignals,
@@ -19,6 +20,26 @@ import {
 import { createRenderProxy2D } from './renderProxy.ts';
 import { getRenderProxyAdapter } from './renderProxyAdapter.ts';
 import { createRenderState, getRenderStateRuntime } from './renderState.ts';
+
+describe('computeRenderCacheBakeAlpha', () => {
+  it('cancels the source alpha so the bake root renders at full opacity', () => {
+    const source = createDisplayObject();
+    source.alpha = 0.5;
+    expect(computeRenderCacheBakeAlpha(source)).toBe(2);
+    source.alpha = 0.25;
+    expect(source.alpha * computeRenderCacheBakeAlpha(source)).toBe(1);
+  });
+
+  it('bakes an opaque source unchanged', () => {
+    expect(computeRenderCacheBakeAlpha(createDisplayObject())).toBe(1);
+  });
+
+  it('bakes a transparent source at 1 instead of dividing by zero', () => {
+    const source = createDisplayObject();
+    source.alpha = 0;
+    expect(computeRenderCacheBakeAlpha(source)).toBe(1);
+  });
+});
 
 describe('createRenderCache', () => {
   it('creates a handle with the render cache kind and a transform', () => {

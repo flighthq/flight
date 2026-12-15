@@ -58,6 +58,23 @@ function makeOffscreenState(ownerState: ReturnType<typeof makeCanvasState>, opti
 }
 
 describe('canvasRenderCacheRenderer', () => {
+  it('composites with the node alpha, whatever alpha an earlier draw left set', () => {
+    const state = makeCanvasState();
+    const obj = createDisplayObject();
+    const cache = createRenderCache();
+    useRenderCache(state, obj, cache);
+    ensureCanvasRenderCacheTarget(state, cache, 16, 16);
+    state.context.globalAlpha = 0.3;
+    const node = makeCacheNode(obj);
+    node.alpha = 0.4;
+    let alphaAtDraw = -1;
+    vi.spyOn(state.context, 'drawImage').mockImplementation(() => {
+      alphaAtDraw = state.context.globalAlpha;
+    });
+    canvasRenderCacheRenderer.submit(state, node);
+    expect(alphaAtDraw).toBeCloseTo(0.4);
+  });
+
   it('does nothing when no cache is attached to the source', () => {
     const state = makeCanvasState();
     const spy = vi.spyOn(state.context, 'drawImage');
@@ -241,6 +258,15 @@ describe('getCanvasRenderCacheTarget', () => {
 });
 
 describe('refreshCanvasRenderCache', () => {
+  it('bakes the source without its own alpha, which the composite applies once', () => {
+    const screen = makeCanvasState();
+    const cacheState = makeCacheState(screen);
+    const obj = createDisplayObject();
+    obj.alpha = 0.5;
+    refreshCanvasRenderCache(screen, cacheState, createRenderCache(), obj);
+    expect(getRenderProxy2D(cacheState, obj)?.alpha).toBe(1);
+  });
+
   it('bakes on the first call and allocates the target on the screen state', () => {
     const screen = makeCanvasState();
     const cacheState = makeCacheState(screen);

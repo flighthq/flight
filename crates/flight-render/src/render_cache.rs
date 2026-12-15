@@ -74,6 +74,23 @@ fn adapt_render_cache<S: RenderState>(
     return Some(false);
 }
 
+/// The render alpha a cache state bakes `source` at, so the bake leaves out the source's own alpha:
+/// the cache holds the subtree at full opacity and the composite applies the node's alpha once, as
+/// group opacity. Write it to the cache state's `render_alpha` before preparing the bake. A source
+/// with no positive alpha bakes at 1; it composites invisibly anyway.
+pub fn compute_render_cache_bake_alpha(source: &NodeRef) -> f32 {
+    let alpha = source
+        .read()
+        .unwrap()
+        .as_appearance_node()
+        .map(|value| return *value.appearance().alpha)
+        .unwrap_or(1.0);
+    if alpha > 0.0 {
+        return 1.0 / alpha;
+    }
+    return 1.0;
+}
+
 pub fn enable_render_cache_adapter_signals<S: RenderState>(adapter: &Ref<RenderProxyAdapter<S>>) {
     let mut adapter = adapter.write().unwrap();
     if adapter.signals.is_none() {

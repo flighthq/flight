@@ -13,9 +13,10 @@ use flight_geometry::{Matrix, create_matrix, create_rectangle, multiply_matrix};
 use flight_node::{NodeRef, compute_node_root_local_bounds_rectangle};
 use flight_render::{
     NodeRenderer, RenderCache, RenderCacheRefreshOptions, RenderProxies2D, RenderProxy2D,
-    RenderTargetPadding, RenderTargetSize, compute_render_cache_transform,
-    compute_render_target_size, compute_scene_2d_render_target_transform, get_render_proxy_cache,
-    noop_renderer_data, prepare_scene_2d_render, register_render_cache_node_renderer,
+    RenderState, RenderTargetPadding, RenderTargetSize, compute_render_cache_bake_alpha,
+    compute_render_cache_transform, compute_render_target_size,
+    compute_scene_2d_render_target_transform, get_render_proxy_cache, noop_renderer_data,
+    prepare_scene_2d_render, register_render_cache_node_renderer,
 };
 use flight_render_wgpu::{
     WgpuApplyBlendModeParent, WgpuDeviceState, WgpuRenderState, WgpuRenderStateOptions,
@@ -295,6 +296,8 @@ pub fn refresh_wgpu_render_cache(
             depth: Some(1.0),
             stencil: Some(0),
         };
+        // The bake leaves out the node's own alpha; the composite applies it once, as group opacity.
+        cache_state.render_state_mut().render_alpha = compute_render_cache_bake_alpha(source);
         let mut pass = begin_wgpu_render_pass(
             cache_state,
             &WgpuRenderTarget::Texture(target),

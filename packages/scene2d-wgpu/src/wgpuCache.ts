@@ -21,6 +21,7 @@ import type {
   WgpuTextureRenderTarget,
 } from '@flighthq/render-wgpu/contract';
 import {
+  computeRenderCacheBakeAlpha,
   computeScene2DRenderTargetTransform,
   computeRenderCacheTransform,
   computeRenderTargetSize,
@@ -124,6 +125,8 @@ export function refreshWgpuRenderCache(
 
     const pass = beginWgpuRenderPass(cacheState, target, { color: [0, 0, 0, 0], depth: 1.0, stencil: 0 });
     try {
+      // The bake leaves out the node's own alpha; the composite applies it once, as group opacity.
+      cacheState.renderAlpha = computeRenderCacheBakeAlpha(source);
       const dirty = prepareScene2DRender(cacheState, source);
       if (dirty || resized) renderWgpuScene2D(pass, source, _bakeTransform);
       return dirty || resized;
