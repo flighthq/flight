@@ -2,12 +2,15 @@
  *
  * Both windows are created on the loop's one winit event loop; a single-call host is refused
  * while that loop is live. A window-manager close request naming the first window ends only that
- * window. It is destroyed while the second keeps pumping. The loop cannot be
+ * window. It is destroyed while the second keeps pumping and presents a known colour on screen
+ * through its render target, before and after the loop's other window is gone. The loop cannot be
  * destroyed under a live window, outlives both windows, and is destroyed last.
  *
  * The harness supplies FLIGHT_FFI_X11_CLOSE, a script that sends WM_DELETE_WINDOW to the X11
  * window with the given title, exactly what a title-bar close button delivers.
  */
+
+#define _POSIX_C_SOURCE 200809L
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -42,6 +45,56 @@ static FlightNativeWindow *open_window(FlightNativeEventLoop *event_loop, const 
   }
   flight_free_string(error);
   return window;
+}
+
+/* Samples one presented pixel of the titled window from the X server. */
+static bool presents_pixel(const char *title, unsigned char red, unsigned char green,
+                           unsigned char blue) {
+  char command[512];
+  int written = snprintf(command, sizeof command,
+                         "window=$(xdotool search --onlyvisible --name '^%s$' | head -1) && "
+                         "[ -n \"$window\" ] && "
+                         "xwd -silent -id \"$window\" | convert xwd:- -crop 1x1+8+8 -depth 8 rgb:-",
+                         title);
+  if (written <= 0 || (size_t)written >= sizeof command) {
+    return false;
+  }
+  FILE *pixels = popen(command, "r");
+  if (pixels == NULL) {
+    return false;
+  }
+  unsigned char rgb[3];
+  size_t size = fread(rgb, 1, sizeof rgb, pixels);
+  int status = pclose(pixels);
+  return status == 0 && size == sizeof rgb && rgb[0] == red && rgb[1] == green && rgb[2] == blue;
+}
+
+/* Clears the window through its canonical render target until the colour is on screen. */
+static int render_until_presented(FlightNativeEventLoop *event_loop, FlightNativeWindow *window,
+                                  const char *title, float red, float green, float blue) {
+  void *target = flight_create_native_window_render_target(window);
+  void *state = flight_create_wgpu_render_state(flight_get_native_window_wgpu_device(window), NULL);
+  void *proxies = flight_create_wgpu_scene_2d_render_proxies();
+  void *clear = flight_create_render_target_clear_color(red, green, blue, 1.0f);
+  CHECK(target != NULL && state != NULL && proxies != NULL && clear != NULL);
+  bool presented = false;
+  for (int frame = 0; frame < 40 && !presented; ++frame) {
+    CHECK(flight_pump_native_event_loop(event_loop, NULL) == 0u);
+    FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, clear);
+    CHECK(pass != NULL);
+    CHECK(flight_end_wgpu_render_pass(pass));
+    flight_free_wgpu_render_pass_handle(pass);
+    flight_submit_wgpu_frame(state);
+    thrd_sleep(&delay, NULL);
+    presented = presents_pixel(title, (unsigned char)(red * 255.0f),
+                               (unsigned char)(green * 255.0f), (unsigned char)(blue * 255.0f));
+  }
+  flight_free_render_target_clear(clear);
+  flight_destroy_wgpu_render_state(state, proxies);
+  flight_free_wgpu_scene_2d_render_proxies(proxies);
+  flight_free_wgpu_render_state(state);
+  CHECK(presented);
+  return 0;
 }
 
 static bool send_close_request(const char *title) {
@@ -80,11 +133,9 @@ int main(void) {
   CHECK(flight_is_native_window_open(second));
   CHECK(flight_destroy_native_window(first));
 
-  /* The surviving window keeps pumping on the shared loop after its sibling is destroyed. */
-  for (int frame = 0; frame < 20; ++frame) {
-    CHECK(flight_pump_native_event_loop(event_loop, NULL) == 0u);
-    thrd_sleep(&delay, NULL);
-  }
+  /* The surviving window keeps rendering on the shared loop after its sibling is destroyed. */
+  CHECK(render_until_presented(event_loop, second, SECOND, 0.0f, 0.0f, 1.0f) == 0);
+  CHECK(render_until_presented(event_loop, second, SECOND, 1.0f, 0.0f, 0.0f) == 0);
   CHECK(flight_is_native_window_open(second));
   /* The loop cannot be destroyed under a live window. */
   CHECK(!flight_destroy_native_event_loop(event_loop));
