@@ -135,14 +135,17 @@ fn create_dynamic_repeat_overflow_stream(symbol: u32) -> Vec<u8> {
 fn create_valid_dynamic_repeat_stream(symbol: u32) -> Vec<u8> {
     let mut bits: Vec<u8> = Vec::new();
     if symbol == 16 {
-        push_dynamic_header(&mut bits, 257, 1, &[(0, 1), (2, 2), (16, 2)]);
-        for _ in 0..254 {
+        // Symbols 0, 1, 16 use codes 0, 10, 11. After 255 zero lengths, length 1 is declared for
+        // literal 255 and repeated three times, filling EOB 256 and both distance entries: the repeat
+        // ends exactly at the end of the declared table, and every table it leaves is complete.
+        push_dynamic_header(&mut bits, 257, 2, &[(0, 1), (1, 2), (16, 2)]);
+        for _ in 0..255 {
             push_canonical_code(&mut bits, 0, 1);
         }
         push_canonical_code(&mut bits, 2, 2);
         push_canonical_code(&mut bits, 3, 2);
         push_lsb_value(&mut bits, 0, 2);
-        push_canonical_code(&mut bits, 2, 2);
+        push_canonical_code(&mut bits, 1, 1); // literal 256 is the second one-bit code
     } else {
         push_dynamic_header(&mut bits, 257, 1, &[(0, 1), (1, 2), (symbol as usize, 2)]);
         push_canonical_code(&mut bits, 3, 2);
@@ -175,6 +178,97 @@ fn create_reserved_dynamic_distance_stream() -> Vec<u8> {
     push_canonical_code(&mut bits, 0, 1); // reserved distance 30
     return pack_deflate_bits(&bits);
 }
+
+// Canonical codes for per-symbol lengths, as RFC 1951 section 3.2.2 assigns them.
+fn canonical_codes(lengths: &[u32]) -> Vec<u32> {
+    let mut counts = [0u32; 16];
+    for &length in lengths {
+        if length != 0 {
+            counts[length as usize] += 1;
+        }
+    }
+    let mut next = [0u32; 16];
+    let mut code = 0u32;
+    for bits in 1..16 {
+        code = (code + counts[bits - 1]) << 1;
+        next[bits] = code;
+    }
+    return lengths
+        .iter()
+        .map(|&length| {
+            if length == 0 {
+                return 0;
+            }
+            let code = next[length as usize];
+            next[length as usize] += 1;
+            return code;
+        })
+        .collect();
+}
+
+enum Body {
+    Literal(usize),
+    Distance(usize),
+}
+
+// A whole dynamic block: the code-length table (symbols 0-15 at length four), every literal/length and
+// distance length sent one symbol at a time, then the body symbols.
+fn create_dynamic_stream(
+    literal_lengths: &[(usize, u32)],
+    literal_count: u32,
+    distance_lengths: &[(usize, u32)],
+    distance_count: u32,
+    body: &[Body],
+) -> Vec<u8> {
+    let mut all = vec![0u32; (literal_count + distance_count) as usize];
+    for &(symbol, length) in literal_lengths {
+        all[symbol] = length;
+    }
+    for &(symbol, length) in distance_lengths {
+        all[literal_count as usize + symbol] = length;
+    }
+    let code_length_lengths: Vec<(usize, u32)> = (0..16).map(|symbol| (symbol, 4)).collect();
+    let code_length_codes = canonical_codes(
+        &(0..19)
+            .map(|symbol| if symbol < 16 { 4 } else { 0 })
+            .collect::<Vec<_>>(),
+    );
+    let mut bits: Vec<u8> = Vec::new();
+    push_dynamic_header(
+        &mut bits,
+        literal_count,
+        distance_count,
+        &code_length_lengths,
+    );
+    for &length in &all {
+        push_canonical_code(&mut bits, code_length_codes[length as usize], 4);
+    }
+    let (literal_table, distance_table) = all.split_at(literal_count as usize);
+    let literal_codes = canonical_codes(literal_table);
+    let distance_codes = canonical_codes(distance_table);
+    for item in body {
+        match *item {
+            Body::Literal(symbol) => {
+                push_canonical_code(&mut bits, literal_codes[symbol], literal_table[symbol]);
+            }
+            Body::Distance(symbol) => {
+                push_canonical_code(&mut bits, distance_codes[symbol], distance_table[symbol]);
+            }
+        }
+    }
+    return pack_deflate_bits(&bits);
+}
+
+// Literal 65 'A', a length-3 back-reference at distance 1, then end of block: "AAAA" when the tables
+// let it decode.
+const BACK_REFERENCE_BODY: [Body; 4] = [
+    Body::Literal(65),
+    Body::Literal(257),
+    Body::Distance(0),
+    Body::Literal(256),
+];
+const LITERAL_A_BODY: [Body; 2] = [Body::Literal(65), Body::Literal(256)];
+const BACK_REFERENCE_LITERALS: [(usize, u32); 3] = [(65, 2), (256, 2), (257, 1)];
 
 fn create_raw_stored_stream_starting_with_zlib_header() -> (Vec<u8>, Vec<u8>) {
     let mut payload = vec![0u8; 156];
@@ -211,6 +305,114 @@ const FIXTURE_STORED_L0: &str =
 
 mod decompress_deflate {
     use super::*;
+
+    #[test]
+    fn accepts_complete_tables_and_the_lone_one_bit_literal_or_distance_code_rfc_1951_allows() {
+        let raw = CompressionFraming::Raw;
+        let two_distances = create_dynamic_stream(
+            &BACK_REFERENCE_LITERALS,
+            258,
+            &[(0, 1), (1, 1)],
+            2,
+            &BACK_REFERENCE_BODY,
+        );
+        assert_eq!(
+            decompress_deflate(&two_distances, 0, raw).as_deref(),
+            Some(&b"AAAA"[..])
+        );
+        let lone_distance = create_dynamic_stream(
+            &BACK_REFERENCE_LITERALS,
+            258,
+            &[(0, 1)],
+            1,
+            &BACK_REFERENCE_BODY,
+        );
+        assert_eq!(
+            decompress_deflate(&lone_distance, 0, raw).as_deref(),
+            Some(&b"AAAA"[..])
+        );
+        // No distance codes at all is valid for a block of literals only.
+        let literals_only =
+            create_dynamic_stream(&[(65, 1), (256, 1)], 257, &[], 1, &LITERAL_A_BODY);
+        assert_eq!(
+            decompress_deflate(&literals_only, 0, raw).as_deref(),
+            Some(&b"A"[..])
+        );
+    }
+
+    #[test]
+    fn rejects_over_subscribed_and_incomplete_dynamic_huffman_tables() {
+        // Each stream decodes to bytes under a decoder that builds whatever canonical table it is handed.
+        let streams = [
+            create_dynamic_stream(
+                &[(256, 1), (65, 2), (66, 2), (67, 2)],
+                257,
+                &[],
+                1,
+                &LITERAL_A_BODY,
+            ),
+            create_dynamic_stream(&[(256, 1), (65, 2)], 257, &[], 1, &LITERAL_A_BODY),
+            create_dynamic_stream(
+                &BACK_REFERENCE_LITERALS,
+                258,
+                &[(0, 1), (1, 1), (2, 1)],
+                3,
+                &BACK_REFERENCE_BODY,
+            ),
+            create_dynamic_stream(
+                &BACK_REFERENCE_LITERALS,
+                258,
+                &[(0, 2)],
+                1,
+                &BACK_REFERENCE_BODY,
+            ),
+        ];
+        for stream in streams {
+            assert_eq!(
+                decompress_deflate(&stream, 0, CompressionFraming::Raw),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_an_incomplete_code_length_code() {
+        // Code-length symbols 0 and 1 hold codes 0 and 10; code 11 is left unused.
+        let mut bits: Vec<u8> = Vec::new();
+        push_dynamic_header(&mut bits, 257, 1, &[(0, 1), (1, 2)]);
+        for _ in 0..256 {
+            push_canonical_code(&mut bits, 0, 1);
+        }
+        push_canonical_code(&mut bits, 2, 2); // EOB 256 has length one
+        push_canonical_code(&mut bits, 0, 1); // the distance entry is unused
+        push_canonical_code(&mut bits, 0, 1); // EOB
+        assert_eq!(
+            decompress_deflate(&pack_deflate_bits(&bits), 0, CompressionFraming::Raw),
+            None
+        );
+    }
+
+    #[test]
+    fn rejects_more_than_30_distance_codes() {
+        for distance_count in [31, 32] {
+            let stream = create_dynamic_stream(
+                &[(65, 1), (256, 1)],
+                257,
+                &[],
+                distance_count,
+                &LITERAL_A_BODY,
+            );
+            assert_eq!(
+                decompress_deflate(&stream, 0, CompressionFraming::Raw),
+                None
+            );
+        }
+        let thirty = create_dynamic_stream(&[(65, 1), (256, 1)], 257, &[], 30, &LITERAL_A_BODY);
+        assert_eq!(
+            decompress_deflate(&thirty, 0, CompressionFraming::Raw).as_deref(),
+            Some(&b"A"[..])
+        );
+    }
 
     #[test]
     fn accepts_every_dynamic_repeat_form_when_it_ends_inside_the_declared_table() {

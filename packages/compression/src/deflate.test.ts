@@ -137,23 +137,24 @@ function createDynamicRepeatOverflowStream(symbol: 16 | 17 | 18): Uint8Array {
 function createValidDynamicRepeatStream(symbol: 16 | 17 | 18): Uint8Array {
   const bits: number[] = [];
   if (symbol === 16) {
-    // Symbols 0, 2, 16 use codes 0, 10, 11. After 254 zero lengths, length 2 is repeated three times,
-    // filling literal 254, literal 255, EOB 256, and the sole distance entry exactly.
+    // Symbols 0, 1, 16 use codes 0, 10, 11. After 255 zero lengths, length 1 is declared for literal 255
+    // and repeated three times, filling EOB 256 and both distance entries: the repeat ends exactly at
+    // the end of the declared table, and every table it leaves is complete.
     pushDynamicHeader(
       bits,
       257,
-      1,
+      2,
       new Map([
         [0, 1],
-        [2, 2],
+        [1, 2],
         [16, 2],
       ]),
     );
-    for (let i = 0; i < 254; i++) pushCanonicalCode(bits, 0, 1);
+    for (let i = 0; i < 255; i++) pushCanonicalCode(bits, 0, 1);
     pushCanonicalCode(bits, 2, 2);
     pushCanonicalCode(bits, 3, 2);
     pushLsbValue(bits, 0, 2);
-    pushCanonicalCode(bits, 2, 2); // literal 256 is the third length-2 code
+    pushCanonicalCode(bits, 1, 1); // literal 256 is the second one-bit code
   } else {
     // Symbols 0, 1, repeat use codes 0, 10, 11. A legal minimum repeat begins the zero run; explicit
     // zeroes finish literals 0-255, then EOB gets length one and the distance entry stays unused.
@@ -200,6 +201,59 @@ function createReservedDynamicDistanceStream(): Uint8Array {
   pushCanonicalCode(bits, 0, 1); // reserved distance 30
   return packDeflateBits(bits);
 }
+
+// Canonical codes for per-symbol lengths, as RFC 1951 section 3.2.2 assigns them.
+function canonicalCodes(lengths: readonly number[]): number[] {
+  const counts = new Array<number>(16).fill(0);
+  for (const length of lengths) if (length !== 0) counts[length]++;
+  const next = new Array<number>(16).fill(0);
+  let code = 0;
+  for (let bits = 1; bits < 16; bits++) {
+    code = (code + counts[bits - 1]) << 1;
+    next[bits] = code;
+  }
+  return lengths.map((length) => (length === 0 ? 0 : next[length]++));
+}
+
+// A whole dynamic block: the code-length table, every literal/length and distance length sent one
+// symbol at a time, then `body`, a list of [symbol, table] pairs (and raw extra bits as [value, -count]).
+function createDynamicStream(
+  literalLengths: ReadonlyMap<number, number>,
+  literalCount: number,
+  distanceLengths: ReadonlyMap<number, number>,
+  distanceCount: number,
+  body: readonly (readonly [number, 'literal' | 'distance' | number])[],
+): Uint8Array {
+  const all = new Array<number>(literalCount + distanceCount).fill(0);
+  for (const [symbol, length] of literalLengths) all[symbol] = length;
+  for (const [symbol, length] of distanceLengths) all[literalCount + symbol] = length;
+  // Code-length symbols 0-15 at length 4 form a complete code over the lengths used here.
+  const codeLengthLengths = new Map<number, number>();
+  for (let symbol = 0; symbol < 16; symbol++) codeLengthLengths.set(symbol, 4);
+  const codeLengthCodes = canonicalCodes(Array.from({ length: 19 }, (_, symbol) => (symbol < 16 ? 4 : 0)));
+  const bits: number[] = [];
+  pushDynamicHeader(bits, literalCount, distanceCount, codeLengthLengths);
+  for (const length of all) pushCanonicalCode(bits, codeLengthCodes[length], 4);
+  const literalTable = all.slice(0, literalCount);
+  const distanceTable = all.slice(literalCount);
+  const literalCodes = canonicalCodes(literalTable);
+  const distanceCodes = canonicalCodes(distanceTable);
+  for (const [value, kind] of body) {
+    if (kind === 'literal') pushCanonicalCode(bits, literalCodes[value], literalTable[value]);
+    else if (kind === 'distance') pushCanonicalCode(bits, distanceCodes[value], distanceTable[value]);
+    else pushLsbValue(bits, value, -kind);
+  }
+  return packDeflateBits(bits);
+}
+
+// Literal 65 'A', a length-3 back-reference at distance 1, then end of block: "AAAA" when the tables
+// let it decode.
+const BACK_REFERENCE_BODY = [
+  [65, 'literal'],
+  [257, 'literal'],
+  [0, 'distance'],
+  [256, 'literal'],
+] as const;
 
 function createRawStoredStreamStartingWithZlibHeader(): { payload: Uint8Array; stream: Uint8Array } {
   const payload = new Uint8Array(156);
@@ -377,6 +431,147 @@ describe('decompressDeflate', () => {
         new Uint8Array(),
       );
     }
+  });
+
+  it('accepts complete tables and the lone one-bit literal or distance code RFC 1951 allows', () => {
+    const literals = new Map([
+      [65, 2],
+      [256, 2],
+      [257, 1],
+    ]);
+    const expected = new TextEncoder().encode('AAAA');
+    const twoDistances = createDynamicStream(
+      literals,
+      258,
+      new Map([
+        [0, 1],
+        [1, 1],
+      ]),
+      2,
+      BACK_REFERENCE_BODY,
+    );
+    expect(decompressDeflate(twoDistances, 0, CompressionFraming.Raw)).toEqual(expected);
+    const loneDistance = createDynamicStream(literals, 258, new Map([[0, 1]]), 1, BACK_REFERENCE_BODY);
+    expect(decompressDeflate(loneDistance, 0, CompressionFraming.Raw)).toEqual(expected);
+    // No distance codes at all is valid for a block of literals only.
+    const literalsOnly = createDynamicStream(
+      new Map([
+        [65, 1],
+        [256, 1],
+      ]),
+      257,
+      new Map(),
+      1,
+      [
+        [65, 'literal'],
+        [256, 'literal'],
+      ],
+    );
+    expect(decompressDeflate(literalsOnly, 0, CompressionFraming.Raw)).toEqual(new TextEncoder().encode('A'));
+  });
+
+  it('rejects over-subscribed and incomplete dynamic Huffman tables', () => {
+    // Each stream decodes to bytes under a decoder that builds whatever canonical table it is handed.
+    const overSubscribedLiterals = createDynamicStream(
+      new Map([
+        [256, 1],
+        [65, 2],
+        [66, 2],
+        [67, 2],
+      ]),
+      257,
+      new Map(),
+      1,
+      [
+        [65, 'literal'],
+        [256, 'literal'],
+      ],
+    );
+    const incompleteLiterals = createDynamicStream(
+      new Map([
+        [256, 1],
+        [65, 2],
+      ]),
+      257,
+      new Map(),
+      1,
+      [
+        [65, 'literal'],
+        [256, 'literal'],
+      ],
+    );
+    const literals = new Map([
+      [65, 2],
+      [256, 2],
+      [257, 1],
+    ]);
+    const overSubscribedDistances = createDynamicStream(
+      literals,
+      258,
+      new Map([
+        [0, 1],
+        [1, 1],
+        [2, 1],
+      ]),
+      3,
+      BACK_REFERENCE_BODY,
+    );
+    const incompleteDistances = createDynamicStream(literals, 258, new Map([[0, 2]]), 1, BACK_REFERENCE_BODY);
+    for (const stream of [overSubscribedLiterals, incompleteLiterals, overSubscribedDistances, incompleteDistances]) {
+      expect(decompressDeflate(stream, 0, CompressionFraming.Raw)).toBeNull();
+    }
+  });
+
+  it('rejects an incomplete code-length code', () => {
+    // Code-length symbols 0 and 1 hold codes 0 and 10; code 11 is left unused.
+    const bits: number[] = [];
+    pushDynamicHeader(
+      bits,
+      257,
+      1,
+      new Map([
+        [0, 1],
+        [1, 2],
+      ]),
+    );
+    for (let i = 0; i < 256; i++) pushCanonicalCode(bits, 0, 1);
+    pushCanonicalCode(bits, 2, 2); // EOB 256 has length one
+    pushCanonicalCode(bits, 0, 1); // the distance entry is unused
+    pushCanonicalCode(bits, 0, 1); // EOB
+    expect(decompressDeflate(packDeflateBits(bits), 0, CompressionFraming.Raw)).toBeNull();
+  });
+
+  it('rejects more than 30 distance codes', () => {
+    for (const distanceCount of [31, 32]) {
+      const stream = createDynamicStream(
+        new Map([
+          [65, 1],
+          [256, 1],
+        ]),
+        257,
+        new Map(),
+        distanceCount,
+        [
+          [65, 'literal'],
+          [256, 'literal'],
+        ],
+      );
+      expect(decompressDeflate(stream, 0, CompressionFraming.Raw)).toBeNull();
+    }
+    const thirty = createDynamicStream(
+      new Map([
+        [65, 1],
+        [256, 1],
+      ]),
+      257,
+      new Map(),
+      30,
+      [
+        [65, 'literal'],
+        [256, 'literal'],
+      ],
+    );
+    expect(decompressDeflate(thirty, 0, CompressionFraming.Raw)).toEqual(new TextEncoder().encode('A'));
   });
 
   it('rejects a previous-length repeat before any length has been declared', () => {

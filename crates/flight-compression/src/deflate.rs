@@ -88,6 +88,37 @@ fn build_huffman_tree(lengths: &[i32], count: usize) -> HuffmanTree {
     return HuffmanTree { counts, symbols };
 }
 
+// Rejects a dynamic table no conforming encoder produces (RFC 1951 section 3.2.2, checked as zlib
+// checks it): an over-subscribed length set holds more codes than the code space, and an incomplete one
+// leaves code space unused. The one incomplete form allowed is a literal/length or distance table whose
+// only code is one bit long, which section 3.2.7 permits for a lone distance code. A table with no codes
+// passes, and decoding any symbol from it fails. The fixed tables are constants and are not checked.
+fn check_huffman_lengths(lengths: &[i32], allow_lone_one_bit_code: bool) -> Result<(), String> {
+    let mut counts = [0i32; 16];
+    let mut max_length = 0i32;
+    for &length in lengths {
+        if length == 0 {
+            continue;
+        }
+        counts[length as usize] += 1;
+        max_length = max_length.max(length);
+    }
+    if max_length == 0 {
+        return Ok(());
+    }
+    let mut left = 1i32;
+    for count in &counts[1..] {
+        left = (left << 1) - count;
+        if left < 0 {
+            return Err("deflate: over-subscribed Huffman table".to_string());
+        }
+    }
+    if left > 0 && !(allow_lone_one_bit_code && max_length == 1) {
+        return Err("deflate: incomplete Huffman table".to_string());
+    }
+    return Ok(());
+}
+
 fn decode_symbol(state: &mut InflateState, tree: &HuffmanTree) -> Result<i32, String> {
     let mut code: i32 = 0;
     let mut first: i32 = 0;
@@ -158,11 +189,15 @@ fn inflate_dynamic_block(state: &mut InflateState) -> Result<(), String> {
     if literal_count > 286 {
         return Err("deflate: too many literal/length symbols".to_string());
     }
+    if distance_count > 30 {
+        return Err("deflate: too many distance symbols".to_string());
+    }
 
     let mut code_length_lengths = vec![0i32; 19];
     for i in 0..code_length_count as usize {
         code_length_lengths[CODE_LENGTH_ORDER[i]] = inflate_state_read_bits(state, 3, 0)?;
     }
+    check_huffman_lengths(&code_length_lengths, false)?;
     let code_length_tree = build_huffman_tree(&code_length_lengths, 19);
 
     // Decode the literal+distance code lengths as one run, honoring the repeat codes 16 (copy
@@ -210,10 +245,14 @@ fn inflate_dynamic_block(state: &mut InflateState) -> Result<(), String> {
         }
     }
 
-    let literal_tree =
-        build_huffman_tree(&lengths[..literal_count as usize], literal_count as usize);
-    let distance_tree =
-        build_huffman_tree(&lengths[literal_count as usize..], distance_count as usize);
+    if lengths[256] == 0 {
+        return Err("deflate: missing end-of-block code".to_string());
+    }
+    let (literal_lengths, distance_lengths) = lengths.split_at(literal_count as usize);
+    check_huffman_lengths(literal_lengths, true)?;
+    check_huffman_lengths(distance_lengths, true)?;
+    let literal_tree = build_huffman_tree(literal_lengths, literal_count as usize);
+    let distance_tree = build_huffman_tree(distance_lengths, distance_count as usize);
     inflate_huffman_block(state, &literal_tree, &distance_tree)?;
     return Ok(());
 }

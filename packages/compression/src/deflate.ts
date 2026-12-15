@@ -173,9 +173,11 @@ function inflateDynamicBlock(state: InflateState): void {
   const distanceCount = state.readBits(5, 1);
   const codeLengthCount = state.readBits(4, 4);
   if (literalCount > 286) throw new Error('deflate: too many literal/length symbols');
+  if (distanceCount > 30) throw new Error('deflate: too many distance symbols');
 
   const codeLengthLengths = new Array<number>(19).fill(0);
   for (let i = 0; i < codeLengthCount; i++) codeLengthLengths[CODE_LENGTH_ORDER[i]] = state.readBits(3, 0);
+  checkHuffmanLengths(codeLengthLengths, false);
   const codeLengthTree = buildHuffmanTree(codeLengthLengths, 19);
 
   // Decode the literal+distance code lengths as one run, honoring the repeat codes 16 (copy previous
@@ -204,8 +206,13 @@ function inflateDynamicBlock(state: InflateState): void {
     }
   }
 
-  const literalTree = buildHuffmanTree(lengths.slice(0, literalCount), literalCount);
-  const distanceTree = buildHuffmanTree(lengths.slice(literalCount), distanceCount);
+  if (lengths[256] === 0) throw new Error('deflate: missing end-of-block code');
+  const literalLengths = lengths.slice(0, literalCount);
+  const distanceLengths = lengths.slice(literalCount);
+  checkHuffmanLengths(literalLengths, true);
+  checkHuffmanLengths(distanceLengths, true);
+  const literalTree = buildHuffmanTree(literalLengths, literalCount);
+  const distanceTree = buildHuffmanTree(distanceLengths, distanceCount);
   inflateHuffmanBlock(state, literalTree, distanceTree);
 }
 
@@ -224,6 +231,28 @@ function buildHuffmanTree(lengths: readonly number[], count: number): HuffmanTre
     if (lengths[i] !== 0) symbols[offsets[lengths[i]]++] = i;
   }
   return { counts, symbols };
+}
+
+// Rejects a dynamic table no conforming encoder produces (RFC 1951 section 3.2.2, checked as zlib
+// checks it): an over-subscribed length set holds more codes than the code space, and an incomplete one
+// leaves code space unused. The one incomplete form allowed is a literal/length or distance table whose
+// only code is one bit long, which section 3.2.7 permits for a lone distance code. A table with no codes
+// passes, and decoding any symbol from it fails. The fixed tables are constants and are not checked.
+function checkHuffmanLengths(lengths: readonly number[], allowLoneOneBitCode: boolean): void {
+  const counts = new Array<number>(16).fill(0);
+  let maxLength = 0;
+  for (const length of lengths) {
+    if (length === 0) continue;
+    counts[length]++;
+    if (length > maxLength) maxLength = length;
+  }
+  if (maxLength === 0) return;
+  let left = 1;
+  for (let length = 1; length < 16; length++) {
+    left = (left << 1) - counts[length];
+    if (left < 0) throw new Error('deflate: over-subscribed Huffman table');
+  }
+  if (left > 0 && !(allowLoneOneBitCode && maxLength === 1)) throw new Error('deflate: incomplete Huffman table');
 }
 
 // Reads bits until they identify one canonical Huffman symbol (the tinf decode: extend the code one bit
