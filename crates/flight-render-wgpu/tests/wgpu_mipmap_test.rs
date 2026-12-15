@@ -11,17 +11,29 @@ fn create_mip_texture(
     height: u32,
     format: wgpu::TextureFormat,
 ) -> wgpu::Texture {
+    return create_layered_mip_texture(state, width, height, 1, wgpu::TextureDimension::D2, format);
+}
+
+// A real texture of `layers` array layers (or depth slices for 3D) carrying the full 2D chain.
+fn create_layered_mip_texture(
+    state: &WgpuRenderState,
+    width: u32,
+    height: u32,
+    layers: u32,
+    dimension: wgpu::TextureDimension,
+    format: wgpu::TextureFormat,
+) -> wgpu::Texture {
     let native = get_wgpu_render_state_native_device(state);
     return native.device.create_texture(&wgpu::TextureDescriptor {
         label: None,
         size: wgpu::Extent3d {
             width,
             height,
-            depth_or_array_layers: 1,
+            depth_or_array_layers: layers,
         },
         mip_level_count: get_wgpu_mip_level_count(width, height),
         sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
+        dimension,
         format,
         usage: wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_DST
@@ -77,6 +89,57 @@ mod generate_wgpu_mipmaps {
         assert!(error.is_none(), "{error:?}");
         assert_eq!(pass_and_submit_counts(&records), (2, 1));
         assert!(mipmap_pipeline(&state, wgpu::TextureFormat::Rgba8Unorm).is_some());
+    }
+
+    // A 6-layer (cube-compatible) 4x4 texture gets its own chain per layer: two passes per layer,
+    // all in one submit, every single-layer 2D view valid against the 2D downsample binding.
+    #[test]
+    fn renders_a_chain_for_every_array_layer_of_a_cube_or_array_texture() {
+        for layers in [6, 3] {
+            let mut state = create_wgpu_render_state_for_test(None);
+            let texture = create_layered_mip_texture(
+                &state,
+                4,
+                4,
+                layers,
+                wgpu::TextureDimension::D2,
+                wgpu::TextureFormat::Rgba8Unorm,
+            );
+            let native = get_wgpu_render_state_native_device(&state);
+            let records = record_test_commands(&native);
+            let ((), error) = capture_wgpu_validation_error(&native, || {
+                generate_wgpu_mipmaps(&mut state, &texture, 4, 4, wgpu::TextureFormat::Rgba8Unorm);
+            });
+            assert!(error.is_none(), "{layers} layers: {error:?}");
+            assert_eq!(
+                pass_and_submit_counts(&records),
+                (2 * layers as usize, 1),
+                "{layers} layers"
+            );
+        }
+    }
+
+    // A 3D texture's depth slices are not layers a 2D pass can target; it is left untouched, with
+    // no pass, no submit, no pipeline and no validation error.
+    #[test]
+    fn is_a_no_op_for_a_3d_texture() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let texture = create_layered_mip_texture(
+            &state,
+            4,
+            4,
+            4,
+            wgpu::TextureDimension::D3,
+            wgpu::TextureFormat::Rgba8Unorm,
+        );
+        let native = get_wgpu_render_state_native_device(&state);
+        let records = record_test_commands(&native);
+        let ((), error) = capture_wgpu_validation_error(&native, || {
+            generate_wgpu_mipmaps(&mut state, &texture, 4, 4, wgpu::TextureFormat::Rgba8Unorm);
+        });
+        assert!(error.is_none(), "{error:?}");
+        assert_eq!(pass_and_submit_counts(&records), (0, 0));
+        assert!(mipmap_pipeline(&state, wgpu::TextureFormat::Rgba8Unorm).is_none());
     }
 
     #[test]

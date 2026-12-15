@@ -36,6 +36,7 @@ export interface WgpuTexelCopyTextureInfo {
 }
 
 export interface WgpuTexture {
+  readonly depthOrArrayLayers: number;
   readonly dimension: WgpuTextureDimension;
   readonly format: WgpuTextureFormat;
   readonly height: number;

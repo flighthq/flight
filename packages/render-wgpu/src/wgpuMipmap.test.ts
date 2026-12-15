@@ -4,6 +4,7 @@ import type {
   WgpuRenderPassEncoder,
   WgpuRenderState,
   WgpuTexture,
+  WgpuTextureDimension,
   WgpuTextureView,
 } from './contract.render-wgpu-types.ts';
 import { generateWgpuMipmaps, getWgpuMipLevelCount, registerWgpuMipmapGeneration } from './wgpuMipmap.ts';
@@ -14,8 +15,13 @@ beforeAll(() => {
   installWgpuMock();
 });
 
-function makeTextureSpy(): WgpuTexture {
-  return { createView: vi.fn(() => ({}) as WgpuTextureView), destroy: () => {} } as unknown as WgpuTexture;
+function makeTextureSpy(dimension: WgpuTextureDimension = '2d', depthOrArrayLayers = 1): WgpuTexture {
+  return {
+    createView: vi.fn(() => ({}) as WgpuTextureView),
+    depthOrArrayLayers,
+    destroy: () => {},
+    dimension,
+  } as unknown as WgpuTexture;
 }
 
 // Replaces the mock device's command encoder with one whose render passes are spies, so a test can
@@ -30,7 +36,10 @@ function spyEncoderPasses(state: WgpuRenderState): ReturnType<typeof vi.fn> {
         end: vi.fn(),
       }) as unknown as WgpuRenderPassEncoder,
   );
-  const encoder = { beginRenderPass, finish: () => ({}) as WgpuCommandBuffer } as unknown as WgpuCommandEncoder;
+  const encoder = {
+    beginRenderPass,
+    finish: () => ({}) as WgpuCommandBuffer,
+  } as unknown as WgpuCommandEncoder;
   vi.spyOn(state.device, 'createCommandEncoder').mockReturnValue(encoder);
   return beginRenderPass;
 }
@@ -44,6 +53,48 @@ describe('generateWgpuMipmaps', () => {
     // 4x4 → 3 levels → 2 downsample passes into levels 1 and 2.
     expect(beginRenderPass).toHaveBeenCalledTimes(2);
     expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders a chain for every array layer of a cube or array texture through single-layer 2D views', async () => {
+    for (const layers of [6, 3]) {
+      const state = await createWgpuRenderStateForTest();
+      const beginRenderPass = spyEncoderPasses(state);
+      const submit = vi.spyOn(state.device.queue, 'submit');
+      const texture = makeTextureSpy('2d', layers);
+      generateWgpuMipmaps(state, texture, 4, 4, 'rgba8unorm');
+      expect(beginRenderPass).toHaveBeenCalledTimes(2 * layers);
+      expect(submit).toHaveBeenCalledTimes(1);
+      // Each pass reads level-1 and writes level of one layer: (source, destination) per layer, per level.
+      const expected = [];
+      for (let layer = 0; layer < layers; layer++) {
+        for (let level = 1; level < 3; level++) {
+          for (const baseMipLevel of [level - 1, level]) {
+            expected.push([
+              {
+                dimension: '2d',
+                baseMipLevel,
+                mipLevelCount: 1,
+                baseArrayLayer: layer,
+                arrayLayerCount: 1,
+              },
+            ]);
+          }
+        }
+      }
+      expect(vi.mocked(texture.createView).mock.calls).toEqual(expected);
+    }
+  });
+
+  it('is a no-op for a 3D texture', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const beginRenderPass = spyEncoderPasses(state);
+    const submit = vi.spyOn(state.device.queue, 'submit');
+    const texture = makeTextureSpy('3d', 4);
+    generateWgpuMipmaps(state, texture, 4, 4, 'rgba8unorm');
+    expect(beginRenderPass).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    expect(texture.createView).not.toHaveBeenCalled();
+    expect(getWgpuRenderStateRuntime(state).context.mipmapPipelineCache.size).toBe(0);
   });
 
   it('is a no-op for a single-level (1x1) texture', async () => {
