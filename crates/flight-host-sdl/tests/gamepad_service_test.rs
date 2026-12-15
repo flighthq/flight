@@ -254,7 +254,9 @@ fn delivers_a_press_and_release_between_two_updates_in_order_and_leaves_the_call
                 sdl3::event::Event::JoyButtonUp { button_idx, .. } => {
                     Some((SdlServiceGamepadEventKind::RawButton, *button_idx, 0))
                 }
-                sdl3::event::Event::JoyAxisMotion { axis_idx, value, .. } => Some((
+                sdl3::event::Event::JoyAxisMotion {
+                    axis_idx, value, ..
+                } => Some((
                     SdlServiceGamepadEventKind::RawAxis,
                     *axis_idx,
                     i32::from(*value),
@@ -264,9 +266,12 @@ fn delivers_a_press_and_release_between_two_updates_in_order_and_leaves_the_call
             .collect();
         assert_eq!(physical, raw);
         assert_eq!(
-            physical.into_iter().filter(|(kind, _, value)| {
-                *kind != SdlServiceGamepadEventKind::RawAxis || *value != 0
-            }).collect::<Vec<_>>(),
+            physical
+                .into_iter()
+                .filter(|(kind, _, value)| {
+                    *kind != SdlServiceGamepadEventKind::RawAxis || *value != 0
+                })
+                .collect::<Vec<_>>(),
             [
                 (SdlServiceGamepadEventKind::RawButton, 0, 1),
                 (SdlServiceGamepadEventKind::RawAxis, 0, i32::from(i16::MAX)),
