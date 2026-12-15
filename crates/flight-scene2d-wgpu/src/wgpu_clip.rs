@@ -7,8 +7,11 @@
 
 use flight_clip::ClipRegion;
 use flight_entity::Ref;
+use flight_geometry::{Matrix, create_matrix, inverse_matrix, multiply_matrix};
 use flight_node::NodeRef;
-use flight_render::{RenderProxy2D, RenderState, Scene2DClipHooks};
+use flight_render::{
+    RENDER_CACHE_KIND, RenderProxy2D, RenderState, Scene2DClipHooks, get_render_proxy_cache,
+};
 use flight_render_wgpu::{
     WgpuClipForm, WgpuRenderState, get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut,
 };
@@ -72,18 +75,41 @@ fn push_wgpu_clip(
         return;
     };
     let clip = clip.read().unwrap();
+    let transform = resolve_wgpu_clip_transform(state, data, source);
     match &clip.contours {
         None => {
-            push_wgpu_clip_rectangle(state, &clip.rect, &data.transform_2d);
+            push_wgpu_clip_rectangle(state, &clip.rect, &transform);
             get_wgpu_render_state_runtime_mut(state)
                 .clip_forms
                 .push(WgpuClipForm::Rect);
         }
         Some(contours) => {
-            push_wgpu_clip_contours(state, contours, clip.winding, &data.transform_2d);
+            push_wgpu_clip_contours(state, contours, clip.winding, &transform);
             get_wgpu_render_state_runtime_mut(state)
                 .clip_forms
                 .push(WgpuClipForm::Contour);
         }
     }
+}
+
+// A cached node's transform carries its cache placement (the bake origin, folded in by the cache
+// adapter so the composite lands in place), but its clip is authored in the node's own space. Undo
+// the placement before mapping the clip, or a nonzero cache origin shifts the clip by that origin
+// mapped through the node's world transform.
+fn resolve_wgpu_clip_transform(
+    state: &WgpuRenderState,
+    data: &RenderProxy2D<WgpuRenderState>,
+    source: &NodeRef,
+) -> Matrix {
+    if data.kind != RENDER_CACHE_KIND {
+        return data.transform_2d.clone();
+    }
+    let Some(cache) = get_render_proxy_cache(state, source) else {
+        return data.transform_2d.clone();
+    };
+    let mut inverse = create_matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+    inverse_matrix(&mut inverse, &cache.read().unwrap().transform);
+    let mut out = create_matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+    multiply_matrix(&mut out, &data.transform_2d, &inverse);
+    return out;
 }

@@ -1,7 +1,8 @@
 import type { ClipRegion } from '@flighthq/clip/contract';
 import { EntityRuntimeKey } from '@flighthq/entity/contract';
-import { createMatrix, createRectangle } from '@flighthq/geometry/contract';
+import { createMatrix, createRectangle, multiplyMatrix } from '@flighthq/geometry/contract';
 import { getGlRenderStateRuntime } from '@flighthq/render-gl/contract';
+import { createRenderCache, RenderCacheKind, useRenderCache } from '@flighthq/render/contract';
 import type { RenderProxy2D } from '@flighthq/render/contract';
 import { createDisplayObject } from '@flighthq/scene2d/contract';
 import type { Node2D } from '@flighthq/scene2d/contract';
@@ -89,6 +90,33 @@ describe('enableGlClipSupport', () => {
     expect(getGlRenderStateRuntime(state).currentScissorRect).toMatchObject({ height: 0, width: 0 });
     state.displayObjectClipHooks?.popClip(state, childProxy, child);
     expect(getGlRenderStateRuntime(state).currentScissorRect).toEqual(parentScissor);
+  });
+
+  it('maps a cached node clip in the node space, not offset by its cache origin', () => {
+    const { state, gl } = createGlState();
+    enableGlClipSupport(state);
+    const source = createDisplayObject();
+    source.clip = makeRectClip();
+    // World transform under a translated and scaled parent, and a cache baked from a nonzero origin.
+    const world = createMatrix(1.5, 0, 0, 1.5, 20, 10);
+    const cache = createRenderCache();
+    cache.transform.tx = 20;
+    cache.transform.ty = 30;
+    useRenderCache(state, source, cache);
+
+    const uncached = makeProxy(source, 1);
+    uncached.transform2D = world;
+    state.displayObjectClipHooks?.pushClip(state, uncached, source);
+    const expected = vi.mocked(gl.scissor).mock.lastCall;
+    state.displayObjectClipHooks?.finalize(state);
+
+    const cached = makeProxy(source, 1);
+    cached.kind = RenderCacheKind;
+    multiplyMatrix(cached.transform2D, world, cache.transform);
+    state.displayObjectClipHooks?.pushClip(state, cached, source);
+
+    expect(expected).toEqual([20, 15, 75, 75]);
+    expect(vi.mocked(gl.scissor).mock.lastCall).toEqual(expected);
   });
 
   it('pushClip does nothing when the source has no clip', () => {

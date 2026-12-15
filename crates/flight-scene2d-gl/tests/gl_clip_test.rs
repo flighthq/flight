@@ -1,10 +1,13 @@
 //! flight-compiler: target-native
 
 use flight_clip::{create_clip_region_from_contours, create_clip_region_from_rectangle};
-use flight_geometry::create_rectangle;
+use flight_geometry::{create_matrix, create_rectangle, multiply_matrix};
 use flight_node::NodeRef;
 use flight_path::PathWinding;
-use flight_render::RenderProxy2D;
+use flight_render::{
+    RENDER_CACHE_KIND, RenderProxy2D, create_render_cache, create_shared_render_cache,
+    use_render_cache,
+};
 use flight_render_gl::{GlClipForm, GlRenderState};
 use flight_scene2d_gl::contract::*;
 
@@ -118,6 +121,37 @@ mod enable_gl_clip_support {
             state.gl_runtime.borrow().current_scissor_rect,
             parent_scissor
         );
+    }
+
+    #[test]
+    fn maps_a_cached_node_clip_in_the_node_space_not_offset_by_its_cache_origin() {
+        let mut state = create_gl_state();
+        enable_gl_clip_support(&mut state);
+        let source = make_source(false);
+        // World transform under a translated and scaled parent, and a cache baked from a nonzero
+        // origin.
+        let world = create_matrix(1.5, 0.0, 0.0, 1.5, 20.0, 10.0);
+        let mut cache = create_render_cache();
+        cache.transform.tx = 20.0;
+        cache.transform.ty = 30.0;
+        let placement = cache.transform.clone();
+        use_render_cache(&mut state, &source, create_shared_render_cache(cache));
+        let hooks = state.registries.clip_hooks.unwrap();
+
+        let mut uncached = make_proxy(&mut state, &source, 1);
+        uncached.transform_2d = world.clone();
+        (hooks.push_clip)(&mut state, &uncached, &source);
+        let expected = last_call("scissor").integers;
+        (hooks.finalize)(&mut state);
+
+        let mut cached = make_proxy(&mut state, &source, 1);
+        cached.kind = RENDER_CACHE_KIND.to_string();
+        multiply_matrix(&mut cached.transform_2d, &world, &placement);
+        (hooks.push_clip)(&mut state, &cached, &source);
+
+        assert_eq!(expected[0], 20);
+        assert_eq!(expected[2..], [75, 75]);
+        assert_eq!(last_call("scissor").integers, expected);
     }
 
     #[test]
