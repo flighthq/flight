@@ -44,6 +44,10 @@ name = "presented_scene_test"
 harness = false
 
 [[test]]
+name = "winit_event_loop_test"
+harness = false
+
+[[test]]
 name = "winit_host_test"
 harness = false
 

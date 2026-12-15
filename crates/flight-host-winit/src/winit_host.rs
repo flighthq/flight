@@ -5,8 +5,10 @@
 // flight-lint: allow-file(contract-vocabulary, f64, hidden-state, sugar-delegates) This native host owns winit and wgpu platform values, Flight's f64 geometry/clock boundary, its required monotonic clock, and ApplicationHandler trait plumbing
 
 use std::any::Any;
-use std::collections::BTreeMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::thread::ThreadId;
@@ -248,18 +250,47 @@ struct ProviderState {
     presented_capture: Mutex<PresentedFrameCapture>,
 }
 
+/// Owns the process's one winit event loop, shared by every window created on it. Windows hold the
+/// shared state too, so the loop may be released before or after any of its windows; winit's loop
+/// ends with the last of them.
+pub struct WinitEventLoop {
+    shared: Rc<WinitEventLoopShared>,
+}
+
+// winit allows one event loop per process. A window pump drains it through `WinitEventRouter`,
+// which queues each window event for the window it names; lifecycle and device events name no
+// window and reach every live window.
+struct WinitEventLoopShared {
+    created_thread: ThreadId,
+    event_loop: RefCell<Option<EventLoop<()>>>,
+    windows: RefCell<Vec<(WindowId, std::rc::Weak<RefCell<VecDeque<WinitQueuedEvent>>>)>>,
+}
+
+#[derive(Clone)]
+enum WinitQueuedEvent {
+    Device(DeviceEvent),
+    Resumed,
+    Suspended,
+    Window(WindowEvent),
+}
+
+struct WinitEventRouter {
+    windows: Vec<(WindowId, Rc<RefCell<VecDeque<WinitQueuedEvent>>>)>,
+}
+
 struct WinitApplication {
     state: Arc<ProviderState>,
     run_frame: Option<Box<dyn FnMut(f64) -> bool>>,
     frame_fired: bool,
 }
 
-/// Owns one event loop, window and the capability records backed by that window.
+/// Owns one window of a shared event loop and the capability records backed by that window.
 pub struct WinitHost {
     adapter_backend: String,
     adapter_name: String,
     software_adapter: bool,
-    event_loop: Option<EventLoop<()>>,
+    event_loop: Rc<WinitEventLoopShared>,
+    events: Rc<RefCell<VecDeque<WinitQueuedEvent>>>,
     application: WinitApplication,
     window_capabilities: HostWindowCapabilities,
     app_locale_capability: HostAppLocaleCapability,
@@ -309,9 +340,6 @@ enum InputAttachmentKind {
     Text,
     Wheel,
 }
-
-// Receives the events delivered while the released window's destruction is flushed.
-struct NativeReleaseFlush;
 
 fn create_app_loop_capability(state: &Arc<ProviderState>) -> HostAppLoopCapability {
     let request_state = state.clone();
@@ -1120,10 +1148,48 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
 }
 
 /// Creates one native window, event loop and wgpu surface/device pair.
-pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitHostFailure> {
+/// Creates the process's one winit event loop on the calling thread. Windows created on it with
+/// [`create_winit_event_loop_host`] share it, each receiving only its own window events. winit
+/// refuses a second event loop for the life of the process.
+pub fn create_winit_event_loop() -> Result<WinitEventLoop, WinitHostFailure> {
     let event_loop =
         EventLoop::new().map_err(|error| failure(WinitHostFailureKind::EventLoop, error))?;
     event_loop.set_control_flow(ControlFlow::Poll);
+    return Ok(WinitEventLoop {
+        shared: Rc::new(WinitEventLoopShared {
+            created_thread: std::thread::current().id(),
+            event_loop: RefCell::new(Some(event_loop)),
+            windows: RefCell::new(Vec::new()),
+        }),
+    });
+}
+
+/// Creates one window host on a shared winit event loop. The host pumps, renders and is destroyed
+/// independently of the loop's other windows; a close request ends only this window.
+pub fn create_winit_event_loop_host(
+    event_loop: &WinitEventLoop,
+    options: &WinitHostOptions,
+) -> Result<WinitHost, WinitHostFailure> {
+    if event_loop.shared.created_thread != std::thread::current().id() {
+        return Err(failure(
+            WinitHostFailureKind::Thread,
+            "winit event-loop windows must be created on the loop's creating thread",
+        ));
+    }
+    return create_winit_window_host(&event_loop.shared, options);
+}
+
+/// Creates a single-window winit host that owns a private event loop: exactly
+/// [`create_winit_event_loop`] followed by one [`create_winit_event_loop_host`].
+pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitHostFailure> {
+    let event_loop = create_winit_event_loop()?;
+    return create_winit_event_loop_host(&event_loop, options);
+}
+
+fn create_winit_window_host(
+    shared: &Rc<WinitEventLoopShared>,
+    options: &WinitHostOptions,
+) -> Result<WinitHost, WinitHostFailure> {
     let attributes: WindowAttributes = Window::default_attributes()
         .with_title(options.title.clone())
         .with_inner_size(LogicalSize::new(
@@ -1132,12 +1198,20 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
         ))
         .with_visible(options.visible)
         .with_decorations(options.frame);
-    #[allow(deprecated)]
-    let window = Arc::new(
-        event_loop
+    let window = {
+        let event_loop = shared.event_loop.borrow();
+        let Some(event_loop) = event_loop.as_ref() else {
+            return Err(failure(
+                WinitHostFailureKind::RunLoop,
+                "the winit event loop is running or was consumed",
+            ));
+        };
+        #[allow(deprecated)]
+        let window = event_loop
             .create_window(attributes)
-            .map_err(|error| failure(WinitHostFailureKind::Window, error))?,
-    );
+            .map_err(|error| failure(WinitHostFailureKind::Window, error))?;
+        Arc::new(window)
+    };
     let provider: ProviderRef = Arc::new(ProviderIdentity);
     let power_capabilities = create_winit_power_capabilities(&provider, &window);
     // The source and native-window handles carry an identity token, never the window itself, so a
@@ -1224,11 +1298,17 @@ pub fn create_winit_host(options: &WinitHostOptions) -> Result<WinitHost, WinitH
         handle: source_handle,
     }));
 
+    let events = Rc::new(RefCell::new(VecDeque::new()));
+    shared
+        .windows
+        .borrow_mut()
+        .push((window_id, Rc::downgrade(&events)));
     return Ok(WinitHost {
         adapter_backend: adapter_info.backend.to_string(),
         adapter_name: adapter_info.name,
         software_adapter: adapter_info.device_type == wgpu::DeviceType::Cpu,
-        event_loop: Some(event_loop),
+        event_loop: shared.clone(),
+        events,
         application: WinitApplication {
             state,
             run_frame: None,
@@ -1322,6 +1402,20 @@ fn attach_input(state: Arc<ProviderState>, kind: InputAttachmentKind) -> InputIn
 /// Ends the host's lifetime on its creator thread and pumps pending native window destruction.
 /// Capability clones fail closed immediately. An acquired frame keeps its surface and native
 /// window alive until the frame is retired.
+/// Releases the caller's hold on a shared winit event loop on its creating thread. Windows created on
+/// it keep pumping; winit's loop ends when the loop and every one of its windows are gone, and no
+/// further window can be created after this.
+pub fn destroy_winit_event_loop(event_loop: WinitEventLoop) -> Result<(), WinitHostFailure> {
+    if event_loop.shared.created_thread != std::thread::current().id() {
+        return Err(failure(
+            WinitHostFailureKind::Thread,
+            "the winit event loop must be destroyed on its creating thread",
+        ));
+    }
+    drop(event_loop);
+    return Ok(());
+}
+
 pub fn destroy_winit_host(host: WinitHost) -> Result<(), WinitHostFailure> {
     require_creator_thread(&host)?;
     drop(host);
@@ -1692,24 +1786,28 @@ fn open_external_url(url: &str) -> bool {
 /// Pumps pending OS events without taking ownership of the consumer's loop.
 pub fn pump_winit_host(host: &mut WinitHost) -> Result<WinitPumpStatus, WinitHostFailure> {
     require_creator_thread(host)?;
-    let Some(event_loop) = &mut host.event_loop else {
+    let Some(status) = host.event_loop.pump_routed() else {
         return Ok(WinitPumpStatus::Unavailable);
     };
     host.application.frame_fired = false;
-    let status = event_loop.pump_app_events(Some(Duration::ZERO), &mut host.application);
+    loop {
+        let Some(event) = host.events.borrow_mut().pop_front() else {
+            break;
+        };
+        host.application.dispatch_queued(event);
+    }
     if !host.application.frame_fired && host.application.state.alive.load(Ordering::Acquire) {
         host.application.fire_frame_point(None);
     }
-    return Ok(match status {
-        PumpStatus::Continue => {
-            if host.application.state.alive.load(Ordering::Acquire) {
-                WinitPumpStatus::Continue
-            } else {
-                WinitPumpStatus::Exit(host.application.state.exit_code.load(Ordering::Acquire))
-            }
-        }
-        PumpStatus::Exit(code) => WinitPumpStatus::Exit(code),
-    });
+    if let PumpStatus::Exit(code) = status {
+        return Ok(WinitPumpStatus::Exit(code));
+    }
+    if host.application.state.alive.load(Ordering::Acquire) {
+        return Ok(WinitPumpStatus::Continue);
+    }
+    return Ok(WinitPumpStatus::Exit(
+        host.application.state.exit_code.load(Ordering::Acquire),
+    ));
 }
 
 /// Reads back the last frame presented since [`enable_winit_host_presented_frame_capture`] as an
@@ -1785,13 +1883,15 @@ fn require_creator_thread(host: &WinitHost) -> Result<(), WinitHostFailure> {
     return Ok(());
 }
 
-/// Runs the OS-owned blocking loop, calling `frame` at each host frame point until it returns false.
+/// Runs the OS-owned blocking loop for this host's window, calling `frame` at each host frame point
+/// until it returns false or the window closes. The blocking loop consumes the shared event loop, so
+/// its other windows stop pumping and no window can be created on it afterwards.
 pub fn run_winit_host(
     host: &mut WinitHost,
     frame: impl FnMut(f64) -> bool + 'static,
 ) -> Result<(), WinitHostFailure> {
     require_creator_thread(host)?;
-    let Some(event_loop) = host.event_loop.take() else {
+    let Some(event_loop) = host.event_loop.event_loop.borrow_mut().take() else {
         return Err(failure(
             WinitHostFailureKind::RunLoop,
             "the event loop was already consumed",
@@ -2341,7 +2441,8 @@ impl ProviderState {
 }
 
 impl WinitApplication {
-    fn dispatch_close_request(&self, event_loop: &ActiveEventLoop) {
+    // A close ends only this window. The blocking run path also ends winit's loop, which it owns.
+    fn dispatch_close_request(&self, event_loop: Option<&ActiveEventLoop>) {
         let listeners = self.state.close_listeners.lock().unwrap().clone();
         let vetoed = listeners
             .iter()
@@ -2355,7 +2456,9 @@ impl WinitApplication {
                 (listener.close)();
             }
         }
-        event_loop.exit();
+        if let Some(event_loop) = event_loop {
+            event_loop.exit();
+        }
     }
 
     fn dispatch_keyboard(&self, event: winit::event::KeyEvent) {
@@ -2449,6 +2552,17 @@ impl WinitApplication {
         }
     }
 
+    fn dispatch_queued(&mut self, event: WinitQueuedEvent) {
+        match event {
+            WinitQueuedEvent::Device(event) => self.handle_device_event(event),
+            WinitQueuedEvent::Resumed => self.state.set_lifecycle(AppLifecycleState::Active),
+            WinitQueuedEvent::Suspended => {
+                self.state.set_lifecycle(AppLifecycleState::Background);
+            }
+            WinitQueuedEvent::Window(event) => self.handle_window_event(None, event),
+        }
+    }
+
     fn dispatch_touch(&self, touch: winit::event::Touch) {
         let mut data = build_winit_touch_data(
             &touch,
@@ -2515,20 +2629,7 @@ impl ApplicationHandler for WinitApplication {
         _device_id: DeviceId,
         event: DeviceEvent,
     ) {
-        if let DeviceEvent::MouseMotion { delta } = event {
-            let mut data = build_winit_pointer_data(
-                delta.0,
-                delta.1,
-                self.state.pointer_buttons.load(Ordering::Acquire),
-                *self.state.modifiers.lock().unwrap(),
-                self.state.now(),
-            );
-            data.delta_x = delta.0;
-            data.delta_y = delta.1;
-            for sink in self.state.input_sinks(InputAttachmentKind::RelativePointer) {
-                (sink.pointer_move_relative)(&data);
-            }
-        }
+        self.handle_device_event(event);
     }
 
     // The blocking loop is consumed when it exits, so the run path releases the window here, where
@@ -2553,9 +2654,32 @@ impl ApplicationHandler for WinitApplication {
         window_id: WindowId,
         event: WindowEvent,
     ) {
-        if window_id != self.state.window_id {
-            return;
+        if window_id == self.state.window_id {
+            self.handle_window_event(Some(event_loop), event);
         }
+    }
+}
+
+impl WinitApplication {
+    fn handle_device_event(&self, event: DeviceEvent) {
+        if let DeviceEvent::MouseMotion { delta } = event {
+            let mut data = build_winit_pointer_data(
+                delta.0,
+                delta.1,
+                self.state.pointer_buttons.load(Ordering::Acquire),
+                *self.state.modifiers.lock().unwrap(),
+                self.state.now(),
+            );
+            data.delta_x = delta.0;
+            data.delta_y = delta.1;
+            for sink in self.state.input_sinks(InputAttachmentKind::RelativePointer) {
+                (sink.pointer_move_relative)(&data);
+            }
+        }
+    }
+
+    // Pump mode dispatches queued events with no active loop; the blocking run path passes its own.
+    fn handle_window_event(&mut self, event_loop: Option<&ActiveEventLoop>, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => self.dispatch_close_request(event_loop),
             WindowEvent::Focused(focused) => {
@@ -2616,7 +2740,7 @@ impl ApplicationHandler for WinitApplication {
                     self.dispatch_resize(window.inner_size());
                 }
             }
-            WindowEvent::RedrawRequested => self.fire_frame_point(Some(event_loop)),
+            WindowEvent::RedrawRequested => self.fire_frame_point(event_loop),
             _ => {}
         }
     }
@@ -2647,25 +2771,72 @@ impl Drop for WinitHost {
             destroy();
         }
         self.application.state.release_native();
-        let Some(mut event_loop) = self.event_loop.take() else {
-            return;
-        };
-        let mut flush = NativeReleaseFlush;
+        // Flushed events for the loop's other windows stay queued for their own pumps.
         for _ in 0..NATIVE_RELEASE_FLUSH_PUMPS {
-            let _ = event_loop.pump_app_events(Some(Duration::ZERO), &mut flush);
+            if self.event_loop.pump_routed().is_none() {
+                return;
+            }
         }
     }
 }
 
-impl ApplicationHandler for NativeReleaseFlush {
-    fn resumed(&mut self, _event_loop: &ActiveEventLoop) {}
+impl ApplicationHandler for WinitEventRouter {
+    fn device_event(
+        &mut self,
+        _event_loop: &ActiveEventLoop,
+        _device_id: DeviceId,
+        event: DeviceEvent,
+    ) {
+        self.broadcast(&WinitQueuedEvent::Device(event));
+    }
+
+    fn resumed(&mut self, _event_loop: &ActiveEventLoop) {
+        self.broadcast(&WinitQueuedEvent::Resumed);
+    }
+
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        self.broadcast(&WinitQueuedEvent::Suspended);
+    }
 
     fn window_event(
         &mut self,
         _event_loop: &ActiveEventLoop,
-        _window_id: WindowId,
-        _event: WindowEvent,
+        window_id: WindowId,
+        event: WindowEvent,
     ) {
+        if let Some((_, queue)) = self.windows.iter().find(|(id, _)| return *id == window_id) {
+            queue
+                .borrow_mut()
+                .push_back(WinitQueuedEvent::Window(event));
+        }
+    }
+}
+
+impl WinitEventRouter {
+    fn broadcast(&self, event: &WinitQueuedEvent) {
+        for (_, queue) in &self.windows {
+            queue.borrow_mut().push_back(event.clone());
+        }
+    }
+}
+
+impl WinitEventLoopShared {
+    // Drains winit's queue once and routes every event to the window queue it names. Returns `None`
+    // while the loop is draining, running or consumed by a blocking run.
+    fn pump_routed(&self) -> Option<PumpStatus> {
+        let mut event_loop = self.event_loop.try_borrow_mut().ok()?;
+        let event_loop = event_loop.as_mut()?;
+        let mut router = {
+            let mut windows = self.windows.borrow_mut();
+            windows.retain(|(_, queue)| return queue.strong_count() > 0);
+            WinitEventRouter {
+                windows: windows
+                    .iter()
+                    .filter_map(|(id, queue)| return queue.upgrade().map(|queue| (*id, queue)))
+                    .collect(),
+            }
+        };
+        return Some(event_loop.pump_app_events(Some(Duration::ZERO), &mut router));
     }
 }
 

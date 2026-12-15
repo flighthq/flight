@@ -12,15 +12,19 @@ mod winit_host;
 
 pub mod contract;
 
+pub use contract::WinitEventLoop;
 pub use contract::WinitHost;
 pub use contract::WinitHostFailure;
 pub use contract::WinitHostFailureKind;
 pub use contract::WinitHostOptions;
 pub use contract::WinitHostPowerPreference;
 pub use contract::WinitPumpStatus;
+pub use contract::create_winit_event_loop;
+pub use contract::create_winit_event_loop_host;
 pub use contract::create_winit_host;
 pub use contract::create_winit_host_options;
 pub use contract::create_winit_host_surface;
+pub use contract::destroy_winit_event_loop;
 pub use contract::destroy_winit_host;
 pub use contract::enable_winit_host_presented_frame_capture;
 pub use contract::explain_winit_host_failure;

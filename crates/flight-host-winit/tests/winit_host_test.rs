@@ -125,8 +125,11 @@ fn main() {
         return;
     }
 
-    let mut host = create_winit_host::verify(&options);
+    let event_loop = create_winit_event_loop::verify();
+    let mut host = create_winit_event_loop_host::verify(&event_loop, &options);
+    create_winit_host::verify(&options);
     pump_for(&mut host, Duration::from_millis(200));
+    destroy_winit_event_loop::verify(event_loop, &mut host);
     assert_borrowed_lifetimes(&host);
     let provider = get_winit_host_wgpu_capability(&host).provider.clone();
     get_winit_host_wgpu_device::verify(&host, &provider);
@@ -177,17 +180,43 @@ fn main() {
     destroy_winit_host::verify(host, keep_awake);
 }
 
+mod create_winit_event_loop {
+    use super::*;
+
+    pub fn verify() -> WinitEventLoop {
+        let event_loop = create_winit_event_loop().expect("create the shared winit event loop");
+        let second = create_winit_event_loop()
+            .err()
+            .expect("winit refuses a second event loop");
+        assert_eq!(second.kind, WinitHostFailureKind::EventLoop);
+        return event_loop;
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod create_winit_event_loop_host {
+    use super::*;
+
+    pub fn verify(event_loop: &WinitEventLoop, options: &WinitHostOptions) -> WinitHost {
+        return create_winit_event_loop_host(event_loop, options).expect("create host");
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
 mod create_winit_host {
     use super::*;
 
-    pub fn verify(options: &WinitHostOptions) -> WinitHost {
-        let host = create_winit_host(options).expect("create host");
-        let second = create_winit_host(options)
+    // The single-call host claims a private loop, so it is refused while the shared loop is live.
+    pub fn verify(options: &WinitHostOptions) {
+        let refused = create_winit_host(options)
             .err()
             .expect("one event loop per process");
-        assert_eq!(second.kind, WinitHostFailureKind::EventLoop);
-        assert!(explain_winit_host_failure(&second).contains("winit event-loop creation"));
-        return host;
+        assert_eq!(refused.kind, WinitHostFailureKind::EventLoop);
+        assert!(explain_winit_host_failure(&refused).contains("winit event-loop creation"));
     }
 
     #[test]
@@ -238,6 +267,22 @@ mod create_winit_host_surface {
             &handle.handle,
             &get_winit_host_native_window(host).handle
         ));
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod destroy_winit_event_loop {
+    use super::*;
+
+    // Releasing the caller's loop leaves its window pumping for the rest of this test.
+    pub fn verify(event_loop: WinitEventLoop, host: &mut WinitHost) {
+        destroy_winit_event_loop(event_loop).expect("release the shared loop");
+        assert_eq!(
+            pump_winit_host(host).expect("pump"),
+            WinitPumpStatus::Continue
+        );
     }
 
     #[test]
