@@ -103,6 +103,7 @@ function drawDomRichTextField(state: DomRenderState, renderProxy: RenderProxy2D)
     multiline,
     verticalAlign: source.data.autoSize === 'none' ? source.data.verticalAlign : 'top',
     wordWrap,
+    wrappedTrailingWhitespace: source.data.wrappedTrailingWhitespace,
   });
   const fieldW = computeTextBoundsWidth(source.data, result);
   const fieldH = computeTextBoundsHeight(source.data, result);

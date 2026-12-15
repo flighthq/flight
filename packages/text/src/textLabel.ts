@@ -13,6 +13,7 @@ import type {
   TextLayoutParams,
   TextMeasureFunction,
   TextVerticalAlign,
+  TextWrappedTrailingWhitespace,
 } from '@flighthq/textlayout/contract';
 
 import { ensureTextLayout, getTextLayout } from './textLabelLayout.ts';
@@ -33,6 +34,7 @@ function buildTextLabelLayoutParams(source: Readonly<TextLabel>, measure: TextMe
     // slack, so pass 'top' and leave the block at the content origin.
     verticalAlign: data.autoSize === 'none' ? data.verticalAlign : 'top',
     width: data.width,
+    wrappedTrailingWhitespace: data.wrappedTrailingWhitespace,
   };
 }
 
@@ -117,6 +119,7 @@ export function initializeTextLabelData(out: EntityConstruction<TextLabelData>):
   out.textFormat = {};
   out.verticalAlign = 'top';
   out.width = 100;
+  out.wrappedTrailingWhitespace = 'hang';
 }
 
 export function setTextLabelAutoSize(source: TextLabel, value: TextAutoSize): void {
@@ -163,6 +166,16 @@ export function setTextLabelWidth(source: TextLabel, value: number): void {
   const data = source.data;
   if (data.width === value) return;
   data.width = value;
+  invalidateNodeLocalContent(source);
+  invalidateNodeLocalBounds(source);
+}
+
+// Sets what spaces at an automatic wrap do. A label never wraps automatically today, so this reaches
+// layout without changing what a label draws.
+export function setTextLabelWrappedTrailingWhitespace(source: TextLabel, value: TextWrappedTrailingWhitespace): void {
+  const data = source.data;
+  if (data.wrappedTrailingWhitespace === value) return;
+  data.wrappedTrailingWhitespace = value;
   invalidateNodeLocalContent(source);
   invalidateNodeLocalBounds(source);
 }

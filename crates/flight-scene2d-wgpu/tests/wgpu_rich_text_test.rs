@@ -84,6 +84,37 @@ mod destroy_wgpu_rich_text_data {
 mod draw_wgpu_rich_text {
     use super::*;
 
+    // "aaaa bbbb" wraps after "aaaa " in a 50 px box at MEASURE_PER_CHAR a character.
+    fn draw_wrapped_first_line(value: flight_textlayout::TextWrappedTrailingWhitespace) -> f32 {
+        let mut state = create_test_state_in_pass();
+        set_test_hosts(&mut state);
+        let node = create_test_rich_text("aaaa bbbb", 50.0, 40.0);
+        {
+            let mut node = node.write().unwrap();
+            node.data.multiline = true;
+            node.data.word_wrap = true;
+        }
+        flight_text::set_rich_text_wrapped_trailing_whitespace(&node, value);
+        let proxy = create_test_rich_text_proxy(&mut state, &node);
+        draw_wgpu_rich_text(&mut state, &proxy);
+        let node: flight_node::NodeRef = node;
+        let layout = flight_text::get_text_layout(&node).unwrap();
+        let layout = layout.read().unwrap();
+        assert_eq!(layout.num_lines, 2);
+        let width = layout.line_widths[0];
+        drop(layout);
+        submit_wgpu_frame(&mut state);
+        return width;
+    }
+
+    #[test]
+    fn lays_out_with_the_node_wrapped_trailing_whitespace() {
+        let hung = draw_wrapped_first_line(flight_textlayout::TextWrappedTrailingWhitespace::Hang);
+        let preserved =
+            draw_wrapped_first_line(flight_textlayout::TextWrappedTrailingWhitespace::Preserve);
+        assert_eq!(preserved - hung, MEASURE_PER_CHAR);
+    }
+
     #[test]
     fn keeps_different_text_nodes_on_distinct_surfaces_and_gpu_textures_in_one_frame() {
         let mut state = create_test_state_in_pass();

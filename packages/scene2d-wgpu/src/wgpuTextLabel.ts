@@ -124,6 +124,7 @@ export function drawWgpuTextLabel(state: WgpuRenderState, renderProxy: RenderPro
       height: fieldHeight,
       measure,
       verticalAlign: source.data.autoSize === 'none' ? source.data.verticalAlign : 'top',
+      wrappedTrailingWhitespace: source.data.wrappedTrailingWhitespace,
     });
 
     textData.lastContentId = version;

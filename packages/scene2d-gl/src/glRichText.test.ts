@@ -12,6 +12,8 @@ import { createRichText } from '@flighthq/text/contract';
 import type { RichText } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import { enableTextInput } from '@flighthq/textinput/contract';
+import { computeTextLayout } from '@flighthq/textlayout/contract';
+import type * as TextLayoutContract from '@flighthq/textlayout/contract';
 
 import {
   createGlRichTextData,
@@ -23,6 +25,11 @@ import {
   registerGlTextInputOverlay,
 } from './glRichText.ts';
 import { createGlState } from './glTestHelper.ts';
+// computeTextLayout stays real; the spy records the parameters each backend passes it.
+vi.mock('@flighthq/textlayout/contract', async (importOriginal) => {
+  const actual = await importOriginal<typeof TextLayoutContract>();
+  return { ...actual, computeTextLayout: vi.fn(actual.computeTextLayout) };
+});
 
 // A test that wraps a host handle supplies the host: the resource measures through the registered
 // resolver, and clearing after each test keeps this file from covering for another's missing one.
@@ -117,6 +124,20 @@ describe('destroyGlRichTextData', () => {
 });
 
 describe('drawGlRichText', () => {
+  it('passes the node wrapped trailing whitespace to layout', () => {
+    const { state } = createGlState();
+    installTestHosts(state);
+    const proxy = makeRichTextNode(createGlRichTextData(state, createRichText()));
+    Object.assign((proxy.source as RichText).data, { text: 'aaaa bbbb', wordWrap: true });
+    (proxy.source as RichText).data.wrappedTrailingWhitespace = 'preserve';
+    vi.mocked(computeTextLayout).mockClear();
+    drawGlRichText(state, proxy);
+    expect(vi.mocked(computeTextLayout)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ wordWrap: true, wrappedTrailingWhitespace: 'preserve' }),
+    );
+  });
+
   it('keeps different text nodes on distinct surfaces and GPU textures in one frame', () => {
     const { state } = createGlState();
     installTestHosts(state);

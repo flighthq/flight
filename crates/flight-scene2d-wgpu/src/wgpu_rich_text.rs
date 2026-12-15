@@ -479,7 +479,7 @@ fn layout_rich_text(
             }),
             width: (if data.word_wrap { data.width } else { 10000.0 }).min(max_logical) as f32,
             word_wrap: Some(data.word_wrap),
-            wrapped_trailing_whitespace: None,
+            wrapped_trailing_whitespace: Some(data.wrapped_trailing_whitespace),
         },
     );
 }

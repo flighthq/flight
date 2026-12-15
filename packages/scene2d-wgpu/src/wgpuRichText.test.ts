@@ -24,6 +24,8 @@ import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/cont
 import { createRichText, RichTextKind } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import { enableTextInput } from '@flighthq/textinput/contract';
+import { computeTextLayout } from '@flighthq/textlayout/contract';
+import type * as TextLayoutContract from '@flighthq/textlayout/contract';
 import { describe, expect, it, vi } from 'vitest';
 
 import { getWgpuRendererData } from './wgpuRendererData.ts';
@@ -35,6 +37,11 @@ import {
   drawWgpuRichTextWithOverlay,
   registerWgpuTextInputOverlay,
 } from './wgpuRichText.ts';
+// computeTextLayout stays real; the spy records the parameters each backend passes it.
+vi.mock('@flighthq/textlayout/contract', async (importOriginal) => {
+  const actual = await importOriginal<typeof TextLayoutContract>();
+  return { ...actual, computeTextLayout: vi.fn(actual.computeTextLayout) };
+});
 
 // A test that wraps a host handle supplies the host: the resource measures through the registered
 // resolver, and clearing after each test keeps this file from covering for another's missing one.
@@ -148,6 +155,24 @@ describe('destroyWgpuRichTextData', () => {
 });
 
 describe('drawWgpuRichText', () => {
+  it('passes the node wrapped trailing whitespace to layout', async () => {
+    const state = await createWgpuRenderStateForTest();
+    setTestHosts(state);
+    beginWgpuScreenRenderPassForTest(state);
+    const node = createRichText();
+    Object.assign(node.data, { height: 40, text: 'aaaa bbbb', width: 100, wordWrap: true });
+    node.data.wrappedTrailingWhitespace = 'preserve';
+    prepareScene2DRender(state, node);
+    const proxy = getOrCreateRenderProxy2D(state, node);
+    proxy.rendererData = createWgpuRichTextData(state, node);
+    vi.mocked(computeTextLayout).mockClear();
+    drawWgpuRichText(state, proxy);
+    expect(vi.mocked(computeTextLayout)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ wordWrap: true, wrappedTrailingWhitespace: 'preserve' }),
+    );
+  });
+
   it('keeps different text nodes on distinct surfaces and GPU textures in one frame', async () => {
     const state = await createWgpuRenderStateForTest();
     setTestHosts(state);

@@ -10,7 +10,8 @@ use flight_signals::connect_signal;
 use flight_textformat::create_text_format_range;
 use flight_textformat::{TextFormat, TextFormatRange};
 use flight_textlayout::{
-    RichTextContent, TextAutoSize, TextVerticalAlign, create_rich_text_content,
+    RichTextContent, TextAutoSize, TextVerticalAlign, TextWrappedTrailingWhitespace,
+    compute_text_layout, create_rich_text_content, create_text_layout_result,
 };
 
 use super::*;
@@ -1922,6 +1923,67 @@ mod set_rich_text_word_wrap {
         let bounds = get_node_local_bounds_revision(&*rich_text.read().unwrap());
         set_rich_text_word_wrap(&rich_text, true);
         assert!(rich_text.read().unwrap().data.word_wrap);
+        assert_eq!(
+            get_node_local_content_revision(&*rich_text.read().unwrap()),
+            content + 1
+        );
+        assert_ne!(
+            get_node_local_bounds_revision(&*rich_text.read().unwrap()),
+            bounds
+        );
+    }
+}
+
+mod set_rich_text_wrapped_trailing_whitespace {
+    use super::*;
+
+    // "aaaa bbbb" at 7 px a character wraps in a 50 px box after "aaaa ".
+    fn wrapped_first_line_width(value: Option<TextWrappedTrailingWhitespace>) -> f32 {
+        let rich_text = create_rich_text(None);
+        set_rich_text_multiline(&rich_text, true);
+        set_rich_text_word_wrap(&rich_text, true);
+        set_rich_text_width(&rich_text, 50.0);
+        set_rich_text_string(&rich_text, "aaaa bbbb");
+        if let Some(value) = value {
+            set_rich_text_wrapped_trailing_whitespace(&rich_text, value);
+        }
+        let params = build_rich_text_layout_params(&*rich_text.read().unwrap(), fixed_measure());
+        assert_eq!(
+            params.wrapped_trailing_whitespace,
+            Some(value.unwrap_or(TextWrappedTrailingWhitespace::Hang))
+        );
+        let mut layout = create_text_layout_result();
+        compute_text_layout(&mut layout, &params);
+        assert_eq!(layout.num_lines, 2);
+        return layout.line_widths[0];
+    }
+
+    #[test]
+    fn hangs_trailing_spaces_by_default_and_keeps_them_when_preserved() {
+        let hung = wrapped_first_line_width(None);
+        let preserved = wrapped_first_line_width(Some(TextWrappedTrailingWhitespace::Preserve));
+        // The preserved space counts one 7 px advance toward the wrapped line.
+        assert_eq!(preserved - hung, 7.0);
+    }
+
+    #[test]
+    fn bumps_content_and_bounds_only_when_the_value_changes() {
+        let rich_text = create_rich_text(None);
+        let content = get_node_local_content_revision(&*rich_text.read().unwrap());
+        set_rich_text_wrapped_trailing_whitespace(&rich_text, TextWrappedTrailingWhitespace::Hang);
+        assert_eq!(
+            get_node_local_content_revision(&*rich_text.read().unwrap()),
+            content
+        );
+        let bounds = get_node_local_bounds_revision(&*rich_text.read().unwrap());
+        set_rich_text_wrapped_trailing_whitespace(
+            &rich_text,
+            TextWrappedTrailingWhitespace::Preserve,
+        );
+        assert_eq!(
+            rich_text.read().unwrap().data.wrapped_trailing_whitespace,
+            TextWrappedTrailingWhitespace::Preserve
+        );
         assert_eq!(
             get_node_local_content_revision(&*rich_text.read().unwrap()),
             content + 1

@@ -18,7 +18,7 @@ use flight_textformat::TextFormat;
 use flight_textformat::create_text_format_range;
 use flight_textlayout::{
     TextAutoSize, TextBoundsSpec, TextLayoutParams, TextVerticalAlign,
-    compute_text_bounds_rectangle,
+    TextWrappedTrailingWhitespace, compute_text_bounds_rectangle,
 };
 use flight_textshaper::TextMeasureFunction;
 
@@ -91,6 +91,7 @@ pub fn initialize_text_label_data(out: &mut TextLabelData) {
     out.text_format = Arc::new(RwLock::new(TextFormat::default()));
     out.vertical_align = TextVerticalAlign::Top;
     out.width = 100.0;
+    out.wrapped_trailing_whitespace = TextWrappedTrailingWhitespace::Hang;
 }
 
 pub fn append_text_label_string(source: &Ref<TextLabel>, value: &str) {
@@ -143,7 +144,7 @@ fn build_text_label_layout_params(
         }),
         width: data.width as f32,
         word_wrap: None,
-        wrapped_trailing_whitespace: None,
+        wrapped_trailing_whitespace: Some(data.wrapped_trailing_whitespace),
     });
 }
 
@@ -264,6 +265,24 @@ pub fn set_text_label_width(source: &Ref<TextLabel>, value: f64) {
         label.data.width = value;
     }
     invalidate_text_label_content_and_bounds(source);
+}
+
+/// Sets what spaces at an automatic wrap do (TS `setTextLabelWrappedTrailingWhitespace`). A label
+/// never wraps automatically today, so this reaches layout without changing what a label draws.
+pub fn set_text_label_wrapped_trailing_whitespace(
+    source: &Ref<TextLabel>,
+    value: TextWrappedTrailingWhitespace,
+) {
+    {
+        let mut label = source.write().unwrap();
+        if label.data.wrapped_trailing_whitespace == value {
+            return;
+        }
+        label.data.wrapped_trailing_whitespace = value;
+    }
+    let node: NodeRef = source.clone();
+    invalidate_node_local_content(&node);
+    invalidate_node_local_bounds(&node);
 }
 
 /// Returns the canonical TextLabel node kind.

@@ -80,6 +80,7 @@ function drawCanvasRichTextField(state: CanvasRenderState, renderProxy: RenderPr
     multiline: data.multiline,
     verticalAlign: data.autoSize === 'none' ? data.verticalAlign : 'top',
     wordWrap: data.wordWrap,
+    wrappedTrailingWhitespace: data.wrappedTrailingWhitespace,
   });
   const fieldW = computeTextBoundsWidth(data, result);
   const fieldH = computeTextBoundsHeight(data, result);

@@ -10,6 +10,7 @@ import type {
   TextLayoutResult,
   TextMeasureFunction,
   TextVerticalAlign,
+  TextWrappedTrailingWhitespace,
 } from '@flighthq/textlayout/contract';
 
 // The text node's own rasterization: antialiasing, hinting and fractionalPositioning shape the glyphs,
@@ -30,6 +31,10 @@ export interface TextLabelData extends Node2DData {
   textFormat: TextFormat;
   verticalAlign: TextVerticalAlign;
   width: number;
+  // What spaces at an automatic wrap do: hang past the wrap edge (the default) or stay on the line.
+  // A line ended by an explicit break is unaffected. A plain label never wraps automatically today,
+  // so on it the option reaches layout without changing what it draws.
+  wrappedTrailingWhitespace: TextWrappedTrailingWhitespace;
 }
 
 export interface TextLabelRuntime extends Node2DRuntime {

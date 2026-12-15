@@ -29,8 +29,9 @@ use flight_textformat::create_text_format_range;
 use flight_textformat::{TextFormat, TextFormatRange, merge_text_format};
 use flight_textlayout::{
     RichTextContent, TextAutoSize, TextBoundsSpec, TextLayoutParams, TextLayoutResult,
-    TextLineMetrics, TextVerticalAlign, compute_rich_text_char_index_at_point,
-    compute_rich_text_line_metrics, compute_text_bounds_rectangle, get_rich_text_link_at_point,
+    TextLineMetrics, TextVerticalAlign, TextWrappedTrailingWhitespace,
+    compute_rich_text_char_index_at_point, compute_rich_text_line_metrics,
+    compute_text_bounds_rectangle, get_rich_text_link_at_point,
 };
 use flight_textshaper::TextMeasureFunction;
 
@@ -130,6 +131,7 @@ pub fn initialize_rich_text_data(out: &mut RichTextData) {
     out.vertical_align = TextVerticalAlign::Top;
     out.width = 100.0;
     out.word_wrap = false;
+    out.wrapped_trailing_whitespace = TextWrappedTrailingWhitespace::Hang;
 }
 
 pub fn initialize_text_field_signals(out: &mut TextFieldSignals) {
@@ -219,7 +221,7 @@ pub fn build_rich_text_layout_params(
             10_000.0
         },
         word_wrap: Some(source.data.word_wrap),
-        wrapped_trailing_whitespace: None,
+        wrapped_trailing_whitespace: Some(source.data.wrapped_trailing_whitespace),
     };
 }
 
@@ -833,6 +835,17 @@ pub fn set_rich_text_width(source: &Ref<RichText>, value: f64) {
 
 pub fn set_rich_text_word_wrap(source: &Ref<RichText>, value: bool) {
     if set_if_changed(source, |data| &mut data.word_wrap, value) {
+        invalidate_rich_text_content_and_bounds(source);
+    }
+}
+
+/// Sets what spaces at an automatic wrap do (TS `setRichTextWrappedTrailingWhitespace`): hang past
+/// the wrap edge, or stay on the line and count toward its width and alignment.
+pub fn set_rich_text_wrapped_trailing_whitespace(
+    source: &Ref<RichText>,
+    value: TextWrappedTrailingWhitespace,
+) {
+    if set_if_changed(source, |data| &mut data.wrapped_trailing_whitespace, value) {
         invalidate_rich_text_content_and_bounds(source);
     }
 }

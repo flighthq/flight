@@ -453,7 +453,7 @@ fn layout_rich_text(
             }),
             width: data.width as f32,
             word_wrap: Some(data.word_wrap),
-            wrapped_trailing_whitespace: None,
+            wrapped_trailing_whitespace: Some(data.wrapped_trailing_whitespace),
         },
     );
     return result;

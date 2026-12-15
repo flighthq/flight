@@ -10,7 +10,8 @@ import type { Node } from '@flighthq/node/contract';
 import { connectSignal } from '@flighthq/signals/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import type { TextFormatRangeRaw as TextFormatRange } from '@flighthq/textformat/contract';
-import { setTextLayoutMeasureProvider } from '@flighthq/textlayout/contract';
+import { computeTextLayout, createTextLayoutResult, setTextLayoutMeasureProvider } from '@flighthq/textlayout/contract';
+import type { TextWrappedTrailingWhitespace } from '@flighthq/textlayout/contract';
 
 import {
   appendRichTextString,
@@ -66,6 +67,7 @@ import {
   setRichTextVerticalAlign,
   setRichTextWidth,
   setRichTextWordWrap,
+  setRichTextWrappedTrailingWhitespace,
 } from './richText.ts';
 import type { RichText, RichTextRuntime } from './types.ts';
 import { RichTextKind } from './types.ts';
@@ -1477,5 +1479,40 @@ describe('setRichTextWordWrap', () => {
     const content = getNodeLocalContentRevision(richText);
     setRichTextWordWrap(richText, false);
     expect(getNodeLocalContentRevision(richText)).toBe(content);
+  });
+});
+
+describe('setRichTextWrappedTrailingWhitespace', () => {
+  // "aaaa bbbb" at 7 px a character wraps in a 50 px box after "aaaa ".
+  function wrappedFirstLineWidth(value?: TextWrappedTrailingWhitespace): number {
+    const richText = createRichText();
+    setRichTextMultiline(richText, true);
+    setRichTextWordWrap(richText, true);
+    setRichTextWidth(richText, 50);
+    setRichTextString(richText, 'aaaa bbbb');
+    if (value !== undefined) setRichTextWrappedTrailingWhitespace(richText, value);
+    const params = buildRichTextLayoutParams(richText, (text) => text.length * 7);
+    expect(params.wrappedTrailingWhitespace).toBe(value ?? 'hang');
+    const layout = createTextLayoutResult();
+    computeTextLayout(layout, params);
+    expect(layout.numLines).toBe(2);
+    return layout.lineWidths[0];
+  }
+
+  it('hangs trailing spaces by default and keeps them on the line when preserved', () => {
+    // The preserved space counts one 7 px advance toward the wrapped line.
+    expect(wrappedFirstLineWidth('preserve') - wrappedFirstLineWidth()).toBe(7);
+  });
+
+  it('bumps content and bounds only when the value changes', () => {
+    const richText = createRichText();
+    const content = getNodeLocalContentRevision(richText);
+    setRichTextWrappedTrailingWhitespace(richText, 'hang');
+    expect(getNodeLocalContentRevision(richText)).toBe(content);
+    const bounds = getNodeLocalBoundsRevision(richText);
+    setRichTextWrappedTrailingWhitespace(richText, 'preserve');
+    expect(richText.data.wrappedTrailingWhitespace).toBe('preserve');
+    expect(getNodeLocalContentRevision(richText)).toBe(content + 1);
+    expect(getNodeLocalBoundsRevision(richText)).not.toBe(bounds);
   });
 });

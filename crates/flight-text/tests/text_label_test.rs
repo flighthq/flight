@@ -6,7 +6,10 @@ use flight_entity::Ref;
 use flight_geometry::create_rectangle;
 use flight_node::{Node, get_node_local_bounds_revision, get_node_local_content_revision};
 use flight_scene2d::{RasterScaleMode, get_node2d_runtime};
-use flight_textlayout::{TextAutoSize, TextVerticalAlign};
+use flight_textlayout::{
+    TextAutoSize, TextVerticalAlign, TextWrappedTrailingWhitespace, compute_text_layout,
+    create_text_layout_result,
+};
 
 use super::*;
 
@@ -512,6 +515,59 @@ mod set_text_label_width {
         );
         assert_ne!(
             get_node_local_bounds_revision(&*text.read().unwrap()),
+            bounds
+        );
+    }
+}
+
+mod set_text_label_wrapped_trailing_whitespace {
+    use super::*;
+
+    // "aaaa bbbb" at 7 px a character is wider than a 50 px label.
+    fn label_layout(value: TextWrappedTrailingWhitespace) -> (usize, Vec<f32>) {
+        let label = create_text_label(None);
+        set_text_label_width(&label, 50.0);
+        set_text_label_string(&label, "aaaa bbbb");
+        set_text_label_wrapped_trailing_whitespace(&label, value);
+        let runtime = get_text_label_runtime(&*label.read().unwrap());
+        let build = runtime.read().unwrap().build_text_layout_params.clone();
+        let params = build(&*label.read().unwrap(), fixed_measure()).unwrap();
+        assert_eq!(params.wrapped_trailing_whitespace, Some(value));
+        let mut layout = create_text_layout_result();
+        compute_text_layout(&mut layout, &params);
+        return (layout.num_lines, layout.line_widths.clone());
+    }
+
+    // A label never wraps automatically, so the option reaches layout but changes nothing drawn.
+    #[test]
+    fn reaches_layout_without_wrapping_or_changing_a_label() {
+        let hung = label_layout(TextWrappedTrailingWhitespace::Hang);
+        let preserved = label_layout(TextWrappedTrailingWhitespace::Preserve);
+        assert_eq!(hung.0, 1);
+        assert_eq!(hung, preserved);
+    }
+
+    #[test]
+    fn bumps_content_and_bounds_only_when_the_value_changes() {
+        let label = create_text_label(None);
+        let content = get_node_local_content_revision(&*label.read().unwrap());
+        set_text_label_wrapped_trailing_whitespace(&label, TextWrappedTrailingWhitespace::Hang);
+        assert_eq!(
+            get_node_local_content_revision(&*label.read().unwrap()),
+            content
+        );
+        let bounds = get_node_local_bounds_revision(&*label.read().unwrap());
+        set_text_label_wrapped_trailing_whitespace(&label, TextWrappedTrailingWhitespace::Preserve);
+        assert_eq!(
+            label.read().unwrap().data.wrapped_trailing_whitespace,
+            TextWrappedTrailingWhitespace::Preserve
+        );
+        assert_eq!(
+            get_node_local_content_revision(&*label.read().unwrap()),
+            content + 1
+        );
+        assert_ne!(
+            get_node_local_bounds_revision(&*label.read().unwrap()),
             bounds
         );
     }

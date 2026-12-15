@@ -76,6 +76,7 @@ export {
   setRichTextVerticalAlign,
   setRichTextWidth,
   setRichTextWordWrap,
+  setRichTextWrappedTrailingWhitespace,
 } from './richText.ts';
 export { clearRichTextContent, computeRichTextContent, getRichTextContent } from './richTextContent.ts';
 export {
@@ -108,6 +109,7 @@ export {
   setTextLabelString,
   setTextLabelVerticalAlign,
   setTextLabelWidth,
+  setTextLabelWrappedTrailingWhitespace,
 } from './textLabel.ts';
 export {
   ensureTextLayout,

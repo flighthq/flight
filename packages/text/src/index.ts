@@ -77,12 +77,14 @@ export {
   setRichTextVerticalAlign,
   setRichTextWidth,
   setRichTextWordWrap,
+  setRichTextWrappedTrailingWhitespace,
   setTextLabelAutoSize,
   setTextLabelFormat,
   setTextLabelHeight,
   setTextLabelString,
   setTextLabelVerticalAlign,
   setTextLabelWidth,
+  setTextLabelWrappedTrailingWhitespace,
 } from './contract.ts';
 
 export type {

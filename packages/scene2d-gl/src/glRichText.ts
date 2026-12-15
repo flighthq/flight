@@ -250,6 +250,7 @@ function layoutRichText(
     multiline: data.multiline,
     verticalAlign: data.autoSize === 'none' ? data.verticalAlign : 'top',
     wordWrap: data.wordWrap,
+    wrappedTrailingWhitespace: data.wrappedTrailingWhitespace,
   });
   return result;
 }

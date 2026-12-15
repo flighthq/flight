@@ -70,6 +70,7 @@ export function drawDomTextLabel(state: DomRenderState, renderProxy: RenderProxy
     height: source.data.height,
     measure,
     verticalAlign: source.data.autoSize === 'none' ? source.data.verticalAlign : 'top',
+    wrappedTrailingWhitespace: source.data.wrappedTrailingWhitespace,
   });
 
   let divWidth = 0;

@@ -142,6 +142,38 @@ mod destroy_gl_rich_text_data {
 mod draw_gl_rich_text {
     use super::*;
 
+    // "aaaa bbbb" wraps after "aaaa " in a 40 px box at 6 px a character. Returns the first line's
+    // width and the hung "aaaa" width it is compared against.
+    fn draw_wrapped_first_line(value: flight_textlayout::TextWrappedTrailingWhitespace) -> f32 {
+        let (mut state, _host) = create_gl_state_with_hosts();
+        let node = make_rich_text_node("aaaa bbbb");
+        {
+            let mut node = node.write().unwrap();
+            node.data.multiline = true;
+            node.data.word_wrap = true;
+            node.data.width = 40.0;
+        }
+        flight_text::set_rich_text_wrapped_trailing_whitespace(&node, value);
+        let data = create_data(&mut state);
+        let proxy = make_proxy(&mut state, &node, Some(data));
+        draw_gl_rich_text(&mut state, &proxy);
+        let node: NodeRef = node;
+        let layout = flight_text::get_text_layout(&node).unwrap();
+        let layout = layout.read().unwrap();
+        assert_eq!(layout.num_lines, 2);
+        return layout.line_widths[0];
+    }
+
+    #[test]
+    fn lays_out_with_the_node_wrapped_trailing_whitespace() {
+        let hung = draw_wrapped_first_line(flight_textlayout::TextWrappedTrailingWhitespace::Hang);
+        let preserved =
+            draw_wrapped_first_line(flight_textlayout::TextWrappedTrailingWhitespace::Preserve);
+        // The preserved space adds one character's advance, a quarter of the hung "aaaa".
+        assert!(hung > 0.0);
+        assert_eq!((preserved - hung) * 4.0, hung);
+    }
+
     #[test]
     fn keeps_different_text_nodes_on_distinct_surfaces_and_gpu_textures_in_one_frame() {
         let (mut state, _host) = create_gl_state_with_hosts();

@@ -5,7 +5,8 @@ import {
   getNodeLocalTransformRevision,
 } from '@flighthq/node/contract';
 import type { Node, PartialNode } from '@flighthq/node/contract';
-import { setTextLayoutMeasureProvider } from '@flighthq/textlayout/contract';
+import { computeTextLayout, createTextLayoutResult, setTextLayoutMeasureProvider } from '@flighthq/textlayout/contract';
+import type { TextWrappedTrailingWhitespace } from '@flighthq/textlayout/contract';
 
 import {
   appendTextLabelString,
@@ -23,6 +24,7 @@ import {
   setTextLabelString,
   setTextLabelVerticalAlign,
   setTextLabelWidth,
+  setTextLabelWrappedTrailingWhitespace,
 } from './textLabel.ts';
 import type { TextLabel } from './types.ts';
 import { TextLabelKind } from './types.ts';
@@ -350,5 +352,39 @@ describe('setTextLabelWidth', () => {
     const content = getNodeLocalContentRevision(text);
     setTextLabelWidth(text, text.data.width);
     expect(getNodeLocalContentRevision(text)).toBe(content);
+  });
+});
+
+describe('setTextLabelWrappedTrailingWhitespace', () => {
+  // "aaaa bbbb" at 7 px a character is wider than a 50 px label.
+  function labelLayout(value: TextWrappedTrailingWhitespace): [number, number[]] {
+    const label = createTextLabel();
+    setTextLabelWidth(label, 50);
+    setTextLabelString(label, 'aaaa bbbb');
+    setTextLabelWrappedTrailingWhitespace(label, value);
+    const params = getTextLabelRuntime(label).buildTextLayoutParams(label, (text) => text.length * 7);
+    expect(params.wrappedTrailingWhitespace).toBe(value);
+    const layout = createTextLayoutResult();
+    computeTextLayout(layout, params);
+    return [layout.numLines, [...layout.lineWidths]];
+  }
+
+  it('reaches layout without wrapping or changing a label', () => {
+    // A label never wraps automatically, so the option has no visual effect on it.
+    const hung = labelLayout('hang');
+    expect(hung[0]).toBe(1);
+    expect(labelLayout('preserve')).toEqual(hung);
+  });
+
+  it('bumps content and bounds only when the value changes', () => {
+    const label = createTextLabel();
+    const content = getNodeLocalContentRevision(label);
+    setTextLabelWrappedTrailingWhitespace(label, 'hang');
+    expect(getNodeLocalContentRevision(label)).toBe(content);
+    const bounds = getNodeLocalBoundsRevision(label);
+    setTextLabelWrappedTrailingWhitespace(label, 'preserve');
+    expect(label.data.wrappedTrailingWhitespace).toBe('preserve');
+    expect(getNodeLocalContentRevision(label)).toBe(content + 1);
+    expect(getNodeLocalBoundsRevision(label)).not.toBe(bounds);
   });
 });

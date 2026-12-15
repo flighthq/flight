@@ -21,6 +21,7 @@ use flight_textformat::{TextFormat, TextFormatAlign, TextFormatRange};
 use flight_textlayout::contract::TextLayoutMeasureState;
 use flight_textlayout::{
     RichTextContent, TextAutoSize, TextLayoutParams, TextLayoutResult, TextVerticalAlign,
+    TextWrappedTrailingWhitespace,
 };
 use flight_textshaper::{HostTextShaperCapability, TextMeasureFunction};
 
@@ -69,6 +70,9 @@ pub struct TextLabelData {
     pub text_format: Ref<TextFormat>,
     pub vertical_align: TextVerticalAlign,
     pub width: f64,
+    /// What spaces at an automatic wrap do. Passed to layout like RichText's, but a label never
+    /// wraps automatically today, so it has no visual effect on a label.
+    pub wrapped_trailing_whitespace: TextWrappedTrailingWhitespace,
 }
 
 pub struct TextLabelRuntime {
@@ -150,6 +154,9 @@ pub struct RichTextData {
     pub vertical_align: TextVerticalAlign,
     pub width: f64,
     pub word_wrap: bool,
+    /// What spaces at an automatic wrap do: hang past the wrap edge (the default) or stay on the
+    /// line. Passed to layout; a line ended by an explicit break is unaffected.
+    pub wrapped_trailing_whitespace: TextWrappedTrailingWhitespace,
 }
 
 pub struct RichTextRuntime {
@@ -283,6 +290,7 @@ impl Default for TextLabelData {
             text_format: Ref::default(),
             vertical_align: TextVerticalAlign::Top,
             width: 100.0,
+            wrapped_trailing_whitespace: TextWrappedTrailingWhitespace::Hang,
         };
     }
 }
@@ -374,6 +382,7 @@ impl Default for RichTextData {
             vertical_align: TextVerticalAlign::Top,
             width: 100.0,
             word_wrap: false,
+            wrapped_trailing_whitespace: TextWrappedTrailingWhitespace::Hang,
         };
     }
 }

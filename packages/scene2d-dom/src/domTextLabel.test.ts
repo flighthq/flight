@@ -1,9 +1,17 @@
 ﻿import { registerNodeRenderer } from '@flighthq/render/contract';
 import { getOrCreateRenderProxy2D } from '@flighthq/render/contract';
 import { createTextLabel, TextLabelKind } from '@flighthq/text/contract';
+import { computeTextLayout } from '@flighthq/textlayout/contract';
+import type * as TextLayoutContract from '@flighthq/textlayout/contract';
 
 import { createDomRenderState, getDomRenderStateRuntime } from './domRenderState.ts';
 import { domTextLabelRenderer, drawDomTextLabel, initializeDomTextData } from './domTextLabel.ts';
+
+// computeTextLayout stays real; the spy records the parameters each backend passes it.
+vi.mock('@flighthq/textlayout/contract', async (importOriginal) => {
+  const actual = await importOriginal<typeof TextLayoutContract>();
+  return { ...actual, computeTextLayout: vi.fn(actual.computeTextLayout) };
+});
 
 function makeState() {
   const container = document.createElement('div');
@@ -26,6 +34,19 @@ describe('domTextLabelRenderer', () => {
 });
 
 describe('drawDomTextLabel', () => {
+  it('passes the label wrapped trailing whitespace to layout', () => {
+    const state = makeState();
+    const node = createTextLabel();
+    node.data.text = 'aaaa bbbb';
+    node.data.wrappedTrailingWhitespace = 'preserve';
+    vi.mocked(computeTextLayout).mockClear();
+    drawDomTextLabel(state, getOrCreateRenderProxy2D(state, node));
+    expect(vi.mocked(computeTextLayout)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ wrappedTrailingWhitespace: 'preserve' }),
+    );
+  });
+
   it('does not throw when text is empty', () => {
     const state = makeState();
     const node = createTextLabel();

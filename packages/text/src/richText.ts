@@ -22,6 +22,7 @@ import type {
   TextLineMetrics,
   TextMeasureFunction,
   TextVerticalAlign,
+  TextWrappedTrailingWhitespace,
 } from '@flighthq/textlayout/contract';
 
 import { computeRichTextContent, getRichTextContent } from './richTextContent.ts';
@@ -75,6 +76,7 @@ export function buildRichTextLayoutParams(source: Readonly<TextLabel>, measure: 
     verticalAlign: data.autoSize === 'none' ? data.verticalAlign : 'top',
     width: data.wordWrap ? data.width : 10000,
     wordWrap: data.wordWrap,
+    wrappedTrailingWhitespace: data.wrappedTrailingWhitespace,
   };
 }
 
@@ -575,6 +577,15 @@ export function setRichTextWidth(source: RichText, value: number): void {
 export function setRichTextWordWrap(source: RichText, value: boolean): void {
   if (source.data.wordWrap === value) return;
   source.data.wordWrap = value;
+  invalidateRichTextContent(source);
+  invalidateNodeLocalBounds(source);
+}
+
+// Sets what spaces at an automatic wrap do: hang past the wrap edge, or stay on the line and count
+// toward its width and alignment.
+export function setRichTextWrappedTrailingWhitespace(source: RichText, value: TextWrappedTrailingWhitespace): void {
+  if (source.data.wrappedTrailingWhitespace === value) return;
+  source.data.wrappedTrailingWhitespace = value;
   invalidateRichTextContent(source);
   invalidateNodeLocalBounds(source);
 }

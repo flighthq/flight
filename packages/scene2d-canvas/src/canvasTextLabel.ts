@@ -68,6 +68,7 @@ export function drawCanvasTextLabel(state: CanvasRenderState, renderProxy: Rende
       height: source.data.height,
       measure,
       verticalAlign: source.data.autoSize === 'none' ? source.data.verticalAlign : 'top',
+      wrappedTrailingWhitespace: source.data.wrappedTrailingWhitespace,
     });
 
     if (textData !== null) textData.lastContentId = version;

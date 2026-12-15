@@ -246,6 +246,7 @@ function layoutRichText(
     verticalAlign: data.autoSize === 'none' ? data.verticalAlign : 'top',
     width: Math.min(data.wordWrap ? data.width : 10000, maxLogical),
     wordWrap: data.wordWrap,
+    wrappedTrailingWhitespace: data.wrappedTrailingWhitespace,
   });
   return result;
 }
