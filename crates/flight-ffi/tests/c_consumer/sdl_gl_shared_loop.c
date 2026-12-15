@@ -1,0 +1,162 @@
+/* Two SDL GL hosts share one caller-owned SDL native event loop.
+ *
+ * A close request naming the first window reaches only that window, even when the second host
+ * pumps first. The closed host is destroyed while the second keeps pumping, clearing and
+ * presenting known pixels, through the loop-level pump as well. The loop outlives both windows and
+ * is destroyed last.
+ */
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "flight_ffi.h"
+
+#define WIDTH 48
+#define HEIGHT 32
+#define TOLERANCE 8
+#define SDL_EVENT_WINDOW_CLOSE_REQUESTED_CODE 0x210u
+
+/* The SDL symbols this proof needs from the statically linked SDL inside libflight. */
+extern bool SDL_PushEvent(void *event);
+extern void **SDL_GetWindows(int *count);
+extern const char *SDL_GetWindowTitle(void *window);
+extern uint32_t SDL_GetWindowID(void *window);
+extern void SDL_free(void *memory);
+
+#define CHECK(condition)                                                                          \
+  do {                                                                                            \
+    if (!(condition)) {                                                                           \
+      fprintf(stderr, "check failed at line %d: %s\n", __LINE__, #condition);                    \
+      return 1;                                                                                   \
+    }                                                                                             \
+  } while (0)
+
+static uint32_t window_id_titled(const char *title) {
+  int count = 0;
+  void **windows = SDL_GetWindows(&count);
+  uint32_t found = 0;
+  for (int index = 0; windows != NULL && index < count; ++index) {
+    const char *name = SDL_GetWindowTitle(windows[index]);
+    if (name != NULL && strcmp(name, title) == 0) {
+      found = SDL_GetWindowID(windows[index]);
+    }
+  }
+  SDL_free(windows);
+  return found;
+}
+
+/* SDL_Event is a 128-byte union; a window event is its type, a reserved word, a timestamp and the
+ * window id at byte 16. */
+static bool push_close_request(uint32_t window_id) {
+  union {
+    uint8_t bytes[128];
+    uint64_t align;
+  } event;
+  uint32_t type = SDL_EVENT_WINDOW_CLOSE_REQUESTED_CODE;
+  memset(&event, 0, sizeof event);
+  memcpy(event.bytes, &type, sizeof type);
+  memcpy(event.bytes + 16, &window_id, sizeof window_id);
+  return SDL_PushEvent(&event);
+}
+
+static bool near_channel(unsigned char actual, unsigned char expected) {
+  int difference = (int)actual - (int)expected;
+  return difference >= -TOLERANCE && difference <= TOLERANCE;
+}
+
+/* Clears the host's window to a colour over three pumped and presented frames and checks the
+ * centre pixel each time. */
+static int render_frames(FlightSdlGlHost *host, float red, float green, float blue,
+                         uint32_t rgba) {
+  CHECK(flight_make_sdl_host_gl_context_current(host));
+  void *state_options = flight_gl_render_infrastructure();
+  CHECK(state_options != NULL);
+  void *state = flight_create_gl_render_state(host, state_options);
+  flight_free_gl_render_state_options(state_options);
+  CHECK(state != NULL);
+  void *target = flight_create_gl_screen_render_target(host, WIDTH, HEIGHT);
+  void *clear = flight_create_render_target_clear_color(red, green, blue, 1.0f);
+  unsigned char pixel[4];
+  CHECK(target != NULL && clear != NULL);
+  for (int frame = 0; frame < 3; ++frame) {
+    int exit_code = -1;
+    CHECK(flight_pump_sdl_host(host, &exit_code) == 0);
+    CHECK(flight_make_sdl_host_gl_context_current(host));
+    CHECK(flight_clear_gl_render_target(target, clear));
+    CHECK(flight_read_sdl_host_gl_pixels(host, WIDTH / 2, HEIGHT / 2, 1, 1, pixel, sizeof pixel));
+    CHECK(near_channel(pixel[0], (unsigned char)(rgba >> 24)) &&
+          near_channel(pixel[1], (unsigned char)(rgba >> 16)) &&
+          near_channel(pixel[2], (unsigned char)(rgba >> 8)));
+    CHECK(flight_present_sdl_host_gl(host));
+  }
+  flight_free_render_target_clear(clear);
+  flight_free_gl_screen_render_target(target);
+  flight_free_gl_render_state(state);
+  return 0;
+}
+
+int main(void) {
+  void *event_loop = flight_create_sdl_native_event_loop();
+  CHECK(event_loop != NULL);
+  CHECK(flight_create_sdl_host_on_native_event_loop(NULL, NULL) == NULL);
+
+  void *first_options =
+      flight_create_sdl_host_options("flight-ffi shared first", WIDTH, HEIGHT, true);
+  void *second_options =
+      flight_create_sdl_host_options("flight-ffi shared second", WIDTH, HEIGHT, true);
+  CHECK(first_options != NULL && second_options != NULL);
+  FlightSdlGlHost *first = flight_create_sdl_host_on_native_event_loop(event_loop, first_options);
+  if (first == NULL) {
+    char *reason = flight_explain_sdl_host_failure();
+    printf("flight-ffi SDL shared loop: skipped (%s)\n", reason == NULL ? "no reason" : reason);
+    flight_free_string(reason);
+    return 0;
+  }
+  FlightSdlGlHost *second =
+      flight_create_sdl_host_on_native_event_loop(event_loop, second_options);
+  flight_free_sdl_host_options(first_options);
+  flight_free_sdl_host_options(second_options);
+  CHECK(second != NULL && second != first);
+  /* The private-loop single-call host cannot claim SDL while the shared loop holds it. */
+  CHECK(flight_create_sdl_host(NULL) == NULL);
+
+  uint32_t first_id = window_id_titled("flight-ffi shared first");
+  uint32_t second_id = window_id_titled("flight-ffi shared second");
+  CHECK(first_id != 0 && second_id != 0 && first_id != second_id);
+
+  int exit_code = -1;
+  CHECK(flight_pump_sdl_host(first, &exit_code) == 0);
+  CHECK(flight_pump_sdl_host(second, &exit_code) == 0);
+  CHECK(push_close_request(first_id));
+  CHECK(flight_pump_sdl_host(second, &exit_code) == 0);
+  CHECK(flight_pump_sdl_host(first, &exit_code) == 1);
+  CHECK(flight_pump_sdl_host(second, &exit_code) == 0);
+  /* The loop pump keeps running for the open window. */
+  CHECK(flight_pump_native_event_loop(event_loop, &exit_code) == 0);
+  flight_destroy_sdl_host(first);
+
+  CHECK(render_frames(second, 0.2f, 0.8f, 0.4f, UINT32_C(0x33cc66ff)) == 0);
+  CHECK(flight_pump_native_event_loop(event_loop, &exit_code) == 0);
+  CHECK(render_frames(second, 0.2f, 0.4f, 0.8f, UINT32_C(0x3366ccff)) == 0);
+  /* The loop cannot be destroyed under a live window. A close request for the destroyed first
+   * window reaches nobody; one for the second ends it. */
+  CHECK(!flight_destroy_native_event_loop(event_loop));
+  CHECK(push_close_request(first_id));
+  CHECK(flight_pump_sdl_host(second, &exit_code) == 0);
+  CHECK(push_close_request(second_id));
+  CHECK(flight_pump_sdl_host(second, &exit_code) == 1);
+  flight_destroy_sdl_host(second);
+
+  /* The loop outlives its windows: it still pumps, then is destroyed last. */
+  CHECK(flight_pump_native_event_loop(event_loop, &exit_code) == 0);
+  CHECK(flight_destroy_native_event_loop(event_loop));
+
+  FlightSdlGlHost *single = flight_create_sdl_host(NULL);
+  CHECK(single != NULL);
+  flight_destroy_sdl_host(single);
+  printf("flight-ffi SDL shared loop: ok\n");
+  return 0;
+}

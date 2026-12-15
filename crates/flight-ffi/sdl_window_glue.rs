@@ -8,6 +8,8 @@ struct FfiSdlWgpuCompatOwner {
     magic: std::cell::Cell<u64>,
     created_thread: std::thread::ThreadId,
     event_loop: std::cell::Cell<*mut FfiNativeEventLoopHandle>,
+    // False when the window was created on a caller's shared loop, which the caller destroys.
+    owns_event_loop: bool,
     window: std::cell::Cell<*mut FfiNativeWindowHandle>,
     run_active: std::cell::Cell<bool>,
 }
@@ -19,6 +21,8 @@ struct FfiSdlGlCompatOwner {
     magic: std::cell::Cell<u64>,
     created_thread: std::thread::ThreadId,
     event_loop: std::cell::Cell<*mut FfiNativeEventLoopHandle>,
+    // False when the window was created on a caller's shared loop, which the caller destroys.
+    owns_event_loop: bool,
     window: std::cell::Cell<*mut FfiNativeWindowHandle>,
     run_active: std::cell::Cell<bool>,
 }
@@ -147,10 +151,124 @@ fn ffi_resolve_sdl_window_carrier<T: Clone + 'static>(handle: *const T) -> Optio
     return None;
 }
 
+// Creates the SDL GL or WGPU host behind flight_create_sdl_host. With no shared loop it owns a
+// private loop holding only its window; with one, its window joins that caller-owned loop.
+unsafe fn ffi_create_sdl_host_with(
+    shared_loop: Option<*mut FfiNativeEventLoopHandle>,
+    options: *const flight_host_sdl::SdlHostOptions,
+) -> *mut FfiSdlGlHostHandle {
+    let options = match unsafe { options.as_ref() } {
+        Some(options) => options.clone(),
+        None => flight_host_sdl::create_sdl_host_options(
+            "",
+            800.0,
+            600.0,
+            true,
+            flight_host_sdl::SdlHostRenderBackend::Gl,
+        ),
+    };
+    if options.render_backend == flight_host_sdl::SdlHostRenderBackend::Wgpu {
+        let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            ffi_create_sdl_wgpu_window(shared_loop, &options)
+        }));
+        return match opened {
+            Ok(Ok(token)) => std::ptr::without_provenance_mut(token),
+            Ok(Err(message)) => {
+                ffi_record_sdl_gl_failure(message);
+                std::ptr::null_mut()
+            }
+            Err(_) => {
+                ffi_record_sdl_gl_failure("the SDL WGPU host panicked during creation".to_string());
+                std::ptr::null_mut()
+            }
+        };
+    }
+    let token = match ffi_create_sdl_gl_window(shared_loop, &options) {
+        Ok(token) => token,
+        Err(message) => {
+            ffi_record_sdl_gl_failure(message);
+            return std::ptr::null_mut();
+        }
+    };
+    let Some(window) = ffi_sdl_gl_compat_window(token) else {
+        ffi_destroy_sdl_gl_window(token);
+        return std::ptr::null_mut();
+    };
+    let created = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+        || -> Result<FfiSdlGlHostEntry, String> {
+            return ffi_with_sdl_gl_compat_host(
+                token,
+                |host| -> Result<FfiSdlGlHostEntry, String> {
+                    flight_host_sdl::make_sdl_host_gl_context_current(host).map_err(|failure| {
+                        return flight_host_sdl::explain_sdl_host_failure(&failure);
+                    })?;
+                    let surface = flight_host_sdl::create_sdl_host_surface(host);
+                    let capability =
+                        flight_host_sdl::get_sdl_host_gl_capability(host).ok_or_else(|| {
+                            return "the SDL host exposes no GL capability".to_string();
+                        })?;
+                    let context =
+                        (capability.acquire)(&surface, options.gl_context_options.as_ref())
+                            .ok_or_else(|| {
+                                return "the SDL host refused to lend its GL context".to_string();
+                            })?;
+                    let gl = unsafe { flight_sdk::create_gl_context(&context) }?;
+                    let vertex_array = unsafe { glow::HasContext::create_vertex_array(&*gl) }?;
+                    unsafe { glow::HasContext::bind_vertex_array(&*gl, Some(vertex_array)) };
+                    let context_state = flight_sdk::create_gl_context_state(gl)?;
+                    return Ok(FfiSdlGlHostEntry {
+                        context_state,
+                        origin: FfiGlContextOrigin::Sdl {
+                            context,
+                            window,
+                            surface,
+                        },
+                        vertex_array,
+                        objects: Vec::new(),
+                    });
+                },
+            )
+            .ok_or_else(|| "the SDL native GL window is unavailable".to_string())?;
+        },
+    ));
+    let entry = match created {
+        Ok(Ok(entry)) => entry,
+        Ok(Err(message)) => {
+            ffi_destroy_sdl_gl_window(token);
+            ffi_record_sdl_gl_failure(message);
+            return std::ptr::null_mut();
+        }
+        Err(_) => {
+            ffi_destroy_sdl_gl_window(token);
+            ffi_record_sdl_gl_failure("the SDL host panicked during creation".to_string());
+            return std::ptr::null_mut();
+        }
+    };
+    let mut pending = Some(entry);
+    let inserted = ffi_with_sdl_gl_registry(|registry| {
+        registry.hosts.insert(
+            token,
+            pending.take().expect("the SDL GL entry is inserted once"),
+        );
+        return true;
+    }) == Some(true);
+    if !inserted {
+        if let Some(entry) = pending {
+            let _ = ffi_destroy_sdl_gl_host_entry(entry, Vec::new());
+        }
+        ffi_destroy_sdl_gl_window(token);
+        return std::ptr::null_mut();
+    }
+    return std::ptr::without_provenance_mut(token);
+}
+
 fn ffi_create_sdl_wgpu_window(
+    shared_loop: Option<*mut FfiNativeEventLoopHandle>,
     options: &flight_host_sdl::SdlHostOptions,
 ) -> Result<usize, String> {
-    let event_loop = unsafe { flight_create_sdl_native_event_loop() };
+    let owns_event_loop = shared_loop.is_none();
+    let event_loop =
+        shared_loop.unwrap_or_else(|| return unsafe { flight_create_sdl_native_event_loop() });
     if event_loop.is_null() {
         return Err("could not create the SDL native event loop".to_string());
     }
@@ -175,19 +293,24 @@ fn ffi_create_sdl_wgpu_window(
                 .into_string()
                 .unwrap_or_else(|error| error.into_cstring().to_string_lossy().into_owned())
         };
-        let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+        if owns_event_loop {
+            let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+        }
         return Err(message);
     }
     let pointer = Box::into_raw(Box::new(FfiSdlWgpuCompatOwner {
         magic: std::cell::Cell::new(FFI_SDL_WGPU_LEGACY_MAGIC),
         created_thread: std::thread::current().id(),
         event_loop: std::cell::Cell::new(event_loop),
+        owns_event_loop,
         window: std::cell::Cell::new(window),
         run_active: std::cell::Cell::new(false),
     }));
     let Some(token) = ffi_tag_direct_handle(pointer, FFI_SDL_WGPU_LEGACY_TOKEN_TAG) else {
         let _ = unsafe { flight_destroy_native_window(window) };
-        let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+        if owns_event_loop {
+            let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+        }
         unsafe { drop(Box::from_raw(pointer)) };
         return Err("the SDL compatibility owner alignment could not be tagged".to_string());
     };
@@ -195,9 +318,12 @@ fn ffi_create_sdl_wgpu_window(
 }
 
 fn ffi_create_sdl_gl_window(
+    shared_loop: Option<*mut FfiNativeEventLoopHandle>,
     options: &flight_host_sdl::SdlHostOptions,
 ) -> Result<usize, String> {
-    let event_loop = unsafe { flight_create_sdl_native_event_loop() };
+    let owns_event_loop = shared_loop.is_none();
+    let event_loop =
+        shared_loop.unwrap_or_else(|| return unsafe { flight_create_sdl_native_event_loop() });
     if event_loop.is_null() {
         return Err("could not create the SDL native event loop".to_string());
     }
@@ -211,19 +337,24 @@ fn ffi_create_sdl_gl_window(
                 .into_string()
                 .unwrap_or_else(|error| error.into_cstring().to_string_lossy().into_owned())
         };
-        let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+        if owns_event_loop {
+            let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+        }
         return Err(message);
     }
     let pointer = Box::into_raw(Box::new(FfiSdlGlCompatOwner {
         magic: std::cell::Cell::new(FFI_SDL_GL_LEGACY_MAGIC),
         created_thread: std::thread::current().id(),
         event_loop: std::cell::Cell::new(event_loop),
+        owns_event_loop,
         window: std::cell::Cell::new(window),
         run_active: std::cell::Cell::new(false),
     }));
     let Some(token) = ffi_tag_direct_handle(pointer, FFI_SDL_GL_LEGACY_TOKEN_TAG) else {
         let _ = unsafe { flight_destroy_native_window(window) };
-        let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+        if owns_event_loop {
+            let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+        }
         unsafe { drop(Box::from_raw(pointer)) };
         return Err("the SDL GL compatibility owner alignment could not be tagged".to_string());
     };
@@ -265,7 +396,10 @@ fn ffi_destroy_sdl_gl_window(token: usize) {
         owner.window.set(std::ptr::null_mut());
     }
     let event_loop = owner.event_loop.get();
-    if !event_loop.is_null() && !unsafe { flight_destroy_native_event_loop(event_loop) } {
+    if owner.owns_event_loop
+        && !event_loop.is_null()
+        && !unsafe { flight_destroy_native_event_loop(event_loop) }
+    {
         ffi_record_sdl_gl_failure(
             "destroy the SDL native GL window before its event loop".to_string(),
         );
@@ -295,7 +429,10 @@ fn ffi_destroy_sdl_wgpu_window(token: usize) {
     }
     owner.window.set(std::ptr::null_mut());
     let event_loop = owner.event_loop.get();
-    if !event_loop.is_null() && !unsafe { flight_destroy_native_event_loop(event_loop) } {
+    if owner.owns_event_loop
+        && !event_loop.is_null()
+        && !unsafe { flight_destroy_native_event_loop(event_loop) }
+    {
         ffi_record_sdl_gl_failure("destroy the SDL native window before its event loop".to_string());
         return;
     }
@@ -456,6 +593,30 @@ pub unsafe extern "C" fn flight_create_sdl_native_event_loop(
     return ffi_create_native_event_loop(FfiNativeBackendKind::Sdl);
 }
 
+// Creates one window on the loop owner's shared SDL event loop, claiming SDL for the owner on its
+// first window. Every later window shares that loop's context and event pump.
+fn ffi_create_sdl_event_loop_host(
+    event_loop: *mut FfiNativeEventLoopHandle,
+    options: &flight_host_sdl::SdlHostOptions,
+) -> Result<flight_host_sdl::SdlHost, String> {
+    let owner = ffi_native_event_loop_pointer(event_loop)
+        .and_then(|pointer| unsafe { pointer.as_ref() })
+        .ok_or_else(|| "the SDL native event loop is invalid, busy or wrong-thread".to_string())?;
+    let mut shared = owner
+        .sdl_event_loop
+        .try_borrow_mut()
+        .map_err(|_| "the SDL native event loop is busy".to_string())?;
+    if shared.is_none() {
+        *shared = Some(
+            flight_host_sdl::create_sdl_event_loop()
+                .map_err(|failure| flight_host_sdl::explain_sdl_host_failure(&failure))?,
+        );
+    }
+    let shared = shared.as_ref().expect("the SDL event loop was just claimed");
+    return flight_host_sdl::create_sdl_event_loop_host(shared, options)
+        .map_err(|failure| flight_host_sdl::explain_sdl_host_failure(&failure));
+}
+
 fn ffi_create_sdl_native_window_from_options(
     event_loop: *mut FfiNativeEventLoopHandle,
     options: &flight_host_sdl::SdlHostOptions,
@@ -470,8 +631,7 @@ fn ffi_create_sdl_native_window_from_options(
     {
         return Err("SDL native-window dimensions must be finite and positive".to_string());
     }
-    let host = flight_host_sdl::create_sdl_host(options)
-        .map_err(|failure| flight_host_sdl::explain_sdl_host_failure(&failure))?;
+    let host = ffi_create_sdl_event_loop_host(event_loop, options)?;
     let pointer = ffi_create_native_window(
         event_loop,
         FfiNativeBackendKind::Sdl,
@@ -845,6 +1005,9 @@ fn ffi_pump_sdl_window_once(
 ) -> Option<Result<flight_host_sdl::SdlPumpStatus, flight_host_sdl::SdlHostFailure>> {
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if let Some(owner) = ffi_find_sdl_wgpu_compat(handle.addr()) {
+            if !owner.owns_event_loop {
+                return ffi_pump_shared_sdl_window(owner.window.get());
+            }
             let mut exit_code = 0;
             return match unsafe {
                 flight_pump_native_event_loop(owner.event_loop.get(), &mut exit_code)
@@ -855,6 +1018,9 @@ fn ffi_pump_sdl_window_once(
             };
         }
         if let Some(owner) = ffi_find_sdl_gl_compat(handle.addr()) {
+            if !owner.owns_event_loop {
+                return ffi_pump_shared_sdl_window(owner.window.get());
+            }
             let mut exit_code = 0;
             return match unsafe {
                 flight_pump_native_event_loop(owner.event_loop.get(), &mut exit_code)
@@ -870,12 +1036,30 @@ fn ffi_pump_sdl_window_once(
 
 fn ffi_stop_sdl_window(token: usize) -> bool {
     if let Some(owner) = ffi_find_sdl_wgpu_compat(token) {
+        if !owner.owns_event_loop {
+            return ffi_request_native_window_exit(owner.window.get());
+        }
         return unsafe { flight_request_native_event_loop_exit(owner.event_loop.get()) };
     }
     if let Some(owner) = ffi_find_sdl_gl_compat(token) {
+        if !owner.owns_event_loop {
+            return ffi_request_native_window_exit(owner.window.get());
+        }
         return unsafe { flight_request_native_event_loop_exit(owner.event_loop.get()) };
     }
     return false;
+}
+
+// A host on a caller's shared loop pumps only its own window, so its siblings keep their events
+// and its exit ends only itself.
+fn ffi_pump_shared_sdl_window(
+    window: *mut FfiNativeWindowHandle,
+) -> Option<Result<flight_host_sdl::SdlPumpStatus, flight_host_sdl::SdlHostFailure>> {
+    return match ffi_pump_one_native_window(window)? {
+        (0, _) => Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)),
+        (1, code) => Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(code))),
+        _ => None,
+    };
 }
 
 // Keeps the run active between pumps, when foreign callbacks can access lent records and draw.

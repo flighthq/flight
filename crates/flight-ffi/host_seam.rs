@@ -171,6 +171,7 @@ const NATIVE_LOOP_SURFACE: &[&str] = &[
     "flight_request_native_event_loop_exit",
     "flight_destroy_native_window",
     "flight_free_native_window",
+    "flight_is_native_window_open",
     "flight_destroy_native_event_loop",
     "flight_free_native_event_loop",
     "flight_get_native_window_app_loop_capability",
@@ -809,6 +810,9 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
         SDL_WITHDRAWN_CAPABILITY,
     ),
     ("get_sdl_host_wgpu_capabilities", SDL_WGPU_PATH),
+    ("create_sdl_event_loop", SDL_NATIVE_LOOP_OWNER),
+    ("create_sdl_event_loop_host", SDL_NATIVE_LOOP_OWNER),
+    ("destroy_sdl_event_loop", SDL_NATIVE_LOOP_OWNER),
     (
         "get_sdl_host_wgpu_format",
         "a native format used internally to create the canonical C render target",
@@ -832,6 +836,8 @@ const SDL_RUST_SERVICE_CAPABILITY: &str =
     "opt-in Rust native services use a separate service owner from the SDL GL C host";
 const SDL_INPUT_TRANSLATION: &str =
     "event translation the host applies internally to SDL event values C never holds";
+const SDL_NATIVE_LOOP_OWNER: &str =
+    "C shares one SDL event loop through its native loop owner and window constructors";
 const SDL_WGPU_PATH: &str = "C borrows the selected WGPU capability from the SDL window host";
 const SDL_WITHDRAWN_CAPABILITY: &str = "host capability records are withdrawn from the C ABI";
 
@@ -3336,84 +3342,21 @@ pub unsafe extern "C" fn flight_set_sdl_host_options_stencil(options: *mut fligh
 #[doc = "flight-ffi ownership|owned-return|flight_destroy_sdl_host|FfiSdlGlHostHandle"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl::SdlHostOptions) -> *mut FfiSdlGlHostHandle {
-    let options = match unsafe { options.as_ref() } {
-        Some(options) => options.clone(),
-        None => flight_host_sdl::create_sdl_host_options("", 800.0, 600.0, true, flight_host_sdl::SdlHostRenderBackend::Gl),
-    };
-    if options.render_backend == flight_host_sdl::SdlHostRenderBackend::Wgpu {
-        let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            ffi_create_sdl_wgpu_window(&options)
-        }));
-        return match opened {
-            Ok(Ok(token)) => std::ptr::without_provenance_mut(token),
-            Ok(Err(message)) => {
-                ffi_record_sdl_gl_failure(message);
-                std::ptr::null_mut()
-            }
-            Err(_) => {
-                ffi_record_sdl_gl_failure("the SDL WGPU host panicked during creation".to_string());
-                std::ptr::null_mut()
-            }
-        };
-    }
-    let token = match ffi_create_sdl_gl_window(&options) {
-        Ok(token) => token,
-        Err(message) => {
-            ffi_record_sdl_gl_failure(message);
-            return std::ptr::null_mut();
-        }
-    };
-    let Some(window) = ffi_sdl_gl_compat_window(token) else {
-        ffi_destroy_sdl_gl_window(token);
-        return std::ptr::null_mut();
-    };
-    let created = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<FfiSdlGlHostEntry, String> {
-        return ffi_with_sdl_gl_compat_host(token, |host| -> Result<FfiSdlGlHostEntry, String> {
-            flight_host_sdl::make_sdl_host_gl_context_current(host).map_err(|failure| return flight_host_sdl::explain_sdl_host_failure(&failure))?;
-            let surface = flight_host_sdl::create_sdl_host_surface(host);
-            let capability = flight_host_sdl::get_sdl_host_gl_capability(host).ok_or_else(|| return "the SDL host exposes no GL capability".to_string())?;
-            let context = (capability.acquire)(&surface, options.gl_context_options.as_ref()).ok_or_else(|| return "the SDL host refused to lend its GL context".to_string())?;
-            let gl = unsafe { flight_sdk::create_gl_context(&context) }?;
-            let vertex_array = unsafe { glow::HasContext::create_vertex_array(&*gl) }?;
-            unsafe { glow::HasContext::bind_vertex_array(&*gl, Some(vertex_array)) };
-            let context_state = flight_sdk::create_gl_context_state(gl)?;
-            return Ok(FfiSdlGlHostEntry {
-                context_state,
-                origin: FfiGlContextOrigin::Sdl { context, window, surface },
-                vertex_array,
-                objects: Vec::new(),
-            });
-        })
-        .ok_or_else(|| "the SDL native GL window is unavailable".to_string())?;
-    }));
-    let entry = match created {
-        Ok(Ok(entry)) => entry,
-        Ok(Err(message)) => {
-            ffi_destroy_sdl_gl_window(token);
-            ffi_record_sdl_gl_failure(message);
-            return std::ptr::null_mut();
-        }
-        Err(_) => {
-            ffi_destroy_sdl_gl_window(token);
-            ffi_record_sdl_gl_failure("the SDL host panicked during creation".to_string());
-            return std::ptr::null_mut();
-        }
-    };
-    let mut pending = Some(entry);
-    let inserted = ffi_with_sdl_gl_registry(|registry| {
-        registry
-            .hosts
-            .insert(token, pending.take().expect("the SDL GL entry is inserted once"));
-        return true;
-    }) == Some(true);
-    if !inserted {
-        if let Some(entry) = pending {
-            let _ = ffi_destroy_sdl_gl_host_entry(entry, Vec::new());
-        }
-        ffi_destroy_sdl_gl_window(token);
+    return unsafe { ffi_create_sdl_host_with(None, options) };
+}"#,
+    },
+    HostWrapper {
+        name: "flight_create_sdl_host_on_native_event_loop",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Creates an SDL host exactly as flight_create_sdl_host does, as one window of a caller-owned SDL native event loop from flight_create_sdl_native_event_loop. Every window of that loop shares one SDL context and event queue, and each host receives only its own window events. The host pumps and exits only its own window, so one window can close and be destroyed while the others keep running; the caller destroys every window, then the loop. Returns NULL for a NULL, busy, wrong-thread or non-SDL loop, or when SDL, its window or the backend fails; flight_explain_sdl_host_failure says why. NULL options take an 800x600 visible window. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi ownership|owned-return|flight_destroy_sdl_host|FfiSdlGlHostHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_sdl_host_on_native_event_loop(event_loop: *mut FfiNativeEventLoopHandle, options: *const flight_host_sdl::SdlHostOptions) -> *mut FfiSdlGlHostHandle {
+    if !ffi_native_event_loop_accepts(event_loop, FfiNativeBackendKind::Sdl) {
+        ffi_record_sdl_gl_failure("the SDL native event loop is invalid, busy or wrong-thread".to_string());
         return std::ptr::null_mut();
     }
-    return std::ptr::without_provenance_mut(token);
+    return unsafe { ffi_create_sdl_host_with(Some(event_loop), options) };
 }"#,
     },
     HostWrapper {

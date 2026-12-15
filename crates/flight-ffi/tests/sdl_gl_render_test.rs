@@ -552,9 +552,30 @@ fn gl_window_renders_by_kind_and_presents_through_c() {
 #[cfg(target_os = "linux")]
 #[test]
 fn sdl_gl_host_creates_the_stencil_c_options_request_through_strict_c() {
+    // Mesa's software driver on a private X11 server always offers a stencil-capable GL visual,
+    // so a skip is an environment failure, never a pass.
+    run_strict_c_sdl_consumer_under_xvfb(
+        "sdl_gl_stencil_host",
+        "flight-ffi SDL GL stencil host: ok",
+    );
+}
+
+// Two SDL GL hosts on one caller-owned native event loop each receive only their own window
+// events; one closes and is destroyed while the other keeps pumping and presenting known pixels,
+// and the loop outlives both windows.
+#[cfg(target_os = "linux")]
+#[test]
+fn sdl_gl_hosts_share_one_native_event_loop_through_strict_c() {
+    run_strict_c_sdl_consumer_under_xvfb("sdl_gl_shared_loop", "flight-ffi SDL shared loop: ok");
+}
+
+// Compiles tests/c_consumer/<name>.c as strict C against the SDL host library and runs it on a
+// private X11 server with Mesa's software GL, requiring `expected` as its last line.
+#[cfg(target_os = "linux")]
+fn run_strict_c_sdl_consumer_under_xvfb(name: &str, expected: &str) {
     for tool in ["xvfb-run", "timeout"] {
         if Command::new(tool).arg("--help").output().is_err() {
-            eprintln!("SKIP SDL GL stencil C consumer: {tool} is unavailable");
+            eprintln!("SKIP {name} C consumer: {tool} is unavailable");
             return;
         }
     }
@@ -562,14 +583,11 @@ fn sdl_gl_host_creates_the_stencil_c_options_request_through_strict_c() {
     let library = Library::Native;
     #[cfg(not(feature = "native"))]
     let library = Library::HostSdl;
-    let Some(consumer) = z_compile_and_link(
-        library,
-        "sdl_gl_stencil_host.c",
-        "sdl_gl_stencil_host",
-        false,
-        false,
-        |_| vec!["-DFLIGHT_HOST_SDL=1".to_string()],
-    ) else {
+    let Some(consumer) =
+        z_compile_and_link(library, &format!("{name}.c"), name, false, false, |_| {
+            vec!["-DFLIGHT_HOST_SDL=1".to_string()]
+        })
+    else {
         return;
     };
     let executable = consumer.executable.canonicalize().unwrap();
@@ -580,7 +598,7 @@ fn sdl_gl_host_creates_the_stencil_c_options_request_through_strict_c() {
     let display_dir = executable
         .parent()
         .unwrap()
-        .join(format!("stencil-x11-{}-{timestamp}", std::process::id()));
+        .join(format!("{name}-x11-{}-{timestamp}", std::process::id()));
     std::fs::DirBuilder::new()
         .mode(0o700)
         .create(&display_dir)
@@ -605,19 +623,17 @@ fn sdl_gl_host_creates_the_stencil_c_options_request_through_strict_c() {
         .env_remove("WAYLAND_SOCKET")
         .output();
     std::fs::remove_dir_all(&display_dir).unwrap();
-    let output = output.expect("start private X11 and the strict-C SDL GL stencil consumer");
+    let output = output.expect("start private X11 and the strict-C SDL consumer");
     assert!(
         output.status.success(),
-        "SDL GL stencil C host failed ({}):\n{}\n{}",
+        "{name} C consumer failed ({}):\n{}\n{}",
         output.status,
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
     );
-    // Mesa's software driver on a private X11 server always offers a stencil-capable GL visual,
-    // so a skip is an environment failure, never a pass.
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).lines().last(),
-        Some("flight-ffi SDL GL stencil host: ok")
+        Some(expected)
     );
 }
 

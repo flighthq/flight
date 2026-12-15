@@ -46,6 +46,10 @@ struct FfiNativeEventLoopOwner {
     exit_requested: std::cell::Cell<bool>,
     next_window_id: std::cell::Cell<u64>,
     windows: std::cell::RefCell<Vec<FfiNativeWindowSlot>>,
+    // The shared SDL loop every SDL window of this owner is created on. It is claimed by the first
+    // window and released with the owner, so windows come and go while the loop stays live.
+    #[cfg(feature = "host-sdl")]
+    sdl_event_loop: std::cell::RefCell<Option<flight_host_sdl::SdlEventLoop>>,
 }
 
 #[repr(C, align(256))]
@@ -64,6 +68,9 @@ struct FfiNativeWindowOwner {
     id: u64,
     backend: std::cell::RefCell<Option<FfiNativeWindowBackend>>,
     carriers: std::cell::RefCell<Vec<Box<FfiNativeWindowCarrier>>>,
+    // Set once this window's backend reports exit (its close was accepted). The loop stops pumping
+    // it, and the caller destroys it while the loop's other windows keep running.
+    exit_code: std::cell::Cell<Option<i32>>,
 }
 
 fn ffi_native_event_loop_pointer(
@@ -108,6 +115,8 @@ fn ffi_create_native_event_loop(backend: FfiNativeBackendKind) -> *mut FfiNative
         exit_requested: std::cell::Cell::new(false),
         next_window_id: std::cell::Cell::new(1),
         windows: std::cell::RefCell::new(Vec::new()),
+        #[cfg(feature = "host-sdl")]
+        sdl_event_loop: std::cell::RefCell::new(None),
     }));
     let Some(token) = ffi_tag_direct_handle(pointer, FFI_NATIVE_EVENT_LOOP_TOKEN_TAG) else {
         unsafe { drop(Box::from_raw(pointer)) };
@@ -144,6 +153,7 @@ fn ffi_create_native_window(
         id,
         backend: std::cell::RefCell::new(Some(backend)),
         carriers: std::cell::RefCell::new(Vec::new()),
+        exit_code: std::cell::Cell::new(None),
     }));
     let Ok(mut windows) = loop_owner.windows.try_borrow_mut() else {
         unsafe { drop(Box::from_raw(pointer)) };
@@ -270,6 +280,50 @@ fn ffi_pump_native_window(pointer: *mut FfiNativeWindowOwner) -> Option<(u32, i3
     };
 }
 
+// Pumps one window of a shared loop on its own, recording its exit like the loop pump does, so a
+// per-window owner never pumps or ends its sibling windows. Returns the window's
+// (status, exit code), with status 1 once it has exited, or None for a refused or reentrant call.
+fn ffi_pump_one_native_window(window: *mut FfiNativeWindowHandle) -> Option<(u32, i32)> {
+    let pointer = ffi_native_window_pointer(window)?;
+    let owner = unsafe { pointer.as_ref() }?;
+    if let Some(code) = owner.exit_code.get() {
+        return Some((1, code));
+    }
+    let parent = unsafe { owner.parent.as_ref() }?;
+    if parent.dispatch_active.replace(true) {
+        return None;
+    }
+    let _claim = FfiNativeDispatchClaim(&parent.dispatch_active);
+    let (status, code) = ffi_pump_native_window(pointer)?;
+    if status == 1 {
+        owner.exit_code.set(Some(code));
+    }
+    return Some((status, code));
+}
+
+// Asks one window's backend to exit at its next pump without touching its loop's other windows.
+fn ffi_request_native_window_exit(window: *mut FfiNativeWindowHandle) -> bool {
+    let Some(owner) =
+        ffi_native_window_pointer(window).and_then(|pointer| unsafe { pointer.as_ref() })
+    else {
+        return false;
+    };
+    let Ok(backend) = owner.backend.try_borrow() else {
+        return false;
+    };
+    return match backend.as_ref() {
+        #[cfg(feature = "host-sdl")]
+        Some(FfiNativeWindowBackend::Sdl(host)) => host
+            .try_borrow()
+            .is_ok_and(|host| flight_host_sdl::request_sdl_host_exit(&host).is_ok()),
+        #[cfg(feature = "host-winit")]
+        Some(FfiNativeWindowBackend::Winit(_)) => false,
+        #[cfg(test)]
+        Some(FfiNativeWindowBackend::Test) => true,
+        None => false,
+    };
+}
+
 fn ffi_destroy_native_window_backend(backend: FfiNativeWindowBackend) -> bool {
     return match backend {
         #[cfg(feature = "host-sdl")]
@@ -304,7 +358,7 @@ fn ffi_destroy_native_window_carriers(carriers: &mut Vec<Box<FfiNativeWindowCarr
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
-#[doc = "flight-ffi contract|Pumps every live window in a directly owned native event loop once on its creator thread without blocking. Native callbacks and portable input dispatch run synchronously during this call; rendering and presentation remain caller driven after it returns. Returns 0 to continue, 1 when exit was requested or a backend exits, and 2 for NULL, wrong-thread, destroyed or reentrant calls or backend failure. On 1, writes the backend exit code to optional out_exit_code."]
+#[doc = "flight-ffi contract|Pumps every open window in a directly owned native event loop once on its creator thread without blocking, routing each native event to the window it names. Native callbacks and portable input dispatch run synchronously during this call; rendering and presentation remain caller driven after it returns. A window whose close is accepted stops being pumped and reports false from flight_is_native_window_open; destroy it while the loop's other windows keep running. Returns 0 to continue, 1 when exit was requested or every live window has exited, and 2 for NULL, wrong-thread, destroyed or reentrant calls or backend failure. On 1, writes the last exiting window's code (0 for a requested exit) to optional out_exit_code."]
 #[doc = "flight-ffi nullable|out_exit_code"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_pump_native_event_loop(
@@ -331,19 +385,35 @@ pub unsafe extern "C" fn flight_pump_native_event_loop(
         let Ok(windows) = owner.windows.try_borrow() else {
             return 2;
         };
+        let mut open = 0_usize;
+        let mut last_exit: Option<i32> = None;
         for window in windows.iter().filter(|window| window.live) {
+            let Some(window_owner) = (unsafe { window.pointer.as_ref() }) else {
+                return 2;
+            };
+            if let Some(code) = window_owner.exit_code.get() {
+                last_exit = Some(code);
+                continue;
+            }
             let Some((status, code)) = ffi_pump_native_window(window.pointer) else {
                 return 2;
             };
-            if status == 1 {
-                if !out_exit_code.is_null() {
-                    unsafe { out_exit_code.write(code) };
+            match status {
+                0 => open += 1,
+                1 => {
+                    window_owner.exit_code.set(Some(code));
+                    last_exit = Some(code);
                 }
-                return 1;
+                _ => return 2,
             }
-            if status != 0 {
-                return 2;
+        }
+        if open == 0
+            && let Some(code) = last_exit
+        {
+            if !out_exit_code.is_null() {
+                unsafe { out_exit_code.write(code) };
             }
+            return 1;
         }
         return 0;
     }))
@@ -587,4 +657,18 @@ pub unsafe extern "C" fn flight_get_native_window_handle(
     window: *const FfiNativeWindowHandle,
 ) -> *const flight_sdk::NativeWindowHandle {
     return ffi_get_native_window_carrier(window);
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Reports whether a native window is still open on its creator thread: false once its close was accepted during a loop pump, and for NULL, wrong-thread or destroyed handles. A closed window is no longer pumped; destroy it while the loop's other windows keep running."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_is_native_window_open(
+    window: *const FfiNativeWindowHandle,
+) -> bool {
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        return ffi_native_window_pointer(window)
+            .and_then(|pointer| unsafe { pointer.as_ref() })
+            .is_some_and(|owner| owner.exit_code.get().is_none());
+    }))
+    .unwrap_or(false);
 }

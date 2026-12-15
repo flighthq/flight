@@ -416,9 +416,29 @@ mod generate_host_section {
             .and_then(|(_, rest)| rest.split_once("fn flight_destroy_sdl_host("))
             .map(|(body, _)| body)
             .unwrap();
-        assert!(legacy_gl.contains("ffi_create_sdl_gl_window(&options)"));
-        assert!(legacy_gl.contains("FfiGlContextOrigin::Sdl { context, window, surface }"));
+        assert!(legacy_gl.contains("ffi_create_sdl_host_with(None, options)"));
         assert!(!legacy_gl.contains("ffi_insert_sdl_window("));
+        let shared_gl = sdl
+            .output
+            .split_once("fn flight_create_sdl_host_on_native_event_loop(")
+            .and_then(|(_, rest)| rest.split_once("\n}\n"))
+            .map(|(body, _)| body)
+            .unwrap();
+        assert!(
+            shared_gl
+                .contains("ffi_native_event_loop_accepts(event_loop, FfiNativeBackendKind::Sdl)")
+        );
+        assert!(shared_gl.contains("ffi_create_sdl_host_with(Some(event_loop), options)"));
+        let host_with = sdl
+            .output
+            .split_once("unsafe fn ffi_create_sdl_host_with(")
+            .and_then(|(_, rest)| rest.split_once("\nfn ffi_create_sdl_wgpu_window("))
+            .map(|(body, _)| body)
+            .unwrap();
+        assert!(host_with.contains("ffi_create_sdl_wgpu_window(shared_loop, &options)"));
+        assert!(host_with.contains("ffi_create_sdl_gl_window(shared_loop, &options)"));
+        assert!(host_with.contains("FfiGlContextOrigin::Sdl {"));
+        assert!(!host_with.contains("ffi_insert_sdl_window("));
         assert!(sdl.output.contains(
             "fn flight_create_sdl_host(options: *const flight_host_sdl::SdlHostOptions) -> *mut FfiSdlGlHostHandle"
         ));
@@ -652,7 +672,7 @@ mod enabled_host_features {
                 1
             );
             for contract in [
-                "Pumps every live window",
+                "Pumps every open window",
                 "caller driven",
                 "Starts no thread",
                 "refused destroy leaves",
