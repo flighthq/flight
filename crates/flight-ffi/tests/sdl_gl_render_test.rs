@@ -546,6 +546,81 @@ fn gl_window_renders_by_kind_and_presents_through_c() {
     );
 }
 
+// The stencil a C caller requests on SDL host options must reach the real window: with it a
+// circular vector clip realizes on the default framebuffer, and without it the same host reports
+// the missing attachment and suppresses the clipped subtree.
+#[cfg(target_os = "linux")]
+#[test]
+fn sdl_gl_host_creates_the_stencil_c_options_request_through_strict_c() {
+    for tool in ["xvfb-run", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP SDL GL stencil C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    #[cfg(feature = "native")]
+    let library = Library::Native;
+    #[cfg(not(feature = "native"))]
+    let library = Library::HostSdl;
+    let Some(consumer) = z_compile_and_link(
+        library,
+        "sdl_gl_stencil_host.c",
+        "sdl_gl_stencil_host",
+        false,
+        false,
+        |_| vec!["-DFLIGHT_HOST_SDL=1".to_string()],
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable
+        .parent()
+        .unwrap()
+        .join(format!("stencil-x11-{}-{timestamp}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let output = Command::new("timeout")
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-s",
+            "-screen 0 1280x720x24 -nolisten tcp",
+        ])
+        .arg(&executable)
+        .current_dir(&display_dir)
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env("TMPDIR", &display_dir)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output();
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    let output = output.expect("start private X11 and the strict-C SDL GL stencil consumer");
+    assert!(
+        output.status.success(),
+        "SDL GL stencil C host failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    // Mesa's software driver on a private X11 server always offers a stencil-capable GL visual,
+    // so a skip is an environment failure, never a pass.
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi SDL GL stencil host: ok")
+    );
+}
+
 // A TriangleBatch drawn by the opt-in GL renderer between two SVG-imported shapes, in Mesa's
 // software GL on a private X11 server, lands in draw order with the same known pixels the headless
 // WGPU leg checks: its translucent quad composites over its opaque one, and each quad's two

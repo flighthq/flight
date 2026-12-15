@@ -3372,7 +3372,7 @@ pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl:
             flight_host_sdl::make_sdl_host_gl_context_current(host).map_err(|failure| return flight_host_sdl::explain_sdl_host_failure(&failure))?;
             let surface = flight_host_sdl::create_sdl_host_surface(host);
             let capability = flight_host_sdl::get_sdl_host_gl_capability(host).ok_or_else(|| return "the SDL host exposes no GL capability".to_string())?;
-            let context = (capability.acquire)(&surface, None).ok_or_else(|| return "the SDL host refused to lend its GL context".to_string())?;
+            let context = (capability.acquire)(&surface, options.gl_context_options.as_ref()).ok_or_else(|| return "the SDL host refused to lend its GL context".to_string())?;
             let gl = unsafe { flight_sdk::create_gl_context(&context) }?;
             let vertex_array = unsafe { glow::HasContext::create_vertex_array(&*gl) }?;
             unsafe { glow::HasContext::bind_vertex_array(&*gl, Some(vertex_array)) };
