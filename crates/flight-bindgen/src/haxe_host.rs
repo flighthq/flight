@@ -448,7 +448,9 @@ fn return_host_type(
                 || (guard == "FLIGHT_HOST_SDL_SERVICES"
                     && matches!(
                         name.as_str(),
-                        "HostAudioDeviceCapability" | "HostAudioMixerCapability" | "HostAudioStreamCapability"
+                        "HostAudioDeviceCapability"
+                            | "HostAudioMixerCapability"
+                            | "HostAudioStreamCapability"
                     )))
         {
             return HostType::Existing(name);

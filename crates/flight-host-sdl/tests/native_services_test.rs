@@ -159,7 +159,9 @@ fn test_audio(host: &mut flight_host_sdl::SdlServiceHost) {
     flight_media_mixer::register_software_audio_effect_processor(
         registry,
         kind,
-        Some(Arc::new(flight_media_mixer::create_software_audio_reverb_effect_processor)),
+        Some(Arc::new(
+            flight_media_mixer::create_software_audio_reverb_effect_processor,
+        )),
     );
     assert!(supported(kind));
     let device_handle = (device.create_device)(48_000.0);
