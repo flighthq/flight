@@ -1427,6 +1427,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-host-gstreamer-codecs"
+version = "0.8.0"
+dependencies = [
+ "flight-stream",
+ "flight-video-codec",
+ "libloading",
+ "md5",
+]
+
+[[package]]
 name = "flight-host-headless"
 version = "0.8.0"
 dependencies = [
