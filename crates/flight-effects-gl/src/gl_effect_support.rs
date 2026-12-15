@@ -215,6 +215,15 @@ pub(crate) fn uniform_4f(
     set_uniform_4f(gl, uniform_location(gl, program, name).as_ref(), x, y, z, w);
 }
 
+pub(crate) fn uniform_4fv(
+    gl: &glow::Context,
+    program: &GlFullscreenProgram,
+    name: &str,
+    values: &[f32],
+) {
+    set_uniform_4fv(gl, uniform_location(gl, program, name).as_ref(), values);
+}
+
 pub(crate) fn uniform_location(
     gl: &glow::Context,
     program: &GlFullscreenProgram,

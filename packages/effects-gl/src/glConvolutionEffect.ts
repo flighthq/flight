@@ -6,9 +6,9 @@ import type { GlRenderState, GlTextureRenderTarget, GlEffectRunner } from '@flig
 import { getGlEffectProgram } from './glEffectProgramCache.ts';
 import { registerGlEffect } from './glEffectRegistry.ts';
 
-// Largest kernel the WebGL path supports (a 7×7). The cap is the fixed uniform-array size in the
-// fragment shader; larger kernels are unsupported on this backend.
-export const MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE = 49;
+// Largest kernel the WebGL path supports (a 15×15). The weights are packed four to a vec4 uniform, so a
+// full 15×15 needs 57 uniform vectors, well inside WebGL 2's guaranteed 224.
+export const MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE = 225;
 
 // Generic matrix-kernel convolution: each output pixel is the weighted sum of its matrixX×matrixY
 // neighborhood, normalized by `divisor` (defaults to the matrix sum) and offset by `bias`.
@@ -21,7 +21,7 @@ export function applyConvolutionEffectToGl(
   const { matrix, matrixX, matrixY } = effect;
   if (matrixX <= 0 || matrixY <= 0) throw new Error('Convolution matrix dimensions must be positive');
   if (matrixX * matrixY > MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE)
-    throw new Error(`Convolution kernel exceeds the WebGL maximum of 7×7 (${matrixX}×${matrixY} given)`);
+    throw new Error(`Convolution kernel exceeds the WebGL maximum of 15×15 (${matrixX}×${matrixY} given)`);
   if (matrix.length < matrixX * matrixY) throw new Error('Convolution matrix does not match its declared dimensions');
 
   const bias = effect.bias ?? 0;
@@ -30,13 +30,13 @@ export function applyConvolutionEffectToGl(
   const edgeColor = effect.color ?? 0;
   const divisor = effect.divisor ?? getAutoDivisor(matrix, matrixX * matrixY);
 
-  const matrixData = new Float32Array(MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE);
+  const matrixData = new Float32Array(GL_CONVOLUTION_MATRIX_VECTORS * 4);
   for (let i = 0; i < matrixX * matrixY; i++) matrixData[i] = matrix[i];
 
   const program = getGlEffectProgram(state, 'stylization.convolution', CONVOLUTION_FRAGMENT_SRC);
   drawGlFullscreenPass(state, program, [source.texture], dest, (gl, p) => {
     gl.uniform2f(gl.getUniformLocation(p.program, 'u_texelSize'), 1 / source.width, 1 / source.height);
-    gl.uniform1fv(gl.getUniformLocation(p.program, 'u_matrix[0]'), matrixData);
+    gl.uniform4fv(gl.getUniformLocation(p.program, 'u_matrix[0]'), matrixData);
     gl.uniform1i(gl.getUniformLocation(p.program, 'u_matrixX'), matrixX);
     gl.uniform1i(gl.getUniformLocation(p.program, 'u_matrixY'), matrixY);
     gl.uniform1f(gl.getUniformLocation(p.program, 'u_divisor'), divisor);
@@ -69,12 +69,16 @@ function getAutoDivisor(matrix: ReadonlyArray<number>, length: number): number {
   return sum === 0 ? 1 : sum;
 }
 
+// vec4 uniforms holding MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE packed weights. High precision keeps a 225-tap
+// weighted sum exact enough that its rounding matches the CPU path.
+const GL_CONVOLUTION_MATRIX_VECTORS = Math.ceil(MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE / 4);
+
 const CONVOLUTION_FRAGMENT_SRC = `#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 v_texCoord;
 uniform sampler2D u_texture0;
 uniform vec2 u_texelSize;
-uniform float u_matrix[${MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE}];
+uniform vec4 u_matrix[${GL_CONVOLUTION_MATRIX_VECTORS}];
 uniform int u_matrixX;
 uniform int u_matrixY;
 uniform float u_divisor;
@@ -100,7 +104,8 @@ void main() {
   vec4 sum = vec4(0.0);
   for (int ky = 0; ky < u_matrixY; ky++) {
     for (int kx = 0; kx < u_matrixX; kx++) {
-      float weight = u_matrix[ky * u_matrixX + kx];
+      int index = ky * u_matrixX + kx;
+      float weight = u_matrix[index / 4][index % 4];
       vec2 off = vec2(float(kx - offsetX), float(ky - offsetY)) * u_texelSize;
       sum += sampleAt(v_texCoord + off) * weight;
     }

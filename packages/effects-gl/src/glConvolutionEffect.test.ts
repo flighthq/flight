@@ -7,6 +7,7 @@ import * as renderGlContract from '@flighthq/render-gl/contract';
 import {
   applyConvolutionEffectToGl,
   glConvolutionEffectRunner,
+  MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE,
   registerGlConvolutionEffect,
 } from './glConvolutionEffect.ts';
 import * as glEffectProgramCache from './glEffectProgramCache.ts';
@@ -15,6 +16,7 @@ const glMock = {
   getUniformLocation: vi.fn((_program: unknown, name: string) => name),
   uniform1f: vi.fn(),
   uniform1fv: vi.fn(),
+  uniform4fv: vi.fn(),
   uniform1i: vi.fn(),
   uniform2f: vi.fn(),
   uniform4f: vi.fn(),
@@ -42,6 +44,34 @@ const target = { height: 4, texture: {}, width: 4 } as never;
 describe('applyConvolutionEffectToGl', () => {
   it('is a function', () => {
     expect(typeof applyConvolutionEffectToGl).toBe('function');
+  });
+
+  // A full 15x15 binds every weight in row order, packed four to a vec4; one more row or column is refused.
+  it('binds a 15x15 kernel and refuses 16x16', () => {
+    expect(MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE).toBe(225);
+    glMock.uniform4fv.mockClear();
+    const matrix = Array.from({ length: 225 }, (_, index) => index);
+    applyConvolutionEffectToGl(
+      {} as never,
+      target,
+      target,
+      createConvolutionEffect({ divisor: 1, matrix, matrixX: 15, matrixY: 15 }),
+    );
+    const [, packed] = glMock.uniform4fv.mock.calls.find((call) => call[0] === 'u_matrix[0]')!;
+    expect(packed.length).toBe(228);
+    expect(Array.from(packed as Float32Array).slice(0, 225)).toEqual(matrix);
+    expect(() =>
+      applyConvolutionEffectToGl(
+        {} as never,
+        target,
+        target,
+        createConvolutionEffect({
+          matrix: new Array(256).fill(0),
+          matrixX: 16,
+          matrixY: 16,
+        }),
+      ),
+    ).toThrow('15×15');
   });
 
   it('binds the edge color as packed RGBA, not as the ARGB it once carried', () => {

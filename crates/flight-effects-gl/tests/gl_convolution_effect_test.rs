@@ -40,9 +40,48 @@ mod apply_convolution_effect_to_gl {
         .unwrap();
         assert_eq!(draws().len(), 1);
         let matrix = last_uniform("u_matrix[0]");
-        assert_eq!(matrix.len(), MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE);
+        // The weights travel packed four to a vec4, so the bound array is the kernel cap rounded up.
+        assert_eq!(
+            matrix.len(),
+            MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE.div_ceil(4) * 4
+        );
         assert_eq!(matrix[0], 1.0);
         assert_eq!(last_uniform("u_divisor"), vec![1.0]);
+    }
+
+    // A full 15x15 kernel binds every weight in row order; one more row or column is refused.
+    #[test]
+    fn binds_a_fifteen_by_fifteen_kernel_and_refuses_sixteen() {
+        assert_eq!(MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE, 225);
+        let mut state = make_state();
+        let target = make_texture_target(&state, 4.0, 4.0);
+        let effect = create_convolution_effect();
+        {
+            let mut effect = effect.write().unwrap();
+            effect.matrix = (0..225).map(|index| index as f32).collect();
+            effect.matrix_x = 15.0;
+            effect.matrix_y = 15.0;
+            effect.divisor = Some(1.0);
+        }
+        clear_calls();
+        apply_convolution_effect_to_gl(&mut state, &target, &target, &effect.read().unwrap())
+            .unwrap();
+        let matrix = last_uniform("u_matrix[0]");
+        assert_eq!(
+            &matrix[..225],
+            &(0..225).map(|index| index as f32).collect::<Vec<_>>()[..]
+        );
+        assert_eq!(last_uniform("u_matrixX"), vec![15.0]);
+        {
+            let mut effect = effect.write().unwrap();
+            effect.matrix = vec![0.0; 256];
+            effect.matrix_x = 16.0;
+            effect.matrix_y = 16.0;
+        }
+        let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            apply_convolution_effect_to_gl(&mut state, &target, &target, &effect.read().unwrap())
+        }));
+        assert!(refused.is_err());
     }
 
     #[test]

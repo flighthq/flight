@@ -11,19 +11,21 @@ use flight_entity::throw_error;
 use flight_render_gl::{GlRenderState, GlTextureRenderTarget, draw_gl_fullscreen_pass};
 
 use crate::contract::{GlEffectContext, get_gl_effect_program, register_gl_effect};
-use crate::gl_effect_support::{uniform_1f, uniform_1fv, uniform_1i, uniform_2f, uniform_4f};
+use crate::gl_effect_support::{uniform_1f, uniform_1i, uniform_2f, uniform_4f, uniform_4fv};
 
-/// Largest kernel the GL path supports (a 7×7). The cap is the fixed uniform-array size in the
-/// fragment shader; larger kernels are unsupported on this backend.
-pub const MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE: usize = 49;
+/// Largest kernel the GL path supports (a 15×15). The weights are packed four to a `vec4` uniform,
+/// so a full 15×15 needs 57 uniform vectors, well inside WebGL 2's guaranteed 224.
+pub const MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE: usize = 225;
 
-// The uniform array length is MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE (TS interpolates the constant).
+// The kernel is MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE weights packed into ceil(225 / 4) = 57 vec4s
+// (TS interpolates the same constants). High precision keeps a 225-tap weighted sum exact enough
+// that its rounding matches the CPU path.
 const CONVOLUTION_FRAGMENT_SRC: &str = r#"#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 v_texCoord;
 uniform sampler2D u_texture0;
 uniform vec2 u_texelSize;
-uniform float u_matrix[49];
+uniform vec4 u_matrix[57];
 uniform int u_matrixX;
 uniform int u_matrixY;
 uniform float u_divisor;
@@ -49,7 +51,8 @@ void main() {
   vec4 sum = vec4(0.0);
   for (int ky = 0; ky < u_matrixY; ky++) {
     for (int kx = 0; kx < u_matrixX; kx++) {
-      float weight = u_matrix[ky * u_matrixX + kx];
+      int index = ky * u_matrixX + kx;
+      float weight = u_matrix[index / 4][index % 4];
       vec2 off = vec2(float(kx - offsetX), float(ky - offsetY)) * u_texelSize;
       sum += sampleAt(v_texCoord + off) * weight;
     }
@@ -83,7 +86,7 @@ pub fn apply_convolution_effect_to_gl(
     }
     if matrix_x * matrix_y > MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE as f64 {
         throw_error(&format!(
-            "Convolution kernel exceeds the WebGL maximum of 7×7 ({matrix_x}×{matrix_y} given)"
+            "Convolution kernel exceeds the WebGL maximum of 15×15 ({matrix_x}×{matrix_y} given)"
         ));
     }
     let count = (matrix_x * matrix_y) as usize;
@@ -99,7 +102,7 @@ pub fn apply_convolution_effect_to_gl(
         .divisor
         .unwrap_or_else(|| get_auto_divisor(matrix, count));
 
-    let mut matrix_data = [0.0_f32; MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE];
+    let mut matrix_data = [0.0_f32; GL_CONVOLUTION_MATRIX_VECTORS * 4];
     matrix_data[..count].copy_from_slice(&matrix[..count]);
     let width = source.axes.width as f32;
     let height = source.axes.height as f32;
@@ -108,7 +111,7 @@ pub fn apply_convolution_effect_to_gl(
         get_gl_effect_program(state, "stylization.convolution", CONVOLUTION_FRAGMENT_SRC)?;
     return draw_gl_fullscreen_pass(state, &program, &[source.texture], Some(dest), |gl, p| {
         uniform_2f(gl, p, "u_texelSize", 1.0 / width, 1.0 / height);
-        uniform_1fv(gl, p, "u_matrix[0]", &matrix_data);
+        uniform_4fv(gl, p, "u_matrix[0]", &matrix_data);
         uniform_1i(gl, p, "u_matrixX", matrix_x as i32);
         uniform_1i(gl, p, "u_matrixY", matrix_y as i32);
         uniform_1f(gl, p, "u_divisor", divisor);
@@ -154,3 +157,6 @@ pub fn register_gl_convolution_effect(state: &mut GlRenderState) {
         None,
     );
 }
+
+// vec4 uniforms holding MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE packed weights.
+const GL_CONVOLUTION_MATRIX_VECTORS: usize = MAX_CONVOLUTION_EFFECT_GL_KERNEL_SIZE.div_ceil(4);
