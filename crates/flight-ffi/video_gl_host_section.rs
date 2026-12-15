@@ -15,6 +15,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_create_gl_video_blob_from_bytes",
         ),
         ("create_gl_video_host", "flight_create_gl_video_host"),
+        (
+            "create_gl_video_host_with_stream_codecs",
+            "flight_create_gl_video_host_with_stream_codecs",
+        ),
         ("destroy_gl_video_host", "flight_destroy_gl_video_host"),
         (
             "get_gl_video_host_capability",

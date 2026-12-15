@@ -40,6 +40,22 @@ mod check_host_scan_membership {
     }
 
     #[test]
+    fn accepts_exactly_the_public_functions_of_the_media_foundation_crate() {
+        let feature = host_feature("host-media-foundation");
+        let mut exports = crate_exports("flight-host-media-foundation-codecs");
+        assert_eq!(
+            host_seam::check_host_scan_membership(feature, &exports),
+            Ok(())
+        );
+        exports.insert("set_media_foundation_low_latency".to_string());
+        let error = host_seam::check_host_scan_membership(feature, &exports).unwrap_err();
+        assert!(
+            error.contains("unaccounted [\"set_media_foundation_low_latency\"]"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn accepts_exactly_the_public_functions_of_the_openal_crate() {
         let feature = host_feature("host-openal");
         let mut exports = crate_exports("flight-media-openal");
@@ -717,6 +733,7 @@ mod enabled_host_features {
     feature = "host-image-codecs",
     feature = "host-image-wgpu",
     all(unix, feature = "host-ipc-unix"),
+    feature = "host-media-foundation",
     feature = "host-net",
     feature = "host-openal",
     feature = "host-platform-native",
@@ -1023,6 +1040,74 @@ mod audio_codecs_build_section {
             .map(|(section, _)| section)
             .expect("the header has one guarded audio codecs host section");
         for (_, name) in host_feature("host-audio-codecs").lowerings {
+            assert!(section.contains(&format!(" {name}(")), "{name}");
+            assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
+        }
+    }
+}
+
+#[cfg(feature = "host-media-foundation")]
+mod media_foundation_build_section {
+    use super::*;
+
+    #[test]
+    fn records_every_lowering_and_omission_in_the_census() {
+        let feature = host_feature("host-media-foundation");
+        assert!(STATS.contains(&format!(
+            "FFI host feature host-media-foundation: {} crate functions lowered from flight-host-media-foundation-codecs\n",
+            feature.lowerings.len()
+        )));
+        for (source, name) in feature.lowerings {
+            assert!(
+                STATS.contains(&format!(
+                    "  host: host-media-foundation {name} <- {source}\n"
+                )),
+                "{name}"
+            );
+        }
+        for omitted in [
+            "load_media_foundation_api",
+            "register_media_foundation_video_packet_decoders",
+        ] {
+            assert!(
+                STATS.contains(&format!(
+                    "  host: host-media-foundation omitted {omitted}: "
+                )),
+                "{omitted}"
+            );
+        }
+    }
+
+    #[test]
+    fn resolves_the_lent_handles_in_the_audio_consumers() {
+        for (name, resolver) in [
+            (
+                "flight_load_audio_resource_from_bytes",
+                "ffi_resolve_media_foundation_lent_decode(audio_decode)",
+            ),
+            (
+                "flight_can_play_audio_type",
+                "ffi_resolve_media_foundation_lent_codec(host_audio_codec)",
+            ),
+        ] {
+            let start = GENERATED
+                .find(&format!("pub unsafe extern \"C\" fn {name}("))
+                .unwrap();
+            let body = &GENERATED[start..start + GENERATED[start..].find("\n}\n").unwrap()];
+            assert!(body.contains(resolver), "{name}");
+        }
+    }
+
+    #[test]
+    fn wraps_every_media_foundation_declaration_in_one_guarded_section() {
+        let section = HEADER
+            .split_once(
+                "#ifdef FLIGHT_HOST_MEDIA_FOUNDATION\ntypedef struct FlightMediaFoundationAudioHost FlightMediaFoundationAudioHost;\n",
+            )
+            .and_then(|(_, rest)| rest.split_once("#endif /* FLIGHT_HOST_MEDIA_FOUNDATION */"))
+            .map(|(section, _)| section)
+            .expect("the header has one guarded Media Foundation section");
+        for (_, name) in host_feature("host-media-foundation").lowerings {
             assert!(section.contains(&format!(" {name}(")), "{name}");
             assert_eq!(HEADER.matches(&format!(" {name}(")).count(), 1, "{name}");
         }

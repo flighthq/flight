@@ -470,6 +470,21 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_OPENAL_STREAM_TOKEN_TAG",
         tag: 181,
     },
+    TokenFamily {
+        name: "Media Foundation audio host handle",
+        tag_const: "FFI_MEDIA_FOUNDATION_HOST_TOKEN_TAG",
+        tag: 183,
+    },
+    TokenFamily {
+        name: "Media Foundation audio host lent decode capabilities",
+        tag_const: "FFI_MEDIA_FOUNDATION_DECODE_TOKEN_TAG",
+        tag: 185,
+    },
+    TokenFamily {
+        name: "Media Foundation audio host lent codec capability",
+        tag_const: "FFI_MEDIA_FOUNDATION_CODEC_TOKEN_TAG",
+        tag: 187,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

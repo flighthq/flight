@@ -1193,6 +1193,7 @@ dependencies = [
  "flight-host-image-codecs",
  "flight-host-image-wgpu",
  "flight-host-ipc-unix",
+ "flight-host-media-foundation-codecs",
  "flight-host-net",
  "flight-host-platform-native",
  "flight-host-sdl",
@@ -1204,6 +1205,7 @@ dependencies = [
  "flight-media-mixer",
  "flight-media-openal",
  "flight-sdk",
+ "flight-video-codec",
  "futures",
  "glow 0.18.0",
  "quote",
@@ -1677,6 +1679,7 @@ dependencies = [
  "flight-host-video-native",
  "flight-render-gl",
  "flight-video",
+ "flight-video-codec",
 ]
 
 [[package]]
@@ -1706,6 +1709,7 @@ dependencies = [
  "flight-host-video-native",
  "flight-render-wgpu",
  "flight-video",
+ "flight-video-codec",
  "wgpu",
 ]
 

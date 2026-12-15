@@ -115,6 +115,9 @@ fn enabled_features() -> Vec<&'static str> {
     if cfg!(all(unix, feature = "host-ipc-unix")) {
         features.push("host-ipc-unix");
     }
+    if cfg!(feature = "host-media-foundation") {
+        features.push("host-media-foundation");
+    }
     if cfg!(feature = "host-net") {
         features.push("host-net");
     }

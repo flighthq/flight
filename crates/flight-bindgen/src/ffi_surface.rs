@@ -1246,6 +1246,7 @@ pub const HOST_SECTION_GUARDS: &[(&str, &str)] = &[
     ("FLIGHT_HOST_IMAGE_CODECS", "ImageCodecs"),
     ("FLIGHT_HOST_IMAGE_WGPU", "ImageWgpu"),
     ("FLIGHT_HOST_IPC_UNIX", "IpcUnix"),
+    ("FLIGHT_HOST_MEDIA_FOUNDATION", "MediaFoundation"),
     ("FLIGHT_HOST_NET", "Net"),
     ("FLIGHT_HOST_OPENAL", "Openal"),
     ("FLIGHT_HOST_PLATFORM_NATIVE", "PlatformNative"),

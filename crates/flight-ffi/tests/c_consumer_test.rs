@@ -2226,6 +2226,31 @@ fn openal_host_section_plays_through_the_lent_capabilities_under_sanitizers() {
     }
 }
 
+// The Media Foundation section and the video owners' stream-codec creators, from strict C. Off
+// Windows Media Foundation never loads, so every Media Foundation creator returns NULL with the
+// platform named, while the video owners still take an empty or all-NULL registration list.
+// On Windows the same program checks the loaded path instead.
+#[cfg(all(
+    feature = "host-media-foundation",
+    feature = "host-video-gl",
+    feature = "host-video-wgpu"
+))]
+#[test]
+fn media_foundation_section_reports_its_platform_and_feeds_the_video_owners_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::HostMediaFoundation,
+        "media_foundation_host.c",
+        "media_foundation_host",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi media foundation host: ok"
+        );
+    }
+}
+
 // Candidate URLs and reference lists cross as handle arrays, and an external reference resolves
 // through a C fetch whose completion the caller settles after the fetch returned.
 #[cfg(feature = "host-audio-codecs")]
@@ -3730,6 +3755,15 @@ fn build_static_library_with_cargo(library: Library) -> PathBuf {
         Library::HostAudioCodecs => Some(("host-audio-codecs", "flight-ffi-host-audio-codecs")),
         #[cfg(feature = "host-openal")]
         Library::HostOpenAl => Some(("host-openal", "flight-ffi-host-openal")),
+        #[cfg(all(
+            feature = "host-media-foundation",
+            feature = "host-video-gl",
+            feature = "host-video-wgpu"
+        ))]
+        Library::HostMediaFoundation => Some((
+            "host-media-foundation,host-video-gl,host-video-wgpu",
+            "flight-ffi-host-media-foundation",
+        )),
         #[cfg(feature = "host-image-codecs")]
         Library::HostImageCodecs => Some(("host-image-codecs", "flight-ffi-host-image-codecs")),
         #[cfg(all(
@@ -3902,6 +3936,12 @@ fn static_library_identifier(library: Library) -> &'static str {
         Library::HostHeadless => "host-headless",
         #[cfg(feature = "host-openal")]
         Library::HostOpenAl => "host-openal",
+        #[cfg(all(
+            feature = "host-media-foundation",
+            feature = "host-video-gl",
+            feature = "host-video-wgpu"
+        ))]
+        Library::HostMediaFoundation => "host-media-foundation",
         #[cfg(feature = "host-image-codecs")]
         Library::HostImageCodecs => "host-image-codecs",
         #[cfg(all(
@@ -4210,6 +4250,18 @@ fn z_compile_and_link(
     let openal_section = library == Library::HostOpenAl;
     #[cfg(not(feature = "host-openal"))]
     let openal_section = false;
+    #[cfg(all(
+        feature = "host-media-foundation",
+        feature = "host-video-gl",
+        feature = "host-video-wgpu"
+    ))]
+    let media_foundation_section = library == Library::HostMediaFoundation;
+    #[cfg(not(all(
+        feature = "host-media-foundation",
+        feature = "host-video-gl",
+        feature = "host-video-wgpu"
+    )))]
+    let media_foundation_section = false;
     #[cfg(feature = "host-image-codecs")]
     let image_codecs_section = library == Library::HostImageCodecs;
     #[cfg(not(feature = "host-image-codecs"))]
@@ -4338,6 +4390,11 @@ fn z_compile_and_link(
     }
     if openal_section {
         compile.arg("-DFLIGHT_HOST_OPENAL");
+    }
+    if media_foundation_section {
+        compile.arg("-DFLIGHT_HOST_MEDIA_FOUNDATION");
+        compile.arg("-DFLIGHT_HOST_VIDEO_GL");
+        compile.arg("-DFLIGHT_HOST_VIDEO_WGPU");
     }
     if image_codecs_section || native {
         compile.arg("-DFLIGHT_HOST_IMAGE_CODECS");
@@ -4496,6 +4553,12 @@ enum Library {
     HostHeadless,
     #[cfg(feature = "host-openal")]
     HostOpenAl,
+    #[cfg(all(
+        feature = "host-media-foundation",
+        feature = "host-video-gl",
+        feature = "host-video-wgpu"
+    ))]
+    HostMediaFoundation,
     #[cfg(feature = "host-image-codecs")]
     HostImageCodecs,
     #[cfg(all(

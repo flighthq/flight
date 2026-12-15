@@ -23,6 +23,8 @@ mod image_codecs_host_section;
 mod image_wgpu_host_section;
 #[path = "ipc_unix_host_section.rs"]
 mod ipc_unix_host_section;
+#[path = "media_foundation_host_section.rs"]
+mod media_foundation_host_section;
 #[path = "net_host_section.rs"]
 mod net_host_section;
 #[path = "openal_host_section.rs"]
@@ -89,6 +91,7 @@ pub const HOST_FEATURES: &[HostFeature] = &[
     image_codecs_host_section::FEATURE,
     image_wgpu_host_section::FEATURE,
     ipc_unix_host_section::FEATURE,
+    media_foundation_host_section::FEATURE,
     net_host_section::FEATURE,
     openal_host_section::FEATURE,
     platform_native_host_section::FEATURE,
@@ -897,6 +900,9 @@ pub fn check_host_scan_membership(
     if feature.feature == audio_codecs_host_section::FEATURE.feature {
         return audio_codecs_host_section::check_exports(exports);
     }
+    if feature.feature == media_foundation_host_section::FEATURE.feature {
+        return media_foundation_host_section::check_exports(exports);
+    }
     if feature.feature == openal_host_section::FEATURE.feature {
         return openal_host_section::check_exports(exports);
     }
@@ -1021,6 +1027,9 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     }
     if feature.feature == audio_codecs_host_section::FEATURE.feature {
         return audio_codecs_host_section::generate();
+    }
+    if feature.feature == media_foundation_host_section::FEATURE.feature {
+        return media_foundation_host_section::generate();
     }
     if feature.feature == openal_host_section::FEATURE.feature {
         return openal_host_section::generate();

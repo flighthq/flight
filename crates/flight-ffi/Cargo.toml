@@ -68,6 +68,12 @@ host-audio-codecs = ["dep:flight-host-audio-codecs"]
 # device, mixer and stream capabilities it lends and its environment reverb descriptor, in the
 # header's FLIGHT_HOST_OPENAL section. Default-off and outside `native`.
 host-openal = ["dep:flight-media-openal"]
+# Links and scans flight-host-media-foundation-codecs: Windows Media Foundation, loaded at run time,
+# in the header's FLIGHT_HOST_MEDIA_FOUNDATION section: its availability and codec queries, an AAC
+# decode host lending the audio decode group and codec capability, and an H.264/H.265 stream codec
+# registration the GL and WGPU video owners take. Default-off and outside `native`; off Windows
+# every creator returns NULL.
+host-media-foundation = ["dep:flight-host-media-foundation-codecs", "dep:flight-video-codec"]
 host-headless = ["dep:flight-host-headless"]
 # Links and scans flight-host-image-codecs: an opaque native PNG and JPEG codec host and the decode
 # and encode capability groups it lends to the SDK's image consumers, in the header's
@@ -80,10 +86,10 @@ host-image-wgpu = ["dep:flight-host-image-wgpu"]
 host-ipc-unix = ["dep:flight-host-ipc-unix"]
 # Links and scans flight-host-video-gl: an opaque bounded native video playback owner and the video
 # capability it lends, in the header's FLIGHT_HOST_VIDEO_GL section.
-host-video-gl = ["dep:flight-host-video-gl"]
+host-video-gl = ["dep:flight-host-video-gl", "dep:flight-video-codec"]
 # Links and scans flight-host-video-wgpu: an opaque bounded native video playback owner and the video
 # capability it lends, in the header's FLIGHT_HOST_VIDEO_WGPU section.
-host-video-wgpu = ["dep:flight-host-video-wgpu"]
+host-video-wgpu = ["dep:flight-host-video-wgpu", "dep:flight-video-codec"]
 # The bundled native build C and Haxe consumers link: the SDL host with its native services and the
 # role hosts (net, platform identity, shell processes, image codecs, WGPU image, GL video, WGPU
 # video, audio codecs, text) in one library and one header. On Unix this also includes the
@@ -132,6 +138,8 @@ host-winit = ["dep:flight-host-winit", "native-loop"]
 flight-host-audio-codecs = { path = "../flight-host-audio-codecs", version = "0.8.0", optional = true }
 flight-media-mixer = { path = "../flight-media-mixer", version = "0.8.0", optional = true }
 flight-media-openal = { path = "../flight-media-openal", version = "0.8.0", optional = true }
+flight-host-media-foundation-codecs = { path = "../flight-host-media-foundation-codecs", version = "0.8.0", optional = true }
+flight-video-codec = { workspace = true, optional = true }
 flight-host-canvas = { path = "../flight-host-canvas", version = "0.8.0", optional = true }
 flight-host-canvas-gl = { path = "../flight-host-canvas-gl", version = "0.8.0", optional = true }
 flight-host-canvas-wgpu = { path = "../flight-host-canvas-wgpu", version = "0.8.0", optional = true }

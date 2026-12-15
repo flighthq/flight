@@ -50,14 +50,11 @@ fn ffi_resolve_gl_video_lent_capability(
     return ffi_gl_video_hosts().capabilities.get(&token).cloned();
 }
 
-#[doc = "flight-ffi section|FLIGHT_HOST_VIDEO_GL"]
-#[doc = "flight-ffi contract|Creates a bounded GL native Y4M video owner with independent provider identity, native HTTP transport, host-owned Blob object URLs and video-only codec owner. WGPU textures, audio and streaming codecs remain unsupported. Returns an owned opaque registry token, or NULL only when token minting is exhausted or construction panics."]
-#[doc = "flight-ffi ownership|owned-return|flight_destroy_gl_video_host|FfiGlVideoHostHandle"]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_create_gl_video_host() -> *mut FfiGlVideoHostHandle {
-    let Ok(mut host) = std::panic::catch_unwind(flight_host_video_gl::create_gl_video_host) else {
-        return std::ptr::null_mut();
-    };
+// Mints the owner's handle and capability loan and registers both; on token exhaustion the owner is
+// destroyed and NULL returned.
+fn ffi_register_gl_video_host(
+    mut host: flight_host_video_gl::GlVideoHost,
+) -> *mut FfiGlVideoHostHandle {
     let capability = flight_host_video_gl::get_gl_video_host_capability(&host).clone();
     let (Some(token), Some(capability_token)) = (
         ffi_mint_registry_token(FFI_GL_VIDEO_HOST_TOKEN_TAG),
@@ -78,6 +75,45 @@ pub unsafe extern "C" fn flight_create_gl_video_host() -> *mut FfiGlVideoHostHan
         },
     );
     return std::ptr::without_provenance_mut(token);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_VIDEO_GL"]
+#[doc = "flight-ffi contract|Creates a bounded GL native Y4M video owner with independent provider identity, native HTTP transport, host-owned Blob object URLs and video-only codec owner. WGPU textures, audio and streaming codecs remain unsupported. Returns an owned opaque registry token, or NULL only when token minting is exhausted or construction panics."]
+#[doc = "flight-ffi ownership|owned-return|flight_destroy_gl_video_host|FfiGlVideoHostHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gl_video_host() -> *mut FfiGlVideoHostHandle {
+    let Ok(host) = std::panic::catch_unwind(flight_host_video_gl::create_gl_video_host) else {
+        return std::ptr::null_mut();
+    };
+    return ffi_register_gl_video_host(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_VIDEO_GL"]
+#[doc = "flight-ffi contract|Creates a GL video owner like flight_create_gl_video_host whose stream registry also holds what each of count stream codec registrations adds, run once each, in order, at creation. A registration comes from a provider section, such as flight_create_media_foundation_video_stream_codec_registration (FLIGHT_HOST_MEDIA_FOUNDATION), which decodes H.264 and H.265; a later registration replaces an earlier or built-in entry with the same codec key. registrations and each entry are borrowed for this call only and stay the caller's to free; a NULL entry is skipped, and NULL registrations is accepted only with count 0. Returns an owned opaque registry token, or NULL for NULL registrations with a nonzero count, exhausted token minting, or a construction panic."]
+#[doc = "flight-ffi ownership|owned-return|flight_destroy_gl_video_host|FfiGlVideoHostHandle"]
+#[doc = "flight-ffi nullable|registrations"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_gl_video_host_with_stream_codecs(
+    registrations: *const *const std::ffi::c_void,
+    count: usize,
+) -> *mut FfiGlVideoHostHandle {
+    if registrations.is_null() && count != 0 {
+        return std::ptr::null_mut();
+    }
+    let entries = unsafe { ffi_slice_from_raw_parts(registrations, count) };
+    let registrations: Vec<flight_video_codec::VideoStreamCodecRegistration> = entries
+        .iter()
+        .filter_map(|entry| {
+            unsafe { entry.cast::<flight_video_codec::VideoStreamCodecRegistration>().as_ref() }
+                .cloned()
+        })
+        .collect();
+    let Ok(host) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        flight_host_video_gl::create_gl_video_host_with_stream_codecs(&registrations)
+    })) else {
+        return std::ptr::null_mut();
+    };
+    return ffi_register_gl_video_host(host);
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_VIDEO_GL"]
