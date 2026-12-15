@@ -21,7 +21,9 @@ use flight_entity::{Ref, allocate_entity};
 use flight_font::{GlyphAntialiasing, GlyphHinting};
 use flight_geometry::Rectangle;
 use flight_node::{Node, NodeRef, invalidate_node_local_bounds, invalidate_node_local_content};
-use flight_scene2d::{Node2DRuntime, Node2DRuntimeMethods, create_node2d, create_node2d_runtime};
+use flight_scene2d::{
+    Node2DRuntime, Node2DRuntimeMethods, RasterScaleMode, create_node2d, create_node2d_runtime,
+};
 use flight_signals::{create_signal, emit_signal};
 use flight_textformat::create_text_format_range;
 use flight_textformat::{TextFormat, TextFormatRange, merge_text_format};
@@ -116,7 +118,7 @@ pub fn initialize_rich_text_data(out: &mut RichTextData) {
     out.mouse_wheel_enabled = true;
     out.multiline = true;
     out.raster_scale = 1.0;
-    out.raster_scale_mode = TextRasterScaleMode::Display;
+    out.raster_scale_mode = RasterScaleMode::Display;
     out.scroll_h = 0.0;
     out.scroll_v = 1.0;
     out.selectable = true;

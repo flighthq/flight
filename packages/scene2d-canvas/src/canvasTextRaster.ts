@@ -1,6 +1,6 @@
+import type { RasterScaleMode } from '@flighthq/scene2d/contract';
 import { explainCanvasTextRaster, setCanvasTextRaster } from '@flighthq/surface/contract';
 import type { CanvasTextRaster, CanvasTextRasterExplanation } from '@flighthq/surface/contract';
-import type { TextRasterScaleMode } from '@flighthq/text/contract';
 
 import { getCanvasActiveRenderPass } from './canvasRenderPass.ts';
 import { getCanvasRenderStateRuntime } from './canvasRenderState.ts';
@@ -29,7 +29,7 @@ export function explainCanvasScene2DTextRaster(
   out: CanvasTextRasterExplanation,
   state: CanvasRenderState,
   raster: Readonly<CanvasTextRaster>,
-  rasterScaleMode: TextRasterScaleMode,
+  rasterScaleMode: RasterScaleMode,
 ): void {
   const host = getCanvasRenderStateRuntime(state).canvasHost;
   if (host !== undefined) {

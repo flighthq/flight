@@ -26,5 +26,3 @@ mod flight_text_text_label_test;
 mod flight_text_text_layout_context_test;
 #[path = "text_layout_runtime_test.rs"]
 mod flight_text_text_layout_runtime_test;
-#[path = "text_raster_test.rs"]
-mod flight_text_text_raster_test;

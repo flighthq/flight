@@ -5,8 +5,8 @@
 //! stream replays into an offscreen 2D canvas through the registered rasterizer, and the result
 //! draws as one textured quad. Mirrors scene2d-gl's raster shape renderer.
 
-use flight_geometry::create_matrix;
-use flight_node::{get_node_local_bounds_rectangle, get_node_local_content_revision};
+use flight_geometry::{create_matrix, create_rectangle, create_vector2};
+use flight_node::{Node, get_node_local_bounds_rectangle, get_node_local_content_revision};
 use flight_render::{
     BatchFormat, NodeRenderer, RenderProxy2D, RenderRegistryTable, RenderState,
     create_canvas_host_surface, destroy_canvas_host_surface, emit_render_registry_miss,
@@ -15,6 +15,10 @@ use flight_render_wgpu::{
     WgpuRenderState, bind_wgpu_image_resource_texture, get_wgpu_render_state_runtime,
     get_wgpu_render_state_runtime_mut,
 };
+use flight_scene2d::{
+    RasterScaleMode, compute_raster_origin, compute_raster_pixel_ratio, compute_raster_rectangle,
+};
+use flight_shape::Shape;
 use flight_shape::contract::SHAPE_KIND;
 
 use crate::scene2d_wgpu_runtime::{ensure_scene2d_wgpu_runtime, invalidate_wgpu_surface_image};
@@ -53,7 +57,7 @@ pub fn draw_wgpu_raster_shape(
         return;
     }
 
-    let (commands, version) = {
+    let (commands, version, (raster_scale_mode, raster_scale)) = {
         let source = render_proxy.source.read().unwrap();
         let Some(commands) = get_wgpu_shape_commands(&*source) else {
             return;
@@ -61,6 +65,7 @@ pub fn draw_wgpu_raster_shape(
         (
             commands.to_vec(),
             get_node_local_content_revision(&*source) as i64,
+            get_wgpu_shape_raster_scale(&*source),
         )
     };
     if commands.is_empty() || render_proxy.renderer_data.is_none() {
@@ -87,13 +92,20 @@ pub fn draw_wgpu_raster_shape(
         return;
     };
     let bounds = get_node_local_bounds_rectangle(&render_proxy.source);
-    let w = bounds.width.ceil();
-    let h = bounds.height.ceil();
-    if w <= 0.0 || h <= 0.0 {
+    if bounds.width <= 0.0 || bounds.height <= 0.0 {
         return;
     }
 
-    let pixel_ratio = state.render_state().pixel_ratio;
+    // The raster is sized at the scale the shape asks for, over its bounds grown outward to whole
+    // raster pixels, so the texture holds exactly w * pixel_ratio by h * pixel_ratio pixels and the quad
+    // covers exactly that rectangle: each texel lands on one pixel cell, unstretched.
+    let display_pixel_ratio = state.render_state().pixel_ratio;
+    let pixel_ratio =
+        compute_raster_pixel_ratio(raster_scale_mode, raster_scale, display_pixel_ratio);
+    let mut raster = create_rectangle(0.0, 0.0, 0.0, 0.0);
+    compute_raster_rectangle(&mut raster, &bounds, pixel_ratio);
+    let w = raster.width;
+    let h = raster.height;
     let (Some(canvas_host), Some(image_host)) =
         (state.canvas_host.clone(), state.image_host.clone())
     else {
@@ -112,15 +124,15 @@ pub fn draw_wgpu_raster_shape(
         || h != f64::from(shape_data.last_h)
         || pixel_ratio != f64::from(shape_data.last_pixel_ratio)
     {
-        let pw = (w * pixel_ratio).ceil();
-        let ph = (h * pixel_ratio).ceil();
+        let pw = (w * pixel_ratio).round();
+        let ph = (h * pixel_ratio).round();
         let old_pw = if shape_data.last_w > 0.0 {
-            (shape_data.last_w * shape_data.last_pixel_ratio).ceil()
+            (shape_data.last_w * shape_data.last_pixel_ratio).round()
         } else {
             0.0
         };
         let old_ph = if shape_data.last_h > 0.0 {
-            (shape_data.last_h * shape_data.last_pixel_ratio).ceil()
+            (shape_data.last_h * shape_data.last_pixel_ratio).round()
         } else {
             0.0
         };
@@ -147,10 +159,10 @@ pub fn draw_wgpu_raster_shape(
             0.0,
             0.0,
             pixel_ratio,
-            -bounds.x * pixel_ratio,
-            -bounds.y * pixel_ratio,
+            -raster.x * pixel_ratio,
+            -raster.y * pixel_ratio,
         );
-        context.clear_rect(bounds.x, bounds.y, w, h);
+        context.clear_rect(raster.x, raster.y, w, h);
         rasterizer(&context_handle, &commands, state);
         context.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         if let Some(image) = &shape_data.image {
@@ -165,8 +177,9 @@ pub fn draw_wgpu_raster_shape(
     ensure_wgpu_quad_batch_resources(state);
 
     let t = &render_proxy.transform_2d;
-    let tx = t.tx + t.a * bounds.x + t.c * bounds.y;
-    let ty = t.ty + t.b * bounds.x + t.d * bounds.y;
+    let mut origin = create_vector2(0.0, 0.0);
+    compute_raster_origin(&mut origin, t, &raster, display_pixel_ratio);
+    let (tx, ty) = (origin.x, origin.y);
 
     let Some(image) = shape_data.image.clone() else {
         return;
@@ -216,4 +229,14 @@ pub fn draw_wgpu_raster_shape(
         start_instance,
     );
     get_wgpu_render_state_runtime_mut(state).quad_batch_writer_count += 1;
+}
+
+// The raster scale a shape-family node asks to be rasterized at. A plain Shape carries its own; morph and
+// scale9 shapes follow the display.
+// flight-lint: allow(f64) the raster scale is an f64 CPU value (Task Q)
+fn get_wgpu_shape_raster_scale(node: &dyn Node) -> (RasterScaleMode, f64) {
+    if let Some(shape) = node.as_any().downcast_ref::<Shape>() {
+        return (shape.data.raster_scale_mode, shape.data.raster_scale);
+    }
+    return (RasterScaleMode::Display, 1.0);
 }

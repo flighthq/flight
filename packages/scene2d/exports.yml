@@ -1,4 +1,7 @@
 protected:
+  - computeRasterOrigin
+  - computeRasterPixelRatio
+  - computeRasterRectangle
   - createHtmlViewData
   - createScale9SpriteData
   - createScene2DSignals

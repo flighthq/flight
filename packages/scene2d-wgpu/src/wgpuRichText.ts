@@ -11,6 +11,7 @@ import {
 import type { WgpuRenderState } from '@flighthq/render-wgpu/contract';
 import { createCanvasHostSurface, destroyCanvasHostSurface } from '@flighthq/render/contract';
 import type { RenderProxy2D, RenderState, Scene2DRenderer } from '@flighthq/render/contract';
+import { computeRasterPixelRatio } from '@flighthq/scene2d/contract';
 import { setCanvasTextRaster } from '@flighthq/surface/contract';
 import type { CanvasSurface } from '@flighthq/surface/contract';
 import {
@@ -18,7 +19,6 @@ import {
   computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
-  computeTextRasterPixelRatio,
   getRichTextContent,
   getRichTextPasswordCharacter,
   getRichTextRuntime,
@@ -103,7 +103,7 @@ export function drawWgpuRichTextWithOverlay(
   const maxTexDim = state.device.limits.maxTextureDimension2D;
   // The field rasterizes by its own controls, not the renderer's: its scale (the display's, or a fixed
   // one the transform then stretches), its glyph raster, and its sampling below.
-  const pixelRatio = computeTextRasterPixelRatio(data.rasterScaleMode, data.rasterScale, state.pixelRatio);
+  const pixelRatio = computeRasterPixelRatio(data.rasterScaleMode, data.rasterScale, state.pixelRatio);
   const maxLogical = Math.floor(maxTexDim / pixelRatio);
   const fieldW = Math.min(Math.ceil(computeTextBoundsWidth(data, result)), maxLogical);
   const fieldH = Math.min(Math.ceil(computeTextBoundsHeight(data, result)), maxLogical);

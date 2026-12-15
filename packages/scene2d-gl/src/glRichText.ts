@@ -9,6 +9,7 @@ import { getGlRenderStateRuntime, resolveGlShader } from '@flighthq/render-gl/co
 import type { GlRenderState } from '@flighthq/render-gl/contract';
 import { createCanvasHostSurface, destroyCanvasHostSurface } from '@flighthq/render/contract';
 import type { RenderProxy2D, Scene2DRenderer } from '@flighthq/render/contract';
+import { computeRasterPixelRatio } from '@flighthq/scene2d/contract';
 import { setCanvasTextRaster } from '@flighthq/surface/contract';
 import type { CanvasSurface } from '@flighthq/surface/contract';
 import {
@@ -16,7 +17,6 @@ import {
   computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
-  computeTextRasterPixelRatio,
   getRichTextContent,
   getRichTextPasswordCharacter,
   getRichTextRuntime,
@@ -101,7 +101,7 @@ export function drawGlRichTextWithOverlay(
 
   // The field rasterizes by its own controls, not the renderer's: its scale (the display's, or a fixed
   // one the transform then stretches), its glyph raster, and its sampling below.
-  const pixelRatio = computeTextRasterPixelRatio(data.rasterScaleMode, data.rasterScale, state.pixelRatio);
+  const pixelRatio = computeRasterPixelRatio(data.rasterScaleMode, data.rasterScale, state.pixelRatio);
   const pw = Math.ceil(fieldW * pixelRatio);
   const ph = Math.ceil(fieldH * pixelRatio);
   surface = _ensureGlRichTextSurface(state, richTextData, pw, ph);

@@ -246,7 +246,7 @@ mod draw_gl_rich_text {
         let fixed = make_rich_text_node("hello");
         {
             let mut fixed = fixed.write().unwrap();
-            fixed.data.raster_scale_mode = flight_text::TextRasterScaleMode::Fixed;
+            fixed.data.raster_scale_mode = flight_scene2d::RasterScaleMode::Fixed;
             fixed.data.raster_scale = 3.0 * state.render.pixel_ratio;
         }
         let fixed = draw(&mut state, &fixed);

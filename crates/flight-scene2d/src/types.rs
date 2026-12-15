@@ -882,3 +882,14 @@ flight_entity::impl_entity!(Scene2DSignals);
 flight_entity::impl_entity!(Scene2DKindUsage);
 flight_node::impl_renderer_data!(SpriteIdentityRendererData);
 flight_entity::impl_entity!(Scene2DSlotReference);
+
+/// Which scale a node rasterizes its own content at (TS `RasterScaleMode`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u32)]
+pub enum RasterScaleMode {
+    /// The display's pixel ratio: the node re-rasterizes when it changes.
+    #[default]
+    Display = 0,
+    /// The node's `raster_scale`: rasterized once, then stretched by the transform.
+    Fixed = 1,
+}

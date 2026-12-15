@@ -210,7 +210,7 @@ mod draw_wgpu_rich_text {
         {
             let ratio = flight_render::RenderState::render_state(&state).pixel_ratio;
             let mut fixed = fixed.write().unwrap();
-            fixed.data.raster_scale_mode = flight_text::TextRasterScaleMode::Fixed;
+            fixed.data.raster_scale_mode = flight_scene2d::RasterScaleMode::Fixed;
             fixed.data.raster_scale = 3.0 * ratio;
         }
         let display_proxy = create_test_rich_text_proxy(&mut state, &display);

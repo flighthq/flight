@@ -10,13 +10,13 @@ import { getGlRenderStateRuntime } from '@flighthq/render-gl/contract';
 import type { GlRenderState } from '@flighthq/render-gl/contract';
 import { createCanvasHostSurface, destroyCanvasHostSurface, BatchFormat } from '@flighthq/render/contract';
 import type { RenderProxy2D, Scene2DRenderer } from '@flighthq/render/contract';
+import { computeRasterPixelRatio } from '@flighthq/scene2d/contract';
 import { setCanvasTextRaster } from '@flighthq/surface/contract';
 import type { CanvasSurface, CanvasTextRaster } from '@flighthq/surface/contract';
 import {
   computeTextFormatFontKerningString,
   computeTextFormatFontString,
   computeTextFormatLetterSpacingString,
-  computeTextRasterPixelRatio,
   getTextLabelRuntime,
   getTextLayoutResult,
 } from '@flighthq/text/contract';
@@ -92,11 +92,7 @@ export function drawGlTextLabel(state: GlRenderState, renderProxy: RenderProxy2D
   if (surface === null) return;
   // The label rasterizes by its own controls, not the renderer's: its scale (the display's, or a fixed
   // one the transform then stretches), its glyph raster, and its sampling below.
-  const pixelRatio = computeTextRasterPixelRatio(
-    source.data.rasterScaleMode,
-    source.data.rasterScale,
-    state.pixelRatio,
-  );
+  const pixelRatio = computeRasterPixelRatio(source.data.rasterScaleMode, source.data.rasterScale, state.pixelRatio);
   const raster: CanvasTextRaster = {
     antialiasing: source.data.antialiasing,
     fractionalPositioning: source.data.fractionalPositioning,

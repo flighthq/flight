@@ -220,7 +220,7 @@ mod draw_wgpu_text_label {
                 .as_any_mut()
                 .downcast_mut::<flight_text::TextLabel>()
                 .unwrap();
-            label.data.raster_scale_mode = flight_text::TextRasterScaleMode::Fixed;
+            label.data.raster_scale_mode = flight_scene2d::RasterScaleMode::Fixed;
             label.data.raster_scale = 3.0;
         }
         draw_wgpu_text_label(&mut state, &proxy);

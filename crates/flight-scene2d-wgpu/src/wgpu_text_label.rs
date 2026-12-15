@@ -18,11 +18,11 @@ use flight_render_wgpu::{
     WgpuRenderState, bind_wgpu_image_resource_texture, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut,
 };
+use flight_scene2d::compute_raster_pixel_ratio;
 use flight_surface::{CanvasSurface, CanvasTextRaster, SurfaceRef, set_canvas_text_raster};
 use flight_text::contract::{
     TextLabel, compute_text_format_font_string, compute_text_format_letter_spacing_string,
-    compute_text_raster_pixel_ratio, get_text_label_runtime, get_text_layout_context_font_metrics,
-    get_text_layout_result,
+    get_text_label_runtime, get_text_layout_context_font_metrics, get_text_layout_result,
 };
 use flight_textformat::create_text_format_range;
 use flight_textlayout::contract::{
@@ -140,7 +140,7 @@ pub fn draw_wgpu_text_label(
     );
     // The label rasterizes by its own controls, not the renderer's: its scale (the display's, or a
     // fixed one the transform then stretches), its glyph raster, and its sampling below.
-    let pixel_ratio = compute_text_raster_pixel_ratio(
+    let pixel_ratio = compute_raster_pixel_ratio(
         source.data.raster_scale_mode,
         source.data.raster_scale,
         state.render_state().pixel_ratio,

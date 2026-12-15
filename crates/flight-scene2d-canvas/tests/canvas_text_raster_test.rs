@@ -1,9 +1,9 @@
+use flight_scene2d::RasterScaleMode;
 use flight_scene2d_canvas::*;
 use flight_surface::{
     CanvasTextRasterExplanationReason, create_canvas_text_raster,
     create_canvas_text_raster_explanation,
 };
-use flight_text::contract::TextRasterScaleMode;
 
 use crate::support::{create_test_canvas, create_test_canvas_render_state, test_default};
 
@@ -28,10 +28,10 @@ mod explain_canvas_scene2d_text_raster {
         let state = create_test_canvas_render_state(&canvas);
         let mut out = create_canvas_text_raster_explanation();
         let raster = create_canvas_text_raster();
-        explain_canvas_scene2d_text_raster(&mut out, &state, &raster, TextRasterScaleMode::Display);
+        explain_canvas_scene2d_text_raster(&mut out, &state, &raster, RasterScaleMode::Display);
         assert_eq!(out.reason, CanvasTextRasterExplanationReason::Applied);
         assert!(out.unsupported.is_empty());
-        explain_canvas_scene2d_text_raster(&mut out, &state, &raster, TextRasterScaleMode::Fixed);
+        explain_canvas_scene2d_text_raster(&mut out, &state, &raster, RasterScaleMode::Fixed);
         assert_eq!(out.unsupported, vec!["rasterScale"]);
     }
 
@@ -48,7 +48,7 @@ mod explain_canvas_scene2d_text_raster {
             &mut out,
             &state,
             &create_canvas_text_raster(),
-            TextRasterScaleMode::Fixed,
+            RasterScaleMode::Fixed,
         );
         assert_eq!(
             out.reason,

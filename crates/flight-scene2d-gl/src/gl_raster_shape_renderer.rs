@@ -2,13 +2,14 @@
 
 // flight-lint: allow-file(contract-vocabulary) D17 node renderers are backend-typed dispatch tables over thread-bound render-gl state
 
-use flight_geometry::create_matrix;
+use flight_geometry::{create_matrix, create_rectangle, create_vector2};
 use flight_node::{get_node_local_bounds_rectangle, get_node_local_content_revision};
 use flight_render::{
     BatchFormat, NodeRenderer, RenderProxy2D, RenderRegistryTable, create_canvas_host_surface,
     destroy_canvas_host_surface, emit_render_registry_miss,
 };
 use flight_render_gl::{GlRenderState, bind_gl_image_resource_texture};
+use flight_scene2d::{compute_raster_origin, compute_raster_pixel_ratio, compute_raster_rectangle};
 use flight_shape::contract::SHAPE_KIND;
 use flight_surface::SurfaceRef;
 use flight_texture::TextureColorSpace;
@@ -21,7 +22,7 @@ use crate::gl_quad_batch_writer::{
     QUAD_BATCH_INSTANCE_FLOATS, ensure_gl_quad_batch_shader, prepare_gl_quad_batch_write,
     record_gl_quad_batch_color_scale_bias, write_gl_quad_batch_instance,
 };
-use crate::gl_shape_commands::get_gl_shape_commands;
+use crate::gl_shape_commands::{get_gl_shape_commands, get_gl_shape_raster_scale};
 use crate::gl_shape_data::{
     acquire_gl_shape_raster_surface, create_gl_shape_data, delete_gl_premultiplied_image_texture,
     destroy_gl_shape_data, get_gl_shape_data,
@@ -75,17 +76,23 @@ pub fn draw_gl_raster_shape(
     let source = render_proxy.source.read().unwrap();
     let commands = get_gl_shape_commands(&*source).unwrap_or(&[]);
     let version = i64::from(get_node_local_content_revision(&*source));
-    let w = bounds.width.ceil();
-    let h = bounds.height.ceil();
-    if w <= 0.0 || h <= 0.0 {
+    if bounds.width <= 0.0 || bounds.height <= 0.0 {
         return;
     }
 
-    // The raster is the shape's own pixels, so it is sized in device pixels and the replay is
-    // pre-scaled to match. The quad below stays in local units and samples the whole texture, so a
-    // denser raster is only sharper. The pixel ratio joins the invalidation check because a state
-    // that changes it must re-rasterize at the new density.
-    let pixel_ratio = state.render.pixel_ratio;
+    // The raster is the shape's own pixels at the scale it asks for: the display's pixel ratio, or a
+    // fixed scale the transform then stretches. Its rectangle is the bounds grown outward to whole
+    // raster pixels, so the texture holds exactly w * pixel_ratio by h * pixel_ratio pixels and the
+    // quad below covers exactly that rectangle: each texel lands on one pixel cell, unstretched. The
+    // pixel ratio joins the invalidation check because a changed scale must re-rasterize.
+    let (raster_scale_mode, raster_scale) = get_gl_shape_raster_scale(&*source);
+    let display_pixel_ratio = state.render.pixel_ratio;
+    let pixel_ratio =
+        compute_raster_pixel_ratio(raster_scale_mode, raster_scale, display_pixel_ratio);
+    let mut raster = create_rectangle(0.0, 0.0, 0.0, 0.0);
+    compute_raster_rectangle(&mut raster, &bounds, pixel_ratio);
+    let w = raster.width;
+    let h = raster.height;
     let (Some(canvas_host), Some(image_host)) =
         (state.canvas_host.clone(), state.image_host.clone())
     else {
@@ -108,15 +115,15 @@ pub fn draw_gl_raster_shape(
         || h != f64::from(shape_data.last_h)
         || pixel_ratio != f64::from(shape_data.last_pixel_ratio)
     {
-        let pw = (w * pixel_ratio).ceil();
-        let ph = (h * pixel_ratio).ceil();
+        let pw = (w * pixel_ratio).round();
+        let ph = (h * pixel_ratio).round();
         let old_pw = if shape_data.last_w > 0.0 {
-            (shape_data.last_w * shape_data.last_pixel_ratio).ceil()
+            (shape_data.last_w * shape_data.last_pixel_ratio).round()
         } else {
             0.0
         };
         let old_ph = if shape_data.last_h > 0.0 {
-            (shape_data.last_h * shape_data.last_pixel_ratio).ceil()
+            (shape_data.last_h * shape_data.last_pixel_ratio).round()
         } else {
             0.0
         };
@@ -154,10 +161,10 @@ pub fn draw_gl_raster_shape(
             0.0,
             0.0,
             pixel_ratio,
-            -bounds.x * pixel_ratio,
-            -bounds.y * pixel_ratio,
+            -raster.x * pixel_ratio,
+            -raster.y * pixel_ratio,
         );
-        canvas.clear_rect(bounds.x, bounds.y, w, h);
+        canvas.clear_rect(raster.x, raster.y, w, h);
         rasterizer(&context, commands, state);
         canvas.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         // Re-reads the surface dimensions and bumps the resource version so the batch's
@@ -177,8 +184,9 @@ pub fn draw_gl_raster_shape(
     ensure_gl_quad_batch_shader(state);
 
     let t = &render_proxy.transform_2d;
-    let tx = t.tx + t.a * bounds.x + t.c * bounds.y;
-    let ty = t.ty + t.b * bounds.x + t.d * bounds.y;
+    let mut origin = create_vector2(0.0, 0.0);
+    compute_raster_origin(&mut origin, t, &raster, display_pixel_ratio);
+    let (tx, ty) = (origin.x, origin.y);
 
     let Some(image) = image else {
         return;

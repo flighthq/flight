@@ -2,8 +2,8 @@
 
 use flight_node::NodeRef;
 use flight_render::{
-    BatchFormat, RenderRegistriesMiss, RenderRegistryTable, enable_render_registries_guards,
-    explain_render_registries_misses,
+    BatchFormat, RenderRegistriesMiss, RenderRegistryTable, RenderState,
+    enable_render_registries_guards, explain_render_registries_misses,
 };
 use flight_render_wgpu::*;
 use flight_scene2d_wgpu::contract::*;
@@ -17,6 +17,55 @@ fn writer_count(state: &WgpuRenderState) -> u32 {
 
 mod draw_wgpu_raster_shape {
     use super::*;
+
+    // Fractional bounds grow to whole raster pixels: device x 0.75..15.75 becomes 0..16 and y
+    // 0.375..3.375 becomes 0..4, so the texture holds the rectangle's pixels without stretching.
+    #[test]
+    fn rasterizes_over_bounds_grown_to_whole_pixels_at_a_fractional_pixel_ratio() {
+        let mut state = create_test_state_in_pass();
+        let hosts = set_test_hosts(&mut state);
+        state.render_state_mut().pixel_ratio = 1.5;
+        register_wgpu_standard_material(&mut state);
+        let (rasterizer, _calls) = create_test_counting_rasterizer();
+        register_wgpu_shape_rasterizer(&mut state, Some(rasterizer));
+        let shape = flight_shape::create_shape();
+        flight_shape::append_shape_begin_fill(&shape, 0x00cc00ff, None);
+        flight_shape::append_shape_rectangle(&shape, 0.5, 0.25, 10.0, 2.0);
+        flight_shape::append_shape_end_fill(&shape);
+        let bounds_state = shape.read().unwrap().data.bounds_state.clone();
+        flight_shape::register_default_shape_bounds_commands(&bounds_state);
+        let node: NodeRef = shape;
+        let proxy = create_test_shape_proxy(&mut state, &node);
+
+        draw_wgpu_raster_shape(&mut state, &proxy);
+
+        assert_eq!(hosts.last_size(), (16.0, 4.0));
+        submit_wgpu_frame(&mut state);
+    }
+
+    // A fixed raster scale rasterizes once at that scale; a later display ratio change does not
+    // re-rasterize, because the transform stretches the fixed raster instead.
+    #[test]
+    fn rasterizes_once_at_a_fixed_raster_scale_and_ignores_display_ratio_changes() {
+        let mut state = create_test_state_in_pass();
+        let hosts = set_test_hosts(&mut state);
+        register_wgpu_standard_material(&mut state);
+        let (rasterizer, calls) = create_test_counting_rasterizer();
+        register_wgpu_shape_rasterizer(&mut state, Some(rasterizer));
+        let shape = create_test_solid_shape();
+        shape.write().unwrap().data.raster_scale = 4.0;
+        shape.write().unwrap().data.raster_scale_mode = flight_scene2d::RasterScaleMode::Fixed;
+        let node: NodeRef = shape;
+        let proxy = create_test_shape_proxy(&mut state, &node);
+
+        draw_wgpu_raster_shape(&mut state, &proxy);
+        state.render_state_mut().pixel_ratio = 2.0;
+        draw_wgpu_raster_shape(&mut state, &proxy);
+
+        assert_eq!(calls.lock().unwrap().len(), 1);
+        assert_eq!(hosts.last_size(), (128.0, 96.0));
+        submit_wgpu_frame(&mut state);
+    }
 
     #[test]
     fn rasterizes_a_fill_the_mesh_path_could_have_tessellated_which_is_what_pinning_this_strategy_means()

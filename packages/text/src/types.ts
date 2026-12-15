@@ -1,6 +1,6 @@
 import type { EntityRaw } from '@flighthq/entity/contract';
 import type { GlyphAntialiasing, GlyphHinting } from '@flighthq/font/contract';
-import type { Node2D, Node2DData, Node2DRuntime } from '@flighthq/scene2d/contract';
+import type { Node2D, Node2DData, Node2DRuntime, RasterScaleMode } from '@flighthq/scene2d/contract';
 import type { Signal } from '@flighthq/signals/contract';
 import type { TextFormat, TextFormatAlign, TextFormatRangeRaw as TextFormatRange } from '@flighthq/textformat/contract';
 import type {
@@ -24,17 +24,13 @@ export interface TextLabelData extends Node2DData {
   height: number;
   hinting: GlyphHinting;
   rasterScale: number;
-  rasterScaleMode: TextRasterScaleMode;
+  rasterScaleMode: RasterScaleMode;
   smoothing: boolean;
   text: string;
   textFormat: TextFormat;
   verticalAlign: TextVerticalAlign;
   width: number;
 }
-
-// Which scale a text node rasterizes at: 'display' follows the display's pixel ratio; 'fixed' uses the
-// node's rasterScale, rasterized once and stretched by the transform.
-export type TextRasterScaleMode = 'display' | 'fixed';
 
 export interface TextLabelRuntime extends Node2DRuntime {
   buildTextLayoutParams: (source: Readonly<TextLabel>, measure: TextMeasureFunction) => TextLayoutParams;

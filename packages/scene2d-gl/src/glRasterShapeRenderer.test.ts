@@ -99,6 +99,27 @@ function makeShapeNode(data: Record<string, unknown>, rendererData: unknown = ma
   } as unknown as RenderProxy2D;
 }
 
+// Records each raster surface the host creates, and the replay transform set on it.
+function recordTestRasterSurfaces(state: { canvasHost: unknown }): {
+  sizes: number[][];
+  transforms: number[][];
+} {
+  const record = { sizes: [] as number[][], transforms: [] as number[][] };
+  const host = state.canvasHost as HostCanvasCapability;
+  const createSurface = host.createSurface;
+  host.createSurface = (width: number, height: number) => {
+    record.sizes.push([width, height]);
+    const surface = createSurface(width, height) as unknown as { context: CanvasRenderingContext2D };
+    const setTransform = surface.context.setTransform.bind(surface.context);
+    surface.context.setTransform = ((...args: number[]) => {
+      if (args[0] !== 1) record.transforms.push(args);
+      (setTransform as (...values: number[]) => void)(...args);
+    }) as never;
+    return surface as unknown as CanvasSurface;
+  };
+  return record;
+}
+
 // A plain solid rectangle — precisely the shape the mesh strategy would tessellate.
 function solidShape() {
   const shape = createShape();
@@ -109,6 +130,49 @@ function solidShape() {
 }
 
 describe('drawGlRasterShape', () => {
+  it('rasterizes over bounds grown to whole pixels, so fractional bounds keep the texel grid on the pixel grid', () => {
+    vi.mocked(flightNode.getNodeLocalBoundsRectangle).mockImplementation((() => ({
+      x: 0.5,
+      y: 0.25,
+      width: 10,
+      height: 2,
+    })) as never);
+    const { state } = createGlState();
+    setTestRasterHosts(state);
+    const created = recordTestRasterSurfaces(state);
+    state.pixelRatio = 1.5;
+    registerGlStandardMaterial(state);
+    registerGlShapeRasterizer(state, vi.fn());
+
+    drawGlRasterShape(state, makeShapeNode({ commands: solidShape().data.commands, version: 1 }));
+
+    // Device span x 0.75..15.75 grows to 0..16 and y 0.375..3.375 to 0..4, replayed from the grid origin.
+    expect(created.sizes.filter(([width]) => width > 1)).toEqual([[16, 4]]);
+    expect(created.transforms[0].map((value) => value + 0)).toEqual([1.5, 0, 0, 1.5, 0, 0]);
+  });
+
+  it('rasterizes once at a fixed raster scale and ignores later display ratio changes', () => {
+    const { state } = createGlState();
+    setTestRasterHosts(state);
+    const created = recordTestRasterSurfaces(state);
+    registerGlStandardMaterial(state);
+    const rasterizer = vi.fn();
+    registerGlShapeRasterizer(state, rasterizer);
+    const node = makeShapeNode({
+      commands: solidShape().data.commands,
+      version: 1,
+      rasterScale: 4,
+      rasterScaleMode: 'fixed',
+    });
+
+    drawGlRasterShape(state, node);
+    state.pixelRatio = 2;
+    drawGlRasterShape(state, node);
+
+    expect(created.sizes.filter(([width]) => width > 1)).toEqual([[256, 192]]);
+    expect(rasterizer).toHaveBeenCalledTimes(1);
+  });
+
   it('rasterizes a fill the mesh path could have tessellated, which is what pinning this strategy means', () => {
     // The behavioural difference from glShapeRenderer: no tessellation is attempted first, so a
     // solid rectangle still goes through the canvas replay.

@@ -23,12 +23,13 @@ use flight_render_wgpu::{
     get_wgpu_render_state_device_resources, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, resolve_wgpu_apply_blend_mode,
 };
+use flight_scene2d::compute_raster_pixel_ratio;
 use flight_surface::{CanvasSurface, CanvasTextRaster, SurfaceRef, set_canvas_text_raster};
 use flight_text::contract::{
     RichText, RichTextData, compute_rich_text_content, compute_text_format_font_string,
-    compute_text_format_letter_spacing_string, compute_text_raster_pixel_ratio,
-    get_rich_text_content, get_rich_text_password_character, get_rich_text_runtime,
-    get_rich_text_scroll_y_offset, get_text_layout_context_font_metrics, get_text_layout_result,
+    compute_text_format_letter_spacing_string, get_rich_text_content,
+    get_rich_text_password_character, get_rich_text_runtime, get_rich_text_scroll_y_offset,
+    get_text_layout_context_font_metrics, get_text_layout_result,
 };
 use flight_textlayout::contract::{
     TextAutoSize, TextBoundsSpec, TextFontMetricsFunction, TextFormatRange, TextLayoutParams,
@@ -262,7 +263,7 @@ pub fn draw_wgpu_rich_text_with_overlay(
     );
     // The field rasterizes by its own controls, not the renderer's: its scale (the display's, or a
     // fixed one the transform then stretches), its glyph raster, and its sampling below.
-    let pixel_ratio = compute_text_raster_pixel_ratio(
+    let pixel_ratio = compute_raster_pixel_ratio(
         data.raster_scale_mode,
         data.raster_scale,
         state.render_state().pixel_ratio,

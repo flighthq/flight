@@ -1,3 +1,4 @@
+import { createRectangle, createVector2 } from '@flighthq/geometry/contract';
 import { invalidateImageResource } from '@flighthq/image/contract';
 import { getNodeLocalBoundsRectangle, getNodeLocalContentRevision } from '@flighthq/node/contract';
 import { bindWgpuImageResourceTexture, resolveWgpuQuadMaterialRenderer } from '@flighthq/render-wgpu/contract';
@@ -6,6 +7,7 @@ import type { WgpuRenderState } from '@flighthq/render-wgpu/contract';
 import { createCanvasHostSurface, destroyCanvasHostSurface, BatchFormat } from '@flighthq/render/contract';
 import { RenderRegistryTable } from '@flighthq/render/contract';
 import type { RenderProxy2D, Scene2DRenderer } from '@flighthq/render/contract';
+import { computeRasterOrigin, computeRasterPixelRatio, computeRasterRectangle } from '@flighthq/scene2d/contract';
 import type { Shape } from '@flighthq/shape/contract';
 import { ShapeKind } from '@flighthq/shape/contract';
 
@@ -50,15 +52,24 @@ export function drawWgpuRasterShape(state: WgpuRenderState, renderProxy: RenderP
   const shapeData = getWgpuShapeData(renderProxy.rendererData);
   if (shapeData === null) return;
   const bounds = getNodeLocalBoundsRectangle(source);
-  const w = Math.ceil(bounds.width);
-  const h = Math.ceil(bounds.height);
-  if (w <= 0 || h <= 0) return;
+  if (bounds.width <= 0 || bounds.height <= 0) return;
 
   // Sized in device pixels with the replay pre-scaled to match, exactly as the text renderers treat
   // their offscreen canvases. The quad stays in local units and samples the whole texture, so a denser
   // raster is only sharper — no geometry moves with it.
   const version = getNodeLocalContentRevision(source);
-  const pixelRatio = state.pixelRatio;
+  // The raster is the shape's own pixels at the scale it asks for: the display's pixel ratio, or a fixed
+  // scale the transform then stretches. Its rectangle is the bounds grown outward to whole raster pixels,
+  // so the texture holds exactly w * pixelRatio by h * pixelRatio pixels and the quad covers exactly that
+  // rectangle: each texel lands on one pixel cell, unstretched.
+  const pixelRatio = computeRasterPixelRatio(
+    source.data.rasterScaleMode ?? 'display',
+    source.data.rasterScale ?? 1,
+    state.pixelRatio,
+  );
+  computeRasterRectangle(rasterRectangle, bounds, pixelRatio);
+  const w = rasterRectangle.width;
+  const h = rasterRectangle.height;
   if (state.canvasHost === null || state.imageHost === null) return;
   let surface = acquireWgpuShapeRasterSurface(state.canvasHost, state.imageHost, shapeData);
   if (surface === null) return;
@@ -68,10 +79,10 @@ export function drawWgpuRasterShape(state: WgpuRenderState, renderProxy: RenderP
     h !== shapeData.lastH ||
     pixelRatio !== shapeData.lastPixelRatio
   ) {
-    const pw = Math.ceil(w * pixelRatio);
-    const ph = Math.ceil(h * pixelRatio);
-    const oldPw = shapeData.lastW > 0 ? Math.ceil(shapeData.lastW * shapeData.lastPixelRatio) : 0;
-    const oldPh = shapeData.lastH > 0 ? Math.ceil(shapeData.lastH * shapeData.lastPixelRatio) : 0;
+    const pw = Math.round(w * pixelRatio);
+    const ph = Math.round(h * pixelRatio);
+    const oldPw = shapeData.lastW > 0 ? Math.round(shapeData.lastW * shapeData.lastPixelRatio) : 0;
+    const oldPh = shapeData.lastH > 0 ? Math.round(shapeData.lastH * shapeData.lastPixelRatio) : 0;
     if (pw !== oldPw || ph !== oldPh) {
       if (shapeData.image !== null) {
         const cache = runtime.context.textureSourcePremultipliedTextureCache;
@@ -93,8 +104,15 @@ export function drawWgpuRasterShape(state: WgpuRenderState, renderProxy: RenderP
       surface = newSurface;
     }
     const { context } = surface;
-    context.setTransform(pixelRatio, 0, 0, pixelRatio, -bounds.x * pixelRatio, -bounds.y * pixelRatio);
-    context.clearRect(bounds.x, bounds.y, w, h);
+    context.setTransform(
+      pixelRatio,
+      0,
+      0,
+      pixelRatio,
+      -rasterRectangle.x * pixelRatio,
+      -rasterRectangle.y * pixelRatio,
+    );
+    context.clearRect(rasterRectangle.x, rasterRectangle.y, w, h);
     rasterizer(context, commands, state);
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (shapeData.image !== null) invalidateImageResource(shapeData.image);
@@ -107,8 +125,9 @@ export function drawWgpuRasterShape(state: WgpuRenderState, renderProxy: RenderP
   ensureWgpuQuadBatchResources(state);
 
   const t = renderProxy.transform2D;
-  const tx = t.tx + t.a * bounds.x + t.c * bounds.y;
-  const ty = t.ty + t.b * bounds.x + t.d * bounds.y;
+  computeRasterOrigin(rasterOrigin, t, rasterRectangle, state.pixelRatio);
+  const tx = rasterOrigin.x;
+  const ty = rasterOrigin.y;
 
   if (shapeData.image === null) return;
   const textureEntry = bindWgpuImageResourceTexture(state, shapeData.image, false, true);
@@ -152,3 +171,5 @@ export const wgpuRasterShapeRenderer: Scene2DRenderer = {
 };
 
 const rasterShapeTransform = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+const rasterRectangle = createRectangle();
+const rasterOrigin = createVector2();

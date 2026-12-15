@@ -13,7 +13,6 @@ mod text_label;
 mod text_label_layout;
 mod text_layout_context;
 mod text_layout_runtime;
-mod text_raster;
 mod types;
 
 pub mod contract;
@@ -36,7 +35,6 @@ pub use contract::TextInputState;
 pub use contract::TextLabel;
 pub use contract::TextLabelContentExplanation;
 pub use contract::TextLabelData;
-pub use contract::TextRasterScaleMode;
 pub use sugar::{
     NativeTextMethods, RichTextMethods, TextFormatFontMethods, TextLabelMethods, TextNodeMethods,
 };

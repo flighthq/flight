@@ -101,5 +101,4 @@ export type {
   TextLabel,
   TextLabelContentExplanation,
   TextLabelData,
-  TextRasterScaleMode,
 } from './contract.ts';

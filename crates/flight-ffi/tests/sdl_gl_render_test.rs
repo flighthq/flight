@@ -569,6 +569,90 @@ fn sdl_gl_hosts_share_one_native_event_loop_through_strict_c() {
     run_strict_c_sdl_consumer_under_xvfb("sdl_gl_shared_loop", "flight-ffi SDL shared loop: ok");
 }
 
+// A raster shape on a half-pixel translation lands on whole display pixels with crisp edges, drawn
+// through the canvas shape rasterizer and the GL canvas image host, and its caller-chosen raster scale
+// reaches it through the generated accessors.
+#[cfg(all(
+    target_os = "linux",
+    feature = "host-canvas-gl",
+    feature = "host-sdl",
+    feature = "host-text"
+))]
+#[test]
+fn gl_raster_shape_lands_on_whole_pixels_through_strict_c() {
+    for tool in ["xvfb-run", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP SDL GL raster shape C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    let Some(consumer) = z_compile_and_link(
+        Library::HostCanvasGl,
+        "sdl_gl_raster_shape.c",
+        "sdl_gl_raster_shape",
+        false,
+        false,
+        |_| {
+            return [
+                "-DFLIGHT_HOST_CANVAS=1",
+                "-DFLIGHT_HOST_CANVAS_GL=1",
+                "-DFLIGHT_HOST_IMAGE_WGPU=1",
+                "-DFLIGHT_HOST_SDL=1",
+                "-DFLIGHT_HOST_TEXT=1",
+            ]
+            .map(str::to_string)
+            .to_vec();
+        },
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable
+        .parent()
+        .unwrap()
+        .join(format!("raster-x11-{}-{timestamp}", std::process::id()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let output = Command::new("timeout")
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-s",
+            "-screen 0 1280x720x24 -nolisten tcp",
+        ])
+        .arg(&executable)
+        .current_dir(&display_dir)
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env("TMPDIR", &display_dir)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output();
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    let output = output.expect("start private X11 and the strict-C GL raster shape consumer");
+    assert!(
+        output.status.success(),
+        "GL raster shape C consumer failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi gl raster shape: ok")
+    );
+}
+
 // Compiles tests/c_consumer/<name>.c as strict C against the SDL host library and runs it on a
 // private X11 server with Mesa's software GL, requiring `expected` as its last line.
 #[cfg(target_os = "linux")]

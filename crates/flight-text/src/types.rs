@@ -15,7 +15,7 @@ use std::sync::Arc;
 use flight_entity::{EntityRuntimeSlot, Ref, Unknown};
 use flight_font::{GlyphAntialiasing, GlyphHinting};
 use flight_node::Node;
-use flight_scene2d::Node2DFields;
+use flight_scene2d::{Node2DFields, RasterScaleMode};
 use flight_signals::Signal;
 use flight_textformat::{TextFormat, TextFormatAlign, TextFormatRange};
 use flight_textlayout::contract::TextLayoutMeasureState;
@@ -63,23 +63,12 @@ pub struct TextLabelData {
     pub height: f64,
     pub hinting: GlyphHinting,
     pub raster_scale: f64,
-    pub raster_scale_mode: TextRasterScaleMode,
+    pub raster_scale_mode: RasterScaleMode,
     pub smoothing: bool,
     pub text: String,
     pub text_format: Ref<TextFormat>,
     pub vertical_align: TextVerticalAlign,
     pub width: f64,
-}
-
-/// Which scale a text node rasterizes at (TS `TextRasterScaleMode`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(u32)]
-pub enum TextRasterScaleMode {
-    /// The display's pixel ratio: the text re-rasterizes when it changes.
-    #[default]
-    Display = 0,
-    /// The node's `raster_scale`: rasterized once, then stretched by the transform.
-    Fixed = 1,
 }
 
 pub struct TextLabelRuntime {
@@ -149,7 +138,7 @@ pub struct RichTextData {
     pub mouse_wheel_enabled: bool,
     pub multiline: bool,
     pub raster_scale: f64,
-    pub raster_scale_mode: TextRasterScaleMode,
+    pub raster_scale_mode: RasterScaleMode,
     pub scroll_h: f64,
     pub scroll_v: f64,
     pub selectable: bool,
@@ -288,7 +277,7 @@ impl Default for TextLabelData {
             height: 100.0,
             hinting: GlyphHinting::Light,
             raster_scale: 1.0,
-            raster_scale_mode: TextRasterScaleMode::Display,
+            raster_scale_mode: RasterScaleMode::Display,
             smoothing: true,
             text: String::new(),
             text_format: Ref::default(),
@@ -373,7 +362,7 @@ impl Default for RichTextData {
             mouse_wheel_enabled: true,
             multiline: true,
             raster_scale: 1.0,
-            raster_scale_mode: TextRasterScaleMode::Display,
+            raster_scale_mode: RasterScaleMode::Display,
             scroll_h: 0.0,
             scroll_v: 1.0,
             selectable: true,

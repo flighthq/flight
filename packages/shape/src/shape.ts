@@ -86,6 +86,8 @@ export function getShapeRuntime(source: Readonly<Shape>): Readonly<ShapeRuntime>
 
 export function initializeShapeData(out: EntityConstruction<ShapeData>): void {
   out.commands = [];
+  out.rasterScale = 1;
+  out.rasterScaleMode = 'display';
 }
 
 // True when the shape has no drawing commands in its command stream.

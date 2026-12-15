@@ -81,7 +81,7 @@ use flight_node::Node;
 
 use flight_path::{Path, PathMorph, PathWinding};
 
-use flight_scene2d::contract::{Node2DFields, Node2DShapeCommandStream};
+use flight_scene2d::contract::{Node2DFields, Node2DShapeCommandStream, RasterScaleMode};
 
 use flight_texture::contract::Texture;
 
@@ -178,11 +178,17 @@ pub enum ShapeCommandToken {
 }
 
 /// A read view over a shape data record's command stream, implementing the scene2d structural hook.
-/// The fields every shape kind's data carries (TS `ShapeData`): the retained command stream.
+/// The fields every shape kind's data carries (TS `ShapeData`): the retained command stream, and the
+/// scale a raster shape renderer rasterizes it at. Under `raster_scale_mode` `Display` the shape
+/// rasterizes at the display's pixel ratio and again when that changes; under `Fixed` it rasterizes
+/// once at `raster_scale` device pixels per unit and the node transform stretches it.
 pub struct ShapeData {
     runtime: EntityRuntimeSlot,
     pub commands: Vec<ShapeCommandToken>,
     pub bounds_state: ShapeBoundsStateRef,
+    // flight-lint: allow(f64) the raster scale is an f64 CPU value (Task Q), as on TextLabelData
+    pub raster_scale: f64,
+    pub raster_scale_mode: RasterScaleMode,
 }
 
 /// The kind runtime extra every shape carries (TS `ShapeRuntime`): the bounds-registry revision the
@@ -719,6 +725,8 @@ impl Default for ShapeData {
             runtime: EntityRuntimeSlot::default(),
             bounds_state: new_shape_bounds_state(),
             commands: Vec::new(),
+            raster_scale: 1.0,
+            raster_scale_mode: RasterScaleMode::Display,
         };
     }
 }

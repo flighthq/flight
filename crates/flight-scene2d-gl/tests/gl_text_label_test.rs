@@ -300,7 +300,7 @@ mod draw_gl_text_label {
         let node = make_text_node("hello");
         {
             let mut label = node.write().unwrap();
-            label.data.raster_scale_mode = flight_text::TextRasterScaleMode::Fixed;
+            label.data.raster_scale_mode = flight_scene2d::RasterScaleMode::Fixed;
             label.data.raster_scale = 3.0;
         }
         let proxy = make_text_proxy(&mut state, &node, Some(data.clone()));

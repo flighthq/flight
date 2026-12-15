@@ -13,11 +13,11 @@ use flight_render::{
     destroy_canvas_host_surface,
 };
 use flight_render_gl::{GlRenderState, bind_gl_image_resource_texture};
+use flight_scene2d::compute_raster_pixel_ratio;
 use flight_surface::{CanvasSurface, CanvasTextRaster, SurfaceRef, set_canvas_text_raster};
 use flight_text::contract::{
     TextLabel, compute_text_format_font_string, compute_text_format_letter_spacing_string,
-    compute_text_raster_pixel_ratio, get_text_label_runtime, get_text_layout_context_font_metrics,
-    get_text_layout_result,
+    get_text_label_runtime, get_text_layout_context_font_metrics, get_text_layout_result,
 };
 use flight_textformat::TextFormat;
 use flight_textformat::create_text_format_range;
@@ -122,7 +122,7 @@ pub fn draw_gl_text_label(state: &mut GlRenderState, render_proxy: &RenderProxy2
     }
     // The label rasterizes by its own controls, not the renderer's: its scale (the display's, or a
     // fixed one the transform then stretches), its glyph raster, and its sampling below.
-    let pixel_ratio = compute_text_raster_pixel_ratio(
+    let pixel_ratio = compute_raster_pixel_ratio(
         data.raster_scale_mode,
         data.raster_scale,
         state.render.pixel_ratio,

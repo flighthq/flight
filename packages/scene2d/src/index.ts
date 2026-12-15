@@ -23,3 +23,4 @@ export {
   setScene2DSize,
   SpriteKind,
 } from './contract.ts';
+export type { RasterScaleMode } from './contract.ts';

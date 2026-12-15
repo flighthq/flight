@@ -5,7 +5,7 @@ use std::sync::Arc;
 use flight_entity::Ref;
 use flight_geometry::create_rectangle;
 use flight_node::{Node, get_node_local_bounds_revision, get_node_local_content_revision};
-use flight_scene2d::get_node2d_runtime;
+use flight_scene2d::{RasterScaleMode, get_node2d_runtime};
 use flight_textlayout::{TextAutoSize, TextVerticalAlign};
 
 use super::*;
@@ -160,7 +160,7 @@ mod create_text_label_data {
         assert!(data.fractional_positioning);
         assert_eq!(data.hinting, flight_font::GlyphHinting::Light);
         assert_eq!(data.raster_scale, 1.0);
-        assert_eq!(data.raster_scale_mode, TextRasterScaleMode::Display);
+        assert_eq!(data.raster_scale_mode, RasterScaleMode::Display);
         assert!(data.smoothing);
     }
 
@@ -291,12 +291,12 @@ mod initialize_text_label_data {
     fn is_the_construction_initializer_of_create_text_label_data() {
         let mut data = create_text_label_data();
         data.smoothing = false;
-        data.raster_scale_mode = TextRasterScaleMode::Fixed;
+        data.raster_scale_mode = RasterScaleMode::Fixed;
         data.text = "stale".to_string();
         data.vertical_align = TextVerticalAlign::Bottom;
         initialize_text_label_data(&mut data);
         assert!(data.smoothing);
-        assert_eq!(data.raster_scale_mode, TextRasterScaleMode::Display);
+        assert_eq!(data.raster_scale_mode, RasterScaleMode::Display);
         assert_eq!(data.text, "");
         assert_eq!(data.vertical_align, TextVerticalAlign::Top);
         assert_eq!(data.height, 100.0);

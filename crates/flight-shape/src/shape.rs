@@ -9,7 +9,7 @@ use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Rectangle;
 use flight_node::contract::{Node, NodeRef, invalidate_content};
 use flight_scene2d::contract::{
-    Node2DRuntime, Node2DRuntimeMethods, create_node2d, create_node2d_runtime,
+    Node2DRuntime, Node2DRuntimeMethods, RasterScaleMode, create_node2d, create_node2d_runtime,
 };
 
 use crate::shape_bounds::{compute_shape_bounds_rectangle, shape_bounds_state_of};
@@ -67,6 +67,8 @@ pub fn initialize_shape(out: &mut Shape) {
 pub fn initialize_shape_data(out: &mut ShapeData) {
     out.commands = Vec::new();
     out.bounds_state = new_shape_bounds_state();
+    out.raster_scale = 1.0;
+    out.raster_scale_mode = RasterScaleMode::Display;
 }
 
 /// Clears the retained command stream (TS `clearShapeCommands`).

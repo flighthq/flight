@@ -8,6 +8,8 @@ mod flight_scene2d_display_object_test;
 mod flight_scene2d_html_view_test;
 #[path = "node_feature_test.rs"]
 mod flight_scene2d_node_feature_test;
+#[path = "raster_test.rs"]
+mod flight_scene2d_raster_test;
 #[path = "scale9_sprite_test.rs"]
 mod flight_scene2d_scale9_sprite_test;
 #[path = "scene2d_test.rs"]

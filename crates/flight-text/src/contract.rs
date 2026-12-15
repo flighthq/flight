@@ -11,5 +11,4 @@ pub use crate::text_label::*;
 pub use crate::text_label_layout::*;
 pub use crate::text_layout_context::*;
 pub use crate::text_layout_runtime::*;
-pub use crate::text_raster::*;
 pub use crate::types::*;

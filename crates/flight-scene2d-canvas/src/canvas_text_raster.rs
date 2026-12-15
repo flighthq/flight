@@ -5,11 +5,11 @@
 //! is ever sampled or stretched.
 
 use flight_entity::Ref;
+use flight_scene2d::RasterScaleMode;
 use flight_surface::{
     CanvasTextRaster, CanvasTextRasterExplanation, CanvasTextRasterExplanationReason, SurfaceRef,
     explain_canvas_text_raster, set_canvas_text_raster,
 };
-use flight_text::contract::TextRasterScaleMode;
 
 use crate::canvas_render_pass::get_canvas_active_render_target;
 use crate::types::{CanvasRenderState, CanvasRenderTarget};
@@ -38,7 +38,7 @@ pub fn explain_canvas_scene2d_text_raster(
     out: &mut CanvasTextRasterExplanation,
     state: &CanvasRenderState,
     raster: &CanvasTextRaster,
-    raster_scale_mode: TextRasterScaleMode,
+    raster_scale_mode: RasterScaleMode,
 ) {
     let target = get_canvas_active_render_target(state).map(Ref::clone);
     let host = target
@@ -55,7 +55,7 @@ pub fn explain_canvas_scene2d_text_raster(
             out.unsupported.push("hinting".to_string());
         }
     }
-    if raster_scale_mode == TextRasterScaleMode::Fixed {
+    if raster_scale_mode == RasterScaleMode::Fixed {
         out.unsupported.push("rasterScale".to_string());
     }
 }

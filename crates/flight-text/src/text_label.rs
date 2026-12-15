@@ -11,7 +11,9 @@ use flight_entity::{Ref, allocate_entity};
 use flight_font::{GlyphAntialiasing, GlyphHinting};
 use flight_geometry::Rectangle;
 use flight_node::{Node, NodeRef, invalidate_node_local_bounds, invalidate_node_local_content};
-use flight_scene2d::{Node2DRuntime, Node2DRuntimeMethods, create_node2d, create_node2d_runtime};
+use flight_scene2d::{
+    Node2DRuntime, Node2DRuntimeMethods, RasterScaleMode, create_node2d, create_node2d_runtime,
+};
 use flight_textformat::TextFormat;
 use flight_textformat::create_text_format_range;
 use flight_textlayout::{
@@ -83,7 +85,7 @@ pub fn initialize_text_label_data(out: &mut TextLabelData) {
     out.height = 100.0;
     out.hinting = GlyphHinting::Light;
     out.raster_scale = 1.0;
-    out.raster_scale_mode = TextRasterScaleMode::Display;
+    out.raster_scale_mode = RasterScaleMode::Display;
     out.smoothing = true;
     out.text = String::new();
     out.text_format = Arc::new(RwLock::new(TextFormat::default()));

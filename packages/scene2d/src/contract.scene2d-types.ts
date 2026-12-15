@@ -28,6 +28,7 @@ export {
   Node2DAnimationPathY,
 } from './types/Node2DAnimationPath.ts';
 export type { Node2DAnimationPath } from './types/Node2DAnimationPath.ts';
+export type { RasterScaleMode } from './types/RasterScaleMode.ts';
 export type { Node2DAnimationTarget } from './types/Node2DAnimationTarget.ts';
 export { Scale9SpriteKind } from './types/Scale9Sprite.ts';
 export type { Scale9Sprite, Scale9SpriteData, Scale9SpriteRuntime } from './types/Scale9Sprite.ts';

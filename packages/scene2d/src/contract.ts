@@ -4,6 +4,7 @@ export * from './sprite.ts';
 export * from './displayObject.ts';
 export * from './displayObjectAnimation.ts';
 export * from './htmlView.ts';
+export * from './raster.ts';
 export * from './scene2d.ts';
 export * from './sceneKindUsage.ts';
 export { initializeSpriteData, initializeSpriteRendererData } from './sprite.ts';

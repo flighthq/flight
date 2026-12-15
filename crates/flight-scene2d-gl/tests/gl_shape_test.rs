@@ -3,10 +3,12 @@
 use std::sync::{Arc, Mutex};
 
 use flight_entity::Ref;
+use flight_geometry::create_rectangle;
 use flight_node::{NodeRef, get_node_local_bounds_rectangle};
 use flight_path::{Path, PathMesh, PathWinding, StrokeStyle, tessellate_stroke_path};
 use flight_render::{BatchFormat, RenderProxy2D};
 use flight_render_gl::GlRenderState;
+use flight_scene2d::compute_raster_rectangle;
 use flight_scene2d_gl::contract::*;
 use flight_shape::contract::{
     GradientType, Shape, append_shape_begin_fill, append_shape_begin_gradient_fill,
@@ -208,10 +210,10 @@ mod draw_gl_shape {
         draw_gl_shape(&mut state, &proxy);
 
         assert_eq!(*calls.lock().unwrap(), 1);
-        let expected = (
-            (bounds.width.ceil() * 3.0).ceil(),
-            (bounds.height.ceil() * 3.0).ceil(),
-        );
+        // The raster is the bounds grown outward to whole raster pixels at the pixel ratio.
+        let mut raster = create_rectangle(0.0, 0.0, 0.0, 0.0);
+        compute_raster_rectangle(&mut raster, &bounds, 3.0);
+        let expected = ((raster.width * 3.0).round(), (raster.height * 3.0).round());
         assert_eq!(
             hosts.created.lock().unwrap().last().copied(),
             Some(expected)
@@ -245,11 +247,15 @@ mod draw_gl_shape {
 
         draw_gl_shape(&mut state, &proxy);
 
-        let w = bounds.width.ceil();
-        let h = bounds.height.ceil();
+        let mut raster = create_rectangle(0.0, 0.0, 0.0, 0.0);
+        compute_raster_rectangle(&mut raster, &bounds, 1.1);
+        let (w, h) = (raster.width, raster.height);
         assert_eq!(
             hosts.created.lock().unwrap().last().copied(),
-            Some(((w * 1.1).ceil(), (h * 1.1).ceil()))
+            Some((
+                ((bounds.x + bounds.width) * 1.1).ceil() - (bounds.x * 1.1).floor(),
+                ((bounds.y + bounds.height) * 1.1).ceil() - (bounds.y * 1.1).floor()
+            ))
         );
         let surface = {
             let mut guard = proxy.renderer_data.as_ref().unwrap().write().unwrap();
@@ -262,10 +268,10 @@ mod draw_gl_shape {
         let calls = surface_calls(&surface);
         assert!(calls.contains(&format!(
             "setTransform(1.1,0,0,1.1,{},{})",
-            -bounds.x * 1.1,
-            -bounds.y * 1.1
+            -raster.x * 1.1,
+            -raster.y * 1.1
         )));
-        assert!(calls.contains(&format!("clearRect({},{},{w},{h})", bounds.x, bounds.y)));
+        assert!(calls.contains(&format!("clearRect({},{},{w},{h})", raster.x, raster.y)));
     }
 
     #[test]
