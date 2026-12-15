@@ -905,13 +905,16 @@ mod get_winit_host_input_pointer_lock_capability {
         let release = (ingress.attach_relative_pointer)(&source, sink, None);
         pump_for(host, Duration::from_millis(50));
         deltas.lock().unwrap().clear();
-        // Repeated identical moves: each real movement must survive, only the grab copy drops.
-        for _ in 0..4 {
-            let status = Command::new("xdotool")
-                .args(["mousemove_relative", "--", "7", "3"])
-                .status()
-                .unwrap();
-            assert!(status.success(), "xdotool mousemove_relative");
+        // Repeated identical moves with a click between them: each real movement must survive the
+        // interleaved button, only the grab copy drops.
+        for step in 0..5 {
+            let args: &[&str] = if step == 2 {
+                &["click", "1"]
+            } else {
+                &["mousemove_relative", "--", "7", "3"]
+            };
+            let status = Command::new("xdotool").args(args).status().unwrap();
+            assert!(status.success(), "xdotool {args:?}");
             pump_for(host, Duration::from_millis(40));
         }
         pump_for(host, Duration::from_millis(100));

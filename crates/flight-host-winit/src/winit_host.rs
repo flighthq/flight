@@ -91,6 +91,8 @@ use crate::{
 };
 
 #[cfg(test)]
+mod accept_confined_raw_motion_test;
+#[cfg(test)]
 mod get_opaque_window_composite_alpha_mode_test;
 
 /// Options applied when the host creates its one native window.
@@ -1400,6 +1402,18 @@ pub fn create_winit_host_surface(host: &WinitHost) -> SurfaceRef {
     return host.surface.clone();
 }
 
+// Whether a raw motion under the X11 confine grab is a fresh movement. Each raw motion arrives as an
+// identical back-to-back pair: the first copy is kept and remembered, its twin is dropped and clears
+// the memory, so a run of identical real movements still reports every one.
+fn accept_confined_raw_motion(last: &mut Option<(f64, f64)>, delta: (f64, f64)) -> bool {
+    if *last == Some(delta) {
+        *last = None;
+        return false;
+    }
+    *last = Some(delta);
+    return true;
+}
+
 fn active_listener<T: ?Sized + Send + Sync + 'static>(
     callback: Arc<T>,
 ) -> (Arc<Listener<T>>, AppUnsubscribe) {
@@ -1873,6 +1887,9 @@ pub fn pump_winit_host(host: &mut WinitHost) -> Result<WinitPumpStatus, WinitHos
         return Ok(WinitPumpStatus::Unavailable);
     };
     host.application.frame_fired = false;
+    // Both copies of a confined raw motion arrive in one batch; an unmatched copy left from an
+    // earlier batch must not swallow this batch's first fresh movement.
+    *host.application.state.last_raw_motion.lock().unwrap() = None;
     loop {
         let Some(event) = host.events.borrow_mut().pop_front() else {
             break;
@@ -2736,6 +2753,7 @@ impl WinitApplication {
 
 impl ApplicationHandler for WinitApplication {
     fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        *self.state.last_raw_motion.lock().unwrap() = None;
         if self.run_frame.is_some()
             && let Some(window) = self.state.window()
         {
@@ -2782,17 +2800,23 @@ impl ApplicationHandler for WinitApplication {
 
 impl WinitApplication {
     fn handle_device_event(&self, event: DeviceEvent) {
+        // A pair's two copies are adjacent, so discrete input between them means the pairing broke:
+        // forget the remembered copy rather than let it swallow a later fresh movement. Axis
+        // motion is part of each raw motion's own delivery and leaves the pairing alone.
+        if matches!(
+            event,
+            DeviceEvent::Button { .. } | DeviceEvent::Key(_) | DeviceEvent::MouseWheel { .. }
+        ) {
+            *self.state.last_raw_motion.lock().unwrap() = None;
+        }
         if let DeviceEvent::MouseMotion { delta } = event {
-            if self.state.pointer_motion_doubled.load(Ordering::Acquire) {
-                // Each raw motion arrives as an identical back-to-back pair under the X11 confine
-                // grab: keep the first, drop its twin, and start over, so a run of identical real
-                // movements still reports every one.
-                let mut last = self.state.last_raw_motion.lock().unwrap();
-                if *last == Some(delta) {
-                    *last = None;
-                    return;
-                }
-                *last = Some(delta);
+            if self.state.pointer_motion_doubled.load(Ordering::Acquire)
+                && !accept_confined_raw_motion(
+                    &mut self.state.last_raw_motion.lock().unwrap(),
+                    delta,
+                )
+            {
+                return;
             }
             let mut data = build_winit_pointer_data(
                 delta.0,
