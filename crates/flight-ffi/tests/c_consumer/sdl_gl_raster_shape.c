@@ -6,9 +6,10 @@
  * background, and column 30 and row 14 are red. Without the snap the quad sits at 10.5 and its columns
  * shift to 10..29. The caller-chosen raster scale then reaches the shape through the generated accessors:
  * a fixed scale of 3 rasterizes once at 3x and draws the same crisp rectangle. Under the screen mode (2)
- * the shape rasterizes at its on-screen scale on each axis: scaled 1.5x by 2x at whole-pixel (10, 4) it
- * covers exactly columns 10..39 and rows 4..23, and its edge pixels are full red rather than the blend a
- * 20x10 raster stretched by the transform would leave.
+ * a shape rasterizes at its on-screen scale on each axis: a red and a green 10x10 square side by side,
+ * scaled 1.5x by 2x at whole-pixel (10, 4), cover columns 10..24 red and 25..39 green over rows 4..23, and
+ * the red/green boundary is exact. The display-ratio raster stretched by the same transform would blend
+ * the two colours across that boundary.
  */
 
 #include <stdbool.h>
@@ -41,6 +42,11 @@ static bool is_red(int x, int y) {
   return pixel[0] == 255 && pixel[1] == 0 && pixel[2] == 0;
 }
 
+static bool is_green(int x, int y) {
+  const unsigned char *pixel = pixel_at(x, y);
+  return pixel[0] == 0 && pixel[1] == 255 && pixel[2] == 0;
+}
+
 static bool is_blue(int x, int y) {
   const unsigned char *pixel = pixel_at(x, y);
   return pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 255;
@@ -66,18 +72,19 @@ static int draw_frame(FlightSdlGlHost *host, void *state, FlightNode *root) {
   return 0;
 }
 
-/* The screen-mode rectangle: columns 10..39 and rows 4..23, edges full red, surroundings blue. */
+/* The screen-mode pair: red columns 10..24, green 25..39, rows 4..23, an exact boundary, blue around. */
 static int check_screen_scaled(FlightSdlGlHost *host, void *state, FlightNode *root) {
   CHECK(draw_frame(host, state, root) == 0);
   for (int y = 5; y <= 22; y += 17) {
-    if (!is_blue(9, y) || !is_red(10, y) || !is_red(39, y) || !is_blue(40, y)) {
-      const unsigned char *a = pixel_at(10, y);
-      const unsigned char *b = pixel_at(39, y);
-      fprintf(stderr, "screen row %d: x10=%u,%u,%u x39=%u,%u,%u\n", y, a[0], a[1], a[2], b[0], b[1], b[2]);
+    if (!is_blue(9, y) || !is_red(10, y) || !is_red(24, y) || !is_green(25, y) || !is_green(39, y) ||
+        !is_blue(40, y)) {
+      const unsigned char *a = pixel_at(24, y);
+      const unsigned char *b = pixel_at(25, y);
+      fprintf(stderr, "screen row %d: x24=%u,%u,%u x25=%u,%u,%u\n", y, a[0], a[1], a[2], b[0], b[1], b[2]);
       return 1;
     }
   }
-  CHECK(is_blue(20, 3) && is_red(20, 4) && is_red(20, 23) && is_blue(20, 24));
+  CHECK(is_blue(15, 3) && is_red(15, 4) && is_red(15, 23) && is_blue(15, 24));
   return 0;
 }
 
@@ -178,11 +185,24 @@ int main(void) {
   CHECK(draw_and_check(host, state, root) == 0);
 
   /* Screen mode rasterizes at the node's on-screen scale on each axis. */
-  CHECK(flight_set_shape_raster_scale_mode(shape, 2u));
-  CHECK(flight_get_shape_raster_scale_mode(shape) == 2u);
-  CHECK(flight_set_node2d_x(shape, 10.0) && flight_set_node2d_y(shape, 4.0));
-  CHECK(flight_set_node2d_scale_x(shape, 1.5) && flight_set_node2d_scale_y(shape, 2.0));
-  CHECK(check_screen_scaled(host, state, root) == 0);
+  FlightNode *screen_root = flight_create_display_object();
+  FlightNode *pair = flight_create_shape();
+  CHECK(screen_root != NULL && pair != NULL);
+  flight_register_default_shape_bounds_commands(flight_get_shape_bounds_state(pair));
+  flight_append_shape_begin_fill(pair, UINT32_C(0xff0000ff), 1.0);
+  flight_append_shape_rectangle(pair, 0.0, 0.0, 10.0, 10.0);
+  flight_append_shape_end_fill(pair);
+  flight_append_shape_begin_fill(pair, UINT32_C(0x00ff00ff), 1.0);
+  flight_append_shape_rectangle(pair, 10.0, 0.0, 10.0, 10.0);
+  flight_append_shape_end_fill(pair);
+  CHECK(flight_set_shape_raster_scale_mode(pair, 2u));
+  CHECK(flight_get_shape_raster_scale_mode(pair) == 2u);
+  CHECK(flight_set_node2d_x(pair, 10.0) && flight_set_node2d_y(pair, 4.0));
+  CHECK(flight_set_node2d_scale_x(pair, 1.5) && flight_set_node2d_scale_y(pair, 2.0));
+  flight_free_node(flight_add_node_child(screen_root, pair));
+  CHECK(check_screen_scaled(host, state, screen_root) == 0);
+  flight_free_node(pair);
+  flight_free_node(screen_root);
 
   flight_free_node(shape);
   flight_free_node(root);
