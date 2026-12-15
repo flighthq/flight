@@ -266,6 +266,23 @@ mod get_ffi_field_access {
     }
 }
 
+mod get_host_section_feature {
+    use super::*;
+
+    #[test]
+    fn names_each_declared_section_facade_feature() {
+        assert_eq!(get_host_section_feature("FLIGHT_GL"), "Gl");
+        assert_eq!(get_host_section_feature("FLIGHT_HOST_SDL"), "Sdl");
+        assert_eq!(get_host_section_feature("FLIGHT_NATIVE_LOOP"), "NativeLoop");
+    }
+
+    #[test]
+    #[should_panic(expected = "has no declared Haxe facade")]
+    fn refuses_an_undeclared_guard() {
+        get_host_section_feature("FLIGHT_HOST_UNDECLARED");
+    }
+}
+
 mod has_native_ffi_symbol {
     use super::*;
 
@@ -426,6 +443,36 @@ DEFINE_PRIM(_BOOL, flight_visit_headless_host, _BYTES _BYTES _BYTES);
         assert_eq!(
             hl["flight_visit_headless_host"].params,
             ["_BYTES", "_BYTES", "_BYTES"]
+        );
+    }
+
+    // The SDL GL entry points sit in their own section, guarded by FLIGHT_GL, which the header
+    // defines whenever FLIGHT_HOST_SDL is set. That section is indexed under its own guard.
+    #[test]
+    fn indexes_the_gl_section_the_sdl_host_enables() {
+        let header = "\
+#if defined(FLIGHT_HOST_SDL) && !defined(FLIGHT_GL)
+#define FLIGHT_GL
+#endif
+#ifdef FLIGHT_GL
+typedef struct FlightGlContext FlightGlContext;
+FlightGlContext * flight_create_caller_gl_context(void * arg0, void * arg1);
+#endif /* FLIGHT_GL */
+#ifdef FLIGHT_HOST_SDL
+void * flight_get_sdl_host_native_window(FlightGlContext * arg0);
+#endif /* FLIGHT_HOST_SDL */
+";
+        let c = parse_guarded_ffi_header(header);
+        assert!(c["FLIGHT_GL"].contains_key("flight_create_caller_gl_context"));
+        assert!(c["FLIGHT_HOST_SDL"].contains_key("flight_get_sdl_host_native_window"));
+    }
+
+    // A section guard the generator has no declared facade for is refused, never silently dropped.
+    #[test]
+    #[should_panic(expected = "FLIGHT_FUTURE_SECTION")]
+    fn refuses_a_section_guard_without_a_declared_facade() {
+        parse_guarded_ffi_header(
+            "#ifdef FLIGHT_FUTURE_SECTION\nvoid flight_future(void);\n#endif /* FLIGHT_FUTURE_SECTION */\n",
         );
     }
 

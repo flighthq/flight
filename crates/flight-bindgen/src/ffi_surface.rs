@@ -281,6 +281,22 @@ pub fn get_ffi_field_access(
     return FieldAccess { get, set };
 }
 
+/// The facade feature a host section's guard declares (`Sdl` for `FLIGHT_HOST_SDL`, `Gl` for
+/// `FLIGHT_GL`): its Haxe owner is `<feature>Host` and its module `Host<feature>`. Panics for a
+/// guard the table does not declare, so a new header section fails generation instead of being
+/// left out of the bindings.
+pub fn get_host_section_feature(guard: &str) -> &'static str {
+    return HOST_SECTION_GUARDS
+        .iter()
+        .find(|(declared, _)| *declared == guard)
+        .map(|(_, feature)| *feature)
+        .unwrap_or_else(|| {
+            panic!(
+                "header section guard {guard} has no declared Haxe facade in HOST_SECTION_GUARDS"
+            )
+        });
+}
+
 // Whether a C parameter and its HashLink carrier both pass a record handle: an erased `void *`
 // carried as `_BYTES`, or a typed handle `[const] FlightX *` carried as `_ABSTRACT(FlightX)`.
 fn is_record_handle(c: &str, hl: &str) -> bool {
@@ -764,14 +780,17 @@ fn guarded_declarations(
     let mut guards: Vec<String> = Vec::new();
     for line in text.lines() {
         let trimmed = line.trim();
-        if let Some(guard) = trimmed
-            .strip_prefix("#ifdef ")
-            .or_else(|| trimmed.strip_prefix("#ifndef "))
-        {
-            guards.push(guard.trim().to_string());
+        if let Some(guard) = trimmed.strip_prefix("#ifdef ") {
+            let guard = guard.trim();
+            if guard.starts_with("FLIGHT_") {
+                get_host_section_feature(guard);
+            }
+            guards.push(guard.to_string());
             continue;
         }
-        if trimmed.starts_with("#if ") {
+        // An include guard or a record guard (`#ifndef`) and a computed condition (`#if`) open no
+        // host section.
+        if trimmed.starts_with("#ifndef ") || trimmed.starts_with("#if ") {
             guards.push(String::new());
             continue;
         }
@@ -779,11 +798,11 @@ fn guarded_declarations(
             guards.pop();
             continue;
         }
-        let Some(guard) = guards
-            .iter()
-            .rev()
-            .find(|guard| guard.starts_with("FLIGHT_HOST_"))
-        else {
+        let Some(guard) = guards.iter().rev().find(|guard| {
+            HOST_SECTION_GUARDS
+                .iter()
+                .any(|(declared, _)| declared == guard)
+        }) else {
             continue;
         };
         if let Some((name, signature)) = parse(line) {
@@ -1211,3 +1230,31 @@ mod tests {
         );
     }
 }
+
+/// Every guarded section the generated header can open, each with the feature its Haxe facade is
+/// named after. The SDL host's GL entry points live in `FLIGHT_GL`, which the header defines
+/// whenever `FLIGHT_HOST_SDL` is set; the native loop and caller WGPU sections are likewise not
+/// `FLIGHT_HOST_*` guards, so none of these can be derived from a guard prefix.
+pub const HOST_SECTION_GUARDS: &[(&str, &str)] = &[
+    ("FLIGHT_CALLER_WGPU", "CallerWgpu"),
+    ("FLIGHT_GL", "Gl"),
+    ("FLIGHT_HOST_AUDIO_CODECS", "AudioCodecs"),
+    ("FLIGHT_HOST_CANVAS", "Canvas"),
+    ("FLIGHT_HOST_CANVAS_GL", "CanvasGl"),
+    ("FLIGHT_HOST_CANVAS_WGPU", "CanvasWgpu"),
+    ("FLIGHT_HOST_HEADLESS", "Headless"),
+    ("FLIGHT_HOST_IMAGE_CODECS", "ImageCodecs"),
+    ("FLIGHT_HOST_IMAGE_WGPU", "ImageWgpu"),
+    ("FLIGHT_HOST_IPC_UNIX", "IpcUnix"),
+    ("FLIGHT_HOST_NET", "Net"),
+    ("FLIGHT_HOST_OPENAL", "Openal"),
+    ("FLIGHT_HOST_PLATFORM_NATIVE", "PlatformNative"),
+    ("FLIGHT_HOST_SDL", "Sdl"),
+    ("FLIGHT_HOST_SDL_SERVICES", "SdlServices"),
+    ("FLIGHT_HOST_SHELL", "Shell"),
+    ("FLIGHT_HOST_TEXT", "Text"),
+    ("FLIGHT_HOST_VIDEO_GL", "VideoGl"),
+    ("FLIGHT_HOST_VIDEO_WGPU", "VideoWgpu"),
+    ("FLIGHT_HOST_WINIT", "Winit"),
+    ("FLIGHT_NATIVE_LOOP", "NativeLoop"),
+];
