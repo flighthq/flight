@@ -2,11 +2,14 @@ protected:
   - TextAutoSize
   - TextJustification
   - TextVerticalAlign
+  - TextWrappedTrailingWhitespace
   - getTextAutoSizeString
   - getTextJustificationString
   - getTextVerticalAlignString
+  - getTextWrappedTrailingWhitespaceString
   - parseTextAutoSize
   - parseTextJustification
   - parseTextVerticalAlign
+  - parseTextWrappedTrailingWhitespace
 exclude:
   - file: src/textUnits.ts
