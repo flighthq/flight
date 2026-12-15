@@ -1504,6 +1504,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "flight-host-media-foundation-codecs"
+version = "0.8.0"
+dependencies = [
+ "flight-audio",
+ "flight-entity",
+ "flight-host",
+ "flight-stream",
+ "flight-video-codec",
+ "libloading",
+ "md5",
+ "windows",
+]
+
+[[package]]
 name = "flight-host-net"
 version = "0.8.0"
 dependencies = [

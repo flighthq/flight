@@ -1,0 +1,38 @@
+[package]
+name = "flight-host-media-foundation-codecs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Opt-in H.264, H.265 and AAC decoders backed by Windows Media Foundation, loaded at run time"
+autotests = false
+
+[lib]
+doctest = false
+
+[[test]]
+name = "tests"
+path = "tests/main.rs"
+
+[dependencies]
+flight-audio = { workspace = true }
+flight-entity = { workspace = true }
+flight-host = { workspace = true }
+flight-stream = { workspace = true }
+flight-video-codec = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+libloading = "0.8.9"
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+] }
+
+[dev-dependencies]
+md5 = "=0.8.1"
+
+[lints]
+workspace = true
