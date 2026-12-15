@@ -24,6 +24,18 @@ let host = create_native_video_host_with_stream_codecs("gl", source_factory, &|r
 });
 ```
 
-The API table is plain data, so the decode loop is exercised on any host against a scripted
-codec. The crate is a native host crate, outside the workspace default members and every default
+## AAC audio
+
+`create_mediacodec_audio_host` fills the `flight-audio` `aac` slot (ADTS) and `mp4` slot (an AAC
+track in MP4 or M4A) when the device has a MediaCodec AAC decoder. It loads its own table,
+`load_mediacodec_audio_api`, because reading from memory needs the NDK custom data source from
+Android 9 (API 28); the video decoders keep working on older releases. The NDK extractor reads the
+encoded bytes through that data source, so no file is written, and identifies the container
+itself; the decoder is asked for float PCM and 16-bit output is accepted too. The decoded buffer
+follows the codec's announced channel count and rate (an HE-AAC stream reports twice its track
+rate). The host's surface, limits and explanation reasons match the other AAC providers
+(`flight-host-media-foundation-codecs`, `flight-host-audiotoolbox-codecs`).
+
+The API tables are plain data, so the decode loops are exercised on any host against a scripted
+codec and extractor. The crate is a native host crate, outside the workspace default members and every default
 feature.

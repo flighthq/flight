@@ -1532,6 +1532,10 @@ dependencies = [
 name = "flight-host-mediacodec-codecs"
 version = "0.8.0"
 dependencies = [
+ "flight-audio",
+ "flight-entity",
+ "flight-host",
+ "flight-stream",
  "flight-video-codec",
  "libloading",
 ]
