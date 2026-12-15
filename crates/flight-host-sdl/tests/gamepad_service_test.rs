@@ -242,17 +242,39 @@ fn delivers_a_press_and_release_between_two_updates_in_order_and_leaves_the_call
                 (event.kind, event.index, event.value)
             })
             .collect();
+        // SDL may emit the initial neutral axis value before its first motion. The raw
+        // view preserves even that sample, while the normalized view above suppresses it.
+        let queued: Vec<_> = caller_pump.poll_iter().collect();
+        let raw: Vec<_> = queued
+            .iter()
+            .filter_map(|event| match event {
+                sdl3::event::Event::JoyButtonDown { button_idx, .. } => {
+                    Some((SdlServiceGamepadEventKind::RawButton, *button_idx, 1))
+                }
+                sdl3::event::Event::JoyButtonUp { button_idx, .. } => {
+                    Some((SdlServiceGamepadEventKind::RawButton, *button_idx, 0))
+                }
+                sdl3::event::Event::JoyAxisMotion { axis_idx, value, .. } => Some((
+                    SdlServiceGamepadEventKind::RawAxis,
+                    *axis_idx,
+                    i32::from(*value),
+                )),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(physical, raw);
         assert_eq!(
-            physical,
+            physical.into_iter().filter(|(kind, _, value)| {
+                *kind != SdlServiceGamepadEventKind::RawAxis || *value != 0
+            }).collect::<Vec<_>>(),
             [
                 (SdlServiceGamepadEventKind::RawButton, 0, 1),
                 (SdlServiceGamepadEventKind::RawAxis, 0, i32::from(i16::MAX)),
                 (SdlServiceGamepadEventKind::RawButton, 0, 0),
             ]
         );
-        // The caller's own queue still holds every gamepad event: the watch observes, it never takes.
-        let caller: Vec<_> = caller_pump
-            .poll_iter()
+        let caller: Vec<_> = queued
+            .iter()
             .filter_map(|event| match event {
                 sdl3::event::Event::GamepadButtonDown { .. } => Some("down"),
                 sdl3::event::Event::GamepadButtonUp { .. } => Some("up"),
@@ -436,14 +458,15 @@ fn mapped_remaps_and_opt_in_controls_leave_the_queue_and_slot_intact() {
     pump_sdl_service_host(&mut host).unwrap();
     caller.poll_iter().for_each(drop);
     let before = get_sdl_service_gamepad_connection(&host, 0).unwrap();
-    // SAFETY: these are initialized SDL events for the live virtual joystick.
+    // SDL's mapping filter expects physical button events under the joystick lock.
+    // Drive the attached virtual device so SDL takes that lock and emits the event itself.
     unsafe {
-        let mut event: SDL_Event = std::mem::zeroed();
-        event.jbutton.r#type = SDL_EVENT_JOYSTICK_BUTTON_DOWN;
-        event.jbutton.which = pad;
-        event.jbutton.button = 1;
-        event.jbutton.down = true;
-        assert!(SDL_PushEvent(&mut event));
+        use sdl3::sys::joystick::*;
+        let joystick = SDL_OpenJoystick(pad);
+        assert!(!joystick.is_null());
+        assert!(SDL_SetJoystickVirtualButton(joystick, 1, true));
+        SDL_UpdateJoysticks();
+        SDL_CloseJoystick(joystick);
         let mut remap: SDL_Event = std::mem::zeroed();
         remap.gdevice.r#type = SDL_EVENT_GAMEPAD_REMAPPED;
         remap.gdevice.which = pad;
