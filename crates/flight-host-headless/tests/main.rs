@@ -10,6 +10,8 @@ mod flight_host_headless_glsl_std140_uniform_array_test;
 mod flight_host_headless_headless_host_test;
 #[path = "headless_surface_test.rs"]
 mod flight_host_headless_headless_surface_test;
+#[path = "wgpu_convolution_effect_large_kernel_test.rs"]
+mod flight_host_headless_wgpu_convolution_effect_large_kernel_test;
 #[path = "wgpu_convolution_preserve_alpha_test.rs"]
 mod flight_host_headless_wgpu_convolution_preserve_alpha_test;
 #[path = "wgpu_mipmap_layers_test.rs"]

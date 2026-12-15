@@ -24,6 +24,8 @@ mod flight_effects_wgpu_wgpu_color_matrix_pass_test;
 mod flight_effects_wgpu_wgpu_composite_effect_test;
 #[path = "wgpu_contact_shadows_effect_test.rs"]
 mod flight_effects_wgpu_wgpu_contact_shadows_effect_test;
+#[path = "wgpu_convolution_effect_large_kernel_test.rs"]
+mod flight_effects_wgpu_wgpu_convolution_effect_large_kernel_test;
 #[path = "wgpu_convolution_effect_test.rs"]
 mod flight_effects_wgpu_wgpu_convolution_effect_test;
 #[path = "wgpu_crt_effect_test.rs"]

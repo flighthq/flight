@@ -28,6 +28,10 @@ export {
 export { wgpuCompositeEffectRunner, registerWgpuCompositeEffect } from './wgpuCompositeEffect.ts';
 export { wgpuContactShadowsEffectRunner, registerWgpuContactShadowsEffect } from './wgpuContactShadowsEffect.ts';
 export { wgpuConvolutionEffectRunner, registerWgpuConvolutionEffect } from './wgpuConvolutionEffect.ts';
+export {
+  wgpuConvolutionEffectLargeKernelRunner,
+  registerWgpuConvolutionEffectLargeKernel,
+} from './wgpuConvolutionEffectLargeKernel.ts';
 export { wgpuCrtEffectRunner, registerWgpuCrtEffect } from './wgpuCrtEffect.ts';
 export { wgpuDirectionalBlurEffectRunner, registerWgpuDirectionalBlurEffect } from './wgpuDirectionalBlurEffect.ts';
 export { wgpuDisplacementEffectRunner, registerWgpuDisplacementEffect } from './wgpuDisplacementEffect.ts';

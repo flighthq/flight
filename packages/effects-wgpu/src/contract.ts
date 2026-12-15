@@ -12,6 +12,7 @@ export * from './wgpuColorMatrixPass.ts';
 export * from './wgpuCompositeEffect.ts';
 export * from './wgpuContactShadowsEffect.ts';
 export * from './wgpuConvolutionEffect.ts';
+export * from './wgpuConvolutionEffectLargeKernel.ts';
 export * from './wgpuCrtEffect.ts';
 export * from './wgpuDirectionalBlurEffect.ts';
 export * from './wgpuDisplacementEffect.ts';

@@ -14,6 +14,7 @@ pub use crate::wgpu_color_matrix_pass::*;
 pub use crate::wgpu_composite_effect::*;
 pub use crate::wgpu_contact_shadows_effect::*;
 pub use crate::wgpu_convolution_effect::*;
+pub use crate::wgpu_convolution_effect_large_kernel::*;
 pub use crate::wgpu_crt_effect::*;
 pub use crate::wgpu_custom_shader_effect::*;
 pub use crate::wgpu_directional_blur_effect::*;
