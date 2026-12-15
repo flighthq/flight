@@ -1,15 +1,46 @@
 //! flight-compiler: target-native
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use flight_node::NodeRef;
-use flight_render::{RenderProxies2D, prepare_scene_2d_render, register_node_renderer};
+use flight_render::{
+    NodeRenderer, RenderProxies2D, RenderProxy2D, RenderState, Scene2DClipHooks,
+    get_render_proxy_2d, noop_renderer_data, prepare_scene_2d_render, register_node_renderer,
+};
 use flight_render_wgpu::*;
 use flight_scene2d::{DISPLAY_OBJECT_KIND, SPRITE_KIND};
 use flight_scene2d_wgpu::contract::*;
 
 use crate::support::*;
+
+fn panic_submit(_state: &mut WgpuRenderState, _proxy: &RenderProxy2D<WgpuRenderState>) {
+    panic!("draw failed");
+}
+
+static PANIC_RENDERER: NodeRenderer<WgpuRenderState> = NodeRenderer {
+    format: None,
+    create_data: noop_renderer_data::<WgpuRenderState>,
+    destroy_data: None,
+    is_dirty: None,
+    submit: panic_submit,
+};
+
+static FINALIZED: AtomicUsize = AtomicUsize::new(0);
+
+fn finalize_clip(_state: &mut WgpuRenderState) {
+    FINALIZED.fetch_add(1, Ordering::Relaxed);
+}
+
+fn no_clip(_state: &mut WgpuRenderState, _proxy: &RenderProxy2D<WgpuRenderState>, _node: &NodeRef) {
+}
+
+static CLIP_HOOKS: Scene2DClipHooks<WgpuRenderState> = Scene2DClipHooks {
+    finalize: finalize_clip,
+    pop_clip: no_clip,
+    push_clip: no_clip,
+};
 
 mod draw_wgpu_scene2d {
     use super::*;
@@ -133,6 +164,55 @@ mod render_wgpu_scene2d {
         let mut pass = begin_wgpu_screen_render_pass_for_test(&mut state, None, None, false);
         render_wgpu_scene2d(&mut pass, &mut proxies, &root, None);
         assert!(proxies.temp_stack.is_empty());
+        submit_wgpu_frame(pass.state);
+    }
+
+    #[test]
+    fn restores_draw_state_and_finalizes_clips_when_a_renderer_submit_panics() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        register_wgpu_standard_material(&mut state);
+        register_node_renderer(
+            &mut state,
+            DISPLAY_OBJECT_KIND.to_string(),
+            &WGPU_SCENE2D_RENDERER,
+        );
+        register_node_renderer(&mut state, SPRITE_KIND.to_string(), &WGPU_SPRITE_RENDERER);
+        let failing_kind = "flight.test.PanickingWgpuDraw";
+        register_node_renderer(&mut state, failing_kind.to_string(), &PANIC_RENDERER);
+        state.render_registries_mut().clip_hooks = Some(&CLIP_HOOKS);
+        let mut proxies: RenderProxies2D<WgpuRenderState> = test_default();
+        let root: NodeRef = flight_scene2d::create_display_object();
+        let sprite: NodeRef = create_test_sprite(&mut state, 8, 8);
+        let failing: NodeRef = flight_scene2d::create_display_object();
+        failing.write().unwrap().node_fields_mut().kind = failing_kind.into();
+        flight_node::add_node_child(&root, &sprite);
+        flight_node::add_node_child(&root, &failing);
+        prepare_scene_2d_render(&mut state, &mut proxies, &root);
+        let original_transform = get_render_proxy_2d(&proxies, &failing)
+            .unwrap()
+            .transform_2d
+            .clone();
+        FINALIZED.store(0, Ordering::Relaxed);
+        let mut pass = begin_wgpu_screen_render_pass_for_test(&mut state, None, None, false);
+        let render_transform = flight_geometry::create_matrix(2.0, 0.0, 0.0, 2.0, 10.0, 20.0);
+
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            render_wgpu_scene2d(&mut pass, &mut proxies, &root, Some(&render_transform));
+        }));
+
+        assert!(result.is_err());
+        assert_eq!(
+            get_render_proxy_2d(&proxies, &failing)
+                .unwrap()
+                .transform_2d,
+            original_transform
+        );
+        assert!(proxies.temp_stack.capacity() > 0);
+        assert_eq!(
+            get_wgpu_render_state_runtime(pass.state).quad_batch_writer_count,
+            0
+        );
+        assert_eq!(FINALIZED.load(Ordering::Relaxed), 1);
         submit_wgpu_frame(pass.state);
     }
 

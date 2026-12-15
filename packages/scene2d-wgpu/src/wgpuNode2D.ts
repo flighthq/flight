@@ -32,42 +32,52 @@ export function renderWgpuScene2D(
   let stackLength = 1;
   tempStack[0] = source;
 
-  while (stackLength > 0) {
-    const current = tempStack[--stackLength] as Node2D;
-    if (!current.enabled) continue;
+  // A failing renderer submit must not leave the walk's state behind: the node gets its own
+  // transform back, the scratch returns to the pool, pending batched geometry flushes and every
+  // clip the walk opened is closed, each step running even if an earlier one throws.
+  try {
+    while (stackLength > 0) {
+      const current = tempStack[--stackLength] as Node2D;
+      if (!current.enabled) continue;
 
-    const data = getRenderProxy2D(state, current);
-    if (data === undefined) continue;
+      const data = getRenderProxy2D(state, current);
+      if (data === undefined) continue;
 
-    const savedTransform = data.transform2D;
-    if (hasRenderTransform) {
-      multiplyMatrix(scratch!, renderTransform, savedTransform);
-      data.transform2D = scratch!;
-    }
-
-    clipHooks?.popClip(state, data, current);
-
-    if (!isRenderProxyVisible(data)) {
-      if (hasRenderTransform) data.transform2D = savedTransform;
-      continue;
-    }
-
-    clipHooks?.pushClip(state, data, current);
-
-    data.renderer?.submit(state, data);
-    if (data.traverseChildren) {
-      const children = getNode2DRuntime(current).children;
-      if (children !== null) {
-        for (let i = children.length - 1; i >= 0; i--) {
-          tempStack[stackLength++] = children[i] as Node2D;
+      const savedTransform = data.transform2D;
+      try {
+        if (hasRenderTransform) {
+          multiplyMatrix(scratch!, renderTransform, savedTransform);
+          data.transform2D = scratch!;
         }
+
+        clipHooks?.popClip(state, data, current);
+
+        if (!isRenderProxyVisible(data)) continue;
+
+        clipHooks?.pushClip(state, data, current);
+
+        data.renderer?.submit(state, data);
+        if (data.traverseChildren) {
+          const children = getNode2DRuntime(current).children;
+          if (children !== null) {
+            for (let i = children.length - 1; i >= 0; i--) {
+              tempStack[stackLength++] = children[i] as Node2D;
+            }
+          }
+        }
+      } finally {
+        if (hasRenderTransform) data.transform2D = savedTransform;
       }
     }
-
-    if (hasRenderTransform) data.transform2D = savedTransform;
+  } finally {
+    try {
+      if (scratch !== null) releaseMatrix(scratch);
+    } finally {
+      try {
+        flushWgpuQuadBatchWriter(state);
+      } finally {
+        clipHooks?.finalize(state);
+      }
+    }
   }
-
-  if (scratch !== null) releaseMatrix(scratch);
-  flushWgpuQuadBatchWriter(state);
-  clipHooks?.finalize(state);
 }
