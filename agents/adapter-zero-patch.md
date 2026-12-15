@@ -316,11 +316,70 @@ In this order:
 - **Nothing here is copied from the adapter's patches.** Build each from Flight's own design; nothing in
   Flight names the adapter or its framework.
 
+## M. Second audit of 2026-12-15: after the adapter re-pinned to a near-current base
+
+The adapter now carries 39 patches against a base two commits old. Each was read against `eead66e557`.
+Most are superseded and are the adapter's to delete. What remains for Flight is below. The closing rule
+of section L applies: a test that fails before and passes after, or a test proving "already present".
+
+### M1. Defects (ahead of the remaining L3 items)
+
+1. **Convolution with preserve-alpha on wgpu** divides colour by the convolved alpha and re-multiplies by
+   the source alpha; GL and the CPU path keep the convolved colour and restore the source alpha. Make
+   wgpu match, Rust and TypeScript, with a readback test against GL and the CPU path.
+2. **The Haxe binding generator drops guarded sections whose guard is not a host guard** (the SDL GL
+   section), and types a native window return from a name pattern instead of the recorded abstract.
+   Attribute sections from a declared guard-to-facade table and fail generation when a guarded section
+   has no facade; derive abstract returns from the recorded signature. No name special-cases.
+3. **`wrappedTrailingWhitespace` is unreachable from nodes.** Rich text and text label build their
+   layout parameters with the option hard-coded off in every renderer. Add the field to rich text and
+   text label data and pass it through every renderer, Rust and TypeScript.
+4. **GL reset notification never arms on EGL under SDL**: the request is made but not honoured there.
+   Make loss detection work on EGL, or report through an `explain*` query that it is unavailable.
+5. **A tab inside a text group** is advanced to its tab stop by layout but drawn as one string by every
+   renderer. Split or position at tabs on every backend.
+6. **2D contexts without letter-spacing or font-kerning support:** layout subtracts tracking the measure
+   never added, and kerning-off text is drawn kerned. Detect the missing property and keep layout and
+   drawing consistent; add an `explain*` query. Do not add a per-character drawing fallback that breaks
+   ligatures and combining marks without saying so.
+7. **Finger events synthesised from the mouse** are delivered as touches on SDL; filter them, as
+   touch-synthesised mouse events already are.
+8. **The skipped-frame texture on winit** lacks the usage the surface has, so a backdrop copy fails on a
+   skipped frame.
+9. **Verify by running, then fix if real:** raw relative motion reported twice under an X11 confined
+   pointer on winit; the GLSL translator's output for a uniform array of two-component vectors; whether
+   the wgpu cache composite ignores a node's colour matrix.
+
+### M2. Capabilities (merge with the matching L3 item where one is open)
+
+1. **Convolution kernels up to 15 by 15** on GL and wgpu, Rust and TypeScript; GL at high precision. The
+   large-kernel path on wgpu is a separately registered runner so a small-kernel user pays nothing, and
+   it must not overwrite an earlier pass's weights before submit.
+2. **Audio:** per-source auxiliary sends with gain; a way to reach the SDL service mixer's effect
+   processor registry from Rust and C; built-in reverb and compressor processors; a delay with damping
+   and per-channel tap times. Extends L3.7.
+3. **Gamepad, on the SDL service:** the host's instance id; a model identity when there is no serial;
+   axis, button and hat counts on connect; the extension buttons and paddles; a remap notification; and,
+   opt-in, the raw joystick view of a mapped gamepad. Extends L3.1. The service still never drains the
+   process-wide queue.
+4. **Shell:** a spawn that reports a launch refusal, with the reason, at the call.
+5. **Compression:** on a failed member decode, also return the bytes decoded so far and the bytes
+   consumed. Extends L3.2. The six failure reasons stay as they are.
+6. **Shape rasterisation:** a raster scale mode that follows the node's on-screen scale per axis, capped
+   at the device's maximum texture size, with grow-only backing. Extends L3.3. No caller-supplied
+   resolver closure.
+7. **A public way to rasterise rich text to a native canvas surface** if the canvas renderer's existing
+   entry point does not already serve a caller that owns the surface; record which.
+
+Left with the adapter: legacy touch numbering and the synthesised mouse stream; clamped positions while
+the pointer is locked; fine-grained decompression message names; enabling build features of
+dependencies; upload de-duplication and queued prefix command buffers.
+
 ## Order
 
 A, then B and C; E, F, G, H and J beside them. Then L in its own order (L1, L2, L3, with the L4 items
-where they fit), ahead of the rest of J. Then I. Then [the class package](oop-package.md). K last.
-Nothing is held.
+where they fit), ahead of the rest of J; M1 goes ahead of the remaining L3 items and M2 merges into
+them. Then I. Then [the class package](oop-package.md). K last. Nothing is held.
 
 ## Acceptance
 
