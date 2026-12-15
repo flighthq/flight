@@ -82,6 +82,73 @@ pub(crate) fn split_annexb_nal_units(bytes: &[u8]) -> Vec<&[u8]> {
     return units;
 }
 
+/// The MP4 form of an Annex B stream: its `avcC` or `hvcC` record (the first of each parameter set)
+/// and one length-prefixed sample per access unit with the parameter sets and delimiters removed,
+/// each paired with whether it begins with a random-access picture.
+pub(crate) fn get_length_prefixed_stream(
+    units: &[&[u8]],
+    hevc: bool,
+) -> (Vec<u8>, Vec<(Vec<u8>, bool)>) {
+    let first = |kind: u8| -> &[u8] {
+        return units
+            .iter()
+            .copied()
+            .find(|unit| get_nal_kind(unit, hevc) == kind)
+            .expect("the stream carries its parameter sets");
+    };
+    let record = if hevc {
+        let mut hvcc = vec![1];
+        hvcc.extend_from_slice(&[0; 20]);
+        hvcc.push(0x03);
+        let kinds = [32u8, 33, 34];
+        hvcc.push(kinds.len() as u8);
+        for kind in kinds {
+            let set = first(kind);
+            hvcc.push(kind);
+            hvcc.extend_from_slice(&1u16.to_be_bytes());
+            hvcc.extend_from_slice(&(set.len() as u16).to_be_bytes());
+            hvcc.extend_from_slice(set);
+        }
+        hvcc
+    } else {
+        let (sps, pps) = (first(7), first(8));
+        let mut avcc = vec![1, sps[1], sps[2], sps[3], 0xff, 0xe0 | 1];
+        avcc.extend_from_slice(&(sps.len() as u16).to_be_bytes());
+        avcc.extend_from_slice(sps);
+        avcc.push(1);
+        avcc.extend_from_slice(&(pps.len() as u16).to_be_bytes());
+        avcc.extend_from_slice(pps);
+        avcc
+    };
+    let samples = group_access_units(units, hevc)
+        .iter()
+        .map(|access_unit| {
+            let mut sample = Vec::new();
+            let mut is_keyframe = false;
+            for unit in access_unit {
+                let kind = get_nal_kind(unit, hevc);
+                let is_parameter = if hevc {
+                    (32..=35).contains(&kind)
+                } else {
+                    (7..=9).contains(&kind)
+                };
+                if is_parameter {
+                    continue;
+                }
+                is_keyframe |= if hevc {
+                    (16..=21).contains(&kind)
+                } else {
+                    kind == 5
+                };
+                sample.extend_from_slice(&(unit.len() as u32).to_be_bytes());
+                sample.extend_from_slice(unit);
+            }
+            return (sample, is_keyframe);
+        })
+        .collect();
+    return (record, samples);
+}
+
 /// Groups NAL units into access units. A new picture starts at a parameter set, delimiter or SEI
 /// after a slice, or at a slice that is first in its picture (H.264 `first_mb_in_slice == 0`, whose
 /// Exp-Golomb code is a single 1 bit; H.265 `first_slice_segment_in_pic_flag`).
@@ -153,6 +220,96 @@ pub(crate) fn register_test_elementary_demuxer(
             }) as Box<dyn VideoDemuxer>);
         }),
     );
+}
+
+/// A progressive MP4 with one `width` x `height` video track of sample entry `entry` (its codec
+/// record in a `record_kind` child box), one sample every 1/25 s, all in one chunk.
+pub(crate) fn write_test_mp4(
+    entry: &[u8; 4],
+    record_kind: &[u8; 4],
+    record: &[u8],
+    width: u16,
+    height: u16,
+    samples: &[(Vec<u8>, bool)],
+) -> Vec<u8> {
+    let ftyp = write_mp4_box(
+        b"ftyp",
+        &[b"isom".as_slice(), &0u32.to_be_bytes(), b"isom"].concat(),
+    );
+    let mdat_payload: Vec<u8> = samples
+        .iter()
+        .flat_map(|(data, _)| data.iter().copied())
+        .collect();
+    let mdat = write_mp4_box(b"mdat", &mdat_payload);
+    let build_moov = |chunk_offset: u32| {
+        let mut visual = vec![0u8; 78];
+        visual[7] = 1;
+        visual[24..26].copy_from_slice(&width.to_be_bytes());
+        visual[26..28].copy_from_slice(&height.to_be_bytes());
+        visual.extend_from_slice(&write_mp4_box(record_kind, record));
+        let stsd = write_mp4_full_box(
+            b"stsd",
+            &[
+                1u32.to_be_bytes().as_slice(),
+                &write_mp4_box(entry, &visual),
+            ]
+            .concat(),
+        );
+        let stts = [1u32, samples.len() as u32, 1]
+            .iter()
+            .flat_map(|value| value.to_be_bytes())
+            .collect::<Vec<_>>();
+        let mut stsz = 0u32.to_be_bytes().to_vec();
+        stsz.extend_from_slice(&(samples.len() as u32).to_be_bytes());
+        for (data, _) in samples {
+            stsz.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        }
+        let stsc = [1u32, 1, samples.len() as u32, 1]
+            .iter()
+            .flat_map(|value| value.to_be_bytes())
+            .collect::<Vec<_>>();
+        let stco = [1u32, chunk_offset]
+            .iter()
+            .flat_map(|value| value.to_be_bytes())
+            .collect::<Vec<_>>();
+        let sync: Vec<u32> = samples
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, is_keyframe))| *is_keyframe)
+            .map(|(index, _)| index as u32 + 1)
+            .collect();
+        let mut stss = (sync.len() as u32).to_be_bytes().to_vec();
+        for number in sync {
+            stss.extend_from_slice(&number.to_be_bytes());
+        }
+        let tables = [
+            stsd,
+            write_mp4_full_box(b"stts", &stts),
+            write_mp4_full_box(b"stsc", &stsc),
+            write_mp4_full_box(b"stsz", &stsz),
+            write_mp4_full_box(b"stco", &stco),
+            write_mp4_full_box(b"stss", &stss),
+        ]
+        .concat();
+        let mut mdhd = vec![0u8; 20];
+        mdhd[8..12].copy_from_slice(&25u32.to_be_bytes());
+        let mut hdlr = vec![0u8; 20];
+        hdlr[4..8].copy_from_slice(b"vide");
+        let minf = write_mp4_box(b"minf", &write_mp4_box(b"stbl", &tables));
+        let mdia = write_mp4_box(
+            b"mdia",
+            &[
+                write_mp4_full_box(b"mdhd", &mdhd),
+                write_mp4_full_box(b"hdlr", &hdlr),
+                minf,
+            ]
+            .concat(),
+        );
+        return write_mp4_box(b"moov", &write_mp4_box(b"trak", &mdia));
+    };
+    let moov_length = build_moov(0).len();
+    let chunk_offset = (ftyp.len() + moov_length + 8) as u32;
+    return [ftyp, build_moov(chunk_offset), mdat].concat();
 }
 
 struct TestElementaryDemuxer {
@@ -287,3 +444,22 @@ const SHA256_ROUND_CONSTANTS: [u32; 64] = [
     0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
+
+fn get_nal_kind(unit: &[u8], hevc: bool) -> u8 {
+    return if hevc {
+        (unit[0] >> 1) & 0x3f
+    } else {
+        unit[0] & 0x1f
+    };
+}
+
+fn write_mp4_box(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+    let mut bytes = ((payload.len() + 8) as u32).to_be_bytes().to_vec();
+    bytes.extend_from_slice(kind);
+    bytes.extend_from_slice(payload);
+    return bytes;
+}
+
+fn write_mp4_full_box(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+    return write_mp4_box(kind, &[[0u8; 4].as_slice(), payload].concat());
+}

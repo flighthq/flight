@@ -1431,6 +1431,9 @@ dependencies = [
 name = "flight-host-gstreamer-codecs"
 version = "0.8.0"
 dependencies = [
+ "flight-host",
+ "flight-host-video-codecs",
+ "flight-host-video-native",
  "flight-stream",
  "flight-video-codec",
  "libloading",

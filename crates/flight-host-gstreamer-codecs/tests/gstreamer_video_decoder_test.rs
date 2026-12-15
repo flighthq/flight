@@ -44,15 +44,6 @@ fn join_annexb(units: &[&[u8]]) -> Vec<u8> {
     return bytes;
 }
 
-fn join_length_prefixed(units: &[&[u8]]) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    for unit in units {
-        bytes.extend_from_slice(&(unit.len() as u32).to_be_bytes());
-        bytes.extend_from_slice(unit);
-    }
-    return bytes;
-}
-
 fn verify_reference_pictures(actual: &[(String, i64)], expected: &[String]) {
     assert_eq!(actual.len(), expected.len(), "picture count");
     let first_mismatch = actual
@@ -93,33 +84,8 @@ mod register_gstreamer_video_packet_decoders {
             &expected,
         );
 
-        let sps: Vec<&[u8]> = units
-            .iter()
-            .copied()
-            .filter(|unit| unit[0] & 0x1f == 7)
-            .collect();
-        let pps: Vec<&[u8]> = units
-            .iter()
-            .copied()
-            .filter(|unit| unit[0] & 0x1f == 8)
-            .collect();
-        let mut avcc = vec![1, sps[0][1], sps[0][2], sps[0][3], 0xff, 0xe0 | 1];
-        avcc.extend_from_slice(&(sps[0].len() as u16).to_be_bytes());
-        avcc.extend_from_slice(sps[0]);
-        avcc.push(1);
-        avcc.extend_from_slice(&(pps[0].len() as u16).to_be_bytes());
-        avcc.extend_from_slice(pps[0]);
-        let samples: Vec<Vec<u8>> = access_units
-            .iter()
-            .map(|units| {
-                let slices: Vec<&[u8]> = units
-                    .iter()
-                    .copied()
-                    .filter(|unit| !matches!(unit[0] & 0x1f, 7..=9))
-                    .collect();
-                join_length_prefixed(&slices)
-            })
-            .collect();
+        let (avcc, samples) = get_length_prefixed_stream(&units, false);
+        let samples = samples.into_iter().map(|(sample, _)| sample).collect();
         verify_reference_pictures(
             &decode_md5s(&api, "avc1", avcc, samples).unwrap(),
             &expected,
@@ -145,36 +111,8 @@ mod register_gstreamer_video_packet_decoders {
             &expected,
         );
 
-        let mut hvcc = vec![1];
-        hvcc.extend_from_slice(&[0; 20]);
-        hvcc.push(0x03);
-        let kinds = [32u8, 33, 34];
-        hvcc.push(kinds.len() as u8);
-        for kind in kinds {
-            let sets: Vec<&[u8]> = units
-                .iter()
-                .copied()
-                .filter(|unit| (unit[0] >> 1) & 0x3f == kind)
-                .take(1)
-                .collect();
-            hvcc.push(kind);
-            hvcc.extend_from_slice(&(sets.len() as u16).to_be_bytes());
-            for set in sets {
-                hvcc.extend_from_slice(&(set.len() as u16).to_be_bytes());
-                hvcc.extend_from_slice(set);
-            }
-        }
-        let samples: Vec<Vec<u8>> = access_units
-            .iter()
-            .map(|units| {
-                let slices: Vec<&[u8]> = units
-                    .iter()
-                    .copied()
-                    .filter(|unit| !matches!((unit[0] >> 1) & 0x3f, 32..=35))
-                    .collect();
-                join_length_prefixed(&slices)
-            })
-            .collect();
+        let (hvcc, samples) = get_length_prefixed_stream(&units, true);
+        let samples = samples.into_iter().map(|(sample, _)| sample).collect();
         verify_reference_pictures(
             &decode_md5s(&api, "hvc1", hvcc, samples).unwrap(),
             &expected,

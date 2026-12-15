@@ -13,4 +13,15 @@ samples and their `avcC` or `hvcC` parameter sets are rewritten to Annex B; a tr
 configuration is taken as Annex B already. Pictures come back as 8-bit I420 with the matrix and
 range GStreamer reports.
 
+To play these streams through the native video host, create the owner with
+`create_native_video_host_with_stream_codecs` and register the decoders in its callback:
+
+```rust
+let host = create_native_video_host_with_stream_codecs("gl", source_factory, &|registry| {
+    if let Some(api) = load_gstreamer_api() {
+        register_gstreamer_video_packet_decoders(&api, registry);
+    }
+});
+```
+
 The crate is a native host crate, outside the workspace default members and every default feature.

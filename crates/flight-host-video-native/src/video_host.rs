@@ -27,8 +27,8 @@ use flight_video::{
     detect_video_mime_type,
 };
 use flight_video_codec::{
-    HostVideoDecodeCapabilities, TimedVideoFrame, VideoStreamLimits, create_video_stream_limits,
-    open_video_stream, read_video_stream_frame,
+    HostVideoDecodeCapabilities, HostVideoStreamCapability, TimedVideoFrame, VideoCodecRegistry,
+    VideoStreamLimits, create_video_stream_limits, open_video_stream, read_video_stream_frame,
 };
 
 use crate::playback_session::{
@@ -313,6 +313,23 @@ pub fn create_native_video_host(
     object_url_backend: &'static str,
     source_factory: NativeVideoSourceFactory,
 ) -> NativeVideoHost {
+    return create_native_video_host_with_stream_codecs(
+        object_url_backend,
+        source_factory,
+        &|_| {},
+    );
+}
+
+/// Creates a native video playback owner whose stream registry is the built-in one plus whatever
+/// `register_stream_codecs` adds, such as an installed platform decoder for `avc1` or `hvc1`.
+/// Registrations replace built-in entries with the same key. The callback runs once, here; the
+/// registry is fixed for the owner's lifetime.
+// flight-lint: allow(hidden-state) D5: the native playback owner injects one monotonic clock into every session it owns
+pub fn create_native_video_host_with_stream_codecs(
+    object_url_backend: &'static str,
+    source_factory: NativeVideoSourceFactory,
+    register_stream_codecs: &dyn Fn(&mut VideoCodecRegistry),
+) -> NativeVideoHost {
     let codec_options = create_video_codecs_host_options();
     let mut net_options = create_net_host_options();
     net_options.max_response_bytes = codec_options.max_encoded_bytes;
@@ -342,11 +359,24 @@ pub fn create_native_video_host(
             ..create_video_stream_limits()
         },
     });
-    let capability = create_capability(
-        &state,
-        get_net_host_capability(&net),
-        get_video_codecs_host_decode_capabilities(&codecs),
+    let mut decode = get_video_codecs_host_decode_capabilities(&codecs).clone();
+    let mut registry =
+        decode
+            .streams
+            .as_ref()
+            .map_or_else(VideoCodecRegistry::default, |streams| {
+                return (*streams.registry).clone();
+            });
+    register_stream_codecs(&mut registry);
+    let provider = decode.streams.as_ref().map_or_else(
+        || state.provider.clone(),
+        |streams| streams.provider.clone(),
     );
+    decode.streams = Some(HostVideoStreamCapability {
+        provider,
+        registry: Arc::new(registry),
+    });
+    let capability = create_capability(&state, get_net_host_capability(&net), &decode);
     return NativeVideoHost {
         capability,
         codecs,

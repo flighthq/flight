@@ -5,8 +5,8 @@ use flight_host::HostImageSource;
 use flight_host_video_codecs::register_video_codecs_host_stream_codecs;
 use flight_host_video_native::*;
 use flight_video_codec::{
-    create_video_codec_registry, create_video_stream_limits, open_video_stream,
-    read_video_stream_frame,
+    VideoStreamFailureReason, create_video_codec_registry, create_video_stream_failure,
+    create_video_stream_limits, open_video_stream, read_video_stream_frame, register_video_demuxer,
 };
 
 use crate::support::*;
@@ -147,6 +147,55 @@ mod create_native_video_host {
             error,
             "native video host accepts base64 data URLs of a playable video type"
         );
+    }
+}
+
+mod create_native_video_host_with_stream_codecs {
+    use super::*;
+
+    // The registration runs once and adds to the built-in registry: the added container type
+    // becomes playable on this owner only, and the built-in AV1 path still plays frame by frame.
+    #[test]
+    fn adds_registrations_beside_the_built_in_codecs() {
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let host = create_native_video_host_with_stream_codecs(
+            "test",
+            Arc::new(|provider, source| HostImageSource {
+                provider,
+                handle: Arc::new(source),
+            }),
+            &|registry| {
+                calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                register_video_demuxer(
+                    registry,
+                    "video/x-flight-test",
+                    Arc::new(|_, _| {
+                        Err(create_video_stream_failure(
+                            VideoStreamFailureReason::UnsupportedContainer,
+                            "test container",
+                        ))
+                    }),
+                );
+            },
+        );
+        assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 1);
+        let can_play = |host: &NativeVideoHost, mime_type: &str| {
+            let capability = get_native_video_host_capability(host);
+            return (capability.can_play_type)(mime_type);
+        };
+        assert!(can_play(&host, "video/x-flight-test"));
+        assert!(can_play(&host, "video/webm"));
+        assert!(!can_play(
+            &create_test_native_video_host(),
+            "video/x-flight-test"
+        ));
+
+        let packets = encode_av1_clip();
+        let ivf = write_clip_ivf(&packets);
+        let expected = decode_clip_frames(&ivf);
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&ivf);
+        let source = load_url(&host, &format!("data:video/x-ivf;base64,{encoded}")).unwrap();
+        verify_clip_playback(&host, &source, &expected);
     }
 }
 
