@@ -1444,6 +1444,7 @@ dependencies = [
  "flight-effects",
  "flight-effects-wgpu",
  "flight-entity",
+ "flight-glsl-to-wgsl",
  "flight-host",
  "flight-node",
  "flight-render",

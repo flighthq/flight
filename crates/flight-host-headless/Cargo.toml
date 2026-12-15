@@ -28,6 +28,7 @@ wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl"
 [dev-dependencies]
 flight-effects = { workspace = true }
 flight-effects-wgpu = { workspace = true }
+flight-glsl-to-wgsl = { workspace = true }
 flight-node = { workspace = true }
 flight-render = { workspace = true }
 flight-scene2d = { workspace = true }

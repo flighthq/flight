@@ -37,3 +37,47 @@ fn rejects_legacy_glsl_and_invalid_source() {
         assert!(!diagnostic.is_empty());
     }
 }
+
+// std140 pads arrays of scalars and two-component vectors to a 16-byte stride, which WGSL cannot
+// state. The translation must still validate and keep every uniform member at its std140 offset.
+#[test]
+fn keeps_std140_padded_uniform_arrays_valid_at_their_offsets() {
+    let source = r#"#version 450
+layout(set = 0, binding = 0) uniform Params { vec2 offsets[4]; float gains[3]; float tail; } params;
+layout(location = 0) out vec4 color;
+void main() { color = vec4(params.offsets[1] + params.offsets[3], params.gains[2], params.tail); }
+"#;
+    let wgsl = translate_glsl_to_wgsl(source, GlslShaderStage::Fragment).unwrap();
+    let module = naga::front::wgsl::parse_str(&wgsl).unwrap();
+    naga::valid::Validator::new(
+        naga::valid::ValidationFlags::all(),
+        naga::valid::Capabilities::empty(),
+    )
+    .validate(&module)
+    .unwrap();
+    let params = module
+        .types
+        .iter()
+        .find(|(_, ty)| ty.name.as_deref() == Some("Params"))
+        .unwrap()
+        .1;
+    let naga::TypeInner::Struct { members, .. } = &params.inner else {
+        panic!("Params is a struct");
+    };
+    let offsets: Vec<u32> = members.iter().map(|member| member.offset).collect();
+    assert_eq!(offsets, [0, 64, 112]);
+}
+
+// A padded array inside a nested struct is a layout the rewrite does not cover: it is refused with a
+// reason, never returned as invalid WGSL.
+#[test]
+fn refuses_a_uniform_layout_it_cannot_express() {
+    let source = r#"#version 450
+struct Frame { vec2 corners[2]; };
+layout(set = 0, binding = 0) uniform Params { Frame frame; } params;
+layout(location = 0) out vec4 color;
+void main() { color = vec4(params.frame.corners[1], 0.0, 1.0); }
+"#;
+    let error = translate_glsl_to_wgsl(source, GlslShaderStage::Fragment).unwrap_err();
+    assert!(error.contains("not supported"), "{error}");
+}
