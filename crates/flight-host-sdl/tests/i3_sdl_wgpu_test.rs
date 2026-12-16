@@ -117,6 +117,32 @@ fn main() {
         .unwrap();
     assert!(!is_sdl_host_wgpu_frame_open(&host));
 
+    // Exercise the activity events on a desktop adapter. No mobile runtime is assumed.
+    for kind in [
+        sdl3::sys::events::SDL_EVENT_WILL_ENTER_BACKGROUND,
+        sdl3::sys::events::SDL_EVENT_DID_ENTER_BACKGROUND,
+        sdl3::sys::events::SDL_EVENT_WILL_ENTER_FOREGROUND,
+        sdl3::sys::events::SDL_EVENT_DID_ENTER_FOREGROUND,
+    ] {
+        // SAFETY: the live SDL host owns this thread. Lifecycle events have no payload.
+        unsafe {
+            let mut event: sdl3::sys::events::SDL_Event = std::mem::zeroed();
+            event.window.r#type = kind;
+            assert!(sdl3::sys::events::SDL_PushEvent(&mut event));
+        }
+        pump_sdl_host(&mut host).expect("activity event");
+        if kind != sdl3::sys::events::SDL_EVENT_DID_ENTER_FOREGROUND {
+            assert_eq!((get_sdl_host_lifecycle_capability(&host).get_state)(),
+                flight_lifecycle::AppLifecycleState::Background);
+            assert!(matches!(native_context.get_current_texture(),
+                Err(flight_render_wgpu::WgpuCanvasFrameError::Lost)));
+        }
+    }
+    assert_eq!((get_sdl_host_lifecycle_capability(&host).get_state)(),
+        flight_lifecycle::AppLifecycleState::Active);
+    assert!(Arc::ptr_eq(&get_sdl_host_wgpu_device(&host).unwrap().handle, &device.handle));
+    drop(native_context.get_current_texture().expect("rebound SDL surface"));
+
     enable_wgpu_screen_render_target_capture(&mut screen.write().unwrap());
     end_wgpu_render_pass(begin_wgpu_render_pass(
         &mut render_state,

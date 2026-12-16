@@ -268,7 +268,7 @@ enum SdlWindowCommand {
 }
 
 struct SdlWgpuSurfaceOwner {
-    surface: wgpu::Surface<'static>,
+    surface: Mutex<Option<wgpu::Surface<'static>>>,
     frame_lease: Arc<AtomicUsize>,
 }
 
@@ -644,18 +644,49 @@ fn create_gl_capabilities(state: &Arc<ProviderState>) -> HostGlCapabilities {
     };
 }
 
-fn create_gpu_resources(
-    provider: ProviderRef,
-    alive: Arc<AtomicBool>,
+#[cfg(not(target_os = "android"))]
+fn sdl_display_handle(window: &Window) -> Result<DisplayHandle<'_>, HandleError> {
+    return window.display_handle();
+}
+
+#[cfg(not(target_os = "android"))]
+fn sdl_window_handle(window: &Window) -> Result<WindowHandle<'_>, HandleError> {
+    return window.window_handle();
+}
+
+#[cfg(target_os = "android")]
+fn sdl_display_handle(_: &Window) -> Result<DisplayHandle<'_>, HandleError> {
+    // SAFETY: Android's display handle contains no borrowed pointers.
+    return Ok(unsafe {
+        DisplayHandle::borrow_raw(raw_window_handle::AndroidDisplayHandle::new().into())
+    });
+}
+
+#[cfg(target_os = "android")]
+fn sdl_window_handle(window: &Window) -> Result<WindowHandle<'_>, HandleError> {
+    // SAFETY: query on the owning thread each time. SDL replaces this borrowed pointer
+    // when the activity recreates its surface. Never retain it across suspension.
+    unsafe {
+        let properties = sdl3::sys::video::SDL_GetWindowProperties(window.raw());
+        let pointer = sdl3::sys::properties::SDL_GetPointerProperty(
+            properties,
+            c"SDL.window.android.window".as_ptr(),
+            std::ptr::null_mut(),
+        );
+        let pointer = std::ptr::NonNull::new(pointer).ok_or(HandleError::Unavailable)?;
+        let handle = raw_window_handle::AndroidNdkWindowHandle::new(pointer);
+        return Ok(WindowHandle::borrow_raw(handle.into()));
+    }
+}
+
+fn create_sdl_presentation_surface(
+    instance: &wgpu::Instance,
     window: &Window,
-) -> Result<SdlWgpuNativeResources, SdlHostFailure> {
-    let instance = wgpu::Instance::default();
-    let raw_display_handle = window
-        .display_handle()
+) -> Result<wgpu::Surface<'static>, SdlHostFailure> {
+    let raw_display_handle = sdl_display_handle(window)
         .map_err(|error| failure(SdlHostFailureKind::RawHandle, error))?
         .as_raw();
-    let raw_window_handle = window
-        .window_handle()
+    let raw_window_handle = sdl_window_handle(window)
         .map_err(|error| failure(SdlHostFailureKind::RawHandle, error))?
         .as_raw();
     // SAFETY: SdlNativeState is the sole strong owner of this surface and explicitly drops it
@@ -667,6 +698,16 @@ fn create_gpu_resources(
         })
     }
     .map_err(|error| failure(SdlHostFailureKind::Surface, error))?;
+    return Ok(surface);
+}
+
+fn create_gpu_resources(
+    provider: ProviderRef,
+    alive: Arc<AtomicBool>,
+    window: &Window,
+) -> Result<SdlWgpuNativeResources, SdlHostFailure> {
+    let instance = wgpu::Instance::default();
+    let surface = create_sdl_presentation_surface(&instance, window)?;
     let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::None,
         force_fallback_adapter: false,
@@ -709,7 +750,7 @@ fn create_gpu_resources(
     surface.configure(&device, &configuration);
     let format = configuration.format;
     let owner = Arc::new(SdlWgpuSurfaceOwner {
-        surface,
+        surface: Mutex::new(Some(surface)),
         frame_lease: Arc::new(AtomicUsize::new(0)),
     });
     let configuration = Arc::new(Mutex::new(configuration));
@@ -2260,7 +2301,10 @@ pub fn get_sdl_host_display_handle(host: &SdlHost) -> Result<DisplayHandle<'_>, 
         .window
         .as_ref()
         .ok_or(HandleError::Unavailable)?;
-    return window.display_handle();
+    if host.state.lifecycle() == AppLifecycleState::Background {
+        return Err(HandleError::Unavailable);
+    }
+    return sdl_display_handle(window);
 }
 
 /// Borrows the element fullscreen capability. It accepts only the host window's own target from
@@ -2480,7 +2524,10 @@ pub fn get_sdl_host_window_handle(host: &SdlHost) -> Result<WindowHandle<'_>, Ha
         .window
         .as_ref()
         .ok_or(HandleError::Unavailable)?;
-    return window.window_handle();
+    if host.state.lifecycle() == AppLifecycleState::Background {
+        return Err(HandleError::Unavailable);
+    }
+    return sdl_window_handle(window);
 }
 
 /// Borrows the filled window lifecycle capability.
@@ -2670,13 +2717,23 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
             )
         })?
         .route_pending_events()?;
+    // Keep the lifecycle event queued for retry if the app still has a swapchain frame.
+    if is_sdl_host_wgpu_frame_open(host)
+        && host.native.events.borrow().iter().any(|event| matches!(
+            event, Event::AppWillEnterBackground { .. } | Event::AppDidEnterBackground { .. }
+        ))
+    {
+        return Err(failure(SdlHostFailureKind::Surface, "finish the WGPU frame before suspension"));
+    }
     let events: Vec<Event> = host.native.events.borrow_mut().drain(..).collect();
     host.close_requested_in_pump = false;
     for event in events {
         host.dispatch_event(event)?;
     }
     poll_sdl_host_gl_context_loss(host);
-    host.state.fire_scheduled_frames();
+    if host.state.lifecycle() != AppLifecycleState::Background {
+        host.state.fire_scheduled_frames();
+    }
     return Ok(if host.state.alive.load(Ordering::Acquire) {
         SdlPumpStatus::Continue
     } else {
@@ -2782,7 +2839,7 @@ pub fn run_sdl_host(
         if matches!(pump_sdl_host(host)?, SdlPumpStatus::Exit(_)) {
             return Ok(());
         }
-        if !frame(host.state.now()) {
+        if host.state.lifecycle() != AppLifecycleState::Background && !frame(host.state.now()) {
             return request_sdl_host_exit(host);
         }
         std::thread::sleep(Duration::from_millis(1));
@@ -3015,16 +3072,18 @@ impl WgpuCanvasContext for SdlWgpuCanvasContext {
         configuration.desired_maximum_frame_latency = 2;
         configuration.view_formats.clear();
         configuration.color_space = wgpu::SurfaceColorSpace::Auto;
-        owner
-            .surface
-            .configure(&canvas.device.device, &configuration);
+        if let Some(surface) = owner.surface.lock().unwrap().as_ref() {
+            surface.configure(&canvas.device.device, &configuration);
+        }
     }
 
     fn get_current_texture(&self) -> Result<WgpuCanvasFrame, WgpuCanvasFrameError> {
         let owner = self
             .owner_on_creator_thread()
             .ok_or(WgpuCanvasFrameError::Lost)?;
-        return WgpuCanvasFrame::acquire_with_host_lease(&owner.surface, &owner.frame_lease);
+        let slot = owner.surface.lock().unwrap();
+        let surface = slot.as_ref().ok_or(WgpuCanvasFrameError::Lost)?;
+        return WgpuCanvasFrame::acquire_with_host_lease(surface, &owner.frame_lease);
     }
 
     fn present(&self, device: &WgpuNativeDevice, frame: WgpuCanvasFrame) {
@@ -3093,7 +3152,11 @@ impl ProviderState {
         };
         let mut configuration = gpu.configuration.lock().unwrap();
         configuration.alpha_mode = alpha_mode;
-        owner.surface.configure(&gpu.native.device, &configuration);
+        let slot = owner.surface.lock().unwrap();
+        let Some(surface) = slot.as_ref() else {
+            return false;
+        };
+        surface.configure(&gpu.native.device, &configuration);
         return true;
     }
 
@@ -3239,6 +3302,34 @@ impl ProviderState {
 }
 
 impl SdlNativeState {
+    fn resume_wgpu(&self) -> Result<(), SdlHostFailure> {
+        let Some(gpu) = &self.gpu else {
+            return Ok(());
+        };
+        if gpu.owner.surface.lock().unwrap().is_some() {
+            return Ok(());
+        }
+        let window = self.window.as_ref().ok_or_else(|| {
+            failure(SdlHostFailureKind::Window, "missing SDL window on resume")
+        })?;
+        let surface = create_sdl_presentation_surface(&gpu._instance, window)?;
+        let caps = surface.get_capabilities(&gpu._adapter);
+        let mut configuration = gpu.shared.configuration.lock().unwrap();
+        if !caps.formats.contains(&configuration.format)
+            || !caps.usages.contains(configuration.usage)
+            || !caps.present_modes.contains(&configuration.present_mode)
+            || !gpu.shared.alpha_modes.iter().all(|mode| caps.alpha_modes.contains(mode))
+        {
+            return Err(failure(SdlHostFailureKind::Surface, "incompatible replacement SDL surface"));
+        }
+        let (width, height) = window.size_in_pixels();
+        configuration.width = width.max(1);
+        configuration.height = height.max(1);
+        surface.configure(&gpu.shared.native.device, &configuration);
+        *gpu.owner.surface.lock().unwrap() = Some(surface);
+        return Ok(());
+    }
+
     fn reconfigure_wgpu(&mut self, width: u32, height: u32) {
         let Some(gpu) = &self.gpu else {
             return;
@@ -3249,9 +3340,9 @@ impl SdlNativeState {
         let mut configuration = gpu.shared.configuration.lock().unwrap();
         configuration.width = width;
         configuration.height = height;
-        gpu.owner
-            .surface
-            .configure(&gpu.shared.native.device, &configuration);
+        if let Some(surface) = gpu.owner.surface.lock().unwrap().as_ref() {
+            surface.configure(&gpu.shared.native.device, &configuration);
+        }
     }
 
     fn shutdown(&mut self) {
@@ -3658,9 +3749,19 @@ impl SdlHost {
                 self.state.alive.store(false, Ordering::Release);
             }
             Event::AppWillEnterBackground { .. } | Event::AppDidEnterBackground { .. } => {
+                if let Some(gpu) = &self.native.gpu {
+                    drop(gpu.owner.surface.lock().unwrap().take());
+                }
                 self.state.set_lifecycle(AppLifecycleState::Background);
             }
-            Event::AppWillEnterForeground { .. } | Event::AppDidEnterForeground { .. } => {
+            Event::AppWillEnterForeground { .. } => {}
+            Event::AppDidEnterForeground { .. } => {
+                self.native.resume_wgpu()?;
+                if let Some(window) = &self.native.window {
+                    let (width, height) = window.size_in_pixels();
+                    self.state.physical_width.store(width, Ordering::Release);
+                    self.state.physical_height.store(height, Ordering::Release);
+                }
                 self.state.set_lifecycle(AppLifecycleState::Active);
             }
             Event::Window {
@@ -4219,7 +4320,9 @@ impl SdlHost {
         match event {
             WindowEvent::CloseRequested => self.dispatch_close_request(),
             WindowEvent::FocusGained => {
-                self.state.set_lifecycle(AppLifecycleState::Active);
+                if self.state.lifecycle() != AppLifecycleState::Background {
+                    self.state.set_lifecycle(AppLifecycleState::Active);
+                }
                 let listeners = self.state.focus_listeners.lock().unwrap().clone();
                 for listener in listeners {
                     if listener.active.load(Ordering::Acquire) {
@@ -4228,7 +4331,9 @@ impl SdlHost {
                 }
             }
             WindowEvent::FocusLost => {
-                self.state.set_lifecycle(AppLifecycleState::Inactive);
+                if self.state.lifecycle() != AppLifecycleState::Background {
+                    self.state.set_lifecycle(AppLifecycleState::Inactive);
+                }
                 self.release_pointer_buttons();
                 let listeners = self.state.focus_listeners.lock().unwrap().clone();
                 for listener in listeners {

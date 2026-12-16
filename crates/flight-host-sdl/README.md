@@ -382,3 +382,20 @@ pumping, spawn wake and shutdown behavior, timer units/cancellation/reentrancy, 
 symlink refusal, preference namespace
 encoding, stale capability refusal, SDL dummy-device creation, exact sample order, mixer gain/pan,
 fade units, source completion, and repeated teardown.
+
+## Android surface lifetime
+
+Use the SDL activity's event thread to create and pump the host. Finish each WGPU
+frame before pumping. Background events release the WGPU presentation surface
+and pause scheduled frames. A pending frame prevents suspension and leaves the
+event queued for a retry. After SDL reports foreground entry, Flight reads the
+new ANativeWindow from SDL and configures it against the original adapter and
+device. A borrowed native-window descriptor expires on background entry.
+Re-query it after foreground entry. SDL owns the window and the native handle.
+
+An app presenting through the separate caller-WGPU C API must suspend its own
+context before the native window goes away. Call
+`flight_suspend_caller_wgpu_surface`, then on return to the foreground pass
+the fresh descriptor and positive pixel dimensions to
+`flight_rebind_caller_wgpu_surface`. Keep the new window live through the next
+successful suspension or context destruction.
