@@ -1112,22 +1112,6 @@ fn ffi_pump_sdl_window_once(
     .flatten();
 }
 
-fn ffi_stop_sdl_window(token: usize) -> bool {
-    if let Some(owner) = ffi_find_sdl_wgpu_compat(token) {
-        if !owner.owns_event_loop {
-            return unsafe { flight_request_native_window_exit(owner.window.get()) };
-        }
-        return unsafe { flight_request_native_event_loop_exit(owner.event_loop.get()) };
-    }
-    if let Some(owner) = ffi_find_sdl_gl_compat(token) {
-        if !owner.owns_event_loop {
-            return unsafe { flight_request_native_window_exit(owner.window.get()) };
-        }
-        return unsafe { flight_request_native_event_loop_exit(owner.event_loop.get()) };
-    }
-    return false;
-}
-
 // A host on a caller's shared loop pumps only its own window, so its siblings keep their events
 // and its exit ends only itself.
 fn ffi_pump_shared_sdl_window(
@@ -1196,30 +1180,32 @@ pub unsafe extern "C" fn flight_run_sdl_host(
     frame_ctx: *mut std::ffi::c_void,
 ) -> bool {
     let Some(frame) = frame else { return false };
-    let app_loop = ffi_get_sdl_window_carrier::<flight_sdk::HostAppLoopCapability>(host);
-    let Some(app_loop) = ffi_resolve_sdl_window_carrier(app_loop) else {
-        return false;
-    };
-    // A callback during a standalone pump also finds the native host already mutably borrowed.
-    // The first pump below then refuses it without calling the frame callback.
-    let Some(_claim) = ffi_claim_sdl_run(host.addr()) else {
-        return false;
-    };
-    loop {
-        match ffi_pump_sdl_window_once(host) {
-            Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)) => {}
-            Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(_))) => return true,
-            Some(Err(failure)) => {
-                ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));
-                return false;
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(claim) = ffi_claim_sdl_run(host.addr()) else {
+            return false;
+        };
+        let (window, owns_event_loop) = match &claim {
+            FfiSdlRunClaim::Wgpu(pointer) => {
+                let owner = unsafe { &**pointer };
+                (owner.window.get(), owner.owns_event_loop)
             }
-            None => return false,
+            FfiSdlRunClaim::Gl(pointer) => {
+                let owner = unsafe { &**pointer };
+                (owner.window.get(), owner.owns_event_loop)
+            }
+        };
+        let Some(owner) = ffi_native_window_pointer(window)
+            .and_then(|pointer| unsafe { pointer.as_ref() }) else {
+            return false;
+        };
+        if let Err(failure) = native_loop::run_sdl_native_window(
+            &owner.window, owns_event_loop, |time| frame(frame_ctx, time),
+        ) {
+            ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));
+            return false;
         }
-        if !frame(frame_ctx, (app_loop.now)()) {
-            return ffi_stop_sdl_window(host.addr());
-        }
-        std::thread::sleep(std::time::Duration::from_millis(1));
-    }
+        return true;
+    })).unwrap_or(false);
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]

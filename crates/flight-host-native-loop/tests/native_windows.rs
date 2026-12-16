@@ -7,6 +7,22 @@ fn exercise(kind: NativeBackendKind, create: impl Fn(&NativeEventLoop) -> Native
     let first = create(&owner);
     let second = create(&owner);
     assert_eq!(pump_native_event_loop(&owner), NativePumpStatus::Continue);
+    #[cfg(feature = "sdl")]
+    if kind == NativeBackendKind::Sdl {
+        let mut called = false;
+        run_sdl_native_window(&first, false, |time| {
+            called = true;
+            assert!(time >= 0.0);
+            assert!(borrow_sdl_native_window(&first).is_some());
+            assert_eq!(pump_native_event_loop(&owner), NativePumpStatus::Unavailable);
+            assert!(!destroy_native_window(&first));
+            return false;
+        }).unwrap();
+        assert!(called);
+    } else {
+        assert!(request_native_window_exit(&first));
+    }
+    #[cfg(not(feature = "sdl"))]
     assert!(request_native_window_exit(&first));
     assert_eq!(pump_native_event_loop(&owner), NativePumpStatus::Continue);
     assert!(!is_native_window_open(&first));

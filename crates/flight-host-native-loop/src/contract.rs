@@ -375,6 +375,49 @@ pub fn borrow_winit_native_window_mut(
     .ok();
 }
 
+/// Runs one SDL window. A private owner stops its whole loop on callback refusal.
+/// A shared owner stops only the addressed window and leaves sibling events queued.
+#[cfg(feature = "sdl")]
+pub fn run_sdl_native_window(
+    window: &NativeWindow,
+    owns_event_loop: bool,
+    frame: impl FnMut(f64) -> bool,
+) -> Result<(), flight_host_sdl::SdlHostFailure> {
+    use flight_host_sdl::{SdlHostFailure, SdlHostFailureKind, run_sdl_host_with_access};
+    let busy = || SdlHostFailure {
+        kind: SdlHostFailureKind::RunLoop,
+        message: "the SDL native window is unavailable or busy".to_string(),
+    };
+    let parent = &window.0.parent;
+    let _claim = claim(parent).ok_or_else(busy)?;
+    if borrow_sdl_native_window(window).is_none() {
+        return Err(busy());
+    }
+    if window.0.exit_code.get().is_some() {
+        return Ok(());
+    }
+    let result = run_sdl_host_with_access(
+        || {
+            if owns_event_loop && parent.exit_requested.get() {
+                return Ok(None);
+            }
+            return borrow_sdl_native_window_mut(window).map(Some).ok_or_else(busy);
+        },
+        frame,
+    )?;
+    if let Some(code) = result {
+        if !owns_event_loop || !parent.exit_requested.get() {
+            window.0.exit_code.set(Some(code));
+            parent.last_exit.set(code);
+        }
+    } else if owns_event_loop {
+        parent.exit_requested.set(true);
+    } else if !request_native_window_exit(window) {
+        return Err(busy());
+    }
+    return Ok(());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

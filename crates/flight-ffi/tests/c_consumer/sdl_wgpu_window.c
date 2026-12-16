@@ -78,6 +78,7 @@ static bool stop_after_frame(void *opaque, double elapsed_ms) {
   struct observation *seen = opaque;
   flight_destroy_sdl_host(seen->host);
   seen->checked_run = elapsed_ms >= 0.0 &&
+                      !flight_run_sdl_host(seen->host, stop_after_frame, seen) &&
                       flight_get_sdl_host_wgpu_device(seen->host) != NULL &&
                       flight_pump_sdl_host(seen->host, NULL) == -1;
   return false;

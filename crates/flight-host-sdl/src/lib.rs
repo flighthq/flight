@@ -120,3 +120,4 @@ pub use contract::pump_sdl_host;
 pub use contract::request_sdl_host_exit;
 pub use contract::restore_sdl_host_gl_context;
 pub use contract::run_sdl_host;
+pub use contract::run_sdl_host_with_access;

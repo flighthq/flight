@@ -2890,15 +2890,38 @@ pub fn restore_sdl_host_gl_context(host: &mut SdlHost) -> Result<(), SdlHostFail
 /// Runs SDL's polling loop until `frame` returns false or the host exits.
 pub fn run_sdl_host(
     host: &mut SdlHost,
-    mut frame: impl FnMut(f64) -> bool,
+    frame: impl FnMut(f64) -> bool,
 ) -> Result<(), SdlHostFailure> {
-    require_creator_thread(host)?;
+    let slot = std::cell::RefCell::new(host);
+    let result = run_sdl_host_with_access(
+        || Ok(Some(std::cell::RefMut::map(slot.borrow_mut(), |host| &mut **host))),
+        frame,
+    )?;
+    if result.is_none() {
+        return request_sdl_host_exit(slot.into_inner());
+    }
+    return Ok(());
+}
+
+/// Drives a host that must be lent again for each pump. Returning no host from `access`
+/// signals loop exit. The host borrow ends before `frame` so drawing and queries can
+/// borrow it. Returns the exit code, or None when the callback asks its owner to stop.
+pub fn run_sdl_host_with_access<H: std::ops::DerefMut<Target = SdlHost>>(
+    mut access: impl FnMut() -> Result<Option<H>, SdlHostFailure>,
+    mut frame: impl FnMut(f64) -> bool,
+) -> Result<Option<i32>, SdlHostFailure> {
     loop {
-        if matches!(pump_sdl_host(host)?, SdlPumpStatus::Exit(_)) {
-            return Ok(());
-        }
-        if host.state.lifecycle() != AppLifecycleState::Background && !frame(host.state.now()) {
-            return request_sdl_host_exit(host);
+        let time = {
+            let Some(mut host) = access()? else { return Ok(Some(0)) };
+            if let SdlPumpStatus::Exit(code) = pump_sdl_host(&mut host)? {
+                return Ok(Some(code));
+            }
+            (host.state.lifecycle() != AppLifecycleState::Background).then(|| host.state.now())
+        };
+        if let Some(time) = time
+            && !frame(time)
+        {
+            return Ok(None);
         }
         std::thread::sleep(Duration::from_millis(1));
     }
