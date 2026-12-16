@@ -6201,7 +6201,11 @@ pub fn generate(config: GenerateConfig) {
         seen_names.insert("flight_clear_wgpu_render_texture".to_string()),
         "flight_clear_wgpu_render_texture collides with an existing FFI symbol"
     );
-    let mut render_target_clear_support = generate_render_target_clear_support().to_string();
+    let mut render_target_clear_support = format!(
+        "{}{}",
+        generate_render_target_clear_support(),
+        include_str!("wgpu_texture_handle_glue.rs")
+    );
     if !host_sections.is_empty() {
         let features: Vec<_> = host_sections.iter().map(|(feature, _)| *feature).collect();
         let (guarded, names) = host_seam::guard_lent_carrier_consumers(
@@ -13599,38 +13603,22 @@ fn ffi_render_target_color_space(value: i32) -> Option<Option<flight_sdk::Render
     });
 }
 
-#[doc = "flight-ffi contract|Allocates an owned native WGPU texture on state's device and returns a non-dereferenced registry token. width and height must be nonzero. format -1 uses state's format; 0 Rgba8Unorm, 1 Rgba8UnormSrgb, 2 Bgra8Unorm, 3 Bgra8UnormSrgb, 4 Rgba16Float and 5 Rgba32Float. The texture supports sampling, render attachment and copies. Refused state, invalid format, allocation failure or a contained panic returns NULL."]
+#[doc = "flight-ffi contract|Allocates an owned native WGPU texture on state's device and returns a non-dereferenced registry token. width and height must be nonzero. format -1 uses state's format; 0 Rgba8Unorm, 1 Rgba8UnormSrgb, 2 Bgra8Unorm, 3 Bgra8UnormSrgb, 4 Rgba16Float and 5 Rgba32Float. The texture supports sampling, render attachment and copies; this is flight_create_wgpu_texture_handle_from_descriptor with a one-level 2D descriptor. Refused state, invalid format, allocation failure or a contained panic returns NULL."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_texture_handle|FfiWgpuTextureHandle"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_wgpu_texture_handle(state: *const flight_sdk::WgpuRenderState, width: u32, height: u32, format: i32) -> *mut FfiWgpuTextureHandle {
-    let Some(_state_claim) = ffi_claim_wgpu_render_state(state, true) else {
+    let Some(format) = ffi_wgpu_texture_format(format) else {
         return std::ptr::null_mut();
     };
-    let (Some(state), Some(format)) = (unsafe { state.as_ref() }, ffi_wgpu_texture_format(format)) else {
-        return std::ptr::null_mut();
-    };
-    if width == 0 || height == 0 {
-        return std::ptr::null_mut();
-    }
-    let native = flight_sdk::get_wgpu_render_state_native_device(state);
-    let format = format.unwrap_or(state.format);
-    let Ok(texture) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| native.device.create_texture(&wgpu::TextureDescriptor {
-        label: None,
-        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+    let descriptor = FfiWgpuTextureDescriptor {
+        width,
+        height,
+        depth_or_array_layers: 1,
         mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
+        dimension: FfiWgpuTextureDescriptorDimension::D2,
         format,
-        usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-        view_formats: &[],
-    }))) else {
-        return std::ptr::null_mut();
     };
-    let Some(token) = ffi_mint_registry_token(FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG) else {
-        return std::ptr::null_mut();
-    };
-    ffi_wgpu_native_textures().insert(token, FfiWgpuTextureEntry { device: state.device.handle.clone(), texture });
-    return std::ptr::without_provenance_mut(token);
+    return unsafe { ffi_create_wgpu_texture_handle_from_descriptor(state, &descriptor) };
 }
 
 #[doc = "flight-ffi contract|Releases one owned native WGPU texture token. Textures already cloned into Flight state or effect storage retain their own WGPU reference. NULL, forged, stale and wrong-family handles are ignored."]

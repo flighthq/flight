@@ -424,6 +424,71 @@ static bool verify_projected_wgpu_bitmap_texture_resolver(void *state) {
   return valid;
 }
 
+/* Descriptor-built native textures: a cube with its full chain takes a region upload into one face
+ * and level and generates every face's chain; inconsistent descriptors, out-of-range uploads,
+ * partial chains and a texture from another host's device are refused. Pixel content is proven by
+ * the Rust read-back tests. */
+static int verify_wgpu_texture_descriptors(void *state) {
+  CHECK(flight_create_wgpu_texture_descriptor(0, 8) == NULL);
+  void *descriptor = flight_create_wgpu_texture_descriptor(8, 8);
+  CHECK(descriptor != NULL);
+  CHECK(flight_set_wgpu_texture_descriptor_dimension(descriptor, 2));
+  CHECK(flight_set_wgpu_texture_descriptor_format(descriptor, 0));
+  CHECK(flight_set_wgpu_texture_descriptor_mip_level_count(descriptor, 0));
+  CHECK(!flight_set_wgpu_texture_descriptor_dimension(descriptor, 5));
+  CHECK(!flight_set_wgpu_texture_descriptor_format(descriptor, 8));
+  CHECK(!flight_set_wgpu_texture_descriptor_depth_or_array_layers(descriptor, 0));
+  /* A cube needs exactly 6 layers. */
+  CHECK(flight_create_wgpu_texture_handle_from_descriptor(state, descriptor) == NULL);
+  CHECK(flight_set_wgpu_texture_descriptor_depth_or_array_layers(descriptor, 6));
+  void *cube = flight_create_wgpu_texture_handle_from_descriptor(state, descriptor);
+  CHECK(cube != NULL);
+  CHECK(flight_create_wgpu_texture_handle_from_descriptor(NULL, descriptor) == NULL);
+  CHECK(flight_create_wgpu_texture_handle_from_descriptor(state, NULL) == NULL);
+  /* 8x8 has a 4-level chain. */
+  CHECK(flight_set_wgpu_texture_descriptor_mip_level_count(descriptor, 5));
+  CHECK(flight_create_wgpu_texture_handle_from_descriptor(state, descriptor) == NULL);
+  CHECK(flight_set_wgpu_texture_descriptor_mip_level_count(descriptor, 2));
+  void *partial = flight_create_wgpu_texture_handle_from_descriptor(state, descriptor);
+  CHECK(partial != NULL);
+  flight_free_wgpu_texture_descriptor(descriptor);
+  flight_free_wgpu_texture_descriptor(NULL);
+
+  unsigned char face[4 * 4 * 4];
+  for (size_t i = 0; i < sizeof face; i += 4) {
+    face[i] = 200;
+    face[i + 1] = 40;
+    face[i + 2] = 10;
+    face[i + 3] = 255;
+  }
+  const size_t n = sizeof face;
+  CHECK(flight_write_wgpu_texture_handle(state, cube, 1, 0, 0, 3, 4, 4, 1, face, n, 16, 4));
+  CHECK(!flight_write_wgpu_texture_handle(state, cube, 1, 1, 0, 3, 4, 4, 1, face, n, 16, 4));
+  CHECK(!flight_write_wgpu_texture_handle(state, cube, 0, 0, 0, 5, 4, 4, 2, face, n, 16, 4));
+  CHECK(!flight_write_wgpu_texture_handle(state, cube, 4, 0, 0, 0, 1, 1, 1, face, n, 4, 1));
+  CHECK(!flight_write_wgpu_texture_handle(state, cube, 1, 0, 0, 3, 4, 4, 1, face, n - 1, 16, 4));
+  CHECK(!flight_write_wgpu_texture_handle(state, cube, 1, 0, 0, 3, 4, 4, 1, NULL, n, 16, 4));
+  CHECK(flight_generate_wgpu_texture_handle_mipmaps(state, cube));
+  CHECK(!flight_generate_wgpu_texture_handle_mipmaps(state, partial));
+  CHECK(!flight_generate_wgpu_texture_handle_mipmaps(NULL, cube));
+
+  FlightHeadlessHost *foreign_host = flight_create_headless_host(NULL);
+  CHECK(foreign_host != NULL);
+  void *foreign_state =
+      flight_create_wgpu_render_state(flight_get_headless_host_wgpu_device(foreign_host), NULL);
+  CHECK(foreign_state != NULL);
+  CHECK(!flight_write_wgpu_texture_handle(foreign_state, cube, 1, 0, 0, 3, 4, 4, 1, face, n, 16,
+                                          4));
+  CHECK(!flight_generate_wgpu_texture_handle_mipmaps(foreign_state, cube));
+  flight_free_wgpu_render_state(foreign_state);
+  flight_destroy_headless_host(foreign_host);
+
+  flight_free_wgpu_texture_handle(partial);
+  flight_free_wgpu_texture_handle(cube);
+  CHECK(!flight_generate_wgpu_texture_handle_mipmaps(state, cube));
+  return 0;
+}
+
 int main(int argc, char **argv) {
   CHECK(argc == 3);
   char *svg = read_text(argv[1]);
@@ -744,6 +809,7 @@ int main(int argc, char **argv) {
   CHECK(verify_wgpu_custom_renderer(state, target) == 0);
   CHECK(verify_wgpu_explicit_custom_draw(state, target) == 0);
   CHECK(verify_wgpu_vendor_blend_mode(state, target) == 0);
+  CHECK(verify_wgpu_texture_descriptors(state) == 0);
 
   /* Destroy the host while the render state still holds its device: the lent target is freed
    * with the host and refused afterwards, and the state stays a valid value to release. */
