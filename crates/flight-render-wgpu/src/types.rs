@@ -53,6 +53,12 @@ pub const WGPU_BUFFER_USAGE: &[(&str, u32)] = &[
     ("VERTEX", wgpu::BufferUsages::VERTEX.bits()),
 ];
 
+/// The uses a custom-draw buffer is read as (TS `WgpuCustomBufferUsage`), combined with `|`. Flight's
+/// own codes, shared by every backend's custom-draw resources; every custom buffer can also be
+/// written.
+pub const WGPU_CUSTOM_BUFFER_USAGE: &[(&str, u32)] =
+    &[("INDEX", 2), ("STORAGE", 8), ("UNIFORM", 4), ("VERTEX", 1)];
+
 /// WebGPU color channel write masks.
 pub const WGPU_COLOR_WRITE: &[(&str, u32)] = &[
     ("ALL", wgpu::ColorWrites::ALL.bits()),

@@ -22,6 +22,15 @@ const TRIANGLE_WGSL: &str = "
 @fragment fn fs_main() -> @location(0) vec4f { return vec4f(1.0); }
 ";
 
+// A WGPU_CUSTOM_BUFFER_USAGE code by name.
+fn usage(name: &str) -> u32 {
+    return WGPU_CUSTOM_BUFFER_USAGE
+        .iter()
+        .find(|(key, _)| *key == name)
+        .map(|(_, code)| *code)
+        .expect("a custom buffer use");
+}
+
 fn texture_target(state: &WgpuRenderState) -> WgpuRenderTarget {
     let target =
         create_wgpu_texture_render_target(state, 32.0, 16.0, Some(state.format), None, None);
@@ -113,9 +122,9 @@ fn with_recorder(
 // A recorder with a pipeline, its uniform group and a 48-byte vertex buffer bound: six vertices fit.
 fn bind_recorder_quad(recorder: &mut WgpuCustomDrawRecorder, state: &WgpuRenderState) {
     let layout = uniform_layout(state, false);
-    let uniform = create_wgpu_buffer(state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+    let uniform = create_wgpu_buffer(state, 16, usage("UNIFORM")).unwrap();
     let group = uniform_group(state, &layout, &uniform);
-    let vertices = create_wgpu_buffer(state, 48, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+    let vertices = create_wgpu_buffer(state, 48, usage("VERTEX")).unwrap();
     let descriptor = quad_descriptor(state, &layout);
     let pipeline = create_wgpu_custom_draw_recorder_render_pipeline(recorder, &descriptor).unwrap();
     assert!(set_wgpu_custom_draw_recorder_pipeline(recorder, &pipeline));
@@ -137,7 +146,7 @@ mod append_wgpu_bind_group_buffer {
     fn appends_a_buffer_range() {
         let state = create_wgpu_render_state_for_test(None);
         let layout = uniform_layout(&state, false);
-        let buffer = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let buffer = create_wgpu_buffer(&state, 16, usage("UNIFORM")).unwrap();
         let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
         assert!(append_wgpu_bind_group_buffer(
             &mut descriptor,
@@ -408,7 +417,7 @@ mod create_wgpu_bind_group {
     fn builds_a_group_with_every_binding_of_its_layout() {
         let state = create_wgpu_render_state_for_test(None);
         let layout = uniform_layout(&state, false);
-        let buffer = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let buffer = create_wgpu_buffer(&state, 16, usage("UNIFORM")).unwrap();
         let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
         assert!(create_wgpu_bind_group(&state, &descriptor).is_none());
         assert!(append_wgpu_bind_group_buffer(
@@ -434,8 +443,8 @@ mod create_wgpu_bind_group {
     fn refuses_a_buffer_without_the_binding_use_or_a_range_outside_it() {
         let state = create_wgpu_render_state_for_test(None);
         let layout = uniform_layout(&state, false);
-        let vertex = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
-        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let vertex = create_wgpu_buffer(&state, 16, usage("VERTEX")).unwrap();
+        let uniform = create_wgpu_buffer(&state, 16, usage("UNIFORM")).unwrap();
         for (buffer, offset, size) in [(&vertex, 0, 16), (&uniform, 0, 32), (&uniform, 16, 0)] {
             let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
             append_wgpu_bind_group_buffer(&mut descriptor, 0, buffer, offset, size);
@@ -448,7 +457,7 @@ mod create_wgpu_bind_group {
         let state = create_wgpu_render_state_for_test(None);
         let other = create_wgpu_render_state_for_test(None);
         let layout = uniform_layout(&other, false);
-        let buffer = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let buffer = create_wgpu_buffer(&state, 16, usage("UNIFORM")).unwrap();
         let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
         append_wgpu_bind_group_buffer(&mut descriptor, 0, &buffer, 0, 16);
         assert!(create_wgpu_bind_group(&state, &descriptor).is_none());
@@ -526,7 +535,7 @@ mod create_wgpu_buffer {
     #[test]
     fn creates_writable_buffers_of_the_requested_uses() {
         let state = create_wgpu_render_state_for_test(None);
-        let usage = WGPU_CUSTOM_BUFFER_USAGE_VERTEX | WGPU_CUSTOM_BUFFER_USAGE_INDEX;
+        let usage = usage("VERTEX") | usage("INDEX");
         let buffer = create_wgpu_buffer(&state, 64, usage).unwrap();
         assert_eq!(buffer.size(), 64);
         assert_eq!(
@@ -712,9 +721,9 @@ mod draw_wgpu_custom {
     fn draws_only_once_the_pipeline_group_and_vertex_buffers_cover_it() {
         let mut state = create_wgpu_render_state_for_test(None);
         let layout = uniform_layout(&state, false);
-        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let uniform = create_wgpu_buffer(&state, 16, usage("UNIFORM")).unwrap();
         let group = uniform_group(&state, &layout, &uniform);
-        let vertices = create_wgpu_buffer(&state, 48, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        let vertices = create_wgpu_buffer(&state, 48, usage("VERTEX")).unwrap();
         let descriptor = quad_descriptor(&state, &layout);
         let clean = with_draw(&mut state, |draw| {
             let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
@@ -736,9 +745,9 @@ mod draw_wgpu_custom {
     fn needs_the_validated_state_again_after_the_raw_pass_is_lent() {
         let mut state = create_wgpu_render_state_for_test(None);
         let layout = uniform_layout(&state, false);
-        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let uniform = create_wgpu_buffer(&state, 16, usage("UNIFORM")).unwrap();
         let group = uniform_group(&state, &layout, &uniform);
-        let vertices = create_wgpu_buffer(&state, 48, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        let vertices = create_wgpu_buffer(&state, 48, usage("VERTEX")).unwrap();
         let descriptor = quad_descriptor(&state, &layout);
         with_draw(&mut state, |draw| {
             let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
@@ -774,7 +783,7 @@ mod draw_wgpu_custom_draw_recorder_indexed {
         let mut state = create_wgpu_render_state_for_test(None);
         with_recorder(&mut state, |recorder, state| {
             bind_recorder_quad(recorder, state);
-            let indices = create_wgpu_buffer(state, 12, WGPU_CUSTOM_BUFFER_USAGE_INDEX).unwrap();
+            let indices = create_wgpu_buffer(state, 12, usage("INDEX")).unwrap();
             assert!(!draw_wgpu_custom_draw_recorder_indexed(
                 recorder, 6, 1, 0, 0, 0
             ));
@@ -822,10 +831,10 @@ mod draw_wgpu_custom_indexed {
     fn needs_an_index_buffer_that_holds_every_index_read() {
         let mut state = create_wgpu_render_state_for_test(None);
         let layout = uniform_layout(&state, false);
-        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let uniform = create_wgpu_buffer(&state, 16, usage("UNIFORM")).unwrap();
         let group = uniform_group(&state, &layout, &uniform);
-        let vertices = create_wgpu_buffer(&state, 32, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
-        let indices = create_wgpu_buffer(&state, 12, WGPU_CUSTOM_BUFFER_USAGE_INDEX).unwrap();
+        let vertices = create_wgpu_buffer(&state, 32, usage("VERTEX")).unwrap();
+        let indices = create_wgpu_buffer(&state, 12, usage("INDEX")).unwrap();
         let descriptor = quad_descriptor(&state, &layout);
         let clean = with_draw(&mut state, |draw| {
             let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
@@ -864,9 +873,9 @@ mod draw_wgpu_custom_triangles {
     fn draws_a_multiple_of_three_vertices_and_replaces_the_bound_pipeline() {
         let mut state = create_wgpu_render_state_for_test(None);
         let layout = uniform_layout(&state, false);
-        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let uniform = create_wgpu_buffer(&state, 16, usage("UNIFORM")).unwrap();
         let group = uniform_group(&state, &layout, &uniform);
-        let vertices = create_wgpu_buffer(&state, 48, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        let vertices = create_wgpu_buffer(&state, 48, usage("VERTEX")).unwrap();
         let descriptor = quad_descriptor(&state, &layout);
         let clean = with_draw(&mut state, |draw| {
             let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
@@ -889,9 +898,9 @@ mod encode_wgpu_custom_draw_recorder {
     fn replays_a_detached_recording_into_a_draw_on_the_same_target() {
         let mut state = create_wgpu_render_state_for_test(None);
         let layout = uniform_layout(&state, false);
-        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let uniform = create_wgpu_buffer(&state, 16, usage("UNIFORM")).unwrap();
         let group = uniform_group(&state, &layout, &uniform);
-        let vertices = create_wgpu_buffer(&state, 48, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        let vertices = create_wgpu_buffer(&state, 48, usage("VERTEX")).unwrap();
         let descriptor = quad_descriptor(&state, &layout);
         let clean = with_draw(&mut state, |draw| {
             let mut recorder = create_wgpu_custom_draw_recorder(draw);
@@ -971,12 +980,11 @@ mod set_wgpu_custom_draw_bind_group {
     fn checks_dynamic_offsets_against_their_alignment_and_buffer() {
         let mut state = create_wgpu_render_state_for_test(None);
         let layout = uniform_layout(&state, true);
-        let uniform = create_wgpu_buffer(&state, 512, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let uniform = create_wgpu_buffer(&state, 512, usage("UNIFORM")).unwrap();
         let group = uniform_group(&state, &layout, &uniform);
         let other = create_wgpu_render_state_for_test(None);
         let foreign_layout = uniform_layout(&other, true);
-        let foreign_buffer =
-            create_wgpu_buffer(&other, 512, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let foreign_buffer = create_wgpu_buffer(&other, 512, usage("UNIFORM")).unwrap();
         let foreign = uniform_group(&other, &foreign_layout, &foreign_buffer);
         with_draw(&mut state, |draw| {
             assert!(!set_wgpu_custom_draw_bind_group(draw, 0, &group, &[]));
@@ -1000,7 +1008,7 @@ mod set_wgpu_custom_draw_index_buffer {
     #[test]
     fn needs_an_aligned_offset_before_the_end_of_an_index_buffer() {
         let mut state = create_wgpu_render_state_for_test(None);
-        let indices = create_wgpu_buffer(&state, 12, WGPU_CUSTOM_BUFFER_USAGE_INDEX).unwrap();
+        let indices = create_wgpu_buffer(&state, 12, usage("INDEX")).unwrap();
         with_draw(&mut state, |draw| {
             let uint32 = wgpu::IndexFormat::Uint32;
             assert!(!set_wgpu_custom_draw_index_buffer(
@@ -1052,7 +1060,7 @@ mod set_wgpu_custom_draw_recorder_bind_group {
         let mut state = create_wgpu_render_state_for_test(None);
         with_recorder(&mut state, |recorder, state| {
             let layout = uniform_layout(state, true);
-            let buffer = create_wgpu_buffer(state, 512, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+            let buffer = create_wgpu_buffer(state, 512, usage("UNIFORM")).unwrap();
             let group = uniform_group(state, &layout, &buffer);
             assert!(!set_wgpu_custom_draw_recorder_bind_group(
                 recorder,
@@ -1077,7 +1085,7 @@ mod set_wgpu_custom_draw_recorder_index_buffer {
     fn refuses_a_buffer_without_index_use() {
         let mut state = create_wgpu_render_state_for_test(None);
         with_recorder(&mut state, |recorder, state| {
-            let vertices = create_wgpu_buffer(state, 12, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+            let vertices = create_wgpu_buffer(state, 12, usage("VERTEX")).unwrap();
             let uint16 = wgpu::IndexFormat::Uint16;
             assert!(!set_wgpu_custom_draw_recorder_index_buffer(
                 recorder, &vertices, uint16, 0
@@ -1131,7 +1139,7 @@ mod set_wgpu_custom_draw_recorder_vertex_buffer {
     fn refuses_a_slot_past_the_device_limit() {
         let mut state = create_wgpu_render_state_for_test(None);
         with_recorder(&mut state, |recorder, state| {
-            let vertices = create_wgpu_buffer(state, 16, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+            let vertices = create_wgpu_buffer(state, 16, usage("VERTEX")).unwrap();
             assert!(!set_wgpu_custom_draw_recorder_vertex_buffer(
                 recorder, 64, &vertices, 0
             ));
@@ -1180,8 +1188,8 @@ mod set_wgpu_custom_draw_vertex_buffer {
     #[test]
     fn needs_an_aligned_offset_inside_a_vertex_buffer() {
         let mut state = create_wgpu_render_state_for_test(None);
-        let vertices = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
-        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let vertices = create_wgpu_buffer(&state, 16, usage("VERTEX")).unwrap();
+        let uniform = create_wgpu_buffer(&state, 16, usage("UNIFORM")).unwrap();
         with_draw(&mut state, |draw| {
             assert!(!set_wgpu_custom_draw_vertex_buffer(draw, 0, &uniform, 0));
             assert!(!set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 2));
@@ -1298,7 +1306,7 @@ mod write_wgpu_buffer {
     #[test]
     fn writes_aligned_ranges_inside_the_buffer() {
         let state = create_wgpu_render_state_for_test(None);
-        let buffer = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        let buffer = create_wgpu_buffer(&state, 16, usage("VERTEX")).unwrap();
         assert!(write_wgpu_buffer(&state, &buffer, 0, &[0; 16]));
         assert!(write_wgpu_buffer(&state, &buffer, 12, &[0; 4]));
         assert!(!write_wgpu_buffer(&state, &buffer, 4, &[0; 16]));

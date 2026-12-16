@@ -18,15 +18,6 @@ use crate::types::*;
 use crate::wgpu_render_pass::{WgpuCustomDraw, get_wgpu_custom_draw_target};
 use crate::wgpu_render_state::get_wgpu_render_state_native_device;
 
-/// A custom buffer that vertex buffer slots read (TS `WgpuCustomBufferUsage.VERTEX`).
-pub const WGPU_CUSTOM_BUFFER_USAGE_VERTEX: u32 = 1;
-/// A custom buffer an index buffer binding reads.
-pub const WGPU_CUSTOM_BUFFER_USAGE_INDEX: u32 = 2;
-/// A custom buffer a uniform binding reads.
-pub const WGPU_CUSTOM_BUFFER_USAGE_UNIFORM: u32 = 4;
-/// A custom buffer a read-only storage binding reads.
-pub const WGPU_CUSTOM_BUFFER_USAGE_STORAGE: u32 = 8;
-
 /// Creates a bind group from `descriptor` on the state's device (TS `createWgpuBindGroup`). Every
 /// binding of the descriptor's layout must be supplied once with a matching kind of resource: a
 /// buffer created for that binding's use whose bound range fits it, a texture view, a sampler.
@@ -215,7 +206,7 @@ pub fn create_wgpu_bind_group_layout_descriptor() -> WgpuCustomBindGroupLayoutDe
 }
 
 /// Creates a buffer of `size` bytes on the state's device (TS `createWgpuBuffer`). `usage` is a bit
-/// set of `WGPU_CUSTOM_BUFFER_USAGE_*`; every buffer can also be written with `write_wgpu_buffer`.
+/// set of `WGPU_CUSTOM_BUFFER_USAGE` codes; every buffer can also be written with `write_wgpu_buffer`.
 /// An empty or unknown usage, a size of 0, not a multiple of 4 or over the device limit, a device
 /// validation error or a contained panic returns `None`.
 pub fn create_wgpu_buffer(state: &WgpuRenderState, size: u64, usage: u32) -> Option<wgpu::Buffer> {
@@ -224,16 +215,10 @@ pub fn create_wgpu_buffer(state: &WgpuRenderState, size: u64, usage: u32) -> Opt
     }
     let mut buffer_usage = wgpu::BufferUsages::COPY_DST;
     for (bit, flag) in [
-        (WGPU_CUSTOM_BUFFER_USAGE_VERTEX, wgpu::BufferUsages::VERTEX),
-        (WGPU_CUSTOM_BUFFER_USAGE_INDEX, wgpu::BufferUsages::INDEX),
-        (
-            WGPU_CUSTOM_BUFFER_USAGE_UNIFORM,
-            wgpu::BufferUsages::UNIFORM,
-        ),
-        (
-            WGPU_CUSTOM_BUFFER_USAGE_STORAGE,
-            wgpu::BufferUsages::STORAGE,
-        ),
+        (1, wgpu::BufferUsages::VERTEX),
+        (2, wgpu::BufferUsages::INDEX),
+        (4, wgpu::BufferUsages::UNIFORM),
+        (8, wgpu::BufferUsages::STORAGE),
     ] {
         if usage & bit != 0 {
             buffer_usage |= flag;
