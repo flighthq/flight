@@ -262,11 +262,15 @@ describe('getWgpuCustomDrawTarget', () => {
       const target = createWgpuTextureRenderTarget(state, 32, 16, undefined, undefined, sampleCount);
       const pass = beginWgpuRenderPass(state, target);
       const draw = beginWgpuCustomDraw(state)!;
+      // A supersampled target renders at twice the extent.
+      const scale = sampleCount > 1 ? 2 : 1;
       expect(getWgpuCustomDrawTarget(draw)).toEqual({
         colorFormat: target.format,
         depthStencilFormat: 'depth24plus-stencil8',
+        height: 16 * scale,
         sampleCount: 1,
         stencilReference: 0,
+        width: 32 * scale,
       });
       endWgpuCustomDraw(draw);
       endWgpuRenderPass(pass);

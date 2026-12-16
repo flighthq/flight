@@ -199,8 +199,10 @@ export function getWgpuCustomDrawTarget(draw: WgpuCustomDraw): WgpuCustomDrawTar
   return {
     colorFormat: pass.target.format,
     depthStencilFormat: depthStencil.format,
+    height: depthStencil.height,
     sampleCount: depthStencil.sampleCount,
     stencilReference: runtime.currentMaskDepth,
+    width: depthStencil.width,
   };
 }
 

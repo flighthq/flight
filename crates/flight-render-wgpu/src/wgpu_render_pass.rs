@@ -221,7 +221,7 @@ pub fn get_wgpu_custom_draw_pipeline_target(
     )
 }
 
-/// The formats, sample count and stencil reference a custom draw's pipelines must match (TS
+/// The formats, sample count, physical extent and stencil reference a custom draw must match (TS
 /// `getWgpuCustomDrawTarget`).
 pub fn get_wgpu_custom_draw_target(draw: &WgpuCustomDraw<'_>) -> WgpuCustomDrawTarget {
     let state = &*draw.state;
@@ -237,8 +237,10 @@ pub fn get_wgpu_custom_draw_target(draw: &WgpuCustomDraw<'_>) -> WgpuCustomDrawT
     return WgpuCustomDrawTarget {
         color_format: get_wgpu_render_target_format(target),
         depth_stencil_format: depth_stencil.format(),
+        height: depth_stencil.height(),
         sample_count: depth_stencil.sample_count(),
         stencil_reference: state.runtime.current_mask_depth,
+        width: depth_stencil.width(),
     };
 }
 

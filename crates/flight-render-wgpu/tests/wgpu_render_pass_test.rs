@@ -521,13 +521,16 @@ mod get_wgpu_custom_draw_target {
             let pass = begin_wgpu_render_pass(&mut state, &target, None);
             let draw = begin_wgpu_custom_draw(pass.state).unwrap();
             // A supersampled target renders at twice the extent; its attachments stay single-sample.
+            let scale = if sample_count.is_some() { 2 } else { 1 };
             assert_eq!(
                 get_wgpu_custom_draw_target(&draw),
                 WgpuCustomDrawTarget {
                     color_format: format,
                     depth_stencil_format: wgpu::TextureFormat::Depth24PlusStencil8,
+                    height: 16 * scale,
                     sample_count: 1,
                     stencil_reference: 0,
+                    width: 32 * scale,
                 }
             );
             end_wgpu_custom_draw(draw);
