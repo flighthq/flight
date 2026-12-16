@@ -4923,11 +4923,11 @@ pub unsafe extern "C" fn flight_free_gl_scene_2d_render_proxies(proxies: *mut fl
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Propagates transforms, alpha, visibility and blend modes from source into the proxies a GL render state renders, and creates renderer data for newly seen nodes. Returns false for a refused state or proxies, or a NULL source. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_prepare_gl_scene_2d_render(state: *mut flight_sdk::GlRenderState, proxies: *mut std::ffi::c_void, source: *const FlightNode) -> bool {
+pub unsafe extern "C" fn flight_prepare_gl_scene_2d_render(state: *mut flight_sdk::GlRenderState, proxies: *mut flight_sdk::RenderProxies2D<flight_sdk::GlRenderState>, source: *const FlightNode) -> bool {
     let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
         return false;
     };
-    let Some(proxies) = ffi_resolve_sdl_gl_scene_2d_render_proxies(proxies) else {
+    let Some(proxies) = ffi_resolve_sdl_gl_scene_2d_render_proxies(proxies.cast()) else {
         return false;
     };
     let Some(ffi_node_source) = (unsafe { ffi_node_handle(source) }) else {
