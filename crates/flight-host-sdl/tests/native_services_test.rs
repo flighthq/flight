@@ -48,6 +48,26 @@ use futures::executor::block_on;
 #[cfg(unix)]
 fn main() {
     configure_dummy_drivers();
+    if let Some(case) = std::env::var_os("FLIGHT_TEST_SDL_SCREENSAVER") {
+        test_screen_saver_startup(case.to_str().unwrap());
+        return;
+    }
+    // Each case needs a fresh SDL environment and a first video owner.
+    for case in ["default", "application", "environment"] {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child.env("FLIGHT_TEST_SDL_SCREENSAVER", case);
+        child.env_remove("SDL_VIDEO_ALLOW_SCREENSAVER");
+        if case == "environment" {
+            child.env("SDL_VIDEO_ALLOW_SCREENSAVER", "0");
+        }
+        assert!(child.status().unwrap().success(), "screen saver: {case}");
+    }
+    // The dummy driver cannot inhibit sleep. Start suspended for the hold lifecycle tests.
+    assert!(sdl3::hint::set_with_priority(
+        "SDL_VIDEO_ALLOW_SCREENSAVER",
+        "0",
+        &sdl3::hint::Hint::Override
+    ));
     let invalid_options = create_sdl_service_host_options(PathBuf::from("relative"), "suite-a");
     let invalid_failure = match create_sdl_service_host(&invalid_options) {
         Ok(_) => panic!("relative roots must be refused"),
@@ -596,7 +616,7 @@ fn get_keep_awake(host: &flight_host_sdl::SdlServiceHost) -> HostPowerKeepAwakeC
 
 #[cfg(unix)]
 fn is_screen_saver_enabled() -> bool {
-    // SAFETY: the service owners initialized SDL video and the query runs on their creator thread.
+    // SAFETY: the video owner is live and the query runs on its creator thread.
     return unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() };
 }
 
@@ -611,12 +631,45 @@ fn release(capability: &HostPowerKeepAwakeCapability) -> PowerKeepAwakeReleaseRe
 }
 
 #[cfg(unix)]
+fn test_screen_saver_startup(case: &str) {
+    let root = unique_temporary_root();
+    std::fs::create_dir_all(&root).unwrap();
+    for window in [false, true] {
+        if case == "application" {
+            // Even an application choice at the lowest priority takes precedence.
+            assert!(sdl3::hint::set_with_priority(
+                "SDL_VIDEO_ALLOW_SCREENSAVER",
+                "0",
+                &sdl3::hint::Hint::Default
+            ));
+        }
+        let enabled = if window {
+            let owner = flight_host_sdl::create_sdl_event_loop().unwrap();
+            let enabled = is_screen_saver_enabled();
+            flight_host_sdl::destroy_sdl_event_loop(owner).unwrap();
+            enabled
+        } else {
+            let host = create_power_service_host(&root, "startup");
+            let enabled = is_screen_saver_enabled();
+            if enabled {
+                // Dummy refuses inhibition. A failed acquisition must restore the switch.
+                let capability = get_keep_awake(&host);
+                assert_eq!(acquire(&capability), PowerKeepAwakeAcquireReason::Failed);
+                assert!(!is_power_keep_awake_active(&capability));
+                assert!(is_screen_saver_enabled());
+            }
+            destroy_sdl_service_host(host).unwrap();
+            enabled
+        };
+        assert_eq!(enabled, case == "default", "window={window}, case={case}");
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(unix)]
 fn test_power(host: &mut flight_host_sdl::SdlServiceHost, root: &Path) {
-    // The dummy driver has no screen-saver facility, so a real enable or disable is refused and
-    // only SDL's default (already suspended) state can be held. The process-wide overlap of
-    // holders is proven on a live display in sdl_host_test; this covers each owner's lifecycle.
     let first = get_keep_awake(host);
-    let default_enabled = is_screen_saver_enabled();
+    assert!(!is_screen_saver_enabled());
     assert!(!is_power_keep_awake_active(&first));
     assert_eq!(
         block_on(acquire_power_keep_awake(
@@ -627,18 +680,6 @@ fn test_power(host: &mut flight_host_sdl::SdlServiceHost, root: &Path) {
         PowerKeepAwakeAcquireReason::Unavailable
     );
     assert_eq!(release(&first), PowerKeepAwakeReleaseReason::Inactive);
-
-    if !default_enabled {
-        // A refused disable leaves no hold and puts back the switch SDL flipped first.
-        // SAFETY: SDL video is initialized and this is the owner's creator thread.
-        let _ = unsafe { sdl3::sys::video::SDL_EnableScreenSaver() };
-        assert!(is_screen_saver_enabled());
-        assert_eq!(acquire(&first), PowerKeepAwakeAcquireReason::Failed);
-        assert!(!is_power_keep_awake_active(&first));
-        assert!(is_screen_saver_enabled());
-        // SAFETY: as above; restores SDL's default for the rest of the suite.
-        let _ = unsafe { sdl3::sys::video::SDL_DisableScreenSaver() };
-    }
 
     let mut second = create_power_service_host(root, "power-second");
     let second_keep_awake = get_keep_awake(&second);
@@ -687,7 +728,7 @@ fn test_power(host: &mut flight_host_sdl::SdlServiceHost, root: &Path) {
 
     assert_eq!(release(&first), PowerKeepAwakeReleaseReason::Ok);
     assert!(!is_power_keep_awake_active(&first));
-    assert_eq!(is_screen_saver_enabled(), default_enabled);
+    assert!(!is_screen_saver_enabled());
 }
 
 #[cfg(unix)]

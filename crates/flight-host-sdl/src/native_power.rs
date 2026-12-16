@@ -188,6 +188,16 @@ fn enable_sdl_screen_saver() -> bool {
     return unsafe { sdl3::sys::video::SDL_EnableScreenSaver() };
 }
 
+/// SDL otherwise starts video with the screen saver suspended, before any owner takes a hold.
+pub(crate) fn initialize_sdl_video(sdl: &sdl3::Sdl) -> Result<sdl3::VideoSubsystem, sdl3::Error> {
+    const HINT: &str = "SDL_VIDEO_ALLOW_SCREENSAVER";
+    // SDL accepts equal-priority writes. Preserve even a default-priority application choice.
+    if sdl3::hint::get(HINT).is_none() {
+        let _ = sdl3::hint::set_with_priority(HINT, "1", &sdl3::hint::Hint::Default);
+    }
+    return sdl.video();
+}
+
 pub(crate) fn is_sdl_keep_awake_active(state: &SdlKeepAwakeState) -> bool {
     return state.held;
 }

@@ -1162,8 +1162,7 @@ pub fn create_sdl_host(options: &SdlHostOptions) -> Result<SdlHost, SdlHostFailu
 
 fn create_sdl_event_loop_claimed() -> Result<SdlEventLoopShared, SdlHostFailure> {
     let sdl = sdl3::init().map_err(|error| failure(SdlHostFailureKind::Sdl, error))?;
-    let video = sdl
-        .video()
+    let video = crate::native_power::initialize_sdl_video(&sdl)
         .map_err(|error| failure(SdlHostFailureKind::Video, error))?;
     let gamepad = sdl
         .gamepad()

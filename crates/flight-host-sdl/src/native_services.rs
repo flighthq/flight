@@ -678,7 +678,7 @@ pub fn create_sdl_service_host(
     let audio = sdl.audio().ok();
     // Windowless video serves the clipboard, dialogs, and the process screen-saver switch.
     #[cfg(any(feature = "clipboard", feature = "dialogs", feature = "power"))]
-    let video = sdl.video().ok();
+    let video = crate::native_power::initialize_sdl_video(&sdl).ok();
     let provider: ProviderRef = Arc::new(ServiceProviderIdentity);
     #[cfg(feature = "gamepad")]
     let gamepad_source_handle: Arc<dyn Any + Send + Sync> = Arc::new(ServiceGamepadSourceIdentity);

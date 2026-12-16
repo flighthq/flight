@@ -11,6 +11,10 @@ Both owners expose borrowed capability records. Callers create an owner, borrow 
 pump it on the creating thread, and destroy it on that same thread. Capability records may be
 cloned by consumers, but every operation fails closed after its owner is destroyed.
 
+Window and service hosts allow the screen saver by default. Set the SDL hint or environment
+variable `SDL_VIDEO_ALLOW_SCREENSAVER` before video initialization to choose otherwise. The first
+keep-awake hold suspends the screen saver, and the last release restores its previous state.
+
 `SdlHost` snapshots SDL's ordered native preferred locales at creation and exposes them through
 `get_sdl_host_app_locale_capability`. SDL language/country pairs are returned as BCP-47 tags for
 direct use with `flight-app` and as explicit locale inputs to `flight-intl`.

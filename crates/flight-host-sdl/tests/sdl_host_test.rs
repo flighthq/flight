@@ -382,7 +382,7 @@ fn push_touch_down(window_id: u32, touch_id: u64, finger_id: u64) {
     assert!(unsafe { sdl3::sys::events::SDL_PushEvent(&mut event) });
 }
 
-fn verify_keep_awake(host: &SdlHost) -> HostPowerKeepAwakeCapability {
+fn verify_keep_awake(host: &SdlHost, initial: bool) -> HostPowerKeepAwakeCapability {
     let capability = get_sdl_host_power_capabilities(host)
         .keep_awake
         .as_ref()
@@ -398,23 +398,29 @@ fn verify_keep_awake(host: &SdlHost) -> HostPowerKeepAwakeCapability {
     );
 
     // SAFETY: this test owns the live SDL video host on the creator thread.
-    assert!(unsafe { sdl3::sys::video::SDL_EnableScreenSaver() });
+    assert_eq!(
+        unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() },
+        initial
+    );
     for _ in 0..2 {
         assert_eq!(
             block_on(acquire_power_keep_awake(capability, None)).reason,
             PowerKeepAwakeAcquireReason::Ok,
         );
+        // SAFETY: the SDL screen-saver state is queried on the video thread.
+        assert!(!unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() });
     }
     assert!(is_power_keep_awake_active(capability));
-    // SAFETY: the SDL screen-saver state is queried on the video thread.
-    assert!(!unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() });
     assert_eq!(
         block_on(release_power_keep_awake(capability)).reason,
         PowerKeepAwakeReleaseReason::Ok,
     );
     assert!(!is_power_keep_awake_active(capability));
     // SAFETY: the SDL screen-saver state is queried on the video thread.
-    assert!(unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() });
+    assert_eq!(
+        unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() },
+        initial
+    );
     assert_eq!(
         block_on(acquire_power_keep_awake(capability, None)).reason,
         PowerKeepAwakeAcquireReason::Ok,
@@ -423,7 +429,7 @@ fn verify_keep_awake(host: &SdlHost) -> HostPowerKeepAwakeCapability {
 }
 
 #[cfg(feature = "power")]
-fn verify_keep_awake_shared_with_service(window: &HostPowerKeepAwakeCapability) {
+fn verify_keep_awake_shared_with_service(window: &HostPowerKeepAwakeCapability, initial: bool) {
     // A service host shares the window host's SDL video, and with it the one screen-saver switch.
     let root = std::env::current_dir()
         .unwrap()
@@ -460,7 +466,10 @@ fn verify_keep_awake_shared_with_service(window: &HostPowerKeepAwakeCapability) 
         PowerKeepAwakeReleaseReason::Ok,
     );
     // SAFETY: as above.
-    assert!(unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() });
+    assert_eq!(
+        unsafe { sdl3::sys::video::SDL_ScreenSaverEnabled() },
+        initial
+    );
     assert_eq!(
         block_on(acquire_power_keep_awake(window, None)).reason,
         PowerKeepAwakeAcquireReason::Ok,
@@ -640,6 +649,13 @@ fn main() {
         return;
     }
 
+    // SAFETY: SDL accepts this static hint name before video initialization.
+    let initial = unsafe {
+        sdl3::sys::hints::SDL_GetHintBoolean(
+            sdl3::sys::hints::SDL_HINT_VIDEO_ALLOW_SCREENSAVER,
+            true,
+        )
+    };
     let mut host = create_sdl_host(&options).expect("create wgpu host");
     let second = match create_sdl_host(&options) {
         Ok(_) => panic!("second live host must be rejected"),
@@ -1067,9 +1083,9 @@ fn main() {
     );
     (canvas.destroy_surface)(&canvas_surface);
     let surface = create_sdl_host_surface(&host);
-    let keep_awake = verify_keep_awake(&host);
+    let keep_awake = verify_keep_awake(&host, initial);
     #[cfg(feature = "power")]
-    verify_keep_awake_shared_with_service(&keep_awake);
+    verify_keep_awake_shared_with_service(&keep_awake, initial);
     destroy_sdl_host(host).expect("destroy wgpu host");
     assert!(!flight_input::set_input_text_candidate_rectangle(
         &text_input,
