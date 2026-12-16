@@ -11,16 +11,16 @@ const PRIORITY_CAPABILITIES: &[(&str, &str, usize)] = &[
     ("window", "HostWindowAttachCapability", 1),
     ("window", "HostWindowAttentionCapability", 2),
     ("window", "HostWindowContentProtectionCapability", 1),
-    ("window", "HostWindowFocusCapability", 1),
-    ("window", "HostWindowFullscreenCapability", 2),
-    ("window", "HostWindowGeometryCapability", 6),
+    ("window", "HostWindowFocusCapability", 2),
+    ("window", "HostWindowFullscreenCapability", 3),
+    ("window", "HostWindowGeometryCapability", 7),
     ("window", "HostWindowHierarchyCapability", 1),
     ("window", "HostWindowLifecycleCapability", 3),
     ("window", "HostWindowProgressCapability", 1),
     ("window", "HostWindowShadowCapability", 1),
     ("window", "HostWindowShellCapability", 2),
     ("window", "HostWindowSizeConstraintsCapability", 3),
-    ("window", "HostWindowStateCapability", 4),
+    ("window", "HostWindowStateCapability", 6),
     ("window", "HostWindowVisibilityCapability", 4),
     ("window", "HostWindowZOrderCapability", 1),
     ("screen", "HostScreenChangeCapability", 1),
@@ -601,15 +601,15 @@ fn structural_inventory_has_the_exact_accepted_census() {
         capabilities.iter().filter(|item| item.root_public).count(),
         257
     );
-    assert_eq!(fields, 856);
-    assert_eq!(callbacks.len(), 472);
+    assert_eq!(fields, 862);
+    assert_eq!(callbacks.len(), 478);
     assert_eq!(callbacks.iter().filter(|item| !item.optional).count(), 377);
-    assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 95);
-    assert_eq!(families.len(), 332);
+    assert_eq!(callbacks.iter().filter(|item| item.optional).count(), 101);
+    assert_eq!(families.len(), 335);
 }
 
 #[test]
-fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_82_callbacks() {
+fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_87_callbacks() {
     let capabilities = source_inventory();
     let mut groups = BTreeMap::<&str, (usize, usize)>::new();
     for (group, name, expected_callbacks) in PRIORITY_CAPABILITIES {
@@ -649,7 +649,7 @@ fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_82_callbacks() {
             ("screen", (4, 8)),
             ("surface", (5, 17)),
             ("timer", (1, 3)),
-            ("window", (16, 38)),
+            ("window", (16, 43)),
         ])
     );
     assert_eq!(PRIORITY_CAPABILITIES.len(), 29);
@@ -658,7 +658,7 @@ fn host_lime_priorities_resolve_to_the_exact_29_leaves_and_82_callbacks() {
             .iter()
             .map(|item| item.2)
             .sum::<usize>(),
-        82
+        87
     );
 }
 
@@ -691,7 +691,7 @@ fn parse_generated_inventory() -> GeneratedInventory {
     assert_eq!(
         report.lines().next(),
         Some(
-            "Host capability inventory: 257 structs, 856 fields, 472 callback fields (377 required, 95 optional), 332 signature families"
+            "Host capability inventory: 257 structs, 862 fields, 478 callback fields (377 required, 101 optional), 335 signature families"
         )
     );
     let mut capabilities = Vec::<GeneratedCapability>::new();
@@ -1122,13 +1122,13 @@ fn mapping_report_is_pinned_to_the_frozen_inventory() {
     let report = include_str!("task_s_capability_mapping.md");
     for evidence in [
         "257 structs",
-        "856 fields",
-        "472 callable fields",
+        "862 fields",
+        "478 callable fields",
         "377 required",
-        "95 optional",
-        "332 canonical signature families",
+        "101 optional",
+        "335 canonical signature families",
         "29 callback-bearing leaf structs",
-        "82 callbacks",
+        "87 callbacks",
         "86 public symbols",
     ] {
         assert!(
