@@ -9,6 +9,7 @@ authors.workspace = true
 description = "winit 0.30 native window, input, screen and wgpu capability provider for Flight"
 
 [dependencies]
+flight-host-platform-native = { path = "../flight-host-platform-native", version = "0.8.0" }
 flight-app = { workspace = true }
 flight-bitmap = { workspace = true }
 flight-entity = { workspace = true }

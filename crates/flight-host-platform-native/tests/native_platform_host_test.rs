@@ -80,3 +80,29 @@ mod get_native_platform_host_capabilities {
         ));
     }
 }
+
+mod create_native_app_path_capability {
+    #[test]
+    fn snapshots_executable_and_separate_user_directories() {
+        use flight_app::AppPathKind;
+        let provider: flight_host::ProviderRef = std::sync::Arc::new(());
+        let paths = flight_host_platform_native::create_native_app_path_capability(&provider);
+        assert!(std::sync::Arc::ptr_eq(&provider, &paths.provider));
+        let exe = std::env::current_exe().unwrap();
+        assert_eq!((paths.get_executable_path)(), exe.to_string_lossy());
+        assert_eq!(
+            (paths.get_app_path)(),
+            exe.parent().unwrap().to_string_lossy()
+        );
+        let name = exe.file_stem().unwrap();
+        for (kind, suffix) in [
+            (AppPathKind::UserData, ""),
+            (AppPathKind::Logs, "logs"),
+            (AppPathKind::CrashDumps, "crash-dumps"),
+        ] {
+            let path = std::path::PathBuf::from((paths.get_app_directory_path)(kind));
+            assert!(path.is_absolute());
+            assert!(path.ends_with(std::path::Path::new(name).join(suffix)));
+        }
+    }
+}

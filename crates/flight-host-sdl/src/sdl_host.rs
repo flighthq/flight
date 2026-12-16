@@ -18,10 +18,10 @@ use std::time::{Duration, Instant};
 
 use flight_app::{
     AppFrameCallback, AppProviderFuture, AppUnsubscribe, AppWindow, FullscreenTargetHandle,
-    HostAppLocaleCapability, HostAppLoopCapability, HostElementFullscreenCapability,
-    HostWindowAppearanceCapability, HostWindowAttachCapability, HostWindowAttentionCapability,
-    HostWindowCapabilities, HostWindowFocusCapability, HostWindowFullscreenCapability,
-    HostWindowGeometryCapability, HostWindowLifecycleCapability,
+    HostAppLocaleCapability, HostAppLoopCapability, HostAppPathCapability,
+    HostElementFullscreenCapability, HostWindowAppearanceCapability, HostWindowAttachCapability,
+    HostWindowAttentionCapability, HostWindowCapabilities, HostWindowFocusCapability,
+    HostWindowFullscreenCapability, HostWindowGeometryCapability, HostWindowLifecycleCapability,
     HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
     HostWindowZOrderCapability, WindowAttachmentOwnership, WindowBounds,
     WindowCloseRequestListener, WindowExposeListener, WindowMoveListener, WindowOptions,
@@ -407,6 +407,7 @@ pub struct SdlHost {
     window_capabilities: HostWindowCapabilities,
     app_locale_capability: HostAppLocaleCapability,
     app_loop_capability: HostAppLoopCapability,
+    app_path_capability: HostAppPathCapability,
     lifecycle_capability: HostLifecycleCapability,
     power_capabilities: HostPowerCapabilities,
     screen_capabilities: HostScreenCapabilities,
@@ -1382,6 +1383,8 @@ fn create_sdl_window_host(
     let window_capabilities = create_window_capabilities(&state);
     let native_canvas_host = flight_host_canvas::create_native_canvas_host(None);
     let canvas_capabilities = create_canvas_capabilities(&state, &native_canvas_host);
+    let app_path_capability =
+        flight_host_platform_native::create_native_app_path_capability(&provider);
     let app_locale_capability = create_sdl_app_locale_capability(&provider);
     let app_loop_capability = create_app_loop_capability(&state);
     let lifecycle_capability = create_lifecycle_capability(&state);
@@ -1456,6 +1459,7 @@ fn create_sdl_window_host(
         canvas_capabilities,
         window_capabilities,
         app_locale_capability,
+        app_path_capability,
         app_loop_capability,
         lifecycle_capability,
         power_capabilities,
@@ -2313,6 +2317,11 @@ pub fn get_sdl_host_app_loop_capability(host: &SdlHost) -> &HostAppLoopCapabilit
 /// Borrows the native preferred-locale capability discovered by SDL.
 pub fn get_sdl_host_app_locale_capability(host: &SdlHost) -> &HostAppLocaleCapability {
     return &host.app_locale_capability;
+}
+
+/// Borrows the executable, application and per-user directory snapshot.
+pub fn get_sdl_host_app_path_capability(host: &SdlHost) -> &HostAppPathCapability {
+    return &host.app_path_capability;
 }
 
 /// Borrows the aggregate Canvas 2D capability group.

@@ -407,6 +407,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_app_locale_capability",
         ),
         (
+            "get_sdl_host_app_path_capability",
+            "flight_get_sdl_host_app_path_capability",
+        ),
+        (
             "get_sdl_host_power_capabilities",
             "flight_get_sdl_host_power_capabilities",
         ),
@@ -568,6 +572,10 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
         "ffi_resolve_sdl_window_carrier",
     ),
     (
+        "*const flight_sdk::HostAppPathCapability",
+        "ffi_resolve_sdl_window_carrier",
+    ),
+    (
         "*const flight_sdk::HostPowerCapabilities",
         "ffi_resolve_sdl_window_carrier",
     ),
@@ -723,6 +731,7 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_preferred_locale",
     "flight_request_sdl_host_pointer_lock",
     "flight_poll_sdl_host_pointer_lock",
+    "flight_get_sdl_host_app_path_capability",
     "flight_get_sdl_host_power_capabilities",
     "flight_get_sdl_host_power_keep_awake_capability",
     "flight_set_sdl_host_display_keep_awake",

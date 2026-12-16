@@ -16,13 +16,14 @@ use std::time::{Duration, Instant};
 
 use flight_app::{
     AppFrameCallback, AppProviderFuture, AppUnsubscribe, FullscreenTargetHandle,
-    HostAppLocaleCapability, HostAppLoopCapability, HostElementFullscreenCapability,
-    HostWindowAppearanceCapability, HostWindowAttentionCapability, HostWindowCapabilities,
-    HostWindowFocusCapability, HostWindowFullscreenCapability, HostWindowGeometryCapability,
-    HostWindowLifecycleCapability, HostWindowSizeConstraintsCapability, HostWindowStateCapability,
-    HostWindowVisibilityCapability, HostWindowZOrderCapability, WindowBounds,
-    WindowCloseRequestListener, WindowExposeListener, WindowMoveListener, WindowOptions,
-    WindowResizeListener, WindowStateListener, WindowVisibilityListener,
+    HostAppLocaleCapability, HostAppLoopCapability, HostAppPathCapability,
+    HostElementFullscreenCapability, HostWindowAppearanceCapability, HostWindowAttentionCapability,
+    HostWindowCapabilities, HostWindowFocusCapability, HostWindowFullscreenCapability,
+    HostWindowGeometryCapability, HostWindowLifecycleCapability,
+    HostWindowSizeConstraintsCapability, HostWindowStateCapability, HostWindowVisibilityCapability,
+    HostWindowZOrderCapability, WindowBounds, WindowCloseRequestListener, WindowExposeListener,
+    WindowMoveListener, WindowOptions, WindowResizeListener, WindowStateListener,
+    WindowVisibilityListener,
 };
 use flight_bitmap::{Bitmap, create_bitmap};
 use flight_entity::{Ref, allocate_entity};
@@ -316,6 +317,7 @@ pub struct WinitHost {
     window_capabilities: HostWindowCapabilities,
     app_locale_capability: HostAppLocaleCapability,
     app_loop_capability: HostAppLoopCapability,
+    app_path_capability: HostAppPathCapability,
     lifecycle_capability: HostLifecycleCapability,
     power_capabilities: HostPowerCapabilities,
     screen_capabilities: HostScreenCapabilities,
@@ -1352,6 +1354,8 @@ fn create_host_for_window(
     });
 
     let window_capabilities = create_window_capabilities(&state);
+    let app_path_capability =
+        flight_host_platform_native::create_native_app_path_capability(&provider);
     let app_locale_capability = create_winit_app_locale_capability(&provider);
     let app_loop_capability = create_app_loop_capability(&state);
     let lifecycle_capability = create_lifecycle_capability(&state);
@@ -1400,6 +1404,7 @@ fn create_host_for_window(
         },
         window_capabilities,
         app_locale_capability,
+        app_path_capability,
         app_loop_capability,
         lifecycle_capability,
         power_capabilities,
@@ -1618,6 +1623,11 @@ pub fn get_winit_host_app_locale_capability(host: &WinitHost) -> &HostAppLocaleC
 
 pub fn get_winit_host_app_loop_capability(host: &WinitHost) -> &HostAppLoopCapability {
     return &host.app_loop_capability;
+}
+
+/// Borrows the executable, application and per-user directory snapshot.
+pub fn get_winit_host_app_path_capability(host: &WinitHost) -> &HostAppPathCapability {
+    return &host.app_path_capability;
 }
 
 /// Borrows the system-cursor backend used by an interaction manager for this window.

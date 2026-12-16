@@ -624,10 +624,13 @@ fn json_preferences_reach_the_sdl_service_capability() {
 }
 
 #[test]
-fn native_window_hosts_lend_the_app_locale_capability() {
+fn native_window_hosts_lend_app_locale_and_path_capabilities() {
     let functions = function_rows();
     let hosted = cfg!(any(feature = "host-sdl", feature = "host-winit"));
     for name in [
+        "flight_get_app_directory_path",
+        "flight_get_app_executable_path",
+        "flight_get_app_path",
         "flight_get_app_locale",
         "flight_get_app_preferred_system_languages",
         "flight_get_app_system_locale",

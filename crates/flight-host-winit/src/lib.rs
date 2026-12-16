@@ -34,6 +34,7 @@ pub use contract::get_winit_host_adapter_backend;
 pub use contract::get_winit_host_adapter_name;
 pub use contract::get_winit_host_app_locale_capability;
 pub use contract::get_winit_host_app_loop_capability;
+pub use contract::get_winit_host_app_path_capability;
 pub use contract::get_winit_host_cursor_backend;
 pub use contract::get_winit_host_display_handle;
 pub use contract::get_winit_host_element_fullscreen_capability;

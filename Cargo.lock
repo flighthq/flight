@@ -1576,6 +1576,7 @@ dependencies = [
 name = "flight-host-platform-native"
 version = "0.8.0"
 dependencies = [
+ "flight-app",
  "flight-host",
  "flight-platform",
 ]
@@ -1601,6 +1602,7 @@ dependencies = [
  "flight-host",
  "flight-host-canvas",
  "flight-host-headless",
+ "flight-host-platform-native",
  "flight-input",
  "flight-interaction",
  "flight-lifecycle",
@@ -1738,6 +1740,7 @@ dependencies = [
  "flight-entity",
  "flight-geometry",
  "flight-host",
+ "flight-host-platform-native",
  "flight-input",
  "flight-interaction",
  "flight-keyboard",

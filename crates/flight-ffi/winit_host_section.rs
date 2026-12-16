@@ -41,6 +41,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_app_locale_capability",
         ),
         (
+            "get_winit_host_app_path_capability",
+            "flight_get_winit_host_app_path_capability",
+        ),
+        (
             "get_winit_host_cursor_backend",
             "flight_set_winit_host_cursor",
         ),
@@ -181,6 +185,10 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
     (
         "*const flight_sdk::HostAppLocaleCapability",
         "ffi_resolve_winit_lent_app_locale",
+    ),
+    (
+        "*const flight_sdk::HostAppPathCapability",
+        "ffi_resolve_winit_lent_app_path",
     ),
     (
         "*const flight_sdk::HostElementFullscreenCapability",

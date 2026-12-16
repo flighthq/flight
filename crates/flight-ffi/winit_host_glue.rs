@@ -82,6 +82,12 @@ fn ffi_resolve_winit_lent_app_locale(
     return ffi_resolve_native_window_carrier(handle);
 }
 
+fn ffi_resolve_winit_lent_app_path(
+    handle: *const flight_sdk::HostAppPathCapability,
+) -> Option<flight_sdk::HostAppPathCapability> {
+    return ffi_resolve_native_window_carrier(handle);
+}
+
 fn ffi_resolve_winit_lent_capability(
     handle: *const flight_sdk::HostWgpuCapability,
 ) -> Option<flight_sdk::HostWgpuCapability> {
@@ -190,6 +196,10 @@ fn ffi_populate_winit_native_window(pointer: *mut FfiNativeWindowOwner) -> Optio
     ffi_native_window_lend(
         pointer,
         flight_host_winit::get_winit_host_app_locale_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_winit::get_winit_host_app_path_capability(&host).clone(),
     )?;
     ffi_native_window_lend(
         pointer,
@@ -591,6 +601,17 @@ pub unsafe extern "C" fn flight_poll_winit_host_pointer_lock(
     host: *mut FfiWinitHostHandle,
 ) -> i32 {
     return unsafe { flight_poll_native_window_pointer_lock(ffi_winit_pointer_window(host)) };
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the HostAppPathCapability snapshot captured when the native host was created. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|borrowed|the host is not destroyed; flight_destroy_winit_host releases it"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_app_path_capability(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostAppPathCapability {
+    let Some(entry) = ffi_find_winit_host(host.addr()) else { return std::ptr::null(); };
+    return ffi_get_native_window_carrier(entry.window.get());
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]

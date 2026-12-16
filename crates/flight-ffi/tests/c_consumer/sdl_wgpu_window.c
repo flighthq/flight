@@ -131,6 +131,18 @@ int main(void) {
   void *cursor_position = flight_get_sdl_host_input_cursor_position_capability(host);
   void *lifecycle = flight_get_sdl_host_lifecycle_capability(host);
   void *app_cap = flight_get_sdl_host_app_loop_capability(host);
+  void *paths = flight_get_sdl_host_app_path_capability(host);
+  CHECK(paths);
+  char *app_dir = flight_get_app_path(paths);
+  char *exe = flight_get_app_executable_path(paths);
+  CHECK(app_dir && exe && app_dir[0] == '/' && strncmp(exe, app_dir, strlen(app_dir)) == 0);
+  for (uint32_t kind = 0; kind < 3; ++kind) {
+    char *folder = flight_get_app_directory_path(paths, kind);
+    CHECK(folder && folder[0] == '/');
+    flight_free_string(folder);
+  }
+  flight_free_string(app_dir);
+  flight_free_string(exe);
   void *locale_cap = flight_get_sdl_host_app_locale_capability(host);
   void *shell_external = flight_get_sdl_host_shell_external_capability(host);
   void *canvas_capability = flight_get_sdl_host_canvas_capability(host);
@@ -342,6 +354,7 @@ int main(void) {
   flight_destroy_sdl_host(host);
   CHECK(flight_get_sdl_host_wgpu_device(host) == NULL);
   CHECK(flight_get_sdl_host_canvas_capability(host) == NULL);
+  CHECK(flight_get_sdl_host_app_path_capability(host) == NULL);
   CHECK(flight_get_sdl_host_app_locale_capability(host) == NULL);
   CHECK(flight_get_sdl_host_shell_external_capability(host) == NULL);
   CHECK(!flight_set_sdl_host_cursor(host, "pointer"));

@@ -155,6 +155,18 @@ static bool presents_red_pixel(void) {
 }
 
 static int verify_locale(FlightWinitHost *host) {
+  void *paths = flight_get_winit_host_app_path_capability(host);
+  CHECK(paths);
+  char *app_dir = flight_get_app_path(paths);
+  char *exe = flight_get_app_executable_path(paths);
+  CHECK(app_dir && exe && app_dir[0] == '/' && strncmp(exe, app_dir, strlen(app_dir)) == 0);
+  for (uint32_t kind = 0; kind < 3; ++kind) {
+    char *folder = flight_get_app_directory_path(paths, kind);
+    CHECK(folder && folder[0] == '/');
+    flight_free_string(folder);
+  }
+  flight_free_string(app_dir);
+  flight_free_string(exe);
   void *locale_cap = flight_get_winit_host_app_locale_capability(host);
   CHECK(locale_cap);
   char *locale = flight_get_app_locale(locale_cap);
@@ -503,6 +515,7 @@ int main(void) {
   CHECK(flight_create_winit_host_surface(host) == NULL);
   CHECK(flight_create_winit_host_render_target(host) == NULL);
   CHECK(flight_get_winit_host_app_loop_capability(host) == NULL);
+  CHECK(flight_get_winit_host_app_path_capability(host) == NULL);
   CHECK(flight_get_winit_host_app_locale_capability(host) == NULL);
   CHECK(!flight_set_winit_host_cursor(host, "pointer"));
   CHECK(flight_get_winit_host_element_fullscreen_capability(host) == NULL);

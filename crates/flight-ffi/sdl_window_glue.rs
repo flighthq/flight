@@ -473,6 +473,10 @@ fn ffi_populate_sdl_native_window(pointer: *mut FfiNativeWindowOwner) -> Option<
     )?;
     ffi_native_window_lend(
         pointer,
+        flight_host_sdl::get_sdl_host_app_path_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
         flight_host_sdl::get_sdl_host_power_capabilities(&host).clone(),
     )?;
     if let Some(capability) = flight_host_sdl::get_sdl_host_power_keep_awake_capability(&host) {
@@ -859,6 +863,16 @@ pub unsafe extern "C" fn flight_poll_sdl_host_pointer_lock(
     host: *const FfiSdlGlHostHandle,
 ) -> i32 {
     return unsafe { flight_poll_native_window_pointer_lock(ffi_sdl_pointer_window(host)) };
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends the HostAppPathCapability snapshot from the SDL window host on its creator thread. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_app_path_capability(
+    host: *const FfiSdlGlHostHandle,
+) -> *const flight_sdk::HostAppPathCapability {
+    return ffi_get_sdl_window_carrier(host);
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
