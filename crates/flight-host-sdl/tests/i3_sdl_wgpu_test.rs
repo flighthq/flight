@@ -4,8 +4,7 @@ use flight_host_sdl::*;
 use flight_render::RenderTargetClear;
 use flight_render_wgpu::{
     WgpuRenderTarget, begin_wgpu_render_pass, create_bitmap_from_wgpu_screen_render_target,
-    create_wgpu_acquisition, create_wgpu_render_state,
-    enable_wgpu_screen_render_target_capture,
+    create_wgpu_acquisition, create_wgpu_render_state, enable_wgpu_screen_render_target_capture,
     end_wgpu_render_pass,
 };
 
@@ -45,7 +44,10 @@ fn main() {
 
     let mut render_state = create_wgpu_render_state(&device, None);
     let cached = get_sdl_host_render_target(&host).unwrap();
-    assert!(std::ptr::eq(cached, get_sdl_host_render_target(&host).unwrap()));
+    assert!(std::ptr::eq(
+        cached,
+        get_sdl_host_render_target(&host).unwrap()
+    ));
     let target = cached.clone();
     let WgpuRenderTarget::Screen(screen) = target.clone() else {
         panic!("expected the window screen target");

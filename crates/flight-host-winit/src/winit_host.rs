@@ -1800,8 +1800,12 @@ pub fn get_winit_host_surface_resize_capability(
 
 /// Borrows this window's canonical screen target, configured for its presentation format.
 /// The host releases its GPU storage before shutting down the native window.
-pub fn get_winit_host_render_target(host: &WinitHost) -> Option<&flight_render_wgpu::WgpuRenderTarget> {
-    use flight_render_wgpu::{WgpuRenderTarget, WgpuScreenRenderTargetOptions, create_wgpu_screen_render_target};
+pub fn get_winit_host_render_target(
+    host: &WinitHost,
+) -> Option<&flight_render_wgpu::WgpuRenderTarget> {
+    use flight_render_wgpu::{
+        WgpuRenderTarget, WgpuScreenRenderTargetOptions, create_wgpu_screen_render_target,
+    };
     require_creator_thread(host).ok()?;
     let capability = get_winit_host_wgpu_capability(host);
     let device = get_winit_host_wgpu_device(host);
@@ -1811,7 +1815,8 @@ pub fn get_winit_host_render_target(host: &WinitHost) -> Option<&flight_render_w
             format: Some(format),
             ..Default::default()
         };
-        let screen = create_wgpu_screen_render_target(capability, device, &host.surface, Some(&options));
+        let screen =
+            create_wgpu_screen_render_target(capability, device, &host.surface, Some(&options));
         WgpuRenderTarget::Screen(Arc::new(std::sync::RwLock::new(screen)))
     }));
 }
@@ -3077,7 +3082,8 @@ impl Drop for WinitHost {
     // `WinitHost` is !Send, so this runs on the creator thread. Pump any native window destruction
     // queued when the host releases its references.
     fn drop(&mut self) {
-        if let Some(flight_render_wgpu::WgpuRenderTarget::Screen(screen)) = self.render_target.take()
+        if let Some(flight_render_wgpu::WgpuRenderTarget::Screen(screen)) =
+            self.render_target.take()
             && let Ok(mut target) = screen.try_write()
         {
             flight_render_wgpu::destroy_wgpu_screen_render_target(&mut target);

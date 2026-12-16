@@ -9,9 +9,10 @@ use flight_host_winit::{
     WinitHost, WinitPumpStatus, create_winit_host, create_winit_host_options,
     create_winit_host_surface, destroy_winit_host, enable_winit_host_presented_frame_capture,
     enable_winit_host_screen_copy, get_winit_host_input_ingress_capability,
-    get_winit_host_input_source, get_winit_host_render_target, get_winit_host_surface_display_capability,
-    get_winit_host_surface_resize_capability, get_winit_host_wgpu_capability,
-    get_winit_host_wgpu_device, pump_winit_host, read_winit_host_presented_frame,
+    get_winit_host_input_source, get_winit_host_render_target,
+    get_winit_host_surface_display_capability, get_winit_host_surface_resize_capability,
+    get_winit_host_wgpu_capability, get_winit_host_wgpu_device, pump_winit_host,
+    read_winit_host_presented_frame,
 };
 use flight_input::{attach_pointer_input, create_input_manager, detach_pointer_input};
 use flight_render::RenderProxies2D;
@@ -19,10 +20,9 @@ use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrameError, WgpuRenderState,
     WgpuRenderTarget, WgpuScreenRenderTarget, bind_wgpu_screen_render_target,
     create_bitmap_from_wgpu_screen_render_target, create_wgpu_acquisition,
-    create_wgpu_render_state,
-    enable_wgpu_screen_render_target_capture, end_wgpu_screen_render_target_frame,
-    get_wgpu_render_state_native_device, register_wgpu_bitmap_texture_resolver,
-    upload_wgpu_compressed_texture_container,
+    create_wgpu_render_state, enable_wgpu_screen_render_target_capture,
+    end_wgpu_screen_render_target_frame, get_wgpu_render_state_native_device,
+    register_wgpu_bitmap_texture_resolver, upload_wgpu_compressed_texture_container,
 };
 use flight_scene2d_wgpu::register_wgpu_scene2d_render_preset;
 use flight_signals::connect_signal;
@@ -236,7 +236,10 @@ fn main() {
     register_wgpu_scene2d_render_preset(&mut state);
     register_wgpu_bitmap_texture_resolver(&mut state);
     let cached = get_winit_host_render_target(&host).unwrap();
-    assert!(std::ptr::eq(cached, get_winit_host_render_target(&host).unwrap()));
+    assert!(std::ptr::eq(
+        cached,
+        get_winit_host_render_target(&host).unwrap()
+    ));
     let target = cached.clone();
     let WgpuRenderTarget::Screen(screen) = target.clone() else {
         panic!("expected the window screen target");
