@@ -9,11 +9,11 @@ use flight_camera::{Camera3D, update_camera_3d_inverse_view_projection};
 use flight_lighting::Environment;
 use flight_render_wgpu::{
     WgpuCommandRecord, WgpuNativeDevice, WgpuRenderPass, WgpuRenderState, WgpuSamplerRecord,
-    create_wgpu_bind_group, create_wgpu_bind_group_layout, create_wgpu_buffer,
-    create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline, create_wgpu_shader_module,
-    draw_wgpu_render_pass, get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
-    record_wgpu_command, set_wgpu_render_pass_bind_group, set_wgpu_render_pass_pipeline,
-    write_wgpu_buffer,
+    create_wgpu_bind_group_layout_recorded, create_wgpu_bind_group_recorded,
+    create_wgpu_buffer_recorded, create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline,
+    create_wgpu_shader_module_recorded, draw_wgpu_render_pass, get_wgpu_render_state_native_device,
+    get_wgpu_render_state_runtime, record_wgpu_command, set_wgpu_render_pass_bind_group,
+    set_wgpu_render_pass_pipeline, write_wgpu_buffer_recorded,
 };
 
 use crate::types::WgpuSkybox;
@@ -56,8 +56,8 @@ fn ensure_wgpu_skybox_pipeline(
         return sky.clone();
     }
     let native = get_wgpu_render_state_native_device(state);
-    let module = create_wgpu_shader_module(&native, SKYBOX_WGSL);
-    let uniform_bind_group_layout = create_wgpu_bind_group_layout(
+    let module = create_wgpu_shader_module_recorded(&native, SKYBOX_WGSL);
+    let uniform_bind_group_layout = create_wgpu_bind_group_layout_recorded(
         &native,
         &[wgpu::BindGroupLayoutEntry {
             binding: 0,
@@ -70,7 +70,7 @@ fn ensure_wgpu_skybox_pipeline(
             count: None,
         }],
     );
-    let cube_bind_group_layout = create_wgpu_bind_group_layout(
+    let cube_bind_group_layout = create_wgpu_bind_group_layout_recorded(
         &native,
         &[
             wgpu::BindGroupLayoutEntry {
@@ -133,12 +133,12 @@ fn ensure_wgpu_skybox_pipeline(
             cache: None,
         },
     );
-    let uniform_buffer = create_wgpu_buffer(
+    let uniform_buffer = create_wgpu_buffer_recorded(
         &native,
         SKYBOX_UNIFORM_BYTES,
         wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
     );
-    let uniform_bind_group = create_wgpu_bind_group(
+    let uniform_bind_group = create_wgpu_bind_group_recorded(
         &native,
         &uniform_bind_group_layout,
         &[wgpu::BindGroupEntry {
@@ -207,13 +207,13 @@ pub fn render_wgpu_environment_skybox(
     );
     u[16] = environment.intensity as f32;
     let native = get_wgpu_render_state_native_device(state);
-    write_wgpu_buffer(&native, &sky.uniform_buffer, 0, bytemuck::cast_slice(&u));
+    write_wgpu_buffer_recorded(&native, &sky.uniform_buffer, 0, bytemuck::cast_slice(&u));
 
     // Rebuilt only when the bound source-cube view changes; stable across frames otherwise.
     let mut sky = sky;
     if sky.cube_bind_group.is_none() || sky.cube_view.as_ref() != Some(&cube_view) {
         let sampler = get_wgpu_skybox_sampler(state);
-        sky.cube_bind_group = Some(create_wgpu_bind_group(
+        sky.cube_bind_group = Some(create_wgpu_bind_group_recorded(
             &native,
             &sky.cube_bind_group_layout,
             &[

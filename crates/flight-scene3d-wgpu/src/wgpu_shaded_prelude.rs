@@ -13,10 +13,11 @@ use flight_entity::{Ref, get_entity_id};
 use flight_registry::KindMap;
 use flight_render_wgpu::{
     WgpuColorAdjustmentMaterialFeature, WgpuModifierCompileContext, WgpuModifierContribution,
-    WgpuModifierSnippet, WgpuRenderState, WgpuSkinningAdapter, create_wgpu_bind_group,
-    create_wgpu_bind_group_layout, create_wgpu_buffer, create_wgpu_shader_module,
+    WgpuModifierSnippet, WgpuRenderState, WgpuSkinningAdapter,
+    create_wgpu_bind_group_layout_recorded, create_wgpu_bind_group_recorded,
+    create_wgpu_buffer_recorded, create_wgpu_shader_module_recorded,
     get_wgpu_color_adjustment_material_feature, get_wgpu_render_state_native_device,
-    get_wgpu_render_state_runtime, get_wgpu_texture_format_name, write_wgpu_buffer,
+    get_wgpu_render_state_runtime, get_wgpu_texture_format_name, write_wgpu_buffer_recorded,
 };
 use flight_shading::contract::{
     get_fog_modifier_mode_string, get_modifier_define_key,
@@ -190,7 +191,7 @@ fn create_shaded_binding(
     sampler: &wgpu::Sampler,
 ) -> WgpuShadedMaterialBinding {
     let native = get_wgpu_render_state_native_device(state);
-    let buffer = create_wgpu_buffer(
+    let buffer = create_wgpu_buffer_recorded(
         &native,
         (float_length * 4) as u64,
         wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
@@ -532,7 +533,7 @@ pub fn bind_wgpu_shaded_surface(
     data[11] = material.normal_scale;
     write_modifier_uniforms(data, 12, &plan);
     let native = get_wgpu_render_state_native_device(state);
-    write_wgpu_buffer(&native, &binding.buffer, 0, bytemuck::cast_slice(data));
+    write_wgpu_buffer_recorded(&native, &binding.buffer, 0, bytemuck::cast_slice(data));
     {
         let diffuse_map = read_texture_slot(&material.diffuse_map);
         stash_wgpu_uv_transform(state, diffuse_map.as_deref());
@@ -654,7 +655,7 @@ fn build_shaded_bind_group(
             resource: wgpu::BindingResource::TextureView(&placeholder),
         });
     }
-    return create_wgpu_bind_group(&native, layout, &entries);
+    return create_wgpu_bind_group_recorded(&native, layout, &entries);
 }
 
 /// A stable identity for one ShadedMaterial pipeline family (TS `buildWgpuShadedCacheKey`): the base
@@ -763,14 +764,14 @@ pub fn ensure_wgpu_shaded_pipeline(
         for index in 0..plan.texture_count {
             entries.push(texture_layout_entry(index + 6, both));
         }
-        let material_bind_group_layout = create_wgpu_bind_group_layout(&native, &entries);
+        let material_bind_group_layout = create_wgpu_bind_group_layout_recorded(&native, &entries);
         let feature = if color_adjusted || color_matrix {
             get_wgpu_color_adjustment_material_feature(state)
         } else {
             None
         };
         let skinning = get_wgpu_skinning_adapter(state);
-        let module = create_wgpu_shader_module(
+        let module = create_wgpu_shader_module_recorded(
             &native,
             &assemble_wgpu_shaded_module_source(
                 material,

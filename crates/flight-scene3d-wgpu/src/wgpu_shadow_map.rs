@@ -20,11 +20,12 @@ use flight_node::contract::{for_each_node_descendant, get_node_world_matrix4};
 use flight_render::Scene3DRenderProxy;
 use flight_render_wgpu::{
     WgpuCommandRecord, WgpuDepthRenderPassBeginRecord, WgpuRenderState,
-    create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline, create_wgpu_shader_module,
-    create_wgpu_texture, draw_wgpu_render_pass, draw_wgpu_render_pass_indexed,
-    get_wgpu_render_state_native_device, get_wgpu_render_state_runtime_mut, record_wgpu_command,
-    set_wgpu_render_pass_bind_group, set_wgpu_render_pass_index_buffer,
-    set_wgpu_render_pass_pipeline, set_wgpu_render_pass_vertex_buffer,
+    create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline,
+    create_wgpu_shader_module_recorded, create_wgpu_texture, draw_wgpu_render_pass,
+    draw_wgpu_render_pass_indexed, get_wgpu_render_state_native_device,
+    get_wgpu_render_state_runtime_mut, record_wgpu_command, set_wgpu_render_pass_bind_group,
+    set_wgpu_render_pass_index_buffer, set_wgpu_render_pass_pipeline,
+    set_wgpu_render_pass_vertex_buffer,
 };
 use flight_scene3d::{InstancedMesh, Mesh};
 
@@ -165,7 +166,7 @@ fn ensure_wgpu_shadow_depth_instanced_pipeline(
     let native = get_wgpu_render_state_native_device(state);
     let draw_layout = ensure_wgpu_scene3d_layouts(state).draw_bind_group_layout;
     let layout = create_wgpu_pipeline_layout_recorded(&native, &[draw_layout]);
-    let module = create_wgpu_shader_module(&native, SHADOW_DEPTH_INSTANCED_WGSL);
+    let module = create_wgpu_shader_module_recorded(&native, SHADOW_DEPTH_INSTANCED_WGSL);
     let buffers: Vec<Option<wgpu::VertexBufferLayout<'static>>> =
         SHADOW_INSTANCED_VERTEX_BUFFER_LAYOUTS
             .iter()
@@ -200,7 +201,7 @@ fn ensure_wgpu_shadow_depth_pipeline(
         Some(skinning) => (skinning.extend_shadow_depth_prelude)(SHADOW_DEPTH_WGSL),
         None => SHADOW_DEPTH_WGSL.to_string(),
     };
-    let module = create_wgpu_shader_module(&native, &source);
+    let module = create_wgpu_shader_module_recorded(&native, &source);
     let draw_layout = match skinning {
         Some(skinning) => (skinning.get_draw_layout)(state),
         None => ensure_wgpu_scene3d_layouts(state).draw_bind_group_layout,

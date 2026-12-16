@@ -8,7 +8,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::Arc;
 
 use crate::types::*;
-use crate::wgpu_command_observer::{WgpuCommandRecord, record_wgpu_command, write_wgpu_buffer};
+use crate::wgpu_command_observer::{
+    WgpuCommandRecord, record_wgpu_command, write_wgpu_buffer_recorded,
+};
 use crate::wgpu_render_state::get_wgpu_render_state_native_device;
 use crate::wgpu_screen_render_target::end_wgpu_screen_render_target_frame;
 
@@ -130,7 +132,7 @@ pub fn submit_wgpu_frame(state: &mut WgpuRenderState) {
         // operation that completes before the subsequent submit.
         let uniform_offset = state.runtime.uniform_offset as usize;
         if uniform_offset > 0 {
-            write_wgpu_buffer(
+            write_wgpu_buffer_recorded(
                 &native,
                 &state.runtime.uniform_buffer,
                 0,
@@ -247,7 +249,7 @@ pub fn with_wgpu_frame_borrow<T>(
     let native = get_wgpu_render_state_native_device(borrower_state);
     let uniform_offset = borrower_state.runtime.uniform_offset as usize;
     if uniform_offset > 0 {
-        write_wgpu_buffer(
+        write_wgpu_buffer_recorded(
             &native,
             &borrower_state.runtime.uniform_buffer,
             0,

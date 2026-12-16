@@ -21,7 +21,7 @@ use flight_meshgeometry::MeshGeometry;
 use flight_render::Scene3DRenderProxy;
 use flight_render_wgpu::{
     WgpuMeshMaterialRenderer, WgpuRenderState, get_wgpu_render_state_native_device,
-    get_wgpu_render_state_runtime, set_wgpu_render_pass_bind_group, write_wgpu_buffer,
+    get_wgpu_render_state_runtime, set_wgpu_render_pass_bind_group, write_wgpu_buffer_recorded,
 };
 use flight_texture::Texture;
 
@@ -211,7 +211,7 @@ pub(crate) fn read_texture_slot(slot: &TextureSlot) -> Option<RwLockReadGuard<'_
 pub fn write_wgpu_pbr_material_uniform(state: &mut WgpuRenderState, binding: &WgpuMaterialBinding) {
     let native = get_wgpu_render_state_native_device(state);
     let scratch = *get_wgpu_pbr_material_scratch(state);
-    write_wgpu_buffer(&native, &binding.buffer, 0, bytemuck::cast_slice(&scratch));
+    write_wgpu_buffer_recorded(&native, &binding.buffer, 0, bytemuck::cast_slice(&scratch));
 }
 
 /// Packs the StandardPbr base block (the first 16 MaterialBlock floats) into `out`: linear base

@@ -48,16 +48,16 @@ fn uniform_layout_entry() -> wgpu::BindGroupLayoutEntry {
 
 const TEST_WGSL: &str = "@vertex fn vs_main(@location(0) position : vec3f) -> @builtin(position) vec4f {\n  return vec4f(position, 1.0);\n}\n@fragment fn fs_main() -> @location(0) vec4f {\n  return vec4f(1.0);\n}\n";
 
-mod create_wgpu_bind_group {
+mod create_wgpu_bind_group_recorded {
     use super::*;
 
     #[test]
     fn creates_the_group_and_records_every_entry_in_order() {
         let native = create_test_native_device();
         let records = record_test_commands(&native);
-        let layout = create_wgpu_bind_group_layout(&native, &[uniform_layout_entry()]);
-        let buffer = create_wgpu_buffer(&native, 16, wgpu::BufferUsages::UNIFORM);
-        let group = create_wgpu_bind_group(
+        let layout = create_wgpu_bind_group_layout_recorded(&native, &[uniform_layout_entry()]);
+        let buffer = create_wgpu_buffer_recorded(&native, 16, wgpu::BufferUsages::UNIFORM);
+        let group = create_wgpu_bind_group_recorded(
             &native,
             &layout,
             &[wgpu::BindGroupEntry {
@@ -85,14 +85,14 @@ mod create_wgpu_bind_group {
     }
 }
 
-mod create_wgpu_bind_group_layout {
+mod create_wgpu_bind_group_layout_recorded {
     use super::*;
 
     #[test]
     fn creates_the_layout_and_records_its_entries() {
         let native = create_test_native_device();
         let records = record_test_commands(&native);
-        let layout = create_wgpu_bind_group_layout(&native, &[uniform_layout_entry()]);
+        let layout = create_wgpu_bind_group_layout_recorded(&native, &[uniform_layout_entry()]);
         assert!(records.lock().unwrap().iter().any(|record| matches!(
             record,
             WgpuCommandRecord::CreateBindGroupLayout(recorded)
@@ -101,14 +101,14 @@ mod create_wgpu_bind_group_layout {
     }
 }
 
-mod create_wgpu_buffer {
+mod create_wgpu_buffer_recorded {
     use super::*;
 
     #[test]
     fn creates_the_buffer_and_records_its_size_and_usage() {
         let native = create_test_native_device();
         let records = record_test_commands(&native);
-        let buffer = create_wgpu_buffer(&native, 64, wgpu::BufferUsages::VERTEX);
+        let buffer = create_wgpu_buffer_recorded(&native, 64, wgpu::BufferUsages::VERTEX);
         assert_eq!(buffer.size(), 64);
         assert!(records.lock().unwrap().iter().any(|record| matches!(
             record,
@@ -125,8 +125,8 @@ mod create_wgpu_pipeline_layout_recorded {
     fn creates_the_layout_and_records_its_group_layouts_in_order() {
         let native = create_test_native_device();
         let records = record_test_commands(&native);
-        let first = create_wgpu_bind_group_layout(&native, &[]);
-        let second = create_wgpu_bind_group_layout(&native, &[uniform_layout_entry()]);
+        let first = create_wgpu_bind_group_layout_recorded(&native, &[]);
+        let second = create_wgpu_bind_group_layout_recorded(&native, &[uniform_layout_entry()]);
         let layout =
             create_wgpu_pipeline_layout_recorded(&native, &[first.clone(), second.clone()]);
         assert!(records.lock().unwrap().iter().any(|record| matches!(
@@ -144,7 +144,7 @@ mod create_wgpu_render_pipeline {
     fn creates_the_pipeline_and_records_its_descriptor() {
         let native = create_test_native_device();
         let records = record_test_commands(&native);
-        let module = create_wgpu_shader_module(&native, TEST_WGSL);
+        let module = create_wgpu_shader_module_recorded(&native, TEST_WGSL);
         let layout = create_wgpu_pipeline_layout_recorded(&native, &[]);
         let attributes = [wgpu::VertexAttribute {
             shader_location: 0,
@@ -212,14 +212,14 @@ mod create_wgpu_render_pipeline {
     }
 }
 
-mod create_wgpu_shader_module {
+mod create_wgpu_shader_module_recorded {
     use super::*;
 
     #[test]
     fn compiles_the_module_and_records_its_exact_source() {
         let native = create_test_native_device();
         let records = record_test_commands(&native);
-        let module = create_wgpu_shader_module(&native, TEST_WGSL);
+        let module = create_wgpu_shader_module_recorded(&native, TEST_WGSL);
         assert!(records.lock().unwrap().iter().any(|record| matches!(
             record,
             WgpuCommandRecord::CreateShaderModule(recorded)
@@ -381,8 +381,8 @@ mod set_wgpu_render_pass_bind_group {
     fn records_the_group_index_and_offsets() {
         let (mut state, records) = open_recorded_pass();
         let native = get_wgpu_render_state_native_device(&state);
-        let layout = create_wgpu_bind_group_layout(&native, &[]);
-        let group = create_wgpu_bind_group(&native, &layout, &[]);
+        let layout = create_wgpu_bind_group_layout_recorded(&native, &[]);
+        let group = create_wgpu_bind_group_recorded(&native, &layout, &[]);
         set_wgpu_render_pass_bind_group(&mut state, 2, &group, &[]);
         assert!(records.lock().unwrap().iter().any(|record| matches!(
             record,
@@ -398,7 +398,7 @@ mod set_wgpu_render_pass_index_buffer {
     fn records_the_buffer_and_its_index_format() {
         let (mut state, records) = open_recorded_pass();
         let native = get_wgpu_render_state_native_device(&state);
-        let buffer = create_wgpu_buffer(&native, 8, wgpu::BufferUsages::INDEX);
+        let buffer = create_wgpu_buffer_recorded(&native, 8, wgpu::BufferUsages::INDEX);
         set_wgpu_render_pass_index_buffer(&mut state, &buffer, wgpu::IndexFormat::Uint16);
         assert!(records.lock().unwrap().iter().any(|record| matches!(
             record,
@@ -414,7 +414,7 @@ mod set_wgpu_render_pass_pipeline {
     fn records_the_pipeline_it_sets() {
         let (mut state, records) = open_recorded_pass();
         let native = get_wgpu_render_state_native_device(&state);
-        let module = create_wgpu_shader_module(&native, TEST_WGSL);
+        let module = create_wgpu_shader_module_recorded(&native, TEST_WGSL);
         let attributes = [wgpu::VertexAttribute {
             shader_location: 0,
             offset: 0,
@@ -468,7 +468,7 @@ mod set_wgpu_render_pass_vertex_buffer {
     fn records_the_buffer_at_its_slot() {
         let (mut state, records) = open_recorded_pass();
         let native = get_wgpu_render_state_native_device(&state);
-        let buffer = create_wgpu_buffer(&native, 48, wgpu::BufferUsages::VERTEX);
+        let buffer = create_wgpu_buffer_recorded(&native, 48, wgpu::BufferUsages::VERTEX);
         set_wgpu_render_pass_vertex_buffer(&mut state, 1, &buffer);
         assert!(records.lock().unwrap().iter().any(|record| matches!(
             record,
@@ -477,7 +477,7 @@ mod set_wgpu_render_pass_vertex_buffer {
     }
 }
 
-mod write_wgpu_buffer {
+mod write_wgpu_buffer_recorded {
     use super::*;
 
     #[test]
@@ -490,7 +490,7 @@ mod write_wgpu_buffer {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::UNIFORM,
             mapped_at_creation: false,
         });
-        write_wgpu_buffer(&native, &buffer, 4, &[1, 2, 3, 4]);
+        write_wgpu_buffer_recorded(&native, &buffer, 4, &[1, 2, 3, 4]);
         let writes: Vec<WgpuBufferWriteRecord> = records
             .lock()
             .unwrap()

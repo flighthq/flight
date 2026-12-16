@@ -8,9 +8,9 @@
 use flight_color::LinearColor;
 use flight_render_wgpu::{
     WgpuColorAdjustmentMaterialFeature, WgpuRenderState, WgpuSkinningAdapter,
-    create_wgpu_bind_group_layout, create_wgpu_shader_module,
+    create_wgpu_bind_group_layout_recorded, create_wgpu_shader_module_recorded,
     get_wgpu_color_adjustment_material_feature, get_wgpu_render_state_native_device,
-    get_wgpu_texture_format_name, write_wgpu_buffer,
+    get_wgpu_texture_format_name, write_wgpu_buffer_recorded,
 };
 use flight_texture::Texture;
 
@@ -104,7 +104,7 @@ pub fn bind_wgpu_classic_surface(
         0.0,
     ];
     let native = get_wgpu_render_state_native_device(state);
-    write_wgpu_buffer(&native, &binding.buffer, 0, bytemuck::cast_slice(&values));
+    write_wgpu_buffer_recorded(&native, &binding.buffer, 0, bytemuck::cast_slice(&values));
     // The diffuse map's uv transform drives the shared vertex uv the classic maps sample.
     stash_wgpu_uv_transform(state, diffuse_map);
     return binding.bind_group;
@@ -153,7 +153,7 @@ pub fn compile_wgpu_classic_pipeline(
     let skinned = skinned.unwrap_or(false);
     let native = get_wgpu_render_state_native_device(state);
     let skinning = get_wgpu_skinning_adapter(state);
-    let module = create_wgpu_shader_module(
+    let module = create_wgpu_shader_module_recorded(
         &native,
         &get_wgpu_classic_module_source_for_key(
             key,
@@ -169,7 +169,7 @@ pub fn compile_wgpu_classic_pipeline(
     for binding in 5..=8 {
         entries.push(texture_entry(binding));
     }
-    let material_bind_group_layout = create_wgpu_bind_group_layout(&native, &entries);
+    let material_bind_group_layout = create_wgpu_bind_group_layout_recorded(&native, &entries);
     // The group(3) shadow-sample layout opts this pipeline into directional shadow reception.
     let shadow_bind_group_layout = ensure_wgpu_shadow_sample_layout(state);
     return create_wgpu_mesh_pipeline(

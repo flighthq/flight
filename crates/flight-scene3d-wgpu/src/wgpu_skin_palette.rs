@@ -15,9 +15,10 @@ use flight_meshgeometry::{
     get_mesh_geometry_skin_bind_pose,
 };
 use flight_render_wgpu::{
-    WgpuRenderState, WgpuSkinningAdapter, create_wgpu_bind_group, create_wgpu_bind_group_layout,
-    create_wgpu_texture, get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
-    get_wgpu_render_state_runtime_mut, retire_wgpu_texture, write_wgpu_texture,
+    WgpuRenderState, WgpuSkinningAdapter, create_wgpu_bind_group_layout_recorded,
+    create_wgpu_bind_group_recorded, create_wgpu_texture, get_wgpu_render_state_native_device,
+    get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut, retire_wgpu_texture,
+    write_wgpu_texture,
 };
 use flight_scene3d::Mesh;
 
@@ -216,7 +217,7 @@ pub fn ensure_wgpu_skin_draw_bind_group(
     let scene = get_wgpu_scene3d_runtime(state);
     if scene.skin_draw_bind_group.is_none() {
         let view = scene.skin_palette_view.clone().unwrap();
-        scene.skin_draw_bind_group = Some(create_wgpu_bind_group(
+        scene.skin_draw_bind_group = Some(create_wgpu_bind_group_recorded(
             &native,
             &layout,
             &[
@@ -244,7 +245,7 @@ pub fn ensure_wgpu_skin_draw_layout(state: &mut WgpuRenderState) -> wgpu::BindGr
     let native = get_wgpu_render_state_native_device(state);
     let scene = get_wgpu_scene3d_runtime(state);
     if scene.skin_draw_bind_group_layout.is_none() {
-        scene.skin_draw_bind_group_layout = Some(create_wgpu_bind_group_layout(
+        scene.skin_draw_bind_group_layout = Some(create_wgpu_bind_group_layout_recorded(
             &native,
             &[draw_uniform_layout_entry(), palette_layout_entry(1)],
         ));
@@ -270,7 +271,7 @@ pub fn ensure_wgpu_skin_mesh_draw_bind_group(
     if scene.skin_mesh_draw_bind_group.is_none() {
         let pose_view = scene.skin_palette_view.clone().unwrap();
         let normal_view = scene.skin_normal_palette_view.clone().unwrap();
-        scene.skin_mesh_draw_bind_group = Some(create_wgpu_bind_group(
+        scene.skin_mesh_draw_bind_group = Some(create_wgpu_bind_group_recorded(
             &native,
             &layout,
             &[
@@ -302,7 +303,7 @@ pub fn ensure_wgpu_skin_mesh_draw_layout(state: &mut WgpuRenderState) -> wgpu::B
     let native = get_wgpu_render_state_native_device(state);
     let scene = get_wgpu_scene3d_runtime(state);
     if scene.skin_mesh_draw_bind_group_layout.is_none() {
-        scene.skin_mesh_draw_bind_group_layout = Some(create_wgpu_bind_group_layout(
+        scene.skin_mesh_draw_bind_group_layout = Some(create_wgpu_bind_group_layout_recorded(
             &native,
             &[
                 draw_uniform_layout_entry(),

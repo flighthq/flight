@@ -4,8 +4,8 @@
 //! The PBR pipeline compile and per-state cache (TS `wgpuPbrPipelineCache.ts`).
 
 use flight_render_wgpu::{
-    WgpuColorAdjustmentMaterialFeature, WgpuRenderState, create_wgpu_bind_group_layout,
-    create_wgpu_shader_module, get_wgpu_color_adjustment_material_feature,
+    WgpuColorAdjustmentMaterialFeature, WgpuRenderState, create_wgpu_bind_group_layout_recorded,
+    create_wgpu_shader_module_recorded, get_wgpu_color_adjustment_material_feature,
     get_wgpu_render_state_native_device, get_wgpu_texture_format_name,
 };
 
@@ -30,7 +30,7 @@ pub fn compile_wgpu_pbr_pipeline(
 ) -> WgpuPbrPipeline {
     let native = get_wgpu_render_state_native_device(state);
     let skinning = get_wgpu_skinning_adapter(state);
-    let module = create_wgpu_shader_module(
+    let module = create_wgpu_shader_module_recorded(
         &native,
         &get_wgpu_pbr_module_source_for_key(key, skinned, skinning, color_adjustment_feature),
     );
@@ -64,7 +64,7 @@ pub fn compile_wgpu_pbr_pipeline(
             count: None,
         });
     }
-    let material_bind_group_layout = create_wgpu_bind_group_layout(&native, &entries);
+    let material_bind_group_layout = create_wgpu_bind_group_layout_recorded(&native, &entries);
     // Shadow and image-based lighting share one group(3) layout so the pipeline fits WebGPU's
     // required maxBindGroups minimum of 4.
     let pbr_sample_bind_group_layout = ensure_wgpu_pbr_sample_layout(state);

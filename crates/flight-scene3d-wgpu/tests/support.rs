@@ -541,7 +541,7 @@ pub fn make_test_proxy() -> flight_render::Scene3DRenderProxy {
 /// stand-in module; real validation needs real entry points).
 pub fn create_test_mesh_module(state: &WgpuRenderState) -> wgpu::ShaderModule {
     let native = get_wgpu_render_state_native_device(state);
-    return create_wgpu_shader_module(
+    return create_wgpu_shader_module_recorded(
         &native,
         "@vertex fn vs_main(@location(0) position : vec3f) -> @builtin(position) vec4f {\n  return vec4f(position, 1.0);\n}\n@fragment fn fs_main() -> @location(0) vec4f {\n  return vec4f(1.0);\n}\n",
     );
@@ -550,7 +550,7 @@ pub fn create_test_mesh_module(state: &WgpuRenderState) -> wgpu::ShaderModule {
 /// An empty material bind-group layout (the source's `createBindGroupLayout({ entries: [] })`).
 pub fn create_test_empty_layout(state: &WgpuRenderState) -> wgpu::BindGroupLayout {
     let native = get_wgpu_render_state_native_device(state);
-    return create_wgpu_bind_group_layout(&native, &[]);
+    return create_wgpu_bind_group_layout_recorded(&native, &[]);
 }
 
 /// A material layout with the uniform at 0, one sampler at 1 and `view_count` views from 2.
@@ -563,7 +563,7 @@ pub fn create_test_material_layout(
     for index in 0..view_count {
         entries.push(test_texture_entry(2 + index));
     }
-    return create_wgpu_bind_group_layout(&native, &entries);
+    return create_wgpu_bind_group_layout_recorded(&native, &entries);
 }
 
 /// A per-map material layout: the uniform at 0, `count` samplers from 1, `count` views after them.
@@ -576,7 +576,7 @@ pub fn create_test_per_map_layout(state: &WgpuRenderState, count: u32) -> wgpu::
     for index in 0..count {
         entries.push(test_texture_entry(1 + count + index));
     }
-    return create_wgpu_bind_group_layout(&native, &entries);
+    return create_wgpu_bind_group_layout_recorded(&native, &entries);
 }
 
 /// A distinct 1x1 sampleable view (the source's `{} as GPUTextureView`).

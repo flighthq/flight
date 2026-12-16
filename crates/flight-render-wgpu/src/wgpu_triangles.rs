@@ -21,7 +21,7 @@ use crate::wgpu_blend_mode::{
 use crate::wgpu_command_observer::{
     WgpuCommandRecord, WgpuRenderPipelineRecord, draw_wgpu_render_pass_indexed,
     record_wgpu_command, set_wgpu_render_pass_bind_group, set_wgpu_render_pass_index_buffer,
-    set_wgpu_render_pass_pipeline, set_wgpu_render_pass_vertex_buffer, write_wgpu_buffer,
+    set_wgpu_render_pass_pipeline, set_wgpu_render_pass_vertex_buffer, write_wgpu_buffer_recorded,
     write_wgpu_texture,
 };
 use crate::wgpu_frame::retire_wgpu_buffer;
@@ -450,14 +450,14 @@ fn submit_wgpu_triangles(
         std::mem::size_of_val(indices) as u64,
         wgpu::BufferUsages::INDEX,
     );
-    write_wgpu_buffer(
+    write_wgpu_buffer_recorded(
         &native,
         &position_buffer,
         0,
         get_wgpu_triangles_bytes(positions),
     );
-    write_wgpu_buffer(&native, &uv_buffer, 0, get_wgpu_triangles_bytes(uvs));
-    write_wgpu_buffer(&native, &index_buffer, 0, get_wgpu_triangles_bytes(indices));
+    write_wgpu_buffer_recorded(&native, &uv_buffer, 0, get_wgpu_triangles_bytes(uvs));
+    write_wgpu_buffer_recorded(&native, &index_buffer, 0, get_wgpu_triangles_bytes(indices));
     // A list without colors binds its uv stream in the color slot (12 bytes per vertex covers the
     // 4-byte reads); the shader ignores it and draws white.
     let color_buffer = match triangles.colors {
@@ -470,7 +470,7 @@ fn submit_wgpu_triangles(
                 std::mem::size_of_val(colors) as u64,
                 wgpu::BufferUsages::VERTEX,
             );
-            write_wgpu_buffer(&native, &buffer, 0, get_wgpu_triangles_bytes(colors));
+            write_wgpu_buffer_recorded(&native, &buffer, 0, get_wgpu_triangles_bytes(colors));
             buffer
         }
         None => uv_buffer.clone(),
@@ -506,7 +506,7 @@ fn submit_wgpu_triangles(
         .uniform_buffer
         .clone()
         .expect("the uniform buffer was just ensured");
-    write_wgpu_buffer(
+    write_wgpu_buffer_recorded(
         &native,
         &uniform_buffer,
         0,

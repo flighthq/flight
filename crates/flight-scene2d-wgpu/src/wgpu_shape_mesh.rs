@@ -20,7 +20,7 @@ use flight_render_wgpu::{
     get_wgpu_color_adjustment_material_feature, get_wgpu_render_pass_viewport,
     get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
     get_wgpu_render_state_runtime_mut, record_wgpu_command, resolve_wgpu_blend_realization,
-    retire_wgpu_buffer, to_wgpu_blend_state, write_wgpu_buffer,
+    retire_wgpu_buffer, to_wgpu_blend_state, write_wgpu_buffer_recorded,
 };
 
 use crate::wgpu_quad_batch_writer::{flush_wgpu_quad_batch_writer, wgpu_f32_bytes};
@@ -215,7 +215,7 @@ pub fn draw_wgpu_shape_mesh_batch(
         let vertex_buffer = ensure_shape_mesh_vertex_buffer(state, buffers, i, vertex_bytes);
         let index_buffer = ensure_shape_mesh_index_buffer(state, buffers, i, index_bytes);
         if vertex_bytes > 0 {
-            write_wgpu_buffer(&native, &vertex_buffer, 0, wgpu_f32_bytes(&mesh.vertices));
+            write_wgpu_buffer_recorded(&native, &vertex_buffer, 0, wgpu_f32_bytes(&mesh.vertices));
         }
         write_shape_mesh_indices(state, &index_buffer, &mesh.indices);
 
@@ -227,7 +227,7 @@ pub fn draw_wgpu_shape_mesh_batch(
         uniform_data[13] = g * ca;
         uniform_data[14] = b * ca;
         uniform_data[15] = ca;
-        write_wgpu_buffer(
+        write_wgpu_buffer_recorded(
             &native,
             &uniform_buffers[i],
             0,
@@ -489,5 +489,5 @@ fn write_shape_mesh_indices(state: &WgpuRenderState, index_buffer: &wgpu::Buffer
         .collect();
     let padded = (bytes.len() + 3) & !3;
     bytes.resize(padded, 0);
-    write_wgpu_buffer(&native, index_buffer, 0, &bytes);
+    write_wgpu_buffer_recorded(&native, index_buffer, 0, &bytes);
 }

@@ -17,14 +17,15 @@ use flight_node::contract::get_node_world_matrix4;
 use flight_particleemitter::{PARTICLE_EMITTER_3D_KIND, ParticleEmitter3D};
 use flight_render::prepare_scene_3d_render;
 use flight_render_wgpu::{
-    WgpuRenderState, WgpuScene3DPass, create_wgpu_bind_group, create_wgpu_bind_group_layout,
-    create_wgpu_buffer, create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline,
-    create_wgpu_shader_module, create_wgpu_texture, draw_wgpu_render_pass_indexed,
+    WgpuRenderState, WgpuScene3DPass, create_wgpu_bind_group_layout_recorded,
+    create_wgpu_bind_group_recorded, create_wgpu_buffer_recorded,
+    create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline,
+    create_wgpu_shader_module_recorded, create_wgpu_texture, draw_wgpu_render_pass_indexed,
     get_wgpu_blend_state, get_wgpu_render_state_device_resources,
     get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
     get_wgpu_render_state_runtime_mut, get_wgpu_sampler, resolve_wgpu_texture,
     set_wgpu_render_pass_bind_group, set_wgpu_render_pass_index_buffer,
-    set_wgpu_render_pass_pipeline, set_wgpu_render_pass_vertex_buffer, write_wgpu_buffer,
+    set_wgpu_render_pass_pipeline, set_wgpu_render_pass_vertex_buffer, write_wgpu_buffer_recorded,
     write_wgpu_texture,
 };
 use flight_texture::{
@@ -297,7 +298,7 @@ fn draw_particle_emitter3d_node(state: &mut WgpuRenderState, node: &NodeRef) {
     let emitter_key = get_entity_id(&*guard);
     let instance_buffer = ensure_particle3d_instance_buffer(state, emitter_key, draw_count);
     let native = get_wgpu_render_state_native_device(state);
-    write_wgpu_buffer(
+    write_wgpu_buffer_recorded(
         &native,
         &instance_buffer,
         0,
@@ -330,7 +331,7 @@ fn draw_particle_emitter3d_node(state: &mut WgpuRenderState, node: &NodeRef) {
         .particle_resources
         .clone()
         .unwrap();
-    let texture_bind_group = create_wgpu_bind_group(
+    let texture_bind_group = create_wgpu_bind_group_recorded(
         &native,
         &resources.texture_layout,
         &[
@@ -393,7 +394,7 @@ pub fn draw_wgpu_scene3d_particle_emitter3_ds(
     f[21] = vm[5] as f32;
     f[22] = vm[9] as f32;
     let native = get_wgpu_render_state_native_device(state);
-    write_wgpu_buffer(
+    write_wgpu_buffer_recorded(
         &native,
         &resources.frame_buffer,
         0,
@@ -472,7 +473,7 @@ fn ensure_particle3d_instance_buffer(
         None => 8,
     };
     let capacity = count.max(previous_capacity);
-    let buffer = create_wgpu_buffer(
+    let buffer = create_wgpu_buffer_recorded(
         &native,
         u64::from(capacity) * INSTANCE_STRIDE,
         wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
@@ -573,23 +574,23 @@ fn ensure_particle3d_resources(state: &mut WgpuRenderState) -> WgpuParticle3DRes
     }
     let native = get_wgpu_render_state_native_device(state);
 
-    let corner_buffer = create_wgpu_buffer(
+    let corner_buffer = create_wgpu_buffer_recorded(
         &native,
         8 * 4,
         wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
     );
     let corners: [f32; 8] = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0];
-    write_wgpu_buffer(&native, &corner_buffer, 0, bytemuck::cast_slice(&corners));
+    write_wgpu_buffer_recorded(&native, &corner_buffer, 0, bytemuck::cast_slice(&corners));
 
-    let index_buffer = create_wgpu_buffer(
+    let index_buffer = create_wgpu_buffer_recorded(
         &native,
         6 * 2,
         wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
     );
     let indices: [u16; 6] = [0, 1, 2, 0, 2, 3];
-    write_wgpu_buffer(&native, &index_buffer, 0, bytemuck::cast_slice(&indices));
+    write_wgpu_buffer_recorded(&native, &index_buffer, 0, bytemuck::cast_slice(&indices));
 
-    let frame_layout = create_wgpu_bind_group_layout(
+    let frame_layout = create_wgpu_bind_group_layout_recorded(
         &native,
         &[wgpu::BindGroupLayoutEntry {
             binding: 0,
@@ -602,7 +603,7 @@ fn ensure_particle3d_resources(state: &mut WgpuRenderState) -> WgpuParticle3DRes
             count: None,
         }],
     );
-    let texture_layout = create_wgpu_bind_group_layout(
+    let texture_layout = create_wgpu_bind_group_layout_recorded(
         &native,
         &[
             wgpu::BindGroupLayoutEntry {
@@ -627,12 +628,12 @@ fn ensure_particle3d_resources(state: &mut WgpuRenderState) -> WgpuParticle3DRes
         &native,
         &[frame_layout.clone(), texture_layout.clone()],
     );
-    let frame_buffer = create_wgpu_buffer(
+    let frame_buffer = create_wgpu_buffer_recorded(
         &native,
         FRAME_UNIFORM_BYTES,
         wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
     );
-    let frame_bind_group = create_wgpu_bind_group(
+    let frame_bind_group = create_wgpu_bind_group_recorded(
         &native,
         &frame_layout,
         &[wgpu::BindGroupEntry {
@@ -648,7 +649,7 @@ fn ensure_particle3d_resources(state: &mut WgpuRenderState) -> WgpuParticle3DRes
         index_buffer,
         instance_buffers: HashMap::new(),
         instance_data: Vec::new(),
-        module: create_wgpu_shader_module(&native, PARTICLE_3D_WGSL),
+        module: create_wgpu_shader_module_recorded(&native, PARTICLE_3D_WGSL),
         pipeline_layout,
         pipelines: HashMap::new(),
         texture_layout,

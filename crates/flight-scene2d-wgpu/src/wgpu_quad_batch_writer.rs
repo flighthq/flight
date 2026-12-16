@@ -21,7 +21,7 @@ use flight_render_wgpu::{
     get_wgpu_render_state_device_resources, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut, get_wgpu_sampler,
     record_wgpu_command, resolve_wgpu_apply_blend_mode, resolve_wgpu_quad_material_renderer,
-    resolve_wgpu_smoothing_bind_group, write_wgpu_buffer,
+    resolve_wgpu_smoothing_bind_group, write_wgpu_buffer_recorded,
 };
 use flight_render_wgpu::{
     get_wgpu_blend_realization_key, resolve_wgpu_blend_realization, to_wgpu_blend_state,
@@ -294,7 +294,7 @@ pub fn flush_wgpu_quad_batch_writer(state: &mut WgpuRenderState) {
         slot.instance_capacity = capacity;
     }
     let instance_buffer = slot.instance_buffer.clone().unwrap();
-    write_wgpu_buffer(&native, &instance_buffer, 0, &instance_data);
+    write_wgpu_buffer_recorded(&native, &instance_buffer, 0, &instance_data);
 
     if group3_floats > 0 {
         if slot.material_buffer.is_none() || slot.material_capacity < group3_bytes {
@@ -304,7 +304,7 @@ pub fn flush_wgpu_quad_batch_writer(state: &mut WgpuRenderState) {
             slot.material_buffer = Some(create_wgpu_quad_batch_writer_buffer(state, capacity));
             slot.material_capacity = capacity;
         }
-        write_wgpu_buffer(
+        write_wgpu_buffer_recorded(
             &native,
             slot.material_buffer.as_ref().unwrap(),
             0,

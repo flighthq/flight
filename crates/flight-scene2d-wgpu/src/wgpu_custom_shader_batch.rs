@@ -22,7 +22,7 @@ use flight_render::{RenderTriangleCullFace, RenderTrianglesLike, SCENE2D_WORKING
 use flight_render_wgpu::contract::{
     draw_wgpu_render_pass_indexed, resolve_wgpu_texture_sampler_bind_group,
     set_wgpu_render_pass_bind_group, set_wgpu_render_pass_index_buffer,
-    set_wgpu_render_pass_pipeline, set_wgpu_render_pass_vertex_buffer, write_wgpu_buffer,
+    set_wgpu_render_pass_pipeline, set_wgpu_render_pass_vertex_buffer, write_wgpu_buffer_recorded,
     write_wgpu_texture,
 };
 use flight_render_wgpu::{
@@ -938,7 +938,7 @@ fn write_wgpu_custom_batch_buffer(
             created
         }
     };
-    write_wgpu_buffer(
+    write_wgpu_buffer_recorded(
         &get_wgpu_render_state_native_device(state),
         &buffer,
         0,

@@ -15,7 +15,7 @@ use flight_render_wgpu::{
     WgpuCustomShaderEffectUniformBinding, WgpuEffectContext, WgpuNativeDevice, WgpuRenderState,
     WgpuTextureRenderTarget, bind_wgpu_bitmap_texture, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut, record_wgpu_command,
-    write_wgpu_buffer,
+    write_wgpu_buffer_recorded,
 };
 
 pub use flight_render_wgpu::WgpuCustomShaderEffectBindings;
@@ -196,7 +196,7 @@ fn draw_custom_shader_effect(
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        write_wgpu_buffer(&native, &buffer, 0, &uniforms);
+        write_wgpu_buffer_recorded(&native, &buffer, 0, &uniforms);
         return buffer;
     });
     let uniform_entry = uniform_buffer.as_ref().map(|buffer| wgpu::BindGroupEntry {

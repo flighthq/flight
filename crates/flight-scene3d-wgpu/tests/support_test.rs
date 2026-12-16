@@ -14,7 +14,7 @@ fn create_buffer(
     size: u64,
     usage: wgpu::BufferUsages,
 ) -> wgpu::Buffer {
-    return create_wgpu_buffer(&test.native, size, usage | wgpu::BufferUsages::COPY_DST);
+    return create_wgpu_buffer_recorded(&test.native, size, usage | wgpu::BufferUsages::COPY_DST);
 }
 
 mod make_wgpu_scene3d_state {
@@ -26,7 +26,7 @@ mod make_wgpu_scene3d_state {
         let buffer = create_buffer(&test, 8, wgpu::BufferUsages::UNIFORM);
         let data: [u16; 3] = [0, 1, 2];
 
-        write_wgpu_buffer(&test.native, &buffer, 0, bytemuck::cast_slice(&data[..2]));
+        write_wgpu_buffer_recorded(&test.native, &buffer, 0, bytemuck::cast_slice(&data[..2]));
 
         assert_eq!(test.count("writeBuffer"), 1);
     }

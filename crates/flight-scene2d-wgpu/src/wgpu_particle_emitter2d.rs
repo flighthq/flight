@@ -12,7 +12,8 @@ use flight_render_wgpu::{
     WgpuParticleResources, WgpuRenderState, get_wgpu_render_pass_viewport,
     get_wgpu_render_state_device_resources, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut, get_wgpu_sampler,
-    resolve_wgpu_apply_blend_mode, resolve_wgpu_texture, retire_wgpu_buffer, write_wgpu_buffer,
+    resolve_wgpu_apply_blend_mode, resolve_wgpu_texture, retire_wgpu_buffer,
+    write_wgpu_buffer_recorded,
 };
 use flight_texture::{
     TextureUvTransform, get_texture_height, get_texture_width, has_texture_source,
@@ -272,7 +273,7 @@ pub fn draw_wgpu_particle_emitter2d(
     // Upload instance data.
     let instance_buffer = runtime.particle_instance_buffer.clone().unwrap();
     let upload_bytes = (draw_count * INSTANCE_STRIDE) as usize;
-    write_wgpu_buffer(
+    write_wgpu_buffer_recorded(
         &native,
         &instance_buffer,
         0,

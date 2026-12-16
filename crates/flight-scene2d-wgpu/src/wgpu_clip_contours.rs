@@ -21,7 +21,7 @@ use flight_render_wgpu::{
     WgpuClipContourEntry, WgpuClipContourPipelines, WgpuCommandRecord, WgpuRenderPipelineRecord,
     WgpuRenderState, get_wgpu_render_pass_viewport, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut, record_wgpu_command,
-    retire_wgpu_buffer, write_wgpu_buffer,
+    retire_wgpu_buffer, write_wgpu_buffer_recorded,
 };
 
 use crate::wgpu_quad_batch_writer::{flush_wgpu_quad_batch_writer, wgpu_f32_bytes};
@@ -64,7 +64,7 @@ fn create_clip_contour_uniform_buffer(state: &WgpuRenderState, t: &Matrix) -> wg
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    write_wgpu_buffer(&native, &buffer, 0, wgpu_f32_bytes(&m));
+    write_wgpu_buffer_recorded(&native, &buffer, 0, wgpu_f32_bytes(&m));
     return buffer;
 }
 
@@ -97,7 +97,7 @@ fn create_clip_contour_vertex_buffer(
         mapped_at_creation: false,
     });
     if byte_length > 0 {
-        write_wgpu_buffer(&native, &vertex_buffer, 0, wgpu_f32_bytes(&tris));
+        write_wgpu_buffer_recorded(&native, &vertex_buffer, 0, wgpu_f32_bytes(&tris));
     }
     return (vertex_buffer, vertex_count);
 }

@@ -6,8 +6,8 @@
 use flight_entity::get_entity_id;
 use flight_meshgeometry::{IndexBuffer, MeshGeometry};
 use flight_render_wgpu::{
-    WgpuMeshUpload, WgpuRenderState, create_wgpu_buffer, get_wgpu_render_state_native_device,
-    get_wgpu_render_state_runtime, write_wgpu_buffer,
+    WgpuMeshUpload, WgpuRenderState, create_wgpu_buffer_recorded,
+    get_wgpu_render_state_native_device, get_wgpu_render_state_runtime, write_wgpu_buffer_recorded,
 };
 
 use crate::wgpu_scene3d_runtime::get_wgpu_scene3d_runtime;
@@ -65,12 +65,12 @@ pub fn ensure_wgpu_mesh_upload(
         None => &geometry.vertices,
     };
     let vertex_bytes: &[u8] = bytemuck::cast_slice(vertices);
-    let vertex_buffer = create_wgpu_buffer(
+    let vertex_buffer = create_wgpu_buffer_recorded(
         &native,
         align_to_4(vertex_bytes.len() as u64).max(4),
         wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
     );
-    write_wgpu_buffer(&native, &vertex_buffer, 0, vertex_bytes);
+    write_wgpu_buffer_recorded(&native, &vertex_buffer, 0, vertex_bytes);
 
     let mut index_buffer = None;
     let mut index_format = None;
@@ -78,7 +78,7 @@ pub fn ensure_wgpu_mesh_upload(
         IndexBuffer::U16(indices) => {
             let indices = indices.data.read().unwrap();
             let bytes: &[u8] = bytemuck::cast_slice(&indices);
-            let buffer = create_wgpu_buffer(
+            let buffer = create_wgpu_buffer_recorded(
                 &native,
                 align_to_4(bytes.len() as u64).max(4),
                 wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
@@ -91,7 +91,7 @@ pub fn ensure_wgpu_mesh_upload(
         IndexBuffer::U32(indices) => {
             let indices = indices.data.read().unwrap();
             let bytes: &[u8] = bytemuck::cast_slice(&indices);
-            let buffer = create_wgpu_buffer(
+            let buffer = create_wgpu_buffer_recorded(
                 &native,
                 align_to_4(bytes.len() as u64).max(4),
                 wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
@@ -137,10 +137,10 @@ fn write_mesh_indices(
     bytes: &[u8],
 ) {
     if bytes.len() & 3 == 0 {
-        write_wgpu_buffer(native, index_buffer, 0, bytes);
+        write_wgpu_buffer_recorded(native, index_buffer, 0, bytes);
         return;
     }
     let mut padded = bytes.to_vec();
     padded.resize(align_to_4(bytes.len() as u64) as usize, 0);
-    write_wgpu_buffer(native, index_buffer, 0, &padded);
+    write_wgpu_buffer_recorded(native, index_buffer, 0, &padded);
 }

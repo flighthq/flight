@@ -20,10 +20,12 @@ use flight_registry::with_kind_map_entry;
 use flight_render::Scene3DRenderProxy;
 use flight_render_wgpu::{
     WgpuCustomMaterialShaderSource, WgpuMeshMaterialRenderer, WgpuRenderState,
-    create_wgpu_bind_group, create_wgpu_bind_group_layout, create_wgpu_buffer,
-    create_wgpu_shader_module, get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
+    create_wgpu_bind_group_layout_recorded, create_wgpu_bind_group_recorded,
+    create_wgpu_buffer_recorded, create_wgpu_shader_module_recorded,
+    get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
     get_wgpu_render_state_runtime_mut, register_wgpu_bitmap_texture_resolver,
-    register_wgpu_image_texture_resolver, set_wgpu_render_pass_bind_group, write_wgpu_buffer,
+    register_wgpu_image_texture_resolver, set_wgpu_render_pass_bind_group,
+    write_wgpu_buffer_recorded,
 };
 
 use crate::types::*;
@@ -123,7 +125,7 @@ fn compile_custom_material_pipeline(
     layouts: &WgpuCustomMaterialLayouts,
 ) -> WgpuMeshPipeline {
     let native = get_wgpu_render_state_native_device(state);
-    let module = create_wgpu_shader_module(&native, source);
+    let module = create_wgpu_shader_module_recorded(&native, source);
     return create_wgpu_mesh_pipeline(
         state,
         &WgpuMeshPipelineOptions {
@@ -178,12 +180,12 @@ fn ensure_custom_material_binding(
         return binding.clone();
     }
     let native = get_wgpu_render_state_native_device(state);
-    let uniform_buffer = create_wgpu_buffer(
+    let uniform_buffer = create_wgpu_buffer_recorded(
         &native,
         (WGPU_CUSTOM_SHADER_USER_VEC4_CAPACITY * 16) as u64,
         wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
     );
-    let uniform_bind_group = create_wgpu_bind_group(
+    let uniform_bind_group = create_wgpu_bind_group_recorded(
         &native,
         layout,
         &[wgpu::BindGroupEntry {
@@ -231,8 +233,8 @@ fn ensure_custom_material_layouts(state: &mut WgpuRenderState) -> WgpuCustomMate
         });
     }
     let layouts = WgpuCustomMaterialLayouts {
-        texture: create_wgpu_bind_group_layout(&native, &entries),
-        user: create_wgpu_bind_group_layout(
+        texture: create_wgpu_bind_group_layout_recorded(&native, &entries),
+        user: create_wgpu_bind_group_layout_recorded(
             &native,
             &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
@@ -299,7 +301,7 @@ fn ensure_custom_texture_bind_group(
         });
     }
     let native = get_wgpu_render_state_native_device(state);
-    let bind_group = create_wgpu_bind_group(&native, layout, &entries);
+    let bind_group = create_wgpu_bind_group_recorded(&native, layout, &entries);
     binding.texture_bind_group = Some(bind_group.clone());
     binding.texture_keys = keys;
     binding.texture_samplers = samplers;
@@ -387,5 +389,5 @@ fn upload_custom_uniforms(
         }
     }
     let native = get_wgpu_render_state_native_device(state);
-    write_wgpu_buffer(&native, buffer, 0, bytemuck::cast_slice(&packed));
+    write_wgpu_buffer_recorded(&native, buffer, 0, bytemuck::cast_slice(&packed));
 }

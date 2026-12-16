@@ -16,7 +16,7 @@ use flight_effects::{ConvolutionEffect, Effect};
 use flight_entity::{Ref, throw_error};
 use flight_render_wgpu::{
     WgpuEffectContext, WgpuRenderState, WgpuTextureRenderTarget,
-    get_wgpu_render_state_native_device, write_wgpu_buffer,
+    get_wgpu_render_state_native_device, write_wgpu_buffer_recorded,
 };
 
 use crate::types::*;
@@ -87,7 +87,7 @@ pub fn apply_convolution_effect_large_kernel_to_wgpu(
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    write_wgpu_buffer(&native, &weight_buffer, 0, &weights);
+    write_wgpu_buffer_recorded(&native, &weight_buffer, 0, &weights);
     let weight_bind_group = native.device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: &pipeline.get_bind_group_layout(2),

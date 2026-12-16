@@ -27,7 +27,7 @@ use flight_render_wgpu::{
     create_wgpu_texture_render_target, get_wgpu_active_render_pass,
     get_wgpu_active_render_pass_handle, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut, resume_wgpu_render_pass,
-    suspend_wgpu_render_pass, write_wgpu_buffer,
+    suspend_wgpu_render_pass, write_wgpu_buffer_recorded,
 };
 use flight_textureatlas::TextureAtlasRotation;
 use flight_velocity::{Velocity2D, VelocityField, get_velocity};
@@ -124,7 +124,7 @@ pub fn draw_wgpu_velocity_quad(
     scratch[3] = clip_height as f32;
     scratch[4] = (velocity_x * pixel_ratio) as f32;
     scratch[5] = (velocity_y * pixel_ratio) as f32;
-    write_wgpu_buffer(
+    write_wgpu_buffer_recorded(
         &native,
         &pipeline.uniform_buffer,
         slot as u64,

@@ -14,7 +14,7 @@ use flight_render_wgpu::{
     WgpuRenderState, WgpuTextureRenderTarget, get_wgpu_active_render_pass,
     get_wgpu_render_pass_viewport, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, record_wgpu_command, suspend_wgpu_render_pass,
-    write_wgpu_buffer,
+    write_wgpu_buffer_recorded,
 };
 
 use crate::types::*;
@@ -523,5 +523,5 @@ pub(crate) fn write_uniform_slot(
         bytes.extend_from_slice(&value.to_ne_bytes());
     }
     let buffer = pass_state.uniform_buffer.clone();
-    write_wgpu_buffer(&native, &buffer, slot_offset as u64, &bytes);
+    write_wgpu_buffer_recorded(&native, &buffer, slot_offset as u64, &bytes);
 }

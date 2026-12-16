@@ -25,15 +25,16 @@ use flight_meshgeometry::MeshGeometry;
 use flight_render::Scene3DRenderProxy;
 use flight_render_wgpu::{
     WgpuColorAdjustmentMaterialFeature, WgpuNativeDevice, WgpuRenderState, WgpuSkinningAdapter,
-    create_wgpu_bind_group, create_wgpu_bind_group_layout, create_wgpu_buffer,
-    create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline, create_wgpu_texture,
-    draw_wgpu_render_pass, draw_wgpu_render_pass_indexed, get_wgpu_blend_realization_key,
-    get_wgpu_render_state_device_resources, get_wgpu_render_state_native_device,
-    get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut, get_wgpu_sampler,
-    record_wgpu_command, resolve_wgpu_blend_realization, resolve_wgpu_texture,
-    set_wgpu_render_pass_bind_group, set_wgpu_render_pass_index_buffer,
-    set_wgpu_render_pass_pipeline, set_wgpu_render_pass_vertex_buffer, to_wgpu_blend_state,
-    write_wgpu_buffer, write_wgpu_texture,
+    create_wgpu_bind_group_layout_recorded, create_wgpu_bind_group_recorded,
+    create_wgpu_buffer_recorded, create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline,
+    create_wgpu_texture, draw_wgpu_render_pass, draw_wgpu_render_pass_indexed,
+    get_wgpu_blend_realization_key, get_wgpu_render_state_device_resources,
+    get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
+    get_wgpu_render_state_runtime_mut, get_wgpu_sampler, record_wgpu_command,
+    resolve_wgpu_blend_realization, resolve_wgpu_texture, set_wgpu_render_pass_bind_group,
+    set_wgpu_render_pass_index_buffer, set_wgpu_render_pass_pipeline,
+    set_wgpu_render_pass_vertex_buffer, to_wgpu_blend_state, write_wgpu_buffer_recorded,
+    write_wgpu_texture,
 };
 use flight_texture::{
     Texture, TextureFilter, get_texture_uv_matrix, has_texture_source, has_texture_uv_transform,
@@ -234,7 +235,7 @@ pub fn build_wgpu_material_bind_group(
             resource: wgpu::BindingResource::TextureView(view),
         });
     }
-    return create_wgpu_bind_group(&native, layout, &entries);
+    return create_wgpu_bind_group_recorded(&native, layout, &entries);
 }
 
 fn build_wgpu_mesh_pipeline(
@@ -386,7 +387,7 @@ pub fn build_wgpu_per_map_material_bind_group(
             resource: wgpu::BindingResource::TextureView(view),
         });
     }
-    return create_wgpu_bind_group(&native, layout, &entries);
+    return create_wgpu_bind_group_recorded(&native, layout, &entries);
 }
 
 /// The shared per-draw tail every family's `draw` runs (TS `drawWgpuMeshSubset`): writes the Draw
@@ -476,7 +477,7 @@ pub fn ensure_wgpu_frame_bind_group(state: &mut WgpuRenderState) -> wgpu::BindGr
     let layouts = ensure_wgpu_scene3d_layouts(state);
     let scene = get_wgpu_scene3d_runtime(state);
     if scene.frame_buffer.is_none() {
-        scene.frame_buffer = Some(create_wgpu_buffer(
+        scene.frame_buffer = Some(create_wgpu_buffer_recorded(
             &native,
             FRAME_UNIFORM_BYTES,
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
@@ -484,7 +485,7 @@ pub fn ensure_wgpu_frame_bind_group(state: &mut WgpuRenderState) -> wgpu::BindGr
     }
     if scene.frame_bind_group.is_none() {
         let buffer = scene.frame_buffer.clone().unwrap();
-        scene.frame_bind_group = Some(create_wgpu_bind_group(
+        scene.frame_bind_group = Some(create_wgpu_bind_group_recorded(
             &native,
             &layouts.frame_bind_group_layout,
             &[wgpu::BindGroupEntry {
@@ -524,7 +525,7 @@ pub fn ensure_wgpu_ibl_sample_bind_group(state: &mut WgpuRenderState) -> wgpu::B
     {
         let uniform = scene.ibl_uniform_buffer.clone().unwrap();
         let sampler = scene.ibl_sampler.clone().unwrap();
-        scene.ibl_sample_bind_group = Some(create_wgpu_bind_group(
+        scene.ibl_sample_bind_group = Some(create_wgpu_bind_group_recorded(
             &native,
             &layout,
             &[
@@ -561,7 +562,7 @@ pub fn ensure_wgpu_ibl_sample_layout(state: &mut WgpuRenderState) -> wgpu::BindG
     let native = get_wgpu_render_state_native_device(state);
     let scene = get_wgpu_scene3d_runtime(state);
     if scene.ibl_sample_layout.is_none() {
-        scene.ibl_sample_layout = Some(create_wgpu_bind_group_layout(
+        scene.ibl_sample_layout = Some(create_wgpu_bind_group_layout_recorded(
             &native,
             &[
                 uniform_layout_entry(0, wgpu::ShaderStages::FRAGMENT, false),
@@ -592,7 +593,7 @@ pub fn ensure_wgpu_ibl_sample_layout(state: &mut WgpuRenderState) -> wgpu::BindG
 fn ensure_wgpu_ibl_sample_resources(state: &mut WgpuRenderState, native: &WgpuNativeDevice) {
     let scene = get_wgpu_scene3d_runtime(state);
     if scene.ibl_uniform_buffer.is_none() {
-        scene.ibl_uniform_buffer = Some(create_wgpu_buffer(
+        scene.ibl_uniform_buffer = Some(create_wgpu_buffer_recorded(
             native,
             IBL_SAMPLE_UNIFORM_BYTES,
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
@@ -683,7 +684,7 @@ pub fn ensure_wgpu_instance_buffer(
         let capacity = required
             .max(slot.capacity * 2)
             .max(INSTANCE_RECORD_BYTES * 64);
-        slot.buffer = Some(create_wgpu_buffer(
+        slot.buffer = Some(create_wgpu_buffer_recorded(
             &native,
             capacity,
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
@@ -692,7 +693,7 @@ pub fn ensure_wgpu_instance_buffer(
     }
     let buffer = slot.buffer.clone().unwrap();
     let bytes: &[u8] = bytemuck::cast_slice(source);
-    write_wgpu_buffer(&native, &buffer, 0, &bytes[..required as usize]);
+    write_wgpu_buffer_recorded(&native, &buffer, 0, &bytes[..required as usize]);
     return buffer;
 }
 
@@ -714,7 +715,7 @@ pub fn ensure_wgpu_material_binding(
     let binding = match cached {
         None => {
             let native = get_wgpu_render_state_native_device(state);
-            let buffer = create_wgpu_buffer(
+            let buffer = create_wgpu_buffer_recorded(
                 &native,
                 uniform_byte_size,
                 wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
@@ -780,7 +781,7 @@ pub fn ensure_wgpu_pbr_sample_bind_group(state: &mut WgpuRenderState) -> wgpu::B
         let comparison = scene.shadow_comparison_sampler.clone().unwrap();
         let ibl_uniform = scene.ibl_uniform_buffer.clone().unwrap();
         let ibl_sampler = scene.ibl_sampler.clone().unwrap();
-        scene.pbr_sample_bind_group = Some(create_wgpu_bind_group(
+        scene.pbr_sample_bind_group = Some(create_wgpu_bind_group_recorded(
             &native,
             &layout,
             &[
@@ -831,7 +832,7 @@ pub fn ensure_wgpu_pbr_sample_layout(state: &mut WgpuRenderState) -> wgpu::BindG
     let native = get_wgpu_render_state_native_device(state);
     let scene = get_wgpu_scene3d_runtime(state);
     if scene.pbr_sample_layout.is_none() {
-        scene.pbr_sample_layout = Some(create_wgpu_bind_group_layout(
+        scene.pbr_sample_layout = Some(create_wgpu_bind_group_layout_recorded(
             &native,
             &[
                 uniform_layout_entry(0, wgpu::ShaderStages::FRAGMENT, false),
@@ -882,7 +883,7 @@ pub fn ensure_wgpu_per_map_material_binding(
     let binding = match cached {
         None => {
             let native = get_wgpu_render_state_native_device(state);
-            let buffer = create_wgpu_buffer(
+            let buffer = create_wgpu_buffer_recorded(
                 &native,
                 uniform_byte_size,
                 wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
@@ -975,11 +976,11 @@ pub fn ensure_wgpu_scene3d_layouts(state: &mut WgpuRenderState) -> WgpuScene3DLa
     let scene = get_wgpu_scene3d_runtime(state);
     if scene.frame_bind_group_layout.is_none() || scene.draw_bind_group_layout.is_none() {
         let both = wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT;
-        scene.frame_bind_group_layout = Some(create_wgpu_bind_group_layout(
+        scene.frame_bind_group_layout = Some(create_wgpu_bind_group_layout_recorded(
             &native,
             &[uniform_layout_entry(0, both, false)],
         ));
-        scene.draw_bind_group_layout = Some(create_wgpu_bind_group_layout(
+        scene.draw_bind_group_layout = Some(create_wgpu_bind_group_layout_recorded(
             &native,
             &[uniform_layout_entry(0, both, true)],
         ));
@@ -1058,7 +1059,7 @@ pub fn ensure_wgpu_shadow_sample_bind_group(state: &mut WgpuRenderState) -> wgpu
     {
         let uniform = scene.shadow_uniform_buffer.clone().unwrap();
         let comparison = scene.shadow_comparison_sampler.clone().unwrap();
-        scene.shadow_sample_bind_group = Some(create_wgpu_bind_group(
+        scene.shadow_sample_bind_group = Some(create_wgpu_bind_group_recorded(
             &native,
             &layout,
             &[
@@ -1087,7 +1088,7 @@ pub fn ensure_wgpu_shadow_sample_layout(state: &mut WgpuRenderState) -> wgpu::Bi
     let native = get_wgpu_render_state_native_device(state);
     let scene = get_wgpu_scene3d_runtime(state);
     if scene.shadow_sample_layout.is_none() {
-        scene.shadow_sample_layout = Some(create_wgpu_bind_group_layout(
+        scene.shadow_sample_layout = Some(create_wgpu_bind_group_layout_recorded(
             &native,
             &[
                 uniform_layout_entry(0, wgpu::ShaderStages::FRAGMENT, false),
@@ -1108,7 +1109,7 @@ pub fn ensure_wgpu_shadow_sample_layout(state: &mut WgpuRenderState) -> wgpu::Bi
 fn ensure_wgpu_shadow_sample_resources(state: &mut WgpuRenderState, native: &WgpuNativeDevice) {
     let scene = get_wgpu_scene3d_runtime(state);
     if scene.shadow_uniform_buffer.is_none() {
-        scene.shadow_uniform_buffer = Some(create_wgpu_buffer(
+        scene.shadow_uniform_buffer = Some(create_wgpu_buffer_recorded(
             native,
             SHADOW_SAMPLE_UNIFORM_BYTES,
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
@@ -1417,7 +1418,7 @@ pub fn write_wgpu_draw_uniform(
     let layouts = ensure_wgpu_scene3d_layouts(state);
     if get_wgpu_scene3d_runtime(state).draw_bind_group.is_none() {
         let uniform_buffer = get_wgpu_render_state_runtime(state).uniform_buffer.clone();
-        let bind_group = create_wgpu_bind_group(
+        let bind_group = create_wgpu_bind_group_recorded(
             &native,
             &layouts.draw_bind_group_layout,
             &[wgpu::BindGroupEntry {
@@ -1539,12 +1540,12 @@ pub fn write_wgpu_frame_uniform(
         Some(binding) => binding,
         None => {
             prune_wgpu_frame_bindings(&mut scene.frame_bindings);
-            let buffer = create_wgpu_buffer(
+            let buffer = create_wgpu_buffer_recorded(
                 &native,
                 FRAME_UNIFORM_BYTES,
                 wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             );
-            let bind_group = create_wgpu_bind_group(
+            let bind_group = create_wgpu_bind_group_recorded(
                 &native,
                 &layouts.frame_bind_group_layout,
                 &[wgpu::BindGroupEntry {
@@ -1624,7 +1625,7 @@ pub fn write_wgpu_frame_uniform(
     f[FRAME_COUNTS_OFFSET + 2] = lights.hemisphere_count as f32;
     f[FRAME_COUNTS_OFFSET + 3] = 0.0;
 
-    write_wgpu_buffer(&native, &binding.buffer, 0, bytemuck::cast_slice(&f));
+    write_wgpu_buffer_recorded(&native, &binding.buffer, 0, bytemuck::cast_slice(&f));
 }
 
 // Writes the IBL sample uniform: x = enabled, y = intensity, z = max mip (roughness 1.0).
@@ -1639,7 +1640,7 @@ fn write_wgpu_ibl_sample_uniform(scene: &mut WgpuScene3DRuntime, native: &WgpuNa
         ],
         None => [0.0_f32, 1.0, 0.0, 0.0],
     };
-    write_wgpu_buffer(
+    write_wgpu_buffer_recorded(
         native,
         scene.ibl_uniform_buffer.as_ref().unwrap(),
         0,
@@ -1670,7 +1671,7 @@ fn write_wgpu_shadow_sample_uniform(
             values[15] = 1.0;
         }
     }
-    write_wgpu_buffer(
+    write_wgpu_buffer_recorded(
         native,
         scene.shadow_uniform_buffer.as_ref().unwrap(),
         0,

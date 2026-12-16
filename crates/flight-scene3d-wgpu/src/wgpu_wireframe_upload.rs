@@ -6,7 +6,8 @@
 use flight_entity::get_entity_id;
 use flight_meshgeometry::{IndexBuffer, MeshGeometry};
 use flight_render_wgpu::{
-    WgpuRenderState, create_wgpu_buffer, get_wgpu_render_state_native_device, write_wgpu_buffer,
+    WgpuRenderState, create_wgpu_buffer_recorded, get_wgpu_render_state_native_device,
+    write_wgpu_buffer_recorded,
 };
 
 use crate::types::*;
@@ -92,14 +93,14 @@ pub fn ensure_wgpu_wireframe_upload(
 
     let native = get_wgpu_render_state_native_device(state);
     let (bytes, index_format) = build_line_indices(geometry);
-    let line_index_buffer = create_wgpu_buffer(
+    let line_index_buffer = create_wgpu_buffer_recorded(
         &native,
         align_to_4(bytes.len() as u64).max(4),
         wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
     );
     let mut padded = bytes;
     padded.resize(align_to_4(padded.len() as u64) as usize, 0);
-    write_wgpu_buffer(&native, &line_index_buffer, 0, &padded);
+    write_wgpu_buffer_recorded(&native, &line_index_buffer, 0, &padded);
 
     let upload = WgpuWireframeUpload {
         index_format,

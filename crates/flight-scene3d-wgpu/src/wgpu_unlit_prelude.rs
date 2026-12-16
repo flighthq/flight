@@ -7,9 +7,10 @@
 
 use flight_color::LinearColor;
 use flight_render_wgpu::{
-    WgpuRenderState, WgpuSkinningAdapter, create_wgpu_bind_group, create_wgpu_bind_group_layout,
-    create_wgpu_buffer, create_wgpu_shader_module, get_wgpu_render_state_native_device,
-    get_wgpu_texture_format_name, write_wgpu_buffer,
+    WgpuRenderState, WgpuSkinningAdapter, create_wgpu_bind_group_layout_recorded,
+    create_wgpu_bind_group_recorded, create_wgpu_buffer_recorded,
+    create_wgpu_shader_module_recorded, get_wgpu_render_state_native_device,
+    get_wgpu_texture_format_name, write_wgpu_buffer_recorded,
 };
 use flight_texture::Texture;
 
@@ -35,7 +36,7 @@ fn create_wgpu_unlit_bind_group(
     view: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     let native = get_wgpu_render_state_native_device(state);
-    return create_wgpu_bind_group(
+    return create_wgpu_bind_group_recorded(
         &native,
         &pipeline.material_bind_group_layout,
         &[
@@ -119,11 +120,11 @@ pub fn compile_wgpu_unlit_pipeline(
     let skinned = skinned.unwrap_or(false);
     let native = get_wgpu_render_state_native_device(state);
     let skinning = get_wgpu_skinning_adapter(state);
-    let module = create_wgpu_shader_module(
+    let module = create_wgpu_shader_module_recorded(
         &native,
         &get_wgpu_unlit_module_source_for_key(key, Some(skinned), skinning),
     );
-    let material_bind_group_layout = create_wgpu_bind_group_layout(
+    let material_bind_group_layout = create_wgpu_bind_group_layout_recorded(
         &native,
         &[
             uniform_layout_entry(0),
@@ -163,7 +164,7 @@ fn ensure_wgpu_unlit_binding(
     let binding = match cached {
         None => {
             let native = get_wgpu_render_state_native_device(state);
-            let buffer = create_wgpu_buffer(
+            let buffer = create_wgpu_buffer_recorded(
                 &native,
                 UNLIT_UNIFORM_BYTES,
                 wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
@@ -247,7 +248,7 @@ fn write_wgpu_unlit_uniform(
         0.0,
         0.0,
     ];
-    write_wgpu_buffer(&native, &binding.buffer, 0, bytemuck::cast_slice(&values));
+    write_wgpu_buffer_recorded(&native, &binding.buffer, 0, bytemuck::cast_slice(&values));
 }
 
 const UNLIT_WGSL_BODY: &str = r#"

@@ -6,9 +6,10 @@
 //! const. The normal-map branch stays inert on wgpu until map upload lands.
 
 use flight_render_wgpu::{
-    WgpuRenderState, WgpuSkinningAdapter, create_wgpu_bind_group, create_wgpu_bind_group_layout,
-    create_wgpu_buffer, create_wgpu_shader_module, get_wgpu_render_state_device_resources,
-    get_wgpu_render_state_native_device, get_wgpu_texture_format_name, write_wgpu_buffer,
+    WgpuRenderState, WgpuSkinningAdapter, create_wgpu_bind_group_layout_recorded,
+    create_wgpu_bind_group_recorded, create_wgpu_buffer_recorded,
+    create_wgpu_shader_module_recorded, get_wgpu_render_state_device_resources,
+    get_wgpu_render_state_native_device, get_wgpu_texture_format_name, write_wgpu_buffer_recorded,
 };
 
 use crate::types::*;
@@ -44,14 +45,14 @@ pub fn bind_wgpu_debug_surface(
     let binding = match cached {
         Some(binding) => binding,
         None => {
-            let buffer = create_wgpu_buffer(
+            let buffer = create_wgpu_buffer_recorded(
                 &native,
                 DEBUG_UNIFORM_BYTES,
                 wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             );
             let sampler = get_wgpu_render_state_device_resources(state).linear_sampler;
             let placeholder = ensure_wgpu_placeholder_texture_view(state);
-            let bind_group = create_wgpu_bind_group(
+            let bind_group = create_wgpu_bind_group_recorded(
                 &native,
                 &pipeline.material_bind_group_layout,
                 &[
@@ -84,7 +85,7 @@ pub fn bind_wgpu_debug_surface(
     };
 
     let values = [near, far, normal_scale, 0.0];
-    write_wgpu_buffer(&native, &binding.buffer, 0, bytemuck::cast_slice(&values));
+    write_wgpu_buffer_recorded(&native, &binding.buffer, 0, bytemuck::cast_slice(&values));
     stash_wgpu_uv_transform(state, None);
     return binding.bind_group;
 }
@@ -116,11 +117,11 @@ pub fn compile_wgpu_debug_pipeline(
     let skinned = skinned.unwrap_or(false);
     let native = get_wgpu_render_state_native_device(state);
     let skinning = get_wgpu_skinning_adapter(state);
-    let module = create_wgpu_shader_module(
+    let module = create_wgpu_shader_module_recorded(
         &native,
         &get_wgpu_debug_module_source_for_key(key, Some(skinned), skinning),
     );
-    let material_bind_group_layout = create_wgpu_bind_group_layout(
+    let material_bind_group_layout = create_wgpu_bind_group_layout_recorded(
         &native,
         &[
             uniform_layout_entry(0),

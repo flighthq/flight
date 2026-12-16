@@ -20,7 +20,7 @@ pub enum WgpuCommandRecord {
     BeginDepthRenderPass(WgpuDepthRenderPassBeginRecord),
     BeginRenderPass(WgpuRenderPassBeginRecord),
     CreateBindGroup(WgpuBindGroupRecord),
-    // A bind group created through `create_wgpu_bind_group`, with every entry it was given.
+    // A bind group created through `create_wgpu_bind_group_recorded`, with every entry it was given.
     CreateBindGroupEntries(WgpuBindGroupEntriesRecord),
     CreateBindGroupLayout(WgpuBindGroupLayoutRecord),
     CreateBuffer(WgpuBufferRecord),
@@ -278,7 +278,7 @@ pub type WgpuCommandObserver = Arc<dyn Fn(&WgpuCommandRecord) + Send + Sync>;
 
 /// Creates a bind group and records every entry it was given.
 // flight-lint: allow(conform-extra) Principal cafc5d6b (item D): the recorded device call backend packages layered on render-wgpu share
-pub fn create_wgpu_bind_group(
+pub fn create_wgpu_bind_group_recorded(
     device: &WgpuNativeDevice,
     layout: &wgpu::BindGroupLayout,
     entries: &[wgpu::BindGroupEntry<'_>],
@@ -305,7 +305,7 @@ pub fn create_wgpu_bind_group(
                 wgpu::BindingResource::TextureView(view) => {
                     WgpuBindingResourceRecord::TextureView((*view).clone())
                 }
-                _ => panic!("create_wgpu_bind_group: unrecorded binding resource form"),
+                _ => panic!("create_wgpu_bind_group_recorded: unrecorded binding resource form"),
             };
             records.push(WgpuBindGroupEntryRecord {
                 binding: entry.binding,
@@ -323,7 +323,7 @@ pub fn create_wgpu_bind_group(
 
 /// Creates a bind-group layout and records its entries.
 // flight-lint: allow(conform-extra) Principal cafc5d6b (item D): the recorded device call backend packages layered on render-wgpu share
-pub fn create_wgpu_bind_group_layout(
+pub fn create_wgpu_bind_group_layout_recorded(
     device: &WgpuNativeDevice,
     entries: &[wgpu::BindGroupLayoutEntry],
 ) -> wgpu::BindGroupLayout {
@@ -344,7 +344,7 @@ pub fn create_wgpu_bind_group_layout(
 
 /// Creates a buffer and records its size and usage.
 // flight-lint: allow(conform-extra) Principal cafc5d6b (item D): the recorded device call backend packages layered on render-wgpu share
-pub fn create_wgpu_buffer(
+pub fn create_wgpu_buffer_recorded(
     device: &WgpuNativeDevice,
     size: u64,
     usage: wgpu::BufferUsages,
@@ -445,7 +445,10 @@ pub fn create_wgpu_render_pipeline(
 
 /// Compiles a WGSL shader module and records its exact source.
 // flight-lint: allow(conform-extra) Principal cafc5d6b (item D): the recorded device call backend packages layered on render-wgpu share
-pub fn create_wgpu_shader_module(device: &WgpuNativeDevice, source: &str) -> wgpu::ShaderModule {
+pub fn create_wgpu_shader_module_recorded(
+    device: &WgpuNativeDevice,
+    source: &str,
+) -> wgpu::ShaderModule {
     let module = device
         .device
         .create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -636,7 +639,7 @@ pub fn set_wgpu_render_pass_vertex_buffer(
 
 /// Writes bytes into a buffer through the queue and records the exact call.
 // flight-lint: allow(conform-extra) Principal cafc5d6b (item D): the recorded queue write backend packages layered on render-wgpu share
-pub fn write_wgpu_buffer(
+pub fn write_wgpu_buffer_recorded(
     device: &WgpuNativeDevice,
     buffer: &wgpu::Buffer,
     offset: u64,

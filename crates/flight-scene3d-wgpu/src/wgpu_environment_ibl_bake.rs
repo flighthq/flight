@@ -9,10 +9,11 @@
 
 use flight_lighting::Environment;
 use flight_render_wgpu::{
-    WgpuCommandRecord, WgpuNativeDevice, WgpuRenderState, create_wgpu_bind_group,
-    create_wgpu_bind_group_layout, create_wgpu_buffer, create_wgpu_pipeline_layout_recorded,
-    create_wgpu_render_pipeline, create_wgpu_shader_module, create_wgpu_texture,
-    get_wgpu_render_state_native_device, record_wgpu_command, write_wgpu_buffer,
+    WgpuCommandRecord, WgpuNativeDevice, WgpuRenderState, create_wgpu_bind_group_layout_recorded,
+    create_wgpu_bind_group_recorded, create_wgpu_buffer_recorded,
+    create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline,
+    create_wgpu_shader_module_recorded, create_wgpu_texture, get_wgpu_render_state_native_device,
+    record_wgpu_command, write_wgpu_buffer_recorded,
 };
 
 use crate::types::{WgpuBakePrograms, WgpuScene3DIbl};
@@ -146,7 +147,7 @@ pub fn bake_wgpu_environment_ibl(state: &mut WgpuRenderState, environment: &Envi
     };
     let programs = ensure_wgpu_bake_programs(state);
     let native = get_wgpu_render_state_native_device(state);
-    let source_bind_group = create_wgpu_bind_group(
+    let source_bind_group = create_wgpu_bind_group_recorded(
         &native,
         &programs.source_bind_group_layout,
         &[
@@ -297,7 +298,7 @@ fn ensure_wgpu_bake_programs(state: &mut WgpuRenderState) -> WgpuBakePrograms {
         return programs.clone();
     }
     let native = get_wgpu_render_state_native_device(state);
-    let uniform_bind_group_layout = create_wgpu_bind_group_layout(
+    let uniform_bind_group_layout = create_wgpu_bind_group_layout_recorded(
         &native,
         &[wgpu::BindGroupLayoutEntry {
             binding: 0,
@@ -310,7 +311,7 @@ fn ensure_wgpu_bake_programs(state: &mut WgpuRenderState) -> WgpuBakePrograms {
             count: None,
         }],
     );
-    let source_bind_group_layout = create_wgpu_bind_group_layout(
+    let source_bind_group_layout = create_wgpu_bind_group_layout_recorded(
         &native,
         &[
             wgpu::BindGroupLayoutEntry {
@@ -340,25 +341,25 @@ fn ensure_wgpu_bake_programs(state: &mut WgpuRenderState) -> WgpuBakePrograms {
     );
     let brdf_layout = create_wgpu_pipeline_layout_recorded(&native, &[]);
 
-    let irradiance_module = create_wgpu_shader_module(
+    let irradiance_module = create_wgpu_shader_module_recorded(
         &native,
         &format!(
             "{}{}{}",
             BAKE_VERTEX_WGSL, BAKE_COMMON_WGSL, IRRADIANCE_FRAGMENT_WGSL
         ),
     );
-    let prefiltered_module = create_wgpu_shader_module(
+    let prefiltered_module = create_wgpu_shader_module_recorded(
         &native,
         &format!(
             "{}{}{}",
             BAKE_VERTEX_WGSL, BAKE_COMMON_WGSL, PREFILTERED_FRAGMENT_WGSL
         ),
     );
-    let brdf_module = create_wgpu_shader_module(
+    let brdf_module = create_wgpu_shader_module_recorded(
         &native,
         &format!("{}{}", BAKE_VERTEX_WGSL, BRDF_LUT_FRAGMENT_WGSL),
     );
-    let uniform_buffer = create_wgpu_buffer(
+    let uniform_buffer = create_wgpu_buffer_recorded(
         &native,
         BAKE_UNIFORM_BYTES,
         wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
@@ -369,7 +370,7 @@ fn ensure_wgpu_bake_programs(state: &mut WgpuRenderState) -> WgpuBakePrograms {
         prefiltered_pipeline: create_wgpu_bake_pipeline(&native, &cube_layout, &prefiltered_module),
         sampler: create_wgpu_linear_sampler(&native),
         source_bind_group_layout,
-        uniform_bind_group: create_wgpu_bind_group(
+        uniform_bind_group: create_wgpu_bind_group_recorded(
             &native,
             &uniform_bind_group_layout,
             &[wgpu::BindGroupEntry {
@@ -400,7 +401,7 @@ fn render_wgpu_bake_cube_faces(
             basis[0], basis[1], basis[2], 0.0, basis[3], basis[4], basis[5], 0.0, basis[6],
             basis[7], basis[8], 0.0, roughness, 0.0, 0.0, 0.0,
         ];
-        write_wgpu_buffer(
+        write_wgpu_buffer_recorded(
             native,
             &programs.uniform_buffer,
             0,
