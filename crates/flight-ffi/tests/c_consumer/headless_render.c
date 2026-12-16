@@ -489,6 +489,247 @@ static int verify_wgpu_texture_descriptors(void *state) {
   return 0;
 }
 
+static const char CUSTOM_RESOURCE_WGSL[] =
+    "struct U { scale : vec2f, offset : vec2f, }\n"
+    "@group(0) @binding(0) var<uniform> u : U;\n"
+    "@group(0) @binding(1) var tex : texture_2d_array<f32>;\n"
+    "@group(0) @binding(2) var samp : sampler;\n"
+    "struct VOut {\n"
+    "  @builtin(position) pos : vec4f,\n"
+    "  @location(0) uv : vec2f,\n"
+    "  @location(1) @interpolate(flat) layer : u32,\n"
+    "  @location(2) @interpolate(flat) lod : f32,\n"
+    "}\n"
+    "@vertex fn vs(@location(0) corner : vec2f, @location(1) origin : vec2f,\n"
+    "              @location(2) size : vec2f, @location(3) depth : f32,\n"
+    "              @location(4) layer : u32, @location(5) lod : f32) -> VOut {\n"
+    "  var out : VOut;\n"
+    "  out.pos = vec4f((origin + corner * size) * u.scale + u.offset, depth, 1.0);\n"
+    "  out.uv = corner;\n"
+    "  out.layer = layer;\n"
+    "  out.lod = lod;\n"
+    "  return out;\n"
+    "}\n"
+    "@fragment fn fs(in : VOut) -> @location(0) vec4f {\n"
+    "  return textureSampleLevel(tex, samp, in.uv, i32(in.layer), in.lod);\n"
+    "}\n";
+
+static void fill_texels(unsigned char *texels, size_t count, uint32_t rgba) {
+  for (size_t i = 0; i < count; ++i) {
+    texels[i * 4] = (unsigned char)(rgba >> 24);
+    texels[i * 4 + 1] = (unsigned char)(rgba >> 16);
+    texels[i * 4 + 2] = (unsigned char)(rgba >> 8);
+    texels[i * 4 + 3] = (unsigned char)rgba;
+  }
+}
+
+/* Caller-owned resources drawn inside an explicit custom draw: one indexed unit quad instanced
+ * twice from a per-instance buffer, placed in pixels through a uniform read at a dynamic offset,
+ * and textured from a 2D array at an explicit layer and level. The near quad (yellow: layer 1,
+ * level 2, written after its chain was generated) is drawn before the far one (red: layer 0, the
+ * generated level 1), so only the depth test keeps yellow where they overlap. Every resource handle
+ * is freed before the draw ends; recorded commands keep their own references. The caller's
+ * scissor stops short of a Flight rectangle drawn after the end, which lands only if Flight
+ * restored its own scissor. Bad bindings, offsets, ranges and rectangles are refused. */
+static int verify_wgpu_custom_draw_resources(void *state, void *target) {
+  static const char after[] =
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"32\">"
+      "<rect x=\"38\" y=\"2\" width=\"8\" height=\"8\" fill=\"#00ff00\"/>"
+      "</svg>";
+  FlightNode *flight_after = flight_create_scene2d_from_svg_document(after, NULL, NULL);
+  void *proxies = flight_create_wgpu_scene_2d_render_proxies();
+  CHECK(flight_after != NULL && proxies != NULL);
+
+  void *texture_descriptor = flight_create_wgpu_texture_descriptor(4, 4);
+  CHECK(texture_descriptor != NULL);
+  CHECK(flight_set_wgpu_texture_descriptor_dimension(texture_descriptor, 1));
+  CHECK(flight_set_wgpu_texture_descriptor_depth_or_array_layers(texture_descriptor, 2));
+  CHECK(flight_set_wgpu_texture_descriptor_mip_level_count(texture_descriptor, 0));
+  CHECK(flight_set_wgpu_texture_descriptor_format(texture_descriptor, 0));
+  void *texture = flight_create_wgpu_texture_handle_from_descriptor(state, texture_descriptor);
+  flight_free_wgpu_texture_descriptor(texture_descriptor);
+  CHECK(texture != NULL);
+  unsigned char texels[4 * 4 * 4];
+  fill_texels(texels, 16, UINT32_C(0xff0000ff));
+  CHECK(flight_write_wgpu_texture_handle(state, texture, 0, 0, 0, 0, 4, 4, 1, texels, 64, 16, 4));
+  fill_texels(texels, 16, UINT32_C(0x0000ffff));
+  CHECK(flight_write_wgpu_texture_handle(state, texture, 0, 0, 0, 1, 4, 4, 1, texels, 64, 16, 4));
+  CHECK(flight_generate_wgpu_texture_handle_mipmaps(state, texture));
+  fill_texels(texels, 1, UINT32_C(0xffff00ff));
+  CHECK(flight_write_wgpu_texture_handle(state, texture, 2, 0, 0, 1, 1, 1, 1, texels, 4, 4, 1));
+
+  FlightWgpuTextureView *view = flight_create_wgpu_texture_view(state, texture, -1, 0, 0, 0, 0);
+  CHECK(view != NULL);
+  CHECK(flight_create_wgpu_texture_view(state, texture, 0, 0, 0, 0, 0) == NULL);
+  CHECK(flight_create_wgpu_texture_view(state, texture, -1, 3, 1, 0, 0) == NULL);
+  FlightWgpuSampler *sampler = flight_create_wgpu_sampler(state, 0, 0, 0);
+  CHECK(sampler != NULL);
+  CHECK(flight_create_wgpu_sampler(state, 2, 0, 0) == NULL);
+  FlightWgpuShaderModule *module = flight_create_wgpu_shader_module(state, CUSTOM_RESOURCE_WGSL);
+  CHECK(module != NULL);
+  CHECK(flight_create_wgpu_shader_module(state, "fn broken(") == NULL);
+
+  float corners[] = {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
+  uint16_t indices[] = {0, 1, 2, 0, 2, 3};
+  struct {
+    float origin[2], size[2], depth;
+    uint32_t layer;
+    float lod, pad;
+  } instances[2] = {{{4.0f, 4.0f}, {16.0f, 16.0f}, 0.2f, 1, 2.0f, 0.0f},
+                    {{12.0f, 8.0f}, {20.0f, 16.0f}, 0.8f, 0, 1.0f, 0.0f}};
+  float uniforms[128] = {0};
+  uniforms[64] = 2.0f / 48.0f;
+  uniforms[65] = -2.0f / 32.0f;
+  uniforms[66] = -1.0f;
+  uniforms[67] = 1.0f;
+  FlightWgpuBuffer *corner_buffer = flight_create_wgpu_buffer(state, sizeof corners, 1);
+  FlightWgpuBuffer *index_buffer = flight_create_wgpu_buffer(state, sizeof indices, 2);
+  FlightWgpuBuffer *instance_buffer = flight_create_wgpu_buffer(state, sizeof instances, 1);
+  FlightWgpuBuffer *uniform_buffer = flight_create_wgpu_buffer(state, sizeof uniforms, 4);
+  CHECK(corner_buffer != NULL && index_buffer != NULL && instance_buffer != NULL &&
+        uniform_buffer != NULL);
+  CHECK(flight_create_wgpu_buffer(state, 6, 1) == NULL);
+  CHECK(flight_create_wgpu_buffer(state, 16, 16) == NULL);
+  CHECK(flight_write_wgpu_buffer(state, corner_buffer, 0, (uint8_t *)corners, sizeof corners));
+  CHECK(flight_write_wgpu_buffer(state, index_buffer, 0, (uint8_t *)indices, sizeof indices));
+  CHECK(flight_write_wgpu_buffer(state, instance_buffer, 0, (uint8_t *)instances,
+                                 sizeof instances));
+  CHECK(flight_write_wgpu_buffer(state, uniform_buffer, 0, (uint8_t *)uniforms,
+                                 sizeof uniforms));
+  CHECK(!flight_write_wgpu_buffer(state, corner_buffer, 4, (uint8_t *)corners,
+                                  sizeof corners));
+
+  FlightWgpuBindGroupLayoutDescriptor *layout_descriptor =
+      flight_create_wgpu_bind_group_layout_descriptor();
+  CHECK(layout_descriptor != NULL);
+  CHECK(flight_append_wgpu_bind_group_layout_buffer(layout_descriptor, 0, 1, false, true));
+  CHECK(flight_append_wgpu_bind_group_layout_texture(layout_descriptor, 1, 2, 1));
+  CHECK(flight_append_wgpu_bind_group_layout_sampler(layout_descriptor, 2, 2, true));
+  CHECK(!flight_append_wgpu_bind_group_layout_sampler(layout_descriptor, 3, 4, true));
+  FlightWgpuBindGroupLayout *layout = flight_create_wgpu_bind_group_layout(state, layout_descriptor);
+  flight_free_wgpu_bind_group_layout_descriptor(layout_descriptor);
+  CHECK(layout != NULL);
+
+  FlightWgpuBindGroupDescriptor *group_descriptor = flight_create_wgpu_bind_group_descriptor(layout);
+  CHECK(group_descriptor != NULL);
+  CHECK(flight_append_wgpu_bind_group_buffer(group_descriptor, 0, uniform_buffer, 0, 16));
+  CHECK(flight_append_wgpu_bind_group_texture_view(group_descriptor, 1, view));
+  /* A group missing a binding is refused. */
+  CHECK(flight_create_wgpu_bind_group(state, group_descriptor) == NULL);
+  CHECK(flight_append_wgpu_bind_group_sampler(group_descriptor, 2, sampler));
+  FlightWgpuBindGroup *group = flight_create_wgpu_bind_group(state, group_descriptor);
+  flight_free_wgpu_bind_group_descriptor(group_descriptor);
+  CHECK(group != NULL);
+  /* A vertex-only buffer cannot back a uniform binding. */
+  group_descriptor = flight_create_wgpu_bind_group_descriptor(layout);
+  CHECK(flight_append_wgpu_bind_group_buffer(group_descriptor, 0, corner_buffer, 0, 16));
+  CHECK(flight_append_wgpu_bind_group_texture_view(group_descriptor, 1, view));
+  CHECK(flight_append_wgpu_bind_group_sampler(group_descriptor, 2, sampler));
+  CHECK(flight_create_wgpu_bind_group(state, group_descriptor) == NULL);
+  flight_free_wgpu_bind_group_descriptor(group_descriptor);
+
+  FlightWgpuRenderPipelineDescriptor *pipeline_descriptor =
+      flight_create_wgpu_render_pipeline_descriptor(module, "vs", "fs");
+  CHECK(pipeline_descriptor != NULL);
+  CHECK(flight_append_wgpu_render_pipeline_bind_group_layout(pipeline_descriptor, layout));
+  CHECK(flight_append_wgpu_render_pipeline_vertex_buffer(pipeline_descriptor, 8, 0));
+  CHECK(flight_append_wgpu_render_pipeline_vertex_attribute(pipeline_descriptor, 1, 0, 0));
+  CHECK(!flight_append_wgpu_render_pipeline_vertex_attribute(pipeline_descriptor, 1, 4, 9));
+  CHECK(flight_append_wgpu_render_pipeline_vertex_buffer(pipeline_descriptor, 32, 1));
+  CHECK(flight_append_wgpu_render_pipeline_vertex_attribute(pipeline_descriptor, 1, 0, 1));
+  CHECK(flight_append_wgpu_render_pipeline_vertex_attribute(pipeline_descriptor, 1, 8, 2));
+  CHECK(flight_append_wgpu_render_pipeline_vertex_attribute(pipeline_descriptor, 0, 16, 3));
+  CHECK(flight_append_wgpu_render_pipeline_vertex_attribute(pipeline_descriptor, 5, 20, 4));
+  CHECK(flight_append_wgpu_render_pipeline_vertex_attribute(pipeline_descriptor, 0, 24, 5));
+  CHECK(flight_set_wgpu_render_pipeline_depth(pipeline_descriptor, true, 1));
+  CHECK(flight_set_wgpu_render_pipeline_primitive(pipeline_descriptor, 0, 0, 0));
+  CHECK(flight_set_wgpu_render_pipeline_blend(pipeline_descriptor, 0));
+  CHECK(!flight_set_wgpu_render_pipeline_depth(pipeline_descriptor, true, 8));
+
+  void *clear = flight_create_render_target_clear_color(1.0f, 1.0f, 1.0f, 1.0f);
+  CHECK(clear != NULL && flight_set_render_target_clear_depth(clear, 1.0f) &&
+        flight_set_render_target_clear_stencil(clear, 0));
+  CHECK(flight_prepare_wgpu_scene_2d_render(state, proxies, flight_after));
+  FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, clear);
+  flight_free_render_target_clear(clear);
+  CHECK(pass != NULL);
+  FlightWgpuCustomDrawHandle *draw = flight_begin_wgpu_custom_draw(pass);
+  CHECK(draw != NULL);
+  FlightWgpuRenderPipeline *pipeline =
+      flight_create_wgpu_custom_draw_render_pipeline(draw, pipeline_descriptor);
+  CHECK(pipeline != NULL);
+  CHECK(flight_create_wgpu_custom_draw_render_pipeline(NULL, pipeline_descriptor) == NULL);
+  flight_free_wgpu_render_pipeline_descriptor(pipeline_descriptor);
+
+  /* Nothing draws until a pipeline, its bind group and every vertex buffer it reads are set. */
+  CHECK(!flight_draw_wgpu_custom_indexed(draw, 6, 2, 0, 0, 0));
+  CHECK(!flight_set_wgpu_custom_draw_pipeline(draw, (FlightWgpuRenderPipeline *)group));
+  CHECK(flight_set_wgpu_custom_draw_pipeline(draw, pipeline));
+  CHECK(!flight_draw_wgpu_custom_indexed(draw, 6, 2, 0, 0, 0));
+  uint32_t no_offsets[1] = {0};
+  uint32_t unaligned[1] = {4};
+  uint32_t outside[1] = {512};
+  uint32_t second[1] = {256};
+  CHECK(!flight_set_wgpu_custom_draw_bind_group(draw, 0, group, NULL, 0));
+  CHECK(!flight_set_wgpu_custom_draw_bind_group(draw, 0, group, unaligned, 1));
+  CHECK(!flight_set_wgpu_custom_draw_bind_group(draw, 0, group, outside, 1));
+  CHECK(flight_set_wgpu_custom_draw_bind_group(draw, 0, group, no_offsets, 1));
+  CHECK(flight_set_wgpu_custom_draw_bind_group(draw, 0, group, second, 1));
+  CHECK(!flight_set_wgpu_custom_draw_vertex_buffer(draw, 0, uniform_buffer, 0));
+  CHECK(!flight_set_wgpu_custom_draw_vertex_buffer(draw, 0, corner_buffer, 2));
+  CHECK(flight_set_wgpu_custom_draw_vertex_buffer(draw, 0, corner_buffer, 0));
+  CHECK(!flight_draw_wgpu_custom_indexed(draw, 6, 2, 0, 0, 0));
+  CHECK(flight_set_wgpu_custom_draw_vertex_buffer(draw, 1, instance_buffer, 0));
+  CHECK(!flight_draw_wgpu_custom_indexed(draw, 6, 2, 0, 0, 0));
+  CHECK(!flight_set_wgpu_custom_draw_index_buffer(draw, corner_buffer, 0, 0));
+  CHECK(!flight_set_wgpu_custom_draw_index_buffer(draw, index_buffer, 2, 0));
+  CHECK(flight_set_wgpu_custom_draw_index_buffer(draw, index_buffer, 0, 0));
+  /* Reads past the 6 indices or the 2 instances are refused. */
+  CHECK(!flight_draw_wgpu_custom_indexed(draw, 7, 2, 0, 0, 0));
+  CHECK(!flight_draw_wgpu_custom_indexed(draw, 6, 3, 0, 0, 0));
+  CHECK(!flight_draw_wgpu_custom(draw, 5, 2, 0, 0));
+  CHECK(!flight_set_wgpu_custom_draw_viewport(draw, 0.0f, 0.0f, 49.0f, 32.0f, 0.0f, 1.0f));
+  CHECK(!flight_set_wgpu_custom_draw_viewport(draw, 0.0f, 0.0f, 48.0f, 32.0f, 0.6f, 0.5f));
+  CHECK(flight_set_wgpu_custom_draw_viewport(draw, 0.0f, 0.0f, 48.0f, 32.0f, 0.0f, 1.0f));
+  CHECK(!flight_set_wgpu_custom_draw_scissor_rect(draw, 40, 0, 9, 32));
+  CHECK(flight_set_wgpu_custom_draw_scissor_rect(draw, 0, 0, 36, 32));
+  CHECK(flight_draw_wgpu_custom_indexed(draw, 6, 2, 0, 0, 0));
+
+  flight_free_wgpu_render_pipeline(pipeline);
+  flight_free_wgpu_bind_group(group);
+  flight_free_wgpu_bind_group_layout(layout);
+  flight_free_wgpu_buffer(uniform_buffer);
+  flight_free_wgpu_buffer(instance_buffer);
+  flight_free_wgpu_buffer(index_buffer);
+  flight_free_wgpu_buffer(corner_buffer);
+  flight_free_wgpu_shader_module(module);
+  flight_free_wgpu_sampler(sampler);
+  flight_free_wgpu_texture_view(view);
+  flight_free_wgpu_texture_handle(texture);
+  CHECK(!flight_set_wgpu_custom_draw_pipeline(draw, pipeline));
+  CHECK(flight_end_wgpu_custom_draw(draw));
+  flight_free_wgpu_custom_draw(draw);
+  CHECK(flight_render_wgpu_scene2d(pass, proxies, flight_after, NULL));
+  CHECK(flight_end_wgpu_render_pass(pass));
+  flight_free_wgpu_render_pass_handle(pass);
+  flight_submit_wgpu_frame(state);
+
+  void *bitmap = flight_create_bitmap_from_headless_screen_render_target(target, 10000);
+  CHECK(bitmap != NULL);
+  CHECK(flight_get_bitmap_pixel(bitmap, 8, 8) == UINT32_C(0xffff00ff));
+  CHECK(flight_get_bitmap_pixel(bitmap, 16, 14) == UINT32_C(0xffff00ff));
+  CHECK(flight_get_bitmap_pixel(bitmap, 26, 18) == UINT32_C(0xff0000ff));
+  CHECK(flight_get_bitmap_pixel(bitmap, 16, 22) == UINT32_C(0xff0000ff));
+  CHECK(flight_get_bitmap_pixel(bitmap, 42, 6) == UINT32_C(0x00ff00ff));
+  CHECK(flight_get_bitmap_pixel(bitmap, 40, 28) == UINT32_C(0xffffffff));
+  CHECK(flight_get_bitmap_pixel(bitmap, 2, 28) == UINT32_C(0xffffffff));
+  flight_free_bitmap_ref(bitmap);
+
+  flight_free_wgpu_scene_2d_render_proxies(proxies);
+  flight_free_node(flight_after);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   CHECK(argc == 3);
   char *svg = read_text(argv[1]);
@@ -810,6 +1051,7 @@ int main(int argc, char **argv) {
   CHECK(verify_wgpu_explicit_custom_draw(state, target) == 0);
   CHECK(verify_wgpu_vendor_blend_mode(state, target) == 0);
   CHECK(verify_wgpu_texture_descriptors(state) == 0);
+  CHECK(verify_wgpu_custom_draw_resources(state, target) == 0);
 
   /* Destroy the host while the render state still holds its device: the lent target is freed
    * with the host and refused afterwards, and the state stays a valid value to release. */

@@ -47,6 +47,7 @@ fn local_typed_c_handles() -> impl Iterator<Item = (&'static str, &'static str)>
         NATIVE_SHELL_SCOPED_C_HANDLES,
         &[("FfiUnixIpcTargetHandle", "FlightUnixIpcTarget")],
         &[("WgpuCustomDrawToken", "FlightWgpuCustomDrawHandle")],
+        WGPU_CUSTOM_DRAW_RESOURCE_C_HANDLES,
         UNIX_IPC_SCOPED_C_HANDLES,
         crate::entity_node_seam::C_HANDLES,
         crate::gui_controller_seam::C_HANDLES,
@@ -1582,6 +1583,11 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
         builtin_typedefs
             .push_str("typedef struct FlightWgpuCustomDrawHandle FlightWgpuCustomDrawHandle;\n");
     }
+    for (rust, c) in WGPU_CUSTOM_DRAW_RESOURCE_C_HANDLES {
+        if source.contains(&format!("pub struct {rust} {{")) {
+            builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
+        }
+    }
     for (entry, c) in crate::function_values::TYPED_C_REGISTRIES {
         if source.contains(&format!("flight_sdk::KindMap<flight_sdk::{entry}>")) {
             builtin_typedefs.push_str(&format!("typedef struct {c} {c};\n"));
@@ -1881,3 +1887,18 @@ typedef struct FlightNativeWindowDescriptor {\n\
   uint32_t visual_id; /* optional Xlib/XCB visual; zero when unspecified */\n\
 } FlightNativeWindowDescriptor;\n\
 #endif\n";
+
+// The render-only WGPU resources a custom draw binds, each its own C type so a caller cannot pass
+// one kind where another is expected.
+const WGPU_CUSTOM_DRAW_RESOURCE_C_HANDLES: &[(&str, &str)] = &[
+    ("FfiWgpuBindGroup", "FlightWgpuBindGroup"),
+    ("FfiWgpuBindGroupDescriptor", "FlightWgpuBindGroupDescriptor"),
+    ("FfiWgpuBindGroupLayout", "FlightWgpuBindGroupLayout"),
+    ("FfiWgpuBindGroupLayoutDescriptor", "FlightWgpuBindGroupLayoutDescriptor"),
+    ("FfiWgpuBuffer", "FlightWgpuBuffer"),
+    ("FfiWgpuRenderPipeline", "FlightWgpuRenderPipeline"),
+    ("FfiWgpuRenderPipelineDescriptor", "FlightWgpuRenderPipelineDescriptor"),
+    ("FfiWgpuSampler", "FlightWgpuSampler"),
+    ("FfiWgpuShaderModule", "FlightWgpuShaderModule"),
+    ("FfiWgpuTextureView", "FlightWgpuTextureView"),
+];

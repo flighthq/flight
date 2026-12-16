@@ -965,6 +965,47 @@ pub const CUSTOM_DRAW_SYMBOLS: &[&str] = &[
     "flight_end_wgpu_custom_draw",
     "flight_free_wgpu_custom_draw",
     "flight_register_wgpu_custom_node_renderer",
+    "flight_append_wgpu_bind_group_buffer",
+    "flight_append_wgpu_bind_group_layout_buffer",
+    "flight_append_wgpu_bind_group_layout_sampler",
+    "flight_append_wgpu_bind_group_layout_texture",
+    "flight_append_wgpu_bind_group_sampler",
+    "flight_append_wgpu_bind_group_texture_view",
+    "flight_append_wgpu_render_pipeline_bind_group_layout",
+    "flight_append_wgpu_render_pipeline_vertex_attribute",
+    "flight_append_wgpu_render_pipeline_vertex_buffer",
+    "flight_create_wgpu_bind_group",
+    "flight_create_wgpu_bind_group_descriptor",
+    "flight_create_wgpu_bind_group_layout",
+    "flight_create_wgpu_bind_group_layout_descriptor",
+    "flight_create_wgpu_buffer",
+    "flight_create_wgpu_custom_draw_render_pipeline",
+    "flight_create_wgpu_render_pipeline_descriptor",
+    "flight_create_wgpu_sampler",
+    "flight_create_wgpu_shader_module",
+    "flight_create_wgpu_texture_view",
+    "flight_draw_wgpu_custom",
+    "flight_draw_wgpu_custom_indexed",
+    "flight_free_wgpu_bind_group",
+    "flight_free_wgpu_bind_group_descriptor",
+    "flight_free_wgpu_bind_group_layout",
+    "flight_free_wgpu_bind_group_layout_descriptor",
+    "flight_free_wgpu_buffer",
+    "flight_free_wgpu_render_pipeline",
+    "flight_free_wgpu_render_pipeline_descriptor",
+    "flight_free_wgpu_sampler",
+    "flight_free_wgpu_shader_module",
+    "flight_free_wgpu_texture_view",
+    "flight_set_wgpu_custom_draw_bind_group",
+    "flight_set_wgpu_custom_draw_index_buffer",
+    "flight_set_wgpu_custom_draw_pipeline",
+    "flight_set_wgpu_custom_draw_scissor_rect",
+    "flight_set_wgpu_custom_draw_vertex_buffer",
+    "flight_set_wgpu_custom_draw_viewport",
+    "flight_set_wgpu_render_pipeline_blend",
+    "flight_set_wgpu_render_pipeline_depth",
+    "flight_set_wgpu_render_pipeline_primitive",
+    "flight_write_wgpu_buffer",
 ];
 
 pub fn get_custom_draw_support(has_wgpu_host: bool) -> &'static str {
@@ -974,7 +1015,8 @@ pub fn get_custom_draw_support(has_wgpu_host: bool) -> &'static str {
     return "\nfn ffi_wgpu_custom_callback_active() -> bool { false }\nfn ffi_wgpu_custom_draw_holds_pass(_pass: usize) -> bool { false }\n";
 }
 
-const CUSTOM_DRAW_SUPPORT: &str = r#"
+const CUSTOM_DRAW_SUPPORT: &str = concat!(
+    r#"
 /// A token for one WGPU custom draw: lent to a custom node callback, or opened explicitly on a
 /// render pass. It is a registry token, never a pointer to memory, and is never reissued.
 pub struct WgpuCustomDrawToken {
@@ -1000,6 +1042,14 @@ enum FfiWgpuCustomDrawScope {
 
 enum FfiWgpuCustomDrawCommand {
     Triangles(wgpu::RenderPipeline, u32),
+    SetPipeline(wgpu::RenderPipeline),
+    SetBindGroup(u32, wgpu::BindGroup, Vec<u32>),
+    SetVertexBuffer(u32, wgpu::Buffer, u64),
+    SetIndexBuffer(wgpu::Buffer, wgpu::IndexFormat, u64),
+    SetViewport([f32; 6]),
+    SetScissorRect([u32; 4]),
+    Draw(std::ops::Range<u32>, std::ops::Range<u32>),
+    DrawIndexed(std::ops::Range<u32>, i32, std::ops::Range<u32>),
 }
 
 struct FfiWgpuCustomDrawEntry {
@@ -1008,6 +1058,7 @@ struct FfiWgpuCustomDrawEntry {
     device: wgpu::Device,
     target: flight_sdk::WgpuCustomDrawTarget,
     commands: Vec<FfiWgpuCustomDrawCommand>,
+    recorder: FfiWgpuCustomDrawRecorder,
 }
 
 // Every live draw token. A critical section only inserts, removes or assigns plain values; pipelines
@@ -1056,14 +1107,15 @@ fn ffi_can_record_wgpu_custom_draw(entry: &FfiWgpuCustomDrawEntry) -> bool {
     };
 }
 
-// The device and target a command for `token` is built against, when the calling thread may record.
-fn ffi_get_wgpu_custom_draw_recorder(token: usize) -> Option<(wgpu::Device, flight_sdk::WgpuCustomDrawTarget)> {
+// The device, its identity and the target a command for `token` is built against, when the calling
+// thread may record.
+fn ffi_get_wgpu_custom_draw_recorder(token: usize) -> Option<(wgpu::Device, std::sync::Arc<dyn std::any::Any + Send + Sync>, flight_sdk::WgpuCustomDrawTarget)> {
     if !ffi_is_registry_token(token, FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG) {
         return None;
     }
     let draws = ffi_wgpu_custom_draws();
     let entry = draws.get(&token).filter(|entry| ffi_can_record_wgpu_custom_draw(entry))?;
-    return Some((entry.device.clone(), entry.target));
+    return Some((entry.device.clone(), entry.recorder.device.clone(), entry.target));
 }
 
 // Appends `command` when `token` still accepts it; the token may have ended while it was built.
@@ -1072,6 +1124,8 @@ fn ffi_push_wgpu_custom_draw_command(token: usize, command: FfiWgpuCustomDrawCom
     let Some(entry) = draws.get_mut(&token).filter(|entry| ffi_can_record_wgpu_custom_draw(entry)) else {
         return false;
     };
+    // A built-in triangle draw replaces the bound pipeline.
+    entry.recorder.pipeline = None;
     entry.commands.push(command);
     return true;
 }
@@ -1090,6 +1144,18 @@ fn ffi_encode_wgpu_custom_draw(
             FfiWgpuCustomDrawCommand::Triangles(pipeline, vertex_count) => {
                 pass.set_pipeline(pipeline);
                 pass.draw(0..*vertex_count, 0..1);
+            }
+            FfiWgpuCustomDrawCommand::SetPipeline(pipeline) => pass.set_pipeline(pipeline),
+            FfiWgpuCustomDrawCommand::SetBindGroup(index, group, offsets) => pass.set_bind_group(*index, group, offsets),
+            FfiWgpuCustomDrawCommand::SetVertexBuffer(slot, buffer, offset) => pass.set_vertex_buffer(*slot, buffer.slice(*offset..)),
+            FfiWgpuCustomDrawCommand::SetIndexBuffer(buffer, format, offset) => pass.set_index_buffer(buffer.slice(*offset..), *format),
+            FfiWgpuCustomDrawCommand::SetViewport([x, y, width, height, min_depth, max_depth]) => {
+                pass.set_viewport(*x, *y, *width, *height, *min_depth, *max_depth);
+            }
+            FfiWgpuCustomDrawCommand::SetScissorRect([x, y, width, height]) => pass.set_scissor_rect(*x, *y, *width, *height),
+            FfiWgpuCustomDrawCommand::Draw(vertices, instances) => pass.draw(vertices.clone(), instances.clone()),
+            FfiWgpuCustomDrawCommand::DrawIndexed(indices, base_vertex, instances) => {
+                pass.draw_indexed(indices.clone(), *base_vertex, instances.clone());
             }
         }
     }
@@ -1119,6 +1185,8 @@ struct FfiWgpuCustomRenderer {
     callback: extern "C" fn(*mut std::ffi::c_void, *mut WgpuCustomDrawToken),
     ctx: usize,
     release: Option<extern "C" fn(*mut std::ffi::c_void)>,
+    // The registering state's device identity; resources a callback binds must share it.
+    device_handle: std::sync::Arc<dyn std::any::Any + Send + Sync>,
 }
 
 impl FfiWgpuCustomRenderer {
@@ -1131,12 +1199,14 @@ impl FfiWgpuCustomRenderer {
         };
         let (device, _, _) = flight_sdk::get_wgpu_custom_draw_pipeline_target(draw);
         let target = flight_sdk::get_wgpu_custom_draw_target(draw);
+        let recorder = FfiWgpuCustomDrawRecorder::new(self.device_handle.clone(), &device, target);
         ffi_wgpu_custom_draws().insert(token, FfiWgpuCustomDrawEntry {
             scope: FfiWgpuCustomDrawScope::Callback(std::thread::current().id()),
             phase: FfiWgpuCustomDrawPhase::Open,
             device,
             target,
             commands: Vec::new(),
+            recorder,
         });
         scope.token = token;
         (self.callback)(self.ctx as *mut std::ffi::c_void, std::ptr::without_provenance_mut(token));
@@ -1176,7 +1246,8 @@ pub unsafe extern "C" fn flight_register_wgpu_custom_node_renderer(state: *mut f
         return false;
     };
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let renderer = FfiWgpuCustomRenderer { callback, ctx: callback_ctx as usize, release: release_fn };
+        let device_handle = unsafe { &*state }.device.handle.clone();
+        let renderer = FfiWgpuCustomRenderer { callback, ctx: callback_ctx as usize, release: release_fn, device_handle };
         flight_sdk::register_wgpu_custom_node_renderer(
             unsafe { &mut *state }, kind.to_owned(),
             std::sync::Arc::new(move |draw, _| renderer.draw(draw)),
@@ -1213,13 +1284,14 @@ pub unsafe extern "C" fn flight_begin_wgpu_custom_draw(pass: *mut FfiWgpuRenderP
             ffi_pass_value = flight_sdk::render_wgpu::contract::WgpuRenderPass { state: unsafe { &mut *state }, index };
             &mut ffi_pass_value
         };
+        let handle = ffi_pass.state.device.handle.clone();
         let draw = flight_sdk::begin_wgpu_custom_draw(&mut *ffi_pass.state)?;
         let (device, _, _) = flight_sdk::get_wgpu_custom_draw_pipeline_target(&draw);
         let target = flight_sdk::get_wgpu_custom_draw_target(&draw);
         flight_sdk::end_wgpu_custom_draw(draw);
-        return Some((device, target));
+        return Some((device, handle, target));
     }));
-    let Ok(Some((device, target))) = opened else {
+    let Ok(Some((device, handle, target))) = opened else {
         return std::ptr::null_mut();
     };
     let Some(token) = ffi_mint_registry_token(FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG) else {
@@ -1228,6 +1300,7 @@ pub unsafe extern "C" fn flight_begin_wgpu_custom_draw(pass: *mut FfiWgpuRenderP
     ffi_wgpu_custom_draws().insert(token, FfiWgpuCustomDrawEntry {
         scope: FfiWgpuCustomDrawScope::Explicit(call.token),
         phase: FfiWgpuCustomDrawPhase::Open,
+        recorder: FfiWgpuCustomDrawRecorder::new(handle, &device, target),
         device,
         target,
         commands: Vec::new(),
@@ -1340,7 +1413,7 @@ pub unsafe extern "C" fn flight_draw_wgpu_custom_triangles(draw: *mut WgpuCustom
         return false;
     }
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let Some((device, target)) = ffi_get_wgpu_custom_draw_recorder(draw.addr()) else {
+        let Some((device, _, target)) = ffi_get_wgpu_custom_draw_recorder(draw.addr()) else {
             return false;
         };
         let Some(wgsl) = (unsafe { ffi_c_str(wgsl) }) else {
@@ -1409,7 +1482,9 @@ fn ffi_create_wgpu_custom_pipeline(device: &wgpu::Device, target: &flight_sdk::W
     });
     return futures::executor::block_on(validation.pop()).is_none().then_some(pipeline);
 }
-"#;
+"#,
+    include_str!("wgpu_custom_draw_resources_glue.rs")
+);
 
 const CONSUMER_TEMPLATE: &str = r#"{notes}#[doc = "flight-ffi contract|{contract}"]
 #[unsafe(no_mangle)]

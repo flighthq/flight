@@ -5363,6 +5363,9 @@ pub fn generate(config: GenerateConfig) {
         all_output.push_str(&registry_tokens::family_tag_const(
             "FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG",
         ));
+        all_output.push_str(&registry_tokens::family_tag_const(
+            "FFI_WGPU_CUSTOM_RESOURCE_TOKEN_TAG",
+        ));
     }
     all_output.push_str(render_pass_bracket::get_custom_draw_support(has_wgpu_host));
     writeln!(all_output).unwrap();
@@ -13390,6 +13393,10 @@ struct FfiWgpuTextureEntry {
     // across instances, so only this shared handle tells two processes-wide devices apart.
     device: std::sync::Arc<dyn std::any::Any + Send + Sync>,
     texture: wgpu::Texture,
+    // The view a whole-texture binding sees: a cube texture is stored as 6 D2 layers. Only the
+    // host-gated texture views read it.
+    #[allow(dead_code)]
+    view_dimension: wgpu::TextureViewDimension,
 }
 
 fn ffi_is_wgpu_texture_on_state(entry: &FfiWgpuTextureEntry, state: &flight_sdk::WgpuRenderState) -> bool {

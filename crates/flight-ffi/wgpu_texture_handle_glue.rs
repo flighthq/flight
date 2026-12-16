@@ -258,10 +258,17 @@ unsafe fn ffi_create_wgpu_texture_handle_from_descriptor(state: *const flight_sd
     })) else {
         return std::ptr::null_mut();
     };
+    let view_dimension = match dimension {
+        FfiWgpuTextureDescriptorDimension::D2 => wgpu::TextureViewDimension::D2,
+        FfiWgpuTextureDescriptorDimension::D2Array => wgpu::TextureViewDimension::D2Array,
+        FfiWgpuTextureDescriptorDimension::Cube => wgpu::TextureViewDimension::Cube,
+        FfiWgpuTextureDescriptorDimension::CubeArray => wgpu::TextureViewDimension::CubeArray,
+        FfiWgpuTextureDescriptorDimension::D3 => wgpu::TextureViewDimension::D3,
+    };
     let Some(token) = ffi_mint_registry_token(FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG) else {
         return std::ptr::null_mut();
     };
-    ffi_wgpu_native_textures().insert(token, FfiWgpuTextureEntry { device: state.device.handle.clone(), texture });
+    ffi_wgpu_native_textures().insert(token, FfiWgpuTextureEntry { device: state.device.handle.clone(), texture, view_dimension });
     return std::ptr::without_provenance_mut(token);
 }
 
