@@ -341,7 +341,12 @@ pub fn create_gl_custom_buffer(
     let known = GL_CUSTOM_BUFFER_USAGE_VERTEX
         | GL_CUSTOM_BUFFER_USAGE_INDEX
         | GL_CUSTOM_BUFFER_USAGE_UNIFORM;
-    if usage == 0 || usage & !known != 0 || size == 0 || size % 4 != 0 || size > i32::MAX as u64 {
+    if usage == 0
+        || usage & !known != 0
+        || size == 0
+        || !size.is_multiple_of(4)
+        || size > i32::MAX as u64
+    {
         return None;
     }
     let gl = &state.gl;
@@ -393,7 +398,7 @@ pub fn create_gl_custom_render_pipeline(
             let size = get_vertex_format_size(attribute.format);
             let end = attribute.offset.checked_add(size)?;
             if (layout.stride != 0 && end > layout.stride)
-                || attribute.offset % size.min(4) != 0
+                || !attribute.offset.is_multiple_of(size.min(4))
                 || attribute.shader_location >= max_attributes
                 || locations.contains(&attribute.shader_location)
                 || attribute.offset > i32::MAX as u64
@@ -452,9 +457,18 @@ pub fn create_gl_custom_sampler(
     descriptor: &GlCustomSamplerDescriptor,
 ) -> Option<GlCustomSampler> {
     if !descriptor.lod_bias.is_finite()
-        || !(descriptor.max_anisotropy >= 1.0)
-        || !(descriptor.lod_min_clamp >= 0.0)
-        || !(descriptor.lod_max_clamp >= descriptor.lod_min_clamp)
+        || descriptor
+            .max_anisotropy
+            .partial_cmp(&1.0)
+            .is_none_or(|order| order.is_lt())
+        || descriptor
+            .lod_min_clamp
+            .partial_cmp(&0.0)
+            .is_none_or(|order| order.is_lt())
+        || descriptor
+            .lod_max_clamp
+            .partial_cmp(&descriptor.lod_min_clamp)
+            .is_none_or(|order| order.is_lt())
     {
         return None;
     }
@@ -1215,7 +1229,7 @@ pub fn set_gl_custom_draw_index_buffer(
     offset: u64,
 ) -> bool {
     if buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_INDEX == 0
-        || offset % get_index_format_size(format) != 0
+        || !offset.is_multiple_of(get_index_format_size(format))
         || offset >= buffer.object.size
     {
         return false;
@@ -1398,7 +1412,7 @@ pub fn set_gl_custom_draw_uniform_buffer(
     if buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_UNIFORM == 0
         || binding as u64 >= max_bindings
         || size == 0
-        || offset % alignment != 0
+        || !offset.is_multiple_of(alignment)
         || offset
             .checked_add(size)
             .is_none_or(|end| end > buffer.object.size)
@@ -1441,7 +1455,7 @@ pub fn set_gl_custom_draw_vertex_buffer(
     let max_slots = unsafe { gl.get_parameter_i32(glow::MAX_VERTEX_ATTRIBS).max(0) as u32 };
     if buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_VERTEX == 0
         || slot >= max_slots
-        || offset % 4 != 0
+        || !offset.is_multiple_of(4)
         || offset >= buffer.object.size
     {
         return false;
@@ -1505,8 +1519,8 @@ pub fn write_gl_custom_buffer(
 ) -> bool {
     let length = bytes.len() as u64;
     if length == 0
-        || offset % 4 != 0
-        || length % 4 != 0
+        || !offset.is_multiple_of(4)
+        || !length.is_multiple_of(4)
         || offset
             .checked_add(length)
             .is_none_or(|end| end > buffer.object.size)
