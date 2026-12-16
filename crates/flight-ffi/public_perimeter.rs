@@ -445,6 +445,11 @@ fn parse_declarators(tokens: &[Token], mut index: usize, out: &mut BTreeSet<Stri
             }
             _ => return index,
         }
+        // A for-of/in binding ends here. Its body can contain comparisons that would
+        // otherwise look like unmatched type arguments and swallow later exports.
+        if matches!(get_ident(tokens, index), Some("of" | "in")) {
+            return index + 1;
+        }
         // Angle brackets nest only in a type: the annotation, or the type after a top-level
         // `satisfies` or `as` in the initializer. Elsewhere in the initializer they are operators.
         let mut depth = 0i32;
