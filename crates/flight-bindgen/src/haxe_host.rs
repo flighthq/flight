@@ -472,6 +472,7 @@ fn return_host_type(
         // Window and audio loans are opaque tokens accepted by the SDK's generic operations.
         if let Some(name) = existing_haxe_type(&metadata.ret.rust_type)
             && (canonical_rust_type(&metadata.ret.rust_type).starts_with("*mut")
+                || name == "HostInputGamepadRumbleCapability"
                 || (name.starts_with("HostWindow") && name.ends_with("Capability"))
                 || (guard == "FLIGHT_HOST_SDL_SERVICES"
                     && matches!(
@@ -1336,6 +1337,28 @@ mod tests {
                     "void *",
                     &loan
                 ),
+                HostType::Existing(name.to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn sdl_rumble_loans_match_the_portable_input_capability() {
+        let name = "HostInputGamepadRumbleCapability";
+        let ty = format!("* const flight_sdk :: {name}");
+        let loan = function(&[], (&ty, true, None), Some(("borrowed", name)));
+        for (guard, symbol) in [
+            (
+                "FLIGHT_HOST_SDL",
+                "flight_get_sdl_host_gamepad_rumble_capability",
+            ),
+            (
+                "FLIGHT_HOST_SDL_SERVICES",
+                "flight_get_sdl_service_host_gamepad_rumble",
+            ),
+        ] {
+            assert_eq!(
+                return_host_type(guard, symbol, "void *", &loan),
                 HostType::Existing(name.to_string())
             );
         }

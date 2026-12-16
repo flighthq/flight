@@ -28,8 +28,9 @@ case "${1:-winit}" in
     shell) features=host-shell; fixture=NativeShellSpawnRuntime ;;
     audio) features=host-sdl-services; fixture=NativeSdlAudioRuntime
         export SDL_AUDIO_DRIVER=dummy SDL_AUDIODRIVER=dummy SDL_VIDEO_DRIVER=dummy SDL_VIDEODRIVER=dummy ;;
+    window-rumble) features=host-sdl; fixture=NativeSdlWindowRumbleRuntime ;;
     gamepad) features=host-sdl-services; fixture=NativeSdlGamepadRuntime ;;
-    *) echo "usage: $0 [winit|shell|gamepad|audio|glsl]" >&2; exit 2 ;;
+    *) echo "usage: $0 [winit|shell|gamepad|window-rumble|audio|glsl]" >&2; exit 2 ;;
 esac
 cargo build -p flight-ffi --features "$features" --message-format=json-render-diagnostics > "$WORK_DIR/build.jsonl"
 FFI_BUILD_DIR=$(node -e '
