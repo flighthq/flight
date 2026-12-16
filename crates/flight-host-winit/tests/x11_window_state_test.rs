@@ -12,9 +12,11 @@ fn main() {
 
     use flight_host_winit::*;
     use winit::raw_window_handle::RawWindowHandle;
-    use x11rb::protocol::xproto::{ConnectionExt, MapState};
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{ConnectionExt, CreateWindowAux, MapState, WindowClass};
 
-    if std::env::var("FLIGHT_X11_WM_TEST").as_deref() != Ok("1") {
+    let bare = std::env::var("FLIGHT_X11_WM_TEST").as_deref() == Ok("bare");
+    if !bare && std::env::var("FLIGHT_X11_WM_TEST").as_deref() != Ok("1") {
         eprintln!("SKIP X11 window state: set FLIGHT_X11_WM_TEST=1 under a window manager");
         return;
     }
@@ -60,7 +62,7 @@ fn main() {
             let (map, state) = inspect();
             // ICCCM NormalState = 1, IconicState = 3. A withdrawn window may lack WM_STATE.
             if (map == MapState::VIEWABLE) == visible
-                && (!visible || state == Some(1))
+                && (bare || !visible || state == Some(1))
                 && (state == Some(3)) == iconic
             {
                 if stable.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(250) {
@@ -94,14 +96,35 @@ fn main() {
     let seen = changes.clone();
     let release_visibility =
         (visibility.subscribe_visibility.as_ref().unwrap())(Arc::new(move |visible| {
-            seen.lock().unwrap().push(visible);
+            seen.lock().unwrap().push(if visible { "show" } else { "hide" });
         }));
-    let exposures = Arc::new(Mutex::new(0));
-    let seen = exposures.clone();
+    let seen = changes.clone();
     let release_expose = (visibility.subscribe_expose.as_ref().unwrap())(Arc::new(move || {
-        *seen.lock().unwrap() += 1;
+        seen.lock().unwrap().push("expose");
     }));
     let mut failures = Vec::new();
+    if bare {
+        // ReparentWindow implicitly unmaps and remaps a mapped child. Check both directions
+        // without a window manager that might reclaim the child during the test.
+        let root = connection.query_tree(id).unwrap().reply().unwrap().root;
+        let parent = connection.generate_id().unwrap();
+        connection.create_window(
+            x11rb::COPY_DEPTH_FROM_PARENT, parent, root, 0, 0, 480, 320, 0,
+            WindowClass::INPUT_OUTPUT, x11rb::COPY_FROM_PARENT, &CreateWindowAux::new(),
+        ).unwrap().check().unwrap();
+        connection.map_window(parent).unwrap().check().unwrap();
+        for destination in [parent, root] {
+            connection.reparent_window(id, destination, 0, 0).unwrap().check().unwrap();
+            settle(&mut host, "reparent", true, false);
+            assert_eq!(connection.query_tree(id).unwrap().reply().unwrap().parent, destination);
+            let events = std::mem::take(&mut *changes.lock().unwrap());
+            eprintln!("reparent: {events:?}");
+            if events.iter().any(|event| *event != "expose") {
+                failures.push("reparent");
+            }
+        }
+        connection.destroy_window(parent).unwrap().check().unwrap();
+    }
     for (action, visible, iconic, expected_state) in [
         ("windowminimize", false, true, Some(true)),
         ("windowactivate", true, false, Some(false)),
@@ -112,6 +135,9 @@ fn main() {
         ("windowminimize", false, true, Some(true)),
         ("windowactivate", true, false, Some(false)),
     ] {
+        if bare && expected_state.is_some() {
+            continue;
+        }
         match action {
             "hide" => (visibility.hide)(&window),
             "show" => (visibility.show)(&window),
@@ -126,14 +152,16 @@ fn main() {
         }
         settle(&mut host, action, visible, iconic);
         let reported = std::mem::take(&mut *states.lock().unwrap());
-        let shown = std::mem::take(&mut *changes.lock().unwrap());
-        let exposed = std::mem::take(&mut *exposures.lock().unwrap());
+        let events = std::mem::take(&mut *changes.lock().unwrap());
         let minimized = flight_app::get_window_minimized_state(&state, &window);
-        eprintln!(
-            "{action}: state={reported:?}, visibility={shown:?}, exposes={exposed}, query={minimized:?}"
-        );
+        eprintln!("{action}: state={reported:?}, events={events:?}, query={minimized:?}");
         let expected: Vec<_> = expected_state.into_iter().map(|min| (min, false)).collect();
-        if reported != expected || shown != [visible] || (visible && exposed == 0) {
+        let ordered = if visible {
+            events.starts_with(&["show", "expose"]) && events[1..].iter().all(|e| *e == "expose")
+        } else {
+            events == ["hide"]
+        };
+        if reported != expected || !ordered {
             failures.push(action);
         }
     }

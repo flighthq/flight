@@ -2950,9 +2950,17 @@ impl WinitApplication {
                 }
             }
             WindowEvent::RedrawRequested => {
-                // winit merges a pending host request with a windowing-system redraw, so an expose
-                // that lands while a frame is already requested is folded into that frame.
-                if !self.state.host_redraw_pending.swap(false, Ordering::AcqRel) {
+                // X11 delivers Expose on the same connection as MapNotify. Drain it before
+                // drawing so the independent winit redraw queue cannot overtake a show.
+                let requested = self.state.host_redraw_pending.swap(false, Ordering::AcqRel);
+                #[cfg(target_os = "linux")]
+                if let Some(observer) = &self.x11 {
+                    x11_window_state::refresh_x11_window(observer, &self.state);
+                } else if !requested {
+                    self.state.notify_expose();
+                }
+                #[cfg(not(target_os = "linux"))]
+                if !requested {
                     self.state.notify_expose();
                 }
                 self.fire_frame_point(event_loop);

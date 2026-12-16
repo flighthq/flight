@@ -167,7 +167,10 @@ was issued. Android decides whether an IME appears.
 On Linux, an X11 window observes mapping and window manager property changes on a
 separate connection. The host drains those notifications when pumped or before
 the blocking loop waits. Host hide/show requests and external mapping changes
-both report visibility when X11 confirms the transition. The window manager's
+both report visibility when X11 confirms the transition. A mapped window that
+X11 temporarily unmaps and remaps during reparenting stays logically visible.
+The same connection delivers expose notifications after the corresponding show.
+The window manager's
 state determines whether the window is minimized, even when another window
 holds focus. Other platforms retain winit's native notifications.
 
@@ -175,3 +178,5 @@ Run `FLIGHT_X11_WM_TEST=1 cargo test -p flight-host-winit --test x11_window_stat
 on a fresh X11 display with an EWMH window manager and xdotool. Repeat on separate
 displays with Openbox, Fluxbox and IceWM. The test checks the server's map state
 and WM_STATE before comparing visibility, state and expose notifications.
+Use `FLIGHT_X11_WM_TEST=bare` on Xvfb without a window manager to exercise
+reparenting into a new parent and back to the root.

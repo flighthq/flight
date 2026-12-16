@@ -8,6 +8,7 @@ use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{Atom, ChangeWindowAttributesAux, ConnectionExt, EventMask};
 use x11rb::rust_connection::RustConnection;
+use x11rb::wrapper::ConnectionExt as _;
 
 // Focus, resize and occlusion are not guaranteed to accompany an X11 state change.
 // A separate client can select notifications without consuming winit's own event queue.
@@ -37,7 +38,7 @@ pub(super) fn observe_x11_window(window: &Window) -> Option<X11WindowState> {
         .ok()?
         .atom;
     let attributes = ChangeWindowAttributesAux::new()
-        .event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::PROPERTY_CHANGE);
+        .event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::PROPERTY_CHANGE | EventMask::EXPOSURE);
     connection
         .change_window_attributes(id, &attributes)
         .ok()?
@@ -52,24 +53,72 @@ pub(super) fn observe_x11_window(window: &Window) -> Option<X11WindowState> {
 
 pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderState) {
     let mut changed = false;
-    // A rapid unmap/map can arrive together or in separate pumps. Preserve both edges.
-    while let Ok(Some(event)) = observer.connection.poll_for_event() {
-        let shown = match event {
-            Event::MapNotify(_) => true,
-            Event::UnmapNotify(_) => false,
+    let mut unmapping = false;
+    let mut reparented = false;
+    let mut synchronized = false;
+    loop {
+        let event = match observer.connection.poll_for_event() {
+            Ok(Some(event)) => event,
+            Ok(None) if unmapping && !synchronized => {
+                // ReparentWindow generates Unmap, Reparent, Map in one server request. If the
+                // socket split that sequence, drain through a reply before deciding it was a hide.
+                synchronized = true;
+                if observer.connection.sync().is_ok() {
+                    continue;
+                }
+                break;
+            }
+            _ => break,
+        };
+        // Only the contiguous implicit sequence is transient. A standalone unmap or a
+        // rapid hide/show must still report the hide, even if both arrive in this pump.
+        if unmapping {
+            match event {
+                Event::ReparentNotify(_) if !reparented => {
+                    reparented = true;
+                    continue;
+                }
+                Event::MapNotify(_) if reparented => {
+                    unmapping = false;
+                    continue;
+                }
+                _ => {
+                    report_mapping(state, false);
+                    unmapping = false;
+                }
+            }
+        }
+        match event {
+            Event::UnmapNotify(_) => {
+                unmapping = true;
+                reparented = false;
+                synchronized = false;
+                changed = true;
+            }
+            Event::MapNotify(_) => {
+                report_mapping(state, true);
+                changed = true;
+            }
+            Event::Expose(expose) if expose.count == 0 && state.visible_reported.load(Ordering::Acquire) => {
+                state.notify_expose();
+            }
             Event::PropertyNotify(property) => {
                 changed |=
                     property.atom == observer.wm_state || property.atom == observer.net_wm_state;
-                continue;
             }
-            _ => continue,
-        };
-        state.shown.store(shown, Ordering::Release);
-        state.refresh_visibility();
-        changed = true;
+            _ => {}
+        }
+    }
+    if unmapping {
+        report_mapping(state, false);
     }
     // A withdrawn window can still have NormalState. Never infer iconification from unmap.
     if changed {
         state.refresh_window_state();
     }
+}
+
+fn report_mapping(state: &ProviderState, shown: bool) {
+    state.shown.store(shown, Ordering::Release);
+    state.refresh_visibility();
 }
