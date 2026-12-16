@@ -1,0 +1,20 @@
+[package]
+name = "flight-host-wgpu-window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Flight wgpu presentation on a caller-owned native window"
+
+[dependencies]
+flight-entity = { workspace = true }
+flight-host = { workspace = true }
+flight-render-wgpu = { workspace = true }
+flight-surface = { workspace = true }
+futures = "0.3"
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "dx12", "gles", "metal", "vulkan"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+winit = "0.30"

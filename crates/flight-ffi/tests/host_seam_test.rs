@@ -428,7 +428,9 @@ mod generate_host_section {
                 .output
                 .contains("wgpu::SurfaceTargetUnsafe::RawHandle")
         );
-        assert!(caller_wgpu.output.contains("wgpu::PollType::Poll"));
+        assert!(caller_wgpu.output.contains("poll_wgpu_window_host"));
+        assert!(!caller_wgpu.output.contains("request_adapter("));
+        assert!(!caller_wgpu.output.contains("create_surface_unsafe("));
         assert!(caller_wgpu.output.contains("ffi_tag_direct_handle(pointer"));
         assert!(!caller_wgpu.output.contains("thread_local!"));
         assert!(!caller_wgpu.output.contains("std::thread::spawn"));

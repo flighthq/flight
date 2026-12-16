@@ -1205,6 +1205,7 @@ dependencies = [
  "flight-host-video-gl",
  "flight-host-video-wgpu",
  "flight-host-videotoolbox-codecs",
+ "flight-host-wgpu-window",
  "flight-host-winit",
  "flight-media-mixer",
  "flight-media-openal",
@@ -1728,6 +1729,19 @@ version = "0.8.0"
 dependencies = [
  "flight-video-codec",
  "libloading",
+]
+
+[[package]]
+name = "flight-host-wgpu-window"
+version = "0.8.0"
+dependencies = [
+ "flight-entity",
+ "flight-host",
+ "flight-render-wgpu",
+ "flight-surface",
+ "futures",
+ "wgpu",
+ "winit",
 ]
 
 [[package]]

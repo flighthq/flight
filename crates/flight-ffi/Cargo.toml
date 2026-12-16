@@ -30,11 +30,8 @@ glsl-to-wgsl = ["flight-sdk/glsl-to-wgsl"]
 # Presents through a WGPU surface created from a caller-owned native window. The caller owns the
 # platform window and its event loop, and drives both Flight's task poll and every frame.
 caller-wgpu = [
+    "dep:flight-host-wgpu-window",
     "dep:raw-window-handle",
-    "wgpu/dx12",
-    "wgpu/gles",
-    "wgpu/metal",
-    "wgpu/vulkan",
 ]
 # Exposes the renderer-neutral GL C surface over a context the caller keeps current. SDL composes
 # this layer with its window/context owner rather than defining a second GL object surface.
@@ -178,6 +175,7 @@ flight-host-platform-native = { path = "../flight-host-platform-native", version
 flight-host-shell = { path = "../flight-host-shell", version = "0.8.0", optional = true }
 flight-host-sdl = { path = "../flight-host-sdl", version = "0.8.0", optional = true }
 flight-host-text = { path = "../flight-host-text", version = "0.8.0", optional = true }
+flight-host-wgpu-window = { path = "../flight-host-wgpu-window", version = "0.8.0", optional = true }
 flight-host-winit = { path = "../flight-host-winit", version = "0.8.0", optional = true }
 flight-sdk = { workspace = true }
 futures = "0.3"
