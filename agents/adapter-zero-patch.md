@@ -378,6 +378,16 @@ of section L applies: a test that fails before and passes after, or a test provi
     under one window manager. Reproduce with a real iconify, de-iconify, unmap and map sequence under
     more than one window manager and deliver each state change once.
 
+12. **A copyable screen surface on winit without capture.** The only way to make the presented surface
+    a copy source is to arm presented-frame capture, which copies every frame. A backdrop effect needs
+    only the usage. Let a caller ask for a copyable screen target on its own; capture stays opt-in and
+    is the only thing that copies per present.
+13. **Changing an effect's parameters restarts it.** Setting a source's or bus's effects rebuilds the
+    processors, so a parameter change drops the delay line or reverb tail already sounding. When the
+    new chain has the same kinds in the same order, update the running processors in place and keep
+    their state; rebuild only when the shape of the chain changes. Test a parameter sweep on a sounding
+    delay for continuity.
+
 ### M2. Capabilities (merge with the matching L3 item where one is open)
 
 1. **Convolution kernels up to 15 by 15** on GL and wgpu, Rust and TypeScript; GL at high precision. The
