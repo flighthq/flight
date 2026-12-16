@@ -343,6 +343,8 @@ pub fn flush_gl_delete_queue(context_state: &GlContextState) {
                 context_state.gl.delete_renderbuffer(handle)
             },
             // SAFETY: this explicit flush is called only at a GL-thread state boundary.
+            GlDeletion::Sampler(handle) => unsafe { context_state.gl.delete_sampler(handle) },
+            // SAFETY: this explicit flush is called only at a GL-thread state boundary.
             GlDeletion::Shader(handle) => unsafe { context_state.gl.delete_shader(handle) },
             // SAFETY: this explicit flush is called only at a GL-thread state boundary.
             GlDeletion::Texture(handle) => unsafe { context_state.gl.delete_texture(handle) },

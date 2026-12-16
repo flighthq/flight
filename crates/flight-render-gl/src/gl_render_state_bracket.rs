@@ -9,14 +9,16 @@ use flight_entity::{Kind, get_entity_id};
 use flight_render::{RenderProxy2D, register_retained_node_renderer};
 use glow::HasContext;
 
+use crate::gl_custom_draw_resources::restore_gl_custom_draw_bindings;
 use crate::gl_render_pass::invalidate_gl_pass_binding_cache;
-use crate::{GlRenderState, SavedGlRenderState};
+use crate::{GlCustomDrawBindings, GlRenderState, SavedGlRenderState};
 
 const GL_RENDER_STATE_TEXTURE_UNIT_COUNT: usize = 14;
 
 /// An exclusive custom draw in the innermost Flight pass on this GL context.
 #[must_use = "keep the custom draw alive until its GL commands are complete"]
 pub struct GlCustomDraw<'a> {
+    pub(crate) bindings: GlCustomDrawBindings,
     read_framebuffer: Option<glow::NativeFramebuffer>,
     state: &'a mut GlRenderState,
 }
@@ -54,6 +56,7 @@ pub fn begin_gl_custom_draw(state: &mut GlRenderState) -> Option<GlCustomDraw<'_
         .borrow_mut()
         .custom_draw_active = true;
     Some(GlCustomDraw {
+        bindings: GlCustomDrawBindings::default(),
         read_framebuffer,
         state,
     })
@@ -67,6 +70,13 @@ pub fn end_gl_custom_draw(draw: GlCustomDraw<'_>) {
 /// Lends the current context for commands into the open frame.
 pub fn get_gl_custom_draw_context<'scope>(draw: &'scope GlCustomDraw<'_>) -> &'scope glow::Context {
     &draw.state.gl
+}
+
+// The render state a custom draw lends, for the draw commands of this crate.
+pub(crate) fn get_gl_custom_draw_render_state<'scope>(
+    draw: &'scope GlCustomDraw<'_>,
+) -> &'scope GlRenderState {
+    return draw.state;
 }
 
 pub fn pop_gl_render_state(state: &GlRenderState) {
@@ -305,6 +315,14 @@ impl Drop for GlCustomDraw<'_> {
             .runtime_state
             .borrow_mut()
             .custom_draw_active = false;
+        let delete_queue = self
+            .state
+            .context_state
+            .runtime_state
+            .borrow()
+            .delete_queue
+            .clone();
+        restore_gl_custom_draw_bindings(&self.state.gl, &mut self.bindings, &delete_queue);
         pop_gl_render_state(self.state);
         // SAFETY: pop restored Flight's draw framebuffer. Restore its independent read binding.
         unsafe {

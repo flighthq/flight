@@ -1,0 +1,1652 @@
+//! flight-compiler: target-native
+
+// flight-lint: allow-file(contract-vocabulary) D17 caller GL objects own native GL names and are destroyed through the context's deferred deletion queue
+
+//! Caller-owned GL objects and the draw commands that use them inside a custom draw: buffers,
+//! GLSL programs, samplers, textures and their views, and render pipelines. Every command is
+//! validated on the CPU before it reaches GL, so a refused command changes no GL state, and the
+//! custom draw restores everything its commands touched when it ends. Objects share their GL
+//! names by reference: destroying one while a pipeline or view still holds it defers the GL
+//! deletion until the last holder is gone.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use glow::{HasContext, NativeBuffer, NativeProgram, NativeSampler, NativeTexture};
+
+use crate::{
+    GlCustomDraw, GlDeleteQueue, GlDeletion, GlRenderState, create_gl_program,
+    get_gl_custom_draw_render_state,
+};
+
+/// The bit a buffer needs to be bound as a vertex buffer.
+pub const GL_CUSTOM_BUFFER_USAGE_VERTEX: u32 = 1;
+/// The bit a buffer needs to be bound as an index buffer. An index buffer keeps a CPU copy of its
+/// contents so every indexed draw can be checked against the vertex buffers it reads.
+pub const GL_CUSTOM_BUFFER_USAGE_INDEX: u32 = 2;
+/// The bit a buffer needs to be bound as a uniform buffer.
+pub const GL_CUSTOM_BUFFER_USAGE_UNIFORM: u32 = 4;
+/// Every colour channel written.
+pub const GL_CUSTOM_COLOR_WRITE_ALL: u32 = 15;
+
+/// A caller-owned GL buffer.
+#[derive(Clone)]
+pub struct GlCustomBuffer {
+    object: Rc<GlCustomBufferObject>,
+}
+
+/// A caller-owned GL program linked from GLSL vertex and fragment sources.
+#[derive(Clone)]
+pub struct GlCustomShaderProgram {
+    object: Rc<GlCustomProgramObject>,
+}
+
+/// A caller-owned GL sampler object.
+#[derive(Clone)]
+pub struct GlCustomSampler {
+    object: Rc<GlCustomSamplerObject>,
+}
+
+/// A caller-owned GL texture with immutable storage.
+#[derive(Clone)]
+pub struct GlCustomTexture {
+    object: Rc<GlCustomTextureObject>,
+}
+
+/// A range of mip levels of a caller texture, sampled with the texture's own dimension. GL has no
+/// view objects on every context Flight supports, so the range is applied to the texture when the
+/// view is bound; two views of one texture bound at once sample the last bound range.
+#[derive(Clone)]
+pub struct GlCustomTextureView {
+    texture: Rc<GlCustomTextureObject>,
+    base_mip_level: u32,
+    mip_level_count: u32,
+}
+
+/// A program with its vertex input layout, resource bind points and fixed-function state.
+#[derive(Clone)]
+pub struct GlCustomRenderPipeline {
+    object: Rc<GlCustomPipelineObject>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomTextureDimension {
+    D2,
+    D2Array,
+    Cube,
+    D3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomTextureFormat {
+    Rgba8Unorm,
+    Rgba8UnormSrgb,
+    Rgba16Float,
+    Rgba32Float,
+    R8Unorm,
+    Rg8Unorm,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlCustomTextureDescriptor {
+    pub dimension: GlCustomTextureDimension,
+    pub format: GlCustomTextureFormat,
+    pub width: u32,
+    pub height: u32,
+    /// Array layers of a 2D array, depth of a 3D texture, 6 for a cube, 1 for a 2D texture.
+    pub depth_or_array_layers: u32,
+    pub mip_level_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomFilterMode {
+    Nearest,
+    Linear,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomAddressMode {
+    ClampToEdge,
+    Repeat,
+    MirrorRepeat,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlCustomSamplerDescriptor {
+    pub mag_filter: GlCustomFilterMode,
+    pub min_filter: GlCustomFilterMode,
+    pub mipmap_filter: GlCustomFilterMode,
+    pub address_mode_u: GlCustomAddressMode,
+    pub address_mode_v: GlCustomAddressMode,
+    pub address_mode_w: GlCustomAddressMode,
+    /// 1 samples without anisotropy; larger values need the anisotropic filtering extension.
+    pub max_anisotropy: f32,
+    pub lod_min_clamp: f32,
+    pub lod_max_clamp: f32,
+    pub lod_bias: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomVertexFormat {
+    Float32,
+    Float32x2,
+    Float32x3,
+    Float32x4,
+    Unorm8x4,
+    Uint32,
+    Uint8,
+    Uint8x2,
+    Uint8x4,
+    Sint8,
+    Sint8x2,
+    Sint8x4,
+    Unorm8,
+    Unorm8x2,
+    Snorm8,
+    Snorm8x2,
+    Snorm8x4,
+    Uint16,
+    Uint16x2,
+    Uint16x4,
+    Sint16,
+    Sint16x2,
+    Sint16x4,
+    Unorm16,
+    Unorm16x2,
+    Unorm16x4,
+    Snorm16,
+    Snorm16x2,
+    Snorm16x4,
+    Float16,
+    Float16x2,
+    Float16x4,
+    Uint32x2,
+    Uint32x3,
+    Uint32x4,
+    Sint32,
+    Sint32x2,
+    Sint32x3,
+    Sint32x4,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomVertexStepMode {
+    Vertex,
+    Instance,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlCustomVertexAttribute {
+    pub format: GlCustomVertexFormat,
+    pub offset: u64,
+    pub shader_location: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GlCustomVertexBufferLayout {
+    pub stride: u64,
+    pub step_mode: GlCustomVertexStepMode,
+    pub attributes: Vec<GlCustomVertexAttribute>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomPrimitiveTopology {
+    TriangleList,
+    TriangleStrip,
+    LineList,
+    LineStrip,
+    PointList,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomFace {
+    Front,
+    Back,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomFrontFace {
+    Ccw,
+    Cw,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomCompareFunction {
+    Always,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Equal,
+    NotEqual,
+    Never,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomBlendFactor {
+    Zero,
+    One,
+    Src,
+    OneMinusSrc,
+    SrcAlpha,
+    OneMinusSrcAlpha,
+    Dst,
+    OneMinusDst,
+    DstAlpha,
+    OneMinusDstAlpha,
+    SrcAlphaSaturated,
+    Constant,
+    OneMinusConstant,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomBlendOperation {
+    Add,
+    Subtract,
+    ReverseSubtract,
+    Min,
+    Max,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlCustomBlendComponent {
+    pub src_factor: GlCustomBlendFactor,
+    pub dst_factor: GlCustomBlendFactor,
+    pub operation: GlCustomBlendOperation,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlCustomBlendState {
+    pub color: GlCustomBlendComponent,
+    pub alpha: GlCustomBlendComponent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlCustomIndexFormat {
+    Uint16,
+    Uint32,
+}
+
+/// The description of one render pipeline. Uniform blocks and sampler uniforms are named as the
+/// GLSL declares them and bound to the binding or texture unit the draw supplies.
+#[derive(Clone)]
+pub struct GlCustomRenderPipelineDescriptor {
+    pub program: GlCustomShaderProgram,
+    pub vertex_buffers: Vec<GlCustomVertexBufferLayout>,
+    pub uniform_blocks: Vec<(String, u32)>,
+    pub texture_units: Vec<(String, u32)>,
+    pub topology: GlCustomPrimitiveTopology,
+    pub cull_mode: Option<GlCustomFace>,
+    pub front_face: GlCustomFrontFace,
+    pub depth_write: bool,
+    pub depth_compare: GlCustomCompareFunction,
+    pub blend: Option<GlCustomBlendState>,
+    /// Bits 1 red, 2 green, 4 blue, 8 alpha.
+    pub color_write_mask: u32,
+}
+
+/// What a custom draw's commands bound, so the draw can check each draw call and restore the
+/// bindings Flight's tracked bracket does not cover when it ends.
+#[derive(Default)]
+pub struct GlCustomDrawBindings {
+    pipeline: Option<GlCustomRenderPipeline>,
+    vertex_buffers: Vec<Option<(GlCustomBuffer, u64)>>,
+    index_buffer: Option<(GlCustomBuffer, GlCustomIndexFormat, u64)>,
+    uniform_buffers: Vec<(u32, GlCustomBuffer, u64, u64)>,
+    textures: Vec<(u32, GlCustomTextureView, GlCustomSampler)>,
+    saved_texture_bindings: Vec<(u32, u32, Option<NativeTexture>)>,
+    saved_array_buffer: Option<Option<NativeBuffer>>,
+    touched_uniform_bindings: Vec<u32>,
+    touched_sampler_units: Vec<u32>,
+    vertex_array: Option<glow::NativeVertexArray>,
+}
+
+struct GlCustomBufferObject {
+    buffer: NativeBuffer,
+    delete_queue: GlDeleteQueue,
+    shadow: Option<RefCell<Vec<u8>>>,
+    size: u64,
+    usage: u32,
+}
+
+struct GlCustomProgramObject {
+    delete_queue: GlDeleteQueue,
+    program: NativeProgram,
+}
+
+struct GlCustomSamplerObject {
+    delete_queue: GlDeleteQueue,
+    sampler: NativeSampler,
+}
+
+struct GlCustomTextureObject {
+    delete_queue: GlDeleteQueue,
+    descriptor: GlCustomTextureDescriptor,
+    texture: NativeTexture,
+}
+
+struct GlCustomPipelineObject {
+    descriptor: GlCustomRenderPipelineDescriptor,
+    sampler_locations: Vec<(glow::NativeUniformLocation, u32)>,
+    uniform_block_indices: Vec<(u32, u32)>,
+}
+
+/// Creates a zero-initialized buffer of `size` bytes. `usage` is a non-empty set of the
+/// `GL_CUSTOM_BUFFER_USAGE_*` bits; `size` is a positive multiple of 4.
+pub fn create_gl_custom_buffer(
+    state: &GlRenderState,
+    size: u64,
+    usage: u32,
+) -> Option<GlCustomBuffer> {
+    let known = GL_CUSTOM_BUFFER_USAGE_VERTEX
+        | GL_CUSTOM_BUFFER_USAGE_INDEX
+        | GL_CUSTOM_BUFFER_USAGE_UNIFORM;
+    if usage == 0 || usage & !known != 0 || size == 0 || size % 4 != 0 || size > i32::MAX as u64 {
+        return None;
+    }
+    let gl = &state.gl;
+    // SAFETY: the render state's context is current on its owning thread; the copy-write target
+    // leaves the vertex array and array buffer bindings untouched.
+    let buffer = unsafe {
+        let buffer = gl.create_buffer().ok()?;
+        let previous = gl.get_parameter_buffer(glow::COPY_WRITE_BUFFER_BINDING);
+        gl.bind_buffer(glow::COPY_WRITE_BUFFER, Some(buffer));
+        gl.buffer_data_size(glow::COPY_WRITE_BUFFER, size as i32, glow::DYNAMIC_DRAW);
+        gl.bind_buffer(glow::COPY_WRITE_BUFFER, previous);
+        buffer
+    };
+    let shadow =
+        (usage & GL_CUSTOM_BUFFER_USAGE_INDEX != 0).then(|| RefCell::new(vec![0; size as usize]));
+    return Some(GlCustomBuffer {
+        object: Rc::new(GlCustomBufferObject {
+            buffer,
+            delete_queue: get_delete_queue(state),
+            shadow,
+            size,
+            usage,
+        }),
+    });
+}
+
+/// Creates the pipeline. Every vertex attribute must lie inside its buffer's stride, shader
+/// locations must be distinct and under the context's attribute limit, and every named uniform
+/// block and sampler uniform must exist in the program with a binding under the context's limit.
+pub fn create_gl_custom_render_pipeline(
+    state: &GlRenderState,
+    descriptor: &GlCustomRenderPipelineDescriptor,
+) -> Option<GlCustomRenderPipeline> {
+    let gl = &state.gl;
+    let program = descriptor.program.object.program;
+    // SAFETY: limit queries and program introspection run on the owning thread.
+    let (max_attributes, max_uniform_bindings, max_units) = unsafe {
+        (
+            gl.get_parameter_i32(glow::MAX_VERTEX_ATTRIBS).max(0) as u32,
+            gl.get_parameter_i32(glow::MAX_UNIFORM_BUFFER_BINDINGS)
+                .max(0) as u32,
+            gl.get_parameter_i32(glow::MAX_COMBINED_TEXTURE_IMAGE_UNITS)
+                .max(0) as u32,
+        )
+    };
+    let mut locations = Vec::new();
+    for layout in &descriptor.vertex_buffers {
+        for attribute in &layout.attributes {
+            let size = get_vertex_format_size(attribute.format);
+            let end = attribute.offset.checked_add(size)?;
+            if (layout.stride != 0 && end > layout.stride)
+                || attribute.offset % size.min(4) != 0
+                || attribute.shader_location >= max_attributes
+                || locations.contains(&attribute.shader_location)
+                || attribute.offset > i32::MAX as u64
+            {
+                return None;
+            }
+            locations.push(attribute.shader_location);
+        }
+        if layout.stride > i32::MAX as u64 {
+            return None;
+        }
+    }
+    if descriptor.color_write_mask & !GL_CUSTOM_COLOR_WRITE_ALL != 0
+        || descriptor.blend.is_some_and(|blend| {
+            !is_blend_component_valid(blend.color) || !is_blend_component_valid(blend.alpha)
+        })
+    {
+        return None;
+    }
+    let mut uniform_block_indices = Vec::new();
+    for (name, binding) in &descriptor.uniform_blocks {
+        // SAFETY: the program belongs to this context.
+        let index = unsafe { gl.get_uniform_block_index(program, name) }?;
+        if *binding >= max_uniform_bindings
+            || uniform_block_indices
+                .iter()
+                .any(|(known, _)| *known == index)
+        {
+            return None;
+        }
+        uniform_block_indices.push((index, *binding));
+    }
+    let mut sampler_locations = Vec::new();
+    for (name, unit) in &descriptor.texture_units {
+        // SAFETY: the program belongs to this context.
+        let location = unsafe { gl.get_uniform_location(program, name) }?;
+        if *unit >= max_units || sampler_locations.iter().any(|(_, known)| known == unit) {
+            return None;
+        }
+        sampler_locations.push((location, *unit));
+    }
+    return Some(GlCustomRenderPipeline {
+        object: Rc::new(GlCustomPipelineObject {
+            descriptor: descriptor.clone(),
+            sampler_locations,
+            uniform_block_indices,
+        }),
+    });
+}
+
+/// Creates a sampler. A maximum anisotropy above 1 needs the anisotropic filtering extension and
+/// is clamped to the context's limit. A non-finite LOD bias, an anisotropy below 1, a negative
+/// minimum LOD or a maximum below the minimum is refused. An infinite maximum LOD is allowed.
+pub fn create_gl_custom_sampler(
+    state: &GlRenderState,
+    descriptor: &GlCustomSamplerDescriptor,
+) -> Option<GlCustomSampler> {
+    if !descriptor.lod_bias.is_finite()
+        || !(descriptor.max_anisotropy >= 1.0)
+        || !(descriptor.lod_min_clamp >= 0.0)
+        || !(descriptor.lod_max_clamp >= descriptor.lod_min_clamp)
+    {
+        return None;
+    }
+    let max_anisotropy = state.context_state.runtime_state.borrow().max_anisotropy;
+    if descriptor.max_anisotropy > 1.0 && max_anisotropy <= 1.0 {
+        return None;
+    }
+    let gl = &state.gl;
+    let min_filter = match (descriptor.min_filter, descriptor.mipmap_filter) {
+        (GlCustomFilterMode::Nearest, GlCustomFilterMode::Nearest) => glow::NEAREST_MIPMAP_NEAREST,
+        (GlCustomFilterMode::Nearest, GlCustomFilterMode::Linear) => glow::NEAREST_MIPMAP_LINEAR,
+        (GlCustomFilterMode::Linear, GlCustomFilterMode::Nearest) => glow::LINEAR_MIPMAP_NEAREST,
+        (GlCustomFilterMode::Linear, GlCustomFilterMode::Linear) => glow::LINEAR_MIPMAP_LINEAR,
+    };
+    // SAFETY: sampler objects are created and configured on the owning thread.
+    let sampler = unsafe {
+        let sampler = gl.create_sampler().ok()?;
+        gl.sampler_parameter_i32(
+            sampler,
+            glow::TEXTURE_MAG_FILTER,
+            get_filter_value(descriptor.mag_filter) as i32,
+        );
+        gl.sampler_parameter_i32(sampler, glow::TEXTURE_MIN_FILTER, min_filter as i32);
+        gl.sampler_parameter_i32(
+            sampler,
+            glow::TEXTURE_WRAP_S,
+            get_address_mode_value(descriptor.address_mode_u) as i32,
+        );
+        gl.sampler_parameter_i32(
+            sampler,
+            glow::TEXTURE_WRAP_T,
+            get_address_mode_value(descriptor.address_mode_v) as i32,
+        );
+        gl.sampler_parameter_i32(
+            sampler,
+            glow::TEXTURE_WRAP_R,
+            get_address_mode_value(descriptor.address_mode_w) as i32,
+        );
+        if descriptor.max_anisotropy > 1.0 {
+            gl.sampler_parameter_f32(
+                sampler,
+                glow::TEXTURE_MAX_ANISOTROPY_EXT,
+                descriptor.max_anisotropy.min(max_anisotropy),
+            );
+        }
+        gl.sampler_parameter_f32(sampler, glow::TEXTURE_MIN_LOD, descriptor.lod_min_clamp);
+        gl.sampler_parameter_f32(sampler, glow::TEXTURE_MAX_LOD, descriptor.lod_max_clamp);
+        if descriptor.lod_bias != 0.0 {
+            gl.sampler_parameter_f32(sampler, glow::TEXTURE_LOD_BIAS, descriptor.lod_bias);
+        }
+        sampler
+    };
+    return Some(GlCustomSampler {
+        object: Rc::new(GlCustomSamplerObject {
+            delete_queue: get_delete_queue(state),
+            sampler,
+        }),
+    });
+}
+
+/// Compiles and links a GLSL program. Sources are written for `#version 300 es` and run on
+/// desktop GL as `#version 330 core`. Returns `None` when compilation or linking fails; ask
+/// [`explain_gl_custom_shader_program`] for the reason.
+pub fn create_gl_custom_shader_program(
+    state: &GlRenderState,
+    vertex_source: &str,
+    fragment_source: &str,
+) -> Option<GlCustomShaderProgram> {
+    let program = create_gl_program(
+        &state.gl,
+        vertex_source,
+        fragment_source,
+        Some("custom draw"),
+    )
+    .ok()?;
+    return Some(GlCustomShaderProgram {
+        object: Rc::new(GlCustomProgramObject {
+            delete_queue: get_delete_queue(state),
+            program,
+        }),
+    });
+}
+
+/// Creates a texture with immutable storage for every mip level. A 2D texture has one layer and
+/// a cube exactly six; the mip count is between 1 and the full chain of the largest extent.
+pub fn create_gl_custom_texture(
+    state: &GlRenderState,
+    descriptor: &GlCustomTextureDescriptor,
+) -> Option<GlCustomTexture> {
+    // SAFETY: limit query on the owning thread.
+    let max_size = unsafe { state.gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE).max(0) as u32 };
+    let layers = descriptor.depth_or_array_layers;
+    let valid_shape = match descriptor.dimension {
+        GlCustomTextureDimension::D2 => layers == 1,
+        GlCustomTextureDimension::D2Array => layers >= 1,
+        GlCustomTextureDimension::Cube => layers == 6 && descriptor.width == descriptor.height,
+        GlCustomTextureDimension::D3 => layers >= 1,
+    };
+    let largest = match descriptor.dimension {
+        GlCustomTextureDimension::D3 => descriptor.width.max(descriptor.height).max(layers),
+        _ => descriptor.width.max(descriptor.height),
+    };
+    let full_chain = 32 - largest.leading_zeros();
+    if !valid_shape
+        || descriptor.width == 0
+        || descriptor.height == 0
+        || descriptor.width > max_size
+        || descriptor.height > max_size
+        || layers > i32::MAX as u32
+        || descriptor.mip_level_count == 0
+        || descriptor.mip_level_count > full_chain
+    {
+        return None;
+    }
+    let gl = &state.gl;
+    let target = get_texture_target(descriptor.dimension);
+    let (internal_format, _, _) = get_texture_format_values(descriptor.format);
+    // SAFETY: the texture is created and allocated on the owning thread; the previous binding of
+    // its target on the active unit is restored.
+    let texture = unsafe {
+        let texture = gl.create_texture().ok()?;
+        let previous = gl.get_parameter_texture(get_texture_binding_query(descriptor.dimension));
+        gl.bind_texture(target, Some(texture));
+        match descriptor.dimension {
+            GlCustomTextureDimension::D2 | GlCustomTextureDimension::Cube => gl.tex_storage_2d(
+                target,
+                descriptor.mip_level_count as i32,
+                internal_format,
+                descriptor.width as i32,
+                descriptor.height as i32,
+            ),
+            GlCustomTextureDimension::D2Array | GlCustomTextureDimension::D3 => gl.tex_storage_3d(
+                target,
+                descriptor.mip_level_count as i32,
+                internal_format,
+                descriptor.width as i32,
+                descriptor.height as i32,
+                layers as i32,
+            ),
+        }
+        gl.bind_texture(target, previous);
+        texture
+    };
+    return Some(GlCustomTexture {
+        object: Rc::new(GlCustomTextureObject {
+            delete_queue: get_delete_queue(state),
+            descriptor: *descriptor,
+            texture,
+        }),
+    });
+}
+
+/// Views `mip_level_count` levels of `texture` from `base_mip_level`, with every layer.
+pub fn create_gl_custom_texture_view(
+    texture: &GlCustomTexture,
+    base_mip_level: u32,
+    mip_level_count: u32,
+) -> Option<GlCustomTextureView> {
+    let levels = texture.object.descriptor.mip_level_count;
+    if mip_level_count == 0 || base_mip_level.checked_add(mip_level_count)? > levels {
+        return None;
+    }
+    return Some(GlCustomTextureView {
+        texture: texture.object.clone(),
+        base_mip_level,
+        mip_level_count,
+    });
+}
+
+fn are_vertex_reads_in_range(
+    bindings: &GlCustomDrawBindings,
+    pipeline: &GlCustomRenderPipeline,
+    vertices: Option<(u32, u32)>,
+    instances: (u32, u32),
+) -> bool {
+    for (slot, layout) in pipeline.object.descriptor.vertex_buffers.iter().enumerate() {
+        let Some(Some((buffer, offset))) = bindings.vertex_buffers.get(slot) else {
+            return false;
+        };
+        let last = match layout.step_mode {
+            GlCustomVertexStepMode::Vertex => match vertices {
+                Some((_, last)) => last,
+                None => continue,
+            },
+            GlCustomVertexStepMode::Instance => instances.1,
+        };
+        let attribute_end = layout
+            .attributes
+            .iter()
+            .map(|attribute| attribute.offset + get_vertex_format_size(attribute.format))
+            .max()
+            .unwrap_or(0);
+        let end = offset + last as u64 * layout.stride + attribute_end;
+        if end > buffer.object.size || end > i32::MAX as u64 {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The bound vertex buffers are attached to the draw's own vertex array; `base_vertex` and
+// `first_instance` are folded into the attribute offsets, since GL ES 3.0 has neither.
+fn bind_gl_custom_vertex_input(
+    draw: &mut GlCustomDraw<'_>,
+    pipeline: &GlCustomRenderPipeline,
+    base_vertex: i32,
+    first_instance: u32,
+) -> bool {
+    let gl = get_gl_custom_draw_render_state(draw).gl.clone();
+    let bindings = &mut draw.bindings;
+    // SAFETY: the vertex array is owned by this draw and deleted when it ends; the array buffer
+    // binding is saved once and restored then.
+    unsafe {
+        if bindings.saved_array_buffer.is_none() {
+            bindings.saved_array_buffer = Some(gl.get_parameter_buffer(glow::ARRAY_BUFFER_BINDING));
+        }
+        let vertex_array = match bindings.vertex_array {
+            Some(vertex_array) => vertex_array,
+            None => {
+                let Ok(vertex_array) = gl.create_vertex_array() else {
+                    return false;
+                };
+                bindings.vertex_array = Some(vertex_array);
+                vertex_array
+            }
+        };
+        gl.bind_vertex_array(Some(vertex_array));
+        // SAFETY: MAX_VERTEX_ATTRIBS bounds every location a pipeline accepts.
+        let max_attributes = gl.get_parameter_i32(glow::MAX_VERTEX_ATTRIBS).max(0) as u32;
+        for location in 0..max_attributes {
+            gl.disable_vertex_attrib_array(location);
+        }
+        for (slot, layout) in pipeline.object.descriptor.vertex_buffers.iter().enumerate() {
+            let Some(Some((buffer, offset))) = bindings.vertex_buffers.get(slot) else {
+                return false;
+            };
+            let (shift, divisor) = match layout.step_mode {
+                GlCustomVertexStepMode::Vertex => (base_vertex as i64, 0),
+                GlCustomVertexStepMode::Instance => (first_instance as i64, 1),
+            };
+            let start = *offset as i64 + shift * layout.stride as i64;
+            if start < 0 {
+                return false;
+            }
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffer.object.buffer));
+            for attribute in &layout.attributes {
+                let (size, data_type, normalized, integer) =
+                    get_vertex_format_values(attribute.format);
+                let location = attribute.shader_location;
+                let attribute_offset = (start + attribute.offset as i64) as i32;
+                gl.enable_vertex_attrib_array(location);
+                if integer {
+                    gl.vertex_attrib_pointer_i32(
+                        location,
+                        size,
+                        data_type,
+                        layout.stride as i32,
+                        attribute_offset,
+                    );
+                } else {
+                    gl.vertex_attrib_pointer_f32(
+                        location,
+                        size,
+                        data_type,
+                        normalized,
+                        layout.stride as i32,
+                        attribute_offset,
+                    );
+                }
+                gl.vertex_attrib_divisor(location, divisor);
+            }
+        }
+    }
+    return true;
+}
+
+/// Releases the caller's hold on a buffer; GL deletes it once no draw still binds it.
+pub fn destroy_gl_custom_buffer(buffer: GlCustomBuffer) {
+    drop(buffer);
+}
+
+/// Releases the caller's hold on a pipeline.
+pub fn destroy_gl_custom_render_pipeline(pipeline: GlCustomRenderPipeline) {
+    drop(pipeline);
+}
+
+/// Releases the caller's hold on a sampler; GL deletes it once no draw still binds it.
+pub fn destroy_gl_custom_sampler(sampler: GlCustomSampler) {
+    drop(sampler);
+}
+
+/// Releases the caller's hold on a program; GL deletes it once no pipeline still holds it.
+pub fn destroy_gl_custom_shader_program(program: GlCustomShaderProgram) {
+    drop(program);
+}
+
+/// Releases the caller's hold on a texture; GL deletes it once no view still holds it.
+pub fn destroy_gl_custom_texture(texture: GlCustomTexture) {
+    drop(texture);
+}
+
+/// Releases a view; the texture it views stays alive while anything else holds it.
+pub fn destroy_gl_custom_texture_view(view: GlCustomTextureView) {
+    drop(view);
+}
+
+/// Draws `vertex_count` vertices of `instance_count` instances with the bound pipeline. Every
+/// vertex buffer the pipeline declares must be bound, and every vertex and instance read must lie
+/// inside its buffer. Returns false and draws nothing otherwise.
+pub fn draw_gl_custom(
+    draw: &mut GlCustomDraw<'_>,
+    vertex_count: u32,
+    instance_count: u32,
+    first_vertex: u32,
+    first_instance: u32,
+) -> bool {
+    let Some(pipeline) = draw.bindings.pipeline.clone() else {
+        return false;
+    };
+    if vertex_count == 0 || instance_count == 0 {
+        return true;
+    }
+    let (Some(last_vertex), Some(last_instance)) = (
+        first_vertex.checked_add(vertex_count - 1),
+        first_instance.checked_add(instance_count - 1),
+    ) else {
+        return false;
+    };
+    if !are_vertex_reads_in_range(
+        &draw.bindings,
+        &pipeline,
+        Some((first_vertex, last_vertex)),
+        (first_instance, last_instance),
+    ) || first_vertex > i32::MAX as u32
+        || vertex_count > i32::MAX as u32
+        || instance_count > i32::MAX as u32
+    {
+        return false;
+    }
+    if !bind_gl_custom_vertex_input(draw, &pipeline, 0, first_instance) {
+        return false;
+    }
+    let mode = get_topology_value(pipeline.object.descriptor.topology);
+    // SAFETY: every attribute read was checked against its buffer above.
+    unsafe {
+        get_gl_custom_draw_render_state(draw)
+            .gl
+            .draw_arrays_instanced(
+                mode,
+                first_vertex as i32,
+                vertex_count as i32,
+                instance_count as i32,
+            );
+    }
+    return true;
+}
+
+/// Draws `index_count` indices from the bound index buffer, each offset by `base_vertex`, of
+/// `instance_count` instances. Every index read must lie inside the index buffer and every
+/// vertex it selects inside the vertex buffers. Returns false and draws nothing otherwise.
+pub fn draw_gl_custom_indexed(
+    draw: &mut GlCustomDraw<'_>,
+    index_count: u32,
+    instance_count: u32,
+    first_index: u32,
+    base_vertex: i32,
+    first_instance: u32,
+) -> bool {
+    let (Some(pipeline), Some((index_buffer, format, offset))) = (
+        draw.bindings.pipeline.clone(),
+        draw.bindings.index_buffer.clone(),
+    ) else {
+        return false;
+    };
+    if index_count == 0 || instance_count == 0 {
+        return true;
+    }
+    let index_size = get_index_format_size(format);
+    let Some(last_instance) = first_instance.checked_add(instance_count - 1) else {
+        return false;
+    };
+    let byte_start = offset + first_index as u64 * index_size;
+    let byte_end = byte_start + index_count as u64 * index_size;
+    if byte_end > index_buffer.object.size
+        || byte_end > i32::MAX as u64
+        || instance_count > i32::MAX as u32
+    {
+        return false;
+    }
+    let Some(shadow) = &index_buffer.object.shadow else {
+        return false;
+    };
+    let range = {
+        let bytes = shadow.borrow();
+        let mut low = i64::MAX;
+        let mut high = i64::MIN;
+        for chunk in bytes[byte_start as usize..byte_end as usize].chunks_exact(index_size as usize)
+        {
+            let index = match format {
+                GlCustomIndexFormat::Uint16 => u16::from_ne_bytes([chunk[0], chunk[1]]) as i64,
+                GlCustomIndexFormat::Uint32 => {
+                    u32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as i64
+                }
+            };
+            let vertex = index + base_vertex as i64;
+            low = low.min(vertex);
+            high = high.max(vertex);
+        }
+        (low, high)
+    };
+    if range.0 < 0 || range.1 > u32::MAX as i64 {
+        return false;
+    }
+    let vertex_range = (range.0 as u32, range.1 as u32);
+    if !are_vertex_reads_in_range(
+        &draw.bindings,
+        &pipeline,
+        Some(vertex_range),
+        (first_instance, last_instance),
+    ) {
+        return false;
+    }
+    if !bind_gl_custom_vertex_input(draw, &pipeline, base_vertex, first_instance) {
+        return false;
+    }
+    let gl = &get_gl_custom_draw_render_state(draw).gl;
+    let mode = get_topology_value(pipeline.object.descriptor.topology);
+    let element_type = match format {
+        GlCustomIndexFormat::Uint16 => glow::UNSIGNED_SHORT,
+        GlCustomIndexFormat::Uint32 => glow::UNSIGNED_INT,
+    };
+    // SAFETY: the element buffer is bound into the draw's own vertex array, and every index and
+    // the vertex it selects were checked above.
+    unsafe {
+        gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(index_buffer.object.buffer));
+        gl.draw_elements_instanced(
+            mode,
+            index_count as i32,
+            element_type,
+            byte_start as i32,
+            instance_count as i32,
+        );
+    }
+    return true;
+}
+
+// A context that is already gone has released every name, so nothing is queued for it.
+fn enqueue_gl_custom_deletion(delete_queue: &GlDeleteQueue, deletion: GlDeletion) {
+    if delete_queue.1.load(std::sync::atomic::Ordering::Acquire) {
+        delete_queue.0.lock().unwrap().push(deletion);
+    }
+}
+
+/// Why [`create_gl_custom_shader_program`] refuses these sources: the compile or link log, or
+/// `None` when they build.
+pub fn explain_gl_custom_shader_program(
+    state: &GlRenderState,
+    vertex_source: &str,
+    fragment_source: &str,
+) -> Option<String> {
+    return match create_gl_program(
+        &state.gl,
+        vertex_source,
+        fragment_source,
+        Some("custom draw"),
+    ) {
+        Ok(program) => {
+            // SAFETY: the probe program belongs to this call alone.
+            unsafe { state.gl.delete_program(program) };
+            None
+        }
+        Err(error) => Some(error),
+    };
+}
+
+/// Renders mip levels 1 and up of every layer from level 0. The texture must have its full chain
+/// and a filterable, renderable format (Rgba32Float is neither).
+pub fn generate_gl_custom_texture_mipmaps(
+    state: &GlRenderState,
+    texture: &GlCustomTexture,
+) -> bool {
+    let descriptor = texture.object.descriptor;
+    let largest = match descriptor.dimension {
+        GlCustomTextureDimension::D3 => descriptor
+            .width
+            .max(descriptor.height)
+            .max(descriptor.depth_or_array_layers),
+        _ => descriptor.width.max(descriptor.height),
+    };
+    if descriptor.mip_level_count == 1 {
+        return true;
+    }
+    if descriptor.mip_level_count != 32 - largest.leading_zeros()
+        || descriptor.format == GlCustomTextureFormat::Rgba32Float
+    {
+        return false;
+    }
+    let gl = &state.gl;
+    let target = get_texture_target(descriptor.dimension);
+    // SAFETY: the texture belongs to this context; the target's previous binding is restored.
+    unsafe {
+        let previous = gl.get_parameter_texture(get_texture_binding_query(descriptor.dimension));
+        gl.bind_texture(target, Some(texture.object.texture));
+        gl.tex_parameter_i32(target, glow::TEXTURE_BASE_LEVEL, 0);
+        gl.tex_parameter_i32(
+            target,
+            glow::TEXTURE_MAX_LEVEL,
+            descriptor.mip_level_count as i32 - 1,
+        );
+        gl.generate_mipmap(target);
+        gl.bind_texture(target, previous);
+    }
+    return true;
+}
+
+fn get_address_mode_value(mode: GlCustomAddressMode) -> u32 {
+    return match mode {
+        GlCustomAddressMode::ClampToEdge => glow::CLAMP_TO_EDGE,
+        GlCustomAddressMode::Repeat => glow::REPEAT,
+        GlCustomAddressMode::MirrorRepeat => glow::MIRRORED_REPEAT,
+    };
+}
+
+fn get_blend_factor_value(factor: GlCustomBlendFactor) -> u32 {
+    return match factor {
+        GlCustomBlendFactor::Zero => glow::ZERO,
+        GlCustomBlendFactor::One => glow::ONE,
+        GlCustomBlendFactor::Src => glow::SRC_COLOR,
+        GlCustomBlendFactor::OneMinusSrc => glow::ONE_MINUS_SRC_COLOR,
+        GlCustomBlendFactor::SrcAlpha => glow::SRC_ALPHA,
+        GlCustomBlendFactor::OneMinusSrcAlpha => glow::ONE_MINUS_SRC_ALPHA,
+        GlCustomBlendFactor::Dst => glow::DST_COLOR,
+        GlCustomBlendFactor::OneMinusDst => glow::ONE_MINUS_DST_COLOR,
+        GlCustomBlendFactor::DstAlpha => glow::DST_ALPHA,
+        GlCustomBlendFactor::OneMinusDstAlpha => glow::ONE_MINUS_DST_ALPHA,
+        GlCustomBlendFactor::SrcAlphaSaturated => glow::SRC_ALPHA_SATURATE,
+        GlCustomBlendFactor::Constant => glow::CONSTANT_COLOR,
+        GlCustomBlendFactor::OneMinusConstant => glow::ONE_MINUS_CONSTANT_COLOR,
+    };
+}
+
+fn get_blend_operation_value(operation: GlCustomBlendOperation) -> u32 {
+    return match operation {
+        GlCustomBlendOperation::Add => glow::FUNC_ADD,
+        GlCustomBlendOperation::Subtract => glow::FUNC_SUBTRACT,
+        GlCustomBlendOperation::ReverseSubtract => glow::FUNC_REVERSE_SUBTRACT,
+        GlCustomBlendOperation::Min => glow::MIN,
+        GlCustomBlendOperation::Max => glow::MAX,
+    };
+}
+
+fn get_compare_value(compare: GlCustomCompareFunction) -> u32 {
+    return match compare {
+        GlCustomCompareFunction::Always => glow::ALWAYS,
+        GlCustomCompareFunction::Less => glow::LESS,
+        GlCustomCompareFunction::LessEqual => glow::LEQUAL,
+        GlCustomCompareFunction::Greater => glow::GREATER,
+        GlCustomCompareFunction::GreaterEqual => glow::GEQUAL,
+        GlCustomCompareFunction::Equal => glow::EQUAL,
+        GlCustomCompareFunction::NotEqual => glow::NOTEQUAL,
+        GlCustomCompareFunction::Never => glow::NEVER,
+    };
+}
+
+fn get_delete_queue(state: &GlRenderState) -> GlDeleteQueue {
+    return state
+        .context_state
+        .runtime_state
+        .borrow()
+        .delete_queue
+        .clone();
+}
+
+fn get_filter_value(filter: GlCustomFilterMode) -> u32 {
+    return match filter {
+        GlCustomFilterMode::Nearest => glow::NEAREST,
+        GlCustomFilterMode::Linear => glow::LINEAR,
+    };
+}
+
+fn get_gl_custom_draw_target_size(draw: &GlCustomDraw<'_>) -> Option<(u32, u32)> {
+    let state = get_gl_custom_draw_render_state(draw);
+    let runtime = state.gl_runtime.borrow();
+    let target = runtime.current_target.as_ref()?;
+    return Some((target.width, target.height));
+}
+
+/// The descriptor a texture was created with.
+pub fn get_gl_custom_texture_descriptor(texture: &GlCustomTexture) -> GlCustomTextureDescriptor {
+    return texture.object.descriptor;
+}
+
+fn get_index_format_size(format: GlCustomIndexFormat) -> u64 {
+    return match format {
+        GlCustomIndexFormat::Uint16 => 2,
+        GlCustomIndexFormat::Uint32 => 4,
+    };
+}
+
+fn get_texture_binding_query(dimension: GlCustomTextureDimension) -> u32 {
+    return match dimension {
+        GlCustomTextureDimension::D2 => glow::TEXTURE_BINDING_2D,
+        GlCustomTextureDimension::D2Array => glow::TEXTURE_BINDING_2D_ARRAY,
+        GlCustomTextureDimension::Cube => glow::TEXTURE_BINDING_CUBE_MAP,
+        GlCustomTextureDimension::D3 => glow::TEXTURE_BINDING_3D,
+    };
+}
+
+fn get_texture_format_texel_size(format: GlCustomTextureFormat) -> u64 {
+    return match format {
+        GlCustomTextureFormat::Rgba8Unorm | GlCustomTextureFormat::Rgba8UnormSrgb => 4,
+        GlCustomTextureFormat::Rgba16Float => 8,
+        GlCustomTextureFormat::Rgba32Float => 16,
+        GlCustomTextureFormat::R8Unorm => 1,
+        GlCustomTextureFormat::Rg8Unorm => 2,
+    };
+}
+
+// (internal format, pixel format, pixel type)
+fn get_texture_format_values(format: GlCustomTextureFormat) -> (u32, u32, u32) {
+    return match format {
+        GlCustomTextureFormat::Rgba8Unorm => (glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
+        GlCustomTextureFormat::Rgba8UnormSrgb => {
+            (glow::SRGB8_ALPHA8, glow::RGBA, glow::UNSIGNED_BYTE)
+        }
+        GlCustomTextureFormat::Rgba16Float => (glow::RGBA16F, glow::RGBA, glow::HALF_FLOAT),
+        GlCustomTextureFormat::Rgba32Float => (glow::RGBA32F, glow::RGBA, glow::FLOAT),
+        GlCustomTextureFormat::R8Unorm => (glow::R8, glow::RED, glow::UNSIGNED_BYTE),
+        GlCustomTextureFormat::Rg8Unorm => (glow::RG8, glow::RG, glow::UNSIGNED_BYTE),
+    };
+}
+
+fn get_texture_target(dimension: GlCustomTextureDimension) -> u32 {
+    return match dimension {
+        GlCustomTextureDimension::D2 => glow::TEXTURE_2D,
+        GlCustomTextureDimension::D2Array => glow::TEXTURE_2D_ARRAY,
+        GlCustomTextureDimension::Cube => glow::TEXTURE_CUBE_MAP,
+        GlCustomTextureDimension::D3 => glow::TEXTURE_3D,
+    };
+}
+
+fn get_topology_value(topology: GlCustomPrimitiveTopology) -> u32 {
+    return match topology {
+        GlCustomPrimitiveTopology::TriangleList => glow::TRIANGLES,
+        GlCustomPrimitiveTopology::TriangleStrip => glow::TRIANGLE_STRIP,
+        GlCustomPrimitiveTopology::LineList => glow::LINES,
+        GlCustomPrimitiveTopology::LineStrip => glow::LINE_STRIP,
+        GlCustomPrimitiveTopology::PointList => glow::POINTS,
+    };
+}
+
+fn get_vertex_format_size(format: GlCustomVertexFormat) -> u64 {
+    let (size, data_type, _, _) = get_vertex_format_values(format);
+    let component = match data_type {
+        glow::UNSIGNED_BYTE | glow::BYTE => 1,
+        glow::UNSIGNED_SHORT | glow::SHORT | glow::HALF_FLOAT => 2,
+        _ => 4,
+    };
+    return size as u64 * component;
+}
+
+// (component count, component type, normalized, integer)
+fn get_vertex_format_values(format: GlCustomVertexFormat) -> (i32, u32, bool, bool) {
+    return match format {
+        GlCustomVertexFormat::Float32 => (1, glow::FLOAT, false, false),
+        GlCustomVertexFormat::Float32x2 => (2, glow::FLOAT, false, false),
+        GlCustomVertexFormat::Float32x3 => (3, glow::FLOAT, false, false),
+        GlCustomVertexFormat::Float32x4 => (4, glow::FLOAT, false, false),
+        GlCustomVertexFormat::Unorm8x4 => (4, glow::UNSIGNED_BYTE, true, false),
+        GlCustomVertexFormat::Uint32 => (1, glow::UNSIGNED_INT, false, true),
+        GlCustomVertexFormat::Uint8 => (1, glow::UNSIGNED_BYTE, false, true),
+        GlCustomVertexFormat::Uint8x2 => (2, glow::UNSIGNED_BYTE, false, true),
+        GlCustomVertexFormat::Uint8x4 => (4, glow::UNSIGNED_BYTE, false, true),
+        GlCustomVertexFormat::Sint8 => (1, glow::BYTE, false, true),
+        GlCustomVertexFormat::Sint8x2 => (2, glow::BYTE, false, true),
+        GlCustomVertexFormat::Sint8x4 => (4, glow::BYTE, false, true),
+        GlCustomVertexFormat::Unorm8 => (1, glow::UNSIGNED_BYTE, true, false),
+        GlCustomVertexFormat::Unorm8x2 => (2, glow::UNSIGNED_BYTE, true, false),
+        GlCustomVertexFormat::Snorm8 => (1, glow::BYTE, true, false),
+        GlCustomVertexFormat::Snorm8x2 => (2, glow::BYTE, true, false),
+        GlCustomVertexFormat::Snorm8x4 => (4, glow::BYTE, true, false),
+        GlCustomVertexFormat::Uint16 => (1, glow::UNSIGNED_SHORT, false, true),
+        GlCustomVertexFormat::Uint16x2 => (2, glow::UNSIGNED_SHORT, false, true),
+        GlCustomVertexFormat::Uint16x4 => (4, glow::UNSIGNED_SHORT, false, true),
+        GlCustomVertexFormat::Sint16 => (1, glow::SHORT, false, true),
+        GlCustomVertexFormat::Sint16x2 => (2, glow::SHORT, false, true),
+        GlCustomVertexFormat::Sint16x4 => (4, glow::SHORT, false, true),
+        GlCustomVertexFormat::Unorm16 => (1, glow::UNSIGNED_SHORT, true, false),
+        GlCustomVertexFormat::Unorm16x2 => (2, glow::UNSIGNED_SHORT, true, false),
+        GlCustomVertexFormat::Unorm16x4 => (4, glow::UNSIGNED_SHORT, true, false),
+        GlCustomVertexFormat::Snorm16 => (1, glow::SHORT, true, false),
+        GlCustomVertexFormat::Snorm16x2 => (2, glow::SHORT, true, false),
+        GlCustomVertexFormat::Snorm16x4 => (4, glow::SHORT, true, false),
+        GlCustomVertexFormat::Float16 => (1, glow::HALF_FLOAT, false, false),
+        GlCustomVertexFormat::Float16x2 => (2, glow::HALF_FLOAT, false, false),
+        GlCustomVertexFormat::Float16x4 => (4, glow::HALF_FLOAT, false, false),
+        GlCustomVertexFormat::Uint32x2 => (2, glow::UNSIGNED_INT, false, true),
+        GlCustomVertexFormat::Uint32x3 => (3, glow::UNSIGNED_INT, false, true),
+        GlCustomVertexFormat::Uint32x4 => (4, glow::UNSIGNED_INT, false, true),
+        GlCustomVertexFormat::Sint32 => (1, glow::INT, false, true),
+        GlCustomVertexFormat::Sint32x2 => (2, glow::INT, false, true),
+        GlCustomVertexFormat::Sint32x3 => (3, glow::INT, false, true),
+        GlCustomVertexFormat::Sint32x4 => (4, glow::INT, false, true),
+    };
+}
+
+// GL ignores the factors of a min or max operation and WebGPU requires them to be one, so any
+// other factor is refused to keep both backends identical.
+fn is_blend_component_valid(component: GlCustomBlendComponent) -> bool {
+    return !matches!(
+        component.operation,
+        GlCustomBlendOperation::Min | GlCustomBlendOperation::Max
+    ) || (component.src_factor == GlCustomBlendFactor::One
+        && component.dst_factor == GlCustomBlendFactor::One);
+}
+
+/// Restores the bindings a custom draw's commands made outside Flight's tracked bracket: sampler
+/// objects, uniform buffer bindings, non-2D texture targets and the array buffer, and deletes the
+/// draw's vertex array. Runs before the bracket restores Flight's tracked state.
+pub(crate) fn restore_gl_custom_draw_bindings(
+    gl: &glow::Context,
+    bindings: &mut GlCustomDrawBindings,
+    delete_queue: &GlDeleteQueue,
+) {
+    // SAFETY: every restored value was saved from this context by the draw's commands.
+    unsafe {
+        for unit in bindings.touched_sampler_units.drain(..) {
+            gl.bind_sampler(unit, None);
+        }
+        for binding in bindings.touched_uniform_bindings.drain(..) {
+            gl.bind_buffer_base(glow::UNIFORM_BUFFER, binding, None);
+        }
+        if !bindings.saved_texture_bindings.is_empty() {
+            let active = gl.get_parameter_i32(glow::ACTIVE_TEXTURE) as u32;
+            for (unit, target, texture) in bindings.saved_texture_bindings.drain(..) {
+                gl.active_texture(glow::TEXTURE0 + unit);
+                gl.bind_texture(target, texture);
+            }
+            gl.active_texture(active);
+        }
+        if let Some(buffer) = bindings.saved_array_buffer.take() {
+            gl.bind_buffer(glow::ARRAY_BUFFER, buffer);
+        }
+        gl.depth_range_f32(0.0, 1.0);
+    }
+    if let Some(vertex_array) = bindings.vertex_array.take() {
+        enqueue_gl_custom_deletion(delete_queue, GlDeletion::VertexArray(vertex_array));
+    }
+    *bindings = GlCustomDrawBindings::default();
+}
+
+/// Binds `buffer` from `offset` as the index buffer of later indexed draws. The buffer needs index
+/// usage and `offset` is aligned to the index size inside the buffer.
+pub fn set_gl_custom_draw_index_buffer(
+    draw: &mut GlCustomDraw<'_>,
+    buffer: &GlCustomBuffer,
+    format: GlCustomIndexFormat,
+    offset: u64,
+) -> bool {
+    if buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_INDEX == 0
+        || offset % get_index_format_size(format) != 0
+        || offset >= buffer.object.size
+    {
+        return false;
+    }
+    draw.bindings.index_buffer = Some((buffer.clone(), format, offset));
+    return true;
+}
+
+/// Applies `pipeline`'s program and fixed-function state for later draws.
+pub fn set_gl_custom_draw_pipeline(
+    draw: &mut GlCustomDraw<'_>,
+    pipeline: &GlCustomRenderPipeline,
+) -> bool {
+    let gl = get_gl_custom_draw_render_state(draw).gl.clone();
+    let object = &pipeline.object;
+    let descriptor = &object.descriptor;
+    let program = descriptor.program.object.program;
+    // SAFETY: the program belongs to this context; every state this sets is restored by the
+    // custom draw's bracket when it ends.
+    unsafe {
+        gl.use_program(Some(program));
+        for (index, binding) in &object.uniform_block_indices {
+            gl.uniform_block_binding(program, *index, *binding);
+        }
+        for (location, unit) in &object.sampler_locations {
+            gl.uniform_1_i32(Some(location), *unit as i32);
+        }
+        match descriptor.cull_mode {
+            None => gl.disable(glow::CULL_FACE),
+            Some(face) => {
+                gl.enable(glow::CULL_FACE);
+                gl.cull_face(match face {
+                    GlCustomFace::Front => glow::FRONT,
+                    GlCustomFace::Back => glow::BACK,
+                });
+            }
+        }
+        gl.front_face(match descriptor.front_face {
+            GlCustomFrontFace::Ccw => glow::CCW,
+            GlCustomFrontFace::Cw => glow::CW,
+        });
+        if descriptor.depth_write || descriptor.depth_compare != GlCustomCompareFunction::Always {
+            gl.enable(glow::DEPTH_TEST);
+        } else {
+            gl.disable(glow::DEPTH_TEST);
+        }
+        gl.depth_func(get_compare_value(descriptor.depth_compare));
+        gl.depth_mask(descriptor.depth_write);
+        match descriptor.blend {
+            None => gl.disable(glow::BLEND),
+            Some(blend) => {
+                gl.enable(glow::BLEND);
+                gl.blend_func_separate(
+                    get_blend_factor_value(blend.color.src_factor),
+                    get_blend_factor_value(blend.color.dst_factor),
+                    get_blend_factor_value(blend.alpha.src_factor),
+                    get_blend_factor_value(blend.alpha.dst_factor),
+                );
+                gl.blend_equation_separate(
+                    get_blend_operation_value(blend.color.operation),
+                    get_blend_operation_value(blend.alpha.operation),
+                );
+            }
+        }
+        let mask = descriptor.color_write_mask;
+        gl.color_mask(mask & 1 != 0, mask & 2 != 0, mask & 4 != 0, mask & 8 != 0);
+    }
+    draw.bindings.pipeline = Some(pipeline.clone());
+    return true;
+}
+
+/// Sets a scissor rectangle in physical pixels from the target's top-left corner for later draws.
+/// It must lie inside the target and replaces the scissor of the clip the draw sits inside.
+pub fn set_gl_custom_draw_scissor_rect(
+    draw: &mut GlCustomDraw<'_>,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+) -> bool {
+    let Some((target_width, target_height)) = get_gl_custom_draw_target_size(draw) else {
+        return false;
+    };
+    if x.checked_add(width)
+        .is_none_or(|right| right > target_width)
+        || y.checked_add(height)
+            .is_none_or(|bottom| bottom > target_height)
+    {
+        return false;
+    }
+    let gl = &get_gl_custom_draw_render_state(draw).gl;
+    // SAFETY: scissor state is restored by the custom draw's bracket.
+    unsafe {
+        gl.enable(glow::SCISSOR_TEST);
+        gl.scissor(
+            x as i32,
+            (target_height - y - height) as i32,
+            width as i32,
+            height as i32,
+        );
+    }
+    return true;
+}
+
+/// Binds `view` sampled through `sampler` at texture unit `unit` for later draws.
+pub fn set_gl_custom_draw_texture(
+    draw: &mut GlCustomDraw<'_>,
+    unit: u32,
+    view: &GlCustomTextureView,
+    sampler: &GlCustomSampler,
+) -> bool {
+    let gl = get_gl_custom_draw_render_state(draw).gl.clone();
+    // SAFETY: limit query on the owning thread.
+    let max_units = unsafe {
+        gl.get_parameter_i32(glow::MAX_COMBINED_TEXTURE_IMAGE_UNITS)
+            .max(0) as u32
+    };
+    if unit >= max_units {
+        return false;
+    }
+    let dimension = view.texture.descriptor.dimension;
+    let target = get_texture_target(dimension);
+    let bindings = &mut draw.bindings;
+    // SAFETY: the texture and sampler belong to this context; the unit's previous binding of a
+    // non-2D target is saved once and restored when the draw ends, and its sampler unbound.
+    unsafe {
+        let active = gl.get_parameter_i32(glow::ACTIVE_TEXTURE) as u32;
+        gl.active_texture(glow::TEXTURE0 + unit);
+        if dimension != GlCustomTextureDimension::D2
+            && !bindings
+                .saved_texture_bindings
+                .iter()
+                .any(|(known, known_target, _)| *known == unit && *known_target == target)
+        {
+            let previous = gl.get_parameter_texture(get_texture_binding_query(dimension));
+            bindings
+                .saved_texture_bindings
+                .push((unit, target, previous));
+        }
+        gl.bind_texture(target, Some(view.texture.texture));
+        gl.tex_parameter_i32(target, glow::TEXTURE_BASE_LEVEL, view.base_mip_level as i32);
+        gl.tex_parameter_i32(
+            target,
+            glow::TEXTURE_MAX_LEVEL,
+            (view.base_mip_level + view.mip_level_count - 1) as i32,
+        );
+        gl.bind_sampler(unit, Some(sampler.object.sampler));
+        gl.active_texture(active);
+    }
+    if !bindings.touched_sampler_units.contains(&unit) {
+        bindings.touched_sampler_units.push(unit);
+    }
+    bindings.textures.retain(|(known, _, _)| *known != unit);
+    bindings
+        .textures
+        .push((unit, view.clone(), sampler.clone()));
+    return true;
+}
+
+/// Binds `size` bytes of `buffer` from `offset` to uniform block binding `binding` for later draws.
+/// The buffer needs uniform usage; `offset` is a multiple of the context's uniform offset
+/// alignment and the range lies inside the buffer.
+pub fn set_gl_custom_draw_uniform_buffer(
+    draw: &mut GlCustomDraw<'_>,
+    binding: u32,
+    buffer: &GlCustomBuffer,
+    offset: u64,
+    size: u64,
+) -> bool {
+    let gl = get_gl_custom_draw_render_state(draw).gl.clone();
+    // SAFETY: limit queries run on the owning thread.
+    let (max_bindings, alignment) = unsafe {
+        (
+            gl.get_parameter_i32(glow::MAX_UNIFORM_BUFFER_BINDINGS)
+                .max(0) as u64,
+            gl.get_parameter_i32(glow::UNIFORM_BUFFER_OFFSET_ALIGNMENT)
+                .max(1) as u64,
+        )
+    };
+    if buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_UNIFORM == 0
+        || binding as u64 >= max_bindings
+        || size == 0
+        || offset % alignment != 0
+        || offset
+            .checked_add(size)
+            .is_none_or(|end| end > buffer.object.size)
+    {
+        return false;
+    }
+    // SAFETY: the buffer belongs to this context and the range was checked above.
+    unsafe {
+        gl.bind_buffer_range(
+            glow::UNIFORM_BUFFER,
+            binding,
+            Some(buffer.object.buffer),
+            offset as i32,
+            size as i32,
+        );
+    }
+    let bindings = &mut draw.bindings;
+    bindings
+        .uniform_buffers
+        .retain(|(known, _, _, _)| *known != binding);
+    bindings
+        .uniform_buffers
+        .push((binding, buffer.clone(), offset, size));
+    if !bindings.touched_uniform_bindings.contains(&binding) {
+        bindings.touched_uniform_bindings.push(binding);
+    }
+    return true;
+}
+
+/// Binds `buffer` from `offset` at vertex buffer `slot` for later draws. The buffer needs vertex
+/// usage and `offset` is a multiple of 4 inside the buffer.
+pub fn set_gl_custom_draw_vertex_buffer(
+    draw: &mut GlCustomDraw<'_>,
+    slot: u32,
+    buffer: &GlCustomBuffer,
+    offset: u64,
+) -> bool {
+    let gl = &get_gl_custom_draw_render_state(draw).gl;
+    // SAFETY: limit query on the owning thread.
+    let max_slots = unsafe { gl.get_parameter_i32(glow::MAX_VERTEX_ATTRIBS).max(0) as u32 };
+    if buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_VERTEX == 0
+        || slot >= max_slots
+        || offset % 4 != 0
+        || offset >= buffer.object.size
+    {
+        return false;
+    }
+    let slots = &mut draw.bindings.vertex_buffers;
+    if slots.len() <= slot as usize {
+        slots.resize(slot as usize + 1, None);
+    }
+    slots[slot as usize] = Some((buffer.clone(), offset));
+    return true;
+}
+
+/// Sets the viewport in physical pixels from the target's top-left corner and its depth range
+/// for later draws. Depths lie in 0..=1 with `min_depth <= max_depth`.
+pub fn set_gl_custom_draw_viewport(
+    draw: &mut GlCustomDraw<'_>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    min_depth: f32,
+    max_depth: f32,
+) -> bool {
+    let Some((_, target_height)) = get_gl_custom_draw_target_size(draw) else {
+        return false;
+    };
+    if ![x, y, width, height, min_depth, max_depth]
+        .iter()
+        .all(|value| value.is_finite())
+        || width <= 0.0
+        || height <= 0.0
+        || !(0.0..=1.0).contains(&min_depth)
+        || !(0.0..=1.0).contains(&max_depth)
+        || min_depth > max_depth
+    {
+        return false;
+    }
+    let gl = &get_gl_custom_draw_render_state(draw).gl;
+    let bottom = target_height as f32 - y - height;
+    // SAFETY: viewport state is restored by the custom draw's bracket; the depth range is reset
+    // to Flight's 0..1 when the draw ends.
+    unsafe {
+        gl.viewport(
+            x.round() as i32,
+            bottom.round() as i32,
+            width.round() as i32,
+            height.round() as i32,
+        );
+        gl.depth_range_f32(min_depth, max_depth);
+    }
+    return true;
+}
+
+/// Copies `bytes` into `buffer` at `offset`. `offset` and the byte length are multiples of 4 and
+/// stay inside the buffer; an empty write is refused.
+pub fn write_gl_custom_buffer(
+    state: &GlRenderState,
+    buffer: &GlCustomBuffer,
+    offset: u64,
+    bytes: &[u8],
+) -> bool {
+    let length = bytes.len() as u64;
+    if length == 0
+        || offset % 4 != 0
+        || length % 4 != 0
+        || offset
+            .checked_add(length)
+            .is_none_or(|end| end > buffer.object.size)
+    {
+        return false;
+    }
+    let gl = &state.gl;
+    // SAFETY: the copy-write target leaves vertex array and array buffer bindings untouched, and
+    // its previous binding is restored.
+    unsafe {
+        let previous = gl.get_parameter_buffer(glow::COPY_WRITE_BUFFER_BINDING);
+        gl.bind_buffer(glow::COPY_WRITE_BUFFER, Some(buffer.object.buffer));
+        gl.buffer_sub_data_u8_slice(glow::COPY_WRITE_BUFFER, offset as i32, bytes);
+        gl.bind_buffer(glow::COPY_WRITE_BUFFER, previous);
+    }
+    if let Some(shadow) = &buffer.object.shadow {
+        shadow.borrow_mut()[offset as usize..(offset + length) as usize].copy_from_slice(bytes);
+    }
+    return true;
+}
+
+/// Writes a `width` x `height` x `depth_or_layers` region at (`x`, `y`, `z`) of mip level
+/// `mip_level`. Rows are tightly packed in the texture's format; `z` is the layer, cube face or
+/// depth slice. The region must lie inside the level and `bytes` must hold it exactly.
+pub fn write_gl_custom_texture(
+    state: &GlRenderState,
+    texture: &GlCustomTexture,
+    mip_level: u32,
+    origin: [u32; 3],
+    extent: [u32; 3],
+    bytes: &[u8],
+) -> bool {
+    let descriptor = texture.object.descriptor;
+    if mip_level >= descriptor.mip_level_count || extent.contains(&0) {
+        return false;
+    }
+    let level_width = (descriptor.width >> mip_level).max(1);
+    let level_height = (descriptor.height >> mip_level).max(1);
+    let level_depth = match descriptor.dimension {
+        GlCustomTextureDimension::D3 => (descriptor.depth_or_array_layers >> mip_level).max(1),
+        _ => descriptor.depth_or_array_layers,
+    };
+    let [x, y, z] = origin;
+    let [width, height, depth] = extent;
+    if x.checked_add(width).is_none_or(|end| end > level_width)
+        || y.checked_add(height).is_none_or(|end| end > level_height)
+        || z.checked_add(depth).is_none_or(|end| end > level_depth)
+    {
+        return false;
+    }
+    let (_, format, ty) = get_texture_format_values(descriptor.format);
+    let texel_size = get_texture_format_texel_size(descriptor.format);
+    let layer_size = width as u64 * height as u64 * texel_size;
+    if bytes.len() as u64 != layer_size * depth as u64 {
+        return false;
+    }
+    let gl = &state.gl;
+    let target = get_texture_target(descriptor.dimension);
+    // SAFETY: the texture belongs to this context; the target binding and unpack alignment are
+    // restored, and the region was checked against the level above.
+    unsafe {
+        let previous = gl.get_parameter_texture(get_texture_binding_query(descriptor.dimension));
+        let alignment = gl.get_parameter_i32(glow::UNPACK_ALIGNMENT);
+        gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+        gl.bind_texture(target, Some(texture.object.texture));
+        match descriptor.dimension {
+            GlCustomTextureDimension::D2 => gl.tex_sub_image_2d(
+                target,
+                mip_level as i32,
+                x as i32,
+                y as i32,
+                width as i32,
+                height as i32,
+                format,
+                ty,
+                glow::PixelUnpackData::Slice(Some(bytes)),
+            ),
+            GlCustomTextureDimension::Cube => {
+                for face in 0..depth {
+                    let start = (face as u64 * layer_size) as usize;
+                    gl.tex_sub_image_2d(
+                        glow::TEXTURE_CUBE_MAP_POSITIVE_X + z + face,
+                        mip_level as i32,
+                        x as i32,
+                        y as i32,
+                        width as i32,
+                        height as i32,
+                        format,
+                        ty,
+                        glow::PixelUnpackData::Slice(Some(
+                            &bytes[start..start + layer_size as usize],
+                        )),
+                    );
+                }
+            }
+            GlCustomTextureDimension::D2Array | GlCustomTextureDimension::D3 => gl
+                .tex_sub_image_3d(
+                    target,
+                    mip_level as i32,
+                    x as i32,
+                    y as i32,
+                    z as i32,
+                    width as i32,
+                    height as i32,
+                    depth as i32,
+                    format,
+                    ty,
+                    glow::PixelUnpackData::Slice(Some(bytes)),
+                ),
+        }
+        gl.bind_texture(target, previous);
+        gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, alignment);
+    }
+    return true;
+}
+
+// flight-lint: allow(sugar-delegates) D17 a dropped GL name is queued for deletion on the GL thread, like the crate's render targets
+impl Drop for GlCustomBufferObject {
+    fn drop(&mut self) {
+        enqueue_gl_custom_deletion(&self.delete_queue, GlDeletion::Buffer(self.buffer));
+    }
+}
+
+// flight-lint: allow(sugar-delegates) D17 a dropped GL name is queued for deletion on the GL thread, like the crate's render targets
+impl Drop for GlCustomProgramObject {
+    fn drop(&mut self) {
+        enqueue_gl_custom_deletion(&self.delete_queue, GlDeletion::Program(self.program));
+    }
+}
+
+// flight-lint: allow(sugar-delegates) D17 a dropped GL name is queued for deletion on the GL thread, like the crate's render targets
+impl Drop for GlCustomSamplerObject {
+    fn drop(&mut self) {
+        enqueue_gl_custom_deletion(&self.delete_queue, GlDeletion::Sampler(self.sampler));
+    }
+}
+
+// flight-lint: allow(sugar-delegates) D17 a dropped GL name is queued for deletion on the GL thread, like the crate's render targets
+impl Drop for GlCustomTextureObject {
+    fn drop(&mut self) {
+        enqueue_gl_custom_deletion(&self.delete_queue, GlDeletion::Texture(self.texture));
+    }
+}

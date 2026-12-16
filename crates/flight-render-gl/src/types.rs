@@ -627,6 +627,7 @@ pub enum GlDeletion {
     Framebuffer(NativeFramebuffer),
     Program(NativeProgram),
     Renderbuffer(NativeRenderbuffer),
+    Sampler(glow::NativeSampler),
     Shader(NativeShader),
     Texture(NativeTexture),
     VertexArray(NativeVertexArray),

@@ -70,6 +70,9 @@ impl Default for MockGlState {
         integers.insert(glow::MAX_DRAW_BUFFERS, 4);
         integers.insert(glow::MAX_COLOR_ATTACHMENTS, 4);
         integers.insert(glow::MAX_RENDERBUFFER_SIZE, 4096);
+        integers.insert(glow::MAX_VERTEX_ATTRIBS, 16);
+        integers.insert(glow::MAX_UNIFORM_BUFFER_BINDINGS, 24);
+        integers.insert(glow::UNIFORM_BUFFER_OFFSET_ALIGNMENT, 256);
         return MockGlState {
             call_details: Vec::new(),
             calls: Vec::new(),
@@ -478,6 +481,17 @@ fn load(name: &str) -> *const c_void {
         "glStencilFuncSeparate" => gl_stencil_func_separate as *const (),
         "glStencilOpSeparate" => gl_stencil_op_separate as *const (),
         "glPixelStorei" => gl_pixel_store_i as *const (),
+        "glGenSamplers" => gl_gen_samplers as *const (),
+        "glBindSampler" => gl_bind_sampler as *const (),
+        "glSamplerParameteri" => gl_sampler_parameter_i as *const (),
+        "glSamplerParameterf" => gl_sampler_parameter_f as *const (),
+        "glDeleteSamplers" => gl_delete_samplers as *const (),
+        "glBindBufferRange" => gl_bind_buffer_range as *const (),
+        "glBindBufferBase" => gl_bind_buffer_base as *const (),
+        "glGetUniformBlockIndex" => gl_get_uniform_block_index as *const (),
+        "glUniformBlockBinding" => gl_uniform_block_binding as *const (),
+        "glTexStorage2D" => gl_tex_storage_2d as *const (),
+        "glDepthRangef" => gl_depth_range_f as *const (),
         _ => std::ptr::null(),
     };
     return pointer.cast();
@@ -696,8 +710,142 @@ unsafe extern "system" fn gl_get_attrib_location(_program: u32, name: *const c_c
     return if name == b"a_texCoord" { 1 } else { 0 };
 }
 
-unsafe extern "system" fn gl_get_uniform_location(_program: u32, _name: *const c_char) -> i32 {
-    return 0;
+unsafe extern "system" fn gl_get_uniform_location(_program: u32, name: *const c_char) -> i32 {
+    // A name starting with `missing` is absent from every mock program.
+    let name = unsafe { std::ffi::CStr::from_ptr(name) }.to_bytes();
+    return if name.starts_with(b"missing") { -1 } else { 0 };
+}
+
+unsafe extern "system" fn gl_get_uniform_block_index(_program: u32, name: *const c_char) -> u32 {
+    let name = unsafe { std::ffi::CStr::from_ptr(name) }.to_bytes();
+    return if name.starts_with(b"missing") {
+        glow::INVALID_INDEX
+    } else {
+        name.len() as u32
+    };
+}
+
+unsafe extern "system" fn gl_uniform_block_binding(program: u32, index: u32, binding: u32) {
+    record_call(
+        "uniform_block_binding",
+        &[program.into(), index.into(), binding.into()],
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+
+unsafe extern "system" fn gl_gen_samplers(count: i32, names: *mut u32) {
+    // SAFETY: forwarded from the ABI-compatible mock entry point.
+    unsafe { gen_names(count, names, "gen_samplers") };
+}
+
+unsafe extern "system" fn gl_bind_sampler(unit: u32, sampler: u32) {
+    record_call(
+        "bind_sampler",
+        &[unit.into(), sampler.into()],
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+
+unsafe extern "system" fn gl_sampler_parameter_i(sampler: u32, parameter: u32, value: i32) {
+    record_call(
+        "sampler_parameter_i",
+        &[sampler.into(), parameter.into(), value.into()],
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+
+unsafe extern "system" fn gl_sampler_parameter_f(sampler: u32, parameter: u32, value: f32) {
+    record_call(
+        "sampler_parameter_f",
+        &[sampler.into(), parameter.into()],
+        &[value],
+        Vec::new(),
+        String::new(),
+    );
+}
+
+unsafe extern "system" fn gl_delete_samplers(count: i32, names: *const u32) {
+    let names = unsafe { std::slice::from_raw_parts(names, count.max(0) as usize) };
+    record_call(
+        "delete_samplers",
+        &names
+            .iter()
+            .map(|name| i64::from(*name))
+            .collect::<Vec<_>>(),
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+
+unsafe extern "system" fn gl_bind_buffer_range(
+    target: u32,
+    index: u32,
+    buffer: u32,
+    offset: isize,
+    size: isize,
+) {
+    record_call(
+        "bind_buffer_range",
+        &[
+            target.into(),
+            index.into(),
+            buffer.into(),
+            offset as i64,
+            size as i64,
+        ],
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+
+unsafe extern "system" fn gl_bind_buffer_base(target: u32, index: u32, buffer: u32) {
+    record_call(
+        "bind_buffer_base",
+        &[target.into(), index.into(), buffer.into()],
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+
+unsafe extern "system" fn gl_tex_storage_2d(
+    target: u32,
+    levels: i32,
+    internal: u32,
+    width: i32,
+    height: i32,
+) {
+    record_call(
+        "tex_storage_2d",
+        &[
+            target.into(),
+            levels.into(),
+            internal.into(),
+            width.into(),
+            height.into(),
+        ],
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+
+unsafe extern "system" fn gl_depth_range_f(near: f32, far: f32) {
+    record_call(
+        "depth_range_f",
+        &[],
+        &[near, far],
+        Vec::new(),
+        String::new(),
+    );
 }
 
 unsafe extern "system" fn gl_check_framebuffer_status(_target: u32) -> u32 {
