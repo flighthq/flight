@@ -10,8 +10,11 @@ class NativeSdlWindowRumbleRuntime {
 		if (host == null) throw new haxe.Exception("SDL window unavailable");
 		var rumble = flight.HostSdl.getSdlHostGamepadRumbleCapability(host);
 		if (rumble == null) throw new haxe.Exception("Missing window rumble capability");
-		var raw = flight._cpp.raw.RawC.createGamepadRumbleOptions();
+		var raw = flight._cpp.raw.RawC0.createGamepadRumbleOptions();
 		var options:flight.GamepadRumbleOptions = cast raw;
+		options.durationMs = 100;
+		options.strongMagnitude = 0.5;
+		options.weakMagnitude = 0.25;
 		if (playInputGamepadRumble(rumble, -1, options) || resetInputGamepadRumble(rumble, -1))
 			throw new haxe.Exception("Invalid gamepad slot accepted");
 		flight.HostSdl.destroySdlHost(host);
