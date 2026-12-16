@@ -2128,9 +2128,29 @@ pub fn parse_pub_fns(content: &str, out: &mut Vec<ParsedFn>) {
     let lines: Vec<&str> = content.lines().collect();
     let mut i = 0;
     let mut brace_depth: i32 = 0;
+    let mut top_level = None;
     while i < lines.len() {
         let line = lines[i].trim();
 
+        // A format string can leave the fast brace counter unbalanced. Confirm an
+        // apparently nested, unindented declaration against the Rust syntax tree.
+        if brace_depth > 0 && lines[i].starts_with("pub fn ") {
+            let names = top_level.get_or_insert_with(|| {
+                let mut names = BTreeSet::new();
+                if let Ok(file) = syn::parse_file(content) {
+                    for item in file.items {
+                        if let syn::Item::Fn(function) = item {
+                            names.insert(function.sig.ident.to_string());
+                        }
+                    }
+                }
+                names
+            });
+            let name = line["pub fn ".len()..].split(['(', '<']).next().unwrap_or("");
+            if names.contains(name.trim()) {
+                brace_depth = 0;
+            }
+        }
         if !line.starts_with("pub fn ") || brace_depth > 0 {
             for c in line.chars() {
                 match c {
@@ -2755,6 +2775,21 @@ pub(crate) fn random_gaussian_pair_fixture() -> ParsedFn {
 #[cfg(test)]
 mod native_abi_tests {
     use super::*;
+
+    #[test]
+    fn finds_public_functions_after_unbalanced_literal_braces() {
+        let mut functions = Vec::new();
+        parse_pub_fns(
+            r#"fn helper() { let _ = format!("{{"); }
+pub fn translate(source: &str) -> Result<String, String> { todo!() }
+mod nested {
+pub fn hidden() {}
+}"#,
+            &mut functions,
+        );
+        assert_eq!(functions.len(), 1);
+        assert_eq!(functions[0].name, "translate");
+    }
 
     #[test]
     fn moves_synthesized_frees_to_unique_owner_in_name_order() {
