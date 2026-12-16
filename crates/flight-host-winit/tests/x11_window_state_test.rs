@@ -1,0 +1,109 @@
+//! Run on a fresh X11 display with an EWMH window manager. The window manager and X server,
+//! independently of winit, confirm each transition before we judge the callbacks.
+
+#[cfg(not(target_os = "linux"))]
+fn main() {}
+
+#[cfg(target_os = "linux")]
+fn main() {
+    use std::process::Command;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    use flight_host_winit::*;
+    use winit::raw_window_handle::RawWindowHandle;
+    use x11rb::protocol::xproto::{ConnectionExt, MapState};
+
+    if std::env::var("FLIGHT_X11_WM_TEST").as_deref() != Ok("1") {
+        eprintln!("SKIP X11 window state: set FLIGHT_X11_WM_TEST=1 under a window manager");
+        return;
+    }
+    let mut host = create_winit_host(&create_winit_host_options("Flight X11 state", 320.0, 200.0, true))
+        .expect("X11 host");
+    let id = match get_winit_host_window_handle(&host).unwrap().as_raw() {
+        RawWindowHandle::Xlib(window) => u32::try_from(window.window).unwrap(),
+        RawWindowHandle::Xcb(window) => window.window.get(),
+        _ => panic!("select X11 by unsetting WAYLAND_DISPLAY"),
+    };
+    let (connection, _) = x11rb::connect(None).unwrap();
+    let atom = connection.intern_atom(false, b"WM_STATE").unwrap().reply().unwrap().atom;
+    let inspect = || {
+        let map = connection.get_window_attributes(id).unwrap().reply().unwrap().map_state;
+        let property = connection.get_property(false, id, atom, atom, 0, 2).unwrap().reply().unwrap();
+        let state = property.value32().and_then(|mut values| values.next());
+        return (map, state);
+    };
+    let settle = |host: &mut WinitHost, action: &str, visible: bool, iconic: bool| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut stable = None;
+        loop {
+            assert_eq!(pump_winit_host(host).unwrap(), WinitPumpStatus::Continue);
+            let (map, state) = inspect();
+            // ICCCM NormalState = 1, IconicState = 3. A withdrawn window may lack WM_STATE.
+            if (map == MapState::VIEWABLE) == visible
+                && (!visible || state == Some(1))
+                && (state == Some(3)) == iconic
+            {
+                if stable.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(250) {
+                    eprintln!("{action}: map={map:?}, WM_STATE={state:?}");
+                    break;
+                }
+            } else {
+                stable = None;
+            }
+            assert!(Instant::now() < deadline, "{action}: map={map:?}, WM_STATE={state:?}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    settle(&mut host, "initial", true, false);
+    let window = flight_app::create_app_window();
+    let state = get_winit_host_window_state_capability(&host).unwrap().clone();
+    let visibility = get_winit_host_window_visibility_capability(&host).unwrap().clone();
+    let states = Arc::new(Mutex::new(Vec::new()));
+    let seen = states.clone();
+    let release_state = (state.subscribe_state.as_ref().unwrap())(Arc::new(move |min, max| {
+        seen.lock().unwrap().push((min, max));
+    }));
+    let changes = Arc::new(Mutex::new(Vec::new()));
+    let seen = changes.clone();
+    let release_visibility = (visibility.subscribe_visibility.as_ref().unwrap())(Arc::new(move |visible| {
+        seen.lock().unwrap().push(visible);
+    }));
+    let exposures = Arc::new(Mutex::new(0));
+    let seen = exposures.clone();
+    let release_expose = (visibility.subscribe_expose.as_ref().unwrap())(Arc::new(move || {
+        *seen.lock().unwrap() += 1;
+    }));
+    let mut failures = Vec::new();
+    for (action, visible, iconic, expected_state) in [
+        ("windowminimize", false, true, Some(true)),
+        ("windowactivate", true, false, Some(false)),
+        ("windowunmap", false, false, None),
+        ("windowmap", true, false, None),
+        ("hide", false, false, None),
+        ("show", true, false, None),
+        ("windowminimize", false, true, Some(true)),
+        ("windowactivate", true, false, Some(false)),
+    ] {
+        match action {
+            "hide" => (visibility.hide)(&window),
+            "show" => (visibility.show)(&window),
+            _ => assert!(Command::new("xdotool").arg(action).arg(id.to_string()).status().unwrap().success()),
+        }
+        settle(&mut host, action, visible, iconic);
+        let reported = std::mem::take(&mut *states.lock().unwrap());
+        let shown = std::mem::take(&mut *changes.lock().unwrap());
+        let exposed = std::mem::take(&mut *exposures.lock().unwrap());
+        let minimized = flight_app::get_window_minimized_state(&state, &window);
+        eprintln!("{action}: state={reported:?}, visibility={shown:?}, exposes={exposed}, query={minimized:?}");
+        let expected: Vec<_> = expected_state.into_iter().map(|min| (min, false)).collect();
+        if reported != expected || shown != [visible] || (visible && exposed == 0) {
+            failures.push(action);
+        }
+    }
+    release_expose();
+    release_visibility();
+    release_state();
+    destroy_winit_host(host).unwrap();
+    assert!(failures.is_empty(), "incorrect callback sequences: {failures:?}");
+}

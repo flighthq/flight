@@ -62,5 +62,9 @@ harness = false
 name = "winit_host_test"
 harness = false
 
+[[test]]
+name = "x11_window_state_test"
+harness = false
+
 [lints]
 workspace = true
