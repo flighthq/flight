@@ -826,6 +826,18 @@ pub unsafe extern "C" fn flight_get_sdl_host_app_locale_capability(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Returns an owned UTF-8 preferred locale by zero-based preference order. Stop at NULL, also returned for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_preferred_locale(
+    host: *const FfiSdlGlHostHandle,
+    index: u32,
+) -> *mut std::ffi::c_char {
+    let capability = unsafe { flight_get_sdl_host_app_locale_capability(host) };
+    return ffi_preferred_locale(capability, index);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
 #[doc = "flight-ffi contract|Lends the SDL window host's HostPowerCapabilities on its creator thread. A refused host returns NULL."]
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]

@@ -214,6 +214,21 @@ fn ffi_get_native_window_carrier<T: 'static>(window: *const FfiNativeWindowHandl
         .map_or(std::ptr::null(), std::ptr::without_provenance);
 }
 
+// Both desktop hosts capture the complete ordered preference list at creation.
+fn ffi_preferred_locale(
+    handle: *const flight_sdk::HostAppLocaleCapability,
+    index: u32,
+) -> *mut std::ffi::c_char {
+    let Some(locale) = ffi_resolve_native_window_carrier(handle) else {
+        return std::ptr::null_mut();
+    };
+    return (locale.get_preferred_system_languages)()
+        .into_iter()
+        .nth(index as usize)
+        .and_then(|tag| std::ffi::CString::new(tag).ok())
+        .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw);
+}
+
 fn ffi_native_window_carrier_value<T: Clone + 'static>(owner: &FfiNativeWindowOwner) -> Option<T> {
     let carriers = owner.carriers.try_borrow().ok()?;
     return carriers

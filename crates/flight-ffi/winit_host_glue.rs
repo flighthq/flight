@@ -559,6 +559,18 @@ pub unsafe extern "C" fn flight_get_winit_host_app_locale_capability(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Returns an owned UTF-8 preferred locale by zero-based preference order. Stop at NULL, also returned for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_preferred_locale(
+    host: *mut FfiWinitHostHandle,
+    index: u32,
+) -> *mut std::ffi::c_char {
+    let capability = unsafe { flight_get_winit_host_app_locale_capability(host) };
+    return ffi_preferred_locale(capability, index);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
 #[doc = "flight-ffi contract|Sets the native window cursor from a borrowed UTF-8 CSS cursor name. NULL restores the platform default, `none` hides the cursor and an unknown name uses the default. Returns false for invalid UTF-8 or an invalid, stale or wrong-thread host."]
 #[doc = "flight-ffi nullable|cursor"]
 #[unsafe(no_mangle)]

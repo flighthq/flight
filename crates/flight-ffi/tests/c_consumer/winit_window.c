@@ -164,9 +164,16 @@ static int verify_locale(FlightWinitHost *host) {
   CHECK(preferred);
   flight_get_app_preferred_system_languages(preferred, locale_cap);
   CHECK(flight_vec_string_len(preferred) == 3);
-  char *preferred_first = flight_vec_string_get(preferred, 0);
-  CHECK(preferred_first && strcmp(preferred_first, "fr-CA") == 0);
-  flight_free_string(preferred_first);
+  const char *expected_locales[] = {"fr-CA", "fr", "en-US"};
+  for (uint32_t i = 0; i < flight_vec_string_len(preferred); ++i) {
+    char *tag = flight_vec_string_get(preferred, i);
+    char *indexed = flight_get_winit_host_preferred_locale(host, i);
+    CHECK(tag && indexed && strcmp(tag, expected_locales[i]) == 0 && strcmp(indexed, tag) == 0);
+    flight_free_string(indexed);
+    flight_free_string(tag);
+  }
+  CHECK(!flight_get_winit_host_preferred_locale(host, UINT32_MAX));
+  CHECK(!flight_get_winit_host_preferred_locale(NULL, 0));
   flight_vec_string_free(preferred);
   flight_free_string(locale);
   flight_free_string(system_locale);

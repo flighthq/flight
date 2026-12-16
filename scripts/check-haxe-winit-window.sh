@@ -22,7 +22,8 @@ haxelib path hxcpp >/dev/null
 cd "$REPO_DIR"
 # Select one host profile per build so unrelated feature sections stay out of the proof.
 case "${1:-winit}" in
-    winit) features=host-winit; fixture=NativeWinitWindowRuntime ;;
+    winit) features=host-winit; fixture=NativeWinitWindowRuntime
+        export LANGUAGE=fr_CA:fr:en_US LC_ALL=C LANG=C LC_MESSAGES=C ;;
     shell) features=host-shell; fixture=NativeShellSpawnRuntime ;;
     audio) features=host-sdl-services; fixture=NativeSdlAudioRuntime
         export SDL_AUDIO_DRIVER=dummy SDL_AUDIODRIVER=dummy SDL_VIDEO_DRIVER=dummy SDL_VIDEODRIVER=dummy ;;

@@ -12,6 +12,13 @@ class NativeWinitWindowRuntime {
 			flight.WinitHostPowerPreference.HighPerformance);
 		require(host != null, "Haxe extern did not open a winit window");
 		var live:flight.WinitHost = cast host;
+		var locales = new Array<String>();
+		while (true) {
+			var tag = flight.HostWinit.getWinitHostPreferredLocale(live, locales.length);
+			if (tag == null) break;
+			locales.push(tag);
+		}
+		require(locales.join(",") == "fr-CA,fr,en-US", "Incomplete locale preferences");
 		var probe = flight.App.createAppWindow();
 		var focus = flight.HostWinit.getWinitHostWindowFocusCapability(live);
 		var fullscreen = flight.HostWinit.getWinitHostWindowFullscreenCapability(live);

@@ -718,6 +718,7 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_window_capabilities",
     "flight_get_sdl_host_app_loop_capability",
     "flight_get_sdl_host_app_locale_capability",
+    "flight_get_sdl_host_preferred_locale",
     "flight_get_sdl_host_power_capabilities",
     "flight_get_sdl_host_power_keep_awake_capability",
     "flight_set_sdl_host_display_keep_awake",
