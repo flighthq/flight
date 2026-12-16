@@ -511,10 +511,53 @@ A C function exists, or should, and no desktop host fills it. On SDL and winit u
 - every preferred locale, not only the first;
 - a way to force a GL context loss in tests.
 
+## O. Capabilities that exist only in the C layer (approved 2026-12-16)
+
+Rust is the API; C is generated from it or lowers it thinly; TypeScript keeps parity. An audit of the
+hand-written files in `crates/flight-ffi` found about a hundred C functions holding capability that a
+Rust or TypeScript caller cannot reach. Each becomes public Rust in the crate that owns the domain,
+the C function then calls it, and TypeScript gains it where a web equivalent exists. N0 already covers
+the custom-draw objects, recorder and texture descriptor.
+
+In this order:
+
+1. **Rendering with wgpu into a window the caller owns.** Device and adapter selection, surface
+   creation from raw window handles, alpha mode, suspend and rebind on surface loss, resize, and device
+   loss polling live only in `caller_wgpu_glue.rs`. Make it a host crate named for the capability, with
+   the same behaviour, so a Rust embedder calls Flight instead of rebuilding it. This is the embedding
+   case: a foreign application owns the window and Flight renders into it.
+2. **GL context bring-up and ordered teardown.** Turning a current GL context into a ready Flight
+   drawing context, and releasing everything built on it newest first, is assembled in the C layer for
+   both the caller-context and SDL paths. Public Rust in `flight-render-gl` or the GL host crate; the
+   example that does it by hand then uses it.
+3. **One loop and window model across SDL and winit.** Each backend has a shared loop in Rust; only C
+   has the model over both: pump every open window, report exit when all have closed, request exit,
+   ask whether a window is open, and refuse a destroy during dispatch or with live children. Public
+   Rust, with C calling it. Include asking a single window to exit.
+4. **The SDL run loop is written twice.** The C run function pumps, calls the frame callback and
+   sleeps on its own. It calls the Rust run loop instead.
+5. **Small items:** a cached screen render target per window destroyed with the window, and confirm
+   both C paths create it with the same options; default-framebuffer readback on GL; applying a
+   registered GL effect by kind; choosing the first supported compressed format; replacing a morph
+   shape's primary morph and saving and restoring its bindings (Rust and TypeScript); tweening node
+   properties by name in Rust, as TypeScript already does.
+6. **The reverse, Rust-only and unreachable from C:** rumble on the window host; audio capture and
+   device status on the SDL service; the SDL service failure explanation. Expose them.
+7. **The generator file itself** defines several hundred C functions directly. Read it for the same
+   pattern and list what it finds in status before changing anything.
+8. **A ratchet so this does not recur.** Propose in status how to detect mechanically a hand-written C
+   function that holds behaviour with no public Rust counterpart (the host sections already fail the
+   build on drift against their crate's public functions; extend that idea). Build it only if it can
+   fail on regressions without a baseline to maintain.
+
+Defaults applied only at the C boundary (a default window size, a default title) move to the Rust
+constructors, so both languages get the same defaults.
+
 ## Order
 
-A to M are closed except M1 items 14 to 16, which go first. Then N: N4 and N2 on wgpu beside each
-other, N1 as its own track from the start, N3 small and early. Nothing is held.
+A to M are closed except M1 items 14 to 16, which go first. Then N: N0 before N2, N4 beside them, N1 as
+its own track, N3 small and early. O runs beside N: O1 first, and O2 before the GL work of N1 builds on
+it. Nothing is held.
 
 ## Acceptance
 
