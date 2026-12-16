@@ -666,78 +666,6 @@ fn audio_fade_gain(fade: AudioFade, frame: u64) -> f32 {
     return fade.from + (fade.to - fade.from) * (elapsed / duration);
 }
 
-// Take descriptor locks before the graph lock, once per distinct handle even when a chain
-// repeats it. Registry changes take effect on the next set, never halfway through a block.
-fn set_software_audio_effect_chain(
-    state: &SoftwareAudioMixer,
-    effects: &[AudioEffectRef],
-    sample_rate: f32,
-    select: impl Fn(&mut AudioGraphState) -> Option<&mut Vec<AudioEffectSlot>>,
-) -> bool {
-    let mut descriptors = BTreeMap::new();
-    for effect in effects {
-        descriptors
-            .entry(Arc::as_ptr(effect).cast::<()>())
-            .or_insert_with(|| effect.read().unwrap());
-    }
-    let requested: Vec<_> = {
-        let registry = state.effect_processors.read().unwrap();
-        effects
-            .iter()
-            .filter_map(|handle| {
-                let effect = &*descriptors[&Arc::as_ptr(handle).cast::<()>()];
-                let kind = &effect.audio_effect_fields().kind;
-                Some((effect, kind, registry.get(kind)?.clone()))
-            })
-            .collect()
-    };
-    {
-        let mut audio = state.graph.lock().unwrap();
-        let Some(chain) = select(&mut audio) else {
-            return false;
-        };
-        // Check every slot before changing any of them. A replaced factory, descriptor type
-        // or device rate invalidates the state that was prepared for the old configuration.
-        if chain.len() == requested.len()
-            && chain
-                .iter()
-                .zip(&requested)
-                .all(|(slot, (effect, kind, factory))| {
-                    slot.kind == **kind
-                        && slot.descriptor == (*effect).type_id()
-                        && slot.sample_rate == sample_rate
-                        && slot.factory.ptr_eq(&Arc::downgrade(factory))
-                })
-        {
-            for (slot, (effect, _, _)) in chain.iter_mut().zip(&requested) {
-                if let Some(processor) = &mut slot.processor {
-                    processor.update(*effect, sample_rate);
-                }
-            }
-            return true;
-        }
-    }
-
-    // Factories and retired processors may allocate or run user destructors. Keep both
-    // outside the graph lock and publish a complete replacement in one swap.
-    let mut replacement = requested
-        .into_iter()
-        .map(|(effect, kind, factory)| AudioEffectSlot {
-            kind: kind.clone(),
-            descriptor: effect.type_id(),
-            factory: Arc::downgrade(&factory),
-            processor: factory(effect, sample_rate),
-            sample_rate,
-        })
-        .collect();
-    let mut audio = state.graph.lock().unwrap();
-    let Some(chain) = select(&mut audio) else {
-        return false;
-    };
-    std::mem::swap(chain, &mut replacement);
-    return true;
-}
-
 fn destroy_audio_bus(
     state: &SoftwareAudioMixer,
     graph: AudioMixerGraphHandle,
@@ -1495,6 +1423,27 @@ fn set_audio_source_effects(
     });
 }
 
+fn set_audio_source_emitter(
+    state: &SoftwareAudioMixer,
+    graph: AudioMixerGraphHandle,
+    source: AudioSourceHandle,
+    emitter: Option<&AudioEmitter>,
+) -> bool {
+    let mut audio = state.graph.lock().unwrap();
+    let Some(device) = audio.graphs.get(&graph.0).map(|(device, _)| *device) else {
+        return false;
+    };
+    let Some(source) = audio
+        .sources
+        .get_mut(&source.0)
+        .filter(|source| source.device == device)
+    else {
+        return false;
+    };
+    source.spatial = emitter.map(|emitter| (graph, create_audio_emitter_placement(emitter)));
+    return true;
+}
+
 // Only buses on the source device can receive a copy.
 fn set_audio_source_send(
     state: &SoftwareAudioMixer,
@@ -1528,27 +1477,6 @@ fn set_audio_source_send(
     return true;
 }
 
-fn set_audio_source_emitter(
-    state: &SoftwareAudioMixer,
-    graph: AudioMixerGraphHandle,
-    source: AudioSourceHandle,
-    emitter: Option<&AudioEmitter>,
-) -> bool {
-    let mut audio = state.graph.lock().unwrap();
-    let Some(device) = audio.graphs.get(&graph.0).map(|(device, _)| *device) else {
-        return false;
-    };
-    let Some(source) = audio
-        .sources
-        .get_mut(&source.0)
-        .filter(|source| source.device == device)
-    else {
-        return false;
-    };
-    source.spatial = emitter.map(|emitter| (graph, create_audio_emitter_placement(emitter)));
-    return true;
-}
-
 /// Adopts the rate a native stream actually opened at, when it is not the requested one. Call it before
 /// the stream starts: the device clock and any fade count frames at this rate.
 pub fn set_software_audio_device_sample_rate(
@@ -1559,6 +1487,78 @@ pub fn set_software_audio_device_sample_rate(
     if let Some(device) = state.graph.lock().unwrap().devices.get_mut(&device.0) {
         device.sample_rate = sample_rate;
     }
+}
+
+// Take descriptor locks before the graph lock, once per distinct handle even when a chain
+// repeats it. Registry changes take effect on the next set, never halfway through a block.
+fn set_software_audio_effect_chain(
+    state: &SoftwareAudioMixer,
+    effects: &[AudioEffectRef],
+    sample_rate: f32,
+    select: impl Fn(&mut AudioGraphState) -> Option<&mut Vec<AudioEffectSlot>>,
+) -> bool {
+    let mut descriptors = BTreeMap::new();
+    for effect in effects {
+        descriptors
+            .entry(Arc::as_ptr(effect).cast::<()>())
+            .or_insert_with(|| effect.read().unwrap());
+    }
+    let requested: Vec<_> = {
+        let registry = state.effect_processors.read().unwrap();
+        effects
+            .iter()
+            .filter_map(|handle| {
+                let effect = &*descriptors[&Arc::as_ptr(handle).cast::<()>()];
+                let kind = &effect.audio_effect_fields().kind;
+                Some((effect, kind, registry.get(kind)?.clone()))
+            })
+            .collect()
+    };
+    {
+        let mut audio = state.graph.lock().unwrap();
+        let Some(chain) = select(&mut audio) else {
+            return false;
+        };
+        // Check every slot before changing any of them. A replaced factory, descriptor type
+        // or device rate invalidates the state that was prepared for the old configuration.
+        if chain.len() == requested.len()
+            && chain
+                .iter()
+                .zip(&requested)
+                .all(|(slot, (effect, kind, factory))| {
+                    slot.kind == **kind
+                        && slot.descriptor == (*effect).type_id()
+                        && slot.sample_rate == sample_rate
+                        && slot.factory.ptr_eq(&Arc::downgrade(factory))
+                })
+        {
+            for (slot, (effect, _, _)) in chain.iter_mut().zip(&requested) {
+                if let Some(processor) = &mut slot.processor {
+                    processor.update(*effect, sample_rate);
+                }
+            }
+            return true;
+        }
+    }
+
+    // Factories and retired processors may allocate or run user destructors. Keep both
+    // outside the graph lock and publish a complete replacement in one swap.
+    let mut replacement = requested
+        .into_iter()
+        .map(|(effect, kind, factory)| AudioEffectSlot {
+            kind: kind.clone(),
+            descriptor: effect.type_id(),
+            factory: Arc::downgrade(&factory),
+            processor: factory(effect, sample_rate),
+            sample_rate,
+        })
+        .collect();
+    let mut audio = state.graph.lock().unwrap();
+    let Some(chain) = select(&mut audio) else {
+        return false;
+    };
+    std::mem::swap(chain, &mut replacement);
+    return true;
 }
 
 /// Records the outcome of opening or running a device's native stream.
