@@ -2,15 +2,17 @@
 
 use flight_textformat::TextFormat;
 
+use crate::text_format_font_kerning::TextFormatFontKerning;
+
 /// The keyword a 2D canvas context's `fontKerning` (or the CSS `font-kerning` property) takes for a
 /// format: `none` when the format turns kerning off, else `normal`. Layout applies pair kerning
 /// unless the format sets `kerning` to false, so a context that measures or draws the format sets
 /// this beside its font string; a browser's default would kern a run that layout placed unkerned.
-pub fn compute_text_format_font_kerning_string(format: &TextFormat) -> &'static str {
+pub fn compute_text_format_font_kerning_string(format: &TextFormat) -> TextFormatFontKerning {
     if format.kerning == Some(false) {
-        return "none";
+        return TextFormatFontKerning::None;
     }
-    return "normal";
+    return TextFormatFontKerning::Normal;
 }
 
 pub fn compute_text_format_font_string(format: &TextFormat) -> String {

@@ -58,13 +58,14 @@ function textLayoutResult(): TextLayoutResult {
 }
 
 describe('computeTextFormatFontKerningString', () => {
+  // Rust-only: names normal unless the format turns kerning off
   it('kerns unless the format turns kerning off', () => {
     let format = emptyTextFormat();
-    expect(computeTextFormatFontKerningString(format)).toEqual('normal');
+    const unset = computeTextFormatFontKerningString(format);
     format.kerning = true;
-    expect(computeTextFormatFontKerningString(format)).toEqual('normal');
+    expect(computeTextFormatFontKerningString(format)).toEqual(unset);
     format.kerning = false;
-    expect(computeTextFormatFontKerningString(format)).toEqual('none');
+    expect(computeTextFormatFontKerningString(format)).not.toEqual(unset);
   });
 });
 

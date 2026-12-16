@@ -7,11 +7,32 @@ mod compute_text_format_font_kerning_string {
     #[test]
     fn kerns_unless_the_format_turns_kerning_off() {
         let mut format = empty_text_format();
-        assert_eq!(compute_text_format_font_kerning_string(&format), "normal");
+        let unset = compute_text_format_font_kerning_string(&format);
         format.kerning = Some(true);
-        assert_eq!(compute_text_format_font_kerning_string(&format), "normal");
+        assert_eq!(compute_text_format_font_kerning_string(&format), unset);
         format.kerning = Some(false);
-        assert_eq!(compute_text_format_font_kerning_string(&format), "none");
+        assert_ne!(compute_text_format_font_kerning_string(&format), unset);
+    }
+
+    /// flight-compiler: rust-only — TypeScript reads the keyword as the literal union its contract
+    /// signature states, so the Rust enum it names has no TypeScript counterpart.
+    #[test]
+    fn names_normal_unless_the_format_turns_kerning_off() {
+        let mut format = empty_text_format();
+        assert_eq!(
+            compute_text_format_font_kerning_string(&format),
+            TextFormatFontKerning::Normal
+        );
+        format.kerning = Some(true);
+        assert_eq!(
+            compute_text_format_font_kerning_string(&format),
+            TextFormatFontKerning::Normal
+        );
+        format.kerning = Some(false);
+        assert_eq!(
+            compute_text_format_font_kerning_string(&format),
+            TextFormatFontKerning::None
+        );
     }
 }
 

@@ -8,6 +8,7 @@ pub use crate::rich_text::*;
 pub use crate::rich_text_content::*;
 pub use crate::rich_text_metrics::*;
 pub use crate::text_format_font::*;
+pub use crate::text_format_font_kerning::*;
 pub use crate::text_label::*;
 pub use crate::text_label_layout::*;
 pub use crate::text_layout_context::*;

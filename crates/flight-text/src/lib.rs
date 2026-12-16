@@ -10,6 +10,7 @@ mod rich_text_content;
 mod rich_text_metrics;
 mod sugar;
 mod text_format_font;
+mod text_format_font_kerning;
 mod text_label;
 mod text_label_layout;
 mod text_layout_context;
