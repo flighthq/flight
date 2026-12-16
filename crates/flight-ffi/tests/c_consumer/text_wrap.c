@@ -62,9 +62,12 @@ int main(void) {
   check_line(layout, 2, 10, "jklmnop");
   check_line(layout, 3, 18, "qr");
 
+  /* Built params carry the rich text's own mode, which defaults to hang (0). */
   uint32_t mode = 7;
-  check(!flight_has_text_layout_params_wrapped_trailing_whitespace(params),
-        "wrapped trailing whitespace defaults to unset (hang)");
+  check(flight_has_text_layout_params_wrapped_trailing_whitespace(params),
+        "built params carry the rich text's wrapped trailing whitespace");
+  check(flight_get_text_layout_params_wrapped_trailing_whitespace(params, &mode) && mode == 0,
+        "the rich text's wrapped trailing whitespace defaults to hang");
   check(flight_set_text_layout_params_wrapped_trailing_whitespace(params, 1), "set preserve");
   check(flight_get_text_layout_params_wrapped_trailing_whitespace(params, &mode) && mode == 1,
         "read preserve back");
