@@ -53,43 +53,13 @@ unsafe fn ffi_tween_node_2d(node: *const FlightNode) -> Option<flight_sdk::Node2
     unsafe { ffi_node_handle(node) }?.node2d.clone()
 }
 
-fn ffi_node_2d_tween_property(key: &str, value: f64) -> Option<flight_sdk::TweenProp<dyn flight_sdk::Node2D>> {
-    use flight_sdk::{Node2D, tween_with, tween_with_f32};
-    macro_rules! transform {
-        ($field:ident, $key:literal) => {
-            tween_with::<dyn Node2D>(|node| {
-                let runtime = node.node_runtime_mut();
-                runtime.local_transform_id = runtime.local_transform_id.wrapping_add(1);
-                &mut node.node2d_fields_mut().$field
-            }, $key, value)
-        };
-    }
-    Some(match key {
-        "alpha" => tween_with_f32::<dyn Node2D>(|node| {
-            let runtime = node.node_runtime_mut();
-            runtime.appearance_id = runtime.appearance_id.wrapping_add(1);
-            &mut node.node2d_fields_mut().alpha
-        }, "alpha", value),
-        "pivotX" => transform!(pivot_x, "pivotX"),
-        "pivotY" => transform!(pivot_y, "pivotY"),
-        "rotation" => transform!(rotation, "rotation"),
-        "scaleX" => transform!(scale_x, "scaleX"),
-        "scaleY" => transform!(scale_y, "scaleY"),
-        "skewX" => transform!(skew_x, "skewX"),
-        "skewY" => transform!(skew_y, "skewY"),
-        "x" => transform!(x, "x"),
-        "y" => transform!(y, "y"),
-        _ => return None,
-    })
-}
-
 unsafe fn ffi_node_2d_tween_properties(keys: *const *const std::ffi::c_char, values: *const f64, count: usize) -> Option<Vec<flight_sdk::TweenProp<dyn flight_sdk::Node2D>>> {
     if count == 0 { return Some(Vec::new()); }
     if keys.is_null() || values.is_null() { return None; }
     let keys = unsafe { ffi_slice_from_raw_parts(keys, count) };
     let values = unsafe { ffi_slice_from_raw_parts(values, count) };
     keys.iter().zip(values).map(|(&key, &value)| {
-        ffi_node_2d_tween_property(unsafe { ffi_c_str(key) }?, value)
+        flight_sdk::node_2d_tween_property(unsafe { ffi_c_str(key) }?, value)
     }).collect()
 }
 
@@ -233,7 +203,7 @@ pub unsafe extern "C" fn flight_stop_node_2d_tweens(manager: *const flight_sdk::
     } else {
         let keys = unsafe { ffi_slice_from_raw_parts(keys, count) };
         let Some(props) = keys.iter().map(|&key| {
-            ffi_node_2d_tween_property(unsafe { ffi_c_str(key) }?, 0.0)
+            flight_sdk::node_2d_tween_property(unsafe { ffi_c_str(key) }?, 0.0)
         }).collect::<Option<Vec<_>>>() else { return; };
         Some(props)
     };

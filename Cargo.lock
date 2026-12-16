@@ -2480,6 +2480,7 @@ dependencies = [
  "flight-node",
  "flight-signals",
  "flight-texture",
+ "flight-tween",
 ]
 
 [[package]]

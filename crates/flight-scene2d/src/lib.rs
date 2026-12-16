@@ -7,6 +7,7 @@
 mod display_object;
 mod display_object_animation;
 mod html_view;
+mod node_2d_tween;
 mod raster;
 mod scale9_sprite;
 mod scene2d;

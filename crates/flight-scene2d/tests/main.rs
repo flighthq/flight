@@ -6,6 +6,8 @@ mod flight_scene2d_display_object_animation_test;
 mod flight_scene2d_display_object_test;
 #[path = "html_view_test.rs"]
 mod flight_scene2d_html_view_test;
+#[path = "node_2d_tween_test.rs"]
+mod flight_scene2d_node_2d_tween_test;
 #[path = "node_feature_test.rs"]
 mod flight_scene2d_node_feature_test;
 #[path = "raster_test.rs"]
