@@ -1070,7 +1070,8 @@ const INTERACTION_SIGNAL_SKIPPED_SOURCES: usize = 0;
 // the kind-taking registrar with a borrowed built-in renderer handle replaced.
 const BACKEND_SCAN_GENERATED_SOURCES: usize =
     168 - REMOVED_FIXED_KIND_RENDERER_REGISTRARS + HOST_SDL_SCAN_GENERATED_SOURCES;
-const BACKEND_SCAN_SKIPPED_SOURCES: usize = 64 + HOST_SDL_SCAN_SKIPPED_SOURCES;
+const BACKEND_SCAN_SKIPPED_SOURCES: usize =
+    64 + HOST_SDL_SCAN_SKIPPED_SOURCES + GL_CALLER_DRAW_SCAN_SKIPPED_SOURCES;
 const BACKEND_SCAN_MONOMORPHIZED_EXTRAS: usize = 8 + HOST_SDL_SCAN_MONOMORPHIZED_EXTRAS;
 // The host-sdl build also scans the GL backend crates through the SDL host section: 172
 // TypeScript-public sources generate, 82 are public backend, safety or host-seam policy skips, 99
@@ -1078,6 +1079,15 @@ const BACKEND_SCAN_MONOMORPHIZED_EXTRAS: usize = 8 + HOST_SDL_SCAN_MONOMORPHIZED
 const HOST_SDL_SCAN_GENERATED_SOURCES: usize = if cfg!(feature = "host-sdl") { 172 } else { 0 };
 const HOST_SDL_SCAN_SKIPPED_SOURCES: usize = if cfg!(feature = "host-sdl") { 181 } else { 0 };
 const HOST_SDL_SCAN_MONOMORPHIZED_EXTRAS: usize = if cfg!(feature = "host-sdl") { 4 } else { 0 };
+// The GL build without the SDL host scans the caller GL draw objects and the context owner in
+// flight-render-gl: their 34 sources have no TypeScript-public export yet and skip as
+// `no_ts_public_export` until the packages/render-gl twin lands. The host-sdl ceiling covers them.
+const GL_CALLER_DRAW_SCAN_SKIPPED_SOURCES: usize =
+    if cfg!(feature = "gl") && !cfg!(feature = "host-sdl") {
+        34
+    } else {
+        0
+    };
 
 // The TypeScript-root census fixed scanner discovery (braced, globbed and renamed crate-root
 // re-exports, contract-only TypeScript-root functions, library files named like tests, and string
