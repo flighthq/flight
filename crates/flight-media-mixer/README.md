@@ -23,4 +23,16 @@ and a paused or dry stream renders silence without advancing.
 Buffers are mono or stereo. A source is resampled to the device rate by taking the nearest earlier
 sample, and the mix is clamped to [-1, 1]. `fade_source_gain` is not provided; bus gain fades are.
 
+## Updating live effects
+
+Set the source or bus chain again after editing its descriptors. Each slot keeps its history when
+the ordered registered kinds, descriptor types, factories and device rate still match. Changing
+that configuration builds a fresh chain off the render thread. Removing the chain clears its state.
+
+A registered factory initializes one processor per slot. Its `update` method receives the new
+descriptor on the setter thread between render blocks. Both `update` and `process` must finish
+without allocating, waiting on locks or calling into the mixer. Allocate storage in the factory.
+The delay reserves ten seconds of stereo history and reverb reserves one second of pre-delay,
+so moving either tap needs no buffer resize.
+
 Applications depend on a device host, not on this crate.

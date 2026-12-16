@@ -69,6 +69,7 @@ fn play_on_bus(
 
 #[derive(Clone, Debug, Default)]
 struct VendorAudioEffect {
+    gain: f32,
     fields: AudioEffectFields,
 }
 
@@ -84,6 +85,11 @@ impl SoftwareAudioEffectProcessor for ScaleProcessor {
         for sample in frames.iter_mut() {
             *sample *= self.gain;
         }
+    }
+
+    fn update(&mut self, effect: &dyn flight_audio_effects::AudioEffect, _: f32) {
+        let any: &dyn std::any::Any = effect;
+        self.gain = any.downcast_ref::<VendorAudioEffect>().unwrap().gain;
     }
 }
 
@@ -209,12 +215,21 @@ mod create_software_audio_mixer_capabilities {
             params.mix = 1.0;
             params.decay_time = 0.1;
         }
-        let chain: Vec<AudioEffectRef> = vec![room];
+        let chain: Vec<AudioEffectRef> = vec![room.clone()];
         assert!((rig.mixer.set_bus_node_effects.as_ref().unwrap())(
             graph, bus, &chain
         ));
         assert_samples(&mix(&rig, 2), &[0.0; 4]);
+        room.write().unwrap().pre_delay = 3.0 / RATE;
+        assert!((rig.mixer.set_bus_node_effects.as_ref().unwrap())(
+            graph, bus, &chain
+        ));
+        assert_samples(&mix(&rig, 1), &[0.0; 2]);
         assert_samples(&mix(&rig, 1), &[0.25, 0.25]);
+        room.write().unwrap().decay_time = 0.05;
+        assert!((rig.mixer.set_bus_node_effects.as_ref().unwrap())(
+            graph, bus, &chain
+        ));
         let tail = mix(&rig, 4096);
         assert!(tail.iter().all(|s| s.is_finite()));
         assert!(tail.iter().filter(|s| s.abs() > 0.001).count() > 4);
@@ -240,6 +255,50 @@ mod create_software_audio_mixer_capabilities {
         ));
         assert_samples(&mix(&rig, 2), &[0.0, 0.0, 1.0, 0.0]);
         assert_samples(&mix(&rig, 2), &[0.25, 1.0, 0.1875, 0.0]);
+    }
+
+    #[test]
+    fn sweeps_delay_taps_without_erasing_the_impulse_on_sources_and_buses() {
+        for on_bus in [false, true] {
+            let rig = rig();
+            let source = (rig.stream.create_stream_source)(rig.handle, 1, RATE);
+            assert!((rig.stream.queue_stream_samples)(source, &[1.0]));
+            let graph = (rig.mixer.create_mixer_graph)(rig.handle, 1.0);
+            let bus = (rig.mixer.create_bus_node)(graph, 1.0, 0.0);
+            (rig.mixer.route_source_to_bus)(graph, source, bus);
+            (rig.device.start_source)(source, 0.0, 0.0);
+            let set = |effects: &[AudioEffectRef]| {
+                if on_bus {
+                    (rig.mixer.set_bus_node_effects.as_ref().unwrap())(graph, bus, effects)
+                } else {
+                    (rig.device.set_source_effects.as_ref().unwrap())(source, effects)
+                }
+            };
+
+            // Each new descriptor moves the tap back one frame, following the same impulse.
+            for age in 0..=8 {
+                let delay = create_audio_delay_effect();
+                let mix_level = 1.0 - age as f32 / 16.0;
+                {
+                    let mut params = delay.write().unwrap();
+                    params.delay_time = age.max(1) as f32 / RATE;
+                    params.feedback = 0.5;
+                    params.mix = mix_level;
+                }
+                assert!(set(&[delay]));
+                let expected = if age == 0 { 0.0 } else { mix_level };
+                assert_samples(&mix(&rig, 1), &[expected; 2]);
+            }
+
+            // The newest repeat is still available when shortening the delay.
+            let delay = create_audio_delay_effect();
+            delay.write().unwrap().delay_time = 1.0 / RATE;
+            delay.write().unwrap().mix = 1.0;
+            assert!(set(&[delay.clone()]));
+            assert_samples(&mix(&rig, 1), &[0.5; 2]);
+            assert!(set(&[delay, create_audio_filter_effect()]));
+            assert_samples(&mix(&rig, 1), &[0.0; 2]);
+        }
     }
 
     #[test]
@@ -847,6 +906,40 @@ mod mix_software_audio_frames {
 
 mod register_software_audio_effect_processor {
     use super::*;
+
+    #[test]
+    fn updates_custom_parameters_and_rebuilds_on_order_length_or_factory_change() {
+        let rig = rig();
+        let (graph, bus) = play_on_bus(&rig, &[1.0; 8]);
+        let built = Arc::new(AtomicUsize::new(0));
+        let factory = counting_gain_factory(0.5, &built);
+        for kind in ["acme:a", "acme:b"] {
+            register_software_audio_effect_processor(&rig.state, kind, Some(factory.clone()));
+        }
+        let mut params: VendorAudioEffect = flight_entity::allocate_entity();
+        initialize_audio_effect(&mut params, "acme:a");
+        params.gain = 0.25;
+        let a: AudioEffectRef = Arc::new(RwLock::new(params));
+        let b = vendor_effect("acme:b");
+        let set = rig.mixer.set_bus_node_effects.as_ref().unwrap();
+        assert!(set(graph, bus, &[vendor_effect("acme:a")]));
+        assert_samples(&mix(&rig, 1), &[0.5; 2]);
+        assert!(set(graph, bus, &[a.clone()]));
+        assert_samples(&mix(&rig, 1), &[0.25; 2]);
+        assert_eq!(built.load(Ordering::SeqCst), 1);
+        assert!(set(graph, bus, &[a.clone(), b.clone()]));
+        assert_eq!(built.load(Ordering::SeqCst), 3);
+        assert!(set(graph, bus, &[b.clone(), a.clone()]));
+        assert_eq!(built.load(Ordering::SeqCst), 5);
+        register_software_audio_effect_processor(
+            &rig.state,
+            "acme:a",
+            Some(counting_gain_factory(1.0, &built)),
+        );
+        assert!(set(graph, bus, &[b, a]));
+        assert_eq!(built.load(Ordering::SeqCst), 7);
+        assert_samples(&mix(&rig, 1), &[0.5; 2]);
+    }
 
     // The caller's processor runs inside the actual mixer: a bus chain with the registered kind is
     // scaled, the capabilities and explain query now accept the kind, each chain gets its own fresh

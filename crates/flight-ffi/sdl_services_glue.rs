@@ -963,6 +963,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_timer(
 // render thread. The callback's code must remain loaded until all installed chains are gone.
 struct FfiSdlAudioProcessor {
     process_fn: extern "C" fn(*mut f32, usize, *mut f32, usize, f32),
+    update_fn: Option<extern "C" fn(*const f32, usize, *mut f32, usize, f32)>,
     scratch: Vec<f32>,
     sample_rate: f32,
 }
@@ -976,6 +977,39 @@ impl flight_media_mixer::SoftwareAudioEffectProcessor for FfiSdlAudioProcessor {
             self.scratch.len(),
             self.sample_rate,
         );
+    }
+
+    fn update(&mut self, effect: &dyn flight_sdk::AudioEffect, rate: f32) {
+        let Some(update) = self.update_fn else { return };
+        let any: &dyn std::any::Any = effect;
+        // Snapshot scalars on the stack. No descriptor handles or ownership cross the callback.
+        let mut apply = |values: &[f32]| {
+            update(
+                values.as_ptr(),
+                values.len(),
+                self.scratch.as_mut_ptr(),
+                self.scratch.len(),
+                rate,
+            );
+        };
+        if let Some(e) = any.downcast_ref::<flight_sdk::AudioFilterEffect>() {
+            apply(&[e.filter_type as u32 as f32, e.frequency, e.gain, e.q]);
+        } else if let Some(e) = any.downcast_ref::<flight_sdk::AudioDelayEffect>() {
+            apply(&[
+                e.damping,
+                e.delay_time,
+                e.feedback,
+                e.left_delay_time,
+                e.mix,
+                e.right_delay_time,
+            ]);
+        } else if let Some(e) = any.downcast_ref::<flight_sdk::AudioReverbEffect>() {
+            apply(&[e.damping, e.decay_time, e.mix, e.pre_delay]);
+        } else if let Some(e) = any.downcast_ref::<flight_sdk::AudioCompressorEffect>() {
+            apply(&[e.attack, e.knee, e.ratio, e.release, e.threshold]);
+        } else {
+            apply(&[]);
+        }
     }
 }
 
@@ -1004,31 +1038,42 @@ pub unsafe extern "C" fn flight_is_sdl_service_audio_effect_registered(
     host: *mut FfiSdlServiceHostHandle,
     kind: *const std::ffi::c_char,
 ) -> bool {
-    ffi_sdl_audio_registry(host, kind, flight_media_mixer::is_software_audio_effect_kind_registered)
+    ffi_sdl_audio_registry(
+        host,
+        kind,
+        flight_media_mixer::is_software_audio_effect_kind_registered,
+    )
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
-#[doc = "flight-ffi contract|Installs a native processor for future chains. NULL removes it. Each instance receives interleaved stereo floats, frame count, its own persistent zero-initialized scratch floats, scratch count (at most 1048576), and sample rate. Borrow pointers only for this call. Run in place without allocation, blocking or reentry. Keep callback code loaded through service destruction, including after replacement or removal."]
+#[doc = "flight-ffi contract|Installs a native processor for future chains. NULL process_fn removes it. Optional update_fn runs at creation and each matching set with parameter floats, count, persistent scratch, scratch count and sample rate. Filter order is type/frequency/gain/q, delay damping/time/feedback/left/mix/right, reverb damping/decay/mix/pre-delay, compressor attack/knee/ratio/release/threshold, other descriptors empty. Each instance receives interleaved stereo floats, frame count, its own persistent zero-initialized scratch floats, scratch count (at most 1048576), and sample rate. Borrow pointers only for this call. Run in place without allocation, blocking or reentry. Keep callback code loaded through service destruction, including after replacement or removal."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_register_sdl_service_audio_effect_processor(
     host: *mut FfiSdlServiceHostHandle,
     kind: *const std::ffi::c_char,
     scratch_length: usize,
     process_fn: Option<extern "C" fn(*mut f32, usize, *mut f32, usize, f32)>,
+    update_fn: Option<extern "C" fn(*const f32, usize, *mut f32, usize, f32)>,
 ) -> bool {
     ffi_sdl_audio_registry(host, kind, |mixer, kind| {
         if scratch_length > 1_048_576 {
             return false;
         }
-        let factory = process_fn.map(|process_fn| -> flight_media_mixer::SoftwareAudioEffectProcessorFactory {
-            std::sync::Arc::new(move |_, sample_rate| {
-                Some(Box::new(FfiSdlAudioProcessor {
-                    process_fn,
-                    scratch: vec![0.0; scratch_length],
-                    sample_rate,
-                }))
-            })
-        });
+        let factory = process_fn.map(
+            |process_fn| -> flight_media_mixer::SoftwareAudioEffectProcessorFactory {
+                std::sync::Arc::new(move |effect, sample_rate| {
+                    use flight_media_mixer::SoftwareAudioEffectProcessor;
+                    let mut processor = FfiSdlAudioProcessor {
+                        process_fn,
+                        update_fn,
+                        scratch: vec![0.0; scratch_length],
+                        sample_rate,
+                    };
+                    processor.update(effect, sample_rate);
+                    Some(Box::new(processor))
+                })
+            },
+        );
         flight_media_mixer::register_software_audio_effect_processor(mixer, kind, factory);
         true
     })

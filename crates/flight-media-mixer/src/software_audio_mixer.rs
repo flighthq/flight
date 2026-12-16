@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, RwLock, Weak};
 
 use crate::audio_effect_processor::{
     SoftwareAudioEffectProcessor, SoftwareAudioEffectProcessorFactory,
@@ -46,12 +46,22 @@ struct AudioBufferState {
     sample_rate: f32,
 }
 
+struct AudioEffectSlot {
+    kind: String,
+    descriptor: std::any::TypeId,
+    // Identity only. A retired factory can release its captures while its processors live on.
+    factory: Weak<<SoftwareAudioEffectProcessorFactory as std::ops::Deref>::Target>,
+    // Retain a declined slot so it cannot force adjacent processors to rebuild on every set.
+    processor: Option<Box<dyn SoftwareAudioEffectProcessor>>,
+    sample_rate: f32,
+}
+
 struct AudioBusState {
     fade: Option<AudioFade>,
     gain: f32,
     pan: f32,
     /// The ordered effect chain, run before the bus's gain and pan.
-    effects: Vec<Box<dyn SoftwareAudioEffectProcessor>>,
+    effects: Vec<AudioEffectSlot>,
     /// The bus this one feeds, or `None` for the graph's master.
     parent: Option<i32>,
     /// Post-fader copies of the bus's output into other buses, as (bus, gain).
@@ -106,7 +116,7 @@ struct AudioSourceState {
     duration_frames: Option<f64>,
     ended: Option<Arc<dyn Fn() + Send + Sync>>,
     /// The ordered effect chain, run on the source's frames before its gain and pan.
-    effects: Vec<Box<dyn SoftwareAudioEffectProcessor>>,
+    effects: Vec<AudioEffectSlot>,
     gain: f32,
     pan: f32,
     playback_rate: f32,
@@ -656,33 +666,76 @@ fn audio_fade_gain(fade: AudioFade, frame: u64) -> f32 {
     return fade.from + (fade.to - fade.from) * (elapsed / duration);
 }
 
-// One fresh processor per effect from this mixer's factories, in chain order. An effect whose kind has
-// no factory, or whose factory declines it, is left out. The factories are cloned out of the registry
-// first, so neither the registry lock nor the graph lock is held while caller code runs.
-fn build_software_audio_effect_chain(
+// Take descriptor locks before the graph lock, once per distinct handle even when a chain
+// repeats it. Registry changes take effect on the next set, never halfway through a block.
+fn set_software_audio_effect_chain(
     state: &SoftwareAudioMixer,
     effects: &[AudioEffectRef],
     sample_rate: f32,
-) -> Vec<Box<dyn SoftwareAudioEffectProcessor>> {
-    let factories: Vec<Option<SoftwareAudioEffectProcessorFactory>> = {
-        let processors = state.effect_processors.read().unwrap();
+    select: impl Fn(&mut AudioGraphState) -> Option<&mut Vec<AudioEffectSlot>>,
+) -> bool {
+    let mut descriptors = BTreeMap::new();
+    for effect in effects {
+        descriptors
+            .entry(Arc::as_ptr(effect).cast::<()>())
+            .or_insert_with(|| effect.read().unwrap());
+    }
+    let requested: Vec<_> = {
+        let registry = state.effect_processors.read().unwrap();
         effects
             .iter()
-            .map(|effect| {
-                let kind = effect.read().unwrap().audio_effect_fields().kind.clone();
-                return processors.get(&kind).cloned();
+            .filter_map(|handle| {
+                let effect = &*descriptors[&Arc::as_ptr(handle).cast::<()>()];
+                let kind = &effect.audio_effect_fields().kind;
+                Some((effect, kind, registry.get(kind)?.clone()))
             })
             .collect()
     };
-    return effects
-        .iter()
-        .zip(factories)
-        .filter_map(|(effect, factory)| {
-            let factory = factory?;
-            let effect = effect.read().unwrap();
-            return factory(&*effect, sample_rate);
+    {
+        let mut audio = state.graph.lock().unwrap();
+        let Some(chain) = select(&mut audio) else {
+            return false;
+        };
+        // Check every slot before changing any of them. A replaced factory, descriptor type
+        // or device rate invalidates the state that was prepared for the old configuration.
+        if chain.len() == requested.len()
+            && chain
+                .iter()
+                .zip(&requested)
+                .all(|(slot, (effect, kind, factory))| {
+                    slot.kind == **kind
+                        && slot.descriptor == (*effect).type_id()
+                        && slot.sample_rate == sample_rate
+                        && slot.factory.ptr_eq(&Arc::downgrade(factory))
+                })
+        {
+            for (slot, (effect, _, _)) in chain.iter_mut().zip(&requested) {
+                if let Some(processor) = &mut slot.processor {
+                    processor.update(*effect, sample_rate);
+                }
+            }
+            return true;
+        }
+    }
+
+    // Factories and retired processors may allocate or run user destructors. Keep both
+    // outside the graph lock and publish a complete replacement in one swap.
+    let mut replacement = requested
+        .into_iter()
+        .map(|(effect, kind, factory)| AudioEffectSlot {
+            kind: kind.clone(),
+            descriptor: effect.type_id(),
+            factory: Arc::downgrade(&factory),
+            processor: factory(effect, sample_rate),
+            sample_rate,
         })
         .collect();
+    let mut audio = state.graph.lock().unwrap();
+    let Some(chain) = select(&mut audio) else {
+        return false;
+    };
+    std::mem::swap(chain, &mut replacement);
+    return true;
 }
 
 fn destroy_audio_bus(
@@ -953,7 +1006,9 @@ fn mix_audio_buses(
         };
         let mut buffer = bus_buffers.remove(&id).unwrap_or_else(|| vec![0.0; length]);
         for effect in &mut bus.effects {
-            effect.process(&mut buffer);
+            if let Some(processor) = &mut effect.processor {
+                processor.process(&mut buffer);
+            }
         }
         let pan = bus.pan.clamp(-1.0, 1.0);
         for (frame, pair) in buffer.chunks_exact_mut(2).enumerate() {
@@ -1105,7 +1160,9 @@ pub fn mix_software_audio_frames(
                 }
             }
             for effect in &mut source.effects {
-                effect.process(&mut frames);
+                if let Some(processor) = &mut effect.processor {
+                    processor.process(&mut frames);
+                }
             }
             for (frame, pair) in frames.chunks_exact_mut(2).enumerate() {
                 let (left, right) = (pair[0] * left_gain, pair[1] * right_gain);
@@ -1255,18 +1312,13 @@ fn set_audio_bus_effects(
     }) else {
         return false;
     };
-    // Factories are caller code: they run before the graph lock is taken, never under it.
-    let processors = build_software_audio_effect_chain(state, effects, sample_rate);
-    let mut audio = state.graph.lock().unwrap();
-    let Some((_, bus)) = audio
-        .buses
-        .get_mut(&bus.0)
-        .filter(|(owner, _)| *owner == graph)
-    else {
-        return false;
-    };
-    bus.effects = processors;
-    return true;
+    return set_software_audio_effect_chain(state, effects, sample_rate, |audio| {
+        audio
+            .buses
+            .get_mut(&bus.0)
+            .filter(|(owner, _)| *owner == graph)
+            .map(|(_, bus)| &mut bus.effects)
+    });
 }
 
 fn set_audio_bus_gain(
@@ -1435,14 +1487,12 @@ fn set_audio_source_effects(
     }) else {
         return false;
     };
-    // Factories are caller code: they run before the graph lock is taken, never under it.
-    let processors = build_software_audio_effect_chain(state, effects, sample_rate);
-    let mut audio = state.graph.lock().unwrap();
-    let Some(source) = audio.sources.get_mut(&source.0) else {
-        return false;
-    };
-    source.effects = processors;
-    return true;
+    return set_software_audio_effect_chain(state, effects, sample_rate, |audio| {
+        audio
+            .sources
+            .get_mut(&source.0)
+            .map(|source| &mut source.effects)
+    });
 }
 
 // Only buses on the source device can receive a copy.

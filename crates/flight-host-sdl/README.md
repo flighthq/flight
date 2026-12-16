@@ -152,13 +152,26 @@ Rust callers borrow the service mixer with `get_sdl_service_software_audio_mixer
 `flight_media_mixer::register_software_audio_effect_processor`. C callers use the creator-thread service
 handle with `flight_is_sdl_service_audio_effect_registered`, `flight_register_sdl_service_audio_effect_processor`
 and `flight_set_sdl_service_audio_builtin_enabled`. Registration changes affect future chains on this service.
-Existing chains keep their processors until replaced or destroyed.
+Existing chains keep their processors until the next set or destruction. Setting the same ordered
+kinds again with unchanged registrations and device rate updates each running processor in place.
 
 A C callback receives interleaved stereo samples, frame count, private scratch storage in floats, scratch
-length and sample rate. Each chain instance gets fresh zeroed storage before rendering. The callback
-must process in place without allocating, blocking, retaining pointers or reentering the mixer. Keep its
-code loaded until service destruction. Passing NULL removes a factory. Enabling a built-in restores
-its default factory.
+length and sample rate. The optional final registration argument, `update_fn`, receives a borrowed
+array of parameter floats, its length, the same scratch pointer and length, and the sample rate.
+It runs once with zeroed scratch on creation and again on matching sets between render blocks.
+The parameter order follows the descriptor fields.
+
+| Descriptor | Parameters |
+| --- | --- |
+| Filter | filter type as a number, frequency, gain, Q |
+| Delay | damping, delay time, feedback, left delay time, mix, right delay time |
+| Reverb | damping, decay time, mix, pre-delay |
+| Compressor | attack, knee, ratio, release, threshold |
+| Other | empty |
+
+Both callbacks must work in place without allocating, blocking, retaining pointers or reentering
+the mixer. Keep their code loaded until service destruction. A NULL process callback removes a
+factory. Enabling a built-in restores its default factory.
 
 | Contract slot | Filled | Backing and lifecycle |
 | --- | --- | --- |

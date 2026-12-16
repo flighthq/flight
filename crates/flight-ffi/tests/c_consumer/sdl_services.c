@@ -17,12 +17,19 @@
   } while (0)
 
 static atomic_bool processed;
+static atomic_bool updated;
+
+static void update_voice(const float *params, size_t length, float *scratch, size_t count, float rate) {
+  if (length != 4 || count != 2 || rate <= 0 || params[0] != 1.0f) return;
+  if (scratch[1] == 800.0f && params[1] == 1200.0f) atomic_store(&updated, true);
+  scratch[1] = params[1];
+}
 
 static void process_voice(float *samples, size_t frames, float *scratch, size_t count, float rate) {
-  if (count != 1 || rate <= 0 || frames == 0) return;
+  if (count != 2 || rate <= 0 || frames == 0) return;
   scratch[0] += 1;
   for (size_t i = 0; i < 2 * frames; ++i) samples[i] *= 0.5f;
-  atomic_store(&processed, true);
+  if (scratch[1] == 1200.0f) atomic_store(&processed, true);
 }
 
 struct bool_result {
@@ -195,12 +202,16 @@ int main(int argc, char **argv) {
   CHECK(flight_is_audio_stream_playing(audio_stream));
   /* Override the voice processor after installing the bus chain. */
   CHECK(flight_explain_audio_device_effect(audio, group_effects[0]) == 0);
-  CHECK(!flight_register_sdl_service_audio_effect_processor(host, NULL, 1, process_voice));
-  CHECK(!flight_register_sdl_service_audio_effect_processor(host, "AudioFilterEffect", SIZE_MAX, process_voice));
-  CHECK(flight_register_sdl_service_audio_effect_processor(host, "AudioFilterEffect", 1, process_voice));
+  CHECK(!flight_register_sdl_service_audio_effect_processor(host, NULL, 2, process_voice, update_voice));
+  CHECK(!flight_register_sdl_service_audio_effect_processor(host, "AudioFilterEffect", SIZE_MAX, process_voice, update_voice));
+  CHECK(flight_register_sdl_service_audio_effect_processor(host, "AudioFilterEffect", 2, process_voice, update_voice));
+  CHECK(flight_set_audio_filter_effect_frequency(high_pass, 800.0f) == 800.0f);
   CHECK(flight_set_audio_stream_effects(audio_stream, (const void *const *)group_effects, 1));
+  CHECK(flight_set_audio_filter_effect_frequency(high_pass, 1200.0f) == 1200.0f);
+  CHECK(flight_set_audio_stream_effects(audio_stream, (const void *const *)group_effects, 1));
+  CHECK(atomic_load(&updated));
   /* Replacing the factory cannot invalidate the installed stream processor. */
-  CHECK(flight_register_sdl_service_audio_effect_processor(host, "AudioFilterEffect", 0, NULL));
+  CHECK(flight_register_sdl_service_audio_effect_processor(host, "AudioFilterEffect", 0, NULL, NULL));
   CHECK(!flight_is_sdl_service_audio_effect_registered(host, "AudioFilterEffect"));
   CHECK(flight_set_sdl_service_audio_builtin_enabled(host, "AudioFilterEffect", true));
   void *voice_effects = flight_get_audio_stream_effects(audio_stream);

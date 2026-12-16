@@ -1730,8 +1730,12 @@ typedef struct FlightCallerWgpuOptions {\n\
             }
             let arg = format!("arg{index}");
             let callback = callback_parameter(&parameter.ty);
+            let typed_scalar_pointers = matches!(
+                name.as_str(),
+                "flight_build_particle_color_curve"
+                    | "flight_register_sdl_service_audio_effect_processor"
+            );
             if let Some(function) = callback {
-                let typed_scalar_pointers = name == "flight_build_particle_color_curve";
                 c_params.push(bare_fn_c_type(function, &arg, typed_scalar_pointers));
             } else {
                 let note = notes
@@ -1754,9 +1758,7 @@ typedef struct FlightCallerWgpuOptions {\n\
             }
             let call_carrier = callback.map_or_else(
                 || ty.c.clone(),
-                |function| {
-                    bare_fn_c_type(function, "", name == "flight_build_particle_color_curve")
-                },
+                |function| bare_fn_c_type(function, "", typed_scalar_pointers),
             );
             call_args.push(format!("({call_carrier}){arg}"));
             hl_params.push(format!("{} {arg}", ty.hl));

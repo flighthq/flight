@@ -13,11 +13,16 @@ use flight_audio_effects::{
 /// over interleaved stereo frames and must not allocate, block or touch the mixer.
 pub trait SoftwareAudioEffectProcessor: Send {
     fn process(&mut self, frames: &mut [f32]);
+
+    /// Apply a matching descriptor without discarding history. Runs on the setter thread between
+    /// render blocks under the graph lock. Like process, must not allocate, block or reenter.
+    fn update(&mut self, effect: &dyn AudioEffect, sample_rate: f32);
 }
 
 // flight-lint: allow(contract-vocabulary) the open processor family is a boxed trait object built by a shared factory callback, the Rust shape of a caller-supplied engine extension
 /// Builds a fresh processor for one effect descriptor at the device's sample rate, or `None` when
-/// the descriptor is not one it handles. It runs on the thread that sets a chain, never on the audio
+/// the descriptor type is unsupported. A declined slot stays bypassed until the chain shape changes.
+/// It runs on the thread that sets a chain, never on the audio
 /// thread, so it may allocate everything the processor needs up front.
 pub type SoftwareAudioEffectProcessorFactory = Arc<
     dyn Fn(&dyn AudioEffect, f32) -> Option<Box<dyn SoftwareAudioEffectProcessor>> + Send + Sync,
@@ -28,9 +33,10 @@ struct AudioDelayProcessor {
     damping: f32,
     low: [f32; 2],
     feedback: f32,
-    lines: [Vec<f32>; 2],
+    lines: Vec<[f32; 2]>,
+    taps: [usize; 2],
     mix: f32,
-    position: [usize; 2],
+    position: usize,
 }
 
 /// A second-order filter in direct form I, one history per channel.
@@ -48,28 +54,20 @@ fn create_audio_delay_processor(
     effect: &AudioDelayEffect,
     sample_rate: f32,
 ) -> AudioDelayProcessor {
-    let seconds = if effect.delay_time.is_finite() {
-        effect.delay_time.clamp(0.0, 10.0)
-    } else {
-        0.0
-    };
     let rate = finite_or(sample_rate, 48_000.0).clamp(1.0, 384_000.0);
-    let lines = [effect.left_delay_time, effect.right_delay_time].map(|tap| {
-        let time = if tap.is_finite() && tap > 0.0 {
-            tap.min(10.0)
-        } else {
-            seconds
-        };
-        vec![0.0; ((time * rate).round() as usize).max(1)]
-    });
-    return AudioDelayProcessor {
-        damping: finite_or(effect.damping, 0.0).clamp(0.0, 0.99),
+    // The write head advances independently of both taps. Moving a tap can reach older samples
+    // even after a sweep through shorter times, without resizing or copying a line.
+    let mut delay = AudioDelayProcessor {
+        damping: 0.0,
         low: [0.0; 2],
-        feedback: finite_or(effect.feedback, 0.0).clamp(0.0, 0.99),
-        lines,
-        mix: finite_or(effect.mix, 0.0).clamp(0.0, 1.0),
-        position: [0; 2],
+        feedback: 0.0,
+        lines: vec![[0.0; 2]; (rate * 10.0).round() as usize],
+        taps: [1; 2],
+        mix: 0.0,
+        position: 0,
     };
+    delay.update(effect, rate);
+    return delay;
 }
 
 // The coefficients are the standard second-order audio equalizer forms, normalized by a0. The shelves
@@ -173,15 +171,15 @@ fn finite_or(value: f32, fallback: f32) -> f32 {
 fn process_audio_delay(delay: &mut AudioDelayProcessor, frames: &mut [f32]) {
     for frame in frames.chunks_exact_mut(2) {
         for (channel, sample) in frame.iter_mut().enumerate() {
-            let position = delay.position[channel];
-            let line = &mut delay.lines[channel];
-            let repeat = line[position];
+            let read =
+                (delay.position + delay.lines.len() - delay.taps[channel]) % delay.lines.len();
+            let repeat = delay.lines[read][channel];
             let low = repeat * (1.0 - delay.damping) + delay.low[channel] * delay.damping;
             delay.low[channel] = low;
-            line[position] = *sample + low * delay.feedback;
-            delay.position[channel] = (position + 1) % line.len();
+            delay.lines[delay.position][channel] = *sample + low * delay.feedback;
             *sample = *sample * (1.0 - delay.mix) + repeat * delay.mix;
         }
+        delay.position = (delay.position + 1) % delay.lines.len();
     }
 }
 
@@ -203,11 +201,41 @@ impl SoftwareAudioEffectProcessor for AudioDelayProcessor {
     fn process(&mut self, frames: &mut [f32]) {
         process_audio_delay(self, frames);
     }
+
+    fn update(&mut self, effect: &dyn AudioEffect, sample_rate: f32) {
+        let any: &dyn std::any::Any = effect;
+        let Some(effect) = any.downcast_ref::<AudioDelayEffect>() else {
+            return;
+        };
+        let seconds = finite_or(effect.delay_time, 0.0).clamp(0.0, 10.0);
+        let rate = finite_or(sample_rate, 48_000.0).clamp(1.0, 384_000.0);
+        self.taps = [effect.left_delay_time, effect.right_delay_time].map(|tap| {
+            let time = if tap.is_finite() && tap > 0.0 {
+                tap.min(10.0)
+            } else {
+                seconds
+            };
+            ((time * rate).round() as usize).clamp(1, self.lines.len())
+        });
+        self.damping = finite_or(effect.damping, 0.0).clamp(0.0, 0.99);
+        self.feedback = finite_or(effect.feedback, 0.0).clamp(0.0, 0.99);
+        self.mix = finite_or(effect.mix, 0.0).clamp(0.0, 1.0);
+    }
 }
 
 impl SoftwareAudioEffectProcessor for AudioFilterProcessor {
     fn process(&mut self, frames: &mut [f32]) {
         process_audio_filter(self, frames);
+    }
+
+    fn update(&mut self, effect: &dyn AudioEffect, sample_rate: f32) {
+        let any: &dyn std::any::Any = effect;
+        if let Some(effect) = any.downcast_ref::<AudioFilterEffect>() {
+            *self = AudioFilterProcessor {
+                history: self.history,
+                ..create_audio_filter_processor(effect, sample_rate)
+            };
+        }
     }
 }
 
@@ -246,6 +274,16 @@ impl SoftwareAudioEffectProcessor for Compressor {
             frame[1] *= gain;
         }
     }
+
+    fn update(&mut self, effect: &dyn AudioEffect, sample_rate: f32) {
+        let any: &dyn std::any::Any = effect;
+        if let Some(effect) = any.downcast_ref::<AudioCompressorEffect>() {
+            *self = Compressor {
+                reduction: self.reduction,
+                ..create_compressor(effect, sample_rate)
+            };
+        }
+    }
 }
 
 // flight-lint: allow(contract-vocabulary) the registry owns boxed effect processors
@@ -256,6 +294,10 @@ pub fn create_software_audio_compressor_effect_processor(
 ) -> Option<Box<dyn SoftwareAudioEffectProcessor>> {
     let any: &dyn std::any::Any = effect;
     let effect = any.downcast_ref::<AudioCompressorEffect>()?;
+    return Some(Box::new(create_compressor(effect, sample_rate)));
+}
+
+fn create_compressor(effect: &AudioCompressorEffect, sample_rate: f32) -> Compressor {
     let coefficient = |seconds: f32| {
         if seconds > 0.0 {
             (-1.0 / (seconds * sample_rate.max(1.0))).exp()
@@ -263,14 +305,14 @@ pub fn create_software_audio_compressor_effect_processor(
             0.0
         }
     };
-    return Some(Box::new(Compressor {
+    return Compressor {
         attack: coefficient(finite_or(effect.attack, 0.003)),
         knee: finite_or(effect.knee, 6.0).clamp(0.0, 40.0),
         reduction: 0.0,
         release: coefficient(finite_or(effect.release, 0.25)),
         slope: 1.0 - 1.0 / finite_or(effect.ratio, 4.0).clamp(1.0, 20.0),
         threshold: finite_or(effect.threshold, -24.0).clamp(-100.0, 0.0),
-    }));
+    };
 }
 
 struct Reflection {
@@ -282,6 +324,7 @@ struct Reflection {
 
 struct Reverb {
     pre_delay: Vec<[f32; 2]>,
+    tap: usize,
     cursor: usize,
     lines: [Reflection; 4],
     damping: f32,
@@ -291,11 +334,15 @@ struct Reverb {
 impl SoftwareAudioEffectProcessor for Reverb {
     fn process(&mut self, frames: &mut [f32]) {
         for frame in frames.chunks_exact_mut(2) {
-            let mut input = [frame[0], frame[1]];
-            if !self.pre_delay.is_empty() {
-                std::mem::swap(&mut input, &mut self.pre_delay[self.cursor]);
-                self.cursor = (self.cursor + 1) % self.pre_delay.len();
-            }
+            let dry = [frame[0], frame[1]];
+            let length = self.pre_delay.len();
+            let input = if self.tap == 0 {
+                dry
+            } else {
+                self.pre_delay[(self.cursor + length - self.tap) % length]
+            };
+            self.pre_delay[self.cursor] = dry;
+            self.cursor = (self.cursor + 1) % length;
             // Orthogonal feedback mixes four unequal paths without adding loop gain.
             let [a, b, c, d] = self.lines.each_ref().map(|line| line.samples[line.cursor]);
             let paths = [a + b + c + d, a - b + c - d, a + b - c - d, a - b - c + d];
@@ -310,6 +357,22 @@ impl SoftwareAudioEffectProcessor for Reverb {
             }
         }
     }
+
+    fn update(&mut self, effect: &dyn AudioEffect, sample_rate: f32) {
+        let any: &dyn std::any::Any = effect;
+        let Some(effect) = any.downcast_ref::<AudioReverbEffect>() else {
+            return;
+        };
+        let rate = finite_or(sample_rate, 48_000.0).clamp(1.0, 384_000.0);
+        let decay = finite_or(effect.decay_time, 1.5).clamp(0.01, 30.0);
+        let pre_delay = finite_or(effect.pre_delay, 0.02).clamp(0.0, 1.0);
+        self.tap = ((rate * pre_delay).round() as usize).min(self.pre_delay.len());
+        self.damping = finite_or(effect.damping, 0.5).clamp(0.0, 0.99);
+        self.mix = finite_or(effect.mix, 0.3).clamp(0.0, 1.0);
+        for line in &mut self.lines {
+            line.feedback = 0.001_f32.powf(line.samples.len() as f32 / (rate * decay));
+        }
+    }
 }
 
 // flight-lint: allow(contract-vocabulary) the registry owns boxed effect processors
@@ -321,22 +384,23 @@ pub fn create_software_audio_reverb_effect_processor(
     let any: &dyn std::any::Any = effect;
     let effect = any.downcast_ref::<AudioReverbEffect>()?;
     let rate = finite_or(sample_rate, 48_000.0).clamp(1.0, 384_000.0);
-    let decay = finite_or(effect.decay_time, 1.5).clamp(0.01, 30.0);
-    let pre_delay = finite_or(effect.pre_delay, 0.02).clamp(0.0, 1.0);
     let lines = [0.0137, 0.0173, 0.0199, 0.0239].map(|seconds: f32| {
         let length = (seconds * rate).round().max(1.0) as usize;
         Reflection {
             samples: vec![0.0; length],
             cursor: 0,
-            feedback: 0.001_f32.powf(length as f32 / (rate * decay)),
+            feedback: 0.0,
             low: 0.0,
         }
     });
-    return Some(Box::new(Reverb {
-        pre_delay: vec![[0.0; 2]; (rate * pre_delay).round() as usize],
+    let mut reverb = Reverb {
+        pre_delay: vec![[0.0; 2]; rate.round() as usize],
+        tap: 0,
         cursor: 0,
         lines,
-        damping: finite_or(effect.damping, 0.5).clamp(0.0, 0.99),
-        mix: finite_or(effect.mix, 0.3).clamp(0.0, 1.0),
-    }));
+        damping: 0.0,
+        mix: 0.0,
+    };
+    reverb.update(effect, rate);
+    return Some(Box::new(reverb));
 }
