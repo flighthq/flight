@@ -626,13 +626,22 @@ pub fn get_screen_closest_display_mode(
     height: f64,
     refresh_rate: f64,
 ) -> Option<ScreenMode> {
-    if !width.is_finite() || width <= 0.0 || !height.is_finite() || height <= 0.0 || !refresh_rate.is_finite() {
+    if !width.is_finite()
+        || width <= 0.0
+        || !height.is_finite()
+        || height <= 0.0
+        || !refresh_rate.is_finite()
+    {
         return None;
     }
     let mut best = None;
     let mut score = (f64::INFINITY, f64::INFINITY);
     for mode in modes {
-        if !mode.width.is_finite() || mode.width <= 0.0 || !mode.height.is_finite() || mode.height <= 0.0 {
+        if !mode.width.is_finite()
+            || mode.width <= 0.0
+            || !mode.height.is_finite()
+            || mode.height <= 0.0
+        {
             continue;
         }
         let rate = if refresh_rate <= 0.0 {

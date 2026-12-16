@@ -1889,7 +1889,9 @@ fn live_presentation_surface(state: Arc<ProviderState>) -> WgpuPresentationSurfa
 }
 
 fn monitor_refresh_rate(millihertz: Option<u32>) -> f64 {
-    return millihertz.filter(|rate| *rate > 0).map_or(-1.0, |rate| f64::from(rate) / 1000.0);
+    return millihertz
+        .filter(|rate| *rate > 0)
+        .map_or(-1.0, |rate| f64::from(rate) / 1000.0);
 }
 
 fn monitor_to_screen(
