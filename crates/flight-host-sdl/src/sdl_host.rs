@@ -2894,7 +2894,11 @@ pub fn run_sdl_host(
 ) -> Result<(), SdlHostFailure> {
     let slot = std::cell::RefCell::new(host);
     let result = run_sdl_host_with_access(
-        || Ok(Some(std::cell::RefMut::map(slot.borrow_mut(), |host| &mut **host))),
+        || {
+            Ok(Some(std::cell::RefMut::map(slot.borrow_mut(), |host| {
+                &mut **host
+            })))
+        },
         frame,
     )?;
     if result.is_none() {
@@ -2912,7 +2916,9 @@ pub fn run_sdl_host_with_access<H: std::ops::DerefMut<Target = SdlHost>>(
 ) -> Result<Option<i32>, SdlHostFailure> {
     loop {
         let time = {
-            let Some(mut host) = access()? else { return Ok(Some(0)) };
+            let Some(mut host) = access()? else {
+                return Ok(Some(0));
+            };
             if let SdlPumpStatus::Exit(code) = pump_sdl_host(&mut host)? {
                 return Ok(Some(code));
             }

@@ -14,10 +14,14 @@ fn exercise(kind: NativeBackendKind, create: impl Fn(&NativeEventLoop) -> Native
             called = true;
             assert!(time >= 0.0);
             assert!(borrow_sdl_native_window(&first).is_some());
-            assert_eq!(pump_native_event_loop(&owner), NativePumpStatus::Unavailable);
+            assert_eq!(
+                pump_native_event_loop(&owner),
+                NativePumpStatus::Unavailable
+            );
             assert!(!destroy_native_window(&first));
             return false;
-        }).unwrap();
+        })
+        .unwrap();
         assert!(called);
     } else {
         assert!(request_native_window_exit(&first));

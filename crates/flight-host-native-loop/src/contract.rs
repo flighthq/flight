@@ -401,7 +401,9 @@ pub fn run_sdl_native_window(
             if owns_event_loop && parent.exit_requested.get() {
                 return Ok(None);
             }
-            return borrow_sdl_native_window_mut(window).map(Some).ok_or_else(busy);
+            return borrow_sdl_native_window_mut(window)
+                .map(Some)
+                .ok_or_else(busy);
         },
         frame,
     )?;
