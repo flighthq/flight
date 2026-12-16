@@ -9,6 +9,7 @@
 mod translate_glsl_to_wgsl;
 
 pub use translate_glsl_to_wgsl::GlslShaderStage;
+pub use translate_glsl_to_wgsl::explain_glsl_to_wgsl;
 #[cfg(feature = "wgpu-effects")]
 pub use translate_glsl_to_wgsl::register_wgpu_custom_shader_glsl_source;
 pub use translate_glsl_to_wgsl::translate_glsl_to_wgsl;

@@ -40,6 +40,7 @@ fn custom_shader_effect_bindings_cross_the_native_surface() {
 #[test]
 fn glsl_translation_crosses_the_native_surface_only_with_the_feature() {
     for name in [
+        "explain_glsl_to_wgsl",
         "register_wgpu_custom_shader_glsl_source",
         "translate_glsl_to_wgsl",
     ] {

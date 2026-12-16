@@ -14,6 +14,12 @@ pub enum GlslShaderStage {
     Vertex,
 }
 
+/// Returns the same diagnostic as a refused translation, or `None` for supported source.
+/// This runs the full translation, including validation of the generated WGSL.
+pub fn explain_glsl_to_wgsl(source: &str, stage: GlslShaderStage) -> Option<String> {
+    return translate_glsl_to_wgsl(source, stage).err();
+}
+
 // A uniform struct member that std140 lays out as an array of scalars or two-component vectors on a
 // 16-byte stride. WGSL cannot state an array stride, and its natural stride for these elements is
 // smaller, so the member is written as an array of `@size(16)` wrapper structs instead.

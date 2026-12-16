@@ -55,7 +55,6 @@ fn main() {
     let ffi_dir = options.ffi_dir.clone();
 
     let crates_dir = find_crates_dir();
-    let exports = parse::scan_all_crates(&crates_dir);
     let field_offsets = offsets_path
         .as_ref()
         .map(|p| offsets::load_offsets(p))
@@ -64,6 +63,10 @@ fn main() {
     let mut ffi_surface = ffi_dir
         .as_ref()
         .map(|dir| ffi_surface::load_ffi_surface(dir));
+    let glsl = ffi_surface.as_ref().is_some_and(|surface| {
+        surface.c.contains_key("flight_translate_glsl_to_wgsl")
+    });
+    let exports = parse::scan_binding_crates(&crates_dir, glsl);
     let owned_return_frees = ffi_dir
         .as_ref()
         .map(|dir| ffi_surface::load_owned_return_frees(dir))

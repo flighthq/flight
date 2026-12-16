@@ -91,6 +91,17 @@ haxe --no-output \
     --macro "include(\"flight\", true, [\"flight._hl\", \"flight._cpp\"${JS_IGNORE:+, $JS_IGNORE}])" \
     2>&1
 
+if [[ ",${GENERATE_ARGS[1]:-}," == *,glsl-to-wgsl,* ]]; then
+    for target in hl cpp; do
+        haxe --no-output -cp "$WORK_DIR/haxe" \
+            -cp "$REPO_DIR/crates/flight-bindgen/tests/fixtures" \
+            "--$target" /dev/null -main GlslToWgslTypeCheck
+    done
+elif [ -f "$WORK_DIR/haxe/flight/GlslToWgsl.hx" ]; then
+    echo "Unexpected GLSL translation bindings without glsl-to-wgsl" >&2
+    exit 1
+fi
+
 # With the GL section generated, its scene 2D proxies must flow from create to prepare uncast.
 if [ -f "$WORK_DIR/haxe/flight/HostGl.hx" ]; then
     for target in hl cpp; do

@@ -494,11 +494,20 @@ fn relocate_synthesized_frees(
     }
 }
 
+#[cfg(test)]
 pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
+    return scan_binding_crates(crates_dir, false);
+}
+
+pub fn scan_binding_crates(crates_dir: &Path, glsl: bool) -> Vec<CrateExports> {
+    let mut crates = SCAN_CRATES.to_vec();
+    if glsl {
+        crates.push("flight-glsl-to-wgsl");
+    }
     let mut enum_names = BTreeSet::new();
     let mut numeric_enum_names = BTreeSet::new();
     let mut scalar_alias_definitions: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for dir_name in SCAN_CRATES {
+    for dir_name in &crates {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
             continue;
@@ -541,7 +550,7 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
     let mut seen_names: BTreeSet<String> = BTreeSet::new();
     let mut declared_types: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
-    for dir_name in SCAN_CRATES {
+    for dir_name in &crates {
         let src_dir = crates_dir.join(dir_name).join("src");
         if !src_dir.exists() {
             continue;
@@ -558,7 +567,11 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
         let enums = collect_pub_enums(&src_dir);
 
         let mut exported_fns = Vec::new();
-        for func in fns {
+        for mut func in fns {
+            // Mirror the generated C wrapper's Result<String, String> -> nullable string.
+            if func.name == "translate_glsl_to_wgsl" && func.ret.as_deref() == Some("Result<String, String>") {
+                func.ret = Some("Option<String>".into());
+            }
             if SKIP_FN_PREFIXES.iter().any(|p| func.name.starts_with(p)) {
                 continue;
             }

@@ -1989,6 +1989,20 @@ fn erased_signal_payload_relay_is_type_checked_under_sanitizers() {
     }
 }
 
+#[cfg(feature = "glsl-to-wgsl")]
+#[test]
+fn glsl_to_wgsl_translates_and_explains_from_c() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::GlslToWgsl,
+        "glsl_to_wgsl.c",
+        "glsl_to_wgsl",
+        true,
+        false,
+    ) {
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "glsl translation ok");
+    }
+}
+
 #[cfg(feature = "host-headless")]
 #[test]
 fn headless_host_section_links_and_runs_under_sanitizers() {
@@ -3787,6 +3801,8 @@ fn build_static_library_with_cargo(library: Library) -> PathBuf {
         .current_dir(env!("CARGO_MANIFEST_DIR"));
     let isolated_build = match library {
         Library::Default => None,
+        #[cfg(feature = "glsl-to-wgsl")]
+        Library::GlslToWgsl => Some(("glsl-to-wgsl", "flight-ffi-glsl-to-wgsl")),
         Library::HostHeadless => Some(("host-headless", "flight-ffi-host-headless")),
         #[cfg(feature = "host-audio-codecs")]
         Library::HostAudioCodecs => Some(("host-audio-codecs", "flight-ffi-host-audio-codecs")),
@@ -3980,6 +3996,8 @@ fn static_library_is_selected_with(
 fn static_library_identifier(library: Library) -> &'static str {
     return match library {
         Library::Default => "default",
+        #[cfg(feature = "glsl-to-wgsl")]
+        Library::GlslToWgsl => "glsl-to-wgsl",
         #[cfg(feature = "host-audio-codecs")]
         Library::HostAudioCodecs => "host-audio-codecs",
         Library::HostHeadless => "host-headless",
@@ -4059,6 +4077,8 @@ fn static_library_identifier(library: Library) -> &'static str {
 fn static_library_identifier_is_available(identifier: &str) -> bool {
     return match identifier {
         "default" | "host-headless" | "stand-in-wgpu-host" => true,
+        #[cfg(feature = "glsl-to-wgsl")]
+        "glsl-to-wgsl" => true,
         #[cfg(feature = "host-audio-codecs")]
         "host-audio-codecs" => true,
         #[cfg(feature = "host-openal")]
@@ -4632,6 +4652,8 @@ fn z_write_census_includes(work_dir: &Path, through_hashlink: bool) -> Vec<Strin
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 enum Library {
     Default,
+    #[cfg(feature = "glsl-to-wgsl")]
+    GlslToWgsl,
     #[cfg(feature = "host-audio-codecs")]
     HostAudioCodecs,
     HostHeadless,

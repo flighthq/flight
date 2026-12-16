@@ -7589,6 +7589,7 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
         ],
         "glsl-to-wgsl" if is_cargo_feature_enabled("CARGO_FEATURE_GLSL_TO_WGSL") => &[
             "GlslShaderStage",
+            "explain_glsl_to_wgsl",
             "register_wgpu_custom_shader_glsl_source",
             "translate_glsl_to_wgsl",
         ],

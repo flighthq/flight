@@ -370,6 +370,28 @@ fn emit_dispatch_function(
         .map(|(carrier, optional)| native_node_type("flight", carrier, optional))
         .or_else(|| native_node_function_return(signature))
         .unwrap_or_else(|| return_kind_to_haxe(&ret_kind, emitted_enums));
+    // These native shader queries return owned UTF-8. Copy the bytes before freeing them
+    // and preserve NULL for either a failed translation or an absent diagnostic.
+    if native && module_name == "GlslToWgsl" && matches!(ret_kind, ReturnKind::OptionString) {
+        let params = haxe_params.join(", ");
+        let sig = format!(r#"#if (hl || cpp)
+extern inline function {haxe_name}({params}):Null<String> {{
+#if hl
+    var raw = flight._hl._fn.{module_name}.{haxe_name}(@:privateAccess source.toUtf8(), stage);
+    if (raw == null) return null;
+    var value = @:privateAccess String.fromUTF8(raw);
+    flight._hl.NativeStringFfi.freeString(raw);
+#else
+    var raw = flight._cpp._fn.{module_name}.{haxe_name}(cast source, stage);
+    if (raw == null) return null;
+    var value:String = (cast raw : cpp.ConstCharStar);
+    flight._cpp.NativeStringFfi.freeString(untyped __cpp__("const_cast<char *>({{0}})", raw));
+#end
+    return value;
+}}
+#end"#);
+        return Some((sig, haxe_name));
+    }
     let has_return = haxe_ret != "Void";
     let needs_ret_cast = matches!(
         ret_kind,
