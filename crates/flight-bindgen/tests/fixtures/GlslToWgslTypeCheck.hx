@@ -1,5 +1,8 @@
 import flight.GlslShaderStage;
 
+#if cpp
+@:buildXml("<files id='haxe'><compilerflag value='-I@FLIGHT_FFI_INCLUDE@'/><compilerflag value='-include'/><compilerflag value='@FLIGHT_FFI_HEADER@'/></files><target id='haxe'><lib name='-L@FLIGHT_FFI_LIBRARY@'/><lib name='-lflight_ffi'/><flag value='-Wl,-rpath,@FLIGHT_FFI_LIBRARY@'/></target>")
+#end
 class GlslToWgslTypeCheck {
 	static function main():Void {
 		var source = "#version 450\nlayout(location=0) out vec4 color; void main() { color = vec4(1.0); }";
