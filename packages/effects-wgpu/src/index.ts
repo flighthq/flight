@@ -29,6 +29,8 @@ export { wgpuCompositeEffectRunner, registerWgpuCompositeEffect } from './wgpuCo
 export { wgpuContactShadowsEffectRunner, registerWgpuContactShadowsEffect } from './wgpuContactShadowsEffect.ts';
 export { wgpuConvolutionEffectRunner, registerWgpuConvolutionEffect } from './wgpuConvolutionEffect.ts';
 export {
+  MAX_CONVOLUTION_EFFECT_WGPU_LARGE_KERNEL_SIZE,
+  applyConvolutionEffectLargeKernelToWgpu,
   wgpuConvolutionEffectLargeKernelRunner,
   registerWgpuConvolutionEffectLargeKernel,
 } from './wgpuConvolutionEffectLargeKernel.ts';
