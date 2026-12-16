@@ -5,7 +5,6 @@ import type { WgpuDevice } from './WgpuDevice.ts';
 import type { WgpuCustomDrawTarget } from './WgpuRenderPass.ts';
 import type {
   WgpuBlendState,
-  WgpuCompareFunction,
   WgpuCullMode,
   WgpuFrontFace,
   WgpuIndexFormat,
@@ -14,7 +13,7 @@ import type {
   WgpuVertexAttribute,
   WgpuVertexStepMode,
 } from './WgpuRenderPipeline.ts';
-import type { WgpuSampler } from './WgpuSampler.ts';
+import type { WgpuCompareFunction, WgpuSampler } from './WgpuSampler.ts';
 import type { WgpuShaderModule } from './WgpuShaderModule.ts';
 import type { WgpuTextureView, WgpuTextureViewDimension } from './WgpuTextureView.ts';
 
