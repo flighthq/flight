@@ -201,25 +201,30 @@ fn sdl_service_power_keep_awake_holds_per_owner_from_c() {
         std::process::id()
     ));
     std::fs::create_dir(&root).unwrap();
-    let result = Command::new(&consumer.executable)
+    let mut command = Command::new(&consumer.executable);
+    command
         .arg(root.canonicalize().unwrap())
         .env("SDL_AUDIO_DRIVER", "dummy")
         .env("SDL_AUDIODRIVER", "dummy")
         .env("SDL_VIDEO_DRIVER", "dummy")
         .env("SDL_VIDEODRIVER", "dummy")
-        .output();
+        .env_remove("SDL_VIDEO_ALLOW_SCREENSAVER");
+    let default = command.output();
+    let suspended = command.env("SDL_VIDEO_ALLOW_SCREENSAVER", "0").output();
     std::fs::remove_dir_all(root).unwrap();
-    let result = result.unwrap();
-    assert!(
-        result.status.success(),
-        "SDL service keep-awake C consumer failed: {}{}",
-        String::from_utf8_lossy(&result.stdout),
-        String::from_utf8_lossy(&result.stderr),
-    );
-    assert_eq!(
-        String::from_utf8_lossy(&result.stdout).trim(),
-        "flight-ffi sdl service keep-awake: ok"
-    );
+    for (case, result) in [("default", default), ("suspended", suspended)] {
+        let result = result.unwrap();
+        assert!(
+            result.status.success(),
+            "SDL service keep-awake C consumer failed ({case}): {}{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr),
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&result.stdout).trim(),
+            "flight-ffi sdl service keep-awake: ok"
+        );
+    }
 }
 
 // The open-file dialog runs through SDL's zenity driver. A `zenity` script first on PATH stands in for

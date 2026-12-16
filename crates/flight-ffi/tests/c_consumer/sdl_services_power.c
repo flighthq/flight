@@ -6,6 +6,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "flight_ffi.h"
 #include "power_keep_awake.h"
@@ -20,8 +21,6 @@
   } while (0)
 
 /* Declared here so the test needs no SDL headers. */
-extern bool SDL_DisableScreenSaver(void);
-extern bool SDL_EnableScreenSaver(void);
 extern bool SDL_ScreenSaverEnabled(void);
 
 static bool acquire_display(void *capability) {
@@ -51,19 +50,24 @@ int main(int argc, char **argv) {
   CHECK(wrong_kind != NULL && wrong_kind != first_keep_awake);
   CHECK(!flight_is_power_keep_awake_active(wrong_kind));
   CHECK(!acquire_display(wrong_kind));
-  CHECK(verify_async_display_keep_awake(first_keep_awake));
-
-  bool default_enabled = SDL_ScreenSaverEnabled();
-  if (!default_enabled) {
-    /* SDL flips its switch before the dummy driver refuses; a refused acquire puts it back. */
-    (void)SDL_EnableScreenSaver();
+  /* The harness starts fresh processes with the hint unset and explicitly disabled. */
+  if (getenv("SDL_VIDEO_ALLOW_SCREENSAVER") == NULL) {
+    /* Dummy refuses inhibition. SDL flips its switch first, so the host must put it back. */
     CHECK(SDL_ScreenSaverEnabled());
-    CHECK(!acquire_display(first_keep_awake));
+    struct power_completion refused = {0};
+    flight_acquire_power_keep_awake(first_keep_awake, -1, complete_keep_awake_acquire, &refused);
+    CHECK(refused.calls == 1 && !refused.succeeded);
     CHECK(!flight_is_power_keep_awake_active(first_keep_awake));
     CHECK(SDL_ScreenSaverEnabled());
-    (void)SDL_DisableScreenSaver();
+    CHECK(flight_destroy_sdl_service_host(first));
+    puts("flight-ffi sdl service keep-awake: ok");
+    return 0;
   }
 
+  /* An already suspended display needs no driver transition, even on the last release. */
+  CHECK(!SDL_ScreenSaverEnabled());
+  CHECK(verify_async_display_keep_awake(first_keep_awake));
+  CHECK(!SDL_ScreenSaverEnabled());
   FlightSdlServiceHost *second = flight_create_sdl_service_host(argv[1], "flight-power-second");
   CHECK(second != NULL);
   void *second_keep_awake = flight_get_sdl_service_host_power_keep_awake(second);
@@ -83,7 +87,7 @@ int main(int argc, char **argv) {
   CHECK(flight_is_power_keep_awake_active(first_keep_awake));
 
   CHECK(release_display(first_keep_awake));
-  CHECK(SDL_ScreenSaverEnabled() == default_enabled);
+  CHECK(!SDL_ScreenSaverEnabled());
   CHECK(flight_destroy_sdl_service_host(first));
   CHECK(!flight_is_power_keep_awake_active(first_keep_awake));
   puts("flight-ffi sdl service keep-awake: ok");
