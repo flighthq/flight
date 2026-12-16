@@ -369,6 +369,15 @@ of section L applies: a test that fails before and passes after, or a test provi
    pointer on winit; the GLSL translator's output for a uniform array of two-component vectors; whether
    the wgpu cache composite ignores a node's colour matrix.
 
+10. **SDL turns the screen saver off when video starts**, so a display keep-awake hold has nothing to
+    give back when it is released. Let the screen saver run by default unless the application already
+    chose, so that a keep-awake hold is the only thing that stops it. Test hold and release.
+11. **Window state on X11 under winit.** A caller subscribed to state, visibility and expose sees only
+    "hide" when the window is minimised and only "show" when it is restored; the minimised and restored
+    state changes do not arrive, and neither do hide on unmap nor show on map. An earlier test passed
+    under one window manager. Reproduce with a real iconify, de-iconify, unmap and map sequence under
+    more than one window manager and deliver each state change once.
+
 ### M2. Capabilities (merge with the matching L3 item where one is open)
 
 1. **Convolution kernels up to 15 by 15** on GL and wgpu, Rust and TypeScript; GL at high precision. The
