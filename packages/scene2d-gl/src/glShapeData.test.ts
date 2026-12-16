@@ -34,10 +34,13 @@ const destroySurface = vi.fn();
 
 function emptyData(): GlShapeRendererData {
   const out = allocateEntity<GlShapeRendererData>();
+  out.allocH = 0;
+  out.allocW = 0;
   out.image = null;
   out.lastContentId = -1;
   out.lastH = 0;
-  out.lastPixelRatio = 0;
+  out.lastPixelRatioX = 0;
+  out.lastPixelRatioY = 0;
   out.lastW = 0;
   out.meshVersion = -1;
   out.meshes = null;

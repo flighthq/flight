@@ -241,7 +241,7 @@ describe('drawGlRichText', () => {
       return surface;
     };
     const renderProxy = makeRichTextNode();
-    const premade = (renderProxy.rendererData as { surface: CanvasSurface }).surface;
+    const premade = (renderProxy.rendererData as RendererData & { surface: CanvasSurface }).surface;
     vi.spyOn(premade.context, 'measureText').mockImplementation(
       (t: string) => ({ width: t.length * 7 }) as TextMetrics,
     );

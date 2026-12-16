@@ -281,7 +281,7 @@ describe('drawWgpuRasterShape', () => {
     const node = screenNode(1, 1);
     drawWgpuRasterShape(state, node);
     const runtime = getWgpuRenderStateRuntime(state);
-    const image = getWgpuShapeData(node.rendererData!).image!;
+    const image = getWgpuShapeData(node.rendererData!)!.image!;
     const outgrown = runtime.context.textureSourcePremultipliedTextureCache.get(image)!.texture;
     const destroy = vi.spyOn(outgrown, 'destroy');
     node.transform2D.a = 2;

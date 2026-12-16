@@ -87,8 +87,11 @@ function emptyData(): WgpuShapeRendererData {
   const out = allocateEntity<WgpuShapeRendererData>();
   out.image = null;
   out.surface = null;
+  out.allocH = 0;
+  out.allocW = 0;
   out.lastContentId = -1;
-  out.lastPixelRatio = 0;
+  out.lastPixelRatioX = 0;
+  out.lastPixelRatioY = 0;
   out.lastW = 0;
   out.lastH = 0;
   out.meshVersion = -1;

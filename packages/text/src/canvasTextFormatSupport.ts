@@ -48,9 +48,9 @@ export function resolveCanvasTextFormat(
 // `ranges` with each format resolved for `support`. Returns `ranges` itself when every format is applied
 // as written, so a context that supports both properties costs no allocation.
 export function resolveCanvasTextFormatRanges(
-  ranges: TextFormatRange[],
+  ranges: readonly TextFormatRange[],
   support: Readonly<CanvasTextFormatSupport>,
-): TextFormatRange[] {
+): readonly TextFormatRange[] {
   let out: TextFormatRange[] | null = null;
   for (let i = 0; i < ranges.length; i++) {
     const range = ranges[i];

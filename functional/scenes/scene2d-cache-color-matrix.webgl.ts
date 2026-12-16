@@ -1,5 +1,5 @@
 import { createWebImageResourceFromCanvas } from '@flighthq/host-web';
-import type { Bitmap, Node2D } from '@flighthq/sdk';
+import type { Bitmap, GlRenderState, Node2D } from '@flighthq/sdk';
 import {
   addNodeChild,
   addTextureAtlasRegion,
@@ -47,7 +47,9 @@ const target = await createFunctionalTarget({
     'composited from it. A red middle or right square means that route dropped the matrix. Every other ' +
     'pixel is black.',
 });
-registerGlColorAdjustmentMaterialFeature(target.state);
+// This file runs only on the webgl backend, so the harness state is a GlRenderState.
+const state = target.state as GlRenderState;
+registerGlColorAdjustmentMaterialFeature(state);
 
 function makeSprite(color: string, x: number, swapped: boolean): Node2D {
   const element = document.createElement('canvas');
@@ -80,13 +82,13 @@ addNodeChild(root, makeSprite('rgb(255,0,0)', 320, true));
 addNodeChild(root, makeSprite('rgb(0,0,255)', 60, false));
 
 const cache = createRenderCache();
-const cacheState = createGlCacheState(target.state, {
-  ...target.state.registries,
-  pixelRatio: target.state.pixelRatio,
-  sceneGraphSyncPolicy: target.state.sceneGraphSyncPolicy,
+const cacheState = createGlCacheState(state, {
+  ...state.registries,
+  pixelRatio: state.pixelRatio,
+  sceneGraphSyncPolicy: state.sceneGraphSyncPolicy,
 });
-refreshGlRenderCache(target.state, cacheState, cache, cached);
-useRenderCache(target.state, cached, cache);
+refreshGlRenderCache(state, cacheState, cache, cached);
+useRenderCache(state, cached, cache);
 
 target.render(root);
 

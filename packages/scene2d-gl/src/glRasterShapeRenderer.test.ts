@@ -30,6 +30,7 @@ afterEach(() => {
 
 import { glRasterShapeRenderer, drawGlRasterShape } from './glRasterShapeRenderer.ts';
 import { registerGlShapeRasterizer } from './glShapeRasterizer.ts';
+import type { GlShapeRendererData } from './glShapeRendererData.ts';
 import { registerGlStandardMaterial } from './glStandardMaterial.ts';
 import { createGlState } from './glTestHelper.ts';
 
@@ -217,7 +218,7 @@ describe('drawGlRasterShape', () => {
     registerGlStandardMaterial(state);
     registerGlShapeRasterizer(state, vi.fn());
     const node = screenNode(100, 100);
-    (node.rendererData as { maxTextureSize: number }).maxTextureSize = 512;
+    (node.rendererData as GlShapeRendererData).maxTextureSize = 512;
 
     drawGlRasterShape(state, node);
 

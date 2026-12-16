@@ -18,6 +18,7 @@ import { BatchFormat, getRenderStateRuntime, registerNodeRenderer } from '@fligh
 import type { RenderProxy2D } from '@flighthq/render/contract';
 import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/contract';
 import { createTextLabel, TextLabelKind } from '@flighthq/text/contract';
+import type { TextLabel } from '@flighthq/text/contract';
 import * as textlayout from '@flighthq/textlayout/contract';
 import { computeTextLayout } from '@flighthq/textlayout/contract';
 import type * as TextLayoutContract from '@flighthq/textlayout/contract';

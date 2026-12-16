@@ -1,5 +1,5 @@
 import { createWebImageResourceFromCanvas } from '@flighthq/host-web';
-import type { Bitmap, Node2D } from '@flighthq/sdk';
+import type { Bitmap, WgpuRenderState, Node2D } from '@flighthq/sdk';
 import {
   addNodeChild,
   addTextureAtlasRegion,
@@ -47,7 +47,9 @@ const target = await createFunctionalTarget({
     'composited from it. A red middle or right square means that route dropped the matrix. Every other ' +
     'pixel is black.',
 });
-registerWgpuColorAdjustmentMaterialFeature(target.state);
+// This file runs only on the webgpu backend, so the harness state is a WgpuRenderState.
+const state = target.state as WgpuRenderState;
+registerWgpuColorAdjustmentMaterialFeature(state);
 
 function makeSprite(color: string, x: number, swapped: boolean): Node2D {
   const element = document.createElement('canvas');
@@ -80,14 +82,14 @@ addNodeChild(root, makeSprite('rgb(255,0,0)', 320, true));
 addNodeChild(root, makeSprite('rgb(0,0,255)', 60, false));
 
 const cache = createRenderCache();
-const cacheState = createWgpuCacheState(target.state, target.state.deviceState, {
-  ...target.state.registries,
-  format: target.state.format,
-  pixelRatio: target.state.pixelRatio,
-  sceneGraphSyncPolicy: target.state.sceneGraphSyncPolicy,
+const cacheState = createWgpuCacheState(state, state.deviceState, {
+  ...state.registries,
+  format: state.format,
+  pixelRatio: state.pixelRatio,
+  sceneGraphSyncPolicy: state.sceneGraphSyncPolicy,
 });
-refreshWgpuRenderCache(target.state, cacheState, cache, cached);
-useRenderCache(target.state, cached, cache);
+refreshWgpuRenderCache(state, cacheState, cache, cached);
+useRenderCache(state, cached, cache);
 
 target.render(root);
 
