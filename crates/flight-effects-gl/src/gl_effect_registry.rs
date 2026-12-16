@@ -18,6 +18,61 @@ use flight_render_gl::GlRenderState;
 
 use crate::contract::{GlEffectRegistration, GlEffectResolver, GlEffectRunner};
 
+/// Applies a registered effect synchronously using a temporary target pool. Both targets
+/// and any scene attachments must belong to the current context. Restores the drawing
+/// state and releases intermediate textures on errors and runner panics.
+pub fn apply_registered_gl_effect(
+    state: &mut GlRenderState,
+    kind: &str,
+    source: &flight_render_gl::GlTextureRenderTarget,
+    destination: &flight_render_gl::GlTextureRenderTarget,
+    effect: &dyn Effect,
+    scene_depth_texture: Option<glow::NativeTexture>,
+    scene_velocity_texture: Option<glow::NativeTexture>,
+) -> bool {
+    use flight_render_gl::{create_gl_texture_render_target_pool, destroy_gl_texture_render_target_pool, with_gl_render_state};
+    use glow::HasContext;
+    let Some(runner) = get_gl_effect_runner(state, kind) else {
+        return false;
+    };
+    if source.destroyed || destination.destroyed || source.texture == destination.texture
+        || scene_depth_texture == Some(destination.texture)
+        || scene_velocity_texture == Some(destination.texture)
+        || state.gl_runtime.borrow().current_pass.is_some()
+    {
+        return false;
+    }
+    if !std::rc::Rc::ptr_eq(&state.gl, &source.gl)
+        || !std::rc::Rc::ptr_eq(&state.gl, &destination.gl)
+    {
+        return false;
+    }
+    // SAFETY: the caller has made the owning context current for this synchronous operation.
+    for _ in 0..8 {
+        if unsafe { state.gl.get_error() } == glow::NO_ERROR {
+            break;
+        }
+    }
+    let mut pool = create_gl_texture_render_target_pool();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        with_gl_render_state(state, |state| {
+            let mut context = crate::GlEffectContext {
+                state,
+                source,
+                dest: destination,
+                pool: &mut pool,
+                scene_depth_texture,
+                scene_velocity_texture,
+            };
+            return runner(&mut context, effect);
+        })
+    }));
+    destroy_gl_texture_render_target_pool(&mut pool);
+    // SAFETY: the same context remains current after the state bracket exits.
+    let clean = unsafe { state.gl.get_error() } == glow::NO_ERROR;
+    return matches!(result, Ok(Ok(()))) && clean;
+}
+
 fn get_gl_effect_registration(state: &GlRenderState, kind: &str) -> Option<GlEffectRegistration> {
     return state
         .gl_registries

@@ -116,3 +116,19 @@ mod upload_gl_compressed_texture_container {
         ));
     }
 }
+
+mod select_gl_compressed_texture_format {
+    use crate::gl_test_helper::make_compressed_support;
+    use flight_render_gl::select_gl_compressed_texture_format;
+
+    #[test]
+    fn preserves_indices_and_preference_among_supported_formats() {
+        let mut support = make_compressed_support();
+        assert_eq!(select_gl_compressed_texture_format(&support, ["bc1", "bc3"]), None);
+        support.s3tc = true;
+        let candidates = ["unknown", "bc7", "bc3", "bc1"];
+        assert_eq!(select_gl_compressed_texture_format(&support, candidates), Some(2));
+        support.bptc = true;
+        assert_eq!(select_gl_compressed_texture_format(&support, candidates), Some(1));
+    }
+}

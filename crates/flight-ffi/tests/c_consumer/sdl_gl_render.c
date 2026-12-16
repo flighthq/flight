@@ -235,6 +235,8 @@ static int verify_gl_context_restore(FlightSdlGlHost *host, void *gl_capability,
   CHECK(flight_clear_gl_render_target(target, green));
   flight_free_render_target_clear(green);
   unsigned char pixel[4] = {0};
+  CHECK(!flight_read_sdl_host_gl_pixels(host, 0, 0, 1, 1, pixel, sizeof pixel - 1));
+  CHECK(!flight_read_sdl_host_gl_pixels(host, 0, 0, -1, 1, pixel, sizeof pixel));
   CHECK(flight_read_sdl_host_gl_pixels(host, 0, 0, 1, 1, pixel, sizeof pixel));
   CHECK(pixel[0] <= 2 && pixel[1] >= 253 && pixel[2] <= 2 && pixel[3] >= 253);
   CHECK(flight_present_sdl_host_gl(host));
@@ -306,6 +308,8 @@ static int verify_gl_compressed_texture_upload(FlightSdlGlHost *host, void *stat
       flight_select_gl_compressed_texture_format(state, candidates, candidate_count);
   CHECK(selected > 0 && selected < candidate_count);
 
+  const char *ordered[] = {NULL, "invalid", candidates[selected], candidates[selected]};
+  CHECK(flight_select_gl_compressed_texture_format(state, ordered, 4) == 2);
   const char *format = candidates[selected];
   size_t byte_length =
       strcmp(format, "bc1") == 0 || strcmp(format, "etc2Rgb") == 0 ? 8 : 16;

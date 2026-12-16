@@ -3739,29 +3739,20 @@ pub unsafe extern "C" fn flight_present_sdl_host_gl(host: *mut FfiGlContextHandl
         source: r#"#[doc = "flight-ffi contract|Reads the width by height rectangle at x, y of the host window's default framebuffer, bottom-up as GL stores it, into out as tightly packed RGBA8 rows, out_len bytes long. Read after drawing to the host's screen render target and before flight_present_sdl_host_gl. Returns false for a refused host, a NULL out, a negative size, an out_len short of width * height * 4, or when GL reports an error. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_read_sdl_host_gl_pixels(host: *mut FfiGlContextHandle, x: i32, y: i32, width: i32, height: i32, out: *mut u8, out_len: usize) -> bool {
-    let (Ok(rows), Ok(columns)) = (usize::try_from(height), usize::try_from(width)) else {
-        return false;
-    };
-    let Some(needed) = rows.checked_mul(columns).and_then(|pixels| return pixels.checked_mul(4)) else {
-        return false;
-    };
-    if out.is_null() || out_len < needed {
+    if out.is_null() || out_len > isize::MAX as usize {
         return false;
     }
-    let output = unsafe { std::slice::from_raw_parts_mut(out, needed) };
     return ffi_with_ready_sdl_gl_host(host, |entry| {
         if ffi_with_sdl_gl_host(entry, |_| ()).is_none() {
             return false;
         }
-        let gl = &entry.context_state.gl;
-        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
-            glow::HasContext::bind_framebuffer(&**gl, glow::READ_FRAMEBUFFER, None);
-            glow::HasContext::read_pixels(&**gl, x, y, width, height, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(output)));
-            return glow::HasContext::get_error(&**gl) == glow::NO_ERROR;
-        }))
-        .unwrap_or(false);
-    })
-    .unwrap_or(false);
+        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let output = unsafe { std::slice::from_raw_parts_mut(out, out_len) };
+            flight_sdk::read_gl_default_framebuffer_pixels(
+                &entry.context_state.gl, x, y, width, height, output,
+            )
+        })).unwrap_or(false);
+    }).unwrap_or(false);
 }"#,
     },
     HostWrapper {
@@ -3830,24 +3821,17 @@ pub unsafe extern "C" fn flight_select_gl_compressed_texture_format(state: *mut 
     let Some(state) = ffi_resolve_sdl_gl_render_state(state) else {
         return usize::MAX;
     };
-    if candidates.is_null() {
+    if candidates.is_null() || candidates_len > isize::MAX as usize / std::mem::size_of::<*const std::ffi::c_char>() {
         return usize::MAX;
     }
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let state = unsafe { &*state };
         let candidates = unsafe { std::slice::from_raw_parts(candidates, candidates_len) };
-        for (index, candidate) in candidates.iter().copied().enumerate() {
-            let Some(candidate) = (unsafe { ffi_c_str(candidate) }) else {
-                continue;
-            };
-            let Some(format) = flight_sdk::texture_formats::contract::parse_texture_container_format(candidate) else {
-                continue;
-            };
-            if flight_sdk::get_gl_compressed_texture_format(&state.gl, format) != -1 {
-                return index;
-            }
-        }
-        return usize::MAX;
+        let support = flight_sdk::detect_gl_compressed_texture_support(&state.gl);
+        return flight_sdk::select_gl_compressed_texture_format(
+            &support,
+            candidates.iter().map(|candidate| unsafe { ffi_c_str(*candidate) }.unwrap_or_default()),
+        ).unwrap_or(usize::MAX);
     }))
     .unwrap_or(usize::MAX);
 }"#,
@@ -3949,33 +3933,11 @@ pub unsafe extern "C" fn flight_apply_registered_gl_effect(
         return false;
     }
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let state = unsafe { &mut *state };
-        let Some(runner) = flight_sdk::get_gl_effect_runner(state, kind) else {
-            return false;
-        };
-        for _ in 0..8 {
-            if unsafe { glow::HasContext::get_error(&*state.gl) } == glow::NO_ERROR {
-                break;
-            }
-        }
         let effect = effect.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut pool = flight_sdk::create_gl_texture_render_target_pool();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            flight_sdk::with_gl_render_state(state, |state| {
-                let mut context = flight_sdk::GlEffectContext {
-                    state,
-                    source: unsafe { &*source },
-                    dest: unsafe { &*destination },
-                    pool: &mut pool,
-                    scene_depth_texture: None,
-                    scene_velocity_texture: None,
-                };
-                return runner(&mut context, &*effect);
-            })
-        }));
-        flight_sdk::destroy_gl_texture_render_target_pool(&mut pool);
-        let clean = unsafe { glow::HasContext::get_error(&*state.gl) } == glow::NO_ERROR;
-        return matches!(result, Ok(Ok(()))) && clean;
+        return flight_sdk::apply_registered_gl_effect(
+            unsafe { &mut *state }, kind, unsafe { &*source }, unsafe { &*destination },
+            &*effect, None, None,
+        );
     }))
     .unwrap_or(false);
 }"#,
@@ -4031,7 +3993,6 @@ pub unsafe extern "C" fn flight_apply_registered_gl_effect_with_attachments(
             return false;
         };
         if ffi_get_sdl_gl_object_host(scene_depth_texture.addr()) != Some(state_host)
-            || texture == unsafe { &*destination }.texture
         {
             return false;
         }
@@ -4044,40 +4005,17 @@ pub unsafe extern "C" fn flight_apply_registered_gl_effect_with_attachments(
             return false;
         };
         if ffi_get_sdl_gl_object_host(scene_velocity_texture.addr()) != Some(state_host)
-            || texture == unsafe { &*destination }.texture
         {
             return false;
         }
         Some(texture)
     };
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let state = unsafe { &mut *state };
-        let Some(runner) = flight_sdk::get_gl_effect_runner(state, kind) else {
-            return false;
-        };
-        for _ in 0..8 {
-            if unsafe { glow::HasContext::get_error(&*state.gl) } == glow::NO_ERROR {
-                break;
-            }
-        }
         let effect = effect.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut pool = flight_sdk::create_gl_texture_render_target_pool();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            flight_sdk::with_gl_render_state(state, |state| {
-                let mut context = flight_sdk::GlEffectContext {
-                    state,
-                    source: unsafe { &*source },
-                    dest: unsafe { &*destination },
-                    pool: &mut pool,
-                    scene_depth_texture,
-                    scene_velocity_texture,
-                };
-                return runner(&mut context, &*effect);
-            })
-        }));
-        flight_sdk::destroy_gl_texture_render_target_pool(&mut pool);
-        let clean = unsafe { glow::HasContext::get_error(&*state.gl) } == glow::NO_ERROR;
-        return matches!(result, Ok(Ok(()))) && clean;
+        return flight_sdk::apply_registered_gl_effect(
+            unsafe { &mut *state }, kind, unsafe { &*source }, unsafe { &*destination },
+            &*effect, scene_depth_texture, scene_velocity_texture,
+        );
     }))
     .unwrap_or(false);
 }"#,

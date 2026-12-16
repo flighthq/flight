@@ -201,7 +201,7 @@ fn gl_compressed_texture_upload_dispatches_from_strict_c() {
         .unwrap()
         .0;
     assert!(selection.contains("ffi_resolve_sdl_gl_render_state(state)"));
-    assert!(selection.contains("get_gl_compressed_texture_format(&state.gl, format)"));
+    assert!(selection.contains("flight_sdk::select_gl_compressed_texture_format("));
     let upload = GENERATED
         .split_once("fn flight_upload_gl_compressed_image(")
         .unwrap()
@@ -246,12 +246,7 @@ fn compatible_gl_effect_runners_dispatch_with_observable_strict_c_output() {
         "ffi_resolve_sdl_gl_render_state(state)",
         "ffi_resolve_sdl_gl_texture_render_target(source)",
         "ffi_resolve_sdl_gl_texture_render_target(destination)",
-        "get_gl_effect_runner(state, kind)",
-        "create_gl_texture_render_target_pool()",
-        "with_gl_render_state(state, |state|",
-        "GlEffectContext",
-        "runner(&mut context, &*effect)",
-        "destroy_gl_texture_render_target_pool(&mut pool)",
+        "flight_sdk::apply_registered_gl_effect(",
     ] {
         assert!(dispatch.contains(operation), "dispatch lacks `{operation}`");
     }
@@ -514,9 +509,7 @@ fn attachment_dependent_gl_effect_runners_have_independent_pixel_proofs() {
         "ffi_resolve_sdl_gl_native_texture(scene_velocity_texture)",
         "scene_depth_texture,",
         "scene_velocity_texture,",
-        "GlEffectContext",
-        "runner(&mut context, &*effect)",
-        "destroy_gl_texture_render_target_pool(&mut pool)",
+        "flight_sdk::apply_registered_gl_effect(",
     ] {
         assert!(dispatch.contains(operation), "dispatch lacks `{operation}`");
     }

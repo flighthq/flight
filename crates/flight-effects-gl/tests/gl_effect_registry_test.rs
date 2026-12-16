@@ -137,3 +137,23 @@ mod register_gl_effect {
         ));
     }
 }
+
+mod apply_registered_gl_effect {
+    use crate::gl_test_helper::{make_state, make_texture_target};
+    use crate::make_effect;
+    use flight_effects_gl::{apply_registered_gl_effect, register_gl_effect};
+
+    #[test]
+    fn requires_a_matching_registration_and_distinct_targets() {
+        let mut state = make_state();
+        let source = make_texture_target(&state, 4.0, 4.0);
+        let dest = make_texture_target(&state, 4.0, 4.0);
+        let effect = make_effect("Probe");
+        let effect = effect.read().unwrap();
+        assert!(!apply_registered_gl_effect(&mut state, "Probe", &source, &dest, &*effect, None, None));
+        register_gl_effect(&mut state, "Probe", super::noop_runner, None);
+        assert!(!apply_registered_gl_effect(&mut state, "Probe", &source, &source, &*effect, None, None));
+        assert!(!apply_registered_gl_effect(&mut state, "Probe", &source, &dest, &*effect, Some(dest.texture), None));
+        assert!(apply_registered_gl_effect(&mut state, "Probe", &source, &dest, &*effect, None, None));
+    }
+}

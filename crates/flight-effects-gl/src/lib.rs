@@ -86,6 +86,7 @@ pub use contract::GlGaussianBlurOptions;
 pub use contract::apply_blur_effect_to_gl_render_textures;
 pub use contract::apply_gaussian_blur_to_gl_render_textures;
 pub use contract::apply_gl_effects_to_render_texture;
+pub use contract::apply_registered_gl_effect;
 pub use contract::are_gl_effect_guards_enabled;
 pub use contract::begin_gl_effect_pass;
 pub use contract::create_gl_effect_state;

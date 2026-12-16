@@ -11,6 +11,47 @@ pub enum GlReadbackBuffer<'a> {
     U8(&'a mut [u8]),
 }
 
+/// Reads tightly packed, bottom-up RGBA8 pixels before presentation. The caller must
+/// keep the context current. The previous read framebuffer and pack settings are restored.
+pub fn read_gl_default_framebuffer_pixels(
+    gl: &glow::Context,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    output: &mut [u8],
+) -> bool {
+    let (Ok(rows), Ok(columns)) = (usize::try_from(height), usize::try_from(width)) else {
+        return false;
+    };
+    let Some(needed) = rows.checked_mul(columns).and_then(|n| n.checked_mul(4)) else {
+        return false;
+    };
+    let Some(pixels) = output.get_mut(..needed) else {
+        return false;
+    };
+    // SAFETY: the context is current. Disable pack-buffer offsets and row padding so
+    // the checked slice describes the full write, even after a custom draw.
+    unsafe {
+        let framebuffer = gl.get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING);
+        let buffer = gl.get_parameter_buffer(glow::PIXEL_PACK_BUFFER_BINDING);
+        let fields = [glow::PACK_ALIGNMENT, glow::PACK_ROW_LENGTH, glow::PACK_SKIP_ROWS, glow::PACK_SKIP_PIXELS];
+        let saved = fields.map(|field| gl.get_parameter_i32(field));
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
+        gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
+        for (field, value) in fields.into_iter().zip([1, 0, 0, 0]) {
+            gl.pixel_store_i32(field, value);
+        }
+        gl.read_pixels(x, y, width, height, glow::RGBA, glow::UNSIGNED_BYTE, PixelPackData::Slice(Some(pixels)));
+        for (field, value) in fields.into_iter().zip(saved) {
+            gl.pixel_store_i32(field, value);
+        }
+        gl.bind_buffer(glow::PIXEL_PACK_BUFFER, buffer);
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, framebuffer);
+        return gl.get_error() == glow::NO_ERROR;
+    }
+}
+
 // flight-lint: allow(conform-params) The native output name is descriptive; its position and source semantics are unchanged
 pub fn read_gl_render_target_pixels(
     state: &GlRenderState,

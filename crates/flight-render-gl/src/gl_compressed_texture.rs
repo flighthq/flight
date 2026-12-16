@@ -87,7 +87,10 @@ fn get_gl_astc_srgb_format(gl: &glow::Context, format: TextureContainerFormat) -
 }
 
 pub fn get_gl_compressed_texture_format(gl: &glow::Context, format: TextureContainerFormat) -> i32 {
-    let support = detect_gl_compressed_texture_support(gl);
+    return resolve_gl_compressed_format(&detect_gl_compressed_texture_support(gl), format);
+}
+
+fn resolve_gl_compressed_format(support: &GlCompressedTextureSupport, format: TextureContainerFormat) -> i32 {
     let value: i32 = match format {
         TextureContainerFormat::Bc1 if support.s3tc => glow::COMPRESSED_RGBA_S3TC_DXT1_EXT as i32,
         TextureContainerFormat::Bc1Srgb if support.s3tc => {
@@ -317,6 +320,18 @@ pub fn register_gl_compressed_texture_upload(state: &mut GlRenderState, enabled:
     } else {
         None
     };
+}
+
+/// Returns the original index of the first candidate with a native GL upload format.
+/// Unknown names retain their position in the caller's preference order.
+pub fn select_gl_compressed_texture_format<'a>(
+    support: &GlCompressedTextureSupport,
+    candidates: impl IntoIterator<Item = &'a str>,
+) -> Option<usize> {
+    return candidates.into_iter().position(|name| {
+        flight_texture_formats::contract::parse_texture_container_format(name)
+            .is_some_and(|format| resolve_gl_compressed_format(support, format) != -1)
+    });
 }
 
 fn upload_gl_compressed_image(
