@@ -27,6 +27,8 @@ mod blob_runtime_test;
 mod by_value_ownership_test;
 #[cfg(test)]
 mod byte_chunk_stream_runtime_test;
+#[cfg(all(test, feature = "caller-wgpu"))]
+mod caller_android_window_test;
 #[cfg(test)]
 mod clip_guards_runtime_test;
 #[cfg(test)]

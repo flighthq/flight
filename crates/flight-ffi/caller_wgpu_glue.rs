@@ -7,7 +7,7 @@ const FFI_CALLER_WGPU_MAGIC: u64 = 0x464C_5747_5055_3031;
 const FFI_NATIVE_WINDOW_XLIB: u32 = 1;
 const FFI_NATIVE_WINDOW_XCB: u32 = 2;
 const FFI_NATIVE_WINDOW_WAYLAND: u32 = 3;
-#[cfg(any(target_os = "android", feature = "native-loop"))]
+#[cfg(any(target_os = "android", test, feature = "native-loop"))]
 const FFI_NATIVE_WINDOW_ANDROID: u32 = 4;
 
 /// A fixed-layout v1 native-window record. struct_size accepts this v1 size or a larger future
@@ -328,7 +328,16 @@ fn ffi_caller_wgpu_surface_target(
 fn ffi_caller_wgpu_surface_target(
     descriptor: FfiCallerWgpuRawDescriptor,
 ) -> Result<wgpu::SurfaceTargetUnsafe, String> {
-    use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
+    return ffi_caller_wgpu_android_target(descriptor);
+}
+
+#[cfg(any(target_os = "android", test))]
+fn ffi_caller_wgpu_android_target(
+    descriptor: FfiCallerWgpuRawDescriptor,
+) -> Result<wgpu::SurfaceTargetUnsafe, String> {
+    use raw_window_handle::{
+        AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle,
+    };
     if descriptor.kind != FFI_NATIVE_WINDOW_ANDROID || descriptor.display != 0
         || descriptor.screen != 0 || descriptor.visual_id != 0
     {

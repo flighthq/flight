@@ -129,6 +129,44 @@ mod tests {
     }
 
     #[test]
+    fn binary_assets_preserve_bytes_and_honor_abort_before_read() {
+        let assets = asset_capability(Arc::new(()), |path| {
+            assert_eq!(path, "image.bin");
+            return Some(vec![0, 255, 128]);
+        });
+        let request = |path: &str| {
+            return Arc::new(RwLock::new(NetRequest {
+                method: "GET".into(),
+                url: format!("asset:///{path}"),
+                response_type: Some(NetResponseType::ArrayBuffer),
+                ..Default::default()
+            }));
+        };
+        let loaded = block_on((assets.send_net_request)(request("image.bin"), None)).unwrap();
+        let response = loaded.read().unwrap();
+        let Some(NetResponseBody::Buffer(buffer)) = &response.body else {
+            panic!("expected a binary asset");
+        };
+        let storage = flight_buffer::get_array_buffer_storage(buffer);
+        assert_eq!(&**storage.read().unwrap(), &[0, 255, 128]);
+
+        let controller = flight_stream::create_abort_controller();
+        flight_stream::abort_controller(&controller, None);
+        let options = flight_net::NetRequestOptions {
+            signal: Some(controller.signal),
+            ..Default::default()
+        };
+        let refused = block_on((assets.send_net_request)(
+            request("must-not-open"),
+            Some(Arc::new(RwLock::new(options))),
+        ))
+        .unwrap();
+        let refused = refused.read().unwrap();
+        assert!(!refused.ok && refused.body.is_none());
+        assert_eq!(refused.status_text, "Aborted");
+    }
+
+    #[test]
     fn forwards_visibility_and_reports_refusal() {
         let keyboard = keyboard_capability(|visible| visible);
         assert_eq!(
