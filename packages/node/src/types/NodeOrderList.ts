@@ -1,7 +1,7 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 
 import type { Node, NodeFields } from './Node.ts';
-export interface NodeOrderList<Fields extends object = NodeFields> extends EntityRaw {
+export interface NodeOrderList<Fields extends object = NodeFields> extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   entryCount: number;
   nodes: Node<Fields>[];

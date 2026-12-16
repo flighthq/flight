@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Viewport } from '@flighthq/node/contract';
 import type { RenderTargetDescriptor } from '@flighthq/render/contract';
 
@@ -7,7 +7,7 @@ import type { GlRenderState } from './glRenderStateTypes.ts';
 import type { GlTextureRenderTarget } from './glRenderTargetTypes.ts';
 import type { GlContextOptions } from './types.ts';
 
-export interface GlAppRenderView extends EntityRaw {
+export interface GlAppRenderView extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly renderState: GlRenderState;
   readonly renderTarget: GlTextureRenderTarget;

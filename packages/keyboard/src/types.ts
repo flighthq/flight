@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 export type SoftKeyboardResizeMode = string;
@@ -15,7 +15,7 @@ export interface SoftKeyboardInfo {
   y: number;
   width: number;
 }
-export interface SoftKeyboard extends EntityRaw {
+export interface SoftKeyboard extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   onShow: Signal<number>;
   onHide: Signal<void>;

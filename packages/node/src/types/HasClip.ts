@@ -1,9 +1,9 @@
 import type { ClipRegion } from '@flighthq/clip/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 
 import type { NodeOf, NodeFields } from './Node.ts';
 
-export interface HasClip extends EntityRaw {
+export interface HasClip extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   /**
    * Geometric clip applied to this node and its subtree, or null for no clipping. A rectangle clip is

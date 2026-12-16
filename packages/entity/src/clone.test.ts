@@ -1,11 +1,11 @@
 import { attachEntityBinding } from './binding.ts';
 import { cloneEntity, stripEntityRuntime } from './clone.ts';
-import { allocateEntity, Entity } from './entity.ts';
+import { allocateEntity } from './entity.ts';
 import { hasEntityRuntime } from './runtime.ts';
-import type { EntityRaw, EntityRuntime } from './types.ts';
+import type { Entity, EntityRuntime } from './types.ts';
 import { EntityRuntimeKey } from './types.ts';
 
-type TestEntity = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined };
+type TestEntity = Entity & { [EntityRuntimeKey]: EntityRuntime | undefined };
 
 function createTestEntity(fields?: Record<string, unknown>): TestEntity & Record<string, unknown> {
   const out = allocateEntity<TestEntity>();
@@ -63,16 +63,6 @@ describe('cloneEntity', () => {
     expect(hasEntityRuntime(clone)).toBe(false);
     expect(clone.name).toBe('test');
   });
-
-  it('clone of a wrapped entity has a fresh unwrapped identity', () => {
-    const source = createTestEntity({ name: 'source' });
-    const wrapper = Entity.from(source);
-
-    const clone = cloneEntity(source);
-
-    expect(Entity.from(source)).toBe(wrapper);
-    expect(Entity.from(clone)).not.toBe(wrapper);
-  });
 });
 
 describe('stripEntityRuntime', () => {
@@ -101,15 +91,6 @@ describe('stripEntityRuntime', () => {
     const stripped = stripEntityRuntime(entity);
     expect((stripped as Record<PropertyKey, unknown>)[EntityRuntimeKey]).toBeUndefined();
     expect(stripped.label).toBe('hello');
-  });
-
-  it('does not carry private OOP wrapper identity into the stripped value', () => {
-    const entity = createTestEntity({ label: 'wrapped' });
-    const wrapper = Entity.from(entity);
-
-    const stripped = stripEntityRuntime(entity);
-
-    expect(Entity.from(stripped)).not.toBe(wrapper);
   });
 
   it('round-trips: stripEntityRuntime then allocateEntity yields a valid unbound entity', () => {

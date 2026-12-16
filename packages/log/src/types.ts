@@ -1,9 +1,9 @@
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 // The runtime-slotted entity shape these log records extend.
-interface LogEntity extends EntityRaw {
+interface LogEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

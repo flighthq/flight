@@ -4,8 +4,8 @@
 import type { MatrixLike } from '@flighthq/geometry/contract';
 
 import { copyPath } from './copyPath.ts';
+import type { Path } from './path.ts';
 import { PathCommand } from './path.ts';
-import type { Path } from './pathCompat.ts';
 
 /**
  * Applies a 2D affine matrix to all anchor and control-point coordinate pairs in `source`,

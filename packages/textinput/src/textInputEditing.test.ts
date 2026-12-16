@@ -7,7 +7,7 @@ import { getNodeAppearanceRevision } from '@flighthq/node/contract';
 import type { NodeRef } from '@flighthq/node/contract';
 import { getRichTextRuntime, setRichTextFormatRange, setTextLayoutResult } from '@flighthq/text/contract';
 import type { RichText, RichTextData, RichTextRuntime, TextInputOptions } from '@flighthq/text/contract';
-import type { TextFormat, TextFormatRangeRaw } from '@flighthq/textformat/contract';
+import type { TextFormat, TextFormatRange } from '@flighthq/textformat/contract';
 import { enableTextInput } from '@flighthq/textinput/contract';
 import { createTextLayoutGroup, createTextLayoutResult } from '@flighthq/textlayout/contract';
 import type {
@@ -77,7 +77,7 @@ interface TestRichTextData {
   text: string | undefined;
   textColor: number | undefined;
   textFormat: TextFormat | undefined;
-  textFormatRanges: TextFormatRangeRaw[] | undefined;
+  textFormatRanges: TextFormatRange[] | undefined;
   verticalAlign: TextVerticalAlign | undefined;
   width: number | undefined;
   wordWrap: boolean | undefined;

@@ -1,5 +1,5 @@
 import type { Bitmap } from '@flighthq/bitmap/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
 import type { RenderRegistryTable } from '@flighthq/render/contract';
 import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/contract';
 import type { Texture, TextureSourceKind } from '@flighthq/texture/contract';
@@ -11,7 +11,7 @@ export type CanvasTextureResolver = (
 
 // A state-independent Canvas texture-resolution set. Canvas render states and non-Canvas shape
 // rasterizers can share the same registry and caches without manufacturing a render state.
-export interface CanvasTextureResolvers extends EntityRaw {
+export interface CanvasTextureResolvers extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly canvasHost: Readonly<HostCanvasCapability>;
   registry?: Map<TextureSourceKind, CanvasTextureResolver> | null;

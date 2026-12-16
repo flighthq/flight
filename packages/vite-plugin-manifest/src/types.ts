@@ -1,7 +1,7 @@
 import type { HostDecompressDeflateCapability, HostDecompressLzmaCapability } from '@flighthq/compression/contract';
 import type { LogState } from '@flighthq/log/contract';
 import type { RequirementCatalog, RequirementCatalogEntry } from '@flighthq/requirement-catalog/contract';
-import type { RequirementSetRaw } from '@flighthq/requirement/contract';
+import type { RequirementSet } from '@flighthq/requirement/contract';
 
 /** The decompressors a build supplies so compressed content can be read. */
 export interface ContentDecompressors {
@@ -23,7 +23,7 @@ export interface ContentAnalyzer {
     decompressors: Readonly<ContentDecompressors>,
     // Optional so analyzers that need no sibling file stay two-argument functions.
     references?: readonly string[],
-  ) => RequirementSetRaw;
+  ) => RequirementSet;
   readonly isReadable: (source: Uint8Array, decompressors: Readonly<ContentDecompressors>) => boolean;
   /**
    * Sibling files this analyzer needs, as paths relative to the content file, or absent when it needs

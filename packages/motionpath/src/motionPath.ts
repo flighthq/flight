@@ -7,7 +7,7 @@ import type { Vector2Like } from '@flighthq/geometry/contract';
 import { getPathLength, getPathPositionAtDistance, getPathTangentAtDistance } from '@flighthq/path/contract';
 import type { Path } from '@flighthq/path/contract';
 
-import type { MotionPathDirection, MotionPathLoopMode, MotionPathRaw } from './contract.motionpath-types.ts';
+import type { MotionPathDirection, MotionPathLoopMode, MotionPath } from './contract.motionpath-types.ts';
 
 /**
  * Allocates a motion-path marker at the start of `path` (TS `createMotionPath`): distance 0,
@@ -22,8 +22,8 @@ export function createMotionPath(
   speed?: number,
   loopMode?: MotionPathLoopMode,
   tolerance?: number,
-): MotionPathRaw {
-  let out: MotionPathRaw = allocateEntity<MotionPathRaw>();
+): MotionPath {
+  let out: MotionPath = allocateEntity<MotionPath>();
   initializeMotionPath(out, path, speed, loopMode, tolerance);
   return out;
 }
@@ -33,7 +33,7 @@ export function createMotionPath(
  * at the current distance (TS `getMotionPathHeading`). An empty/degenerate path falls back to the
  * path tangent's `(1, 0)` default, giving a heading of 0.
  */
-export function getMotionPathHeading(mp: MotionPathRaw): number {
+export function getMotionPathHeading(mp: MotionPath): number {
   let tangent = createVector2(0, 0);
   getPathTangentAtDistance(mp.path!, mp.distance, tangent, undefined);
   return Math.atan2(tangent.y, tangent.x);
@@ -45,7 +45,7 @@ export function getMotionPathHeading(mp: MotionPathRaw): number {
  * `[0, length)`; `pingpong` folds a phase line of period `2 * length` back into `[0, length]`, with
  * the current direction selecting the branch, so one large step may cross the path repeatedly.
  */
-function applyMotionPathLoopMode(mp: MotionPathRaw, movement: number, length: number): void {
+function applyMotionPathLoopMode(mp: MotionPath, movement: number, length: number): void {
   const loopMode = mp.loopMode;
   const distance = mp.distance;
   const direction = (mp.direction << 24) >> 24;
@@ -87,7 +87,7 @@ function applyMotionPathLoopMode(mp: MotionPathRaw, movement: number, length: nu
  * (TS `getMotionPathPosition`). Returns false for an empty/degenerate path, in which case the point
  * output is left unchanged.
  */
-export function getMotionPathPosition(mp: MotionPathRaw, pointOut: Vector2Like, tangentOut: Vector2Like): boolean {
+export function getMotionPathPosition(mp: MotionPath, pointOut: Vector2Like, tangentOut: Vector2Like): boolean {
   return getPathPositionAtDistance(mp.path!, mp.distance, pointOut, tangentOut, undefined);
 }
 
@@ -95,7 +95,7 @@ export function getMotionPathPosition(mp: MotionPathRaw, pointOut: Vector2Like, 
  * Returns the marker's normalized progress `distance / length` in `[0, 1]` (TS
  * `getMotionPathProgress`). A zero-length path reports 0.
  */
-export function getMotionPathProgress(mp: MotionPathRaw): number {
+export function getMotionPathProgress(mp: MotionPath): number {
   return mp.length > 0 ? mp.distance / mp.length : 0;
 }
 
@@ -105,7 +105,7 @@ export function getMotionPathProgress(mp: MotionPathRaw): number {
  * with `getPathLength(path, tolerance)`.
  */
 export function initializeMotionPath(
-  out: MotionPathRaw,
+  out: MotionPath,
   path: Path,
   speed?: number,
   loopMode?: MotionPathLoopMode,
@@ -123,7 +123,7 @@ export function initializeMotionPath(
  * True when the marker sits at the terminal edge for its current direction (TS
  * `isMotionPathAtEnd`).
  */
-export function isMotionPathAtEnd(mp: MotionPathRaw): boolean {
+export function isMotionPathAtEnd(mp: MotionPath): boolean {
   switch (mp.direction) {
     case 1:
       return mp.distance >= mp.length;
@@ -135,7 +135,7 @@ export function isMotionPathAtEnd(mp: MotionPathRaw): boolean {
 /**
  * Sets the traversal direction without changing the distance (TS `setMotionPathDirection`).
  */
-export function setMotionPathDirection(mp: MotionPathRaw, direction: MotionPathDirection): void {
+export function setMotionPathDirection(mp: MotionPath, direction: MotionPathDirection): void {
   mp.direction = direction;
 }
 
@@ -143,7 +143,7 @@ export function setMotionPathDirection(mp: MotionPathRaw, direction: MotionPathD
  * Seeks the marker to an absolute arc-length distance, clamping to `[0, length]` (TS
  * `setMotionPathDistance`). Direction and speed are unchanged.
  */
-export function setMotionPathDistance(mp: MotionPathRaw, distance: number): void {
+export function setMotionPathDistance(mp: MotionPath, distance: number): void {
   let clamped = distance;
   if (clamped < 0) {
     clamped = 0;
@@ -157,7 +157,7 @@ export function setMotionPathDistance(mp: MotionPathRaw, distance: number): void
  * Seeks the marker to a normalized progress, clamping `t` to `[0, 1]` and setting
  * `distance = t * length` (TS `setMotionPathProgress`). Direction and speed are unchanged.
  */
-export function setMotionPathProgress(mp: MotionPathRaw, t: number): void {
+export function setMotionPathProgress(mp: MotionPath, t: number): void {
   let clamped = t;
   if (clamped < 0) {
     clamped = 0;
@@ -172,7 +172,7 @@ export function setMotionPathProgress(mp: MotionPathRaw, t: number): void {
  * current direction, then resolves the loop mode (TS `updateMotionPath`). A non-positive delta or a
  * zero-length path is a no-op. All inputs are read before any write.
  */
-export function updateMotionPath(mp: MotionPathRaw, deltaTime: number): void {
+export function updateMotionPath(mp: MotionPath, deltaTime: number): void {
   if (deltaTime <= 0) {
     return;
   }

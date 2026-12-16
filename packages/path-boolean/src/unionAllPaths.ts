@@ -5,8 +5,8 @@ import { flattenPath } from '@flighthq/path/contract';
 import type { Path } from '@flighthq/path/contract';
 
 import { getPathBooleanFillRuleForWinding } from './booleanPaths.ts';
+import type { PathBooleanKernel } from './martinezKernel.ts';
 import type { PathBooleanOptions } from './pathBoolean.ts';
-import type { PathBooleanKernel } from './pathBooleanCompat.ts';
 import { writePathBooleanContours } from './writePathBooleanContours.ts';
 
 const DEFAULT_FLATTEN_TOLERANCE: number = 0.25;

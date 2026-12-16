@@ -1,12 +1,12 @@
 import { allocateEntity } from '@flighthq/entity/contract';
 
-import type { PathRaw } from './path.ts';
+import type { Path } from './path.ts';
 
 /**
  * Allocates a new `Path` that is a deep copy of `source`.
  */
-export function clonePath(source: Readonly<PathRaw>): PathRaw {
-  let out: PathRaw = Object.assign(allocateEntity<PathRaw>(), { commands: [], data: [], winding: 'nonZero' });
+export function clonePath(source: Readonly<Path>): Path {
+  let out: Path = Object.assign(allocateEntity<Path>(), { commands: [], data: [], winding: 'nonZero' });
   copyPath(out, source);
   return out;
 }
@@ -14,7 +14,7 @@ export function clonePath(source: Readonly<PathRaw>): PathRaw {
 /**
  * Copies commands, data, and winding into the caller's path, retaining its field storage.
  */
-export function copyPath(out: PathRaw, source: Readonly<PathRaw>): void {
+export function copyPath(out: Path, source: Readonly<Path>): void {
   const commands: number[] = source.commands.slice();
   const data: number[] = source.data.slice();
   const winding = source.winding;

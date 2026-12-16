@@ -1,8 +1,7 @@
 // Generated from crates/flight-path/src/explain_stroke_path_tessellation.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import type { StrokePathTessellationExplanation, StrokeStyle } from './path.ts';
-import type { Path } from './pathCompat.ts';
+import type { Path, StrokePathTessellationExplanation, StrokeStyle } from './path.ts';
 import { buildStrokePathGeometry } from './strokePathGeometry.ts';
 
 /**

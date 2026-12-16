@@ -1,9 +1,9 @@
 // Generated from crates/flight-textinput/src/types.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 import type { InputKeyboardData, InputTextData } from '@flighthq/input/contract';
-import type { SignalRaw } from '@flighthq/signals/contract';
+import type { Signal } from '@flighthq/signals/contract';
 import type { RichText } from '@flighthq/text/contract';
 import type { TextLayoutResult } from '@flighthq/textlayout/contract';
 
@@ -23,7 +23,7 @@ export interface ReplaceTextInputOptions {
   skipHistory?: boolean;
 }
 
-export interface SelectableRichTextManagerRaw extends EntityRaw {
+export interface SelectableRichTextManager extends Entity {
   focused: RichText | null;
 }
 
@@ -37,12 +37,12 @@ export interface TextInputEditRecord {
   textBefore: string;
 }
 
-export interface TextInputManagerRaw extends EntityRaw {
+export interface TextInputManager extends Entity {
   enabled: boolean;
   focused: RichText | null;
 }
 
 export interface TextInputSource {
-  onKeyDown: SignalRaw<InputKeyboardData>;
-  onTextInput: SignalRaw<InputTextData>;
+  onKeyDown: Signal<InputKeyboardData>;
+  onTextInput: Signal<InputTextData>;
 }

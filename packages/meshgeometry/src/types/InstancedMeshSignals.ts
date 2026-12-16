@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 // Opt-in observation of an InstancedMesh's instance list, enabled per node by
@@ -16,7 +16,7 @@ export interface InstancedMeshInstanceRemoved {
   swapSource: number;
 }
 
-export interface InstancedMeshSignals extends EntityRaw {
+export interface InstancedMeshSignals extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   onCleared: Signal<void>;
   onInstanceAppended: Signal<number>;

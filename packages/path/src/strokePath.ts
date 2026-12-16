@@ -1,9 +1,8 @@
 // Generated from crates/flight-path/src/stroke_path.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import type { StrokeStyle } from './path.ts';
+import type { Path, StrokeStyle } from './path.ts';
 import { appendPathClose, appendPathLineTo, appendPathMoveTo, createPath } from './path.ts';
-import type { Path } from './pathCompat.ts';
 import type { StrokePathPieceGeometry } from './strokePathGeometry.ts';
 import { buildStrokePathGeometry } from './strokePathGeometry.ts';
 

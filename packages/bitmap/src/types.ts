@@ -1,11 +1,11 @@
 // The bitmap-owned contracts in an acyclic lane. Contract-only projects select this file through the
 // `.bitmap-types` module suffix.
 
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { BitmapTextureSourceKind, PixelFormat, TextureSource } from '@flighthq/texture/contract';
 
-interface BitmapEntity extends EntityRaw {
+interface BitmapEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

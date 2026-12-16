@@ -32,7 +32,7 @@ pub struct MarqueeSelection {
 /// Whether a marquee accepts intersecting bounds or only fully enclosed bounds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
-pub enum MarqueeSelectionModeRaw {
+pub enum MarqueeSelectionMode {
     Contain,
     Intersect,
 }
@@ -47,7 +47,7 @@ pub struct MarqueeSelectionRuntime {
 
 /// Pointer modifiers consumed by the base selection policy.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SelectionModifierStateRaw {
+pub struct SelectionModifierState {
     pub alt_key: bool,
     pub ctrl_key: bool,
     pub meta_key: bool,
@@ -95,9 +95,9 @@ impl Default for MarqueeSelection {
     }
 }
 
-impl Default for MarqueeSelectionModeRaw {
+impl Default for MarqueeSelectionMode {
     fn default() -> Self {
-        return MarqueeSelectionModeRaw::Intersect;
+        return MarqueeSelectionMode::Intersect;
     }
 }
 

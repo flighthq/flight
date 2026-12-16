@@ -1,9 +1,9 @@
 // Generated from crates/flight-input/src/types.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 import type { InputIngressSource, ProviderRef } from '@flighthq/host/contract';
-import type { SignalRaw } from '@flighthq/signals/contract';
+import type { Signal } from '@flighthq/signals/contract';
 
 import type { InputManagerRuntime } from './inputBinding.ts';
 
@@ -354,7 +354,7 @@ export interface HostInputGamepadRumbleCapability {
  */
 export interface HostInputTargetCapability {
   provider: ProviderRef;
-  prepare: (arg0: Readonly<InputTargetHandleRaw>) => void;
+  prepare: (arg0: Readonly<InputTargetHandle>) => void;
 }
 
 /**
@@ -385,7 +385,7 @@ export interface HostInputTextInputCapability {
  */
 export interface HostInputDropFileCapability {
   provider: ProviderRef;
-  subscribe: (arg0: Readonly<InputTargetHandleRaw>, arg1: (arg0: string) => void) => InputIngressRelease;
+  subscribe: (arg0: Readonly<InputTargetHandle>, arg1: (arg0: string) => void) => InputIngressRelease;
 }
 
 /**
@@ -393,7 +393,7 @@ export interface HostInputDropFileCapability {
  */
 export interface HostInputFocusCapability {
   provider: ProviderRef;
-  subscribe: (arg0: Readonly<InputTargetHandleRaw>, arg1: () => void, arg2: () => void) => InputIngressRelease;
+  subscribe: (arg0: Readonly<InputTargetHandle>, arg1: () => void, arg2: () => void) => InputIngressRelease;
 }
 
 /**
@@ -402,7 +402,7 @@ export interface HostInputFocusCapability {
 export interface HostInputPointerLockCapability {
   provider: ProviderRef;
   exit: () => InputPointerLockExitFuture;
-  request: (arg0: Readonly<InputTargetHandleRaw>) => InputPointerLockRequestFuture;
+  request: (arg0: Readonly<InputTargetHandle>) => InputPointerLockRequestFuture;
 }
 
 /**
@@ -423,54 +423,54 @@ export interface HostInputCapabilities {
  * Provider-bound input target identity (TS `InputTargetHandle`, an Entity). The TS `__brand`
  * literal is carried by the Rust nominal type instead of a field.
  */
-export interface InputTargetHandleRaw extends EntityRaw {}
+export interface InputTargetHandle extends Entity {}
 
 /**
  * The manager event group (TS `InputSignals`, an Entity).
  */
-export interface InputSignalsRaw extends EntityRaw {
-  onGamepadAxisMove: SignalRaw<InputGamepadAxisData>;
-  onGamepadButtonDown: SignalRaw<InputGamepadButtonData>;
-  onGamepadButtonUp: SignalRaw<InputGamepadButtonData>;
-  onGamepadConnect: SignalRaw<InputGamepadConnectData>;
-  onGamepadDisconnect: SignalRaw<InputGamepadConnectData>;
-  onKeyDown: SignalRaw<InputKeyboardData>;
-  onKeyUp: SignalRaw<InputKeyboardData>;
-  onPointerCancel: SignalRaw<InputPointerData>;
-  onPointerDown: SignalRaw<InputPointerData>;
-  onPointerEnter: SignalRaw<InputPointerData>;
-  onPointerLeave: SignalRaw<InputPointerData>;
-  onPointerMove: SignalRaw<InputPointerData>;
-  onPointerMoveRelative: SignalRaw<InputPointerData>;
-  onPointerUp: SignalRaw<InputPointerData>;
-  onTextEdit: SignalRaw<InputTextData>;
-  onTextInput: SignalRaw<InputTextData>;
-  onWheel: SignalRaw<InputPointerData>;
+export interface InputSignals extends Entity {
+  onGamepadAxisMove: Signal<InputGamepadAxisData>;
+  onGamepadButtonDown: Signal<InputGamepadButtonData>;
+  onGamepadButtonUp: Signal<InputGamepadButtonData>;
+  onGamepadConnect: Signal<InputGamepadConnectData>;
+  onGamepadDisconnect: Signal<InputGamepadConnectData>;
+  onKeyDown: Signal<InputKeyboardData>;
+  onKeyUp: Signal<InputKeyboardData>;
+  onPointerCancel: Signal<InputPointerData>;
+  onPointerDown: Signal<InputPointerData>;
+  onPointerEnter: Signal<InputPointerData>;
+  onPointerLeave: Signal<InputPointerData>;
+  onPointerMove: Signal<InputPointerData>;
+  onPointerMoveRelative: Signal<InputPointerData>;
+  onPointerUp: Signal<InputPointerData>;
+  onTextEdit: Signal<InputTextData>;
+  onTextInput: Signal<InputTextData>;
+  onWheel: Signal<InputPointerData>;
 }
 
 /**
  * The input manager (TS `InputManager`, an Entity extending its signals). `enabled` gates every
  * emission delivered through an attached ingress sink.
  */
-export interface InputManagerRaw extends EntityRaw {
+export interface InputManager extends Entity {
   enabled: boolean;
-  onGamepadAxisMove: SignalRaw<InputGamepadAxisData>;
-  onGamepadButtonDown: SignalRaw<InputGamepadButtonData>;
-  onGamepadButtonUp: SignalRaw<InputGamepadButtonData>;
-  onGamepadConnect: SignalRaw<InputGamepadConnectData>;
-  onGamepadDisconnect: SignalRaw<InputGamepadConnectData>;
-  onKeyDown: SignalRaw<InputKeyboardData>;
-  onKeyUp: SignalRaw<InputKeyboardData>;
-  onPointerCancel: SignalRaw<InputPointerData>;
-  onPointerDown: SignalRaw<InputPointerData>;
-  onPointerEnter: SignalRaw<InputPointerData>;
-  onPointerLeave: SignalRaw<InputPointerData>;
-  onPointerMove: SignalRaw<InputPointerData>;
-  onPointerMoveRelative: SignalRaw<InputPointerData>;
-  onPointerUp: SignalRaw<InputPointerData>;
-  onTextEdit: SignalRaw<InputTextData>;
-  onTextInput: SignalRaw<InputTextData>;
-  onWheel: SignalRaw<InputPointerData>;
+  onGamepadAxisMove: Signal<InputGamepadAxisData>;
+  onGamepadButtonDown: Signal<InputGamepadButtonData>;
+  onGamepadButtonUp: Signal<InputGamepadButtonData>;
+  onGamepadConnect: Signal<InputGamepadConnectData>;
+  onGamepadDisconnect: Signal<InputGamepadConnectData>;
+  onKeyDown: Signal<InputKeyboardData>;
+  onKeyUp: Signal<InputKeyboardData>;
+  onPointerCancel: Signal<InputPointerData>;
+  onPointerDown: Signal<InputPointerData>;
+  onPointerEnter: Signal<InputPointerData>;
+  onPointerLeave: Signal<InputPointerData>;
+  onPointerMove: Signal<InputPointerData>;
+  onPointerMoveRelative: Signal<InputPointerData>;
+  onPointerUp: Signal<InputPointerData>;
+  onTextEdit: Signal<InputTextData>;
+  onTextInput: Signal<InputTextData>;
+  onWheel: Signal<InputPointerData>;
 }
 
 /**
@@ -478,7 +478,7 @@ export interface InputManagerRaw extends EntityRaw {
  * lookup-only (D3); the sets are membership-only. Gamepad keys are encoded as
  * `gamepad * MAX_GAMEPAD_BUTTONS + button` (buttons) and `gamepad * MAX_GAMEPAD_AXES + axis`.
  */
-export interface InputStateRaw extends EntityRaw {
+export interface InputState extends Entity {
   axisValues: Map<number, number>;
   gamepadButtonsDown: Set<number>;
   justPressedGamepadButtons: Set<number>;
@@ -493,7 +493,7 @@ export interface InputStateRaw extends EntityRaw {
  * A reusable key-repeat timer (TS `InputKeyRepeatTimer`, an Entity). Timing is driven by the
  * caller's explicit clock through `advanceInputKeyRepeatTimer`; no real timer is used.
  */
-export interface InputKeyRepeatTimerRaw extends EntityRaw {}
+export interface InputKeyRepeatTimer extends Entity {}
 
 /**
  * The timer's crate-private cycle state, kept in the entity's runtime slot in TypeScript.
@@ -797,14 +797,14 @@ export function parsePointerType(value: string): PointerType | undefined {
 
 // Crate-private `InputKeyRepeatTimer.cycle`, keyed by entity identity and reachable only from this package's modules.
 const inputKeyRepeatTimerCycleStore = /* @__PURE__ */ new WeakMap<
-  Readonly<InputKeyRepeatTimerRaw>,
+  Readonly<InputKeyRepeatTimer>,
   InputKeyRepeatTimerState
 >();
 
 export { inputKeyRepeatTimerCycleStore };
 
 // Crate-private `InputManager.registry`, keyed by entity identity and reachable only from this package's modules.
-const inputManagerRegistryStore = /* @__PURE__ */ new WeakMap<Readonly<InputManagerRaw>, InputManagerRuntime>();
+const inputManagerRegistryStore = /* @__PURE__ */ new WeakMap<Readonly<InputManager>, InputManagerRuntime>();
 
 export { inputManagerRegistryStore };
 

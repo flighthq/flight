@@ -4,7 +4,7 @@
 import type { Vector2Like } from '@flighthq/geometry/contract';
 
 import { flattenPath } from './flattenPath.ts';
-import type { Path } from './pathCompat.ts';
+import type { Path } from './path.ts';
 
 /**
  * Evaluates the point on the path at `distance` arc-length units from the start.

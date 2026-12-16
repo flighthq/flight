@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 // A portable file descriptor for sharing: the file content as a data URL plus its MIME type and
@@ -62,7 +62,7 @@ export interface HostCapacitorShareContentCapability extends HostShareContentCap
 
 // Share result event entity. Enable delivery with attachShareSignals; the signals stay inert until
 // then. onShareResult carries the full ShareResult emitted by shareContentWithResult calls.
-export interface ShareSignals extends EntityRaw {
+export interface ShareSignals extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   onShareResult: Signal<Readonly<ShareResult>>;
 }

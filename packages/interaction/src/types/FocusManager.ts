@@ -1,4 +1,4 @@
-import type { InputSignalsRaw as InputSignals } from '@flighthq/input/contract';
+import type { InputSignals } from '@flighthq/input/contract';
 import type { Node, NodeAny, NodeFields } from '@flighthq/node/contract';
 
 import type { InteractionEntity as Entity } from './InteractionEntity.ts';

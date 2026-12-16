@@ -1,5 +1,5 @@
 import type { AudioResourceReference } from '@flighthq/audio/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { ImageResourceReference } from '@flighthq/image/contract';
 import type { Scene2DSlotReference } from '@flighthq/scene2d/contract';
 import type { Node2D } from '@flighthq/scene2d/contract';
@@ -26,7 +26,7 @@ export type { Scene2DSlotReference } from '@flighthq/scene2d/contract';
 //
 // A format that embeds a whole sub-document (a nested or data-uri SVG) recurses through the importer
 // registry at parse instead, which is why neither array carries a node-producing byte payload.
-export interface Scene2DDocument extends EntityRaw {
+export interface Scene2DDocument extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   audioResources: AudioResourceReference[];
   // The authored stage colour as packed RGBA, or null when the format declares none. It is document

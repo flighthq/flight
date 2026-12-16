@@ -11,7 +11,7 @@ import {
   hasSignalSlots,
   isSlotConnected,
 } from './contract.ts';
-import type { SignalConnectOptions, SignalRaw, SlotId } from './contract.ts';
+import type { SignalConnectOptions, Signal, SlotId } from './contract.ts';
 import { compactSignalData, setSlotPaused } from './slot.ts';
 
 interface PairEvent {
@@ -21,7 +21,7 @@ interface PairEvent {
 
 describe('clearSignal', () => {
   it('removes all slots', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     for (let _ = 0; _ < 2; _ += 1) {
       const slotCount = count;
@@ -35,7 +35,7 @@ describe('clearSignal', () => {
 
 describe('compactSignalData', () => {
   it('removes tombstoned registrations and reports true only when none remain', () => {
-    const signal: SignalRaw<number> = createSignal();
+    const signal: Signal<number> = createSignal();
     const seen: number[] = [];
     connectSignal(signal, () => seen.push(1));
     connectSignal(signal, () => seen.push(2));
@@ -54,7 +54,7 @@ describe('compactSignalData', () => {
 
 describe('connectSignal', () => {
   it('connects a slot that receives emits', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const called = { value: false };
     const flag = called;
     connectSignal(signal, (_unused0: void) => (flag.value = true), undefined);
@@ -62,7 +62,7 @@ describe('connectSignal', () => {
     expect(called.value).toBe(true);
   });
   it('connects multiple slots emitted in insertion order', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const order: { value: number[] } = { value: [] as never[] };
     for (const value of [1, 2, 3]) {
       const slotOrder = order;
@@ -72,7 +72,7 @@ describe('connectSignal', () => {
     expect(order.value).toEqual([1, 2, 3]);
   });
   it('passes typed payload to slot', () => {
-    const signal: SignalRaw<PairEvent> = createSignal();
+    const signal: Signal<PairEvent> = createSignal();
     const received: { value: PairEvent | undefined } = { value: undefined };
     const out = received;
     connectSignal(signal, (event: Readonly<PairEvent>) => (out.value = event), undefined);
@@ -80,7 +80,7 @@ describe('connectSignal', () => {
     expect(received.value).toEqual({ x: 3, y: 7 });
   });
   it('removes slot after first emit when once is set', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     const counter = count;
     const options: SignalConnectOptions = { priority: undefined, once: true };
@@ -90,7 +90,7 @@ describe('connectSignal', () => {
     expect(count.value).toEqual(1);
   });
   it('keeps slot across emits when once is not set', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     const counter = count;
     connectSignal(signal, (_unused0: void) => (counter.value += 1), undefined);
@@ -99,7 +99,7 @@ describe('connectSignal', () => {
     expect(count.value).toEqual(2);
   });
   it('emits higher priority slots first', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const order: { value: number[] } = { value: [] as never[] };
     for (const [value, priority] of [
       [1, 0],
@@ -114,7 +114,7 @@ describe('connectSignal', () => {
     expect(order.value).toEqual([2, 3, 1]);
   });
   it('delivers to every slot when a slot re emits the same signal', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const reentered = { value: false };
     const nestedSignal = Object.defineProperties(
@@ -153,7 +153,7 @@ describe('connectSignal', () => {
     expect(snapshot.includes('b')).toBe(true);
   });
   it('removes a once slot exactly once across a reentrant emit', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const onceCount = { value: 0 };
     const counter = onceCount;
     const options: SignalConnectOptions = { priority: undefined, once: true };
@@ -194,12 +194,12 @@ describe('connectSignal', () => {
 describe('disconnectSignal', () => {
   // Rust-only: a concurrent reconnect is not cleared with the last old slot
   it('does nothing when no slots are connected', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     disconnectSignal(signal, { value: 999 });
     expect(!hasSignalSlots(signal)).toBe(true);
   });
   it('removes a specific slot', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     const counter = count;
     const id = connectSignal(signal, (_unused0: void) => (counter.value += 1), undefined);
@@ -208,7 +208,7 @@ describe('disconnectSignal', () => {
     expect(count.value).toEqual(0);
   });
   it('does not remove other slots', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const a = { value: 0 };
     const b = { value: 0 };
     const aCounter = a;
@@ -224,16 +224,16 @@ describe('disconnectSignal', () => {
 
 describe('hasSignalSlots', () => {
   it('returns false when no slot is connected', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     expect(!hasSignalSlots(signal)).toBe(true);
   });
   it('returns true when at least one slot is connected', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     connectSignal(signal, (_unused0: void) => {}, undefined);
     expect(hasSignalSlots(signal)).toBe(true);
   });
   it('returns false after the last slot is disconnected', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const id = connectSignal(signal, (_unused0: void) => {}, undefined);
     disconnectSignal(signal, id);
     expect(!hasSignalSlots(signal)).toBe(true);
@@ -242,16 +242,16 @@ describe('hasSignalSlots', () => {
 
 describe('isSlotConnected', () => {
   it('returns true when slot is connected', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const id = connectSignal(signal, (_unused0: void) => {}, undefined);
     expect(isSlotConnected(signal, id)).toBe(true);
   });
   it('returns false when slot is not connected', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     expect(!isSlotConnected(signal, { value: 999 })).toBe(true);
   });
   it('returns false after slot is disconnected', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const id = connectSignal(signal, (_unused0: void) => {}, undefined);
     disconnectSignal(signal, id);
     expect(!isSlotConnected(signal, id)).toBe(true);
@@ -260,7 +260,7 @@ describe('isSlotConnected', () => {
 
 describe('setSlotPaused', () => {
   it('pauses and resumes a live registration in place and refuses an unknown one', () => {
-    const signal: SignalRaw<number> = createSignal();
+    const signal: Signal<number> = createSignal();
     const seen: number[] = [];
     const id = connectSignal(signal, (value) => seen.push(value));
     expect(setSlotPaused(signal, id, true)).toBe(true);

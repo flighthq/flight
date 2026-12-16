@@ -1,8 +1,8 @@
 use flight_entity::Ref;
 
 use crate::statechart::initialize_statechart_instance_portable;
-use crate::types::{StatechartInstanceRaw, StatechartRaw};
+use crate::types::{Statechart, StatechartInstance};
 
-pub fn initialize_statechart_instance(out: &mut StatechartInstanceRaw, chart: &Ref<StatechartRaw>) {
+pub fn initialize_statechart_instance(out: &mut StatechartInstance, chart: &Ref<Statechart>) {
     initialize_statechart_instance_portable(out, chart);
 }

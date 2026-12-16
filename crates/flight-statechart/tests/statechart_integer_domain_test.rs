@@ -5,8 +5,8 @@
 use flight_entity::{FlightError, FlightErrorKind};
 use flight_statechart::*;
 
-fn chart() -> StatechartRaw {
-    return StatechartRaw {
+fn chart() -> Statechart {
+    return Statechart {
         inputs: Vec::new(),
         name: None,
         regions: vec![StatechartRegion {

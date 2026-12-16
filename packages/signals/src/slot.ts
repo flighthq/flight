@@ -2,11 +2,11 @@
 // lock and ownership rules JavaScript does not have. Keep the observable behavior in step with it.
 
 import { installDefaultSignalEmitter } from './signal.ts';
-import type { SignalConnectOptions, SignalData, SignalRaw, SignalSlot, SlotId } from './types.ts';
+import type { SignalConnectOptions, SignalData, Signal, SignalSlot, SlotId } from './types.ts';
 
 const NEXT_SIGNAL_SLOT_ID: { value: number } = { value: 1 >>> 0 };
 
-export function clearSignal<T>(signal: SignalRaw<T>): void {
+export function clearSignal<T>(signal: Signal<T>): void {
   signal.data = undefined;
   signal.emit = (_unused0) => {};
   void signal.data;
@@ -72,7 +72,7 @@ function compactSignalData<T>(data: SignalData<T> | undefined): boolean {
  * keep insertion order (D4).
  */
 export function connectSignal<T>(
-  signal: SignalRaw<T>,
+  signal: Signal<T>,
   slot: SignalSlot<T>,
   options?: Readonly<SignalConnectOptions>,
 ): SlotId {
@@ -150,7 +150,7 @@ function countLiveSlots<T>(data: Readonly<SignalData<T>>): number {
  * removed, so an emission already walking the arrays keeps its indices; compaction removes it
  * when the outermost dispatch exits (D4 re-entrancy).
  */
-export function disconnectSignal<T>(signal: SignalRaw<T>, id: SlotId): void {
+export function disconnectSignal<T>(signal: Signal<T>, id: SlotId): void {
   const signalData = signal.data;
   if (signalData === undefined) {
     return;
@@ -208,7 +208,7 @@ export function disconnectSignal<T>(signal: SignalRaw<T>, id: SlotId): void {
   }
 }
 
-export function hasSignalSlots<T>(signal: SignalRaw<T>): boolean {
+export function hasSignalSlots<T>(signal: Signal<T>): boolean {
   const state = signal.data!;
   const signalData = state;
   if (signalData === undefined) {
@@ -220,7 +220,7 @@ export function hasSignalSlots<T>(signal: SignalRaw<T>): boolean {
   return countLiveSlots(signalData) > 0;
 }
 
-function initSignalData<T>(signal: SignalRaw<T>): void {
+function initSignalData<T>(signal: Signal<T>): void {
   if (signal.data !== undefined) {
     return;
   }
@@ -229,7 +229,7 @@ function initSignalData<T>(signal: SignalRaw<T>): void {
   installDefaultSignalEmitter(signal);
 }
 
-export function isSlotConnected<T>(signal: SignalRaw<T>, id: SlotId): boolean {
+export function isSlotConnected<T>(signal: Signal<T>, id: SlotId): boolean {
   const state = signal.data!;
   const signalData = state;
   if (signalData === undefined) {
@@ -247,7 +247,7 @@ export function isSlotConnected<T>(signal: SignalRaw<T>, id: SlotId): boolean {
  * Pauses or resumes one registration in place (priority order is preserved). Returns false when
  * the registration no longer exists, so resuming a torn-down connection cannot resurrect it.
  */
-function setSlotPaused<T>(signal: SignalRaw<T>, id: SlotId, paused: boolean): boolean {
+function setSlotPaused<T>(signal: Signal<T>, id: SlotId, paused: boolean): boolean {
   let state = signal.data!;
   const signalData = state;
   if (signalData === undefined) {

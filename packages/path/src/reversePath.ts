@@ -2,9 +2,8 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import { forEachPathSegment } from './forEachPathSegment.ts';
-import type { PathSegment } from './path.ts';
+import type { Path, PathSegment } from './path.ts';
 import { PathCommand } from './path.ts';
-import type { Path } from './pathCompat.ts';
 
 type SubpathPointKind =
   | { readonly kind: 'move' }

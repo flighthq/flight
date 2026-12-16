@@ -1,11 +1,11 @@
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { Rectangle } from '@flighthq/geometry/contract';
 import type { LogState } from '@flighthq/log/contract';
 import type { PathWinding as SharedPathWinding } from '@flighthq/path/contract';
 
 /** A hard geometric clip region, represented as a rectangle or flattened contours. */
-export interface ClipRegion extends EntityRaw {
+export interface ClipRegion extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   rect: Rectangle;
   contours: number[][] | null;
@@ -26,7 +26,7 @@ export interface ClipRegionContoursExplanation {
 
 // The opt-in clip diagnostics: where the guarded entry points report and the clock they sample when
 // they do. Core clip operations never read it; only the guarded entry points take it.
-export interface ClipGuards extends EntityRaw {
+export interface ClipGuards extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   logState: Readonly<LogState>;
   clock: () => number;

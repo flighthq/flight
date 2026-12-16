@@ -2,7 +2,7 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import { addLogSink, createJsonLogFormatter, createLogState } from '@flighthq/log/contract';
-import type { LogStateRaw } from '@flighthq/log/contract';
+import type { LogState } from '@flighthq/log/contract';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -22,11 +22,11 @@ function guardState(): FlowGuardStateRef {
   return state;
 }
 
-function logState(): LogStateRaw {
+function logState(): LogState {
   return createLogState();
 }
 
-function captureFormattedEntries(state: LogStateRaw): { value: string[] } {
+function captureFormattedEntries(state: LogState): { value: string[] } {
   const entries: { value: string[] } = { value: [] as never[] };
   const captured = entries;
   const formatter = createJsonLogFormatter(state);

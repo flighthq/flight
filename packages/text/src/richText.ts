@@ -7,7 +7,7 @@ import { createNode2D, createNode2DRuntime, getNode2DRuntime } from '@flighthq/s
 import type { Node2DFields } from '@flighthq/scene2d/contract';
 import { createSignal } from '@flighthq/signals/contract';
 import { createTextFormatRange, mergeTextFormat } from '@flighthq/textformat/contract';
-import type { TextFormatRangeRaw as TextFormatRange } from '@flighthq/textformat/contract';
+import type { TextFormatRange } from '@flighthq/textformat/contract';
 import type { TextFormat } from '@flighthq/textformat/contract';
 import {
   computeRichTextCharIndexAtPoint,

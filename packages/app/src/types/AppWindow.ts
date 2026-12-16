@@ -1,9 +1,9 @@
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { ScreenMode } from '@flighthq/screen/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
-export interface AppWindow extends EntityRaw {
+export interface AppWindow extends Entity {
   readonly [EntityRuntimeKey]: EntityRuntime | undefined;
   // Window title text. Reflected to the host chrome by setWindowTitle.
   title: string;
@@ -116,7 +116,7 @@ export type WindowAttachmentOwnership = 'host' | 'flight';
 
 // Provider-bound identity for the element whose content box drives attachWindowResize. The web host
 // maps this opaque value to an Element; neutral application and native-host contracts never name DOM.
-export type WindowResizeTargetHandle = EntityRaw & {
+export type WindowResizeTargetHandle = Entity & {
   readonly [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly __brand: 'WindowResizeTargetHandle';
 };

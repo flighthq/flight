@@ -22,9 +22,9 @@ import type {
   InputGamepadButtonData,
   InputGamepadConnectData,
   InputKeyboardData,
-  InputManagerRaw,
+  InputManager,
   InputPointerData,
-  InputStateRaw,
+  InputState,
 } from './contract.ts';
 
 function keyboardData(keyCode: number): InputKeyboardData {
@@ -80,7 +80,7 @@ function gamepadConnect(gamepad: number): InputGamepadConnectData {
   return { gamepad: gamepad, id: 'Pad', mapping: 'standard' };
 }
 
-function connected(): readonly [InputStateRaw, InputManagerRaw, InputDisposer] {
+function connected(): readonly [InputState, InputManager, InputDisposer] {
   const manager = createInputManager();
   const state = createInputState();
   const disposer = connectInputStateToInputManager(state, manager);
@@ -182,7 +182,7 @@ describe('connectInputStateToInputManager', () => {
 describe('createInputState', () => {
   it('starts with empty maps and sets', () => {
     const state = createInputState();
-    const borrowed: Readonly<InputStateRaw> = state!;
+    const borrowed: Readonly<InputState> = state!;
     expect(borrowed.keysDown.size === 0).toBe(true);
     expect(borrowed.pointerButtonsDown.size === 0).toBe(true);
     expect(borrowed.gamepadButtonsDown.size === 0).toBe(true);
@@ -195,8 +195,8 @@ describe('createInputState', () => {
 });
 
 describe('endInputStateFrame', () => {
-  function markEdges(state: InputStateRaw): void {
-    const borrowed: InputStateRaw = state!;
+  function markEdges(state: InputState): void {
+    const borrowed: InputState = state!;
     (<T>(items: Set<T>, value: T): boolean => {
       if (items.has(value)) {
         return false;
@@ -230,7 +230,7 @@ describe('endInputStateFrame', () => {
     const state = createInputState();
     markEdges(state);
     endInputStateFrame(state);
-    const borrowed: Readonly<InputStateRaw> = state!;
+    const borrowed: Readonly<InputState> = state!;
     expect(borrowed.justPressedKeys.size === 0).toBe(true);
     expect(borrowed.justReleasedKeys.size === 0).toBe(true);
     expect(borrowed.justPressedGamepadButtons.size === 0).toBe(true);
@@ -246,8 +246,8 @@ describe('getInputGamepadAxis', () => {
 });
 
 describe('initializeInputState', () => {
-  function pressKey(state: InputStateRaw, keyCode: number): void {
-    const borrowed: InputStateRaw = state!;
+  function pressKey(state: InputState, keyCode: number): void {
+    const borrowed: InputState = state!;
     (<T>(items: Set<T>, value: T): boolean => {
       if (items.has(value)) {
         return false;
@@ -261,8 +261,8 @@ describe('initializeInputState', () => {
     pressKey(state, 65);
     const raw = createInputState();
     initializeInputState(raw!);
-    const held: Readonly<InputStateRaw> = state!;
-    const cleared: Readonly<InputStateRaw> = raw!;
+    const held: Readonly<InputState> = state!;
+    const cleared: Readonly<InputState> = raw!;
     expect(held.keysDown.has(65)).toBe(true);
     expect(cleared.keysDown.size === 0).toBe(true);
   });

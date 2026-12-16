@@ -2515,8 +2515,8 @@ fn statechart_authoring_records_cross_through_typed_lists_into_one_shared_chart(
     );
     assert_line(&header, "void * flight_vec_statechart_region_create(void);");
     let wrappers = generated_wrappers();
-    assert!(!wrappers.contains("*const flight_sdk::StatechartRaw,"));
-    assert!(!wrappers.contains("*const flight_sdk::StatechartRaw)"));
+    assert!(!wrappers.contains("*const flight_sdk::Statechart,"));
+    assert!(!wrappers.contains("*const flight_sdk::Statechart)"));
     let stats = generated_stats();
     for name in [
         "flight_create_statechart",

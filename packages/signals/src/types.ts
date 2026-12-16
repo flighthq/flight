@@ -1,7 +1,7 @@
 // Generated from crates/flight-signals/src/types.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 
 /**
  * A slot callback, stored or passed by reference (D9d). Shared by the signal rather than cloned
@@ -55,7 +55,7 @@ export interface SignalData<T> {
  * Each clone owns a fresh callback cell and Entity runtime. Registration ids come from one atomic
  * sequence, so a stale handle cannot collide with a later registration after `clearSignal`.
  */
-export interface SignalRaw<T> extends EntityRaw {
+export interface Signal<T> extends Entity {
   /**
    * Source-required emission callback. A spread clone may replace it while sharing data.
    */
@@ -77,7 +77,7 @@ export interface SignalConnectOptions {
 export interface SignalTrackedConnectOptions {
   priority?: number;
   once?: boolean;
-  scope?: SignalScopeRaw;
+  scope?: SignalScope;
 }
 
 /**
@@ -109,7 +109,7 @@ export interface SignalConnection {
  * Cloning shares the list, matching a TS object reference. The connections vector is shared so
  * a scope can be registered on a connection and then torn down from anywhere.
  */
-export interface SignalScopeRaw extends EntityRaw {
+export interface SignalScope extends Entity {
   connections: SignalConnection[];
 }
 
@@ -126,7 +126,7 @@ export interface SignalTimer {
  * Explicit timer state for debounced and throttled connections (D5): the caller creates it,
  * injects time through `advanceSignalTimers`, and no clock is read inside the contract.
  */
-export interface SignalTimerStateRaw extends EntityRaw {
+export interface SignalTimerState extends Entity {
   nowMs: number;
   timers: SignalTimer[];
   nextId: number;

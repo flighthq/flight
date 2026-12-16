@@ -10,7 +10,7 @@ export {
 } from './binding.ts';
 export { cloneEntity, stripEntityRuntime } from './clone.ts';
 export { disableEntityRuntimeGuards, enableEntityRuntimeGuards } from './enableEntityRuntimeGuards.ts';
-export { Entity, allocateEntity, attachEntityWrapper, getEntityWrapperAs } from './entity.ts';
+export { allocateEntity } from './entity.ts';
 export { getEntityUid, setEntityUid } from './entityUid.ts';
 export { explainEntityRuntimeWrite } from './explainEntityRuntimeWrite.ts';
 export {
@@ -24,8 +24,8 @@ export {
 export { createEntityRuntime, getEntityRuntime, hasEntityRuntime } from './runtime.ts';
 export { EntityRuntimeKey, EntityRuntimeWriteSlot } from './types.ts';
 export type {
+  Entity,
   EntityConstruction,
-  EntityRaw,
   EntityRuntime,
   EntityRuntimeWriteExplanation,
   EntityRuntimeWriteGuard,

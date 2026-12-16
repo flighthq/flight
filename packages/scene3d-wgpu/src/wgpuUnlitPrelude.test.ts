@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor } from '@flighthq/color/contract';
 import { registerWgpuImageTextureResolver } from '@flighthq/render-wgpu/contract';
 import { advanceVideoTexture, createVideoTexture } from '@flighthq/texture/contract';
@@ -18,7 +18,7 @@ import {
 } from './wgpuUnlitPrelude.ts';
 
 const FLAT: WgpuUnlitDefineKey = { alphaMaskEnabled: false, doubleSided: false, hasColorMap: false };
-const COLOR: LinearColorRaw = allocateLinearColor();
+const COLOR: LinearColor = allocateLinearColor();
 COLOR.r = 0.5;
 COLOR.g = 0.25;
 COLOR.b = 0.1;

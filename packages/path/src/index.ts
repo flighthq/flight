@@ -92,4 +92,4 @@ export type {
   StrokeStyle,
 } from './contract.ts';
 
-export type { Path, PathMorph } from './pathCompat.ts';
+export type { Path, PathMorph } from './path.ts';

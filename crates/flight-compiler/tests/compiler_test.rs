@@ -174,7 +174,7 @@ mod compile_typescript {
     use super::*;
 
     #[test]
-    fn emits_entity_raw_contracts_and_free_functions_without_like_types() {
+    fn emits_entity_contracts_and_free_functions_without_like_types() {
         let source = r#"
 use flight_entity::{EntityRuntimeSlot, allocate_entity};
 
@@ -219,25 +219,25 @@ flight_entity::impl_entity!(Vector2);
         assert_eq!(
             output,
             r#"import { allocateEntity, finishEntity } from '@flighthq/entity/contract';
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 
-export interface Vector2Raw extends EntityRaw {
+export interface Vector2 extends Entity {
   x: number;
   y: number;
 }
 
-export function createVector2(x: number, y: number): Vector2Raw {
-  let out: Vector2Raw = allocateEntity<Vector2Raw>();
+export function createVector2(x: number, y: number): Vector2 {
+  let out: Vector2 = allocateEntity<Vector2>();
   initializeVector2(out, x, y);
   return finishEntity(out);
 }
 
-export function initializeVector2(out: Vector2Raw, x: number, y: number): void {
+export function initializeVector2(out: Vector2, x: number, y: number): void {
   out.x = x;
   out.y = y;
 }
 
-export function addVector2(out: Vector2Raw, a: Readonly<Vector2Raw>, b: Readonly<Vector2Raw>): void {
+export function addVector2(out: Vector2, a: Readonly<Vector2>, b: Readonly<Vector2>): void {
   const ax = a.x;
   const ay = a.y;
   const bx = b.x;
@@ -433,15 +433,15 @@ pub fn initialize_outer(out: &mut Outer, inner: Ref<Inner>, count: usize, flag: 
             canonical_factory,
         );
         assert!(
-            written.contains("let out: OuterRaw = allocateEntity<OuterRaw>();"),
+            written.contains("let out: Outer = allocateEntity<Outer>();"),
             "{written}"
         );
-        assert!(!written.contains("allocateEntity<InnerRaw>()"), "{written}");
+        assert!(!written.contains("allocateEntity<Inner>()"), "{written}");
 
         let partial = compile("    out.count = count;", canonical_factory);
         assert!(
             partial.contains(
-                "let out: OuterRaw = Object.assign(allocateEntity<OuterRaw>(), { inner: Object.assign(allocateEntity<InnerRaw>(), { count: 0 }) });"
+                "let out: Outer = Object.assign(allocateEntity<Outer>(), { inner: Object.assign(allocateEntity<Inner>(), { count: 0 }) });"
             ),
             "{partial}"
         );
@@ -452,7 +452,7 @@ pub fn initialize_outer(out: &mut Outer, inner: Ref<Inner>, count: usize, flag: 
         );
         assert!(
             conditional.contains(
-                "Object.assign(allocateEntity<OuterRaw>(), { count: 0, inner: Object.assign(allocateEntity<InnerRaw>(), { count: 0 }) })"
+                "Object.assign(allocateEntity<Outer>(), { count: 0, inner: Object.assign(allocateEntity<Inner>(), { count: 0 }) })"
             ),
             "{conditional}"
         );
@@ -463,7 +463,7 @@ pub fn initialize_outer(out: &mut Outer, inner: Ref<Inner>, count: usize, flag: 
         );
         assert!(
             read_first.contains(
-                "Object.assign(allocateEntity<OuterRaw>(), { count: 0, inner: Object.assign(allocateEntity<InnerRaw>(), { count: 0 }) })"
+                "Object.assign(allocateEntity<Outer>(), { count: 0, inner: Object.assign(allocateEntity<Inner>(), { count: 0 }) })"
             ),
             "{read_first}"
         );
@@ -473,7 +473,7 @@ pub fn initialize_outer(out: &mut Outer, inner: Ref<Inner>, count: usize, flag: 
             canonical_factory,
         );
         assert!(
-            captured.contains("Object.assign(allocateEntity<OuterRaw>(), { count: 0 })"),
+            captured.contains("Object.assign(allocateEntity<Outer>(), { count: 0 })"),
             "{captured}"
         );
 
@@ -483,7 +483,7 @@ pub fn initialize_outer(out: &mut Outer, inner: Ref<Inner>, count: usize, flag: 
         );
         assert!(
             uninitialized.contains(
-                "Object.assign(allocateEntity<OuterRaw>(), { count: 0, inner: Object.assign(allocateEntity<InnerRaw>(), { count: 0 }) })"
+                "Object.assign(allocateEntity<Outer>(), { count: 0, inner: Object.assign(allocateEntity<Inner>(), { count: 0 }) })"
             ),
             "{uninitialized}"
         );
@@ -2604,7 +2604,7 @@ pub fn read_value() -> i32 {
     }
 
     #[test]
-    fn renders_generic_dependency_entities_by_their_companion_raw_name() {
+    fn renders_generic_dependency_entities_by_their_rust_name() {
         let signals = [ExternalAliasSource {
             source: include_str!("../../flight-signals/src/types.rs"),
             module: "@flighthq/signals/contract",
@@ -2613,7 +2613,7 @@ pub fn read_value() -> i32 {
 
         assert_eq!(
             compile_typescript_with_external_alias_sources(source, None, &[], &signals).unwrap(),
-            "import type { SignalRaw } from '@flighthq/signals/contract';\n\nexport interface Hub {\n  onTick: SignalRaw<number>;\n}\n\nexport function tick(hub: Readonly<Hub>): Readonly<SignalRaw<number>> {\n  return hub.onTick;\n}\n"
+            "import type { Signal } from '@flighthq/signals/contract';\n\nexport interface Hub {\n  onTick: Signal<number>;\n}\n\nexport function tick(hub: Readonly<Hub>): Readonly<Signal<number>> {\n  return hub.onTick;\n}\n"
         );
     }
 
@@ -5646,7 +5646,7 @@ pub fn equals_vector2(a: Option<&Vector2>, b: Option<&Vector2>) -> bool {
         let output = compile_typescript(source, Some("@flighthq/entity/contract")).unwrap();
 
         assert!(output.contains(
-            "export function equalsVector2(a?: Readonly<Vector2Raw>, b?: Readonly<Vector2Raw>): boolean"
+            "export function equalsVector2(a?: Readonly<Vector2>, b?: Readonly<Vector2>): boolean"
         ));
     }
 
@@ -9523,7 +9523,7 @@ flight_entity::impl_entity!(RequirementSet);
         assert_eq!(
             output,
             r#"import { allocateEntity, finishEntity } from '@flighthq/entity/contract';
-import type { EntityConstruction, EntityRaw } from '@flighthq/entity/contract';
+import type { Entity, EntityConstruction } from '@flighthq/entity/contract';
 
 export type RequirementFacet = 'sceneNodeKind';
 
@@ -9532,18 +9532,18 @@ export interface Requirement {
   readonly key: string;
 }
 
-export interface RequirementSetRaw extends EntityRaw {
+export interface RequirementSet extends Entity {
   readonly covers: RequirementFacet[];
   readonly requirements: Requirement[];
 }
 
-export function createRequirementSet(covers: RequirementFacet[], requirements: Requirement[]): RequirementSetRaw {
-  let out: RequirementSetRaw = allocateEntity<RequirementSetRaw>();
+export function createRequirementSet(covers: RequirementFacet[], requirements: Requirement[]): RequirementSet {
+  let out: RequirementSet = allocateEntity<RequirementSet>();
   initializeRequirementSet(out, covers, requirements);
   return finishEntity(out);
 }
 
-export function initializeRequirementSet(out: EntityConstruction<RequirementSetRaw>, covers: RequirementFacet[], requirements: Requirement[]): void {
+export function initializeRequirementSet(out: EntityConstruction<RequirementSet>, covers: RequirementFacet[], requirements: Requirement[]): void {
   out.covers = covers;
   out.requirements = requirements;
 }
@@ -9587,19 +9587,16 @@ flight_entity::impl_entity!(MutableEntity);
         let output = compile_typescript(source, Some("@flighthq/entity/contract")).unwrap();
 
         assert!(output.contains(
-            "export function initializeNonleading(flag: boolean, out: ReadonlyEntityRaw): void"
+            "export function initializeNonleading(flag: boolean, out: ReadonlyEntity): void"
         ));
         assert!(
-            output.contains(
-                "export function initializeShared(out: Readonly<ReadonlyEntityRaw>): void"
-            )
+            output
+                .contains("export function initializeShared(out: Readonly<ReadonlyEntity>): void")
         );
         assert!(output.contains("export function initializeRecord(out: ReadonlyRecord): void"));
+        assert!(output.contains("export function updateReadonlyEntity(out: ReadonlyEntity): void"));
         assert!(
-            output.contains("export function updateReadonlyEntity(out: ReadonlyEntityRaw): void")
-        );
-        assert!(
-            output.contains("export function initializeMutableEntity(out: MutableEntityRaw): void")
+            output.contains("export function initializeMutableEntity(out: MutableEntity): void")
         );
         assert!(!output.contains("EntityConstruction"));
     }
@@ -9670,13 +9667,9 @@ pub fn borrow_payload<T>(value: &T) -> &T {
         assert!(output.contains(
             "export interface Envelope<T> {\n  value: T;\n  history: (T | undefined)[];\n}"
         ));
+        assert!(output.contains("export interface EntityBox<T> extends Entity {\n  value: T;\n}"));
         assert!(
-            output.contains("export interface EntityBoxRaw<T> extends EntityRaw {\n  value: T;\n}")
-        );
-        assert!(
-            output.contains(
-                "export function borrowEntityBox<T>(value: Readonly<EntityBoxRaw<T>>): T"
-            )
+            output.contains("export function borrowEntityBox<T>(value: Readonly<EntityBox<T>>): T")
         );
         assert!(output.contains("export function borrowPayload<T>(value: T): T"));
         assert!(output.contains("export type PayloadSlot<T> = (arg0: T) => void;"));
@@ -9760,23 +9753,23 @@ pub fn is_lasso_selection_active(selection: &LassoSelection) -> bool {
         let output = compile_typescript(source, Some("@flighthq/entity/contract")).unwrap();
 
         assert!(output.starts_with(
-            "import { allocateEntity, finishEntity } from '@flighthq/entity/contract';\nimport type { EntityRaw } from '@flighthq/entity/contract';\n"
+            "import { allocateEntity, finishEntity } from '@flighthq/entity/contract';\nimport type { Entity } from '@flighthq/entity/contract';\n"
         ));
         assert!(output.contains(
-            "/**\n * Opaque freeform gesture state.\n */\nexport interface LassoSelectionRaw extends EntityRaw {\n}\n"
+            "/**\n * Opaque freeform gesture state.\n */\nexport interface LassoSelection extends Entity {\n}\n"
         ));
         assert!(
             output.contains("  lassoSelectionStateStore.set(out, { active: false, count: 0 });\n")
         );
         assert!(output.ends_with(
-            "\n// Crate-private `LassoSelection.state`, keyed by entity identity and reachable only from this package's modules.\nconst lassoSelectionStateStore = /* @__PURE__ */ new WeakMap<Readonly<LassoSelectionRaw>, LassoSelectionRuntime>();\n\nexport { lassoSelectionStateStore };\n"
+            "\n// Crate-private `LassoSelection.state`, keyed by entity identity and reachable only from this package's modules.\nconst lassoSelectionStateStore = /* @__PURE__ */ new WeakMap<Readonly<LassoSelection>, LassoSelectionRuntime>();\n\nexport { lassoSelectionStateStore };\n"
         ));
         assert!(!output.contains("EntityRuntimeKey"));
         assert!(!output.contains("export const"));
         assert!(output.contains(&format!("  {access}.active = true;\n")));
         assert!(output.contains(&format!("  {access}.count += 1;\n")));
         assert!(output.contains(
-            "export function isLassoSelectionActive(selection: Readonly<LassoSelectionRaw>): boolean {\n"
+            "export function isLassoSelectionActive(selection: Readonly<LassoSelection>): boolean {\n"
         ));
         assert!(output.contains(&format!("  return {access}.active;\n")));
         assert!(!output.contains("selection.state") && !output.contains("out.state"));
@@ -9824,13 +9817,11 @@ pub fn get_selection_count(state: &SelectionState) -> f64 {
 
         let output = compile_typescript(source, Some("@flighthq/entity/contract")).unwrap();
 
-        assert!(
-            output.starts_with("import type { EntityRaw } from '@flighthq/entity/contract';\n")
-        );
-        assert!(output.contains("export interface SelectionStateRaw extends EntityRaw {\n}\n"));
+        assert!(output.starts_with("import type { Entity } from '@flighthq/entity/contract';\n"));
+        assert!(output.contains("export interface SelectionState extends Entity {\n}\n"));
         assert!(output.contains("  selectionStateStateStore.set(out, { count: 0, items: [] });\n"));
         assert!(output.contains(
-            "const selectionStateStateStore = /* @__PURE__ */ new WeakMap<Readonly<SelectionStateRaw>, SelectionStateRuntime>();\n\nexport { selectionStateStateStore };\n"
+            "const selectionStateStateStore = /* @__PURE__ */ new WeakMap<Readonly<SelectionState>, SelectionStateRuntime>();\n\nexport { selectionStateStateStore };\n"
         ));
         assert!(!output.contains("EntityRuntimeKey"));
         assert!(output.contains(&format!("  let runtime = {access};\n")));
@@ -10097,15 +10088,17 @@ pub fn allocate_vector2() -> Vector2 {
         let output = compile_typescript(source, Some("@flighthq/entity/contract")).unwrap();
 
         assert!(output.contains("import { allocateEntity } from '@flighthq/entity/contract';"));
-        assert!(output.contains(
-            "const out: Vector2Raw = Object.assign(allocateEntity<Vector2Raw>(), { x: 0 });"
-        ));
-        assert!(output.contains("return Object.assign(allocateEntity<Vector2Raw>(), { x: 0 });"));
+        assert!(
+            output.contains(
+                "const out: Vector2 = Object.assign(allocateEntity<Vector2>(), { x: 0 });"
+            )
+        );
+        assert!(output.contains("return Object.assign(allocateEntity<Vector2>(), { x: 0 });"));
         assert!(!output.contains("flightEntity.allocateEntity"));
     }
 
     #[test]
-    fn lowers_direct_entity_allocation_with_a_sibling_raw_owner() {
+    fn lowers_direct_entity_allocation_with_a_sibling_entity_owner() {
         let linear_color = r#"
 use flight_entity::EntityRuntimeSlot;
 
@@ -10133,10 +10126,10 @@ pub fn allocate_linear_color() -> LinearColor {
         .unwrap();
 
         assert!(output.contains("import { allocateEntity } from '@flighthq/entity/contract';"));
-        assert!(output.contains("export function allocateLinearColor(): LinearColorRaw"));
+        assert!(output.contains("export function allocateLinearColor(): LinearColor"));
         assert!(
             output.contains(
-                "return Object.assign(allocateEntity<LinearColorRaw>(), { alpha: 0, blue: 0, green: 0, red: 0 });"
+                "return Object.assign(allocateEntity<LinearColor>(), { alpha: 0, blue: 0, green: 0, red: 0 });"
             )
         );
         assert!(!output.contains("flightEntity.allocateEntity"));
@@ -10197,7 +10190,7 @@ pub fn allocate_defaults() -> Defaults {
         let output = compile_typescript(source, Some("@flighthq/entity/contract")).unwrap();
 
         assert!(output.contains(
-            "return Object.assign(allocateEntity<DefaultsRaw>(), { current: undefined, enabled: false, label: '', pair: [0, false], values: [] });"
+            "return Object.assign(allocateEntity<Defaults>(), { current: undefined, enabled: false, label: '', pair: [0, false], values: [] });"
         ));
     }
 
@@ -10272,7 +10265,7 @@ pub fn create_box3d() -> Box3D {
         .unwrap();
 
         assert!(
-            output.contains("allocateEntity<Vector3Raw>()"),
+            output.contains("allocateEntity<Vector3>()"),
             "nested entity allocation: {output}"
         );
         assert!(
@@ -10280,7 +10273,7 @@ pub fn create_box3d() -> Box3D {
             "primitive default preserved: {output}"
         );
         assert!(
-            output.contains("Object.assign(allocateEntity<Box3DRaw>()"),
+            output.contains("Object.assign(allocateEntity<Box3D>()"),
             "outer entity allocation: {output}"
         );
     }
@@ -10328,17 +10321,17 @@ pub fn create_bounds() -> Bounds {
         .unwrap();
 
         assert!(
-            output.contains("allocateEntity<Vector3Raw>()"),
+            output.contains("allocateEntity<Vector3>()"),
             "nested entity allocation from visibility source: {output}"
         );
         assert!(
-            output.contains("Object.assign(allocateEntity<BoundsRaw>()"),
+            output.contains("Object.assign(allocateEntity<Bounds>()"),
             "outer entity allocation: {output}"
         );
     }
 
-    // A generic entity field allocates its `Raw` record with the field's declared type arguments, so
-    // `Signal<KeyData>` prefills `allocateEntity<SignalRaw<KeyData>>()` rather than a bare generic.
+    // A generic entity field allocates its record with the field's declared type arguments, so
+    // `Signal<KeyData>` prefills `allocateEntity<Signal<KeyData>>()` rather than a bare generic.
     #[test]
     fn allocates_generic_entity_field_defaults_with_declared_type_arguments() {
         let visibility = r#"
@@ -10385,15 +10378,15 @@ pub fn create_keys() -> Keys {
         .unwrap();
 
         assert!(
-            output.contains("onKey: allocateEntity<SignalRaw<KeyData>>()"),
+            output.contains("onKey: allocateEntity<Signal<KeyData>>()"),
             "generic entity field allocation: {output}"
         );
         assert!(
-            output.contains("onSharedKey: allocateEntity<SignalRaw<KeyData>>()"),
+            output.contains("onSharedKey: allocateEntity<Signal<KeyData>>()"),
             "wrapped generic entity field allocation: {output}"
         );
         assert!(
-            !output.contains("allocateEntity<SignalRaw>()"),
+            !output.contains("allocateEntity<Signal>()"),
             "no bare generic allocation: {output}"
         );
     }
@@ -10488,7 +10481,7 @@ pub fn allocate_unsupported() -> Unsupported {
     return flight_entity::allocate_entity();
 }
 "#,
-                "cannot lower `allocate_entity` default for `UnsupportedRaw.mode`: unsupported Rust field type `Mode`",
+                "cannot lower `allocate_entity` default for `Unsupported.mode`: unsupported Rust field type `Mode`",
             ),
             (
                 "nested record",
@@ -10506,7 +10499,7 @@ pub fn allocate_unsupported() -> Unsupported {
     return flight_entity::allocate_entity();
 }
 "#,
-                "cannot lower `allocate_entity` default for `UnsupportedRaw.settings`: unsupported Rust field type `Settings`",
+                "cannot lower `allocate_entity` default for `Unsupported.settings`: unsupported Rust field type `Settings`",
             ),
         ];
 
@@ -10637,7 +10630,7 @@ pub fn initialize_marker(out: &mut Marker) {
             assert_eq!(
                 error.to_string(),
                 format!(
-                    "cannot lower `allocate_entity` default for `MarkerRaw.{field}`: unsupported Rust field type `Mode`"
+                    "cannot lower `allocate_entity` default for `Marker.{field}`: unsupported Rust field type `Mode`"
                 ),
                 "{shape}"
             );
@@ -10684,9 +10677,11 @@ pub fn initialize_marker(out: &mut Marker, settings: Ref<Settings>, enabled: boo
 
         let output = compile_typescript(source, Some("@flighthq/entity/contract")).unwrap();
 
-        assert!(output.contains(
-            "let out: MarkerRaw = Object.assign(allocateEntity<MarkerRaw>(), { speed: 0 });"
-        ));
+        assert!(
+            output.contains(
+                "let out: Marker = Object.assign(allocateEntity<Marker>(), { speed: 0 });"
+            )
+        );
     }
 
     #[test]
@@ -10705,9 +10700,7 @@ pub fn first_sample(value: &Buffered) -> u32 {
         let output = compile_typescript(source, Some("@flighthq/entity/contract")).unwrap();
 
         assert!(output.contains("samples: Uint32Array;"));
-        assert!(
-            output.contains("export function firstSample(value: Readonly<BufferedRaw>): number")
-        );
+        assert!(output.contains("export function firstSample(value: Readonly<Buffered>): number"));
     }
 
     #[test]
@@ -11190,11 +11183,9 @@ pub fn get_kernel(kernel: Option<&Kernel>) -> &Kernel {
         assert!(output.contains("export const LIMIT: number = 2;\n"));
         assert!(output.contains("\nconst DEFAULT_SCALE: KernelScale = (() => {\n"));
         assert!(output.contains(
-            "/**\n * The kernel every caller shares unless it passes its own.\n */\nexport const sharedKernel: KernelRaw = createKernel();\n"
+            "/**\n * The kernel every caller shares unless it passes its own.\n */\nexport const sharedKernel: Kernel = createKernel();\n"
         ));
-        assert!(
-            output.contains("export const DOUBLE_KERNEL: KernelRaw = createScaledKernel(2);\n")
-        );
+        assert!(output.contains("export const DOUBLE_KERNEL: Kernel = createScaledKernel(2);\n"));
         assert!(output.contains("  return createScaledKernel(DEFAULT_SCALE);\n"));
         assert!(output.contains("  return kernel ?? sharedKernel;\n"));
         assert!(!output.contains("LazyLock"));
@@ -11983,18 +11974,18 @@ pub fn read_marker_value(marker: &mut Marker) -> f64 {
         );
         assert!(
             output.contains(
-                "export function initializeMarkerValue(out: EntityConstruction<MarkerRaw>, value: number): void {\n"
+                "export function initializeMarkerValue(out: EntityConstruction<Marker>, value: number): void {\n"
             ),
             "{output}"
         );
         assert!(
             output.contains(
-                "export function initializePlainValue(out: PlainRaw, value: number): void {\n"
+                "export function initializePlainValue(out: Plain, value: number): void {\n"
             ),
             "{output}"
         );
         assert!(
-            output.contains("export function readMarkerValue(marker: MarkerRaw): number {\n"),
+            output.contains("export function readMarkerValue(marker: Marker): number {\n"),
             "{output}"
         );
 
@@ -12606,7 +12597,7 @@ pub fn present_through_argument(values: &[f64]) -> i32 {
             "{output}"
         );
         assert!(
-            output.contains("Object.assign(allocateEntity<MarkerRaw>(), { contour: null, detail: undefined, scale: 0 })"),
+            output.contains("Object.assign(allocateEntity<Marker>(), { contour: null, detail: undefined, scale: 0 })"),
             "{output}"
         );
 
@@ -12617,7 +12608,7 @@ pub fn present_through_argument(values: &[f64]) -> i32 {
         )
         .unwrap();
         assert!(
-            output.contains("Object.assign(allocateEntity<MarkerRaw>(), { contour: null })"),
+            output.contains("Object.assign(allocateEntity<Marker>(), { contour: null })"),
             "{output}"
         );
     }
@@ -12828,14 +12819,14 @@ pub fn create_checked_kernel(count: i32, flag: bool) -> Kernel {
         let derived = "#[derive(Debug, Clone, Default, PartialEq)]\npub struct Kernel {\n    runtime: EntityRuntimeSlot,\n    pub scale: f64,\n    pub tags: Vec<f64>,\n    pub label: String,\n    pub limit: Option<f64>,\n}\n";
 
         let output = compile(&kernel(derived), &[]).unwrap();
-        assert!(output.contains("export const KERNEL: KernelRaw = createKernel();\n"));
-        assert!(output.contains("allocateEntity<KernelRaw>()"));
+        assert!(output.contains("export const KERNEL: Kernel = createKernel();\n"));
+        assert!(output.contains("allocateEntity<Kernel>()"));
 
         let pure_manual = "pub struct Kernel {\n    runtime: EntityRuntimeSlot,\n    pub scale: f64,\n    pub tags: Vec<f64>,\n    pub label: String,\n    pub limit: Option<f64>,\n    pub compute: fn(f64) -> f64,\n}\n\nimpl Default for Kernel {\n    fn default() -> Self {\n        return Kernel {\n            runtime: EntityRuntimeSlot::default(),\n            scale: 0.0,\n            tags: Vec::new(),\n            label: String::new(),\n            limit: None,\n            compute: identity,\n        };\n    }\n}\n\npub fn identity(value: f64) -> f64 {\n    return value;\n}\n";
         let pure_manual_factory = pure_manual.to_string()
             + "\nflight_entity::impl_entity!(Kernel);\n\npub static KERNEL: LazyLock<Kernel> = LazyLock::new(create_kernel);\n\npub fn create_kernel() -> Kernel {\n    let mut out: Kernel = allocate_entity();\n    initialize_kernel(&mut out);\n    return out;\n}\n\npub fn initialize_kernel(out: &mut Kernel) {\n    out.compute = identity;\n}\n";
         let output = compile(&format!("{prelude}{pure_manual_factory}"), &[]).unwrap();
-        assert!(output.contains("export const KERNEL: KernelRaw = createKernel();\n"));
+        assert!(output.contains("export const KERNEL: Kernel = createKernel();\n"));
 
         let hidden_impure = "use std::sync::atomic::{AtomicU32, Ordering};\n\nuse crate::kernel::Kernel;\n\nstatic DEFAULTS: AtomicU32 = AtomicU32::new(0);\n\nimpl Default for Kernel {\n    fn default() -> Kernel {\n        DEFAULTS.fetch_add(1, Ordering::SeqCst);\n        return Kernel { runtime: flight_entity::EntityRuntimeSlot::default(), scale: 0.0 };\n    }\n}\n";
         let plain =
@@ -12965,12 +12956,12 @@ pub fn create_checked_kernel(count: i32, flag: bool) -> Kernel {
         assert!(
             compile(&turbofish, &[])
                 .unwrap()
-                .contains("export const KERNEL: KernelRaw = createKernel();\n")
+                .contains("export const KERNEL: Kernel = createKernel();\n")
         );
 
         let visible_only = "use crate::kernel::Kernel;\n\npub struct HiddenPool {\n    pub size: f64,\n}\n\npub fn acquire_hidden_pool() -> f64 {\n    return 1.0;\n}\n\npub trait Undeclared {}\n";
         let output = compile(&kernel(derived), &[visible_only]).unwrap();
-        assert!(output.contains("export const KERNEL: KernelRaw = createKernel();\n"));
+        assert!(output.contains("export const KERNEL: Kernel = createKernel();\n"));
         assert!(!output.contains("HiddenPool"));
         assert!(!output.contains("acquireHiddenPool"));
         assert!(!output.contains("Undeclared"));
@@ -13074,7 +13065,7 @@ pub fn get_defaults() -> u32 {
         assert!(
             std::fs::read_to_string(&output)
                 .unwrap()
-                .contains("export const KERNEL: KernelRaw = createKernel();")
+                .contains("export const KERNEL: Kernel = createKernel();")
         );
         std::fs::remove_file(&output).unwrap();
 
@@ -13679,7 +13670,7 @@ pub fn get_defaults() -> u32 {
         assert_eq!(code, Some(0), "{stderr}");
         assert!(emitted);
         let output = std::fs::read_to_string(kernel.with_extension("ts")).unwrap();
-        assert!(output.contains("export const KERNEL: KernelRaw = createKernel();"));
+        assert!(output.contains("export const KERNEL: Kernel = createKernel();"));
         assert!(!output.contains("describe") && !output.contains("sizes"));
         std::fs::remove_dir_all(&directory).unwrap();
     }
@@ -15155,7 +15146,7 @@ mod call_decoder {
     }
 
     #[test]
-    fn imports_dependency_entities_as_raw_contracts_and_lowers_their_string_unions() {
+    fn imports_dependency_entities_by_their_names_and_lowers_their_string_unions() {
         let dependency = r#"
 //! flight-compiler: companion widget.ts
 //! flight-compiler: string-union WidgetMode
@@ -15188,7 +15179,7 @@ pub fn is_ready(widget: &Widget) -> bool {
         assert_eq!(
             compile_typescript_with_external_alias_sources(consumer, None, &[], &externals)
                 .unwrap(),
-            "import type { WidgetRaw } from '@flighthq/widget/contract';\n\nexport function isReady(widget: Readonly<WidgetRaw>): boolean {\n  return widget.mode === 'ready';\n}\n"
+            "import type { Widget } from '@flighthq/widget/contract';\n\nexport function isReady(widget: Readonly<Widget>): boolean {\n  return widget.mode === 'ready';\n}\n"
         );
     }
 
@@ -16506,7 +16497,7 @@ pub struct Consumer {
         assert_eq!(
             compile_typescript_with_external_alias_sources(consumer, None, &[], &externals)
                 .unwrap(),
-            "import type { WrapperRaw } from '@flighthq/wrapper/contract';\n\nexport interface Consumer {\n  wrapper: WrapperRaw<string>;\n}\n\n"
+            "import type { Wrapper } from '@flighthq/wrapper/contract';\n\nexport interface Consumer {\n  wrapper: Wrapper<string>;\n}\n\n"
         );
     }
 
@@ -18940,7 +18931,7 @@ pub fn borrow_value<'a, T>(value: Borrowed<'a, T>) -> Borrowed<'a, T> {
         .unwrap();
 
         assert!(
-            output.contains("import type { EntityRaw, Marker } from '@flighthq/entity/contract';")
+            output.contains("import type { Entity, Marker } from '@flighthq/entity/contract';")
         );
         assert!(output.contains(
             "export function createReader(reader: Reader): Marker<Reader, 'descriptor'> | undefined"
@@ -19600,11 +19591,11 @@ pub fn initialize_outer(out: &mut Outer) {
         let output = compile_typescript(source, Some("@flighthq/entity/contract")).unwrap();
 
         assert!(
-            output.contains("allocateEntity<InnerRaw>()"),
+            output.contains("allocateEntity<Inner>()"),
             "inner entity allocation should appear as nested default"
         );
         assert!(
-            output.contains("child: Object.assign(allocateEntity<InnerRaw>()"),
+            output.contains("child: Object.assign(allocateEntity<Inner>()"),
             "Ref<Inner> field should get nested entity allocation default"
         );
     }
@@ -28285,12 +28276,12 @@ mod begin_lasso_selection {
         )
         .unwrap();
 
-        assert!(output.contains(
-            "import type {\n  LassoSelectionRaw,\n} from '@flighthq/selection/contract';"
-        ));
         assert!(
-            output.contains("    let selection: LassoSelectionRaw = createLassoSelection();\n")
+            output.contains(
+                "import type {\n  LassoSelection,\n} from '@flighthq/selection/contract';"
+            )
         );
+        assert!(output.contains("    let selection: LassoSelection = createLassoSelection();\n"));
         assert!(output.contains("    beginLassoSelection(selection);\n"));
         assert!(output.contains("    expect(isLassoSelectionActive(selection)).toBe(true);\n"));
         assert!(output.contains("    expect(!isLassoSelectionActive(other)).toBe(true);\n"));

@@ -2,11 +2,11 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 
 import { linearChannelToSrgb, srgbChannelToLinear } from './srgbTransfer.ts';
 
-export interface LinearColorRaw extends EntityRaw {
+export interface LinearColor extends Entity {
   r: number;
   g: number;
   b: number;
@@ -16,8 +16,8 @@ export interface LinearColorRaw extends EntityRaw {
 /**
  * Allocates a fresh zeroed `LinearColor` for use as an `unpackColorToLinear` out parameter.
  */
-export function allocateLinearColor(): LinearColorRaw {
-  return Object.assign(allocateEntity<LinearColorRaw>(), { a: 0, b: 0, g: 0, r: 0 });
+export function allocateLinearColor(): LinearColor {
+  return Object.assign(allocateEntity<LinearColor>(), { a: 0, b: 0, g: 0, r: 0 });
 }
 
 /**
@@ -100,7 +100,7 @@ export function packLinearChannelsToColor(r: number, g: number, b: number, a: nu
  * `unpackColorToLinear`). RGB channels are gamma-encoded to sRGB; alpha passes through
  * unchanged (alpha is linear coverage, never gamma-encoded). Channels are clamped to [0, 1].
  */
-export function packLinearToColor(color: Readonly<LinearColorRaw>): number {
+export function packLinearToColor(color: Readonly<LinearColor>): number {
   return packLinearChannelsToColor(color.r, color.g, color.b, color.a);
 }
 
@@ -143,7 +143,7 @@ export function unpackColorRgba(out: Float32Array, color: number): void {
  * radiance is `unpackColorToLinear(out, color) * intensity`, computed by the caller.
  * Backends must not re-decode packed colors; they consume this output.
  */
-export function unpackColorToLinear(out: LinearColorRaw, color: number): void {
+export function unpackColorToLinear(out: LinearColor, color: number): void {
   out.r = srgbChannelToLinear(((color >>> 24) & 0xff) / 255);
   out.g = srgbChannelToLinear(((color >>> 16) & 0xff) / 255);
   out.b = srgbChannelToLinear(((color >>> 8) & 0xff) / 255);

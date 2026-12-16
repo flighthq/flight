@@ -8,7 +8,7 @@ import {
   tessellatePath,
   tessellatePathInto,
 } from './contract.ts';
-import type { PathMesh, PathRaw } from './contract.ts';
+import type { PathMesh, Path } from './contract.ts';
 
 function meshArea(mesh: Readonly<PathMesh>): number {
   let area = 0.0;
@@ -29,7 +29,7 @@ function meshArea(mesh: Readonly<PathMesh>): number {
   return area;
 }
 
-function polygon(points: Readonly<number[]>): PathRaw {
+function polygon(points: Readonly<number[]>): Path {
   let path = createPath('nonZero');
   appendPathMoveTo(path, points[0], points[1]);
   let i = 2;

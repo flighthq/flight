@@ -1,5 +1,5 @@
 import type { Camera3D } from '@flighthq/camera/contract';
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor, unpackColorToLinear } from '@flighthq/color/contract';
 import type { Scene3DLightBlock } from '@flighthq/lighting/contract';
 import type { EmissiveMaterial, Material } from '@flighthq/materials/contract';
@@ -83,4 +83,4 @@ function defineKeyForMaterial(state: GlRenderState, material: Readonly<EmissiveM
   };
 }
 
-const scratchRgba: LinearColorRaw = allocateLinearColor();
+const scratchRgba: LinearColor = allocateLinearColor();

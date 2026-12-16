@@ -1,5 +1,5 @@
 import { createTextFormatRange } from '@flighthq/textformat/contract';
-import type { TextFormat, TextFormatRangeRaw as TextFormatRange } from '@flighthq/textformat/contract';
+import type { TextFormat, TextFormatRange } from '@flighthq/textformat/contract';
 
 import type { CanvasTextFormatSupport } from './types.ts';
 

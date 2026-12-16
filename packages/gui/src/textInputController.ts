@@ -18,7 +18,7 @@ import {
   getTextInputCaretRectangle,
   hasTextInput,
 } from '@flighthq/textinput/contract';
-import type { TextInputManagerRaw } from '@flighthq/textinput/contract';
+import type { TextInputManager } from '@flighthq/textinput/contract';
 
 import type {
   TextInputController,
@@ -39,7 +39,7 @@ import {
 interface TextInputControllerFields {
   background: Node2D | null;
   caret: Node2D | null;
-  manager: TextInputManagerRaw;
+  manager: TextInputManager;
   ownsInput: boolean;
   signals: TextInputControllerSignals;
   textField: RichText | null;

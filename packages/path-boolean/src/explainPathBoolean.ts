@@ -4,9 +4,9 @@
 import { createPath, flattenPath } from '@flighthq/path/contract';
 import type { Path } from '@flighthq/path/contract';
 
+import type { PathBooleanKernel } from './martinezKernel.ts';
 import { offsetPath } from './offsetPath.ts';
 import type { PathBooleanExplanation, PathBooleanOptions, PathOffsetOptions } from './pathBoolean.ts';
-import type { PathBooleanKernel } from './pathBooleanCompat.ts';
 import { simplifyPath } from './simplifyPath.ts';
 
 const DEFAULT_FLATTEN_TOLERANCE: number = 0.25;

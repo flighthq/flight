@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { resolveGlTexture } from '@flighthq/render-gl/contract';
 import type { GlContext, GlRenderState } from '@flighthq/render-gl/contract';
 import type { Texture } from '@flighthq/texture/contract';
@@ -13,7 +13,7 @@ import { getGlScene3DRuntime } from './glScene3DRuntime.ts';
 export function bindGlMatcapSurface(
   state: GlRenderState,
   program: Readonly<GlMatcapProgram>,
-  tint: Readonly<LinearColorRaw>,
+  tint: Readonly<LinearColor>,
   matcap: Readonly<Texture> | null,
   alphaCutoff: number,
 ): void {

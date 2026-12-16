@@ -1,5 +1,5 @@
 import type { ColorScaleBias } from '@flighthq/adjustments/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
 import type { ImageResource } from '@flighthq/image/contract';
 import type { BlendMode, Material, TintMaterialData } from '@flighthq/materials/contract';
 import type { WgpuCompressedTextureDecoder } from '@flighthq/render-wgpu/compressed-texture-decoder-contract';
@@ -64,7 +64,7 @@ export interface WgpuRenderState extends RenderState {
  * than a programmer error — so it is reported, not thrown. `info` is the device's own loss report,
  * carried through unchanged; nothing here claims a device can be rebuilt or recovered.
  */
-export type WgpuOffscreenRenderStateResult = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined } & (
+export type WgpuOffscreenRenderStateResult = Entity & { [EntityRuntimeKey]: EntityRuntime | undefined } & (
     | { readonly reason: 'device-lost'; readonly info: WgpuDeviceLostInfo }
     | { readonly reason: 'ok'; readonly state: WgpuRenderState }
   );
@@ -111,7 +111,7 @@ export interface WgpuColorAdjustmentFlush {
 // entity) so the public WgpuRenderState surface stays minimal; the render path resolves it each
 // frame via getWgpuRenderStateRuntime. Defined in the render-wgpu contract owner lane so
 // out-of-package custom renderers can reach the same state without the aggregate Types package.
-export interface WgpuBindGroupLayouts extends EntityRaw {
+export interface WgpuBindGroupLayouts extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   textureBindGroupLayout: WgpuBindGroupLayout;
   uniformBindGroupLayout: WgpuBindGroupLayout;
@@ -454,7 +454,7 @@ export type WgpuTextureBindings = Map<WgpuSampler, WgpuBindGroup>;
 
 // An uploaded GPU texture, cached per image source in the WgpuRenderState runtime's textureCache: an
 // allocated resource plus the per-sampler bind groups derived from it.
-export interface WgpuTextureEntry extends WgpuTextureResource, EntityRaw {
+export interface WgpuTextureEntry extends WgpuTextureResource, Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   bindings: WgpuTextureBindings;
   // A sampler fixed by the SOURCE rather than by the draw — external and video textures carry their

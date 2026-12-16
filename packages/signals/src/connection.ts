@@ -5,7 +5,7 @@ import { connectSignal, disconnectSignal, isSlotConnected, setSlotPaused } from 
 import type {
   SignalConnectOptions,
   SignalConnection,
-  SignalRaw,
+  Signal,
   SignalSlot,
   SignalTrackedConnectOptions,
 } from './types.ts';
@@ -15,7 +15,7 @@ import type {
  * The optional scope is part of the options, matching TS.
  */
 export function connectSignalTracked<T>(
-  signal: SignalRaw<T>,
+  signal: Signal<T>,
   slot: SignalSlot<T>,
   options?: Readonly<SignalTrackedConnectOptions>,
 ): SignalConnection {

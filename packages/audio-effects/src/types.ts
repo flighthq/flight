@@ -1,7 +1,7 @@
 // The open audio effect family (crates/flight-audio-effects): the shared base every kind extends and
 // the built-in descriptors an engine applies in order on a bus or voice.
 
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 
 /**
@@ -9,7 +9,7 @@ import type { EntityRuntimeKey } from '@flighthq/entity/contract';
  * with no handler for a kind leaves it out and says so through `explainAudioMixerEffect` or
  * `explainAudioDeviceEffect`.
  */
-export interface AudioEffect extends EntityRaw {
+export interface AudioEffect extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   kind: string;
 }

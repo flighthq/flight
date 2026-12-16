@@ -1,12 +1,12 @@
 import type { ColorAdjustmentRuntime } from '@flighthq/adjustments/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
 
 import type { NodeSignals } from './NodeSignals.ts';
 declare const NodeFieldsKey: unique symbol;
 export type NodeFieldsKey<T extends object> = symbol & {
   readonly [NodeFieldsKey]?: T;
 };
-export interface NodeData extends EntityRaw {
+export interface NodeData extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 export type NodeDataFactory<D extends NodeData> = () => D;
@@ -17,7 +17,7 @@ export interface NodeFields {
   kind: Kind;
   name: string | null;
 }
-export interface Node<Fields extends object = NodeFields> extends NodeFields, EntityRaw {
+export interface Node<Fields extends object = NodeFields> extends NodeFields, Entity {
   [EntityRuntimeKey]: NodeRuntime<Fields> | undefined;
 }
 export type NodeOf<Fields extends object> = Node<Fields> & NoInfer<Fields>;

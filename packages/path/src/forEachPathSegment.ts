@@ -1,9 +1,8 @@
 // Generated from crates/flight-path/src/for_each_path_segment.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import type { PathSegment } from './path.ts';
+import type { Path, PathSegment } from './path.ts';
 import { PathCommand } from './path.ts';
-import type { Path } from './pathCompat.ts';
 
 /**
  * Decodes every segment in `path` and passes each to `visitor` in order. WIDE_MOVE_TO and WIDE_LINE_TO are

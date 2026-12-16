@@ -2,8 +2,7 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import { flattenPath } from './flattenPath.ts';
-import type { StrokeCap, StrokeJoin, StrokePathTessellationReason, StrokeStyle } from './path.ts';
-import type { Path } from './pathCompat.ts';
+import type { Path, StrokeCap, StrokeJoin, StrokePathTessellationReason, StrokeStyle } from './path.ts';
 
 export interface StrokePathPieceGeometry {
   closed: boolean;
@@ -706,4 +705,46 @@ function signedJoinSweep(previous: Readonly<SegmentFrame>, next: Readonly<Segmen
     sweep -= Math.PI * 2;
   }
   return sweep;
+}
+
+/**
+ * Returns the stroke tessellation issue code for an invalid path.
+ */
+export function strokePathTessellationIssueInvalidPath(): number {
+  return StrokePathTessellationIssueInvalidPath;
+}
+
+/**
+ * Returns the stroke tessellation issue code for an invalid stroke style.
+ */
+export function strokePathTessellationIssueInvalidStyle(): number {
+  return StrokePathTessellationIssueInvalidStyle;
+}
+
+/**
+ * Returns the stroke tessellation issue code for successful stroke tessellation.
+ */
+export function strokePathTessellationIssueNone(): number {
+  return StrokePathTessellationIssueNone;
+}
+
+/**
+ * Returns the stroke tessellation issue code for a reversing join.
+ */
+export function strokePathTessellationIssueReversingJoin(): number {
+  return StrokePathTessellationIssueReversingJoin;
+}
+
+/**
+ * Returns the stroke tessellation issue code for a self-intersecting centerline.
+ */
+export function strokePathTessellationIssueSelfIntersectingCenterline(): number {
+  return StrokePathTessellationIssueSelfIntersectingCenterline;
+}
+
+/**
+ * Returns the stroke tessellation issue code for a self-intersecting outline.
+ */
+export function strokePathTessellationIssueSelfIntersectingOutline(): number {
+  return StrokePathTessellationIssueSelfIntersectingOutline;
 }

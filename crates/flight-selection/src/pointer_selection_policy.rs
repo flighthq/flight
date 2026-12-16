@@ -6,10 +6,7 @@ use crate::selection_state::{
     add_node_to_selection_core, clear_selection_core, is_node_selected_core, select_node_core,
     toggle_node_selection_core,
 };
-use crate::types::{SelectionModifierStateRaw, SelectionState};
-
-#[cfg(test)]
-use crate::selection_compat::SelectionModifierState;
+use crate::types::{SelectionModifierState, SelectionState};
 
 #[cfg(test)]
 /// flight-compiler: rust-only — Rust-only extension-method parity tests.
@@ -112,7 +109,7 @@ mod sugar_tests {
 pub(crate) fn apply_pointer_selection_policy_core(
     state: &SelectionState,
     hit: Option<&NodeRef>,
-    modifiers: &SelectionModifierStateRaw,
+    modifiers: &SelectionModifierState,
 ) {
     if modifiers.alt_key {
         return;
@@ -142,7 +139,7 @@ pub(crate) fn apply_pointer_selection_policy_core(
 pub(crate) fn apply_pointer_up_selection_policy_core(
     state: &SelectionState,
     hit: Option<&NodeRef>,
-    modifiers: &SelectionModifierStateRaw,
+    modifiers: &SelectionModifierState,
     did_drag: bool,
 ) {
     let Some(hit) = hit else {
@@ -154,11 +151,11 @@ pub(crate) fn apply_pointer_up_selection_policy_core(
     select_node_core(state, hit);
 }
 
-fn has_any_modifier(modifiers: &SelectionModifierStateRaw) -> bool {
+fn has_any_modifier(modifiers: &SelectionModifierState) -> bool {
     return modifiers.alt_key || has_toggle_modifier(modifiers);
 }
 
-fn has_toggle_modifier(modifiers: &SelectionModifierStateRaw) -> bool {
+fn has_toggle_modifier(modifiers: &SelectionModifierState) -> bool {
     return modifiers.ctrl_key || modifiers.meta_key || modifiers.shift_key;
 }
 
@@ -166,7 +163,7 @@ impl SelectionState {
     pub fn apply_pointer_selection_policy(
         &self,
         hit: Option<&NodeRef>,
-        modifiers: &SelectionModifierStateRaw,
+        modifiers: &SelectionModifierState,
     ) {
         apply_pointer_selection_policy_core(self, hit, modifiers);
     }
@@ -174,7 +171,7 @@ impl SelectionState {
     pub fn apply_pointer_up_selection_policy(
         &self,
         hit: Option<&NodeRef>,
-        modifiers: &SelectionModifierStateRaw,
+        modifiers: &SelectionModifierState,
         did_drag: bool,
     ) {
         apply_pointer_up_selection_policy_core(self, hit, modifiers, did_drag);

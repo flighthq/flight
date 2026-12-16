@@ -10,9 +10,9 @@ import type { RichText, RichTextRuntime } from '@flighthq/text/contract';
 import { computeRichTextCharIndexAtPoint } from '@flighthq/textlayout/contract';
 
 import { jsRound, utf16Len, utf16Slice } from './textUnits.ts';
-import type { SelectableRichTextManagerRaw, TextInputCopyCallback } from './types.ts';
+import type { SelectableRichTextManager, TextInputCopyCallback } from './types.ts';
 
-export function blurSelectableRichText(manager: SelectableRichTextManagerRaw): void {
+export function blurSelectableRichText(manager: SelectableRichTextManager): void {
   const target = manager.focused ?? undefined;
   if (target !== undefined) {
     let runtime = getMutableRuntime(target);
@@ -22,8 +22,8 @@ export function blurSelectableRichText(manager: SelectableRichTextManagerRaw): v
   manager.focused = null;
 }
 
-export function createSelectableRichTextManager(): SelectableRichTextManagerRaw {
-  let out: SelectableRichTextManagerRaw = Object.assign(allocateEntity<SelectableRichTextManagerRaw>(), {
+export function createSelectableRichTextManager(): SelectableRichTextManager {
+  let out: SelectableRichTextManager = Object.assign(allocateEntity<SelectableRichTextManager>(), {
     focused: null,
   });
   initializeSelectableRichTextManager(out);
@@ -31,7 +31,7 @@ export function createSelectableRichTextManager(): SelectableRichTextManagerRaw 
 }
 
 export function dispatchSelectableRichTextKeyDown(
-  manager: SelectableRichTextManagerRaw,
+  manager: SelectableRichTextManager,
   data: Readonly<InputKeyboardData>,
   onCopy?: TextInputCopyCallback,
 ): boolean {
@@ -70,7 +70,7 @@ export function dispatchSelectableRichTextKeyDown(
 }
 
 export function dispatchSelectableRichTextPointerDown(
-  manager: SelectableRichTextManagerRaw,
+  manager: SelectableRichTextManager,
   target: RichText,
   x: number,
   y: number,
@@ -96,11 +96,7 @@ export function dispatchSelectableRichTextPointerDown(
   }
 }
 
-export function dispatchSelectableRichTextPointerMove(
-  manager: SelectableRichTextManagerRaw,
-  x: number,
-  y: number,
-): void {
+export function dispatchSelectableRichTextPointerMove(manager: SelectableRichTextManager, x: number, y: number): void {
   const target = manager.focused ?? undefined;
   if (target === undefined) {
     return;
@@ -115,7 +111,7 @@ export function dispatchSelectableRichTextPointerMove(
   runtime.selectionEndIndex = index;
 }
 
-export function dispatchSelectableRichTextWheel(manager: SelectableRichTextManagerRaw, deltaLines: number): void {
+export function dispatchSelectableRichTextWheel(manager: SelectableRichTextManager, deltaLines: number): void {
   const target = manager.focused ?? undefined;
   if (target === undefined) {
     return;
@@ -124,11 +120,11 @@ export function dispatchSelectableRichTextWheel(manager: SelectableRichTextManag
   setRichTextScrollV(target, scrollV + jsRound(deltaLines), undefined);
 }
 
-export function focusSelectableRichText(manager: SelectableRichTextManagerRaw, target: RichText): void {
+export function focusSelectableRichText(manager: SelectableRichTextManager, target: RichText): void {
   manager.focused = target;
 }
 
-export function getSelectableRichTextSelectionText(manager: SelectableRichTextManagerRaw): string {
+export function getSelectableRichTextSelectionText(manager: SelectableRichTextManager): string {
   const target = manager.focused ?? undefined;
   if (target === undefined) {
     return '';
@@ -143,6 +139,6 @@ function getMutableRuntime(source: RichText): RichTextRuntime {
   return getRichTextRuntime(source);
 }
 
-export function initializeSelectableRichTextManager(out: SelectableRichTextManagerRaw): void {
+export function initializeSelectableRichTextManager(out: SelectableRichTextManager): void {
   out.focused = null;
 }

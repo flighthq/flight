@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey, EntityWithoutRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey, EntityWithoutRuntime } from '@flighthq/entity/contract';
 
 // Substrate-agnostic pointwise value-remap intents. Each is plain data carrying a `kind` discriminant;
 // a stack of adjustments (a plain `readonly Adjustment[]`) fuses into ONE artifact as data — a single
@@ -11,7 +11,7 @@ import type { EntityRaw, EntityRuntime, EntityRuntimeKey, EntityWithoutRuntime }
 
 // Open base contract for every pointwise adjustment. The `kind` is the canonical PascalCase type name
 // and the registry key a per-backend realization is registered against.
-export interface Adjustment extends EntityRaw {
+export interface Adjustment extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   kind: AdjustmentKind;
 }
@@ -108,7 +108,7 @@ export interface ColorLutAdjustment extends Adjustment {
 // reused by reference on a hit so GPU-upload caches can skip re-uploading by identity. Owned by the
 // effect pipeline; plain GC-managed memory, so resetting it is dropping the references. See
 // bakeColorLutForRun in @flighthq/adjustments.
-export interface ColorLutCache extends EntityRaw {
+export interface ColorLutCache extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   signature: string | null;
   lut: ColorLut | null;
@@ -130,7 +130,7 @@ export interface ColorMatrixAdjustment extends Adjustment {
  * Scale is dimensionless. Bias is an unbounded normalized-linear float, where `1` adds one full
  * channel of intensity; byte-domain consumers convert it at their boundary.
  */
-export interface ColorScaleBias extends EntityRaw {
+export interface ColorScaleBias extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   alphaScale: number;
   alphaBias: number;

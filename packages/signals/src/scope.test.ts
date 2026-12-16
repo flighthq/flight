@@ -18,13 +18,13 @@ import {
   pauseSignalConnection,
   resumeSignalConnection,
 } from './contract.ts';
-import type { SignalRaw, SignalTrackedConnectOptions } from './contract.ts';
+import type { Signal, SignalTrackedConnectOptions } from './contract.ts';
 
 describe('createSignalScope', () => {
   it('starts empty and collects only the connections that name it', () => {
     const scope = createSignalScope();
     expect(scope.connections.length === 0).toBe(true);
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     connectSignalTracked(signal, (_unused0: void) => {}, options);
     connectSignalTracked(signal, (_unused0: void) => {}, undefined);
@@ -33,14 +33,14 @@ describe('createSignalScope', () => {
   it('hands out an independent record per call', () => {
     const first = createSignalScope();
     const second = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope: first };
     connectSignalTracked(signal, (_unused0: void) => {}, options);
     expect(second.connections.length === 0).toBe(true);
   });
   it('registers a connection without disturbing its handle semantics', () => {
     const scope = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const seen: { value: number[] } = { value: [] as never[] };
     const out = seen;
     const options: SignalTrackedConnectOptions = { priority: 5, once: undefined, scope };
@@ -56,7 +56,7 @@ describe('createSignalScope', () => {
 describe('disconnectSignalScope', () => {
   it('tears down every member in one call and empties the scope', () => {
     const scope = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const firstCalls = calls;
     const firstOptions: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
@@ -74,7 +74,7 @@ describe('disconnectSignalScope', () => {
   });
   it('is idempotent across repeated teardowns', () => {
     const scope = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls = { value: 0 };
     const counter = calls;
     const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
@@ -93,7 +93,7 @@ describe('disconnectSignalScope', () => {
   });
   it('leaves untracked and unscoped tracked connections on the signal', () => {
     const scope = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const plainCalls = calls;
     connectSignal(signal, (_unused0: void) => plainCalls.value.push('plain'), undefined);
@@ -109,7 +109,7 @@ describe('disconnectSignalScope', () => {
   });
   it('disconnects a paused member rather than skipping it', () => {
     const scope = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls = { value: 0 };
     const counter = calls;
     const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
@@ -124,7 +124,7 @@ describe('disconnectSignalScope', () => {
   });
   it('passes over a member already disconnected through its own handle', () => {
     const scope = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const firstCalls = calls;
     const firstOptions: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
@@ -141,7 +141,7 @@ describe('disconnectSignalScope', () => {
   });
   it('passes over a once member that already fired', () => {
     const scope = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls = { value: 0 };
     const counter = calls;
     const options: SignalTrackedConnectOptions = { priority: undefined, once: true, scope };
@@ -156,7 +156,7 @@ describe('disconnectSignalScope', () => {
   });
   it('tears down a once member that never fired', () => {
     const scope = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls = { value: 0 };
     const counter = calls;
     const options: SignalTrackedConnectOptions = { priority: undefined, once: true, scope };
@@ -168,7 +168,7 @@ describe('disconnectSignalScope', () => {
   });
   it('holds only the replacement after a member tears the scope down and reconnects', () => {
     const scope = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const readded = { value: false };
     const memberSignal = Object.defineProperties(
@@ -221,7 +221,7 @@ describe('disconnectSignalScope', () => {
   });
   it('tears the scope down from inside a dispatch without skipping surviving slots', () => {
     const scope = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const memberScope = scope;
     const firstCalls = calls;
@@ -245,7 +245,7 @@ describe('disconnectSignalScope', () => {
   });
   it('drops the same connection listed twice without throwing', () => {
     const scope = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls = { value: 0 };
     const counter = calls;
     const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
@@ -261,7 +261,7 @@ describe('disconnectSignalScope', () => {
 describe('initializeSignalScope', () => {
   it('is the construction initializer of create signal scope', () => {
     let scope = createSignalScope();
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const options: SignalTrackedConnectOptions = { priority: undefined, once: undefined, scope };
     connectSignalTracked(signal, (_unused0: void) => {}, options);
     expect(scope.connections.length).toEqual(1);

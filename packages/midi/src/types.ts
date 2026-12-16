@@ -1,17 +1,17 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { PermissionQueryOutcome } from '@flighthq/permissions/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 // MIDI handles are origin-pinned Entities. IDs are immutable diagnostic metadata only; providers keep
 // native handles and all mutable state out of band, keyed by the exact Entity object.
-export interface MidiAccess extends EntityRaw {
+export interface MidiAccess extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 
 export type MidiPortConnection = 'closed' | 'open' | 'pending';
 export type MidiPortState = 'connected' | 'disconnected';
 
-export interface MidiInputPort extends EntityRaw {
+export interface MidiInputPort extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly id: string;
   readonly manufacturer: string | null;
@@ -20,7 +20,7 @@ export interface MidiInputPort extends EntityRaw {
   readonly version: string | null;
 }
 
-export interface MidiOutputPort extends EntityRaw {
+export interface MidiOutputPort extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly id: string;
   readonly manufacturer: string | null;
@@ -101,7 +101,7 @@ export type MidiEventReleaseOutcome = {
   readonly reason: 'ok' | 'operation-failed';
 };
 
-export interface MidiEventAttachment extends EntityRaw {
+export interface MidiEventAttachment extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   release(): Promise<MidiEventReleaseOutcome>;
 }
@@ -130,17 +130,17 @@ export type MidiSubscriptionDisposeOutcome =
       readonly releaseFailed: boolean;
     };
 
-export interface MidiAccessStateSubscription extends EntityRaw {
+export interface MidiAccessStateSubscription extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly onMidiAccessStateChange: Signal<Readonly<MidiPort>>;
 }
 
-export interface MidiInputMessageSubscription extends EntityRaw {
+export interface MidiInputMessageSubscription extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly onMidiInputMessage: Signal<Readonly<MidiInputMessage>>;
 }
 
-export interface MidiPortStateSubscription extends EntityRaw {
+export interface MidiPortStateSubscription extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly onMidiPortStateChange: Signal<Readonly<MidiPort>>;
 }

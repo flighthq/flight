@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 
 import type { WgpuRenderPassEncoder } from './WgpuRenderPassEncoder.ts';
 import type { WgpuRenderState, WgpuScissorRect } from './WgpuRenderState.ts';
@@ -29,7 +29,7 @@ export interface WgpuCustomDrawTarget {
 //
 // `encoder` is re-created when a nested pass ends and this one resumes: WebGPU pass encoders cannot be
 // reopened, so resuming records a fresh encoder with loadOp 'load' over the same attachments.
-export interface WgpuRenderPass extends EntityRaw {
+export interface WgpuRenderPass extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   // The view this pass draws into: the target's own view offscreen, and the swap-chain (or supersample)
   // view on screen. An effect that composites "to the canvas" writes here rather than reaching for a

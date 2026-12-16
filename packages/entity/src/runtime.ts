@@ -1,5 +1,5 @@
 import { readEntityRuntime } from './entity.ts';
-import type { EntityRaw, EntityRuntime } from './types.ts';
+import type { Entity, EntityRuntime } from './types.ts';
 
 export function createEntityRuntime(): EntityRuntime {
   return {
@@ -7,11 +7,11 @@ export function createEntityRuntime(): EntityRuntime {
   };
 }
 
-export function getEntityRuntime(source: Readonly<EntityRaw>): Readonly<EntityRuntime> {
+export function getEntityRuntime(source: Readonly<Entity>): Readonly<EntityRuntime> {
   return readEntityRuntime(source)!;
 }
 
 // A fresh or cloned entity has an undefined slot and returns false.
-export function hasEntityRuntime(source: Readonly<EntityRaw>): boolean {
+export function hasEntityRuntime(source: Readonly<Entity>): boolean {
   return readEntityRuntime(source) !== undefined;
 }

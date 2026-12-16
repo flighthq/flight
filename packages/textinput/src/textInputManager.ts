@@ -24,11 +24,11 @@ import type {
   HandleTextInputKeyboardOptions,
   TextInputCopyCallback,
   TextInputDisposer,
-  TextInputManagerRaw,
+  TextInputManager,
   TextInputSource,
 } from './types.ts';
 
-export function blurTextInput(manager: TextInputManagerRaw): void {
+export function blurTextInput(manager: TextInputManager): void {
   const target = manager.focused ?? undefined;
   if (target !== undefined) {
     setTextInputFocused(target, false);
@@ -38,7 +38,7 @@ export function blurTextInput(manager: TextInputManagerRaw): void {
 
 export function connectInputToTextInput(
   input: Readonly<TextInputSource>,
-  manager: TextInputManagerRaw,
+  manager: TextInputManager,
 ): TextInputDisposer {
   const keyManager = manager;
   const onKeyDown: SignalSlot<InputKeyboardData> = (data) => {
@@ -58,8 +58,8 @@ export function connectInputToTextInput(
   };
 }
 
-export function createTextInputManager(): TextInputManagerRaw {
-  let out: TextInputManagerRaw = Object.assign(allocateEntity<TextInputManagerRaw>(), {
+export function createTextInputManager(): TextInputManager {
+  let out: TextInputManager = Object.assign(allocateEntity<TextInputManager>(), {
     enabled: false,
     focused: null,
   });
@@ -67,7 +67,7 @@ export function createTextInputManager(): TextInputManagerRaw {
   return out;
 }
 
-export function dispatchTextInput(manager: TextInputManagerRaw, text: string): boolean {
+export function dispatchTextInput(manager: TextInputManager, text: string): boolean {
   const target = getTextInputFocusTarget(manager);
   if (target === undefined) {
     return false;
@@ -80,7 +80,7 @@ export function dispatchTextInput(manager: TextInputManagerRaw, text: string): b
 }
 
 export function dispatchTextInputKeyDown(
-  manager: TextInputManagerRaw,
+  manager: TextInputManager,
   data: Readonly<InputKeyboardData>,
   clipboardText?: string,
   onCopy?: TextInputCopyCallback,
@@ -98,7 +98,7 @@ export function dispatchTextInputKeyDown(
 }
 
 export function dispatchTextInputPointerDown(
-  manager: TextInputManagerRaw,
+  manager: TextInputManager,
   target: RichText,
   x: number,
   y: number,
@@ -120,7 +120,7 @@ export function dispatchTextInputPointerDown(
   }
 }
 
-export function dispatchTextInputPointerMove(manager: TextInputManagerRaw, x: number, y: number): void {
+export function dispatchTextInputPointerMove(manager: TextInputManager, x: number, y: number): void {
   let target = manager.focused ?? undefined;
   if (target === undefined) {
     return;
@@ -136,7 +136,7 @@ export function dispatchTextInputPointerMove(manager: TextInputManagerRaw, x: nu
   moveTextInputCaret(target, index, true);
 }
 
-export function dispatchTextInputWheel(manager: TextInputManagerRaw, deltaLines: number): void {
+export function dispatchTextInputWheel(manager: TextInputManager, deltaLines: number): void {
   let target = manager.focused ?? undefined;
   if (target === undefined) {
     return;
@@ -149,7 +149,7 @@ export function dispatchTextInputWheel(manager: TextInputManagerRaw, deltaLines:
   setRichTextScrollV(target, scrollV + jsRound(deltaLines), undefined);
 }
 
-export function focusTextInput(manager: TextInputManagerRaw, target: RichText): void {
+export function focusTextInput(manager: TextInputManager, target: RichText): void {
   const previous = manager.focused ?? undefined;
   if (previous !== undefined) {
     if (!(previous === target)) {
@@ -160,7 +160,7 @@ export function focusTextInput(manager: TextInputManagerRaw, target: RichText): 
   setTextInputFocused(target, true);
 }
 
-export function initializeTextInputManager(out: TextInputManagerRaw): void {
+export function initializeTextInputManager(out: TextInputManager): void {
   out.enabled = true;
   out.focused = null;
 }
@@ -170,7 +170,7 @@ function getTargetLayout(target: RichText): TextLayoutResult | undefined {
   return getTextLayout(node) ?? undefined;
 }
 
-function getTextInputFocusTarget(manager: TextInputManagerRaw): RichText | undefined {
+function getTextInputFocusTarget(manager: TextInputManager): RichText | undefined {
   if (!manager.enabled) {
     return undefined;
   }

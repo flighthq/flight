@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor } from '@flighthq/color/contract';
 
 import type { GlMatcapDefineKey } from './contract.scene3d-gl-types.ts';
@@ -15,7 +15,7 @@ import { getGlScene3DRuntime } from './glScene3DRuntime.ts';
 import { makeFakeGl2, makeGlScene3DState } from './glScene3DTestHelper.ts';
 
 const FLAT: GlMatcapDefineKey = { alphaMaskEnabled: false, hasMatcap: false };
-const TINT: LinearColorRaw = allocateLinearColor();
+const TINT: LinearColor = allocateLinearColor();
 TINT.r = 0.5;
 TINT.g = 0.25;
 TINT.b = 0.1;

@@ -1,10 +1,10 @@
-import type { SignalRaw } from '@flighthq/signals/contract';
+import type { Signal } from '@flighthq/signals/contract';
 import { describe, expect, it } from 'vitest';
 
 import { createInputManager, createInputSignals, initializeInputManager, initializeInputSignals } from './contract.ts';
-import type { InputManagerRaw, InputSignalsRaw } from './contract.ts';
+import type { InputManager, InputSignals } from './contract.ts';
 
-function signalIsInert<T>(signal: Readonly<SignalRaw<T>>): boolean {
+function signalIsInert<T>(signal: Readonly<Signal<T>>): boolean {
   return signal.data! === undefined;
 }
 
@@ -47,7 +47,7 @@ describe('createInputSignals', () => {
 });
 
 describe('initializeInputManager', () => {
-  function reinitializeDisabled(manager: InputManagerRaw): void {
+  function reinitializeDisabled(manager: InputManager): void {
     let locked = manager!;
     locked.enabled = false;
     initializeInputManager(locked);
@@ -62,7 +62,7 @@ describe('initializeInputManager', () => {
 });
 
 describe('initializeInputSignals', () => {
-  function reinitialize(signals: InputSignalsRaw): void {
+  function reinitialize(signals: InputSignals): void {
     let locked = signals!;
     initializeInputSignals(locked);
   }

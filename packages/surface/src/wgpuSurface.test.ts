@@ -1,5 +1,5 @@
 import type { AppWindow } from '@flighthq/app/contract';
-import type { EntityRaw as Entity } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 
 import { allocateSurface, getSurfaceHandle } from './surface.ts';
 import type { HostWgpuSurfaceCapability, SurfaceWithAcquisition } from './types.ts';

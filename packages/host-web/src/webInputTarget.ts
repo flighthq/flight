@@ -1,6 +1,6 @@
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
-import type { InputTargetHandleRaw as InputTargetHandle } from '@flighthq/input/contract';
+import type { InputTargetHandle } from '@flighthq/input/contract';
 import type {
   HostInputDropFileCapability,
   HostInputFocusCapability,

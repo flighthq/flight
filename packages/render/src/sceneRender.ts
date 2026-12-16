@@ -1,6 +1,6 @@
 import { applyObliqueNearClipPlane } from '@flighthq/camera/contract';
 import type { Camera3D } from '@flighthq/camera/contract';
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor, unpackColorToLinear } from '@flighthq/color/contract';
 import {
   copyAabb,
@@ -480,7 +480,7 @@ const DEFAULT_VIEWPORT_ASPECT = 1;
 // scratch; a state's entry is freed when the state is GC'd.
 const preparedScene3Ds = new WeakMap<RenderState, PreparedScene3D>();
 
-const scratchColor: LinearColorRaw = allocateLinearColor();
+const scratchColor: LinearColor = allocateLinearColor();
 const scratchProjection = createMatrix4();
 
 // Reused staging buffer for packScene3DLightBlock's pack-then-compare: the new block is packed here and

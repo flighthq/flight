@@ -93,13 +93,9 @@ pub(super) const ENTITY_RUNTIME_STATE_MARKER: &str = "@entity-runtime-state:";
 pub(super) const ENTITY_RUNTIME_STATE_FIELD_MARKER: &str = "@entity-runtime-state-field:";
 
 // `{module}␟{Entity}` for an exact source entity declaration. Unlike the bare entity-name
-// context used while rendering `Raw` types, this remains unambiguous across sibling modules and is
+// context used while rendering entity types, this remains unambiguous across sibling modules and is
 // suitable as evidence for lifecycle lowering.
 pub(super) const ENTITY_TYPE_MARKER: &str = "@entity-type:";
-
-// An entity declared by a target-native sibling keeps the type name that sibling owns. Generated
-// entity declarations still reserve the unsuffixed name for their wrapper and emit `NameRaw`.
-pub(super) const TARGET_NATIVE_ENTITY_MARKER: &str = "@target-native-entity:";
 
 pub(super) const DATA_UNION_UNIT_MARKER: &str = "@data-union-unit:";
 

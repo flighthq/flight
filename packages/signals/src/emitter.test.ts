@@ -14,7 +14,7 @@ import {
   hasSignalSlots,
   isSlotConnected,
 } from './contract.ts';
-import type { SignalConnectOptions, SignalRaw, SignalSlot, SlotId } from './contract.ts';
+import type { SignalConnectOptions, Signal, SignalSlot, SlotId } from './contract.ts';
 import { dispatchSignalData, signalDataCancelled } from './emitter.ts';
 
 interface ValueEvent {
@@ -23,12 +23,12 @@ interface ValueEvent {
 
 describe('cancelSignal', () => {
   it('does nothing when no slots are connected', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     cancelSignal(signal);
     emitSignal(signal, undefined);
   });
   it('stops emit after the canceling slot', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const order: { value: number[] } = { value: [] as never[] };
     const cancelSignalHandle = Object.defineProperties(
       { ...signal },
@@ -58,7 +58,7 @@ describe('cancelSignal', () => {
     expect(order.value).toEqual([1]);
   });
   it('does not prevent subsequent emits', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     const cancelSignalHandle = Object.defineProperties(
       { ...signal },
@@ -92,14 +92,14 @@ describe('cancelSignal', () => {
 
 describe('dispatchSignalData', () => {
   it('runs live slots in order, consumes once slots and reports when nothing remains', () => {
-    const signal: SignalRaw<number> = createSignal();
+    const signal: Signal<number> = createSignal();
     const seen: string[] = [];
     connectSignal(signal, (value) => seen.push(`a${value}`));
     connectSignal(signal, (value) => seen.push(`b${value}`), { once: true });
     expect(dispatchSignalData(signal, 1)).toBe(false);
     expect(dispatchSignalData(signal, 2)).toBe(false);
     expect(seen).toEqual(['a1', 'b1', 'a2']);
-    const once: SignalRaw<number> = createSignal();
+    const once: Signal<number> = createSignal();
     connectSignal(once, () => {}, { once: true });
     expect(dispatchSignalData(once, 3)).toBe(true);
     expect(dispatchSignalData(createSignal<number>(), 4)).toBe(false);
@@ -110,7 +110,7 @@ describe('emitSignal', () => {
   // Rust-only: emitter cell is unlocked while a callback replaces it
   // Rust-only: clone owns an independent emitter cell
   it('clear replaces a custom callback with noop even without data', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls = { value: 0 };
     const count = calls;
     signal.emit = (_unused0) => (count.value += 1);
@@ -121,7 +121,7 @@ describe('emitSignal', () => {
     expect(signal.data! === undefined).toBe(true);
   });
   it('first connect replaces a custom callback with native data dispatch', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const customCalls = { value: 0 };
     const customCount = customCalls;
     const custom: SignalSlot<void> = (_unused0) => (customCount.value += 1);
@@ -136,7 +136,7 @@ describe('emitSignal', () => {
   });
   it('native and safe once teardown replace emitters installed during dispatch', () => {
     for (const safe of [false, true]) {
-      const signal: SignalRaw<void> = createSignal();
+      const signal: Signal<void> = createSignal();
       const cell = signal.emit;
       const customCalls = { value: 0 };
       const count = customCalls;
@@ -160,7 +160,7 @@ describe('emitSignal', () => {
     }
   });
   it('clear during dispatch does not let old teardown erase a later custom emitter', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const callbackSignal = Object.defineProperties(
       { ...signal },
       {
@@ -191,7 +191,7 @@ describe('emitSignal', () => {
     expect(calls.value).toEqual(1);
   });
   it('invokes a required custom emitter instead of bypassing it for slots', () => {
-    const signal: SignalRaw<number> = createSignal();
+    const signal: Signal<number> = createSignal();
     const calls: { value: Array<readonly [string, number]> } = { value: [] as never[] };
     const slots = calls;
     connectSignal(signal, (value) => slots.value.push(['slot', value]), undefined);
@@ -206,7 +206,7 @@ describe('emitSignal', () => {
     ]);
   });
   it('spread wrapper shares slots but only its own emission marks the wrapper', () => {
-    const original: SignalRaw<number> = createSignal();
+    const original: Signal<number> = createSignal();
     const seen: { value: number[] } = { value: [] as never[] };
     const output = seen;
     connectSignal(original, (value) => output.value.push(value), undefined);
@@ -240,7 +240,7 @@ describe('emitSignal', () => {
     expect(Array.from(seen.value)).toEqual([1, 2]);
   });
   it('spread wrapper calls an original custom emitter even without signal data', () => {
-    const original: SignalRaw<number> = createSignal();
+    const original: Signal<number> = createSignal();
     const seen: { value: number[] } = { value: [] as never[] };
     const output = seen;
     original.emit = (value) => output.value.push(value);
@@ -271,7 +271,7 @@ describe('emitSignal', () => {
     expect(original.data! === undefined).toBe(true);
   });
   it('clone copies emitter value and data but has a fresh entity runtime', () => {
-    let original: SignalRaw<void> = createSignal();
+    let original: Signal<void> = createSignal();
     flightEntity.setEntityUid(original, 'original');
     let clone = Object.defineProperties(
       { ...original, [Symbol.for('EntityRuntime')]: undefined },
@@ -292,7 +292,7 @@ describe('emitSignal', () => {
     expect(flightEntity.getEntityUid(clone)).not.toEqual('original');
   });
   it('calls all connected slots', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     for (let _ = 0; _ < 2; _ += 1) {
       const slotCount = count;
@@ -302,7 +302,7 @@ describe('emitSignal', () => {
     expect(count.value).toEqual(2);
   });
   it('passes typed payload to each slot', () => {
-    const signal: SignalRaw<ValueEvent> = createSignal();
+    const signal: Signal<ValueEvent> = createSignal();
     const received: { value: number[] } = { value: [] as never[] };
     const out = received;
     connectSignal(signal, (event: Readonly<ValueEvent>) => out.value.push(event.value), undefined);
@@ -310,7 +310,7 @@ describe('emitSignal', () => {
     expect(received.value).toEqual([42]);
   });
   it('resets cancelled before each emit', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     const cancelSignalHandle = Object.defineProperties(
       { ...signal },
@@ -342,7 +342,7 @@ describe('emitSignal', () => {
     expect(count.value).toEqual(2);
   });
   it('removes once slots after they fire', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     const counter = count;
     const options: SignalConnectOptions = { priority: undefined, once: true };
@@ -352,11 +352,11 @@ describe('emitSignal', () => {
     expect(count.value).toEqual(1);
   });
   it('does nothing when no slots are connected', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     emitSignal(signal, undefined);
   });
   it('runs the slot that shifts into a disconnected earlier position', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const aCalls = calls;
     const aId = connectSignal(signal, (_unused0: void) => aCalls.value.push('a'), undefined);
@@ -388,7 +388,7 @@ describe('emitSignal', () => {
     expect(calls.value).toEqual(['a', 'b', 'c']);
   });
   it('keeps dispatching to later slots after a slot disconnects itself', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const aCalls = calls;
     const aSignal = Object.defineProperties(
@@ -424,7 +424,7 @@ describe('emitSignal', () => {
     expect(calls.value).toEqual(['a', 'b']);
   });
   it('does not deliver to a slot disconnected earlier in the same dispatch', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const idHolder: { value: SlotId | undefined } = { value: undefined };
     const holder = idHolder;
@@ -462,7 +462,7 @@ describe('emitSignal', () => {
     expect(calls.value).toEqual(['a', 'b']);
   });
   it('gives a nested emit its own cursor unskewed by a disconnect inside it', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const nested: { value: string[] } = { value: [] as never[] };
     const depth = { value: 0 };
     const reentered = { value: false };
@@ -539,7 +539,7 @@ describe('emitSignal', () => {
     expect(nested.value).toEqual(['a', 'b', 'c']);
   });
   it('fires a once slot exactly once when a nested emit walks past it', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const onceCalls = calls;
     const options: SignalConnectOptions = { priority: undefined, once: true };
@@ -583,7 +583,7 @@ describe('emitSignal', () => {
     expect(tail.length).toEqual(2);
   });
   it('purges disconnected entries once the outermost emit exits', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const aCalls = calls;
     const bCalls = calls;
@@ -623,7 +623,7 @@ describe('emitSignal', () => {
     expect(calls.value).toEqual(['a']);
   });
   it('returns the signal to its empty state when every slot disconnects during dispatch', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const aSignal = Object.defineProperties(
       { ...signal },
       {
@@ -656,7 +656,7 @@ describe('emitSignal', () => {
     expect(signal.data! === undefined).toBe(true);
   });
   it('reports no slots from inside the dispatch that disconnected the last one', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const observed: { value: boolean[] } = { value: [] as never[] };
     const idHolder: { value: SlotId | undefined } = { value: undefined };
     const holder = idHolder;
@@ -690,7 +690,7 @@ describe('emitSignal', () => {
     expect(observed.value).toEqual([false]);
   });
   it('reports a slot disconnected mid dispatch as disconnected from inside the same dispatch', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const observed: { value: boolean[] } = { value: [] as never[] };
     const bId = connectSignal(signal, (_unused0: void) => {}, undefined);
     const slotSignal = Object.defineProperties(
@@ -723,7 +723,7 @@ describe('emitSignal', () => {
 
 describe('signalDataCancelled', () => {
   it('reads the cancel flag a slot raised during dispatch', () => {
-    const signal: SignalRaw<number> = createSignal();
+    const signal: Signal<number> = createSignal();
     expect(signalDataCancelled(signal.data)).toBe(false);
     let observed = false;
     connectSignal(signal, () => {

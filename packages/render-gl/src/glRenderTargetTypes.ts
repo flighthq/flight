@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type {
   RenderTargetAxes,
@@ -14,7 +14,7 @@ import type { GlContext } from './types.ts';
 // `framebuffer` is null for the screen (default framebuffer) and a WebGLFramebuffer for offscreen
 // texture targets. Pass functions accept this base; sampling/present functions accept only
 // GlTextureRenderTarget — the type split makes sampling a compile-time constraint.
-export interface GlRenderTarget extends EntityRaw, RenderTargetDimensions {
+export interface GlRenderTarget extends Entity, RenderTargetDimensions {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly gl: GlContext;
   framebuffer: WebGLFramebuffer | null;
@@ -60,7 +60,7 @@ export interface GlTextureRenderTarget extends GlRenderTarget {
 
 // A free-list of reusable texture targets. The effect pipeline owns one and lends intermediate
 // targets to multi-pass recipes via acquireGlRenderTarget / releaseGlRenderTarget.
-export interface GlTextureRenderTargetPool extends EntityRaw {
+export interface GlTextureRenderTargetPool extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   free: GlTextureRenderTarget[];
 }

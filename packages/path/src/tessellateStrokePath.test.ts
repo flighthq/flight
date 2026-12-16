@@ -8,7 +8,7 @@ import {
   createPath,
   tessellateStrokePath,
 } from './contract.ts';
-import type { PathMesh, PathRaw, StrokeStyle } from './contract.ts';
+import type { PathMesh, Path, StrokeStyle } from './contract.ts';
 
 function meshArea(mesh: Readonly<PathMesh>): number {
   let area = 0.0;
@@ -27,7 +27,7 @@ function meshArea(mesh: Readonly<PathMesh>): number {
   return area;
 }
 
-function bowTie(): PathRaw {
+function bowTie(): Path {
   let path = createPath('nonZero');
   appendPathMoveTo(path, 0.0, 0.0);
   appendPathLineTo(path, 40.0, 40.0);

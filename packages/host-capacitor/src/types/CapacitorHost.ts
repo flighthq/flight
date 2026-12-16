@@ -2,7 +2,7 @@ import type { HostFullscreenCapabilities, HostWindowCapabilities, MobileOsProfil
 import type { HostAudioDecodeCapabilities } from '@flighthq/audio/contract';
 import type { HostClipboardCapabilities } from '@flighthq/clipboard/contract';
 import type { HostDeviceCapabilities } from '@flighthq/device/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { HostHapticsCapabilities } from '@flighthq/haptics/contract';
 import type {
   HostAccessibilityCapabilities,
@@ -52,7 +52,7 @@ import type { HostVideoCapabilities } from '@flighthq/video/contract';
 import type { CapacitorAppCapabilitiesFor } from './CapacitorAppCapabilitiesFor.ts';
 import type { CapacitorProtocolCapabilities } from './CapacitorProtocolCapabilities.ts';
 
-interface CapacitorHostEntity extends EntityRaw {
+interface CapacitorHostEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

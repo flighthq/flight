@@ -1,4 +1,3 @@
-import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -32,7 +31,6 @@ import {
   hasRustSiblingGenerationSemantics,
   hasTypeScriptNullableOptionFunctionBoundary,
   mergeRustExportNames,
-  renderCompanionContractExports,
   renderGeneratedImports,
   renderPublicExports,
   renderReferencedConstants,
@@ -1090,8 +1088,7 @@ export function second(): Outcome<Reason> { throw 0; }
           exportNames: new Map<string, string>(),
           module: '@flighthq/widget/contract',
           symbols: new Map([
-            ['WidgetRaw', { hasType: true, hasValue: false, isClass: false }],
-            ['Widget', { hasType: true, hasValue: true, isClass: true }],
+            ['Widget', { hasType: true, hasValue: false, isClass: false }],
             ['WidgetConfig', { hasType: true, hasValue: false, isClass: false }],
             ['createWidget', { hasType: false, hasValue: true, isClass: false }],
           ]),
@@ -1102,9 +1099,9 @@ export function second(): Outcome<Reason> { throw 0; }
     expect(resolveExternalContractExports(uses, contracts)).toEqual({
       output:
         "export { createWidget } from '@flighthq/widget/contract';\n" +
-        "export type { WidgetConfig, WidgetRaw } from '@flighthq/widget/contract';\n",
+        "export type { Widget, WidgetConfig } from '@flighthq/widget/contract';\n",
       symbols: new Map([
-        ['WidgetRaw', { fileName: 'contract.ts', hasType: true, hasValue: false, isClass: false }],
+        ['Widget', { fileName: 'contract.ts', hasType: true, hasValue: false, isClass: false }],
         ['WidgetConfig', { fileName: 'contract.ts', hasType: true, hasValue: false, isClass: false }],
         ['createWidget', { fileName: 'contract.ts', hasType: false, hasValue: true, isClass: false }],
       ]),
@@ -1560,7 +1557,7 @@ export function allocateLinearColor(): LinearColorRaw {
     ).toEqual(['EasingFunction', 'LinearColorRaw']);
   });
 
-  it('routes target-native OOP wrappers to companions and raw functions through the contract lane', () => {
+  it('routes target-native companions directly and generated functions through the contract lane', () => {
     const source = `//! flight-compiler: companion widget.ts
 `;
     const contract = `pub use crate::{
@@ -1596,8 +1593,6 @@ pub use contract::*;
     expect(collectPublicRootNames(crateRoot)).toEqual(['RootOnly', 'WidgetRaw', 'createWidget']);
     expect(collectRustPublicUses(crateRoot)).toContainEqual({ moduleName: 'contract', wildcard: true });
 
-    expect(renderCompanionContractExports(modules, symbols)).toBe("export { Widget } from './widget.ts';\n");
-
     expect(output).toBe(`export {
   createWidget,
 } from './contract.ts';
@@ -1608,25 +1603,6 @@ export {
   Widget,
 } from './widget.ts';
 `);
-  });
-
-  it('routes target-native type aliases backed by raw types through the contract lane', () => {
-    const modules = [
-      {
-        fileName: 'signalTypesRaw.ts',
-        mode: 'generate' as const,
-        typescript: 'export interface SignalRaw<T> { emit: (value: T) => void; }\n',
-      },
-      {
-        directPublicExports: true,
-        fileName: 'signalTypes.ts',
-        mode: 'target-native' as const,
-        typescript: 'export type Signal<T> = SignalRaw<T>;\nexport type CompanionOnly = string;\n',
-      },
-    ];
-    const symbols = collectExportSymbols(modules);
-
-    expect(renderCompanionContractExports(modules, symbols)).toBe("export type { Signal } from './signalTypes.ts';\n");
   });
 
   it('imports only emitted Raw consumers when Rust signatures name a companion wrapper', () => {
@@ -1666,61 +1642,6 @@ import { packLinearToColor } from './packColor.ts';
     );
   });
 
-  it('keeps a companion wrapper out of a bundle that imports only a free function from the full contract lane', async () => {
-    const modules = [
-      {
-        fileName: 'widgetRaw.ts',
-        mode: 'generate' as const,
-        typescript: `export interface WidgetRaw {}
-export function createWidget(): WidgetRaw { console.log('FREE_FUNCTION_MARKER'); return {}; }
-`,
-      },
-      {
-        directPublicExports: true,
-        fileName: 'widget.ts',
-        mode: 'target-native' as const,
-        typescript: `export class Widget { marker = 'WRAPPER_CLASS_MARKER'; }
-`,
-      },
-    ];
-    const symbols = collectExportSymbols(modules);
-    const contract =
-      `export { createWidget } from './widgetRaw.ts';\n` + renderCompanionContractExports(modules, symbols);
-    const sources = new Map([
-      ['entry.ts', `import { createWidget } from './contract.ts'; createWidget();`],
-      ['contract.ts', contract],
-      ...modules.map((module) => [module.fileName, module.typescript] as const),
-    ]);
-
-    const result = await build({
-      bundle: true,
-      entryPoints: ['entry.ts'],
-      format: 'esm',
-      logLevel: 'silent',
-      plugins: [
-        {
-          name: 'virtual-companion-package',
-          setup(buildApi) {
-            buildApi.onResolve({ filter: /.*/ }, ({ path, importer }) => ({
-              namespace: 'companion-test',
-              path: path.startsWith('./') ? new URL(path, `file:///${importer}`).pathname.slice(1) : path,
-            }));
-            buildApi.onLoad({ filter: /.*/, namespace: 'companion-test' }, ({ path }) => ({
-              contents: sources.get(path),
-              loader: 'ts',
-            }));
-          },
-        },
-      ],
-      treeShaking: true,
-      write: false,
-    });
-    const output = result.outputFiles[0].text;
-
-    expect(output).toContain('FREE_FUNCTION_MARKER');
-    expect(output).not.toContain('WRAPPER_CLASS_MARKER');
-  });
-
   it('identifies only header-owned obsolete generated artifacts', () => {
     const header = '// Generated from crates/flight-widget/';
     const stale = collectStaleGeneratedFileNames(
@@ -1752,7 +1673,6 @@ describe('resolveRustExportName', () => {
     expect(resolveRustExportName('decode_utf8', symbols, exportNames)).toBe('decodeUTF8');
     expect(resolveRustExportName('decode_utf8', symbols, exportNames, 'utf8.ts')).toBe('decodeUTF8');
     expect(resolveRustExportName('measure_text', symbols, exportNames, 'text.ts')).toBe('measureText');
-    expect(resolveRustExportName('Widget', symbols, exportNames)).toBe('WidgetRaw');
   });
 
   it('fails deterministically for missing or misowned mapped symbols', () => {

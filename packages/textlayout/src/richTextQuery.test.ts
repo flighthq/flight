@@ -1,6 +1,6 @@
 import { createRectangle } from '@flighthq/geometry/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
-import type { TextFormat, TextFormatRangeRaw } from '@flighthq/textformat/contract';
+import type { TextFormat, TextFormatRange } from '@flighthq/textformat/contract';
 import type { TextMeasureFunction } from '@flighthq/textshaper/contract';
 import { describe, expect, it } from 'vitest';
 
@@ -85,7 +85,7 @@ function singleRangeParams(text: string, width: number): TextLayoutParams {
   };
 }
 
-function range(format: TextFormat, start: number, end: number): TextFormatRangeRaw {
+function range(format: TextFormat, start: number, end: number): TextFormatRange {
   return createTextFormatRange(formatRef(format), start, end);
 }
 

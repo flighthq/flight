@@ -1,6 +1,6 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 
-interface IpcEntity extends EntityRaw {
+interface IpcEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

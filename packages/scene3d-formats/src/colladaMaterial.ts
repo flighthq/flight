@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor, packLinearChannelsToColor } from '@flighthq/color/contract';
 import type { ImageResourceReference } from '@flighthq/image/contract';
 import { reportImportDiagnostic } from '@flighthq/importdiagnostics/contract';
@@ -263,7 +263,7 @@ function resolveColladaOpacity(shading: Readonly<XmlElement>, parameters: Readon
 }
 
 function resolveColorProperty(
-  out: LinearColorRaw,
+  out: LinearColor,
   property: Readonly<XmlElement> | null,
   parameters: ReadonlyMap<string, XmlElement>,
   fallbackR: number,
@@ -398,11 +398,11 @@ function clamp01(value: number): number {
 }
 
 const COLOR_VALUE_NAMES = new Set(['color', 'float3', 'float4']);
-const diffuseColor: LinearColorRaw = allocateLinearColor();
-const emissionColor: LinearColorRaw = allocateLinearColor();
+const diffuseColor: LinearColor = allocateLinearColor();
+const emissionColor: LinearColor = allocateLinearColor();
 const FLOAT_VALUE_NAMES = new Set(['float']);
 const NORMAL_PROPERTY_NAMES = new Set(['bump', 'normal']);
-const opacityColor: LinearColorRaw = allocateLinearColor();
+const opacityColor: LinearColor = allocateLinearColor();
 const SHADING_MODELS = new Set(['blinn', 'constant', 'lambert', 'phong']);
 const SUPPORTED_SHADING_MODELS = new Set(['blinn', 'lambert', 'phong']);
 const TEXTURE_ELEMENT_NAMES = new Set(['texture']);

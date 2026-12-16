@@ -1,4 +1,4 @@
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 
 /** One readonly OpenType tag/value record. Custom tags remain strings, as in the source. */
 export interface FontVariation {
@@ -39,7 +39,7 @@ export interface TextFormat {
 }
 
 /** Half-open UTF-16 code-unit offsets, with the same format object as the caller. */
-export interface TextFormatRangeRaw extends EntityRaw {
+export interface TextFormatRange extends Entity {
   end: number;
   format: TextFormat;
   start: number;

@@ -8,7 +8,7 @@ import {
 } from './enableStatechartGuards.ts';
 import { advanceStatechartInstance, createStatechartInstance, setStatechartRegionDuration } from './statechart.ts';
 import { StatechartAtomicStateKind, StatechartTransitionStatus } from './types.ts';
-import type { StatechartRaw } from './types.ts';
+import type { Statechart } from './types.ts';
 
 let logState: LogState;
 
@@ -86,7 +86,7 @@ function captureLog(run: () => void): readonly LogEntry[] {
   return entries;
 }
 
-function createExitTimeChart(): StatechartRaw {
+function createExitTimeChart(): Statechart {
   return {
     inputs: [],
     regions: [

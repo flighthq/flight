@@ -10,12 +10,12 @@ import {
   selectNodeCore,
   toggleNodeSelectionCore,
 } from './selectionState.ts';
-import type { SelectionModifierStateRaw, SelectionStateRaw } from './types.ts';
+import type { SelectionModifierState, SelectionState } from './types.ts';
 
 function applyPointerSelectionPolicyCore(
-  state: SelectionStateRaw,
+  state: SelectionState,
   hit: Readonly<NodeRef> | null,
-  modifiers: Readonly<SelectionModifierStateRaw>,
+  modifiers: Readonly<SelectionModifierState>,
 ): void {
   if (modifiers.altKey) {
     return;
@@ -40,9 +40,9 @@ function applyPointerSelectionPolicyCore(
 }
 
 function applyPointerUpSelectionPolicyCore(
-  state: SelectionStateRaw,
+  state: SelectionState,
   hit: Readonly<NodeRef> | null,
-  modifiers: Readonly<SelectionModifierStateRaw>,
+  modifiers: Readonly<SelectionModifierState>,
   didDrag: boolean,
 ): void {
   if (hit === null) {
@@ -54,11 +54,11 @@ function applyPointerUpSelectionPolicyCore(
   selectNodeCore(state, hit);
 }
 
-function hasAnyModifier(modifiers: Readonly<SelectionModifierStateRaw>): boolean {
+function hasAnyModifier(modifiers: Readonly<SelectionModifierState>): boolean {
   return modifiers.altKey || hasToggleModifier(modifiers);
 }
 
-function hasToggleModifier(modifiers: Readonly<SelectionModifierStateRaw>): boolean {
+function hasToggleModifier(modifiers: Readonly<SelectionModifierState>): boolean {
   return modifiers.ctrlKey || modifiers.metaKey || modifiers.shiftKey;
 }
 

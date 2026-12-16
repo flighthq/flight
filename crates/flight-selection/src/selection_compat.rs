@@ -36,16 +36,9 @@ use crate::selection_state::{
     is_node_selected_core, remove_node_from_selection_core, select_all_nodes_core,
     select_node_core, toggle_node_selection_core,
 };
-use crate::types::{
-    LassoSelection as LassoSelectionRaw, MarqueeSelection as MarqueeSelectionRaw,
-    MarqueeSelectionModeRaw, SelectionModifierStateRaw, SelectionState as SelectionStateRaw,
+pub use crate::types::{
+    LassoSelection, MarqueeSelection, MarqueeSelectionMode, SelectionModifierState, SelectionState,
 };
-
-pub type LassoSelection = LassoSelectionRaw;
-pub type MarqueeSelection = MarqueeSelectionRaw;
-pub type MarqueeSelectionMode = MarqueeSelectionModeRaw;
-pub type SelectionModifierState = SelectionModifierStateRaw;
-pub type SelectionState = SelectionStateRaw;
 
 /// The two signals exposed by an ordered selection state.
 #[derive(Clone)]

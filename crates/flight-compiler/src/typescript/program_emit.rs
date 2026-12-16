@@ -885,7 +885,7 @@ pub(crate) fn emit_program(input: &EmitProgramInput) -> Result<String, CompileEr
                     .to_string(),
             )
             .or_default()
-            .insert("EntityRaw".to_string());
+            .insert("Entity".to_string());
     }
     if uses_entity_construction {
         type_imports

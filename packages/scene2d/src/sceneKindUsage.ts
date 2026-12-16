@@ -1,5 +1,5 @@
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityConstruction, EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { EntityConstruction, Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import { BlendMode } from '@flighthq/materials/contract';
 import { forEachNodeDescendant } from '@flighthq/node/contract';
 
@@ -74,4 +74,4 @@ function addScene2DUsedKind(kinds: string[], kind: string): void {
   kinds.push(kind);
 }
 
-type Scene2DKindUsageEntity = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined };
+type Scene2DKindUsageEntity = Entity & { [EntityRuntimeKey]: EntityRuntime | undefined };

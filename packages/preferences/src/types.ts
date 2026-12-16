@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 export type StorageClearFailureReason = 'runtime-unavailable' | 'security-denied' | 'quota-exceeded' | 'clear-failed';
@@ -170,7 +170,7 @@ export interface StorageNamespace {
 
 // Caller-owned core event entity. attachStorage optionally adds raw cross-origin/provider delivery;
 // same-tab mutations emit only when this entity is passed explicitly to the mutation operation.
-export interface StorageSignals extends EntityRaw {
+export interface StorageSignals extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   onChange: Signal<Readonly<StorageChange>>;
 }

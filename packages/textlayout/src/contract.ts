@@ -53,12 +53,7 @@ export type {
   TextMetrics,
   TextSelectionRectangle,
 } from './types.ts';
-export type {
-  TextFormat,
-  TextFormatAlign,
-  TextFormatListMarker,
-  TextFormatRangeRaw,
-} from '@flighthq/textformat/contract';
+export type { TextFormat, TextFormatAlign, TextFormatListMarker, TextFormatRange } from '@flighthq/textformat/contract';
 export type {
   HostTextShaperCapability,
   TextDirection,

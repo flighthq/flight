@@ -3,7 +3,7 @@
 
 import type { AudioEffect } from '@flighthq/audio-effects/contract';
 import type { AudioChannelState, AudioResource, HostAudioCodecCapability } from '@flighthq/audio/contract';
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type {
   AudioBufferHandle,
@@ -14,7 +14,7 @@ import type {
 } from '@flighthq/host/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
-interface MediaEntity extends EntityRaw {
+interface MediaEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

@@ -1,4 +1,4 @@
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 import type { ResourceResolutionState } from '@flighthq/resource/contract';
 
 /** Audio channel playback lifecycle. The owning channel lives in media; audio owns this vocabulary. */
@@ -24,7 +24,7 @@ export interface AudioBuffer {
 }
 
 /** Decoded PCM resource. */
-export interface AudioResource extends EntityRaw {
+export interface AudioResource extends Entity {
   buffer: AudioBuffer | null;
 }
 
@@ -70,13 +70,13 @@ export const AudioResourceFailureKind = {
 export type AudioResourceFailureKind = (typeof AudioResourceFailureKind)[keyof typeof AudioResourceFailureKind];
 
 /** A serialization-safe failure retained on an audio reference. */
-export interface AudioResourceFailure extends EntityRaw {
+export interface AudioResourceFailure extends Entity {
   kind: AudioResourceFailureKind;
   message: string;
   name: string | null;
 }
 
-interface AudioResourceReferenceBase extends EntityRaw {
+interface AudioResourceReferenceBase extends Entity {
   failure: AudioResourceFailure | null;
   mimeType: string | null;
   name: string | null;

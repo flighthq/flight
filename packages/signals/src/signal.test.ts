@@ -4,16 +4,16 @@ import { initializeSignal } from '@flighthq/signals/contract';
 import { describe, expect, it } from 'vitest';
 
 import { connectSignal, createSignal, emitSignal, hasSignalSlots } from './contract.ts';
-import type { SignalRaw } from './contract.ts';
+import type { Signal } from './contract.ts';
 import { installDefaultSignalEmitter } from './signal.ts';
 
 describe('createSignal', () => {
   it('initializes with data none', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     expect(signal.data! === undefined).toBe(true);
   });
   it('initializes with no connected slots', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     expect(!hasSignalSlots(signal)).toBe(true);
   });
 });
@@ -21,7 +21,7 @@ describe('createSignal', () => {
 describe('initializeSignal', () => {
   // Rust-only: preserves emit and data cell handles
   it('reinstalls the default emitter after a custom callback', () => {
-    let signal: SignalRaw<void> = createSignal();
+    let signal: Signal<void> = createSignal();
     const customCalls = { value: 0 };
     const customCount = customCalls;
     signal.emit = (_unused0) => {
@@ -37,10 +37,10 @@ describe('initializeSignal', () => {
     expect(calls.value).toEqual(1);
   });
   it('is the construction initializer of create signal', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     connectSignal(signal, (_unused0) => {}, undefined);
     expect(hasSignalSlots(signal)).toBe(true);
-    let reset: SignalRaw<void> = createSignal();
+    let reset: Signal<void> = createSignal();
     connectSignal(reset, (_unused0) => {}, undefined);
     initializeSignal(reset);
     expect(!hasSignalSlots(reset)).toBe(true);
@@ -49,7 +49,7 @@ describe('initializeSignal', () => {
 
 describe('installDefaultSignalEmitter', () => {
   it('emits through the signal data and detaches once dispatch leaves no slots', () => {
-    const signal: SignalRaw<number> = createSignal();
+    const signal: Signal<number> = createSignal();
     const seen: number[] = [];
     connectSignal(signal, (value) => seen.push(value), { once: true });
     const custom = signal.emit;

@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { RenderTexture } from '@flighthq/render/contract';
 
 import type { CanvasRenderTargetPool } from './CanvasEffect.ts';
@@ -20,7 +20,7 @@ export interface CanvasRenderTextureEntry {
 
 // App-level lease pool. Canvas render-texture realizations belong to one screen state; its derived
 // offscreen states resolve to the same owner. Effect recipes borrow raw targets internally.
-export interface CanvasRenderTexturePool extends EntityRaw {
+export interface CanvasRenderTexturePool extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   destroyed: boolean;
   readonly effectTargets: CanvasRenderTargetPool;

@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { WgpuBufferUsage, WgpuShaderStage, getWgpuRenderStateDeviceResources } from '@flighthq/render-wgpu/contract';
 import type { WgpuBindGroup, WgpuRenderState, WgpuTextureFormat } from '@flighthq/render-wgpu/contract';
 import type { WgpuSkinningAdapter } from '@flighthq/render-wgpu/contract';
@@ -25,7 +25,7 @@ export function bindWgpuToonSurface(
   state: WgpuRenderState,
   pipeline: Readonly<WgpuToonPipeline>,
   materialKey: object,
-  baseColor: Readonly<LinearColorRaw>,
+  baseColor: Readonly<LinearColor>,
   steps: number,
   alphaCutoff: number,
 ): WgpuBindGroup {

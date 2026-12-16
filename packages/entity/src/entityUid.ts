@@ -1,8 +1,8 @@
 import { readEntityRuntime, writeEntityRuntime } from './entity.ts';
 import { createEntityRuntime } from './runtime.ts';
-import type { EntityRaw, EntityRuntime } from './types.ts';
+import type { Entity, EntityRuntime } from './types.ts';
 
-export function getEntityUid(source: EntityRaw): string {
+export function getEntityUid(source: Entity): string {
   const runtime = ensureEntityRuntime(source);
   if (runtime.uid !== undefined) return runtime.uid;
   const uid = generateEntityUid();
@@ -10,12 +10,12 @@ export function getEntityUid(source: EntityRaw): string {
   return uid;
 }
 
-export function setEntityUid(source: EntityRaw, uid: string): void {
+export function setEntityUid(source: Entity, uid: string): void {
   const runtime = ensureEntityRuntime(source);
   runtime.uid = uid;
 }
 
-function ensureEntityRuntime(source: EntityRaw): EntityRuntime {
+function ensureEntityRuntime(source: Entity): EntityRuntime {
   const existing = readEntityRuntime(source);
   if (existing !== undefined) return existing;
   const runtime = createEntityRuntime();

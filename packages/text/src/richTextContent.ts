@@ -2,7 +2,7 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import { createTextFormatRange, mergeTextFormat } from '@flighthq/textformat/contract';
-import type { TextFormat, TextFormatRangeRaw } from '@flighthq/textformat/contract';
+import type { TextFormat, TextFormatRange } from '@flighthq/textformat/contract';
 import { createRichTextContent } from '@flighthq/textlayout/contract';
 import type { RichTextContent } from '@flighthq/textlayout/contract';
 
@@ -56,13 +56,13 @@ function appendText(
   writeFormatRange(out.formatRanges, format, start, end);
 }
 
-function applyTextFormatRanges(out: RichTextContent, overrides: Readonly<TextFormatRangeRaw[]>): void {
+function applyTextFormatRanges(out: RichTextContent, overrides: Readonly<TextFormatRange[]>): void {
   if (overrides.length === 0 || out.text.length === 0) {
     return;
   }
   const textLength = utf16Len(out.text);
   const sourceRanges = out.formatRanges;
-  let ranges: TextFormatRangeRaw[] = [];
+  let ranges: TextFormatRange[] = [];
   for (const range of sourceRanges) {
     ranges.push(range);
   }
@@ -74,7 +74,7 @@ function applyTextFormatRanges(out: RichTextContent, overrides: Readonly<TextFor
       continue;
     }
     const overrideFormat = override.format;
-    let next: TextFormatRangeRaw[] = [];
+    let next: TextFormatRange[] = [];
     for (const range of ranges) {
       const rangeFormat = range.format;
       if (range.end <= start || range.start >= end) {
@@ -102,7 +102,7 @@ function characterUtf16Len(character: string): number {
   return utf16Len(String(character));
 }
 
-function clampRanges(ranges: TextFormatRangeRaw[], length: number): void {
+function clampRanges(ranges: TextFormatRange[], length: number): void {
   for (let __i = 0; __i < ranges.length; __i++) {
     ranges[__i].end = Math.min(ranges[__i].end, length);
   }
@@ -330,12 +330,7 @@ function utf16Len(value: string): number {
   return value.length;
 }
 
-function writeFormatRange(
-  ranges: TextFormatRangeRaw[],
-  format: Readonly<TextFormat>,
-  start: number,
-  end: number,
-): void {
+function writeFormatRange(ranges: TextFormatRange[], format: Readonly<TextFormat>, start: number, end: number): void {
   if (start === end) {
     return;
   }

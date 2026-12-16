@@ -1,5 +1,5 @@
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityConstruction, EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { EntityConstruction, Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 
 import type {
@@ -49,7 +49,7 @@ export type LogSerializer = (value: Readonly<Record<string, unknown>>) => Record
 // Everything logging needs between calls, owned by the caller: sinks, levels, once keys, redaction
 // paths, serializers, group depth and active spans. Pass it to every stateful
 // function. Share one state to share one log; create another to isolate (a test, a worker, a tool).
-export interface LogState extends EntityRaw {
+export interface LogState extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   sinks: LogSink[];
   level: LogLevel;
@@ -62,9 +62,6 @@ export interface LogState extends EntityRaw {
   spans: LogSpan[];
   nextSpanId: number;
 }
-
-// The name generated Rust packages lower `flight_log::LogState` to; the same shape as LogState.
-export type LogStateRaw = LogState;
 
 // `flight_log::LogStateRef` is `Ref<LogState>`; `Ref<T>` lowers to `T`, so generated callers name the same shape.
 export type LogStateRef = LogState;

@@ -1,12 +1,12 @@
 // The bitmapfont-owned contracts. They import their dependencies directly from the owning packages.
 
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { GlyphMetrics } from '@flighthq/font/contract';
 import type { GlyphEntry } from '@flighthq/glyphatlas/contract';
 import type { TextureAtlas } from '@flighthq/textureatlas/contract';
 
-interface BitmapFontEntity extends EntityRaw {
+interface BitmapFontEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

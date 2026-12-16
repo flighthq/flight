@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor } from '@flighthq/color/contract';
 
 import type { WgpuMatcapDefineKey } from './contract.scene3d-wgpu-types.ts';
@@ -13,7 +13,7 @@ import { getWgpuScene3DRuntime } from './wgpuScene3DRuntime.ts';
 import { makeWgpuScene3DState, makeWgpuSkinningAdapter } from './wgpuScene3DTestHelper.ts';
 
 const FLAT: WgpuMatcapDefineKey = { alphaMaskEnabled: false, doubleSided: false, hasMatcap: false };
-const TINT: LinearColorRaw = allocateLinearColor();
+const TINT: LinearColor = allocateLinearColor();
 TINT.r = 0.5;
 TINT.g = 0.25;
 TINT.b = 0.1;

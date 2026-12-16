@@ -1,5 +1,5 @@
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityConstruction, EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { EntityConstruction, Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import { clearSignal, createSignal, emitSignal } from '@flighthq/signals/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
@@ -476,4 +476,4 @@ const _cancelledScheduledNotifications = new WeakSet<ScheduledNotification>();
 const _notificationSubscriptions = new WeakMap<SubscriptionEntity, NotificationSubscriptionRuntime>();
 
 // The entity shape every notification subscription shares: a raw record carrying its runtime slot.
-type SubscriptionEntity = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined };
+type SubscriptionEntity = Entity & { [EntityRuntimeKey]: EntityRuntime | undefined };

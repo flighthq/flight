@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { cancelSignal, connectSignal, createSignal, disconnectSignal, emitSignalSafe } from './contract.ts';
-import type { SignalConnectOptions, SignalRaw, SlotId } from './contract.ts';
+import type { SignalConnectOptions, Signal, SlotId } from './contract.ts';
 
 interface ValueEvent {
   value: number;
@@ -15,7 +15,7 @@ interface TextEvent {
 
 describe('emitSignalSafe', () => {
   it('passes typed payload in priority order', () => {
-    const signal: SignalRaw<ValueEvent> = createSignal();
+    const signal: Signal<ValueEvent> = createSignal();
     const received: { value: string[] } = { value: [] as never[] };
     for (const [label, priority] of [
       ['low', -1],
@@ -36,7 +36,7 @@ describe('emitSignalSafe', () => {
     expect(received.value).toEqual(['high:42', 'normal:42', 'low:42']);
   });
   it('does not call a slot added during the current dispatch', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const added = { value: false };
     const slotSignal = Object.defineProperties(
@@ -77,7 +77,7 @@ describe('emitSignalSafe', () => {
     expect(calls.value).toEqual(['a', 'b', 'added']);
   });
   it('still calls a copied slot removed during the current dispatch', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const idHolder: { value: SlotId | undefined } = { value: undefined };
     const holder = idHolder;
@@ -116,7 +116,7 @@ describe('emitSignalSafe', () => {
     expect(calls.value).toEqual(['first']);
   });
   it('gives a nested safe emission its own snapshot and arguments', () => {
-    const signal: SignalRaw<TextEvent> = createSignal();
+    const signal: Signal<TextEvent> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const nested = { value: false };
     const nestedSignal = Object.defineProperties(
@@ -159,7 +159,7 @@ describe('emitSignalSafe', () => {
     expect(calls.value).toEqual(['a:outer', 'a:nested', 'b:nested', 'b:outer']);
   });
   it('removes a once slot before invoking it so a nested emission cannot repeat it', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const onceCalls = calls;
     const nested = { value: false };
@@ -197,7 +197,7 @@ describe('emitSignalSafe', () => {
     expect(calls.value).toEqual(['once', 'tail', 'tail', 'tail']);
   });
   it('stops after cancellation and resets cancellation before the next emission', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const cancel = { value: true };
     const firstCalls = calls;
@@ -235,7 +235,7 @@ describe('emitSignalSafe', () => {
     expect(calls.value).toEqual(['first', 'first', 'second']);
   });
   it('does nothing when no slots are connected', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     emitSignalSafe(signal, undefined);
   });
 });

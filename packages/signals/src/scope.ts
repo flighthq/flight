@@ -4,10 +4,10 @@
 import { allocateEntity } from '@flighthq/entity/contract';
 
 import { disconnectSignalConnection } from './connection.ts';
-import type { SignalConnection, SignalScopeRaw } from './types.ts';
+import type { SignalConnection, SignalScope } from './types.ts';
 
-export function createSignalScope(): SignalScopeRaw {
-  let out: SignalScopeRaw = Object.assign(allocateEntity<SignalScopeRaw>(), { connections: [] });
+export function createSignalScope(): SignalScope {
+  let out: SignalScope = Object.assign(allocateEntity<SignalScope>(), { connections: [] });
   initializeSignalScope(out);
   return out;
 }
@@ -18,7 +18,7 @@ export function createSignalScope(): SignalScopeRaw {
  * is idempotent, so a member already torn down through its own handle, a once member that
  * already fired, and a duplicate listing all cost one no-op.
  */
-export function disconnectSignalScope(scope: SignalScopeRaw): void {
+export function disconnectSignalScope(scope: SignalScope): void {
   const pending = takeSignalScopeConnections(scope);
   if (pending === undefined) {
     return;
@@ -28,7 +28,7 @@ export function disconnectSignalScope(scope: SignalScopeRaw): void {
   }
 }
 
-export function initializeSignalScope(out: SignalScopeRaw): void {
+export function initializeSignalScope(out: SignalScope): void {
   out.connections = [] as never[];
 }
 
@@ -44,7 +44,7 @@ function drainSignalScopeConnections(connections: SignalConnection[]): SignalCon
   return snapshot;
 }
 
-function takeSignalScopeConnections(scope: SignalScopeRaw): SignalConnection[] | undefined {
+function takeSignalScopeConnections(scope: SignalScope): SignalConnection[] | undefined {
   let connections = scope.connections;
   return drainSignalScopeConnections(connections);
 }

@@ -1,8 +1,8 @@
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 import type { GlyphAntialiasing, GlyphHinting } from '@flighthq/font/contract';
 import type { Node2D, Node2DData, Node2DRuntime, RasterScaleMode } from '@flighthq/scene2d/contract';
 import type { Signal } from '@flighthq/signals/contract';
-import type { TextFormat, TextFormatAlign, TextFormatRangeRaw as TextFormatRange } from '@flighthq/textformat/contract';
+import type { TextFormat, TextFormatAlign, TextFormatRange } from '@flighthq/textformat/contract';
 import type {
   RichTextContent,
   TextAutoSize,
@@ -146,7 +146,7 @@ export interface CanvasTextFormatSupport {
   letterSpacing: boolean;
 }
 
-export interface TextFieldSignals extends EntityRaw {
+export interface TextFieldSignals extends Entity {
   onTextFieldChange: Signal<Readonly<TextFieldChangeEvent>>;
   onTextFieldLink: Signal<Readonly<TextFieldLinkEvent>>;
   onTextFieldScroll: Signal<Readonly<TextFieldScrollEvent>>;

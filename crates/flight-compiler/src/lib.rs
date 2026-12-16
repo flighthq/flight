@@ -230,9 +230,8 @@ pub(crate) fn compile_error(message: impl Into<String>) -> CompileError {
 
 /// Compiles one Rust module into its TypeScript functional contract.
 ///
-/// Rust `impl` blocks are deliberately ignored. Entity structs receive a `Raw`
-/// suffix so the unsuffixed target-language name remains available to its class
-/// layer. The compiler never synthesizes structural `Like` types. Sources whose
+/// Rust `impl` blocks are deliberately ignored. Entity structs keep their Rust name and extend
+/// `Entity`. The compiler never synthesizes structural `Like` types. Sources whose
 /// `Option` values represent explicit API data can use
 /// `//! flight-compiler: nullable-options` to emit `T | null`; other sources keep
 /// optional properties and `undefined` absence. String unions default to
@@ -1779,17 +1778,7 @@ fn dependency_export_names<'a>(
             if external.module.is_empty() {
                 return Err(compile_error("external alias module cannot be empty"));
             }
-            let mut names = model::parse_export_name_metadata(external.source)?;
-            // A dependency entity keeps its exact contract name unless its Rust owner declares a
-            // companion wrapper. Then the generated record is the `Raw` representation and the
-            // unsuffixed TypeScript name belongs to the companion class.
-            if model::has_companion_metadata(external.source)? {
-                for entity in model::parse_entity_names(external.source)? {
-                    names
-                        .entry(entity.clone())
-                        .or_insert_with(|| format!("{entity}Raw"));
-                }
-            }
+            let names = model::parse_export_name_metadata(external.source)?;
             return Ok((names, external.module));
         })
         .collect();

@@ -1,6 +1,6 @@
 import type { ColorScaleBias } from '@flighthq/adjustments/contract';
 import type { Camera3D } from '@flighthq/camera/contract';
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor, unpackColorToLinear } from '@flighthq/color/contract';
 import {
   createMatrix3,
@@ -311,7 +311,7 @@ function createDrawEntry(): WgpuScene3DDrawEntry {
 }
 
 let scratchInstanceData = new Float32Array(64 * 20);
-const scratchInstanceColor: LinearColorRaw = allocateLinearColor();
+const scratchInstanceColor: LinearColor = allocateLinearColor();
 // Packs each instance as its model matrix followed by its linear RGBA tint — the 20-float record
 // INSTANCE_BUFFER_LAYOUT describes. A batch with no per-instance colours packs opaque white, so the
 // shader multiply is an identity there rather than a second pipeline variant.

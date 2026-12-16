@@ -21,8 +21,8 @@ mod sugar_tests {
     use super::*;
     use std::sync::{Arc, RwLock};
 
-    fn chart_ref() -> Ref<StatechartRaw> {
-        let chart = StatechartRaw {
+    fn chart_ref() -> Ref<Statechart> {
+        let chart = Statechart {
             inputs: vec![
                 StatechartInput {
                     initial_value: 0.0,
@@ -94,7 +94,7 @@ mod sugar_tests {
     #[test]
     fn statechart_instance_new_matches_create_statechart_instance() {
         let chart = chart_ref();
-        let via_new = StatechartInstanceRaw::new(&chart);
+        let via_new = StatechartInstance::new(&chart);
         let via_free = create_statechart_instance(&chart);
         assert!(std::sync::Arc::ptr_eq(
             &via_new.read().unwrap().chart,
@@ -299,8 +299,8 @@ mod sugar_tests {
 pub fn create_statechart(
     inputs: &[StatechartInput],
     regions: &[StatechartRegion],
-) -> Ref<StatechartRaw> {
-    let chart = StatechartRaw {
+) -> Ref<Statechart> {
+    let chart = Statechart {
         inputs: inputs.to_vec(),
         name: None,
         regions: regions.to_vec(),
@@ -335,8 +335,8 @@ pub fn create_statechart_input(kind: StatechartInputKind, initial_value: f64) ->
     };
 }
 
-pub fn create_statechart_instance(chart: &Ref<StatechartRaw>) -> Ref<StatechartInstanceRaw> {
-    let mut out: StatechartInstanceRaw = allocate_entity();
+pub fn create_statechart_instance(chart: &Ref<Statechart>) -> Ref<StatechartInstance> {
+    let mut out: StatechartInstance = allocate_entity();
     initialize_statechart_instance_portable(&mut out, chart);
     return Ref::new(RwLock::new(out));
 }
@@ -390,8 +390,8 @@ pub fn create_statechart_transition(
 }
 
 pub fn initialize_statechart_instance_portable(
-    out: &mut StatechartInstanceRaw,
-    chart: &Ref<StatechartRaw>,
+    out: &mut StatechartInstance,
+    chart: &Ref<Statechart>,
 ) {
     validate_statechart(&chart.read().unwrap());
     let chart_input_count = chart.read().unwrap().inputs.len();
@@ -428,7 +428,7 @@ pub fn initialize_statechart_instance_portable(
 // Advance every concurrent region, returning how many reached a new state. Triggers are cleared
 // before signals are emitted, and every lock is released before signal callbacks so listeners may
 // mutate the instance (fire triggers, set durations) during emission, as in the TS source.
-pub fn advance_statechart_instance(instance: &Ref<StatechartInstanceRaw>, delta_time: f64) -> i32 {
+pub fn advance_statechart_instance(instance: &Ref<StatechartInstance>, delta_time: f64) -> i32 {
     let delta_time_ms = if delta_time.is_finite() && delta_time > 0.0 {
         delta_time
     } else {
@@ -482,8 +482,8 @@ pub fn advance_statechart_instance(instance: &Ref<StatechartInstanceRaw>, delta_
 // ============================================================================
 
 fn advance_statechart_region(
-    instance: &Ref<StatechartInstanceRaw>,
-    chart: &Ref<StatechartRaw>,
+    instance: &Ref<StatechartInstance>,
+    chart: &Ref<Statechart>,
     region_index: i32,
     delta_time_ms: f64,
 ) -> bool {
@@ -540,7 +540,7 @@ fn advance_statechart_region(
 }
 
 fn assert_statechart_input_kind(
-    instance: &Ref<StatechartInstanceRaw>,
+    instance: &Ref<StatechartInstance>,
     input_index: i32,
     expected_kind: StatechartInputKind,
 ) {
@@ -559,7 +559,7 @@ fn assert_statechart_input_kind(
     }
 }
 
-fn clear_statechart_triggers(instance: &Ref<StatechartInstanceRaw>, chart: &Ref<StatechartRaw>) {
+fn clear_statechart_triggers(instance: &Ref<StatechartInstance>, chart: &Ref<Statechart>) {
     let chart = chart.read().unwrap();
     let mut current = instance.write().unwrap();
     let mut input_index = 0;
@@ -583,7 +583,7 @@ fn compare_statechart_condition(value: f64, condition: &StatechartCondition) -> 
 }
 
 pub fn explain_statechart_transition(
-    instance: &Ref<StatechartInstanceRaw>,
+    instance: &Ref<StatechartInstance>,
     region_index: i32,
 ) -> StatechartTransitionExplanation {
     if !is_statechart_integer(region_index) || region_index < 0 {
@@ -685,15 +685,15 @@ pub fn explain_statechart_transition(
     return first_blocked.unwrap();
 }
 
-pub fn fire_statechart_trigger(instance: &Ref<StatechartInstanceRaw>, input_index: i32) {
+pub fn fire_statechart_trigger(instance: &Ref<StatechartInstance>, input_index: i32) {
     assert_statechart_input_kind(instance, input_index, StatechartInputKind::Trigger);
     let mut current = instance.write().unwrap();
     current.input_values[input_index as usize] = 1.0;
 }
 
 fn get_first_unmet_condition(
-    instance: &Ref<StatechartInstanceRaw>,
-    chart: &StatechartRaw,
+    instance: &Ref<StatechartInstance>,
+    chart: &Statechart,
     transition: &StatechartTransition,
 ) -> i32 {
     for condition_index in 0..transition.conditions.len() {
@@ -716,8 +716,8 @@ fn get_first_unmet_condition(
 }
 
 fn get_ready_transition_index(
-    instance: &Ref<StatechartInstanceRaw>,
-    chart: &Ref<StatechartRaw>,
+    instance: &Ref<StatechartInstance>,
+    chart: &Ref<Statechart>,
     region_index: i32,
 ) -> i32 {
     let ri = region_index as usize;
@@ -756,7 +756,7 @@ fn get_ready_transition_index(
 }
 
 fn get_statechart_exit_status(
-    instance: &Ref<StatechartInstanceRaw>,
+    instance: &Ref<StatechartInstance>,
     region_index: usize,
     transition: &StatechartTransition,
 ) -> StatechartTransitionStatus {
@@ -775,7 +775,7 @@ fn get_statechart_exit_status(
     };
 }
 
-pub fn get_statechart_input_index(chart: &StatechartRaw, name: &str) -> i32 {
+pub fn get_statechart_input_index(chart: &Statechart, name: &str) -> i32 {
     for input_index in 0..chart.inputs.len() {
         if chart.inputs[input_index].name.as_deref() == Some(name) {
             return input_index as i32;
@@ -784,10 +784,7 @@ pub fn get_statechart_input_index(chart: &StatechartRaw, name: &str) -> i32 {
     return -1;
 }
 
-pub fn get_statechart_region_blend(
-    instance: &Ref<StatechartInstanceRaw>,
-    region_index: i32,
-) -> f32 {
+pub fn get_statechart_region_blend(instance: &Ref<StatechartInstance>, region_index: i32) -> f32 {
     let current = instance.read().unwrap();
     if is_statechart_integer(region_index)
         && region_index >= 0
@@ -798,10 +795,7 @@ pub fn get_statechart_region_blend(
     return -1.0;
 }
 
-pub fn get_statechart_region_state(
-    instance: &Ref<StatechartInstanceRaw>,
-    region_index: i32,
-) -> i32 {
+pub fn get_statechart_region_state(instance: &Ref<StatechartInstance>, region_index: i32) -> i32 {
     let current = instance.read().unwrap();
     if is_statechart_integer(region_index)
         && region_index >= 0
@@ -813,7 +807,7 @@ pub fn get_statechart_region_state(
 }
 
 fn get_statechart_transition_count(
-    chart: &Ref<StatechartRaw>,
+    chart: &Ref<Statechart>,
     region_index: i32,
     source_state_index: i32,
 ) -> usize {
@@ -841,7 +835,7 @@ fn invalid_region_explanation(region_index: i32) -> StatechartTransitionExplanat
 }
 
 pub fn set_statechart_boolean_input(
-    instance: &Ref<StatechartInstanceRaw>,
+    instance: &Ref<StatechartInstance>,
     input_index: i32,
     value: bool,
 ) {
@@ -851,7 +845,7 @@ pub fn set_statechart_boolean_input(
 }
 
 pub fn set_statechart_number_input(
-    instance: &Ref<StatechartInstanceRaw>,
+    instance: &Ref<StatechartInstance>,
     input_index: i32,
     value: f64,
 ) {
@@ -861,7 +855,7 @@ pub fn set_statechart_number_input(
 }
 
 pub fn set_statechart_region_duration(
-    instance: &Ref<StatechartInstanceRaw>,
+    instance: &Ref<StatechartInstance>,
     region_index: i32,
     duration: f64,
 ) {
@@ -878,7 +872,7 @@ pub fn set_statechart_region_duration(
     instance.write().unwrap().region_duration[region_index as usize] = duration;
 }
 
-fn validate_statechart(chart: &StatechartRaw) {
+fn validate_statechart(chart: &Statechart) {
     for input_index in 0..chart.inputs.len() {
         let kind = chart.inputs[input_index].kind;
         if kind != StatechartInputKind::Boolean
@@ -957,7 +951,7 @@ fn validate_statechart(chart: &StatechartRaw) {
 // D18 sugar: extension methods on the shared entity handle delegate to the contract
 // ============================================================================
 
-/// Sugar for the shared StatechartInstanceRaw handle (TS object). One method per public-lane source
+/// Sugar for the shared StatechartInstance handle (TS object). One method per public-lane source
 /// function whose first argument is the instance.
 #[allow(dead_code)]
 pub(crate) trait StatechartInstanceMethods {
@@ -986,13 +980,13 @@ pub(crate) trait StatechartInstanceMethods {
 }
 
 #[cfg(feature = "object-api")]
-impl StatechartRaw {
+impl Statechart {
     pub fn get_input_index(&self, name: &str) -> i32 {
         return get_statechart_input_index(self, name);
     }
 }
 
-impl StatechartInstanceMethods for Ref<StatechartInstanceRaw> {
+impl StatechartInstanceMethods for Ref<StatechartInstance> {
     // flight-lint: allow(f64) D1: frame delta is a millisecond number
     fn advance(&self, delta_time: f64) -> i32 {
         return advance_statechart_instance(self, delta_time);
@@ -1061,8 +1055,8 @@ impl StatechartInstanceMethods for Ref<StatechartInstanceRaw> {
 }
 
 #[cfg(feature = "object-api")]
-impl StatechartInstanceRaw {
-    pub fn new(chart: &Ref<StatechartRaw>) -> Ref<StatechartInstanceRaw> {
+impl StatechartInstance {
+    pub fn new(chart: &Ref<Statechart>) -> Ref<StatechartInstance> {
         return create_statechart_instance(chart);
     }
 }

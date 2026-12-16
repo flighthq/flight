@@ -1,5 +1,5 @@
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 
 /**
  * Path command verb codes stored in the commands array. The byte values are the TS `PathCommand`
@@ -85,7 +85,7 @@ export type PathSegment =
  * Commands encode the verb (move, line, curve, close); data holds the coordinate
  * pairs consumed by each verb. Winding rule determines fill behavior.
  */
-export interface PathRaw extends EntityRaw {
+export interface Path extends Entity {
   commands: number[];
   data: number[];
   winding: PathWinding;
@@ -124,7 +124,7 @@ export interface StrokeStyle {
 /**
  * Prepared interpolation between two paths for morphing.
  */
-export interface PathMorphRaw extends EntityRaw {
+export interface PathMorph extends Entity {
   readonly commands: number[];
   readonly startData: number[];
   readonly endData: number[];
@@ -161,7 +161,7 @@ const CIRCLE_KAPPA: number = 0.5522847498307936;
  * given radius. Uses one or more cubic bezier segments spanning at most pi/2 each.
  */
 export function appendPathArc(
-  path: PathRaw,
+  path: Path,
   centerX: number,
   centerY: number,
   radius: number,
@@ -199,12 +199,12 @@ export function appendPathArc(
  * Approximates a circle centered at (center_x, center_y) with the given radius using four cubic
  * bezier segments. Appends a MOVE_TO before the circle and a CLOSE at the end.
  */
-export function appendPathCircle(path: PathRaw, centerX: number, centerY: number, radius: number): void {
+export function appendPathCircle(path: Path, centerX: number, centerY: number, radius: number): void {
   appendPathEllipse(path, centerX, centerY, radius, radius);
 }
 
 function appendArcCubics(
-  path: PathRaw,
+  path: Path,
   cx: number,
   cy: number,
   rx: number,
@@ -245,7 +245,7 @@ function appendArcCubics(
 }
 
 function appendCornerArc(
-  path: PathRaw,
+  path: Path,
   cx: number,
   cy: number,
   radius: number,
@@ -274,7 +274,7 @@ function appendCornerArc(
 /**
  * Closes the current contour back to the most recent MOVE_TO origin.
  */
-export function appendPathClose(path: PathRaw): void {
+export function appendPathClose(path: Path): void {
   path.commands.push(PathCommand.CLOSE & 0xff);
 }
 
@@ -282,7 +282,7 @@ export function appendPathClose(path: PathRaw): void {
  * Appends a CUBIC_CURVE_TO command with two control points and an anchor.
  */
 export function appendPathCubicCurveTo(
-  path: PathRaw,
+  path: Path,
   controlX1: number,
   controlY1: number,
   controlX2: number,
@@ -303,7 +303,7 @@ export function appendPathCubicCurveTo(
  * Approximates an axis-aligned ellipse using four cubic bezier segments.
  */
 export function appendPathEllipse(
-  path: PathRaw,
+  path: Path,
   centerX: number,
   centerY: number,
   radiusX: number,
@@ -355,7 +355,7 @@ export function appendPathEllipse(
  * Appends an SVG-style elliptic arc from the current point to (end_x, end_y).
  */
 export function appendPathEllipticalArcTo(
-  path: PathRaw,
+  path: Path,
   radiusX: number,
   radiusY: number,
   xAxisRotation: number,
@@ -427,7 +427,7 @@ export function appendPathEllipticalArcTo(
 /**
  * Appends a LINE_TO command and its point to the path.
  */
-export function appendPathLineTo(path: PathRaw, x: number, y: number): void {
+export function appendPathLineTo(path: Path, x: number, y: number): void {
   path.commands.push(PathCommand.LINE_TO & 0xff);
   path.data.push(x);
   path.data.push(y);
@@ -436,7 +436,7 @@ export function appendPathLineTo(path: PathRaw, x: number, y: number): void {
 /**
  * Appends a MOVE_TO command and its point to the path.
  */
-export function appendPathMoveTo(path: PathRaw, x: number, y: number): void {
+export function appendPathMoveTo(path: Path, x: number, y: number): void {
   path.commands.push(PathCommand.MOVE_TO & 0xff);
   path.data.push(x);
   path.data.push(y);
@@ -445,7 +445,7 @@ export function appendPathMoveTo(path: PathRaw, x: number, y: number): void {
 /**
  * Appends a closed polygon from a flat array of coordinate pairs.
  */
-export function appendPathPolygon(path: PathRaw, points: ArrayLike<number>): void {
+export function appendPathPolygon(path: Path, points: ArrayLike<number>): void {
   if (points.length < 6) {
     return;
   }
@@ -461,7 +461,7 @@ export function appendPathPolygon(path: PathRaw, points: ArrayLike<number>): voi
 /**
  * Appends an open polyline from a flat array of coordinate pairs.
  */
-export function appendPathPolyline(path: PathRaw, points: ArrayLike<number>): void {
+export function appendPathPolyline(path: Path, points: ArrayLike<number>): void {
   if (points.length < 4) {
     return;
   }
@@ -476,13 +476,7 @@ export function appendPathPolyline(path: PathRaw, points: ArrayLike<number>): vo
 /**
  * Appends a QUADRATIC_CURVE_TO command with its control point and anchor.
  */
-export function appendPathQuadraticCurveTo(
-  path: PathRaw,
-  controlX: number,
-  controlY: number,
-  x: number,
-  y: number,
-): void {
+export function appendPathQuadraticCurveTo(path: Path, controlX: number, controlY: number, x: number, y: number): void {
   path.commands.push(PathCommand.QUADRATIC_CURVE_TO & 0xff);
   path.data.push(controlX);
   path.data.push(controlY);
@@ -493,7 +487,7 @@ export function appendPathQuadraticCurveTo(
 /**
  * Appends a closed axis-aligned rectangle.
  */
-export function appendPathRectangle(path: PathRaw, x: number, y: number, width: number, height: number): void {
+export function appendPathRectangle(path: Path, x: number, y: number, width: number, height: number): void {
   appendPathMoveTo(path, x, y);
   appendPathLineTo(path, x + width, y);
   appendPathLineTo(path, x + width, y + height);
@@ -505,7 +499,7 @@ export function appendPathRectangle(path: PathRaw, x: number, y: number, width: 
  * Appends a closed rounded rectangle with uniform corner radius.
  */
 export function appendPathRoundedRectangle(
-  path: PathRaw,
+  path: Path,
   x: number,
   y: number,
   width: number,
@@ -519,7 +513,7 @@ export function appendPathRoundedRectangle(
  * Appends a closed rounded rectangle with per-corner radii.
  */
 export function appendPathRoundedRectangleWithCornerRadii(
-  path: PathRaw,
+  path: Path,
   x: number,
   y: number,
   width: number,
@@ -546,7 +540,7 @@ export function appendPathRoundedRectangleWithCornerRadii(
  * Appends an arc tangent to the two lines (pen, x1, y1) and (x1, y1, x2, y2).
  */
 export function appendPathTangentArcTo(
-  path: PathRaw,
+  path: Path,
   x1: number,
   y1: number,
   x2: number,
@@ -613,8 +607,8 @@ export function appendPathTangentArcTo(
  * Creates an empty path with the given winding rule, `NonZero` when omitted (TS
  * `createPath(winding = 'nonZero')`).
  */
-export function createPath(winding?: PathWinding): PathRaw {
-  let out: PathRaw = Object.assign(allocateEntity<PathRaw>(), { commands: [], data: [], winding: 'nonZero' });
+export function createPath(winding?: PathWinding): Path {
+  let out: Path = Object.assign(allocateEntity<Path>(), { commands: [], data: [], winding: 'nonZero' });
   initializePath(out, winding);
   return out;
 }
@@ -622,7 +616,7 @@ export function createPath(winding?: PathWinding): PathRaw {
 /**
  * Returns the current pen position after the last command, or None for an empty path.
  */
-export function getPathLastPoint(path: Readonly<PathRaw>): readonly [number, number] | null {
+export function getPathLastPoint(path: Readonly<Path>): readonly [number, number] | null {
   if (path.data.length < 2) {
     return null;
   }
@@ -732,7 +726,7 @@ export function getStrokePathTessellationReasonString(value: StrokePathTessellat
  * Writes the empty command and data streams and the given winding rule, `NonZero` when omitted,
  * into a pre-allocated `Path` (TS `initializePath(out, winding = 'nonZero')`).
  */
-export function initializePath(out: PathRaw, winding?: PathWinding): void {
+export function initializePath(out: Path, winding?: PathWinding): void {
   out.commands = [] as never[];
   out.data = [] as never[];
   out.winding = winding ?? 'nonZero';

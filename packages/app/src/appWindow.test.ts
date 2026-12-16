@@ -8,7 +8,7 @@ import type {
   HostInputTargetCapability,
   InputPointerLockExitOutcome,
   InputPointerLockRequestOutcome,
-  InputTargetHandleRaw as InputTargetHandle,
+  InputTargetHandle,
 } from '@flighthq/input/contract';
 import type { HostScreenChangeCapability, ScreenChangeEvent, ScreenInfo, ScreenMode } from '@flighthq/screen/contract';
 import { cancelSignal, connectSignal, emitSignal } from '@flighthq/signals/contract';

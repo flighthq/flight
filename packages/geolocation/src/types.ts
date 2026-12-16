@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 
 // Geolocation seam. Free functions in @flighthq/geolocation delegate to the active HostGeolocationCapability
 // (web default over navigator.geolocation, or a native host's). Position reads resolve to null and
@@ -7,7 +7,7 @@ import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entit
 
 // A plain snapshot of a device location. Packages that also consume the lib.dom
 // GeolocationPosition global may alias this imported Flight type. Fields are zeroed when unknown.
-export interface GeolocationPosition extends EntityRaw {
+export interface GeolocationPosition extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   latitude: number;
   longitude: number;

@@ -3,8 +3,8 @@
 
 import type { RectangleLike } from '@flighthq/geometry/contract';
 
+import type { Path } from './path.ts';
 import { PathCommand } from './path.ts';
-import type { Path } from './pathCompat.ts';
 
 /**
  * The running min/max extent of the points visited by the bounds pass.

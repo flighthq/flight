@@ -5,7 +5,7 @@ import { ImportDiagnosticSeverity } from '@flighthq/importdiagnostics/contract';
 import type { Node2D } from '@flighthq/scene2d/contract';
 import { createRichText, createTextLabel } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
-import type { TextFormatRangeRaw as TextFormatRange } from '@flighthq/textformat/contract';
+import type { TextFormatRange } from '@flighthq/textformat/contract';
 import type { TextFormat } from '@flighthq/textformat/contract';
 import type { XmlElement } from '@flighthq/xml/contract';
 

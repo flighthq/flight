@@ -1,4 +1,4 @@
-import { Entity, EntityRuntimeKey } from '@flighthq/entity/contract';
+import { EntityRuntimeKey } from '@flighthq/entity/contract';
 import { createNode } from '@flighthq/node/contract';
 import type { NodeRef } from '@flighthq/node/contract';
 
@@ -52,20 +52,5 @@ describe('Selection compatibility surface', () => {
       });
       expect(record.state).toBeUndefined();
     }
-  });
-
-  it('retains one stable Entity wrapper without replacing raw identity or private state', () => {
-    const state = selection.createSelectionState<NodeRef>();
-    const node = createNode('SelectionCompatNode');
-    selection.selectNode(state, node);
-
-    const wrapper = Entity.from(state);
-    expect(wrapper.raw).toBe(state);
-    expect(Entity.from(state)).toBe(wrapper);
-    expect(selection.getSelectedNodes(state)).toEqual([node]);
-    expect(selection.getActiveNode(state)).toBe(node);
-    expect((state as Record<PropertyKey, unknown>)[EntityRuntimeKey]).toBeUndefined();
-
-    expectTypeOf(selection.createSelectionState<NodeRef>()).toEqualTypeOf<selection.SelectionState<NodeRef>>();
   });
 });

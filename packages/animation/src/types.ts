@@ -1,10 +1,10 @@
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 // The runtime-slotted entity shape these animation records extend. Animation owns its contracts and no
 // longer borrows the deprecated types-package entity (which now re-exports these instead).
-interface AnimationEntity extends EntityRaw {
+interface AnimationEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

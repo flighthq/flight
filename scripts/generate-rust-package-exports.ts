@@ -1936,29 +1936,6 @@ function dependencyOwners(contract: ExternalContract): Map<string, ExportSymbolO
   return new Map([...contract.symbols].map(([name, owner]) => [name, { ...owner, fileName: contract.module }]));
 }
 
-export function renderCompanionContractExports(
-  modules: readonly ExportModule[],
-  symbols: ReadonlyMap<string, ExportSymbolOwner>,
-): string {
-  let output = '';
-  for (const module of modules
-    .filter((candidate) => candidate.directPublicExports)
-    .sort((a, b) => a.fileName.localeCompare(b.fileName))) {
-    const wrappers = [...symbols]
-      .filter(([name, owner]) => owner.fileName === module.fileName && owner.hasType && symbols.has(`${name}Raw`))
-      .sort(([left], [right]) => left.localeCompare(right));
-    const values = wrappers.filter(([, owner]) => owner.hasValue).map(([name]) => name);
-    const types = wrappers.filter(([, owner]) => !owner.hasValue).map(([name]) => name);
-    if (values.length > 0) {
-      output += `export { ${values.join(', ')} } from './${module.fileName}';\n`;
-    }
-    if (types.length > 0) {
-      output += `export type { ${types.join(', ')} } from './${module.fileName}';\n`;
-    }
-  }
-  return output;
-}
-
 // `//! flight-compiler: export-name <rust_item> <TypeScriptName>` directives of one Rust source. The
 // compiler validates them when it generates the source; this reads the same mapping for re-exports.
 export function collectRustExportNames(rust: string): Map<string, string> {
@@ -2596,9 +2573,7 @@ export function renderPublicExports(
     const owner = symbols.get(name);
     if (!owner) throw new Error(`root export ${name} has no TypeScript contract symbol`);
     const module = modulesByFileName.get(owner.fileName);
-    const isDirectTargetNativeExport =
-      module?.mode === 'target-native' &&
-      (module.directPublicExports === true || (!name.endsWith('Raw') && symbols.has(`${name}Raw`)));
+    const isDirectTargetNativeExport = module?.mode === 'target-native' && module.directPublicExports === true;
     const specifier = isDirectTargetNativeExport ? `./${owner.fileName}` : './contract.ts';
     const entry = resolved.get(specifier) ?? { types: [], values: [] };
     (owner.hasValue ? entry.values : entry.types).push(name);
@@ -2619,7 +2594,7 @@ export function renderPublicExports(
 }
 
 // The generated TypeScript symbol of an explicitly re-exported Rust item: its `export-name` mapping
-// when one exists, otherwise its lower-camel name (or the `Raw` entity form).
+// when one exists, otherwise its lower-camel name.
 export function resolveRustExportName(
   rustName: string,
   symbols: ReadonlyMap<string, ExportSymbolOwner>,
@@ -2628,17 +2603,9 @@ export function resolveRustExportName(
 ): string {
   const mapped = exportNames.get(rustName);
   const name = snakeToLowerCamel(rustName);
-  const direct = symbols.get(name);
-  const candidates =
-    mapped === undefined && direct?.hasValue === true && symbols.has(`${name}Raw`)
-      ? [`${name}Raw`, name]
-      : mapped === undefined
-        ? [name, `${name}Raw`]
-        : [mapped];
-  for (const candidate of candidates) {
-    const owner = symbols.get(candidate);
-    if (owner && (ownerFileName === undefined || owner.fileName === ownerFileName)) return candidate;
-  }
+  const candidate = mapped ?? name;
+  const owner = symbols.get(candidate);
+  if (owner && (ownerFileName === undefined || owner.fileName === ownerFileName)) return candidate;
   const expected = mapped === undefined ? '' : ` (export-name ${mapped})`;
   throw new Error(
     `Rust export ${rustName}${expected} has no TypeScript symbol${ownerFileName ? ` in ${ownerFileName}` : ''}`,

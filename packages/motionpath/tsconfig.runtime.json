@@ -17,5 +17,5 @@
     { "path": "./tsconfig.contract.json" }
   ],
   "include": ["src/**/*.ts"],
-  "exclude": ["src/contract.motionpath-types.ts", "src/MotionPathContract.ts", "src/types.ts"]
+  "exclude": ["src/contract.motionpath-types.ts", "src/types.ts"]
 }

@@ -2,7 +2,7 @@ export type Kind = string;
 
 // Generated entity records extend this runtime-free structural base. `object` rejects primitives
 // without adding a phantom property to `keyof` every Entity-derived record.
-export type EntityRaw = object;
+export type Entity = object;
 
 export interface EntityRuntime {
   binding: object | null;
@@ -24,13 +24,13 @@ export type NonEntityCreateResult<Type, Kind extends 'descriptor' | 'options' | 
   : never;
 
 /**
- * @deprecated Import EntityRaw and use the Entity helpers instead. This bridge remains only for
+ * @deprecated Import Entity and use the Entity helpers instead. This bridge remains only for
  * existing contract consumers that access the old symbol-keyed runtime slot directly.
  */
 export const EntityRuntimeKey = Symbol.for('EntityRuntime');
 
-export type EntityConstruction<Type extends EntityRaw> = { -readonly [Key in keyof Type]: Type[Key] };
-export type EntityWithoutRuntime<Type extends EntityRaw> = Omit<Type, typeof EntityRuntimeKey>;
+export type EntityConstruction<Type extends Entity> = { -readonly [Key in keyof Type]: Type[Key] };
+export type EntityWithoutRuntime<Type extends Entity> = Omit<Type, typeof EntityRuntimeKey>;
 
 export const EntityRuntimeWriteSlot = {
   BindingSlot: 'binding-slot',

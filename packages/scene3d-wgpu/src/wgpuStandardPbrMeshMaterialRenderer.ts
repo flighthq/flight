@@ -1,5 +1,5 @@
 import type { Camera3D } from '@flighthq/camera/contract';
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor, unpackColorToLinear } from '@flighthq/color/contract';
 import type { Scene3DLightBlock } from '@flighthq/lighting/contract';
 import type {
@@ -233,7 +233,7 @@ export const wgpuStandardPbrMeshMaterialRenderer: WgpuMeshMaterialRenderer = {
 // identity in the WeakMap.
 const FALLBACK_MATERIAL = {} as Readonly<StandardPbrMaterial>;
 
-const _colorScratch: LinearColorRaw = allocateLinearColor();
+const _colorScratch: LinearColor = allocateLinearColor();
 const _materialScratch = new Float32Array(WGPU_PBR_MATERIAL_UNIFORM_FLOATS);
 const _samplerScratch = new Array<WgpuSampler>(6);
 // Reused per-bind resolved-view scratch (base-color, metallic-roughness, normal, occlusion, emissive,

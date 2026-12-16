@@ -21,5 +21,4 @@ export {
   stripEntityRuntime,
 } from './contract.ts';
 
-export type { EntityRaw, NonEntityCreateResult } from './contract.ts';
-export { Entity } from './entity.ts';
+export type { Entity, NonEntityCreateResult } from './contract.ts';

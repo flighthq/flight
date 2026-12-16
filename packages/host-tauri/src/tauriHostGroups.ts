@@ -2,7 +2,7 @@ import type { HostAppCapabilities, HostFullscreenCapabilities, HostWindowCapabil
 import type { HostAudioDecodeCapabilities } from '@flighthq/audio/contract';
 import type { HostClipboardCapabilities } from '@flighthq/clipboard/contract';
 import type { HostDeviceCapabilities } from '@flighthq/device/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { HostHapticsCapabilities } from '@flighthq/haptics/contract';
 import type {
   HostAccessibilityCapabilities,
@@ -51,7 +51,7 @@ import type { HostVideoCapabilities } from '@flighthq/video/contract';
 
 // Every capability group this provider's host carries (D26: there is no aggregate host; each provider
 // declares its own). Groups the provider does not realize are present but empty.
-export interface TauriHostGroups extends EntityRaw {
+export interface TauriHostGroups extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly accessibility: HostAccessibilityCapabilities;
   readonly app: HostAppCapabilities;

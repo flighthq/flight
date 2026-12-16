@@ -6,7 +6,7 @@ import {
   getTextFormatLeading,
   mergeTextFormat,
 } from '@flighthq/textformat/contract';
-import type { TextFormatRangeRaw as TextFormatRange } from '@flighthq/textformat/contract';
+import type { TextFormatRange } from '@flighthq/textformat/contract';
 import type { TextFormat } from '@flighthq/textformat/contract';
 import type { TextDirection, TextFontMetricsFunction, TextMeasureFunction } from '@flighthq/textshaper/contract';
 

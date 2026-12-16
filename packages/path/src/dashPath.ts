@@ -2,8 +2,8 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import { flattenPath } from './flattenPath.ts';
+import type { Path } from './path.ts';
 import { PathCommand } from './path.ts';
-import type { Path } from './pathCompat.ts';
 
 function applyDashToContour(
   pts: Readonly<number[]>,

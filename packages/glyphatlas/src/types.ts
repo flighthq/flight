@@ -1,7 +1,7 @@
 // The glyphatlas-owned contracts.
 
 import type { Bitmap } from '@flighthq/bitmap/contract';
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type {
   GlyphAntialiasing,
@@ -13,7 +13,7 @@ import type {
 } from '@flighthq/font/contract';
 import type { TextureSource } from '@flighthq/texture/contract';
 
-interface GlyphAtlasEntity extends EntityRaw {
+interface GlyphAtlasEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

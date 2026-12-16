@@ -1,5 +1,5 @@
 import { allocateEntity, createEntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
-import type { EntityConstruction, EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { EntityConstruction, Entity as EntityBase, EntityRuntime } from '@flighthq/entity/contract';
 import type { Vector2Like } from '@flighthq/geometry/contract';
 import type { MenuItemTemplate } from '@flighthq/menu/contract';
 import { connectSignal, disconnectSignal } from '@flighthq/signals/contract';
@@ -52,7 +52,7 @@ import type {
   TrayTooltipUpdateResult,
 } from './types.ts';
 
-type Entity = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined };
+type Entity = EntityBase & { [EntityRuntimeKey]: EntityRuntime | undefined };
 
 interface TrayRuntime extends ReturnType<typeof createEntityRuntime> {
   animationGeneration: number;

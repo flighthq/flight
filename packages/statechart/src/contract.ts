@@ -18,7 +18,6 @@ export {
   setStatechartNumberInput,
   setStatechartRegionDuration,
 } from './statechart.ts';
-export { Statechart, StatechartInstance } from './statechartCompat.ts';
 export { initializeStatechartInstance } from './statechartInstanceInit.ts';
 export { enableStatechartSignals, getStatechartSignals, initializeStatechartSignals } from './statechartSignals.ts';
 export {
@@ -32,8 +31,8 @@ export type {
   StatechartCondition,
   StatechartDurationGuard,
   StatechartInput,
-  StatechartInstanceRaw,
-  StatechartRaw,
+  StatechartInstance,
+  Statechart,
   StatechartRegion,
   StatechartSignals,
   StatechartState,

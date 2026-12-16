@@ -1,7 +1,7 @@
 // Generated from crates/flight-path/src/path_morph.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import type { Path, PathMorph } from './pathCompat.ts';
+import type { Path, PathMorph } from './path.ts';
 import { allocatePathMorph, preparePathMorph } from './pathMorphGeometry.ts';
 
 /**

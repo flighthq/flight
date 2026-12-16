@@ -1,5 +1,5 @@
 import type { AppWindow } from '@flighthq/app/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type {
   HostWgpuSurfaceCapability,
   NativeSurfaceHandle,
@@ -33,7 +33,7 @@ export interface HostWgpuCapability extends HostWgpuSurfaceCapability<WgpuHostAc
 }
 
 /** The device, presentation context, and ownership state acquired for a WGPU surface. */
-export interface WgpuHostAcquisition extends EntityRaw {
+export interface WgpuHostAcquisition extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly context: WgpuCanvasContext;
   readonly device: WgpuDevice;

@@ -12,14 +12,14 @@ import {
   createPath,
   flattenPath,
 } from './contract.ts';
-import type { PathRaw } from './contract.ts';
+import type { Path } from './contract.ts';
 
-function flattenedPath(path: Readonly<PathRaw>, tolerance: number | undefined): number[][] {
+function flattenedPath(path: Readonly<Path>, tolerance: number | undefined): number[][] {
   const out = flattenPath(path, tolerance);
   return out;
 }
 
-function tsWirePath(commands: number[], data: number[]): PathRaw {
+function tsWirePath(commands: number[], data: number[]): Path {
   let path = createPath('nonZero');
   path.commands = commands;
   path.data = data;

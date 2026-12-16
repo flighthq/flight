@@ -28,12 +28,13 @@ export {
 
 export type {
   FrameTick,
+  Signal,
   SignalConnectOptions,
   SignalConnection,
   SignalData,
+  SignalScope,
   SignalThrottleOptions,
+  SignalTimerState,
   SignalTrackedConnectOptions,
   TimerId,
 } from './contract.ts';
-
-export type { Signal, SignalScope, SignalTimerState } from './signalTypes.ts';

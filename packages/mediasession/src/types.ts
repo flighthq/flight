@@ -1,7 +1,7 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
-interface MediaSessionEntity extends EntityRaw {
+interface MediaSessionEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

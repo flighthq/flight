@@ -1,6 +1,6 @@
 import type { Effect } from '@flighthq/effects/contract';
 import type { AdvancedBlendMode } from '@flighthq/effects/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { EmbeddedImageResourceReference } from '@flighthq/image/contract';
 import type { Scene2DDocument } from '@flighthq/scene2d-resources/contract';
 import type { Node2D } from '@flighthq/scene2d/contract';
@@ -10,7 +10,7 @@ import type { Node2D } from '@flighthq/scene2d/contract';
  * than being dropped or silently flattened onto a node. `createScene2DFromSwf` returns the document
  * alone for the callers — the importer registry among them — that only want the graph.
  */
-export interface SwfDocumentImport extends EntityRaw {
+export interface SwfDocumentImport extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   /** Every placement appearance the caller has to realize itself. Empty for a file that uses none. */
   appearances: SwfNodeAppearance[];

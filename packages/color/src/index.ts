@@ -35,6 +35,5 @@ export {
   unpackColorToLinear,
   unpremultiplyColorAlpha,
 } from './contract.ts';
-export { HslColor } from './hslColor.ts';
-export { HsvColor } from './hsvColor.ts';
-export { LinearColor } from './linearColor.ts';
+
+export type { HslColor, HsvColor, LinearColor } from './contract.ts';

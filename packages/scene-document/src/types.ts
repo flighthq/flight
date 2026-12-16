@@ -1,5 +1,5 @@
 import type { Camera3D } from '@flighthq/camera/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
 import type { LayoutNode, LayoutTree } from '@flighthq/layout/contract';
 import type { Scene3DLights } from '@flighthq/lighting/contract';
 import type { NodeAny } from '@flighthq/node/contract';
@@ -7,7 +7,7 @@ import type { Node2D, Scene2D } from '@flighthq/scene2d/contract';
 import type { Scene3D, Scene3DDocumentCamera, Scene3DDocumentLight } from '@flighthq/scene3d/contract';
 import type { ShapeCommandSchema } from '@flighthq/shape-formats/contract';
 
-interface SceneDocumentEntity extends EntityRaw {
+interface SceneDocumentEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

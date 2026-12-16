@@ -1,15 +1,15 @@
 // Generated from crates/flight-requirement/src/requirement_collector.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import type { RequirementSetRaw } from './requirementSetRaw.ts';
-import { createRequirementSet } from './requirementSetRaw.ts';
+import type { RequirementSet } from './requirementSet.ts';
+import { createRequirementSet } from './requirementSet.ts';
 import type { Requirement, RequirementFacet } from './types.ts';
 
 /**
  * Engages requirement recording for one Scene2D import. This is only a borrowed callback and
  * optional array-sink seam; it has no dependency on a Scene2D engine.
  */
-export function collectScene2DRequirements(run: (arg0: Requirement[]) => void): RequirementSetRaw {
+export function collectScene2DRequirements(run: (arg0: Requirement[]) => void): RequirementSet {
   let requirements: Requirement[] = [];
   run(requirements);
   return createRequirementSet(

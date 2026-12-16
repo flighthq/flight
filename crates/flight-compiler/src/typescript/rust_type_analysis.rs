@@ -223,7 +223,7 @@ pub(super) fn entity_field_default(
             let segment = path.path.segments.last()?;
             let name = segment.ident.to_string();
             if entity_types.contains(&name) {
-                let ts_type = format!("{name}Raw");
+                let ts_type = name.clone();
                 let arguments = emit_path_type_arguments(segment, entities).ok()?;
                 return entity_allocation_of(&ts_type, &format!("{ts_type}{arguments}"), entities)
                     .ok();
@@ -352,8 +352,8 @@ pub(super) fn entity_allocation(
 }
 
 // The `allocate_entity` default for the entity `typescript_type`, allocated as `allocated_type`: the
-// same `Raw` record carrying the declared generic arguments of the field it fills
-// (`Signal<KeyData>` allocates `SignalRaw<KeyData>`), while default fields resolve by the bare name.
+// same record carrying the declared generic arguments of the field it fills
+// (`Signal<KeyData>` allocates `Signal<KeyData>`), while default fields resolve by the bare name.
 pub(super) fn entity_allocation_of(
     typescript_type: &str,
     allocated_type: &str,

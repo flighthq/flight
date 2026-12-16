@@ -4,7 +4,7 @@
 import type { Path } from '@flighthq/path/contract';
 
 import type { PathBooleanFillRule } from './martinezKernel.ts';
-import type { PathBooleanKernel } from './pathBooleanCompat.ts';
+import type { PathBooleanKernel } from './martinezKernel.ts';
 import { writePathBooleanContours } from './writePathBooleanContours.ts';
 
 /**

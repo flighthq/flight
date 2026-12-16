@@ -1,6 +1,6 @@
 import type { Camera3D } from '@flighthq/camera/contract';
 import type { Effect } from '@flighthq/effects/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Scene3DLightsLike } from '@flighthq/lighting/contract';
 import type { PbrExtension, PbrUvSet } from '@flighthq/materials/contract';
 import type { Viewport } from '@flighthq/node/contract';
@@ -20,7 +20,7 @@ import type {
 import type { GlTextureRenderTarget, GlTextureRenderTargetPool } from './glRenderTargetTypes.ts';
 import type { GlContext } from './types.ts';
 
-interface GlOwnerEntity extends EntityRaw {
+interface GlOwnerEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { RenderTexture } from '@flighthq/render/contract';
 
@@ -21,7 +21,7 @@ export interface GlRenderTextureEntry {
 
 // App-level lease pool. Its currency is RenderTexture; the raw target pool is an implementation
 // detail used by multi-pass effect runners.
-export interface GlRenderTexturePool extends EntityRaw {
+export interface GlRenderTexturePool extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   context: GlContext | null;
   destroyed: boolean;

@@ -8,7 +8,7 @@ import {
 } from './statechart.ts';
 import { enableStatechartSignals, getStatechartSignals, initializeStatechartSignals } from './statechartSignals.ts';
 import { StatechartAtomicStateKind } from './types.ts';
-import type { StatechartRaw } from './types.ts';
+import type { Statechart } from './types.ts';
 
 describe('enableStatechartSignals', () => {
   it('lazily attaches one standard signal group to the mutable instance', () => {
@@ -34,7 +34,7 @@ describe('enableStatechartSignals', () => {
   });
 
   it('emits after trigger cleanup so a listener can latch an edge for the next pass', () => {
-    const chart: StatechartRaw = {
+    const chart: Statechart = {
       inputs: [{ initialValue: 0, kind: 'Trigger' }],
       regions: [
         {
@@ -77,7 +77,7 @@ describe('getStatechartSignals', () => {
   });
 });
 
-function createImmediateChart(): StatechartRaw {
+function createImmediateChart(): Statechart {
   return {
     inputs: [],
     regions: [

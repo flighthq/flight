@@ -1,5 +1,5 @@
 import type { AppWindow } from '@flighthq/app/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { GlyphAntialiasing, GlyphHinting } from '@flighthq/font/contract';
 
 // A host-defined native drawable identity. Web supplies an HTMLCanvasElement, SDL an SDL_Window, EGL an
@@ -10,7 +10,7 @@ export type NativeSurfaceHandle = unknown;
 // The contract every per-kind surface satisfies. It carries no public data of its own: the drawable the
 // host allocated lives on the runtime, because it is package-private state only the allocating host may
 // narrow, and keeping it there is what lets the portable layers name no platform type.
-export interface Surface extends EntityRaw {
+export interface Surface extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

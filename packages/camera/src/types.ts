@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey, EntityWithoutRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey, EntityWithoutRuntime } from '@flighthq/entity/contract';
 import type { Matrix4, Matrix4Like, Plane, Rectangle, Vector2 } from '@flighthq/geometry/contract';
 
 // 2D game-camera header. `@flighthq/camera` operates on this plain-data camera to produce the
@@ -6,7 +6,7 @@ import type { Matrix4, Matrix4Like, Plane, Rectangle, Vector2 } from '@flighthq/
 // clamp to world bounds, compute parallax-layer offsets, and report the visible world rectangle for
 // culling. `(x, y)` is the world point rendered at the CENTER of the viewport; `zoom` > 1 magnifies
 // and `rotation` is in radians, counter-clockwise about the center.
-export interface Camera2D extends EntityRaw {
+export interface Camera2D extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   rotation: number;
   x: number;
@@ -34,7 +34,7 @@ export interface Camera2DOptions {
 // 3D scene camera. `view` is the world->view Matrix4; `projection` is the discriminated
 // perspective/orthographic/raw descriptor. `nearClipPlane`, when non-null, replaces the symmetric
 // near clip plane through the Lengyel oblique technique for planar reflections.
-export interface Camera3D extends EntityRaw {
+export interface Camera3D extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   far: number;
   inverseViewProjection: Matrix4;
@@ -72,7 +72,7 @@ export interface Camera3DViewExplanation {
 export type Projection = OrthographicProjection | PerspectiveProjection | RawProjection;
 
 // Perspective projection: vertical field of view in radians and viewport aspect ratio.
-export interface PerspectiveProjection extends EntityRaw {
+export interface PerspectiveProjection extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   aspect: number;
   fovY: number;
@@ -86,7 +86,7 @@ export interface PerspectiveProjectionOptions {
 }
 
 // Orthographic projection: half-extents of the view volume in view-space units.
-export interface OrthographicProjection extends EntityRaw {
+export interface OrthographicProjection extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   halfHeight: number;
   halfWidth: number;
@@ -100,7 +100,7 @@ export interface OrthographicProjectionOptions {
 }
 
 // A pre-built projection matrix used verbatim. Use for VR eye matrices or external projections.
-export interface RawProjection extends EntityRaw {
+export interface RawProjection extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   kind: 'raw';
   matrix: Matrix4;

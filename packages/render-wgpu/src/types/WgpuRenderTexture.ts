@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { RenderTexture } from '@flighthq/render/contract';
 
 import type { WgpuDevice } from './WgpuDevice.ts';
@@ -21,7 +21,7 @@ export interface WgpuRenderTextureEntry {
 
 // App-level lease pool. Handles and raw effect targets are locked to the first GPUDevice that uses
 // the pool; RenderTexture remains the public currency while recipes consume effectTargets internally.
-export interface WgpuRenderTexturePool extends EntityRaw {
+export interface WgpuRenderTexturePool extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   device: WgpuDevice | null;
   destroyed: boolean;

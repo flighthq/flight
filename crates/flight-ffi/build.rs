@@ -4479,7 +4479,7 @@ const CANONICAL_REF_CARRIERS: &[&str] = &[
     "Scene3DDocument",
     "ScheduledNotification",
     "SelectionState",
-    "StatechartRaw",
+    "Statechart",
     "TextFormat",
     "TextLayoutResult",
     "Texture",

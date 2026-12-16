@@ -11,5 +11,5 @@
     "tsBuildInfoFile": "dist/.tsbuildinfo.contract"
   },
   "references": [{ "path": "../entity" }, { "path": "../path/tsconfig.contract.json" }],
-  "include": ["src/contract.motionpath-types.ts", "src/MotionPathContract.ts", "src/types.ts"]
+  "include": ["src/contract.motionpath-types.ts", "src/types.ts"]
 }

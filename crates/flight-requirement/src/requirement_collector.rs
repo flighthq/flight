@@ -1,4 +1,4 @@
-use crate::requirement_set_raw::{RequirementSet, create_requirement_set};
+use crate::requirement_set::{RequirementSet, create_requirement_set};
 use crate::types::{Requirement, RequirementFacet};
 
 /// Engages requirement recording for one Scene2D import. This is only a borrowed callback and

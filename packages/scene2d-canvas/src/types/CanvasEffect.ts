@@ -1,5 +1,5 @@
 import type { Effect } from '@flighthq/effects/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { HostCanvasCapability } from '@flighthq/surface/contract';
 
 import type { CanvasRenderState } from './CanvasRenderState.ts';
@@ -16,7 +16,7 @@ export interface CanvasEffectContext {
 
 export type CanvasEffectRunner = (ctx: Readonly<CanvasEffectContext>, effect: Readonly<Effect>) => void;
 
-export interface CanvasRenderTargetPool extends EntityRaw {
+export interface CanvasRenderTargetPool extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly canvasHost: Readonly<HostCanvasCapability>;
   free: CanvasTextureRenderTarget[];

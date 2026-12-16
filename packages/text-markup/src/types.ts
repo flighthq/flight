@@ -1,5 +1,5 @@
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 import type { TextFormat } from '@flighthq/textformat/contract';
 
 // Text-markup declarations owned by this package's acyclic contract lane.
@@ -109,7 +109,7 @@ export type TextMarkupClock = () => number;
 
 // Allocated as an entity so the caller-owned slot has a stable identity that a guard install and its
 // later reads share.
-export interface TextMarkupGuardState extends EntityRaw {
+export interface TextMarkupGuardState extends Entity {
   guard?: TextMarkupGuard;
 }
 

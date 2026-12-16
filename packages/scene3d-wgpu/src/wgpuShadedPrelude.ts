@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor, unpackColorToLinear } from '@flighthq/color/contract';
 import type { Kind } from '@flighthq/entity/contract';
 import {
@@ -116,8 +116,8 @@ export function bindWgpuShadedSurface(
   state: WgpuRenderState,
   pipeline: Readonly<WgpuMeshPipeline>,
   material: Readonly<ShadedMaterial>,
-  diffuse: Readonly<LinearColorRaw>,
-  specular: Readonly<LinearColorRaw>,
+  diffuse: Readonly<LinearColor>,
+  specular: Readonly<LinearColor>,
 ): WgpuBindGroup {
   const registry = getModifierSnippetTable(state);
   const plan = getCachedModifierPlan(state, material, registry);
@@ -848,7 +848,7 @@ fn shadedValueNoise(p : vec2f) -> f32 {
 `;
 
 const MODIFIER_FLOATS = 12;
-const _color: LinearColorRaw = allocateLinearColor();
+const _color: LinearColor = allocateLinearColor();
 const EMPTY_MODIFIER_REGISTRY: ModifierRegistry = createModifierRegistry();
 
 function getWgpuModifierDefineKey(stack: readonly Modifier[], registry: WgpuModifierSnippetSource): string {

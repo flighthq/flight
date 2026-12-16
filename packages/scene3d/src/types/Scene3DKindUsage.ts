@@ -1,7 +1,7 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
 import type { TextureSourceKind } from '@flighthq/texture/contract';
 
-interface Scene3DKindUsageEntity extends EntityRaw {
+interface Scene3DKindUsageEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

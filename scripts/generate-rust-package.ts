@@ -36,7 +36,6 @@ import {
   hasRustSiblingGenerationSemantics,
   hasTypeScriptNullableOptionFunctionBoundary,
   hasTypeScriptArrayContractBoundary,
-  renderCompanionContractExports,
   resolveExternalContractExports,
   renderGeneratedImports,
   dependencyAliasArguments,
@@ -1406,8 +1405,7 @@ function contractExports(
       output += `export type { ${types.join(', ')} } from './${module.fileName}';\n`;
     }
   }
-  const exports = output + renderCompanionContractExports(symbolModules, symbols);
-  return exports === '' ? 'export {};\n' : exports;
+  return output === '' ? 'export {};\n' : output;
 }
 
 function crateImports(

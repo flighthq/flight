@@ -1,4 +1,4 @@
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 // The finite input vocabulary interpreted by the statechart core. Values are numbers in an instance:
@@ -68,7 +68,7 @@ export interface StatechartRegion {
 }
 
 // Immutable, authored, shareable graph data. One chart can drive any number of mutable instances.
-export interface StatechartRaw {
+export interface Statechart {
   inputs: readonly Readonly<StatechartInput>[];
   name?: string;
   regions: readonly Readonly<StatechartRegion>[];
@@ -77,13 +77,13 @@ export interface StatechartRaw {
 // Optional diagnostics hook installed by enableStatechartGuards. It lives only on the mutable instance;
 // core calls it with a plain explanation and contains no log dependency or caller-facing message.
 export type StatechartDurationGuard = (
-  instance: Readonly<StatechartInstanceRaw>,
+  instance: Readonly<StatechartInstance>,
   explanation: Readonly<StatechartTransitionExplanation>,
 ) => void;
 
 // Optional observation for the mutable actor half. Signals are never stored on authored Statechart data;
 // enableStatechartSignals attaches this group lazily to one instance instead.
-export interface StatechartSignals extends EntityRaw {
+export interface StatechartSignals extends Entity {
   onStateChange: Signal<readonly [regionIndex: number, previousStateIndex: number, stateIndex: number]>;
 }
 
@@ -93,8 +93,8 @@ export interface StatechartSignals extends EntityRaw {
 // state's denominator via setStatechartRegionDuration without the statechart knowing what produced it.
 // Both reset whenever a region reaches a new state. Optional diagnostics/observers are actor-local and
 // never enter immutable authored data.
-export interface StatechartInstanceRaw extends EntityRaw {
-  readonly chart: Readonly<StatechartRaw>;
+export interface StatechartInstance extends Entity {
+  readonly chart: Readonly<Statechart>;
   durationGuard: StatechartDurationGuard | null;
   readonly inputValues: Float64Array;
   readonly regionBlend: Float32Array;

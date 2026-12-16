@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import type {
   WgpuBindGroup,
   WgpuBuffer,
@@ -30,7 +30,7 @@ export function bindWgpuUnlitSurface(
   state: WgpuRenderState,
   pipeline: Readonly<WgpuUnlitPipeline>,
   materialKey: object,
-  color: Readonly<LinearColorRaw>,
+  color: Readonly<LinearColor>,
   intensity: number,
   alphaCutoff: number,
   colorMap: Readonly<Texture> | null,
@@ -48,7 +48,7 @@ export function bindWgpuUnlitVideoSurface(
   state: WgpuRenderState,
   pipeline: Readonly<WgpuUnlitPipeline>,
   materialKey: object,
-  color: Readonly<LinearColorRaw>,
+  color: Readonly<LinearColor>,
   intensity: number,
   alphaCutoff: number,
   colorMap: Readonly<Texture>,
@@ -107,7 +107,7 @@ function createWgpuUnlitBindGroup(
 function writeWgpuUnlitUniform(
   state: WgpuRenderState,
   binding: Readonly<WgpuMaterialBinding>,
-  color: Readonly<LinearColorRaw>,
+  color: Readonly<LinearColor>,
   intensity: number,
   alphaCutoff: number,
 ): void {

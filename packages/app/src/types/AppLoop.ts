@@ -1,10 +1,10 @@
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 import type { AppWindow } from './AppWindow.ts';
 
-export interface AppLoop extends EntityRaw {
+export interface AppLoop extends Entity {
   readonly [EntityRuntimeKey]: EntityRuntime | undefined;
   // Milliseconds elapsed since the previous frame, clamped to the loop's maxDeltaTime.
   deltaTime: number;

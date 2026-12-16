@@ -4,8 +4,8 @@
 import { flattenPath } from '@flighthq/path/contract';
 import type { Path } from '@flighthq/path/contract';
 
+import type { PathBooleanKernel } from './martinezKernel.ts';
 import type { PathOffsetEnd, PathOffsetJoin, PathOffsetOptions } from './pathBoolean.ts';
-import type { PathBooleanKernel } from './pathBooleanCompat.ts';
 import { resolvePathRegions } from './resolvePathRegions.ts';
 
 const DEFAULT_ARC_TOLERANCE: number = 0.25;

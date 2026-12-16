@@ -1,7 +1,7 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Path } from '@flighthq/path/contract';
 
-export interface FontResource extends EntityRaw {
+export interface FontResource extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   family: string;
   face: FontFace | null;

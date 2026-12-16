@@ -4,7 +4,7 @@
 import type { Vector2Like } from '@flighthq/geometry/contract';
 
 import { flattenPath } from './flattenPath.ts';
-import type { Path } from './pathCompat.ts';
+import type { Path } from './path.ts';
 
 /**
  * Finds the closest point on `path` to (px, py), writing the result into `out`.

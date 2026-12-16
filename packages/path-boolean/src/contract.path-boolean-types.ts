@@ -2,7 +2,7 @@ export type {
   ComputePathBooleanFunction,
   PathBooleanContour,
   PathBooleanFillRule,
-  PathBooleanKernelRaw,
+  PathBooleanKernel,
   PathBooleanOperation,
 } from './martinezKernel.ts';
 export type {
@@ -14,4 +14,3 @@ export type {
   PathOffsetJoin,
   PathOffsetOptions,
 } from './pathBoolean.ts';
-export type { PathBooleanKernel } from './pathBooleanCompat.ts';

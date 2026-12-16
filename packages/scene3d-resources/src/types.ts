@@ -1,7 +1,7 @@
 // The scene3d-resources-owned contracts. Their dependencies point directly to acyclic owner contracts.
 
 import type { EasingFunction } from '@flighthq/easing/contract';
-import type { EntityRaw, EntityRuntime, Kind } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, Kind } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { HostImageDecodeCapabilities } from '@flighthq/image-codec/contract';
 import type { ImageResourceFetch, ImageResourceReference } from '@flighthq/image/contract';
@@ -13,7 +13,7 @@ import type { Scene3D } from '@flighthq/scene3d/contract';
 import type { Signal } from '@flighthq/signals/contract';
 import type { Texture, TextureSource } from '@flighthq/texture/contract';
 
-interface Scene3DResourcesEntity extends EntityRaw {
+interface Scene3DResourcesEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

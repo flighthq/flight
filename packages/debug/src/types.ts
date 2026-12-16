@@ -1,7 +1,7 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { LogLevel, LogSink } from '@flighthq/log/contract';
 
-interface DebugEntity extends EntityRaw {
+interface DebugEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

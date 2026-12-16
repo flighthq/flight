@@ -1,5 +1,5 @@
 import { createRequirementSet } from '@flighthq/requirement/contract';
-import type { Requirement, RequirementSetRaw as RequirementSet } from '@flighthq/requirement/contract';
+import type { Requirement, RequirementSet } from '@flighthq/requirement/contract';
 import { RequirementFacet } from '@flighthq/requirement/contract';
 
 import { THREE_DS_REQUIREMENT_KEY_NAMESPACE } from './scene3dFormatRequirements.ts';

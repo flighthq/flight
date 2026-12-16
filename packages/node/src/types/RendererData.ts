@@ -1,5 +1,5 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 
-export interface RendererData extends EntityRaw {
+export interface RendererData extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }

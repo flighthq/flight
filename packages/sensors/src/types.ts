@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 export type SensorAccuracy = 'high' | 'low' | 'medium' | 'unknown';
@@ -15,19 +15,19 @@ export interface SensorReading {
   timestamp: number;
 }
 
-export interface AmbientLightReading extends EntityRaw, SensorReading {
+export interface AmbientLightReading extends Entity, SensorReading {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   illuminance: number;
 }
 
-export interface MotionReading extends EntityRaw, SensorReading {
+export interface MotionReading extends Entity, SensorReading {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   x: number;
   y: number;
   z: number;
 }
 
-export interface OrientationReading extends EntityRaw, SensorReading {
+export interface OrientationReading extends Entity, SensorReading {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   alpha: number;
   beta: number;
@@ -36,20 +36,20 @@ export interface OrientationReading extends EntityRaw, SensorReading {
   heading: number;
 }
 
-export interface PressureReading extends EntityRaw, SensorReading {
+export interface PressureReading extends Entity, SensorReading {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   altitude: number;
   pressure: number;
 }
 
-export interface ProximityReading extends EntityRaw, SensorReading {
+export interface ProximityReading extends Entity, SensorReading {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   distance: number;
   max: number;
   near: boolean;
 }
 
-export interface QuaternionReading extends EntityRaw, SensorReading {
+export interface QuaternionReading extends Entity, SensorReading {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   w: number;
   x: number;
@@ -57,7 +57,7 @@ export interface QuaternionReading extends EntityRaw, SensorReading {
   z: number;
 }
 
-export interface RotationRateReading extends EntityRaw, SensorReading {
+export interface RotationRateReading extends Entity, SensorReading {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   alpha: number;
   beta: number;
@@ -122,7 +122,7 @@ export interface HostSensorsCapabilities {
   readonly query?: HostSensorsCapability;
 }
 
-export interface Sensors extends EntityRaw {
+export interface Sensors extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   onAbsoluteOrientation: Signal<Readonly<OrientationReading>>;
   onAccelerometer: Signal<Readonly<MotionReading>>;

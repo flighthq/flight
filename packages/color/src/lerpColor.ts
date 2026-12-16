@@ -1,7 +1,7 @@
 // Generated from crates/flight-color/src/lerp_color.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import type { LinearColorRaw } from './packColor.ts';
+import type { LinearColor } from './packColor.ts';
 import { packLinearChannelsToColor } from './packColor.ts';
 import { srgbChannelToLinear } from './srgbTransfer.ts';
 
@@ -33,9 +33,9 @@ export function lerpColor(start: number, end: number, t: number): number {
  * `out`. `t` is clamped to [0, 1]. Alias-safe: reads all input values before writing `out`.
  */
 export function lerpLinearColor(
-  out: LinearColorRaw,
-  start: Readonly<LinearColorRaw>,
-  end: Readonly<LinearColorRaw>,
+  out: LinearColor,
+  start: Readonly<LinearColor>,
+  end: Readonly<LinearColor>,
   t: number,
 ): void {
   const tc = Math.min(Math.max(t, 0), 1);

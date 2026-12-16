@@ -1,5 +1,5 @@
 import type { Camera3D } from '@flighthq/camera/contract';
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor, unpackColorToLinear } from '@flighthq/color/contract';
 import type { Scene3DLightBlock } from '@flighthq/lighting/contract';
 import type { Material, WireframeMaterial } from '@flighthq/materials/contract';
@@ -107,6 +107,6 @@ export function registerWgpuWireframeMaterial(state: WgpuRenderState): void {
   registerWgpuMeshMaterialRenderer(state, WireframeMaterialKind, wgpuWireframeMeshMaterialRenderer);
 }
 
-const _scratch: LinearColorRaw = allocateLinearColor();
+const _scratch: LinearColor = allocateLinearColor();
 const _dynamicOffsets = new Uint32Array(1);
 const FALLBACK_MATERIAL = {} as Readonly<WireframeMaterial>;

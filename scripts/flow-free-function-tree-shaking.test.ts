@@ -23,7 +23,7 @@ describe('Flow free-function tree shaking', () => {
 
     const bundled = output!;
     expect(bundled).not.toMatch(/\bclass\b/);
-    expect(bundled).not.toContain('FlowStackRaw is already attached');
+    expect(bundled).not.toContain('FlowStack is already attached');
     expect(bundled).not.toContain('more than one OOP wrapper');
   });
 });

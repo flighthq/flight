@@ -41,4 +41,4 @@ export type {
   PathOffsetOptions,
 } from './contract.ts';
 
-export type { PathBooleanKernel } from './pathBooleanCompat.ts';
+export type { PathBooleanKernel } from './martinezKernel.ts';

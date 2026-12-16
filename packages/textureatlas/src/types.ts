@@ -1,7 +1,7 @@
 // Texture-atlas contracts and their nominal runtime values are owned here. Keeping the rotation enum in
 // this contract project lets every consumer use the same value.
 
-import type { EntityRaw, EntityRuntime, EntityWithoutRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityWithoutRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Texture2D } from '@flighthq/texture/contract';
 
@@ -11,7 +11,7 @@ export enum TextureAtlasRotation {
   Clockwise90 = 1,
 }
 
-interface TextureAtlasEntity extends EntityRaw {
+interface TextureAtlasEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

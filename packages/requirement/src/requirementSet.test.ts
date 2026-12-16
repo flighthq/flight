@@ -1,4 +1,4 @@
-// Generated from crates/flight-requirement/tests/requirement_set_raw_test.rs by flight-compiler.
+// Generated from crates/flight-requirement/tests/requirement_set_test.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import * as flightEntity from '@flighthq/entity/contract';

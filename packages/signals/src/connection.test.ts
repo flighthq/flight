@@ -14,7 +14,7 @@ import {
   pauseSignalConnection,
   resumeSignalConnection,
 } from './contract.ts';
-import type { SignalConnectOptions, SignalRaw, SignalTrackedConnectOptions } from './contract.ts';
+import type { SignalConnectOptions, Signal, SignalTrackedConnectOptions } from './contract.ts';
 
 interface ValueEvent {
   value: number;
@@ -22,7 +22,7 @@ interface ValueEvent {
 
 describe('connectSignalTracked', () => {
   it('returns a connected handle whose slot receives typed payload', () => {
-    const signal: SignalRaw<ValueEvent> = createSignal();
+    const signal: Signal<ValueEvent> = createSignal();
     const received: { value: number[] } = { value: [] as never[] };
     const out = received;
     const connection = connectSignalTracked(
@@ -36,7 +36,7 @@ describe('connectSignalTracked', () => {
     expect(received.value).toEqual([42]);
   });
   it('preserves priority ordering among tracked and ordinary slots', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const lowCalls = calls;
     const lowOptions: SignalConnectOptions = { priority: -1, once: undefined };
@@ -50,7 +50,7 @@ describe('connectSignalTracked', () => {
     expect(calls.value).toEqual(['high', 'normal', 'low']);
   });
   it('disconnects a once connection after one ordinary emission', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     const counter = count;
     const options: SignalTrackedConnectOptions = { priority: undefined, once: true, scope: undefined };
@@ -61,7 +61,7 @@ describe('connectSignalTracked', () => {
     expect(!isSignalConnectionConnected(connection)).toBe(true);
   });
   it('disconnects a once connection after one safe emission', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     const counter = count;
     const options: SignalTrackedConnectOptions = { priority: undefined, once: true, scope: undefined };
@@ -72,7 +72,7 @@ describe('connectSignalTracked', () => {
     expect(!isSignalConnectionConnected(connection)).toBe(true);
   });
   it('skips a connection disconnected before its turn in ordinary dispatch', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const laterCalls = calls;
     const later = connectSignalTracked(signal, (_unused0: void) => laterCalls.value.push('later'), undefined);
@@ -92,7 +92,7 @@ describe('connectSignalTracked', () => {
     expect(!isSignalConnectionConnected(later)).toBe(true);
   });
   it('still invokes a snapshotted connection disconnected during safe dispatch', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const laterCalls = calls;
     const later = connectSignalTracked(signal, (_unused0: void) => laterCalls.value.push('later'), undefined);
@@ -115,7 +115,7 @@ describe('connectSignalTracked', () => {
 
 describe('disconnectSignalConnection', () => {
   it('disconnects idempotently and records the inactive state', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     const counter = count;
     const connection = connectSignalTracked(signal, (_unused0: void) => (counter.value += 1), undefined);
@@ -129,12 +129,12 @@ describe('disconnectSignalConnection', () => {
 
 describe('isSignalConnectionConnected', () => {
   it('returns true while the registration is live', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const connection = connectSignalTracked(signal, (_unused0: void) => {}, undefined);
     expect(isSignalConnectionConnected(connection)).toBe(true);
   });
   it('returns false after disconnect', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const connection = connectSignalTracked(signal, (_unused0: void) => {}, undefined);
     disconnectSignalConnection(connection);
     expect(!isSignalConnectionConnected(connection)).toBe(true);
@@ -143,12 +143,12 @@ describe('isSignalConnectionConnected', () => {
 
 describe('isSignalConnectionPaused', () => {
   it('returns false for an active connection', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const connection = connectSignalTracked(signal, (_unused0: void) => {}, undefined);
     expect(!isSignalConnectionPaused(connection)).toBe(true);
   });
   it('returns true after pausing', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const connection = connectSignalTracked(signal, (_unused0: void) => {}, undefined);
     pauseSignalConnection(connection);
     expect(isSignalConnectionPaused(connection)).toBe(true);
@@ -157,7 +157,7 @@ describe('isSignalConnectionPaused', () => {
 
 describe('pauseSignalConnection', () => {
   it('skips a paused connection during ordinary emission without removing it', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     const counter = count;
     const connection = connectSignalTracked(signal, (_unused0: void) => (counter.value += 1), undefined);
@@ -168,7 +168,7 @@ describe('pauseSignalConnection', () => {
     expect(isSignalConnectionPaused(connection)).toBe(true);
   });
   it('skips a paused connection during safe emission without removing it', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     const counter = count;
     const connection = connectSignalTracked(signal, (_unused0: void) => (counter.value += 1), undefined);
@@ -179,7 +179,7 @@ describe('pauseSignalConnection', () => {
     expect(isSignalConnectionPaused(connection)).toBe(true);
   });
   it('does not consume a paused once connection in either emission mode', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const count = { value: 0 };
     const counter = count;
     const options: SignalTrackedConnectOptions = { priority: undefined, once: true, scope: undefined };
@@ -197,7 +197,7 @@ describe('pauseSignalConnection', () => {
 
 describe('resumeSignalConnection', () => {
   it('restores a paused connection at its original priority position', () => {
-    const signal: SignalRaw<void> = createSignal();
+    const signal: Signal<void> = createSignal();
     const calls: { value: string[] } = { value: [] as never[] };
     const highCalls = calls;
     const options: SignalTrackedConnectOptions = { priority: 10, once: undefined, scope: undefined };

@@ -21,15 +21,15 @@ import type {
   StatechartComparison,
   StatechartCondition,
   StatechartInput,
-  StatechartInstanceRaw,
-  StatechartRaw,
+  StatechartInstance,
+  Statechart,
   StatechartRegion,
   StatechartState,
   StatechartTransition,
   StatechartTransitionExplanation,
 } from './contract.ts';
 
-function createInstance(chart: Readonly<StatechartRaw>): StatechartInstanceRaw {
+function createInstance(chart: Readonly<Statechart>): StatechartInstance {
   const chartRef = chart;
   return createStatechartInstance(chartRef);
 }
@@ -38,7 +38,7 @@ function condition(inputIndex: number, comparison: StatechartComparison, value: 
   return { comparison: comparison, inputIndex: inputIndex, value: value };
 }
 
-function createEmptyChart(): StatechartRaw {
+function createEmptyChart(): Statechart {
   return {
     inputs: [],
     name: undefined,
@@ -57,7 +57,7 @@ function createSingleTransitionChart(
   conditions: StatechartCondition[],
   durationMs: number,
   exitTimeRatio: number,
-): StatechartRaw {
+): Statechart {
   return {
     inputs: inputs,
     name: undefined,
@@ -78,7 +78,7 @@ function createSingleTransitionChart(
   };
 }
 
-function createTwoRegionTriggerChart(): StatechartRaw {
+function createTwoRegionTriggerChart(): Statechart {
   const triggerTransition = transition(1, [condition(0, 'GreaterThan', 999.0)], 0.0, -1.0);
   return {
     inputs: [{ initialValue: 0.0, kind: 'Trigger', name: 'go' }],
@@ -124,7 +124,7 @@ describe('advanceStatechartInstance', () => {
     expect(instance!.inputValues[0]).toEqual(0.0);
   });
   it('requires all data only conditions and selects the first eligible transition', () => {
-    const chart: StatechartRaw = {
+    const chart: Statechart = {
       inputs: [
         { initialValue: 0.0, kind: 'Boolean', name: 'armed' },
         { initialValue: 2.0, kind: 'Number', name: 'speed' },
@@ -230,7 +230,7 @@ describe('advanceStatechartInstance', () => {
     expect(instance!.regionDuration[0]).toEqual(0.0);
   });
   it('changes a region at most once per call even when the target has an immediate transition', () => {
-    const chart: StatechartRaw = {
+    const chart: Statechart = {
       inputs: [],
       name: undefined,
       regions: [
@@ -270,7 +270,7 @@ describe('advanceStatechartInstance', () => {
 
 describe('createStatechartInstance', () => {
   it('creates independent typed array actor state while retaining the immutable chart', () => {
-    const chart: StatechartRaw = {
+    const chart: Statechart = {
       inputs: [
         { initialValue: -2.0, kind: 'Boolean', name: undefined },
         { initialValue: 3.5, kind: 'Number', name: undefined },
@@ -309,7 +309,7 @@ describe('createStatechartInstance', () => {
   });
   it('rejects malformed authored indices as programmer errors', () => {
     expect(() => {
-      const chart: StatechartRaw = {
+      const chart: Statechart = {
         inputs: [],
         name: undefined,
         regions: [
@@ -324,7 +324,7 @@ describe('createStatechartInstance', () => {
     }).toThrow();
   });
   it('accepts nested and vendor prefixed state kinds without closed dispatch', () => {
-    const chart: StatechartRaw = {
+    const chart: Statechart = {
       inputs: [],
       name: undefined,
       regions: [
@@ -434,7 +434,7 @@ describe('fireStatechartTrigger', () => {
 
 describe('getStatechartInputIndex', () => {
   it('returns the first matching input index and negative one when absent', () => {
-    const chart: StatechartRaw = {
+    const chart: Statechart = {
       inputs: [
         { initialValue: 0.0, kind: 'Number', name: 'speed' },
         { initialValue: 1.0, kind: 'Number', name: 'speed' },

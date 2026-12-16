@@ -1,11 +1,11 @@
 // The command-owned contracts.
 
-import type { EntityRaw, EntityRuntime, Kind } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, Kind } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { NodeAny } from '@flighthq/node/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
-interface CommandEntity extends EntityRaw {
+interface CommandEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

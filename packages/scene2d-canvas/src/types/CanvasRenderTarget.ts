@@ -1,9 +1,9 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { CanvasSurface } from '@flighthq/surface/contract';
 
 // What a Canvas 2D pass needs to bind and clear. Each canvas carries its own context, so binding a
 // target swaps the context the state draws through rather than rebinding one device's framebuffer.
-export interface CanvasRenderTarget extends EntityRaw {
+export interface CanvasRenderTarget extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   canvas: HTMLCanvasElement;
   colorAttachments: number;

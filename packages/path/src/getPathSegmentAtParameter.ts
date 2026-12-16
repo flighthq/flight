@@ -1,6 +1,6 @@
 import type { Vector2Like } from '@flighthq/geometry/contract';
 
-import type { PathRaw } from './path.ts';
+import type { Path } from './path.ts';
 import { PathCommand } from './path.ts';
 
 /**
@@ -84,7 +84,7 @@ export function getCubicBezierTangent(
  * Returns `undefined` if `segmentIndex` is out of range.
  */
 export function getPathSegmentCurvatureAtParameter(
-  path: Readonly<PathRaw>,
+  path: Readonly<Path>,
   segmentIndex: number,
   t: number,
 ): number | null {
@@ -96,7 +96,7 @@ export function getPathSegmentCurvatureAtParameter(
  * Returns `true` on success; `false` if `segmentIndex` is out of range.
  */
 export function getPathSegmentPointAtParameter(
-  path: Readonly<PathRaw>,
+  path: Readonly<Path>,
   segmentIndex: number,
   t: number,
   out: Vector2Like,
@@ -109,7 +109,7 @@ export function getPathSegmentPointAtParameter(
  * Returns `true` on success; `false` if `segmentIndex` is out of range.
  */
 export function getPathSegmentTangentAtParameter(
-  path: Readonly<PathRaw>,
+  path: Readonly<Path>,
   segmentIndex: number,
   t: number,
   out: Vector2Like,
@@ -180,7 +180,7 @@ export function getQuadraticBezierTangent(
 }
 
 function walkPathSegment(
-  path: Readonly<PathRaw>,
+  path: Readonly<Path>,
   segmentIndex: number,
   t: number,
   out: Vector2Like,
@@ -287,7 +287,7 @@ function walkPathSegment(
   return false;
 }
 
-function walkPathSegmentCurvature(path: Readonly<PathRaw>, segmentIndex: number, t: number): number | undefined {
+function walkPathSegmentCurvature(path: Readonly<Path>, segmentIndex: number, t: number): number | undefined {
   const commands = path.commands;
   const data = path.data;
   let currentSegment: number = 0;

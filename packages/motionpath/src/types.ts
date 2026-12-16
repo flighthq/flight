@@ -1,7 +1,7 @@
 // Generated from crates/flight-motionpath/src/types.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 import type { Path } from '@flighthq/path/contract';
 
 /**
@@ -26,7 +26,7 @@ export type MotionPathDirection = 1 | -1;
  * creation. `speed` is a magnitude — the travel sign lives in `direction`. The `path` handle is the
  * source's retained object reference.
  */
-export interface MotionPathRaw extends EntityRaw {
+export interface MotionPath extends Entity {
   direction: MotionPathDirection;
   distance: number;
   length: number;

@@ -1,7 +1,7 @@
 import { createCamera3D, setCamera3DViewMatrix4FromMatrix4 } from '@flighthq/camera/contract';
 import type { Camera3D } from '@flighthq/camera/contract';
 import { allocateEntity, getEntityRuntime } from '@flighthq/entity/contract';
-import type { EntityConstruction, EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { EntityConstruction, Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import {
   acquireMatrix4,
   composeMatrix4FromTransform3D,
@@ -449,4 +449,4 @@ function checkRootKindDimension3D(
   };
 }
 
-type SceneDocumentEntity = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined };
+type SceneDocumentEntity = Entity & { [EntityRuntimeKey]: EntityRuntime | undefined };

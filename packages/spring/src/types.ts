@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 
 // Spring header. `@flighthq/spring` steps these plain-data springs with a numerically stable
 // damped-harmonic integrator: a value chases a moving target with second-order motion (accelerate,
@@ -34,6 +34,6 @@ export interface Spring3D extends SpringEntity {
 
 // The Entity shape (raw fields plus the runtime slot) the spring records extend, declared locally so
 // this contract lane depends only on @flighthq/entity's contract.
-interface SpringEntity extends EntityRaw {
+interface SpringEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }

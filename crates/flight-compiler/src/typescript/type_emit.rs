@@ -14,8 +14,8 @@ use super::{
     NULLABLE_OPTION_FIELD_MARKER, NULLABLE_OPTION_LITERAL_FIELD_MARKER,
     NULLABLE_OPTION_PARAMETER_MARKER, NULLABLE_OPTION_RETURN_MARKER, NULLABLE_OPTIONS_MARKER,
     PROVENANCE_SEPARATOR, PinnedBoxedTrait, RETURN_BINDING_FACT_MARKER, RETURNS_NULLABLE_MARKER,
-    SLICE_ARGUMENT_MARKER, STRUCT_OWNER_MARKER, SourceAccess, TARGET_NATIVE_ENTITY_MARKER,
-    TYPE_ALIAS_OWNER_MARKER, TYPE_PARAMETER_MARKER, TYPE_SCRIPT_ARRAY_FIELD_MARKER,
+    SLICE_ARGUMENT_MARKER, STRUCT_OWNER_MARKER, SourceAccess, TYPE_ALIAS_OWNER_MARKER,
+    TYPE_PARAMETER_MARKER, TYPE_SCRIPT_ARRAY_FIELD_MARKER,
     TYPE_SCRIPT_NULLABLE_OPTION_FIELD_MARKER, TYPE_SCRIPT_NULLABLE_OPTION_RETURN_MARKER,
     TYPE_SCRIPT_TYPE_ALIAS_MARKER, TYPED_ARRAY_FIELD_MARKER, UINT8_ARRAY_PARAMETER_MARKER,
     UINT8_ARRAY_RETURN_MARKER, VITEST_LOCAL_CRATE_MARKER, array_type, binding_fact_marker,
@@ -1120,11 +1120,7 @@ pub(crate) fn emit_type(
                 }
                 _ if entities.contains(&name) => {
                     let arguments = emit_path_type_arguments(segment, entities)?;
-                    if entities.contains(&format!("{TARGET_NATIVE_ENTITY_MARKER}{name}")) {
-                        Ok(format!("{name}{arguments}"))
-                    } else {
-                        Ok(format!("{name}Raw{arguments}"))
-                    }
+                    Ok(format!("{name}{arguments}"))
                 }
                 _ => {
                     let typescript_name = export_name(entities, &name).unwrap_or(&name);

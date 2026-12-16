@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Mesh } from '@flighthq/meshgeometry/contract';
 
 // Result of a successful scene pick (a camera or world ray hitting a Mesh's geometry). `distance` is
@@ -9,7 +9,7 @@ import type { Mesh } from '@flighthq/meshgeometry/contract';
 // `normalX`/`normalY`/`normalZ` are the triangle's unit geometric face normal in world space (the
 // normalized cross product of two edges), matching the flat-scalar shape of `pointX/Y/Z`. `node` is
 // null on a freshly allocated hit and non-null after a successful pick fills the result.
-export interface Scene3DHit extends EntityRaw {
+export interface Scene3DHit extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   node: Mesh | null;
   distance: number;

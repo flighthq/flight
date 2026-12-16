@@ -67,18 +67,14 @@ pub(super) fn emit_struct(
     emit_documentation(out, &structure.attrs, 0);
     let rust_name = structure.ident.to_string();
     let entity = entities.contains(&rust_name);
-    let name = if entity {
-        format!("{rust_name}Raw")
-    } else {
-        rust_name
-    };
+    let name = rust_name;
     let export = if is_public(&structure.vis) {
         "export "
     } else {
         ""
     };
     let module_private_plain_data = !is_public(&structure.vis) && !entity;
-    let extension = if entity { " extends EntityRaw" } else { "" };
+    let extension = if entity { " extends Entity" } else { "" };
     let type_parameters = emit_type_parameters(&structure.generics);
     let mut type_context = entities.clone();
     insert_type_parameter_context(&mut type_context, &structure.generics);

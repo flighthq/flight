@@ -67,8 +67,8 @@ export type {
   PathMeshTyped,
   PathMorphCreationExplanation,
   PathMorphCreationReason,
-  PathMorphRaw,
-  PathRaw,
+  PathMorph,
+  Path,
   PathSegment,
   PathWinding,
   StrokeCap,
@@ -77,7 +77,6 @@ export type {
   StrokePathTessellationReason,
   StrokeStyle,
 } from './path.ts';
-export type { Path, PathMorph } from './pathCompat.ts';
 export { acquirePathMesh, acquirePathMeshTyped, releasePathMesh, releasePathMeshTyped } from './pathMeshPool.ts';
 export { createPathMorph, samplePathMorph } from './pathMorph.ts';
 export {

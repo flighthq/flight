@@ -9,9 +9,9 @@ import {
   containsPathPoint,
   createPath,
 } from './contract.ts';
-import type { PathRaw } from './contract.ts';
+import type { Path } from './contract.ts';
 
-function tsWirePath(commands: number[], data: number[]): PathRaw {
+function tsWirePath(commands: number[], data: number[]): Path {
   let path = createPath('nonZero');
   path.commands = commands;
   path.data = data;

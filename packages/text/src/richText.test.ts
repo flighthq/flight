@@ -9,7 +9,7 @@ import {
 import type { Node } from '@flighthq/node/contract';
 import { connectSignal } from '@flighthq/signals/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
-import type { TextFormatRangeRaw as TextFormatRange } from '@flighthq/textformat/contract';
+import type { TextFormatRange } from '@flighthq/textformat/contract';
 import { computeTextLayout, createTextLayoutResult, setTextLayoutMeasureProvider } from '@flighthq/textlayout/contract';
 import type { TextWrappedTrailingWhitespace } from '@flighthq/textlayout/contract';
 

@@ -1,4 +1,4 @@
-// Generated from crates/flight-textformat/tests/text_format_range_raw_test.rs by flight-compiler.
+// Generated from crates/flight-textformat/tests/text_format_range_test.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import * as flightEntity from '@flighthq/entity/contract';

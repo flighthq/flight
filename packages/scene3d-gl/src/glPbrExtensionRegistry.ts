@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor, unpackColorToLinear } from '@flighthq/color/contract';
 import type { Kind } from '@flighthq/entity/contract';
 import { createMatrix3 } from '@flighthq/geometry/contract';
@@ -170,5 +170,5 @@ function getGlPbrExtensionTextureUnits(gl: GlContext): readonly number[] {
   return units;
 }
 
-const scratchRgba: LinearColorRaw = allocateLinearColor();
+const scratchRgba: LinearColor = allocateLinearColor();
 const scratchUvMatrix: Matrix3 = createMatrix3();

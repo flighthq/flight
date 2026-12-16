@@ -1,7 +1,7 @@
 import { getAppName } from '@flighthq/app';
 import { readClipboardText } from '@flighthq/clipboard/contract';
 import { EntityRuntimeKey } from '@flighthq/entity/contract';
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 
 import * as contractApi from './contract.ts';
 import { electronHost } from './electronRegister.ts';
@@ -171,7 +171,7 @@ const LEAVES = [
 
 const AUXILIARY_EXPORTS = ['getAppWindowForElectronId', 'getElectronBrowserWindow', 'getElectronWindowId'] as const;
 
-type EntityCompatibility = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined };
+type EntityCompatibility = Entity & { [EntityRuntimeKey]: EntityRuntime | undefined };
 type ElectronLeafResult = ReturnType<(typeof publicApi)[(typeof LEAVES)[number]]>;
 type ElectronLeafProvidersAreAllEntities =
   Exclude<ElectronLeafResult, undefined> extends EntityCompatibility ? true : false;

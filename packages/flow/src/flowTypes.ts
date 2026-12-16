@@ -1,7 +1,7 @@
 // Generated from crates/flight-flow/src/flow_types.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 
 /**
  * A lifecycle callback stored on a flow state (D9 stored capturing form).
@@ -34,6 +34,6 @@ export interface FlowState {
  * each state is a shared `Ref`, so duplicate detection is `Arc::ptrEq` exactly as TS compares
  * object references.
  */
-export interface FlowStackRaw extends EntityRaw {
+export interface FlowStack extends Entity {
   states: FlowState[];
 }

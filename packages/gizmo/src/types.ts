@@ -1,5 +1,5 @@
 import type { Camera2D } from '@flighthq/camera/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Rectangle, Vector2Like } from '@flighthq/geometry/contract';
 import type { NodeAny } from '@flighthq/node/contract';
 import type { Scene2D } from '@flighthq/scene2d/contract';
@@ -68,7 +68,7 @@ export interface GizmoSignals {
  * Opaque gizmo controller state. Use the gizmo setters to configure it and call `updateGizmo`
  * once per frame while selection or camera data moves.
  */
-export interface GizmoState<NodeType extends NodeAny = NodeAny> extends EntityRaw {
+export interface GizmoState<NodeType extends NodeAny = NodeAny> extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly [GizmoStateNodeTypeKey]?: NodeType;
 }

@@ -5,7 +5,7 @@ import { allocateEntity } from '@flighthq/entity/contract';
 
 import type {
   InputKeyRepeatOptions,
-  InputKeyRepeatTimerRaw,
+  InputKeyRepeatTimer,
   InputKeyRepeatTimerState,
   InputRepeatCallback,
 } from './types.ts';
@@ -15,7 +15,7 @@ import { inputKeyRepeatTimerCycleStore } from './types.ts';
  * Drives the timer against the caller's clock (explicit-clock replacement for the source's real
  * timers). Fires every due tick in order: the delayed tick, then one tick per elapsed interval.
  */
-export function advanceInputKeyRepeatTimer(timer: InputKeyRepeatTimerRaw, nowMs: number): void {
+export function advanceInputKeyRepeatTimer(timer: InputKeyRepeatTimer, nowMs: number): void {
   for (;;) {
     const tick = takeDueInputKeyRepeatTick(timer, nowMs);
     if (tick === undefined) {
@@ -35,8 +35,8 @@ export function advanceInputKeyRepeatTimer(timer: InputKeyRepeatTimerRaw, nowMs:
  * Allocates a reusable key-repeat timer from the supplied timings (TS
  * `createInputKeyRepeatTimer`). Timing is caller-driven; no real timer is created.
  */
-export function createInputKeyRepeatTimer(options: Readonly<InputKeyRepeatOptions>): InputKeyRepeatTimerRaw {
-  let out: InputKeyRepeatTimerRaw = allocateEntity<InputKeyRepeatTimerRaw>();
+export function createInputKeyRepeatTimer(options: Readonly<InputKeyRepeatOptions>): InputKeyRepeatTimer {
+  let out: InputKeyRepeatTimer = allocateEntity<InputKeyRepeatTimer>();
   initializeInputKeyRepeatTimer(out, options);
   return out;
 }
@@ -46,7 +46,7 @@ export function createInputKeyRepeatTimer(options: Readonly<InputKeyRepeatOption
  * `initializeInputKeyRepeatTimer`).
  */
 export function initializeInputKeyRepeatTimer(
-  out: InputKeyRepeatTimerRaw,
+  out: InputKeyRepeatTimer,
   options: Readonly<InputKeyRepeatOptions>,
 ): void {
   inputKeyRepeatTimerCycleStore.set(out, {
@@ -59,7 +59,7 @@ export function initializeInputKeyRepeatTimer(
   });
 }
 
-function beginInputKeyRepeatCycle(timer: InputKeyRepeatTimerRaw, callback: InputRepeatCallback, nowMs: number): void {
+function beginInputKeyRepeatCycle(timer: InputKeyRepeatTimer, callback: InputRepeatCallback, nowMs: number): void {
   let locked = timer;
   const cycle = getInputKeyRepeatTimerCycle(locked);
   cycle.callback = callback;
@@ -68,7 +68,7 @@ function beginInputKeyRepeatCycle(timer: InputKeyRepeatTimerRaw, callback: Input
   cycle.started = true;
 }
 
-function getInputKeyRepeatTimerCycle(timer: InputKeyRepeatTimerRaw): InputKeyRepeatTimerState {
+function getInputKeyRepeatTimerCycle(timer: InputKeyRepeatTimer): InputKeyRepeatTimerState {
   return inputKeyRepeatTimerCycleStore.get(timer)!;
 }
 
@@ -77,7 +77,7 @@ function getInputKeyRepeatTimerCycle(timer: InputKeyRepeatTimerRaw): InputKeyRep
  * the delayed tick and the interval ticks (TS `InputKeyRepeatTimer.start`).
  */
 export function startInputKeyRepeatTimer(
-  timer: InputKeyRepeatTimerRaw,
+  timer: InputKeyRepeatTimer,
   callback: InputRepeatCallback,
   nowMs: number,
 ): void {
@@ -88,7 +88,7 @@ export function startInputKeyRepeatTimer(
 /**
  * Cancels the repeat cycle and drops its callback (TS `InputKeyRepeatTimer.stop`).
  */
-export function stopInputKeyRepeatTimer(timer: InputKeyRepeatTimerRaw): void {
+export function stopInputKeyRepeatTimer(timer: InputKeyRepeatTimer): void {
   let locked = timer;
   const cycle = getInputKeyRepeatTimerCycle(locked);
   cycle.callback = undefined;
@@ -96,7 +96,7 @@ export function stopInputKeyRepeatTimer(timer: InputKeyRepeatTimerRaw): void {
 }
 
 function takeDueInputKeyRepeatTick(
-  timer: InputKeyRepeatTimerRaw,
+  timer: InputKeyRepeatTimer,
   nowMs: number,
 ): readonly [InputRepeatCallback | undefined, boolean] | undefined {
   let locked = timer;

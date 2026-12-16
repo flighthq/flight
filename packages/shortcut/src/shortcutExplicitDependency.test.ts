@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import { EntityRuntimeKey } from '@flighthq/entity/contract';
 import { connectSignal } from '@flighthq/signals/contract';
 import type { Signal } from '@flighthq/signals/contract';
@@ -7,7 +7,7 @@ import type { AcceleratorParseError } from './contract.shortcut-types.ts';
 import * as shortcutExports from './shortcutExplicitDependency.ts';
 import { initializeGlobalShortcut } from './shortcutExplicitDependency.ts';
 
-interface ShortcutEntityLike extends EntityRaw {
+interface ShortcutEntityLike extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

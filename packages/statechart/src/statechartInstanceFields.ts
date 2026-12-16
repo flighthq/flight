@@ -1,8 +1,8 @@
-import type { StatechartInstanceRaw, StatechartRaw } from './types.ts';
+import type { StatechartInstance, Statechart } from './types.ts';
 
 export function initializeStatechartInstanceFields(
-  out: StatechartInstanceRaw,
-  chart: Readonly<StatechartRaw>,
+  out: StatechartInstance,
+  chart: Readonly<Statechart>,
   inputValues: Float64Array,
   regionBlend: Float32Array,
   regionDuration: Float64Array,
@@ -10,7 +10,7 @@ export function initializeStatechartInstanceFields(
   regionStates: Int32Array,
   regionTransitions: Int32Array,
 ): void {
-  const target = out as { -readonly [Key in keyof StatechartInstanceRaw]: StatechartInstanceRaw[Key] };
+  const target = out as { -readonly [Key in keyof StatechartInstance]: StatechartInstance[Key] };
   target.chart = chart;
   target.durationGuard = null;
   target.inputValues = inputValues;

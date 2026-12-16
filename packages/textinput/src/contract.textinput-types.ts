@@ -3,10 +3,10 @@
 export type {
   HandleTextInputKeyboardOptions,
   ReplaceTextInputOptions,
-  SelectableRichTextManagerRaw,
+  SelectableRichTextManager,
   TextInputCopyCallback,
   TextInputDisposer,
   TextInputEditRecord,
-  TextInputManagerRaw,
+  TextInputManager,
   TextInputSource,
 } from './types.ts';

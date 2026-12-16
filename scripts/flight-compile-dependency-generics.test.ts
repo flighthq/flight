@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript5';
 
 // Regressions for generic dependency entities, run through the real `flight-compile` CLI against the real
-// `flight-signals` source: `Signal<T>` from a companion-owning dependency renders as its `SignalRaw<T>`
-// record, matching the import, and typechecks under `strict` against the real `@flighthq/signals` contract.
+// `flight-signals` source: `Signal<T>` from a dependency renders by its Rust name, matching the import,
+// and typechecks under `strict` against the real `@flighthq/signals` contract.
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const compilerPath = join(
@@ -67,11 +67,11 @@ function compileHub(): string {
 }
 
 describe('flight-compile generic dependency entities', () => {
-  it('renders the companion-owned entity by its Raw record name', () => {
+  it('renders the dependency entity by its Rust name', () => {
     const typescript = compileHub();
-    expect(typescript).toContain("import type { SignalRaw } from '@flighthq/signals/contract';");
-    expect(typescript).toContain('onTick: SignalRaw<number>;');
-    expect(typescript).not.toMatch(/[^w]Signal</);
+    expect(typescript).toContain("import type { Signal } from '@flighthq/signals/contract';");
+    expect(typescript).toContain('onTick: Signal<number>;');
+    expect(typescript).not.toContain('SignalRaw');
   });
 
   it('typechecks against the real signals contract under strict TypeScript', () => {

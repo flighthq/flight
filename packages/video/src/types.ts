@@ -1,8 +1,8 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { HostImageSource } from '@flighthq/host/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
-interface VideoEntity extends EntityRaw {
+interface VideoEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

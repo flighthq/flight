@@ -1,5 +1,5 @@
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { MenuItemTemplate } from '@flighthq/menu/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
@@ -33,7 +33,7 @@ export interface AppLoginItemLike {
 export type AppPathKind = 'userData' | 'logs' | 'crashDumps';
 
 // App event entity. Enable delivery with attachAppEvents; the signals stay inert until then.
-export interface AppEvents extends EntityRaw {
+export interface AppEvents extends Entity {
   readonly [EntityRuntimeKey]: EntityRuntime | undefined;
   onActivate: Signal<void>;
   onAllWindowsClosed: Signal<void>;

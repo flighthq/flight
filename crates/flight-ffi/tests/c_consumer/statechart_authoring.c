@@ -64,7 +64,7 @@ int main(void) {
               "inputs are found by name on the shared chart");
 
   void *instance = flight_create_statechart_instance(chart);
-  flight_free_statechart_raw_ref(chart);
+  flight_free_statechart_ref(chart);
   ok &= check(flight_get_statechart_region_state(instance, 0) == 0, "starts in the initial state");
   flight_advance_statechart_instance(instance, 16.0);
   ok &= check(flight_get_statechart_region_state(instance, 0) == 0, "the condition is unmet");

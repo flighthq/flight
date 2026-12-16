@@ -23,7 +23,7 @@ describe('Textformat free-function tree shaking', () => {
 
     const bundled = output!;
     expect(bundled).not.toMatch(/\bclass\b/);
-    expect(bundled).not.toContain('TextFormatRangeRaw is already attached');
+    expect(bundled).not.toContain('TextFormatRange is already attached');
     expect(bundled).not.toContain('Reflect.construct');
     expect(bundled).not.toContain('more than one OOP wrapper');
   });

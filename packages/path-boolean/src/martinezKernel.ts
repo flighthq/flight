@@ -1,5 +1,5 @@
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 
 /**
  * The boolean set operation to perform on two path operands.
@@ -35,7 +35,7 @@ export type ComputePathBooleanFunction = (
  * `computePathBoolean` computes the combined contour set of two operands. Callers may supply any
  * kernel; the Martinez kernel is the stock one.
  */
-export interface PathBooleanKernelRaw extends EntityRaw {
+export interface PathBooleanKernel extends Entity {
   computePathBoolean: ComputePathBooleanFunction;
 }
 
@@ -123,7 +123,7 @@ const INTERSECTION_EPS: number = 1e-12;
  * it is one shared instance rather than a per-call construction (TS `martinezPathBooleanKernel`;
  * entity-valued singleton as `LazyLock`, D12).
  */
-export const martinezPathBooleanKernel: PathBooleanKernelRaw = createMartinezPathBooleanKernel();
+export const martinezPathBooleanKernel: PathBooleanKernel = createMartinezPathBooleanKernel();
 
 function createEvent(events: SweepEvent[], x: number, y: number, isSubject: boolean): number {
   const id = events.length;
@@ -131,8 +131,8 @@ function createEvent(events: SweepEvent[], x: number, y: number, isSubject: bool
   return id;
 }
 
-export function createMartinezPathBooleanKernel(): PathBooleanKernelRaw {
-  let out: PathBooleanKernelRaw = allocateEntity<PathBooleanKernelRaw>();
+export function createMartinezPathBooleanKernel(): PathBooleanKernel {
+  let out: PathBooleanKernel = allocateEntity<PathBooleanKernel>();
   initializeMartinezPathBooleanKernel(out);
   return out;
 }
@@ -714,7 +714,7 @@ export function getPathBooleanOperationString(value: PathBooleanOperation): stri
 /**
  * The construction initializer of `createMartinezPathBooleanKernel`.
  */
-export function initializeMartinezPathBooleanKernel(out: PathBooleanKernelRaw): void {
+export function initializeMartinezPathBooleanKernel(out: PathBooleanKernel): void {
   out.computePathBoolean = computeMartinezBoolean;
 }
 

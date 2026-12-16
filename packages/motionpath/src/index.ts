@@ -10,4 +10,4 @@ export {
   updateMotionPath,
 } from './contract.ts';
 
-export type { MotionPathDirection, MotionPathLoopMode, MotionPathRaw } from './contract.ts';
+export type { MotionPathDirection, MotionPathLoopMode, MotionPath } from './contract.ts';

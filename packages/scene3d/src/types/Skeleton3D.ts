@@ -1,9 +1,9 @@
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 
 import type { Node3D } from './Node3D.ts';
 
-interface Skeleton3DEntity extends EntityRaw {
+interface Skeleton3DEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

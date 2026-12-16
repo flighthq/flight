@@ -22,14 +22,14 @@ import {
 import type {
   StatechartCondition,
   StatechartInputKind,
-  StatechartInstanceRaw,
-  StatechartRaw,
+  StatechartInstance,
+  Statechart,
   StatechartTransition,
   StatechartTransitionExplanation,
   StatechartTransitionStatus,
 } from './types.ts';
 
-export function advanceStatechartInstance(instance: StatechartInstanceRaw, deltaTime: number): number {
+export function advanceStatechartInstance(instance: StatechartInstance, deltaTime: number): number {
   const deltaTimeMs = Number.isFinite(deltaTime) && deltaTime > 0.0 ? deltaTime : 0.0;
   const chart = instance!.chart;
   const regionCount = chart!.regions.length;
@@ -68,14 +68,14 @@ export function advanceStatechartInstance(instance: StatechartInstanceRaw, delta
   return changedCount;
 }
 
-export function createStatechartInstance(chart: StatechartRaw): StatechartInstanceRaw {
-  let out: StatechartInstanceRaw = allocateEntity<StatechartInstanceRaw>();
+export function createStatechartInstance(chart: Statechart): StatechartInstance {
+  let out: StatechartInstance = allocateEntity<StatechartInstance>();
   initializeStatechartInstancePortable(out, chart);
   return out;
 }
 
 export function explainStatechartTransition(
-  instance: StatechartInstanceRaw,
+  instance: StatechartInstance,
   regionIndex: number,
 ): StatechartTransitionExplanation {
   if (!isStatechartInteger(regionIndex) || regionIndex < 0) {
@@ -177,8 +177,8 @@ export function explainStatechartTransition(
 }
 
 function advanceStatechartRegion(
-  instance: StatechartInstanceRaw,
-  chart: StatechartRaw,
+  instance: StatechartInstance,
+  chart: Statechart,
   regionIndex: number,
   deltaTimeMs: number,
 ): boolean {
@@ -218,7 +218,7 @@ function advanceStatechartRegion(
 }
 
 function assertStatechartInputKind(
-  instance: StatechartInstanceRaw,
+  instance: StatechartInstance,
   inputIndex: number,
   expectedKind: StatechartInputKind,
 ): void {
@@ -233,7 +233,7 @@ function assertStatechartInputKind(
   }
 }
 
-function clearStatechartTriggers(instance: StatechartInstanceRaw, chart: StatechartRaw): void {
+function clearStatechartTriggers(instance: StatechartInstance, chart: Statechart): void {
   let current = instance!;
   let inputIndex = 0;
   while (inputIndex < chart.inputs.length) {
@@ -264,13 +264,13 @@ function compareStatechartCondition(value: number, condition: Readonly<Statechar
   })();
 }
 
-export function fireStatechartTrigger(instance: StatechartInstanceRaw, inputIndex: number): void {
+export function fireStatechartTrigger(instance: StatechartInstance, inputIndex: number): void {
   assertStatechartInputKind(instance, inputIndex, 'Trigger');
   let current = instance!;
   current.inputValues[inputIndex >>> 0] = 1.0;
 }
 
-export function getStatechartInputIndex(chart: Readonly<StatechartRaw>, name: string): number {
+export function getStatechartInputIndex(chart: Readonly<Statechart>, name: string): number {
   for (let inputIndex = 0; inputIndex < chart.inputs.length; inputIndex += 1) {
     if (chart.inputs[inputIndex].name === name) {
       return inputIndex | 0;
@@ -280,8 +280,8 @@ export function getStatechartInputIndex(chart: Readonly<StatechartRaw>, name: st
 }
 
 function getFirstUnmetCondition(
-  instance: StatechartInstanceRaw,
-  chart: Readonly<StatechartRaw>,
+  instance: StatechartInstance,
+  chart: Readonly<Statechart>,
   transition: Readonly<StatechartTransition>,
 ): number {
   for (let conditionIndex = 0; conditionIndex < transition.conditions.length; conditionIndex += 1) {
@@ -299,7 +299,7 @@ function getFirstUnmetCondition(
   return -1;
 }
 
-function getReadyTransitionIndex(instance: StatechartInstanceRaw, chart: StatechartRaw, regionIndex: number): number {
+function getReadyTransitionIndex(instance: StatechartInstance, chart: Statechart, regionIndex: number): number {
   const ri = regionIndex >>> 0;
   const sourceStateIndex = instance!.regionStates[ri];
   const transitionCount = chart!.regions[ri].states[sourceStateIndex >>> 0].transitions.length;
@@ -333,7 +333,7 @@ function getReadyTransitionIndex(instance: StatechartInstanceRaw, chart: Statech
 }
 
 function getStatechartExitStatus(
-  instance: StatechartInstanceRaw,
+  instance: StatechartInstance,
   regionIndex: number,
   transition: Readonly<StatechartTransition>,
 ): StatechartTransitionStatus {
@@ -348,7 +348,7 @@ function getStatechartExitStatus(
   return current.regionElapsed[regionIndex] / duration >= transition.exitTimeRatio ? 'Ready' : 'ExitTimePending';
 }
 
-export function getStatechartRegionBlend(instance: StatechartInstanceRaw, regionIndex: number): number {
+export function getStatechartRegionBlend(instance: StatechartInstance, regionIndex: number): number {
   const current = instance!;
   if (isStatechartInteger(regionIndex) && regionIndex >= 0 && regionIndex >>> 0 < current.regionBlend.length) {
     return current.regionBlend[regionIndex >>> 0];
@@ -356,7 +356,7 @@ export function getStatechartRegionBlend(instance: StatechartInstanceRaw, region
   return -1.0;
 }
 
-export function getStatechartRegionState(instance: StatechartInstanceRaw, regionIndex: number): number {
+export function getStatechartRegionState(instance: StatechartInstance, regionIndex: number): number {
   const current = instance!;
   if (isStatechartInteger(regionIndex) && regionIndex >= 0 && regionIndex >>> 0 < current.regionStates.length) {
     return current.regionStates[regionIndex >>> 0];
@@ -365,8 +365,8 @@ export function getStatechartRegionState(instance: StatechartInstanceRaw, region
 }
 
 export function initializeStatechartInstancePortable(
-  out: EntityConstruction<StatechartInstanceRaw>,
-  chart: StatechartRaw,
+  out: EntityConstruction<StatechartInstance>,
+  chart: Statechart,
 ): void {
   validateStatechart(chart!);
   const chartInputCount = chart!.inputs.length;
@@ -394,7 +394,7 @@ export function initializeStatechartInstancePortable(
   );
 }
 
-function getStatechartTransitionCount(chart: StatechartRaw, regionIndex: number, sourceStateIndex: number): number {
+function getStatechartTransitionCount(chart: Statechart, regionIndex: number, sourceStateIndex: number): number {
   const region = chart.regions[regionIndex >>> 0];
   if (sourceStateIndex < 0 || sourceStateIndex >>> 0 >= region.states.length) {
     throw new RangeError(`Statechart region ${regionIndex} has an invalid active state`);
@@ -414,23 +414,19 @@ function invalidRegionExplanation(regionIndex: number): StatechartTransitionExpl
   };
 }
 
-export function setStatechartBooleanInput(instance: StatechartInstanceRaw, inputIndex: number, value: boolean): void {
+export function setStatechartBooleanInput(instance: StatechartInstance, inputIndex: number, value: boolean): void {
   assertStatechartInputKind(instance, inputIndex, 'Boolean');
   let current = instance!;
   current.inputValues[inputIndex >>> 0] = value ? 1.0 : 0.0;
 }
 
-export function setStatechartNumberInput(instance: StatechartInstanceRaw, inputIndex: number, value: number): void {
+export function setStatechartNumberInput(instance: StatechartInstance, inputIndex: number, value: number): void {
   assertStatechartInputKind(instance, inputIndex, 'Number');
   let current = instance!;
   current.inputValues[inputIndex >>> 0] = value;
 }
 
-export function setStatechartRegionDuration(
-  instance: StatechartInstanceRaw,
-  regionIndex: number,
-  duration: number,
-): void {
+export function setStatechartRegionDuration(instance: StatechartInstance, regionIndex: number, duration: number): void {
   const len = instance!.regionDuration.length;
   if (!isStatechartInteger(regionIndex) || regionIndex < 0 || regionIndex >>> 0 >= len) {
     throw new RangeError(`Statechart region index ${regionIndex} is out of range`);
@@ -441,7 +437,7 @@ export function setStatechartRegionDuration(
   instance!.regionDuration[regionIndex >>> 0] = duration;
 }
 
-function validateStatechart(chart: Readonly<StatechartRaw>): void {
+function validateStatechart(chart: Readonly<Statechart>): void {
   for (let inputIndex = 0; inputIndex < chart.inputs.length; inputIndex += 1) {
     const kind = chart.inputs[inputIndex].kind;
     if (kind !== 'Boolean' && kind !== 'Number' && kind !== 'Trigger') {

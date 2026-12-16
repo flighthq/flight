@@ -1,5 +1,5 @@
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityConstruction, EntityRaw } from '@flighthq/entity/contract';
+import type { EntityConstruction, Entity } from '@flighthq/entity/contract';
 
 import type { Velocity2D } from './velocity2D.ts';
 import type { VelocityExplanation } from './velocityExplanation.ts';
@@ -17,7 +17,7 @@ import {
 // The per-target source key: object identity here (Rust uses an entity id).
 export type SourceId = object;
 
-export interface VelocityField extends EntityRaw {
+export interface VelocityField extends Entity {
   frameId: number;
   samples: WeakMap<SourceId, VelocitySample>;
 }

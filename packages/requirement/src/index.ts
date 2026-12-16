@@ -10,5 +10,4 @@ export {
   reportRequirement,
 } from './contract.ts';
 
-export type { Requirement, RequirementSetRaw } from './contract.ts';
-export { RequirementSet } from './requirementSet.ts';
+export type { Requirement, RequirementSet } from './contract.ts';

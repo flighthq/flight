@@ -203,8 +203,8 @@ function declarationProgram(): {
   const entityTypes = resolve(ROOT, 'packages/entity/dist/types.js');
   writeFileSync(
     entityPath,
-    `import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '${entityTypes}';\n` +
-      'export interface Entity extends EntityRaw {\n  [EntityRuntimeKey]: EntityRuntime | undefined;\n}\n',
+    `import type { Entity as EntityBase, EntityRuntime, EntityRuntimeKey } from '${entityTypes}';\n` +
+      'export interface Entity extends EntityBase {\n  [EntityRuntimeKey]: EntityRuntime | undefined;\n}\n',
   );
   // The package builds against several contract-types projects (tsconfig `moduleSuffixes`), each of which emits
   // only `contract.<pkg>-types.d.ts`, so resolve every such `@flighthq/<pkg>/contract` to that declaration as the

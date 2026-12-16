@@ -3,8 +3,8 @@ pub(crate) fn log_state() -> flight_log::LogStateRef {
 }
 
 pub(crate) fn create_instance(
-    chart: &flight_statechart::StatechartRaw,
-) -> flight_entity::Ref<flight_statechart::StatechartInstanceRaw> {
+    chart: &flight_statechart::Statechart,
+) -> flight_entity::Ref<flight_statechart::StatechartInstance> {
     let chart_ref = std::sync::Arc::new(std::sync::RwLock::new(chart.clone()));
     return flight_statechart::create_statechart_instance(&chart_ref);
 }

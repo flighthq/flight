@@ -10,9 +10,9 @@ import {
   decimatePath,
   flattenPath,
 } from './contract.ts';
-import type { PathRaw } from './contract.ts';
+import type { Path } from './contract.ts';
 
-function flattenedPath(path: Readonly<PathRaw>, tolerance: number | undefined): number[][] {
+function flattenedPath(path: Readonly<Path>, tolerance: number | undefined): number[][] {
   const out = flattenPath(path, tolerance);
   return out;
 }

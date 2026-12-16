@@ -2,7 +2,7 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { SignalRaw } from '@flighthq/signals/contract';
+import type { Signal } from '@flighthq/signals/contract';
 import { createSignal } from '@flighthq/signals/contract';
 
 import type {
@@ -10,9 +10,9 @@ import type {
   InputGamepadButtonData,
   InputGamepadConnectData,
   InputKeyboardData,
-  InputManagerRaw,
+  InputManager,
   InputPointerData,
-  InputSignalsRaw,
+  InputSignals,
   InputTextData,
 } from './types.ts';
 import { inputManagerRegistryStore } from './types.ts';
@@ -20,26 +20,26 @@ import { inputManagerRegistryStore } from './types.ts';
 /**
  * Allocates an input manager with every signal and `enabled` true (TS `createInputManager`).
  */
-export function createInputManager(): InputManagerRaw {
-  let out: InputManagerRaw = Object.assign(allocateEntity<InputManagerRaw>(), {
+export function createInputManager(): InputManager {
+  let out: InputManager = Object.assign(allocateEntity<InputManager>(), {
     enabled: false,
-    onGamepadAxisMove: allocateEntity<SignalRaw<InputGamepadAxisData>>(),
-    onGamepadButtonDown: allocateEntity<SignalRaw<InputGamepadButtonData>>(),
-    onGamepadButtonUp: allocateEntity<SignalRaw<InputGamepadButtonData>>(),
-    onGamepadConnect: allocateEntity<SignalRaw<InputGamepadConnectData>>(),
-    onGamepadDisconnect: allocateEntity<SignalRaw<InputGamepadConnectData>>(),
-    onKeyDown: allocateEntity<SignalRaw<InputKeyboardData>>(),
-    onKeyUp: allocateEntity<SignalRaw<InputKeyboardData>>(),
-    onPointerCancel: allocateEntity<SignalRaw<InputPointerData>>(),
-    onPointerDown: allocateEntity<SignalRaw<InputPointerData>>(),
-    onPointerEnter: allocateEntity<SignalRaw<InputPointerData>>(),
-    onPointerLeave: allocateEntity<SignalRaw<InputPointerData>>(),
-    onPointerMove: allocateEntity<SignalRaw<InputPointerData>>(),
-    onPointerMoveRelative: allocateEntity<SignalRaw<InputPointerData>>(),
-    onPointerUp: allocateEntity<SignalRaw<InputPointerData>>(),
-    onTextEdit: allocateEntity<SignalRaw<InputTextData>>(),
-    onTextInput: allocateEntity<SignalRaw<InputTextData>>(),
-    onWheel: allocateEntity<SignalRaw<InputPointerData>>(),
+    onGamepadAxisMove: allocateEntity<Signal<InputGamepadAxisData>>(),
+    onGamepadButtonDown: allocateEntity<Signal<InputGamepadButtonData>>(),
+    onGamepadButtonUp: allocateEntity<Signal<InputGamepadButtonData>>(),
+    onGamepadConnect: allocateEntity<Signal<InputGamepadConnectData>>(),
+    onGamepadDisconnect: allocateEntity<Signal<InputGamepadConnectData>>(),
+    onKeyDown: allocateEntity<Signal<InputKeyboardData>>(),
+    onKeyUp: allocateEntity<Signal<InputKeyboardData>>(),
+    onPointerCancel: allocateEntity<Signal<InputPointerData>>(),
+    onPointerDown: allocateEntity<Signal<InputPointerData>>(),
+    onPointerEnter: allocateEntity<Signal<InputPointerData>>(),
+    onPointerLeave: allocateEntity<Signal<InputPointerData>>(),
+    onPointerMove: allocateEntity<Signal<InputPointerData>>(),
+    onPointerMoveRelative: allocateEntity<Signal<InputPointerData>>(),
+    onPointerUp: allocateEntity<Signal<InputPointerData>>(),
+    onTextEdit: allocateEntity<Signal<InputTextData>>(),
+    onTextInput: allocateEntity<Signal<InputTextData>>(),
+    onWheel: allocateEntity<Signal<InputPointerData>>(),
   });
   initializeInputManager(out);
   return out;
@@ -48,8 +48,8 @@ export function createInputManager(): InputManagerRaw {
 /**
  * Allocates the full event signal group (TS `createInputSignals`).
  */
-export function createInputSignals(): InputSignalsRaw {
-  let out: InputSignalsRaw = allocateEntity<InputSignalsRaw>();
+export function createInputSignals(): InputSignals {
+  let out: InputSignals = allocateEntity<InputSignals>();
   initializeInputSignals(out);
   return out;
 }
@@ -57,7 +57,7 @@ export function createInputSignals(): InputSignalsRaw {
 /**
  * Gives a manager under construction its enabled flag and signals (TS `initializeInputManager`).
  */
-export function initializeInputManager(out: InputManagerRaw): void {
+export function initializeInputManager(out: InputManager): void {
   const signals = createInputSignals();
   const borrowed = signals;
   out.enabled = true;
@@ -84,7 +84,7 @@ export function initializeInputManager(out: InputManagerRaw): void {
 /**
  * Gives a signal group under construction all 16 inert signals (TS `initializeInputSignals`).
  */
-export function initializeInputSignals(out: InputSignalsRaw): void {
+export function initializeInputSignals(out: InputSignals): void {
   out.onGamepadAxisMove = createSignal();
   out.onGamepadButtonDown = createSignal();
   out.onGamepadButtonUp = createSignal();

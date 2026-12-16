@@ -1,6 +1,6 @@
 import type { HostDecompressDeflateCapability } from '@flighthq/compression/contract';
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityConstruction, EntityRaw } from '@flighthq/entity/contract';
+import type { EntityConstruction, Entity } from '@flighthq/entity/contract';
 import { detectFontFormat } from '@flighthq/font/contract';
 import type { GlyphOutlineMetrics, GlyphOutlineSource } from '@flighthq/font/contract';
 import type { ImportDiagnostic } from '@flighthq/importdiagnostics/contract';
@@ -61,11 +61,11 @@ export function createGlyphOutlineSourceFromOpenTypeFont(
   source: Readonly<Uint8Array>,
   deflate: Readonly<HostDecompressDeflateCapability>,
   diagnostics?: ImportDiagnostic[],
-): (GlyphOutlineSource & EntityRaw) | null {
+): (GlyphOutlineSource & Entity) | null {
   const parsed = readOpenTypeFontTables(source, deflate, diagnostics);
   if (parsed === null) return null;
 
-  const out = allocateEntity<GlyphOutlineSource & EntityRaw>();
+  const out = allocateEntity<GlyphOutlineSource & Entity>();
   initializeGlyphOutlineSourceFromOpenTypeFont(out, parsed);
   return out;
 }
@@ -130,7 +130,7 @@ export function explainOpenTypeFont(
 }
 
 export function initializeGlyphOutlineSourceFromOpenTypeFont(
-  out: EntityConstruction<GlyphOutlineSource & EntityRaw>,
+  out: EntityConstruction<GlyphOutlineSource & Entity>,
   tables: Readonly<OpenTypeFontTables>,
 ): void {
   const { advances, bytes, cff, codepoints, directory, glyphCount, metrics, ranges } = tables;

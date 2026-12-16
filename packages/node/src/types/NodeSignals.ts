@@ -1,9 +1,9 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 import type { NodeAny } from './Node.ts';
 
-export interface NodeSignals extends EntityRaw {
+export interface NodeSignals extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   onChildAdded: Signal<NodeAny>;
   onChildRemoved: Signal<NodeAny>;

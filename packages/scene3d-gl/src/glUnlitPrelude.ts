@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { resolveGlTexture } from '@flighthq/render-gl/contract';
 import type { GlContext, GlRenderState } from '@flighthq/render-gl/contract';
 import type { Texture } from '@flighthq/texture/contract';
@@ -20,7 +20,7 @@ import { getGlScene3DRuntime } from './glScene3DRuntime.ts';
 export function bindGlUnlitSurface(
   state: GlRenderState,
   program: Readonly<GlUnlitProgram>,
-  color: Readonly<LinearColorRaw>,
+  color: Readonly<LinearColor>,
   intensity: number,
   colorMap: Readonly<Texture> | null,
   alphaCutoff: number,

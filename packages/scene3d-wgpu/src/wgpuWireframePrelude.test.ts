@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor } from '@flighthq/color/contract';
 
 import { getWgpuScene3DRuntime } from './wgpuScene3DRuntime.ts';
@@ -10,7 +10,7 @@ import {
   getWgpuWireframeModuleSource,
 } from './wgpuWireframePrelude.ts';
 
-const COLOR: LinearColorRaw = allocateLinearColor();
+const COLOR: LinearColor = allocateLinearColor();
 COLOR.r = 1;
 COLOR.a = 1;
 

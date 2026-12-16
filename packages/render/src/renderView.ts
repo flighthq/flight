@@ -1,5 +1,5 @@
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityConstruction, EntityRaw } from '@flighthq/entity/contract';
+import type { EntityConstruction, Entity } from '@flighthq/entity/contract';
 import type { Viewport } from '@flighthq/node/contract';
 
 import type { RenderState } from './types.ts';
@@ -12,7 +12,7 @@ import type { RenderTargetDescriptor, RenderTargetDimensions } from './types.ts'
 export interface RenderView<
   State extends RenderState = RenderState,
   Target extends RenderTargetDimensions = RenderTargetDimensions,
-> extends EntityRaw {
+> extends Entity {
   readonly renderState: State;
   readonly renderTarget: Target;
   readonly viewport: Viewport;

@@ -1,51 +1,98 @@
-import { Entity, getEntityWrapperAs } from '@flighthq/entity/contract';
+// Generated from crates/flight-color/src/hsv_color.rs by flight-compiler.
+// Rust is authoritative; run `npm run generate` after changing it.
 
-import type { HsvColorRaw } from './hsvColorRaw.ts';
-import { allocateHsvColor, rgbToHsv } from './hsvColorRaw.ts';
+import { allocateEntity } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 
-export class HsvColor extends Entity {
-  declare readonly raw: HsvColorRaw;
+export interface HsvColor extends Entity {
+  h: number;
+  s: number;
+  v: number;
+}
 
-  constructor(raw: HsvColorRaw = allocateHsvColor()) {
-    super(raw);
+/**
+ * Allocates a fresh zeroed `HsvColor` for use as an `rgbToHsv` out parameter.
+ */
+export function allocateHsvColor(): HsvColor {
+  return Object.assign(allocateEntity<HsvColor>(), { h: 0, s: 0, v: 0 });
+}
+
+/**
+ * Converts HSV to RGB floats. Writes sRGB [0, 1] to out[0..2] (h in [0, 360), s/v in [0, 1]).
+ * Alpha in out[3] is not modified.
+ */
+export function hsvToRgb(out: Float32Array, h: number, s: number, v: number): void {
+  if (s === 0) {
+    out[0] = v;
+    out[1] = v;
+    out[2] = v;
+    return;
   }
-
-  static override create(): HsvColor {
-    return new HsvColor();
+  const hn = ((h % 360) + 360) % 360;
+  const i = (Math.floor(hn / 60) | 0) % 6;
+  const f = hn / 60 - Math.floor(hn / 60);
+  const p = v * (1 - s);
+  const q = v * (1 - f * s);
+  const t = v * (1 - (1 - f) * s);
+  switch (i) {
+    case 0:
+      out[0] = v;
+      out[1] = t;
+      out[2] = p;
+      break;
+    case 1:
+      out[0] = q;
+      out[1] = v;
+      out[2] = p;
+      break;
+    case 2:
+      out[0] = p;
+      out[1] = v;
+      out[2] = t;
+      break;
+    case 3:
+      out[0] = p;
+      out[1] = q;
+      out[2] = v;
+      break;
+    case 4:
+      out[0] = t;
+      out[1] = p;
+      out[2] = v;
+      break;
+    default:
+      out[0] = v;
+      out[1] = p;
+      out[2] = q;
+      break;
   }
+}
 
-  static override from(raw: HsvColorRaw): HsvColor {
-    const wrapper = getEntityWrapperAs<Entity>(raw);
-    if (wrapper === null) return new HsvColor(raw);
-    if (wrapper instanceof HsvColor) return wrapper;
-    throw new TypeError('Cannot create HsvColor: the EntityRaw object already has a different wrapper');
+/**
+ * Converts a packed sRGB `0xRRGGBBAA` color to HSV and writes to `out`.
+ * `out.h` = hue in [0, 360), `out.s` = saturation [0, 1], `out.v` = value [0, 1].
+ * Alpha is ignored. The conversion operates in sRGB (non-linear) space.
+ */
+export function rgbToHsv(out: HsvColor, color: number): void {
+  const r = ((color >>> 24) & 0xff) / 255;
+  const g = ((color >>> 16) & 0xff) / 255;
+  const b = ((color >>> 8) & 0xff) / 255;
+  const max = Math.max(Math.max(r, g), b);
+  const min = Math.min(Math.min(r, g), b);
+  const d = max - min;
+  const v = max;
+  const s = max === 0 ? 0 : d / max;
+  let h;
+  if (d === 0) {
+    h = 0;
+  } else if (max === r) {
+    h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+  } else if (max === g) {
+    h = ((b - r) / d + 2) / 6;
+  } else {
+    h = ((r - g) / d + 4) / 6;
   }
-
-  get h(): number {
-    return this.raw.h;
-  }
-
-  set h(value: number) {
-    this.raw.h = value;
-  }
-
-  get s(): number {
-    return this.raw.s;
-  }
-
-  set s(value: number) {
-    this.raw.s = value;
-  }
-
-  get v(): number {
-    return this.raw.v;
-  }
-
-  set v(value: number) {
-    this.raw.v = value;
-  }
-
-  rgbToHsv(color: number): void {
-    rgbToHsv(this.raw, color);
-  }
+  out.h = h * 360;
+  out.s = s;
+  out.v = v;
 }

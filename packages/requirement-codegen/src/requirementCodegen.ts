@@ -2,13 +2,13 @@ import type { Entity, EntityConstruction } from '@flighthq/entity/contract';
 import { allocateEntity } from '@flighthq/entity/contract';
 import { findRequirementCatalogEntries } from '@flighthq/requirement-catalog/contract';
 import type { RequirementCatalog, RequirementCatalogEntry } from '@flighthq/requirement-catalog/contract';
-import type { Requirement, RequirementSetRaw } from '@flighthq/requirement/contract';
+import type { Requirement, RequirementSet } from '@flighthq/requirement/contract';
 
 import type { RequirementCodegenPlan, RequirementDeclination } from './types.ts';
 
 export function createRequirementCodegenPlan(
   catalog: Readonly<RequirementCatalog>,
-  requirements: Readonly<RequirementSetRaw>,
+  requirements: Readonly<RequirementSet>,
   backend: string,
 ): RequirementCodegenPlan & Entity {
   const out = allocateEntity<RequirementCodegenPlan & Entity>();
@@ -21,7 +21,7 @@ export function createRequirementCodegenPlan(
 export function initializeRequirementCodegenPlan(
   out: EntityConstruction<RequirementCodegenPlan & Entity>,
   catalog: Readonly<RequirementCatalog>,
-  requirements: Readonly<RequirementSetRaw>,
+  requirements: Readonly<RequirementSet>,
   backend: string,
 ): void {
   const entries: RequirementCatalogEntry[] = [];

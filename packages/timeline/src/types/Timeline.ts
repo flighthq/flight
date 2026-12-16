@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Node2D } from '@flighthq/scene2d/contract';
 
 import type { FrameScript } from './FrameScript.ts';
@@ -11,7 +11,7 @@ import type { TimelineSource } from './TimelineSource.ts';
 // a `target` (the display node the source constructs onto). The source is shareable across MovieClips;
 // this playback — currentFrame, isPlaying, timing — is per-clip. totalFrames / frameRate / labels are
 // read from the source, not stored here.
-export interface Timeline extends EntityRaw {
+export interface Timeline extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   source: TimelineSource | null;
   target: Node2D | null;

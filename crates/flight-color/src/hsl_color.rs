@@ -1,5 +1,3 @@
-//! flight-compiler: companion hslColor.ts
-
 use flight_entity::EntityRuntimeSlot;
 
 #[cfg(all(test, feature = "object-api"))]

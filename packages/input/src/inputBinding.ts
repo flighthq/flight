@@ -15,7 +15,7 @@ import type {
   InputIngressRelease,
   InputIngressSink,
   InputKeyboardData,
-  InputManagerRaw,
+  InputManager,
   InputPointerData,
   InputTextCandidateRectangle,
   InputTextData,
@@ -49,7 +49,7 @@ interface InputManagerRuntime {
  */
 export function attachGamepadInput(
   hostInputIngress: Readonly<HostInputIngressCapability>,
-  manager: InputManagerRaw,
+  manager: InputManager,
   source: Readonly<InputIngressSource>,
   options?: Readonly<AttachInputOptions>,
 ): void {
@@ -63,7 +63,7 @@ export function attachGamepadInput(
  */
 export function attachKeyboardInput(
   hostInputIngress: Readonly<HostInputIngressCapability>,
-  manager: InputManagerRaw,
+  manager: InputManager,
   source: Readonly<InputIngressSource>,
   options?: Readonly<AttachInputOptions>,
 ): void {
@@ -77,7 +77,7 @@ export function attachKeyboardInput(
  */
 export function attachPointerInput(
   hostInputIngress: Readonly<HostInputIngressCapability>,
-  manager: InputManagerRaw,
+  manager: InputManager,
   source: Readonly<InputIngressSource>,
   options?: Readonly<AttachInputOptions>,
 ): void {
@@ -91,7 +91,7 @@ export function attachPointerInput(
  */
 export function attachRelativePointerInput(
   hostInputIngress: Readonly<HostInputIngressCapability>,
-  manager: InputManagerRaw,
+  manager: InputManager,
   source: Readonly<InputIngressSource>,
   options?: Readonly<AttachInputOptions>,
 ): void {
@@ -105,7 +105,7 @@ export function attachRelativePointerInput(
  */
 export function attachTextInput(
   hostInputIngress: Readonly<HostInputIngressCapability>,
-  manager: InputManagerRaw,
+  manager: InputManager,
   source: Readonly<InputIngressSource>,
   options?: Readonly<AttachInputOptions>,
 ): void {
@@ -119,7 +119,7 @@ export function attachTextInput(
  */
 export function attachWheelInput(
   hostInputIngress: Readonly<HostInputIngressCapability>,
-  manager: InputManagerRaw,
+  manager: InputManager,
   source: Readonly<InputIngressSource>,
   options?: Readonly<AttachInputOptions>,
 ): void {
@@ -131,11 +131,11 @@ export function attachWheelInput(
 /**
  * Detaches gamepad ingress for exactly that manager/source binding (TS `detachGamepadInput`).
  */
-export function detachGamepadInput(manager: InputManagerRaw, source: Readonly<InputIngressSource>): void {
+export function detachGamepadInput(manager: InputManager, source: Readonly<InputIngressSource>): void {
   clearInputBinding(manager, source, InputBindingKind.Gamepad);
 }
 
-function buildInputIngressSink(manager: InputManagerRaw): InputIngressSink {
+function buildInputIngressSink(manager: InputManager): InputIngressSink {
   const captured = manager;
   const gamepadAxisMove: (arg0: Readonly<InputGamepadAxisData>) => void = (() => {
     const manager_1 = captured;
@@ -231,11 +231,7 @@ function buildInputIngressSink(manager: InputManagerRaw): InputIngressSink {
   };
 }
 
-function clearInputBinding(
-  manager: InputManagerRaw,
-  source: Readonly<InputIngressSource>,
-  kind: InputBindingKind,
-): void {
+function clearInputBinding(manager: InputManager, source: Readonly<InputIngressSource>, kind: InputBindingKind): void {
   {
     const release = takeInputBindingRelease(manager, source, kind);
     if (release !== undefined) {
@@ -247,40 +243,40 @@ function clearInputBinding(
 /**
  * Detaches keyboard ingress (TS `detachKeyboardInput`).
  */
-export function detachKeyboardInput(manager: InputManagerRaw, source: Readonly<InputIngressSource>): void {
+export function detachKeyboardInput(manager: InputManager, source: Readonly<InputIngressSource>): void {
   clearInputBinding(manager, source, InputBindingKind.Keyboard);
 }
 
 /**
  * Detaches pointer ingress (TS `detachPointerInput`).
  */
-export function detachPointerInput(manager: InputManagerRaw, source: Readonly<InputIngressSource>): void {
+export function detachPointerInput(manager: InputManager, source: Readonly<InputIngressSource>): void {
   clearInputBinding(manager, source, InputBindingKind.Pointer);
 }
 
 /**
  * Detaches relative-pointer ingress (TS `detachRelativePointerInput`).
  */
-export function detachRelativePointerInput(manager: InputManagerRaw, source: Readonly<InputIngressSource>): void {
+export function detachRelativePointerInput(manager: InputManager, source: Readonly<InputIngressSource>): void {
   clearInputBinding(manager, source, InputBindingKind.RelativePointer);
 }
 
 /**
  * Detaches text ingress (TS `detachTextInput`).
  */
-export function detachTextInput(manager: InputManagerRaw, source: Readonly<InputIngressSource>): void {
+export function detachTextInput(manager: InputManager, source: Readonly<InputIngressSource>): void {
   clearInputBinding(manager, source, InputBindingKind.Text);
 }
 
 /**
  * Detaches wheel ingress (TS `detachWheelInput`).
  */
-export function detachWheelInput(manager: InputManagerRaw, source: Readonly<InputIngressSource>): void {
+export function detachWheelInput(manager: InputManager, source: Readonly<InputIngressSource>): void {
   clearInputBinding(manager, source, InputBindingKind.Wheel);
 }
 
 /** Dispatches one normalized gamepad-axis event directly to `manager`, honoring its enabled flag. */
-export function dispatchInputGamepadAxisMove(manager: InputManagerRaw, data: Readonly<InputGamepadAxisData>): void {
+export function dispatchInputGamepadAxisMove(manager: InputManager, data: Readonly<InputGamepadAxisData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -289,7 +285,7 @@ export function dispatchInputGamepadAxisMove(manager: InputManagerRaw, data: Rea
 }
 
 /** Dispatches one normalized gamepad-button-down event directly to `manager`. */
-export function dispatchInputGamepadButtonDown(manager: InputManagerRaw, data: Readonly<InputGamepadButtonData>): void {
+export function dispatchInputGamepadButtonDown(manager: InputManager, data: Readonly<InputGamepadButtonData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -298,7 +294,7 @@ export function dispatchInputGamepadButtonDown(manager: InputManagerRaw, data: R
 }
 
 /** Dispatches one normalized gamepad-button-up event directly to `manager`. */
-export function dispatchInputGamepadButtonUp(manager: InputManagerRaw, data: Readonly<InputGamepadButtonData>): void {
+export function dispatchInputGamepadButtonUp(manager: InputManager, data: Readonly<InputGamepadButtonData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -307,7 +303,7 @@ export function dispatchInputGamepadButtonUp(manager: InputManagerRaw, data: Rea
 }
 
 /** Dispatches one normalized gamepad-connect event directly to `manager`. */
-export function dispatchInputGamepadConnect(manager: InputManagerRaw, data: Readonly<InputGamepadConnectData>): void {
+export function dispatchInputGamepadConnect(manager: InputManager, data: Readonly<InputGamepadConnectData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -316,10 +312,7 @@ export function dispatchInputGamepadConnect(manager: InputManagerRaw, data: Read
 }
 
 /** Dispatches one normalized gamepad-disconnect event directly to `manager`. */
-export function dispatchInputGamepadDisconnect(
-  manager: InputManagerRaw,
-  data: Readonly<InputGamepadConnectData>,
-): void {
+export function dispatchInputGamepadDisconnect(manager: InputManager, data: Readonly<InputGamepadConnectData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -328,7 +321,7 @@ export function dispatchInputGamepadDisconnect(
 }
 
 /** Dispatches one normalized key-down event directly to `manager`. */
-export function dispatchInputKeyDown(manager: InputManagerRaw, data: Readonly<InputKeyboardData>): void {
+export function dispatchInputKeyDown(manager: InputManager, data: Readonly<InputKeyboardData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -337,7 +330,7 @@ export function dispatchInputKeyDown(manager: InputManagerRaw, data: Readonly<In
 }
 
 /** Dispatches one normalized key-up event directly to `manager`. */
-export function dispatchInputKeyUp(manager: InputManagerRaw, data: Readonly<InputKeyboardData>): void {
+export function dispatchInputKeyUp(manager: InputManager, data: Readonly<InputKeyboardData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -346,7 +339,7 @@ export function dispatchInputKeyUp(manager: InputManagerRaw, data: Readonly<Inpu
 }
 
 /** Dispatches one normalized pointer-cancel event directly to `manager`. */
-export function dispatchInputPointerCancel(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+export function dispatchInputPointerCancel(manager: InputManager, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -355,7 +348,7 @@ export function dispatchInputPointerCancel(manager: InputManagerRaw, data: Reado
 }
 
 /** Dispatches one normalized pointer-down event directly to `manager`. */
-export function dispatchInputPointerDown(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+export function dispatchInputPointerDown(manager: InputManager, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -364,7 +357,7 @@ export function dispatchInputPointerDown(manager: InputManagerRaw, data: Readonl
 }
 
 /** Dispatches one normalized pointer-enter event directly to `manager`. */
-export function dispatchInputPointerEnter(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+export function dispatchInputPointerEnter(manager: InputManager, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -373,7 +366,7 @@ export function dispatchInputPointerEnter(manager: InputManagerRaw, data: Readon
 }
 
 /** Dispatches one normalized pointer-leave event directly to `manager`. */
-export function dispatchInputPointerLeave(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+export function dispatchInputPointerLeave(manager: InputManager, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -382,7 +375,7 @@ export function dispatchInputPointerLeave(manager: InputManagerRaw, data: Readon
 }
 
 /** Dispatches one normalized pointer-move event directly to `manager`. */
-export function dispatchInputPointerMove(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+export function dispatchInputPointerMove(manager: InputManager, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -391,7 +384,7 @@ export function dispatchInputPointerMove(manager: InputManagerRaw, data: Readonl
 }
 
 /** Dispatches one normalized relative-pointer-move event directly to `manager`. */
-export function dispatchInputPointerMoveRelative(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+export function dispatchInputPointerMoveRelative(manager: InputManager, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -400,7 +393,7 @@ export function dispatchInputPointerMoveRelative(manager: InputManagerRaw, data:
 }
 
 /** Dispatches one normalized pointer-up event directly to `manager`. */
-export function dispatchInputPointerUp(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+export function dispatchInputPointerUp(manager: InputManager, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -409,7 +402,7 @@ export function dispatchInputPointerUp(manager: InputManagerRaw, data: Readonly<
 }
 
 /** Dispatches one normalized in-progress text-edit event directly to `manager`. */
-export function dispatchInputTextEdit(manager: InputManagerRaw, data: Readonly<InputTextData>): void {
+export function dispatchInputTextEdit(manager: InputManager, data: Readonly<InputTextData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -418,7 +411,7 @@ export function dispatchInputTextEdit(manager: InputManagerRaw, data: Readonly<I
 }
 
 /** Dispatches one normalized committed text-input event directly to `manager`. */
-export function dispatchInputTextInput(manager: InputManagerRaw, data: Readonly<InputTextData>): void {
+export function dispatchInputTextInput(manager: InputManager, data: Readonly<InputTextData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -427,7 +420,7 @@ export function dispatchInputTextInput(manager: InputManagerRaw, data: Readonly<
 }
 
 /** Dispatches one normalized wheel event directly to `manager`. */
-export function dispatchInputWheel(manager: InputManagerRaw, data: Readonly<InputPointerData>): void {
+export function dispatchInputWheel(manager: InputManager, data: Readonly<InputPointerData>): void {
   if (!isManagerEnabled(manager)) {
     return;
   }
@@ -482,11 +475,11 @@ export function setInputTextCandidateRectangle(
   return hostInputTextInput.setCandidateRectangle(source, rectangle);
 }
 
-function getInputManagerRegistry(manager: InputManagerRaw): InputManagerRuntime {
+function getInputManagerRegistry(manager: InputManager): InputManagerRuntime {
   return inputManagerRegistryStore.get(manager)!;
 }
 
-function getOrCreateSink(manager: InputManagerRaw): InputIngressSink {
+function getOrCreateSink(manager: InputManager): InputIngressSink {
   const candidate = buildInputIngressSink(manager);
   let locked = manager;
   const registry = getInputManagerRegistry(locked);
@@ -506,12 +499,12 @@ function isInputBindingFor(
   return binding.kind === kind && binding.source.handle === source.handle;
 }
 
-function isManagerEnabled(manager: InputManagerRaw): boolean {
+function isManagerEnabled(manager: InputManager): boolean {
   return manager.enabled;
 }
 
 function setInputBinding(
-  manager: InputManagerRaw,
+  manager: InputManager,
   source: Readonly<InputIngressSource>,
   kind: InputBindingKind,
   release: InputIngressRelease,
@@ -528,7 +521,7 @@ function setInputBinding(
 }
 
 function takeInputBindingRelease(
-  manager: InputManagerRaw,
+  manager: InputManager,
   source: Readonly<InputIngressSource>,
   kind: InputBindingKind,
 ): InputIngressRelease | undefined {

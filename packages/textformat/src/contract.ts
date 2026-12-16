@@ -21,6 +21,5 @@ export {
   parseTextFormatListMarker,
 } from './textFormat.ts';
 export type { TextFormat, TextFormatAlign, TextFormatListMarker } from './textFormat.ts';
-export { createTextFormatRange, initializeTextFormatRange } from './textFormatRangeRaw.ts';
-export type { TextFormatRangeRaw } from './textFormatRangeRaw.ts';
-export { TextFormatRange } from './textFormatRange.ts';
+export { createTextFormatRange, initializeTextFormatRange } from './textFormatRange.ts';
+export type { TextFormatRange } from './textFormatRange.ts';

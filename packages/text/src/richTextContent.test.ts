@@ -4,7 +4,7 @@
 import { createRichTextData } from '@flighthq/text/contract';
 import type { RichTextData } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
-import type { TextFormat, TextFormatRangeRaw } from '@flighthq/textformat/contract';
+import type { TextFormat, TextFormatRange } from '@flighthq/textformat/contract';
 import { createRichTextContent, createTextLayoutResult } from '@flighthq/textlayout/contract';
 import type { TextLayoutResult } from '@flighthq/textlayout/contract';
 import { describe, expect, it } from 'vitest';
@@ -41,7 +41,7 @@ function formatRef(format: TextFormat): TextFormat {
   return format;
 }
 
-function formatRange(format: TextFormat, start: number, end: number): TextFormatRangeRaw {
+function formatRange(format: TextFormat, start: number, end: number): TextFormatRange {
   return createTextFormatRange(formatRef(format), start, end);
 }
 

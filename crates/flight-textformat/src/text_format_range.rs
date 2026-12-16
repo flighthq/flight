@@ -1,5 +1,4 @@
-//! flight-compiler: companion textFormatRange.ts
-//! flight-compiler: root TextFormatRangeRaw TextFormatRange
+//! flight-compiler: root TextFormatRange
 
 use crate::TextFormat;
 use flight_entity::{EntityRuntimeSlot, Ref, allocate_entity};

@@ -13,33 +13,33 @@ import {
   clearLassoPath,
   createLassoPath,
 } from './pathCompat.ts';
-import type { LassoSelectionRaw } from './types.ts';
+import type { LassoSelection } from './types.ts';
 import { lassoSelectionStateStore } from './types.ts';
 
-function createLassoSelectionCore(): LassoSelectionRaw {
-  let out: LassoSelectionRaw = allocateEntity<LassoSelectionRaw>();
+function createLassoSelectionCore(): LassoSelection {
+  let out: LassoSelection = allocateEntity<LassoSelection>();
   initializeLassoSelectionCore(out);
   return out;
 }
 
-function initializeLassoSelectionCore(out: LassoSelectionRaw): void {
+function initializeLassoSelectionCore(out: LassoSelection): void {
   lassoSelectionStateStore.set(out, { active: false, path: createLassoPath() });
 }
 
-function addLassoSelectionPointCore(selection: LassoSelectionRaw, x: number, y: number): void {
+function addLassoSelectionPointCore(selection: LassoSelection, x: number, y: number): void {
   if (!lassoSelectionStateStore.get(selection)!.active) {
     return;
   }
   appendLassoLineTo(lassoSelectionStateStore.get(selection)!.path, x, y);
 }
 
-function beginLassoSelectionCore(selection: LassoSelectionRaw, startX: number, startY: number): void {
+function beginLassoSelectionCore(selection: LassoSelection, startX: number, startY: number): void {
   lassoSelectionStateStore.get(selection)!.active = true;
   clearLassoPath(lassoSelectionStateStore.get(selection)!.path);
   appendLassoMoveTo(lassoSelectionStateStore.get(selection)!.path, startX, startY);
 }
 
-function endLassoSelectionCore(selection: LassoSelectionRaw): Readonly<Path> {
+function endLassoSelectionCore(selection: LassoSelection): Readonly<Path> {
   if (lassoSelectionStateStore.get(selection)!.active) {
     appendLassoClose(lassoSelectionStateStore.get(selection)!.path);
   }
@@ -49,7 +49,7 @@ function endLassoSelectionCore(selection: LassoSelectionRaw): Readonly<Path> {
 
 function findNodesInLassoSelectionInto(
   out: NodeRef[],
-  selection: Readonly<LassoSelectionRaw>,
+  selection: Readonly<LassoSelection>,
   candidates: Readonly<NodeRef[]>,
 ): void {
   out.length = 0;
@@ -66,7 +66,7 @@ function findNodesInLassoSelectionInto(
   }
 }
 
-function getLassoSelectionPathCore(selection: Readonly<LassoSelectionRaw>): Readonly<Path> {
+function getLassoSelectionPathCore(selection: Readonly<LassoSelection>): Readonly<Path> {
   return lassoSelectionStateStore.get(selection)!.path;
 }
 

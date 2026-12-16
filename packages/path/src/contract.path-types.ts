@@ -4,8 +4,8 @@ export type {
   PathMeshTyped,
   PathMorphCreationExplanation,
   PathMorphCreationReason,
-  PathMorphRaw,
-  PathRaw,
+  PathMorph,
+  Path,
   PathSegment,
   PathWinding,
   StrokeCap,
@@ -14,4 +14,3 @@ export type {
   StrokePathTessellationReason,
   StrokeStyle,
 } from './path.ts';
-export type { Path, PathMorph } from './pathCompat.ts';

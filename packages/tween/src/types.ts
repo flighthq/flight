@@ -1,11 +1,11 @@
 // The tween-owned contracts.
 
 import type { EasingFunction } from '@flighthq/easing/contract';
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
-interface TweenEntity extends EntityRaw {
+interface TweenEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

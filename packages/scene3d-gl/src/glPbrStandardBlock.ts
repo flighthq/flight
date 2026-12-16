@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor, unpackColorToLinear } from '@flighthq/color/contract';
 import type { StandardPbrMaterialProperties, Material3D } from '@flighthq/materials/contract';
 import { resolveGlTexture } from '@flighthq/render-gl/contract';
@@ -129,4 +129,4 @@ export function isGlTextureReady(state: GlRenderState, texture: Readonly<Texture
   return texture !== null && resolveGlTexture(state, texture) !== null;
 }
 
-const scratchRgba: LinearColorRaw = allocateLinearColor();
+const scratchRgba: LinearColor = allocateLinearColor();

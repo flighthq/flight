@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { WgpuBufferUsage, WgpuShaderStage, getWgpuRenderStateDeviceResources } from '@flighthq/render-wgpu/contract';
 import type {
   WgpuBindGroup,
@@ -46,7 +46,7 @@ export function bindWgpuMatcapSurface(
   state: WgpuRenderState,
   pipeline: Readonly<WgpuMatcapPipeline>,
   materialKey: object,
-  tint: Readonly<LinearColorRaw>,
+  tint: Readonly<LinearColor>,
   alphaCutoff: number,
 ): WgpuBindGroup {
   const scene = getWgpuScene3DRuntime(state);

@@ -1,5 +1,5 @@
 import type { AppWindow } from '@flighthq/app/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 
 // One picker filter. Each MIME key owns exactly the extensions it describes; native providers flatten
 // the extension values while Web passes the pairing through to the File System Access API.
@@ -11,7 +11,7 @@ export interface FileDialogFilter {
 // A handle to a file or directory chosen through a dialog. On web, path is null because browsers
 // cannot expose real host paths; native hosts populate path. Provider-neutral file operations live in
 // the Entity runtime so the identity remains valid after crossing package boundaries.
-export interface FileDialogHandle extends EntityRaw {
+export interface FileDialogHandle extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly kind: 'File' | 'Directory';
   readonly name: string;

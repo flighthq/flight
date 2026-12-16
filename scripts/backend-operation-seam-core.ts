@@ -367,4 +367,4 @@ export function capabilityBackendName(capability: string): string {
 // (D26); the Web provider's `WebHostGroups` declares every group, and the historical `Host` form is
 // still recognized so a fixture can state either shape.
 export const HOST_DECLARATION =
-  /export interface (?:Host extends Entity|[A-Z][A-Za-z0-9]*HostGroups extends EntityRaw) \{/u;
+  /export interface (?:Host extends Entity|[A-Z][A-Za-z0-9]*HostGroups extends Entity) \{/u;

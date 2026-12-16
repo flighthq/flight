@@ -28,12 +28,11 @@ export type {
   StatechartCondition,
   StatechartDurationGuard,
   StatechartInput,
-  StatechartInstanceRaw,
-  StatechartRaw,
+  StatechartInstance,
+  Statechart,
   StatechartRegion,
   StatechartSignals,
   StatechartState,
   StatechartTransition,
   StatechartTransitionExplanation,
 } from './contract.ts';
-export { Statechart, StatechartInstance } from './statechartCompat.ts';

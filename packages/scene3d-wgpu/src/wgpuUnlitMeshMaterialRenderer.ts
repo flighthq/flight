@@ -1,5 +1,5 @@
 import type { Camera3D } from '@flighthq/camera/contract';
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor, unpackColorToLinear } from '@flighthq/color/contract';
 import type { Scene3DLightBlock } from '@flighthq/lighting/contract';
 import type { Material, UnlitMaterial } from '@flighthq/materials/contract';
@@ -82,5 +82,5 @@ function defineKeyForMaterial(material: Readonly<UnlitMaterial> | null): WgpuUnl
   };
 }
 
-const _scratch: LinearColorRaw = allocateLinearColor();
+const _scratch: LinearColor = allocateLinearColor();
 const FALLBACK_MATERIAL = {} as Readonly<UnlitMaterial>;

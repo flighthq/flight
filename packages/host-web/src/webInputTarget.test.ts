@@ -1,7 +1,7 @@
 import { exitAppInputPointerLock, lockAppInputPointer } from '@flighthq/app';
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityWithoutRuntime } from '@flighthq/entity/contract';
-import type { InputTargetHandleRaw as InputTargetHandle } from '@flighthq/input/contract';
+import type { InputTargetHandle } from '@flighthq/input/contract';
 import type { HostInputPointerLockCapability } from '@flighthq/input/contract';
 
 import { webHost } from './webHost.ts';

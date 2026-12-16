@@ -2,10 +2,10 @@ import { disableEntityRuntimeGuards, enableEntityRuntimeGuards } from './enableE
 import { allocateEntity } from './entity.ts';
 import { areEntityRuntimeGuardsEnabled, createGuardedEntity, createGuardedEntityRuntime } from './guards.ts';
 import { createEntityRuntime } from './runtime.ts';
-import type { EntityRaw, EntityRuntime, EntityRuntimeWriteSlot } from './types.ts';
+import type { Entity, EntityRuntime, EntityRuntimeWriteSlot } from './types.ts';
 import { EntityRuntimeKey } from './types.ts';
 
-type TestEntity = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined };
+type TestEntity = Entity & { [EntityRuntimeKey]: EntityRuntime | undefined };
 
 function createTestEntity(): TestEntity {
   return allocateEntity<TestEntity>();

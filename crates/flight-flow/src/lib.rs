@@ -1,7 +1,6 @@
 mod flow;
 mod flow_guard_log;
 mod flow_guards;
-mod flow_stack_compat;
 mod flow_transitions;
 mod flow_types;
 mod sugar;

@@ -1,11 +1,11 @@
 // The texture-owned contracts in an acyclic lane. Contract-only projects select this file through the
 // `.texture-types` module suffix.
 
-import type { EntityRaw, EntityRuntime, EntityWithoutRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityWithoutRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Vector2 } from '@flighthq/geometry/contract';
 
-interface TextureEntity extends EntityRaw {
+interface TextureEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

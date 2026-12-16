@@ -8,7 +8,7 @@ import type { NodeRef } from '@flighthq/node/contract';
 import { setRichTextScrollH, setRichTextScrollV } from '@flighthq/text/contract';
 import type { RichText, TextInputHistoryEntry, TextInputState } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
-import type { TextFormat, TextFormatRangeRaw } from '@flighthq/textformat/contract';
+import type { TextFormat, TextFormatRange } from '@flighthq/textformat/contract';
 import { TEXT_BOUNDS_GUTTER, getRichTextSelectionRectangles } from '@flighthq/textlayout/contract';
 import type { TextLayoutGroup, TextLayoutResult, TextSelectionRectangle } from '@flighthq/textlayout/contract';
 import {
@@ -58,7 +58,7 @@ function addSigned(value: number, offset: number): number {
 }
 
 function adjustTextFormatRanges(
-  ranges: TextFormatRangeRaw[],
+  ranges: TextFormatRange[],
   defaultFormat: TextFormat,
   beginIndex: number,
   endIndex: number,

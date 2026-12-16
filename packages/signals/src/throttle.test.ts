@@ -15,9 +15,9 @@ import {
   emitSignal,
   setSignalTimeout,
 } from './contract.ts';
-import type { FrameTick, SignalRaw, SignalThrottleOptions, SignalTimerStateRaw } from './contract.ts';
+import type { FrameTick, Signal, SignalThrottleOptions, SignalTimerState } from './contract.ts';
 
-type TimerRef = SignalTimerStateRaw;
+type TimerRef = SignalTimerState;
 
 interface PairEvent {
   x: number;
@@ -66,7 +66,7 @@ describe('clearSignalTimeout', () => {
 
 describe('connectSignalAtFrameRate', () => {
   it('fires the slot only when accumulated delta reaches the period', () => {
-    const source: SignalRaw<FrameTick> = createSignal();
+    const source: Signal<FrameTick> = createSignal();
     const fired: { value: number[] } = { value: [] as never[] };
     const out = fired;
     connectSignalAtFrameRate(source, 10.0, (delta: number) => out.value.push(delta));
@@ -78,7 +78,7 @@ describe('connectSignalAtFrameRate', () => {
     expect(fired.value[0]).toEqual(120.0);
   });
   it('accumulates remainder across firings', () => {
-    const source: SignalRaw<FrameTick> = createSignal();
+    const source: Signal<FrameTick> = createSignal();
     const fired = { value: 0 };
     const count = fired;
     connectSignalAtFrameRate(source, 10.0, (_delta: number) => (count.value += 1));
@@ -87,7 +87,7 @@ describe('connectSignalAtFrameRate', () => {
     expect(fired.value).toEqual(2);
   });
   it('returns a cleanup that stops the slot', () => {
-    const source: SignalRaw<FrameTick> = createSignal();
+    const source: Signal<FrameTick> = createSignal();
     const fired = { value: 0 };
     const count = fired;
     const detach = connectSignalAtFrameRate(source, 10.0, (_delta: number) => (count.value += 1));
@@ -99,7 +99,7 @@ describe('connectSignalAtFrameRate', () => {
 
 describe('connectSignalDebounced', () => {
   it('fires after the delay when the signal goes quiet', () => {
-    const source: SignalRaw<number> = createSignal();
+    const source: Signal<number> = createSignal();
     const state = timerState();
     const fired: { value: number[] } = { value: [] as never[] };
     const out = fired;
@@ -111,7 +111,7 @@ describe('connectSignalDebounced', () => {
     expect(fired.value).toEqual([2]);
   });
   it('resets the timer on each emission', () => {
-    const source: SignalRaw<void> = createSignal();
+    const source: Signal<void> = createSignal();
     const state = timerState();
     const count = { value: 0 };
     const counter = count;
@@ -125,7 +125,7 @@ describe('connectSignalDebounced', () => {
     expect(count.value).toEqual(1);
   });
   it('fires on the leading edge when leading is true', () => {
-    const source: SignalRaw<void> = createSignal();
+    const source: Signal<void> = createSignal();
     const state = timerState();
     const count = { value: 0 };
     const counter = count;
@@ -139,7 +139,7 @@ describe('connectSignalDebounced', () => {
     expect(count.value).toEqual(1);
   });
   it('cleanup stops the slot and cancels the timer', () => {
-    const source: SignalRaw<void> = createSignal();
+    const source: Signal<void> = createSignal();
     const state = timerState();
     const count = { value: 0 };
     const counter = count;
@@ -153,7 +153,7 @@ describe('connectSignalDebounced', () => {
 
 describe('connectSignalThrottled', () => {
   it('fires immediately on the first emission', () => {
-    const source: SignalRaw<number> = createSignal();
+    const source: Signal<number> = createSignal();
     const state = timerState();
     const fired: { value: number[] } = { value: [] as never[] };
     const out = fired;
@@ -162,7 +162,7 @@ describe('connectSignalThrottled', () => {
     expect(fired.value).toEqual([1]);
   });
   it('suppresses emissions within the interval then fires the trailing value', () => {
-    const source: SignalRaw<number> = createSignal();
+    const source: Signal<number> = createSignal();
     const state = timerState();
     const fired: { value: number[] } = { value: [] as never[] };
     const out = fired;
@@ -175,7 +175,7 @@ describe('connectSignalThrottled', () => {
     expect(fired.value.includes(2)).toBe(true);
   });
   it('defers a call within the interval after a firing at a later time', () => {
-    const source: SignalRaw<number> = createSignal();
+    const source: Signal<number> = createSignal();
     const state = timerState();
     const fired: { value: number[] } = { value: [] as never[] };
     const out = fired;
@@ -191,7 +191,7 @@ describe('connectSignalThrottled', () => {
     expect(fired.value).toEqual([1, 2]);
   });
   it('preserves the original payload', () => {
-    const source: SignalRaw<PairEvent> = createSignal();
+    const source: Signal<PairEvent> = createSignal();
     const state = timerState();
     const fired: { value: Array<readonly [number, number]> } = { value: [] as never[] };
     const out = fired;
@@ -206,7 +206,7 @@ describe('connectSignalThrottled', () => {
     expect(fired.value).toEqual([[3, 7]]);
   });
   it('cleanup stops the slot and cancels the trailing call', () => {
-    const source: SignalRaw<void> = createSignal();
+    const source: Signal<void> = createSignal();
     const state = timerState();
     const count = { value: 0 };
     const counter = count;
@@ -219,7 +219,7 @@ describe('connectSignalThrottled', () => {
     expect(count.value).toEqual(1);
   });
   it('fires the first emission on the trailing edge when leading is disabled', () => {
-    const source: SignalRaw<number> = createSignal();
+    const source: Signal<number> = createSignal();
     const state = timerState();
     const fired: { value: number[] } = { value: [] as never[] };
     const out = fired;
@@ -233,7 +233,7 @@ describe('connectSignalThrottled', () => {
     expect(fired.value).toEqual([3]);
   });
   it('ignores cooldown emissions when trailing is disabled', () => {
-    const source: SignalRaw<number> = createSignal();
+    const source: Signal<number> = createSignal();
     const state = timerState();
     const fired: { value: number[] } = { value: [] as never[] };
     const out = fired;
@@ -246,7 +246,7 @@ describe('connectSignalThrottled', () => {
     expect(fired.value).toEqual([3]);
   });
   it('does not fire when both leading and trailing are disabled', () => {
-    const source: SignalRaw<number> = createSignal();
+    const source: Signal<number> = createSignal();
     const state = timerState();
     const fired: { value: number[] } = { value: [] as never[] };
     const out = fired;

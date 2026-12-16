@@ -2,7 +2,7 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import { flattenPath } from './flattenPath.ts';
-import type { Path } from './pathCompat.ts';
+import type { Path } from './path.ts';
 
 function contourLength(contour: Readonly<number[]>): number {
   let len: number = 0;

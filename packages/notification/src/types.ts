@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 export interface NotificationAction {
@@ -36,14 +36,14 @@ export interface NotificationSchedule {
 
 // AppLoop-notification identity is an Entity. `id` is caller-facing diagnostic identity only;
 // each provider keeps its native key in private state keyed by this object.
-export interface Notification extends EntityRaw {
+export interface Notification extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly id: string;
   readonly tag: string;
   readonly title: string;
 }
 
-export interface ScheduledNotification extends EntityRaw {
+export interface ScheduledNotification extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly id: string;
   readonly request: Readonly<NotificationRequest>;
@@ -143,27 +143,27 @@ export type NotificationSubscriptionDisposeOutcome =
       readonly releaseFailed: boolean;
     };
 
-export interface NotificationActionSubscription extends EntityRaw {
+export interface NotificationActionSubscription extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly onNotificationAction: Signal<readonly [notification: Readonly<Notification>, actionId: string]>;
 }
 
-export interface NotificationClickSubscription extends EntityRaw {
+export interface NotificationClickSubscription extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly onNotificationClick: Signal<Readonly<Notification>>;
 }
 
-export interface NotificationDismissSubscription extends EntityRaw {
+export interface NotificationDismissSubscription extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly onNotificationDismiss: Signal<Readonly<Notification>>;
 }
 
-export interface NotificationReplySubscription extends EntityRaw {
+export interface NotificationReplySubscription extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly onNotificationReply: Signal<readonly [notification: Readonly<Notification>, actionId: string, text: string]>;
 }
 
-export interface NotificationReceivedSubscription extends EntityRaw {
+export interface NotificationReceivedSubscription extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly onNotificationReceived: Signal<Readonly<Notification>>;
 }

@@ -2,7 +2,7 @@
 // lock and ownership rules JavaScript does not have. Keep the observable behavior in step with it.
 
 import { compactSignalData } from './slot.ts';
-import type { SignalData, SignalRaw, SignalSlot } from './types.ts';
+import type { SignalData, Signal, SignalSlot } from './types.ts';
 
 function beginSignalDispatch<T>(data: SignalData<T> | undefined): boolean {
   let state = data!;
@@ -15,7 +15,7 @@ function beginSignalDispatch<T>(data: SignalData<T> | undefined): boolean {
   return true;
 }
 
-export function cancelSignal<T>(signal: SignalRaw<T>): void {
+export function cancelSignal<T>(signal: Signal<T>): void {
   let state = signal.data!;
   if (state !== undefined) {
     const signalData = state;
@@ -28,7 +28,7 @@ export function cancelSignal<T>(signal: SignalRaw<T>): void {
  * a time, never across a callback, so a slot may re-entrantly connect, disconnect, emit or
  * cancel (D4). Slots added ahead of the cursor during the walk are reached, as in TS.
  */
-function dispatchSignalData<T>(signal: SignalRaw<T>, args: T): boolean {
+function dispatchSignalData<T>(signal: Signal<T>, args: T): boolean {
   if (!beginSignalDispatch(signal.data)) {
     return false;
   }
@@ -61,7 +61,7 @@ function dispatchSignalData<T>(signal: SignalRaw<T>, args: T): boolean {
 /**
  * Calls the source-required emitter, including custom callbacks and spread wrappers.
  */
-export function emitSignal<T>(signal: SignalRaw<T>, args: T): void {
+export function emitSignal<T>(signal: Signal<T>, args: T): void {
   const emit = signal.emit!;
   emit(args);
 }

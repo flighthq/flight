@@ -7,7 +7,7 @@ import {
   startInputKeyRepeatTimer,
   stopInputKeyRepeatTimer,
 } from './contract.ts';
-import type { InputKeyRepeatOptions, InputKeyRepeatTimerRaw, InputRepeatCallback } from './contract.ts';
+import type { InputKeyRepeatOptions, InputKeyRepeatTimer, InputRepeatCallback } from './contract.ts';
 
 function options(delay: number, interval: number): InputKeyRepeatOptions {
   return { delay: delay, interval: interval };
@@ -79,7 +79,7 @@ describe('createInputKeyRepeatTimer', () => {
 });
 
 describe('initializeInputKeyRepeatTimer', () => {
-  function reinitialize(timer: InputKeyRepeatTimerRaw, options: Readonly<InputKeyRepeatOptions>): void {
+  function reinitialize(timer: InputKeyRepeatTimer, options: Readonly<InputKeyRepeatOptions>): void {
     let locked = timer!;
     initializeInputKeyRepeatTimer(locked, options);
   }

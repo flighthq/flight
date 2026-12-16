@@ -1,9 +1,9 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity as EntityBase, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { RectangleLike, Vector2Like } from '@flighthq/geometry/contract';
 import type { MenuItemTemplate } from '@flighthq/menu/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
-type Entity = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined };
+type Entity = EntityBase & { [EntityRuntimeKey]: EntityRuntime | undefined };
 
 // Host construction receives this target explicitly. A native host never reads process.platform or
 // probes the runtime to decide which Tray slots to claim.
@@ -32,7 +32,7 @@ export interface TrayBalloonOptions {
 }
 
 // Stable public identity. Provider-local numeric/string keys stay inside the native adapter's map.
-export interface TrayIcon extends EntityRaw {
+export interface TrayIcon extends EntityBase {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

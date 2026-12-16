@@ -1,5 +1,5 @@
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 // Application and context menu seam. Free functions in @flighthq/menu take the operation-specific
@@ -160,7 +160,7 @@ export type TauriMenuCapabilities = Required<Pick<HostMenuCapabilities, 'app' | 
 // createMenuHighlight / attachMenuHighlight / detachMenuHighlight / disposeMenuHighlight in
 // @flighthq/menu. A host whose provider hands menus to the OS omits the slot rather than exposing a
 // signal that can never fire.
-export interface MenuHighlight extends EntityRaw {
+export interface MenuHighlight extends Entity {
   readonly [EntityRuntimeKey]: EntityRuntime | undefined;
   onMenuItemHighlight: Signal<string>;
 }
@@ -169,7 +169,7 @@ export interface MenuHighlight extends EntityRaw {
 // Standard event-capability shape — createMenuSelect / attachMenuSelect / detachMenuSelect /
 // disposeMenuSelect in @flighthq/menu. Attach subscribes through the host's `menu.select` slot; detach
 // runs that subscription's own unsubscribe, and dispose owns listener teardown.
-export interface MenuSelect extends EntityRaw {
+export interface MenuSelect extends Entity {
   readonly [EntityRuntimeKey]: EntityRuntime | undefined;
   onMenuItemSelect: Signal<string>;
 }
@@ -183,7 +183,7 @@ export interface MenuSelect extends EntityRaw {
  * emitted by a backend, so they became Host event slots (`menu.select`, `menu.highlight`) with their own
  * signal entities.
  */
-export interface MenuSignals extends EntityRaw {
+export interface MenuSignals extends Entity {
   readonly [EntityRuntimeKey]: EntityRuntime | undefined;
   /** Fires when a context menu is dismissed (either by selection or outside-click). */
   onContextMenuClose: Signal<void>;

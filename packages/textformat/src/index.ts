@@ -15,11 +15,4 @@ export {
   mergeTextFormat,
 } from './contract.ts';
 
-export type {
-  FontVariation,
-  TextFormat,
-  TextFormatAlign,
-  TextFormatListMarker,
-  TextFormatRangeRaw,
-} from './contract.ts';
-export { TextFormatRange } from './textFormatRange.ts';
+export type { FontVariation, TextFormat, TextFormatAlign, TextFormatListMarker, TextFormatRange } from './contract.ts';

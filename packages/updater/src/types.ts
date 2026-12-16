@@ -1,9 +1,9 @@
 // The updater-owned contracts.
 
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 
-interface UpdaterEntity extends EntityRaw {
+interface UpdaterEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

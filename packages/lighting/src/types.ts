@@ -1,11 +1,11 @@
 // The lighting-owned contracts.
 
-import type { EntityRaw, EntityRuntime, EntityWithoutRuntime, Kind } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityWithoutRuntime, Kind } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { AabbLike, Vector3, Vector3Like } from '@flighthq/geometry/contract';
 import type { Texture } from '@flighthq/texture/contract';
 
-interface LightingEntity extends EntityRaw {
+interface LightingEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

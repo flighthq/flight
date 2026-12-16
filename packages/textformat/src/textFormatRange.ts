@@ -1,59 +1,31 @@
-import { Entity, attachEntityWrapper, getEntityWrapperAs } from '@flighthq/entity/contract';
+// Generated from crates/flight-textformat/src/text_format_range.rs by flight-compiler.
+// Rust is authoritative; run `npm run generate` after changing it.
 
-import { createTextFormatRange } from './textFormatRangeRaw.ts';
-import type { TextFormat, TextFormatRangeRaw } from './types.ts';
+import { allocateEntity } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 
-export class TextFormatRange extends Entity {
-  declare readonly raw: TextFormatRangeRaw;
+import type { TextFormat } from './types.ts';
 
-  get format(): TextFormat {
-    return this.raw.format;
-  }
+/**
+ * Half-open UTF-16 code-unit offsets (D15), with the same format object as the caller.
+ */
+export interface TextFormatRange extends Entity {
+  end: number;
+  format: TextFormat;
+  start: number;
+}
 
-  set format(value: TextFormat) {
-    this.raw.format = value;
-  }
+/**
+ * Mechanically relocated from textlayout/textFormatRange.ts to its approved D8 type owner.
+ */
+export function createTextFormatRange(format: TextFormat, start: number, end: number): TextFormatRange {
+  let out: TextFormatRange = Object.assign(allocateEntity<TextFormatRange>(), { end: 0, start: 0 });
+  initializeTextFormatRange(out, format, start, end);
+  return out;
+}
 
-  get start(): number {
-    return this.raw.start;
-  }
-
-  set start(value: number) {
-    this.raw.start = value;
-  }
-
-  get end(): number {
-    return this.raw.end;
-  }
-
-  set end(value: number) {
-    this.raw.end = value;
-  }
-
-  constructor();
-  constructor(format: TextFormat, start: number, end: number);
-  constructor(format: TextFormat = {}, start = 0, end = start) {
-    super(createTextFormatRange(format, start, end));
-  }
-
-  static override create(): TextFormatRange;
-  static override create(format: TextFormat, start: number, end: number): TextFormatRange;
-  static override create(format: TextFormat = {}, start = 0, end = start): TextFormatRange {
-    return new TextFormatRange(format, start, end);
-  }
-
-  static override from(raw: TextFormatRangeRaw): TextFormatRange {
-    const existing = getEntityWrapperAs<Entity>(raw);
-    if (existing !== null) {
-      if (existing instanceof TextFormatRange) return existing;
-      throw new TypeError('TextFormatRangeRaw is already attached to an incompatible OOP wrapper');
-    }
-
-    // The public constructor owns raw allocation, so conversion forms the target-native wrapper
-    // directly and performs the same explicit attachment as the Entity constructor.
-    const wrapper = Object.create(TextFormatRange.prototype) as TextFormatRange;
-    Object.assign(wrapper, { raw });
-    attachEntityWrapper(raw, wrapper);
-    return wrapper;
-  }
+export function initializeTextFormatRange(out: TextFormatRange, format: TextFormat, start: number, end: number): void {
+  out.end = end;
+  out.format = format;
+  out.start = start;
 }

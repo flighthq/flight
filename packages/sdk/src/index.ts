@@ -79,7 +79,7 @@ export * from '@flighthq/clock';
 export * from '@flighthq/abc';
 export * from '@flighthq/amf';
 export * from '@flighthq/color';
-export { HslColor, HsvColor, LinearColor } from '@flighthq/color';
+export type { HslColor, HsvColor, LinearColor } from '@flighthq/color';
 export * from '@flighthq/command';
 export * from '@flighthq/compression';
 export * from '@flighthq/encoding';
@@ -564,11 +564,7 @@ export * from '@flighthq/importdiagnostics';
 export type { ImportDiagnostic } from '@flighthq/importdiagnostics/contract';
 export { ImportDiagnosticSeverity } from '@flighthq/importdiagnostics/contract';
 export * from '@flighthq/input';
-export type {
-  InputManagerRaw as InputManager,
-  InputSignalsRaw as InputSignals,
-  InputTargetHandleRaw as InputTargetHandle,
-} from '@flighthq/input/contract';
+export type { InputManager, InputSignals, InputTargetHandle } from '@flighthq/input/contract';
 export * from '@flighthq/interaction';
 export { NodeInteractiveStateRefusalReason } from '@flighthq/interaction/contract';
 export type {
@@ -976,8 +972,8 @@ export type {
 } from '@flighthq/render-wgpu/contract';
 export * from '@flighthq/resource';
 export * from '@flighthq/requirement';
-export { RequirementFacet, RequirementSet } from '@flighthq/requirement';
-export type { Requirement } from '@flighthq/requirement';
+export { RequirementFacet } from '@flighthq/requirement';
+export type { Requirement, RequirementSet } from '@flighthq/requirement';
 export * from '@flighthq/registry';
 export type { OrdinalTable } from '@flighthq/registry/contract';
 export * from '@flighthq/requirement-catalog';
@@ -1064,8 +1060,7 @@ export * from '@flighthq/physics3d-abi';
 export * from '@flighthq/spatial';
 export * from '@flighthq/spring';
 export * from '@flighthq/statechart';
-export { Statechart, StatechartInstance } from '@flighthq/statechart';
-export type { StatechartInstanceRaw, StatechartRaw } from '@flighthq/statechart';
+export type { StatechartInstance, Statechart } from '@flighthq/statechart';
 export * from '@flighthq/spritesheet';
 export * from '@flighthq/spritesheet-formats';
 export type {
@@ -1229,22 +1224,21 @@ export {
   FontVariationSlant,
   FontVariationWeight,
   FontVariationWidth,
-  TextFormatRange,
 } from '@flighthq/textformat';
 export type {
   FontVariation,
   TextFormat,
   TextFormatAlign,
   TextFormatListMarker,
-  TextFormatRangeRaw,
+  TextFormatRange,
 } from '@flighthq/textformat';
 export * from '@flighthq/textinput';
 export type {
   HandleTextInputKeyboardOptions,
   ReplaceTextInputOptions,
-  SelectableRichTextManagerRaw,
+  SelectableRichTextManager,
   TextInputEditRecord,
-  TextInputManagerRaw,
+  TextInputManager,
   TextInputSource,
 } from '@flighthq/textinput/contract';
 export * from '@flighthq/textlayout';

@@ -3,14 +3,14 @@
 
 import { allocateEntity } from '@flighthq/entity/contract';
 
-import type { InputTargetHandleRaw } from './types.ts';
+import type { InputTargetHandle } from './types.ts';
 
 /**
  * Allocates an input target handle for a host adapter (TS `InputTargetHandle` is an Entity but the
  * pinned TS package exports no factory).
  */
-export function createInputTargetHandle(): InputTargetHandleRaw {
-  let out: InputTargetHandleRaw = allocateEntity<InputTargetHandleRaw>();
+export function createInputTargetHandle(): InputTargetHandle {
+  let out: InputTargetHandle = allocateEntity<InputTargetHandle>();
   initializeInputTargetHandle(out);
   return out;
 }
@@ -18,4 +18,4 @@ export function createInputTargetHandle(): InputTargetHandleRaw {
 /**
  * Re-initializes an input target handle under construction (D12).
  */
-export function initializeInputTargetHandle(_out: InputTargetHandleRaw): void {}
+export function initializeInputTargetHandle(_out: InputTargetHandle): void {}

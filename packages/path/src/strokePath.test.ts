@@ -8,9 +8,9 @@ import {
   createPath,
   strokePath,
 } from './contract.ts';
-import type { PathRaw, StrokeStyle } from './contract.ts';
+import type { Path, StrokeStyle } from './contract.ts';
 
-function axisValues(path: Readonly<PathRaw>, axis: number): number[] {
+function axisValues(path: Readonly<Path>, axis: number): number[] {
   let values: number[] = [] as never[];
   let i = axis;
   while (i < path.data.length) {
@@ -20,7 +20,7 @@ function axisValues(path: Readonly<PathRaw>, axis: number): number[] {
   return values;
 }
 
-function countCommands(path: Readonly<PathRaw>, command: PathCommand): number {
+function countCommands(path: Readonly<Path>, command: PathCommand): number {
   let count = 0;
   for (const candidate of path.commands) {
     if (candidate === (command & 0xff)) {

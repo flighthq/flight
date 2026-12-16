@@ -2,12 +2,12 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 
 import { getClipRegionStateBinding } from './clipRegionState.ts';
 import type { ClipRegion } from './types.ts';
 
-interface ClipRegionStateRaw extends EntityRaw {}
+interface ClipRegionState extends Entity {}
 
 interface ClipRegionRuntime {
   pool: ClipRegion[];
@@ -23,8 +23,8 @@ export function acquireClipRegionFromPool(): ClipRegion | null {
   return runtime.pool[runtime.poolSize];
 }
 
-export function createClipRegionState(): ClipRegionStateRaw {
-  let out: ClipRegionStateRaw = allocateEntity<ClipRegionStateRaw>();
+export function createClipRegionState(): ClipRegionState {
+  let out: ClipRegionState = allocateEntity<ClipRegionState>();
   clipRegionStateStateStore.set(out, { pool: [], poolSize: 0 });
   return out;
 }
@@ -39,12 +39,12 @@ function clipRegionRuntimeContains(runtime: Readonly<ClipRegionRuntime>, clip: C
 }
 
 function getBoundClipRegionRuntime(): ClipRegionRuntime {
-  const binding: ClipRegionStateRaw = getClipRegionStateBinding();
+  const binding: ClipRegionState = getClipRegionStateBinding();
   const state = binding;
   return getClipRegionRuntime(state);
 }
 
-function getClipRegionRuntime(state: ClipRegionStateRaw): ClipRegionRuntime {
+function getClipRegionRuntime(state: ClipRegionState): ClipRegionRuntime {
   return clipRegionStateStateStore.get(state)!;
 }
 
@@ -65,6 +65,6 @@ export function releaseClipRegionToPool(clip: ClipRegion): void {
 }
 
 // Crate-private `ClipRegionState.state`, keyed by entity identity and reachable only from this package's modules.
-const clipRegionStateStateStore = /* @__PURE__ */ new WeakMap<Readonly<ClipRegionStateRaw>, ClipRegionRuntime>();
+const clipRegionStateStateStore = /* @__PURE__ */ new WeakMap<Readonly<ClipRegionState>, ClipRegionRuntime>();
 
 export { clipRegionStateStateStore };

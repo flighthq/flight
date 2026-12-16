@@ -1,4 +1,4 @@
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 export const ClipboardFormatBookmark = 'text/x-moz-url';
@@ -70,6 +70,6 @@ export interface HostClipboardCapabilities {
 }
 
 /** Clipboard change event entity. */
-export interface ClipboardWatch extends EntityRaw {
+export interface ClipboardWatch extends Entity {
   onChange: Signal<void>;
 }

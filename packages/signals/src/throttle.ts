@@ -6,11 +6,11 @@ import { allocateEntity } from '@flighthq/entity/contract';
 import { connectSignal, disconnectSignal } from './slot.ts';
 import type {
   FrameTick,
-  SignalRaw,
+  Signal,
   SignalSlot,
   SignalThrottleOptions,
   SignalTimer,
-  SignalTimerStateRaw,
+  SignalTimerState,
   TimerId,
 } from './types.ts';
 
@@ -23,7 +23,7 @@ interface PendingSignalArgs<T> {
  * the caller injects time; the contract never reads a clock). Callbacks run without the state
  * lock held, so they may schedule or clear timers re-entrantly.
  */
-export function advanceSignalTimers(state: SignalTimerStateRaw, nowMs: number): void {
+export function advanceSignalTimers(state: SignalTimerState, nowMs: number): void {
   for (;;) {
     const callback = takeDueSignalTimer(state, nowMs);
     {
@@ -38,7 +38,7 @@ export function advanceSignalTimers(state: SignalTimerStateRaw, nowMs: number): 
   }
 }
 
-export function clearSignalTimeout(state: SignalTimerStateRaw, id: TimerId): void {
+export function clearSignalTimeout(state: SignalTimerState, id: TimerId): void {
   let timerState = state!;
   const timers: SignalTimer[] = timerState.timers;
   (<T>(items: T[], keep: (item: T) => boolean): void => {
@@ -79,7 +79,7 @@ function advanceFrameElapsed(elapsed: { value: number }, deltaTime: number, peri
  * fire, not the individual source deltas.
  */
 export function connectSignalAtFrameRate(
-  source: SignalRaw<FrameTick>,
+  source: Signal<FrameTick>,
   fps: number,
   slot: (arg0: number) => void,
 ): () => void {
@@ -115,11 +115,11 @@ export function connectSignalAtFrameRate(
  * current time are explicit (D5); the caller advances both with `advanceSignalTimers`.
  */
 export function connectSignalDebounced<T>(
-  source: SignalRaw<T>,
+  source: Signal<T>,
   delayMs: number,
   slot: SignalSlot<T>,
   options: Readonly<SignalThrottleOptions> | undefined,
-  state: SignalTimerStateRaw,
+  state: SignalTimerState,
 ): () => void {
   const leading = options?.leading ?? false;
   const trailing = options?.trailing ?? true;
@@ -193,11 +193,11 @@ export function connectSignalDebounced<T>(
  * payload for the trailing call. Timer state and the current time are explicit (D5).
  */
 export function connectSignalThrottled<T>(
-  source: SignalRaw<T>,
+  source: Signal<T>,
   intervalMs: number,
   slot: SignalSlot<T>,
   options: Readonly<SignalThrottleOptions> | undefined,
-  state: SignalTimerStateRaw,
+  state: SignalTimerState,
 ): () => void {
   const leading = options?.leading ?? true;
   const trailing = options?.trailing ?? true;
@@ -301,8 +301,8 @@ export function connectSignalThrottled<T>(
   };
 }
 
-export function createSignalTimerState(): SignalTimerStateRaw {
-  let out: SignalTimerStateRaw = Object.assign(allocateEntity<SignalTimerStateRaw>(), {
+export function createSignalTimerState(): SignalTimerState {
+  let out: SignalTimerState = Object.assign(allocateEntity<SignalTimerState>(), {
     nextId: 1,
     nowMs: 0,
     timers: [],
@@ -311,14 +311,14 @@ export function createSignalTimerState(): SignalTimerStateRaw {
   return out;
 }
 
-export function initializeSignalTimerState(out: SignalTimerStateRaw): void {
+export function initializeSignalTimerState(out: SignalTimerState): void {
   out.nowMs = 0.0;
   const outTimers: SignalTimer[] = out.timers;
   outTimers.length = 0;
   out.nextId = 1;
 }
 
-export function setSignalTimeout(state: SignalTimerStateRaw, delayMs: number, callback: () => void): TimerId {
+export function setSignalTimeout(state: SignalTimerState, delayMs: number, callback: () => void): TimerId {
   let timerState = state!;
   const id: TimerId = { value: timerState.nextId };
   timerState.nextId += 1;
@@ -341,7 +341,7 @@ export function setSignalTimeout(state: SignalTimerStateRaw, delayMs: number, ca
   return id;
 }
 
-function takeDueSignalTimer(state: SignalTimerStateRaw, nowMs: number): (() => void) | undefined {
+function takeDueSignalTimer(state: SignalTimerState, nowMs: number): (() => void) | undefined {
   let timerState = state!;
   let earliest: number | undefined = undefined;
   for (let index = 0; index < timerState.timers.length; index += 1) {

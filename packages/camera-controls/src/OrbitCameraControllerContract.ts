@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Vector3, Vector3Like } from '@flighthq/geometry/contract';
 
 // A stateful orbit (arcball) camera controller: plain data holding spherical coordinates around a
@@ -10,7 +10,7 @@ import type { Vector3, Vector3Like } from '@flighthq/geometry/contract';
 // measured from the horizon and clamped to [`minPolar`, `maxPolar`] (kept just inside ±90° so the
 // look-at up vector never degenerates); `distance` is clamped to [`minDistance`, `maxDistance`].
 // `smoothTime` is the `@flighthq/math` `damp` time constant; <= 0 snaps.
-export interface OrbitCameraController extends EntityRaw {
+export interface OrbitCameraController extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   azimuth: number;
   distance: number;

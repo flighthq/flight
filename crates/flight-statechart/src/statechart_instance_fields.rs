@@ -2,12 +2,12 @@
 
 use flight_entity::Ref;
 
-use crate::types::{StatechartInstanceRaw, StatechartRaw};
+use crate::types::{Statechart, StatechartInstance};
 
 #[allow(clippy::too_many_arguments)]
 pub fn initialize_statechart_instance_fields(
-    out: &mut StatechartInstanceRaw,
-    chart: &Ref<StatechartRaw>,
+    out: &mut StatechartInstance,
+    chart: &Ref<Statechart>,
     input_values: Box<[f64]>,
     region_blend: Box<[f32]>,
     region_duration: Box<[f64]>,

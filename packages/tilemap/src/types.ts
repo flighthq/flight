@@ -1,11 +1,11 @@
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { MaterialData } from '@flighthq/materials/contract';
 import type { Node2D, Node2DData, Node2DRuntime } from '@flighthq/scene2d/contract';
 import type { Signal } from '@flighthq/signals/contract';
 import type { TextureAtlas } from '@flighthq/textureatlas/contract';
 
-interface TilemapEntity extends EntityRaw {
+interface TilemapEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

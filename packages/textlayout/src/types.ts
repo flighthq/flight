@@ -1,10 +1,10 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
-import type { TextFormat, TextFormatRangeRaw } from '@flighthq/textformat/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { TextFormat, TextFormatRange } from '@flighthq/textformat/contract';
 import type { TextDirection, TextFontMetricsFunction, TextMeasureFunction } from '@flighthq/textshaper/contract';
 
-export interface RichTextContent extends EntityRaw {
+export interface RichTextContent extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
-  formatRanges: TextFormatRangeRaw[];
+  formatRanges: TextFormatRange[];
   text: string;
 }
 
@@ -32,7 +32,7 @@ export const TextJustification = {
 
 export type TextJustification = (typeof TextJustification)[keyof typeof TextJustification];
 
-export interface TextLayoutGroup extends EntityRaw {
+export interface TextLayoutGroup extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   ascent: number;
   descent: number;
@@ -67,7 +67,7 @@ export interface TextLayoutParams {
    * descent come from it when it reads the face, and from the format size when it is absent or null.
    */
   fontMetrics?: TextFontMetricsFunction;
-  formatRanges: readonly TextFormatRangeRaw[];
+  formatRanges: readonly TextFormatRange[];
   height: number;
   /** Inter-word/inter-character distribution mode for justified lines. */
   justification?: TextJustification;
@@ -88,7 +88,7 @@ export interface TextLayoutParams {
   wrappedTrailingWhitespace?: TextWrappedTrailingWhitespace;
 }
 
-export interface TextLayoutResult extends EntityRaw {
+export interface TextLayoutResult extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   groups: TextLayoutGroup[];
   lineAscents: number[];
@@ -110,7 +110,7 @@ export interface TextLineMetrics {
   x: number;
 }
 
-export interface TextMetrics extends EntityRaw {
+export interface TextMetrics extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   height: number;
   numLines: number;

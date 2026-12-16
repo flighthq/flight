@@ -23,8 +23,8 @@ describe('Statechart free-function tree shaking', () => {
 
     const bundled = output!;
     expect(bundled).not.toMatch(/\bclass\b/);
-    expect(bundled).not.toContain('StatechartRaw is already attached');
-    expect(bundled).not.toContain('StatechartInstanceRaw is already attached');
+    expect(bundled).not.toContain('Statechart is already attached');
+    expect(bundled).not.toContain('StatechartInstance is already attached');
     expect(bundled).not.toContain('more than one OOP wrapper');
   });
 });

@@ -1,5 +1,5 @@
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityConstruction, EntityRaw } from '@flighthq/entity/contract';
+import type { EntityConstruction, Entity } from '@flighthq/entity/contract';
 import { clearSignal, emitSignal } from '@flighthq/signals/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
@@ -8,7 +8,7 @@ import type { Signal } from '@flighthq/signals/contract';
 // root; time-driven consumers (tween, timeline, spritesheet) read deltaTime/elapsed instead of a raw
 // delta. Scale and pause compose down the tree — a child's effective rate is the product of its own and
 // every ancestor's scale, and any paused ancestor freezes the whole subtree. Times are in milliseconds.
-export interface Clock extends EntityRaw {
+export interface Clock extends Entity {
   // Local time scale applied to the incoming delta (1 = realtime, 0.5 = half speed, 2 = double).
   scale: number;
   // When true, this clock and its whole subtree receive a zero delta while advancing (elapsed frozen).

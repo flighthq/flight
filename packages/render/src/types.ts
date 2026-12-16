@@ -1,5 +1,5 @@
 import type { ColorScaleBias } from '@flighthq/adjustments/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
 import type { Matrix, Matrix3, Matrix4, Vector2Like } from '@flighthq/geometry/contract';
 import type { HostImageCapability } from '@flighthq/image/contract';
 import type { Scene3DLightBlock } from '@flighthq/lighting/contract';
@@ -118,7 +118,7 @@ export interface RenderDrawContext {
  * `transform` places the cached content back at the source's scene position when
  * composited (it accounts for the bounds origin and any padding used while baking).
  */
-export interface RenderCache extends EntityRaw {
+export interface RenderCache extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   kind: RenderCacheKind;
   transform: Matrix;
@@ -168,7 +168,7 @@ export interface SpriteRenderer extends NodeRenderer {
   submit(state: RenderState, node: RenderProxy2D): void;
 }
 
-export interface RenderProxy extends EntityRaw {
+export interface RenderProxy extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   source: NodeAny;
   // The source kind can differ from the effective kind selected by a render adapter.
@@ -232,7 +232,7 @@ export interface RenderQueueEntry {
   readonly sortKey: RenderSortKey;
 }
 
-export interface RenderQueue extends EntityRaw {
+export interface RenderQueue extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   entries: RenderQueueEntry[];
   entryCount: number;
@@ -240,7 +240,7 @@ export interface RenderQueue extends EntityRaw {
 
 // An Entity like every other object a create* factory returns, so it can carry runtime state on the
 // standard slot instead of growing fields on the public shape.
-export type RenderCacheAdapter = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined } & RenderProxyAdapter & {
+export type RenderCacheAdapter = Entity & { [EntityRuntimeKey]: EntityRuntime | undefined } & RenderProxyAdapter & {
     cache: RenderCache | null;
     signals: RenderCacheAdapterSignals | null;
   };
@@ -259,7 +259,7 @@ export interface Scene2DClipHooks {
 /** Controls whether a subsystem refreshes derived scene graph state from raw fields before use. */
 export type Scene3DGraphSyncPolicy = 'refreshDerivedState' | 'requiresInvalidation';
 
-export interface RenderState extends EntityRaw {
+export interface RenderState extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   allowSmoothing: boolean;
   currentClipDepth: number;
@@ -659,7 +659,7 @@ export interface Scene3DRenderList {
   visibleMeshes: Mesh[];
 }
 
-interface EffectPaddingSubject extends EntityRaw {
+interface EffectPaddingSubject extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   kind: Kind;
 }

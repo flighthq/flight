@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey, EntityWithoutRuntime, Kind } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey, EntityWithoutRuntime, Kind } from '@flighthq/entity/contract';
 
 // Serializable per-node rendering intent. Plain data only — named fields, no GPU
 // handles and no function references — so a material round-trips through scene
@@ -29,7 +29,7 @@ import type { EntityRaw, EntityRuntime, EntityRuntimeKey, EntityWithoutRuntime, 
 // SelectionState, GizmoState and the controller types.
 export declare const MaterialDimensionKey: unique symbol;
 
-export interface Material extends EntityRaw {
+export interface Material extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   readonly kind: Kind;
   // The authored material name — an importer preserves the source file's material identity here
@@ -46,6 +46,6 @@ export type MaterialLike = EntityWithoutRuntime<Material>;
 // Per-node, material-specific data (the companion to HasMaterial.material). Plain serializable
 // data a material consumes per node. Its concrete shape is defined by the material kind that reads
 // it.
-export interface MaterialData extends EntityRaw {
+export interface MaterialData extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }

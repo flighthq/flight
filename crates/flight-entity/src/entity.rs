@@ -1,7 +1,5 @@
 //! flight-compiler: target-native
-//! flight-compiler: contract Entity allocateEntity attachEntityWrapper getEntityWrapperAs
-//! flight-compiler: root Entity
-//! flight-compiler: typescript-only attachEntityWrapper getEntityWrapperAs
+//! flight-compiler: contract allocateEntity
 
 /// The single named allocation hook (D12; TS `allocateEntity`): returns a value of the entity
 /// type with an empty runtime slot, ready for `initialize_*`.

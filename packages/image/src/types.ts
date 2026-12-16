@@ -1,5 +1,5 @@
 import type { Bitmap } from '@flighthq/bitmap/contract';
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { DecodedImage, HostImageDecodeCapabilities } from '@flighthq/image-codec/contract';
 import type { ResourceResolutionState } from '@flighthq/resource/contract';
@@ -13,7 +13,7 @@ import type {
   TextureSource,
 } from '@flighthq/texture/contract';
 
-interface ImageEntity extends EntityRaw {
+interface ImageEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

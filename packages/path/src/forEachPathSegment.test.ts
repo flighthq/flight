@@ -10,9 +10,9 @@ import {
   createPath,
   forEachPathSegment,
 } from './contract.ts';
-import type { PathRaw, PathSegment } from './contract.ts';
+import type { Path, PathSegment } from './contract.ts';
 
-function tsWirePath(commands: number[], data: number[]): PathRaw {
+function tsWirePath(commands: number[], data: number[]): Path {
   let path = createPath('nonZero');
   path.commands = commands;
   path.data = data;

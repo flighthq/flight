@@ -1,11 +1,11 @@
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 import type { RandomSource } from '@flighthq/math/contract';
 import type { HasAppearance, HasColorScaleBias, HasTransform2D } from '@flighthq/node/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 import type { ParticleEmitterConfig } from './ParticleEmitterConfig.ts';
 
-export interface ParticleEmitterState extends EntityRaw {
+export interface ParticleEmitterState extends Entity {
   burstTimer: number;
   colorBirth: Float32Array;
   colorDeath: Float32Array;
@@ -36,7 +36,7 @@ export interface ParticleSpawnEvent {
   z: number;
 }
 
-export interface ParticleEmitterSignals extends EntityRaw {
+export interface ParticleEmitterSignals extends Entity {
   onEmitterComplete: Signal<void>;
   onParticleDeath: Signal<Readonly<ParticleDeathEvent>>;
   onParticleSpawn: Signal<Readonly<ParticleSpawnEvent>>;
@@ -159,7 +159,7 @@ export const PointGravityWellForceKind = 'PointGravityWellForce';
 
 export type ParticleObject = HasTransform2D & HasAppearance & HasColorScaleBias;
 
-export interface ParticleObjectsState extends EntityRaw {
+export interface ParticleObjectsState extends Entity {
   burstTimer: number;
   emitterAge: number;
   lifetimes: Float32Array;

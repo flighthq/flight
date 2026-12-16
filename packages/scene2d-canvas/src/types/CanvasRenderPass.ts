@@ -1,11 +1,11 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { BlendMode } from '@flighthq/materials/contract';
 
 import type { CanvasRenderState } from './CanvasRenderState.ts';
 import type { CanvasRenderTarget } from './CanvasRenderTarget.ts';
 
 // The pooled drawing bracket for one Canvas target.
-export interface CanvasRenderPass extends EntityRaw {
+export interface CanvasRenderPass extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   context: CanvasRenderingContext2D;
   saved: CanvasSavedPassState;

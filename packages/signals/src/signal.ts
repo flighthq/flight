@@ -4,17 +4,17 @@
 import { allocateEntity } from '@flighthq/entity/contract';
 
 import { dispatchSignalData } from './emitter.ts';
-import type { SignalRaw } from './types.ts';
+import type { Signal } from './types.ts';
 
-export function createSignal<T>(): SignalRaw<T> {
-  let out: SignalRaw<T> = allocateEntity<SignalRaw<T>>();
+export function createSignal<T>(): Signal<T> {
+  let out: Signal<T> = allocateEntity<Signal<T>>();
   out.emit = (_unused0: T) => {};
   out.data = undefined;
   initializeSignal(out);
   return out;
 }
 
-export function initializeSignal<T>(out: SignalRaw<T>): void {
+export function initializeSignal<T>(out: Signal<T>): void {
   out.data = undefined;
   installDefaultSignalEmitter(out);
 }
@@ -22,7 +22,7 @@ export function initializeSignal<T>(out: SignalRaw<T>): void {
 /**
  * Restores native D4 dispatch without holding an emitter-cell lock during callbacks.
  */
-function installDefaultSignalEmitter<T>(signal: SignalRaw<T>): void {
+function installDefaultSignalEmitter<T>(signal: Signal<T>): void {
   const dispatchSignal = Object.defineProperties(
     { ...signal },
     {

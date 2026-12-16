@@ -19,7 +19,6 @@ mod get_path_point_at_distance;
 mod get_path_segment_at_parameter;
 mod get_path_signed_area;
 mod path;
-mod path_compat;
 mod path_mesh_pool;
 mod path_morph;
 mod path_morph_geometry;

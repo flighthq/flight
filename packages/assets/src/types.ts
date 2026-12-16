@@ -1,10 +1,10 @@
 // The assets-owned contracts.
 
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
-interface AssetsEntity extends EntityRaw {
+interface AssetsEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

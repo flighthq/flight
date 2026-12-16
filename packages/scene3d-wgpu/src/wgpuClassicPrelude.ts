@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { WgpuShaderStage, getWgpuColorAdjustmentMaterialFeature } from '@flighthq/render-wgpu/contract';
 import type {
   WgpuBindGroup,
@@ -35,8 +35,8 @@ export function bindWgpuClassicSurface(
   state: WgpuRenderState,
   pipeline: Readonly<WgpuClassicPipeline>,
   materialKey: object,
-  diffuse: Readonly<LinearColorRaw>,
-  specular: Readonly<LinearColorRaw>,
+  diffuse: Readonly<LinearColor>,
+  specular: Readonly<LinearColor>,
   shininess: number,
   alphaCutoff: number,
   diffuseMap: Readonly<Texture> | null,

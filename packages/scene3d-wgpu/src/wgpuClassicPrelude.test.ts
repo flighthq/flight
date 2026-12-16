@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor } from '@flighthq/color/contract';
 import type { ImageResource } from '@flighthq/image/contract';
 import type { WgpuColorAdjustmentMaterialFeature } from '@flighthq/scene2d-wgpu/contract';
@@ -16,7 +16,7 @@ import {
 import { getWgpuScene3DRuntime } from './wgpuScene3DRuntime.ts';
 import { makeWgpuScene3DState, makeWgpuSkinningAdapter } from './wgpuScene3DTestHelper.ts';
 
-function makeLinearColor(r: number, g: number, b: number, a: number): LinearColorRaw {
+function makeLinearColor(r: number, g: number, b: number, a: number): LinearColor {
   const color = allocateLinearColor();
   color.r = r;
   color.g = g;

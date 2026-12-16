@@ -39,27 +39,27 @@ use super::{
     SHARED_IDENTITY_FIELD_MARKER, SHARED_IDENTITY_RETURN_MARKER, SLICE_ARGUMENT_MARKER,
     SOURCE_TYPE_PATH_CONTEXT_MARKER, STRING_EXPRESSION_MARKER, STRING_FIELD_MARKER,
     STRING_RETURN_MARKER, STRING_UNION_MARKER, STRUCT_FIELD_TYPE_MARKER, STRUCT_OWNER_MARKER,
-    STRUCT_RETURN_MARKER, SourceAccess, TARGET_NATIVE_ENTITY_MARKER, TYPE_ALIAS_DEFINITION_MARKER,
-    TYPE_ALIAS_GENERICS_MARKER, TYPE_ALIAS_OWNER_MARKER, TYPED_ARRAY_FIELD_MARKER,
-    TYPED_ARRAY_SEQUENCE_FIELD_MARKER, UNSIGNED_INTEGER_LOCAL_MARKER, USE_BINDING_MARKER,
-    USE_GLOB_MARKER, VEC_CLONE_ARGUMENT_MARKER, VEC_CLONE_EXPRESSION_MARKER,
-    VITEST_ENUM_CANDIDATE_MARKER, VITEST_ENUM_OWNER_MARKER, VITEST_FUNCTION_CANDIDATE_MARKER,
-    VITEST_FUNCTION_RETURN_CANDIDATE_MARKER, VITEST_FUNCTION_RETURN_UNRESOLVED_MARKER,
-    VITEST_PUBLIC_FUNCTION_MARKER, VITEST_STRUCT_CANDIDATE_MARKER, VITEST_STRUCT_LOCAL_MARKER,
-    VITEST_STRUCT_OWNER_MARKER, VITEST_STRUCT_RETURN_MARKER, argument_is_nullable_guard,
-    argument_is_option, bind_lexical_pattern, binding_fact_for_type, binding_fact_marker,
-    call_turbofish_is_json_value, callable_parameter_types, collect_definitely_assigned_fields,
-    contract_export_rules, cross_crate_symbols, custom_default_field_values,
-    data_union_variant_categories, default_object_literal, direct_lock_guard_receiver,
-    emit_path_type_arguments, entity_allocation_of, entity_field_default,
-    entity_runtime_state_store, erased_shared_cell_payload, exact_mutable_scalar_reference,
-    expression_is_json_value, expression_is_known_boolean, expression_is_known_string,
-    expression_is_option_of_json_value, expression_is_plain_place, external_struct_type_in,
-    fixed_buffer_type, fixed_typed_array_type, hash_collection_type, initializer_prefix_fields,
-    insert_data_union_context, insert_data_union_context_for, insert_export_name_context,
-    insert_lexical_binding_context, insert_program_type_path_context,
-    insert_record_map_local_context, insert_typed_array_constant_context, is_crate_wide, is_public,
-    js_string_literal, leading_mutable_entity_parameter, lexical_binding, local_pattern_binding_id,
+    STRUCT_RETURN_MARKER, SourceAccess, TYPE_ALIAS_DEFINITION_MARKER, TYPE_ALIAS_GENERICS_MARKER,
+    TYPE_ALIAS_OWNER_MARKER, TYPED_ARRAY_FIELD_MARKER, TYPED_ARRAY_SEQUENCE_FIELD_MARKER,
+    UNSIGNED_INTEGER_LOCAL_MARKER, USE_BINDING_MARKER, USE_GLOB_MARKER, VEC_CLONE_ARGUMENT_MARKER,
+    VEC_CLONE_EXPRESSION_MARKER, VITEST_ENUM_CANDIDATE_MARKER, VITEST_ENUM_OWNER_MARKER,
+    VITEST_FUNCTION_CANDIDATE_MARKER, VITEST_FUNCTION_RETURN_CANDIDATE_MARKER,
+    VITEST_FUNCTION_RETURN_UNRESOLVED_MARKER, VITEST_PUBLIC_FUNCTION_MARKER,
+    VITEST_STRUCT_CANDIDATE_MARKER, VITEST_STRUCT_LOCAL_MARKER, VITEST_STRUCT_OWNER_MARKER,
+    VITEST_STRUCT_RETURN_MARKER, argument_is_nullable_guard, argument_is_option,
+    bind_lexical_pattern, binding_fact_for_type, binding_fact_marker, call_turbofish_is_json_value,
+    callable_parameter_types, collect_definitely_assigned_fields, contract_export_rules,
+    cross_crate_symbols, custom_default_field_values, data_union_variant_categories,
+    default_object_literal, direct_lock_guard_receiver, emit_path_type_arguments,
+    entity_allocation_of, entity_field_default, entity_runtime_state_store,
+    erased_shared_cell_payload, exact_mutable_scalar_reference, expression_is_json_value,
+    expression_is_known_boolean, expression_is_known_string, expression_is_option_of_json_value,
+    expression_is_plain_place, external_struct_type_in, fixed_buffer_type, fixed_typed_array_type,
+    hash_collection_type, initializer_prefix_fields, insert_data_union_context,
+    insert_data_union_context_for, insert_export_name_context, insert_lexical_binding_context,
+    insert_program_type_path_context, insert_record_map_local_context,
+    insert_typed_array_constant_context, is_crate_wide, is_public, js_string_literal,
+    leading_mutable_entity_parameter, lexical_binding, local_pattern_binding_id,
     local_pattern_name, module_identity_segments, named_type, option_inner_type, owner_marker,
     path_owner_and_member, peel_wrapper_type_name, primitive_type_identity, provenance_bindings,
     provenance_import_rules, public_module_bindings, resolve_import_rules,
@@ -1108,14 +1108,6 @@ pub(super) fn generation_context_with_types(
             &public_struct_module_bindings,
         );
         context.extend(program.entities.iter().cloned());
-        if program.source_mode == crate::SourceMode::TargetNative {
-            context.extend(
-                program
-                    .entities
-                    .iter()
-                    .map(|entity| format!("{TARGET_NATIVE_ENTITY_MARKER}{entity}")),
-            );
-        }
         context.extend(
             program
                 .frozen_objects
@@ -1488,7 +1480,7 @@ pub(super) fn generation_context_with_types(
             if !entity_types.contains(&entity) {
                 continue;
             }
-            let typescript_type = format!("{entity}Raw");
+            let typescript_type = entity.clone();
             for field in &structure.fields {
                 if !is_public(&field.vis) {
                     continue;
@@ -1534,7 +1526,7 @@ pub(super) fn generation_context_with_types(
             if !entity_types.contains(&entity) {
                 continue;
             }
-            let typescript_type = format!("{entity}Raw");
+            let typescript_type = entity.clone();
             for impl_item in &program.facts.impls {
                 let Some(overrides) = custom_default_field_values(impl_item, structure) else {
                     continue;
@@ -1563,7 +1555,7 @@ pub(super) fn generation_context_with_types(
             );
             for field in assigned_fields {
                 context.insert(format!(
-                    "{ENTITY_DEFINITELY_INITIALIZED_FIELD_MARKER}{}:{entity}Raw:{}",
+                    "{ENTITY_DEFINITELY_INITIALIZED_FIELD_MARKER}{}:{entity}:{}",
                     function.sig.ident,
                     snake_to_lower_camel(&field)
                 ));
@@ -1571,7 +1563,7 @@ pub(super) fn generation_context_with_types(
             if function.sig.asyncness.is_none() {
                 for field in initializer_prefix_fields(&function.block.stmts, &parameter) {
                     context.insert(format!(
-                        "{ENTITY_INITIALIZER_PREFIX_FIELD_MARKER}{}:{entity}Raw:{}",
+                        "{ENTITY_INITIALIZER_PREFIX_FIELD_MARKER}{}:{entity}:{}",
                         function.sig.ident,
                         snake_to_lower_camel(&field)
                     ));
@@ -1729,7 +1721,7 @@ pub(super) fn generation_context_with_types(
             if !entity_types.contains(entity_name) {
                 continue;
             }
-            let inner_ts_type = format!("{entity_name}Raw");
+            let inner_ts_type = entity_name.to_string();
             let inner_unsupported_prefix =
                 format!("{ENTITY_UNSUPPORTED_DEFAULT_FIELD_MARKER}{inner_ts_type}:");
             if context

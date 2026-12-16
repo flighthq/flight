@@ -1,5 +1,5 @@
 import { allocateEntity } from '@flighthq/entity/contract';
-import type { EntityConstruction, EntityRaw } from '@flighthq/entity/contract';
+import type { EntityConstruction, Entity } from '@flighthq/entity/contract';
 import { clearSignal, createSignal, emitSignal } from '@flighthq/signals/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
@@ -134,12 +134,12 @@ interface MidiSubscriptionRuntime {
   disposeCompleted: boolean;
   disposed: boolean;
   generation: number;
-  ownerSubscriptions: Set<EntityRaw> | null;
+  ownerSubscriptions: Set<Entity> | null;
 }
 
-const subscriptionStates = new WeakMap<EntityRaw, MidiSubscriptionRuntime>();
+const subscriptionStates = new WeakMap<Entity, MidiSubscriptionRuntime>();
 
-function createMidiSubscription<Subscription extends EntityRaw>(
+function createMidiSubscription<Subscription extends Entity>(
   init: (out: EntityConstruction<Subscription>) => void,
 ): Subscription {
   const subscription = allocateEntity<Subscription>();
@@ -155,7 +155,7 @@ function createMidiSubscription<Subscription extends EntityRaw>(
   return subscription;
 }
 
-async function attachMidiSubscription<Subscription extends EntityRaw, Arguments extends unknown[]>(
+async function attachMidiSubscription<Subscription extends Entity, Arguments extends unknown[]>(
   subscription: Subscription,
   ownerSubscriptions: Set<Subscription>,
   attach: MidiAttach<Arguments>,
@@ -176,7 +176,7 @@ async function attachMidiSubscription<Subscription extends EntityRaw, Arguments 
     if (runtime.disposed) return attachFailure();
   }
   const generation = ++runtime.generation;
-  runtime.ownerSubscriptions = ownerSubscriptions as Set<EntityRaw>;
+  runtime.ownerSubscriptions = ownerSubscriptions as Set<Entity>;
   ownerSubscriptions.add(subscription);
   const attaching = performMidiAttach(subscription, runtime, generation, attach, listener);
   runtime.attaching = attaching;
@@ -186,7 +186,7 @@ async function attachMidiSubscription<Subscription extends EntityRaw, Arguments 
 }
 
 async function performMidiAttach<Arguments extends unknown[]>(
-  subscription: EntityRaw,
+  subscription: Entity,
   runtime: MidiSubscriptionRuntime,
   generation: number,
   attach: MidiAttach<Arguments>,
@@ -212,7 +212,7 @@ async function performMidiAttach<Arguments extends unknown[]>(
   return { reason: 'ok' };
 }
 
-async function detachMidiSubscription(subscription: EntityRaw): Promise<MidiSubscriptionDetachOutcome> {
+async function detachMidiSubscription(subscription: Entity): Promise<MidiSubscriptionDetachOutcome> {
   const runtime = subscriptionStates.get(subscription);
   if (runtime === undefined) return { reason: 'not-attached' };
   runtime.generation++;
@@ -232,7 +232,7 @@ async function detachMidiSubscription(subscription: EntityRaw): Promise<MidiSubs
 }
 
 async function disposeMidiSubscription<Payload>(
-  subscription: EntityRaw,
+  subscription: Entity,
   signal: Signal<Payload>,
 ): Promise<MidiSubscriptionDisposeOutcome> {
   const runtime = subscriptionStates.get(subscription);
@@ -267,17 +267,14 @@ async function releaseMidiAttachment(attachment: MidiEventAttachment): Promise<b
   }
 }
 
-async function releaseTrackedMidiAttachment(
-  subscription: EntityRaw,
-  runtime: MidiSubscriptionRuntime,
-): Promise<boolean> {
+async function releaseTrackedMidiAttachment(subscription: Entity, runtime: MidiSubscriptionRuntime): Promise<boolean> {
   if (runtime.attachment === null || !(await releaseMidiAttachment(runtime.attachment))) return false;
   runtime.attachment = null;
   untrackMidiSubscription(subscription, runtime);
   return true;
 }
 
-function untrackMidiSubscription(subscription: EntityRaw, runtime: MidiSubscriptionRuntime): void {
+function untrackMidiSubscription(subscription: Entity, runtime: MidiSubscriptionRuntime): void {
   runtime.ownerSubscriptions?.delete(subscription);
   runtime.ownerSubscriptions = null;
 }

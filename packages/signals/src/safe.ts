@@ -3,7 +3,7 @@
 
 import { signalDataCancelled } from './emitter.ts';
 import { compactSignalData } from './slot.ts';
-import type { SignalData, SignalRaw, SignalSlot, SlotId } from './types.ts';
+import type { SignalData, Signal, SignalSlot, SlotId } from './types.ts';
 
 /**
  * Emits to the priority-ordered set captured at emission start (TS `emitSignalSafe`).
@@ -13,7 +13,7 @@ import type { SignalData, SignalRaw, SignalSlot, SlotId } from './types.ts';
  * their own snapshot. Once registrations are consumed before they are invoked, so a nested
  * safe emission cannot repeat one.
  */
-export function emitSignalSafe<T>(signal: SignalRaw<T>, args: T): void {
+export function emitSignalSafe<T>(signal: Signal<T>, args: T): void {
   const snapshot = takeSafeSignalSnapshot(signal.data);
   if (snapshot === undefined) {
     return;

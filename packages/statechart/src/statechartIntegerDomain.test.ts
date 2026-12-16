@@ -1,6 +1,6 @@
 import { createStatechartInstance, getStatechartRegionBlend, getStatechartRegionState } from './statechart.ts';
 import { StatechartAtomicStateKind } from './types.ts';
-import type { StatechartRaw } from './types.ts';
+import type { Statechart } from './types.ts';
 
 describe('Statechart integer domain', () => {
   it('rejects a fractional authored initialStateIndex', () => {
@@ -30,7 +30,7 @@ describe('Statechart integer domain', () => {
   });
 });
 
-function chart(): Mutable<StatechartRaw> {
+function chart(): Mutable<Statechart> {
   return {
     inputs: [],
     regions: [

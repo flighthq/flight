@@ -1,10 +1,10 @@
 import { allocateEntity, writeEntityRuntime } from './entity.ts';
 import { getEntityUid, setEntityUid } from './entityUid.ts';
 import { createEntityRuntime, getEntityRuntime } from './runtime.ts';
-import type { EntityRaw, EntityRuntime } from './types.ts';
+import type { Entity, EntityRuntime } from './types.ts';
 import { EntityRuntimeKey } from './types.ts';
 
-type TestEntity = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined };
+type TestEntity = Entity & { [EntityRuntimeKey]: EntityRuntime | undefined };
 
 function createTestEntity(): TestEntity {
   return allocateEntity<TestEntity>();

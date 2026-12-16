@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor, unpackColorToLinear } from '@flighthq/color/contract';
 import { resolveGlTexture } from '@flighthq/render-gl/contract';
 import type { GlModifierBindContext, GlModifierSnippet } from '@flighthq/render-gl/contract';
@@ -460,4 +460,4 @@ function isEmissiveGated(modifier: Readonly<EmissiveModifier>): boolean {
   return modifier.facing !== undefined && modifier.facing !== EmissiveModifierFacing.Ignore;
 }
 
-const scratchRgba: LinearColorRaw = allocateLinearColor();
+const scratchRgba: LinearColor = allocateLinearColor();

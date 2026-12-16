@@ -1,5 +1,5 @@
 import type { AnimationClip } from '@flighthq/animation/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { ImageResource } from '@flighthq/image/contract';
 import type { DisplayObject } from '@flighthq/scene2d/contract';
 
@@ -18,7 +18,7 @@ export interface LottieDocumentImportOptions {
   shapeItemHandlers?: LottieShapeItemHandlerEntry[];
 }
 
-export interface LottieDocumentImportResult extends EntityRaw {
+export interface LottieDocumentImportResult extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   advancedBlends: LottieAdvancedBlend[];
   clip: AnimationClip;

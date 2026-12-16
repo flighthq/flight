@@ -267,7 +267,7 @@ pub(super) fn emit_entity_runtime_state_stores(
             .find(|structure| structure.ident == owner.as_str())
             .expect("entity runtime state owner was validated");
         let key = if structure.generics.params.is_empty() {
-            format!("Readonly<{owner}Raw>")
+            format!("Readonly<{owner}>")
         } else {
             // One store serves every monomorphization. Entity identity is the only key fact the
             // runtime needs, and spelling a particular generic substitution would be unsound.

@@ -1,4 +1,4 @@
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor } from '@flighthq/color/contract';
 
 import type { WgpuToonDefineKey } from './contract.scene3d-wgpu-types.ts';
@@ -13,7 +13,7 @@ import {
 } from './wgpuToonPrelude.ts';
 
 const FLAT: WgpuToonDefineKey = { alphaMaskEnabled: false, doubleSided: false, hasBaseColorMap: false, hasRamp: false };
-const COLOR: LinearColorRaw = allocateLinearColor();
+const COLOR: LinearColor = allocateLinearColor();
 COLOR.r = 0.5;
 COLOR.g = 0.25;
 COLOR.b = 0.1;

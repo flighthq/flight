@@ -2,7 +2,7 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import { flattenPath } from './flattenPath.ts';
-import type { Path } from './pathCompat.ts';
+import type { Path } from './path.ts';
 
 /**
  * Contour orientation result.

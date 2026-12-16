@@ -1,5 +1,5 @@
 import type { PathMesh, PathMeshTyped } from './path.ts';
-import type { Path } from './pathCompat.ts';
+import type { Path } from './path.ts';
 import { tessellatePathInto } from './tessellatePath.ts';
 import { tessellatePathTypedInto } from './tessellatePathTyped.ts';
 

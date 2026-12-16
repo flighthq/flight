@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { ImportDiagnostic } from '@flighthq/importdiagnostics/contract';
 import type { MeshGeometry } from '@flighthq/meshgeometry/contract';
@@ -105,7 +105,7 @@ export interface Awd2ParseState extends Awd2BlockEntity {
   readonly view: DataView;
 }
 
-interface Awd2BlockEntity extends EntityRaw {
+interface Awd2BlockEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

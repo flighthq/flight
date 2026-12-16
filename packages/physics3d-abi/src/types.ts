@@ -1,9 +1,9 @@
 import type { CollisionBuiltInShape3D } from '@flighthq/collision/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity as EntityBase, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Physics3DQueryFilter } from '@flighthq/physics3d/contract';
 import type { SpatialAabb3D } from '@flighthq/spatial/contract';
 
-interface Entity extends EntityRaw {
+interface Entity extends EntityBase {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

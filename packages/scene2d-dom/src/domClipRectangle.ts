@@ -1,6 +1,6 @@
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { MatrixLike, RectangleLike } from '@flighthq/geometry/contract';
 import type { RenderProxy2D } from '@flighthq/render/contract';
 
@@ -196,4 +196,4 @@ const domClipHooksImpl: DomClipHooks = {
   },
 };
 
-type DomScene2DRectangleEntity = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined };
+type DomScene2DRectangleEntity = Entity & { [EntityRuntimeKey]: EntityRuntime | undefined };

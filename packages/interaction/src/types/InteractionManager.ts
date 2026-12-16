@@ -1,6 +1,6 @@
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { PointerType } from '@flighthq/input/contract';
-import type { InputSignalsRaw as InputSignals } from '@flighthq/input/contract';
+import type { InputSignals } from '@flighthq/input/contract';
 import type { Node, NodeAny, NodeFields } from '@flighthq/node/contract';
 import type { SlotId } from '@flighthq/signals/contract';
 import type { SpatialIndex2D } from '@flighthq/spatial/contract';

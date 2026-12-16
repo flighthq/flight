@@ -1,9 +1,9 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { FontResource } from '@flighthq/font/contract';
 import type { Signal } from '@flighthq/signals/contract';
 import type { FontVariation, TextFormat } from '@flighthq/textformat/contract';
 
-interface TextShaperEntity extends EntityRaw {
+interface TextShaperEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

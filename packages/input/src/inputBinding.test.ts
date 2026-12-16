@@ -53,7 +53,7 @@ import type {
   InputGamepadButtonData,
   InputGamepadConnectData,
   InputKeyboardData,
-  InputManagerRaw,
+  InputManager,
   InputPointerData,
   InputTextCandidateRectangle,
   InputTextData,
@@ -397,7 +397,7 @@ describe('detachWheelInput', () => {
 
 describe('dispatchInputGamepadAxisMove', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data: InputGamepadAxisData = { axis: 1, gamepad: 2, timeStamp: 3, value: 0.5 };
     expectPortableDispatch(manager.onGamepadAxisMove, (event) => dispatchInputGamepadAxisMove(manager, event), data);
   });
@@ -405,7 +405,7 @@ describe('dispatchInputGamepadAxisMove', () => {
 
 describe('dispatchInputGamepadButtonDown', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data: InputGamepadButtonData = { button: 1, gamepad: 2, timeStamp: 3, value: 1 };
     expectPortableDispatch(
       manager.onGamepadButtonDown,
@@ -417,7 +417,7 @@ describe('dispatchInputGamepadButtonDown', () => {
 
 describe('dispatchInputGamepadButtonUp', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data: InputGamepadButtonData = { button: 1, gamepad: 2, timeStamp: 3, value: 0 };
     expectPortableDispatch(manager.onGamepadButtonUp, (event) => dispatchInputGamepadButtonUp(manager, event), data);
   });
@@ -425,7 +425,7 @@ describe('dispatchInputGamepadButtonUp', () => {
 
 describe('dispatchInputGamepadConnect', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data: InputGamepadConnectData = { gamepad: 2, id: 'pad', mapping: 'standard' };
     expectPortableDispatch(manager.onGamepadConnect, (event) => dispatchInputGamepadConnect(manager, event), data);
   });
@@ -433,7 +433,7 @@ describe('dispatchInputGamepadConnect', () => {
 
 describe('dispatchInputGamepadDisconnect', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data: InputGamepadConnectData = { gamepad: 2, id: 'pad', mapping: 'standard' };
     expectPortableDispatch(
       manager.onGamepadDisconnect,
@@ -445,7 +445,7 @@ describe('dispatchInputGamepadDisconnect', () => {
 
 describe('dispatchInputKeyDown', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data = keyboardData(65);
     expectPortableDispatch(manager.onKeyDown, (event) => dispatchInputKeyDown(manager, event), data);
   });
@@ -453,7 +453,7 @@ describe('dispatchInputKeyDown', () => {
 
 describe('dispatchInputKeyUp', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data = keyboardData(65);
     expectPortableDispatch(manager.onKeyUp, (event) => dispatchInputKeyUp(manager, event), data);
   });
@@ -461,7 +461,7 @@ describe('dispatchInputKeyUp', () => {
 
 describe('dispatchInputPointerCancel', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data = pointerData(1);
     expectPortableDispatch(manager.onPointerCancel, (event) => dispatchInputPointerCancel(manager, event), data);
   });
@@ -469,7 +469,7 @@ describe('dispatchInputPointerCancel', () => {
 
 describe('dispatchInputPointerDown', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data = pointerData(1);
     expectPortableDispatch(manager.onPointerDown, (event) => dispatchInputPointerDown(manager, event), data);
   });
@@ -477,7 +477,7 @@ describe('dispatchInputPointerDown', () => {
 
 describe('dispatchInputPointerEnter', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data = pointerData(1);
     expectPortableDispatch(manager.onPointerEnter, (event) => dispatchInputPointerEnter(manager, event), data);
   });
@@ -485,7 +485,7 @@ describe('dispatchInputPointerEnter', () => {
 
 describe('dispatchInputPointerLeave', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data = pointerData(1);
     expectPortableDispatch(manager.onPointerLeave, (event) => dispatchInputPointerLeave(manager, event), data);
   });
@@ -493,7 +493,7 @@ describe('dispatchInputPointerLeave', () => {
 
 describe('dispatchInputPointerMove', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data = pointerData(1);
     expectPortableDispatch(manager.onPointerMove, (event) => dispatchInputPointerMove(manager, event), data);
   });
@@ -501,7 +501,7 @@ describe('dispatchInputPointerMove', () => {
 
 describe('dispatchInputPointerMoveRelative', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data = pointerData(1);
     expectPortableDispatch(
       manager.onPointerMoveRelative,
@@ -513,7 +513,7 @@ describe('dispatchInputPointerMoveRelative', () => {
 
 describe('dispatchInputPointerUp', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data = pointerData(1);
     expectPortableDispatch(manager.onPointerUp, (event) => dispatchInputPointerUp(manager, event), data);
   });
@@ -521,7 +521,7 @@ describe('dispatchInputPointerUp', () => {
 
 describe('dispatchInputTextEdit', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data: InputTextData = { isComposing: true, selectionBeginIndex: 0, selectionEndIndex: 2, text: 'ab' };
     expectPortableDispatch(manager.onTextEdit, (event) => dispatchInputTextEdit(manager, event), data);
   });
@@ -529,7 +529,7 @@ describe('dispatchInputTextEdit', () => {
 
 describe('dispatchInputTextInput', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data: InputTextData = { isComposing: false, selectionBeginIndex: -1, selectionEndIndex: -1, text: 'ab' };
     expectPortableDispatch(manager.onTextInput, (event) => dispatchInputTextInput(manager, event), data);
   });
@@ -537,7 +537,7 @@ describe('dispatchInputTextInput', () => {
 
 describe('dispatchInputWheel', () => {
   it('emits the normalized event through the manager signal', () => {
-    const manager: InputManagerRaw = createInputManager();
+    const manager: InputManager = createInputManager();
     const data = pointerData(1);
     expectPortableDispatch(manager.onWheel, (event) => dispatchInputWheel(manager, event), data);
   });

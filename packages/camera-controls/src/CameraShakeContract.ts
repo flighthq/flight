@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 
 // Trauma-based camera shake: accumulate `trauma` (0–1) from game events, and each `updateCameraShake`
 // call decays it and writes a deterministic offset into an output vector. Intensity is `trauma²`
@@ -7,7 +7,7 @@ import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entit
 //
 // The offset output is additive — apply it AFTER the camera's base transform (orbit, follow, etc.).
 // Translation is in world units; rotation is degrees (authoring layer convention).
-export interface CameraShake extends EntityRaw {
+export interface CameraShake extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   // Current trauma level, clamped to [0, 1]. Accumulate with `addCameraShakeTrauma`.
   trauma: number;
@@ -31,7 +31,7 @@ export interface CameraShakeOptions {
 }
 
 // Additive offset produced by `updateCameraShake`. Apply after the camera's base transform.
-export interface CameraShakeOffset extends EntityRaw {
+export interface CameraShakeOffset extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   rotationX: number;
   rotationY: number;

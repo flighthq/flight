@@ -1,7 +1,7 @@
 // Generated from crates/flight-selection/src/types.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-import type { EntityRaw } from '@flighthq/entity/contract';
+import type { Entity } from '@flighthq/entity/contract';
 import type { Rectangle } from '@flighthq/geometry/contract';
 import type { NodeRef } from '@flighthq/node/contract';
 import type { Path } from '@flighthq/path/contract';
@@ -11,7 +11,7 @@ import type { SelectionSignals } from './selectionCompatTypes.ts';
 /**
  * Whether a marquee accepts intersecting bounds or only fully enclosed bounds.
  */
-export enum MarqueeSelectionModeRaw {
+export enum MarqueeSelectionMode {
   Contain = 'contain',
   Intersect = 'intersect',
 }
@@ -19,7 +19,7 @@ export enum MarqueeSelectionModeRaw {
 /**
  * Opaque freeform gesture state (TS `LassoSelection`).
  */
-export interface LassoSelectionRaw extends EntityRaw {}
+export interface LassoSelection extends Entity {}
 
 /**
  * The private lasso gesture runtime tier (TS `LassoSelectionRuntime`).
@@ -32,7 +32,7 @@ export interface LassoSelectionRuntime {
 /**
  * Opaque rubber-band gesture state (TS `MarqueeSelection`).
  */
-export interface MarqueeSelectionRaw extends EntityRaw {}
+export interface MarqueeSelection extends Entity {}
 
 /**
  * The private marquee gesture runtime tier (TS `MarqueeSelectionRuntime`).
@@ -47,7 +47,7 @@ export interface MarqueeSelectionRuntime {
 /**
  * Pointer modifiers consumed by the base selection policy.
  */
-export interface SelectionModifierStateRaw {
+export interface SelectionModifierState {
   altKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
@@ -57,7 +57,7 @@ export interface SelectionModifierStateRaw {
 /**
  * Ordered node selection. Contents are mutated only through this crate's functions.
  */
-export interface SelectionStateRaw extends EntityRaw {}
+export interface SelectionState extends Entity {}
 
 /**
  * The private ordered-selection runtime tier (TS `SelectionStateRuntime`).
@@ -70,19 +70,16 @@ export interface SelectionStateRuntime {
 }
 
 // Crate-private `LassoSelection.state`, keyed by entity identity and reachable only from this package's modules.
-const lassoSelectionStateStore = /* @__PURE__ */ new WeakMap<Readonly<LassoSelectionRaw>, LassoSelectionRuntime>();
+const lassoSelectionStateStore = /* @__PURE__ */ new WeakMap<Readonly<LassoSelection>, LassoSelectionRuntime>();
 
 export { lassoSelectionStateStore };
 
 // Crate-private `MarqueeSelection.state`, keyed by entity identity and reachable only from this package's modules.
-const marqueeSelectionStateStore = /* @__PURE__ */ new WeakMap<
-  Readonly<MarqueeSelectionRaw>,
-  MarqueeSelectionRuntime
->();
+const marqueeSelectionStateStore = /* @__PURE__ */ new WeakMap<Readonly<MarqueeSelection>, MarqueeSelectionRuntime>();
 
 export { marqueeSelectionStateStore };
 
 // Crate-private `SelectionState.state`, keyed by entity identity and reachable only from this package's modules.
-const selectionStateStateStore = /* @__PURE__ */ new WeakMap<Readonly<SelectionStateRaw>, SelectionStateRuntime>();
+const selectionStateStateStore = /* @__PURE__ */ new WeakMap<Readonly<SelectionState>, SelectionStateRuntime>();
 
 export { selectionStateStateStore };

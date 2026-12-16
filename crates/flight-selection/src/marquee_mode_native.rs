@@ -1,25 +1,25 @@
 //! flight-compiler: rust-only
 
-use crate::types::MarqueeSelectionModeRaw;
+use crate::types::MarqueeSelectionMode;
 
 // flight-lint: allow(conform-extra) D9e exact closed-string serialization helper
-pub fn get_marquee_selection_mode_string(value: MarqueeSelectionModeRaw) -> &'static str {
+pub fn get_marquee_selection_mode_string(value: MarqueeSelectionMode) -> &'static str {
     return match value {
-        MarqueeSelectionModeRaw::Contain => "contain",
-        MarqueeSelectionModeRaw::Intersect => "intersect",
+        MarqueeSelectionMode::Contain => "contain",
+        MarqueeSelectionMode::Intersect => "intersect",
     };
 }
 
 // flight-lint: allow(conform-extra) D9e exact closed-string parsing helper
-pub fn parse_marquee_selection_mode(value: &str) -> Option<MarqueeSelectionModeRaw> {
+pub fn parse_marquee_selection_mode(value: &str) -> Option<MarqueeSelectionMode> {
     return match value {
-        "contain" => Some(MarqueeSelectionModeRaw::Contain),
-        "intersect" => Some(MarqueeSelectionModeRaw::Intersect),
+        "contain" => Some(MarqueeSelectionMode::Contain),
+        "intersect" => Some(MarqueeSelectionMode::Intersect),
         _ => None,
     };
 }
 
-impl MarqueeSelectionModeRaw {
+impl MarqueeSelectionMode {
     pub fn as_str(self) -> &'static str {
         return get_marquee_selection_mode_string(self);
     }

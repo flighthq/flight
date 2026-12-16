@@ -1,5 +1,5 @@
 import { readEntityRuntime, writeEntityRuntime } from './entity.ts';
-import type { EntityRaw, EntityRuntime, EntityRuntimeWriteGuard, EntityRuntimeWriteSlot } from './types.ts';
+import type { Entity, EntityRuntime, EntityRuntimeWriteGuard, EntityRuntimeWriteSlot } from './types.ts';
 import { EntityRuntimeKey } from './types.ts';
 
 // Returns true if entity runtime guards have been enabled via enableEntityRuntimeGuards.
@@ -10,7 +10,7 @@ export function areEntityRuntimeGuardsEnabled(): boolean {
 // Creates a guarded entity that warns when the runtime slot is written directly rather
 // than through a public helper such as attachEntityBinding. Only active when guards are
 // enabled via enableEntityRuntimeGuards.
-export function createGuardedEntity<Type extends EntityRaw>(
+export function createGuardedEntity<Type extends Entity>(
   entity: Type,
 ): Type & { [EntityRuntimeKey]: EntityRuntime | undefined } {
   writeEntityRuntime(entity, readEntityRuntime(entity));

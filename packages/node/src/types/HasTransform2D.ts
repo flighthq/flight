@@ -1,9 +1,9 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Matrix } from '@flighthq/geometry/contract';
 
 import type { NodeOf, NodeFields } from './Node.ts';
 
-export interface HasTransform2D extends EntityRaw {
+export interface HasTransform2D extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   /**
    * Local pivot point that rotation and scale turn around and that aligns to (`x`, `y`). In local

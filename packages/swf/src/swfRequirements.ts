@@ -1,6 +1,6 @@
 import type { HostDecompressDeflateCapability, HostDecompressLzmaCapability } from '@flighthq/compression/contract';
 import { createRequirementSet } from '@flighthq/requirement/contract';
-import type { Requirement, RequirementSetRaw as RequirementSet } from '@flighthq/requirement/contract';
+import type { Requirement, RequirementSet } from '@flighthq/requirement/contract';
 import { RequirementFacet } from '@flighthq/requirement/contract';
 
 import { collectSwfContentCapabilities } from './swfContentCapabilities.ts';

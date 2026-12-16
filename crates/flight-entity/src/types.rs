@@ -1,5 +1,5 @@
 //! flight-compiler: target-native
-//! flight-compiler: root EntityRaw NonEntityCreateResult
+//! flight-compiler: root Entity NonEntityCreateResult
 //! flight-compiler: identity-alias NonEntityCreateResult descriptor
 
 use std::fmt;

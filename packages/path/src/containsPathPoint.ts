@@ -1,8 +1,8 @@
 // Generated from crates/flight-path/src/contains_path_point.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
+import type { Path } from './path.ts';
 import { PathCommand } from './path.ts';
-import type { Path } from './pathCompat.ts';
 
 const MAX_SUBDIVISION_DEPTH: number = 16;
 

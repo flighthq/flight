@@ -7,7 +7,7 @@ import {
   unregisterTestImageDimensionResolver,
 } from '@flighthq/image/contract';
 import type { HostImageCapability } from '@flighthq/image/contract';
-import type { PathMorphRaw } from '@flighthq/path/contract';
+import type { PathMorph } from '@flighthq/path/contract';
 import {
   appendPathLineTo,
   appendPathMoveTo,
@@ -127,7 +127,7 @@ describe('drawCanvasShape', () => {
     const canvas = document.createElement('canvas');
     const state = makeShapeState(canvas);
     registerNodeRenderer(state, MorphShapeKind, canvasMorphShapeRenderer);
-    const morph = allocateEntity<PathMorphRaw>();
+    const morph = allocateEntity<PathMorph>();
     initializePathMorph(morph, [], [], [], 'nonZero');
     const shape = createMorphShape(morph);
     const data = getOrCreateRenderProxy2D(state, shape);

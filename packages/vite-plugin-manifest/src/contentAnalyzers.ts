@@ -1,7 +1,7 @@
 import { BITMAP_FONT_REQUIREMENT_KEY_NAMESPACE, readBitmapFontFormatKind } from '@flighthq/bitmapfont-formats/contract';
 import { decodeUTF8 } from '@flighthq/encoding/contract';
 import { PARTICLES_REQUIREMENT_KEY_NAMESPACE, StarlingPexFormatKind } from '@flighthq/particles-formats/contract';
-import type { RequirementSetRaw } from '@flighthq/requirement/contract';
+import type { RequirementSet } from '@flighthq/requirement/contract';
 import { createRequirementSet, RequirementFacet } from '@flighthq/requirement/contract';
 import {
   isReadableLottie,
@@ -223,7 +223,7 @@ function jsonObjectAnalyzer(kind: string): ContentAnalyzer {
 // One document-format requirement, or none when the content is not the format its extension claimed. A bedrock
 // format has nothing else to say: it names one parser, and a census of what is inside the document would not
 // change which code reads it.
-function bedrockRequirementSet(kind: string | null): RequirementSetRaw {
+function bedrockRequirementSet(kind: string | null): RequirementSet {
   return createRequirementSet(
     [RequirementFacet.DocumentFormat],
     kind === null ? [] : [{ facet: RequirementFacet.DocumentFormat, key: kind }],

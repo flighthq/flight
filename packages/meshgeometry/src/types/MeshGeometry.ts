@@ -1,4 +1,4 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import type { Aabb } from '@flighthq/geometry/contract';
 
 import type { MeshMorphBindPose } from './MeshMorphBindPose.ts';
@@ -54,7 +54,7 @@ export interface MeshSubset {
 // whenever `vertices`/`indices` change so backends know to re-upload (see
 // destroyMeshGeometryGlData / destroyMeshGeometryWgpuData). GPU handles live on the paired runtime,
 // never here.
-export interface MeshGeometry extends EntityRaw {
+export interface MeshGeometry extends Entity {
   [EntityRuntimeKey]: MeshGeometryRuntime | undefined;
   bounds: Aabb | null;
   indices: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer> | null;

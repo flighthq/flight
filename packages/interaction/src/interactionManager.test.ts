@@ -1,5 +1,5 @@
 import { setRectangle } from '@flighthq/geometry/contract';
-import type { InputSignalsRaw as InputSignals } from '@flighthq/input/contract';
+import type { InputSignals } from '@flighthq/input/contract';
 import type { InputKeyboardData, InputPointerData } from '@flighthq/input/contract';
 import {
   addNodeChild,

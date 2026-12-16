@@ -1,5 +1,5 @@
 import type { Camera3D } from '@flighthq/camera/contract';
-import type { LinearColorRaw } from '@flighthq/color/contract';
+import type { LinearColor } from '@flighthq/color/contract';
 import { allocateLinearColor, packLinearChannelsToColor, unpackColorToLinear } from '@flighthq/color/contract';
 import type { Scene3DLightBlock } from '@flighthq/lighting/contract';
 import type {
@@ -139,5 +139,5 @@ function solveMetallic(diffuse: number, specular: number, oneMinusSpecularStreng
 }
 
 const DIELECTRIC_SPECULAR = 0.04;
-const scratchDiffuse: LinearColorRaw = allocateLinearColor();
-const scratchSpecular: LinearColorRaw = allocateLinearColor();
+const scratchDiffuse: LinearColor = allocateLinearColor();
+const scratchSpecular: LinearColor = allocateLinearColor();

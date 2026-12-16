@@ -2,7 +2,7 @@ import type { Rectangle } from '@flighthq/geometry/contract';
 import { createNode, createNodeRuntime, initBoundsRectangleRuntimeTrait } from '@flighthq/node/contract';
 import type { NodeRef } from '@flighthq/node/contract';
 import type { Path } from '@flighthq/path/contract';
-import type { SignalRaw } from '@flighthq/signals/contract';
+import type { Signal } from '@flighthq/signals/contract';
 
 import { findNodesInLassoSelection, findNodesInMarqueeSelection, getSelectedNodes } from './selectionCompat.ts';
 import type { LassoSelection, MarqueeSelection, MarqueeSelectionMode, SelectionState } from './selectionCompat.ts';
@@ -47,7 +47,7 @@ function optionalNodeName(node: Readonly<NodeRef> | null): string {
   return node === null ? '' : nodeName(node);
 }
 
-function signalIsInert<T>(signal: Readonly<SignalRaw<T>>): boolean {
+function signalIsInert<T>(signal: Readonly<Signal<T>>): boolean {
   return signal.data === undefined;
 }
 

@@ -41,7 +41,7 @@ mod sugar_tests {
 
     #[test]
     fn marquee_selection_mode_as_str_matches_get_marquee_selection_mode_string() {
-        let mode = MarqueeSelectionModeRaw::Contain;
+        let mode = MarqueeSelectionMode::Contain;
         assert_eq!(mode.as_str(), get_marquee_selection_mode_string(mode));
     }
 
@@ -116,17 +116,17 @@ pub(crate) fn find_nodes_in_marquee_selection_into(
     out: &mut Vec<NodeRef>,
     selection: &MarqueeSelection,
     candidates: &[NodeRef],
-    mode: Option<MarqueeSelectionModeRaw>,
+    mode: Option<MarqueeSelectionMode>,
 ) {
-    let mode = mode.unwrap_or(MarqueeSelectionModeRaw::Intersect);
+    let mode = mode.unwrap_or(MarqueeSelectionMode::Intersect);
     out.clear();
     for candidate in candidates {
         let bounds = get_node_local_bounds_rectangle(candidate);
         let is_match = match mode {
-            MarqueeSelectionModeRaw::Contain => {
+            MarqueeSelectionMode::Contain => {
                 encloses_rectangle(&selection.state.rectangle, &bounds)
             }
-            MarqueeSelectionModeRaw::Intersect => {
+            MarqueeSelectionMode::Intersect => {
                 intersects_rectangle(&selection.state.rectangle, &bounds)
             }
         };
@@ -187,7 +187,7 @@ impl MarqueeSelection {
         &self,
         out: &mut Vec<NodeRef>,
         candidates: &[NodeRef],
-        mode: Option<MarqueeSelectionModeRaw>,
+        mode: Option<MarqueeSelectionMode>,
     ) {
         find_nodes_in_marquee_selection_into(out, self, candidates, mode);
     }

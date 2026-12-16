@@ -2,10 +2,10 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 export { colorFromKelvin } from './colorFromKelvin.ts';
-export { allocateHslColor, hslToRgb, rgbToHsl } from './hslColorRaw.ts';
-export type { HslColorRaw } from './hslColorRaw.ts';
-export { allocateHsvColor, hsvToRgb, rgbToHsv } from './hsvColorRaw.ts';
-export type { HsvColorRaw } from './hsvColorRaw.ts';
+export { allocateHslColor, hslToRgb, rgbToHsl } from './hslColor.ts';
+export type { HslColor } from './hslColor.ts';
+export { allocateHsvColor, hsvToRgb, rgbToHsv } from './hsvColor.ts';
+export type { HsvColor } from './hsvColor.ts';
 export { lerpColor, lerpLinearColor } from './lerpColor.ts';
 export {
   getColorContrastRatio,
@@ -28,9 +28,6 @@ export {
   unpackColorRgba,
   unpackColorToLinear,
 } from './packColor.ts';
-export type { LinearColorRaw } from './packColor.ts';
+export type { LinearColor } from './packColor.ts';
 export { premultiplyColorAlpha, unpremultiplyColorAlpha } from './premultiplyColorAlpha.ts';
 export { linearChannelToSrgb, srgbChannelToLinear } from './srgbTransfer.ts';
-export { HslColor } from './hslColor.ts';
-export { HsvColor } from './hsvColor.ts';
-export { LinearColor } from './linearColor.ts';

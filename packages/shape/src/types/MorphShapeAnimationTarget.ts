@@ -1,9 +1,9 @@
-import type { EntityRaw, EntityRuntime } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
 
 import type { MorphShape } from './MorphShape.ts';
 
-interface ShapeEntity extends EntityRaw {
+interface ShapeEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

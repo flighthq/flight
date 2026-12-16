@@ -1,5 +1,5 @@
 import { allocateEntity, getEntityRuntime } from '@flighthq/entity/contract';
-import type { EntityConstruction, EntityRaw, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
+import type { EntityConstruction, Entity, EntityRuntime, EntityRuntimeKey } from '@flighthq/entity/contract';
 import { getNodeRuntime } from '@flighthq/node/contract';
 import { addNodeChild, getNodeChildren } from '@flighthq/node/contract';
 import type { NodeAny } from '@flighthq/node/contract';
@@ -339,4 +339,4 @@ function createEmptyResourceLookup(): FlightDocumentResourceLookup {
   return {};
 }
 
-type SceneDocumentEntity = EntityRaw & { [EntityRuntimeKey]: EntityRuntime | undefined };
+type SceneDocumentEntity = Entity & { [EntityRuntimeKey]: EntityRuntime | undefined };

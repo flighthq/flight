@@ -35,7 +35,7 @@ export {
 } from '@flighthq/clipboard';
 export * from '@flighthq/clock';
 export * from '@flighthq/color';
-export { HslColor, HsvColor, LinearColor } from '@flighthq/color';
+export type { HslColor, HsvColor, LinearColor } from '@flighthq/color';
 export * from '@flighthq/command';
 export { CompressionFraming } from '@flighthq/compression';
 export * from '@flighthq/collision';
@@ -346,8 +346,8 @@ export type {
 export * from '@flighthq/render-wgpu';
 export * from '@flighthq/resource/contract';
 export * from '@flighthq/requirement';
-export { RequirementFacet, RequirementSet } from '@flighthq/requirement';
-export type { Requirement } from '@flighthq/requirement';
+export { RequirementFacet } from '@flighthq/requirement';
+export type { Requirement, RequirementSet } from '@flighthq/requirement';
 export * from '@flighthq/registry';
 export * from '@flighthq/requirement-catalog';
 export * from '@flighthq/requirement-codegen';
@@ -407,8 +407,7 @@ export * from '@flighthq/socket';
 export * from '@flighthq/spatial';
 export * from '@flighthq/spring';
 export * from '@flighthq/statechart';
-export { Statechart, StatechartInstance } from '@flighthq/statechart';
-export type { StatechartInstanceRaw, StatechartRaw } from '@flighthq/statechart';
+export type { StatechartInstance, Statechart } from '@flighthq/statechart';
 export * from '@flighthq/spritesheet';
 export * from '@flighthq/spritesheet-formats';
 export type {
@@ -519,14 +518,13 @@ export {
   FontVariationSlant,
   FontVariationWeight,
   FontVariationWidth,
-  TextFormatRange,
 } from '@flighthq/textformat/contract';
 export type {
   FontVariation,
   TextFormat,
   TextFormatAlign,
   TextFormatListMarker,
-  TextFormatRangeRaw,
+  TextFormatRange,
 } from '@flighthq/textformat/contract';
 export * from '@flighthq/textinput';
 export * from '@flighthq/textlayout';

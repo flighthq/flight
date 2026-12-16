@@ -1,7 +1,7 @@
-import type { EntityRaw, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
+import type { Entity, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/entity/contract';
 import type { FlightDocumentToken, FlightDocumentValue } from '@flighthq/scene-document/contract';
 
-interface TokensEntity extends EntityRaw {
+interface TokensEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
 }
 

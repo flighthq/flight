@@ -27,17 +27,16 @@ export {
 } from './throttle.ts';
 export type {
   FrameTick,
+  Signal,
   SignalConnectOptions,
   SignalConnection,
   SignalData,
-  SignalRaw,
-  SignalScopeRaw,
+  SignalScope,
   SignalSlot,
   SignalThrottleOptions,
   SignalTimer,
-  SignalTimerStateRaw,
+  SignalTimerState,
   SignalTrackedConnectOptions,
   SlotId,
   TimerId,
 } from './types.ts';
-export type { Signal, SignalScope, SignalTimerState } from './signalTypes.ts';
