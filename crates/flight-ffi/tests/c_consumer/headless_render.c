@@ -61,6 +61,8 @@ typedef struct WgpuCustomRendererProbe {
   bool drew;
   bool refused_invalid;
   bool refused_pass_end;
+  bool refused_explicit_begin;
+  bool refused_callback_end;
   bool release_refused_reentry;
 } WgpuCustomRendererProbe;
 
@@ -70,6 +72,11 @@ static void draw_custom_wgpu(void *opaque, FlightWgpuCustomDrawHandle *draw) {
   probe->expired = draw;
   probe->refused_invalid = !flight_draw_wgpu_custom_triangles(draw, "this is invalid WGSL", 3);
   probe->refused_pass_end = !flight_end_wgpu_render_pass(probe->flight_pass);
+  /* A callback cannot open an explicit draw, and its lent token is neither ended nor freed: the
+   * free is a no-op, so the token still records below. */
+  probe->refused_explicit_begin = flight_begin_wgpu_custom_draw(probe->flight_pass) == NULL;
+  probe->refused_callback_end = !flight_end_wgpu_custom_draw(draw);
+  flight_free_wgpu_custom_draw(draw);
   probe->drew = flight_draw_wgpu_custom_triangles(draw, CUSTOM_WGSL, 6);
 }
 
@@ -115,6 +122,7 @@ static int verify_wgpu_custom_renderer(void *state, void *target) {
     probe.flight_pass = pass;
     CHECK(flight_render_wgpu_scene2d(pass, proxies, root, NULL));
     CHECK(probe.calls == frame + 1 && probe.drew && probe.refused_invalid && probe.refused_pass_end);
+    CHECK(probe.refused_explicit_begin && probe.refused_callback_end);
     CHECK(!flight_draw_wgpu_custom_triangles(probe.expired, CUSTOM_WGSL, 6));
     CHECK(flight_end_wgpu_render_pass(pass));
     flight_free_wgpu_render_pass_handle(pass);
@@ -135,6 +143,78 @@ static int verify_wgpu_custom_renderer(void *state, void *target) {
   flight_free_wgpu_scene_2d_render_proxies(proxies);
   flight_free_node(custom);
   flight_free_node(root);
+  return 0;
+}
+
+/* An explicit custom draw on a C-owned pass: while open it holds the pass, its commands land when
+ * it ends, Flight's own drawing after the end lands where it should (its viewport, scissor and
+ * stencil reference were restored), and a draw freed without an end discards its commands and
+ * releases the pass. */
+static int verify_wgpu_explicit_custom_draw(void *state, void *target) {
+  static const char background[] =
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"32\">"
+      "<rect width=\"48\" height=\"32\" fill=\"#ffffff\"/>"
+      "</svg>";
+  static const char foreground[] =
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"32\">"
+      "<rect x=\"24\" y=\"10\" width=\"16\" height=\"14\" fill=\"#00ff00\"/>"
+      "</svg>";
+  FlightNode *under = flight_create_scene2d_from_svg_document(background, NULL, NULL);
+  FlightNode *over = flight_create_scene2d_from_svg_document(foreground, NULL, NULL);
+  void *proxies = flight_create_wgpu_scene_2d_render_proxies();
+  void *over_proxies = flight_create_wgpu_scene_2d_render_proxies();
+  CHECK(under != NULL && over != NULL && proxies != NULL && over_proxies != NULL);
+  CHECK(flight_begin_wgpu_custom_draw(NULL) == NULL);
+  CHECK(!flight_end_wgpu_custom_draw(NULL));
+  flight_free_wgpu_custom_draw(NULL);
+
+  for (unsigned frame = 0; frame < 2; ++frame) {
+    bool ends = frame == 0;
+    CHECK(flight_prepare_wgpu_scene_2d_render(state, proxies, under));
+    CHECK(flight_prepare_wgpu_scene_2d_render(state, over_proxies, over));
+    FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, NULL);
+    CHECK(pass != NULL && flight_render_wgpu_scene2d(pass, proxies, under, NULL));
+    FlightWgpuCustomDrawHandle *draw = flight_begin_wgpu_custom_draw(pass);
+    CHECK(draw != NULL);
+    /* The open draw holds its pass: a second draw, Flight's draws and the pass end are refused,
+     * and a pass free is a no-op that leaves the pass usable once the draw closes. */
+    CHECK(flight_begin_wgpu_custom_draw(pass) == NULL);
+    CHECK(!flight_render_wgpu_scene2d(pass, proxies, under, NULL));
+    CHECK(!flight_end_wgpu_render_pass(pass));
+    flight_free_wgpu_render_pass_handle(pass);
+    CHECK(!flight_draw_wgpu_custom_triangles(draw, "this is invalid WGSL", 3));
+    CHECK(!flight_draw_wgpu_custom_triangles(draw, CUSTOM_WGSL, 4));
+    CHECK(!flight_draw_wgpu_custom_triangles(draw, NULL, 6));
+    CHECK(flight_draw_wgpu_custom_triangles(draw, CUSTOM_WGSL, 6));
+    if (ends) {
+      CHECK(flight_end_wgpu_custom_draw(draw));
+      /* An ended token is a tombstone: it records nothing and ends once. */
+      CHECK(!flight_end_wgpu_custom_draw(draw));
+      CHECK(!flight_draw_wgpu_custom_triangles(draw, CUSTOM_WGSL, 6));
+    }
+    flight_free_wgpu_custom_draw(draw);
+    flight_free_wgpu_custom_draw(draw);
+    CHECK(!flight_end_wgpu_custom_draw(draw));
+    CHECK(flight_render_wgpu_scene2d(pass, over_proxies, over, NULL));
+    CHECK(flight_end_wgpu_render_pass(pass));
+    flight_free_wgpu_render_pass_handle(pass);
+    flight_submit_wgpu_frame(state);
+
+    void *bitmap = flight_create_bitmap_from_headless_screen_render_target(target, 10000);
+    CHECK(bitmap != NULL);
+    uint32_t custom = ends ? UINT32_C(0x0000ffff) : UINT32_C(0xffffffff);
+    CHECK(flight_get_bitmap_pixel(bitmap, 12, 9) == custom);
+    CHECK(flight_get_bitmap_pixel(bitmap, 7, 5) == custom);
+    CHECK(flight_get_bitmap_pixel(bitmap, 34, 20) == UINT32_C(0x00ff00ff));
+    CHECK(flight_get_bitmap_pixel(bitmap, 38, 23) == UINT32_C(0x00ff00ff));
+    CHECK(flight_get_bitmap_pixel(bitmap, 44, 28) == UINT32_C(0xffffffff));
+    CHECK(flight_get_bitmap_pixel(bitmap, 1, 1) == UINT32_C(0xffffffff));
+    flight_free_bitmap_ref(bitmap);
+  }
+  flight_free_wgpu_scene_2d_render_proxies(over_proxies);
+  flight_free_wgpu_scene_2d_render_proxies(proxies);
+  flight_free_node(over);
+  flight_free_node(under);
   return 0;
 }
 
@@ -662,6 +742,7 @@ int main(int argc, char **argv) {
   CHECK(fclose(out) == 0);
   flight_free_bitmap_ref(bitmap);
   CHECK(verify_wgpu_custom_renderer(state, target) == 0);
+  CHECK(verify_wgpu_explicit_custom_draw(state, target) == 0);
   CHECK(verify_wgpu_vendor_blend_mode(state, target) == 0);
 
   /* Destroy the host while the render state still holds its device: the lent target is freed

@@ -662,7 +662,8 @@ fn ffi_start_locked_wgpu_render_pass_call(registry: &mut FfiWgpuRenderPassRegist
         return None;
     }
     let entry = *registry.entries.get(&token)?;
-    if entry.phase != FfiWgpuRenderPassPhase::Open {
+    // An open explicit custom draw holds its pass until the draw is ended or freed.
+    if entry.phase != FfiWgpuRenderPassPhase::Open || ffi_wgpu_custom_draw_holds_pass(token) {
         return None;
     }
     let scoped = ffi_is_wgpu_scoped_state(entry.state);
@@ -959,7 +960,10 @@ pub unsafe extern "C" fn {ffi_free}(pass: *mut {handle}) {
 "#;
 
 pub const CUSTOM_DRAW_SYMBOLS: &[&str] = &[
+    "flight_begin_wgpu_custom_draw",
     "flight_draw_wgpu_custom_triangles",
+    "flight_end_wgpu_custom_draw",
+    "flight_free_wgpu_custom_draw",
     "flight_register_wgpu_custom_node_renderer",
 ];
 
@@ -967,43 +971,146 @@ pub fn get_custom_draw_support(has_wgpu_host: bool) -> &'static str {
     if has_wgpu_host {
         return CUSTOM_DRAW_SUPPORT;
     }
-    return "\nfn ffi_wgpu_custom_callback_active() -> bool { false }\n";
+    return "\nfn ffi_wgpu_custom_callback_active() -> bool { false }\nfn ffi_wgpu_custom_draw_holds_pass(_pass: usize) -> bool { false }\n";
 }
 
 const CUSTOM_DRAW_SUPPORT: &str = r#"
-/// A callback-thread token for the command recorder of one WGPU custom draw.
+/// A token for one WGPU custom draw: lent to a custom node callback, or opened explicitly on a
+/// render pass. It is a registry token, never a pointer to memory, and is never reissued.
 pub struct WgpuCustomDrawToken {
     _token_only: [u8; 0],
 }
 
-struct FfiWgpuCustomDrawRecorder {
-    token: usize,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FfiWgpuCustomDrawPhase {
+    Open,
+    Busy,
+    Ended,
+    Stale,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FfiWgpuCustomDrawScope {
+    // Lent to a custom node callback: valid on that thread only, until the callback returns.
+    Callback(std::thread::ThreadId),
+    // Opened by flight_begin_wgpu_custom_draw on this render pass token, which it holds until it is
+    // ended or freed.
+    Explicit(usize),
+}
+
+enum FfiWgpuCustomDrawCommand {
+    Triangles(wgpu::RenderPipeline, u32),
+}
+
+struct FfiWgpuCustomDrawEntry {
+    scope: FfiWgpuCustomDrawScope,
+    phase: FfiWgpuCustomDrawPhase,
     device: wgpu::Device,
-    format: wgpu::TextureFormat,
-    stencil_depth: u32,
-    draws: Vec<(wgpu::RenderPipeline, u32)>,
+    target: flight_sdk::WgpuCustomDrawTarget,
+    commands: Vec<FfiWgpuCustomDrawCommand>,
+}
+
+// Every live draw token. A critical section only inserts, removes or assigns plain values; pipelines
+// compile and passes encode outside it. The render pass registry is never locked while this one is
+// held, so taking this one under the pass lock cannot deadlock.
+type FfiWgpuCustomDrawRegistry = std::collections::BTreeMap<usize, FfiWgpuCustomDrawEntry>;
+
+static FFI_WGPU_CUSTOM_DRAWS: std::sync::Mutex<FfiWgpuCustomDrawRegistry> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn ffi_wgpu_custom_draws() -> std::sync::MutexGuard<'static, FfiWgpuCustomDrawRegistry> {
+    return FFI_WGPU_CUSTOM_DRAWS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 }
 
 thread_local! {
     static FFI_WGPU_CUSTOM_CALLBACK_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static FFI_WGPU_CUSTOM_DRAW: std::cell::RefCell<Option<FfiWgpuCustomDrawRecorder>> = const { std::cell::RefCell::new(None) };
+    // The render pass whose own explicit draw is ending on this thread: that draw's hold does not
+    // refuse its own end.
+    static FFI_WGPU_CUSTOM_DRAW_ENDING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn ffi_wgpu_custom_callback_active() -> bool {
     return FFI_WGPU_CUSTOM_CALLBACK_ACTIVE.try_with(std::cell::Cell::get).unwrap_or(true);
 }
 
-struct FfiWgpuCustomCallbackScope;
+// Whether an open explicit draw holds `pass`: its consumers, end and free are then refused until the
+// draw is ended or freed.
+fn ffi_wgpu_custom_draw_holds_pass(pass: usize) -> bool {
+    if FFI_WGPU_CUSTOM_DRAW_ENDING.try_with(std::cell::Cell::get).unwrap_or(0) == pass {
+        return false;
+    }
+    return ffi_wgpu_custom_draws().values().any(|entry| {
+        entry.scope == FfiWgpuCustomDrawScope::Explicit(pass)
+            && matches!(entry.phase, FfiWgpuCustomDrawPhase::Open | FfiWgpuCustomDrawPhase::Busy)
+    });
+}
+
+// Whether the calling thread may record into `entry` now.
+fn ffi_can_record_wgpu_custom_draw(entry: &FfiWgpuCustomDrawEntry) -> bool {
+    if entry.phase != FfiWgpuCustomDrawPhase::Open {
+        return false;
+    }
+    return match entry.scope {
+        FfiWgpuCustomDrawScope::Callback(thread) => thread == std::thread::current().id(),
+        FfiWgpuCustomDrawScope::Explicit(_) => true,
+    };
+}
+
+// The device and target a command for `token` is built against, when the calling thread may record.
+fn ffi_get_wgpu_custom_draw_recorder(token: usize) -> Option<(wgpu::Device, flight_sdk::WgpuCustomDrawTarget)> {
+    if !ffi_is_registry_token(token, FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG) {
+        return None;
+    }
+    let draws = ffi_wgpu_custom_draws();
+    let entry = draws.get(&token).filter(|entry| ffi_can_record_wgpu_custom_draw(entry))?;
+    return Some((entry.device.clone(), entry.target));
+}
+
+// Appends `command` when `token` still accepts it; the token may have ended while it was built.
+fn ffi_push_wgpu_custom_draw_command(token: usize, command: FfiWgpuCustomDrawCommand) -> bool {
+    let mut draws = ffi_wgpu_custom_draws();
+    let Some(entry) = draws.get_mut(&token).filter(|entry| ffi_can_record_wgpu_custom_draw(entry)) else {
+        return false;
+    };
+    entry.commands.push(command);
+    return true;
+}
+
+// Replays recorded commands into the draw's pass, in order, under the clip's stencil reference.
+fn ffi_encode_wgpu_custom_draw(
+    draw: &mut flight_sdk::WgpuCustomDraw<'_>,
+    target: &flight_sdk::WgpuCustomDrawTarget,
+    commands: &[FfiWgpuCustomDrawCommand],
+) {
+    // SAFETY: all operations record into this pass and leave its encoder in the owning slot.
+    let pass = unsafe { flight_sdk::get_wgpu_custom_draw_pass(draw) };
+    pass.set_stencil_reference(target.stencil_reference);
+    for command in commands {
+        match command {
+            FfiWgpuCustomDrawCommand::Triangles(pipeline, vertex_count) => {
+                pass.set_pipeline(pipeline);
+                pass.draw(0..*vertex_count, 0..1);
+            }
+        }
+    }
+}
+
+struct FfiWgpuCustomCallbackScope {
+    token: usize,
+}
+
 impl FfiWgpuCustomCallbackScope {
     fn enter() -> Option<Self> {
         let entered = FFI_WGPU_CUSTOM_CALLBACK_ACTIVE.try_with(|active| !active.replace(true)).ok()?;
-        return entered.then_some(Self);
+        return entered.then_some(Self { token: 0 });
     }
 }
 
 impl Drop for FfiWgpuCustomCallbackScope {
     fn drop(&mut self) {
-        let _ = FFI_WGPU_CUSTOM_DRAW.try_with(|record| drop(record.borrow_mut().take()));
+        if self.token != 0 {
+            ffi_wgpu_custom_draws().remove(&self.token);
+        }
         let _ = FFI_WGPU_CUSTOM_CALLBACK_ACTIVE.try_with(|active| active.set(false));
     }
 }
@@ -1016,33 +1123,31 @@ struct FfiWgpuCustomRenderer {
 
 impl FfiWgpuCustomRenderer {
     fn draw(&self, draw: &mut flight_sdk::WgpuCustomDraw<'_>) {
-        let Some(_scope) = FfiWgpuCustomCallbackScope::enter() else {
+        let Some(mut scope) = FfiWgpuCustomCallbackScope::enter() else {
             return;
         };
         let Some(token) = ffi_mint_registry_token(FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG) else {
             return;
         };
-        let (device, format, stencil_depth) = flight_sdk::get_wgpu_custom_draw_pipeline_target(draw);
-        let recorder = FfiWgpuCustomDrawRecorder {
-            token, device, format, stencil_depth, draws: Vec::new(),
-        };
-        if FFI_WGPU_CUSTOM_DRAW.try_with(|record| *record.borrow_mut() = Some(recorder)).is_err() {
-            return;
-        }
+        let (device, _, _) = flight_sdk::get_wgpu_custom_draw_pipeline_target(draw);
+        let target = flight_sdk::get_wgpu_custom_draw_target(draw);
+        ffi_wgpu_custom_draws().insert(token, FfiWgpuCustomDrawEntry {
+            scope: FfiWgpuCustomDrawScope::Callback(std::thread::current().id()),
+            phase: FfiWgpuCustomDrawPhase::Open,
+            device,
+            target,
+            commands: Vec::new(),
+        });
+        scope.token = token;
         (self.callback)(self.ctx as *mut std::ffi::c_void, std::ptr::without_provenance_mut(token));
-        let Some(recorder) = FFI_WGPU_CUSTOM_DRAW.try_with(|record| record.borrow_mut().take()).ok().flatten() else {
+        let Some(entry) = ffi_wgpu_custom_draws().remove(&token) else {
             return;
         };
-        if recorder.draws.is_empty() {
+        scope.token = 0;
+        if entry.commands.is_empty() {
             return;
         }
-        // SAFETY: all operations record into this pass and leave its encoder in the owning slot.
-        let pass = unsafe { flight_sdk::get_wgpu_custom_draw_pass(draw) };
-        pass.set_stencil_reference(recorder.stencil_depth);
-        for (pipeline, vertex_count) in &recorder.draws {
-            pass.set_pipeline(pipeline);
-            pass.draw(0..*vertex_count, 0..1);
-        }
+        ffi_encode_wgpu_custom_draw(draw, &entry.target, &entry.commands);
     }
 }
 
@@ -1079,36 +1184,176 @@ pub unsafe extern "C" fn flight_register_wgpu_custom_node_renderer(state: *mut f
     })).is_ok()
 }
 
-#[doc = "flight-ffi contract|Appends a triangle-list draw to the active WGPU callback recorder. Copies and validates the UTF-8 WGSL and builds a pipeline compatible with this pass and its active stencil clip. WGSL supplies vs_main and fs_main, computes vertices from vertex_index, and uses no external bindings or vertex buffers. vertex_count is a positive multiple of three. Returns false for invalid WGSL, a mismatched pipeline, or a forged, expired, wrong-thread or NULL token. The compiled draw is encoded after the callback returns."]
+#[doc = "flight-ffi contract|Opens an explicit custom draw on an open render pass and returns an owned draw token; release it with flight_free_wgpu_custom_draw. Flight flushes the pass's pending geometry first. The token records commands from any thread; they are encoded into the pass, in order and under the pass's active stencil clip, by flight_end_wgpu_custom_draw, which then restores Flight's viewport, scissor, stencil reference and blend constant. While the token is open it holds the pass: the pass's draws, end and free are refused until the token is ended or freed, and a second draw on the same pass is refused. NULL, an unknown, freed, ended or stale pass, a pass whose state another call holds, a pass opened natively above it, a call from inside a custom draw callback, and a contained Rust panic return NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_custom_draw|WgpuCustomDrawToken"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_begin_wgpu_custom_draw(pass: *mut FfiWgpuRenderPassHandle) -> *mut WgpuCustomDrawToken {
+    if pass.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Some(mut call) = ffi_start_wgpu_render_pass_call(pass) else {
+        return std::ptr::null_mut();
+    };
+    match unsafe { ffi_classify_wgpu_render_pass(&call.entry) } {
+        FfiWgpuRenderPassRelation::ExactTop => {}
+        FfiWgpuRenderPassRelation::ExactBelowTop => return std::ptr::null_mut(),
+        FfiWgpuRenderPassRelation::Stale => {
+            call.settle = FfiWgpuRenderPassPhase::Stale;
+            return std::ptr::null_mut();
+        }
+    }
+    let state = std::ptr::with_exposed_provenance_mut::<flight_sdk::WgpuRenderState>(call.entry.state);
+    let index = call.entry.index;
+    let entry = call.entry;
+    let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut ffi_pass_value;
+        let ffi_pass = if entry.kind == FfiWgpuRenderPassKind::Scoped {
+            unsafe { &mut *std::ptr::with_exposed_provenance_mut::<flight_sdk::render_wgpu::contract::WgpuRenderPass<'_>>(entry.context) }
+        } else {
+            ffi_pass_value = flight_sdk::render_wgpu::contract::WgpuRenderPass { state: unsafe { &mut *state }, index };
+            &mut ffi_pass_value
+        };
+        let draw = flight_sdk::begin_wgpu_custom_draw(&mut *ffi_pass.state)?;
+        let (device, _, _) = flight_sdk::get_wgpu_custom_draw_pipeline_target(&draw);
+        let target = flight_sdk::get_wgpu_custom_draw_target(&draw);
+        flight_sdk::end_wgpu_custom_draw(draw);
+        return Some((device, target));
+    }));
+    let Ok(Some((device, target))) = opened else {
+        return std::ptr::null_mut();
+    };
+    let Some(token) = ffi_mint_registry_token(FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG) else {
+        return std::ptr::null_mut();
+    };
+    ffi_wgpu_custom_draws().insert(token, FfiWgpuCustomDrawEntry {
+        scope: FfiWgpuCustomDrawScope::Explicit(call.token),
+        phase: FfiWgpuCustomDrawPhase::Open,
+        device,
+        target,
+        commands: Vec::new(),
+    });
+    drop(call);
+    return std::ptr::without_provenance_mut(token);
+}
+
+#[doc = "flight-ffi contract|Encodes an explicit custom draw's recorded commands into its pass, restores Flight's viewport, scissor, stencil reference and blend constant, releases the pass, and returns true. The token becomes an ended tombstone that still needs exactly one flight_free_wgpu_custom_draw. Returns false and keeps the token open, its commands kept, when another call holds the pass's state or a pass opened natively is above it, so the end can be retried. Returns false and makes the token stale, its commands discarded, when the pass is gone, ended or replaced, or a Rust panic is contained while encoding. NULL, a callback token, and an unknown, freed, ended or stale token return false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_end_wgpu_custom_draw(draw: *mut WgpuCustomDrawToken) -> bool {
+    let token = draw.addr();
+    if !ffi_is_registry_token(token, FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG) {
+        return false;
+    }
+    let (pass, commands, target) = {
+        let mut draws = ffi_wgpu_custom_draws();
+        let Some(entry) = draws.get_mut(&token) else {
+            return false;
+        };
+        let FfiWgpuCustomDrawScope::Explicit(pass) = entry.scope else {
+            return false;
+        };
+        if entry.phase != FfiWgpuCustomDrawPhase::Open {
+            return false;
+        }
+        entry.phase = FfiWgpuCustomDrawPhase::Busy;
+        (pass, std::mem::take(&mut entry.commands), entry.target)
+    };
+    let settle = |phase: FfiWgpuCustomDrawPhase, commands: Option<Vec<FfiWgpuCustomDrawCommand>>| {
+        if let Some(entry) = ffi_wgpu_custom_draws().get_mut(&token) {
+            entry.phase = phase;
+            if let Some(commands) = commands {
+                entry.commands = commands;
+            }
+        }
+    };
+    let _ = FFI_WGPU_CUSTOM_DRAW_ENDING.try_with(|ending| ending.set(pass));
+    let started = ffi_start_wgpu_render_pass_call(std::ptr::without_provenance_mut::<FfiWgpuRenderPassHandle>(pass));
+    let _ = FFI_WGPU_CUSTOM_DRAW_ENDING.try_with(|ending| ending.set(0));
+    let Some(mut call) = started else {
+        let live = ffi_wgpu_render_passes().entries.get(&pass).is_some_and(|entry| {
+            matches!(entry.phase, FfiWgpuRenderPassPhase::Open | FfiWgpuRenderPassPhase::Busy)
+        });
+        if live {
+            settle(FfiWgpuCustomDrawPhase::Open, Some(commands));
+        } else {
+            settle(FfiWgpuCustomDrawPhase::Stale, None);
+        }
+        return false;
+    };
+    match unsafe { ffi_classify_wgpu_render_pass(&call.entry) } {
+        FfiWgpuRenderPassRelation::ExactTop => {}
+        FfiWgpuRenderPassRelation::ExactBelowTop => {
+            settle(FfiWgpuCustomDrawPhase::Open, Some(commands));
+            return false;
+        }
+        FfiWgpuRenderPassRelation::Stale => {
+            call.settle = FfiWgpuRenderPassPhase::Stale;
+            settle(FfiWgpuCustomDrawPhase::Stale, None);
+            return false;
+        }
+    }
+    let state = std::ptr::with_exposed_provenance_mut::<flight_sdk::WgpuRenderState>(call.entry.state);
+    let index = call.entry.index;
+    let entry = call.entry;
+    let encoded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut ffi_pass_value;
+        let ffi_pass = if entry.kind == FfiWgpuRenderPassKind::Scoped {
+            unsafe { &mut *std::ptr::with_exposed_provenance_mut::<flight_sdk::render_wgpu::contract::WgpuRenderPass<'_>>(entry.context) }
+        } else {
+            ffi_pass_value = flight_sdk::render_wgpu::contract::WgpuRenderPass { state: unsafe { &mut *state }, index };
+            &mut ffi_pass_value
+        };
+        let mut draw = flight_sdk::begin_wgpu_custom_draw(&mut *ffi_pass.state)?;
+        ffi_encode_wgpu_custom_draw(&mut draw, &target, &commands);
+        flight_sdk::end_wgpu_custom_draw(draw);
+        return Some(());
+    }));
+    let ended = matches!(encoded, Ok(Some(())));
+    settle(
+        if ended { FfiWgpuCustomDrawPhase::Ended } else { FfiWgpuCustomDrawPhase::Stale },
+        None,
+    );
+    drop(call);
+    return ended;
+}
+
+#[doc = "flight-ffi contract|Releases an explicit custom draw token. An open token's recorded commands are discarded without being encoded, and its hold on the pass is released, so a pass a forgotten draw holds can still be ended. NULL, a callback token, an unknown or already released token, and a token whose end is in progress on another thread are no-ops."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_wgpu_custom_draw(draw: *mut WgpuCustomDrawToken) {
+    let token = draw.addr();
+    if !ffi_is_registry_token(token, FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG) {
+        return;
+    }
+    let mut draws = ffi_wgpu_custom_draws();
+    let releasable = draws.get(&token).is_some_and(|entry| {
+        matches!(entry.scope, FfiWgpuCustomDrawScope::Explicit(_))
+            && entry.phase != FfiWgpuCustomDrawPhase::Busy
+    });
+    if releasable {
+        draws.remove(&token);
+    }
+}
+
+#[doc = "flight-ffi contract|Appends a triangle-list draw to a custom draw token: one a custom node callback lends, on its callback thread only, or an open explicit one. Copies and validates the UTF-8 WGSL and builds a pipeline compatible with the pass's attachments and its active stencil clip. WGSL supplies vs_main and fs_main, computes vertices from vertex_index, and uses no external bindings or vertex buffers. vertex_count is a positive multiple of three. Returns false for invalid WGSL, a mismatched pipeline, or a forged, expired, ended, wrong-thread or NULL token. The compiled draw is encoded when the callback returns or the explicit draw ends."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_draw_wgpu_custom_triangles(draw: *mut WgpuCustomDrawToken, wgsl: *const std::ffi::c_char, vertex_count: u32) -> bool {
-    if !ffi_is_registry_token(draw.addr(), FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG)
-        || vertex_count == 0 || vertex_count % 3 != 0
-    {
+    if vertex_count == 0 || vertex_count % 3 != 0 {
         return false;
     }
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        FFI_WGPU_CUSTOM_DRAW.try_with(|record| {
-            let Ok(mut record) = record.try_borrow_mut() else {
-                return false;
-            };
-            let Some(record) = record.as_mut().filter(|record| record.token == draw.addr()) else {
-                return false;
-            };
-            let Some(wgsl) = (unsafe { ffi_c_str(wgsl) }) else {
-                return false;
-            };
-            let Some(pipeline) = ffi_create_wgpu_custom_pipeline(record, wgsl) else {
-                return false;
-            };
-            record.draws.push((pipeline, vertex_count));
-            return true;
-        }).unwrap_or(false)
+        let Some((device, target)) = ffi_get_wgpu_custom_draw_recorder(draw.addr()) else {
+            return false;
+        };
+        let Some(wgsl) = (unsafe { ffi_c_str(wgsl) }) else {
+            return false;
+        };
+        let Some(pipeline) = ffi_create_wgpu_custom_pipeline(&device, &target, wgsl) else {
+            return false;
+        };
+        return ffi_push_wgpu_custom_draw_command(draw.addr(), FfiWgpuCustomDrawCommand::Triangles(pipeline, vertex_count));
     })).unwrap_or(false);
 }
 
-fn ffi_create_wgpu_custom_pipeline(record: &FfiWgpuCustomDrawRecorder, wgsl: &str) -> Option<wgpu::RenderPipeline> {
-    let device = &record.device;
+fn ffi_create_wgpu_custom_pipeline(device: &wgpu::Device, target: &flight_sdk::WgpuCustomDrawTarget, wgsl: &str) -> Option<wgpu::RenderPipeline> {
     let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: None,
@@ -1120,7 +1365,7 @@ fn ffi_create_wgpu_custom_pipeline(record: &FfiWgpuCustomDrawRecorder, wgsl: &st
         immediate_size: 0,
     });
     let stencil = wgpu::StencilFaceState {
-        compare: if record.stencil_depth == 0 { wgpu::CompareFunction::Always } else { wgpu::CompareFunction::Equal },
+        compare: if target.stencil_reference == 0 { wgpu::CompareFunction::Always } else { wgpu::CompareFunction::Equal },
         ..wgpu::StencilFaceState::IGNORE
     };
     let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1137,13 +1382,13 @@ fn ffi_create_wgpu_custom_pipeline(record: &FfiWgpuCustomDrawRecorder, wgsl: &st
             entry_point: Some("fs_main"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             targets: &[Some(wgpu::ColorTargetState {
-                format: record.format,
+                format: target.color_format,
                 blend: None,
                 write_mask: wgpu::ColorWrites::ALL,
             })],
         }),
         depth_stencil: Some(wgpu::DepthStencilState {
-            format: wgpu::TextureFormat::Depth24PlusStencil8,
+            format: target.depth_stencil_format,
             depth_write_enabled: Some(false),
             depth_compare: Some(wgpu::CompareFunction::Always),
             stencil: wgpu::StencilState {
@@ -1155,7 +1400,10 @@ fn ffi_create_wgpu_custom_pipeline(record: &FfiWgpuCustomDrawRecorder, wgsl: &st
             bias: wgpu::DepthBiasState::default(),
         }),
         primitive: wgpu::PrimitiveState::default(),
-        multisample: wgpu::MultisampleState::default(),
+        multisample: wgpu::MultisampleState {
+            count: target.sample_count,
+            ..wgpu::MultisampleState::default()
+        },
         multiview_mask: None,
         cache: None,
     });

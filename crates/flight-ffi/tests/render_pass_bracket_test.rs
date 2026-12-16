@@ -304,12 +304,13 @@ mod generated_bracket {
                 "bracket support contains {banned}"
             );
         }
-        // The only `'static` lifetimes are the test-only trace's step names and guards of the two
-        // process-wide token registries: render-pass identities and render-texture pool identities.
+        // The only `'static` lifetimes are the test-only trace's step names and guards of the three
+        // process-wide token registries: render-pass, custom-draw and render-texture pool identities.
         assert!(
             !section
                 .replace("&'static str", "")
                 .replace("MutexGuard<'static, FfiWgpuRenderPassRegistry>", "")
+                .replace("MutexGuard<'static, FfiWgpuCustomDrawRegistry>", "")
                 .replace("MutexGuard<'static, std::collections::BTreeSet<usize>>", "")
                 .contains("'static"),
             "bracket support names a 'static borrow"
@@ -589,6 +590,7 @@ mod generated_bracket {
         takes_handle.sort();
         let mut expected = z_bracket_symbols();
         expected.extend([
+            "flight_begin_wgpu_custom_draw",
             "flight_begin_wgpu_effect_pass",
             "flight_end_wgpu_effect_pass",
             "flight_render_into_wgpu_render_texture",
@@ -761,6 +763,7 @@ mod header {
             "bool flight_render_into_wgpu_render_texture(void * arg0, void * arg1, void (*arg2)(void *, FlightWgpuRenderPassHandle *), void * arg3, void * arg4);",
             "FlightWgpuRenderPassHandle * flight_begin_wgpu_effect_pass(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, int32_t arg3);",
             "bool flight_end_wgpu_effect_pass(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, const void * const * arg3, size_t arg4);",
+            "FlightWgpuCustomDrawHandle * flight_begin_wgpu_custom_draw(FlightWgpuRenderPassHandle * arg0);",
         ] {
             assert_eq!(HEADER.matches(prototype).count(), 1, "{prototype}");
         }
@@ -768,7 +771,7 @@ mod header {
             .lines()
             .filter(|line| line.contains("FlightWgpuRenderPassHandle *"))
             .collect();
-        assert_eq!(typed.len(), 9, "{typed:?}");
+        assert_eq!(typed.len(), 10, "{typed:?}");
         assert!(!HEADER.contains("wgpu::"));
     }
 
@@ -881,15 +884,18 @@ mod reachability {
     use super::*;
 
     #[test]
-    fn wgpu_host_registration_lends_the_draw_token_to_its_consumer() {
+    fn wgpu_host_registration_and_explicit_begin_produce_the_draw_token_for_its_consumers() {
         let host = cfg!(any(
             feature = "host-headless",
             feature = "host-sdl",
             feature = "host-winit"
         ));
         for row in [
-            "produce|flight_register_wgpu_custom_node_renderer|*mut WgpuCustomDrawToken",
-            "consume|flight_draw_wgpu_custom_triangles|*mut WgpuCustomDrawToken",
+            "produce|flight_begin_wgpu_custom_draw|Box<WgpuCustomDrawToken>",
+            "produce|flight_register_wgpu_custom_node_renderer|Box<WgpuCustomDrawToken>",
+            "consume|flight_draw_wgpu_custom_triangles|Box<WgpuCustomDrawToken>",
+            "consume|flight_end_wgpu_custom_draw|Box<WgpuCustomDrawToken>",
+            "consume|flight_free_wgpu_custom_draw|Box<WgpuCustomDrawToken>",
         ] {
             assert_eq!(GRAPH.lines().any(|line| line == row), host, "{row}");
         }
@@ -917,6 +923,7 @@ mod reachability {
         consumers.sort();
         let mut expected: Vec<_> = z_bracket_symbols().into_iter().skip(1).collect();
         expected.extend([
+            "flight_begin_wgpu_custom_draw",
             "flight_begin_wgpu_effect_pass",
             "flight_end_wgpu_effect_pass",
         ]);
