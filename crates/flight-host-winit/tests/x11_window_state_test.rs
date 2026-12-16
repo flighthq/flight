@@ -109,13 +109,15 @@ fn main() {
         // ReparentWindow implicitly unmaps and remaps a mapped child. Check both directions
         // without a window manager that might reclaim the child during the test.
         let root = connection.query_tree(id).unwrap().reply().unwrap().root;
+        // Map beside the 320px client. Covering it first would cause a genuine occlusion
+        // before ReparentWindow and would mix two independent visibility changes.
         let parent = connection.generate_id().unwrap();
         connection
             .create_window(
                 x11rb::COPY_DEPTH_FROM_PARENT,
                 parent,
                 root,
-                0,
+                360,
                 0,
                 480,
                 320,
@@ -128,6 +130,8 @@ fn main() {
             .check()
             .unwrap();
         connection.map_window(parent).unwrap().check().unwrap();
+        settle(&mut host, "parent mapped", true, false);
+        assert!(changes.lock().unwrap().is_empty(), "parent obscured client");
         for destination in [parent, root] {
             connection
                 .reparent_window(id, destination, 0, 0)
