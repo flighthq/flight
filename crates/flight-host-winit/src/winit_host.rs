@@ -291,7 +291,12 @@ struct WinitEventRouter {
     windows: Vec<(WindowId, Rc<RefCell<VecDeque<WinitQueuedEvent>>>)>,
 }
 
+#[cfg(target_os = "linux")]
+mod x11_window_state;
+
 struct WinitApplication {
+    #[cfg(target_os = "linux")]
+    x11: Option<x11_window_state::X11WindowState>,
     state: Arc<ProviderState>,
     run_frame: Option<Box<dyn FnMut(f64) -> bool>>,
     frame_fired: bool,
@@ -1274,6 +1279,8 @@ fn create_host_for_window(
     let adapter_info = native_gpu.adapter.get_info();
     let size = window.inner_size();
     let window_id = window.id();
+    #[cfg(target_os = "linux")]
+    let x11 = x11_window_state::observe_x11_window(&window);
     let created_thread = std::thread::current().id();
     let state = Arc::new_cyclic(|weak: &Weak<ProviderState>| {
         let (gpu, surface) = create_gpu_resources(provider.clone(), native_gpu, weak.clone());
@@ -1367,6 +1374,8 @@ fn create_host_for_window(
         event_loop: shared.clone(),
         events,
         application: WinitApplication {
+            #[cfg(target_os = "linux")]
+            x11,
             state,
             run_frame: None,
             frame_fired: false,
@@ -1908,6 +1917,10 @@ pub fn pump_winit_host(host: &mut WinitHost) -> Result<WinitPumpStatus, WinitHos
             break;
         };
         host.application.dispatch_queued(event);
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(observer) = &host.application.x11 {
+        x11_window_state::refresh_x11_window(observer, &host.application.state);
     }
     if !host.application.frame_fired && host.application.state.alive.load(Ordering::Acquire) {
         host.application.fire_frame_point(None);
@@ -2766,6 +2779,10 @@ impl WinitApplication {
 
 impl ApplicationHandler for WinitApplication {
     fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "linux")]
+        if let Some(observer) = &self.x11 {
+            x11_window_state::refresh_x11_window(observer, &self.state);
+        }
         *self.state.last_raw_motion.lock().unwrap() = None;
         if self.run_frame.is_some()
             && let Some(window) = self.state.window()

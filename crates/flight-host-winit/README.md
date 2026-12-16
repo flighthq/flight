@@ -49,7 +49,7 @@ surface.
 | `lifecycle` | yes | `get_winit_host_window_lifecycle_capability` | open/configure, close, close-request subscription |
 | `size_constraints` | yes | `get_winit_host_window_size_constraints_capability` | minimum/maximum inner size and resizability |
 | `state` | yes | `get_winit_host_window_state_capability` | maximize, minimize, restore |
-| `visibility` | yes | `get_winit_host_window_visibility_capability` | show/hide; winit has no portable visibility-change notification |
+| `visibility` | yes | `get_winit_host_window_visibility_capability` | show/hide, occlusion and X11 map/unmap notifications |
 | `z_order` | yes | `get_winit_host_window_z_order_capability` | normal/always-on-top |
 | `attach`, `attention`, `content_protection`, `hierarchy`, `progress`, `shadow`, `shell` | no | — | no coherent portable one-window implementation in this host |
 | `CursorBackend` | yes | `get_winit_host_cursor_backend` | CSS-compatible system cursors for `InteractionManager`; unknown custom names fall back to the platform default |
@@ -161,3 +161,16 @@ Use `services.assets` for GET requests such as `asset:///images/icon.png` with
 `NetResponseType::ArrayBuffer` or Text. Paths are literal APK asset names.
 `services.keyboard` requests soft input visibility. Success means the request
 was issued. Android decides whether an IME appears.
+
+## X11 window state
+
+On Linux, an X11 window observes mapping and window manager property changes on a
+separate connection. The host drains those notifications when pumped or before
+the blocking loop waits. Unmapping changes visibility. The window manager's
+state determines whether the window is minimized, even when another window
+holds focus. Other platforms retain winit's native notifications.
+
+Run `FLIGHT_X11_WM_TEST=1 cargo test -p flight-host-winit --test x11_window_state_test`
+on a fresh X11 display with an EWMH window manager and xdotool. Repeat on separate
+displays with Openbox, Fluxbox and IceWM. The test checks the server's map state
+and WM_STATE before comparing visibility, state and expose notifications.
