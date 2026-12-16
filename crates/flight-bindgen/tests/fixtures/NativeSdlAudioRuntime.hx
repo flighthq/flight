@@ -1,5 +1,13 @@
 #if cpp
 @:buildXml("<files id='haxe'><compilerflag value='-DFLIGHT_HOST_SDL_SERVICES'/><compilerflag value='-I@FLIGHT_FFI_INCLUDE@'/><compilerflag value='-include'/><compilerflag value='@FLIGHT_FFI_HEADER@'/></files><target id='haxe'><lib name='-L@FLIGHT_FFI_LIBRARY@'/><lib name='-lflight_ffi'/><flag value='-Wl,-rpath,@FLIGHT_FFI_LIBRARY@'/></target>")
+@:cppFileCode('
+static void flight_test_process(float *samples, size_t frames, float *scratch, size_t count, float rate) {
+    if (count) for (size_t i = 0; i < 2 * frames; ++i) samples[i] *= scratch[0];
+}
+static void flight_test_update(const float *parameters, size_t length, float *scratch, size_t count, float rate) {
+    if (count) scratch[0] = 0.5f;
+}
+')
 #end
 class NativeSdlAudioRuntime {
 	static function require(ok:Bool, message:String):Void {
@@ -16,6 +24,14 @@ class NativeSdlAudioRuntime {
 			require(!flight.HostSdlServices.isSdlServiceAudioEffectRegistered(host, kind), "still registered");
 			require(flight.HostSdlServices.setSdlServiceAudioBuiltinEnabled(host, kind, true), "restore");
 		}
+		// The mixer invokes native functions on the audio thread. Keep managed closures out of it.
+		var process:flight.SdlServicesHostProcessCallback = untyped __cpp__("&flight_test_process");
+		var update:flight.SdlServicesHostUpdateCallback = untyped __cpp__("&flight_test_update");
+		var custom = "FlightTestEffect";
+		require(flight.HostSdlServices.registerSdlServiceAudioEffectProcessor(host, custom, 1, process, update), "register");
+		require(flight.HostSdlServices.isSdlServiceAudioEffectRegistered(host, custom), "registration absent");
+		require(flight.HostSdlServices.registerSdlServiceAudioEffectProcessor(host, custom, 0, null, null), "unregister");
+		require(!flight.HostSdlServices.isSdlServiceAudioEffectRegistered(host, custom), "registration retained");
 		var audio = flight.HostSdlServices.getSdlServiceHostAudioDevice(host);
 		var streams = flight.HostSdlServices.getSdlServiceHostAudioStream(host);
 		var mixerHost = flight.HostSdlServices.getSdlServiceHostAudioMixer(host);

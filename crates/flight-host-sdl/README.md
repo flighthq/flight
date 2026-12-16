@@ -173,6 +173,12 @@ Both callbacks must work in place without allocating, blocking, retaining pointe
 the mixer. Keep their code loaded until service destruction. A NULL process callback removes a
 factory. Enabling a built-in restores its default factory.
 
+Native Haxe exposes `flight.HostSdlServices.registerSdlServiceAudioEffectProcessor`.
+On hxcpp, pass native functions with the generated `SdlServicesHostProcessCallback` and
+`SdlServicesHostUpdateCallback` signatures. On HashLink the callback handles carry native
+function addresses. Never pass managed closures into the real-time audio thread. Pass null
+for both callbacks to unregister the effect kind.
+
 | Contract slot | Filled | Backing and lifecycle |
 | --- | --- | --- |
 | `HostAudioCapabilities.codec` | no | codec ownership remains in `flight-audio` |

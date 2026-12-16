@@ -357,17 +357,19 @@ fn callback_name(guard: &str, parameter_name: &str) -> String {
     return format!("{}{}Callback", profile_owner(guard), pascal_case(stem));
 }
 
-fn is_host_frame_callback(rust_type: &str) -> bool {
-    return canonical_rust_type(rust_type)
-        == "Option<extern\"C\"fn(*mutstd::ffi::c_void,f64)->bool>";
-}
-
-fn cpp_callback_type(rust_type: &str) -> String {
-    assert!(
-        is_host_frame_callback(rust_type),
-        "unsupported host callback carrier {rust_type}"
-    );
-    return "cpp.Function<cpp.RawPointer<cpp.Void>->Float->Bool, cpp.abi.Abi>".to_string();
+fn cpp_callback_type(rust_type: &str) -> Option<&'static str> {
+    return match canonical_rust_type(rust_type).as_str() {
+        "Option<extern\"C\"fn(*mutstd::ffi::c_void,f64)->bool>" => {
+            Some("cpp.Function<cpp.RawPointer<cpp.Void>->Float->Bool, cpp.abi.Abi>")
+        }
+        "Option<extern\"C\"fn(*mutf32,usize,*mutf32,usize,f32)>" => Some(
+            "cpp.Function<cpp.RawPointer<cpp.Float32>->cpp.SizeT->cpp.RawPointer<cpp.Float32>->cpp.SizeT->cpp.Float32->Void, cpp.abi.Abi>",
+        ),
+        "Option<extern\"C\"fn(*constf32,usize,*mutf32,usize,f32)>" => Some(
+            "cpp.Function<cpp.RawConstPointer<cpp.Float32>->cpp.SizeT->cpp.RawPointer<cpp.Float32>->cpp.SizeT->cpp.Float32->Void, cpp.abi.Abi>",
+        ),
+        _ => None,
+    };
 }
 
 fn expected_hl_type(c_type: &str) -> Option<&'static str> {
@@ -516,7 +518,9 @@ fn param_host_type(
     if c_type == "fn *" {
         return HostType::Callback(
             callback_name(guard, &metadata.name),
-            cpp_callback_type(&metadata.rust_type),
+            cpp_callback_type(&metadata.rust_type)
+                .expect("supported host callback")
+                .to_string(),
         );
     }
     if let Some(pointee) = pointer_pointee(&metadata.rust_type)
@@ -623,12 +627,12 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
     for (symbol, c) in &section.c {
         let metadata = &section.functions[symbol];
         let hl = &section.hl[symbol];
-        // The raw extern generator carries host callbacks beyond the typed frame hook.
+        // The raw extern generator carries host callbacks without a typed native signature.
         if metadata
             .params
             .iter()
             .zip(&c.params)
-            .any(|(param, ty)| ty == "fn *" && !is_host_frame_callback(&param.rust_type))
+            .any(|(param, ty)| ty == "fn *" && cpp_callback_type(&param.rust_type).is_none())
         {
             continue;
         }
@@ -1296,6 +1300,17 @@ mod tests {
             cpp.contains("App.freeString(untyped __cpp__(\"const_cast<char *>({0})\", value));"),
             "{cpp}"
         );
+    }
+
+    #[test]
+    fn audio_callbacks_preserve_native_sample_and_count_types() {
+        for (input, pointer) in [("mut", "RawPointer"), ("const", "RawConstPointer")] {
+            let ty = format!("Option<extern \"C\" fn(*{input} f32, usize, *mut f32, usize, f32)>");
+            let signature = cpp_callback_type(&ty).unwrap();
+            assert!(signature.starts_with(&format!("cpp.Function<cpp.{pointer}<cpp.Float32>")));
+            assert_eq!(signature.matches("cpp.SizeT").count(), 2);
+            assert!(signature.ends_with("cpp.Float32->Void, cpp.abi.Abi>"));
+        }
     }
 
     #[test]
