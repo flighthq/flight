@@ -38,6 +38,7 @@
       "color-adjustment/webgpu": ["fingerprint", "referenceImage", "sceneAssertion", "screenshot"],
       "compressed-texture/webgl": ["referenceImage", "sceneAssertion", "screenshot"],
       "compressed-texture/webgpu": ["referenceImage", "sceneAssertion", "screenshot"],
+      "custom-draw-bracket/webgpu": ["fingerprint", "sceneAssertion", "screenshot"],
       "custom-shader-batch/webgl": ["fingerprint", "sceneAssertion", "screenshot"],
       "custom-shader-batch/webgpu": ["fingerprint", "sceneAssertion", "screenshot"],
       "effect-bevel/webgl": ["fingerprint", "referenceImage", "sceneAssertion", "screenshot"],
