@@ -152,6 +152,37 @@ fn ffi_resolve_sdl_window_carrier<T: Clone + 'static>(handle: *const T) -> Optio
     return None;
 }
 
+// Rumble consumers accept revoked loans. Keep the capability on its window and look up
+// only a weak reference so a stale token never dereferences a freed window or carrier.
+struct FfiSdlWindowRumble {
+    token: usize,
+    capability: flight_sdk::HostInputGamepadRumbleCapability,
+}
+
+std::thread_local! {
+    static FFI_SDL_RUMBLE_LOANS: std::cell::RefCell<std::collections::BTreeMap<usize, std::rc::Weak<FfiSdlWindowRumble>>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+impl Drop for FfiSdlWindowRumble {
+    fn drop(&mut self) {
+        let _ = FFI_SDL_RUMBLE_LOANS.try_with(|loans| {
+            loans.borrow_mut().remove(&self.token);
+        });
+    }
+}
+
+fn ffi_resolve_sdl_window_rumble(
+    handle: *const flight_sdk::HostInputGamepadRumbleCapability,
+) -> Option<flight_sdk::HostInputGamepadRumbleCapability> {
+    let token = handle.addr();
+    if !ffi_is_registry_token(token, FFI_SDL_RUMBLE_TOKEN_TAG) {
+        return None;
+    }
+    let loan = FFI_SDL_RUMBLE_LOANS.try_with(|loans| loans.borrow().get(&token)?.upgrade()).ok()??;
+    return Some(loan.capability.clone());
+}
+
 // Creates the SDL GL or WGPU host behind flight_create_sdl_host. With no shared loop it owns a
 // private loop holding only its window; with one, its window joins that caller-owned loop.
 unsafe fn ffi_create_sdl_host_with(
@@ -493,6 +524,16 @@ fn ffi_populate_sdl_native_window(pointer: *mut FfiNativeWindowOwner) -> Option<
     )?;
     if let Some(capability) = flight_host_sdl::get_sdl_host_canvas_capability(&host) {
         ffi_native_window_lend(pointer, capability.clone())?;
+    }
+    if let Some(token) = ffi_mint_registry_token(FFI_SDL_RUMBLE_TOKEN_TAG) {
+        let loan = std::rc::Rc::new(FfiSdlWindowRumble {
+            token,
+            capability: flight_host_sdl::get_sdl_host_gamepad_rumble_capability(&host).clone(),
+        });
+        FFI_SDL_RUMBLE_LOANS.with(|loans| {
+            loans.borrow_mut().insert(token, std::rc::Rc::downgrade(&loan));
+        });
+        ffi_native_window_lend(pointer, loan)?;
     }
     ffi_native_window_lend(
         pointer,
@@ -889,6 +930,18 @@ pub unsafe extern "C" fn flight_get_sdl_host_input_focus_capability(
     host: *const FfiSdlGlHostHandle,
 ) -> *const flight_sdk::HostInputFocusCapability {
     return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Lends gamepad rumble on the SDL window creator thread. Play and reset queue commands for the next pump and refuse disconnected slots or expired loans. Returns NULL for an unavailable capability or refused host."]
+#[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_gamepad_rumble_capability(
+    host: *const FfiSdlGlHostHandle,
+) -> *const flight_sdk::HostInputGamepadRumbleCapability {
+    let carrier = ffi_get_sdl_window_carrier::<std::rc::Rc<FfiSdlWindowRumble>>(host);
+    return ffi_resolve_native_window_carrier(carrier)
+        .map_or(std::ptr::null(), |loan| std::ptr::without_provenance(loan.token));
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]

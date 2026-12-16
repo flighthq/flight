@@ -479,6 +479,7 @@ mod generate_host_section {
         for name in [
             "flight_create_sdl_host",
             "flight_create_sdl_native_gl_window",
+            "flight_get_sdl_host_gamepad_rumble_capability",
             "flight_set_sdl_host_options_stencil",
         ] {
             assert!(sdl.surface.iter().any(|surface| surface == name), "{name}");

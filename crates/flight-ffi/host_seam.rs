@@ -450,6 +450,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_input_focus_capability",
         ),
         (
+            "get_sdl_host_gamepad_rumble_capability",
+            "flight_get_sdl_host_gamepad_rumble_capability",
+        ),
+        (
             "get_sdl_host_input_ingress_capability",
             "flight_get_sdl_host_input_ingress_capability",
         ),
@@ -571,6 +575,7 @@ const SDL_FEATURE: HostFeature = HostFeature {
     token_names: &[
         "FFI_SDL_WGPU_LEGACY_TOKEN_TAG",
         "FFI_SDL_GL_LEGACY_TOKEN_TAG",
+        "FFI_SDL_RUMBLE_TOKEN_TAG",
     ],
     support: "",
     wrappers: SDL_GL_WRAPPERS,
@@ -617,6 +622,10 @@ const SDL_WINDOW_LENT_CARRIERS: &[(&str, &str)] = &[
     (
         "*const flight_sdk::HostInputFocusCapability",
         "ffi_resolve_sdl_window_carrier",
+    ),
+    (
+        "*const flight_sdk::HostInputGamepadRumbleCapability",
+        "ffi_resolve_sdl_window_rumble",
     ),
     (
         "*const flight_sdk::HostInputIngressCapability",
@@ -756,6 +765,7 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_canvas_capability",
     "flight_get_sdl_host_input_drop_file_capability",
     "flight_get_sdl_host_input_focus_capability",
+    "flight_get_sdl_host_gamepad_rumble_capability",
     "flight_get_sdl_host_input_ingress_capability",
     "flight_get_sdl_host_input_cursor_position_capability",
     "flight_get_sdl_host_input_text_input_capability",
@@ -874,10 +884,6 @@ const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
     ("disconnect_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
     ("get_sdl_gamepad_id", SDL_INPUT_TRANSLATION),
     ("get_sdl_gamepad_joystick_id", SDL_INPUT_TRANSLATION),
-    (
-        "get_sdl_host_gamepad_rumble_capability",
-        "the SDL gamepad rumble capability is currently Rust-only",
-    ),
     ("get_sdl_host_gl_capabilities", SDL_WITHDRAWN_CAPABILITY),
     ("get_sdl_host_canvas_capabilities", SDL_WITHDRAWN_CAPABILITY),
     ("get_sdl_host_screen_capabilities", SDL_WITHDRAWN_CAPABILITY),

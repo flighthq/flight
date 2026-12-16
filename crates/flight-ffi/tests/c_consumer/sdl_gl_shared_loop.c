@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "flight_ffi.h"
+#include "sdl_virtual_gamepad.h"
 
 #define WIDTH 48
 #define HEIGHT 32
@@ -120,6 +121,10 @@ int main(void) {
   flight_free_sdl_host_options(first_options);
   flight_free_sdl_host_options(second_options);
   CHECK(second != NULL && second != first);
+  void *first_rumble = flight_get_sdl_host_gamepad_rumble_capability(first);
+  CHECK(first_rumble != NULL);
+  void *second_rumble = flight_get_sdl_host_gamepad_rumble_capability(second);
+  CHECK(second_rumble != NULL && second_rumble != first_rumble);
   /* The private-loop single-call host cannot claim SDL while the shared loop holds it. */
   CHECK(flight_create_sdl_host(NULL) == NULL);
 
@@ -156,7 +161,47 @@ int main(void) {
 
   FlightSdlGlHost *single = flight_create_sdl_host(NULL);
   CHECK(single != NULL);
+  CHECK(flight_get_sdl_host_gamepad_rumble_capability(NULL) == NULL);
+  void *rumble = flight_get_sdl_host_gamepad_rumble_capability(single);
+  CHECK(rumble != NULL && rumble != first_rumble);
+  CHECK(flight_get_sdl_host_gamepad_rumble_capability(single) == rumble);
+  void *options = flight_create_gamepad_rumble_options();
+  CHECK(options != NULL);
+  flight_set_gamepad_rumble_options_duration_ms(options, 1000.0f);
+  flight_set_gamepad_rumble_options_strong_magnitude(options, 0.5f);
+  flight_set_gamepad_rumble_options_weak_magnitude(options, 0.25f);
+  CHECK(!flight_play_input_gamepad_rumble(rumble, -1, options));
+
+  struct rumble_record record = {0};
+  virtual_joystick_desc desc = {0};
+  desc.version = (uint32_t)sizeof desc;
+  desc.type = JOYSTICK_TYPE_GAMEPAD;
+  desc.naxes = GAMEPAD_AXIS_COUNT;
+  desc.nbuttons = GAMEPAD_BUTTON_COUNT;
+  desc.name = "Flight window rumble pad";
+  desc.userdata = &record;
+  desc.Rumble = record_rumble;
+  uint32_t pad = SDL_AttachVirtualJoystick(&desc);
+  CHECK(pad != 0);
+  CHECK(flight_pump_sdl_host(single, &exit_code) == 0);
+  void *wrong = flight_get_sdl_host_input_ingress_capability(single);
+  CHECK(wrong != NULL);
+  CHECK(!flight_play_input_gamepad_rumble(wrong, 0, options));
+  CHECK(!flight_reset_input_gamepad_rumble(first_rumble, 0));
+  CHECK(flight_play_input_gamepad_rumble(rumble, 0, options));
+  CHECK(record.calls == 0);
+  CHECK(flight_pump_sdl_host(single, &exit_code) == 0);
+  CHECK(record.calls > 0 && record.low == 32768 && record.high == 16384);
+  CHECK(flight_reset_input_gamepad_rumble(rumble, 0));
+  CHECK(flight_pump_sdl_host(single, &exit_code) == 0);
+  CHECK(record.low == 0 && record.high == 0);
+  CHECK(SDL_DetachVirtualJoystick(pad));
+  CHECK(flight_pump_sdl_host(single, &exit_code) == 0);
+  CHECK(!flight_play_input_gamepad_rumble(rumble, 0, options));
   flight_destroy_sdl_host(single);
+  CHECK(!flight_play_input_gamepad_rumble(rumble, 0, options));
+  CHECK(!flight_reset_input_gamepad_rumble(rumble, 0));
+  flight_free_gamepad_rumble_options(options);
   printf("flight-ffi SDL shared loop: ok\n");
   return 0;
 }

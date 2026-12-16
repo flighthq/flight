@@ -535,6 +535,11 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_WGPU_CUSTOM_RESOURCE_TOKEN_TAG",
         tag: 207,
     },
+    TokenFamily {
+        name: "SDL window gamepad rumble",
+        tag_const: "FFI_SDL_RUMBLE_TOKEN_TAG",
+        tag: 209,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

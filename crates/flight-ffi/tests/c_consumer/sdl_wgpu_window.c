@@ -127,6 +127,8 @@ int main(void) {
   void *device = flight_get_sdl_host_wgpu_device(host);
   void *capability = flight_get_sdl_host_wgpu_capability(host);
   void *surface = flight_create_sdl_host_surface(host);
+  void *rumble = flight_get_sdl_host_gamepad_rumble_capability(host);
+  CHECK(rumble != NULL);
   void *ingress = flight_get_sdl_host_input_ingress_capability(host);
   void *source = flight_get_sdl_host_input_source(host);
   void *cursor_position = flight_get_sdl_host_input_cursor_position_capability(host);
@@ -353,6 +355,7 @@ int main(void) {
   CHECK(seen.checked_run);
   CHECK(flight_pump_sdl_host(host, NULL) == 1);
   flight_destroy_sdl_host(host);
+  CHECK(!flight_reset_input_gamepad_rumble(rumble, 0));
   CHECK(flight_get_sdl_host_wgpu_device(host) == NULL);
   CHECK(flight_get_sdl_host_canvas_capability(host) == NULL);
   CHECK(flight_get_sdl_host_app_path_capability(host) == NULL);
