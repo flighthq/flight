@@ -13382,8 +13382,14 @@ pub struct FfiWgpuRenderTextureDescriptorList {
 
 #[derive(Clone)]
 struct FfiWgpuTextureEntry {
-    device: wgpu::Device,
+    // The creating state's device identity. wgpu compares devices by a per-instance id that repeats
+    // across instances, so only this shared handle tells two processes-wide devices apart.
+    device: std::sync::Arc<dyn std::any::Any + Send + Sync>,
     texture: wgpu::Texture,
+}
+
+fn ffi_is_wgpu_texture_on_state(entry: &FfiWgpuTextureEntry, state: &flight_sdk::WgpuRenderState) -> bool {
+    return std::sync::Arc::ptr_eq(&entry.device, &state.device.handle);
 }
 
 static FFI_WGPU_NATIVE_TEXTURES: std::sync::Mutex<std::collections::BTreeMap<usize, FfiWgpuTextureEntry>> =
@@ -13623,7 +13629,7 @@ pub unsafe extern "C" fn flight_create_wgpu_texture_handle(state: *const flight_
     let Some(token) = ffi_mint_registry_token(FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG) else {
         return std::ptr::null_mut();
     };
-    ffi_wgpu_native_textures().insert(token, FfiWgpuTextureEntry { device: native.device, texture });
+    ffi_wgpu_native_textures().insert(token, FfiWgpuTextureEntry { device: state.device.handle.clone(), texture });
     return std::ptr::without_provenance_mut(token);
 }
 
@@ -13775,8 +13781,7 @@ pub unsafe extern "C" fn flight_create_external_wgpu_texture(state: *mut flight_
     ) else {
         return std::ptr::null_mut();
     };
-    let native = flight_sdk::get_wgpu_render_state_native_device(state);
-    if texture.device != native.device {
+    if !ffi_is_wgpu_texture_on_state(&texture, state) {
         return std::ptr::null_mut();
     }
     let Ok(texture) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| flight_sdk::create_external_wgpu_texture(state, texture.texture, options))) else {
@@ -13802,8 +13807,7 @@ pub unsafe extern "C" fn flight_set_wgpu_effect_velocity_texture(state: *const f
         let Some(texture) = ffi_resolve_wgpu_texture_handle(texture) else {
             return false;
         };
-        let native = flight_sdk::get_wgpu_render_state_native_device(state);
-        if texture.device != native.device {
+        if !ffi_is_wgpu_texture_on_state(&texture, state) {
             return false;
         }
         Some(texture.texture)

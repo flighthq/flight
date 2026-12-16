@@ -121,7 +121,7 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
     }
     for fragment in [
         "ffi_is_registry_token(token, FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG)",
-        "if texture.device != native.device",
+        "if !ffi_is_wgpu_texture_on_state(&texture, state)",
         "ffi_claim_wgpu_render_state(state, true)",
         "kind: FfiWgpuRenderPassKind::Effect",
         "parent: outer_call.token",
