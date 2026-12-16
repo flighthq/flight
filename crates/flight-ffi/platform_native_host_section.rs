@@ -47,10 +47,16 @@ const ACCESSORS: &[&str] = &["flight_destroy_native_platform_host"];
 const OFF_SURFACE: &[&str] = &["flight_destroy_native_platform_host"];
 
 fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
-    return [(
-        "get_native_platform_host_capabilities",
-        "no C consumer takes the platform capability group; its one slot is lent by flight_get_native_platform_host_capability",
-    )]
+    return [
+        (
+            "create_native_app_path_capability",
+            "provider factory for desktop hosts. C borrows the constructed capability through flight_get_sdl_host_app_path_capability or flight_get_winit_host_app_path_capability",
+        ),
+        (
+            "get_native_platform_host_capabilities",
+            "no C consumer takes the platform capability group; its one slot is lent by flight_get_native_platform_host_capability",
+        ),
+    ]
     .into_iter();
 }
 
