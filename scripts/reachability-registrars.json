@@ -706,6 +706,10 @@
       "registrar": "registerLogSerializer"
     },
     {
+      "packageName": "oop",
+      "registrar": "registerEntityClass"
+    },
+    {
       "packageName": "particles-formats",
       "registrar": "registerBuiltInParticleFormats"
     },

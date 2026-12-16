@@ -1753,17 +1753,18 @@ function emitTest(cls: ClassModel, tests: readonly MemberTest[]): string {
     modules.get(test.module)!.add(test.fn);
   }
   const moduleNames = [...modules.keys()].sort();
+  const vitestNames = moduleNames.length > 0 ? 'afterEach, describe, expect, it, vi' : 'describe, expect, it';
   const lines = [
     GENERATED_HEADER.trimEnd(),
     '',
-    ...moduleNames.map((module) => `import { ${[...modules.get(module)!].sort().join(', ')} } from '${module}';`),
-    `import { describe, expect, it, vi } from 'vitest';`,
+    ...moduleNames.map((module) => `import * as ${moduleAlias(module)} from '${module}';`),
+    `import { ${vitestNames} } from 'vitest';`,
     '',
     `import { ${cls.name} } from './${moduleNameOf(cls)}.ts';`,
     '',
-    ...moduleNames.map((module) => `vi.mock('${module}', { spy: true });`),
-    '',
     `describe('${cls.name}', () => {`,
+    // Spies live for one test: the shared test registry runs files in one module graph.
+    ...(moduleNames.length > 0 ? [`  afterEach(() => {`, `    vi.restoreAllMocks();`, `  });`, ''] : []),
     `  it('returns one wrapper for one entity', () => {`,
     `    const raw = {};`,
     `    expect(${cls.name}.from(raw as never)).toBe(${cls.name}.from(raw as never));`,
@@ -1779,6 +1780,13 @@ function emitTest(cls: ClassModel, tests: readonly MemberTest[]): string {
   }
   lines.push('});', '');
   return lines.join('\n');
+}
+
+// The namespace a test spies through: `@flighthq/scene2d/contract` is `scene2dContract`.
+function moduleAlias(module: string): string {
+  const [packageName, lane] = module.slice('@flighthq/'.length).split('/');
+  const words = [...packageName.split('-'), ...(lane === undefined ? [] : [lane])];
+  return words.map((word, index) => (index === 0 ? word : word[0].toUpperCase() + word.slice(1))).join('');
 }
 
 function sentinelName(name: string): string {
@@ -1812,11 +1820,12 @@ function memberTestCase(cls: ClassModel, test: MemberTest): string {
   }
   const inputs = [...new Set([...test.args, ...test.call].filter((name) => name !== 'raw' && name !== 'undefined'))];
   for (const name of inputs) body.push(`const ${sentinelName(name)} = { sentinel: '${name}' };`);
+  const spied = `vi.spyOn(${moduleAlias(test.module)}, '${test.fn}')`;
   if (test.returns === 'void' || test.kind === 'set') {
-    body.push(`vi.mocked(${test.fn}).mockImplementationOnce(() => undefined as never);`);
+    body.push(`const spy = ${spied}.mockImplementation(() => undefined as never);`);
   } else {
     body.push(`const result = { sentinel: 'result' };`);
-    body.push(`vi.mocked(${test.fn}).mockImplementationOnce(() => result as never);`);
+    body.push(`const spy = ${spied}.mockImplementation(() => result as never);`);
   }
   const args = test.args
     .map((name) => (name === 'undefined' ? 'undefined' : `${sentinelName(name)} as never`))
@@ -1831,7 +1840,7 @@ function memberTestCase(cls: ClassModel, test: MemberTest): string {
     else if (test.kind === 'set') body.push(`object.${test.member} = ${args};`);
     else body.push(`${binding}object.${test.member}(${args});`);
   }
-  body.push(`expect(${test.fn}).toHaveBeenLastCalledWith(${test.call.map(sentinelName).join(', ')});`);
+  body.push(`expect(spy).toHaveBeenLastCalledWith(${test.call.map(sentinelName).join(', ')});`);
   if (test.kind !== 'set') {
     if (test.returns === 'wrap') body.push(`expect(returned?.raw).toBe(result);`);
     else if (test.returns === 'value') body.push(`expect(returned).toBe(result);`);
