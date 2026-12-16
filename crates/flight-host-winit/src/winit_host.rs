@@ -1885,10 +1885,11 @@ fn open_external_url(url: &str) -> bool {
         .args(["/D", "/S", "/C", "start", "", url])
         .status();
     #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-    let result: std::io::Result<std::process::ExitStatus> = {
+    {
         let _ = url;
         return false;
-    };
+    }
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     return result.is_ok_and(|status| status.success());
 }
 

@@ -347,6 +347,10 @@ fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
         }))
         .chain([
             (
+                "run_android_activity",
+                "NativeActivity passes a Rust AndroidApp and frame closure. C callers lend an ANativeWindow through flight_create_caller_wgpu_context and flight_rebind_caller_wgpu_surface",
+            ),
+            (
                 "get_winit_host_display_handle",
                 super::NATIVE_WINDOW_RAW_HANDLES,
             ),

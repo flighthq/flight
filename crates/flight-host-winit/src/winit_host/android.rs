@@ -31,7 +31,7 @@ fn capabilities(app: AndroidApp, state: &Arc<ProviderState>) -> AndroidCapabilit
         let Some(state) = weak.upgrade() else {
             return false;
         };
-        if !state.alive.load(Ordering::Acquire) || state.surface().is_none() {
+        if !state.alive.load(Ordering::Acquire) || state.surface.read().unwrap().is_none() {
             return false;
         }
         if show {
@@ -84,7 +84,7 @@ fn restore_surface(state: &ProviderState) -> Result<(), WinitHostFailure> {
         }
     }
     *state.surface.write().unwrap() = Some(Arc::new(surface));
-    state.reconfigure_surface(size.width, size.height);
+    state.resize_to(size);
     state.host_redraw_pending.store(false, Ordering::Release);
     state.set_lifecycle(AppLifecycleState::Active);
     state.request_host_redraw(&window);
