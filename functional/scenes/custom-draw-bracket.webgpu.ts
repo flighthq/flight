@@ -10,6 +10,12 @@
 // endWgpuCustomDraw restored Flight's viewport and scissor. The bracket's refusals (a nested custom draw, a
 // pass begin or end while the draw holds the pass, the target and commands after the end) are asserted while
 // the scene builds; any violation is a page error.
+import {
+  beginWgpuCustomDraw,
+  endWgpuCustomDraw,
+  getWgpuCustomDrawPass,
+  getWgpuCustomDrawTarget,
+} from '@flighthq/render-wgpu/contract';
 import type { Bitmap, Node2D } from '@flighthq/sdk';
 import {
   addNodeChild,
@@ -26,12 +32,6 @@ import {
   renderWgpuScene2D,
   ShapeKind,
 } from '@flighthq/sdk';
-import {
-  beginWgpuCustomDraw,
-  endWgpuCustomDraw,
-  getWgpuCustomDrawPass,
-  getWgpuCustomDrawTarget,
-} from '@flighthq/render-wgpu/contract';
 import { createFunctionalTarget, declareAntialiasingPolicy } from '@ft/render';
 
 const WIDTH = 800;
