@@ -251,6 +251,32 @@ fn finite_or(value: f32, fallback: f32) -> f32 {
     return if value.is_finite() { value } else { fallback };
 }
 
+fn process_audio_compressor(compressor: &mut Compressor, frames: &mut [f32]) {
+    for frame in frames.chunks_exact_mut(2) {
+        // Link the channels so a peak on one side cannot move the stereo image.
+        let peak = frame[0].abs().max(frame[1].abs()).max(1.0e-12);
+        let over = 20.0 * peak.log10() - compressor.threshold;
+        let half = compressor.knee * 0.5;
+        let target = compressor.slope
+            * if over <= -half {
+                0.0
+            } else if over >= half {
+                over
+            } else {
+                (over + half).powi(2) / (2.0 * compressor.knee)
+            };
+        let smoothing = if target > compressor.reduction {
+            compressor.attack
+        } else {
+            compressor.release
+        };
+        compressor.reduction = target + smoothing * (compressor.reduction - target);
+        let gain = 10.0_f32.powf(-compressor.reduction / 20.0);
+        frame[0] *= gain;
+        frame[1] *= gain;
+    }
+}
+
 fn process_audio_delay(delay: &mut AudioDelayProcessor, frames: &mut [f32]) {
     for frame in frames.chunks_exact_mut(2) {
         for (channel, sample) in frame.iter_mut().enumerate() {
@@ -277,32 +303,6 @@ fn process_audio_filter(filter: &mut AudioFilterProcessor, frames: &mut [f32]) {
             filter.history[channel] = [x, x1, y, y1];
             *sample = y;
         }
-    }
-}
-
-fn process_audio_compressor(compressor: &mut Compressor, frames: &mut [f32]) {
-    for frame in frames.chunks_exact_mut(2) {
-        // Link the channels so a peak on one side cannot move the stereo image.
-        let peak = frame[0].abs().max(frame[1].abs()).max(1.0e-12);
-        let over = 20.0 * peak.log10() - compressor.threshold;
-        let half = compressor.knee * 0.5;
-        let target = compressor.slope
-            * if over <= -half {
-                0.0
-            } else if over >= half {
-                over
-            } else {
-                (over + half).powi(2) / (2.0 * compressor.knee)
-            };
-        let smoothing = if target > compressor.reduction {
-            compressor.attack
-        } else {
-            compressor.release
-        };
-        compressor.reduction = target + smoothing * (compressor.reduction - target);
-        let gain = 10.0_f32.powf(-compressor.reduction / 20.0);
-        frame[0] *= gain;
-        frame[1] *= gain;
     }
 }
 

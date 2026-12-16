@@ -26,12 +26,12 @@ mod create_software_audio_compressor_effect_processor {
         let mut processor =
             create_software_audio_compressor_effect_processor(&*params, RATE).unwrap();
         let mut peak = [1.0; 2];
-        processor.process(&mut peak);
+        SoftwareAudioEffectProcessor::process(&mut *processor, &mut peak);
         assert!(peak[0] < 0.5);
         params.threshold = 0.0;
-        processor.update(&*params, RATE);
+        SoftwareAudioEffectProcessor::update(&mut *processor, &*params, RATE);
         let mut next = [1.0; 2];
-        processor.process(&mut next);
+        SoftwareAudioEffectProcessor::process(&mut *processor, &mut next);
         assert!(next[0] > peak[0] && next[0] < 0.5);
     }
 }
@@ -69,11 +69,11 @@ mod create_software_audio_filter_effect_processor {
         let filter = create_audio_filter_effect();
         let mut params = filter.write().unwrap();
         let mut processor = create_software_audio_filter_effect_processor(&*params, RATE).unwrap();
-        processor.process(&mut [1.0, 0.0]);
+        SoftwareAudioEffectProcessor::process(&mut *processor, &mut [1.0, 0.0]);
         params.frequency = 2000.0;
-        processor.update(&*params, RATE);
+        SoftwareAudioEffectProcessor::update(&mut *processor, &*params, RATE);
         let mut next = [0.0; 2];
-        processor.process(&mut next);
+        SoftwareAudioEffectProcessor::process(&mut *processor, &mut next);
         assert!(next[0] > 0.0);
         assert_eq!(next[1], 0.0);
     }
@@ -105,11 +105,11 @@ mod create_software_audio_reverb_effect_processor {
         params.pre_delay = 0.0;
         params.mix = 1.0;
         let mut processor = create_software_audio_reverb_effect_processor(&*params, RATE).unwrap();
-        processor.process(&mut [1.0, 0.5]);
+        SoftwareAudioEffectProcessor::process(&mut *processor, &mut [1.0, 0.5]);
         params.pre_delay = 1.0 / RATE;
-        processor.update(&*params, RATE);
+        SoftwareAudioEffectProcessor::update(&mut *processor, &*params, RATE);
         let mut next = [0.0; 2];
-        processor.process(&mut next);
+        SoftwareAudioEffectProcessor::process(&mut *processor, &mut next);
         assert_samples(&next, &[0.25, 0.125]);
     }
 }

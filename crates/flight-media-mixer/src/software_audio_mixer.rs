@@ -1489,6 +1489,17 @@ pub fn set_software_audio_device_sample_rate(
     }
 }
 
+/// Records the outcome of opening or running a device's native stream.
+pub fn set_software_audio_device_status(
+    state: &SoftwareAudioMixer,
+    device: AudioDeviceHandle,
+    status: SoftwareAudioDeviceStatus,
+) {
+    if let Some(device) = state.graph.lock().unwrap().devices.get_mut(&device.0) {
+        device.status = status;
+    }
+}
+
 // Take descriptor locks before the graph lock, once per distinct handle even when a chain
 // repeats it. Registry changes take effect on the next set, never halfway through a block.
 fn set_software_audio_effect_chain(
@@ -1559,17 +1570,6 @@ fn set_software_audio_effect_chain(
     };
     std::mem::swap(chain, &mut replacement);
     return true;
-}
-
-/// Records the outcome of opening or running a device's native stream.
-pub fn set_software_audio_device_status(
-    state: &SoftwareAudioMixer,
-    device: AudioDeviceHandle,
-    status: SoftwareAudioDeviceStatus,
-) {
-    if let Some(device) = state.graph.lock().unwrap().devices.get_mut(&device.0) {
-        device.status = status;
-    }
 }
 
 fn start_audio_source(
