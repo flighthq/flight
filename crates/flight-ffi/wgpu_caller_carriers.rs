@@ -1,0 +1,479 @@
+//! The WGPU caller resources a custom draw binds, lowered from flight-render-wgpu's public Rust.
+//!
+//! The Rust API takes and returns native `wgpu` values (buffers, shader modules, samplers, texture
+//! views) and Flight's own custom-draw values (bind group layouts, bind groups, render pipelines
+//! and their descriptors). None of them has a C layout, so each crosses C as a registry token of
+//! one family, never a pointer: a wrapper resolves the token against the live registry and checks
+//! the value's exact type before use, so a NULL, freed, forged or wrong-kind handle returns the
+//! wrapper's failure value without being read. A shared parameter clones the value out (wgpu and
+//! Flight values are reference-counted), so freeing a handle never invalidates a value already
+//! captured by a resource or a recorded command. A mutable parameter (a descriptor being built)
+//! is taken out for the call and put back under the same token when the call returns.
+//!
+//! The C names, handle types and free functions are the ones the hand-written glue published, so
+//! the C and Haxe surface is unchanged. wgpu enums cross as the agreed integer codes.
+
+/// (Rust type as the public signature spells it, C handle type, C free function, what it is).
+pub const CARRIERS: &[(&str, &str, &str, &str)] = &[
+    (
+        "wgpu::Buffer",
+        "FfiWgpuBuffer",
+        "flight_free_wgpu_buffer",
+        "buffer",
+    ),
+    (
+        "wgpu::ShaderModule",
+        "FfiWgpuShaderModule",
+        "flight_free_wgpu_shader_module",
+        "compiled WGSL module",
+    ),
+    (
+        "wgpu::Sampler",
+        "FfiWgpuSampler",
+        "flight_free_wgpu_sampler",
+        "sampler",
+    ),
+    (
+        "wgpu::TextureView",
+        "FfiWgpuTextureView",
+        "flight_free_wgpu_texture_view",
+        "view of a native texture",
+    ),
+    (
+        "WgpuCustomBindGroupLayout",
+        "FfiWgpuBindGroupLayout",
+        "flight_free_wgpu_bind_group_layout",
+        "bind group layout",
+    ),
+    (
+        "WgpuCustomBindGroup",
+        "FfiWgpuBindGroup",
+        "flight_free_wgpu_bind_group",
+        "bind group",
+    ),
+    (
+        "WgpuCustomRenderPipeline",
+        "FfiWgpuRenderPipeline",
+        "flight_free_wgpu_render_pipeline",
+        "render pipeline built for one custom draw target shape",
+    ),
+    (
+        "WgpuCustomBindGroupLayoutDescriptor",
+        "FfiWgpuBindGroupLayoutDescriptor",
+        "flight_free_wgpu_bind_group_layout_descriptor",
+        "bind group layout descriptor",
+    ),
+    (
+        "WgpuCustomBindGroupDescriptor",
+        "FfiWgpuBindGroupDescriptor",
+        "flight_free_wgpu_bind_group_descriptor",
+        "bind group descriptor",
+    ),
+    (
+        "WgpuCustomRenderPipelineDescriptor",
+        "FfiWgpuRenderPipelineDescriptor",
+        "flight_free_wgpu_render_pipeline_descriptor",
+        "render pipeline descriptor",
+    ),
+];
+
+/// (wgpu enum type as the signature spells it, converter, codes in order). A code outside the
+/// table refuses the call.
+const ENUMS: &[(&str, &str, &[&str])] = &[
+    (
+        "wgpu::AddressMode",
+        "ffi_wgpu_address_mode",
+        &["ClampToEdge", "Repeat", "MirrorRepeat"],
+    ),
+    (
+        "wgpu::CompareFunction",
+        "ffi_wgpu_compare_function",
+        &[
+            "Always",
+            "Less",
+            "LessEqual",
+            "Greater",
+            "GreaterEqual",
+            "Equal",
+            "NotEqual",
+            "Never",
+        ],
+    ),
+    (
+        "wgpu::FilterMode",
+        "ffi_wgpu_filter_mode",
+        &["Nearest", "Linear"],
+    ),
+    ("wgpu::FrontFace", "ffi_wgpu_front_face", &["Ccw", "Cw"]),
+    (
+        "wgpu::IndexFormat",
+        "ffi_wgpu_index_format",
+        &["Uint16", "Uint32"],
+    ),
+    (
+        "wgpu::MipmapFilterMode",
+        "ffi_wgpu_mipmap_filter_mode",
+        &["Nearest", "Linear"],
+    ),
+    (
+        "wgpu::PrimitiveTopology",
+        "ffi_wgpu_primitive_topology",
+        &[
+            "TriangleList",
+            "TriangleStrip",
+            "LineList",
+            "LineStrip",
+            "PointList",
+        ],
+    ),
+    (
+        "wgpu::TextureViewDimension",
+        "ffi_wgpu_texture_view_dimension",
+        &["D2", "D2Array", "Cube", "CubeArray", "D3"],
+    ),
+    (
+        "wgpu::VertexFormat",
+        "ffi_wgpu_vertex_format",
+        &[
+            "Float32",
+            "Float32x2",
+            "Float32x3",
+            "Float32x4",
+            "Unorm8x4",
+            "Uint32",
+        ],
+    ),
+    (
+        "wgpu::VertexStepMode",
+        "ffi_wgpu_vertex_step_mode",
+        &["Vertex", "Instance"],
+    ),
+];
+
+/// The C handle type of a carrier, by its Rust spelling.
+pub fn get_marker(rust: &str) -> Option<&'static str> {
+    return CARRIERS
+        .iter()
+        .find(|(ty, ..)| *ty == rust)
+        .map(|(_, marker, ..)| *marker);
+}
+
+/// The Flight custom-draw types that never cross C except inside a token: the carriers and the
+/// values that only live inside them.
+const TOKEN_ONLY_TYPES: &[&str] = &[
+    "WgpuCustomBindGroup",
+    "WgpuCustomBindGroupDescriptor",
+    "WgpuCustomBindGroupLayout",
+    "WgpuCustomBindGroupLayoutDescriptor",
+    "WgpuCustomBindGroupLayoutEntry",
+    "WgpuCustomBindingKind",
+    "WgpuCustomBindingResource",
+    "WgpuCustomDrawRecorder",
+    "WgpuCustomRenderPipeline",
+    "WgpuCustomRenderPipelineDescriptor",
+    "WgpuCustomVertexBufferLayout",
+];
+
+/// Drops every generated wrapper whose signature names a token-only type by pointer: the
+/// generator's default constructors, frees, field and list accessors for those types would hand C
+/// a raw pointer the token wrappers never accept. Returns the remaining source and the names
+/// dropped.
+pub fn drop_raw_token_only_wrappers(generated: &str) -> (String, Vec<String>) {
+    let mut out = String::with_capacity(generated.len());
+    let mut dropped = Vec::new();
+    let mut pending = String::new();
+    let mut skipping = false;
+    for line in generated.split_inclusive('\n') {
+        if skipping {
+            skipping = line != "}\n";
+            continue;
+        }
+        if line.starts_with("#[") {
+            pending.push_str(line);
+            continue;
+        }
+        let signature = line.starts_with("pub unsafe extern \"C\" fn ")
+            || line.starts_with("pub extern \"C\" fn ");
+        if signature && names_token_only_type(line) {
+            let name = line
+                .split(" fn ")
+                .nth(1)
+                .and_then(|rest| rest.split('(').next())
+                .unwrap_or_default();
+            dropped.push(name.to_string());
+            pending.clear();
+            skipping = !line.trim_end().ends_with('}');
+            continue;
+        }
+        out.push_str(&pending);
+        pending.clear();
+        out.push_str(line);
+    }
+    out.push_str(&pending);
+    return (out, dropped);
+}
+
+/// Whether `name` (bare) is a custom-draw type that crosses C only inside a token.
+pub fn is_token_only_type(name: &str) -> bool {
+    return TOKEN_ONLY_TYPES.contains(&name);
+}
+
+fn names_token_only_type(signature: &str) -> bool {
+    return TOKEN_ONLY_TYPES.iter().any(|ty| {
+        let needle = format!("flight_sdk::{ty}");
+        return signature.match_indices(&needle).any(|(at, _)| {
+            let next = signature[at + needle.len()..].chars().next();
+            return !next.is_some_and(|c| c.is_alphanumeric() || c == '_');
+        });
+    });
+}
+
+/// The C free function of a carrier's handle type.
+pub fn get_free(marker: &str) -> Option<&'static str> {
+    return CARRIERS
+        .iter()
+        .find(|(_, handle, ..)| *handle == marker)
+        .map(|(_, _, free, _)| *free);
+}
+
+/// Whether `qualified` (`flight_sdk::X`) is a Flight carrier type that crosses only as a token, so
+/// the generator emits no box, free or field accessors for it.
+pub fn is_token_carrier(qualified: &str) -> bool {
+    let bare = qualified.trim_start_matches("flight_sdk::");
+    return CARRIERS.iter().any(|(ty, ..)| *ty == bare);
+}
+
+/// Lowers one parameter: a carrier reference to its token, a wgpu enum to its code, shader stages
+/// to their bits. Returns (C parameters, bindings, call expression); `invalid` is the wrapper's
+/// failure statement placeholder.
+pub fn map_param(
+    name: &str,
+    ty: &str,
+    invalid: &str,
+) -> Option<(Vec<(String, String)>, Vec<String>, String)> {
+    let ty = ty.trim();
+    let clean = name.trim_start_matches('_');
+    if let Some(inner) = ty.strip_prefix("&mut ") {
+        let inner = inner.trim();
+        let marker = get_marker(inner)?;
+        let rust = get_rust_path(inner);
+        return Some((
+            vec![(name.to_string(), format!("*mut {marker}"))],
+            vec![format!(
+                "    let Some(mut ffi_taken_{clean}) = ffi_take_wgpu_caller_value::<{rust}>({name}.addr()) else {{ {invalid} }};"
+            )],
+            format!("ffi_taken_{clean}.get_mut()"),
+        ));
+    }
+    if let Some(inner) = ty.strip_prefix('&') {
+        let inner = inner.trim();
+        let marker = get_marker(inner)?;
+        let rust = get_rust_path(inner);
+        return Some((
+            vec![(name.to_string(), format!("*const {marker}"))],
+            vec![format!(
+                "    let Some(ffi_value_{clean}) = ffi_resolve_wgpu_caller_value::<{rust}>({name}.addr()) else {{ {invalid} }};"
+            )],
+            format!("&ffi_value_{clean}"),
+        ));
+    }
+    if ty == "wgpu::ShaderStages" {
+        return Some((
+            vec![(name.to_string(), "u32".to_string())],
+            vec![format!(
+                "    let Some(ffi_stages_{clean}) = wgpu::ShaderStages::from_bits({name}) else {{ {invalid} }};"
+            )],
+            format!("ffi_stages_{clean}"),
+        ));
+    }
+    if ty == "Option<wgpu::Face>" {
+        return Some((
+            vec![(name.to_string(), "i32".to_string())],
+            vec![format!(
+                "    let ffi_face_{clean} = match {name} {{ 0 => None, 1 => Some(wgpu::Face::Front), 2 => Some(wgpu::Face::Back), _ => {{ {invalid} }} }};"
+            )],
+            format!("ffi_face_{clean}"),
+        ));
+    }
+    let (_, converter, _) = ENUMS.iter().find(|(enum_ty, ..)| *enum_ty == ty)?;
+    return Some((
+        vec![(name.to_string(), "i32".to_string())],
+        vec![format!(
+            "    let Some(ffi_code_{clean}) = {converter}({name}) else {{ {invalid} }};"
+        )],
+        format!("ffi_code_{clean}"),
+    ));
+}
+
+/// The carrier a return type issues as a token, and whether it is optional.
+pub fn map_return(ty: &str) -> Option<(&'static str, bool)> {
+    let ty = ty.trim();
+    if let Some(inner) = ty
+        .strip_prefix("Option<")
+        .and_then(|rest| rest.strip_suffix('>'))
+    {
+        return get_marker(inner.trim()).map(|marker| (marker, true));
+    }
+    return get_marker(ty).map(|marker| (marker, false));
+}
+
+/// The body that issues a returned carrier as a token: NULL for `None` or an exhausted token
+/// sequence.
+pub fn emit_return(preamble: &str, call: &str, optional: bool, device: Option<&str>) -> String {
+    let issue = match device {
+        Some(device) => format!("ffi_issue_wgpu_caller_value_on(v, {device})"),
+        None => "ffi_issue_wgpu_caller_value(v)".to_string(),
+    };
+    if optional {
+        return format!(
+            "{preamble}    match {call} {{\n        Some(v) => {issue}.cast(),\n        None => std::ptr::null_mut(),\n    }}"
+        );
+    }
+    return format!("{preamble}    let v = {call};\n    return {issue}.cast();");
+}
+
+/// The handle types, registry, resolvers, frees and enum converters, emitted once. Texture views and
+/// render pipelines are produced only by the custom-draw bridge a WGPU host section brings, so their
+/// frees exist only beside it.
+pub fn source(has_wgpu_host: bool) -> String {
+    let mut out = String::from(SUPPORT);
+    for (rust, marker, free, what) in CARRIERS {
+        let path = get_rust_path(rust);
+        out.push_str(&format!(
+            "/// A caller-owned WGPU {what}. Never allocated: a pointer of this type is a registry token.\n\
+pub struct {marker} {{\n    _token_only: [u8; 0],\n}}\n"
+        ));
+        if !has_wgpu_host && HOST_PRODUCED.contains(marker) {
+            continue;
+        }
+        out.push_str(&format!(
+            "\
+#[doc = \"flight-ffi contract|Releases a {what} handle. Work already recorded or built from it keeps its own reference. NULL, an unknown, freed or other-kind handle is a no-op.\"]\n\
+#[unsafe(no_mangle)]\n\
+pub unsafe extern \"C\" fn {free}(handle: *mut {marker}) {{\n    ffi_release_wgpu_caller_value::<{path}>(handle.addr());\n}}\n"
+        ));
+    }
+    for (ty, converter, variants) in ENUMS {
+        out.push_str(&format!("#[allow(dead_code)]\nfn {converter}(code: i32) -> Option<{ty}> {{\n    return Some(match code {{\n"));
+        for (code, variant) in variants.iter().enumerate() {
+            out.push_str(&format!("        {code} => {ty}::{variant},\n"));
+        }
+        out.push_str("        _ => return None,\n    });\n}\n");
+    }
+    return out;
+}
+
+/// Every C symbol `source` defines.
+pub fn symbols(has_wgpu_host: bool) -> Vec<&'static str> {
+    return CARRIERS
+        .iter()
+        .filter(|(_, marker, ..)| has_wgpu_host || !HOST_PRODUCED.contains(marker))
+        .map(|(_, _, free, _)| *free)
+        .collect();
+}
+
+/// The handles only the host section's custom-draw bridge produces.
+const HOST_PRODUCED: &[&str] = &["FfiWgpuRenderPipeline", "FfiWgpuTextureView"];
+
+fn get_rust_path(rust: &str) -> String {
+    if rust.starts_with("wgpu::") {
+        return rust.to_string();
+    }
+    return format!("flight_sdk::{rust}");
+}
+
+const SUPPORT: &str = r#"
+// Every live WGPU caller value by token, with the device identity of the state it was created on
+// when one is known. A critical section only inserts, removes or clones a reference-counted value;
+// no SDK call runs under the lock.
+type FfiWgpuCallerEntry = (Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>, Box<dyn std::any::Any + Send>);
+type FfiWgpuCallerRegistry = std::collections::BTreeMap<usize, FfiWgpuCallerEntry>;
+
+static FFI_WGPU_CALLER_VALUES: std::sync::Mutex<FfiWgpuCallerRegistry> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn ffi_wgpu_caller_values() -> std::sync::MutexGuard<'static, FfiWgpuCallerRegistry> {
+    return FFI_WGPU_CALLER_VALUES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+}
+
+// Issues a fresh token for `value`, created on no particular device; NULL when the token sequence
+// is exhausted.
+fn ffi_issue_wgpu_caller_value<T: std::any::Any + Send>(value: T) -> *mut std::ffi::c_void {
+    return ffi_issue_wgpu_caller_entry(None, Box::new(value));
+}
+
+// Issues a fresh token for `value`, created on `device`.
+fn ffi_issue_wgpu_caller_value_on<T: std::any::Any + Send>(value: T, device: std::sync::Arc<dyn std::any::Any + Send + Sync>) -> *mut std::ffi::c_void {
+    return ffi_issue_wgpu_caller_entry(Some(device), Box::new(value));
+}
+
+fn ffi_issue_wgpu_caller_entry(device: Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>, value: Box<dyn std::any::Any + Send>) -> *mut std::ffi::c_void {
+    let Some(token) = ffi_mint_registry_token(FFI_WGPU_CUSTOM_RESOURCE_TOKEN_TAG) else {
+        return std::ptr::null_mut();
+    };
+    ffi_wgpu_caller_values().insert(token, (device, value));
+    return std::ptr::without_provenance_mut(token);
+}
+
+// A clone of the live `T` a token names; None for NULL, freed, forged or other-kind tokens.
+fn ffi_resolve_wgpu_caller_value<T: std::any::Any + Send + Clone>(token: usize) -> Option<T> {
+    return ffi_resolve_wgpu_caller_owned::<T>(token).map(|(_, value)| value);
+}
+
+// The device a live `T` was created on, when known, and a clone of it.
+fn ffi_resolve_wgpu_caller_owned<T: std::any::Any + Send + Clone>(token: usize) -> Option<(Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>, T)> {
+    if !ffi_is_registry_token(token, FFI_WGPU_CUSTOM_RESOURCE_TOKEN_TAG) {
+        return None;
+    }
+    let values = ffi_wgpu_caller_values();
+    let (device, value) = values.get(&token)?;
+    return Some((device.clone(), value.downcast_ref::<T>()?.clone()));
+}
+
+// Releases the one `T` a token names; anything else is left alone.
+fn ffi_release_wgpu_caller_value<T: std::any::Any + Send>(token: usize) {
+    if !ffi_is_registry_token(token, FFI_WGPU_CUSTOM_RESOURCE_TOKEN_TAG) {
+        return;
+    }
+    let mut values = ffi_wgpu_caller_values();
+    if values.get(&token).is_some_and(|(_, value)| value.is::<T>()) {
+        values.remove(&token);
+    }
+}
+
+// A value taken out of the registry for one call that mutates it, put back under its token when
+// the call returns. While it is out, other calls on the token are refused.
+struct FfiWgpuCallerTaken<T: std::any::Any + Send> {
+    token: usize,
+    device: Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>,
+    value: Option<T>,
+}
+
+impl<T: std::any::Any + Send> FfiWgpuCallerTaken<T> {
+    fn get_mut(&mut self) -> &mut T {
+        return self.value.as_mut().expect("a taken value stays out until the call returns");
+    }
+}
+
+impl<T: std::any::Any + Send> Drop for FfiWgpuCallerTaken<T> {
+    fn drop(&mut self) {
+        if let Some(value) = self.value.take() {
+            ffi_wgpu_caller_values().insert(self.token, (self.device.take(), Box::new(value)));
+        }
+    }
+}
+
+// Takes the live `T` a token names out of the registry for one mutating call; None for NULL,
+// freed, forged, other-kind or already-taken tokens.
+fn ffi_take_wgpu_caller_value<T: std::any::Any + Send>(token: usize) -> Option<FfiWgpuCallerTaken<T>> {
+    if !ffi_is_registry_token(token, FFI_WGPU_CUSTOM_RESOURCE_TOKEN_TAG) {
+        return None;
+    }
+    let mut values = ffi_wgpu_caller_values();
+    if !values.get(&token).is_some_and(|(_, value)| value.is::<T>()) {
+        return None;
+    }
+    let (device, value) = values.remove(&token)?;
+    let value = value.downcast::<T>().ok()?;
+    return Some(FfiWgpuCallerTaken { token, device, value: Some(*value) });
+}
+"#;

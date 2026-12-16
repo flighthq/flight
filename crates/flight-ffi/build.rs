@@ -43,6 +43,7 @@ mod spritesheet_format_handles;
 mod text_font_carriers;
 mod textureatlas_format_handles;
 mod updater_carriers;
+mod wgpu_caller_carriers;
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fmt::Write as _;
@@ -2687,6 +2688,7 @@ fn collect_record_list_fields(crates_dir: &Path) -> (Vec<RecordListField>, Vec<S
             && !name.ends_with("Runtime")
             && !views.contains(name)
             && !is_ref_only_borrow_type(name)
+            && !wgpu_caller_carriers::is_token_only_type(name)
             && !NODE_TYPES.get().unwrap().contains_key(name)
             && !matches!(
                 name,
@@ -5164,6 +5166,10 @@ pub fn generate(config: GenerateConfig) {
             }
         }
         for s in &structs {
+            // Custom-draw caller values cross only inside tokens; their fields stay Rust-side.
+            if wgpu_caller_carriers::is_token_only_type(&s.name) {
+                continue;
+            }
             if REF_FIELD_RECORDS.contains(&s.name.as_str()) {
                 boxed_types.extend(
                     s.fields
@@ -5377,10 +5383,18 @@ pub fn generate(config: GenerateConfig) {
         all_output.push_str(&registry_tokens::family_tag_const(
             "FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG",
         ));
-        all_output.push_str(&registry_tokens::family_tag_const(
-            "FFI_WGPU_CUSTOM_RESOURCE_TOKEN_TAG",
-        ));
     }
+    // The WGPU caller resources a custom draw binds cross as registry tokens in every feature set.
+    for name in wgpu_caller_carriers::symbols(has_wgpu_host) {
+        assert!(
+            seen_names.insert(name.to_string()),
+            "{name} collides with an existing FFI symbol"
+        );
+    }
+    all_output.push_str(&registry_tokens::family_tag_const(
+        "FFI_WGPU_CUSTOM_RESOURCE_TOKEN_TAG",
+    ));
+    all_output.push_str(&wgpu_caller_carriers::source(has_wgpu_host));
     all_output.push_str(render_pass_bracket::get_custom_draw_support(has_wgpu_host));
     writeln!(all_output).unwrap();
 
@@ -6859,6 +6873,8 @@ pub fn generate(config: GenerateConfig) {
         all_output.push_str(&section.output);
     }
 
+    let (without_raw_tokens, _) = wgpu_caller_carriers::drop_raw_token_only_wrappers(&all_output);
+    all_output = without_raw_tokens;
     let (registered, registry_guarded) = registry_carrier::guard_registry_carriers(&all_output);
     all_output = registered;
     all_output.push_str(&registry_carrier::generate_support());
@@ -15022,6 +15038,21 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
         (None, None) => (String::new(), FfiReturn::Void),
         (None, Some(ty)) => map_return_to_ffi(ty)?,
     };
+    // A caller value created through a render state records that state's device.
+    let call_wrap = match call_wrap {
+        FfiReturn::WgpuCallerToken {
+            marker, optional, ..
+        } => FfiReturn::WgpuCallerToken {
+            marker,
+            optional,
+            device: func
+                .params
+                .iter()
+                .find(|param| strip_lifetimes(param.ty.trim()) == "&WgpuRenderState")
+                .map(|param| format!("unsafe {{ &*{} }}.device.handle.clone()", param.name)),
+        },
+        other => other,
+    };
     let invalid_return = get_invalid_return(func.ret.as_deref(), &call_wrap);
     hoist_owned_takes(&mut guard_bindings);
     for binding in &mut guard_bindings {
@@ -15644,6 +15675,13 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
 
 enum FfiReturn {
     Void,
+    // A WGPU caller value issued as a registry token, recording the state device expression when
+    // the wrapper has one.
+    WgpuCallerToken {
+        marker: &'static str,
+        optional: bool,
+        device: Option<String>,
+    },
     Direct,
     BoxReturn,
     OptionBoxReturn,
@@ -16234,6 +16272,7 @@ fn invalid_parameter_return(value: &FfiReturn) -> &'static str {
         // An async wrapper refuses inside the closure that builds its future, then completes the
         // callback once with the refusal.
         FfiReturn::AsyncCallback(_) => "return None;",
+        FfiReturn::WgpuCallerToken { .. } => "return std::ptr::null_mut();",
         FfiReturn::Void | FfiReturn::TupleReturn(_) | FfiReturn::ArrayOutReturn(_) => "return;",
         FfiReturn::OptionTupleReturn(_) => "return false;",
         FfiReturn::BorrowedSliceReturn => "return std::ptr::null();",
@@ -16372,7 +16411,14 @@ fn generate_async_callback_body(spec: &AsyncCallbackSpec, call: &str, preamble: 
 }
 
 fn generate_return_body(call_wrap: &FfiReturn, call: &str, preamble: &str) -> String {
+    if let FfiReturn::WgpuCallerToken {
+        optional, device, ..
+    } = call_wrap
+    {
+        return wgpu_caller_carriers::emit_return(preamble, call, *optional, device.as_deref());
+    }
     match call_wrap {
+        FfiReturn::WgpuCallerToken { .. } => unreachable!("handled above"),
         FfiReturn::AsyncCallback(spec) => generate_async_callback_body(spec, call, preamble),
         FfiReturn::SharedClone(value) => {
             let call = if matches!(
@@ -22518,6 +22564,11 @@ fn wrapper_ownership_doc(
         "owned-return"
     };
     match value {
+        FfiReturn::WgpuCallerToken { marker, .. } => Some(ownership_doc(
+            delivery,
+            wgpu_caller_carriers::get_free(marker)?,
+            marker,
+        )),
         FfiReturn::StringReturn | FfiReturn::OptionStringReturn => Some(ownership_doc(
             delivery,
             "flight_free_string",
@@ -25390,6 +25441,16 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     let ty = ty.as_str();
     let lifetime_data_ty = ty.strip_suffix("<>").unwrap_or(ty);
 
+    if let Some((ffi_params, bindings, call_expr)) =
+        wgpu_caller_carriers::map_param(name, ty, INVALID_NODE_RETURN)
+    {
+        return Some(MappedParam {
+            ffi_params,
+            bindings,
+            call_expr,
+        });
+    }
+
     if let Some((_, qualified)) = OWNED_DYN_PARAMS.iter().find(|(owned, _)| *owned == ty) {
         return mapped_taken(
             name,
@@ -26979,6 +27040,17 @@ fn optional_node_ref_slice_kind(ty: &str) -> Option<NodeKind> {
 fn map_return_to_ffi(ty: &str) -> Option<(String, FfiReturn)> {
     let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
     let ty = ty.as_str();
+
+    if let Some((marker, optional)) = wgpu_caller_carriers::map_return(ty) {
+        return Some((
+            format!(" -> *mut {marker}"),
+            FfiReturn::WgpuCallerToken {
+                marker,
+                optional,
+                device: None,
+            },
+        ));
+    }
 
     if ty == "ByteReader" || ty == "ByteReader<>" {
         return Some((

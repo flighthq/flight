@@ -1072,6 +1072,10 @@ const BACKEND_SCAN_GENERATED_SOURCES: usize =
     168 - REMOVED_FIXED_KIND_RENDERER_REGISTRARS + HOST_SDL_SCAN_GENERATED_SOURCES;
 const BACKEND_SCAN_SKIPPED_SOURCES: usize =
     64 + HOST_SDL_SCAN_SKIPPED_SOURCES + GL_CALLER_DRAW_SCAN_SKIPPED_SOURCES;
+// The WGPU custom-draw commands that take a custom draw's borrow, their detached recorder forms,
+// and the recorder's create and encode: the generator cannot lower a borrowed draw, so the custom
+// draw C bridge calls the recorder forms by hand under the draw token.
+const WGPU_CUSTOM_DRAW_BRIDGED_SKIPPED_SOURCES: usize = 24;
 const BACKEND_SCAN_MONOMORPHIZED_EXTRAS: usize = 8 + HOST_SDL_SCAN_MONOMORPHIZED_EXTRAS;
 // The host-sdl build also scans the GL backend crates through the SDL host section: 172
 // TypeScript-public sources generate, 82 are public backend, safety or host-seam policy skips, 99
@@ -1425,6 +1429,7 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
         - RESIDUAL_SKIP_GENERATED_SOURCES
         + INTERACTION_SIGNAL_SKIPPED_SOURCES
         + BACKEND_SCAN_SKIPPED_SOURCES
+        + WGPU_CUSTOM_DRAW_BRIDGED_SKIPPED_SOURCES
         + ROOT_DISCOVERY_SKIPPED_SOURCES;
     // The ledger is a floor on generated sources and wrappers and a ceiling on skips: later work
     // may generate more or skip less without editing it, and the perimeter may grow.

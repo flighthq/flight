@@ -468,10 +468,12 @@ fn returns_fresh_typed_box(
     {
         return false;
     }
-    let body = &function.block;
-    return quote::quote!(#body)
-        .to_string()
-        .contains("Some (v) => Box :: into_raw (Box :: new (v)) ,");
+    let body_block = &function.block;
+    let body = quote::quote!(#body_block).to_string();
+    // A fresh box, or a fresh WGPU caller-value token (a registry entry the named free releases).
+    return body.contains("Some (v) => Box :: into_raw (Box :: new (v)) ,")
+        || body.contains("Some (v) => ffi_issue_wgpu_caller_value (v) . cast () ,")
+        || body.contains("Some (v) => ffi_issue_wgpu_caller_value_on (v ,");
 }
 
 fn collect_function_carriers(

@@ -1,4 +1,11 @@
-export { WgpuBufferUsage, WgpuColorWrite, WgpuMapMode, WgpuShaderStage, WgpuTextureUsage } from './contract.ts';
+export {
+  WgpuBufferUsage,
+  WgpuColorWrite,
+  WgpuCustomBufferUsage,
+  WgpuMapMode,
+  WgpuShaderStage,
+  WgpuTextureUsage,
+} from './contract.ts';
 export type {
   WgpuBlendComponentRealization,
   WgpuBlendFactor,
@@ -18,6 +25,29 @@ export {
   standardWgpuBlendRealizations,
 } from './wgpuBlendMode.ts';
 export { registerWgpuCompressedTextureDecoder, registerWgpuCompressedTextureUpload } from './wgpuCompressedTexture.ts';
+export {
+  appendWgpuBindGroupBuffer,
+  appendWgpuBindGroupLayoutBuffer,
+  appendWgpuBindGroupLayoutSampler,
+  appendWgpuBindGroupLayoutTexture,
+  appendWgpuBindGroupSampler,
+  appendWgpuBindGroupTextureView,
+  appendWgpuRenderPipelineBindGroupLayout,
+  appendWgpuRenderPipelineVertexAttribute,
+  appendWgpuRenderPipelineVertexBuffer,
+  createWgpuBindGroup,
+  createWgpuBindGroupDescriptor,
+  createWgpuBindGroupLayout,
+  createWgpuBindGroupLayoutDescriptor,
+  createWgpuBuffer,
+  createWgpuRenderPipelineDescriptor,
+  createWgpuSampler,
+  createWgpuShaderModule,
+  setWgpuRenderPipelineBlend,
+  setWgpuRenderPipelineDepth,
+  setWgpuRenderPipelinePrimitive,
+  writeWgpuBuffer,
+} from './wgpuCustomDrawResources.ts';
 export {
   disposeWgpuDeviceSignals,
   enableWgpuDeviceSignals,
