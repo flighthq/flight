@@ -13,3 +13,4 @@ pub use crate::input_translation::*;
 ))]
 pub use crate::native_services::*;
 pub use crate::sdl_host::*;
+pub use crate::sdl_host_gl_context::*;

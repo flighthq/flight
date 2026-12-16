@@ -369,8 +369,12 @@ const SDL_FEATURE: HostFeature = HostFeature {
     c_handle: "FlightGlContext",
     lowerings: &[
         ("create_sdl_host", "flight_create_sdl_host"),
+        // The C host handle is the SDL GL context owner: creation brings it up and destruction
+        // tears it down through these.
+        ("create_sdl_host_gl_context", "flight_create_sdl_host"),
         ("create_sdl_host_options", "flight_create_sdl_host_options"),
         ("destroy_sdl_host", "flight_destroy_sdl_host"),
+        ("destroy_sdl_host_gl_context", "flight_destroy_sdl_host"),
         (
             "explain_sdl_host_failure",
             "flight_explain_sdl_host_failure",
@@ -762,6 +766,10 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
 ];
 
 const SDL_HOST_EXCLUDED: &[(&str, &str)] = &[
+    (
+        "get_sdl_host_gl_context_owner",
+        "the C host handle is itself the GL context owner every GL call resolves through",
+    ),
     ("capture_sdl_service_audio", SDL_RUST_SERVICE_CAPABILITY),
     ("create_sdl_service_host", SDL_RUST_SERVICE_CAPABILITY),
     (
@@ -2352,21 +2360,19 @@ struct FfiSdlGlNativeTexture {
 // Flight and promises that exact context is current for every operation. SDL can prove the same
 // precondition from its owned context.
 enum FfiGlContextOrigin {
-    Caller,
+    Caller(flight_sdk::GlContextOwner),
     #[cfg(feature = "host-sdl")]
     Sdl {
-        context: flight_sdk::GlContext,
+        context: flight_host_sdl::SdlHostGlContext,
         window: *mut FfiNativeWindowHandle,
-        surface: flight_sdk::SurfaceRef,
     },
 }
 
-// One live GL context owner: its generic context state, the core-profile vertex array Flight binds,
-// and the GL objects lent through it in creation order.
+// One live GL context owner: the Rust context owner beneath it, a shared handle to its context
+// state, and the GL objects lent through it in creation order.
 struct FfiSdlGlHostEntry {
     context_state: std::rc::Rc<flight_sdk::GlContextState>,
     origin: FfiGlContextOrigin,
-    vertex_array: glow::NativeVertexArray,
     objects: Vec<usize>,
 }
 
@@ -2749,7 +2755,7 @@ fn ffi_is_sdl_gl_host_ready(registry: &FfiSdlGlRegistry, host: usize) -> bool {
         .hosts
         .get(&host)
         .is_some_and(|entry| match &entry.origin {
-            FfiGlContextOrigin::Caller => true,
+            FfiGlContextOrigin::Caller(_) => true,
             #[cfg(feature = "host-sdl")]
             FfiGlContextOrigin::Sdl { window, .. } =>
                 ffi_with_sdl_native_window_host(*window, |host| {
@@ -2772,7 +2778,7 @@ fn ffi_with_sdl_gl_host<R>(
     body: impl FnOnce(&flight_host_sdl::SdlHost) -> R,
 ) -> Option<R> {
     return match &entry.origin {
-        FfiGlContextOrigin::Caller => None,
+        FfiGlContextOrigin::Caller(_) => None,
         FfiGlContextOrigin::Sdl { window, .. } => {
             ffi_with_sdl_native_window_host(*window, body)
         }
@@ -2784,7 +2790,7 @@ fn ffi_with_sdl_gl_host_mut<R>(
     body: impl FnOnce(&mut flight_host_sdl::SdlHost) -> R,
 ) -> Option<R> {
     return match &entry.origin {
-        FfiGlContextOrigin::Caller => None,
+        FfiGlContextOrigin::Caller(_) => None,
         FfiGlContextOrigin::Sdl { window, .. } => {
             ffi_with_sdl_native_window_host_mut(*window, body)
         }
@@ -3089,73 +3095,59 @@ fn ffi_take_sdl_gl_host(token: usize) -> Option<(FfiSdlGlHostEntry, Vec<(usize, 
 // on the surface and the SDL host itself. Runs once; a panic anywhere is contained and the rest of
 // the teardown still runs.
 fn ffi_destroy_sdl_gl_host_entry(entry: FfiSdlGlHostEntry, objects: Vec<(usize, FfiSdlGlObjectEntry)>) -> bool {
-    let FfiSdlGlHostEntry { context_state, origin, vertex_array, objects: _ } = entry;
-    let current = match &origin {
+    let FfiSdlGlHostEntry { context_state, origin, objects: _ } = entry;
+    drop(context_state);
+    let owned = ffi_gl_context_owned_objects(objects);
+    return match origin {
         // Currentness cannot be queried portably for a foreign context. Destruction has the same
         // explicit-current precondition as every other caller-owned GL operation.
-        FfiGlContextOrigin::Caller => true,
+        FfiGlContextOrigin::Caller(owner) => flight_sdk::destroy_gl_context_owner(owner, owned, true),
         #[cfg(feature = "host-sdl")]
-        FfiGlContextOrigin::Sdl { window, .. } =>
-            ffi_with_sdl_native_window_host(*window, |host| {
-                flight_host_sdl::make_sdl_host_gl_context_current(host).is_ok()
-            }) == Some(true),
-    };
-    if current {
-        for (_, object) in &objects {
-            if object.tag != FFI_SDL_GL_RENDER_STATE_TOKEN_TAG || object.open_pass == 0 {
-                continue;
-            }
-            let pass = objects.iter().find(|(token, pass)| return *token == object.open_pass && pass.tag == FFI_SDL_GL_RENDER_PASS_TOKEN_TAG);
-            if let (Some(state), Some(pass_entry)) = (
-                object.value.downcast_ref::<flight_sdk::GlRenderState>(),
-                pass.map(|(_, pass)| return pass),
-            ) {
-                if let Some(pass) = pass_entry.value.downcast_ref::<flight_sdk::GlRenderPass>() {
-                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match pass_entry.pass_kind {
-                        FfiSdlGlPassKind::CubeFace => flight_sdk::end_gl_cube_render_face(state, pass),
-                        FfiSdlGlPassKind::Render | FfiSdlGlPassKind::Effect => flight_sdk::end_gl_render_pass(state, pass),
-                    }));
-                }
-            }
-        }
-    }
-    for (_, mut object) in objects {
-        if current && object.tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG
-            && let Some(state) = object.value.downcast_mut::<flight_sdk::GlRenderState>()
-        {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let mut proxies = flight_sdk::RenderProxies2D::<flight_sdk::GlRenderState>::default();
-                flight_sdk::destroy_gl_render_state(state, &mut proxies);
-            }));
-        }
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || drop(object)));
-    }
-    if current {
-        let gl = std::rc::Rc::clone(&context_state.gl);
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || unsafe { glow::HasContext::delete_vertex_array(&*gl, vertex_array) }));
-    }
-    drop(context_state);
-    return match origin {
-        FfiGlContextOrigin::Caller => current,
-        #[cfg(feature = "host-sdl")]
-        FfiGlContextOrigin::Sdl {
-            context,
-            window,
-            surface,
-        } => {
-            drop(context);
-            if let Some(capability) = ffi_with_sdl_native_window_host(window, |host| {
-                flight_host_sdl::get_sdl_host_gl_capability(host).cloned()
-            })
-            .flatten()
-            {
-                let release = std::sync::Arc::clone(&capability.release);
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| release(&surface)));
-            }
-            drop(surface);
-            return current;
+        FfiGlContextOrigin::Sdl { context, window } => {
+            // Without its window the host cannot make the context current: everything is dropped
+            // without a GL call.
+            ffi_with_sdl_native_window_host(window, move |host| {
+                return flight_host_sdl::destroy_sdl_host_gl_context(host, context, owned);
+            }) == Some(true)
         }
     };
+}
+
+// The objects a host lent, given newest first, in creation order for the Rust teardown: render
+// states keep their state, the pass a state holds open is linked to that state, and everything else
+// is only released.
+fn ffi_gl_context_owned_objects(mut objects: Vec<(usize, FfiSdlGlObjectEntry)>) -> Vec<flight_sdk::GlContextOwnedObject> {
+    objects.reverse();
+    let open_passes: Vec<(usize, usize)> = objects
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, object))| return object.tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG && object.open_pass != 0)
+        .map(|(index, (_, object))| return (object.open_pass, index))
+        .collect();
+    return objects
+        .into_iter()
+        .map(|(token, object)| {
+            let kind = match object.pass_kind {
+                FfiSdlGlPassKind::CubeFace => flight_sdk::GlContextOwnedPassKind::CubeFace,
+                FfiSdlGlPassKind::Render | FfiSdlGlPassKind::Effect => flight_sdk::GlContextOwnedPassKind::Render,
+            };
+            let state = open_passes.iter().find(|(pass, _)| return *pass == token).map(|(_, state)| return *state);
+            let FfiSdlGlObjectEntry { tag, value, .. } = object;
+            if tag == FFI_SDL_GL_RENDER_STATE_TOKEN_TAG {
+                return match value.downcast::<flight_sdk::GlRenderState>() {
+                    Ok(state) => flight_sdk::GlContextOwnedObject::RenderState(state),
+                    Err(value) => flight_sdk::GlContextOwnedObject::Value(value),
+                };
+            }
+            if tag == FFI_SDL_GL_RENDER_PASS_TOKEN_TAG && let Some(state) = state {
+                return match value.downcast::<flight_sdk::GlRenderPass>() {
+                    Ok(pass) => flight_sdk::GlContextOwnedObject::OpenPass { pass: *pass, state, kind },
+                    Err(value) => flight_sdk::GlContextOwnedObject::Value(value),
+                };
+            }
+            return flight_sdk::GlContextOwnedObject::Value(value);
+        })
+        .collect();
 }
 
 #[cfg(test)]
@@ -3339,19 +3331,14 @@ pub unsafe extern "C" fn flight_create_caller_gl_context(get_proc_address: Optio
     };
     let user_data = user_data.addr();
     let created = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<FfiSdlGlHostEntry, String> {
-        let gl = std::rc::Rc::new(unsafe {
-            glow::Context::from_loader_function(|name| {
-                let name = std::ffi::CString::new(name).expect("a GL entry-point name has no NUL");
+        let owner = unsafe {
+            flight_sdk::create_gl_context_owner_from_loader(|name| {
                 return get_proc_address(name.as_ptr(), std::ptr::with_exposed_provenance_mut(user_data));
             })
-        });
-        let vertex_array = unsafe { glow::HasContext::create_vertex_array(&*gl) }?;
-        unsafe { glow::HasContext::bind_vertex_array(&*gl, Some(vertex_array)) };
-        let context_state = flight_sdk::create_gl_context_state(gl)?;
+        }?;
         return Ok(FfiSdlGlHostEntry {
-            context_state,
-            origin: FfiGlContextOrigin::Caller,
-            vertex_array,
+            context_state: std::rc::Rc::clone(flight_sdk::get_gl_context_owner_state(&owner)),
+            origin: FfiGlContextOrigin::Caller(owner),
             objects: Vec::new(),
         });
     }));

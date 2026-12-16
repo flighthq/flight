@@ -208,31 +208,16 @@ unsafe fn ffi_create_sdl_host_with(
             return ffi_with_sdl_gl_compat_host(
                 token,
                 |host| -> Result<FfiSdlGlHostEntry, String> {
-                    flight_host_sdl::make_sdl_host_gl_context_current(host).map_err(|failure| {
-                        return flight_host_sdl::explain_sdl_host_failure(&failure);
-                    })?;
-                    let surface = flight_host_sdl::create_sdl_host_surface(host);
-                    let capability =
-                        flight_host_sdl::get_sdl_host_gl_capability(host).ok_or_else(|| {
-                            return "the SDL host exposes no GL capability".to_string();
-                        })?;
-                    let context =
-                        (capability.acquire)(&surface, options.gl_context_options.as_ref())
-                            .ok_or_else(|| {
-                                return "the SDL host refused to lend its GL context".to_string();
-                            })?;
-                    let gl = unsafe { flight_sdk::create_gl_context(&context) }?;
-                    let vertex_array = unsafe { glow::HasContext::create_vertex_array(&*gl) }?;
-                    unsafe { glow::HasContext::bind_vertex_array(&*gl, Some(vertex_array)) };
-                    let context_state = flight_sdk::create_gl_context_state(gl)?;
+                    let context = flight_host_sdl::create_sdl_host_gl_context(
+                        host,
+                        options.gl_context_options.as_ref(),
+                    )?;
+                    let context_state = std::rc::Rc::clone(flight_sdk::get_gl_context_owner_state(
+                        flight_host_sdl::get_sdl_host_gl_context_owner(&context),
+                    ));
                     return Ok(FfiSdlGlHostEntry {
                         context_state,
-                        origin: FfiGlContextOrigin::Sdl {
-                            context,
-                            window,
-                            surface,
-                        },
-                        vertex_array,
+                        origin: FfiGlContextOrigin::Sdl { context, window },
                         objects: Vec::new(),
                     });
                 },

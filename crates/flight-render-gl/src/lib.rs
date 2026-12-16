@@ -11,6 +11,7 @@ mod enable_gl_render_texture_guards;
 mod enable_gl_texture_resolver_guards;
 mod explain_gl_texture_resolution;
 mod gl_compressed_texture;
+mod gl_context_owner;
 mod gl_cube_render_target;
 mod gl_custom_draw_resources;
 mod gl_draw;

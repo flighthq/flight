@@ -102,6 +102,10 @@ name = "sdl_host_test"
 harness = false
 
 [[test]]
+name = "sdl_host_gl_context_test"
+harness = false
+
+[[test]]
 name = "sdl_window_frame_test"
 harness = false
 

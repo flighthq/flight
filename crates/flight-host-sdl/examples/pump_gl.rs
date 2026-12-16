@@ -10,9 +10,9 @@ use flight_input::{
 use flight_node::{NodeRef, add_node_child};
 use flight_render::{RenderProxies2D, RenderTargetClear, prepare_scene_2d_render};
 use flight_render_gl::{
-    begin_gl_render_pass, create_gl_context, create_gl_context_state, create_gl_render_state,
+    GlContextOwnedObject, begin_gl_render_pass, create_gl_render_state,
     create_gl_screen_render_target, destroy_gl_render_state, end_gl_render_pass,
-    register_gl_bitmap_texture_resolver,
+    get_gl_context_owner_state, register_gl_bitmap_texture_resolver,
 };
 use flight_scene2d::{create_display_object, create_sprite};
 use flight_scene2d_gl::{gl_scene2d_render_preset, render_gl_scene2d};
@@ -53,27 +53,13 @@ fn main() {
         SdlHostRenderBackend::Gl,
     ))
     .unwrap_or_else(|failure| panic!("{}", explain_sdl_host_failure(&failure)));
-    make_sdl_host_gl_context_current(&host)
-        .unwrap_or_else(|failure| panic!("{}", explain_sdl_host_failure(&failure)));
 
-    let capability = get_sdl_host_gl_capability(&host)
-        .expect("the explicitly selected GL backend must expose its capability")
-        .clone();
-    let surface = create_sdl_host_surface(&host);
-    let context =
-        (capability.acquire)(&surface, None).expect("acquire the canonical SDL GL surface");
-    // SAFETY: the SDL host made this exact context current on this creator thread.
-    let gl = unsafe { create_gl_context(&context) }.expect("create glow context");
-    // Desktop core GL has no default VAO; Flight's current Scene2D writers use the caller's bound VAO.
-    // SAFETY: creation and binding occur on the current SDL GL context's creator thread.
-    let vertex_array = unsafe {
-        let vertex_array = gl
-            .create_vertex_array()
-            .expect("create core GL vertex array");
-        gl.bind_vertex_array(Some(vertex_array));
-        vertex_array
-    };
-    let context_state = create_gl_context_state(gl.clone()).expect("create GL context state");
+    // Makes the host's context current and creates Flight's context state and vertex array on it.
+    let gl_context =
+        create_sdl_host_gl_context(&host, None).expect("create Flight's SDL GL context");
+    let context_state =
+        get_gl_context_owner_state(get_sdl_host_gl_context_owner(&gl_context)).clone();
+    let gl = context_state.gl.clone();
     let options = gl_scene2d_render_preset();
     let mut state = create_gl_render_state(context_state, Some(&options));
     register_gl_bitmap_texture_resolver(&mut state);
@@ -148,14 +134,18 @@ fn main() {
     detach_gamepad_input(&input, &source);
     detach_keyboard_input(&input, &source);
     detach_pointer_input(&input, &source);
+    // The proxies hold this scene's renderer data, so the state is destroyed with them here and
+    // the context teardown only releases it, after the screen created later.
     destroy_gl_render_state(&mut state, &mut proxies);
-    drop(screen);
-    drop(state);
-    // SAFETY: the VAO belongs to this still-current host context and is no longer referenced.
-    unsafe { gl.delete_vertex_array(vertex_array) };
     drop(gl);
-    drop(context);
-    (capability.release)(&surface);
+    destroy_sdl_host_gl_context(
+        &host,
+        gl_context,
+        vec![
+            GlContextOwnedObject::Value(Box::new(state)),
+            GlContextOwnedObject::Value(Box::new(screen)),
+        ],
+    );
     destroy_sdl_host(host)
         .unwrap_or_else(|failure| panic!("{}", explain_sdl_host_failure(&failure)));
 }

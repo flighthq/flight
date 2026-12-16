@@ -12,6 +12,8 @@ mod flight_render_gl_enable_gl_texture_resolver_guards_test;
 mod flight_render_gl_explain_gl_texture_resolution_test;
 #[path = "gl_compressed_texture_test.rs"]
 mod flight_render_gl_gl_compressed_texture_test;
+#[path = "gl_context_owner_test.rs"]
+mod flight_render_gl_gl_context_owner_test;
 #[path = "gl_cube_render_target_test.rs"]
 mod flight_render_gl_gl_cube_render_target_test;
 #[path = "gl_custom_draw_resources_test.rs"]

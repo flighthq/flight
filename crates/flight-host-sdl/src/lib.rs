@@ -18,6 +18,7 @@ mod native_power;
 ))]
 mod native_services;
 mod sdl_host;
+mod sdl_host_gl_context;
 #[cfg(feature = "dialogs")]
 mod service_dialogs;
 #[cfg(all(unix, any(feature = "filesystem", feature = "preferences")))]
@@ -42,16 +43,19 @@ pub use contract::SdlEventLoop;
 pub use contract::SdlHost;
 pub use contract::SdlHostFailure;
 pub use contract::SdlHostFailureKind;
+pub use contract::SdlHostGlContext;
 pub use contract::SdlHostOptions;
 pub use contract::SdlHostRenderBackend;
 pub use contract::SdlPumpStatus;
 pub use contract::create_sdl_event_loop;
 pub use contract::create_sdl_event_loop_host;
 pub use contract::create_sdl_host;
+pub use contract::create_sdl_host_gl_context;
 pub use contract::create_sdl_host_options;
 pub use contract::create_sdl_host_surface;
 pub use contract::destroy_sdl_event_loop;
 pub use contract::destroy_sdl_host;
+pub use contract::destroy_sdl_host_gl_context;
 pub use contract::explain_sdl_host_failure;
 pub use contract::explain_sdl_host_gl_reset_detection;
 pub use contract::explain_sdl_pump_status;
@@ -68,6 +72,7 @@ pub use contract::get_sdl_host_fullscreen_target;
 pub use contract::get_sdl_host_gamepad_rumble_capability;
 pub use contract::get_sdl_host_gl_capabilities;
 pub use contract::get_sdl_host_gl_capability;
+pub use contract::get_sdl_host_gl_context_owner;
 pub use contract::get_sdl_host_input_cursor_position_capability;
 pub use contract::get_sdl_host_input_drop_file_capability;
 pub use contract::get_sdl_host_input_focus_capability;
