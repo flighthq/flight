@@ -46,6 +46,7 @@ Flight is MIT, copyright as stated in the root `LICENSE.md` — the operative te
 - **Never vendor** third-party source, specification documents, definition files, corpora, or fixtures into this repo — not `packages/`, not `agents/`, not a scratch file under the repo root.
 - **Testing against licensed material is fine.** A DVD player may use a licensed DVD to test playback without taking its contents: verifying our implementation against someone's real file is use, not incorporation. Fetch on demand, keep it outside the repo, commit nothing.
 - **Record how to obtain and verify a file. Never record whose license it carries.** Reciting another party's terms — or electing between them — reads as accepting a grant and implies an obligation that otherwise does not exist. Keep the fetch recipe and the hash; drop the terms.
+- **Linked dependencies are the one exception, and the root `NOTICE.md` is their only site.** A crate declared in a manifest is listed there, generated from the dependency graph; nothing else in the repo names its terms.
 - **State format facts as facts about the format, not as excerpts from a document.** "PNG's magic bytes are `89 50 4E 47`" needs no attribution; "derived from `<url>` at `<sha>`, MIT" manufactures one.
 - **Interface facts and implementation are different.** Key numbers, enum values, and field names needed to read a format are what a published format is _for_. An algorithm is not: build from the specification, in Flight's own architecture, never transcribed from a reference implementation.
 

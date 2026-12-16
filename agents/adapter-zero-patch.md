@@ -212,6 +212,25 @@ must be impossible to miss, so the packaging carries the distinction:
   linked. TypeScript keeps using the browser's decoders; a wasm decoder for a format the browser lacks
   is an open gap to record, not to build.
 
+### Notices (decided 2026-12-16)
+
+This closes the open notice-location question. Flight ships source and bundles nothing, so its own
+record is an index; whoever ships a binary needs the texts themselves.
+
+- **`NOTICE.md` at the repo root is the one site** where a linked dependency's terms are named. It
+  follows the form the owner uses in his other libraries: one entry per third-party crate, its
+  version, the name of its terms and where to read them. It has two parts: what a default build links,
+  and each opt-in crate that carries requirements of its own, so the distinction above stays
+  impossible to miss. Flight's own copyright stays in `LICENSE.md` only.
+- **It is generated from the dependency graph, never hand-written**, by one script with a check mode
+  that fails when the file and the lock file disagree. The provenance check treats `NOTICE.md` as it
+  treats `LICENSE.md`, and nothing else changes in that check.
+- **A command writes the full third-party texts for one exact build**: given a feature set and target,
+  it collects each linked crate's notice text from the fetched sources into one file to ship beside
+  the binary. The Haxe binding repo runs it when it builds binaries; an application developer can run
+  the same command. Document it where the build is documented.
+- The opt-in crates' opening paragraph points at `NOTICE.md`.
+
 ## K. Android (approved 2026-12-14; low priority, after everything else)
 
 Android is an embedding case by nature: the operating system owns the process, the loop and the
