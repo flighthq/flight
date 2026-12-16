@@ -58,7 +58,8 @@ pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderStat
             Event::MapNotify(_) => true,
             Event::UnmapNotify(_) => false,
             Event::PropertyNotify(property) => {
-                changed |= property.atom == observer.wm_state || property.atom == observer.net_wm_state;
+                changed |=
+                    property.atom == observer.wm_state || property.atom == observer.net_wm_state;
                 continue;
             }
             _ => continue,
