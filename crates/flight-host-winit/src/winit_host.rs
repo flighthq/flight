@@ -1430,7 +1430,12 @@ fn create_host_for_window(
 }
 
 /// Constructs a native window using Flight's title when the caller omits it.
-pub fn create_winit_window_options(title: Option<&str>, width: f64, height: f64, visible: bool) -> WinitHostOptions {
+pub fn create_winit_window_options(
+    title: Option<&str>,
+    width: f64,
+    height: f64,
+    visible: bool,
+) -> WinitHostOptions {
     return create_winit_host_options(title.unwrap_or("Flight"), width, height, visible);
 }
 

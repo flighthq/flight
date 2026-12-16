@@ -116,7 +116,11 @@ pub fn create_test_native_window(owner: &NativeEventLoop) -> Option<NativeWindow
 }
 
 pub fn is_native_window_live(window: &NativeWindow) -> bool {
-    return window.0.backend.try_borrow().is_ok_and(|slot| slot.is_some());
+    return window
+        .0
+        .backend
+        .try_borrow()
+        .is_ok_and(|slot| slot.is_some());
 }
 
 pub fn is_native_window_open(window: &NativeWindow) -> bool {
@@ -132,14 +136,19 @@ pub fn request_native_event_loop_exit(owner: &NativeEventLoop) -> bool {
 }
 
 pub fn request_native_window_exit(window: &NativeWindow) -> bool {
-    let Ok(slot) = window.0.backend.try_borrow() else { return false };
+    let Ok(slot) = window.0.backend.try_borrow() else {
+        return false;
+    };
     return match slot.as_ref() {
         #[cfg(feature = "sdl")]
         Some(Backend::Sdl(host)) => flight_host_sdl::request_sdl_host_exit(host).is_ok(),
         #[cfg(feature = "winit")]
         Some(Backend::Winit(host)) => flight_host_winit::request_winit_host_exit(host).is_ok(),
         #[cfg(any(test, feature = "test-support"))]
-        Some(Backend::Test(exit)) => { exit.set(true); true }
+        Some(Backend::Test(exit)) => {
+            exit.set(true);
+            true
+        }
         #[cfg(not(any(test, feature = "test-support", feature = "sdl", feature = "winit")))]
         Some(_) => false,
         None => false,
@@ -151,7 +160,9 @@ fn pump(state: &WindowState) -> NativePumpStatus {
     if let Some(code) = state.exit_code.get() {
         return Exit(code);
     }
-    let Ok(mut slot) = state.backend.try_borrow_mut() else { return Unavailable };
+    let Ok(mut slot) = state.backend.try_borrow_mut() else {
+        return Unavailable;
+    };
     let status: NativePumpStatus = match slot.as_mut() {
         #[cfg(feature = "sdl")]
         Some(Backend::Sdl(host)) => match flight_host_sdl::pump_sdl_host(host) {
@@ -166,7 +177,13 @@ fn pump(state: &WindowState) -> NativePumpStatus {
             _ => Unavailable,
         },
         #[cfg(any(test, feature = "test-support"))]
-        Some(Backend::Test(exit)) => if exit.get() { Exit(0) } else { Continue },
+        Some(Backend::Test(exit)) => {
+            if exit.get() {
+                Exit(0)
+            } else {
+                Continue
+            }
+        }
         #[cfg(not(any(test, feature = "test-support", feature = "sdl", feature = "winit")))]
         Some(_) => Unavailable,
         None => Unavailable,
@@ -179,7 +196,9 @@ fn pump(state: &WindowState) -> NativePumpStatus {
 }
 
 pub fn pump_native_window(window: &NativeWindow) -> NativePumpStatus {
-    let Some(_claim) = claim(&window.0.parent) else { return NativePumpStatus::Unavailable };
+    let Some(_claim) = claim(&window.0.parent) else {
+        return NativePumpStatus::Unavailable;
+    };
     if !is_native_window_live(window) {
         return NativePumpStatus::Unavailable;
     }
@@ -187,11 +206,19 @@ pub fn pump_native_window(window: &NativeWindow) -> NativePumpStatus {
 }
 
 pub fn pump_native_event_loop(owner: &NativeEventLoop) -> NativePumpStatus {
-    let Some(_claim) = claim_native_dispatch(owner) else { return NativePumpStatus::Unavailable };
+    let Some(_claim) = claim_native_dispatch(owner) else {
+        return NativePumpStatus::Unavailable;
+    };
     if owner.0.exit_requested.get() {
         return NativePumpStatus::Exit(0);
     }
-    let windows: Vec<_> = owner.0.windows.borrow().iter().filter_map(Weak::upgrade).collect();
+    let windows: Vec<_> = owner
+        .0
+        .windows
+        .borrow()
+        .iter()
+        .filter_map(Weak::upgrade)
+        .collect();
     let mut open = false;
     for window in &windows {
         match pump(window) {
@@ -212,8 +239,12 @@ pub fn destroy_native_window(window: &NativeWindow) -> bool {
 
 /// Releases dependent drawing resources after all refusal checks and before backend teardown.
 pub fn destroy_native_window_with(window: &NativeWindow, release: impl FnOnce()) -> bool {
-    let Some(_claim) = claim(&window.0.parent) else { return false };
-    let Ok(mut slot) = window.0.backend.try_borrow_mut() else { return false };
+    let Some(_claim) = claim(&window.0.parent) else {
+        return false;
+    };
+    let Ok(mut slot) = window.0.backend.try_borrow_mut() else {
+        return false;
+    };
     if slot.is_none() {
         return false;
     }
@@ -224,14 +255,27 @@ pub fn destroy_native_window_with(window: &NativeWindow, release: impl FnOnce())
         return false;
     }
     release();
-    window.0.parent.windows.borrow_mut().retain(|entry| !entry.ptr_eq(&Rc::downgrade(&window.0)));
+    window
+        .0
+        .parent
+        .windows
+        .borrow_mut()
+        .retain(|entry| !entry.ptr_eq(&Rc::downgrade(&window.0)));
     drop(slot.take());
     return true;
 }
 
 pub fn destroy_native_event_loop(owner: &NativeEventLoop) -> bool {
-    let Some(_claim) = claim_native_dispatch(owner) else { return false };
-    if owner.0.windows.borrow().iter().any(|entry| entry.strong_count() != 0) {
+    let Some(_claim) = claim_native_dispatch(owner) else {
+        return false;
+    };
+    if owner
+        .0
+        .windows
+        .borrow()
+        .iter()
+        .any(|entry| entry.strong_count() != 0)
+    {
         return false;
     }
     owner.0.destroyed.set(true);
@@ -243,7 +287,10 @@ pub fn destroy_native_event_loop(owner: &NativeEventLoop) -> bool {
 }
 
 #[cfg(feature = "sdl")]
-pub fn create_sdl_native_window(owner: &NativeEventLoop, options: &flight_host_sdl::SdlHostOptions) -> Result<NativeWindow, String> {
+pub fn create_sdl_native_window(
+    owner: &NativeEventLoop,
+    options: &flight_host_sdl::SdlHostOptions,
+) -> Result<NativeWindow, String> {
     use flight_host_sdl::*;
     if !accepts_native_window(owner, NativeBackendKind::Sdl) {
         return Err("the sdl native event loop is unavailable".to_string());
@@ -251,7 +298,8 @@ pub fn create_sdl_native_window(owner: &NativeEventLoop, options: &flight_host_s
     let _claim = claim_native_dispatch(owner).ok_or("the native event loop is busy")?;
     let mut shared = owner.0.sdl.borrow_mut();
     if shared.is_none() {
-        *shared = Some(create_sdl_event_loop().map_err(|failure| explain_sdl_host_failure(&failure))?);
+        *shared =
+            Some(create_sdl_event_loop().map_err(|failure| explain_sdl_host_failure(&failure))?);
     }
     let host = create_sdl_event_loop_host(shared.as_ref().unwrap(), options)
         .map_err(|failure| explain_sdl_host_failure(&failure))?;
@@ -259,25 +307,34 @@ pub fn create_sdl_native_window(owner: &NativeEventLoop, options: &flight_host_s
 }
 
 #[cfg(feature = "sdl")]
-pub fn borrow_sdl_native_window(window: &NativeWindow) -> Option<std::cell::Ref<'_, flight_host_sdl::SdlHost>> {
+pub fn borrow_sdl_native_window(
+    window: &NativeWindow,
+) -> Option<std::cell::Ref<'_, flight_host_sdl::SdlHost>> {
     let slot = window.0.backend.try_borrow().ok()?;
     return std::cell::Ref::filter_map(slot, |slot| match slot.as_ref() {
         Some(Backend::Sdl(host)) => Some(host.as_ref()),
         _ => None,
-    }).ok();
+    })
+    .ok();
 }
 
 #[cfg(feature = "sdl")]
-pub fn borrow_sdl_native_window_mut(window: &NativeWindow) -> Option<std::cell::RefMut<'_, flight_host_sdl::SdlHost>> {
+pub fn borrow_sdl_native_window_mut(
+    window: &NativeWindow,
+) -> Option<std::cell::RefMut<'_, flight_host_sdl::SdlHost>> {
     let slot = window.0.backend.try_borrow_mut().ok()?;
     return std::cell::RefMut::filter_map(slot, |slot| match slot.as_mut() {
         Some(Backend::Sdl(host)) => Some(host.as_mut()),
         _ => None,
-    }).ok();
+    })
+    .ok();
 }
 
 #[cfg(feature = "winit")]
-pub fn create_winit_native_window(owner: &NativeEventLoop, options: &flight_host_winit::WinitHostOptions) -> Result<NativeWindow, String> {
+pub fn create_winit_native_window(
+    owner: &NativeEventLoop,
+    options: &flight_host_winit::WinitHostOptions,
+) -> Result<NativeWindow, String> {
     use flight_host_winit::*;
     if !accepts_native_window(owner, NativeBackendKind::Winit) {
         return Err("the winit native event loop is unavailable".to_string());
@@ -285,7 +342,9 @@ pub fn create_winit_native_window(owner: &NativeEventLoop, options: &flight_host
     let _claim = claim_native_dispatch(owner).ok_or("the native event loop is busy")?;
     let mut shared = owner.0.winit.borrow_mut();
     if shared.is_none() {
-        *shared = Some(create_winit_event_loop().map_err(|failure| explain_winit_host_failure(&failure))?);
+        *shared = Some(
+            create_winit_event_loop().map_err(|failure| explain_winit_host_failure(&failure))?,
+        );
     }
     let host = create_winit_event_loop_host(shared.as_ref().unwrap(), options)
         .map_err(|failure| explain_winit_host_failure(&failure))?;
@@ -293,21 +352,27 @@ pub fn create_winit_native_window(owner: &NativeEventLoop, options: &flight_host
 }
 
 #[cfg(feature = "winit")]
-pub fn borrow_winit_native_window(window: &NativeWindow) -> Option<std::cell::Ref<'_, flight_host_winit::WinitHost>> {
+pub fn borrow_winit_native_window(
+    window: &NativeWindow,
+) -> Option<std::cell::Ref<'_, flight_host_winit::WinitHost>> {
     let slot = window.0.backend.try_borrow().ok()?;
     return std::cell::Ref::filter_map(slot, |slot| match slot.as_ref() {
         Some(Backend::Winit(host)) => Some(host.as_ref()),
         _ => None,
-    }).ok();
+    })
+    .ok();
 }
 
 #[cfg(feature = "winit")]
-pub fn borrow_winit_native_window_mut(window: &NativeWindow) -> Option<std::cell::RefMut<'_, flight_host_winit::WinitHost>> {
+pub fn borrow_winit_native_window_mut(
+    window: &NativeWindow,
+) -> Option<std::cell::RefMut<'_, flight_host_winit::WinitHost>> {
     let slot = window.0.backend.try_borrow_mut().ok()?;
     return std::cell::RefMut::filter_map(slot, |slot| match slot.as_mut() {
         Some(Backend::Winit(host)) => Some(host.as_mut()),
         _ => None,
-    }).ok();
+    })
+    .ok();
 }
 
 #[cfg(test)]
@@ -319,13 +384,18 @@ mod tests {
         let owner = create_native_event_loop(NativeBackendKind::Test);
         let window = create_test_native_window(&owner).unwrap();
         let claim = claim_native_dispatch(&owner).unwrap();
-        assert_eq!(pump_native_event_loop(&owner), NativePumpStatus::Unavailable);
+        assert_eq!(
+            pump_native_event_loop(&owner),
+            NativePumpStatus::Unavailable
+        );
         assert!(!destroy_native_window(&window));
         assert!(!destroy_native_event_loop(&owner));
         assert!(create_test_native_window(&owner).is_none());
         drop(claim);
         let borrow = window.0.backend.borrow();
-        assert!(!destroy_native_window_with(&window, || panic!("released too soon")));
+        assert!(!destroy_native_window_with(&window, || panic!(
+            "released too soon"
+        )));
         drop(borrow);
         assert!(destroy_native_window(&window));
         assert!(!destroy_native_window(&window));

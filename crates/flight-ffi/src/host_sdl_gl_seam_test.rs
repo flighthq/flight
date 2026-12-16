@@ -85,7 +85,10 @@ mod flight_sdl_gl_host_section {
         let handle = ffi_native_window_handle(child).unwrap();
         assert!(!unsafe { flight_destroy_native_event_loop(event_loop) });
         assert!(unsafe { flight_request_native_window_exit(handle) });
-        assert_eq!(unsafe { flight_pump_native_event_loop(event_loop, std::ptr::null_mut()) }, 1);
+        assert_eq!(
+            unsafe { flight_pump_native_event_loop(event_loop, std::ptr::null_mut()) },
+            1
+        );
         assert!(!unsafe { flight_is_native_window_open(handle) });
         assert!(unsafe { flight_destroy_native_window(handle) });
         assert!(unsafe { flight_destroy_native_event_loop(event_loop) });

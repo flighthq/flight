@@ -1494,8 +1494,19 @@ pub fn create_default_sdl_host_options() -> SdlHostOptions {
 }
 
 /// Constructs a GL window with an optional title.
-pub fn create_sdl_gl_window_options(title: Option<&str>, width: f64, height: f64, visible: bool) -> SdlHostOptions {
-    return create_sdl_host_options(title.unwrap_or_default(), width, height, visible, SdlHostRenderBackend::Gl);
+pub fn create_sdl_gl_window_options(
+    title: Option<&str>,
+    width: f64,
+    height: f64,
+    visible: bool,
+) -> SdlHostOptions {
+    return create_sdl_host_options(
+        title.unwrap_or_default(),
+        width,
+        height,
+        visible,
+        SdlHostRenderBackend::Gl,
+    );
 }
 
 /// Builds the plain options record consumed by [`create_sdl_host`].

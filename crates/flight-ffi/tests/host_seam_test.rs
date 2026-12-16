@@ -452,7 +452,11 @@ mod generate_host_section {
                 "{name}"
             );
         }
-        assert!(native_loop.output.contains("native_loop::pump_native_event_loop"));
+        assert!(
+            native_loop
+                .output
+                .contains("native_loop::pump_native_event_loop")
+        );
         assert!(
             native_loop
                 .output
