@@ -454,30 +454,10 @@ pub unsafe extern "C" fn flight_create_winit_host(
 pub unsafe extern "C" fn flight_create_winit_host_render_target(
     host: *mut FfiWinitHostHandle,
 ) -> *const flight_sdk::WgpuRenderTarget {
-    return ffi_winit_operation(|| {
-        let entry = ffi_find_winit_host(host.addr())?;
-        let window = entry.window.get();
-        let existing = ffi_get_native_window_carrier::<flight_sdk::WgpuRenderTarget>(window);
-        if !existing.is_null() {
-            return Some(existing.addr());
-        }
-        let screen = ffi_with_winit_host(entry, |host| {
-            Some(flight_sdk::create_wgpu_screen_render_target(
-                flight_host_winit::get_winit_host_wgpu_capability(host),
-                flight_host_winit::get_winit_host_wgpu_device(host),
-                &flight_host_winit::create_winit_host_surface(host),
-                None,
-            ))
-        })?;
-        let target = flight_sdk::WgpuRenderTarget::Screen(std::sync::Arc::new(
-            std::sync::RwLock::new(screen),
-        ));
-        let pointer = ffi_native_window_pointer(window)?;
-        ffi_native_window_lend(pointer, target)?;
-        let target = ffi_get_native_window_carrier::<flight_sdk::WgpuRenderTarget>(window);
-        return (!target.is_null()).then_some(target.addr());
-    })
-    .map_or(std::ptr::null(), std::ptr::without_provenance);
+    let Some(owner) = ffi_find_winit_host(host.addr()) else {
+        return std::ptr::null();
+    };
+    return unsafe { flight_create_native_window_render_target(owner.window.get()) };
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]

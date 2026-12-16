@@ -1,11 +1,11 @@
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use flight_host_sdl::*;
 use flight_render::RenderTargetClear;
 use flight_render_wgpu::{
     WgpuRenderTarget, begin_wgpu_render_pass, create_bitmap_from_wgpu_screen_render_target,
-    create_wgpu_acquisition, create_wgpu_render_state, create_wgpu_screen_render_target,
-    destroy_wgpu_screen_render_target, enable_wgpu_screen_render_target_capture,
+    create_wgpu_acquisition, create_wgpu_render_state,
+    enable_wgpu_screen_render_target_capture,
     end_wgpu_render_pass,
 };
 
@@ -44,10 +44,16 @@ fn main() {
     assert!(Arc::ptr_eq(&acquisition.device.handle, &device.handle));
 
     let mut render_state = create_wgpu_render_state(&device, None);
-    let screen = Arc::new(RwLock::new(create_wgpu_screen_render_target(
-        &host_wgpu, &device, &surface, None,
-    )));
-    let target = WgpuRenderTarget::Screen(screen.clone());
+    let cached = get_sdl_host_render_target(&host).unwrap();
+    assert!(std::ptr::eq(cached, get_sdl_host_render_target(&host).unwrap()));
+    let target = cached.clone();
+    let WgpuRenderTarget::Screen(screen) = target.clone() else {
+        panic!("expected the window screen target");
+    };
+    assert_eq!(
+        flight_render_wgpu::get_wgpu_texture_format_name(screen.read().unwrap().format),
+        acquisition.format.as_str(),
+    );
     let clear = RenderTargetClear {
         color: Some([0.08, 0.32, 0.72, 1.0]),
         colors: None,
@@ -178,10 +184,11 @@ fn main() {
             .any(|pixel| { pixel[0] > 10 && pixel[1] > 50 && pixel[2] > 120 && pixel[3] == 255 })
     );
 
-    destroy_wgpu_screen_render_target(&mut screen.write().unwrap());
+    let weak = Arc::downgrade(&screen);
     drop(target);
     drop(screen);
     drop(render_state);
     drop(acquisition);
     destroy_sdl_host(host).expect("destroy on creator thread");
+    assert!(weak.upgrade().is_none());
 }

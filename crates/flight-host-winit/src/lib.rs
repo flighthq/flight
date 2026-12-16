@@ -53,6 +53,7 @@ pub use contract::get_winit_host_lifecycle_capability;
 pub use contract::get_winit_host_message_dialog;
 pub use contract::get_winit_host_native_window;
 pub use contract::get_winit_host_power_capabilities;
+pub use contract::get_winit_host_render_target;
 pub use contract::get_winit_host_screen_capabilities;
 pub use contract::get_winit_host_screen_display_mode_capability;
 pub use contract::get_winit_host_screen_query_capability;

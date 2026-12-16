@@ -399,6 +399,7 @@ struct SdlEventLoopShared {
 
 /// Owns one SDL context, window, event pump, and the capabilities backed by that window.
 pub struct SdlHost {
+    render_target: std::cell::OnceCell<flight_render_wgpu::WgpuRenderTarget>,
     created_thread: ThreadId,
     native: SdlNativeState,
     native_canvas_host: flight_host_canvas::NativeCanvasHost,
@@ -1452,6 +1453,7 @@ fn create_sdl_window_host(
         window: Some(window),
     };
     let mut host = SdlHost {
+        render_target: std::cell::OnceCell::new(),
         created_thread: std::thread::current().id(),
         native,
         native_canvas_host,
@@ -2520,6 +2522,24 @@ pub fn get_sdl_host_surface_resize_capability(
 /// Borrows the aggregate wgpu capability group.
 pub fn get_sdl_host_wgpu_capabilities(host: &SdlHost) -> &HostWgpuCapabilities {
     return &host.wgpu_capabilities;
+}
+
+/// Borrows this window's canonical screen target, configured for its presentation format.
+/// The host releases its GPU storage before shutting down the native window.
+pub fn get_sdl_host_render_target(host: &SdlHost) -> Option<&flight_render_wgpu::WgpuRenderTarget> {
+    use flight_render_wgpu::{WgpuRenderTarget, WgpuScreenRenderTargetOptions, create_wgpu_screen_render_target};
+    require_creator_thread(host).ok()?;
+    let capability = get_sdl_host_wgpu_capability(host)?;
+    let device = get_sdl_host_wgpu_device(host)?;
+    let format = get_sdl_host_wgpu_format(host)?;
+    return Some(host.render_target.get_or_init(|| {
+        let options = WgpuScreenRenderTargetOptions {
+            format: Some(format),
+            ..Default::default()
+        };
+        let screen = create_wgpu_screen_render_target(capability, device, &host.surface, Some(&options));
+        WgpuRenderTarget::Screen(Arc::new(std::sync::RwLock::new(screen)))
+    }));
 }
 
 /// Borrows the selected wgpu capability, when this is a wgpu host.
@@ -4693,6 +4713,11 @@ impl SdlHost {
     }
 
     fn shutdown(&mut self) {
+        if let Some(flight_render_wgpu::WgpuRenderTarget::Screen(screen)) = self.render_target.take()
+            && let Ok(mut target) = screen.try_write()
+        {
+            flight_render_wgpu::destroy_wgpu_screen_render_target(&mut target);
+        }
         self.state.shutdown();
         if self.native.video.is_some() {
             destroy_sdl_keep_awake_state(&mut self.state.keep_awake.lock().unwrap());

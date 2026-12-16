@@ -514,6 +514,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_wgpu_capability",
         ),
         (
+            "get_sdl_host_render_target",
+            "flight_create_sdl_host_render_target",
+        ),
+        (
             "get_sdl_host_wgpu_device",
             "flight_get_sdl_host_wgpu_device",
         ),

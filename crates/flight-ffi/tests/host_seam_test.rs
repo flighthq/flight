@@ -554,6 +554,12 @@ mod generate_host_section {
                 .contains("flight_create_winit_native_event_loop()")
         );
         assert!(winit.output.contains("flight_create_winit_native_window("));
+        for host in [&sdl, &winit] {
+            assert!(host.output.contains("flight_create_native_window_render_target(owner.window.get())"));
+            assert!(!host.output.contains("flight_sdk::create_wgpu_screen_render_target("));
+        }
+        assert!(native_loop.output.contains("get_sdl_host_render_target(&host)"));
+        assert!(native_loop.output.contains("get_winit_host_render_target(&host)"));
         assert!(
             winit
                 .output

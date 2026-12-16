@@ -113,6 +113,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_wgpu_capability",
         ),
         (
+            "get_winit_host_render_target",
+            "flight_create_winit_host_render_target",
+        ),
+        (
             "get_winit_host_wgpu_device",
             "flight_get_winit_host_wgpu_device",
         ),
@@ -455,7 +459,6 @@ pub(crate) fn generate() -> HostSection {
         .chain([
             "flight_create_winit_native_event_loop",
             "flight_create_winit_native_window",
-            "flight_create_winit_host_render_target",
             "flight_free_winit_host",
             "flight_get_winit_host_power_keep_awake_capability",
             "flight_get_winit_host_preferred_locale",
@@ -478,8 +481,6 @@ pub(crate) fn generate() -> HostSection {
             export_policies().map(|(name, reason)| format!("host-winit omitted {name}: {reason}")),
         )
         .chain([
-            "host-winit flight_create_winit_host_render_target composes the SDK screen target"
-                .to_string(),
             "host-winit flight_get_winit_host_power_keep_awake_capability lends the optional keep_awake slot"
                 .to_string(),
             "host-winit flight_set_winit_host_display_keep_awake applies the creator-thread capability"

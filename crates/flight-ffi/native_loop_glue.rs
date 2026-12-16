@@ -299,23 +299,7 @@ pub unsafe extern "C" fn flight_request_native_window_exit(window: *mut FfiNativ
     })).unwrap_or(false);
 }
 
-fn ffi_destroy_native_window_carriers(carriers: &mut Vec<Box<FfiNativeWindowCarrier>>) {
-    for carrier in carriers.drain(..).rev() {
-        let value = carrier.value;
-        let Ok(target) = value.downcast::<flight_sdk::WgpuRenderTarget>() else {
-            continue;
-        };
-        if let flight_sdk::WgpuRenderTarget::Screen(screen) = *target
-            && let Ok(screen) = std::sync::Arc::try_unwrap(screen)
-        {
-            flight_sdk::destroy_wgpu_screen_render_target(
-                &mut screen
-                    .into_inner()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner),
-            );
-        }
-    }
-}
+
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
 #[doc = "flight-ffi contract|Pumps every open window in a directly owned native event loop once on its creator thread without blocking, routing each native event to the window it names. Native callbacks and portable input dispatch run synchronously during this call; rendering and presentation remain caller driven after it returns. A window whose close is accepted stops being pumped and reports false from flight_is_native_window_open; destroy it while the loop's other windows keep running. Returns 0 to continue, 1 when exit was requested or every live window has exited, and 2 for NULL, wrong-thread, destroyed or reentrant calls or backend failure. On 1, writes the last exiting window's code (0 for a requested exit) to optional out_exit_code."]
@@ -376,7 +360,7 @@ pub unsafe extern "C" fn flight_destroy_native_window(window: *mut FfiNativeWind
             return false;
         };
         if !native_loop::destroy_native_window_with(&owner.window, || {
-            ffi_destroy_native_window_carriers(&mut carriers);
+            carriers.clear();
         }) {
             return false;
         }
@@ -597,14 +581,17 @@ pub unsafe extern "C" fn flight_create_native_window_render_target(
         {
             return None;
         }
-        let wgpu = ffi_native_window_carrier_value::<flight_sdk::HostWgpuCapability>(owner)?;
-        let device = ffi_native_window_carrier_value::<flight_sdk::WgpuDevice>(owner)?;
-        let surface = ffi_native_window_carrier_value::<flight_sdk::SurfaceRef>(owner)?;
-        let screen = flight_sdk::create_wgpu_screen_render_target(&wgpu, &device, &surface, None);
-        let target =
-            flight_sdk::WgpuRenderTarget::Screen(std::sync::Arc::new(std::sync::RwLock::new(screen)));
-        ffi_native_window_lend(pointer, target)?;
-        return Some(());
+        #[cfg(feature = "host-sdl")]
+        if let Some(host) = native_loop::borrow_sdl_native_window(&owner.window) {
+            let target = flight_host_sdl::get_sdl_host_render_target(&host)?;
+            return ffi_native_window_lend(pointer, target.clone());
+        }
+        #[cfg(feature = "host-winit")]
+        if let Some(host) = native_loop::borrow_winit_native_window(&owner.window) {
+            let target = flight_host_winit::get_winit_host_render_target(&host)?;
+            return ffi_native_window_lend(pointer, target.clone());
+        }
+        return None::<()>;
     }));
     if !matches!(created, Ok(Some(()))) {
         return std::ptr::null();

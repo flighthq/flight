@@ -9,7 +9,7 @@ use flight_host_winit::{
     WinitHost, WinitPumpStatus, create_winit_host, create_winit_host_options,
     create_winit_host_surface, destroy_winit_host, enable_winit_host_presented_frame_capture,
     enable_winit_host_screen_copy, get_winit_host_input_ingress_capability,
-    get_winit_host_input_source, get_winit_host_surface_display_capability,
+    get_winit_host_input_source, get_winit_host_render_target, get_winit_host_surface_display_capability,
     get_winit_host_surface_resize_capability, get_winit_host_wgpu_capability,
     get_winit_host_wgpu_device, pump_winit_host, read_winit_host_presented_frame,
 };
@@ -19,7 +19,7 @@ use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrameError, WgpuRenderState,
     WgpuRenderTarget, WgpuScreenRenderTarget, bind_wgpu_screen_render_target,
     create_bitmap_from_wgpu_screen_render_target, create_wgpu_acquisition,
-    create_wgpu_render_state, create_wgpu_screen_render_target,
+    create_wgpu_render_state,
     enable_wgpu_screen_render_target_capture, end_wgpu_screen_render_target_frame,
     get_wgpu_render_state_native_device, register_wgpu_bitmap_texture_resolver,
     upload_wgpu_compressed_texture_container,
@@ -235,13 +235,16 @@ fn main() {
     verify_bc1_dds_upload(&state);
     register_wgpu_scene2d_render_preset(&mut state);
     register_wgpu_bitmap_texture_resolver(&mut state);
-    let screen = Arc::new(RwLock::new(create_wgpu_screen_render_target(
-        &host_wgpu,
-        get_winit_host_wgpu_device(&host),
-        &surface,
-        None,
-    )));
-    let target = WgpuRenderTarget::Screen(screen.clone());
+    let cached = get_winit_host_render_target(&host).unwrap();
+    assert!(std::ptr::eq(cached, get_winit_host_render_target(&host).unwrap()));
+    let target = cached.clone();
+    let WgpuRenderTarget::Screen(screen) = target.clone() else {
+        panic!("expected the window screen target");
+    };
+    assert_eq!(
+        flight_render_wgpu::get_wgpu_texture_format_name(screen.read().unwrap().format),
+        acquisition.format.as_str(),
+    );
     let scene = Arc::new(create_pump_scene());
     let mut proxies = RenderProxies2D::default();
     let resize = get_winit_host_surface_resize_capability(&host)

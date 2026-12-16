@@ -721,35 +721,10 @@ pub unsafe extern "C" fn flight_create_sdl_host_wgpu_options(
 pub unsafe extern "C" fn flight_create_sdl_host_render_target(
     host: *const FfiSdlGlHostHandle,
 ) -> *const flight_sdk::WgpuRenderTarget {
-    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let owner = ffi_find_sdl_wgpu_compat(host.addr())?;
-        let window = owner.window.get();
-        let existing = ffi_get_native_window_carrier::<flight_sdk::WgpuRenderTarget>(window);
-        if !existing.is_null() {
-            return Some(existing.addr());
-        }
-        let target = ffi_with_sdl_wgpu_compat_host(owner, |host| {
-            let options = flight_sdk::WgpuScreenRenderTargetOptions {
-                format: flight_host_sdl::get_sdl_host_wgpu_format(host),
-                ..Default::default()
-            };
-            return Some(flight_sdk::WgpuRenderTarget::Screen(std::sync::Arc::new(
-                std::sync::RwLock::new(flight_sdk::create_wgpu_screen_render_target(
-                    flight_host_sdl::get_sdl_host_wgpu_capability(host)?,
-                    flight_host_sdl::get_sdl_host_wgpu_device(host)?,
-                    &flight_host_sdl::create_sdl_host_surface(host),
-                    Some(&options),
-                )),
-            )));
-        })?;
-        let pointer = ffi_native_window_pointer(window)?;
-        ffi_native_window_lend(pointer, target)?;
-        let target = ffi_get_native_window_carrier::<flight_sdk::WgpuRenderTarget>(window);
-        return (!target.is_null()).then_some(target.addr());
-    }))
-    .ok()
-    .flatten()
-    .map_or(std::ptr::null(), std::ptr::without_provenance);
+    let Some(owner) = ffi_find_sdl_wgpu_compat(host.addr()) else {
+        return std::ptr::null();
+    };
+    return unsafe { flight_create_native_window_render_target(owner.window.get()) };
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
