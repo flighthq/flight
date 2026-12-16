@@ -219,8 +219,13 @@ static int verify_window_controls(FlightWinitHost *host) {
   flight_attach_window_visibility(visibility, window);
   flight_hide_window(visibility, window);
   flight_show_window(visibility, window);
-  CHECK(deactivated == 1u && activated == 1u);
+  /* X11 confirms the rapid hide/show through mapping events, possibly in separate pumps. */
+  for (unsigned attempt = 0; attempt < 100 && (!deactivated || !activated); ++attempt) {
+    CHECK(flight_pump_winit_host(host, NULL) == 0u);
+    thrd_sleep(&delay, NULL);
+  }
   CHECK(flight_pump_winit_host(host, NULL) == 0u);
+  CHECK(deactivated == 1u && activated == 1u);
 
   flight_attach_window_drop_file(drop_file, window, target);
   flight_attach_window_focus(focus, window, target);
