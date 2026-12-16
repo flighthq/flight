@@ -47,7 +47,10 @@ mod collect_ts_module_exports {
     fn retains_exports_after_comparisons_in_loop_bodies() {
         let root = create_fixture(
             "loop_comparison",
-            &[("index.ts", "export function closest(modes) { for (const mode of modes) { if (mode.width <= 0 || mode.height <= 0) continue; } }\nexport function current() {}\nexport function list() {}")],
+            &[(
+                "index.ts",
+                "export function closest(modes) { for (const mode of modes) { if (mode.width <= 0 || mode.height <= 0) continue; } }\nexport function current() {}\nexport function list() {}",
+            )],
         );
         assert_eq!(read_names(&root), names(&["closest", "current", "list"]));
     }
