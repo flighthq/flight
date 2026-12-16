@@ -16,6 +16,10 @@ class NativeSdlAudioRuntime {
 
 	static function main():Void {
 		#if cpp
+		require(flight.HostSdlServices.explainSdlServiceFailure() == null, "unexpected initial failure");
+		require(flight.HostSdlServices.createSdlServiceHost("relative", "flight-audio") == null, "relative root");
+		var reason = flight.HostSdlServices.explainSdlServiceFailure();
+		require(reason != null && reason.indexOf("isolated storage root") >= 0, "storage failure");
 		var host = flight.HostSdlServices.createSdlServiceHost(Sys.getCwd(), "flight-audio");
 		if (host == null) throw new haxe.Exception("SDL service unavailable");
 		for (kind in ["AudioCompressorEffect", "AudioReverbEffect", "AudioDelayEffect", "AudioFilterEffect"]) {
@@ -39,6 +43,12 @@ class NativeSdlAudioRuntime {
 
 		// The device constructor and releases are C support functions outside the media module.
 		var device:flight.AudioDeviceHandle = untyped __cpp__("flight_create_audio_device_handle({0}, 48000.0f)", audio);
+		require(flight.HostSdlServices.getSdlServiceAudioDeviceStatus(host, device) == 0, "pending");
+		var capture = flight.HostSdlServices.captureSdlServiceAudio(host, device, 3);
+		require(capture != null && flight.HostSdlServices.getSdlServiceAudioCaptureLength(capture) == 6, "stereo capture");
+		for (i in 0...6) require(flight.HostSdlServices.getSdlServiceAudioCaptureSample(capture, i) == 0, "silence");
+		require(flight.HostSdlServices.pumpSdlServiceHost(host), "open device");
+		require(flight.HostSdlServices.getSdlServiceAudioDeviceStatus(host, device) == 1, "ready");
 		var mixer = flight.Media.createAudioMixer(mixerHost, device, null);
 		var stream = flight.Media.createAudioStream(2, 48000);
 		var aux = flight.Media.createAudioBus();
@@ -52,9 +62,15 @@ class NativeSdlAudioRuntime {
 		untyped __cpp__("flight_free_audio_bus_ref({0})", (cast aux : cpp.Pointer<cpp.Void>).raw);
 		untyped __cpp__("flight_free_audio_mixer_ref({0})", (cast mixer : cpp.Pointer<cpp.Void>).raw);
 		untyped __cpp__("flight_destroy_audio_device({0}, {1})", audio, device);
+		require(flight.HostSdlServices.getSdlServiceAudioDeviceStatus(host, device) == -1, "invalid");
+		require(flight.HostSdlServices.captureSdlServiceAudio(host, device, 1) == null, "stale capture");
+		reason = flight.HostSdlServices.explainSdlServiceFailure();
+		require(reason != null && reason.indexOf("SDL audio service") >= 0, "audio failure");
 		untyped __cpp__("flight_free_audio_device_handle({0})", device);
 		require(flight.HostSdlServices.destroySdlServiceHost(host), "destroy");
 		require(!flight.HostSdlServices.isSdlServiceAudioEffectRegistered(host, "AudioDelayEffect"), "stale host");
+		require(flight.HostSdlServices.getSdlServiceAudioCaptureLength(capture) == 6, "owned capture");
+		flight.HostSdlServices.freeSdlServiceAudioCapture(capture);
 		Sys.println("NATIVE_SDL_AUDIO_RUNTIME_OK target=hxcpp");
 		#else
 		throw new haxe.Exception("NativeSdlAudioRuntime requires hxcpp");

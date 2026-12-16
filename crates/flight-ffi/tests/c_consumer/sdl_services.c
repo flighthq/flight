@@ -100,6 +100,7 @@ static int write_and_pump(FlightSdlServiceHost *host, void *clipboard, const cha
 
 static int reject_wrong_thread(void *context) {
   FlightSdlServiceHost *host = context;
+  CHECK(flight_explain_sdl_service_failure() == NULL);
   CHECK(!flight_pump_sdl_service_host(host));
   CHECK(!flight_is_sdl_service_audio_effect_registered(host, "AudioDelayEffect"));
   CHECK(!flight_set_sdl_service_audio_builtin_enabled(host, "AudioDelayEffect", false));
@@ -110,7 +111,11 @@ static int reject_wrong_thread(void *context) {
 
 int main(int argc, char **argv) {
   CHECK(argc == 2);
+  CHECK(flight_explain_sdl_service_failure() == NULL);
   CHECK(flight_create_sdl_service_host("relative", "strict-c") == NULL);
+  char *failure = flight_explain_sdl_service_failure();
+  CHECK(failure != NULL && strstr(failure, "isolated storage root") != NULL);
+  flight_free_string(failure);
   FlightSdlServiceHost *host = flight_create_sdl_service_host(argv[1], "strict-c");
   CHECK(host != NULL);
   void *clipboard = flight_get_sdl_service_host_clipboard_text(host);
@@ -140,6 +145,25 @@ int main(int argc, char **argv) {
   CHECK(flight_get_sdl_service_host_audio_stream(host) == audio_stream_host);
   void *audio_handle = flight_create_audio_device_handle(audio, 48000.0f);
   CHECK(audio_handle != NULL);
+  CHECK(flight_get_sdl_service_audio_device_status(host, audio_handle) == 0);
+  CHECK(flight_get_sdl_service_audio_device_status(host, NULL) == -1);
+  CHECK(flight_capture_sdl_service_audio(NULL, audio_handle, 1) == NULL);
+  CHECK(flight_capture_sdl_service_audio(host, NULL, 1) == NULL);
+  CHECK(flight_capture_sdl_service_audio(host, audio_handle, SIZE_MAX) == NULL);
+  CHECK(flight_get_sdl_service_audio_capture_length(NULL) == 0);
+  CHECK(flight_get_sdl_service_audio_capture_sample(NULL, 0) == 0);
+  flight_free_sdl_service_audio_capture(NULL);
+  /* Before the first pump no SDL callback competes with this deterministic mixer read. */
+  void *probe = flight_create_audio_stream(2, 48000.0f);
+  CHECK(probe != NULL && flight_play_audio_stream(audio, audio_stream_host, audio_handle, probe));
+  float stereo[] = {0.25f, -0.25f, 0.5f, -0.5f};
+  CHECK(flight_queue_audio_stream_samples(probe, stereo, 4));
+  void *capture = flight_capture_sdl_service_audio(host, audio_handle, 2);
+  CHECK(capture != NULL && flight_get_sdl_service_audio_capture_length(capture) == 4);
+  for (size_t i = 0; i < 4; ++i) CHECK(flight_get_sdl_service_audio_capture_sample(capture, i) == stereo[i]);
+  CHECK(flight_get_sdl_service_audio_capture_sample(capture, 4) == 0);
+  flight_destroy_audio_stream(probe);
+  flight_free_audio_stream_ref(probe);
   void *audio_stream = flight_create_audio_stream(2, 24000.0f);
   CHECK(audio_stream != NULL);
   /* The stream is routed to a mixer bus before it plays, so its source takes the bus on play. */
@@ -244,6 +268,8 @@ int main(int argc, char **argv) {
   CHECK(stream_position <= 2 && stream_position + stream_pending <= 2);
   CHECK(flight_pump_sdl_service_host(host));
 
+  CHECK(flight_get_sdl_service_audio_device_status(host, audio_handle) == 1);
+
   /* The stream asks for samples, on the pump and never on SDL's audio thread, once its pending
    * frames fall to its low-water length. Setting the mark re-registers the live source. */
   unsigned needs_samples = 0;
@@ -285,6 +311,11 @@ int main(int argc, char **argv) {
   CHECK(!flight_is_audio_stream_playing(audio_stream));
   flight_free_audio_stream_ref(audio_stream);
   flight_destroy_audio_device(audio, audio_handle);
+  CHECK(flight_get_sdl_service_audio_device_status(host, audio_handle) == -1);
+  CHECK(flight_capture_sdl_service_audio(host, audio_handle, 1) == NULL);
+  failure = flight_explain_sdl_service_failure();
+  CHECK(failure != NULL && strstr(failure, "SDL audio service") != NULL);
+  flight_free_string(failure);
   flight_free_audio_device_handle(audio_handle);
 
   /* StorageNamespace is a caller-owned descriptor. Its constructor copies the borrowed prefix,
@@ -455,6 +486,8 @@ int main(int argc, char **argv) {
   flight_read_clipboard_text(clipboard, complete_text, &pending);
   CHECK(pending.calls == 0);
   CHECK(flight_destroy_sdl_service_host(host));
+  CHECK(flight_get_sdl_service_audio_capture_sample(capture, 3) == stereo[3]);
+  flight_free_sdl_service_audio_capture(capture);
   CHECK(!flight_is_sdl_service_audio_effect_registered(host, "AudioFilterEffect"));
   CHECK(pending.calls == 1 && pending.value == NULL && pending.error != NULL);
   flight_free_string(pending.error);
