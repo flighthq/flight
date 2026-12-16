@@ -1638,6 +1638,7 @@ dependencies = [
  "flight-shell",
  "flight-stream",
  "futures",
+ "libc",
 ]
 
 [[package]]

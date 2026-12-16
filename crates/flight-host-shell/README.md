@@ -1,7 +1,7 @@
 # flight-host-shell
 
 Native child-process support for Flight's shell capability seam. A host lends one process
-capability backed only by `std::process`: commands receive an argument vector without shell
+capability backed by `std::process`: commands receive an argument vector without shell
 parsing, optional environment entries overlay the ambient environment, and an optional working
 directory is applied before launch. Every child owns piped stdin, stdout, and stderr byte streams,
 a shared exit status, and an idempotent termination request.
@@ -15,3 +15,6 @@ optional final `char **out_error` to `flight_spawn_native_shell_process`. A refu
 returns NULL and fills the output with a string to release with `flight_free_string`.
 Success clears the output. Native Haxe exposes the same output on
 `flight.HostShell.spawnNativeShellProcess`.
+
+On Unix, writes to closed child stdin return a stream error even when the caller uses the
+default SIGPIPE disposition. The host leaves the process-wide signal handler unchanged.

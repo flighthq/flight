@@ -20,6 +20,28 @@ fn native_shell_child_process() {
         return;
     };
     match mode.as_str() {
+        #[cfg(unix)]
+        "broken_pipe" => {
+            let host = create_native_shell_host();
+            let options = ShellProcessOptions {
+                environment: Some(
+                    [(CHILD_MODE_ENV.to_string(), "nonzero".to_string())]
+                        .into_iter()
+                        .collect(),
+                ),
+                ..Default::default()
+            };
+            let mut child = spawn_test_child(&host, &options);
+            assert_eq!(block_on(child.exit.clone()).read().unwrap().code, Some(23));
+            // SAFETY: Only this isolated test process adopts a C caller's default disposition.
+            unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+            assert!(block_on(write_writable_stream(&mut child.stdin, b"closed")).is_err());
+            // SAFETY: Verify the library didn't change the process-wide disposition.
+            assert_eq!(
+                unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) },
+                libc::SIG_DFL
+            );
+        }
         "echo" => {
             let mut input = String::new();
             std::io::stdin().read_to_string(&mut input).unwrap();
@@ -89,6 +111,17 @@ mod spawn_shell_process_native {
         assert_eq!(status.signal, None);
         assert!(stdout.contains("stdout:hello process\n"));
         assert!(stderr.contains("stderr:hello process\n"));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn closed_child_input_returns_an_error_with_default_sigpipe() {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", CHILD_TEST_NAME])
+            .env(CHILD_MODE_ENV, "broken_pipe")
+            .status()
+            .unwrap();
+        assert!(status.success(), "{status}");
     }
 
     #[test]

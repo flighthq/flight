@@ -242,6 +242,49 @@ fn get_exit_signal_name(_status: &ExitStatus) -> Option<String> {
     return None;
 }
 
+// Native consumers can retain SIG_DFL even though Rust binaries normally ignore SIGPIPE.
+// Change only this thread's mask and leave any signal already pending for the caller.
+#[cfg(unix)]
+fn write_without_sigpipe(write: impl FnOnce() -> std::io::Result<usize>) -> std::io::Result<usize> {
+    struct RestoreMask(libc::sigset_t);
+
+    impl Drop for RestoreMask {
+        fn drop(&mut self) {
+            // SAFETY: The guard holds the calling thread's original mask.
+            unsafe { libc::pthread_sigmask(libc::SIG_SETMASK, &self.0, std::ptr::null_mut()) };
+        }
+    }
+
+    // SAFETY: All signal sets are local, initialized before use and valid through each call.
+    unsafe {
+        let mut pipes = std::mem::zeroed();
+        let mut previous = std::mem::zeroed();
+        let mut pending = std::mem::zeroed();
+        libc::sigemptyset(&mut pipes);
+        libc::sigaddset(&mut pipes, libc::SIGPIPE);
+        let error = libc::pthread_sigmask(libc::SIG_BLOCK, &pipes, &mut previous);
+        if error != 0 {
+            return Err(std::io::Error::from_raw_os_error(error));
+        }
+        let _restore = RestoreMask(previous);
+        if libc::sigpending(&mut pending) != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let already_pending = libc::sigismember(&pending, libc::SIGPIPE) == 1;
+        let result = write();
+        // Ignored signals may never be queued. Only wait for a newly pending SIGPIPE.
+        if !already_pending
+            && matches!(&result, Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe)
+            && libc::sigpending(&mut pending) == 0
+            && libc::sigismember(&pending, libc::SIGPIPE) == 1
+        {
+            let mut signal = 0;
+            while libc::sigwait(&pipes, &mut signal) == libc::EINTR {}
+        }
+        return result;
+    }
+}
+
 struct ChildStdinWriter {
     inner: Option<ChildStdin>,
 }
@@ -266,7 +309,11 @@ impl AsyncWrite for ChildStdinWriter {
                 "child stdin is closed",
             )));
         };
-        return Poll::Ready(inner.write(bytes));
+        #[cfg(unix)]
+        let result = write_without_sigpipe(|| inner.write(bytes));
+        #[cfg(not(unix))]
+        let result = inner.write(bytes);
+        return Poll::Ready(result);
     }
 
     fn poll_flush(
