@@ -3,8 +3,8 @@ import { createRichText, getRichTextRuntime, getTextLayoutResult } from '@flight
 import type { TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import { enableTextInput } from '@flighthq/textinput/contract';
+import * as textlayout from '@flighthq/textlayout/contract';
 import { computeTextLayout } from '@flighthq/textlayout/contract';
-import type * as TextLayoutContract from '@flighthq/textlayout/contract';
 
 import {
   canvasRichTextRenderer,
@@ -13,12 +13,6 @@ import {
   registerCanvasTextInputOverlay,
 } from './canvasRichText.ts';
 import { createCanvasRenderState } from './canvasTestSupport.ts';
-// computeTextLayout stays real; the spy records the parameters each backend passes it.
-vi.mock('@flighthq/textlayout/contract', async (importOriginal) => {
-  const actual = await importOriginal<typeof TextLayoutContract>();
-  return { ...actual, computeTextLayout: vi.fn(actual.computeTextLayout) };
-});
-
 function makeState() {
   const canvas = document.createElement('canvas');
   canvas.width = 200;
@@ -109,12 +103,14 @@ describe('drawCanvasRichText', () => {
     node.data.text = 'aaaa bbbb';
     node.data.wordWrap = true;
     node.data.wrappedTrailingWhitespace = 'preserve';
-    vi.mocked(computeTextLayout).mockClear();
+    // Spy for this test only: computeTextLayout stays real and records its parameters.
+    const layout = vi.spyOn(textlayout, 'computeTextLayout');
     drawCanvasRichText(state, getOrCreateRenderProxy2D(state, node));
-    expect(vi.mocked(computeTextLayout)).toHaveBeenCalledWith(
+    expect(layout).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ wordWrap: true, wrappedTrailingWhitespace: 'preserve' }),
     );
+    layout.mockRestore();
   });
 
   it('does not throw when text is empty', () => {

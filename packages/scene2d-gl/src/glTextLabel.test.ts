@@ -13,19 +13,11 @@ import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/cont
 import { createTextLabel, setTextLabelString } from '@flighthq/text/contract';
 import type { TextLabel } from '@flighthq/text/contract';
 import * as textlayout from '@flighthq/textlayout/contract';
-import { computeTextLayout } from '@flighthq/textlayout/contract';
-import type * as TextLayoutContract from '@flighthq/textlayout/contract';
 
 import { flushGlQuadBatchWriter } from './glQuadBatchWriter.ts';
 import { registerGlStandardMaterial } from './glStandardMaterial.ts';
 import { createGlState } from './glTestHelper.ts';
 import { glTextLabelRenderer, drawGlTextLabel, initializeGlTextLabelData } from './glTextLabel.ts';
-
-// computeTextLayout stays real; the spy records the parameters each backend passes it.
-vi.mock('@flighthq/textlayout/contract', async (importOriginal) => {
-  const actual = await importOriginal<typeof TextLayoutContract>();
-  return { ...actual, computeTextLayout: vi.fn(actual.computeTextLayout) };
-});
 
 // A test that wraps a host handle supplies the host: the resource measures through the registered
 // resolver, and clearing after each test keeps this file from covering for another's missing one.
@@ -159,9 +151,10 @@ describe('drawGlTextLabel', () => {
     registerGlStandardMaterial(state);
     const proxy = makeTextProxy('aaaa bbbb', glTextLabelRenderer.createData!(state, createTextLabel())!);
     (proxy.source as TextLabel).data.wrappedTrailingWhitespace = 'preserve';
-    vi.mocked(computeTextLayout).mockClear();
+    const layout = vi.mocked(textlayout.computeTextLayout);
+    layout.mockClear();
     drawGlTextLabel(state, proxy);
-    expect(vi.mocked(computeTextLayout)).toHaveBeenCalledWith(
+    expect(layout).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ wrappedTrailingWhitespace: 'preserve' }),
     );

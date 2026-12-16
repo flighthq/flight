@@ -1,17 +1,11 @@
 ﻿import { registerNodeRenderer } from '@flighthq/render/contract';
 import { getOrCreateRenderProxy2D } from '@flighthq/render/contract';
 import { createTextLabel, TextLabelKind } from '@flighthq/text/contract';
+import * as textlayout from '@flighthq/textlayout/contract';
 import { computeTextLayout } from '@flighthq/textlayout/contract';
-import type * as TextLayoutContract from '@flighthq/textlayout/contract';
 
 import { createDomRenderState, getDomRenderStateRuntime } from './domRenderState.ts';
 import { domTextLabelRenderer, drawDomTextLabel, initializeDomTextData } from './domTextLabel.ts';
-
-// computeTextLayout stays real; the spy records the parameters each backend passes it.
-vi.mock('@flighthq/textlayout/contract', async (importOriginal) => {
-  const actual = await importOriginal<typeof TextLayoutContract>();
-  return { ...actual, computeTextLayout: vi.fn(actual.computeTextLayout) };
-});
 
 function makeState() {
   const container = document.createElement('div');
@@ -56,12 +50,14 @@ describe('drawDomTextLabel', () => {
     const node = createTextLabel();
     node.data.text = 'aaaa bbbb';
     node.data.wrappedTrailingWhitespace = 'preserve';
-    vi.mocked(computeTextLayout).mockClear();
+    // Spy for this test only: computeTextLayout stays real and records its parameters.
+    const layout = vi.spyOn(textlayout, 'computeTextLayout');
     drawDomTextLabel(state, getOrCreateRenderProxy2D(state, node));
-    expect(vi.mocked(computeTextLayout)).toHaveBeenCalledWith(
+    expect(layout).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ wrappedTrailingWhitespace: 'preserve' }),
     );
+    layout.mockRestore();
   });
 
   it('does not throw when text is empty', () => {

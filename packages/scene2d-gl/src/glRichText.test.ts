@@ -12,8 +12,8 @@ import { createRichText, getRichTextRuntime, getTextLayoutResult } from '@flight
 import type { RichText, TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
 import { enableTextInput } from '@flighthq/textinput/contract';
+import * as textlayout from '@flighthq/textlayout/contract';
 import { computeTextLayout } from '@flighthq/textlayout/contract';
-import type * as TextLayoutContract from '@flighthq/textlayout/contract';
 
 import {
   createGlRichTextData,
@@ -25,12 +25,6 @@ import {
   registerGlTextInputOverlay,
 } from './glRichText.ts';
 import { createGlState } from './glTestHelper.ts';
-// computeTextLayout stays real; the spy records the parameters each backend passes it.
-vi.mock('@flighthq/textlayout/contract', async (importOriginal) => {
-  const actual = await importOriginal<typeof TextLayoutContract>();
-  return { ...actual, computeTextLayout: vi.fn(actual.computeTextLayout) };
-});
-
 // A test that wraps a host handle supplies the host: the resource measures through the registered
 // resolver, and clearing after each test keeps this file from covering for another's missing one.
 beforeEach(() => {
@@ -143,12 +137,14 @@ describe('drawGlRichText', () => {
     const proxy = makeRichTextNode(createGlRichTextData(state, createRichText()));
     Object.assign((proxy.source as RichText).data, { text: 'aaaa bbbb', wordWrap: true });
     (proxy.source as RichText).data.wrappedTrailingWhitespace = 'preserve';
-    vi.mocked(computeTextLayout).mockClear();
+    // Spy for this test only: computeTextLayout stays real and records its parameters.
+    const layout = vi.spyOn(textlayout, 'computeTextLayout');
     drawGlRichText(state, proxy);
-    expect(vi.mocked(computeTextLayout)).toHaveBeenCalledWith(
+    expect(layout).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ wordWrap: true, wrappedTrailingWhitespace: 'preserve' }),
     );
+    layout.mockRestore();
   });
 
   it('keeps different text nodes on distinct surfaces and GPU textures in one frame', () => {
