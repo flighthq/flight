@@ -99,7 +99,9 @@ pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderStat
                 report_mapping(state, true);
                 changed = true;
             }
-            Event::Expose(expose) if expose.count == 0 && state.visible_reported.load(Ordering::Acquire) => {
+            Event::Expose(expose)
+                if expose.count == 0 && state.visible_reported.load(Ordering::Acquire) =>
+            {
                 state.notify_expose();
             }
             Event::PropertyNotify(property) => {

@@ -96,7 +96,9 @@ fn main() {
     let seen = changes.clone();
     let release_visibility =
         (visibility.subscribe_visibility.as_ref().unwrap())(Arc::new(move |visible| {
-            seen.lock().unwrap().push(if visible { "show" } else { "hide" });
+            seen.lock()
+                .unwrap()
+                .push(if visible { "show" } else { "hide" });
         }));
     let seen = changes.clone();
     let release_expose = (visibility.subscribe_expose.as_ref().unwrap())(Arc::new(move || {
@@ -108,15 +110,35 @@ fn main() {
         // without a window manager that might reclaim the child during the test.
         let root = connection.query_tree(id).unwrap().reply().unwrap().root;
         let parent = connection.generate_id().unwrap();
-        connection.create_window(
-            x11rb::COPY_DEPTH_FROM_PARENT, parent, root, 0, 0, 480, 320, 0,
-            WindowClass::INPUT_OUTPUT, x11rb::COPY_FROM_PARENT, &CreateWindowAux::new(),
-        ).unwrap().check().unwrap();
+        connection
+            .create_window(
+                x11rb::COPY_DEPTH_FROM_PARENT,
+                parent,
+                root,
+                0,
+                0,
+                480,
+                320,
+                0,
+                WindowClass::INPUT_OUTPUT,
+                x11rb::COPY_FROM_PARENT,
+                &CreateWindowAux::new(),
+            )
+            .unwrap()
+            .check()
+            .unwrap();
         connection.map_window(parent).unwrap().check().unwrap();
         for destination in [parent, root] {
-            connection.reparent_window(id, destination, 0, 0).unwrap().check().unwrap();
+            connection
+                .reparent_window(id, destination, 0, 0)
+                .unwrap()
+                .check()
+                .unwrap();
             settle(&mut host, "reparent", true, false);
-            assert_eq!(connection.query_tree(id).unwrap().reply().unwrap().parent, destination);
+            assert_eq!(
+                connection.query_tree(id).unwrap().reply().unwrap().parent,
+                destination
+            );
             let events = std::mem::take(&mut *changes.lock().unwrap());
             eprintln!("reparent: {events:?}");
             if events.iter().any(|event| *event != "expose") {
