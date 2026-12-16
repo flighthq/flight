@@ -9,6 +9,7 @@ pub use crate::wgpu_blend_mode::*;
 pub use crate::wgpu_canvas_context::*;
 pub use crate::wgpu_command_observer::*;
 pub use crate::wgpu_compressed_texture::*;
+pub use crate::wgpu_custom_draw_resources::*;
 pub use crate::wgpu_device_loss::*;
 pub use crate::wgpu_draw::*;
 pub use crate::wgpu_external_image_source::*;

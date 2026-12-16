@@ -4,6 +4,23 @@ export type { WgpuCompressedTextureDecoder } from '@flighthq/render-wgpu/compres
 export type { WgpuCompressedTextureSupport } from './types/WgpuCompressedTextureSupport.ts';
 export type { WgpuCompressedTextureUploader } from './types/WgpuCompressedTextureUploader.ts';
 export type {
+  WgpuCustomBindGroup,
+  WgpuCustomBindGroupDescriptor,
+  WgpuCustomBindGroupLayout,
+  WgpuCustomBindGroupLayoutDescriptor,
+  WgpuCustomBindGroupLayoutEntry,
+  WgpuCustomBindingKind,
+  WgpuCustomBindingResource,
+  WgpuCustomBlendPreset,
+  WgpuCustomDrawRecorder,
+  WgpuCustomDynamicBinding,
+  WgpuCustomPipelineShape,
+  WgpuCustomRenderPipeline,
+  WgpuCustomRenderPipelineDescriptor,
+  WgpuCustomVertexBufferLayout,
+} from './types/WgpuCustomDrawResources.ts';
+export { WgpuCustomBufferUsage } from './types/WgpuCustomDrawResources.ts';
+export type {
   WgpuColorAdjustmentMaterialFeature,
   WgpuColorAdjustmentMaterialFeatureGuard,
 } from './types/WgpuColorAdjustmentMaterialFeature.ts';

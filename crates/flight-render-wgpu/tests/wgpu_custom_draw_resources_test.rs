@@ -1,0 +1,1309 @@
+//! flight-compiler: target-native
+
+use std::sync::{Arc, RwLock};
+
+use flight_render_wgpu::*;
+
+use crate::support::*;
+
+const QUAD_WGSL: &str = "
+struct U { offset : vec2f, }
+@group(0) @binding(0) var<uniform> u : U;
+@vertex fn vs(@location(0) corner : vec2f) -> @builtin(position) vec4f {
+  return vec4f(corner + u.offset, 0.5, 1.0);
+}
+@fragment fn fs() -> @location(0) vec4f { return vec4f(1.0, 1.0, 0.0, 1.0); }
+";
+
+const TRIANGLE_WGSL: &str = "
+@vertex fn vs_main(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
+  return vec4f(f32(i % 2u), f32(i / 2u), 0.5, 1.0);
+}
+@fragment fn fs_main() -> @location(0) vec4f { return vec4f(1.0); }
+";
+
+fn texture_target(state: &WgpuRenderState) -> WgpuRenderTarget {
+    let target =
+        create_wgpu_texture_render_target(state, 32.0, 16.0, Some(state.format), None, None);
+    return WgpuRenderTarget::Texture(Arc::new(RwLock::new(target)));
+}
+
+fn uniform_layout(state: &WgpuRenderState, dynamic: bool) -> WgpuCustomBindGroupLayout {
+    let mut descriptor = create_wgpu_bind_group_layout_descriptor();
+    assert!(append_wgpu_bind_group_layout_buffer(
+        &mut descriptor,
+        0,
+        wgpu::ShaderStages::VERTEX,
+        false,
+        dynamic,
+    ));
+    return create_wgpu_bind_group_layout(state, &descriptor).expect("a uniform layout");
+}
+
+fn uniform_group(
+    state: &WgpuRenderState,
+    layout: &WgpuCustomBindGroupLayout,
+    buffer: &wgpu::Buffer,
+) -> WgpuCustomBindGroup {
+    let mut descriptor = create_wgpu_bind_group_descriptor(layout);
+    assert!(append_wgpu_bind_group_buffer(
+        &mut descriptor,
+        0,
+        buffer,
+        0,
+        16
+    ));
+    return create_wgpu_bind_group(state, &descriptor).expect("a uniform group");
+}
+
+fn quad_descriptor(
+    state: &WgpuRenderState,
+    layout: &WgpuCustomBindGroupLayout,
+) -> WgpuCustomRenderPipelineDescriptor {
+    let module = create_wgpu_shader_module(state, QUAD_WGSL).expect("the quad module");
+    let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+    assert!(append_wgpu_render_pipeline_bind_group_layout(
+        &mut descriptor,
+        layout
+    ));
+    assert!(append_wgpu_render_pipeline_vertex_buffer(
+        &mut descriptor,
+        8,
+        wgpu::VertexStepMode::Vertex,
+    ));
+    assert!(append_wgpu_render_pipeline_vertex_attribute(
+        &mut descriptor,
+        wgpu::VertexFormat::Float32x2,
+        0,
+        0,
+    ));
+    return descriptor;
+}
+
+// Runs `check` inside a custom draw on a fresh 32x16 texture pass, then ends the frame under a
+// validation scope and returns whether the device reported nothing, so a test can tell that the
+// commands the draw accepted were valid in the pass.
+fn with_draw(state: &mut WgpuRenderState, check: impl FnOnce(&mut WgpuCustomDraw<'_>)) -> bool {
+    let native = get_wgpu_render_state_native_device(state);
+    let scope = native
+        .device
+        .push_error_scope(wgpu::ErrorFilter::Validation);
+    let target = texture_target(state);
+    let pass = begin_wgpu_render_pass(state, &target, None);
+    let mut draw = begin_wgpu_custom_draw(pass.state).expect("an open custom draw");
+    check(&mut draw);
+    end_wgpu_custom_draw(draw);
+    end_wgpu_render_pass(pass);
+    return block_on(scope.pop()).is_none();
+}
+
+// The detached recorder forms share the draw forms' checks; these cases run each one alone, without
+// a draw, against the target the recorder was created for.
+fn with_recorder(
+    state: &mut WgpuRenderState,
+    check: impl FnOnce(&mut WgpuCustomDrawRecorder, &WgpuRenderState),
+) {
+    let mut recorder = None;
+    with_draw(state, |draw| {
+        recorder = Some(create_wgpu_custom_draw_recorder(draw))
+    });
+    check(&mut recorder.unwrap(), state);
+}
+
+// A recorder with a pipeline, its uniform group and a 48-byte vertex buffer bound: six vertices fit.
+fn bind_recorder_quad(recorder: &mut WgpuCustomDrawRecorder, state: &WgpuRenderState) {
+    let layout = uniform_layout(state, false);
+    let uniform = create_wgpu_buffer(state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+    let group = uniform_group(state, &layout, &uniform);
+    let vertices = create_wgpu_buffer(state, 48, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+    let descriptor = quad_descriptor(state, &layout);
+    let pipeline = create_wgpu_custom_draw_recorder_render_pipeline(recorder, &descriptor).unwrap();
+    assert!(set_wgpu_custom_draw_recorder_pipeline(recorder, &pipeline));
+    assert!(set_wgpu_custom_draw_recorder_bind_group(
+        recorder,
+        0,
+        &group,
+        &[]
+    ));
+    assert!(set_wgpu_custom_draw_recorder_vertex_buffer(
+        recorder, 0, &vertices, 0
+    ));
+}
+
+mod append_wgpu_bind_group_buffer {
+    use super::*;
+
+    #[test]
+    fn appends_a_buffer_range() {
+        let state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let buffer = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
+        assert!(append_wgpu_bind_group_buffer(
+            &mut descriptor,
+            2,
+            &buffer,
+            4,
+            8
+        ));
+        assert!(matches!(
+            descriptor.entries.as_slice(),
+            [(
+                2,
+                WgpuCustomBindingResource::Buffer {
+                    offset: 4,
+                    size: 8,
+                    ..
+                }
+            )]
+        ));
+    }
+}
+
+mod append_wgpu_bind_group_layout_buffer {
+    use super::*;
+
+    #[test]
+    fn appends_vertex_and_fragment_bindings_and_refuses_other_stages() {
+        let mut descriptor = create_wgpu_bind_group_layout_descriptor();
+        assert!(append_wgpu_bind_group_layout_buffer(
+            &mut descriptor,
+            0,
+            wgpu::ShaderStages::VERTEX_FRAGMENT,
+            true,
+            false,
+        ));
+        assert!(!append_wgpu_bind_group_layout_buffer(
+            &mut descriptor,
+            1,
+            wgpu::ShaderStages::COMPUTE,
+            false,
+            false,
+        ));
+        assert!(!append_wgpu_bind_group_layout_buffer(
+            &mut descriptor,
+            1,
+            wgpu::ShaderStages::NONE,
+            false,
+            false,
+        ));
+        assert_eq!(
+            descriptor.entries,
+            vec![WgpuCustomBindGroupLayoutEntry {
+                binding: 0,
+                kind: WgpuCustomBindingKind::Buffer {
+                    storage: true,
+                    dynamic: false
+                },
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            }]
+        );
+    }
+}
+
+mod append_wgpu_bind_group_layout_sampler {
+    use super::*;
+
+    #[test]
+    fn appends_a_filtering_or_non_filtering_binding() {
+        let mut descriptor = create_wgpu_bind_group_layout_descriptor();
+        assert!(append_wgpu_bind_group_layout_sampler(
+            &mut descriptor,
+            1,
+            wgpu::ShaderStages::FRAGMENT,
+            false,
+        ));
+        assert_eq!(
+            descriptor.entries[0].kind,
+            WgpuCustomBindingKind::Sampler { filtering: false }
+        );
+    }
+}
+
+mod append_wgpu_bind_group_layout_texture {
+    use super::*;
+
+    #[test]
+    fn refuses_a_one_dimensional_view() {
+        let mut descriptor = create_wgpu_bind_group_layout_descriptor();
+        assert!(append_wgpu_bind_group_layout_texture(
+            &mut descriptor,
+            0,
+            wgpu::ShaderStages::FRAGMENT,
+            wgpu::TextureViewDimension::Cube,
+        ));
+        assert!(!append_wgpu_bind_group_layout_texture(
+            &mut descriptor,
+            1,
+            wgpu::ShaderStages::FRAGMENT,
+            wgpu::TextureViewDimension::D1,
+        ));
+        assert_eq!(descriptor.entries.len(), 1);
+    }
+}
+
+mod append_wgpu_bind_group_sampler {
+    use super::*;
+
+    #[test]
+    fn appends_a_sampler() {
+        let state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let sampler = create_wgpu_sampler(
+            &state,
+            wgpu::FilterMode::Nearest,
+            wgpu::MipmapFilterMode::Nearest,
+            wgpu::AddressMode::Repeat,
+        )
+        .unwrap();
+        let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
+        assert!(append_wgpu_bind_group_sampler(&mut descriptor, 1, &sampler));
+        assert!(matches!(
+            descriptor.entries.as_slice(),
+            [(1, WgpuCustomBindingResource::Sampler(_))]
+        ));
+    }
+}
+
+mod append_wgpu_bind_group_texture_view {
+    use super::*;
+
+    #[test]
+    fn appends_a_view_a_texture_binding_accepts() {
+        let state = create_wgpu_render_state_for_test(None);
+        let native = get_wgpu_render_state_native_device(&state);
+        let texture = native.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: 4,
+                height: 4,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view =
+            create_wgpu_texture_view(&state, &texture, wgpu::TextureViewDimension::D2, 0, 0, 0, 0)
+                .unwrap();
+        let mut layout_descriptor = create_wgpu_bind_group_layout_descriptor();
+        append_wgpu_bind_group_layout_texture(
+            &mut layout_descriptor,
+            0,
+            wgpu::ShaderStages::FRAGMENT,
+            wgpu::TextureViewDimension::D2,
+        );
+        let layout = create_wgpu_bind_group_layout(&state, &layout_descriptor).unwrap();
+        let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
+        assert!(append_wgpu_bind_group_texture_view(
+            &mut descriptor,
+            0,
+            &view
+        ));
+        assert!(create_wgpu_bind_group(&state, &descriptor).is_some());
+    }
+}
+
+mod append_wgpu_render_pipeline_bind_group_layout {
+    use super::*;
+
+    #[test]
+    fn appends_at_the_next_group_index() {
+        let state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        assert!(append_wgpu_render_pipeline_bind_group_layout(
+            &mut descriptor,
+            &layout
+        ));
+        assert!(append_wgpu_render_pipeline_bind_group_layout(
+            &mut descriptor,
+            &layout
+        ));
+        assert_eq!(descriptor.bind_group_layouts.len(), 2);
+    }
+}
+
+mod append_wgpu_render_pipeline_vertex_attribute {
+    use super::*;
+
+    #[test]
+    fn needs_a_vertex_buffer_and_keeps_attributes_inside_a_strided_buffer() {
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        let format = wgpu::VertexFormat::Float32x2;
+        assert!(!append_wgpu_render_pipeline_vertex_attribute(
+            &mut descriptor,
+            format,
+            0,
+            0
+        ));
+        assert!(append_wgpu_render_pipeline_vertex_buffer(
+            &mut descriptor,
+            8,
+            wgpu::VertexStepMode::Vertex,
+        ));
+        assert!(!append_wgpu_render_pipeline_vertex_attribute(
+            &mut descriptor,
+            format,
+            4,
+            0
+        ));
+        assert!(append_wgpu_render_pipeline_vertex_attribute(
+            &mut descriptor,
+            format,
+            0,
+            0
+        ));
+        // A zero stride reads every vertex from the same bytes, so any offset is in range.
+        assert!(append_wgpu_render_pipeline_vertex_buffer(
+            &mut descriptor,
+            0,
+            wgpu::VertexStepMode::Instance,
+        ));
+        assert!(append_wgpu_render_pipeline_vertex_attribute(
+            &mut descriptor,
+            format,
+            64,
+            1
+        ));
+        assert_eq!(descriptor.vertex_buffers[0].attributes.len(), 1);
+        assert_eq!(descriptor.vertex_buffers[1].attributes.len(), 1);
+    }
+}
+
+mod append_wgpu_render_pipeline_vertex_buffer {
+    use super::*;
+
+    #[test]
+    fn appends_an_empty_layout_at_the_next_slot() {
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        assert!(append_wgpu_render_pipeline_vertex_buffer(
+            &mut descriptor,
+            12,
+            wgpu::VertexStepMode::Instance,
+        ));
+        assert_eq!(
+            descriptor.vertex_buffers,
+            vec![WgpuCustomVertexBufferLayout {
+                attributes: Vec::new(),
+                step_mode: wgpu::VertexStepMode::Instance,
+                stride: 12,
+            }]
+        );
+    }
+}
+
+mod create_wgpu_bind_group {
+    use super::*;
+
+    #[test]
+    fn builds_a_group_with_every_binding_of_its_layout() {
+        let state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let buffer = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
+        assert!(create_wgpu_bind_group(&state, &descriptor).is_none());
+        assert!(append_wgpu_bind_group_buffer(
+            &mut descriptor,
+            0,
+            &buffer,
+            0,
+            0
+        ));
+        assert!(create_wgpu_bind_group(&state, &descriptor).is_some());
+        // A duplicate binding is refused even though the count of bindings matches another layout.
+        assert!(append_wgpu_bind_group_buffer(
+            &mut descriptor,
+            0,
+            &buffer,
+            0,
+            16
+        ));
+        assert!(create_wgpu_bind_group(&state, &descriptor).is_none());
+    }
+
+    #[test]
+    fn refuses_a_buffer_without_the_binding_use_or_a_range_outside_it() {
+        let state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let vertex = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        for (buffer, offset, size) in [(&vertex, 0, 16), (&uniform, 0, 32), (&uniform, 16, 0)] {
+            let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
+            append_wgpu_bind_group_buffer(&mut descriptor, 0, buffer, offset, size);
+            assert!(create_wgpu_bind_group(&state, &descriptor).is_none());
+        }
+    }
+
+    #[test]
+    fn refuses_a_layout_from_another_device() {
+        let state = create_wgpu_render_state_for_test(None);
+        let other = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&other, false);
+        let buffer = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
+        append_wgpu_bind_group_buffer(&mut descriptor, 0, &buffer, 0, 16);
+        assert!(create_wgpu_bind_group(&state, &descriptor).is_none());
+    }
+
+    #[test]
+    fn reports_a_resource_the_device_refuses_as_none() {
+        let state = create_wgpu_render_state_for_test(None);
+        let mut layout_descriptor = create_wgpu_bind_group_layout_descriptor();
+        append_wgpu_bind_group_layout_sampler(
+            &mut layout_descriptor,
+            0,
+            wgpu::ShaderStages::FRAGMENT,
+            false,
+        );
+        let layout = create_wgpu_bind_group_layout(&state, &layout_descriptor).unwrap();
+        // A linear sampler cannot bind to a non-filtering binding; only the device knows the filter.
+        let sampler = create_wgpu_sampler(
+            &state,
+            wgpu::FilterMode::Linear,
+            wgpu::MipmapFilterMode::Nearest,
+            wgpu::AddressMode::ClampToEdge,
+        )
+        .unwrap();
+        let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
+        append_wgpu_bind_group_sampler(&mut descriptor, 0, &sampler);
+        assert!(create_wgpu_bind_group(&state, &descriptor).is_none());
+    }
+}
+
+mod create_wgpu_bind_group_descriptor {
+    use super::*;
+
+    #[test]
+    fn starts_empty_for_its_layout() {
+        let state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let descriptor = create_wgpu_bind_group_descriptor(&layout);
+        assert!(descriptor.entries.is_empty());
+        assert_eq!(descriptor.layout.entries, layout.entries);
+    }
+}
+
+mod create_wgpu_bind_group_layout {
+    use super::*;
+
+    #[test]
+    fn refuses_a_duplicate_binding() {
+        let state = create_wgpu_render_state_for_test(None);
+        let mut descriptor = create_wgpu_bind_group_layout_descriptor();
+        let stage = wgpu::ShaderStages::FRAGMENT;
+        append_wgpu_bind_group_layout_sampler(&mut descriptor, 3, stage, true);
+        assert!(create_wgpu_bind_group_layout(&state, &descriptor).is_some());
+        append_wgpu_bind_group_layout_sampler(&mut descriptor, 3, stage, false);
+        assert!(create_wgpu_bind_group_layout(&state, &descriptor).is_none());
+    }
+}
+
+mod create_wgpu_bind_group_layout_descriptor {
+    use super::*;
+
+    #[test]
+    fn starts_empty() {
+        assert!(
+            create_wgpu_bind_group_layout_descriptor()
+                .entries
+                .is_empty()
+        );
+    }
+}
+
+mod create_wgpu_buffer {
+    use super::*;
+
+    #[test]
+    fn creates_writable_buffers_of_the_requested_uses() {
+        let state = create_wgpu_render_state_for_test(None);
+        let usage = WGPU_CUSTOM_BUFFER_USAGE_VERTEX | WGPU_CUSTOM_BUFFER_USAGE_INDEX;
+        let buffer = create_wgpu_buffer(&state, 64, usage).unwrap();
+        assert_eq!(buffer.size(), 64);
+        assert_eq!(
+            buffer.usage(),
+            wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::INDEX
+        );
+    }
+
+    #[test]
+    fn refuses_an_empty_or_unknown_use_and_an_unaligned_or_empty_size() {
+        let state = create_wgpu_render_state_for_test(None);
+        assert!(create_wgpu_buffer(&state, 16, 0).is_none());
+        assert!(create_wgpu_buffer(&state, 16, 16).is_none());
+        assert!(create_wgpu_buffer(&state, 6, 1).is_none());
+        assert!(create_wgpu_buffer(&state, 0, 1).is_none());
+        assert!(create_wgpu_buffer(&state, u64::MAX - 3, 1).is_none());
+    }
+}
+
+mod create_wgpu_custom_draw_recorder {
+    use super::*;
+
+    #[test]
+    fn starts_with_nothing_bound_so_nothing_draws() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_recorder(&mut state, |recorder, _| {
+            assert!(!draw_wgpu_custom_draw_recorder(recorder, 3, 1, 0, 0));
+        });
+    }
+}
+
+mod create_wgpu_custom_draw_recorder_render_pipeline {
+    use super::*;
+
+    #[test]
+    fn builds_for_the_recorder_target_and_refuses_a_foreign_layout() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let other = create_wgpu_render_state_for_test(None);
+        let foreign = quad_descriptor(&state, &uniform_layout(&other, false));
+        with_recorder(&mut state, |recorder, state| {
+            let descriptor = quad_descriptor(state, &uniform_layout(state, false));
+            assert!(
+                create_wgpu_custom_draw_recorder_render_pipeline(recorder, &descriptor).is_some()
+            );
+            assert!(create_wgpu_custom_draw_recorder_render_pipeline(recorder, &foreign).is_none());
+        });
+    }
+}
+
+mod create_wgpu_custom_draw_render_pipeline {
+    use super::*;
+
+    #[test]
+    fn builds_a_pipeline_for_the_draw_target_and_refuses_bad_entry_points() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let descriptor = quad_descriptor(&state, &layout);
+        let mut broken = descriptor.clone();
+        broken.fragment_entry = "missing".to_owned();
+        let clean = with_draw(&mut state, |draw| {
+            assert!(create_wgpu_custom_draw_render_pipeline(draw, &descriptor).is_some());
+            assert!(create_wgpu_custom_draw_render_pipeline(draw, &broken).is_none());
+        });
+        assert!(clean);
+    }
+
+    #[test]
+    fn refuses_a_layout_from_another_device() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let other = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&other, false);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        append_wgpu_render_pipeline_bind_group_layout(&mut descriptor, &layout);
+        with_draw(&mut state, |draw| {
+            assert!(create_wgpu_custom_draw_render_pipeline(draw, &descriptor).is_none());
+        });
+    }
+}
+
+mod create_wgpu_render_pipeline_descriptor {
+    use super::*;
+
+    #[test]
+    fn starts_from_an_unblended_untested_triangle_list() {
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        assert_eq!(descriptor.topology, wgpu::PrimitiveTopology::TriangleList);
+        assert_eq!(descriptor.cull_mode, None);
+        assert_eq!(descriptor.front_face, wgpu::FrontFace::Ccw);
+        assert_eq!(descriptor.depth_compare, wgpu::CompareFunction::Always);
+        assert!(!descriptor.depth_write);
+        assert_eq!(descriptor.blend, None);
+        assert_eq!(
+            (
+                descriptor.vertex_entry.as_str(),
+                descriptor.fragment_entry.as_str()
+            ),
+            ("vs", "fs")
+        );
+    }
+}
+
+mod create_wgpu_sampler {
+    use super::*;
+
+    #[test]
+    fn creates_a_sampler_on_the_state_device() {
+        let state = create_wgpu_render_state_for_test(None);
+        assert!(
+            create_wgpu_sampler(
+                &state,
+                wgpu::FilterMode::Nearest,
+                wgpu::MipmapFilterMode::Linear,
+                wgpu::AddressMode::MirrorRepeat,
+            )
+            .is_some()
+        );
+    }
+}
+
+mod create_wgpu_shader_module {
+    use super::*;
+
+    #[test]
+    fn compiles_wgsl_and_reports_an_error_as_none() {
+        let state = create_wgpu_render_state_for_test(None);
+        assert!(create_wgpu_shader_module(&state, QUAD_WGSL).is_some());
+        assert!(create_wgpu_shader_module(&state, "fn broken(").is_none());
+    }
+}
+
+mod create_wgpu_texture_view {
+    use super::*;
+
+    fn texture(state: &WgpuRenderState, layers: u32, levels: u32) -> wgpu::Texture {
+        let native = get_wgpu_render_state_native_device(state);
+        return native.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: 4,
+                height: 4,
+                depth_or_array_layers: layers,
+            },
+            mip_level_count: levels,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+    }
+
+    #[test]
+    fn views_a_level_and_layer_range_of_a_compatible_dimension() {
+        let state = create_wgpu_render_state_for_test(None);
+        let cube = texture(&state, 6, 3);
+        let d2 = wgpu::TextureViewDimension::D2;
+        assert!(
+            create_wgpu_texture_view(&state, &cube, wgpu::TextureViewDimension::Cube, 0, 0, 0, 0)
+                .is_some()
+        );
+        assert!(create_wgpu_texture_view(&state, &cube, d2, 2, 1, 5, 1).is_some());
+        assert!(create_wgpu_texture_view(&state, &cube, d2, 0, 0, 0, 0).is_none());
+        assert!(create_wgpu_texture_view(&state, &cube, d2, 3, 1, 0, 1).is_none());
+        assert!(create_wgpu_texture_view(&state, &cube, d2, 0, 1, 6, 1).is_none());
+        assert!(
+            create_wgpu_texture_view(&state, &cube, wgpu::TextureViewDimension::D3, 0, 0, 0, 0)
+                .is_none()
+        );
+        assert!(
+            create_wgpu_texture_view(&state, &cube, wgpu::TextureViewDimension::D1, 0, 0, 0, 1)
+                .is_none()
+        );
+    }
+}
+
+mod draw_wgpu_custom {
+    use super::*;
+
+    #[test]
+    fn draws_only_once_the_pipeline_group_and_vertex_buffers_cover_it() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let group = uniform_group(&state, &layout, &uniform);
+        let vertices = create_wgpu_buffer(&state, 48, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        let descriptor = quad_descriptor(&state, &layout);
+        let clean = with_draw(&mut state, |draw| {
+            let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
+            assert!(!draw_wgpu_custom(draw, 6, 1, 0, 0));
+            assert!(set_wgpu_custom_draw_pipeline(draw, &pipeline));
+            assert!(!draw_wgpu_custom(draw, 6, 1, 0, 0));
+            assert!(set_wgpu_custom_draw_bind_group(draw, 0, &group, &[]));
+            assert!(!draw_wgpu_custom(draw, 6, 1, 0, 0));
+            assert!(set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 0));
+            // Six vertices of 8 bytes fit 48; a seventh does not.
+            assert!(!draw_wgpu_custom(draw, 7, 1, 0, 0));
+            assert!(!draw_wgpu_custom(draw, 1, 1, u32::MAX, 0));
+            assert!(draw_wgpu_custom(draw, 6, 1, 0, 0));
+        });
+        assert!(clean);
+    }
+
+    #[test]
+    fn needs_the_validated_state_again_after_the_raw_pass_is_lent() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let group = uniform_group(&state, &layout, &uniform);
+        let vertices = create_wgpu_buffer(&state, 48, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        let descriptor = quad_descriptor(&state, &layout);
+        with_draw(&mut state, |draw| {
+            let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
+            set_wgpu_custom_draw_pipeline(draw, &pipeline);
+            set_wgpu_custom_draw_bind_group(draw, 0, &group, &[]);
+            set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 0);
+            // SAFETY: the encoder is only borrowed and left in place.
+            let _ = unsafe { get_wgpu_custom_draw_pass(draw) };
+            assert!(!draw_wgpu_custom(draw, 6, 1, 0, 0));
+        });
+    }
+}
+
+mod draw_wgpu_custom_draw_recorder {
+    use super::*;
+
+    #[test]
+    fn records_a_draw_the_bound_buffers_cover() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_recorder(&mut state, |recorder, state| {
+            bind_recorder_quad(recorder, state);
+            assert!(!draw_wgpu_custom_draw_recorder(recorder, 7, 1, 0, 0));
+            assert!(draw_wgpu_custom_draw_recorder(recorder, 6, 1, 0, 0));
+        });
+    }
+}
+
+mod draw_wgpu_custom_draw_recorder_indexed {
+    use super::*;
+
+    #[test]
+    fn needs_an_index_buffer_that_holds_every_index_read() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_recorder(&mut state, |recorder, state| {
+            bind_recorder_quad(recorder, state);
+            let indices = create_wgpu_buffer(state, 12, WGPU_CUSTOM_BUFFER_USAGE_INDEX).unwrap();
+            assert!(!draw_wgpu_custom_draw_recorder_indexed(
+                recorder, 6, 1, 0, 0, 0
+            ));
+            let uint32 = wgpu::IndexFormat::Uint32;
+            assert!(set_wgpu_custom_draw_recorder_index_buffer(
+                recorder, &indices, uint32, 0
+            ));
+            assert!(!draw_wgpu_custom_draw_recorder_indexed(
+                recorder, 4, 1, 0, 0, 0
+            ));
+            assert!(draw_wgpu_custom_draw_recorder_indexed(
+                recorder, 3, 1, 0, 0, 0
+            ));
+        });
+    }
+}
+
+mod draw_wgpu_custom_draw_recorder_triangles {
+    use super::*;
+
+    #[test]
+    fn records_a_triangle_draw_that_replaces_the_bound_pipeline() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_recorder(&mut state, |recorder, state| {
+            bind_recorder_quad(recorder, state);
+            assert!(!draw_wgpu_custom_draw_recorder_triangles(
+                recorder,
+                TRIANGLE_WGSL,
+                0
+            ));
+            assert!(draw_wgpu_custom_draw_recorder_triangles(
+                recorder,
+                TRIANGLE_WGSL,
+                6
+            ));
+            assert!(!draw_wgpu_custom_draw_recorder(recorder, 6, 1, 0, 0));
+        });
+    }
+}
+
+mod draw_wgpu_custom_indexed {
+    use super::*;
+
+    #[test]
+    fn needs_an_index_buffer_that_holds_every_index_read() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let group = uniform_group(&state, &layout, &uniform);
+        let vertices = create_wgpu_buffer(&state, 32, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        let indices = create_wgpu_buffer(&state, 12, WGPU_CUSTOM_BUFFER_USAGE_INDEX).unwrap();
+        let descriptor = quad_descriptor(&state, &layout);
+        let clean = with_draw(&mut state, |draw| {
+            let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
+            set_wgpu_custom_draw_pipeline(draw, &pipeline);
+            set_wgpu_custom_draw_bind_group(draw, 0, &group, &[]);
+            set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 0);
+            assert!(!draw_wgpu_custom_indexed(draw, 6, 1, 0, 0, 0));
+            assert!(!set_wgpu_custom_draw_index_buffer(
+                draw,
+                &vertices,
+                wgpu::IndexFormat::Uint16,
+                0
+            ));
+            assert!(!set_wgpu_custom_draw_index_buffer(
+                draw,
+                &indices,
+                wgpu::IndexFormat::Uint32,
+                2
+            ));
+            let uint16 = wgpu::IndexFormat::Uint16;
+            assert!(!set_wgpu_custom_draw_index_buffer(
+                draw, &indices, uint16, 12
+            ));
+            assert!(set_wgpu_custom_draw_index_buffer(draw, &indices, uint16, 0));
+            assert!(!draw_wgpu_custom_indexed(draw, 7, 1, 0, 0, 0));
+            assert!(draw_wgpu_custom_indexed(draw, 6, 1, 0, 0, 0));
+        });
+        assert!(clean);
+    }
+}
+
+mod draw_wgpu_custom_triangles {
+    use super::*;
+
+    #[test]
+    fn draws_a_multiple_of_three_vertices_and_replaces_the_bound_pipeline() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let group = uniform_group(&state, &layout, &uniform);
+        let vertices = create_wgpu_buffer(&state, 48, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        let descriptor = quad_descriptor(&state, &layout);
+        let clean = with_draw(&mut state, |draw| {
+            let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
+            set_wgpu_custom_draw_pipeline(draw, &pipeline);
+            set_wgpu_custom_draw_bind_group(draw, 0, &group, &[]);
+            set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 0);
+            assert!(!draw_wgpu_custom_triangles(draw, TRIANGLE_WGSL, 4));
+            assert!(!draw_wgpu_custom_triangles(draw, "fn broken(", 3));
+            assert!(draw_wgpu_custom_triangles(draw, TRIANGLE_WGSL, 3));
+            assert!(!draw_wgpu_custom(draw, 6, 1, 0, 0));
+        });
+        assert!(clean);
+    }
+}
+
+mod encode_wgpu_custom_draw_recorder {
+    use super::*;
+
+    #[test]
+    fn replays_a_detached_recording_into_a_draw_on_the_same_target() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let group = uniform_group(&state, &layout, &uniform);
+        let vertices = create_wgpu_buffer(&state, 48, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        let descriptor = quad_descriptor(&state, &layout);
+        let clean = with_draw(&mut state, |draw| {
+            let mut recorder = create_wgpu_custom_draw_recorder(draw);
+            let pipeline =
+                create_wgpu_custom_draw_recorder_render_pipeline(&recorder, &descriptor).unwrap();
+            assert!(set_wgpu_custom_draw_recorder_pipeline(
+                &mut recorder,
+                &pipeline
+            ));
+            assert!(set_wgpu_custom_draw_recorder_bind_group(
+                &mut recorder,
+                0,
+                &group,
+                &[]
+            ));
+            assert!(set_wgpu_custom_draw_recorder_vertex_buffer(
+                &mut recorder,
+                0,
+                &vertices,
+                0
+            ));
+            assert!(draw_wgpu_custom_draw_recorder(&mut recorder, 6, 1, 0, 0));
+            assert!(encode_wgpu_custom_draw_recorder(draw, &mut recorder));
+        });
+        assert!(clean);
+    }
+
+    #[test]
+    fn refuses_a_recording_made_for_another_target() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let mut recorder = None;
+        with_draw(&mut state, |draw| {
+            recorder = Some(create_wgpu_custom_draw_recorder(draw))
+        });
+        let mut recorder = recorder.unwrap();
+        let target =
+            create_wgpu_texture_render_target(&state, 8.0, 8.0, Some(state.format), None, None);
+        let target = WgpuRenderTarget::Texture(Arc::new(RwLock::new(target)));
+        let pass = begin_wgpu_render_pass(&mut state, &target, None);
+        let mut draw = begin_wgpu_custom_draw(pass.state).unwrap();
+        assert!(!encode_wgpu_custom_draw_recorder(&mut draw, &mut recorder));
+        end_wgpu_custom_draw(draw);
+        end_wgpu_render_pass(pass);
+    }
+}
+
+mod get_wgpu_custom_draw_recorder {
+    use super::*;
+
+    #[test]
+    fn keeps_one_recorder_for_the_life_of_the_draw() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_draw(&mut state, |draw| {
+            let target = get_wgpu_custom_draw_target(draw);
+            assert!(!draw_wgpu_custom_draw_recorder(
+                get_wgpu_custom_draw_recorder(draw),
+                3,
+                1,
+                0,
+                0
+            ));
+            assert!(set_wgpu_custom_draw_recorder_scissor_rect(
+                get_wgpu_custom_draw_recorder(draw),
+                0,
+                0,
+                target.width,
+                target.height,
+            ));
+        });
+    }
+}
+
+mod set_wgpu_custom_draw_bind_group {
+    use super::*;
+
+    #[test]
+    fn checks_dynamic_offsets_against_their_alignment_and_buffer() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, true);
+        let uniform = create_wgpu_buffer(&state, 512, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let group = uniform_group(&state, &layout, &uniform);
+        let other = create_wgpu_render_state_for_test(None);
+        let foreign_layout = uniform_layout(&other, true);
+        let foreign_buffer =
+            create_wgpu_buffer(&other, 512, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let foreign = uniform_group(&other, &foreign_layout, &foreign_buffer);
+        with_draw(&mut state, |draw| {
+            assert!(!set_wgpu_custom_draw_bind_group(draw, 0, &group, &[]));
+            assert!(!set_wgpu_custom_draw_bind_group(draw, 0, &group, &[4]));
+            assert!(!set_wgpu_custom_draw_bind_group(draw, 0, &group, &[512]));
+            assert!(!set_wgpu_custom_draw_bind_group(draw, 0, &foreign, &[0]));
+            assert!(!set_wgpu_custom_draw_bind_group(
+                draw,
+                u32::MAX,
+                &group,
+                &[0]
+            ));
+            assert!(set_wgpu_custom_draw_bind_group(draw, 0, &group, &[256]));
+        });
+    }
+}
+
+mod set_wgpu_custom_draw_index_buffer {
+    use super::*;
+
+    #[test]
+    fn needs_an_aligned_offset_before_the_end_of_an_index_buffer() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let indices = create_wgpu_buffer(&state, 12, WGPU_CUSTOM_BUFFER_USAGE_INDEX).unwrap();
+        with_draw(&mut state, |draw| {
+            let uint32 = wgpu::IndexFormat::Uint32;
+            assert!(!set_wgpu_custom_draw_index_buffer(
+                draw, &indices, uint32, 2
+            ));
+            assert!(!set_wgpu_custom_draw_index_buffer(
+                draw, &indices, uint32, 12
+            ));
+            assert!(set_wgpu_custom_draw_index_buffer(draw, &indices, uint32, 4));
+        });
+    }
+}
+
+mod set_wgpu_custom_draw_pipeline {
+    use super::*;
+
+    #[test]
+    fn refuses_a_pipeline_built_for_another_clip_state() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let descriptor = quad_descriptor(&state, &layout);
+        let mut unclipped = None;
+        with_draw(&mut state, |draw| {
+            unclipped = create_wgpu_custom_draw_render_pipeline(draw, &descriptor);
+            assert!(set_wgpu_custom_draw_pipeline(
+                draw,
+                unclipped.as_ref().unwrap()
+            ));
+        });
+        let target = texture_target(&state);
+        let pass = begin_wgpu_render_pass(&mut state, &target, None);
+        get_wgpu_render_state_runtime_mut(pass.state).current_mask_depth = 1;
+        let mut draw = begin_wgpu_custom_draw(pass.state).unwrap();
+        assert!(!set_wgpu_custom_draw_pipeline(
+            &mut draw,
+            unclipped.as_ref().unwrap()
+        ));
+        end_wgpu_custom_draw(draw);
+        get_wgpu_render_state_runtime_mut(pass.state).current_mask_depth = 0;
+        end_wgpu_render_pass(pass);
+    }
+}
+
+mod set_wgpu_custom_draw_recorder_bind_group {
+    use super::*;
+
+    #[test]
+    fn refuses_a_group_without_its_dynamic_offsets() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_recorder(&mut state, |recorder, state| {
+            let layout = uniform_layout(state, true);
+            let buffer = create_wgpu_buffer(state, 512, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+            let group = uniform_group(state, &layout, &buffer);
+            assert!(!set_wgpu_custom_draw_recorder_bind_group(
+                recorder,
+                0,
+                &group,
+                &[]
+            ));
+            assert!(set_wgpu_custom_draw_recorder_bind_group(
+                recorder,
+                0,
+                &group,
+                &[0]
+            ));
+        });
+    }
+}
+
+mod set_wgpu_custom_draw_recorder_index_buffer {
+    use super::*;
+
+    #[test]
+    fn refuses_a_buffer_without_index_use() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_recorder(&mut state, |recorder, state| {
+            let vertices = create_wgpu_buffer(state, 12, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+            let uint16 = wgpu::IndexFormat::Uint16;
+            assert!(!set_wgpu_custom_draw_recorder_index_buffer(
+                recorder, &vertices, uint16, 0
+            ));
+        });
+    }
+}
+
+mod set_wgpu_custom_draw_recorder_pipeline {
+    use super::*;
+
+    #[test]
+    fn refuses_a_pipeline_from_another_device() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let mut other = create_wgpu_render_state_for_test(None);
+        let mut foreign = None;
+        with_recorder(&mut other, |recorder, other| {
+            let descriptor = quad_descriptor(other, &uniform_layout(other, false));
+            foreign = create_wgpu_custom_draw_recorder_render_pipeline(recorder, &descriptor);
+        });
+        with_recorder(&mut state, |recorder, _| {
+            assert!(!set_wgpu_custom_draw_recorder_pipeline(
+                recorder,
+                foreign.as_ref().unwrap()
+            ));
+        });
+    }
+}
+
+mod set_wgpu_custom_draw_recorder_scissor_rect {
+    use super::*;
+
+    #[test]
+    fn keeps_the_rectangle_inside_the_target() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_recorder(&mut state, |recorder, _| {
+            assert!(set_wgpu_custom_draw_recorder_scissor_rect(
+                recorder, 16, 8, 16, 8
+            ));
+            assert!(!set_wgpu_custom_draw_recorder_scissor_rect(
+                recorder, 16, 8, 17, 8
+            ));
+        });
+    }
+}
+
+mod set_wgpu_custom_draw_recorder_vertex_buffer {
+    use super::*;
+
+    #[test]
+    fn refuses_a_slot_past_the_device_limit() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_recorder(&mut state, |recorder, state| {
+            let vertices = create_wgpu_buffer(state, 16, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+            assert!(!set_wgpu_custom_draw_recorder_vertex_buffer(
+                recorder, 64, &vertices, 0
+            ));
+            assert!(set_wgpu_custom_draw_recorder_vertex_buffer(
+                recorder, 1, &vertices, 0
+            ));
+        });
+    }
+}
+
+mod set_wgpu_custom_draw_recorder_viewport {
+    use super::*;
+
+    #[test]
+    fn refuses_a_negative_origin() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_recorder(&mut state, |recorder, _| {
+            assert!(!set_wgpu_custom_draw_recorder_viewport(
+                recorder, -1.0, 0.0, 8.0, 8.0, 0.0, 1.0
+            ));
+            assert!(set_wgpu_custom_draw_recorder_viewport(
+                recorder, 0.0, 0.0, 8.0, 8.0, 0.0, 1.0
+            ));
+        });
+    }
+}
+
+mod set_wgpu_custom_draw_scissor_rect {
+    use super::*;
+
+    #[test]
+    fn keeps_the_rectangle_inside_the_target() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let clean = with_draw(&mut state, |draw| {
+            assert!(set_wgpu_custom_draw_scissor_rect(draw, 0, 0, 32, 16));
+            assert!(!set_wgpu_custom_draw_scissor_rect(draw, 1, 0, 32, 16));
+            assert!(!set_wgpu_custom_draw_scissor_rect(draw, 0, u32::MAX, 1, 1));
+        });
+        assert!(clean);
+    }
+}
+
+mod set_wgpu_custom_draw_vertex_buffer {
+    use super::*;
+
+    #[test]
+    fn needs_an_aligned_offset_inside_a_vertex_buffer() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let vertices = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        let uniform = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        with_draw(&mut state, |draw| {
+            assert!(!set_wgpu_custom_draw_vertex_buffer(draw, 0, &uniform, 0));
+            assert!(!set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 2));
+            assert!(!set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 20));
+            assert!(!set_wgpu_custom_draw_vertex_buffer(
+                draw,
+                u32::MAX,
+                &vertices,
+                0
+            ));
+            // A binding at the very end would read nothing and cannot be encoded.
+            assert!(!set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 16));
+            assert!(set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 12));
+        });
+    }
+}
+
+mod set_wgpu_custom_draw_viewport {
+    use super::*;
+
+    #[test]
+    fn keeps_the_viewport_inside_the_target_and_its_depths_ordered() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let clean = with_draw(&mut state, |draw| {
+            assert!(set_wgpu_custom_draw_viewport(
+                draw, 0.0, 0.0, 32.0, 16.0, 0.0, 1.0
+            ));
+            assert!(!set_wgpu_custom_draw_viewport(
+                draw, 0.0, 0.0, 33.0, 16.0, 0.0, 1.0
+            ));
+            assert!(!set_wgpu_custom_draw_viewport(
+                draw, 0.0, 0.0, 32.0, 16.0, 0.6, 0.5
+            ));
+            assert!(!set_wgpu_custom_draw_viewport(
+                draw, 0.0, 0.0, 0.0, 16.0, 0.0, 1.0
+            ));
+        });
+        assert!(clean);
+    }
+}
+
+mod set_wgpu_render_pipeline_blend {
+    use super::*;
+
+    #[test]
+    fn sets_each_preset() {
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        assert!(set_wgpu_render_pipeline_blend(
+            &mut descriptor,
+            WgpuCustomBlendPreset::StraightAlpha
+        ));
+        assert_eq!(descriptor.blend, Some(wgpu::BlendState::ALPHA_BLENDING));
+        assert!(set_wgpu_render_pipeline_blend(
+            &mut descriptor,
+            WgpuCustomBlendPreset::PremultipliedAlpha
+        ));
+        assert_eq!(
+            descriptor.blend,
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)
+        );
+        assert!(set_wgpu_render_pipeline_blend(
+            &mut descriptor,
+            WgpuCustomBlendPreset::Replace
+        ));
+        assert_eq!(descriptor.blend, None);
+    }
+}
+
+mod set_wgpu_render_pipeline_depth {
+    use super::*;
+
+    #[test]
+    fn sets_the_compare_and_write() {
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        assert!(set_wgpu_render_pipeline_depth(
+            &mut descriptor,
+            true,
+            wgpu::CompareFunction::Less
+        ));
+        assert_eq!(
+            (descriptor.depth_write, descriptor.depth_compare),
+            (true, wgpu::CompareFunction::Less)
+        );
+    }
+}
+
+mod set_wgpu_render_pipeline_primitive {
+    use super::*;
+
+    #[test]
+    fn sets_the_topology_culling_and_front_face() {
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        assert!(set_wgpu_render_pipeline_primitive(
+            &mut descriptor,
+            wgpu::PrimitiveTopology::LineStrip,
+            Some(wgpu::Face::Back),
+            wgpu::FrontFace::Cw,
+        ));
+        assert_eq!(descriptor.topology, wgpu::PrimitiveTopology::LineStrip);
+        assert_eq!(descriptor.cull_mode, Some(wgpu::Face::Back));
+        assert_eq!(descriptor.front_face, wgpu::FrontFace::Cw);
+    }
+}
+
+mod write_wgpu_buffer {
+    use super::*;
+
+    #[test]
+    fn writes_aligned_ranges_inside_the_buffer() {
+        let state = create_wgpu_render_state_for_test(None);
+        let buffer = create_wgpu_buffer(&state, 16, WGPU_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+        assert!(write_wgpu_buffer(&state, &buffer, 0, &[0; 16]));
+        assert!(write_wgpu_buffer(&state, &buffer, 12, &[0; 4]));
+        assert!(!write_wgpu_buffer(&state, &buffer, 4, &[0; 16]));
+        assert!(!write_wgpu_buffer(&state, &buffer, 2, &[0; 4]));
+        assert!(!write_wgpu_buffer(&state, &buffer, 0, &[0; 6]));
+        assert!(!write_wgpu_buffer(&state, &buffer, 0, &[]));
+    }
+}

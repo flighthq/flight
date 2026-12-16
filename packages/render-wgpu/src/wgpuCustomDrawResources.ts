@@ -1,0 +1,708 @@
+// Caller-owned resources and validated commands for a custom draw. Buffers, shader modules, samplers and
+// texture views are native WebGPU objects; bind group layouts, bind groups and render pipelines pair the
+// native object with the shape a draw is checked against. Every command is checked on the CPU against
+// what the draw has bound before it reaches Flight's shared pass encoder.
+//
+// Browser validation is asynchronous: WebGPU reports a descriptor the device refuses (invalid WGSL, a
+// view or sampler a binding does not accept) through its error scopes and `uncapturederror` event, never
+// as a return value. These functions return null only for what the CPU checks refuse; wrap creation in
+// `device.pushErrorScope('validation')` / `popErrorScope()` to observe the rest. The native Rust backend
+// checks the device synchronously and returns its own refusal for both.
+import type {
+  WgpuBuffer,
+  WgpuCustomBindGroup,
+  WgpuCustomBindGroupDescriptor,
+  WgpuCustomBindGroupLayout,
+  WgpuCustomBindGroupLayoutDescriptor,
+  WgpuCustomBindingKind,
+  WgpuCustomBlendPreset,
+  WgpuCustomDrawRecorder,
+  WgpuCustomDynamicBinding,
+  WgpuCustomPipelineShape,
+  WgpuCustomRenderPipeline,
+  WgpuCustomRenderPipelineDescriptor,
+  WgpuIndexFormat,
+  WgpuRenderPassEncoder,
+  WgpuRenderState,
+  WgpuSampler,
+  WgpuShaderModule,
+  WgpuTexture,
+  WgpuTextureView,
+  WgpuTextureViewDimension,
+  WgpuAddressMode,
+  WgpuBindGroupLayoutEntry,
+  WgpuCompareFunction,
+  WgpuCullMode,
+  WgpuFilterMode,
+  WgpuFrontFace,
+  WgpuMipmapFilterMode,
+  WgpuPrimitiveTopology,
+  WgpuVertexFormat,
+  WgpuVertexStepMode,
+} from './contract.render-wgpu-types.ts';
+import { WgpuBufferUsage, WgpuCustomBufferUsage, WgpuShaderStage } from './contract.render-wgpu-types.ts';
+import { getWgpuCustomDrawTarget } from './wgpuRenderPass.ts';
+import type { WgpuCustomDraw } from './wgpuRenderPass.ts';
+import { getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
+
+export function appendWgpuBindGroupBuffer(
+  descriptor: WgpuCustomBindGroupDescriptor,
+  binding: number,
+  buffer: WgpuBuffer,
+  offset: number,
+  size: number,
+): boolean {
+  descriptor.entries.push([binding, { kind: 'buffer', buffer, offset, size }]);
+  return true;
+}
+
+export function appendWgpuBindGroupLayoutBuffer(
+  descriptor: WgpuCustomBindGroupLayoutDescriptor,
+  binding: number,
+  visibility: number,
+  storage: boolean,
+  dynamic: boolean,
+): boolean {
+  return appendLayoutEntry(descriptor, binding, visibility, { kind: 'buffer', storage, dynamic });
+}
+
+export function appendWgpuBindGroupLayoutSampler(
+  descriptor: WgpuCustomBindGroupLayoutDescriptor,
+  binding: number,
+  visibility: number,
+  filtering: boolean,
+): boolean {
+  return appendLayoutEntry(descriptor, binding, visibility, { kind: 'sampler', filtering });
+}
+
+// A 1D dimension is refused: custom texture bindings are 2D, 2D array, cube, cube array or 3D.
+export function appendWgpuBindGroupLayoutTexture(
+  descriptor: WgpuCustomBindGroupLayoutDescriptor,
+  binding: number,
+  visibility: number,
+  viewDimension: WgpuTextureViewDimension,
+): boolean {
+  if (viewDimension === '1d') return false;
+  return appendLayoutEntry(descriptor, binding, visibility, { kind: 'texture', viewDimension });
+}
+
+export function appendWgpuBindGroupSampler(
+  descriptor: WgpuCustomBindGroupDescriptor,
+  binding: number,
+  sampler: WgpuSampler,
+): boolean {
+  descriptor.entries.push([binding, { kind: 'sampler', sampler }]);
+  return true;
+}
+
+export function appendWgpuBindGroupTextureView(
+  descriptor: WgpuCustomBindGroupDescriptor,
+  binding: number,
+  view: WgpuTextureView,
+): boolean {
+  descriptor.entries.push([binding, { kind: 'texture-view', view }]);
+  return true;
+}
+
+export function appendWgpuRenderPipelineBindGroupLayout(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  layout: WgpuCustomBindGroupLayout,
+): boolean {
+  descriptor.bindGroupLayouts.push(layout);
+  return true;
+}
+
+// Appends to the last vertex buffer layout. No layout yet, or an attribute past the stride of a strided
+// buffer, returns false.
+export function appendWgpuRenderPipelineVertexAttribute(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  format: WgpuVertexFormat,
+  offset: number,
+  shaderLocation: number,
+): boolean {
+  const layout = descriptor.vertexBuffers.at(-1);
+  if (layout === undefined) return false;
+  if (layout.stride !== 0 && offset + _vertexFormatSizes[format] > layout.stride) return false;
+  layout.attributes.push({ format, offset, shaderLocation });
+  return true;
+}
+
+export function appendWgpuRenderPipelineVertexBuffer(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  stride: number,
+  stepMode: WgpuVertexStepMode,
+): boolean {
+  descriptor.vertexBuffers.push({ attributes: [], stepMode, stride });
+  return true;
+}
+
+// Every binding of the descriptor's layout must be supplied once with a matching kind of resource: a
+// buffer created for that binding's use whose bound range fits it, a texture view, a sampler. The device
+// refuses (asynchronously) a view or sampler the layout does not accept.
+export function createWgpuBindGroup(
+  state: WgpuRenderState,
+  descriptor: Readonly<WgpuCustomBindGroupDescriptor>,
+): WgpuCustomBindGroup | null {
+  const layout = descriptor.layout;
+  if (layout.device !== state.device || descriptor.entries.length !== layout.entries.length) return null;
+  const limits = state.device.limits;
+  const entries: { binding: number; resource: unknown }[] = [];
+  const dynamicBindings: WgpuCustomDynamicBinding[] = [];
+  const sorted = [...layout.entries].sort((a, b) => a.binding - b.binding);
+  for (const entry of sorted) {
+    const supplied = descriptor.entries.filter(([binding]) => binding === entry.binding);
+    if (supplied.length !== 1) return null;
+    const resource = supplied[0][1];
+    const kind = entry.kind;
+    if (kind.kind === 'buffer' && resource.kind === 'buffer') {
+      const usage = kind.storage ? WgpuBufferUsage.STORAGE : WgpuBufferUsage.UNIFORM;
+      const alignment = kind.storage ? limits.minStorageBufferOffsetAlignment : limits.minUniformBufferOffsetAlignment;
+      const { buffer, offset } = resource;
+      const size = resource.size === 0 ? buffer.size - offset : resource.size;
+      if ((buffer.usage & usage) === 0 || size <= 0 || offset + size > buffer.size || offset % alignment !== 0) {
+        return null;
+      }
+      if (kind.dynamic) dynamicBindings.push({ alignment, bufferSize: buffer.size, offset, size });
+      entries.push({ binding: entry.binding, resource: { buffer, offset, size } });
+    } else if (kind.kind === 'texture' && resource.kind === 'texture-view') {
+      entries.push({ binding: entry.binding, resource: resource.view });
+    } else if (kind.kind === 'sampler' && resource.kind === 'sampler') {
+      entries.push({ binding: entry.binding, resource: resource.sampler });
+    } else {
+      return null;
+    }
+  }
+  const native = state.device.createBindGroup({ layout: layout.native, entries } as Parameters<
+    WgpuRenderState['device']['createBindGroup']
+  >[0]);
+  return { device: state.device, dynamicBindings, layout, native };
+}
+
+export function createWgpuBindGroupDescriptor(layout: WgpuCustomBindGroupLayout): WgpuCustomBindGroupDescriptor {
+  return { entries: [], layout };
+}
+
+// A duplicate binding returns null.
+export function createWgpuBindGroupLayout(
+  state: WgpuRenderState,
+  descriptor: Readonly<WgpuCustomBindGroupLayoutDescriptor>,
+): WgpuCustomBindGroupLayout | null {
+  const bindings = new Set<number>();
+  for (const entry of descriptor.entries) {
+    if (bindings.has(entry.binding)) return null;
+    bindings.add(entry.binding);
+  }
+  const entries: WgpuBindGroupLayoutEntry[] = descriptor.entries.map((entry) => {
+    const kind = entry.kind;
+    const base = { binding: entry.binding, visibility: entry.visibility };
+    if (kind.kind === 'buffer') {
+      return {
+        ...base,
+        buffer: { type: kind.storage ? 'read-only-storage' : 'uniform', hasDynamicOffset: kind.dynamic },
+      };
+    }
+    if (kind.kind === 'texture') {
+      return { ...base, texture: { sampleType: 'float', viewDimension: kind.viewDimension, multisampled: false } };
+    }
+    return { ...base, sampler: { type: kind.filtering ? 'filtering' : 'non-filtering' } };
+  });
+  const native = state.device.createBindGroupLayout({ entries });
+  return { device: state.device, entries: descriptor.entries.map((entry) => ({ ...entry })), native };
+}
+
+export function createWgpuBindGroupLayoutDescriptor(): WgpuCustomBindGroupLayoutDescriptor {
+  return { entries: [] };
+}
+
+// `usage` is a bit set of WgpuCustomBufferUsage; every buffer can also be written with writeWgpuBuffer.
+// An empty or unknown usage, or a size of 0, not a multiple of 4 or over the device limit, returns null.
+export function createWgpuBuffer(state: WgpuRenderState, size: number, usage: number): WgpuBuffer | null {
+  if (usage === 0 || (usage & ~0xf) !== 0 || size <= 0 || size % 4 !== 0) return null;
+  if (size > state.device.limits.maxBufferSize) return null;
+  let bufferUsage: number = WgpuBufferUsage.COPY_DST;
+  if (usage & WgpuCustomBufferUsage.VERTEX) bufferUsage |= WgpuBufferUsage.VERTEX;
+  if (usage & WgpuCustomBufferUsage.INDEX) bufferUsage |= WgpuBufferUsage.INDEX;
+  if (usage & WgpuCustomBufferUsage.UNIFORM) bufferUsage |= WgpuBufferUsage.UNIFORM;
+  if (usage & WgpuCustomBufferUsage.STORAGE) bufferUsage |= WgpuBufferUsage.STORAGE;
+  return state.device.createBuffer({ size, usage: bufferUsage });
+}
+
+// The pipeline matches the draw's color and depth-stencil formats and sample count, and tests the
+// stencil against the clip the draw sits inside when it is clipped. A layout from another device or an
+// ended draw returns null.
+export function createWgpuCustomDrawRenderPipeline(
+  draw: WgpuCustomDraw,
+  descriptor: Readonly<WgpuCustomRenderPipelineDescriptor>,
+): WgpuCustomRenderPipeline | null {
+  const recorder = getRecorder(draw);
+  if (recorder === null) return null;
+  const device = recorder.device;
+  if (descriptor.bindGroupLayouts.some((layout) => layout.device !== device)) return null;
+  const target = recorder.target;
+  const clipped = target.stencilReference !== 0;
+  const stencil = getClipStencilFace(clipped);
+  const layout = device.createPipelineLayout({
+    bindGroupLayouts: descriptor.bindGroupLayouts.map((bindGroupLayout) => bindGroupLayout.native),
+  });
+  const native = device.createRenderPipeline({
+    layout,
+    vertex: {
+      module: descriptor.module,
+      entryPoint: descriptor.vertexEntry,
+      buffers: descriptor.vertexBuffers.map((buffer) => ({
+        arrayStride: buffer.stride,
+        stepMode: buffer.stepMode,
+        attributes: buffer.attributes,
+      })),
+    },
+    fragment: {
+      module: descriptor.module,
+      entryPoint: descriptor.fragmentEntry,
+      targets: [{ format: target.colorFormat, ...(descriptor.blend === null ? {} : { blend: descriptor.blend }) }],
+    },
+    primitive: { topology: descriptor.topology, cullMode: descriptor.cullMode, frontFace: descriptor.frontFace },
+    depthStencil: {
+      format: target.depthStencilFormat,
+      depthWriteEnabled: descriptor.depthWrite,
+      depthCompare: descriptor.depthCompare,
+      stencilFront: stencil,
+      stencilBack: stencil,
+      stencilReadMask: 0xff,
+      stencilWriteMask: 0,
+    },
+    multisample: { count: target.sampleCount },
+  });
+  const shape: WgpuCustomPipelineShape = {
+    bindGroupLayouts: [...descriptor.bindGroupLayouts],
+    clipped,
+    colorFormat: target.colorFormat,
+    depthStencilFormat: target.depthStencilFormat,
+    sampleCount: target.sampleCount,
+    vertexBuffers: descriptor.vertexBuffers.map((buffer) => {
+      const end = buffer.attributes.reduce(
+        (max, attribute) => Math.max(max, attribute.offset + _vertexFormatSizes[attribute.format]),
+        0,
+      );
+      return [buffer.stride, buffer.stepMode, end] as const;
+    }),
+  };
+  return { device, native, shape };
+}
+
+export function createWgpuRenderPipelineDescriptor(
+  module: WgpuShaderModule,
+  vertexEntry: string,
+  fragmentEntry: string,
+): WgpuCustomRenderPipelineDescriptor {
+  return {
+    bindGroupLayouts: [],
+    blend: null,
+    cullMode: 'none',
+    depthCompare: 'always',
+    depthWrite: false,
+    fragmentEntry,
+    frontFace: 'ccw',
+    module,
+    topology: 'triangle-list',
+    vertexBuffers: [],
+    vertexEntry,
+  };
+}
+
+// `addressMode` applies to every axis. A sampler with a linear filter binds only to filtering bindings.
+export function createWgpuSampler(
+  state: WgpuRenderState,
+  filter: WgpuFilterMode,
+  mipmapFilter: WgpuMipmapFilterMode,
+  addressMode: WgpuAddressMode,
+): WgpuSampler {
+  return state.device.createSampler({
+    addressModeU: addressMode,
+    addressModeV: addressMode,
+    addressModeW: addressMode,
+    magFilter: filter,
+    minFilter: filter,
+    mipmapFilter,
+  });
+}
+
+// The device reports invalid WGSL asynchronously; see the note at the top of this file.
+export function createWgpuShaderModule(state: WgpuRenderState, wgsl: string): WgpuShaderModule {
+  return state.device.createShaderModule({ code: wgsl });
+}
+
+// The view covers `mipLevelCount` levels from `baseMipLevel` and `arrayLayerCount` layers from
+// `baseArrayLayer`; a count of 0 covers the rest. `dimension` must fit the texture and its layer range:
+// 2D takes one layer, a cube six square layers and a cube array a multiple of six. Otherwise null.
+export function createWgpuTextureView(
+  _state: WgpuRenderState,
+  texture: WgpuTexture,
+  dimension: WgpuTextureViewDimension,
+  baseMipLevel: number,
+  mipLevelCount: number,
+  baseArrayLayer: number,
+  arrayLayerCount: number,
+): WgpuTextureView | null {
+  const volume = texture.dimension === '3d';
+  const levels = texture.mipLevelCount;
+  const layers = volume ? 1 : texture.depthOrArrayLayers;
+  const mips = mipLevelCount === 0 ? Math.max(0, levels - baseMipLevel) : mipLevelCount;
+  const arrayLayers = arrayLayerCount === 0 ? Math.max(0, layers - baseArrayLayer) : arrayLayerCount;
+  const fits = (base: number, count: number, limit: number): boolean => count > 0 && base + count <= limit;
+  const square = texture.width === texture.height;
+  const shapeFits =
+    dimension === '2d'
+      ? !volume && arrayLayers === 1
+      : dimension === '2d-array'
+        ? !volume
+        : dimension === 'cube'
+          ? !volume && arrayLayers === 6 && square
+          : dimension === 'cube-array'
+            ? !volume && arrayLayers % 6 === 0 && square
+            : dimension === '3d' && volume;
+  if (!fits(baseMipLevel, mips, levels) || !fits(baseArrayLayer, arrayLayers, layers) || !shapeFits) return null;
+  return texture.createView({
+    dimension,
+    baseMipLevel,
+    mipLevelCount: mips,
+    baseArrayLayer,
+    arrayLayerCount: arrayLayers,
+  });
+}
+
+// A pipeline must be set, a bind group of the matching layout set at every index the pipeline's layout
+// uses, and a vertex buffer bound at every slot it reads, large enough for the vertices or instances it
+// steps through. Otherwise false, and nothing is encoded.
+export function drawWgpuCustom(
+  draw: WgpuCustomDraw,
+  vertexCount: number,
+  instanceCount: number,
+  firstVertex: number,
+  firstInstance: number,
+): boolean {
+  const recorder = getRecorder(draw);
+  if (recorder === null || !canDraw(recorder, firstVertex + vertexCount, firstInstance + instanceCount)) return false;
+  getEncoder(draw).draw(vertexCount, instanceCount, firstVertex, firstInstance);
+  return true;
+}
+
+// Besides the checks of drawWgpuCustom, an index buffer must be bound that holds every index read.
+export function drawWgpuCustomIndexed(
+  draw: WgpuCustomDraw,
+  indexCount: number,
+  instanceCount: number,
+  firstIndex: number,
+  baseVertex: number,
+  firstInstance: number,
+): boolean {
+  const recorder = getRecorder(draw);
+  if (recorder === null || recorder.indexBuffer === null) return false;
+  const indexSize = recorder.indexBuffer.format === 'uint16' ? 2 : 4;
+  if ((firstIndex + indexCount) * indexSize > recorder.indexBuffer.available) return false;
+  if (!canDraw(recorder, null, firstInstance + instanceCount)) return false;
+  getEncoder(draw).drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+  return true;
+}
+
+// Compiles `wgsl` into a pipeline compatible with the draw's target and its stencil clip and draws
+// `vertexCount` vertices with it. The WGSL supplies vs_main and fs_main, computes vertices from
+// vertex_index, and uses no bindings or vertex buffers. The pipeline replaces the bound one. A count that
+// is not a positive multiple of three returns false.
+export function drawWgpuCustomTriangles(draw: WgpuCustomDraw, wgsl: string, vertexCount: number): boolean {
+  const recorder = getRecorder(draw);
+  if (recorder === null || vertexCount <= 0 || vertexCount % 3 !== 0) return false;
+  const device = recorder.device;
+  const target = recorder.target;
+  const stencil = getClipStencilFace(target.stencilReference !== 0);
+  const module = device.createShaderModule({ code: wgsl });
+  const pipeline = device.createRenderPipeline({
+    layout: device.createPipelineLayout({ bindGroupLayouts: [] }),
+    vertex: { module, entryPoint: 'vs_main' },
+    fragment: { module, entryPoint: 'fs_main', targets: [{ format: target.colorFormat }] },
+    depthStencil: {
+      format: target.depthStencilFormat,
+      depthWriteEnabled: false,
+      depthCompare: 'always',
+      stencilFront: stencil,
+      stencilBack: stencil,
+      stencilReadMask: 0xff,
+      stencilWriteMask: 0,
+    },
+    multisample: { count: target.sampleCount },
+  });
+  recorder.pipeline = null;
+  const encoder = getEncoder(draw);
+  encoder.setStencilReference(target.stencilReference);
+  encoder.setPipeline(pipeline);
+  encoder.draw(vertexCount, 1, 0, 0);
+  return true;
+}
+
+// `offsets` gives one offset per dynamic buffer binding in binding order, each aligned and keeping its
+// range inside its buffer.
+export function setWgpuCustomDrawBindGroup(
+  draw: WgpuCustomDraw,
+  index: number,
+  group: WgpuCustomBindGroup,
+  offsets: Readonly<Uint32Array>,
+): boolean {
+  const recorder = getRecorder(draw);
+  if (recorder === null || group.device !== recorder.device || index >= recorder.maxBindGroups) return false;
+  if (offsets.length !== group.dynamicBindings.length) return false;
+  for (let i = 0; i < offsets.length; i++) {
+    const binding = group.dynamicBindings[i];
+    const offset = offsets[i];
+    if (offset % binding.alignment !== 0 || binding.offset + offset + binding.size > binding.bufferSize) return false;
+  }
+  recorder.bindGroups.set(index, group.layout);
+  getEncoder(draw).setBindGroup(index, group.native, offsets as Uint32Array);
+  return true;
+}
+
+// The buffer must be an index buffer and `offset` aligned to the format and before its end.
+export function setWgpuCustomDrawIndexBuffer(
+  draw: WgpuCustomDraw,
+  buffer: WgpuBuffer,
+  format: WgpuIndexFormat,
+  offset: number,
+): boolean {
+  const recorder = getRecorder(draw);
+  const alignment = format === 'uint16' ? 2 : 4;
+  if (recorder === null || (buffer.usage & WgpuBufferUsage.INDEX) === 0) return false;
+  if (offset % alignment !== 0 || offset >= buffer.size) return false;
+  recorder.indexBuffer = { format, available: buffer.size - offset };
+  getEncoder(draw).setIndexBuffer(buffer, format, offset);
+  return true;
+}
+
+// The pipeline must come from the draw's device and match its target's formats, sample count and clip
+// state.
+export function setWgpuCustomDrawPipeline(draw: WgpuCustomDraw, pipeline: WgpuCustomRenderPipeline): boolean {
+  const recorder = getRecorder(draw);
+  if (recorder === null) return false;
+  const shape = pipeline.shape;
+  const target = recorder.target;
+  const matches =
+    pipeline.device === recorder.device &&
+    shape.colorFormat === target.colorFormat &&
+    shape.depthStencilFormat === target.depthStencilFormat &&
+    shape.sampleCount === target.sampleCount &&
+    shape.clipped === (target.stencilReference !== 0);
+  if (!matches) return false;
+  recorder.pipeline = shape;
+  const encoder = getEncoder(draw);
+  encoder.setStencilReference(target.stencilReference);
+  encoder.setPipeline(pipeline.native);
+  return true;
+}
+
+// The rectangle is in physical pixels inside the target's extent and replaces the scissor of the clip the
+// draw sits inside; the clip's stencil test still applies. Flight restores its own scissor at the end.
+export function setWgpuCustomDrawScissorRect(
+  draw: WgpuCustomDraw,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): boolean {
+  const recorder = getRecorder(draw);
+  if (recorder === null || x < 0 || y < 0 || width < 0 || height < 0) return false;
+  if (x + width > recorder.target.width || y + height > recorder.target.height) return false;
+  getEncoder(draw).setScissorRect(x, y, width, height);
+  return true;
+}
+
+// The buffer must be a vertex buffer, `slot` under the device's vertex buffer limit, and `offset` a
+// multiple of 4 before its end.
+export function setWgpuCustomDrawVertexBuffer(
+  draw: WgpuCustomDraw,
+  slot: number,
+  buffer: WgpuBuffer,
+  offset: number,
+): boolean {
+  const recorder = getRecorder(draw);
+  if (recorder === null || (buffer.usage & WgpuBufferUsage.VERTEX) === 0) return false;
+  if (slot >= recorder.maxVertexBuffers || offset % 4 !== 0 || offset >= buffer.size) return false;
+  recorder.vertexBuffers.set(slot, buffer.size - offset);
+  getEncoder(draw).setVertexBuffer(slot, buffer, offset);
+  return true;
+}
+
+// The viewport is in physical pixels inside the target's extent, with 0 <= minDepth <= maxDepth <= 1.
+// Flight restores its own viewport at the end.
+export function setWgpuCustomDrawViewport(
+  draw: WgpuCustomDraw,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  minDepth: number,
+  maxDepth: number,
+): boolean {
+  const recorder = getRecorder(draw);
+  if (recorder === null) return false;
+  const target = recorder.target;
+  const inside =
+    x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= target.width && y + height <= target.height;
+  const depths = minDepth >= 0 && maxDepth <= 1 && minDepth <= maxDepth;
+  if (!inside || !depths) return false;
+  getEncoder(draw).setViewport(x, y, width, height, minDepth, maxDepth);
+  return true;
+}
+
+export function setWgpuRenderPipelineBlend(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  preset: WgpuCustomBlendPreset,
+): boolean {
+  descriptor.blend =
+    preset === 'replace'
+      ? null
+      : preset === 'premultiplied-alpha'
+        ? {
+            color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+            alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+          }
+        : {
+            color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+            alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+          };
+  return true;
+}
+
+// Draws share the depth of Flight's pass, so a depth test sees what earlier draws in the pass wrote.
+export function setWgpuRenderPipelineDepth(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  write: boolean,
+  compare: WgpuCompareFunction,
+): boolean {
+  descriptor.depthCompare = compare;
+  descriptor.depthWrite = write;
+  return true;
+}
+
+export function setWgpuRenderPipelinePrimitive(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  topology: WgpuPrimitiveTopology,
+  cullMode: WgpuCullMode,
+  frontFace: WgpuFrontFace,
+): boolean {
+  descriptor.topology = topology;
+  descriptor.cullMode = cullMode;
+  descriptor.frontFace = frontFace;
+  return true;
+}
+
+// The write is ordered before the state's next submission. `offset` and the byte length are multiples of
+// 4 and stay inside the buffer; anything else returns false and writes nothing.
+export function writeWgpuBuffer(
+  state: WgpuRenderState,
+  buffer: WgpuBuffer,
+  offset: number,
+  bytes: Readonly<Uint8Array>,
+): boolean {
+  const length = bytes.byteLength;
+  if (length === 0 || offset % 4 !== 0 || length % 4 !== 0 || offset + length > buffer.size) return false;
+  state.device.queue.writeBuffer(buffer, offset, bytes as Uint8Array<ArrayBuffer>);
+  return true;
+}
+
+function appendLayoutEntry(
+  descriptor: WgpuCustomBindGroupLayoutDescriptor,
+  binding: number,
+  visibility: number,
+  kind: WgpuCustomBindingKind,
+): boolean {
+  const stages = WgpuShaderStage.VERTEX | WgpuShaderStage.FRAGMENT;
+  if (visibility === 0 || (visibility & ~stages) !== 0) return false;
+  descriptor.entries.push({ binding, kind, visibility });
+  return true;
+}
+
+function canDraw(recorder: Readonly<WgpuCustomDrawRecorder>, vertexEnd: number | null, instanceEnd: number): boolean {
+  const pipeline = recorder.pipeline;
+  if (pipeline === null) return false;
+  for (let index = 0; index < pipeline.bindGroupLayouts.length; index++) {
+    if (recorder.bindGroups.get(index) !== pipeline.bindGroupLayouts[index]) return false;
+  }
+  for (let slot = 0; slot < pipeline.vertexBuffers.length; slot++) {
+    const available = recorder.vertexBuffers.get(slot);
+    if (available === undefined) return false;
+    const [stride, stepMode, attributesEnd] = pipeline.vertexBuffers[slot];
+    const end = stepMode === 'vertex' ? vertexEnd : instanceEnd;
+    if (end === null || end <= 0) continue;
+    if ((end - 1) * stride + attributesEnd > available) return false;
+  }
+  return true;
+}
+
+function getClipStencilFace(clipped: boolean): { compare: WgpuCompareFunction } {
+  return { compare: clipped ? 'equal' : 'always' };
+}
+
+function getEncoder(draw: WgpuCustomDraw): WgpuRenderPassEncoder {
+  return getWgpuRenderStateRuntime(draw.state).renderPass!;
+}
+
+// The draw's recorder, created on first use; null for an ended draw.
+function getRecorder(draw: WgpuCustomDraw): WgpuCustomDrawRecorder | null {
+  const target = getWgpuCustomDrawTarget(draw);
+  if (target === null) return null;
+  if (draw.recorder === null) {
+    const limits = draw.state.device.limits;
+    draw.recorder = {
+      bindGroups: new Map(),
+      device: draw.state.device,
+      indexBuffer: null,
+      maxBindGroups: limits.maxBindGroups,
+      maxVertexBuffers: limits.maxVertexBuffers,
+      pipeline: null,
+      target,
+      vertexBuffers: new Map(),
+    };
+  }
+  return draw.recorder;
+}
+
+const _vertexFormatSizes: Readonly<Record<WgpuVertexFormat, number>> = {
+  float16: 2,
+  float16x2: 4,
+  float16x4: 8,
+  float32: 4,
+  float32x2: 8,
+  float32x3: 12,
+  float32x4: 16,
+  sint16: 2,
+  sint16x2: 4,
+  sint16x4: 8,
+  sint32: 4,
+  sint32x2: 8,
+  sint32x3: 12,
+  sint32x4: 16,
+  sint8: 1,
+  sint8x2: 2,
+  sint8x4: 4,
+  snorm16: 2,
+  snorm16x2: 4,
+  snorm16x4: 8,
+  snorm8: 1,
+  snorm8x2: 2,
+  snorm8x4: 4,
+  uint16: 2,
+  uint16x2: 4,
+  uint16x4: 8,
+  uint32: 4,
+  uint32x2: 8,
+  uint32x3: 12,
+  uint32x4: 16,
+  uint8: 1,
+  uint8x2: 2,
+  uint8x4: 4,
+  'unorm10-10-10-2': 4,
+  unorm16: 2,
+  unorm16x2: 4,
+  unorm16x4: 8,
+  unorm8: 1,
+  unorm8x2: 2,
+  unorm8x4: 4,
+  'unorm8x4-bgra': 4,
+};

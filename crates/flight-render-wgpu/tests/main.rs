@@ -18,6 +18,8 @@ mod flight_render_wgpu_wgpu_canvas_context_test;
 mod flight_render_wgpu_wgpu_command_observer_test;
 #[path = "wgpu_compressed_texture_test.rs"]
 mod flight_render_wgpu_wgpu_compressed_texture_test;
+#[path = "wgpu_custom_draw_resources_test.rs"]
+mod flight_render_wgpu_wgpu_custom_draw_resources_test;
 #[path = "wgpu_device_loss_test.rs"]
 mod flight_render_wgpu_wgpu_device_loss_test;
 #[path = "wgpu_draw_test.rs"]

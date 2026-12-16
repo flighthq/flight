@@ -276,6 +276,27 @@ pub struct WgpuSetVertexBufferRecord {
 /// Receives every command the device records while installed.
 pub type WgpuCommandObserver = Arc<dyn Fn(&WgpuCommandRecord) + Send + Sync>;
 
+/// Creates a bind-group layout and records its entries.
+// flight-lint: allow(conform-extra) Principal cafc5d6b (item D): the recorded device call backend packages layered on render-wgpu share
+pub fn create_wgpu_bind_group_layout_recorded(
+    device: &WgpuNativeDevice,
+    entries: &[wgpu::BindGroupLayoutEntry],
+) -> wgpu::BindGroupLayout {
+    let layout = device
+        .device
+        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: None,
+            entries,
+        });
+    record_wgpu_command(device, || {
+        return WgpuCommandRecord::CreateBindGroupLayout(WgpuBindGroupLayoutRecord {
+            entries: entries.to_vec(),
+            layout: layout.clone(),
+        });
+    });
+    return layout;
+}
+
 /// Creates a bind group and records every entry it was given.
 // flight-lint: allow(conform-extra) Principal cafc5d6b (item D): the recorded device call backend packages layered on render-wgpu share
 pub fn create_wgpu_bind_group_recorded(
@@ -319,27 +340,6 @@ pub fn create_wgpu_bind_group_recorded(
         });
     });
     return bind_group;
-}
-
-/// Creates a bind-group layout and records its entries.
-// flight-lint: allow(conform-extra) Principal cafc5d6b (item D): the recorded device call backend packages layered on render-wgpu share
-pub fn create_wgpu_bind_group_layout_recorded(
-    device: &WgpuNativeDevice,
-    entries: &[wgpu::BindGroupLayoutEntry],
-) -> wgpu::BindGroupLayout {
-    let layout = device
-        .device
-        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: None,
-            entries,
-        });
-    record_wgpu_command(device, || {
-        return WgpuCommandRecord::CreateBindGroupLayout(WgpuBindGroupLayoutRecord {
-            entries: entries.to_vec(),
-            layout: layout.clone(),
-        });
-    });
-    return layout;
 }
 
 /// Creates a buffer and records its size and usage.

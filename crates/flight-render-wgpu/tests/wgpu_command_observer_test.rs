@@ -48,6 +48,22 @@ fn uniform_layout_entry() -> wgpu::BindGroupLayoutEntry {
 
 const TEST_WGSL: &str = "@vertex fn vs_main(@location(0) position : vec3f) -> @builtin(position) vec4f {\n  return vec4f(position, 1.0);\n}\n@fragment fn fs_main() -> @location(0) vec4f {\n  return vec4f(1.0);\n}\n";
 
+mod create_wgpu_bind_group_layout_recorded {
+    use super::*;
+
+    #[test]
+    fn creates_the_layout_and_records_its_entries() {
+        let native = create_test_native_device();
+        let records = record_test_commands(&native);
+        let layout = create_wgpu_bind_group_layout_recorded(&native, &[uniform_layout_entry()]);
+        assert!(records.lock().unwrap().iter().any(|record| matches!(
+            record,
+            WgpuCommandRecord::CreateBindGroupLayout(recorded)
+                if recorded.layout == layout && recorded.entries == vec![uniform_layout_entry()]
+        )));
+    }
+}
+
 mod create_wgpu_bind_group_recorded {
     use super::*;
 
@@ -82,22 +98,6 @@ mod create_wgpu_bind_group_recorded {
             &recorded.entries[0].resource,
             WgpuBindingResourceRecord::Buffer(binding) if binding.buffer == buffer && binding.size.is_none()
         ));
-    }
-}
-
-mod create_wgpu_bind_group_layout_recorded {
-    use super::*;
-
-    #[test]
-    fn creates_the_layout_and_records_its_entries() {
-        let native = create_test_native_device();
-        let records = record_test_commands(&native);
-        let layout = create_wgpu_bind_group_layout_recorded(&native, &[uniform_layout_entry()]);
-        assert!(records.lock().unwrap().iter().any(|record| matches!(
-            record,
-            WgpuCommandRecord::CreateBindGroupLayout(recorded)
-                if recorded.layout == layout && recorded.entries == vec![uniform_layout_entry()]
-        )));
     }
 }
 

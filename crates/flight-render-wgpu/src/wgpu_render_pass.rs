@@ -27,6 +27,8 @@ use crate::wgpu_screen_render_target::bind_wgpu_screen_render_target;
 #[must_use = "keep the custom draw alive until the commands are recorded"]
 pub struct WgpuCustomDraw<'a> {
     state: &'a mut WgpuRenderState,
+    // What the draw's validated commands have bound, created on first use.
+    recorder: Option<WgpuCustomDrawRecorder>,
 }
 
 /// A retained inline renderer receives a scoped encoder loan and its prepared node.
@@ -45,7 +47,10 @@ pub fn begin_wgpu_custom_draw(state: &mut WgpuRenderState) -> Option<WgpuCustomD
     if state.runtime.render_pass.is_none() || state.runtime.pass_stack.is_empty() {
         return None;
     }
-    Some(WgpuCustomDraw { state })
+    Some(WgpuCustomDraw {
+        state,
+        recorder: None,
+    })
 }
 
 /// Opens a render pass into `target` and returns the handle to draw through (TS
@@ -187,7 +192,24 @@ pub fn get_wgpu_active_render_pass_handle(
     return Some(WgpuRenderPass { state, index });
 }
 
-/// Lends the live native pass encoder with its borrow bounded by the custom draw.
+// The live pass encoder, without touching the draw's validated command state.
+//
+// SAFETY: the caller must leave the encoder in this slot.
+pub(crate) unsafe fn get_wgpu_custom_draw_encoder<'scope>(
+    draw: &'scope mut WgpuCustomDraw<'_>,
+) -> &'scope mut wgpu::RenderPass<'static> {
+    return draw
+        .state
+        .runtime
+        .render_pass
+        .as_mut()
+        .expect("an active custom draw has a pass encoder");
+}
+
+/// Lends the live native pass encoder with its borrow bounded by the custom draw: the explicit
+/// escape from the validated commands. Raw calls change what the pass has bound, so the draw's
+/// validated commands forget their pipeline, bind groups and buffers, and must set them again
+/// before their next draw.
 ///
 /// # Safety
 /// The caller may record commands into this encoder and must leave the encoder in this slot.
@@ -195,11 +217,14 @@ pub fn get_wgpu_active_render_pass_handle(
 pub unsafe fn get_wgpu_custom_draw_pass<'scope>(
     draw: &'scope mut WgpuCustomDraw<'_>,
 ) -> &'scope mut wgpu::RenderPass<'static> {
-    draw.state
-        .runtime
-        .render_pass
-        .as_mut()
-        .expect("an active custom draw has a pass encoder")
+    if let Some(recorder) = draw.recorder.as_mut() {
+        recorder.pipeline = None;
+        recorder.bind_groups.clear();
+        recorder.vertex_buffers.clear();
+        recorder.index_buffer = None;
+    }
+    // SAFETY: the caller upholds this function's contract.
+    return unsafe { get_wgpu_custom_draw_encoder(draw) };
 }
 
 /// Gets the device, attachment format and current stencil depth for a custom pipeline.
@@ -219,6 +244,18 @@ pub fn get_wgpu_custom_draw_pipeline_target(
         get_wgpu_render_target_format(target),
         state.runtime.current_mask_depth,
     )
+}
+
+pub(crate) fn get_wgpu_custom_draw_recorder_slot<'scope>(
+    draw: &'scope mut WgpuCustomDraw<'_>,
+) -> &'scope mut Option<WgpuCustomDrawRecorder> {
+    return &mut draw.recorder;
+}
+
+pub(crate) fn get_wgpu_custom_draw_state<'scope>(
+    draw: &'scope WgpuCustomDraw<'_>,
+) -> &'scope WgpuRenderState {
+    return draw.state;
 }
 
 /// The formats, sample count, physical extent and stencil reference a custom draw must match (TS

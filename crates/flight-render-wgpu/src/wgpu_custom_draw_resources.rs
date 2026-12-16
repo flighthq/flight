@@ -1,0 +1,1406 @@
+//! flight-compiler: target-native
+
+// flight-lint: allow-file(contract-vocabulary) D17: caller resources are native wgpu values, and descriptors carry native wgpu enums
+//! Caller-owned resources and validated commands for a custom draw (TS
+//! `wgpuCustomDrawResources.ts`). Buffers, shader modules, samplers and texture views are native
+//! `wgpu` values; bind group layouts, bind groups and render pipelines are native values paired with
+//! the shape a draw is checked against. Every creation runs under a device validation scope, so a
+//! refused descriptor returns `None` instead of reaching the device's error handler. Every command
+//! is checked on the CPU against what the draw has bound before it is recorded, so nothing invalid
+//! reaches Flight's shared pass encoder. Recorded commands own clones of the native values they
+//! use, so dropping a resource never invalidates recorded work.
+
+use std::sync::Arc;
+
+use flight_entity::{Uint8Array, Uint32Array};
+
+use crate::types::*;
+use crate::wgpu_render_pass::{WgpuCustomDraw, get_wgpu_custom_draw_target};
+use crate::wgpu_render_state::get_wgpu_render_state_native_device;
+
+/// A custom buffer that vertex buffer slots read (TS `WgpuCustomBufferUsage.VERTEX`).
+pub const WGPU_CUSTOM_BUFFER_USAGE_VERTEX: u32 = 1;
+/// A custom buffer an index buffer binding reads.
+pub const WGPU_CUSTOM_BUFFER_USAGE_INDEX: u32 = 2;
+/// A custom buffer a uniform binding reads.
+pub const WGPU_CUSTOM_BUFFER_USAGE_UNIFORM: u32 = 4;
+/// A custom buffer a read-only storage binding reads.
+pub const WGPU_CUSTOM_BUFFER_USAGE_STORAGE: u32 = 8;
+
+/// Creates a bind group from `descriptor` on the state's device (TS `createWgpuBindGroup`). Every
+/// binding of the descriptor's layout must be supplied once with a matching kind of resource: a
+/// buffer created for that binding's use whose bound range fits it, a texture view, a sampler.
+/// Device validation refuses a view or sampler the layout does not accept. A layout from another
+/// device, a missing, duplicate, extra or mismatched binding, a device validation error or a
+/// contained panic returns `None`.
+pub fn create_wgpu_bind_group(
+    state: &WgpuRenderState,
+    descriptor: &WgpuCustomBindGroupDescriptor,
+) -> Option<WgpuCustomBindGroup> {
+    let layout = &descriptor.layout;
+    if !Arc::ptr_eq(&layout.device, &state.device.handle)
+        || descriptor.entries.len() != layout.entries.len()
+    {
+        return None;
+    }
+    let native = get_wgpu_render_state_native_device(state);
+    let limits = native.device.limits();
+    let mut entries = Vec::with_capacity(descriptor.entries.len());
+    let mut dynamic_bindings = Vec::new();
+    let mut sorted = layout.entries.clone();
+    sorted.sort_by_key(|entry| entry.binding);
+    for entry in &sorted {
+        let mut supplied = descriptor
+            .entries
+            .iter()
+            .filter(|(binding, _)| *binding == entry.binding);
+        let (Some((_, resource)), None) = (supplied.next(), supplied.next()) else {
+            return None;
+        };
+        let resource = match (entry.kind, resource) {
+            (
+                WgpuCustomBindingKind::Buffer { storage, dynamic },
+                WgpuCustomBindingResource::Buffer {
+                    buffer,
+                    offset,
+                    size,
+                },
+            ) => {
+                let usage = if storage {
+                    wgpu::BufferUsages::STORAGE
+                } else {
+                    wgpu::BufferUsages::UNIFORM
+                };
+                let alignment = u64::from(if storage {
+                    limits.min_storage_buffer_offset_alignment
+                } else {
+                    limits.min_uniform_buffer_offset_alignment
+                });
+                let size = if *size == 0 {
+                    buffer.size().checked_sub(*offset)?
+                } else {
+                    *size
+                };
+                let fits = offset
+                    .checked_add(size)
+                    .is_some_and(|end| end <= buffer.size());
+                if !buffer.usage().contains(usage) || size == 0 || !fits || offset % alignment != 0
+                {
+                    return None;
+                }
+                if dynamic {
+                    dynamic_bindings.push(WgpuCustomDynamicBinding {
+                        alignment,
+                        buffer_size: buffer.size(),
+                        offset: *offset,
+                        size,
+                    });
+                }
+                wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer,
+                    offset: *offset,
+                    size: wgpu::BufferSize::new(size),
+                })
+            }
+            (WgpuCustomBindingKind::Texture(_), WgpuCustomBindingResource::TextureView(view)) => {
+                wgpu::BindingResource::TextureView(view)
+            }
+            (
+                WgpuCustomBindingKind::Sampler { .. },
+                WgpuCustomBindingResource::Sampler(sampler),
+            ) => wgpu::BindingResource::Sampler(sampler),
+            _ => return None,
+        };
+        entries.push(wgpu::BindGroupEntry {
+            binding: entry.binding,
+            resource,
+        });
+    }
+    let group = validate_wgpu_device_call(&native.device, || {
+        return native.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &layout.native,
+            entries: &entries,
+        });
+    })?;
+    return Some(WgpuCustomBindGroup {
+        device: state.device.handle.clone(),
+        dynamic_bindings,
+        layout: layout.identity.clone(),
+        native: group,
+    });
+}
+
+/// Creates an empty bind group descriptor for `layout` (TS `createWgpuBindGroupDescriptor`).
+pub fn create_wgpu_bind_group_descriptor(
+    layout: &WgpuCustomBindGroupLayout,
+) -> WgpuCustomBindGroupDescriptor {
+    return WgpuCustomBindGroupDescriptor {
+        entries: Vec::new(),
+        layout: layout.clone(),
+    };
+}
+
+/// Creates a bind group layout from `descriptor` on the state's device (TS
+/// `createWgpuBindGroupLayout`). A duplicate binding, more dynamic buffers than the device allows, a
+/// device validation error or a contained panic returns `None`.
+pub fn create_wgpu_bind_group_layout(
+    state: &WgpuRenderState,
+    descriptor: &WgpuCustomBindGroupLayoutDescriptor,
+) -> Option<WgpuCustomBindGroupLayout> {
+    let mut bindings: Vec<u32> = descriptor
+        .entries
+        .iter()
+        .map(|entry| entry.binding)
+        .collect();
+    bindings.sort_unstable();
+    if bindings.windows(2).any(|pair| pair[0] == pair[1]) {
+        return None;
+    }
+    let native = get_wgpu_render_state_native_device(state);
+    let entries: Vec<wgpu::BindGroupLayoutEntry> = descriptor
+        .entries
+        .iter()
+        .map(|entry| {
+            let ty = match entry.kind {
+                WgpuCustomBindingKind::Buffer { storage, dynamic } => wgpu::BindingType::Buffer {
+                    ty: if storage {
+                        wgpu::BufferBindingType::Storage { read_only: true }
+                    } else {
+                        wgpu::BufferBindingType::Uniform
+                    },
+                    has_dynamic_offset: dynamic,
+                    min_binding_size: None,
+                },
+                WgpuCustomBindingKind::Texture(view_dimension) => wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension,
+                    multisampled: false,
+                },
+                WgpuCustomBindingKind::Sampler { filtering } => {
+                    wgpu::BindingType::Sampler(if filtering {
+                        wgpu::SamplerBindingType::Filtering
+                    } else {
+                        wgpu::SamplerBindingType::NonFiltering
+                    })
+                }
+            };
+            return wgpu::BindGroupLayoutEntry {
+                binding: entry.binding,
+                visibility: entry.visibility,
+                ty,
+                count: None,
+            };
+        })
+        .collect();
+    let layout = validate_wgpu_device_call(&native.device, || {
+        return native
+            .device
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: None,
+                entries: &entries,
+            });
+    })?;
+    return Some(WgpuCustomBindGroupLayout {
+        device: state.device.handle.clone(),
+        entries: descriptor.entries.clone(),
+        identity: Arc::new(()),
+        native: layout,
+    });
+}
+
+/// Creates an empty bind group layout descriptor (TS `createWgpuBindGroupLayoutDescriptor`).
+pub fn create_wgpu_bind_group_layout_descriptor() -> WgpuCustomBindGroupLayoutDescriptor {
+    return WgpuCustomBindGroupLayoutDescriptor::default();
+}
+
+/// Creates a buffer of `size` bytes on the state's device (TS `createWgpuBuffer`). `usage` is a bit
+/// set of `WGPU_CUSTOM_BUFFER_USAGE_*`; every buffer can also be written with `write_wgpu_buffer`.
+/// An empty or unknown usage, a size of 0, not a multiple of 4 or over the device limit, a device
+/// validation error or a contained panic returns `None`.
+pub fn create_wgpu_buffer(state: &WgpuRenderState, size: u64, usage: u32) -> Option<wgpu::Buffer> {
+    if usage == 0 || usage & !0xf != 0 || size == 0 || size % 4 != 0 {
+        return None;
+    }
+    let mut buffer_usage = wgpu::BufferUsages::COPY_DST;
+    for (bit, flag) in [
+        (WGPU_CUSTOM_BUFFER_USAGE_VERTEX, wgpu::BufferUsages::VERTEX),
+        (WGPU_CUSTOM_BUFFER_USAGE_INDEX, wgpu::BufferUsages::INDEX),
+        (
+            WGPU_CUSTOM_BUFFER_USAGE_UNIFORM,
+            wgpu::BufferUsages::UNIFORM,
+        ),
+        (
+            WGPU_CUSTOM_BUFFER_USAGE_STORAGE,
+            wgpu::BufferUsages::STORAGE,
+        ),
+    ] {
+        if usage & bit != 0 {
+            buffer_usage |= flag;
+        }
+    }
+    let native = get_wgpu_render_state_native_device(state);
+    if size > native.device.limits().max_buffer_size {
+        return None;
+    }
+    return validate_wgpu_device_call(&native.device, || {
+        return native.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size,
+            usage: buffer_usage,
+            mapped_at_creation: false,
+        });
+    });
+}
+
+/// Creates a detached recorder for the draw's device and target. Commands recorded into it are
+/// checked as they are recorded and encoded by `encode_wgpu_custom_draw_recorder`, into this draw or
+/// a later one on the same target and clip.
+// flight-lint: allow(conform-extra) the C bridge keeps a detached recorder because C cannot hold the draw's borrow between calls
+pub fn create_wgpu_custom_draw_recorder(draw: &WgpuCustomDraw<'_>) -> WgpuCustomDrawRecorder {
+    let state = crate::wgpu_render_pass::get_wgpu_custom_draw_state(draw);
+    let native = get_wgpu_render_state_native_device(state);
+    let limits = native.device.limits();
+    return WgpuCustomDrawRecorder {
+        bind_groups: std::collections::BTreeMap::new(),
+        commands: Vec::new(),
+        device: native.device.clone(),
+        device_identity: state.device.handle.clone(),
+        index_buffer: None,
+        max_bind_groups: limits.max_bind_groups,
+        max_vertex_buffers: limits.max_vertex_buffers,
+        pipeline: None,
+        target: get_wgpu_custom_draw_target(draw),
+        vertex_buffers: std::collections::BTreeMap::new(),
+    };
+}
+
+/// Creates a render pipeline from `descriptor` for the recorder's target. The pipeline matches the
+/// target's color and depth-stencil formats and sample count, and tests the stencil against the
+/// clip the draw sits inside when it is clipped. The module and layouts must come from the
+/// recorder's device and the entry points must exist. A layout from another device, invalid entry
+/// points or vertex layout, a device validation error or a contained panic returns `None`.
+// flight-lint: allow(conform-extra) the C bridge creates pipelines through its detached recorder
+pub fn create_wgpu_custom_draw_recorder_render_pipeline(
+    recorder: &WgpuCustomDrawRecorder,
+    descriptor: &WgpuCustomRenderPipelineDescriptor,
+) -> Option<WgpuCustomRenderPipeline> {
+    if descriptor
+        .bind_group_layouts
+        .iter()
+        .any(|layout| !Arc::ptr_eq(&layout.device, &recorder.device_identity))
+    {
+        return None;
+    }
+    let target = recorder.target;
+    let device = &recorder.device;
+    let clipped = target.stencil_reference != 0;
+    let stencil = get_clip_stencil_face(clipped);
+    let pipeline = validate_wgpu_device_call(device, || {
+        let layout_refs: Vec<Option<&wgpu::BindGroupLayout>> = descriptor
+            .bind_group_layouts
+            .iter()
+            .map(|layout| Some(&layout.native))
+            .collect();
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &layout_refs,
+            immediate_size: 0,
+        });
+        let buffers: Vec<Option<wgpu::VertexBufferLayout<'_>>> = descriptor
+            .vertex_buffers
+            .iter()
+            .map(|buffer| {
+                return Some(wgpu::VertexBufferLayout {
+                    array_stride: buffer.stride,
+                    step_mode: buffer.step_mode,
+                    attributes: &buffer.attributes,
+                });
+            })
+            .collect();
+        return device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &descriptor.module,
+                entry_point: Some(&descriptor.vertex_entry),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &buffers,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &descriptor.module,
+                entry_point: Some(&descriptor.fragment_entry),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: target.color_format,
+                    blend: descriptor.blend,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: descriptor.topology,
+                cull_mode: descriptor.cull_mode,
+                front_face: descriptor.front_face,
+                ..wgpu::PrimitiveState::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: target.depth_stencil_format,
+                depth_write_enabled: Some(descriptor.depth_write),
+                depth_compare: Some(descriptor.depth_compare),
+                stencil: wgpu::StencilState {
+                    front: stencil,
+                    back: stencil,
+                    read_mask: 0xff,
+                    write_mask: 0,
+                },
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState {
+                count: target.sample_count,
+                ..wgpu::MultisampleState::default()
+            },
+            multiview_mask: None,
+            cache: None,
+        });
+    })?;
+    let shape = WgpuCustomPipelineShape {
+        bind_group_layouts: descriptor
+            .bind_group_layouts
+            .iter()
+            .map(|layout| layout.identity.clone())
+            .collect(),
+        clipped,
+        color_format: target.color_format,
+        depth_stencil_format: target.depth_stencil_format,
+        sample_count: target.sample_count,
+        vertex_buffers: descriptor
+            .vertex_buffers
+            .iter()
+            .map(|buffer| {
+                let end = buffer
+                    .attributes
+                    .iter()
+                    .map(|attribute| attribute.offset + attribute.format.size())
+                    .max()
+                    .unwrap_or(0);
+                return (buffer.stride, buffer.step_mode, end);
+            })
+            .collect(),
+    };
+    return Some(WgpuCustomRenderPipeline {
+        device: recorder.device_identity.clone(),
+        native: pipeline,
+        shape: Arc::new(shape),
+    });
+}
+
+/// Creates a render pipeline from `descriptor` for the draw's target (TS
+/// `createWgpuCustomDrawRenderPipeline`). See `create_wgpu_custom_draw_recorder_render_pipeline`.
+pub fn create_wgpu_custom_draw_render_pipeline(
+    draw: &mut WgpuCustomDraw<'_>,
+    descriptor: &WgpuCustomRenderPipelineDescriptor,
+) -> Option<WgpuCustomRenderPipeline> {
+    return create_wgpu_custom_draw_recorder_render_pipeline(
+        get_wgpu_custom_draw_recorder(draw),
+        descriptor,
+    );
+}
+
+/// Creates a render pipeline descriptor that runs `vertex_entry` and `fragment_entry` of `module`
+/// (TS `createWgpuRenderPipelineDescriptor`), with no vertex buffers or bind groups, a triangle
+/// list, no culling, counter-clockwise front faces, no depth write, an always-passing depth test
+/// and no blending.
+pub fn create_wgpu_render_pipeline_descriptor(
+    module: &wgpu::ShaderModule,
+    vertex_entry: &str,
+    fragment_entry: &str,
+) -> WgpuCustomRenderPipelineDescriptor {
+    return WgpuCustomRenderPipelineDescriptor {
+        bind_group_layouts: Vec::new(),
+        blend: None,
+        cull_mode: None,
+        depth_compare: wgpu::CompareFunction::Always,
+        depth_write: false,
+        fragment_entry: fragment_entry.to_owned(),
+        front_face: wgpu::FrontFace::Ccw,
+        module: module.clone(),
+        topology: wgpu::PrimitiveTopology::TriangleList,
+        vertex_buffers: Vec::new(),
+        vertex_entry: vertex_entry.to_owned(),
+    };
+}
+
+/// Creates a sampler on the state's device (TS `createWgpuSampler`); `address_mode` applies to every
+/// axis. A sampler with a linear filter binds only to filtering sampler bindings. A device
+/// validation error or a contained panic returns `None`.
+pub fn create_wgpu_sampler(
+    state: &WgpuRenderState,
+    filter: wgpu::FilterMode,
+    mipmap_filter: wgpu::MipmapFilterMode,
+    address_mode: wgpu::AddressMode,
+) -> Option<wgpu::Sampler> {
+    let native = get_wgpu_render_state_native_device(state);
+    return validate_wgpu_device_call(&native.device, || {
+        return native.device.create_sampler(&wgpu::SamplerDescriptor {
+            address_mode_u: address_mode,
+            address_mode_v: address_mode,
+            address_mode_w: address_mode,
+            mag_filter: filter,
+            min_filter: filter,
+            mipmap_filter,
+            ..wgpu::SamplerDescriptor::default()
+        });
+    });
+}
+
+/// Compiles WGSL on the state's device (TS `createWgpuShaderModule`). A WGSL error, a device
+/// validation error or a contained panic returns `None`.
+pub fn create_wgpu_shader_module(
+    state: &WgpuRenderState,
+    wgsl: &str,
+) -> Option<wgpu::ShaderModule> {
+    let native = get_wgpu_render_state_native_device(state);
+    return validate_wgpu_device_call(&native.device, || {
+        return native
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: None,
+                source: wgpu::ShaderSource::Wgsl(wgsl.into()),
+            });
+    });
+}
+
+/// Creates a view of `texture` (TS `createWgpuTextureView`). The view covers `mip_level_count`
+/// levels from `base_mip_level` and `array_layer_count` layers from `base_array_layer`; a count of 0
+/// covers the rest. `dimension` must be compatible with the texture and its layer range: 2D takes
+/// one layer, a cube six square layers and a cube array a multiple of six. An out-of-range level or
+/// layer, an incompatible or 1D dimension, a device validation error or a contained panic returns
+/// `None`.
+pub fn create_wgpu_texture_view(
+    state: &WgpuRenderState,
+    texture: &wgpu::Texture,
+    dimension: wgpu::TextureViewDimension,
+    base_mip_level: u32,
+    mip_level_count: u32,
+    base_array_layer: u32,
+    array_layer_count: u32,
+) -> Option<wgpu::TextureView> {
+    let volume = texture.dimension() == wgpu::TextureDimension::D3;
+    let levels = texture.mip_level_count();
+    let layers = if volume {
+        1
+    } else {
+        texture.depth_or_array_layers()
+    };
+    let mip_level_count = if mip_level_count == 0 {
+        levels.saturating_sub(base_mip_level)
+    } else {
+        mip_level_count
+    };
+    let array_layer_count = if array_layer_count == 0 {
+        layers.saturating_sub(base_array_layer)
+    } else {
+        array_layer_count
+    };
+    let fits = |base: u32, count: u32, limit: u32| {
+        return count > 0 && base.checked_add(count).is_some_and(|end| end <= limit);
+    };
+    let square = texture.width() == texture.height();
+    let shape_fits = match dimension {
+        wgpu::TextureViewDimension::D2 => !volume && array_layer_count == 1,
+        wgpu::TextureViewDimension::D2Array => !volume,
+        wgpu::TextureViewDimension::Cube => !volume && array_layer_count == 6 && square,
+        wgpu::TextureViewDimension::CubeArray => !volume && array_layer_count % 6 == 0 && square,
+        wgpu::TextureViewDimension::D3 => volume,
+        wgpu::TextureViewDimension::D1 => false,
+    };
+    if !fits(base_mip_level, mip_level_count, levels)
+        || !fits(base_array_layer, array_layer_count, layers)
+        || !shape_fits
+    {
+        return None;
+    }
+    let native = get_wgpu_render_state_native_device(state);
+    return validate_wgpu_device_call(&native.device, || {
+        return texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(dimension),
+            base_mip_level,
+            mip_level_count: Some(mip_level_count),
+            base_array_layer,
+            array_layer_count: Some(array_layer_count),
+            ..wgpu::TextureViewDescriptor::default()
+        });
+    });
+}
+
+fn append_layout_entry(
+    descriptor: &mut WgpuCustomBindGroupLayoutDescriptor,
+    binding: u32,
+    visibility: wgpu::ShaderStages,
+    kind: WgpuCustomBindingKind,
+) -> bool {
+    let stages = wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT;
+    if visibility.is_empty() || !stages.contains(visibility) {
+        return false;
+    }
+    descriptor.entries.push(WgpuCustomBindGroupLayoutEntry {
+        binding,
+        kind,
+        visibility,
+    });
+    return true;
+}
+
+/// Appends a buffer range to a bind group descriptor and returns true (TS
+/// `appendWgpuBindGroupBuffer`). A size of 0 binds the rest of the buffer from `offset`.
+pub fn append_wgpu_bind_group_buffer(
+    descriptor: &mut WgpuCustomBindGroupDescriptor,
+    binding: u32,
+    buffer: &wgpu::Buffer,
+    offset: u64,
+    size: u64,
+) -> bool {
+    descriptor.entries.push((
+        binding,
+        WgpuCustomBindingResource::Buffer {
+            buffer: buffer.clone(),
+            offset,
+            size,
+        },
+    ));
+    return true;
+}
+
+/// Appends a buffer binding to a bind group layout descriptor and returns true (TS
+/// `appendWgpuBindGroupLayoutBuffer`). `storage` false binds a uniform buffer, true a read-only
+/// storage buffer; `dynamic` takes its offset when the group is set. An empty or non-vertex,
+/// non-fragment visibility returns false.
+pub fn append_wgpu_bind_group_layout_buffer(
+    descriptor: &mut WgpuCustomBindGroupLayoutDescriptor,
+    binding: u32,
+    visibility: wgpu::ShaderStages,
+    storage: bool,
+    dynamic: bool,
+) -> bool {
+    return append_layout_entry(
+        descriptor,
+        binding,
+        visibility,
+        WgpuCustomBindingKind::Buffer { storage, dynamic },
+    );
+}
+
+/// Appends a sampler binding to a bind group layout descriptor and returns true (TS
+/// `appendWgpuBindGroupLayoutSampler`). A filtering binding accepts any sampler; a non-filtering
+/// one accepts only nearest samplers. An empty or non-vertex, non-fragment visibility returns false.
+pub fn append_wgpu_bind_group_layout_sampler(
+    descriptor: &mut WgpuCustomBindGroupLayoutDescriptor,
+    binding: u32,
+    visibility: wgpu::ShaderStages,
+    filtering: bool,
+) -> bool {
+    return append_layout_entry(
+        descriptor,
+        binding,
+        visibility,
+        WgpuCustomBindingKind::Sampler { filtering },
+    );
+}
+
+/// Appends a float texture binding of `view_dimension` to a bind group layout descriptor and
+/// returns true (TS `appendWgpuBindGroupLayoutTexture`). A 1D dimension, or an empty or
+/// non-vertex, non-fragment visibility, returns false.
+pub fn append_wgpu_bind_group_layout_texture(
+    descriptor: &mut WgpuCustomBindGroupLayoutDescriptor,
+    binding: u32,
+    visibility: wgpu::ShaderStages,
+    view_dimension: wgpu::TextureViewDimension,
+) -> bool {
+    if view_dimension == wgpu::TextureViewDimension::D1 {
+        return false;
+    }
+    return append_layout_entry(
+        descriptor,
+        binding,
+        visibility,
+        WgpuCustomBindingKind::Texture(view_dimension),
+    );
+}
+
+/// Appends a sampler to a bind group descriptor and returns true (TS `appendWgpuBindGroupSampler`).
+pub fn append_wgpu_bind_group_sampler(
+    descriptor: &mut WgpuCustomBindGroupDescriptor,
+    binding: u32,
+    sampler: &wgpu::Sampler,
+) -> bool {
+    descriptor
+        .entries
+        .push((binding, WgpuCustomBindingResource::Sampler(sampler.clone())));
+    return true;
+}
+
+/// Appends a texture view to a bind group descriptor and returns true (TS
+/// `appendWgpuBindGroupTextureView`).
+pub fn append_wgpu_bind_group_texture_view(
+    descriptor: &mut WgpuCustomBindGroupDescriptor,
+    binding: u32,
+    view: &wgpu::TextureView,
+) -> bool {
+    descriptor.entries.push((
+        binding,
+        WgpuCustomBindingResource::TextureView(view.clone()),
+    ));
+    return true;
+}
+
+/// Appends a bind group layout at the next group index of a render pipeline descriptor and returns
+/// true (TS `appendWgpuRenderPipelineBindGroupLayout`).
+pub fn append_wgpu_render_pipeline_bind_group_layout(
+    descriptor: &mut WgpuCustomRenderPipelineDescriptor,
+    layout: &WgpuCustomBindGroupLayout,
+) -> bool {
+    descriptor.bind_group_layouts.push(layout.clone());
+    return true;
+}
+
+/// Appends an attribute at `offset` bytes and `shader_location` to the last vertex buffer layout of
+/// a render pipeline descriptor and returns true (TS `appendWgpuRenderPipelineVertexAttribute`).
+/// No vertex buffer layout yet, or an attribute past the stride of a strided buffer, returns false.
+pub fn append_wgpu_render_pipeline_vertex_attribute(
+    descriptor: &mut WgpuCustomRenderPipelineDescriptor,
+    format: wgpu::VertexFormat,
+    offset: u64,
+    shader_location: u32,
+) -> bool {
+    let Some(layout) = descriptor.vertex_buffers.last_mut() else {
+        return false;
+    };
+    let ends_inside = offset
+        .checked_add(format.size())
+        .is_some_and(|end| end <= layout.stride);
+    if layout.stride != 0 && !ends_inside {
+        return false;
+    }
+    layout.attributes.push(wgpu::VertexAttribute {
+        format,
+        offset,
+        shader_location,
+    });
+    return true;
+}
+
+/// Appends a vertex buffer layout at the next slot of a render pipeline descriptor and returns true
+/// (TS `appendWgpuRenderPipelineVertexBuffer`). Attributes appended after it belong to it.
+pub fn append_wgpu_render_pipeline_vertex_buffer(
+    descriptor: &mut WgpuCustomRenderPipelineDescriptor,
+    stride: u64,
+    step_mode: wgpu::VertexStepMode,
+) -> bool {
+    descriptor
+        .vertex_buffers
+        .push(WgpuCustomVertexBufferLayout {
+            attributes: Vec::new(),
+            step_mode,
+            stride,
+        });
+    return true;
+}
+
+// Whether the bound pipeline, bind groups and vertex buffers cover a draw whose per-vertex buffers
+// are read up to `vertex_end` (unchecked for indexed draws) and per-instance buffers up to
+// `instance_end`.
+fn can_draw(recorder: &WgpuCustomDrawRecorder, vertex_end: Option<u32>, instance_end: u32) -> bool {
+    let Some(pipeline) = &recorder.pipeline else {
+        return false;
+    };
+    for (index, layout) in pipeline.bind_group_layouts.iter().enumerate() {
+        let bound = recorder.bind_groups.get(&(index as u32));
+        if !bound.is_some_and(|bound| Arc::ptr_eq(bound, layout)) {
+            return false;
+        }
+    }
+    for (slot, (stride, step_mode, attributes_end)) in pipeline.vertex_buffers.iter().enumerate() {
+        let Some(available) = recorder.vertex_buffers.get(&(slot as u32)) else {
+            return false;
+        };
+        let end = match step_mode {
+            wgpu::VertexStepMode::Vertex => vertex_end,
+            wgpu::VertexStepMode::Instance => Some(instance_end),
+        };
+        let Some(end) = end.filter(|end| *end > 0) else {
+            continue;
+        };
+        if u64::from(end - 1) * stride + attributes_end > *available {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// Records a non-indexed draw of `vertex_count` vertices from `first_vertex` and `instance_count`
+/// instances from `first_instance` and returns true (TS `drawWgpuCustom`). See
+/// `draw_wgpu_custom_draw_recorder`.
+pub fn draw_wgpu_custom(
+    draw: &mut WgpuCustomDraw<'_>,
+    vertex_count: u32,
+    instance_count: u32,
+    first_vertex: u32,
+    first_instance: u32,
+) -> bool {
+    let recorded = draw_wgpu_custom_draw_recorder(
+        get_wgpu_custom_draw_recorder(draw),
+        vertex_count,
+        instance_count,
+        first_vertex,
+        first_instance,
+    );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
+/// Records a non-indexed draw into a recorder and returns true. A pipeline must be set, a bind
+/// group of the matching layout set at every index the pipeline's layout uses, and a vertex buffer
+/// bound at every slot it reads, large enough for the vertices or instances it steps through.
+/// Otherwise returns false and records nothing.
+// flight-lint: allow(conform-extra) the detached form of draw_wgpu_custom the C bridge records through
+pub fn draw_wgpu_custom_draw_recorder(
+    recorder: &mut WgpuCustomDrawRecorder,
+    vertex_count: u32,
+    instance_count: u32,
+    first_vertex: u32,
+    first_instance: u32,
+) -> bool {
+    let (Some(vertices), Some(instances)) = (
+        get_draw_range(first_vertex, vertex_count),
+        get_draw_range(first_instance, instance_count),
+    ) else {
+        return false;
+    };
+    if !can_draw(recorder, Some(vertices.end), instances.end) {
+        return false;
+    }
+    recorder
+        .commands
+        .push(WgpuCustomDrawCommand::Draw(vertices, instances));
+    return true;
+}
+
+/// Records an indexed draw of `index_count` indices from `first_index`, offset by `base_vertex`,
+/// into a recorder and returns true. Besides the checks of `draw_wgpu_custom_draw_recorder`, an
+/// index buffer must be bound that holds every index read. Otherwise returns false and records
+/// nothing.
+// flight-lint: allow(conform-extra) the detached form of draw_wgpu_custom_indexed the C bridge records through
+pub fn draw_wgpu_custom_draw_recorder_indexed(
+    recorder: &mut WgpuCustomDrawRecorder,
+    index_count: u32,
+    instance_count: u32,
+    first_index: u32,
+    base_vertex: i32,
+    first_instance: u32,
+) -> bool {
+    let (Some(indices), Some(instances)) = (
+        get_draw_range(first_index, index_count),
+        get_draw_range(first_instance, instance_count),
+    ) else {
+        return false;
+    };
+    let Some((format, available)) = recorder.index_buffer else {
+        return false;
+    };
+    let index_size = match format {
+        wgpu::IndexFormat::Uint16 => 2,
+        wgpu::IndexFormat::Uint32 => 4,
+    };
+    if u64::from(indices.end) * index_size > available || !can_draw(recorder, None, instances.end) {
+        return false;
+    }
+    recorder.commands.push(WgpuCustomDrawCommand::DrawIndexed(
+        indices,
+        base_vertex,
+        instances,
+    ));
+    return true;
+}
+
+/// Compiles `wgsl` into a pipeline compatible with the recorder's target and its stencil clip and
+/// records a draw of `vertex_count` vertices with it, returning true. The WGSL supplies `vs_main`
+/// and `fs_main`, computes vertices from `vertex_index`, and uses no bindings or vertex buffers.
+/// The pipeline replaces the bound one. A `vertex_count` that is not a positive multiple of three,
+/// invalid WGSL or a contained panic returns false and records nothing.
+// flight-lint: allow(conform-extra) the detached form of draw_wgpu_custom_triangles the C bridge records through
+pub fn draw_wgpu_custom_draw_recorder_triangles(
+    recorder: &mut WgpuCustomDrawRecorder,
+    wgsl: &str,
+    vertex_count: u32,
+) -> bool {
+    if vertex_count == 0 || vertex_count % 3 != 0 {
+        return false;
+    }
+    let device = &recorder.device;
+    let target = recorder.target;
+    let stencil = get_clip_stencil_face(target.stencil_reference != 0);
+    let pipeline = validate_wgpu_device_call(device, || {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: None,
+            source: wgpu::ShaderSource::Wgsl(wgsl.into()),
+        });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[],
+            immediate_size: 0,
+        });
+        return device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: target.color_format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: target.depth_stencil_format,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Always),
+                stencil: wgpu::StencilState {
+                    front: stencil,
+                    back: stencil,
+                    read_mask: 0xff,
+                    write_mask: 0,
+                },
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState {
+                count: target.sample_count,
+                ..wgpu::MultisampleState::default()
+            },
+            multiview_mask: None,
+            cache: None,
+        });
+    });
+    let Some(pipeline) = pipeline else {
+        return false;
+    };
+    // A built-in triangle draw replaces the bound pipeline, so later draws need a pipeline again.
+    recorder.pipeline = None;
+    recorder
+        .commands
+        .push(WgpuCustomDrawCommand::SetPipeline(pipeline));
+    recorder
+        .commands
+        .push(WgpuCustomDrawCommand::Draw(0..vertex_count, 0..1));
+    return true;
+}
+
+/// Records an indexed draw and returns true (TS `drawWgpuCustomIndexed`). See
+/// `draw_wgpu_custom_draw_recorder_indexed`.
+pub fn draw_wgpu_custom_indexed(
+    draw: &mut WgpuCustomDraw<'_>,
+    index_count: u32,
+    instance_count: u32,
+    first_index: u32,
+    base_vertex: i32,
+    first_instance: u32,
+) -> bool {
+    let recorded = draw_wgpu_custom_draw_recorder_indexed(
+        get_wgpu_custom_draw_recorder(draw),
+        index_count,
+        instance_count,
+        first_index,
+        base_vertex,
+        first_instance,
+    );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
+/// Records a triangle-list draw of `vertex_count` vertices with no bindings or vertex buffers (TS
+/// `drawWgpuCustomTriangles`). See `draw_wgpu_custom_draw_recorder_triangles`.
+pub fn draw_wgpu_custom_triangles(
+    draw: &mut WgpuCustomDraw<'_>,
+    wgsl: &str,
+    vertex_count: u32,
+) -> bool {
+    let recorded = draw_wgpu_custom_draw_recorder_triangles(
+        get_wgpu_custom_draw_recorder(draw),
+        wgsl,
+        vertex_count,
+    );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
+// Replays `commands` into the draw's pass, in order, under the clip's stencil reference.
+fn encode_commands(
+    draw: &mut WgpuCustomDraw<'_>,
+    target: &WgpuCustomDrawTarget,
+    commands: &[WgpuCustomDrawCommand],
+) {
+    if commands.is_empty() {
+        return;
+    }
+    // SAFETY: every command records into this pass and leaves its encoder in the owning slot.
+    let pass = unsafe { crate::wgpu_render_pass::get_wgpu_custom_draw_encoder(draw) };
+    pass.set_stencil_reference(target.stencil_reference);
+    for command in commands {
+        match command {
+            WgpuCustomDrawCommand::Draw(vertices, instances) => {
+                pass.draw(vertices.clone(), instances.clone());
+            }
+            WgpuCustomDrawCommand::DrawIndexed(indices, base_vertex, instances) => {
+                pass.draw_indexed(indices.clone(), *base_vertex, instances.clone());
+            }
+            WgpuCustomDrawCommand::SetBindGroup(index, group, offsets) => {
+                pass.set_bind_group(*index, group, offsets);
+            }
+            WgpuCustomDrawCommand::SetIndexBuffer(buffer, format, offset) => {
+                pass.set_index_buffer(buffer.slice(*offset..), *format);
+            }
+            WgpuCustomDrawCommand::SetPipeline(pipeline) => pass.set_pipeline(pipeline),
+            WgpuCustomDrawCommand::SetScissorRect([x, y, width, height]) => {
+                pass.set_scissor_rect(*x, *y, *width, *height);
+            }
+            WgpuCustomDrawCommand::SetVertexBuffer(slot, buffer, offset) => {
+                pass.set_vertex_buffer(*slot, buffer.slice(*offset..));
+            }
+            WgpuCustomDrawCommand::SetViewport([x, y, width, height, min_depth, max_depth]) => {
+                pass.set_viewport(*x, *y, *width, *height, *min_depth, *max_depth);
+            }
+        }
+    }
+}
+
+/// Encodes a detached recorder's commands into the draw's pass, in order and under the clip's
+/// stencil reference, and empties it. A recorder built for another target shape or clip, or for
+/// another device, returns false and encodes nothing.
+// flight-lint: allow(conform-extra) the C bridge encodes its detached recorder when the draw ends
+pub fn encode_wgpu_custom_draw_recorder(
+    draw: &mut WgpuCustomDraw<'_>,
+    recorder: &mut WgpuCustomDrawRecorder,
+) -> bool {
+    let state = crate::wgpu_render_pass::get_wgpu_custom_draw_state(draw);
+    if recorder.target != get_wgpu_custom_draw_target(draw)
+        || !Arc::ptr_eq(&recorder.device_identity, &state.device.handle)
+    {
+        return false;
+    }
+    let commands = std::mem::take(&mut recorder.commands);
+    encode_commands(draw, &recorder.target, &commands);
+    return true;
+}
+
+// Encodes the draw's own recorded commands at once; always true, so a draw call can return its
+// recording result through it.
+fn flush_wgpu_custom_draw_recorder(draw: &mut WgpuCustomDraw<'_>) -> bool {
+    let recorder = get_wgpu_custom_draw_recorder(draw);
+    let target = recorder.target;
+    let commands = std::mem::take(&mut recorder.commands);
+    encode_commands(draw, &target, &commands);
+    return true;
+}
+
+// The stencil test of a pipeline drawn inside Flight's pass: it passes everywhere outside a clip,
+// and only inside the clip's stencil value within one.
+fn get_clip_stencil_face(clipped: bool) -> wgpu::StencilFaceState {
+    return wgpu::StencilFaceState {
+        compare: if clipped {
+            wgpu::CompareFunction::Equal
+        } else {
+            wgpu::CompareFunction::Always
+        },
+        ..wgpu::StencilFaceState::IGNORE
+    };
+}
+
+fn get_draw_range(first: u32, count: u32) -> Option<std::ops::Range<u32>> {
+    return Some(first..first.checked_add(count)?);
+}
+
+/// The draw's own recorder: what it has bound, so each command is checked before it is encoded.
+// flight-lint: allow(conform-extra) the draw's validation state; TS keeps it on the draw object
+pub fn get_wgpu_custom_draw_recorder<'scope>(
+    draw: &'scope mut WgpuCustomDraw<'_>,
+) -> &'scope mut WgpuCustomDrawRecorder {
+    if crate::wgpu_render_pass::get_wgpu_custom_draw_recorder_slot(draw).is_none() {
+        let recorder = create_wgpu_custom_draw_recorder(draw);
+        *crate::wgpu_render_pass::get_wgpu_custom_draw_recorder_slot(draw) = Some(recorder);
+    }
+    return crate::wgpu_render_pass::get_wgpu_custom_draw_recorder_slot(draw)
+        .as_mut()
+        .expect("the recorder was just created");
+}
+
+/// Records `group` at bind group `index` with its dynamic offsets, one per dynamic buffer binding in
+/// binding order, and returns true (TS `setWgpuCustomDrawBindGroup`). See
+/// `set_wgpu_custom_draw_recorder_bind_group`.
+pub fn set_wgpu_custom_draw_bind_group(
+    draw: &mut WgpuCustomDraw<'_>,
+    index: u32,
+    group: &WgpuCustomBindGroup,
+    offsets: &Uint32Array,
+) -> bool {
+    let recorded = set_wgpu_custom_draw_recorder_bind_group(
+        get_wgpu_custom_draw_recorder(draw),
+        index,
+        group,
+        offsets,
+    );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
+/// Records `buffer` from `offset` as the index buffer and returns true (TS
+/// `setWgpuCustomDrawIndexBuffer`). See `set_wgpu_custom_draw_recorder_index_buffer`.
+pub fn set_wgpu_custom_draw_index_buffer(
+    draw: &mut WgpuCustomDraw<'_>,
+    buffer: &wgpu::Buffer,
+    format: wgpu::IndexFormat,
+    offset: u64,
+) -> bool {
+    let recorded = set_wgpu_custom_draw_recorder_index_buffer(
+        get_wgpu_custom_draw_recorder(draw),
+        buffer,
+        format,
+        offset,
+    );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
+/// Records `pipeline` as the pipeline of later draws and returns true (TS
+/// `setWgpuCustomDrawPipeline`). See `set_wgpu_custom_draw_recorder_pipeline`.
+pub fn set_wgpu_custom_draw_pipeline(
+    draw: &mut WgpuCustomDraw<'_>,
+    pipeline: &WgpuCustomRenderPipeline,
+) -> bool {
+    let recorded =
+        set_wgpu_custom_draw_recorder_pipeline(get_wgpu_custom_draw_recorder(draw), pipeline);
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
+/// Records `group` at bind group `index` into a recorder and returns true. The group must come
+/// from the recorder's device, the index must be under the device's bind group limit, and `offsets`
+/// must give one offset per dynamic buffer binding in binding order, each aligned and keeping its
+/// range inside its buffer. Otherwise returns false and records nothing.
+// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_bind_group the C bridge records through
+pub fn set_wgpu_custom_draw_recorder_bind_group(
+    recorder: &mut WgpuCustomDrawRecorder,
+    index: u32,
+    group: &WgpuCustomBindGroup,
+    offsets: &Uint32Array,
+) -> bool {
+    if !Arc::ptr_eq(&group.device, &recorder.device_identity)
+        || index >= recorder.max_bind_groups
+        || offsets.len() != group.dynamic_bindings.len()
+    {
+        return false;
+    }
+    for (offset, binding) in offsets.iter().zip(&group.dynamic_bindings) {
+        let offset = u64::from(*offset);
+        let in_range = binding
+            .offset
+            .checked_add(offset)
+            .and_then(|start| start.checked_add(binding.size))
+            .is_some_and(|end| end <= binding.buffer_size);
+        if offset % binding.alignment != 0 || !in_range {
+            return false;
+        }
+    }
+    recorder.bind_groups.insert(index, group.layout.clone());
+    recorder.commands.push(WgpuCustomDrawCommand::SetBindGroup(
+        index,
+        group.native.clone(),
+        offsets.to_vec(),
+    ));
+    return true;
+}
+
+/// Records `buffer` from `offset` as the index buffer of a recorder and returns true. The buffer
+/// must be an index buffer and `offset` aligned to the format and before its end. Otherwise
+/// returns false and records nothing.
+// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_index_buffer the C bridge records through
+pub fn set_wgpu_custom_draw_recorder_index_buffer(
+    recorder: &mut WgpuCustomDrawRecorder,
+    buffer: &wgpu::Buffer,
+    format: wgpu::IndexFormat,
+    offset: u64,
+) -> bool {
+    let alignment = match format {
+        wgpu::IndexFormat::Uint16 => 2,
+        wgpu::IndexFormat::Uint32 => 4,
+    };
+    if !buffer.usage().contains(wgpu::BufferUsages::INDEX)
+        || offset % alignment != 0
+        || offset >= buffer.size()
+    {
+        return false;
+    }
+    recorder.index_buffer = Some((format, buffer.size() - offset));
+    recorder
+        .commands
+        .push(WgpuCustomDrawCommand::SetIndexBuffer(
+            buffer.clone(),
+            format,
+            offset,
+        ));
+    return true;
+}
+
+/// Records `pipeline` as the pipeline of a recorder's later draws and returns true. The pipeline
+/// must come from the recorder's device and match its target's formats, sample count and clip
+/// state. Otherwise returns false and records nothing.
+// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_pipeline the C bridge records through
+pub fn set_wgpu_custom_draw_recorder_pipeline(
+    recorder: &mut WgpuCustomDrawRecorder,
+    pipeline: &WgpuCustomRenderPipeline,
+) -> bool {
+    let shape = &pipeline.shape;
+    let target = &recorder.target;
+    let matches = Arc::ptr_eq(&pipeline.device, &recorder.device_identity)
+        && shape.color_format == target.color_format
+        && shape.depth_stencil_format == target.depth_stencil_format
+        && shape.sample_count == target.sample_count
+        && shape.clipped == (target.stencil_reference != 0);
+    if !matches {
+        return false;
+    }
+    recorder.pipeline = Some(shape.clone());
+    recorder
+        .commands
+        .push(WgpuCustomDrawCommand::SetPipeline(pipeline.native.clone()));
+    return true;
+}
+
+/// Records a scissor rectangle in physical pixels for a recorder's later draws and returns true. It
+/// must lie inside the target's extent and replaces the scissor of the clip the draw sits inside;
+/// the clip's stencil test still applies. Otherwise returns false and records nothing.
+// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_scissor_rect the C bridge records through
+pub fn set_wgpu_custom_draw_recorder_scissor_rect(
+    recorder: &mut WgpuCustomDrawRecorder,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+) -> bool {
+    let target = &recorder.target;
+    let inside = x.checked_add(width).is_some_and(|end| end <= target.width)
+        && y.checked_add(height)
+            .is_some_and(|end| end <= target.height);
+    if !inside {
+        return false;
+    }
+    recorder
+        .commands
+        .push(WgpuCustomDrawCommand::SetScissorRect([x, y, width, height]));
+    return true;
+}
+
+/// Records `buffer` from `offset` at vertex buffer `slot` of a recorder and returns true. The
+/// buffer must be a vertex buffer, `slot` under the device's vertex buffer limit, and `offset` a
+/// multiple of 4 before its end. Otherwise returns false and records nothing.
+// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_vertex_buffer the C bridge records through
+pub fn set_wgpu_custom_draw_recorder_vertex_buffer(
+    recorder: &mut WgpuCustomDrawRecorder,
+    slot: u32,
+    buffer: &wgpu::Buffer,
+    offset: u64,
+) -> bool {
+    if !buffer.usage().contains(wgpu::BufferUsages::VERTEX)
+        || slot >= recorder.max_vertex_buffers
+        || offset % 4 != 0
+        || offset >= buffer.size()
+    {
+        return false;
+    }
+    recorder.vertex_buffers.insert(slot, buffer.size() - offset);
+    recorder
+        .commands
+        .push(WgpuCustomDrawCommand::SetVertexBuffer(
+            slot,
+            buffer.clone(),
+            offset,
+        ));
+    return true;
+}
+
+/// Records a viewport in physical pixels for a recorder's later draws and returns true. It must lie
+/// inside the target's extent, with depths `0 <= min_depth <= max_depth <= 1`. Otherwise returns
+/// false and records nothing.
+// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_viewport the C bridge records through
+pub fn set_wgpu_custom_draw_recorder_viewport(
+    recorder: &mut WgpuCustomDrawRecorder,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    min_depth: f32,
+    max_depth: f32,
+) -> bool {
+    let target = &recorder.target;
+    let inside = x >= 0.0
+        && y >= 0.0
+        && width > 0.0
+        && height > 0.0
+        && x + width <= target.width as f32
+        && y + height <= target.height as f32;
+    let depths = (0.0..=1.0).contains(&min_depth)
+        && (0.0..=1.0).contains(&max_depth)
+        && min_depth <= max_depth;
+    if !inside || !depths {
+        return false;
+    }
+    recorder.commands.push(WgpuCustomDrawCommand::SetViewport([
+        x, y, width, height, min_depth, max_depth,
+    ]));
+    return true;
+}
+
+/// Records a scissor rectangle in physical pixels and returns true (TS
+/// `setWgpuCustomDrawScissorRect`). Flight restores its own scissor when the draw ends. See
+/// `set_wgpu_custom_draw_recorder_scissor_rect`.
+pub fn set_wgpu_custom_draw_scissor_rect(
+    draw: &mut WgpuCustomDraw<'_>,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+) -> bool {
+    let recorded = set_wgpu_custom_draw_recorder_scissor_rect(
+        get_wgpu_custom_draw_recorder(draw),
+        x,
+        y,
+        width,
+        height,
+    );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
+/// Records `buffer` from `offset` at vertex buffer `slot` and returns true (TS
+/// `setWgpuCustomDrawVertexBuffer`). See `set_wgpu_custom_draw_recorder_vertex_buffer`.
+pub fn set_wgpu_custom_draw_vertex_buffer(
+    draw: &mut WgpuCustomDraw<'_>,
+    slot: u32,
+    buffer: &wgpu::Buffer,
+    offset: u64,
+) -> bool {
+    let recorded = set_wgpu_custom_draw_recorder_vertex_buffer(
+        get_wgpu_custom_draw_recorder(draw),
+        slot,
+        buffer,
+        offset,
+    );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
+/// Records a viewport in physical pixels and returns true (TS `setWgpuCustomDrawViewport`). Flight
+/// restores its own viewport when the draw ends. See `set_wgpu_custom_draw_recorder_viewport`.
+pub fn set_wgpu_custom_draw_viewport(
+    draw: &mut WgpuCustomDraw<'_>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    min_depth: f32,
+    max_depth: f32,
+) -> bool {
+    let recorded = set_wgpu_custom_draw_recorder_viewport(
+        get_wgpu_custom_draw_recorder(draw),
+        x,
+        y,
+        width,
+        height,
+        min_depth,
+        max_depth,
+    );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
+/// Sets a render pipeline descriptor's color blending (TS `setWgpuRenderPipelineBlend`) and returns
+/// true.
+pub fn set_wgpu_render_pipeline_blend(
+    descriptor: &mut WgpuCustomRenderPipelineDescriptor,
+    preset: WgpuCustomBlendPreset,
+) -> bool {
+    descriptor.blend = match preset {
+        WgpuCustomBlendPreset::Replace => None,
+        WgpuCustomBlendPreset::PremultipliedAlpha => {
+            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)
+        }
+        WgpuCustomBlendPreset::StraightAlpha => Some(wgpu::BlendState::ALPHA_BLENDING),
+    };
+    return true;
+}
+
+/// Sets a render pipeline descriptor's depth test and returns true (TS
+/// `setWgpuRenderPipelineDepth`). Draws share the depth of Flight's pass, so a depth test sees what
+/// earlier draws in the pass wrote.
+pub fn set_wgpu_render_pipeline_depth(
+    descriptor: &mut WgpuCustomRenderPipelineDescriptor,
+    write: bool,
+    compare: wgpu::CompareFunction,
+) -> bool {
+    descriptor.depth_compare = compare;
+    descriptor.depth_write = write;
+    return true;
+}
+
+/// Sets a render pipeline descriptor's primitive state and returns true (TS
+/// `setWgpuRenderPipelinePrimitive`); `None` culls nothing.
+pub fn set_wgpu_render_pipeline_primitive(
+    descriptor: &mut WgpuCustomRenderPipelineDescriptor,
+    topology: wgpu::PrimitiveTopology,
+    cull_mode: Option<wgpu::Face>,
+    front_face: wgpu::FrontFace,
+) -> bool {
+    descriptor.topology = topology;
+    descriptor.cull_mode = cull_mode;
+    descriptor.front_face = front_face;
+    return true;
+}
+
+// Runs one device call under a validation error scope, containing any panic; `None` on either.
+pub(crate) fn validate_wgpu_device_call<T>(
+    device: &wgpu::Device,
+    call: impl FnOnce() -> T,
+) -> Option<T> {
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let value = call();
+        return futures::executor::block_on(validation.pop())
+            .is_none()
+            .then_some(value);
+    }))
+    .ok()
+    .flatten();
+}
+
+/// Copies `bytes` into `buffer` at `offset` through the state's queue and returns true (TS
+/// `writeWgpuBuffer`). The write is ordered before the state's next submission, so every draw a
+/// pass submits sees the last write made before its end. `offset` and the byte length are
+/// multiples of 4 and stay inside the buffer. An empty, unaligned or out-of-range write, a device
+/// validation error or a contained panic returns false and writes nothing.
+pub fn write_wgpu_buffer(
+    state: &WgpuRenderState,
+    buffer: &wgpu::Buffer,
+    offset: u64,
+    bytes: &Uint8Array,
+) -> bool {
+    let length = bytes.len() as u64;
+    let fits = offset
+        .checked_add(length)
+        .is_some_and(|end| end <= buffer.size());
+    if length == 0 || offset % 4 != 0 || length % 4 != 0 || !fits {
+        return false;
+    }
+    let native = get_wgpu_render_state_native_device(state);
+    return validate_wgpu_device_call(&native.device, || {
+        native.queue.write_buffer(buffer, offset, bytes);
+    })
+    .is_some();
+}

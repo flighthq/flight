@@ -905,6 +905,173 @@ pub struct WgpuCustomDrawTarget {
     pub width: u32,
 }
 
+/// The color blending a custom render pipeline descriptor starts from (TS
+/// `WgpuCustomBlendPreset`): replace, Flight's premultiplied-alpha blend, or straight-alpha blend.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum WgpuCustomBlendPreset {
+    Replace,
+    PremultipliedAlpha,
+    StraightAlpha,
+}
+
+/// The kind of resource one custom bind group layout entry binds (TS `WgpuCustomBindingKind`):
+/// a uniform or read-only storage buffer (its offset given when the group is set when dynamic), a
+/// float texture view of one dimension, or a sampler.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WgpuCustomBindingKind {
+    Buffer { storage: bool, dynamic: bool },
+    Texture(wgpu::TextureViewDimension),
+    Sampler { filtering: bool },
+}
+
+/// One binding of a custom bind group layout (TS `WgpuCustomBindGroupLayoutEntry`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WgpuCustomBindGroupLayoutEntry {
+    pub binding: u32,
+    pub kind: WgpuCustomBindingKind,
+    pub visibility: wgpu::ShaderStages,
+}
+
+/// The entries of one custom bind group layout, in append order (TS
+/// `WgpuCustomBindGroupLayoutDescriptor`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WgpuCustomBindGroupLayoutDescriptor {
+    pub entries: Vec<WgpuCustomBindGroupLayoutEntry>,
+}
+
+/// A caller bind group layout (TS `WgpuCustomBindGroupLayout`): the native layout, the entries it
+/// was built from, and the device it belongs to. Clones share one identity: a bind group fits a
+/// pipeline slot only when both were built from the same layout.
+#[derive(Clone)]
+pub struct WgpuCustomBindGroupLayout {
+    pub(crate) device: Arc<dyn std::any::Any + Send + Sync>,
+    pub entries: Vec<WgpuCustomBindGroupLayoutEntry>,
+    pub(crate) identity: Arc<()>,
+    pub native: wgpu::BindGroupLayout,
+}
+
+/// The resource one custom bind group binding supplies (TS `WgpuCustomBindingResource`): a buffer
+/// range, a texture view or a sampler.
+#[derive(Clone, Debug)]
+pub enum WgpuCustomBindingResource {
+    Buffer {
+        buffer: wgpu::Buffer,
+        offset: u64,
+        size: u64,
+    },
+    TextureView(wgpu::TextureView),
+    Sampler(wgpu::Sampler),
+}
+
+/// The resources of one custom bind group for one layout, in append order (TS
+/// `WgpuCustomBindGroupDescriptor`).
+#[derive(Clone)]
+pub struct WgpuCustomBindGroupDescriptor {
+    pub entries: Vec<(u32, WgpuCustomBindingResource)>,
+    pub layout: WgpuCustomBindGroupLayout,
+}
+
+/// A dynamic buffer binding's bounds, checked against the offset given when its group is set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct WgpuCustomDynamicBinding {
+    pub(crate) alignment: u64,
+    pub(crate) buffer_size: u64,
+    pub(crate) offset: u64,
+    pub(crate) size: u64,
+}
+
+/// A caller bind group (TS `WgpuCustomBindGroup`): the native group, the layout it was built for and
+/// the bounds of its dynamic buffer bindings, in binding order.
+#[derive(Clone)]
+pub struct WgpuCustomBindGroup {
+    pub(crate) device: Arc<dyn std::any::Any + Send + Sync>,
+    pub(crate) dynamic_bindings: Vec<WgpuCustomDynamicBinding>,
+    pub(crate) layout: Arc<()>,
+    pub native: wgpu::BindGroup,
+}
+
+/// One vertex buffer slot of a custom render pipeline (TS `WgpuCustomVertexBufferLayout`); a stride
+/// of 0 reads every vertex or instance from the same bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WgpuCustomVertexBufferLayout {
+    pub attributes: Vec<wgpu::VertexAttribute>,
+    pub step_mode: wgpu::VertexStepMode,
+    pub stride: u64,
+}
+
+/// The caller-owned description of one custom render pipeline (TS
+/// `WgpuCustomRenderPipelineDescriptor`): shader entry points, vertex buffer layouts, bind group
+/// layouts and fixed-function state. Attachment formats, sample count and the clip's stencil test
+/// come from the custom draw the pipeline is created on.
+#[derive(Clone)]
+pub struct WgpuCustomRenderPipelineDescriptor {
+    pub bind_group_layouts: Vec<WgpuCustomBindGroupLayout>,
+    pub blend: Option<wgpu::BlendState>,
+    pub cull_mode: Option<wgpu::Face>,
+    pub depth_compare: wgpu::CompareFunction,
+    pub depth_write: bool,
+    pub fragment_entry: String,
+    pub front_face: wgpu::FrontFace,
+    pub module: wgpu::ShaderModule,
+    pub topology: wgpu::PrimitiveTopology,
+    pub vertex_buffers: Vec<WgpuCustomVertexBufferLayout>,
+    pub vertex_entry: String,
+}
+
+/// What a draw needs from the pipeline it runs: the target shape it was built for, its bind group
+/// layouts, and per vertex buffer slot the stride, step mode and the end of its last attribute.
+#[derive(Clone, Debug)]
+pub(crate) struct WgpuCustomPipelineShape {
+    pub(crate) bind_group_layouts: Vec<Arc<()>>,
+    pub(crate) clipped: bool,
+    pub(crate) color_format: wgpu::TextureFormat,
+    pub(crate) depth_stencil_format: wgpu::TextureFormat,
+    pub(crate) sample_count: u32,
+    pub(crate) vertex_buffers: Vec<(u64, wgpu::VertexStepMode, u64)>,
+}
+
+/// A caller render pipeline (TS `WgpuCustomRenderPipeline`): the native pipeline and the shape a
+/// draw is checked against. It can be set on any custom draw whose target and clip state match the
+/// draw it was created on.
+#[derive(Clone)]
+pub struct WgpuCustomRenderPipeline {
+    pub(crate) device: Arc<dyn std::any::Any + Send + Sync>,
+    pub native: wgpu::RenderPipeline,
+    pub(crate) shape: Arc<WgpuCustomPipelineShape>,
+}
+
+/// One validated command a custom draw recorder holds until it is encoded.
+#[derive(Clone, Debug)]
+pub(crate) enum WgpuCustomDrawCommand {
+    Draw(std::ops::Range<u32>, std::ops::Range<u32>),
+    DrawIndexed(std::ops::Range<u32>, i32, std::ops::Range<u32>),
+    SetBindGroup(u32, wgpu::BindGroup, Vec<u32>),
+    SetIndexBuffer(wgpu::Buffer, wgpu::IndexFormat, u64),
+    SetPipeline(wgpu::RenderPipeline),
+    SetScissorRect([u32; 4]),
+    SetVertexBuffer(u32, wgpu::Buffer, u64),
+    SetViewport([f32; 6]),
+}
+
+/// The validated command state of one custom draw (TS `WgpuCustomDrawRecorder`): what is bound so
+/// far, so each command is checked before it can reach Flight's shared pass, and the commands not
+/// yet encoded. A custom draw records through its own recorder and encodes each command at once; a
+/// caller that cannot hold the draw between calls (Flight's C bridge) keeps a detached recorder and
+/// encodes it when the draw ends.
+pub struct WgpuCustomDrawRecorder {
+    pub(crate) bind_groups: std::collections::BTreeMap<u32, Arc<()>>,
+    pub(crate) commands: Vec<WgpuCustomDrawCommand>,
+    pub(crate) device: wgpu::Device,
+    pub(crate) device_identity: Arc<dyn std::any::Any + Send + Sync>,
+    pub(crate) index_buffer: Option<(wgpu::IndexFormat, u64)>,
+    pub(crate) max_bind_groups: u32,
+    pub(crate) max_vertex_buffers: u32,
+    pub(crate) pipeline: Option<Arc<WgpuCustomPipelineShape>>,
+    pub(crate) target: WgpuCustomDrawTarget,
+    pub(crate) vertex_buffers: std::collections::BTreeMap<u32, u64>,
+}
+
 /// The enclosing pass state one begin/end bracket saves and restores (TS `WgpuSavedPassState`).
 #[derive(Clone)]
 pub struct WgpuSavedPassState {

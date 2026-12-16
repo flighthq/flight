@@ -5,6 +5,7 @@ import type { RenderProxy, RenderTargetClear } from '@flighthq/render/contract';
 
 import type {
   WgpuColor,
+  WgpuCustomDrawRecorder,
   WgpuCustomDrawTarget,
   WgpuRenderPass,
   WgpuRenderPassEncoder,
@@ -21,7 +22,9 @@ import { getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
 import { getWgpuRenderTargetSupersampleScale } from './wgpuRenderTarget.ts';
 import { bindWgpuScreenRenderTarget, isWgpuScreenRenderTarget } from './wgpuScreenRenderTarget.ts';
 
-export type WgpuCustomDraw = { readonly state: WgpuRenderState };
+// A custom draw lends Flight's open pass. `recorder` is what its validated commands have bound, created
+// on first use; raw calls through getWgpuCustomDrawPass bypass it.
+export type WgpuCustomDraw = { readonly state: WgpuRenderState; recorder: WgpuCustomDrawRecorder | null };
 
 // Flushes queued draws before borrowing the active encoder. The pass stays open throughout the
 // custom draw. Encoder commands are available through getWgpuCustomDrawPass until end.
@@ -30,7 +33,7 @@ export function beginWgpuCustomDraw(state: WgpuRenderState): WgpuCustomDraw | nu
   if (runtime.renderPass === null || runtime.passStack.length === 0 || _customDraws.has(state)) return null;
   runtime.flushPendingDraws?.(state);
   if (runtime.renderPass === null || runtime.passStack.length === 0) return null;
-  const draw = { state };
+  const draw: WgpuCustomDraw = { state, recorder: null };
   _customDraws.set(state, draw);
   return draw;
 }
@@ -168,8 +171,18 @@ export function getWgpuActiveRenderPass(state: WgpuRenderState): WgpuRenderPass 
   return getWgpuRenderStateRuntime(state).passStack.at(-1) ?? null;
 }
 
+// Lends the live pass encoder: the explicit escape from the validated commands. Raw calls change what the
+// pass has bound, so the draw's validated commands forget their pipeline, bind groups and buffers, and
+// must set them again before their next draw.
 export function getWgpuCustomDrawPass(draw: WgpuCustomDraw): Omit<WgpuRenderPassEncoder, 'end'> | null {
   if (_customDraws.get(draw.state) !== draw) return null;
+  const recorder = draw.recorder;
+  if (recorder !== null) {
+    recorder.pipeline = null;
+    recorder.bindGroups.clear();
+    recorder.vertexBuffers.clear();
+    recorder.indexBuffer = null;
+  }
   function pass(): WgpuRenderPassEncoder {
     if (_customDraws.get(draw.state) !== draw) throw new Error('The custom draw has ended');
     return getWgpuRenderStateRuntime(draw.state).renderPass!;

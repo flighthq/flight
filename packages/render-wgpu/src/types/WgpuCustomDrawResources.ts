@@ -1,0 +1,141 @@
+import type { WgpuBindGroup } from './WgpuBindGroup.ts';
+import type { WgpuBindGroupLayout } from './WgpuBindGroupLayout.ts';
+import type { WgpuBuffer } from './WgpuBuffer.ts';
+import type { WgpuDevice } from './WgpuDevice.ts';
+import type { WgpuCustomDrawTarget } from './WgpuRenderPass.ts';
+import type {
+  WgpuBlendState,
+  WgpuCompareFunction,
+  WgpuCullMode,
+  WgpuFrontFace,
+  WgpuIndexFormat,
+  WgpuPrimitiveTopology,
+  WgpuRenderPipeline,
+  WgpuVertexAttribute,
+  WgpuVertexStepMode,
+} from './WgpuRenderPipeline.ts';
+import type { WgpuSampler } from './WgpuSampler.ts';
+import type { WgpuShaderModule } from './WgpuShaderModule.ts';
+import type { WgpuTextureView, WgpuTextureViewDimension } from './WgpuTextureView.ts';
+
+// What a custom buffer is read as, combined with `|`. Every custom buffer can also be written with
+// writeWgpuBuffer. Flight's own codes, shared by every backend's custom draw resources.
+export const WgpuCustomBufferUsage = {
+  INDEX: 2,
+  STORAGE: 8,
+  UNIFORM: 4,
+  VERTEX: 1,
+} as const;
+
+// The kind of resource one custom bind group layout entry binds: a uniform or read-only storage buffer
+// (its offset given when the group is set when dynamic), a float texture view of one dimension, or a
+// sampler.
+export type WgpuCustomBindingKind =
+  | { readonly kind: 'buffer'; readonly storage: boolean; readonly dynamic: boolean }
+  | { readonly kind: 'sampler'; readonly filtering: boolean }
+  | { readonly kind: 'texture'; readonly viewDimension: WgpuTextureViewDimension };
+
+export interface WgpuCustomBindGroupLayoutEntry {
+  binding: number;
+  kind: WgpuCustomBindingKind;
+  // WgpuShaderStage bits: VERTEX, FRAGMENT or both.
+  visibility: number;
+}
+
+export interface WgpuCustomBindGroupLayoutDescriptor {
+  entries: WgpuCustomBindGroupLayoutEntry[];
+}
+
+// A caller bind group layout: the native layout, the entries it was built from, and the device it
+// belongs to. A bind group fits a pipeline slot only when both were built from the same layout object.
+export interface WgpuCustomBindGroupLayout {
+  readonly device: WgpuDevice;
+  readonly entries: readonly Readonly<WgpuCustomBindGroupLayoutEntry>[];
+  readonly native: WgpuBindGroupLayout;
+}
+
+export type WgpuCustomBindingResource =
+  | { readonly kind: 'buffer'; readonly buffer: WgpuBuffer; readonly offset: number; readonly size: number }
+  | { readonly kind: 'sampler'; readonly sampler: WgpuSampler }
+  | { readonly kind: 'texture-view'; readonly view: WgpuTextureView };
+
+export interface WgpuCustomBindGroupDescriptor {
+  entries: [binding: number, resource: WgpuCustomBindingResource][];
+  layout: WgpuCustomBindGroupLayout;
+}
+
+// A dynamic buffer binding's bounds, checked against the offset given when its group is set.
+export interface WgpuCustomDynamicBinding {
+  readonly alignment: number;
+  readonly bufferSize: number;
+  readonly offset: number;
+  readonly size: number;
+}
+
+// A caller bind group: the native group, the layout it was built for and the bounds of its dynamic
+// buffer bindings, in binding order.
+export interface WgpuCustomBindGroup {
+  readonly device: WgpuDevice;
+  readonly dynamicBindings: readonly WgpuCustomDynamicBinding[];
+  readonly layout: WgpuCustomBindGroupLayout;
+  readonly native: WgpuBindGroup;
+}
+
+// The color blending a custom render pipeline descriptor starts from: replace, Flight's
+// premultiplied-alpha blend, or straight-alpha blend.
+export type WgpuCustomBlendPreset = 'premultiplied-alpha' | 'replace' | 'straight-alpha';
+
+// One vertex buffer slot of a custom render pipeline; a stride of 0 reads every vertex or instance from
+// the same bytes.
+export interface WgpuCustomVertexBufferLayout {
+  attributes: WgpuVertexAttribute[];
+  stepMode: WgpuVertexStepMode;
+  stride: number;
+}
+
+// The caller-owned description of one custom render pipeline. Attachment formats, sample count and the
+// clip's stencil test come from the custom draw the pipeline is created on.
+export interface WgpuCustomRenderPipelineDescriptor {
+  bindGroupLayouts: WgpuCustomBindGroupLayout[];
+  blend: WgpuBlendState | null;
+  cullMode: WgpuCullMode;
+  depthCompare: WgpuCompareFunction;
+  depthWrite: boolean;
+  fragmentEntry: string;
+  frontFace: WgpuFrontFace;
+  module: WgpuShaderModule;
+  topology: WgpuPrimitiveTopology;
+  vertexBuffers: WgpuCustomVertexBufferLayout[];
+  vertexEntry: string;
+}
+
+// What a draw needs from the pipeline it runs: the target shape it was built for, its bind group
+// layouts, and per vertex buffer slot the stride, step mode and the end of its last attribute.
+export interface WgpuCustomPipelineShape {
+  readonly bindGroupLayouts: readonly WgpuCustomBindGroupLayout[];
+  readonly clipped: boolean;
+  readonly colorFormat: string;
+  readonly depthStencilFormat: string;
+  readonly sampleCount: number;
+  readonly vertexBuffers: readonly (readonly [stride: number, stepMode: WgpuVertexStepMode, end: number])[];
+}
+
+// A caller render pipeline: the native pipeline and the shape a draw is checked against.
+export interface WgpuCustomRenderPipeline {
+  readonly device: WgpuDevice;
+  readonly native: WgpuRenderPipeline;
+  readonly shape: WgpuCustomPipelineShape;
+}
+
+// The validated command state of one custom draw: what is bound so far, so each command is checked
+// before it reaches Flight's shared pass.
+export interface WgpuCustomDrawRecorder {
+  bindGroups: Map<number, WgpuCustomBindGroupLayout>;
+  readonly device: WgpuDevice;
+  indexBuffer: { readonly format: WgpuIndexFormat; readonly available: number } | null;
+  readonly maxBindGroups: number;
+  readonly maxVertexBuffers: number;
+  pipeline: WgpuCustomPipelineShape | null;
+  readonly target: Readonly<WgpuCustomDrawTarget>;
+  vertexBuffers: Map<number, number>;
+}

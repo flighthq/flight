@@ -4,6 +4,7 @@ export * from './explainWgpuTextureResolution.ts';
 export * from './explainWgpuUniformEndianness.ts';
 export * from './wgpuAdapterCapabilities.ts';
 export * from './wgpuCompressedTexture.ts';
+export * from './wgpuCustomDrawResources.ts';
 export * from './wgpuDeviceLoss.ts';
 export * from './wgpuBlendMode.ts';
 export * from './wgpuDraw.ts';

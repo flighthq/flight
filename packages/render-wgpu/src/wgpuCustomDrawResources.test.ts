@@ -1,0 +1,535 @@
+import type {
+  WgpuBuffer,
+  WgpuCustomBindGroup,
+  WgpuCustomBindGroupLayout,
+  WgpuCustomRenderPipelineDescriptor,
+  WgpuRenderState,
+  WgpuTexture,
+} from './contract.render-wgpu-types.ts';
+import { WgpuCustomBufferUsage, WgpuShaderStage } from './contract.render-wgpu-types.ts';
+import {
+  appendWgpuBindGroupBuffer,
+  appendWgpuBindGroupLayoutBuffer,
+  appendWgpuBindGroupLayoutSampler,
+  appendWgpuBindGroupLayoutTexture,
+  appendWgpuBindGroupSampler,
+  appendWgpuBindGroupTextureView,
+  appendWgpuRenderPipelineBindGroupLayout,
+  appendWgpuRenderPipelineVertexAttribute,
+  appendWgpuRenderPipelineVertexBuffer,
+  createWgpuBindGroup,
+  createWgpuBindGroupDescriptor,
+  createWgpuBindGroupLayout,
+  createWgpuBindGroupLayoutDescriptor,
+  createWgpuBuffer,
+  createWgpuCustomDrawRenderPipeline,
+  createWgpuRenderPipelineDescriptor,
+  createWgpuSampler,
+  createWgpuShaderModule,
+  createWgpuTextureView,
+  drawWgpuCustom,
+  drawWgpuCustomIndexed,
+  drawWgpuCustomTriangles,
+  setWgpuCustomDrawBindGroup,
+  setWgpuCustomDrawIndexBuffer,
+  setWgpuCustomDrawPipeline,
+  setWgpuCustomDrawScissorRect,
+  setWgpuCustomDrawVertexBuffer,
+  setWgpuCustomDrawViewport,
+  setWgpuRenderPipelineBlend,
+  setWgpuRenderPipelineDepth,
+  setWgpuRenderPipelinePrimitive,
+  writeWgpuBuffer,
+} from './wgpuCustomDrawResources.ts';
+import type { WgpuCustomDraw } from './wgpuRenderPass.ts';
+import {
+  beginWgpuCustomDraw,
+  beginWgpuRenderPass,
+  endWgpuCustomDraw,
+  endWgpuRenderPass,
+  getWgpuCustomDrawPass,
+} from './wgpuRenderPass.ts';
+import { getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
+import { createWgpuRenderStateForTest, installWgpuMock } from './wgpuTestHelper.ts';
+import { createWgpuTextureRenderTarget } from './wgpuTextureRenderTarget.ts';
+
+beforeAll(() => {
+  installWgpuMock();
+});
+
+function uniformLayout(state: WgpuRenderState, dynamic = false): WgpuCustomBindGroupLayout {
+  const descriptor = createWgpuBindGroupLayoutDescriptor();
+  appendWgpuBindGroupLayoutBuffer(descriptor, 0, WgpuShaderStage.VERTEX, false, dynamic);
+  return createWgpuBindGroupLayout(state, descriptor)!;
+}
+
+function uniformGroup(
+  state: WgpuRenderState,
+  layout: WgpuCustomBindGroupLayout,
+  buffer: WgpuBuffer,
+): WgpuCustomBindGroup {
+  const descriptor = createWgpuBindGroupDescriptor(layout);
+  appendWgpuBindGroupBuffer(descriptor, 0, buffer, 0, 16);
+  return createWgpuBindGroup(state, descriptor)!;
+}
+
+function quadDescriptor(state: WgpuRenderState, layout: WgpuCustomBindGroupLayout): WgpuCustomRenderPipelineDescriptor {
+  const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+  appendWgpuRenderPipelineBindGroupLayout(descriptor, layout);
+  appendWgpuRenderPipelineVertexBuffer(descriptor, 8, 'vertex');
+  appendWgpuRenderPipelineVertexAttribute(descriptor, 'float32x2', 0, 0);
+  return descriptor;
+}
+
+async function withDraw(check: (draw: WgpuCustomDraw, state: WgpuRenderState) => void): Promise<void> {
+  const state = await createWgpuRenderStateForTest();
+  const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 16));
+  const draw = beginWgpuCustomDraw(state)!;
+  check(draw, state);
+  endWgpuCustomDraw(draw);
+  endWgpuRenderPass(pass);
+}
+
+// A draw with a pipeline, its uniform group and a 48-byte vertex buffer bound: six vertices fit.
+function bindQuad(draw: WgpuCustomDraw, state: WgpuRenderState): WgpuBuffer {
+  const layout = uniformLayout(state);
+  const uniform = createWgpuBuffer(state, 16, WgpuCustomBufferUsage.UNIFORM)!;
+  const vertices = createWgpuBuffer(state, 48, WgpuCustomBufferUsage.VERTEX)!;
+  const pipeline = createWgpuCustomDrawRenderPipeline(draw, quadDescriptor(state, layout))!;
+  expect(setWgpuCustomDrawPipeline(draw, pipeline)).toBe(true);
+  expect(setWgpuCustomDrawBindGroup(draw, 0, uniformGroup(state, layout, uniform), new Uint32Array())).toBe(true);
+  expect(setWgpuCustomDrawVertexBuffer(draw, 0, vertices, 0)).toBe(true);
+  return vertices;
+}
+
+describe('appendWgpuBindGroupBuffer', () => {
+  it('appends a buffer range', () => {
+    const state = { device: {} } as WgpuRenderState;
+    const descriptor = createWgpuBindGroupDescriptor({} as WgpuCustomBindGroupLayout);
+    const buffer = {} as WgpuBuffer;
+    expect(appendWgpuBindGroupBuffer(descriptor, 2, buffer, 16, 32)).toBe(true);
+    expect(descriptor.entries).toEqual([[2, { kind: 'buffer', buffer, offset: 16, size: 32 }]]);
+    expect(state.device).toBeDefined();
+  });
+});
+
+describe('appendWgpuBindGroupLayoutBuffer', () => {
+  it('appends vertex and fragment bindings and refuses other stages', () => {
+    const descriptor = createWgpuBindGroupLayoutDescriptor();
+    const both = WgpuShaderStage.VERTEX | WgpuShaderStage.FRAGMENT;
+    expect(appendWgpuBindGroupLayoutBuffer(descriptor, 0, both, true, false)).toBe(true);
+    expect(appendWgpuBindGroupLayoutBuffer(descriptor, 1, WgpuShaderStage.COMPUTE, false, false)).toBe(false);
+    expect(appendWgpuBindGroupLayoutBuffer(descriptor, 1, 0, false, false)).toBe(false);
+    expect(descriptor.entries).toEqual([
+      { binding: 0, kind: { kind: 'buffer', storage: true, dynamic: false }, visibility: both },
+    ]);
+  });
+});
+
+describe('appendWgpuBindGroupLayoutSampler', () => {
+  it('appends a filtering or non-filtering sampler binding', () => {
+    const descriptor = createWgpuBindGroupLayoutDescriptor();
+    expect(appendWgpuBindGroupLayoutSampler(descriptor, 1, WgpuShaderStage.FRAGMENT, false)).toBe(true);
+    expect(descriptor.entries[0].kind).toEqual({ kind: 'sampler', filtering: false });
+  });
+});
+
+describe('appendWgpuBindGroupLayoutTexture', () => {
+  it('refuses a one-dimensional view', () => {
+    const descriptor = createWgpuBindGroupLayoutDescriptor();
+    expect(appendWgpuBindGroupLayoutTexture(descriptor, 0, WgpuShaderStage.FRAGMENT, 'cube')).toBe(true);
+    expect(appendWgpuBindGroupLayoutTexture(descriptor, 1, WgpuShaderStage.FRAGMENT, '1d')).toBe(false);
+    expect(descriptor.entries).toHaveLength(1);
+  });
+});
+
+describe('appendWgpuBindGroupSampler', () => {
+  it('appends a sampler', () => {
+    const descriptor = createWgpuBindGroupDescriptor({} as WgpuCustomBindGroupLayout);
+    const sampler = {} as GPUSampler;
+    expect(appendWgpuBindGroupSampler(descriptor, 1, sampler)).toBe(true);
+    expect(descriptor.entries).toEqual([[1, { kind: 'sampler', sampler }]]);
+  });
+});
+
+describe('appendWgpuBindGroupTextureView', () => {
+  it('appends a texture view', () => {
+    const descriptor = createWgpuBindGroupDescriptor({} as WgpuCustomBindGroupLayout);
+    const view = {} as GPUTextureView;
+    expect(appendWgpuBindGroupTextureView(descriptor, 3, view)).toBe(true);
+    expect(descriptor.entries).toEqual([[3, { kind: 'texture-view', view }]]);
+  });
+});
+
+describe('appendWgpuRenderPipelineBindGroupLayout', () => {
+  it('appends at the next group index', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const layout = uniformLayout(state);
+    const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+    expect(appendWgpuRenderPipelineBindGroupLayout(descriptor, layout)).toBe(true);
+    expect(descriptor.bindGroupLayouts).toEqual([layout]);
+  });
+});
+
+describe('appendWgpuRenderPipelineVertexAttribute', () => {
+  it('needs a vertex buffer and keeps attributes inside a strided buffer', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+    expect(appendWgpuRenderPipelineVertexAttribute(descriptor, 'float32x2', 0, 0)).toBe(false);
+    appendWgpuRenderPipelineVertexBuffer(descriptor, 8, 'vertex');
+    expect(appendWgpuRenderPipelineVertexAttribute(descriptor, 'float32x2', 4, 0)).toBe(false);
+    expect(appendWgpuRenderPipelineVertexAttribute(descriptor, 'float32x2', 0, 0)).toBe(true);
+    appendWgpuRenderPipelineVertexBuffer(descriptor, 0, 'instance');
+    expect(appendWgpuRenderPipelineVertexAttribute(descriptor, 'float32x2', 64, 1)).toBe(true);
+  });
+});
+
+describe('appendWgpuRenderPipelineVertexBuffer', () => {
+  it('appends an empty layout at the next slot', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+    expect(appendWgpuRenderPipelineVertexBuffer(descriptor, 12, 'instance')).toBe(true);
+    expect(descriptor.vertexBuffers).toEqual([{ attributes: [], stepMode: 'instance', stride: 12 }]);
+  });
+});
+
+describe('createWgpuBindGroup', () => {
+  it('needs every binding once with a buffer of the binding use and a range inside it', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const layout = uniformLayout(state);
+    const uniform = createWgpuBuffer(state, 16, WgpuCustomBufferUsage.UNIFORM)!;
+    const vertex = createWgpuBuffer(state, 16, WgpuCustomBufferUsage.VERTEX)!;
+    const descriptor = createWgpuBindGroupDescriptor(layout);
+    expect(createWgpuBindGroup(state, descriptor)).toBeNull();
+    appendWgpuBindGroupBuffer(descriptor, 0, uniform, 0, 0);
+    const group = createWgpuBindGroup(state, descriptor)!;
+    expect(group.layout).toBe(layout);
+    for (const [buffer, offset, size] of [
+      [vertex, 0, 16],
+      [uniform, 0, 32],
+      [uniform, 16, 0],
+    ] as const) {
+      const bad = createWgpuBindGroupDescriptor(layout);
+      appendWgpuBindGroupBuffer(bad, 0, buffer, offset, size);
+      expect(createWgpuBindGroup(state, bad)).toBeNull();
+    }
+  });
+
+  it('refuses a layout from another device', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const other = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuBindGroupDescriptor(uniformLayout(other));
+    appendWgpuBindGroupBuffer(descriptor, 0, createWgpuBuffer(state, 16, WgpuCustomBufferUsage.UNIFORM)!, 0, 16);
+    expect(createWgpuBindGroup(state, descriptor)).toBeNull();
+  });
+});
+
+describe('createWgpuBindGroupDescriptor', () => {
+  it('starts empty for its layout', () => {
+    const layout = {} as WgpuCustomBindGroupLayout;
+    expect(createWgpuBindGroupDescriptor(layout)).toEqual({ entries: [], layout });
+  });
+});
+
+describe('createWgpuBindGroupLayout', () => {
+  it('refuses a duplicate binding and maps each kind to its native entry', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const create = vi.spyOn(state.device, 'createBindGroupLayout');
+    const descriptor = createWgpuBindGroupLayoutDescriptor();
+    appendWgpuBindGroupLayoutBuffer(descriptor, 0, WgpuShaderStage.VERTEX, true, true);
+    appendWgpuBindGroupLayoutTexture(descriptor, 1, WgpuShaderStage.FRAGMENT, '2d-array');
+    appendWgpuBindGroupLayoutSampler(descriptor, 2, WgpuShaderStage.FRAGMENT, false);
+    expect(createWgpuBindGroupLayout(state, descriptor)).not.toBeNull();
+    expect(create).toHaveBeenLastCalledWith({
+      entries: [
+        { binding: 0, visibility: 1, buffer: { type: 'read-only-storage', hasDynamicOffset: true } },
+        { binding: 1, visibility: 2, texture: { sampleType: 'float', viewDimension: '2d-array', multisampled: false } },
+        { binding: 2, visibility: 2, sampler: { type: 'non-filtering' } },
+      ],
+    });
+    appendWgpuBindGroupLayoutSampler(descriptor, 2, WgpuShaderStage.FRAGMENT, true);
+    expect(createWgpuBindGroupLayout(state, descriptor)).toBeNull();
+  });
+});
+
+describe('createWgpuBindGroupLayoutDescriptor', () => {
+  it('starts empty', () => {
+    expect(createWgpuBindGroupLayoutDescriptor()).toEqual({ entries: [] });
+  });
+});
+
+describe('createWgpuBuffer', () => {
+  it('creates writable buffers of the requested uses and refuses bad sizes or uses', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const buffer = createWgpuBuffer(state, 64, WgpuCustomBufferUsage.VERTEX | WgpuCustomBufferUsage.INDEX)!;
+    expect(buffer.size).toBe(64);
+    expect(buffer.usage).toBe(0x0008 | 0x0020 | 0x0010);
+    expect(createWgpuBuffer(state, 16, 0)).toBeNull();
+    expect(createWgpuBuffer(state, 16, 16)).toBeNull();
+    expect(createWgpuBuffer(state, 6, 1)).toBeNull();
+    expect(createWgpuBuffer(state, 0, 1)).toBeNull();
+    expect(createWgpuBuffer(state, 2 ** 40, 1)).toBeNull();
+  });
+});
+
+describe('createWgpuCustomDrawRenderPipeline', () => {
+  it('builds for the draw target and clip, and refuses a foreign layout or an ended draw', async () => {
+    const other = await createWgpuRenderStateForTest();
+    await withDraw((draw, state) => {
+      const create = vi.spyOn(state.device, 'createRenderPipeline');
+      const pipeline = createWgpuCustomDrawRenderPipeline(draw, quadDescriptor(state, uniformLayout(state)))!;
+      expect(pipeline.shape.clipped).toBe(false);
+      expect(create.mock.lastCall![0].depthStencil!.stencilFront).toEqual({ compare: 'always' });
+      expect(create.mock.lastCall![0].vertex.buffers).toEqual([
+        { arrayStride: 8, stepMode: 'vertex', attributes: [{ format: 'float32x2', offset: 0, shaderLocation: 0 }] },
+      ]);
+      expect(createWgpuCustomDrawRenderPipeline(draw, quadDescriptor(state, uniformLayout(other)))).toBeNull();
+    });
+    const state = await createWgpuRenderStateForTest();
+    const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 8, 8));
+    const draw = beginWgpuCustomDraw(state)!;
+    endWgpuCustomDraw(draw);
+    expect(createWgpuCustomDrawRenderPipeline(draw, quadDescriptor(state, uniformLayout(state)))).toBeNull();
+    endWgpuRenderPass(pass);
+  });
+});
+
+describe('createWgpuRenderPipelineDescriptor', () => {
+  it('starts from an unblended untested triangle list', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const module = createWgpuShaderModule(state, '');
+    expect(createWgpuRenderPipelineDescriptor(module, 'vs', 'fs')).toEqual({
+      bindGroupLayouts: [],
+      blend: null,
+      cullMode: 'none',
+      depthCompare: 'always',
+      depthWrite: false,
+      fragmentEntry: 'fs',
+      frontFace: 'ccw',
+      module,
+      topology: 'triangle-list',
+      vertexBuffers: [],
+      vertexEntry: 'vs',
+    });
+  });
+});
+
+describe('createWgpuSampler', () => {
+  it('applies the address mode to every axis', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const create = vi.spyOn(state.device, 'createSampler');
+    createWgpuSampler(state, 'linear', 'nearest', 'mirror-repeat');
+    expect(create).toHaveBeenLastCalledWith({
+      addressModeU: 'mirror-repeat',
+      addressModeV: 'mirror-repeat',
+      addressModeW: 'mirror-repeat',
+      magFilter: 'linear',
+      minFilter: 'linear',
+      mipmapFilter: 'nearest',
+    });
+  });
+});
+
+describe('createWgpuShaderModule', () => {
+  it('passes the WGSL to the device', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const create = vi.spyOn(state.device, 'createShaderModule');
+    createWgpuShaderModule(state, '@fragment fn fs() {}');
+    expect(create).toHaveBeenLastCalledWith({ code: '@fragment fn fs() {}' });
+  });
+});
+
+describe('createWgpuTextureView', () => {
+  it('views a level and layer range of a compatible dimension', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const cube = state.device.createTexture({
+      size: [4, 4, 6],
+      format: 'rgba8unorm',
+      mipLevelCount: 3,
+      usage: 0x04,
+    }) as WgpuTexture;
+    expect(createWgpuTextureView(state, cube, 'cube', 0, 0, 0, 0)).not.toBeNull();
+    expect(createWgpuTextureView(state, cube, '2d', 2, 1, 5, 1)).not.toBeNull();
+    expect(createWgpuTextureView(state, cube, '2d', 0, 0, 0, 0)).toBeNull();
+    expect(createWgpuTextureView(state, cube, '2d', 3, 1, 0, 1)).toBeNull();
+    expect(createWgpuTextureView(state, cube, '2d', 0, 1, 6, 1)).toBeNull();
+    expect(createWgpuTextureView(state, cube, '3d', 0, 0, 0, 0)).toBeNull();
+    expect(createWgpuTextureView(state, cube, '1d', 0, 0, 0, 1)).toBeNull();
+  });
+});
+
+describe('drawWgpuCustom', () => {
+  it('draws only once the pipeline, group and vertex buffers cover it', async () => {
+    await withDraw((draw, state) => {
+      expect(drawWgpuCustom(draw, 6, 1, 0, 0)).toBe(false);
+      bindQuad(draw, state);
+      const encode = vi.spyOn(getWgpuRenderStateRuntime(state).renderPass!, 'draw');
+      expect(drawWgpuCustom(draw, 7, 1, 0, 0)).toBe(false);
+      expect(drawWgpuCustom(draw, 6, 1, 0, 0)).toBe(true);
+      expect(encode).toHaveBeenCalledTimes(1);
+      expect(encode).toHaveBeenLastCalledWith(6, 1, 0, 0);
+    });
+  });
+
+  it('needs the validated state again after the raw pass is lent', async () => {
+    await withDraw((draw, state) => {
+      bindQuad(draw, state);
+      getWgpuCustomDrawPass(draw);
+      expect(drawWgpuCustom(draw, 6, 1, 0, 0)).toBe(false);
+    });
+  });
+});
+
+describe('drawWgpuCustomIndexed', () => {
+  it('needs an index buffer that holds every index read', async () => {
+    await withDraw((draw, state) => {
+      const vertices = bindQuad(draw, state);
+      const indices = createWgpuBuffer(state, 12, WgpuCustomBufferUsage.INDEX)!;
+      expect(drawWgpuCustomIndexed(draw, 6, 1, 0, 0, 0)).toBe(false);
+      expect(setWgpuCustomDrawIndexBuffer(draw, vertices, 'uint16', 0)).toBe(false);
+      expect(setWgpuCustomDrawIndexBuffer(draw, indices, 'uint16', 0)).toBe(true);
+      expect(drawWgpuCustomIndexed(draw, 7, 1, 0, 0, 0)).toBe(false);
+      expect(drawWgpuCustomIndexed(draw, 6, 1, 0, 0, 0)).toBe(true);
+    });
+  });
+});
+
+describe('drawWgpuCustomTriangles', () => {
+  it('draws a multiple of three vertices and replaces the bound pipeline', async () => {
+    await withDraw((draw, state) => {
+      bindQuad(draw, state);
+      expect(drawWgpuCustomTriangles(draw, '', 4)).toBe(false);
+      const encode = vi.spyOn(getWgpuRenderStateRuntime(state).renderPass!, 'draw');
+      expect(drawWgpuCustomTriangles(draw, '', 3)).toBe(true);
+      expect(encode).toHaveBeenLastCalledWith(3, 1, 0, 0);
+      expect(drawWgpuCustom(draw, 6, 1, 0, 0)).toBe(false);
+    });
+  });
+});
+
+describe('setWgpuCustomDrawBindGroup', () => {
+  it('checks dynamic offsets against their alignment and buffer', async () => {
+    const other = await createWgpuRenderStateForTest();
+    const foreignLayout = uniformLayout(other, true);
+    const foreign = uniformGroup(other, foreignLayout, createWgpuBuffer(other, 512, WgpuCustomBufferUsage.UNIFORM)!);
+    await withDraw((draw, state) => {
+      const layout = uniformLayout(state, true);
+      const group = uniformGroup(state, layout, createWgpuBuffer(state, 512, WgpuCustomBufferUsage.UNIFORM)!);
+      expect(setWgpuCustomDrawBindGroup(draw, 0, group, new Uint32Array([]))).toBe(false);
+      expect(setWgpuCustomDrawBindGroup(draw, 0, group, new Uint32Array([4]))).toBe(false);
+      expect(setWgpuCustomDrawBindGroup(draw, 0, group, new Uint32Array([512]))).toBe(false);
+      expect(setWgpuCustomDrawBindGroup(draw, 0, foreign, new Uint32Array([0]))).toBe(false);
+      expect(setWgpuCustomDrawBindGroup(draw, 4, group, new Uint32Array([0]))).toBe(false);
+      expect(setWgpuCustomDrawBindGroup(draw, 0, group, new Uint32Array([256]))).toBe(true);
+    });
+  });
+});
+
+describe('setWgpuCustomDrawIndexBuffer', () => {
+  it('needs an aligned offset inside an index buffer', async () => {
+    await withDraw((draw, state) => {
+      const indices = createWgpuBuffer(state, 12, WgpuCustomBufferUsage.INDEX)!;
+      expect(setWgpuCustomDrawIndexBuffer(draw, indices, 'uint32', 2)).toBe(false);
+      expect(setWgpuCustomDrawIndexBuffer(draw, indices, 'uint16', 12)).toBe(false);
+      expect(setWgpuCustomDrawIndexBuffer(draw, indices, 'uint32', 4)).toBe(true);
+    });
+  });
+});
+
+describe('setWgpuCustomDrawPipeline', () => {
+  it('refuses a pipeline built for another clip state', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = quadDescriptor(state, uniformLayout(state));
+    const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 16));
+    let draw = beginWgpuCustomDraw(state)!;
+    const unclipped = createWgpuCustomDrawRenderPipeline(draw, descriptor)!;
+    expect(setWgpuCustomDrawPipeline(draw, unclipped)).toBe(true);
+    endWgpuCustomDraw(draw);
+    getWgpuRenderStateRuntime(state).currentMaskDepth = 1;
+    draw = beginWgpuCustomDraw(state)!;
+    expect(setWgpuCustomDrawPipeline(draw, unclipped)).toBe(false);
+    endWgpuCustomDraw(draw);
+    getWgpuRenderStateRuntime(state).currentMaskDepth = 0;
+    endWgpuRenderPass(pass);
+  });
+});
+
+describe('setWgpuCustomDrawScissorRect', () => {
+  it('keeps the rectangle inside the target', async () => {
+    await withDraw((draw) => {
+      expect(setWgpuCustomDrawScissorRect(draw, 0, 0, 32, 16)).toBe(true);
+      expect(setWgpuCustomDrawScissorRect(draw, 1, 0, 32, 16)).toBe(false);
+      expect(setWgpuCustomDrawScissorRect(draw, -1, 0, 1, 1)).toBe(false);
+    });
+  });
+});
+
+describe('setWgpuCustomDrawVertexBuffer', () => {
+  it('needs an aligned offset inside a vertex buffer', async () => {
+    await withDraw((draw, state) => {
+      const vertices = createWgpuBuffer(state, 16, WgpuCustomBufferUsage.VERTEX)!;
+      const uniform = createWgpuBuffer(state, 16, WgpuCustomBufferUsage.UNIFORM)!;
+      expect(setWgpuCustomDrawVertexBuffer(draw, 0, uniform, 0)).toBe(false);
+      expect(setWgpuCustomDrawVertexBuffer(draw, 0, vertices, 2)).toBe(false);
+      expect(setWgpuCustomDrawVertexBuffer(draw, 0, vertices, 20)).toBe(false);
+      expect(setWgpuCustomDrawVertexBuffer(draw, 8, vertices, 0)).toBe(false);
+      expect(setWgpuCustomDrawVertexBuffer(draw, 0, vertices, 16)).toBe(false);
+      expect(setWgpuCustomDrawVertexBuffer(draw, 0, vertices, 12)).toBe(true);
+    });
+  });
+});
+
+describe('setWgpuCustomDrawViewport', () => {
+  it('keeps the viewport inside the target and its depths ordered', async () => {
+    await withDraw((draw) => {
+      expect(setWgpuCustomDrawViewport(draw, 0, 0, 32, 16, 0, 1)).toBe(true);
+      expect(setWgpuCustomDrawViewport(draw, 0, 0, 33, 16, 0, 1)).toBe(false);
+      expect(setWgpuCustomDrawViewport(draw, 0, 0, 32, 16, 0.6, 0.5)).toBe(false);
+      expect(setWgpuCustomDrawViewport(draw, 0, 0, 0, 16, 0, 1)).toBe(false);
+    });
+  });
+});
+
+describe('setWgpuRenderPipelineBlend', () => {
+  it('sets each preset', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+    expect(setWgpuRenderPipelineBlend(descriptor, 'straight-alpha')).toBe(true);
+    expect(descriptor.blend!.color.srcFactor).toBe('src-alpha');
+    setWgpuRenderPipelineBlend(descriptor, 'premultiplied-alpha');
+    expect(descriptor.blend!.color.srcFactor).toBe('one');
+    setWgpuRenderPipelineBlend(descriptor, 'replace');
+    expect(descriptor.blend).toBeNull();
+  });
+});
+
+describe('setWgpuRenderPipelineDepth', () => {
+  it('sets the compare and write', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+    expect(setWgpuRenderPipelineDepth(descriptor, true, 'less')).toBe(true);
+    expect([descriptor.depthWrite, descriptor.depthCompare]).toEqual([true, 'less']);
+  });
+});
+
+describe('setWgpuRenderPipelinePrimitive', () => {
+  it('sets the topology, culling and front face', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+    expect(setWgpuRenderPipelinePrimitive(descriptor, 'line-strip', 'back', 'cw')).toBe(true);
+    expect([descriptor.topology, descriptor.cullMode, descriptor.frontFace]).toEqual(['line-strip', 'back', 'cw']);
+  });
+});
+
+describe('writeWgpuBuffer', () => {
+  it('writes aligned ranges inside the buffer', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const buffer = createWgpuBuffer(state, 16, WgpuCustomBufferUsage.VERTEX)!;
+    expect(writeWgpuBuffer(state, buffer, 0, new Uint8Array(16))).toBe(true);
+    expect(writeWgpuBuffer(state, buffer, 12, new Uint8Array(4))).toBe(true);
+    expect(writeWgpuBuffer(state, buffer, 4, new Uint8Array(16))).toBe(false);
+    expect(writeWgpuBuffer(state, buffer, 2, new Uint8Array(4))).toBe(false);
+    expect(writeWgpuBuffer(state, buffer, 0, new Uint8Array(6))).toBe(false);
+    expect(writeWgpuBuffer(state, buffer, 0, new Uint8Array(0))).toBe(false);
+  });
+});

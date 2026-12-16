@@ -140,7 +140,14 @@ function makeDevice(): WgpuDevice {
   return {
     destroy: () => {},
     features: new Set(),
-    limits: { maxTextureDimension2D: 8192, minUniformBufferOffsetAlignment: 256 },
+    limits: {
+      maxBindGroups: 4,
+      maxBufferSize: 268435456,
+      maxTextureDimension2D: 8192,
+      maxVertexBuffers: 8,
+      minStorageBufferOffsetAlignment: 256,
+      minUniformBufferOffsetAlignment: 256,
+    },
     createBindGroup: () => makeBindGroup(),
     createBindGroupLayout: () => makeBindGroupLayout(),
     createBuffer: (descriptor: WgpuBufferDescriptor) => makeBuffer(descriptor),
