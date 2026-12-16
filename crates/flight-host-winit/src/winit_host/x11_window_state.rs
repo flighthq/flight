@@ -24,12 +24,30 @@ pub(super) fn observe_x11_window(window: &Window) -> Option<X11WindowState> {
         _ => return None,
     };
     let (connection, _) = x11rb::connect(None).ok()?;
-    let wm_state = connection.intern_atom(false, b"WM_STATE").ok()?.reply().ok()?.atom;
-    let net_wm_state = connection.intern_atom(false, b"_NET_WM_STATE").ok()?.reply().ok()?.atom;
+    let wm_state = connection
+        .intern_atom(false, b"WM_STATE")
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
+    let net_wm_state = connection
+        .intern_atom(false, b"_NET_WM_STATE")
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
     let attributes = ChangeWindowAttributesAux::new()
         .event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::PROPERTY_CHANGE);
-    connection.change_window_attributes(id, &attributes).ok()?.check().ok()?;
-    return Some(X11WindowState { connection, wm_state, net_wm_state });
+    connection
+        .change_window_attributes(id, &attributes)
+        .ok()?
+        .check()
+        .ok()?;
+    return Some(X11WindowState {
+        connection,
+        wm_state,
+        net_wm_state,
+    });
 }
 
 pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderState) {
