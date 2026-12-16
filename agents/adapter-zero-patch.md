@@ -434,11 +434,72 @@ Left with the adapter: legacy touch numbering and the synthesised mouse stream; 
 the pointer is locked; fine-grained decompression message names; enabling build features of
 dependencies; upload de-duplication and queued prefix command buffers.
 
+## N. Caller drawing on both backends, and host holes (approved 2026-12-16)
+
+The adapter's remaining patches are nearly gone; what still forces it to ship a binary is native code it
+compiles beside Flight. Two parts of that are Flight's to close. Code that reproduces another
+framework's exact numerics is not, and is not in this section.
+
+### N1. A GL twin of the C caller-drawing surface
+
+On wgpu a C caller can create buffers, textures, samplers, shaders and pipelines and draw with them
+inside Flight's frame. On GL there is only a scoped callback with a live context, so a caller must make
+raw GL calls. Flight owns an API here on purpose: a raw call can crash or corrupt the frame, and a
+caller should never have to guess what state Flight's renderer leaves or expects.
+
+- Add the same set of objects and calls on GL, in `flight-render-gl`, with their own GL-named functions:
+  buffers, textures and views, samplers, shader programs, pipelines, bind points, draws, scissor. Each
+  backend keeps its own crate and names; they offer the same objects, not one generic layer.
+- Flight saves and restores its own GL state around a caller draw. Inside a draw the caller needs no
+  raw GL call for anything this surface covers.
+- Rust first, then C and Haxe through the generator, with the same lifetime and token rules as wgpu.
+- Proof: one scene drawn through each backend's surface from strict C, matching pixels within the
+  parity tolerance, with Flight content drawn before and after it unharmed.
+
+### N2. The state both surfaces must express
+
+Each item on wgpu and on GL, in Rust, C and Haxe:
+
+- blending by any source and destination factor pair, separately for colour and alpha, and the blend
+  operation (add, subtract, reverse subtract, min, max);
+- stencil compare, the three stencil operations per face, read and write masks, and a reference value
+  the caller owns. Say how a caller's stencil use coexists with Flight's clip stencil; if it cannot
+  share the attachment, the caller's own target (below) is where it applies;
+- a colour write mask;
+- depth compare and write, culling and front face, as now;
+- block-compressed texture formats the device reports, with an `explain*` query when one is missing;
+- sampler address mode per axis, anisotropy, and LOD bias;
+- drawing into a texture the caller created, with its own depth, stencil and sample count, cleared
+  with caller values, and then sampled by the caller or composited under or over Flight's content;
+- reading a caller texture back to bytes, and copying texture to texture;
+- vertex formats: add normalised and plain 8-bit and 16-bit forms beside the current set.
+
+### N3. One shader source
+
+- The GL surface takes GLSL. The wgpu surface takes WGSL.
+- Make the existing GLSL-to-WGSL translator reachable from C and Haxe, behind its feature, with its
+  refusals reported through an `explain*` query, so a caller can keep GLSL as its one source.
+- No compiler-internal module form and no binary module form is accepted.
+
+### N4. Host holes
+
+A C function exists, or should, and no desktop host fills it. On SDL and winit unless stated:
+
+- window opacity;
+- user and application folders (`HostAppPathCapability`);
+- screen refresh rate on winit, and a closest-display-mode query;
+- title and starting location on open, save and directory dialogs;
+- a message dialog on winit;
+- a C and Haxe call to request pointer lock (the capability exists in Rust);
+- C and Haxe registration of an audio effect processor on a mixer;
+- writing to a child process's input must not raise a broken-pipe signal;
+- every preferred locale, not only the first;
+- a way to force a GL context loss in tests.
+
 ## Order
 
-A, then B and C; E, F, G, H and J beside them. Then L in its own order (L1, L2, L3, with the L4 items
-where they fit), ahead of the rest of J; M1 goes ahead of the remaining L3 items and M2 merges into
-them. Then I. Then [the class package](oop-package.md). K last. Nothing is held.
+A to M are closed except M1 items 14 to 16, which go first. Then N: N4 and N2 on wgpu beside each
+other, N1 as its own track from the start, N3 small and early. Nothing is held.
 
 ## Acceptance
 
