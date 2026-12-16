@@ -369,6 +369,8 @@ const SDL_FEATURE: HostFeature = HostFeature {
     handle: "FfiSdlGlHostHandle",
     c_handle: "FlightGlContext",
     lowerings: &[
+        ("create_default_sdl_host_options", "flight_create_sdl_host"),
+        ("create_sdl_gl_window_options", "flight_create_sdl_host_options"),
         ("create_sdl_host", "flight_create_sdl_host"),
         // The C host handle is the SDL GL context owner: creation brings it up and destruction
         // tears it down through these.
@@ -553,6 +555,7 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_get_sdl_host_window_capabilities",
         ),
         ("run_sdl_host", "flight_run_sdl_host"),
+        ("run_sdl_host_with_access", "flight_run_sdl_host"),
         ("create_sdl_host_surface", "flight_create_sdl_host_surface"),
     ],
     // SDL GL objects use their existing token guards. Common window records use direct carriers.

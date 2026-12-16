@@ -391,6 +391,14 @@ fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
                 "C shares one winit event loop through its native loop owner and window constructors",
             ),
             (
+                "create_winit_window_options",
+                "the native window constructor supplies title and size as individual arguments",
+            ),
+            (
+                "request_winit_host_exit",
+                "the common flight_request_native_window_exit dispatches to the winit host",
+            ),
+            (
                 "create_winit_host_options",
                 "plain fields are arguments to flight_create_winit_host",
             ),
