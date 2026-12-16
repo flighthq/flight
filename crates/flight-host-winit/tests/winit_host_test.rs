@@ -1132,7 +1132,7 @@ mod get_winit_host_screen_query_capability {
         assert!(
             screens
                 .iter()
-                .all(|screen| screen.width > 0.0 && screen.scale_factor > 0.0)
+                .all(|screen| screen.width > 0.0 && screen.scale_factor > 0.0 && (screen.refresh_rate == -1.0 || screen.refresh_rate > 0.0))
         );
     }
 

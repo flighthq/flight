@@ -94,6 +94,8 @@ use crate::{
 mod accept_confined_raw_motion_test;
 #[cfg(test)]
 mod get_opaque_window_composite_alpha_mode_test;
+#[cfg(test)]
+mod monitor_refresh_rate_test;
 
 /// Options applied when the host creates its one native window.
 #[derive(Clone, Debug, PartialEq)]
@@ -1886,6 +1888,10 @@ fn live_presentation_surface(state: Arc<ProviderState>) -> WgpuPresentationSurfa
     };
 }
 
+fn monitor_refresh_rate(millihertz: Option<u32>) -> f64 {
+    return millihertz.filter(|rate| *rate > 0).map_or(-1.0, |rate| f64::from(rate) / 1000.0);
+}
+
 fn monitor_to_screen(
     monitor: &winit::monitor::MonitorHandle,
     primary: bool,
@@ -1907,6 +1913,7 @@ fn monitor_to_screen(
     screen.is_primary = primary;
     screen.physical_width = f64::from(physical.width);
     screen.physical_height = f64::from(physical.height);
+    screen.refresh_rate = monitor_refresh_rate(monitor.refresh_rate_millihertz());
     screen.label = monitor.name().unwrap_or_default();
     return screen;
 }

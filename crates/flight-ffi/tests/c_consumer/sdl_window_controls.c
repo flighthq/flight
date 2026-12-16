@@ -191,6 +191,11 @@ int main(int argc, char **argv) {
   if (has_screen_modes) {
     void *screen_mode = flight_get_screen_mode_list_item(screen_modes, 0);
     CHECK(screen_mode != NULL);
+    void *closest = flight_get_screen_closest_display_mode(
+        screen_modes, flight_get_screen_mode_width(screen_mode),
+        flight_get_screen_mode_height(screen_mode), flight_get_screen_mode_refresh_rate(screen_mode));
+    CHECK(closest && flight_get_screen_mode_width(closest) == flight_get_screen_mode_width(screen_mode));
+    flight_free_screen_mode(closest);
     CHECK(!flight_set_window_exclusive_fullscreen(
         window_fullscreen, win, -1.0, screen_mode));
     CHECK(flight_set_window_exclusive_fullscreen(

@@ -136,6 +136,40 @@ export function getScreenById(
   return out;
 }
 
+/** Selects by physical pixel distance then Hz. Nonpositive rates ignore refresh. Ties keep list order. */
+export function getScreenClosestDisplayMode(
+  modes: readonly ScreenMode[],
+  width: number,
+  height: number,
+  refreshRate: number,
+): ScreenMode | null {
+  if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0 || !Number.isFinite(refreshRate)) {
+    return null;
+  }
+  let best: ScreenMode | null = null;
+  let distance = Infinity;
+  let rate = Infinity;
+  for (const mode of modes) {
+    if (!Number.isFinite(mode.width) || mode.width <= 0 || !Number.isFinite(mode.height) || mode.height <= 0) continue;
+    const delta = Math.hypot(mode.width - width, mode.height - height);
+    const hz = refreshRate <= 0 ? 0 : Number.isFinite(mode.refreshRate) && mode.refreshRate > 0
+      ? Math.abs(mode.refreshRate - refreshRate) : Infinity;
+    if (best === null || delta < distance || (delta === distance && hz < rate)) {
+      best = mode;
+      distance = delta;
+      rate = hz;
+    }
+  }
+  if (best === null) return null;
+  const out = createScreenMode();
+  out.width = best.width;
+  out.height = best.height;
+  out.refreshRate = best.refreshRate;
+  out.colorDepth = best.colorDepth;
+  out.pixelFormat = best.pixelFormat;
+  return out;
+}
+
 export function getScreenContainingRect(
   hostScreenQuery: Readonly<HostScreenQueryCapability>,
   rect: Readonly<RectangleLike>,

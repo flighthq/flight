@@ -27,6 +27,7 @@ import {
   getPrimaryScreen,
   getScreenBounds,
   getScreenById,
+  getScreenClosestDisplayMode,
   getScreenContainingRect,
   getScreenCurrentMode,
   getScreenCursorPosition,
@@ -319,6 +320,21 @@ describe('getScreenById', () => {
     expect(out[EntityRuntimeKey]).not.toBe(source[EntityRuntimeKey]);
     expect(getEntityBinding(out)).toBe(outBinding);
     expect(getEntityBinding(source)).toBe(sourceBinding);
+  });
+});
+
+describe('getScreenClosestDisplayMode', () => {
+  it('chooses resolution then rate, retaining the first tie and returning an independent copy', () => {
+    const high = Object.assign(createScreenMode(), { width: 1920, height: 1080, refreshRate: 144 });
+    const low = Object.assign(createScreenMode(), { width: 1920, height: 1080, refreshRate: 60 });
+    const smaller = Object.assign(createScreenMode(), { width: 1280, height: 720, refreshRate: 60 });
+    const modes = [high, low, smaller];
+    expect(getScreenClosestDisplayMode(modes, 1919, 1080, 59.94)).toEqual(low);
+    expect(getScreenClosestDisplayMode(modes, 1919, 1080, 59.94)).not.toBe(low);
+    expect(getScreenClosestDisplayMode(modes, 1920, 1080, 102)).toEqual(high);
+    expect(getScreenClosestDisplayMode(modes, 1920, 1080, -1)).toEqual(high);
+    expect(getScreenClosestDisplayMode([], 1920, 1080, 60)).toBeNull();
+    expect(getScreenClosestDisplayMode(modes, NaN, 1080, 60)).toBeNull();
   });
 });
 

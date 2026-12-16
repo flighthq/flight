@@ -256,10 +256,19 @@ static int verify_window_controls(FlightWinitHost *host) {
   bool listed = flight_get_screen_display_modes(modes, display_mode, 1.0);
   CHECK(listed == (flight_vec_screen_mode_len(modes) > 0u));
   for (size_t index = 0; index < flight_vec_screen_mode_len(modes); ++index) {
-    CHECK(flight_get_screen_mode_width(flight_vec_screen_mode_get(modes, index)) > 0.0);
+    const void *mode = flight_vec_screen_mode_get(modes, index);
+    double width = flight_get_screen_mode_width(mode);
+    double height = flight_get_screen_mode_height(mode);
+    CHECK(width > 0.0 && height > 0.0);
+    void *closest = flight_get_screen_closest_display_mode(
+        modes, width, height, flight_get_screen_mode_refresh_rate(mode));
+    CHECK(closest && flight_get_screen_mode_width(closest) == width);
+    CHECK(flight_get_screen_mode_height(closest) == height);
+    flight_free_screen_mode(closest);
   }
   CHECK(!flight_get_screen_display_modes(modes, display_mode, 0.0));
   CHECK(flight_vec_screen_mode_len(modes) == 0u);
+  CHECK(!flight_get_screen_closest_display_mode(modes, 800.0, 600.0, 60.0));
   flight_vec_screen_mode_free(modes);
   void *unlisted = flight_create_screen_mode();
   CHECK(unlisted);

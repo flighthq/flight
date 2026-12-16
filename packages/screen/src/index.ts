@@ -14,6 +14,7 @@ export {
   getPrimaryScreen,
   getScreenBounds,
   getScreenById,
+  getScreenClosestDisplayMode,
   getScreenContainingRect,
   getScreenCurrentMode,
   getScreenCursorPosition,

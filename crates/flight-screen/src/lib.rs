@@ -49,6 +49,7 @@ pub use contract::get_primary_screen;
 pub use contract::get_screen_bounds;
 pub use contract::get_screen_by_id;
 pub use contract::get_screen_change_kind_string;
+pub use contract::get_screen_closest_display_mode;
 pub use contract::get_screen_color_space_string;
 pub use contract::get_screen_containing_rect;
 pub use contract::get_screen_current_mode;

@@ -654,6 +654,31 @@ mod get_screen_color_space_string {
     }
 }
 
+mod get_screen_closest_display_mode {
+    use super::*;
+
+    #[test]
+    fn prefers_dimensions_then_refresh_and_keeps_first_tie() {
+        let mut mode = create_screen_mode();
+        mode.width = 1920.0;
+        mode.height = 1080.0;
+        mode.refresh_rate = 144.0;
+        mode.pixel_format = "rgb".into();
+        let mut modes = vec![mode.clone()];
+        mode.refresh_rate = 60.0;
+        modes.push(mode.clone());
+        mode.width = 1280.0;
+        modes.push(mode);
+        let pick = |rate| get_screen_closest_display_mode(&modes, 1919.0, 1080.0, rate);
+        assert_eq!(pick(59.94), Some(modes[1].clone()));
+        assert_eq!(pick(102.0), Some(modes[0].clone()));
+        assert_eq!(pick(-1.0), Some(modes[0].clone()));
+        assert!(pick(f64::NAN).is_none());
+        assert!(get_screen_closest_display_mode(&Vec::new(), 1.0, 1.0, 60.0).is_none());
+        assert!(get_screen_closest_display_mode(&modes, 0.0, 1.0, 60.0).is_none());
+    }
+}
+
 mod get_screen_containing_rect {
     use super::*;
 

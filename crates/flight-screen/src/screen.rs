@@ -618,6 +618,39 @@ pub fn get_screen_change_kind_string(value: ScreenChangeKind) -> &'static str {
     };
 }
 
+/// Selects from enumerated modes by distance in physical pixels, then by distance in Hz.
+/// A nonpositive rate ignores refresh. Ties keep the first listed mode.
+pub fn get_screen_closest_display_mode(
+    modes: &Vec<ScreenMode>,
+    width: f64,
+    height: f64,
+    refresh_rate: f64,
+) -> Option<ScreenMode> {
+    if !width.is_finite() || width <= 0.0 || !height.is_finite() || height <= 0.0 || !refresh_rate.is_finite() {
+        return None;
+    }
+    let mut best = None;
+    let mut score = (f64::INFINITY, f64::INFINITY);
+    for mode in modes {
+        if !mode.width.is_finite() || mode.width <= 0.0 || !mode.height.is_finite() || mode.height <= 0.0 {
+            continue;
+        }
+        let rate = if refresh_rate <= 0.0 {
+            0.0
+        } else if mode.refresh_rate.is_finite() && mode.refresh_rate > 0.0 {
+            (mode.refresh_rate - refresh_rate).abs()
+        } else {
+            f64::INFINITY
+        };
+        let candidate = ((mode.width - width).hypot(mode.height - height), rate);
+        if best.is_none() || candidate < score {
+            score = candidate;
+            best = Some(mode);
+        }
+    }
+    return best.cloned();
+}
+
 // flight-lint: allow(conform-extra) D9e: Rust string-table helper for the TS ScreenColorSpace string union; the TS package exports no get_/parse_ free functions
 pub fn get_screen_color_space_string(value: ScreenColorSpace) -> &'static str {
     return match value {
