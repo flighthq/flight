@@ -14,9 +14,11 @@ use flight_stream::{
 };
 use futures::channel::oneshot;
 use futures::future::{Either, select};
-use sdl3::dialog::{self, DialogFileFilter};
 use sdl3::messagebox::{self, ButtonData, ClickedButton, MessageBoxButtonFlag, MessageBoxFlag};
+use sdl3::sys::dialog::SDL_FileDialogType;
 use sdl3::video::Window;
+
+mod picker;
 
 type DialogJob = Box<dyn FnOnce() + Send>;
 
@@ -39,34 +41,32 @@ pub(crate) fn create_service_dialog_capabilities(
         directory_open: Some(HostDirectoryOpenDialogCapability {
             provider: provider.clone(),
             open: Arc::new(move |options| {
-                submit_dialog(
-                    &directory,
-                    options.and_then(|options| options.signal.clone()),
-                    |resolve| {
-                        dialog::show_open_folder_dialog(
-                            None::<&Path>,
-                            false,
-                            None::<&Window>,
-                            Box::new(move |paths, _| {
-                                resolve(Ok(match paths {
-                                    Ok(paths) => match paths.first() {
-                                        Some(path) => match selected_path(
-                                            path,
-                                            FileDialogHandleKind::Directory,
-                                        ) {
+                let options = options.cloned().unwrap_or_default();
+                submit_dialog(&directory, options.signal, move |resolve| {
+                    picker::show_picker(
+                        SDL_FileDialogType::OPENFOLDER,
+                        options.title,
+                        options.starting_directory,
+                        false,
+                        Vec::new(),
+                        Box::new(move |paths| {
+                            resolve(Ok(match paths {
+                                Ok(paths) => match paths.first() {
+                                    Some(path) => {
+                                        match selected_path(path, FileDialogHandleKind::Directory) {
                                             Some(handle) => DirectoryOpenDialogResult::Selected(
                                                 FileDialogHandleSelection { handle },
                                             ),
                                             None => DirectoryOpenDialogResult::DirectoryOpenFailed,
-                                        },
-                                        None => DirectoryOpenDialogResult::Cancelled,
-                                    },
-                                    Err(_) => DirectoryOpenDialogResult::DirectoryOpenFailed,
-                                }));
-                            }),
-                        );
-                    },
-                )
+                                        }
+                                    }
+                                    None => DirectoryOpenDialogResult::Cancelled,
+                                },
+                                Err(_) => DirectoryOpenDialogResult::DirectoryOpenFailed,
+                            }));
+                        }),
+                    );
+                })
             }),
         }),
         file_open: Some(HostFileOpenDialogCapability {
@@ -173,16 +173,13 @@ fn open_files(
             return;
         }
     };
-    let sdl_filters: Vec<_> = filters
-        .iter()
-        .map(|(name, pattern)| DialogFileFilter { name, pattern })
-        .collect();
-    let _ = dialog::show_open_file_dialog(
-        &sdl_filters,
-        None::<&Path>,
+    picker::show_picker(
+        SDL_FileDialogType::OPENFILE,
+        options.title,
+        options.starting_directory,
         options.multiple.unwrap_or(false),
-        None::<&Window>,
-        Box::new(move |paths, _| {
+        filters,
+        Box::new(move |paths| {
             resolve(Ok(match paths {
                 Ok(paths) if paths.is_empty() => FileOpenDialogResult::Cancelled,
                 Ok(paths) => match paths.iter().map(|path| selected_open_file(path)).collect() {
@@ -285,15 +282,22 @@ fn save_file(
         )));
         return;
     }
-    let sdl_filters: Vec<_> = filters
-        .iter()
-        .map(|(name, pattern)| DialogFileFilter { name, pattern })
-        .collect();
-    let _ = dialog::show_save_file_dialog(
-        &sdl_filters,
-        options.default_name.map(PathBuf::from),
-        None::<&Window>,
-        Box::new(move |paths, _| {
+    let location = match (options.starting_directory, options.default_name) {
+        (Some(root), Some(name)) => Some(
+            PathBuf::from(root)
+                .join(name)
+                .to_string_lossy()
+                .into_owned(),
+        ),
+        (root, name) => root.or(name),
+    };
+    picker::show_picker(
+        SDL_FileDialogType::SAVEFILE,
+        options.title,
+        location,
+        false,
+        filters,
+        Box::new(move |paths| {
             resolve(Ok(match paths {
                 Ok(paths) => match paths.first() {
                     Some(path) => match selected_path(path, FileDialogHandleKind::File) {

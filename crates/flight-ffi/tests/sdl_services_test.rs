@@ -259,7 +259,24 @@ fn sdl_open_file_dialog_hands_c_a_host_issued_file_handle() {
     let zenity = bin.join("zenity");
     std::fs::write(
         &zenity,
-        "#!/bin/sh\ncase \"$1\" in\n  --version) echo 3.44.0 ;;\n  *) printf '%s\\n' \"$FLIGHT_PICKED_FILE\" ;;\nesac\n",
+        r#"#!/bin/sh
+if [ "$1" = --version ]; then echo 3.44.0; exit 0; fi
+mode=open
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --directory) mode=directory ;;
+        --save) mode=save ;;
+        --title) shift; title=$1 ;;
+        --filename) shift; location=$1 ;;
+    esac
+    shift
+done
+case "$mode:$title:$location" in
+    "open:Read files:$FLIGHT_START"|"save:Write file:$FLIGHT_START/new file.txt") echo "$FLIGHT_PICKED_FILE" ;;
+    "directory:Pick folder:$FLIGHT_START/") echo "$FLIGHT_START" ;;
+    *) exit 2 ;;
+esac
+"#,
     )
     .unwrap();
     let mut permissions = std::fs::metadata(&zenity).unwrap().permissions();
@@ -279,6 +296,7 @@ fn sdl_open_file_dialog_hands_c_a_host_issued_file_handle() {
         .env("SDL_VIDEODRIVER", "dummy")
         .env("SDL_FILE_DIALOG_DRIVER", "zenity")
         .env("FLIGHT_PICKED_FILE", &picked)
+        .env("FLIGHT_START", storage.canonicalize().unwrap())
         .env("PATH", path)
         .output();
     std::fs::remove_dir_all(root).unwrap();

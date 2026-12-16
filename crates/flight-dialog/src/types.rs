@@ -74,6 +74,10 @@ pub struct FileDialogHandleOperations {
 /// Options for `show_open_file_dialog` (TS `OpenFileDialogOptions`). Plain record.
 #[derive(Clone, Default)]
 pub struct OpenFileDialogOptions {
+    /// Native picker title where the platform supports it.
+    pub title: Option<String>,
+    /// Initial directory. This hint grants no permission to access a file.
+    pub starting_directory: Option<String>,
     pub filters: Option<Vec<FileDialogFilter>>,
     pub multiple: Option<bool>,
     pub signal: Option<AbortSignal>,
@@ -82,12 +86,20 @@ pub struct OpenFileDialogOptions {
 /// Options for `show_open_directory_dialog` (TS `OpenDirectoryDialogOptions`). Plain record.
 #[derive(Clone, Default)]
 pub struct OpenDirectoryDialogOptions {
+    /// Native picker title where the platform supports it.
+    pub title: Option<String>,
+    /// Initial directory. This hint grants no permission to access a file.
+    pub starting_directory: Option<String>,
     pub signal: Option<AbortSignal>,
 }
 
 /// Options for `show_save_file_dialog` (TS `SaveFileDialogOptions`). Plain record.
 #[derive(Clone, Default)]
 pub struct SaveFileDialogOptions {
+    /// Native picker title where the platform supports it.
+    pub title: Option<String>,
+    /// Initial directory. This hint grants no permission to access a file.
+    pub starting_directory: Option<String>,
     pub default_name: Option<String>,
     pub filters: Option<Vec<FileDialogFilter>>,
     pub signal: Option<AbortSignal>,

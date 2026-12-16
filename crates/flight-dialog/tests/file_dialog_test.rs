@@ -328,6 +328,8 @@ mod show_open_directory_dialog {
         };
         let controller = create_abort_controller();
         let options = OpenDirectoryDialogOptions {
+            title: Some("Choose".into()),
+            starting_directory: Some("/tmp".into()),
             signal: Some(controller.signal.clone()),
         };
         block_on(show_open_directory_dialog(&host, Some(&options))).unwrap();
@@ -360,6 +362,8 @@ mod show_open_file_dialog {
         };
         let controller = create_abort_controller();
         let options = OpenFileDialogOptions {
+            title: Some("Choose".into()),
+            starting_directory: Some("/tmp".into()),
             filters: None,
             multiple: Some(true),
             signal: Some(controller.signal.clone()),
@@ -427,6 +431,8 @@ mod show_open_file_dialog {
             vec![".jpg".to_string(), ".jpeg".to_string()],
         );
         let options = OpenFileDialogOptions {
+            title: Some("Choose".into()),
+            starting_directory: Some("/tmp".into()),
             filters: Some(vec![FileDialogFilter {
                 accept,
                 name: "Images".to_string(),

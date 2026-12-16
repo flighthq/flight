@@ -59,6 +59,8 @@ int main(int argc, char **argv) {
   void *options = flight_create_open_file_dialog_options();
   CHECK(open_dialog != NULL && options != NULL);
 
+  CHECK(flight_set_open_file_dialog_options_title(options, "Read files"));
+  CHECK(flight_set_open_file_dialog_options_starting_directory(options, argv[1]));
   struct pointer_result shown = {0};
   flight_show_open_file_dialog(open_dialog, options, complete_pointer, &shown);
   CHECK(pump_until(host, &shown.calls) == 0);
@@ -121,6 +123,9 @@ int main(int argc, char **argv) {
   void *save_dialog = flight_get_sdl_service_host_file_save_dialog(host);
   void *save_options = flight_create_save_file_dialog_options();
   CHECK(save_dialog != NULL && save_options != NULL);
+  CHECK(flight_set_save_file_dialog_options_title(save_options, "Write file"));
+  CHECK(flight_set_save_file_dialog_options_starting_directory(save_options, argv[1]));
+  CHECK(flight_set_save_file_dialog_options_default_name(save_options, "new file.txt"));
   struct pointer_result saved = {0};
   flight_show_save_file_dialog(save_dialog, save_options, complete_pointer, &saved);
   CHECK(pump_until(host, &saved.calls) == 0);
@@ -138,6 +143,18 @@ int main(int argc, char **argv) {
   flight_free_string(save_path);
   flight_free_file_dialog_handle_ref(save_handle);
   flight_free_save_file_dialog_options(save_options);
+  void *directory = flight_get_sdl_service_host_directory_open_dialog(host);
+  void *dir_options = flight_create_open_directory_dialog_options();
+  CHECK(directory && dir_options);
+  CHECK(flight_set_open_directory_dialog_options_title(dir_options, "Pick folder"));
+  CHECK(flight_set_open_directory_dialog_options_starting_directory(dir_options, argv[1]));
+  struct pointer_result selected = {0};
+  flight_show_open_directory_dialog(directory, dir_options, complete_pointer, &selected);
+  CHECK(pump_until(host, &selected.calls) == 0);
+  CHECK(!selected.error && selected.value);
+  CHECK(flight_get_directory_open_dialog_result_variant(selected.value) == 0);
+  flight_free_directory_open_dialog_result(selected.value);
+  flight_free_open_directory_dialog_options(dir_options);
   CHECK(flight_destroy_sdl_service_host(host));
   printf("flight-ffi SDL file dialog host: ok\n");
   return 0;

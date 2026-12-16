@@ -220,7 +220,10 @@ SDL's own clipboard implementation and requires no user interaction.
 | `image_open`, `photo_capture`, `prompt`, `video_capture` | no | their image/media or text-entry result shapes exceed the SDL core pickers |
 
 The creator-thread pump opens queued dialogs. File and directory pickers use SDL's asynchronous
-callbacks. Message boxes block the pump until dismissed. Picker results retain ordered selections
+callbacks. Open, save and directory options forward `title` and `starting_directory` to
+the platform picker. A save request joins its plain `default_name` to that directory when both
+are supplied. These hints grant no access and individual picker backends may ignore them.
+Message boxes block the pump until dismissed. Picker results retain ordered selections
 and report cancellation separately from failure. Android content URIs do not carry native path
 authority and cannot produce a native path handle. Filters require explicit filename extensions.
 Destroying the service owner settles queued and in-flight provider futures. SDL does not offer a
