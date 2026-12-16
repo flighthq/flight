@@ -5,6 +5,7 @@ export * from './explainMorphShapeGradientEndpoints.ts';
 export * from './explainShapeTessellation.ts';
 export * from './morphShape.ts';
 export * from './morphShapeAnimation.ts';
+export * from './morphShapeBindings.ts';
 export * from './morphShapePaint.ts';
 export * from './registerDefaultShapeBoundsCommands.ts';
 export * from './scale9Shape.ts';

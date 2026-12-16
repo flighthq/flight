@@ -3,6 +3,13 @@ import type { Path, PathMorph } from '@flighthq/path/contract';
 
 import type { Shape, ShapeData, ShapeRuntime } from './Shape.ts';
 
+// The owner is weak so a saved binding list cannot keep its shape alive.
+export interface MorphShapeBindingSnapshot<T> {
+  readonly layout: readonly (number | string)[];
+  readonly owner: WeakRef<MorphShape>;
+  readonly values: readonly T[];
+}
+
 export interface MorphShapePathBinding {
   readonly morph: Readonly<PathMorph>;
   readonly path: Path;
@@ -102,7 +109,7 @@ export type MorphShapePaintBinding =
 // appended by the MorphShape paint helpers and are discarded when that command stream is cleared or
 // replaced. Every live value is retained by ordinary Shape commands, so renderers need no morph branch.
 export interface MorphShapeData extends ShapeData {
-  readonly morph: Readonly<PathMorph>;
+  morph: Readonly<PathMorph>;
   readonly path: Path;
   readonly paintBindings: MorphShapePaintBinding[];
   readonly pathBindings: MorphShapePathBinding[];

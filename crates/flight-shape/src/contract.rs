@@ -6,6 +6,7 @@ pub use crate::explain_morph_shape_gradient_endpoints::*;
 pub use crate::explain_shape_tessellation::*;
 pub use crate::morph_shape::*;
 pub use crate::morph_shape_animation::*;
+pub use crate::morph_shape_bindings::*;
 pub use crate::morph_shape_paint::*;
 pub use crate::register_default_shape_bounds_commands::*;
 pub use crate::scale9_shape::*;

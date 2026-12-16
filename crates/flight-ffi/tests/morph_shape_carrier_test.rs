@@ -44,6 +44,11 @@ fn path_morph_uses_one_shared_handle_across_morph_shape_apis() {
         "shape\tappendMorphShapePath\tgenerated\t",
         "shape\tcreateMorphShape\tgenerated\t",
         "shape\tcreateMorphShapeData\tgenerated\t",
+        "shape\tsetMorphShapePrimaryMorph\tgenerated\t",
+        "shape\tsaveMorphShapePathBindings\tgenerated\t",
+        "shape\tsaveMorphShapePaintBindings\tgenerated\t",
+        "shape\trestoreMorphShapePathBindings\tgenerated\t",
+        "shape\trestoreMorphShapePaintBindings\tgenerated\t",
     ] {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }

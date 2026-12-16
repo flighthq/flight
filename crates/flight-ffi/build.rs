@@ -5011,6 +5011,20 @@ pub fn generate(config: GenerateConfig) {
                     .insert(format!("{dir_name}|{}", func.name), carrier);
                 continue;
             }
+            // The existing typed node accessors supply these operations and their C names.
+            if dir_name == "flight-shape"
+                && let Some((_, symbol)) = morph_binding_carriers::OPERATIONS
+                    .iter()
+                    .find(|(name, _)| *name == func.name)
+            {
+                census_decisions.generated.insert(
+                    format!("{dir_name}|{}", func.name),
+                    BTreeSet::from([symbol.to_string()]),
+                );
+                stats_generated_sources += 1;
+                stats_generated_wrappers += 1;
+                continue;
+            }
             if dir_name == "flight-effects-gl" && builtin_gl_effect_runners.contains(&func.name) {
                 // Generated as its one borrowed producer, `flight_get_<runner>`.
                 stats_generated_sources += 1;

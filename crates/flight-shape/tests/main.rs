@@ -10,6 +10,8 @@ mod flight_shape_explain_morph_shape_gradient_endpoints_test;
 mod flight_shape_explain_shape_tessellation_test;
 #[path = "morph_shape_animation_test.rs"]
 mod flight_shape_morph_shape_animation_test;
+#[path = "morph_shape_bindings_test.rs"]
+mod flight_shape_morph_shape_bindings_test;
 #[path = "morph_shape_paint_test.rs"]
 mod flight_shape_morph_shape_paint_test;
 #[path = "morph_shape_test.rs"]

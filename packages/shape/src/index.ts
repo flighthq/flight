@@ -9,6 +9,7 @@ export {
   applyMorphShapeAnimationSample,
   createMorphShapeAnimationTarget,
 } from './morphShapeAnimation.ts';
+export * from './morphShapeBindings.ts';
 export * from './morphShapePaint.ts';
 export * from './registerDefaultShapeBoundsCommands.ts';
 export { createScale9Shape, createScale9ShapeData } from './scale9Shape.ts';
