@@ -190,12 +190,18 @@ fn enable_sdl_screen_saver() -> bool {
 
 /// SDL otherwise starts video with the screen saver suspended, before any owner takes a hold.
 pub(crate) fn initialize_sdl_video(sdl: &sdl3::Sdl) -> Result<sdl3::VideoSubsystem, sdl3::Error> {
-    const HINT: &str = "SDL_VIDEO_ALLOW_SCREENSAVER";
-    // SDL accepts equal-priority writes. Preserve even a default-priority application choice.
-    if sdl3::hint::get(HINT).is_none() {
-        let _ = sdl3::hint::set_with_priority(HINT, "1", &sdl3::hint::Hint::Default);
+    use sdl3::sys::init::{SDL_INIT_VIDEO, SDL_WasInit};
+
+    // SAFETY: SDL_WasInit only queries the initialized subsystems.
+    let first_start = unsafe { SDL_WasInit(SDL_INIT_VIDEO) }.value() == 0;
+    let use_default = first_start && sdl3::hint::get("SDL_VIDEO_ALLOW_SCREENSAVER").is_none();
+    // Let SDL finish X11 startup before changing the switch. Setting the hint up front
+    // can leave the initial clipboard formats unavailable on the first service pump.
+    let video = sdl.video()?;
+    if use_default {
+        let _ = enable_sdl_screen_saver();
     }
-    return sdl.video();
+    return Ok(video);
 }
 
 pub(crate) fn is_sdl_keep_awake_active(state: &SdlKeepAwakeState) -> bool {

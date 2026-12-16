@@ -53,7 +53,7 @@ fn main() {
         return;
     }
     // Each case needs a fresh SDL environment and a first video owner.
-    for case in ["default", "application", "environment"] {
+    for case in ["default", "application", "environment", "existing"] {
         let mut child = std::process::Command::new(std::env::current_exe().unwrap());
         child.env("FLIGHT_TEST_SDL_SCREENSAVER", case);
         child.env_remove("SDL_VIDEO_ALLOW_SCREENSAVER");
@@ -643,6 +643,13 @@ fn test_screen_saver_startup(case: &str) {
                 &sdl3::hint::Hint::Default
             ));
         }
+        // An existing video owner may already be inhibiting sleep without setting a hint.
+        let _existing = (case == "existing").then(|| {
+            let sdl = sdl3::init().unwrap();
+            let video = sdl.video().unwrap();
+            assert!(!is_screen_saver_enabled());
+            return video;
+        });
         let enabled = if window {
             let owner = flight_host_sdl::create_sdl_event_loop().unwrap();
             let enabled = is_screen_saver_enabled();
@@ -651,6 +658,9 @@ fn test_screen_saver_startup(case: &str) {
         } else {
             let host = create_power_service_host(&root, "startup");
             let enabled = is_screen_saver_enabled();
+            if case == "default" {
+                assert_eq!(sdl3::hint::get("SDL_VIDEO_ALLOW_SCREENSAVER"), None);
+            }
             if enabled {
                 // Dummy refuses inhibition. A failed acquisition must restore the switch.
                 let capability = get_keep_awake(&host);
