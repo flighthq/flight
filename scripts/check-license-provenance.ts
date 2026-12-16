@@ -231,7 +231,7 @@ function dispositionOf(
   escapeLines: readonly Set<string>[],
   finding: Readonly<LicenseTokenMatch>,
 ): 'escape' | 'structural' | 'violation' {
-  if (path === 'LICENSE.md') return 'structural';
+  if (path === 'LICENSE.md' || path === 'NOTICE.md') return 'structural';
   if (isPackageManifest(path) && MANIFEST_LICENSE_LINE.test(line)) return 'structural';
   for (const [index, escape] of NAMED_ESCAPES.entries()) {
     if (!escape.match({ ...finding, line, path })) continue;

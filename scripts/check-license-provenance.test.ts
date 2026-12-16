@@ -30,17 +30,20 @@ describe('license and provenance declaration gate', () => {
     expect(checkLicenseProvenance([{ path: 'notes.md', text: `${parts('M', 'IT')}-0` }]).violations).toHaveLength(1);
   });
 
-  it('allows only the root notice and exact manifest property as structural sites', () => {
+  it('allows only the root notices and exact manifest property as structural sites', () => {
     const identifier = parts('M', 'IT');
     const report = checkLicenseProvenance([
       { path: 'LICENSE.md', text: identifier },
+      { path: 'NOTICE.md', text: identifier },
+      { path: 'nested/NOTICE.md', text: identifier },
       { path: 'package.json', text: `  "license": "${identifier}",` },
       { path: 'packages/example/package.json', text: `  "license": "${identifier}"` },
       { path: 'package.json', text: `  "description": "${identifier}"` },
     ]);
 
-    expect(report.structuralMatches).toBe(3);
+    expect(report.structuralMatches).toBe(4);
     expect(report.violations).toEqual([
+      { line: 1, match: identifier, path: 'nested/NOTICE.md', rule: 'license-identifier' },
       { line: 1, match: identifier, path: 'package.json', rule: 'license-identifier' },
     ]);
   });
