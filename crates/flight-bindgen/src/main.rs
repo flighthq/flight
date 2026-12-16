@@ -63,9 +63,9 @@ fn main() {
     let mut ffi_surface = ffi_dir
         .as_ref()
         .map(|dir| ffi_surface::load_ffi_surface(dir));
-    let glsl = ffi_surface.as_ref().is_some_and(|surface| {
-        surface.c.contains_key("flight_translate_glsl_to_wgsl")
-    });
+    let glsl = ffi_surface
+        .as_ref()
+        .is_some_and(|surface| surface.c.contains_key("flight_translate_glsl_to_wgsl"));
     let exports = parse::scan_binding_crates(&crates_dir, glsl);
     let owned_return_frees = ffi_dir
         .as_ref()

@@ -1999,7 +1999,10 @@ fn glsl_to_wgsl_translates_and_explains_from_c() {
         true,
         false,
     ) {
-        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "glsl translation ok");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "glsl translation ok"
+        );
     }
 }
 

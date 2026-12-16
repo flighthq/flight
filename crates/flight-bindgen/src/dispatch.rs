@@ -374,7 +374,8 @@ fn emit_dispatch_function(
     // and preserve NULL for either a failed translation or an absent diagnostic.
     if native && module_name == "GlslToWgsl" && matches!(ret_kind, ReturnKind::OptionString) {
         let params = haxe_params.join(", ");
-        let sig = format!(r#"#if (hl || cpp)
+        let sig = format!(
+            r#"#if (hl || cpp)
 extern inline function {haxe_name}({params}):Null<String> {{
 #if hl
     var raw = flight._hl._fn.{module_name}.{haxe_name}(@:privateAccess source.toUtf8(), stage);
@@ -389,7 +390,8 @@ extern inline function {haxe_name}({params}):Null<String> {{
 #end
     return value;
 }}
-#end"#);
+#end"#
+        );
         return Some((sig, haxe_name));
     }
     let has_return = haxe_ret != "Void";

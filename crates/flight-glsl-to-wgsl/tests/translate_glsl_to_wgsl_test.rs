@@ -13,7 +13,10 @@ layout(set = 1, binding = 1) uniform sampler source_sampler;
 void main() { color = texture(sampler2D(source_image, source_sampler), uv); }
 "#
         );
-        assert_eq!(explain_glsl_to_wgsl(&source, GlslShaderStage::Fragment), None);
+        assert_eq!(
+            explain_glsl_to_wgsl(&source, GlslShaderStage::Fragment),
+            None
+        );
         let wgsl = translate_glsl_to_wgsl(&source, GlslShaderStage::Fragment).unwrap();
         let module = naga::front::wgsl::parse_str(&wgsl).unwrap();
         assert_eq!(module.entry_points[0].stage, naga::ShaderStage::Fragment);
@@ -36,7 +39,10 @@ fn rejects_legacy_glsl_and_invalid_source() {
     ] {
         let diagnostic = translate_glsl_to_wgsl(source, GlslShaderStage::Fragment).unwrap_err();
         assert!(!diagnostic.is_empty());
-        assert_eq!(explain_glsl_to_wgsl(source, GlslShaderStage::Fragment), Some(diagnostic));
+        assert_eq!(
+            explain_glsl_to_wgsl(source, GlslShaderStage::Fragment),
+            Some(diagnostic)
+        );
     }
 }
 

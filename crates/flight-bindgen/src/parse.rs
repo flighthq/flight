@@ -569,7 +569,9 @@ pub fn scan_binding_crates(crates_dir: &Path, glsl: bool) -> Vec<CrateExports> {
         let mut exported_fns = Vec::new();
         for mut func in fns {
             // Mirror the generated C wrapper's Result<String, String> -> nullable string.
-            if func.name == "translate_glsl_to_wgsl" && func.ret.as_deref() == Some("Result<String, String>") {
+            if func.name == "translate_glsl_to_wgsl"
+                && func.ret.as_deref() == Some("Result<String, String>")
+            {
                 func.ret = Some("Option<String>".into());
             }
             if SKIP_FN_PREFIXES.iter().any(|p| func.name.starts_with(p)) {
