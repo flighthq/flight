@@ -570,6 +570,29 @@ pub unsafe extern "C" fn flight_get_winit_host_preferred_locale(
     return ffi_preferred_locale(capability, index);
 }
 
+fn ffi_winit_pointer_window(host: *mut FfiWinitHostHandle) -> *mut FfiNativeWindowHandle {
+    return ffi_find_winit_host(host.addr()).map_or(std::ptr::null_mut(), |entry| entry.window.get());
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Requests pointer lock (true) or release (false) for the host window. False rejects an invalid, stale or wrong-thread host or an unread request. Pump and poll for the outcome."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_request_winit_host_pointer_lock(
+    host: *mut FfiWinitHostHandle,
+    enabled: bool,
+) -> bool {
+    return unsafe { flight_request_native_window_pointer_lock(ffi_winit_pointer_window(host), enabled) };
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Returns -2 for an invalid host or no request, -1 while pending. Consumes a completed outcome once: 0 success, 1 unavailable, 2 denied, 3 failed, 4 target missing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_poll_winit_host_pointer_lock(
+    host: *mut FfiWinitHostHandle,
+) -> i32 {
+    return unsafe { flight_poll_native_window_pointer_lock(ffi_winit_pointer_window(host)) };
+}
+
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
 #[doc = "flight-ffi contract|Sets the native window cursor from a borrowed UTF-8 CSS cursor name. NULL restores the platform default, `none` hides the cursor and an unknown name uses the default. Returns false for invalid UTF-8 or an invalid, stale or wrong-thread host."]
 #[doc = "flight-ffi nullable|cursor"]

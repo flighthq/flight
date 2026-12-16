@@ -837,6 +837,30 @@ pub unsafe extern "C" fn flight_get_sdl_host_preferred_locale(
     return ffi_preferred_locale(capability, index);
 }
 
+fn ffi_sdl_pointer_window(host: *const FfiSdlGlHostHandle) -> *mut FfiNativeWindowHandle {
+    return ffi_find_sdl_wgpu_compat(host.addr()).map(|entry| entry.window.get())
+        .or_else(|| ffi_sdl_gl_compat_window(host.addr())).unwrap_or(std::ptr::null_mut());
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Requests pointer lock (true) or release (false) for the host window. False rejects an invalid, stale or wrong-thread host or an unread request. Pump and poll for the outcome."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_request_sdl_host_pointer_lock(
+    host: *const FfiSdlGlHostHandle,
+    enabled: bool,
+) -> bool {
+    return unsafe { flight_request_native_window_pointer_lock(ffi_sdl_pointer_window(host), enabled) };
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Returns -2 for an invalid host or no request, -1 while pending. Consumes a completed outcome once: 0 success, 1 unavailable, 2 denied, 3 failed, 4 target missing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_poll_sdl_host_pointer_lock(
+    host: *const FfiSdlGlHostHandle,
+) -> i32 {
+    return unsafe { flight_poll_native_window_pointer_lock(ffi_sdl_pointer_window(host)) };
+}
+
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
 #[doc = "flight-ffi contract|Lends the SDL window host's HostPowerCapabilities on its creator thread. A refused host returns NULL."]
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]

@@ -299,6 +299,16 @@ int main(int argc, char **argv) {
   }
   CHECK(bounds_width(geometry, win) == 200.0f);
 
+  CHECK(flight_poll_sdl_host_pointer_lock(host) == -2);
+  for (int enabled = 1; enabled >= 0; --enabled) {
+    CHECK(flight_request_sdl_host_pointer_lock(host, enabled != 0));
+    CHECK(!flight_request_sdl_host_pointer_lock(host, false));
+    CHECK(flight_poll_sdl_host_pointer_lock(host) == -1);
+    CHECK(flight_pump_sdl_host(host, NULL) == 0);
+    CHECK(flight_poll_sdl_host_pointer_lock(host) == 0);
+    CHECK(flight_poll_sdl_host_pointer_lock(host) == -2);
+  }
+
   /* Pointer lock refuses a target this host did not mint, before any pump. */
   void *state = flight_create_app_pointer_lock_state();
   void *foreign = flight_create_input_target_handle();

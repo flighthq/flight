@@ -19,6 +19,13 @@ class NativeWinitWindowRuntime {
 			locales.push(tag);
 		}
 		require(locales.join(",") == "fr-CA,fr,en-US", "Incomplete locale preferences");
+		require(flight.HostWinit.requestWinitHostPointerLock(live, true), "Lock request refused");
+		var result = flight.HostWinit.pollWinitHostPointerLock(live);
+		require(result == 0 || result == 3, "Invalid lock outcome");
+		if (result == 0) {
+			require(flight.HostWinit.requestWinitHostPointerLock(live, false), "Release refused");
+			require(flight.HostWinit.pollWinitHostPointerLock(live) == 0, "Release failed");
+		}
 		var probe = flight.App.createAppWindow();
 		var focus = flight.HostWinit.getWinitHostWindowFocusCapability(live);
 		var fullscreen = flight.HostWinit.getWinitHostWindowFullscreenCapability(live);

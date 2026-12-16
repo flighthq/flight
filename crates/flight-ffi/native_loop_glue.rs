@@ -72,6 +72,7 @@ struct FfiNativeWindowOwner {
     id: u64,
     backend: std::cell::RefCell<Option<FfiNativeWindowBackend>>,
     carriers: std::cell::RefCell<Vec<Box<FfiNativeWindowCarrier>>>,
+    pointer_lock: std::cell::RefCell<Option<FfiPointerLockChange>>,
     // Set once this window's backend reports exit (its close was accepted). The loop stops pumping
     // it, and the caller destroys it while the loop's other windows keep running.
     exit_code: std::cell::Cell<Option<i32>>,
@@ -159,6 +160,7 @@ fn ffi_create_native_window(
         id,
         backend: std::cell::RefCell::new(Some(backend)),
         carriers: std::cell::RefCell::new(Vec::new()),
+        pointer_lock: std::cell::RefCell::new(None),
         exit_code: std::cell::Cell::new(None),
     }));
     let Ok(mut windows) = loop_owner.windows.try_borrow_mut() else {
@@ -212,6 +214,70 @@ fn ffi_get_native_window_carrier<T: 'static>(window: *const FfiNativeWindowHandl
             return ffi_tag_direct_handle(pointer, FFI_NATIVE_WINDOW_CARRIER_TOKEN_TAG);
         })
         .map_or(std::ptr::null(), std::ptr::without_provenance);
+}
+
+// SDL enqueues the command when the capability is called. Winit applies it immediately.
+// Keep just one result per window so a later request cannot overwrite an unread outcome.
+type FfiPointerLockChange = std::pin::Pin<Box<dyn std::future::Future<Output = i32>>>;
+
+fn ffi_request_pointer_lock(window: *const FfiNativeWindowHandle, enabled: bool) -> Option<()> {
+    let pointer = ffi_native_window_pointer(window)?;
+    let owner = unsafe { pointer.as_ref() }?;
+    let mut slot = owner.pointer_lock.try_borrow_mut().ok()?;
+    if slot.is_some() {
+        return None;
+    }
+    let capability = ffi_native_window_carrier_value::<flight_sdk::HostInputPointerLockCapability>(owner)?;
+    let change: FfiPointerLockChange = if enabled {
+        let target = ffi_native_window_carrier_value::<flight_sdk::Ref<flight_sdk::InputTargetHandle>>(owner)?;
+        let target = target.try_read().ok()?;
+        let result = (capability.request)(&target);
+        Box::pin(async move { result.await.reason as i32 })
+    } else {
+        let result = (capability.exit)();
+        Box::pin(async move {
+            match result.await.reason {
+                flight_sdk::InputPointerLockExitReason::Ok => 0,
+                flight_sdk::InputPointerLockExitReason::ApiUnavailable => 1,
+                flight_sdk::InputPointerLockExitReason::OperationFailed => 3,
+            }
+        })
+    };
+    *slot = Some(change);
+    return Some(());
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Requests pointer lock (true) or release (false) on this window. False rejects an invalid or wrong-thread window or an unread previous request. Pump and poll for the actual outcome."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_request_native_window_pointer_lock(
+    window: *const FfiNativeWindowHandle,
+    enabled: bool,
+) -> bool {
+    return std::panic::catch_unwind(|| ffi_request_pointer_lock(window, enabled))
+        .is_ok_and(|result| result.is_some());
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Polls without blocking. -2 means invalid window or no request, -1 pending. Consumes a completed outcome once: 0 success, 1 unavailable, 2 denied, 3 failed, 4 target missing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_poll_native_window_pointer_lock(
+    window: *const FfiNativeWindowHandle,
+) -> i32 {
+    return std::panic::catch_unwind(|| {
+        let pointer = ffi_native_window_pointer(window)?;
+        let owner = unsafe { pointer.as_ref() }?;
+        let mut slot = owner.pointer_lock.try_borrow_mut().ok()?;
+        let mut change = slot.take()?;
+        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        match change.as_mut().poll(&mut context) {
+            std::task::Poll::Ready(reason) => Some(reason),
+            std::task::Poll::Pending => {
+                *slot = Some(change);
+                Some(-1)
+            }
+        }
+    }).unwrap_or(Some(3)).unwrap_or(-2);
 }
 
 // Both desktop hosts capture the complete ordered preference list at creation.

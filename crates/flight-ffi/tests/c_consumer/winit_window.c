@@ -126,6 +126,8 @@ static int verify_foreign_thread(void *opaque) {
   CHECK(flight_get_winit_host_window_attention_capability(window->host) == NULL);
   CHECK(flight_get_winit_host_shell_external_capability(window->host) == NULL);
   CHECK(flight_create_winit_host_surface(window->host) == NULL);
+  CHECK(!flight_request_winit_host_pointer_lock(window->host, true));
+  CHECK(flight_poll_winit_host_pointer_lock(window->host) == -2);
   CHECK(!flight_enable_winit_host_screen_copy(window->host));
   CHECK(flight_create_winit_host_render_target(window->host) == NULL);
   CHECK(flight_create_wgpu_render_state(window->device, NULL) == NULL);
@@ -239,6 +241,16 @@ static int verify_window_controls(FlightWinitHost *host) {
   flight_request_window_attention(attention, window, true);
   flight_request_window_attention(attention, window, false);
 
+  CHECK(flight_poll_winit_host_pointer_lock(host) == -2);
+  CHECK(flight_request_winit_host_pointer_lock(host, true));
+  CHECK(!flight_request_winit_host_pointer_lock(host, false));
+  int result = flight_poll_winit_host_pointer_lock(host);
+  CHECK(result == 0 || result == 3);
+  CHECK(flight_poll_winit_host_pointer_lock(host) == -2);
+  if (result == 0) {
+    CHECK(flight_request_winit_host_pointer_lock(host, false));
+    CHECK(flight_poll_winit_host_pointer_lock(host) == 0);
+  }
   struct pointer_lock_completion locked = {0u, false, 0u};
   flight_lock_app_input_pointer(lock_state, pointer_lock, target, complete_pointer_lock, &locked);
   CHECK(locked.calls == 1u && !locked.has_error);
