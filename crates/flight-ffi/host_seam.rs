@@ -389,6 +389,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
         ("present_sdl_host_gl", "flight_present_sdl_host_gl"),
         ("pump_sdl_host", "flight_pump_sdl_host"),
         (
+            "force_sdl_host_gl_context_loss",
+            "flight_force_sdl_host_gl_context_loss",
+        ),
+        (
             "restore_sdl_host_gl_context",
             "flight_restore_sdl_host_gl_context",
         ),
@@ -3611,6 +3615,33 @@ pub unsafe extern "C" fn flight_make_sdl_host_gl_context_current(host: *mut FfiG
     })
     .flatten();
     return match made {
+        Some(Ok(())) => true,
+        Some(Err(failure)) => {
+            ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));
+            false
+        }
+        None => false,
+    };
+}"#,
+    },
+    HostWrapper {
+        name: "flight_force_sdl_host_gl_context_loss",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Forces loss of the SDL GL context for tests on the creator thread. Releases the old context and reports loss once until flight_restore_sdl_host_gl_context succeeds. Returns false for a refused host or a panic."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_force_sdl_host_gl_context_loss(host: *mut FfiGlContextHandle) -> bool {
+    let Some(token) = ffi_resolve_sdl_gl_host(host) else {
+        return false;
+    };
+    let result = ffi_with_sdl_gl_registry(|registry| {
+        let entry = registry.hosts.get(&token)?;
+        return ffi_with_sdl_gl_host_mut(entry, |host| {
+            return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_host_sdl::force_sdl_host_gl_context_loss(host))).ok();
+        })
+        .flatten();
+    })
+    .flatten();
+    return match result {
         Some(Ok(())) => true,
         Some(Err(failure)) => {
             ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));

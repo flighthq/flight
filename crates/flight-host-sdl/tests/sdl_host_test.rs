@@ -1654,6 +1654,12 @@ mod restore_sdl_host_gl_context {
             texture
         };
 
+        force_sdl_host_gl_context_loss(host).unwrap();
+        force_sdl_host_gl_context_loss(host).unwrap();
+        assert_eq!(*events.lock().unwrap(), ["lost"]);
+        assert!(!is_sdl_host_gl_context_current(host));
+        assert!(make_sdl_host_gl_context_current(host).is_err());
+        assert!((gl.acquire)(surface, None).is_none());
         restore_sdl_host_gl_context(host).expect("replace the context");
         assert_eq!(*events.lock().unwrap(), ["lost", "restored"]);
         assert!(is_sdl_host_gl_context_current(host));

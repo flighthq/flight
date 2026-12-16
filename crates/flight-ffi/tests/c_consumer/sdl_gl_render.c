@@ -215,6 +215,10 @@ static int verify_gl_context_restore(FlightSdlGlHost *host, void *gl_capability,
   CHECK(lost != NULL && restored != NULL);
   flight_attach_window_render_context(gl_capability, app_window, host_surface);
 
+  CHECK(flight_force_sdl_host_gl_context_loss(host));
+  CHECK(flight_force_sdl_host_gl_context_loss(host));
+  CHECK(events.lost == 1 && events.restored == 0);
+  CHECK(!flight_is_sdl_host_gl_context_current(host));
   CHECK(flight_restore_sdl_host_gl_context(host));
   CHECK(events.lost == 1 && events.restored == 1);
   CHECK(flight_is_sdl_host_gl_context_current(host));

@@ -2253,6 +2253,45 @@ fn failure(kind: SdlHostFailureKind, message: impl ToString) -> SdlHostFailure {
     };
 }
 
+/// Drops the current GL context for a deterministic loss test. The window remains live.
+/// Repeating the call while lost sends no duplicate notification. To resume rendering,
+/// call [`restore_sdl_host_gl_context`] and rebuild resources from the replacement token.
+pub fn force_sdl_host_gl_context_loss(host: &mut SdlHost) -> Result<(), SdlHostFailure> {
+    require_creator_thread(host)?;
+    if host.state.backend != SdlHostRenderBackend::Gl {
+        return Err(failure(
+            SdlHostFailureKind::GlContext,
+            "this SDL host selected the wgpu backend",
+        ));
+    }
+    if !host.state.alive.load(Ordering::Acquire) {
+        return Err(failure(
+            SdlHostFailureKind::GlContext,
+            "the SDL host is no longer live",
+        ));
+    }
+    let (Some(_window), Some(video)) = (host.native.window.as_ref(), host.native.video.as_ref())
+    else {
+        return Err(failure(
+            SdlHostFailureKind::GlContext,
+            "the SDL window is no longer live",
+        ));
+    };
+    notify_sdl_host_gl_context_lost(&host.state);
+    if host
+        .native
+        .gl_context
+        .as_ref()
+        .is_some_and(GLContext::is_current)
+    {
+        let _ = video.gl_release_current_context();
+    }
+    host.native.get_graphics_reset_status = None;
+    host.native.gl_context.take();
+    host.state.gl_token.lock().unwrap().take();
+    return Ok(());
+}
+
 // A desynchronized context presents immediately; every other context waits for vertical sync.
 fn get_sdl_gl_swap_interval(options: Option<&GlContextOptions>) -> SwapInterval {
     let desynchronized = options
@@ -2794,30 +2833,10 @@ fn require_creator_thread(host: &SdlHost) -> Result<(), SdlHostFailure> {
 /// from a fresh `acquire` on `restored`. On failure the host stays lost and no `restored` is sent,
 /// so the call may simply be repeated.
 pub fn restore_sdl_host_gl_context(host: &mut SdlHost) -> Result<(), SdlHostFailure> {
-    require_creator_thread(host)?;
-    if host.state.backend != SdlHostRenderBackend::Gl {
-        return Err(failure(
-            SdlHostFailureKind::GlContext,
-            "this SDL host selected the wgpu backend",
-        ));
-    }
-    if !host.state.alive.load(Ordering::Acquire) {
-        return Err(failure(
-            SdlHostFailureKind::GlContext,
-            "the SDL host is no longer live",
-        ));
-    }
-    let (Some(window), Some(video)) = (host.native.window.as_ref(), host.native.video.as_ref())
-    else {
-        return Err(failure(
-            SdlHostFailureKind::GlContext,
-            "the SDL window is no longer live",
-        ));
-    };
-    notify_sdl_host_gl_context_lost(&host.state);
-    let _ = video.gl_release_current_context();
-    host.native.get_graphics_reset_status = None;
-    host.native.gl_context.take();
+    force_sdl_host_gl_context_loss(host)?;
+    // Loss validates the window and video subsystem and releases only the GL context.
+    let window = host.native.window.as_ref().unwrap();
+    let video = host.native.video.as_ref().unwrap();
     configure_gl_attributes(
         video,
         host.state.gl_options.as_ref(),

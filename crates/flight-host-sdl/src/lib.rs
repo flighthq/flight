@@ -55,6 +55,7 @@ pub use contract::destroy_sdl_host;
 pub use contract::explain_sdl_host_failure;
 pub use contract::explain_sdl_host_gl_reset_detection;
 pub use contract::explain_sdl_pump_status;
+pub use contract::force_sdl_host_gl_context_loss;
 pub use contract::get_sdl_host_app_locale_capability;
 pub use contract::get_sdl_host_app_loop_capability;
 pub use contract::get_sdl_host_canvas_capabilities;
