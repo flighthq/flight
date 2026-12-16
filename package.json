@@ -142,6 +142,7 @@
     "format:check": "oxfmt --check --threads=4 .",
     "functional": "npm run dev:functional",
     "haxe:check": "bash ./scripts/check-haxe-bindings.sh",
+    "haxe:check:hosts": "bash ./scripts/check-haxe-bindings.sh --all-host-sections",
     "haxe:generate": "bash ./scripts/generate-haxe-bindings.sh",
     "haxe:native-byte-result": "bash ./scripts/check-haxe-native-byte-result.sh",
     "haxe:native-direct-enum-fields": "bash ./scripts/check-haxe-native-direct-enum-fields.sh",

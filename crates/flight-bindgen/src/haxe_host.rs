@@ -10,7 +10,6 @@ use crate::ffi_surface::{
 use crate::haxe_common::{NATIVE_ONLY_FACADE_MARKER, NATIVE_ONLY_GUARD, write_if_changed};
 use crate::parse::to_camel_case;
 
-const HEADLESS_GUARD: &str = "FLIGHT_HOST_HEADLESS";
 const LEGACY_HEADLESS_OPAQUE_TYPES: &[&str] = &[
     "HeadlessHost",
     "HeadlessHostOptions",
@@ -61,6 +60,7 @@ struct HostFunction {
     params: Vec<(String, Value)>,
     ret: Value,
     owned_string: bool,
+    borrowed_return: bool,
 }
 
 struct HostProfile {
@@ -429,10 +429,16 @@ fn return_host_type(
     if ownership_type.contains("Bitmap") {
         return HostType::Existing("Bitmap".to_string());
     }
+    // A section's own handle names its feature (`FfiSdlWindowHandle`). An SDK type may share the
+    // word (`flight_sdk::GlScreenRenderTarget` under `FLIGHT_GL`) and keeps its typed module; one no
+    // typed generator writes is demoted to a carrier of the same name afterwards.
     let feature = get_host_section_feature(guard);
     if let Some(name) = last_type_name(ownership_type)
         && name.contains(&feature)
     {
+        if let Some(existing) = existing_haxe_type(ownership_type) {
+            return HostType::Existing(existing);
+        }
         let name = name
             .strip_prefix("Ffi")
             .and_then(|name| name.strip_suffix("Handle"))
@@ -534,6 +540,22 @@ fn semantic_param_name(name: &str, ty: &HostType) -> String {
     return "value".to_string();
 }
 
+// flight-ffi's HashLink shim carries a typed C handle (`FlightUnixIpcInvokeCompletion *`) as
+// `_ABSTRACT(FlightUnixIpcInvokeCompletion)`, not `_BYTES`; the section's carrier for it follows the
+// shim rather than a naming rule.
+fn hl_abstract_carrier(ty: HostType, hl_type: &str) -> HostType {
+    let HostType::Opaque(name) = &ty else {
+        return ty;
+    };
+    let Some(native_name) = hl_type
+        .strip_prefix("_ABSTRACT(")
+        .and_then(|inner| inner.strip_suffix(')'))
+    else {
+        return ty;
+    };
+    return HostType::NativeAbstract(name.clone(), native_name.to_string());
+}
+
 fn returned_type_key(metadata: &HostFunctionMetadata) -> Option<String> {
     return metadata
         .ownership_type
@@ -580,6 +602,7 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
     let mut functions = Vec::new();
     for (symbol, c) in &section.c {
         let metadata = &section.functions[symbol];
+        let hl = &section.hl[symbol];
         // The raw extern generator carries host callbacks beyond the typed frame hook.
         if metadata
             .params
@@ -593,6 +616,7 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
             .and_then(|key| returned_types.get(&key))
             .cloned()
             .unwrap_or_else(|| return_host_type(guard, symbol, &c.ret, metadata));
+        let ret_type = hl_abstract_carrier(ret_type, &hl.ret);
         let ret = Value {
             ty: ret_type.clone(),
             nullable: metadata.ret.nullable,
@@ -624,9 +648,12 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
         let params = metadata
             .params
             .iter()
-            .zip(&c.params)
-            .map(|(param, c_type)| {
-                let ty = param_host_type(guard, c_type, param, &returned_types);
+            .zip(c.params.iter().zip(&hl.params))
+            .map(|(param, (c_type, hl_type))| {
+                let ty = hl_abstract_carrier(
+                    param_host_type(guard, c_type, param, &returned_types),
+                    hl_type,
+                );
                 if let HostType::Opaque(name)
                 | HostType::Callback(name, _)
                 | HostType::NativeAbstract(name, _) = &ty
@@ -668,6 +695,7 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
             ret,
             owned_string: matches!(ret_type, HostType::String)
                 && metadata.ownership.as_deref() == Some("owned-return"),
+            borrowed_return: metadata.ownership.as_deref() == Some("borrowed"),
         });
     }
     let enums = section
@@ -689,9 +717,6 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
 }
 
 fn generated_prefix(profile: &HostProfile) -> String {
-    if profile.guard == HEADLESS_GUARD {
-        return String::new();
-    }
     return format!(
         "{GENERATED_MARKER}{} */\n",
         profile
@@ -1033,24 +1058,26 @@ fn remove_marked_host_files(dir: &Path) {
 // did not write (a type bindgen's own parse does not model) would be an unresolved Haxe reference, so
 // it becomes an opaque carrier of this host section instead.
 fn demote_unwritten_existing_types(profile: &mut HostProfile, is_written: &dyn Fn(&str) -> bool) {
-    let mut demoted = BTreeSet::new();
+    // Whether a section lends the demoted carrier: a borrowed return of it anywhere keeps the loan note.
+    let mut demoted: BTreeMap<String, bool> = BTreeMap::new();
     for function in &mut profile.functions {
+        let borrowed_return = function.borrowed_return;
         let values = function
             .params
             .iter_mut()
-            .map(|(_, value)| value)
-            .chain(std::iter::once(&mut function.ret));
-        for value in values {
+            .map(|(_, value)| (value, false))
+            .chain(std::iter::once((&mut function.ret, borrowed_return)));
+        for (value, borrowed) in values {
             if let HostType::Existing(name) = &value.ty
                 && !is_written(name)
             {
-                demoted.insert(name.clone());
+                *demoted.entry(name.clone()).or_insert(false) |= borrowed;
                 value.ty = HostType::Opaque(name.clone());
             }
         }
     }
-    for name in demoted {
-        profile.opaque_types.entry(name).or_insert(false);
+    for (name, borrowed) in demoted {
+        *profile.opaque_types.entry(name).or_insert(false) |= borrowed;
     }
 }
 
@@ -1568,7 +1595,7 @@ mod tests {
             )]
             .into(),
         };
-        let profile = build_profile(HEADLESS_GUARD, &section);
+        let profile = build_profile("FLIGHT_HOST_HEADLESS", &section);
         let public = emit_public_module(&profile);
         assert!(
             public.contains("options:HeadlessHostOptions):HeadlessHostPowerPreference"),
@@ -1580,6 +1607,12 @@ mod tests {
         );
         let ty = emit_backend_opaque_type(Backend::Hl, &profile, "HeadlessHostWgpuDevice", true);
         assert!(ty.contains("Borrowed from a live HeadlessHost"), "{ty}");
+        // Marked like every host section, so the JavaScript check leaves its facades out.
+        let facade = emit_type_dispatch(&profile, "HeadlessHostWgpuDevice");
+        assert!(
+            facade.starts_with(&format!("{GENERATED_MARKER}HOST_HEADLESS */\n")),
+            "{facade}"
+        );
     }
 
     #[test]
@@ -1598,7 +1631,7 @@ mod tests {
         );
         assert_eq!(
             return_host_type(
-                HEADLESS_GUARD,
+                "FLIGHT_HOST_HEADLESS",
                 "flight_explain_headless_screen_render_target_read_back",
                 "void *",
                 &metadata,
@@ -1727,6 +1760,77 @@ mod tests {
     }
 
     #[test]
+    fn reuses_sdk_types_that_share_the_section_feature_word() {
+        let owned = function(
+            &[],
+            ("* mut flight_sdk :: GlScreenRenderTarget", true, None),
+            Some(("owned-return", "flight_sdk::GlScreenRenderTarget")),
+        );
+        assert_eq!(
+            return_host_type(
+                "FLIGHT_GL",
+                "flight_create_gl_screen_render_target",
+                "void *",
+                &owned,
+            ),
+            HostType::Existing("GlScreenRenderTarget".to_string())
+        );
+        let handle = function(
+            &[],
+            ("* mut FfiGlContextHandle", true, None),
+            Some(("owned-return", "FfiGlContextHandle")),
+        );
+        assert_eq!(
+            return_host_type("FLIGHT_GL", "flight_create_gl_context", "void *", &handle),
+            HostType::Opaque("GlContext".to_string())
+        );
+    }
+
+    #[test]
+    fn carries_a_typed_c_handle_as_the_hashlink_abstract_the_shim_binds() {
+        let symbol = "flight_free_unix_ipc_invoke_completion".to_string();
+        let section = HostSectionSurface {
+            c: [(
+                symbol.clone(),
+                FfiSignature {
+                    ret: "void".to_string(),
+                    params: vec!["FlightUnixIpcInvokeCompletion *".to_string()],
+                },
+            )]
+            .into(),
+            hl: [(
+                symbol.clone(),
+                FfiSignature {
+                    ret: "_VOID".to_string(),
+                    params: vec!["_ABSTRACT(FlightUnixIpcInvokeCompletion)".to_string()],
+                },
+            )]
+            .into(),
+            functions: [(
+                symbol,
+                function(
+                    &[("completion", "* mut FfiUnixIpcInvokeCompletion", true, None)],
+                    ("()", false, None),
+                    None,
+                ),
+            )]
+            .into(),
+            enums: BTreeMap::new(),
+        };
+        let profile = build_profile("FLIGHT_HOST_IPC_UNIX", &section);
+        let (_, completion) = &profile.functions[0].params[0];
+        assert_eq!(
+            completion.backend_type(Backend::Hl, true),
+            "Null<hl.Abstract<\"FlightUnixIpcInvokeCompletion\">>"
+        );
+        let (name, _) = profile.native_abstracts.iter().next().unwrap();
+        assert!(
+            emit_backend_opaque_type(Backend::Hl, &profile, name, false)
+                .contains("(hl.Abstract<\"FlightUnixIpcInvokeCompletion\">)")
+        );
+    }
+
+    #[test]
     fn supports_hashlink_abstract_renderer_handles() {
         let metadata = function(
             &[],
@@ -1814,6 +1918,7 @@ mod tests {
                 ],
                 ret: value("ImageDecodeOptions"),
                 owned_string: false,
+                borrowed_return: true,
             }],
             opaque_types: BTreeMap::new(),
             callback_types: BTreeMap::new(),
@@ -1837,7 +1942,8 @@ mod tests {
         );
         assert_eq!(
             profile.opaque_types,
-            BTreeMap::from([("ImageDecodeOptions".to_string(), false)])
+            BTreeMap::from([("ImageDecodeOptions".to_string(), true)]),
+            "a borrowed return keeps the demoted carrier's loan"
         );
     }
 

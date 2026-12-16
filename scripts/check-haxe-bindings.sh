@@ -4,12 +4,57 @@ set -euo pipefail
 # Validates that the generated Haxe bindings type-check cleanly on all targets.
 #
 # Generates into a temp directory, then runs haxe --no-output for HL, cpp, and JS.
+#
+# Usage: scripts/check-haxe-bindings.sh [--features <cargo-features> | --all-host-sections]
+#
+# With no argument the stock library (no host sections) is generated. `--all-host-sections`
+# enables the flight-ffi features below and then requires every guard flight-bindgen declares in
+# HOST_SECTION_GUARDS to have been written, so a guard no listed feature reaches fails the check
+# instead of going unchecked.
+
+# Together these enable every header section guard on Linux; the platform codec hosts load their
+# frameworks at run time and build everywhere.
+ALL_HOST_SECTION_FEATURES=caller-wgpu,native,host-audiotoolbox,host-gstreamer,host-headless,host-media-foundation,host-mediacodec,host-openal,host-videotoolbox,host-winit
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
-"$SCRIPT_DIR/generate-haxe-bindings.sh" "$WORK_DIR/haxe"
+GENERATE_ARGS=()
+REQUIRE_ALL_HOST_SECTIONS=false
+if [ $# -eq 1 ] && [ "$1" = --all-host-sections ]; then
+    GENERATE_ARGS=(--features "$ALL_HOST_SECTION_FEATURES")
+    REQUIRE_ALL_HOST_SECTIONS=true
+elif [ $# -eq 2 ] && [ "$1" = --features ] && [ -n "$2" ]; then
+    GENERATE_ARGS=(--features "$2")
+elif [ $# -ne 0 ]; then
+    echo "Usage: $0 [--features <cargo-features> | --all-host-sections]" >&2
+    exit 1
+fi
+
+"$SCRIPT_DIR/generate-haxe-bindings.sh" "$WORK_DIR/haxe" "${GENERATE_ARGS[@]}" 2>&1 | tee "$WORK_DIR/generate.log"
+
+if [ "$REQUIRE_ALL_HOST_SECTIONS" = true ]; then
+    echo "==> Checking every declared host section guard was generated..."
+    DECLARED_GUARDS=$(sed -n '/^pub const HOST_SECTION_GUARDS/,/^];/p' \
+        "$REPO_DIR/crates/flight-bindgen/src/ffi_surface.rs" | grep -o '"FLIGHT_[A-Z0-9_]*"' | tr -d '"')
+    if [ -z "$DECLARED_GUARDS" ]; then
+        echo "ERROR: could not read HOST_SECTION_GUARDS from flight-bindgen" >&2
+        exit 1
+    fi
+    MISSING_GUARDS=0
+    for guard in $DECLARED_GUARDS; do
+        if ! grep -Eq "^wrote [0-9]+ $guard Haxe externs" "$WORK_DIR/generate.log"; then
+            echo "ERROR: host section $guard was not generated; add its flight-ffi feature to ALL_HOST_SECTION_FEATURES" >&2
+            MISSING_GUARDS=$((MISSING_GUARDS + 1))
+        fi
+    done
+    if [ "$MISSING_GUARDS" -ne 0 ]; then
+        exit 1
+    fi
+    echo "==> All $(echo "$DECLARED_GUARDS" | wc -w) declared host section guards generated."
+fi
 
 # JavaScript-only facades are a compile error on every native target, and native-only host facades on
 # JavaScript, by design; flight-bindgen lists each set so an include of the whole package leaves out the
