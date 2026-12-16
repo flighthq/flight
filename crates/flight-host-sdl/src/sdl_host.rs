@@ -258,6 +258,7 @@ enum SdlWindowCommand {
     SetMaximumSize(u32, u32),
     SetMinimumSize(u32, u32),
     SetFrame(bool),
+    SetOpacity(f32),
     SetResizable(bool),
     SetSize(u32, u32),
     SetTitle(String),
@@ -1648,7 +1649,10 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
                 pixels: pixels.to_vec(),
             });
         })),
-        set_opacity: None,
+        set_opacity: Some(Arc::new({
+            let state = state.clone();
+            move |_window, opacity| state.enqueue(SdlWindowCommand::SetOpacity(opacity))
+        })),
         set_title: Arc::new(move |_window, title| {
             appearance_state.enqueue(SdlWindowCommand::SetTitle(title.to_string()));
         }),
@@ -3702,6 +3706,9 @@ impl SdlHost {
             SdlWindowCommand::SetFrame(enabled) => unsafe {
                 sdl3::sys::video::SDL_SetWindowBordered(window.raw(), enabled);
             },
+            SdlWindowCommand::SetOpacity(opacity) => {
+                let _ = window.set_opacity(opacity);
+            }
             SdlWindowCommand::SetResizable(enabled) => unsafe {
                 sdl3::sys::video::SDL_SetWindowResizable(window.raw(), enabled);
             },

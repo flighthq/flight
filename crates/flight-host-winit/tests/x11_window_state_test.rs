@@ -33,6 +33,30 @@ fn main() {
         _ => panic!("select X11 by unsetting WAYLAND_DISPLAY"),
     };
     let (connection, _) = x11rb::connect(None).unwrap();
+    let appearance = get_winit_host_window_appearance_capability(&host).unwrap();
+    let window = flight_app::create_app_window();
+    let opacity = connection
+        .intern_atom(false, b"_NET_WM_WINDOW_OPACITY")
+        .unwrap()
+        .reply()
+        .unwrap()
+        .atom;
+    for (alpha, expected) in [(0.5, 0x8000_0000), (1.0, u32::MAX)] {
+        flight_app::set_window_opacity(appearance, &window, alpha);
+        let reply = connection
+            .get_property(
+                false,
+                id,
+                opacity,
+                x11rb::protocol::xproto::AtomEnum::CARDINAL,
+                0,
+                1,
+            )
+            .unwrap()
+            .reply()
+            .unwrap();
+        assert_eq!(reply.value32().unwrap().next(), Some(expected));
+    }
     let atom = connection
         .intern_atom(false, b"WM_STATE")
         .unwrap()

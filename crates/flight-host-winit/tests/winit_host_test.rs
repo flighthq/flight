@@ -1293,7 +1293,7 @@ mod get_winit_host_window_appearance_capability {
 
     pub fn verify(host: &WinitHost) {
         let appearance = get_winit_host_window_appearance_capability(host).unwrap();
-        assert!(appearance.set_icon.is_none() && appearance.set_opacity.is_none());
+        assert!(appearance.set_icon.is_none());
         let window = flight_app::create_app_window();
         (appearance.set_title)(&window, TITLE);
         // A 2x2 opaque red icon; the platform keeps the previous icon if it refuses the size.

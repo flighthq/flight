@@ -241,7 +241,7 @@ struct ProviderState {
     last_raw_motion: Mutex<Option<(f64, f64)>>,
     // Reported visibility is shown-and-not-occluded; `visible_reported` deduplicates notifications.
     #[cfg(target_os = "linux")]
-    observes_x11_mapping: bool,
+    x11: Option<x11_window_state::X11WindowState>,
     shown: AtomicBool,
     occluded: AtomicBool,
     visible_reported: AtomicBool,
@@ -298,8 +298,6 @@ struct WinitEventRouter {
 mod x11_window_state;
 
 struct WinitApplication {
-    #[cfg(target_os = "linux")]
-    x11: Option<x11_window_state::X11WindowState>,
     state: Arc<ProviderState>,
     run_frame: Option<Box<dyn FnMut(f64) -> bool>>,
     frame_fired: bool,
@@ -911,6 +909,20 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
                 icon_window(&|window| window.set_window_icon(Some(icon.clone())));
             }
         })),
+        #[cfg(target_os = "linux")]
+        set_opacity: if state.x11.is_some() {
+            let state = state.clone();
+            Some(Arc::new(move |_win, opacity| {
+                if let Some(_window) = state.window()
+                    && let Some(observer) = &state.x11
+                {
+                    observer.set_opacity(opacity);
+                }
+            }))
+        } else {
+            None
+        },
+        #[cfg(not(target_os = "linux"))]
         set_opacity: None,
         set_title: Arc::new(move |_win, text| title(&|window| window.set_title(text))),
     };
@@ -1315,7 +1327,7 @@ fn create_host_for_window(
             pointer_motion_doubled: AtomicBool::new(false),
             last_raw_motion: Mutex::new(None),
             #[cfg(target_os = "linux")]
-            observes_x11_mapping: x11.is_some(),
+            x11,
             shown: AtomicBool::new(options.visible),
             occluded: AtomicBool::new(false),
             visible_reported: AtomicBool::new(options.visible),
@@ -1380,8 +1392,6 @@ fn create_host_for_window(
         event_loop: shared.clone(),
         events,
         application: WinitApplication {
-            #[cfg(target_os = "linux")]
-            x11,
             state,
             run_frame: None,
             frame_fired: false,
@@ -1936,7 +1946,7 @@ pub fn pump_winit_host(host: &mut WinitHost) -> Result<WinitPumpStatus, WinitHos
         host.application.dispatch_queued(event);
     }
     #[cfg(target_os = "linux")]
-    if let Some(observer) = &host.application.x11 {
+    if let Some(observer) = &host.application.state.x11 {
         x11_window_state::refresh_x11_window(observer, &host.application.state);
     }
     if !host.application.frame_fired && host.application.state.alive.load(Ordering::Acquire) {
@@ -2571,7 +2581,7 @@ impl ProviderState {
         // The WM can acknowledge a rapid hide/show in separate pumps. Publish the
         // actual mapping transitions once, without first echoing both requests.
         #[cfg(target_os = "linux")]
-        if self.observes_x11_mapping {
+        if self.x11.is_some() {
             return;
         }
         self.shown.store(shown, Ordering::Release);
@@ -2803,7 +2813,7 @@ impl WinitApplication {
 impl ApplicationHandler for WinitApplication {
     fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
         #[cfg(target_os = "linux")]
-        if let Some(observer) = &self.x11 {
+        if let Some(observer) = &self.state.x11 {
             x11_window_state::refresh_x11_window(observer, &self.state);
         }
         *self.state.last_raw_motion.lock().unwrap() = None;
@@ -2954,7 +2964,7 @@ impl WinitApplication {
                 // drawing so the independent winit redraw queue cannot overtake a show.
                 let requested = self.state.host_redraw_pending.swap(false, Ordering::AcqRel);
                 #[cfg(target_os = "linux")]
-                if let Some(observer) = &self.x11 {
+                if let Some(observer) = &self.state.x11 {
                     x11_window_state::refresh_x11_window(observer, &self.state);
                 } else if !requested {
                     self.state.notify_expose();

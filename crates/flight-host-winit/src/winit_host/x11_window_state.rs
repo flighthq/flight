@@ -14,6 +14,8 @@ use x11rb::wrapper::ConnectionExt as _;
 // A separate client can select notifications without consuming winit's own event queue.
 pub(super) struct X11WindowState {
     connection: RustConnection,
+    id: u32,
+    opacity: Atom,
     wm_state: Atom,
     net_wm_state: Atom,
 }
@@ -25,6 +27,12 @@ pub(super) fn observe_x11_window(window: &Window) -> Option<X11WindowState> {
         _ => return None,
     };
     let (connection, _) = x11rb::connect(None).ok()?;
+    let opacity = connection
+        .intern_atom(false, b"_NET_WM_WINDOW_OPACITY")
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
     let wm_state = connection
         .intern_atom(false, b"WM_STATE")
         .ok()?
@@ -46,6 +54,8 @@ pub(super) fn observe_x11_window(window: &Window) -> Option<X11WindowState> {
         .ok()?;
     return Some(X11WindowState {
         connection,
+        id,
+        opacity,
         wm_state,
         net_wm_state,
     });
@@ -123,4 +133,21 @@ pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderStat
 fn report_mapping(state: &ProviderState, shown: bool) {
     state.shown.store(shown, Ordering::Release);
     state.refresh_visibility();
+}
+
+impl X11WindowState {
+    pub(super) fn set_opacity(&self, opacity: f32) {
+        use x11rb::protocol::xproto::{AtomEnum, PropMode};
+        let id = self.id;
+        let value = (f64::from(opacity.clamp(0.0, 1.0)) * f64::from(u32::MAX)).round() as u32;
+        if let Ok(cookie) = self.connection.change_property32(
+            PropMode::REPLACE,
+            id,
+            self.opacity,
+            AtomEnum::CARDINAL,
+            &[value],
+        ) {
+            let _ = cookie.check();
+        }
+    }
 }

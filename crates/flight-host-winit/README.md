@@ -42,7 +42,7 @@ surface.
 
 | Contract | Filled | Borrowed getter | Notes |
 | --- | --- | --- | --- |
-| `HostWindowCapabilities.appearance` | yes | `get_winit_host_window_appearance_capability` | title; icon and opacity remain unavailable |
+| `HostWindowCapabilities.appearance` | yes | `get_winit_host_window_appearance_capability` | title, RGBA icon pixels and Linux X11 compositor opacity |
 | `focus` | yes | `get_winit_host_window_focus_capability` | focus request |
 | `fullscreen` | yes | `get_winit_host_window_fullscreen_capability` | borderless fullscreen on the current monitor |
 | `geometry` | yes | `get_winit_host_window_geometry_capability` | bounds, position, size, centering, move/resize subscriptions |

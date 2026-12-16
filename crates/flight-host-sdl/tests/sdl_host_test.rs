@@ -736,6 +736,19 @@ fn main() {
     let appearance = get_sdl_host_window_appearance_capability(&host)
         .expect("window appearance capability")
         .clone();
+    flight_app::set_window_opacity(&appearance, &app_window, 0.5);
+    assert_eq!(pump_sdl_host(&mut host).unwrap(), SdlPumpStatus::Continue);
+    if std::env::var("SDL_VIDEO_DRIVER").as_deref() == Ok("x11") {
+        let id = only_sdl_window_id();
+        // SAFETY: The only SDL window is live on this test's creator thread.
+        let opacity = unsafe {
+            sdl3::sys::video::SDL_GetWindowOpacity(sdl3::sys::video::SDL_GetWindowFromID(
+                sdl3::sys::video::SDL_WindowID(id),
+            ))
+        };
+        assert_eq!(opacity, 0.5);
+    }
+    flight_app::set_window_opacity(&appearance, &app_window, 1.0);
     assert!(!flight_app::set_window_icon_pixels(
         &appearance,
         &app_window,
