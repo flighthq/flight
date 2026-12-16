@@ -703,8 +703,17 @@ function syncManifest(): void {
     [configPath, JSON.stringify(config, null, 2) + '\n'],
   ];
   for (const [path, text] of files) {
-    if (!options.check) writeFileSync(path, text);
-    else if (readFileSync(path, 'utf8') !== text) {
+    if (!options.check) {
+      writeFileSync(path, text);
+      execFileSync(
+        join(root, 'node_modules', '.bin', 'oxfmt'),
+        ['--config', join(root, '.oxfmtrc.json'), '--write', path],
+        {
+          cwd: root,
+          stdio: 'ignore',
+        },
+      );
+    } else if (JSON.stringify(JSON.parse(readFileSync(path, 'utf8'))) !== JSON.stringify(JSON.parse(text))) {
       console.error(`${relative(root, path)} is stale; run npm run generate --workspace=packages/oop`);
       process.exitCode = 1;
     }
@@ -1721,7 +1730,13 @@ function compareWithCommitted(committed: string, staged: string): void {
 function formatOutput(): void {
   execFileSync(
     join(root, 'node_modules', '.bin', 'oxfmt'),
-    ['--config', join(root, '.oxfmtrc.json'), '--write', join(options.outDir, 'src')],
+    [
+      '--config',
+      join(root, '.oxfmtrc.json'),
+      '--write',
+      join(options.outDir, 'src'),
+      join(options.outDir, 'report.json'),
+    ],
     { cwd: root, stdio: 'ignore' },
   );
 }
