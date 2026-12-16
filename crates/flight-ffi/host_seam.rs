@@ -370,7 +370,10 @@ const SDL_FEATURE: HostFeature = HostFeature {
     c_handle: "FlightGlContext",
     lowerings: &[
         ("create_default_sdl_host_options", "flight_create_sdl_host"),
-        ("create_sdl_gl_window_options", "flight_create_sdl_host_options"),
+        (
+            "create_sdl_gl_window_options",
+            "flight_create_sdl_host_options",
+        ),
         ("create_sdl_host", "flight_create_sdl_host"),
         // The C host handle is the SDL GL context owner: creation brings it up and destruction
         // tears it down through these.
