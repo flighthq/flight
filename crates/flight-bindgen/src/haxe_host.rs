@@ -331,7 +331,7 @@ fn cpp_native_pointer(c_type: &str) -> Option<CppNativePointer> {
     let (pointee, is_const) = pointee
         .strip_prefix("const ")
         .map_or((pointee, false), |pointee| (pointee.trim(), true));
-    if pointee == "void"
+    if (pointee == "void" && !is_const)
         || pointee.is_empty()
         || !pointee
             .chars()
@@ -895,6 +895,13 @@ fn emit_backend_opaque_type(
     } else if let Some(callback) = profile.callback_types.get(name) {
         (String::new(), callback.clone())
     } else if let Some(pointer) = profile.cpp_native_pointers.get(name) {
+        if pointer.pointee == "void" {
+            return format!(
+                "{}package {};{borrowed_note}\nabstract {name}(cpp.ConstStar<cpp.Void>) to cpp.ConstStar<cpp.Void> {{}}\n",
+                generated_prefix(profile),
+                backend.package(),
+            );
+        }
         let native_name = format!("{name}Native");
         let underlying = if pointer.is_const {
             format!("cpp.ConstStar<{native_name}>")

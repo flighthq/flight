@@ -48,9 +48,9 @@ class NativeSdlAudioRuntime {
 		require(flight.Media.setAudioStreamSend(mixerHost, mixer, stream, aux, 0), "remove");
 		flight.Media.destroyAudioStream(stream);
 		flight.Media.destroyAudioMixer(mixerHost, mixer);
-		untyped __cpp__("flight_free_audio_stream_ref({0})", stream);
-		untyped __cpp__("flight_free_audio_bus_ref({0})", aux);
-		untyped __cpp__("flight_free_audio_mixer_ref({0})", mixer);
+		untyped __cpp__("flight_free_audio_stream_ref({0})", (cast stream : cpp.Pointer<cpp.Void>).raw);
+		untyped __cpp__("flight_free_audio_bus_ref({0})", (cast aux : cpp.Pointer<cpp.Void>).raw);
+		untyped __cpp__("flight_free_audio_mixer_ref({0})", (cast mixer : cpp.Pointer<cpp.Void>).raw);
 		untyped __cpp__("flight_destroy_audio_device({0}, {1})", audio, device);
 		untyped __cpp__("flight_free_audio_device_handle({0})", device);
 		require(flight.HostSdlServices.destroySdlServiceHost(host), "destroy");
