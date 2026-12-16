@@ -1863,11 +1863,12 @@ const NATIVE_WINDOW_DESCRIPTOR_C: &str = "#ifndef FLIGHT_NATIVE_WINDOW_DESCRIPTO
 /* FlightNativeWindowDescriptor v1 uses only scalar fields. Set struct_size\n\
 to sizeof(FlightNativeWindowDescriptor); larger future records are accepted and trailing bytes\n\
 are ignored. Handed to Flight, the caller keeps the tagged native objects live on the\n\
-creating thread through FlightCallerWgpuContext destruction; lent by Flight, the values are\n\
-borrowed from a Flight window. Android lifecycle descriptors are not part of v1. */\n\
+creating thread through surface suspension or context destruction; lent by Flight, the values are\n\
+borrowed from a Flight window. Android uses a borrowed ANativeWindow pointer in window, all other payload fields zero. */\n\
 #define FLIGHT_NATIVE_WINDOW_XLIB 1u\n\
 #define FLIGHT_NATIVE_WINDOW_XCB 2u\n\
 #define FLIGHT_NATIVE_WINDOW_WAYLAND 3u\n\
+#define FLIGHT_NATIVE_WINDOW_ANDROID 4u\n\
 typedef struct FlightNativeWindowDescriptor {\n\
   uint32_t struct_size;\n\
   uint32_t kind; /* one FLIGHT_NATIVE_WINDOW_* tag */\n\

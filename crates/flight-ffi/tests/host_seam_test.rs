@@ -411,6 +411,8 @@ mod generate_host_section {
             "flight_create_caller_wgpu_context",
             "flight_destroy_caller_wgpu_context",
             "flight_poll_caller_wgpu_context",
+            "flight_rebind_caller_wgpu_surface",
+            "flight_suspend_caller_wgpu_surface",
             "flight_get_caller_wgpu_capability",
             "flight_get_caller_wgpu_device",
             "flight_get_caller_wgpu_surface",
@@ -707,6 +709,8 @@ mod enabled_host_features {
                 "FlightCallerWgpuContext * flight_create_caller_wgpu_context(const FlightNativeWindowDescriptor * arg0, const FlightCallerWgpuOptions * arg1, char * * arg2);",
                 "bool flight_destroy_caller_wgpu_context(FlightCallerWgpuContext * arg0);",
                 "bool flight_poll_caller_wgpu_context(FlightCallerWgpuContext * arg0);",
+                "bool flight_suspend_caller_wgpu_surface(FlightCallerWgpuContext * arg0);",
+                "bool flight_rebind_caller_wgpu_surface(FlightCallerWgpuContext * arg0, const FlightNativeWindowDescriptor * arg1, uint32_t arg2, uint32_t arg3);",
             ] {
                 assert!(caller.contains(declaration), "{declaration}");
                 assert_eq!(HEADER.matches(declaration).count(), 1, "{declaration}");
@@ -735,6 +739,7 @@ mod enabled_host_features {
                 "#define FLIGHT_NATIVE_WINDOW_XLIB 1u",
                 "#define FLIGHT_NATIVE_WINDOW_XCB 2u",
                 "#define FLIGHT_NATIVE_WINDOW_WAYLAND 3u",
+                "#define FLIGHT_NATIVE_WINDOW_ANDROID 4u",
                 "typedef struct FlightNativeWindowDescriptor {",
                 "uintptr_t auxiliary; /* reserved in v1; must be zero */",
             ] {
@@ -743,7 +748,7 @@ mod enabled_host_features {
             for contract in [
                 "larger future records are accepted and trailing bytes",
                 "creating thread through",
-                "Android lifecycle descriptors are not part of v1",
+                "Android uses a borrowed ANativeWindow pointer",
             ] {
                 assert!(HEADER.contains(contract), "{contract}");
             }

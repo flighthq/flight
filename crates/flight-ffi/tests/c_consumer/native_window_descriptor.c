@@ -95,11 +95,21 @@ static int round_trip(FlightNativeEventLoop *event_loop, const FlightNativeWindo
   void *target = flight_create_caller_wgpu_render_target(context);
   CHECK(state != NULL && proxies != NULL && clear != NULL && target != NULL);
   CHECK(flight_create_caller_wgpu_render_target(context) == target);
+  CHECK(!flight_rebind_caller_wgpu_surface(context, lent, WIDTH, HEIGHT));
+  CHECK(flight_suspend_caller_wgpu_surface(context));
+  CHECK(flight_suspend_caller_wgpu_surface(context));
+  CHECK(!flight_rebind_caller_wgpu_surface(context, NULL, WIDTH, HEIGHT));
+  CHECK(!flight_rebind_caller_wgpu_surface(context, lent, 0, HEIGHT));
+  CHECK(flight_rebind_caller_wgpu_surface(context, lent, WIDTH, HEIGHT));
+  CHECK(flight_get_caller_wgpu_device(context) == device);
+  CHECK(flight_get_caller_wgpu_surface(context) == surface);
+  CHECK(flight_create_caller_wgpu_render_target(context) == target);
   bool presented = false;
   for (int frame = 0; frame < 40 && !presented; ++frame) {
     CHECK(flight_pump_native_event_loop(event_loop, NULL) == 0u);
     FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, clear);
     CHECK(pass != NULL);
+    CHECK(!flight_suspend_caller_wgpu_surface(context));
     CHECK(flight_end_wgpu_render_pass(pass));
     flight_free_wgpu_render_pass_handle(pass);
     flight_submit_wgpu_frame(state);

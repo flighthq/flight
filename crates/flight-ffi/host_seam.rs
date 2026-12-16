@@ -249,6 +249,8 @@ const CALLER_WGPU_SURFACE: &[&str] = &[
     "flight_destroy_caller_wgpu_context",
     "flight_free_caller_wgpu_context",
     "flight_poll_caller_wgpu_context",
+    "flight_rebind_caller_wgpu_surface",
+    "flight_suspend_caller_wgpu_surface",
     "flight_get_caller_wgpu_capability",
     "flight_get_caller_wgpu_device",
     "flight_get_caller_wgpu_surface",

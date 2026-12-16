@@ -619,7 +619,7 @@ pub unsafe extern "C" fn flight_get_native_window_wgpu_device(
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
-#[doc = "flight-ffi contract|Lends the platform handles of a native window's own SDL or winit window as a v1 FlightNativeWindowDescriptor: kind 1 Xlib (display is the Display pointer, window the Window id, plus screen and visual_id), 2 XCB (display is the xcb_connection_t pointer, window the xcb_window_t), or 3 Wayland (display is the wl_display pointer, window the wl_surface pointer). Pointer-width values are copied losslessly into uintptr_t fields. out->struct_size must be at least the v1 size; only the v1 fields after struct_size are written and trailing bytes are left alone. The values are borrowed: Flight keeps owning the window, the caller must not destroy, release or retain them, uses them only on the window's creating thread, and they become invalid when the window is destroyed. A record lent this way is accepted by flight_create_caller_wgpu_context. Returns false and writes nothing for NULL out, a too-small struct_size, a NULL, destroyed, wrong-thread or foreign window, or a platform with no v1 tag."]
+#[doc = "flight-ffi contract|Lends the platform handles of a native window's own SDL or winit window as a v1 FlightNativeWindowDescriptor: kind 1 Xlib (display is the Display pointer, window the Window id, plus screen and visual_id), 2 XCB (display is the xcb_connection_t pointer, window the xcb_window_t), 3 Wayland (display is the wl_display pointer, window the wl_surface pointer), or 4 Android (window is the borrowed ANativeWindow pointer). Pointer-width values are copied losslessly into uintptr_t fields. out->struct_size must be at least the v1 size; only the v1 fields after struct_size are written and trailing bytes are left alone. The values are borrowed: Flight keeps owning the window, the caller must not destroy, release or retain them, uses them only on the window's creating thread, and they become invalid on surface loss or window destruction. A record lent this way is accepted by flight_create_caller_wgpu_context. Returns false and writes nothing for NULL out, a too-small struct_size, a NULL, destroyed, wrong-thread or foreign window, or a platform with no v1 tag."]
 #[doc = "flight-ffi nullable|out"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_native_window_descriptor(
@@ -678,6 +678,13 @@ fn ffi_native_window_descriptor_fields(
 ) -> Option<(u32, usize, usize, i32, u32)> {
     use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
     return match (display, window) {
+        (RawDisplayHandle::Android(_), RawWindowHandle::AndroidNdk(window)) => Some((
+            FFI_NATIVE_WINDOW_ANDROID,
+            0,
+            window.a_native_window.as_ptr().addr(),
+            0,
+            0,
+        )),
         (RawDisplayHandle::Xlib(display), RawWindowHandle::Xlib(window)) => Some((
             FFI_NATIVE_WINDOW_XLIB,
             display.display.map_or(0, |pointer| pointer.as_ptr().addr()),

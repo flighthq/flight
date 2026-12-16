@@ -6,17 +6,19 @@
 const FFI_NATIVE_WINDOW_XLIB: u32 = 1;
 const FFI_NATIVE_WINDOW_XCB: u32 = 2;
 const FFI_NATIVE_WINDOW_WAYLAND: u32 = 3;
+#[cfg(any(target_os = "android", feature = "native-loop"))]
+const FFI_NATIVE_WINDOW_ANDROID: u32 = 4;
 
 /// A fixed-layout v1 native-window record. struct_size accepts this v1 size or a larger future
 /// record; Flight reads or writes only the v1 prefix. Pointers and numeric handles are copied, never
 /// retained or released. Handed to Flight, the caller keeps every referenced object live on the
-/// creating thread until the caller-WGPU context is destroyed; lent by Flight, the values are
-/// borrowed from a Flight window that keeps them live until it is destroyed.
+/// creating thread until suspension or destruction; lent by Flight, the values are
+/// borrowed from a Flight window that keeps them live until surface loss or destruction.
 #[repr(C)]
 pub struct FlightNativeWindowDescriptor {
     /// Byte size of this record. V1 accepts this record's size or a larger future size.
     pub struct_size: u32,
-    /// One exercised platform tag: 1 Xlib, 2 XCB, or 3 Wayland.
+    /// One exercised platform tag: 1 Xlib, 2 XCB, 3 Wayland, or 4 Android ANativeWindow.
     pub kind: u32,
     /// Display/connection pointer bits. Required for Wayland; optional for Xlib and XCB.
     pub display: usize,

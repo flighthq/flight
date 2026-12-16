@@ -7,17 +7,19 @@ const FFI_CALLER_WGPU_MAGIC: u64 = 0x464C_5747_5055_3031;
 const FFI_NATIVE_WINDOW_XLIB: u32 = 1;
 const FFI_NATIVE_WINDOW_XCB: u32 = 2;
 const FFI_NATIVE_WINDOW_WAYLAND: u32 = 3;
+#[cfg(any(target_os = "android", feature = "native-loop"))]
+const FFI_NATIVE_WINDOW_ANDROID: u32 = 4;
 
 /// A fixed-layout v1 native-window record. struct_size accepts this v1 size or a larger future
 /// record; Flight reads or writes only the v1 prefix. Pointers and numeric handles are copied, never
 /// retained or released. Handed to Flight, the caller keeps every referenced object live on the
-/// creating thread until the caller-WGPU context is destroyed; lent by Flight, the values are
-/// borrowed from a Flight window that keeps them live until it is destroyed.
+/// creating thread until suspension or destruction; lent by Flight, the values are
+/// borrowed from a Flight window that keeps them live until surface loss or destruction.
 #[repr(C)]
 pub struct FlightNativeWindowDescriptor {
     /// Byte size of this record. V1 accepts this record's size or a larger future size.
     pub struct_size: u32,
-    /// One exercised platform tag: 1 Xlib, 2 XCB, or 3 Wayland.
+    /// One exercised platform tag: 1 Xlib, 2 XCB, 3 Wayland, or 4 Android ANativeWindow.
     pub kind: u32,
     /// Display/connection pointer bits. Required for Wayland; optional for Xlib and XCB.
     pub display: usize,
@@ -88,7 +90,7 @@ struct FfiCallerWgpuProviderIdentity;
 struct FfiCallerWgpuSurfaceIdentity;
 
 struct FfiCallerWgpuSurfaceOwner {
-    surface: wgpu::Surface<'static>,
+    surface: std::sync::Mutex<Option<wgpu::Surface<'static>>>,
     frame_lease: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
@@ -322,7 +324,25 @@ fn ffi_caller_wgpu_surface_target(
     });
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "android")]
+fn ffi_caller_wgpu_surface_target(
+    descriptor: FfiCallerWgpuRawDescriptor,
+) -> Result<wgpu::SurfaceTargetUnsafe, String> {
+    use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
+    if descriptor.kind != FFI_NATIVE_WINDOW_ANDROID || descriptor.display != 0
+        || descriptor.screen != 0 || descriptor.visual_id != 0
+    {
+        return Err("Android requires kind 4 and zero display, screen and visual_id".into());
+    }
+    let window = std::ptr::NonNull::new(descriptor.window as *mut std::ffi::c_void)
+        .ok_or_else(|| "Android requires a non-null ANativeWindow".to_string())?;
+    return Ok(wgpu::SurfaceTargetUnsafe::RawHandle {
+        raw_display_handle: Some(RawDisplayHandle::Android(AndroidDisplayHandle::new())),
+        raw_window_handle: RawWindowHandle::AndroidNdk(AndroidNdkWindowHandle::new(window)),
+    });
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 fn ffi_caller_wgpu_surface_target(
     descriptor: FfiCallerWgpuRawDescriptor,
 ) -> Result<wgpu::SurfaceTargetUnsafe, String> {
@@ -358,9 +378,9 @@ impl flight_sdk::WgpuCanvasContext for FfiCallerWgpuCanvasContext {
             .store(configuration.width, std::sync::atomic::Ordering::Release);
         self.height
             .store(configuration.height, std::sync::atomic::Ordering::Release);
-        owner
-            .surface
-            .configure(&canvas.device.device, &configuration);
+        if let Some(surface) = owner.surface.lock().unwrap().as_ref() {
+            surface.configure(&canvas.device.device, &configuration);
+        }
     }
 
     fn get_current_texture(
@@ -369,7 +389,7 @@ impl flight_sdk::WgpuCanvasContext for FfiCallerWgpuCanvasContext {
         let owner = ffi_caller_wgpu_canvas_owner(self)
             .ok_or(flight_sdk::WgpuCanvasFrameError::Lost)?;
         return flight_sdk::WgpuCanvasFrame::acquire_with_host_lease(
-            &owner.surface,
+            owner.surface.lock().unwrap().as_ref().ok_or(flight_sdk::WgpuCanvasFrameError::Lost)?,
             &owner.frame_lease,
         );
     }
@@ -395,7 +415,11 @@ fn ffi_caller_wgpu_canvas_owner(
     {
         return None;
     }
-    return context.owner.upgrade();
+    let owner = context.owner.upgrade()?;
+    if owner.surface.lock().unwrap().is_none() {
+        return None;
+    }
+    return Some(owner);
 }
 
 fn ffi_caller_wgpu_state_is_live(state: &FfiCallerWgpuState) -> bool {
@@ -422,12 +446,14 @@ fn ffi_caller_wgpu_reconfigure(
     let Some(owner) = state.owner.upgrade() else {
         return false;
     };
+    let slot = owner.surface.lock().unwrap();
+    let Some(surface) = slot.as_ref() else {
+        return false;
+    };
     let mut configuration = state.configuration.lock().unwrap();
     configuration.width = width;
     configuration.height = height;
-    owner
-        .surface
-        .configure(&state.native.device, &configuration);
+    surface.configure(&state.native.device, &configuration);
     state
         .width
         .store(width, std::sync::atomic::Ordering::Release);
@@ -456,11 +482,13 @@ fn ffi_caller_wgpu_configure_alpha_mode(
     let Some(owner) = state.owner.upgrade() else {
         return false;
     };
+    let slot = owner.surface.lock().unwrap();
+    let Some(surface) = slot.as_ref() else {
+        return false;
+    };
     let mut configuration = state.configuration.lock().unwrap();
     configuration.alpha_mode = requested;
-    owner
-        .surface
-        .configure(&state.native.device, &configuration);
+    surface.configure(&state.native.device, &configuration);
     return true;
 }
 
@@ -518,8 +546,7 @@ fn ffi_create_caller_wgpu_owner(
     let instance = wgpu::Instance::default();
     let target = ffi_caller_wgpu_surface_target(descriptor)?;
     // SAFETY: the caller promises that every raw display/window handle stays valid on this thread
-    // until the returned owner is destroyed. The owner drops its surface before returning control
-    // from destruction.
+    // until suspension or destruction. Both release the surface before returning success.
     let surface = unsafe { instance.create_surface_unsafe(target) }
         .map_err(|error| format!("caller-WGPU surface creation failed: {error}"))?;
     let adapter = futures::executor::block_on(instance.request_adapter(
@@ -574,7 +601,7 @@ fn ffi_create_caller_wgpu_owner(
     let height_value = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(height));
     let configuration = std::sync::Arc::new(std::sync::Mutex::new(configuration));
     let surface_owner = std::sync::Arc::new(FfiCallerWgpuSurfaceOwner {
-        surface,
+        surface: std::sync::Mutex::new(Some(surface)),
         frame_lease: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
     });
     let provider: flight_sdk::ProviderRef =
@@ -810,7 +837,7 @@ fn ffi_resolve_caller_wgpu_resize(
 }
 
 #[doc = "flight-ffi section|FLIGHT_CALLER_WGPU"]
-#[doc = "flight-ffi contract|Creates a Flight WGPU presentation owner from a caller-owned Linux native window. descriptor and options are copied synchronously and accept their v1 struct_size or any larger value, ignoring trailing bytes. V1 accepts Xlib (nonzero Window; Display may be NULL; screen and visual_id copied), XCB (nonzero 32-bit window; connection may be NULL; screen and visual_id copied), and Wayland (non-NULL wl_display and wl_surface). The caller must call on the platform window's owning thread and keep every referenced native object live on that same thread until destruction. Flight owns its WGPU instance, surface, adapter, device and queue; it never owns, pumps, resizes or destroys the native window. Rendering through Flight's surface API may present. On failure returns NULL and, when out_error is non-NULL, writes an owned diagnostic released with flight_free_string. On success writes NULL to out_error."]
+#[doc = "flight-ffi contract|Creates a Flight WGPU presentation owner from a caller-owned Linux or Android native window. descriptor and options are copied synchronously and accept their v1 struct_size or any larger value, ignoring trailing bytes. V1 accepts Xlib (nonzero Window; Display may be NULL; screen and visual_id copied), XCB (nonzero 32-bit window; connection may be NULL; screen and visual_id copied), Wayland (non-NULL wl_display and wl_surface), or Android (non-NULL ANativeWindow, all other payload fields zero). The caller must call on the platform window's owning thread and keep every referenced native object live on that same thread until successful suspension or destruction. Flight owns its WGPU instance, surface, adapter, device and queue; it never owns, pumps, resizes or destroys the native window. Rendering through Flight's surface API may present. On failure returns NULL and, when out_error is non-NULL, writes an owned diagnostic released with flight_free_string. On success writes NULL to out_error."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_caller_wgpu_context|FfiCallerWgpuContextHandle"]
 #[doc = "flight-ffi nullable|out_error"]
 #[unsafe(no_mangle)]
@@ -855,6 +882,67 @@ pub unsafe extern "C" fn flight_create_caller_wgpu_context(
         return std::ptr::null_mut();
     };
     return std::ptr::without_provenance_mut(token);
+}
+
+#[doc = "flight-ffi section|FLIGHT_CALLER_WGPU"]
+#[doc = "flight-ffi contract|On the creating thread, drop the presentation surface before releasing the native window. Keeps the device, queue and borrowed carriers live. Repeated suspension succeeds. Returns false for an invalid context, wrong thread or open frame. Finish and submit frames before suspension."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_suspend_caller_wgpu_surface(
+    context: *mut FfiCallerWgpuContextHandle,
+) -> bool {
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        return ffi_caller_wgpu_with_context(context, false, |owner| {
+            if owner.surface_owner.frame_lease.load(std::sync::atomic::Ordering::Acquire) != 0 {
+                return false;
+            }
+            drop(owner.surface_owner.surface.lock().unwrap().take());
+            return true;
+        });
+    })).unwrap_or(false);
+}
+
+#[doc = "flight-ffi section|FLIGHT_CALLER_WGPU"]
+#[doc = "flight-ffi contract|On the creating thread, bind a replacement native window to a suspended context using its existing device and render target. Supply positive physical dimensions and keep the descriptor's native objects alive until the next successful suspension or destruction. Returns false for invalid arguments, a still-bound context or an incompatible surface. A failed replacement leaves a suspended context available for retry."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_rebind_caller_wgpu_surface(
+    context: *mut FfiCallerWgpuContextHandle,
+    descriptor: *const FlightNativeWindowDescriptor,
+    width: u32,
+    height: u32,
+) -> bool {
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        return ffi_caller_wgpu_with_context(context, false, |owner| {
+            if width == 0 || height == 0 || owner.surface_owner.surface.lock().unwrap().is_some() {
+                return false;
+            }
+            let Ok(target) = ffi_caller_wgpu_parse_descriptor(descriptor)
+                .and_then(ffi_caller_wgpu_surface_target) else {
+                return false;
+            };
+            // SAFETY: the caller lends this window until successful suspension or destruction.
+            let Ok(surface) = (unsafe { owner._instance.create_surface_unsafe(target) }) else {
+                return false;
+            };
+            let caps = surface.get_capabilities(&owner._adapter);
+            let state = &owner.state;
+            let mut config = state.configuration.lock().unwrap().clone();
+            if !caps.formats.contains(&config.format)
+                || !caps.usages.contains(config.usage)
+                || !caps.present_modes.contains(&config.present_mode)
+                || !state.alpha_modes.iter().all(|mode| caps.alpha_modes.contains(mode))
+            {
+                return false;
+            }
+            config.width = width;
+            config.height = height;
+            surface.configure(&state.native.device, &config);
+            *state.configuration.lock().unwrap() = config;
+            state.width.store(width, std::sync::atomic::Ordering::Release);
+            state.height.store(height, std::sync::atomic::Ordering::Release);
+            *owner.surface_owner.surface.lock().unwrap() = Some(surface);
+            return true;
+        });
+    })).unwrap_or(false);
 }
 
 #[doc = "flight-ffi section|FLIGHT_CALLER_WGPU"]
