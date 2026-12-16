@@ -440,6 +440,20 @@ The adapter's remaining patches are nearly gone; what still forces it to ship a 
 compiles beside Flight. Two parts of that are Flight's to close. Code that reproduces another
 framework's exact numerics is not, and is not in this section.
 
+### N0. The caller-drawing API is Rust first, in every language
+
+Today the bracket (begin and end a caller draw) exists in Rust, TypeScript and C on both backends, but
+the objects a caller draws with exist only as C glue in the FFI crate, and only for wgpu. Rust and
+TypeScript callers are handed the native context and make raw calls. That contradicts both the reason
+Flight owns this API and the rule that Rust is the API and C is generated from it.
+
+- The objects and calls of N1 and N2 are public Rust in `flight-render-wgpu` and `flight-render-gl`.
+  Move the existing wgpu resource builders out of the FFI glue into the render crate; the C and Haxe
+  surface is then generated from the Rust like everything else, and the hand-written glue goes.
+- TypeScript has the same API in `render-wgpu` and `render-gl`, on WebGPU and WebGL 2, at parity.
+- The native context stays reachable inside the bracket in Rust and TypeScript as the explicit escape;
+  a caller who stays on Flight's objects never needs it.
+
 ### N1. A GL twin of the C caller-drawing surface
 
 On wgpu a C caller can create buffers, textures, samplers, shaders and pipelines and draw with them
@@ -452,13 +466,14 @@ caller should never have to guess what state Flight's renderer leaves or expects
   backend keeps its own crate and names; they offer the same objects, not one generic layer.
 - Flight saves and restores its own GL state around a caller draw. Inside a draw the caller needs no
   raw GL call for anything this surface covers.
-- Rust first, then C and Haxe through the generator, with the same lifetime and token rules as wgpu.
+- Rust and TypeScript first (N0), then C and Haxe through the generator, with the same lifetime and
+  token rules as wgpu.
 - Proof: one scene drawn through each backend's surface from strict C, matching pixels within the
   parity tolerance, with Flight content drawn before and after it unharmed.
 
 ### N2. The state both surfaces must express
 
-Each item on wgpu and on GL, in Rust, C and Haxe:
+Each item on wgpu and on GL, in Rust, TypeScript, C and Haxe:
 
 - blending by any source and destination factor pair, separately for colour and alpha, and the blend
   operation (add, subtract, reverse subtract, min, max);
