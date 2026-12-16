@@ -239,6 +239,8 @@ struct ProviderState {
     pointer_motion_doubled: AtomicBool,
     last_raw_motion: Mutex<Option<(f64, f64)>>,
     // Reported visibility is shown-and-not-occluded; `visible_reported` deduplicates notifications.
+    #[cfg(target_os = "linux")]
+    observes_x11_mapping: bool,
     shown: AtomicBool,
     occluded: AtomicBool,
     visible_reported: AtomicBool,
@@ -1310,6 +1312,8 @@ fn create_host_for_window(
             pointer_locked: AtomicBool::new(false),
             pointer_motion_doubled: AtomicBool::new(false),
             last_raw_motion: Mutex::new(None),
+            #[cfg(target_os = "linux")]
+            observes_x11_mapping: x11.is_some(),
             shown: AtomicBool::new(options.visible),
             occluded: AtomicBool::new(false),
             visible_reported: AtomicBool::new(options.visible),
@@ -2551,6 +2555,12 @@ impl ProviderState {
             return;
         };
         window.set_visible(shown);
+        // The WM can acknowledge a rapid hide/show in separate pumps. Publish the
+        // actual mapping transitions once, without first echoing both requests.
+        #[cfg(target_os = "linux")]
+        if self.observes_x11_mapping {
+            return;
+        }
         self.shown.store(shown, Ordering::Release);
         self.refresh_visibility();
     }

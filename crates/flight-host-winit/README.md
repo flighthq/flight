@@ -166,7 +166,8 @@ was issued. Android decides whether an IME appears.
 
 On Linux, an X11 window observes mapping and window manager property changes on a
 separate connection. The host drains those notifications when pumped or before
-the blocking loop waits. Unmapping changes visibility. The window manager's
+the blocking loop waits. Host hide/show requests and external mapping changes
+both report visibility when X11 confirms the transition. The window manager's
 state determines whether the window is minimized, even when another window
 holds focus. Other platforms retain winit's native notifications.
 

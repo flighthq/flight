@@ -51,28 +51,24 @@ pub(super) fn observe_x11_window(window: &Window) -> Option<X11WindowState> {
 }
 
 pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderState) {
-    let mut mapped = None;
     let mut changed = false;
-    // Apply the final mapping in this batch. A host hide/show already reported synchronously
-    // must not be repeated when the server later acknowledges both requests.
+    // A rapid unmap/map can arrive together or in separate pumps. Preserve both edges.
     while let Ok(Some(event)) = observer.connection.poll_for_event() {
-        match event {
-            Event::MapNotify(_) => mapped = Some(true),
-            Event::UnmapNotify(_) => mapped = Some(false),
-            Event::PropertyNotify(property)
-                if property.atom == observer.wm_state || property.atom == observer.net_wm_state =>
-            {
-                changed = true;
+        let shown = match event {
+            Event::MapNotify(_) => true,
+            Event::UnmapNotify(_) => false,
+            Event::PropertyNotify(property) => {
+                changed |= property.atom == observer.wm_state || property.atom == observer.net_wm_state;
+                continue;
             }
-            _ => {}
-        }
-    }
-    if let Some(shown) = mapped {
+            _ => continue,
+        };
         state.shown.store(shown, Ordering::Release);
         state.refresh_visibility();
+        changed = true;
     }
     // A withdrawn window can still have NormalState. Never infer iconification from unmap.
-    if changed || mapped.is_some() {
+    if changed {
         state.refresh_window_state();
     }
 }
