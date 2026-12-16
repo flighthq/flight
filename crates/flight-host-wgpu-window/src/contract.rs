@@ -1,12 +1,14 @@
 //! Presentation and device capabilities for an externally managed native window.
 
 use flight_entity::{FlightError, FlightErrorKind};
-use flight_host::{HostSpawnCapability, NativeSurfaceHandle, ProviderRef, WgpuDevice, WgpuSurfaceContext};
+use flight_host::{
+    HostSpawnCapability, NativeSurfaceHandle, ProviderRef, WgpuDevice, WgpuSurfaceContext,
+};
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrame, WgpuCanvasFrameError,
-    WgpuNativeDevice, WgpuRenderTarget, WgpuScreenRenderTargetOptions,
-    create_wgpu_native_device, create_wgpu_screen_render_target, create_wgpu_surface_context,
-    get_wgpu_texture_format, get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
+    WgpuNativeDevice, WgpuRenderTarget, WgpuScreenRenderTargetOptions, create_wgpu_native_device,
+    create_wgpu_screen_render_target, create_wgpu_surface_context, get_wgpu_texture_format,
+    get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
 };
 use flight_surface::{
     GpuCanvasAlphaMode, HostSurfaceResizeCapability, HostWgpuCapability, SurfaceBase, SurfaceRef,
@@ -28,7 +30,9 @@ pub struct WgpuWindowHost {
 
 impl Drop for WgpuWindowHost {
     fn drop(&mut self) {
-        self.state.alive.store(false, std::sync::atomic::Ordering::Release);
+        self.state
+            .alive
+            .store(false, std::sync::atomic::Ordering::Release);
     }
 }
 
@@ -50,8 +54,7 @@ struct WindowCanvasContext {
     height: std::sync::Arc<std::sync::atomic::AtomicU32>,
 }
 
-type WindowTask =
-    std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
+type WindowTask = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
 
 struct WindowState {
     created_thread: std::thread::ThreadId,
@@ -102,22 +105,20 @@ impl WgpuCanvasContext for WindowCanvasContext {
         }
     }
 
-    fn get_current_texture(
-        &self,
-    ) -> Result<WgpuCanvasFrame, WgpuCanvasFrameError> {
-        let owner = canvas_owner(self)
-            .ok_or(WgpuCanvasFrameError::Lost)?;
+    fn get_current_texture(&self) -> Result<WgpuCanvasFrame, WgpuCanvasFrameError> {
+        let owner = canvas_owner(self).ok_or(WgpuCanvasFrameError::Lost)?;
         return WgpuCanvasFrame::acquire_with_host_lease(
-            owner.surface.lock().unwrap().as_ref().ok_or(WgpuCanvasFrameError::Lost)?,
+            owner
+                .surface
+                .lock()
+                .unwrap()
+                .as_ref()
+                .ok_or(WgpuCanvasFrameError::Lost)?,
             &owner.frame_lease,
         );
     }
 
-    fn present(
-        &self,
-        device: &WgpuNativeDevice,
-        frame: WgpuCanvasFrame,
-    ) {
+    fn present(&self, device: &WgpuNativeDevice, frame: WgpuCanvasFrame) {
         if canvas_owner(self).is_some() {
             present_wgpu_native_surface_frame(device, frame);
         }
@@ -126,9 +127,7 @@ impl WgpuCanvasContext for WindowCanvasContext {
     fn unconfigure(&self) {}
 }
 
-fn canvas_owner(
-    context: &WindowCanvasContext,
-) -> Option<std::sync::Arc<WindowSurfaceOwner>> {
+fn canvas_owner(context: &WindowCanvasContext) -> Option<std::sync::Arc<WindowSurfaceOwner>> {
     if context.created_thread != std::thread::current().id()
         || !context.alive.load(std::sync::atomic::Ordering::Acquire)
     {
@@ -147,18 +146,11 @@ fn state_is_live(state: &WindowState) -> bool {
         && state.owner.upgrade().is_some();
 }
 
-fn state_owns_surface(
-    state: &WindowState,
-    surface: &SurfaceRef,
-) -> bool {
+fn state_owns_surface(state: &WindowState, surface: &SurfaceRef) -> bool {
     return std::sync::Arc::ptr_eq(&state.surface, surface);
 }
 
-fn reconfigure(
-    state: &WindowState,
-    width: u32,
-    height: u32,
-) -> bool {
+fn reconfigure(state: &WindowState, width: u32, height: u32) -> bool {
     if !state_is_live(state) || width == 0 || height == 0 {
         return false;
     }
@@ -182,18 +174,13 @@ fn reconfigure(
     return true;
 }
 
-fn configure_alpha_mode(
-    state: &WindowState,
-    alpha_mode: GpuCanvasAlphaMode,
-) -> bool {
+fn configure_alpha_mode(state: &WindowState, alpha_mode: GpuCanvasAlphaMode) -> bool {
     if !state_is_live(state) {
         return false;
     }
     let requested = match alpha_mode {
         GpuCanvasAlphaMode::Opaque => wgpu::CompositeAlphaMode::Opaque,
-        GpuCanvasAlphaMode::Premultiplied => {
-            wgpu::CompositeAlphaMode::PreMultiplied
-        }
+        GpuCanvasAlphaMode::Premultiplied => wgpu::CompositeAlphaMode::PreMultiplied,
     };
     if !state.alpha_modes.contains(&requested) {
         return false;
@@ -211,15 +198,11 @@ fn configure_alpha_mode(
     return true;
 }
 
-fn presentation_surface(
-    state: &std::sync::Arc<WindowState>,
-) -> WgpuPresentationSurface {
+fn presentation_surface(state: &std::sync::Arc<WindowState>) -> WgpuPresentationSurface {
     let width = state.width.clone();
     let height = state.height.clone();
     return WgpuPresentationSurface {
-        width: std::sync::Arc::new(move || {
-            width.load(std::sync::atomic::Ordering::Acquire) as f32
-        }),
+        width: std::sync::Arc::new(move || width.load(std::sync::atomic::Ordering::Acquire) as f32),
         height: std::sync::Arc::new(move || {
             height.load(std::sync::atomic::Ordering::Acquire) as f32
         }),
@@ -276,28 +259,25 @@ pub unsafe fn create_wgpu_window_host(
     // until suspension or destruction. Both release the surface before returning success.
     let surface = unsafe { instance.create_surface_unsafe(target) }
         .map_err(|error| format!("caller-WGPU surface creation failed: {error}"))?;
-    let adapter = futures::executor::block_on(instance.request_adapter(
-        &wgpu::RequestAdapterOptions {
+    let adapter =
+        futures::executor::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference,
             force_fallback_adapter: false,
             compatible_surface: Some(&surface),
             ..wgpu::RequestAdapterOptions::default()
-        },
-    ))
-    .map_err(|error| format!("caller-WGPU adapter selection failed: {error}"))?;
+        }))
+        .map_err(|error| format!("caller-WGPU adapter selection failed: {error}"))?;
     let compression = wgpu::Features::TEXTURE_COMPRESSION_BC
         | wgpu::Features::TEXTURE_COMPRESSION_ETC2
         | wgpu::Features::TEXTURE_COMPRESSION_ASTC;
-    let (device, queue) = futures::executor::block_on(adapter.request_device(
-        &wgpu::DeviceDescriptor {
+    let (device, queue) =
+        futures::executor::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("flight-caller-wgpu-device"),
             required_features: adapter.features() & compression,
-            required_limits: wgpu::Limits::downlevel_defaults()
-                .using_resolution(adapter.limits()),
+            required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
             ..wgpu::DeviceDescriptor::default()
-        },
-    ))
-    .map_err(|error| format!("caller-WGPU device creation failed: {error}"))?;
+        }))
+        .map_err(|error| format!("caller-WGPU device creation failed: {error}"))?;
     let mut configuration = surface
         .get_default_config(&adapter, width, height)
         .ok_or_else(|| {
@@ -331,37 +311,31 @@ pub unsafe fn create_wgpu_window_host(
         surface: std::sync::Mutex::new(Some(surface)),
         frame_lease: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
     });
-    let provider: ProviderRef =
-        std::sync::Arc::new(WindowProviderIdentity);
+    let provider: ProviderRef = std::sync::Arc::new(WindowProviderIdentity);
     let surface_identity: std::sync::Arc<dyn std::any::Any + Send + Sync> =
         std::sync::Arc::new(WindowSurfaceIdentity);
     let tasks = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let native = create_wgpu_native_device(
-        device,
-        queue,
-        host_spawn(provider.clone(), tasks.clone()),
-    );
+    let native =
+        create_wgpu_native_device(device, queue, host_spawn(provider.clone(), tasks.clone()));
     let wgpu_device = WgpuDevice {
         provider: provider.clone(),
         handle: std::sync::Arc::new(native.clone()),
     };
-    let canvas: std::sync::Arc<dyn WgpuCanvasContext> =
-        std::sync::Arc::new(WindowCanvasContext {
-            owner: std::sync::Arc::downgrade(&surface_owner),
-            alpha_modes: surface_capabilities.alpha_modes.clone(),
-            configuration: configuration.clone(),
-            alive: alive.clone(),
-            created_thread,
-            width: width_value.clone(),
-            height: height_value.clone(),
-        });
+    let canvas: std::sync::Arc<dyn WgpuCanvasContext> = std::sync::Arc::new(WindowCanvasContext {
+        owner: std::sync::Arc::downgrade(&surface_owner),
+        alpha_modes: surface_capabilities.alpha_modes.clone(),
+        configuration: configuration.clone(),
+        alive: alive.clone(),
+        created_thread,
+        width: width_value.clone(),
+        height: height_value.clone(),
+    });
     let context = create_wgpu_surface_context(provider.clone(), canvas);
     let native_surface = NativeSurfaceHandle {
         provider: provider.clone(),
         handle: surface_identity.clone(),
     };
-    let surface: SurfaceRef =
-        allocate_surface::<SurfaceBase>(Some(native_surface));
+    let surface: SurfaceRef = allocate_surface::<SurfaceBase>(Some(native_surface));
     let format = configuration.lock().unwrap().format;
     let state = std::sync::Arc::new(WindowState {
         created_thread,
@@ -402,48 +376,32 @@ pub unsafe fn create_wgpu_window_host(
             let result = if !state_is_live(&acquire_state)
                 || !state_owns_surface(&acquire_state, surface)
                 || options.format.as_ref().is_some_and(|format| {
-                    get_wgpu_texture_format(format)
-                        != Some(acquire_state.format)
-                })
-            {
+                    get_wgpu_texture_format(format) != Some(acquire_state.format)
+                }) {
                 Err(FlightError {
                     kind: FlightErrorKind::NotSupportedError,
-                    message:
-                        "the surface or format does not belong to this caller-WGPU context"
-                            .to_string(),
+                    message: "the surface or format does not belong to this caller-WGPU context"
+                        .to_string(),
                 })
             } else {
                 let mut acquisition = create_wgpu_host_acquisition();
                 acquisition.context = acquire_state.context.clone();
                 acquisition.device = acquire_state.device.clone();
-                acquisition.format =
-                    get_wgpu_texture_format_name(acquire_state.format).to_string();
+                acquisition.format = get_wgpu_texture_format_name(acquire_state.format).to_string();
                 acquisition.ownership = WgpuHostAcquisitionOwnership::Flight;
-                acquisition.surface =
-                    presentation_surface(&acquire_state);
+                acquisition.surface = presentation_surface(&acquire_state);
                 Ok(acquisition)
             };
-            let future: WgpuProviderFuture<WgpuHostAcquisition> =
-                Box::pin(async move { result });
+            let future: WgpuProviderFuture<WgpuHostAcquisition> = Box::pin(async move { result });
             return future;
         }),
         attach_surface: std::sync::Arc::new(move |surface, attachment| {
             if !state_is_live(&attach_state)
                 || !state_owns_surface(&attach_state, surface)
-                || !std::sync::Arc::ptr_eq(
-                    &attachment.device.provider,
-                    &attach_state.provider,
-                )
-                || !std::sync::Arc::ptr_eq(
-                    &attachment.device.handle,
-                    &attach_state.device.handle,
-                )
-                || get_wgpu_texture_format(&attachment.format)
-                    != Some(attach_state.format)
-                || !configure_alpha_mode(
-                    &attach_state,
-                    attachment.alpha_mode,
-                )
+                || !std::sync::Arc::ptr_eq(&attachment.device.provider, &attach_state.provider)
+                || !std::sync::Arc::ptr_eq(&attachment.device.handle, &attach_state.device.handle)
+                || get_wgpu_texture_format(&attachment.format) != Some(attach_state.format)
+                || !configure_alpha_mode(&attach_state, attachment.alpha_mode)
             {
                 return None;
             }
@@ -452,9 +410,7 @@ pub unsafe fn create_wgpu_window_host(
                 surface: presentation_surface(&attach_state),
             });
         }),
-        is_supported: std::sync::Arc::new(move || {
-            state_is_live(&support_state)
-        }),
+        is_supported: std::sync::Arc::new(move || state_is_live(&support_state)),
         release: std::sync::Arc::new(|_acquisition| {}),
     };
 
@@ -463,11 +419,7 @@ pub unsafe fn create_wgpu_window_host(
         provider,
         resize: std::sync::Arc::new(move |surface, width, height| {
             if state_owns_surface(&resize_state, surface) {
-                let _ = reconfigure(
-                    &resize_state,
-                    width.max(0.0) as u32,
-                    height.max(0.0) as u32,
-                );
+                let _ = reconfigure(&resize_state, width.max(0.0) as u32, height.max(0.0) as u32);
             }
         }),
     };
@@ -499,7 +451,9 @@ pub fn get_wgpu_window_host_surface(owner: &WgpuWindowHost) -> &SurfaceRef {
 }
 
 /// Borrows the host's surface resize capability.
-pub fn get_wgpu_window_host_surface_resize_capability(owner: &WgpuWindowHost) -> &HostSurfaceResizeCapability {
+pub fn get_wgpu_window_host_surface_resize_capability(
+    owner: &WgpuWindowHost,
+) -> &HostSurfaceResizeCapability {
     return &owner.resize;
 }
 
@@ -510,7 +464,11 @@ pub fn poll_wgpu_window_host(owner: &WgpuWindowHost) -> bool {
 
 /// Reports whether a presentation frame still borrows the current native surface.
 pub fn has_wgpu_window_host_frame(owner: &WgpuWindowHost) -> bool {
-    return owner.surface_owner.frame_lease.load(std::sync::atomic::Ordering::Acquire) != 0;
+    return owner
+        .surface_owner
+        .frame_lease
+        .load(std::sync::atomic::Ordering::Acquire)
+        != 0;
 }
 
 /// Releases the window binding while retaining the device, capabilities and render target.
@@ -545,7 +503,10 @@ pub unsafe fn rebind_wgpu_window_host_surface(
     if !caps.formats.contains(&config.format)
         || !caps.usages.contains(config.usage)
         || !caps.present_modes.contains(&config.present_mode)
-        || !state.alpha_modes.iter().all(|mode| caps.alpha_modes.contains(mode))
+        || !state
+            .alpha_modes
+            .iter()
+            .all(|mode| caps.alpha_modes.contains(mode))
     {
         return false;
     }
@@ -553,8 +514,12 @@ pub unsafe fn rebind_wgpu_window_host_surface(
     config.height = height;
     surface.configure(&state.native.device, &config);
     *state.configuration.lock().unwrap() = config;
-    state.width.store(width, std::sync::atomic::Ordering::Release);
-    state.height.store(height, std::sync::atomic::Ordering::Release);
+    state
+        .width
+        .store(width, std::sync::atomic::Ordering::Release);
+    state
+        .height
+        .store(height, std::sync::atomic::Ordering::Release);
     *owner.surface_owner.surface.lock().unwrap() = Some(surface);
     return true;
 }

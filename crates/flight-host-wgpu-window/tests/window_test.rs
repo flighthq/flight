@@ -30,23 +30,32 @@ fn presents_and_rebinds_without_replacing_the_device() {
     builder.with_x11().with_any_thread(true);
     let events = builder.build().unwrap();
     let window = |size: u32| {
-        events.create_window(Window::default_attributes().with_inner_size(
-            winit::dpi::PhysicalSize::new(size, size),
-        )).unwrap()
+        events
+            .create_window(
+                Window::default_attributes()
+                    .with_inner_size(winit::dpi::PhysicalSize::new(size, size)),
+            )
+            .unwrap()
     };
     let first = window(96);
     let second = window(128);
     // SAFETY: both native windows outlive their respective surface bindings on this thread.
     let host = unsafe {
         create_wgpu_window_host(target(&first), 96, 96, wgpu::PowerPreference::default())
-    }.unwrap();
+    }
+    .unwrap();
     let capability = get_wgpu_window_host_capability(&host).clone();
     let surface = get_wgpu_window_host_surface(&host);
     let device = get_wgpu_window_host_device(&host);
     let screen = get_wgpu_window_host_render_target(&host).unwrap();
-    let acquisition = futures::executor::block_on((capability.acquire)(surface, &Default::default())).unwrap();
+    let acquisition =
+        futures::executor::block_on((capability.acquire)(surface, &Default::default())).unwrap();
     assert!(Arc::ptr_eq(&device.handle, &acquisition.device.handle));
-    let canvas = acquisition.context.handle.downcast_ref::<Arc<dyn WgpuCanvasContext>>().unwrap();
+    let canvas = acquisition
+        .context
+        .handle
+        .downcast_ref::<Arc<dyn WgpuCanvasContext>>()
+        .unwrap();
     let native = device.handle.downcast_ref::<WgpuNativeDevice>().unwrap();
     let present = || {
         let frame = canvas.get_current_texture().unwrap();
@@ -86,12 +95,28 @@ fn presents_and_rebinds_without_replacing_the_device() {
     drop(first);
     // SAFETY: second outlives the host and all acquired frames.
     unsafe {
-        assert!(!rebind_wgpu_window_host_surface(&host, target(&second), 0, 128));
-        assert!(rebind_wgpu_window_host_surface(&host, target(&second), 128, 128));
+        assert!(!rebind_wgpu_window_host_surface(
+            &host,
+            target(&second),
+            0,
+            128
+        ));
+        assert!(rebind_wgpu_window_host_surface(
+            &host,
+            target(&second),
+            128,
+            128
+        ));
     }
     assert_eq!((acquisition.surface.width)(), 128.0);
-    assert!(std::ptr::eq(screen, get_wgpu_window_host_render_target(&host).unwrap()));
-    assert!(Arc::ptr_eq(&acquisition.device.handle, &get_wgpu_window_host_device(&host).handle));
+    assert!(std::ptr::eq(
+        screen,
+        get_wgpu_window_host_render_target(&host).unwrap()
+    ));
+    assert!(Arc::ptr_eq(
+        &acquisition.device.handle,
+        &get_wgpu_window_host_device(&host).handle
+    ));
     present();
     assert!(suspend_wgpu_window_host_surface(&host));
     native.device.destroy();
