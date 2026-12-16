@@ -2146,7 +2146,10 @@ pub fn parse_pub_fns(content: &str, out: &mut Vec<ParsedFn>) {
                 }
                 names
             });
-            let name = line["pub fn ".len()..].split(['(', '<']).next().unwrap_or("");
+            let name = line["pub fn ".len()..]
+                .split(['(', '<'])
+                .next()
+                .unwrap_or("");
             if names.contains(name.trim()) {
                 brace_depth = 0;
             }
