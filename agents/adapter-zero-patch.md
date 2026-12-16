@@ -388,6 +388,21 @@ of section L applies: a test that fails before and passes after, or a test provi
     their state; rebuild only when the shape of the chain changes. Test a parameter sweep on a sounding
     delay for continuity.
 
+14. **The screen saver default (item 10) breaks a windowless SDL video start on X11.** Setting the
+    allow-screen-saver hint before video starts makes the service host's first clipboard read time out
+    in a process whose windows belong to winit, and the selection is then owned empty. Start video
+    first and enable the screen saver afterwards, only for the first video owner and only when neither
+    the application nor the environment chose. Test the clipboard read on a service host beside a winit
+    window.
+15. **X11 window state under winit (item 11), remaining differences.** A transient reparent by the
+    window manager reports hide and show, three times over; it should report neither. When a window is
+    mapped or restored, expose arrives before show; report show first. An unmap that is not an iconify
+    stays "hide" only: treating it as minimise is the caller's reading.
+16. **The Haxe generator names a generic ownership type after its last type argument**, so the GL scene
+    render proxies are typed as the GL render state while the prepare call takes a bare host pointer,
+    and callers cast. Only a non-generic ownership type names a carrier; give the proxies their own
+    carrier and type the prepare parameter with it.
+
 ### M2. Capabilities (merge with the matching L3 item where one is open)
 
 1. **Convolution kernels up to 15 by 15** on GL and wgpu, Rust and TypeScript; GL at high precision. The
