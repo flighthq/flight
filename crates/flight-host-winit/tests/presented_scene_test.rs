@@ -8,10 +8,10 @@ use std::time::{Duration, Instant};
 use flight_host_winit::{
     WinitHost, WinitPumpStatus, create_winit_host, create_winit_host_options,
     create_winit_host_surface, destroy_winit_host, enable_winit_host_presented_frame_capture,
-    enable_winit_host_screen_copy, get_winit_host_input_ingress_capability, get_winit_host_input_source,
-    get_winit_host_surface_display_capability, get_winit_host_surface_resize_capability,
-    get_winit_host_wgpu_capability, get_winit_host_wgpu_device, pump_winit_host,
-    read_winit_host_presented_frame,
+    enable_winit_host_screen_copy, get_winit_host_input_ingress_capability,
+    get_winit_host_input_source, get_winit_host_surface_display_capability,
+    get_winit_host_surface_resize_capability, get_winit_host_wgpu_capability,
+    get_winit_host_wgpu_device, pump_winit_host, read_winit_host_presented_frame,
 };
 use flight_input::{attach_pointer_input, create_input_manager, detach_pointer_input};
 use flight_render::RenderProxies2D;
@@ -21,8 +21,8 @@ use flight_render_wgpu::{
     create_bitmap_from_wgpu_screen_render_target, create_wgpu_acquisition,
     create_wgpu_render_state, create_wgpu_screen_render_target,
     enable_wgpu_screen_render_target_capture, end_wgpu_screen_render_target_frame,
-    get_wgpu_render_state_native_device,
-    register_wgpu_bitmap_texture_resolver, upload_wgpu_compressed_texture_container,
+    get_wgpu_render_state_native_device, register_wgpu_bitmap_texture_resolver,
+    upload_wgpu_compressed_texture_container,
 };
 use flight_scene2d_wgpu::register_wgpu_scene2d_render_preset;
 use flight_signals::connect_signal;
@@ -70,11 +70,17 @@ fn display_available() -> bool {
 
 // Submit a caller-owned copy from the actual bound view. A validation scope catches a missing
 // COPY_SRC even on backends where the queue accepts the invalid submission asynchronously.
-fn verify_screen_copy(host: &WinitHost, state: &mut WgpuRenderState, screen: &mut WgpuScreenRenderTarget) {
+fn verify_screen_copy(
+    host: &WinitHost,
+    state: &mut WgpuRenderState,
+    screen: &mut WgpuScreenRenderTarget,
+) {
     assert!(!screen.capture_enabled);
     let view = bind_wgpu_screen_render_target(state, screen);
     let native = &screen.device;
-    let scope = native.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let scope = native
+        .device
+        .push_error_scope(wgpu::ErrorFilter::Validation);
     let buffer = native.device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
         size: 4,
@@ -259,7 +265,11 @@ fn main() {
     {
         let mut screen = screen.write().unwrap();
         verify_screen_copy(&host, &mut state, &mut screen);
-        let canvas = screen.context.handle.downcast_ref::<Arc<dyn WgpuCanvasContext>>().unwrap();
+        let canvas = screen
+            .context
+            .handle
+            .downcast_ref::<Arc<dyn WgpuCanvasContext>>()
+            .unwrap();
         canvas.configure(&WgpuCanvasConfiguration {
             alpha_mode: wgpu::CompositeAlphaMode::Auto,
             device: screen.device.clone(),
