@@ -1231,14 +1231,7 @@ fn create_winit_window_host(
     shared: &Rc<WinitEventLoopShared>,
     options: &WinitHostOptions,
 ) -> Result<WinitHost, WinitHostFailure> {
-    let attributes: WindowAttributes = Window::default_attributes()
-        .with_title(options.title.clone())
-        .with_inner_size(LogicalSize::new(
-            options.width.max(1.0),
-            options.height.max(1.0),
-        ))
-        .with_visible(options.visible)
-        .with_decorations(options.frame);
+    let attributes = window_attributes(options);
     let window = {
         let event_loop = shared.event_loop.borrow();
         let Some(event_loop) = event_loop.as_ref() else {
@@ -1253,6 +1246,25 @@ fn create_winit_window_host(
             .map_err(|error| failure(WinitHostFailureKind::Window, error))?;
         Arc::new(window)
     };
+    return create_host_for_window(shared, options, window);
+}
+
+fn window_attributes(options: &WinitHostOptions) -> WindowAttributes {
+    return Window::default_attributes()
+        .with_title(options.title.clone())
+        .with_inner_size(LogicalSize::new(
+            options.width.max(1.0),
+            options.height.max(1.0),
+        ))
+        .with_visible(options.visible)
+        .with_decorations(options.frame);
+}
+
+fn create_host_for_window(
+    shared: &Rc<WinitEventLoopShared>,
+    options: &WinitHostOptions,
+    window: Arc<Window>,
+) -> Result<WinitHost, WinitHostFailure> {
     let provider: ProviderRef = Arc::new(ProviderIdentity);
     let power_capabilities = create_winit_power_capabilities(&provider, &window);
     // The source and native-window handles carry an identity token, never the window itself, so a
@@ -3016,3 +3028,9 @@ impl WinitEventLoopShared {
 }
 
 const NATIVE_RELEASE_FLUSH_PUMPS: usize = 2;
+
+#[cfg(target_os = "android")]
+pub mod android;
+
+#[cfg(any(target_os = "android", test))]
+mod android_capabilities;

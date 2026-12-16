@@ -129,3 +129,35 @@ Pointer motion drags the red rectangle and Escape closes the window. Set
 `FLIGHT_WINIT_EXAMPLE_FRAMES` to a positive frame count for an unattended run. The Rust render path
 picks up a moved node only after `invalidate_node_local_transform`, so the example's `scene.rs`
 invalidates each move explicitly.
+
+## Android NativeActivity
+
+Build the app as a Rust cdylib with a NativeActivity manifest. Set the activity's
+`android.app.lib_name` metadata to the library basename. The Android target enables
+winit's NativeActivity backend. Supply the entry point in the app library.
+
+```rust,ignore
+use flight_host_winit::android::{AndroidApp, run_android_activity};
+use flight_host_winit::create_winit_host_options;
+
+#[unsafe(no_mangle)]
+fn android_main(app: AndroidApp) {
+    let options = create_winit_host_options("Flight", 800.0, 600.0, true);
+    run_android_activity(app, options, |host, services| {
+        // Create the renderer once from the host's surface and WGPU capabilities.
+        // Retain the renderer and services in the frame closure.
+        move |_time| true
+    }).expect("Android event loop");
+}
+```
+
+Initialization runs on the first resume. Finish or discard each acquired frame
+before returning. Suspension releases presentation and reports Background.
+Resume configures a new surface against the existing adapter and device before
+reporting Active. Incompatible replacements return a surface error. The runner
+owns the event loop, so the app does not pump it separately.
+
+Use `services.assets` for GET requests such as `asset:///images/icon.png` with
+`NetResponseType::ArrayBuffer` or Text. Paths are literal APK asset names.
+`services.keyboard` requests soft input visibility. Success means the request
+was issued. Android decides whether an IME appears.

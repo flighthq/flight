@@ -74,3 +74,6 @@ pub use contract::is_winit_host_software_adapter;
 pub use contract::pump_winit_host;
 pub use contract::read_winit_host_presented_frame;
 pub use contract::run_winit_host;
+
+#[cfg(target_os = "android")]
+pub use winit_host::android;
