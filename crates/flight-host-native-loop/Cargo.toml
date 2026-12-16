@@ -21,3 +21,6 @@ flight-host-winit = { path = "../flight-host-winit", version = "0.8.0", optional
 name = "native_windows"
 path = "tests/native_windows.rs"
 harness = false
+
+[lints]
+workspace = true
