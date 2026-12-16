@@ -1892,12 +1892,21 @@ typedef struct FlightNativeWindowDescriptor {\n\
 // one kind where another is expected.
 const WGPU_CUSTOM_DRAW_RESOURCE_C_HANDLES: &[(&str, &str)] = &[
     ("FfiWgpuBindGroup", "FlightWgpuBindGroup"),
-    ("FfiWgpuBindGroupDescriptor", "FlightWgpuBindGroupDescriptor"),
+    (
+        "FfiWgpuBindGroupDescriptor",
+        "FlightWgpuBindGroupDescriptor",
+    ),
     ("FfiWgpuBindGroupLayout", "FlightWgpuBindGroupLayout"),
-    ("FfiWgpuBindGroupLayoutDescriptor", "FlightWgpuBindGroupLayoutDescriptor"),
+    (
+        "FfiWgpuBindGroupLayoutDescriptor",
+        "FlightWgpuBindGroupLayoutDescriptor",
+    ),
     ("FfiWgpuBuffer", "FlightWgpuBuffer"),
     ("FfiWgpuRenderPipeline", "FlightWgpuRenderPipeline"),
-    ("FfiWgpuRenderPipelineDescriptor", "FlightWgpuRenderPipelineDescriptor"),
+    (
+        "FfiWgpuRenderPipelineDescriptor",
+        "FlightWgpuRenderPipelineDescriptor",
+    ),
     ("FfiWgpuSampler", "FlightWgpuSampler"),
     ("FfiWgpuShaderModule", "FlightWgpuShaderModule"),
     ("FfiWgpuTextureView", "FlightWgpuTextureView"),
