@@ -1023,6 +1023,7 @@ mod headless_build_section {
                 "flight_create_wgpu_screen_render_target",
                 "flight_release_wgpu_acquisition",
                 "flight_resize_surface",
+                "flight_set_canvas_text_raster",
                 "flight_set_surface_display_size",
             ]
         );
