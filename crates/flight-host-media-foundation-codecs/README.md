@@ -5,6 +5,8 @@ Opt-in Windows decoders backed by Media Foundation:
 - H.264 (`avc1`) and H.265 (`hvc1`) packet decoders for the `flight-video-codec` stream registry;
 - an AAC decode host that fills `flight-audio`'s `aac` (ADTS) and `mp4` (MP4/M4A audio) decode slots.
 
+See [NOTICE.md](../../NOTICE.md) for the terms of the Rust dependencies enabled by this host.
+
 Nothing is linked at build time. `load_media_foundation_api` opens `mfplat.dll`, `mfreadwrite.dll`
 and `shlwapi.dll` from System32 when called and starts Media Foundation. It returns `None` off
 Windows and on an edition without Media Foundation (an N edition lacking the Media Feature Pack);

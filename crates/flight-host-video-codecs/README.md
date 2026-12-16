@@ -3,6 +3,7 @@
 `flight-host-video-codecs` is Flight's opt-in, Rust-only bounded video decode service. It compiles
 no C and links no system codec, and it is outside the workspace default members because native
 hosts opt into it explicitly.
+See [NOTICE.md](../../NOTICE.md) for the terms of the Rust dependencies enabled by this host.
 
 ## Whole-file Y4M slot
 

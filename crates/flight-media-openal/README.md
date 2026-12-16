@@ -3,6 +3,7 @@
 The opt-in OpenAL Soft engine for `flight-media`. It fills `HostAudioCapabilities` (device, stream
 and mixer) from OpenAL Soft, so channels, streams, buses, sends, listeners and emitters play through
 OpenAL's own mixer, positional audio and EFX reverb.
+See [NOTICE.md](../../NOTICE.md) for the terms of its Rust dependencies.
 
 OpenAL Soft is loaded at run time: `load_openal_api` opens the shared library and returns its entry
 points as an `OpenAlApi`, or `None` with `explain_openal_api` saying why. Building Flight never needs

@@ -1,6 +1,7 @@
 # flight-host-net
 
 Native HTTP host. It fills the `flight-net` capability group, so `send_net_request`, `flight-loader` and every other net consumer work outside a browser. It is not part of `flight-sdk` and not a workspace default member. Build it with `-p flight-host-net`.
+See [NOTICE.md](../../NOTICE.md) for the terms of its Rust dependencies.
 
 ```rust
 let mut host = create_net_host(None);

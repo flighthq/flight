@@ -3,6 +3,7 @@
 `flight-host-audio-codecs` is Flight's opt-in, Rust-only FLAC, MP3, Ogg and WAV decode
 service. It is a workspace member outside `default-members`. C callers select the
 `flight-ffi` feature `host-audio-codecs` or the bundled `native` feature.
+See [NOTICE.md](../../NOTICE.md) for the terms of the Rust dependencies enabled by this host.
 
 ## Capability fit
 

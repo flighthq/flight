@@ -3,6 +3,7 @@
 `flight-host-text` is Flight's opt-in, Rust-only font-loading, shaping and glyph-raster service. It
 is a workspace member outside `default-members`; a root default build does not resolve or compile
 its text backings. It is outside `flight-sdk` and has no FFI or aggregate-native feature.
+See [NOTICE.md](../../NOTICE.md) for the terms of its Rust dependencies.
 
 ## Capability fit
 

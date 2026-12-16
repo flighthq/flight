@@ -6,6 +6,7 @@ registry, backed by a GStreamer the user has installed. Nothing is linked at bui
 returns `None` (with `explain_gstreamer_api` saying why) on a machine without them. No codec ships
 with Flight; which streams decode depends on the plugins installed (for example `avdec_h264` and
 `avdec_h265` from the libav plugin set).
+See [NOTICE.md](../../NOTICE.md) for the terms of the Rust dependencies enabled by this host.
 
 `register_gstreamer_video_packet_decoders` adds both codec keys to a registry, so MP4 and Matroska
 tracks that the built-in demuxers report as `avc1` or `hvc1` decode through it. Length-prefixed

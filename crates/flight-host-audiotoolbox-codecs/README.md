@@ -5,6 +5,7 @@ and iOS. Nothing is linked at build time: `load_audiotoolbox_api` opens the Audi
 with `libloading` when called and returns `None` (with `explain_audiotoolbox_api` saying why)
 where it is absent, so the crate builds for every target and provides a decoder only on Apple
 platforms.
+See [NOTICE.md](../../NOTICE.md) for the terms of the Rust dependencies enabled by this host.
 
 `create_audiotoolbox_audio_host` fills the `aac` slot (ADTS, `audio/aac`) and the `mp4` slot (an
 AAC track in MP4 or M4A, `audio/mp4`). AudioToolbox reads the encoded bytes through callbacks, so

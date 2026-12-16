@@ -3,6 +3,7 @@
 `flight-host-image-codecs` is Flight's opt-in, Rust-only PNG and JPEG service. It is a workspace
 member outside `default-members`, so a root default build does not resolve or compile its codec
 backings. It is outside `flight-sdk` and has no FFI or aggregate-native feature.
+See [NOTICE.md](../../NOTICE.md) for the terms of the Rust dependencies enabled by this host.
 
 ## Capability fit
 

@@ -6,6 +6,7 @@ registry, backed by Apple's VideoToolbox on macOS and iOS. Nothing is linked at 
 with `libloading` when called and returns `None` (with `explain_videotoolbox_api` saying why) where
 they are absent, so the crate builds for every target and provides decoders only on Apple
 platforms.
+See [NOTICE.md](../../NOTICE.md) for the terms of the Rust dependencies enabled by this host.
 
 `register_videotoolbox_video_packet_decoders` adds both codec keys to a registry. Each track gets a
 decompression session built from its `avcC` or `hvcC` parameter sets; length-prefixed samples are

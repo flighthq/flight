@@ -5,6 +5,7 @@ registry, backed by Android's NDK MediaCodec. Nothing is linked at build time:
 `load_mediacodec_api` opens `libmediandk.so` with `libloading` when called and returns `None` (with
 `explain_mediacodec_api` saying why) where it is absent, so the crate builds for every target and
 provides decoders only on Android.
+See [NOTICE.md](../../NOTICE.md) for the terms of the Rust dependencies enabled by this host.
 
 `register_mediacodec_video_packet_decoders` adds both codec keys to a registry. Each track gets its
 own `video/avc` or `video/hevc` decoder, configured from the track's dimensions; length-prefixed
