@@ -30,10 +30,6 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "capture_sdl_service_audio",
             "flight_get_sdl_service_audio_capture_sample",
         ),
-        (
-            "capture_sdl_service_audio",
-            "flight_free_sdl_service_audio_capture",
-        ),
         ("create_sdl_service_host", "flight_create_sdl_service_host"),
         (
             "destroy_sdl_service_host",
@@ -304,17 +300,21 @@ pub(crate) fn generate() -> HostSection {
                 .then(|| function.sig.ident.to_string())
         })
         .collect();
+    let releases = [
+        "flight_free_sdl_service_host",
+        "flight_free_sdl_service_audio_capture",
+    ];
     let expected: BTreeSet<_> = FEATURE
         .lowerings
         .iter()
         .map(|(_, name)| *name)
-        .chain(["flight_free_sdl_service_host"])
+        .chain(releases)
         .collect();
     assert_eq!(
         surface.iter().map(String::as_str).collect::<BTreeSet<_>>(),
         expected
     );
-    surface.retain(|name| name != "flight_free_sdl_service_host");
+    surface.retain(|name| !releases.contains(&name.as_str()));
     let report = FEATURE
         .lowerings
         .iter()
