@@ -132,16 +132,29 @@ fn main() {
         }
         pump_sdl_host(&mut host).expect("activity event");
         if kind != sdl3::sys::events::SDL_EVENT_DID_ENTER_FOREGROUND {
-            assert_eq!((get_sdl_host_lifecycle_capability(&host).get_state)(),
-                flight_lifecycle::AppLifecycleState::Background);
-            assert!(matches!(native_context.get_current_texture(),
-                Err(flight_render_wgpu::WgpuCanvasFrameError::Lost)));
+            assert_eq!(
+                (get_sdl_host_lifecycle_capability(&host).get_state)(),
+                flight_lifecycle::AppLifecycleState::Background
+            );
+            assert!(matches!(
+                native_context.get_current_texture(),
+                Err(flight_render_wgpu::WgpuCanvasFrameError::Lost)
+            ));
         }
     }
-    assert_eq!((get_sdl_host_lifecycle_capability(&host).get_state)(),
-        flight_lifecycle::AppLifecycleState::Active);
-    assert!(Arc::ptr_eq(&get_sdl_host_wgpu_device(&host).unwrap().handle, &device.handle));
-    drop(native_context.get_current_texture().expect("rebound SDL surface"));
+    assert_eq!(
+        (get_sdl_host_lifecycle_capability(&host).get_state)(),
+        flight_lifecycle::AppLifecycleState::Active
+    );
+    assert!(Arc::ptr_eq(
+        &get_sdl_host_wgpu_device(&host).unwrap().handle,
+        &device.handle
+    ));
+    drop(
+        native_context
+            .get_current_texture()
+            .expect("rebound SDL surface"),
+    );
 
     enable_wgpu_screen_render_target_capture(&mut screen.write().unwrap());
     end_wgpu_render_pass(begin_wgpu_render_pass(

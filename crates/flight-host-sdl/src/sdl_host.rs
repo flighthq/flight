@@ -2719,11 +2719,17 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
         .route_pending_events()?;
     // Keep the lifecycle event queued for retry if the app still has a swapchain frame.
     if is_sdl_host_wgpu_frame_open(host)
-        && host.native.events.borrow().iter().any(|event| matches!(
-            event, Event::AppWillEnterBackground { .. } | Event::AppDidEnterBackground { .. }
-        ))
+        && host.native.events.borrow().iter().any(|event| {
+            matches!(
+                event,
+                Event::AppWillEnterBackground { .. } | Event::AppDidEnterBackground { .. }
+            )
+        })
     {
-        return Err(failure(SdlHostFailureKind::Surface, "finish the WGPU frame before suspension"));
+        return Err(failure(
+            SdlHostFailureKind::Surface,
+            "finish the WGPU frame before suspension",
+        ));
     }
     let events: Vec<Event> = host.native.events.borrow_mut().drain(..).collect();
     host.close_requested_in_pump = false;
@@ -3309,18 +3315,26 @@ impl SdlNativeState {
         if gpu.owner.surface.lock().unwrap().is_some() {
             return Ok(());
         }
-        let window = self.window.as_ref().ok_or_else(|| {
-            failure(SdlHostFailureKind::Window, "missing SDL window on resume")
-        })?;
+        let window = self
+            .window
+            .as_ref()
+            .ok_or_else(|| failure(SdlHostFailureKind::Window, "missing SDL window on resume"))?;
         let surface = create_sdl_presentation_surface(&gpu._instance, window)?;
         let caps = surface.get_capabilities(&gpu._adapter);
         let mut configuration = gpu.shared.configuration.lock().unwrap();
         if !caps.formats.contains(&configuration.format)
             || !caps.usages.contains(configuration.usage)
             || !caps.present_modes.contains(&configuration.present_mode)
-            || !gpu.shared.alpha_modes.iter().all(|mode| caps.alpha_modes.contains(mode))
+            || !gpu
+                .shared
+                .alpha_modes
+                .iter()
+                .all(|mode| caps.alpha_modes.contains(mode))
         {
-            return Err(failure(SdlHostFailureKind::Surface, "incompatible replacement SDL surface"));
+            return Err(failure(
+                SdlHostFailureKind::Surface,
+                "incompatible replacement SDL surface",
+            ));
         }
         let (width, height) = window.size_in_pixels();
         configuration.width = width.max(1);
