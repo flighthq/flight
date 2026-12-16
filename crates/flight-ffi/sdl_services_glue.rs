@@ -165,8 +165,7 @@ fn ffi_resolve_sdl_service_file_system(
 fn ffi_resolve_sdl_service_gamepad_input_ingress(
     handle: *const flight_sdk::HostInputIngressCapability,
 ) -> Option<flight_sdk::HostInputIngressCapability> {
-    let FfiSdlServiceCarrier::GamepadInput(carrier) =
-        ffi_find_sdl_service_carrier(handle.addr())?
+    let FfiSdlServiceCarrier::GamepadInput(carrier) = ffi_find_sdl_service_carrier(handle.addr())?
     else {
         return None;
     };
@@ -176,8 +175,7 @@ fn ffi_resolve_sdl_service_gamepad_input_ingress(
 fn ffi_resolve_sdl_service_gamepad_rumble(
     handle: *const flight_sdk::HostInputGamepadRumbleCapability,
 ) -> Option<flight_sdk::HostInputGamepadRumbleCapability> {
-    let FfiSdlServiceCarrier::GamepadRumble(carrier) =
-        ffi_find_sdl_service_carrier(handle.addr())?
+    let FfiSdlServiceCarrier::GamepadRumble(carrier) = ffi_find_sdl_service_carrier(handle.addr())?
     else {
         return None;
     };
@@ -187,8 +185,7 @@ fn ffi_resolve_sdl_service_gamepad_rumble(
 fn ffi_resolve_sdl_service_gamepad_input_source(
     handle: *const flight_sdk::InputIngressSource,
 ) -> Option<flight_sdk::InputIngressSource> {
-    let FfiSdlServiceCarrier::GamepadSource(carrier) =
-        ffi_find_sdl_service_carrier(handle.addr())?
+    let FfiSdlServiceCarrier::GamepadSource(carrier) = ffi_find_sdl_service_carrier(handle.addr())?
     else {
         return None;
     };
@@ -275,7 +272,7 @@ pub unsafe extern "C" fn flight_create_sdl_service_host(
             .ok()?;
         let options =
             flight_host_sdl::create_sdl_service_host_options(storage_root.into(), namespace);
-        let host = flight_host_sdl::create_sdl_service_host(&options).ok()?;
+        let host = ffi_sdl_service_result(flight_host_sdl::create_sdl_service_host(&options))?;
         let token = ffi_mint_registry_token(FFI_SDL_SERVICE_HOST_TOKEN_TAG)?;
         let mut carriers = Vec::new();
         let mut lend = |carrier| {
@@ -381,7 +378,7 @@ pub unsafe extern "C" fn flight_destroy_sdl_service_host(
             .flatten()?;
         let owner = slot.take()?;
         drop(slot);
-        flight_host_sdl::destroy_sdl_service_host(owner).ok()
+        ffi_sdl_service_result(flight_host_sdl::destroy_sdl_service_host(owner))
     })
     .is_some()
 }
@@ -400,7 +397,7 @@ pub unsafe extern "C" fn flight_pump_sdl_service_host(host: *mut FfiSdlServiceHo
     ffi_sdl_service_operation(|| {
         let entry = ffi_find_sdl_service_host(host.addr())?;
         let mut slot = entry.host.try_borrow_mut().ok()?;
-        flight_host_sdl::pump_sdl_service_host(slot.as_mut()?).ok()
+        ffi_sdl_service_result(flight_host_sdl::pump_sdl_service_host(slot.as_mut()?))
     })
     .is_some()
 }
@@ -596,12 +593,137 @@ pub unsafe extern "C" fn flight_set_sdl_service_host_gamepad_raw_mapped(
         let entry = ffi_find_sdl_service_host(host.addr())?;
         let mut slot = entry.host.try_borrow_mut().ok()?;
         let owner = slot.as_mut()?;
-        Some(flight_host_sdl::set_sdl_service_gamepad_raw_mapped(owner, enabled))
+        Some(flight_host_sdl::set_sdl_service_gamepad_raw_mapped(
+            owner, enabled,
+        ))
     })
     .unwrap_or(false)
 }
 
-fn ffi_read_sdl_gamepad<T>(
+std::thread_local! {
+    static FFI_SDL_SERVICE_FAILURE: std::cell::RefCell<Option<flight_host_sdl::SdlServiceFailure>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn ffi_record_sdl_service_failure(failure: flight_host_sdl::SdlServiceFailure) {
+    let _ = FFI_SDL_SERVICE_FAILURE.try_with(|slot| slot.replace(Some(failure)));
+}
+
+fn ffi_sdl_service_result<T>(result: Result<T, flight_host_sdl::SdlServiceFailure>) -> Option<T> {
+    result.map_err(ffi_record_sdl_service_failure).ok()
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Returns a new copy of the last Rust SDL service failure on this thread or NULL if none. Successful calls and rejected C handles leave the last failure unchanged."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_explain_sdl_service_failure() -> *mut std::ffi::c_char {
+    ffi_sdl_service_operation(|| {
+        let message = FFI_SDL_SERVICE_FAILURE
+            .try_with(|slot| {
+                slot.borrow()
+                    .as_ref()
+                    .map(flight_host_sdl::explain_sdl_service_failure)
+            })
+            .ok()??;
+        Some(
+            std::ffi::CString::new(message.replace('\0', "\u{fffd}"))
+                .ok()?
+                .into_raw(),
+        )
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Returns 0 for pending, 1 for ready, -1 for invalid device or refused host, or -2 for failed. On failure flight_explain_sdl_service_failure includes the device error. The caller retains the device handle."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_audio_device_status(
+    host: *mut FfiSdlServiceHostHandle,
+    device: *const flight_sdk::AudioDeviceHandle,
+) -> i32 {
+    use flight_host_sdl::SdlAudioDeviceStatus;
+    ffi_read_sdl_service(host, |owner| {
+        let device = *unsafe { device.as_ref() }?;
+        Some(
+            match flight_host_sdl::get_sdl_service_audio_device_status(owner, device) {
+                SdlAudioDeviceStatus::Invalid => -1,
+                SdlAudioDeviceStatus::Pending => 0,
+                SdlAudioDeviceStatus::Ready => 1,
+                SdlAudioDeviceStatus::Failed(message) => {
+                    ffi_record_sdl_service_failure(flight_host_sdl::SdlServiceFailure {
+                        kind: flight_host_sdl::SdlServiceFailureKind::Audio,
+                        message,
+                    });
+                    -2
+                }
+            },
+        )
+    })
+    .unwrap_or(-1)
+}
+
+pub struct FfiSdlServiceAudioCaptureHandle(Vec<f32>);
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Renders frame_count stereo frames through the service mixer, advancing playback. Returns an owned capture independent of the device and host, or NULL on a refused handle, unrepresentable sample count or service failure. The caller retains the device."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_sdl_service_audio_capture|FfiSdlServiceAudioCaptureHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_capture_sdl_service_audio(
+    host: *mut FfiSdlServiceHostHandle,
+    device: *const flight_sdk::AudioDeviceHandle,
+    frame_count: usize,
+) -> *mut FfiSdlServiceAudioCaptureHandle {
+    ffi_read_sdl_service(host, |owner| {
+        let device = *unsafe { device.as_ref() }?;
+        let count = frame_count.checked_mul(2)?;
+        std::alloc::Layout::array::<f32>(count).ok()?;
+        let samples = ffi_sdl_service_result(flight_host_sdl::capture_sdl_service_audio(
+            owner,
+            device,
+            frame_count,
+        ))?;
+        Some(Box::into_raw(Box::new(FfiSdlServiceAudioCaptureHandle(
+            samples,
+        ))))
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Returns the number of interleaved stereo samples (two per frame) or zero for NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_audio_capture_length(
+    capture: *const FfiSdlServiceAudioCaptureHandle,
+) -> usize {
+    unsafe { capture.as_ref() }.map_or(0, |capture| capture.0.len())
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Returns sample index in interleaved left/right order or zero for NULL or out of range."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_audio_capture_sample(
+    capture: *const FfiSdlServiceAudioCaptureHandle,
+    index: usize,
+) -> f32 {
+    unsafe { capture.as_ref() }
+        .and_then(|capture| capture.0.get(index))
+        .copied()
+        .unwrap_or(0.0)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Releases an owned stereo capture exactly once. NULL is a no-op."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_sdl_service_audio_capture(
+    capture: *mut FfiSdlServiceAudioCaptureHandle,
+) {
+    if !capture.is_null() {
+        drop(unsafe { Box::from_raw(capture) });
+    }
+}
+
+fn ffi_read_sdl_service<T>(
     host: *mut FfiSdlServiceHostHandle,
     read: impl FnOnce(&flight_host_sdl::SdlServiceHost) -> Option<T>,
 ) -> Option<T> {
@@ -619,7 +741,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_instance_id(
     host: *mut FfiSdlServiceHostHandle,
     gamepad: i32,
 ) -> i64 {
-    ffi_read_sdl_gamepad(host, |owner| {
+    ffi_read_sdl_service(host, |owner| {
         let data = flight_host_sdl::get_sdl_service_gamepad_connection(owner, gamepad)?;
         data.instance_id.map(i64::from)
     })
@@ -633,7 +755,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_axis_count(
     host: *mut FfiSdlServiceHostHandle,
     gamepad: i32,
 ) -> i64 {
-    ffi_read_sdl_gamepad(host, |owner| {
+    ffi_read_sdl_service(host, |owner| {
         let data = flight_host_sdl::get_sdl_service_gamepad_connection(owner, gamepad)?;
         data.axis_count.map(i64::from)
     })
@@ -647,7 +769,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_button_count(
     host: *mut FfiSdlServiceHostHandle,
     gamepad: i32,
 ) -> i64 {
-    ffi_read_sdl_gamepad(host, |owner| {
+    ffi_read_sdl_service(host, |owner| {
         let data = flight_host_sdl::get_sdl_service_gamepad_connection(owner, gamepad)?;
         data.button_count.map(i64::from)
     })
@@ -661,7 +783,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_hat_count(
     host: *mut FfiSdlServiceHostHandle,
     gamepad: i32,
 ) -> i64 {
-    ffi_read_sdl_gamepad(host, |owner| {
+    ffi_read_sdl_service(host, |owner| {
         let data = flight_host_sdl::get_sdl_service_gamepad_connection(owner, gamepad)?;
         data.hat_count.map(i64::from)
     })
@@ -676,7 +798,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_model_id(
     host: *mut FfiSdlServiceHostHandle,
     gamepad: i32,
 ) -> *mut std::ffi::c_char {
-    ffi_read_sdl_gamepad(host, |owner| {
+    ffi_read_sdl_service(host, |owner| {
         let model = flight_host_sdl::get_sdl_service_gamepad_connection(owner, gamepad)?.model_id?;
         Some(std::ffi::CString::new(model).ok()?.into_raw())
     })
@@ -689,7 +811,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_model_id(
 pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_count(
     host: *mut FfiSdlServiceHostHandle,
 ) -> usize {
-    ffi_read_sdl_gamepad(host, |owner| {
+    ffi_read_sdl_service(host, |owner| {
         Some(flight_host_sdl::get_sdl_service_gamepad_events(owner).len())
     })
     .unwrap_or(0)
@@ -702,7 +824,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_kind(
     host: *mut FfiSdlServiceHostHandle,
     position: usize,
 ) -> i32 {
-    ffi_read_sdl_gamepad(host, |owner| {
+    ffi_read_sdl_service(host, |owner| {
         let event = flight_host_sdl::get_sdl_service_gamepad_events(owner).get(position)?;
         Some(event.kind as i32)
     })
@@ -716,7 +838,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_slot(
     host: *mut FfiSdlServiceHostHandle,
     position: usize,
 ) -> i32 {
-    ffi_read_sdl_gamepad(host, |owner| {
+    ffi_read_sdl_service(host, |owner| {
         let event = flight_host_sdl::get_sdl_service_gamepad_events(owner).get(position)?;
         Some(event.gamepad)
     })
@@ -730,7 +852,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_instance_id(
     host: *mut FfiSdlServiceHostHandle,
     position: usize,
 ) -> i64 {
-    ffi_read_sdl_gamepad(host, |owner| {
+    ffi_read_sdl_service(host, |owner| {
         let event = flight_host_sdl::get_sdl_service_gamepad_events(owner).get(position)?;
         Some(i64::from(event.instance_id))
     })
@@ -744,7 +866,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_index(
     host: *mut FfiSdlServiceHostHandle,
     position: usize,
 ) -> i32 {
-    ffi_read_sdl_gamepad(host, |owner| {
+    ffi_read_sdl_service(host, |owner| {
         let event = flight_host_sdl::get_sdl_service_gamepad_events(owner).get(position)?;
         Some(i32::from(event.index))
     })
@@ -758,7 +880,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_value(
     host: *mut FfiSdlServiceHostHandle,
     position: usize,
 ) -> i32 {
-    ffi_read_sdl_gamepad(host, |owner| {
+    ffi_read_sdl_service(host, |owner| {
         let event = flight_host_sdl::get_sdl_service_gamepad_events(owner).get(position)?;
         Some(event.value)
     })
@@ -772,7 +894,7 @@ pub unsafe extern "C" fn flight_get_sdl_service_host_gamepad_event_time_stamp(
     host: *mut FfiSdlServiceHostHandle,
     position: usize,
 ) -> f64 {
-    ffi_read_sdl_gamepad(host, |owner| {
+    ffi_read_sdl_service(host, |owner| {
         let event = flight_host_sdl::get_sdl_service_gamepad_events(owner).get(position)?;
         Some(event.time_stamp)
     })
@@ -1090,10 +1212,18 @@ pub unsafe extern "C" fn flight_set_sdl_service_audio_builtin_enabled(
     ffi_sdl_audio_registry(host, kind, |mixer, kind| {
         use flight_media_mixer as engine;
         let factory: engine::SoftwareAudioEffectProcessorFactory = match kind {
-            flight_sdk::AUDIO_COMPRESSOR_EFFECT_KIND => std::sync::Arc::new(engine::create_software_audio_compressor_effect_processor),
-            flight_sdk::AUDIO_DELAY_EFFECT_KIND => std::sync::Arc::new(engine::create_software_audio_delay_effect_processor),
-            flight_sdk::AUDIO_FILTER_EFFECT_KIND => std::sync::Arc::new(engine::create_software_audio_filter_effect_processor),
-            flight_sdk::AUDIO_REVERB_EFFECT_KIND => std::sync::Arc::new(engine::create_software_audio_reverb_effect_processor),
+            flight_sdk::AUDIO_COMPRESSOR_EFFECT_KIND => {
+                std::sync::Arc::new(engine::create_software_audio_compressor_effect_processor)
+            }
+            flight_sdk::AUDIO_DELAY_EFFECT_KIND => {
+                std::sync::Arc::new(engine::create_software_audio_delay_effect_processor)
+            }
+            flight_sdk::AUDIO_FILTER_EFFECT_KIND => {
+                std::sync::Arc::new(engine::create_software_audio_filter_effect_processor)
+            }
+            flight_sdk::AUDIO_REVERB_EFFECT_KIND => {
+                std::sync::Arc::new(engine::create_software_audio_reverb_effect_processor)
+            }
             _ => return false,
         };
         engine::register_software_audio_effect_processor(mixer, kind, enabled.then_some(factory));

@@ -10,6 +10,30 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
     handle: "FfiSdlServiceHostHandle",
     c_handle: "FlightSdlServiceHost",
     lowerings: &[
+        (
+            "capture_sdl_service_audio",
+            "flight_capture_sdl_service_audio",
+        ),
+        (
+            "explain_sdl_service_failure",
+            "flight_explain_sdl_service_failure",
+        ),
+        (
+            "get_sdl_service_audio_device_status",
+            "flight_get_sdl_service_audio_device_status",
+        ),
+        (
+            "capture_sdl_service_audio",
+            "flight_get_sdl_service_audio_capture_length",
+        ),
+        (
+            "capture_sdl_service_audio",
+            "flight_get_sdl_service_audio_capture_sample",
+        ),
+        (
+            "capture_sdl_service_audio",
+            "flight_free_sdl_service_audio_capture",
+        ),
         ("create_sdl_service_host", "flight_create_sdl_service_host"),
         (
             "destroy_sdl_service_host",
@@ -229,24 +253,12 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
     ],
     excluded: &[
         (
-            "capture_sdl_service_audio",
-            "Rust diagnostic sample capture",
-        ),
-        (
             "create_sdl_service_host_options",
             "the C constructor accepts the two option values",
         ),
         (
             "explain_sdl_audio_handle",
             "the C surface uses the audio device handle contract",
-        ),
-        (
-            "explain_sdl_service_failure",
-            "the C owner returns the documented failure sentinel",
-        ),
-        (
-            "get_sdl_service_audio_device_status",
-            "Rust diagnostic AudioDeviceStatus enum",
         ),
     ],
     token_names: &[
