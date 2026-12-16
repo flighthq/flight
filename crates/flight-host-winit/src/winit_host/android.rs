@@ -60,18 +60,27 @@ fn restore_surface(state: &ProviderState) -> Result<(), WinitHostFailure> {
     if state.surface().is_some() {
         return Ok(());
     }
-    let window = state.window().ok_or_else(|| failure(WinitHostFailureKind::Window, "activity closed"))?;
+    let window = state
+        .window()
+        .ok_or_else(|| failure(WinitHostFailureKind::Window, "activity closed"))?;
     let size = window.inner_size();
-    let surface = state.gpu._instance.create_surface(window.clone())
+    let surface = state
+        .gpu
+        ._instance
+        .create_surface(window.clone())
         .map_err(|error| failure(WinitHostFailureKind::Surface, error))?;
     let caps = surface.get_capabilities(&state.gpu._adapter);
     {
         let config = state.gpu.configuration.lock().unwrap();
-        if !caps.formats.contains(&config.format) || !caps.usages.contains(config.usage)
+        if !caps.formats.contains(&config.format)
+            || !caps.usages.contains(config.usage)
             || !caps.present_modes.contains(&config.present_mode)
             || !caps.alpha_modes.contains(&config.alpha_mode)
         {
-            return Err(failure(WinitHostFailureKind::Surface, "incompatible replacement Android surface"));
+            return Err(failure(
+                WinitHostFailureKind::Surface,
+                "incompatible replacement Android surface",
+            ));
         }
     }
     *state.surface.write().unwrap() = Some(Arc::new(surface));
@@ -96,7 +105,8 @@ where
                 event_loop: RefCell::new(None),
                 windows: RefCell::new(Vec::new()),
             });
-            event_loop.create_window(window_attributes(&self.options))
+            event_loop
+                .create_window(window_attributes(&self.options))
                 .map_err(|error| failure(WinitHostFailureKind::Window, error))
                 .and_then(|window| create_host_for_window(&shared, &self.options, Arc::new(window)))
                 .map(|mut host| {
@@ -163,10 +173,19 @@ where
     F: FnOnce(&WinitHost, AndroidCapabilities) -> R,
     R: FnMut(f64) -> bool + 'static,
 {
-    let event_loop = EventLoop::builder().with_android_app(app.clone()).build()
+    let event_loop = EventLoop::builder()
+        .with_android_app(app.clone())
+        .build()
         .map_err(|error| failure(WinitHostFailureKind::EventLoop, error))?;
-    let mut activity = Activity { app, options, start: Some(start), host: None, error: None };
-    event_loop.run_app(&mut activity)
+    let mut activity = Activity {
+        app,
+        options,
+        start: Some(start),
+        host: None,
+        error: None,
+    };
+    event_loop
+        .run_app(&mut activity)
         .map_err(|error| failure(WinitHostFailureKind::RunLoop, error))?;
     return activity.error.map_or(Ok(()), Err);
 }

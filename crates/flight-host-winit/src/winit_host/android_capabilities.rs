@@ -43,7 +43,10 @@ pub(super) fn asset_capability(
                     response.status_text = "Aborted".into();
                 } else if request.method == "GET"
                     && let Some(path) = asset_path(&response.url)
-                    && matches!(request.response_type, None | Some(NetResponseType::ArrayBuffer | NetResponseType::Text))
+                    && matches!(
+                        request.response_type,
+                        None | Some(NetResponseType::ArrayBuffer | NetResponseType::Text)
+                    )
                 {
                     let bytes = read(path);
                     if aborted() {
@@ -53,7 +56,9 @@ pub(super) fn asset_capability(
                             Some(NetResponseType::ArrayBuffer) => NetResponseBody::Buffer(
                                 create_array_buffer_from_bytes(bytes.into_boxed_slice()),
                             ),
-                            _ => NetResponseBody::Text(String::from_utf8_lossy(&bytes).into_owned()),
+                            _ => {
+                                NetResponseBody::Text(String::from_utf8_lossy(&bytes).into_owned())
+                            }
                         });
                         response.status = 200;
                         response.status_text = "OK".into();
@@ -110,7 +115,11 @@ mod tests {
                 url: url.into(),
                 ..Default::default()
             };
-            return block_on((assets.send_net_request)(Arc::new(RwLock::new(request)), None)).unwrap();
+            return block_on((assets.send_net_request)(
+                Arc::new(RwLock::new(request)),
+                None,
+            ))
+            .unwrap();
         };
         for url in ["file:///a", "asset:///../a", "asset:////a", "asset:///a?x"] {
             assert!(!get(url).read().unwrap().ok);
@@ -122,7 +131,13 @@ mod tests {
     #[test]
     fn forwards_visibility_and_reports_refusal() {
         let keyboard = keyboard_capability(|visible| visible);
-        assert_eq!(block_on((keyboard.show)()).unwrap(), SoftKeyboardVisibilityResult::Ok);
-        assert_eq!(block_on((keyboard.hide)()).unwrap(), SoftKeyboardVisibilityResult::OperationFailed);
+        assert_eq!(
+            block_on((keyboard.show)()).unwrap(),
+            SoftKeyboardVisibilityResult::Ok
+        );
+        assert_eq!(
+            block_on((keyboard.hide)()).unwrap(),
+            SoftKeyboardVisibilityResult::OperationFailed
+        );
     }
 }
