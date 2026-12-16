@@ -1,0 +1,23 @@
+[package]
+name = "flight-host-native-loop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Caller-driven native event loops shared by SDL and winit windows"
+
+[features]
+sdl = ["dep:flight-host-sdl"]
+winit = ["dep:flight-host-winit"]
+test-support = []
+
+[dependencies]
+flight-host-sdl = { path = "../flight-host-sdl", version = "0.8.0", optional = true }
+flight-host-winit = { path = "../flight-host-winit", version = "0.8.0", optional = true }
+
+[[test]]
+name = "native_windows"
+path = "tests/native_windows.rs"
+harness = false

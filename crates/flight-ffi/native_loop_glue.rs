@@ -14,46 +14,14 @@ const FFI_NATIVE_EVENT_LOOP_MAGIC: u64 = 0x464C_4E4C_4F4F_5031;
 const FFI_NATIVE_WINDOW_MAGIC: u64 = 0x464C_4E57_494E_3031;
 const FFI_NATIVE_CARRIER_MAGIC: u64 = 0x464C_4E43_4152_3031;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum FfiNativeBackendKind {
-    #[cfg(feature = "host-sdl")]
-    Sdl,
-    #[cfg(feature = "host-winit")]
-    Winit,
-}
-
-enum FfiNativeWindowBackend {
-    #[cfg(feature = "host-sdl")]
-    Sdl(std::cell::RefCell<flight_host_sdl::SdlHost>),
-    #[cfg(feature = "host-winit")]
-    Winit(std::cell::RefCell<flight_host_winit::WinitHost>),
-    #[cfg(test)]
-    Test,
-}
-
-struct FfiNativeWindowSlot {
-    id: u64,
-    pointer: *mut FfiNativeWindowOwner,
-    live: bool,
-}
+use flight_host_native_loop as native_loop;
+use native_loop::NativeBackendKind as FfiNativeBackendKind;
 
 #[repr(C, align(256))]
 struct FfiNativeEventLoopOwner {
     magic: std::cell::Cell<u64>,
     created_thread: std::thread::ThreadId,
-    backend: FfiNativeBackendKind,
-    dispatch_active: std::cell::Cell<bool>,
-    exit_requested: std::cell::Cell<bool>,
-    next_window_id: std::cell::Cell<u64>,
-    windows: std::cell::RefCell<Vec<FfiNativeWindowSlot>>,
-    // The shared SDL loop every SDL window of this owner is created on. It is claimed by the first
-    // window and released with the owner, so windows come and go while the loop stays live.
-    #[cfg(feature = "host-sdl")]
-    sdl_event_loop: std::cell::RefCell<Option<flight_host_sdl::SdlEventLoop>>,
-    // The shared winit loop every winit window of this owner is created on, claimed by the first
-    // window and released with the owner. winit refuses a second loop for the life of the process.
-    #[cfg(feature = "host-winit")]
-    winit_event_loop: std::cell::RefCell<Option<flight_host_winit::WinitEventLoop>>,
+    event_loop: native_loop::NativeEventLoop,
 }
 
 #[repr(C, align(256))]
@@ -68,14 +36,9 @@ struct FfiNativeWindowCarrier {
 struct FfiNativeWindowOwner {
     magic: std::cell::Cell<u64>,
     created_thread: std::thread::ThreadId,
-    parent: *mut FfiNativeEventLoopOwner,
-    id: u64,
-    backend: std::cell::RefCell<Option<FfiNativeWindowBackend>>,
+    window: native_loop::NativeWindow,
     carriers: std::cell::RefCell<Vec<Box<FfiNativeWindowCarrier>>>,
     pointer_lock: std::cell::RefCell<Option<FfiPointerLockChange>>,
-    // Set once this window's backend reports exit (its close was accepted). The loop stops pumping
-    // it, and the caller destroys it while the loop's other windows keep running.
-    exit_code: std::cell::Cell<Option<i32>>,
 }
 
 fn ffi_native_event_loop_pointer(
@@ -104,7 +67,7 @@ fn ffi_native_window_pointer(
     let owner = unsafe { pointer.as_ref() }?;
     if owner.magic.get() != FFI_NATIVE_WINDOW_MAGIC
         || owner.created_thread != std::thread::current().id()
-        || owner.backend.try_borrow().ok()?.is_none()
+        || !native_loop::is_native_window_live(&owner.window)
     {
         return None;
     }
@@ -115,15 +78,7 @@ fn ffi_create_native_event_loop(backend: FfiNativeBackendKind) -> *mut FfiNative
     let pointer = Box::into_raw(Box::new(FfiNativeEventLoopOwner {
         magic: std::cell::Cell::new(FFI_NATIVE_EVENT_LOOP_MAGIC),
         created_thread: std::thread::current().id(),
-        backend,
-        dispatch_active: std::cell::Cell::new(false),
-        exit_requested: std::cell::Cell::new(false),
-        next_window_id: std::cell::Cell::new(1),
-        windows: std::cell::RefCell::new(Vec::new()),
-        #[cfg(feature = "host-sdl")]
-        sdl_event_loop: std::cell::RefCell::new(None),
-        #[cfg(feature = "host-winit")]
-        winit_event_loop: std::cell::RefCell::new(None),
+        event_loop: native_loop::create_native_event_loop(backend),
     }));
     let Some(token) = ffi_tag_direct_handle(pointer, FFI_NATIVE_EVENT_LOOP_TOKEN_TAG) else {
         unsafe { drop(Box::from_raw(pointer)) };
@@ -138,41 +93,24 @@ fn ffi_native_event_loop_accepts(
 ) -> bool {
     return ffi_native_event_loop_pointer(event_loop)
         .and_then(|pointer| unsafe { pointer.as_ref() })
-        .is_some_and(|owner| owner.backend == backend && !owner.dispatch_active.get());
+        .is_some_and(|owner| native_loop::accepts_native_window(&owner.event_loop, backend));
 }
 
-fn ffi_create_native_window(
-    event_loop: *mut FfiNativeEventLoopHandle,
-    expected_backend: FfiNativeBackendKind,
-    backend: FfiNativeWindowBackend,
-) -> Option<*mut FfiNativeWindowOwner> {
-    let loop_pointer = ffi_native_event_loop_pointer(event_loop)?;
-    let loop_owner = unsafe { loop_pointer.as_ref() }?;
-    if loop_owner.backend != expected_backend || loop_owner.dispatch_active.get() {
-        return None;
-    }
-    let id = loop_owner.next_window_id.get();
-    loop_owner.next_window_id.set(id.checked_add(1)?);
+fn ffi_create_native_window(window: native_loop::NativeWindow) -> Option<*mut FfiNativeWindowOwner> {
     let pointer = Box::into_raw(Box::new(FfiNativeWindowOwner {
         magic: std::cell::Cell::new(FFI_NATIVE_WINDOW_MAGIC),
         created_thread: std::thread::current().id(),
-        parent: loop_pointer,
-        id,
-        backend: std::cell::RefCell::new(Some(backend)),
+        window,
         carriers: std::cell::RefCell::new(Vec::new()),
         pointer_lock: std::cell::RefCell::new(None),
-        exit_code: std::cell::Cell::new(None),
     }));
-    let Ok(mut windows) = loop_owner.windows.try_borrow_mut() else {
-        unsafe { drop(Box::from_raw(pointer)) };
-        return None;
-    };
-    windows.push(FfiNativeWindowSlot {
-        id,
-        pointer,
-        live: true,
-    });
     return Some(pointer);
+}
+
+#[cfg(test)]
+fn ffi_create_test_native_window(event_loop: *mut FfiNativeEventLoopHandle) -> Option<*mut FfiNativeWindowOwner> {
+    let owner = unsafe { ffi_native_event_loop_pointer(event_loop)?.as_ref() }?;
+    return ffi_create_native_window(native_loop::create_test_native_window(&owner.event_loop)?);
 }
 
 fn ffi_native_window_handle(
@@ -316,7 +254,7 @@ fn ffi_resolve_native_window_carrier<T: Clone + 'static>(handle: *const T) -> Op
     let window = unsafe { carrier.window.as_ref() }?;
     if window.magic.get() != FFI_NATIVE_WINDOW_MAGIC
         || window.created_thread != std::thread::current().id()
-        || window.backend.try_borrow().ok()?.is_none()
+        || !native_loop::is_native_window_live(&window.window)
     {
         return None;
     }
@@ -340,97 +278,25 @@ unsafe fn ffi_clear_native_window_error(out_error: *mut *mut std::ffi::c_char) {
     }
 }
 
-struct FfiNativeDispatchClaim<'a>(&'a std::cell::Cell<bool>);
-
-impl Drop for FfiNativeDispatchClaim<'_> {
-    fn drop(&mut self) {
-        self.0.set(false);
-    }
-}
-
-fn ffi_pump_native_window(pointer: *mut FfiNativeWindowOwner) -> Option<(u32, i32)> {
-    let owner = unsafe { pointer.as_ref() }?;
-    let mut backend = owner.backend.try_borrow_mut().ok()?;
-    return match backend.as_mut()? {
-        #[cfg(feature = "host-sdl")]
-        FfiNativeWindowBackend::Sdl(host) => {
-            let mut host = host.try_borrow_mut().ok()?;
-            match flight_host_sdl::pump_sdl_host(&mut host).ok()? {
-                flight_host_sdl::SdlPumpStatus::Continue => Some((0, 0)),
-                flight_host_sdl::SdlPumpStatus::Exit(code) => Some((1, code)),
-            }
-        }
-        #[cfg(feature = "host-winit")]
-        FfiNativeWindowBackend::Winit(host) => {
-            let mut host = host.try_borrow_mut().ok()?;
-            match flight_host_winit::pump_winit_host(&mut host).ok()? {
-                flight_host_winit::WinitPumpStatus::Continue => Some((0, 0)),
-                flight_host_winit::WinitPumpStatus::Exit(code) => Some((1, code)),
-                flight_host_winit::WinitPumpStatus::Unavailable => Some((2, 0)),
-            }
-        }
-        #[cfg(test)]
-        FfiNativeWindowBackend::Test => Some((0, 0)),
-    };
-}
-
-// Pumps one window of a shared loop on its own, recording its exit like the loop pump does, so a
-// per-window owner never pumps or ends its sibling windows. Returns the window's
-// (status, exit code), with status 1 once it has exited, or None for a refused or reentrant call.
+#[cfg(feature = "host-sdl")]
 fn ffi_pump_one_native_window(window: *mut FfiNativeWindowHandle) -> Option<(u32, i32)> {
-    let pointer = ffi_native_window_pointer(window)?;
-    let owner = unsafe { pointer.as_ref() }?;
-    if let Some(code) = owner.exit_code.get() {
-        return Some((1, code));
-    }
-    let parent = unsafe { owner.parent.as_ref() }?;
-    if parent.dispatch_active.replace(true) {
-        return None;
-    }
-    let _claim = FfiNativeDispatchClaim(&parent.dispatch_active);
-    let (status, code) = ffi_pump_native_window(pointer)?;
-    if status == 1 {
-        owner.exit_code.set(Some(code));
-    }
-    return Some((status, code));
-}
-
-// Asks one window's backend to exit at its next pump without touching its loop's other windows.
-fn ffi_request_native_window_exit(window: *mut FfiNativeWindowHandle) -> bool {
-    let Some(owner) =
-        ffi_native_window_pointer(window).and_then(|pointer| unsafe { pointer.as_ref() })
-    else {
-        return false;
-    };
-    let Ok(backend) = owner.backend.try_borrow() else {
-        return false;
-    };
-    return match backend.as_ref() {
-        #[cfg(feature = "host-sdl")]
-        Some(FfiNativeWindowBackend::Sdl(host)) => host
-            .try_borrow()
-            .is_ok_and(|host| flight_host_sdl::request_sdl_host_exit(&host).is_ok()),
-        #[cfg(feature = "host-winit")]
-        Some(FfiNativeWindowBackend::Winit(_)) => false,
-        #[cfg(test)]
-        Some(FfiNativeWindowBackend::Test) => true,
-        None => false,
+    let owner = unsafe { ffi_native_window_pointer(window)?.as_ref() }?;
+    return match native_loop::pump_native_window(&owner.window) {
+        native_loop::NativePumpStatus::Continue => Some((0, 0)),
+        native_loop::NativePumpStatus::Exit(code) => Some((1, code)),
+        native_loop::NativePumpStatus::Unavailable => None,
     };
 }
 
-fn ffi_destroy_native_window_backend(backend: FfiNativeWindowBackend) -> bool {
-    return match backend {
-        #[cfg(feature = "host-sdl")]
-        FfiNativeWindowBackend::Sdl(host) => {
-            flight_host_sdl::destroy_sdl_host(host.into_inner()).is_ok()
-        }
-        #[cfg(feature = "host-winit")]
-        FfiNativeWindowBackend::Winit(host) => {
-            flight_host_winit::destroy_winit_host(host.into_inner()).is_ok()
-        }
-        #[cfg(test)]
-        FfiNativeWindowBackend::Test => true,
-    };
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Requests exit of this window on its creator thread. The next pump records its exit without stopping sibling windows. Returns false for an invalid or busy window."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_request_native_window_exit(window: *mut FfiNativeWindowHandle) -> bool {
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        ffi_native_window_pointer(window)
+            .and_then(|pointer| unsafe { pointer.as_ref() })
+            .is_some_and(|owner| native_loop::request_native_window_exit(&owner.window))
+    })).unwrap_or(false);
 }
 
 fn ffi_destroy_native_window_carriers(carriers: &mut Vec<Box<FfiNativeWindowCarrier>>) {
@@ -466,50 +332,16 @@ pub unsafe extern "C" fn flight_pump_native_event_loop(
         let Some(owner) = (unsafe { pointer.as_ref() }) else {
             return 2;
         };
-        if owner.dispatch_active.replace(true) {
-            return 2;
-        }
-        let _claim = FfiNativeDispatchClaim(&owner.dispatch_active);
-        if owner.exit_requested.get() {
-            if !out_exit_code.is_null() {
-                unsafe { out_exit_code.write(0) };
-            }
-            return 1;
-        }
-        let Ok(windows) = owner.windows.try_borrow() else {
-            return 2;
-        };
-        let mut open = 0_usize;
-        let mut last_exit: Option<i32> = None;
-        for window in windows.iter().filter(|window| window.live) {
-            let Some(window_owner) = (unsafe { window.pointer.as_ref() }) else {
-                return 2;
-            };
-            if let Some(code) = window_owner.exit_code.get() {
-                last_exit = Some(code);
-                continue;
-            }
-            let Some((status, code)) = ffi_pump_native_window(window.pointer) else {
-                return 2;
-            };
-            match status {
-                0 => open += 1,
-                1 => {
-                    window_owner.exit_code.set(Some(code));
-                    last_exit = Some(code);
+        return match native_loop::pump_native_event_loop(&owner.event_loop) {
+            native_loop::NativePumpStatus::Continue => 0,
+            native_loop::NativePumpStatus::Exit(code) => {
+                if !out_exit_code.is_null() {
+                    unsafe { out_exit_code.write(code) };
                 }
-                _ => return 2,
+                1
             }
-        }
-        if open == 0
-            && let Some(code) = last_exit
-        {
-            if !out_exit_code.is_null() {
-                unsafe { out_exit_code.write(code) };
-            }
-            return 1;
-        }
-        return 0;
+            native_loop::NativePumpStatus::Unavailable => 2,
+        };
     }))
     .unwrap_or(2);
 }
@@ -526,8 +358,7 @@ pub unsafe extern "C" fn flight_request_native_event_loop_exit(
     let Some(owner) = (unsafe { pointer.as_ref() }) else {
         return false;
     };
-    owner.exit_requested.set(true);
-    return true;
+    return native_loop::request_native_event_loop_exit(&owner.event_loop);
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
@@ -541,59 +372,18 @@ pub unsafe extern "C" fn flight_destroy_native_window(window: *mut FfiNativeWind
         let Some(owner) = (unsafe { pointer.as_ref() }) else {
             return false;
         };
-        let Some(parent) = (unsafe { owner.parent.as_ref() }) else {
-            return false;
-        };
-        if parent.magic.get() != FFI_NATIVE_EVENT_LOOP_MAGIC
-            || parent.created_thread != std::thread::current().id()
-            || parent.dispatch_active.get()
-        {
-            return false;
-        }
-        #[cfg(feature = "host-sdl")]
-        {
-            let backend = owner.backend.try_borrow().ok();
-            if backend
-                .as_ref()
-                .and_then(|backend| backend.as_ref())
-                .is_some_and(|backend| match backend {
-                    FfiNativeWindowBackend::Sdl(host) => host
-                        .try_borrow()
-                        .ok()
-                        .is_some_and(|host| flight_host_sdl::is_sdl_host_wgpu_frame_open(&host)),
-                    #[cfg(feature = "host-winit")]
-                    FfiNativeWindowBackend::Winit(_) => false,
-                    #[cfg(test)]
-                    FfiNativeWindowBackend::Test => false,
-                })
-            {
-                return false;
-            }
-        }
         let Ok(mut carriers) = owner.carriers.try_borrow_mut() else {
             return false;
         };
-        let Ok(mut backend_slot) = owner.backend.try_borrow_mut() else {
+        if !native_loop::destroy_native_window_with(&owner.window, || {
+            ffi_destroy_native_window_carriers(&mut carriers);
+        }) {
             return false;
-        };
-        let Some(backend) = backend_slot.take() else {
-            return false;
-        };
-        drop(backend_slot);
-        ffi_destroy_native_window_carriers(&mut carriers);
+        }
         drop(carriers);
-        let destroyed = ffi_destroy_native_window_backend(backend);
-        let Ok(mut windows) = parent.windows.try_borrow_mut() else {
-            return false;
-        };
-        let Some(slot) = windows.iter_mut().find(|slot| slot.id == owner.id) else {
-            return false;
-        };
-        slot.live = false;
-        slot.pointer = std::ptr::null_mut();
         owner.magic.set(0);
         unsafe { drop(Box::from_raw(pointer)) };
-        return destroyed;
+        return true;
     }))
     .unwrap_or(false);
 }
@@ -620,13 +410,7 @@ pub unsafe extern "C" fn flight_destroy_native_event_loop(
         let Some(owner) = (unsafe { pointer.as_ref() }) else {
             return false;
         };
-        if owner.dispatch_active.get()
-            || owner
-                .windows
-                .try_borrow()
-                .ok()
-                .is_none_or(|windows| windows.iter().any(|window| window.live))
-        {
+        if !native_loop::destroy_native_event_loop(&owner.event_loop) {
             return false;
         }
         owner.magic.set(0);
@@ -716,27 +500,21 @@ pub unsafe extern "C" fn flight_get_native_window_descriptor(
     let lent = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let pointer = ffi_native_window_pointer(window)?;
         let owner = unsafe { pointer.as_ref() }?;
-        let backend = owner.backend.try_borrow().ok()?;
-        return match backend.as_ref()? {
-            #[cfg(feature = "host-sdl")]
-            FfiNativeWindowBackend::Sdl(host) => {
-                let host = host.try_borrow().ok()?;
-                ffi_native_window_descriptor_fields(
-                    flight_host_sdl::get_sdl_host_display_handle(&host).ok()?.as_raw(),
-                    flight_host_sdl::get_sdl_host_window_handle(&host).ok()?.as_raw(),
-                )
-            }
-            #[cfg(feature = "host-winit")]
-            FfiNativeWindowBackend::Winit(host) => {
-                let host = host.try_borrow().ok()?;
-                ffi_native_window_descriptor_fields(
-                    flight_host_winit::get_winit_host_display_handle(&host).ok()?.as_raw(),
-                    flight_host_winit::get_winit_host_window_handle(&host).ok()?.as_raw(),
-                )
-            }
-            #[cfg(test)]
-            FfiNativeWindowBackend::Test => None,
-        };
+        #[cfg(feature = "host-sdl")]
+        if let Some(host) = native_loop::borrow_sdl_native_window(&owner.window) {
+            return ffi_native_window_descriptor_fields(
+                flight_host_sdl::get_sdl_host_display_handle(&host).ok()?.as_raw(),
+                flight_host_sdl::get_sdl_host_window_handle(&host).ok()?.as_raw(),
+            );
+        }
+        #[cfg(feature = "host-winit")]
+        if let Some(host) = native_loop::borrow_winit_native_window(&owner.window) {
+            return ffi_native_window_descriptor_fields(
+                flight_host_winit::get_winit_host_display_handle(&host).ok()?.as_raw(),
+                flight_host_winit::get_winit_host_window_handle(&host).ok()?.as_raw(),
+            );
+        }
+        return None::<(u32, usize, usize, i32, u32)>;
     }));
     let Ok(Some((kind, display, window, screen, visual_id))) = lent else {
         return false;
@@ -815,7 +593,7 @@ pub unsafe extern "C" fn flight_create_native_window_render_target(
         let pointer = ffi_native_window_pointer(window)?;
         let owner = unsafe { pointer.as_ref() }?;
         if owner.created_thread != std::thread::current().id()
-            || owner.backend.try_borrow().ok()?.is_none()
+            || !native_loop::is_native_window_live(&owner.window)
         {
             return None;
         }
@@ -888,7 +666,7 @@ pub unsafe extern "C" fn flight_is_native_window_open(
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         return ffi_native_window_pointer(window)
             .and_then(|pointer| unsafe { pointer.as_ref() })
-            .is_some_and(|owner| owner.exit_code.get().is_none());
+            .is_some_and(|owner| native_loop::is_native_window_open(&owner.window));
     }))
     .unwrap_or(false);
 }

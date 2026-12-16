@@ -38,7 +38,7 @@ caller-wgpu = [
 gl = ["dep:glow"]
 # Common direct C owners for native event loops and windows. Backend features supply constructors;
 # the common owner itself has no ambient registry and starts no thread.
-native-loop = ["dep:raw-window-handle"]
+native-loop = ["dep:raw-window-handle", "dep:flight-host-native-loop"]
 # Noop-backend WGPU state and target producers plus a real native raster Canvas host for live C
 # tests of host-only ABI seams. Never part of the default library or header.
 stand-in-wgpu-host = ["dep:flight-host-canvas"]
@@ -142,7 +142,7 @@ host-shell = ["dep:flight-host-shell"]
 # Links flight-host-sdl and scans the GL backend crates: an SDL window with a current GL context,
 # and the GL render state, targets, passes and registrations driven through it, in the header's
 # FLIGHT_HOST_SDL section. Builds SDL3 from source, so it needs a C toolchain and CMake.
-host-sdl = ["dep:flight-host-sdl", "gl", "native-loop"]
+host-sdl = ["dep:flight-host-sdl", "flight-host-native-loop/sdl", "gl", "native-loop"]
 # Independently links the SDL core services and exposes the creator-thread owner and its borrowed
 # capabilities under FLIGHT_HOST_SDL_SERVICES.
 host-sdl-services = ["dep:flight-host-sdl", "dep:flight-media-mixer", "flight-host-sdl/native-services"]
@@ -150,7 +150,7 @@ host-sdl-services = ["dep:flight-host-sdl", "dep:flight-media-mixer", "flight-ho
 # Links and scans flight-host-text: an opaque native text host and the shaper and font-loading
 # capabilities it lends to the SDK's text consumers, in the header's FLIGHT_HOST_TEXT section.
 host-text = ["dep:flight-host-text"]
-host-winit = ["dep:flight-host-winit", "native-loop"]
+host-winit = ["dep:flight-host-winit", "flight-host-native-loop/winit", "native-loop"]
 
 [dependencies]
 flight-host-audio-codecs = { path = "../flight-host-audio-codecs", version = "0.8.0", optional = true }
@@ -170,6 +170,7 @@ flight-host-image-codecs = { path = "../flight-host-image-codecs", version = "0.
 flight-host-image-wgpu = { path = "../flight-host-image-wgpu", version = "0.8.0", optional = true }
 flight-host-video-gl = { path = "../flight-host-video-gl", version = "0.8.0", optional = true }
 flight-host-video-wgpu = { path = "../flight-host-video-wgpu", version = "0.8.0", optional = true }
+flight-host-native-loop = { path = "../flight-host-native-loop", version = "0.8.0", optional = true }
 flight-host-net = { path = "../flight-host-net", version = "0.8.0", optional = true }
 flight-host-platform-native = { path = "../flight-host-platform-native", version = "0.8.0", optional = true }
 flight-host-shell = { path = "../flight-host-shell", version = "0.8.0", optional = true }
@@ -188,6 +189,7 @@ wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl"
 flight-host-ipc-unix = { path = "../flight-host-ipc-unix", version = "0.8.0", optional = true }
 
 [dev-dependencies]
+flight-host-native-loop = { path = "../flight-host-native-loop", version = "0.8.0", features = ["test-support"] }
 cc = "1.11.2"
 quote = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

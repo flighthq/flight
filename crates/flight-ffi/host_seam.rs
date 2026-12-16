@@ -185,6 +185,7 @@ const NATIVE_LOOP_SURFACE: &[&str] = &[
     "flight_get_native_window_descriptor",
     "flight_pump_native_event_loop",
     "flight_request_native_event_loop_exit",
+    "flight_request_native_window_exit",
     "flight_destroy_native_window",
     "flight_free_native_window",
     "flight_is_native_window_open",
@@ -3408,8 +3409,8 @@ pub unsafe extern "C" fn flight_explain_caller_gl_context_failure() -> *mut std:
 #[doc = "flight-ffi nullable|title"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_sdl_host_options(title: *const std::ffi::c_char, width: f64, height: f64, visible: bool) -> *mut flight_host_sdl::SdlHostOptions {
-    let title = if title.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(title) }.to_str().unwrap_or_default().to_string() };
-    return Box::into_raw(Box::new(flight_host_sdl::create_sdl_host_options(&title, width, height, visible, flight_host_sdl::SdlHostRenderBackend::Gl)));
+    let title = if title.is_null() { None } else { unsafe { std::ffi::CStr::from_ptr(title) }.to_str().ok() };
+    return Box::into_raw(Box::new(flight_host_sdl::create_sdl_gl_window_options(title, width, height, visible)));
 }"#,
     },
     HostWrapper {

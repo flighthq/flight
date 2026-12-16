@@ -160,11 +160,7 @@ fn ffi_with_winit_host<R>(
 ) -> Option<R> {
     let pointer = ffi_native_window_pointer(entry.window.get())?;
     let owner = unsafe { pointer.as_ref() }?;
-    let backend = owner.backend.try_borrow().ok()?;
-    let Some(FfiNativeWindowBackend::Winit(host)) = backend.as_ref() else {
-        return None;
-    };
-    let host = host.try_borrow().ok()?;
+    let host = native_loop::borrow_winit_native_window(&owner.window)?;
     return call(&host);
 }
 
@@ -174,11 +170,7 @@ fn ffi_with_winit_host_mut<R>(
 ) -> Option<R> {
     let pointer = ffi_native_window_pointer(entry.window.get())?;
     let owner = unsafe { pointer.as_ref() }?;
-    let backend = owner.backend.try_borrow().ok()?;
-    let Some(FfiNativeWindowBackend::Winit(host)) = backend.as_ref() else {
-        return None;
-    };
-    let mut host = host.try_borrow_mut().ok()?;
+    let mut host = native_loop::borrow_winit_native_window_mut(&owner.window)?;
     return call(&mut host);
 }
 
@@ -190,11 +182,7 @@ fn ffi_winit_operation<T>(call: impl FnOnce() -> Option<T>) -> Option<T> {
 
 fn ffi_populate_winit_native_window(pointer: *mut FfiNativeWindowOwner) -> Option<()> {
     let owner = unsafe { pointer.as_ref() }?;
-    let backend = owner.backend.try_borrow().ok()?;
-    let Some(FfiNativeWindowBackend::Winit(host)) = backend.as_ref() else {
-        return None;
-    };
-    let host = host.try_borrow().ok()?;
+    let host = native_loop::borrow_winit_native_window(&owner.window)?;
     ffi_native_window_lend(
         pointer,
         flight_host_winit::get_winit_host_app_loop_capability(&host).clone(),
@@ -336,23 +324,11 @@ pub unsafe extern "C" fn flight_create_winit_native_event_loop(
 fn ffi_create_winit_event_loop_host(
     event_loop: *mut FfiNativeEventLoopHandle,
     options: &flight_host_winit::WinitHostOptions,
-) -> Result<flight_host_winit::WinitHost, String> {
+) -> Result<native_loop::NativeWindow, String> {
     let owner = ffi_native_event_loop_pointer(event_loop)
         .and_then(|pointer| unsafe { pointer.as_ref() })
         .ok_or_else(|| "the winit native event loop is invalid, busy or wrong-thread".to_string())?;
-    let mut shared = owner
-        .winit_event_loop
-        .try_borrow_mut()
-        .map_err(|_| "the winit native event loop is busy".to_string())?;
-    if shared.is_none() {
-        *shared = Some(
-            flight_host_winit::create_winit_event_loop()
-                .map_err(|failure| flight_host_winit::explain_winit_host_failure(&failure))?,
-        );
-    }
-    let shared = shared.as_ref().expect("the winit event loop was just claimed");
-    return flight_host_winit::create_winit_event_loop_host(shared, options)
-        .map_err(|failure| flight_host_winit::explain_winit_host_failure(&failure));
+    return native_loop::create_winit_native_window(&owner.event_loop, options);
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
@@ -384,15 +360,15 @@ pub unsafe extern "C" fn flight_create_winit_native_window(
             return Err("winit native-window dimensions must be nonzero".to_string());
         }
         let title = if title.is_null() {
-            "Flight"
+            None
         } else {
-            unsafe { std::ffi::CStr::from_ptr(title) }
+            Some(unsafe { std::ffi::CStr::from_ptr(title) }
                 .to_str()
-                .map_err(|_| "winit native-window title is not UTF-8".to_string())?
+                .map_err(|_| "winit native-window title is not UTF-8".to_string())?)
         };
         let options = flight_host_winit::WinitHostOptions {
             power_preference: preference,
-            ..flight_host_winit::create_winit_host_options(
+            ..flight_host_winit::create_winit_window_options(
                 title,
                 f64::from(width),
                 f64::from(height),
@@ -400,11 +376,7 @@ pub unsafe extern "C" fn flight_create_winit_native_window(
             )
         };
         let host = ffi_create_winit_event_loop_host(event_loop, &options)?;
-        let pointer = ffi_create_native_window(
-            event_loop,
-            FfiNativeBackendKind::Winit,
-            FfiNativeWindowBackend::Winit(std::cell::RefCell::new(host)),
-        )
+        let pointer = ffi_create_native_window(host)
         .ok_or_else(|| "the winit native event loop is invalid, busy or wrong-thread".to_string())?;
         if ffi_populate_winit_native_window(pointer).is_none() {
             let handle = ffi_native_window_handle(pointer).unwrap_or(std::ptr::null_mut());
@@ -814,10 +786,7 @@ pub unsafe extern "C" fn flight_run_winit_host(
         let entry = ffi_find_winit_host(host.addr())?;
         let loop_pointer = ffi_native_event_loop_pointer(entry.event_loop.get())?;
         let loop_owner = unsafe { loop_pointer.as_ref() }?;
-        if loop_owner.dispatch_active.replace(true) {
-            return None;
-        }
-        let _claim = FfiNativeDispatchClaim(&loop_owner.dispatch_active);
+        let _claim = native_loop::claim_native_dispatch(&loop_owner.event_loop)?;
         return ffi_with_winit_host_mut(entry, |host| {
             flight_host_winit::run_winit_host(host, move |time| frame(frame_ctx, time)).ok()
         });

@@ -5,12 +5,7 @@ use crate::*;
 
 unsafe fn create_test_winit_host() -> (*mut FfiWinitHostHandle, *mut FfiNativeWindowOwner) {
     let event_loop = ffi_create_native_event_loop(FfiNativeBackendKind::Winit);
-    let window_owner = ffi_create_native_window(
-        event_loop,
-        FfiNativeBackendKind::Winit,
-        FfiNativeWindowBackend::Test,
-    )
-    .unwrap();
+    let window_owner = ffi_create_test_native_window(event_loop).unwrap();
     let window = ffi_native_window_handle(window_owner).unwrap();
     let pointer = Box::into_raw(Box::new(FfiWinitHostEntry {
         magic: std::cell::Cell::new(FFI_WINIT_LEGACY_MAGIC),

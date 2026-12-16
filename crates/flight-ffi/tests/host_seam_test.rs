@@ -440,6 +440,7 @@ mod generate_host_section {
         for name in [
             "flight_pump_native_event_loop",
             "flight_request_native_event_loop_exit",
+            "flight_request_native_window_exit",
             "flight_destroy_native_window",
             "flight_destroy_native_event_loop",
             "flight_get_native_window_input_source",
@@ -451,11 +452,11 @@ mod generate_host_section {
                 "{name}"
             );
         }
-        assert!(native_loop.output.contains("owner.dispatch_active.get()"));
+        assert!(native_loop.output.contains("native_loop::pump_native_event_loop"));
         assert!(
             native_loop
                 .output
-                .contains("windows.iter().any(|window| window.live)")
+                .contains("native_loop::destroy_native_event_loop")
         );
         assert!(
             native_loop
@@ -765,6 +766,7 @@ mod enabled_host_features {
                 "typedef struct FlightNativeEventLoop FlightNativeEventLoop;",
                 "uint32_t flight_pump_native_event_loop(",
                 "bool flight_request_native_event_loop_exit(",
+                "bool flight_request_native_window_exit(",
                 "bool flight_destroy_native_window(",
                 "bool flight_destroy_native_event_loop(",
                 "flight_get_native_window_input_source(",

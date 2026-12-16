@@ -1429,6 +1429,11 @@ fn create_host_for_window(
     });
 }
 
+/// Constructs a native window using Flight's title when the caller omits it.
+pub fn create_winit_window_options(title: Option<&str>, width: f64, height: f64, visible: bool) -> WinitHostOptions {
+    return create_winit_host_options(title.unwrap_or("Flight"), width, height, visible);
+}
+
 /// Builds the plain options record consumed by [`create_winit_host`]. It prefers no adapter.
 pub fn create_winit_host_options(
     title: &str,
@@ -2062,6 +2067,13 @@ fn require_creator_thread(host: &WinitHost) -> Result<(), WinitHostFailure> {
             "create, pump, run and destroy must execute on the creating thread",
         ));
     }
+    return Ok(());
+}
+
+/// Requests exit of one window without terminating its shared event loop.
+pub fn request_winit_host_exit(host: &WinitHost) -> Result<(), WinitHostFailure> {
+    require_creator_thread(host)?;
+    host.application.state.alive.store(false, Ordering::Release);
     return Ok(());
 }
 

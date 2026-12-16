@@ -152,6 +152,12 @@ int main(void) {
 
   /* The loop outlives its windows: it still pumps, then is destroyed last. */
   CHECK(flight_pump_native_event_loop(event_loop, NULL) == 0u);
+  FlightNativeWindow *replacement = open_window(event_loop, FIRST);
+  CHECK(replacement != NULL);
+  CHECK(flight_request_native_window_exit(replacement));
+  CHECK(flight_pump_native_event_loop(event_loop, NULL) == 1u);
+  CHECK(!flight_is_native_window_open(replacement));
+  CHECK(flight_destroy_native_window(replacement));
   CHECK(flight_destroy_native_event_loop(event_loop));
   printf("flight-ffi winit shared loop: ok\n");
   return 0;

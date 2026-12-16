@@ -78,25 +78,20 @@ mod flight_sdl_gl_host_section {
         let owner = ffi_native_event_loop_pointer(event_loop)
             .and_then(|pointer| unsafe { pointer.as_ref() })
             .unwrap();
-        owner.dispatch_active.set(true);
+        let claim = native_loop::claim_native_dispatch(&owner.event_loop).unwrap();
         assert!(!unsafe { flight_destroy_native_event_loop(event_loop) });
-        owner.dispatch_active.set(false);
-        owner.windows.borrow_mut().push(FfiNativeWindowSlot {
-            id: 1,
-            pointer: std::ptr::null_mut(),
-            live: true,
-        });
+        drop(claim);
+        let child = ffi_create_test_native_window(event_loop).unwrap();
+        let handle = ffi_native_window_handle(child).unwrap();
         assert!(!unsafe { flight_destroy_native_event_loop(event_loop) });
-        owner.windows.borrow_mut()[0].live = false;
+        assert!(unsafe { flight_request_native_window_exit(handle) });
+        assert_eq!(unsafe { flight_pump_native_event_loop(event_loop, std::ptr::null_mut()) }, 1);
+        assert!(!unsafe { flight_is_native_window_open(handle) });
+        assert!(unsafe { flight_destroy_native_window(handle) });
         assert!(unsafe { flight_destroy_native_event_loop(event_loop) });
 
         let event_loop = unsafe { flight_create_sdl_native_event_loop() };
-        let window_pointer = ffi_create_native_window(
-            event_loop,
-            FfiNativeBackendKind::Sdl,
-            FfiNativeWindowBackend::Test,
-        )
-        .unwrap();
+        let window_pointer = ffi_create_test_native_window(event_loop).unwrap();
         ffi_native_window_lend(window_pointer, 41_u32).unwrap();
         let window = ffi_native_window_handle(window_pointer).unwrap();
         let compat_pointer = Box::into_raw(Box::new(FfiSdlWgpuCompatOwner {
@@ -117,12 +112,7 @@ mod flight_sdl_gl_host_section {
         ffi_destroy_sdl_wgpu_window(compat.addr());
 
         let event_loop = unsafe { flight_create_sdl_native_event_loop() };
-        let window_pointer = ffi_create_native_window(
-            event_loop,
-            FfiNativeBackendKind::Sdl,
-            FfiNativeWindowBackend::Test,
-        )
-        .unwrap();
+        let window_pointer = ffi_create_test_native_window(event_loop).unwrap();
         ffi_native_window_lend(window_pointer, 43_u32).unwrap();
         let window = ffi_native_window_handle(window_pointer).unwrap();
         let compat_pointer = Box::into_raw(Box::new(FfiSdlGlCompatOwner {
@@ -147,12 +137,7 @@ mod flight_sdl_gl_host_section {
     #[test]
     fn reports_destroy_refusal_while_the_gl_pump_borrows_the_registry() {
         let event_loop = unsafe { flight_create_sdl_native_event_loop() };
-        let window_pointer = ffi_create_native_window(
-            event_loop,
-            FfiNativeBackendKind::Sdl,
-            FfiNativeWindowBackend::Test,
-        )
-        .unwrap();
+        let window_pointer = ffi_create_test_native_window(event_loop).unwrap();
         let window = ffi_native_window_handle(window_pointer).unwrap();
         let compat_pointer = Box::into_raw(Box::new(FfiSdlGlCompatOwner {
             magic: std::cell::Cell::new(FFI_SDL_GL_LEGACY_MAGIC),
@@ -169,7 +154,7 @@ mod flight_sdl_gl_host_section {
         let event_loop_owner = ffi_native_event_loop_pointer(event_loop)
             .and_then(|pointer| unsafe { pointer.as_ref() })
             .unwrap();
-        event_loop_owner.dispatch_active.set(true);
+        let claim = native_loop::claim_native_dispatch(&event_loop_owner.event_loop).unwrap();
         unsafe { flight_destroy_sdl_host(host) };
         let failure = unsafe { flight_explain_sdl_host_failure() };
         assert!(!failure.is_null());
@@ -178,7 +163,7 @@ mod flight_sdl_gl_host_section {
             b"return from the SDL GL pump before destroying the host"
         );
         unsafe { flight_free_string(failure) };
-        event_loop_owner.dispatch_active.set(false);
+        drop(claim);
         ffi_destroy_sdl_gl_window(host.addr());
     }
 

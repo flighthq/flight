@@ -74,11 +74,7 @@ fn ffi_with_sdl_native_window_host<R>(
 ) -> Option<R> {
     let pointer = ffi_native_window_pointer(window)?;
     let window = unsafe { pointer.as_ref() }?;
-    let backend = window.backend.try_borrow().ok()?;
-    let Some(FfiNativeWindowBackend::Sdl(host)) = backend.as_ref() else {
-        return None;
-    };
-    let host = host.try_borrow().ok()?;
+    let host = native_loop::borrow_sdl_native_window(&window.window)?;
     return Some(call(&host));
 }
 
@@ -90,11 +86,7 @@ fn ffi_with_sdl_native_window_host_mut<R>(
 ) -> Option<R> {
     let pointer = ffi_native_window_pointer(window)?;
     let window = unsafe { pointer.as_ref() }?;
-    let backend = window.backend.try_borrow().ok()?;
-    let Some(FfiNativeWindowBackend::Sdl(host)) = backend.as_ref() else {
-        return None;
-    };
-    let mut host = host.try_borrow_mut().ok()?;
+    let mut host = native_loop::borrow_sdl_native_window_mut(&window.window)?;
     return Some(call(&mut host));
 }
 
@@ -168,13 +160,7 @@ unsafe fn ffi_create_sdl_host_with(
 ) -> *mut FfiSdlGlHostHandle {
     let options = match unsafe { options.as_ref() } {
         Some(options) => options.clone(),
-        None => flight_host_sdl::create_sdl_host_options(
-            "",
-            800.0,
-            600.0,
-            true,
-            flight_host_sdl::SdlHostRenderBackend::Gl,
-        ),
+        None => flight_host_sdl::create_default_sdl_host_options(),
     };
     if options.render_backend == flight_host_sdl::SdlHostRenderBackend::Wgpu {
         let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -365,7 +351,7 @@ fn ffi_is_sdl_gl_compat_dispatch_active(token: usize) -> bool {
     };
     return ffi_native_event_loop_pointer(owner.event_loop.get())
         .and_then(|pointer| unsafe { pointer.as_ref() })
-        .is_some_and(|event_loop| event_loop.dispatch_active.get());
+        .is_some_and(|event_loop| native_loop::is_native_event_loop_dispatching(&event_loop.event_loop));
 }
 
 fn ffi_destroy_sdl_gl_window(token: usize) {
@@ -443,11 +429,7 @@ fn ffi_destroy_sdl_wgpu_window(token: usize) {
 
 fn ffi_populate_sdl_native_window(pointer: *mut FfiNativeWindowOwner) -> Option<()> {
     let owner = unsafe { pointer.as_ref() }?;
-    let backend = owner.backend.try_borrow().ok()?;
-    let Some(FfiNativeWindowBackend::Sdl(host)) = backend.as_ref() else {
-        return None;
-    };
-    let host = host.try_borrow().ok()?;
+    let host = native_loop::borrow_sdl_native_window(&owner.window)?;
     ffi_native_window_lend(
         pointer,
         flight_host_sdl::get_sdl_host_app_loop_capability(&host).clone(),
@@ -603,25 +585,11 @@ pub unsafe extern "C" fn flight_create_sdl_native_event_loop() -> *mut FfiNative
 fn ffi_create_sdl_event_loop_host(
     event_loop: *mut FfiNativeEventLoopHandle,
     options: &flight_host_sdl::SdlHostOptions,
-) -> Result<flight_host_sdl::SdlHost, String> {
+) -> Result<native_loop::NativeWindow, String> {
     let owner = ffi_native_event_loop_pointer(event_loop)
         .and_then(|pointer| unsafe { pointer.as_ref() })
         .ok_or_else(|| "the SDL native event loop is invalid, busy or wrong-thread".to_string())?;
-    let mut shared = owner
-        .sdl_event_loop
-        .try_borrow_mut()
-        .map_err(|_| "the SDL native event loop is busy".to_string())?;
-    if shared.is_none() {
-        *shared = Some(
-            flight_host_sdl::create_sdl_event_loop()
-                .map_err(|failure| flight_host_sdl::explain_sdl_host_failure(&failure))?,
-        );
-    }
-    let shared = shared
-        .as_ref()
-        .expect("the SDL event loop was just claimed");
-    return flight_host_sdl::create_sdl_event_loop_host(shared, options)
-        .map_err(|failure| flight_host_sdl::explain_sdl_host_failure(&failure));
+    return native_loop::create_sdl_native_window(&owner.event_loop, options);
 }
 
 fn ffi_create_sdl_native_window_from_options(
@@ -639,11 +607,7 @@ fn ffi_create_sdl_native_window_from_options(
         return Err("SDL native-window dimensions must be finite and positive".to_string());
     }
     let host = ffi_create_sdl_event_loop_host(event_loop, options)?;
-    let pointer = ffi_create_native_window(
-        event_loop,
-        FfiNativeBackendKind::Sdl,
-        FfiNativeWindowBackend::Sdl(std::cell::RefCell::new(host)),
-    )
+    let pointer = ffi_create_native_window(host)
     .ok_or_else(|| "the SDL native event loop is invalid, busy or wrong-thread".to_string())?;
     if ffi_populate_sdl_native_window(pointer).is_none() {
         let handle = ffi_native_window_handle(pointer).unwrap_or(std::ptr::null_mut());
@@ -667,13 +631,7 @@ pub unsafe extern "C" fn flight_create_sdl_native_gl_window(
     unsafe { ffi_clear_native_window_error(out_error) };
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let options = unsafe { options.as_ref() }.cloned().unwrap_or_else(|| {
-            flight_host_sdl::create_sdl_host_options(
-                "",
-                800.0,
-                600.0,
-                true,
-                flight_host_sdl::SdlHostRenderBackend::Gl,
-            )
+            flight_host_sdl::create_default_sdl_host_options()
         });
         if options.render_backend != flight_host_sdl::SdlHostRenderBackend::Gl {
             return Err("SDL native GL window creation requires GL host options".to_string());
@@ -1157,13 +1115,13 @@ fn ffi_pump_sdl_window_once(
 fn ffi_stop_sdl_window(token: usize) -> bool {
     if let Some(owner) = ffi_find_sdl_wgpu_compat(token) {
         if !owner.owns_event_loop {
-            return ffi_request_native_window_exit(owner.window.get());
+            return unsafe { flight_request_native_window_exit(owner.window.get()) };
         }
         return unsafe { flight_request_native_event_loop_exit(owner.event_loop.get()) };
     }
     if let Some(owner) = ffi_find_sdl_gl_compat(token) {
         if !owner.owns_event_loop {
-            return ffi_request_native_window_exit(owner.window.get());
+            return unsafe { flight_request_native_window_exit(owner.window.get()) };
         }
         return unsafe { flight_request_native_event_loop_exit(owner.event_loop.get()) };
     }
