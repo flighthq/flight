@@ -180,3 +180,16 @@ displays with Openbox, Fluxbox and IceWM. The test checks the server's map state
 and WM_STATE before comparing visibility, state and expose notifications.
 Use `FLIGHT_X11_WM_TEST=bare` on Xvfb without a window manager to exercise
 reparenting into a new parent and back to the root.
+
+### Desktop messages
+
+`get_winit_host_message_dialog` lends the message and confirmation provider.
+Polling its future displays the dialog and blocks until dismissal. On Linux this requires
+`zenity` on PATH. macOS uses the system dialog through `osascript` and Windows uses
+`MessageBoxW`. Linux and macOS accept custom affirmative and cancel labels, while
+Windows uses standard buttons. The affirmative button is the default. Parent windows,
+checkboxes and other button layouts return an error. An abort before display prevents
+launch. An abort during display takes effect after dismissal.
+
+File, save and directory pickers can be supplied by an independent SDL service owner
+alongside the winit window. The service pump forwards title and starting-directory hints.

@@ -82,6 +82,12 @@ fn ffi_resolve_winit_lent_app_locale(
     return ffi_resolve_native_window_carrier(handle);
 }
 
+fn ffi_resolve_winit_lent_message_dialog(
+    handle: *const flight_sdk::HostMessageDialogCapability,
+) -> Option<flight_sdk::HostMessageDialogCapability> {
+    return ffi_resolve_native_window_carrier(handle);
+}
+
 fn ffi_resolve_winit_lent_app_path(
     handle: *const flight_sdk::HostAppPathCapability,
 ) -> Option<flight_sdk::HostAppPathCapability> {
@@ -196,6 +202,10 @@ fn ffi_populate_winit_native_window(pointer: *mut FfiNativeWindowOwner) -> Optio
     ffi_native_window_lend(
         pointer,
         flight_host_winit::get_winit_host_app_locale_capability(&host).clone(),
+    )?;
+    ffi_native_window_lend(
+        pointer,
+        flight_host_winit::get_winit_host_message_dialog(&host).clone(),
     )?;
     ffi_native_window_lend(
         pointer,
@@ -601,6 +611,17 @@ pub unsafe extern "C" fn flight_poll_winit_host_pointer_lock(
     host: *mut FfiWinitHostHandle,
 ) -> i32 {
     return unsafe { flight_poll_native_window_pointer_lock(ffi_winit_pointer_window(host)) };
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the winit host message dialog on its creator thread. A stale or invalid host returns NULL."]
+#[doc = "flight-ffi ownership|borrowed|the host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_message_dialog(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::HostMessageDialogCapability {
+    let Some(entry) = ffi_find_winit_host(host.addr()) else { return std::ptr::null(); };
+    return ffi_get_native_window_carrier(entry.window.get());
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]

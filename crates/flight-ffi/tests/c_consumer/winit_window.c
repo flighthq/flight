@@ -155,6 +155,7 @@ static bool presents_red_pixel(void) {
 }
 
 static int verify_locale(FlightWinitHost *host) {
+  CHECK(flight_get_winit_host_message_dialog(host) != NULL);
   void *paths = flight_get_winit_host_app_path_capability(host);
   CHECK(paths);
   char *app_dir = flight_get_app_path(paths);
@@ -515,6 +516,7 @@ int main(void) {
   CHECK(flight_create_winit_host_surface(host) == NULL);
   CHECK(flight_create_winit_host_render_target(host) == NULL);
   CHECK(flight_get_winit_host_app_loop_capability(host) == NULL);
+  CHECK(flight_get_winit_host_message_dialog(host) == NULL);
   CHECK(flight_get_winit_host_app_path_capability(host) == NULL);
   CHECK(flight_get_winit_host_app_locale_capability(host) == NULL);
   CHECK(!flight_set_winit_host_cursor(host, "pointer"));

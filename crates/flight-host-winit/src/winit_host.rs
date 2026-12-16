@@ -26,6 +26,7 @@ use flight_app::{
     WindowVisibilityListener,
 };
 use flight_bitmap::{Bitmap, create_bitmap};
+use flight_dialog::HostMessageDialogCapability;
 use flight_entity::{Ref, allocate_entity};
 use flight_geometry::Vector2;
 use flight_host::{
@@ -297,6 +298,7 @@ struct WinitEventRouter {
     windows: Vec<(WindowId, Rc<RefCell<VecDeque<WinitQueuedEvent>>>)>,
 }
 
+mod message_dialog;
 #[cfg(target_os = "linux")]
 mod x11_window_state;
 
@@ -318,6 +320,7 @@ pub struct WinitHost {
     app_locale_capability: HostAppLocaleCapability,
     app_loop_capability: HostAppLoopCapability,
     app_path_capability: HostAppPathCapability,
+    message_dialog: HostMessageDialogCapability,
     lifecycle_capability: HostLifecycleCapability,
     power_capabilities: HostPowerCapabilities,
     screen_capabilities: HostScreenCapabilities,
@@ -1354,6 +1357,7 @@ fn create_host_for_window(
     });
 
     let window_capabilities = create_window_capabilities(&state);
+    let message_dialog = message_dialog::create_message_dialog(&state);
     let app_path_capability =
         flight_host_platform_native::create_native_app_path_capability(&provider);
     let app_locale_capability = create_winit_app_locale_capability(&provider);
@@ -1405,6 +1409,7 @@ fn create_host_for_window(
         window_capabilities,
         app_locale_capability,
         app_path_capability,
+        message_dialog,
         app_loop_capability,
         lifecycle_capability,
         power_capabilities,
@@ -1720,6 +1725,11 @@ pub fn get_winit_host_input_text_input_capability(
 /// Borrows the application lifecycle capability.
 pub fn get_winit_host_lifecycle_capability(host: &WinitHost) -> &HostLifecycleCapability {
     return &host.lifecycle_capability;
+}
+
+/// Borrows the window's message and confirmation dialog provider.
+pub fn get_winit_host_message_dialog(host: &WinitHost) -> &HostMessageDialogCapability {
+    return &host.message_dialog;
 }
 
 /// Borrows the opaque native window handle.

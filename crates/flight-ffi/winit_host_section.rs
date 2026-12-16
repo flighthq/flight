@@ -41,6 +41,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_app_locale_capability",
         ),
         (
+            "get_winit_host_message_dialog",
+            "flight_get_winit_host_message_dialog",
+        ),
+        (
             "get_winit_host_app_path_capability",
             "flight_get_winit_host_app_path_capability",
         ),
@@ -185,6 +189,10 @@ const LENT_CARRIERS: &[(&str, &str)] = &[
     (
         "*const flight_sdk::HostAppLocaleCapability",
         "ffi_resolve_winit_lent_app_locale",
+    ),
+    (
+        "*const flight_sdk::HostMessageDialogCapability",
+        "ffi_resolve_winit_lent_message_dialog",
     ),
     (
         "*const flight_sdk::HostAppPathCapability",

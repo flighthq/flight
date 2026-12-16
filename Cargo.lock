@@ -1751,6 +1751,7 @@ dependencies = [
  "flight-app",
  "flight-bitmap",
  "flight-buffer",
+ "flight-dialog",
  "flight-entity",
  "flight-geometry",
  "flight-host",
