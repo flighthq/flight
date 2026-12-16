@@ -288,7 +288,7 @@ static int verify_window_controls(FlightWinitHost *host) {
   bool listed = flight_get_screen_display_modes(modes, display_mode, 1.0);
   CHECK(listed == (flight_vec_screen_mode_len(modes) > 0u));
   for (size_t index = 0; index < flight_vec_screen_mode_len(modes); ++index) {
-    const void *mode = flight_vec_screen_mode_get(modes, index);
+    void *mode = flight_vec_screen_mode_get(modes, index);
     double width = flight_get_screen_mode_width(mode);
     double height = flight_get_screen_mode_height(mode);
     CHECK(width > 0.0 && height > 0.0);
