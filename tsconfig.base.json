@@ -165,6 +165,8 @@
       "@flighthq/video/*": ["./packages/video/src/*"],
       "@flighthq/loader": ["./packages/loader/src/index.ts"],
       "@flighthq/loader/*": ["./packages/loader/src/*"],
+      "@flighthq/oop": ["./packages/oop/src/index.ts"],
+      "@flighthq/oop/*": ["./packages/oop/src/*"],
       "@flighthq/sdk": ["./packages/sdk/src/index.ts"],
       "@flighthq/sdk/*": ["./packages/sdk/src/*"],
       "@flighthq/effects": ["./packages/effects/src/index.ts"],

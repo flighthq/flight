@@ -114,6 +114,7 @@
     { "path": "./packages/video" },
     { "path": "./packages/loader" },
     { "path": "./packages/screen" },
+    { "path": "./packages/oop" },
     { "path": "./packages/sdk" },
     { "path": "./packages/selection" },
     { "path": "./packages/sensors" },

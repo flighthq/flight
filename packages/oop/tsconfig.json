@@ -1,0 +1,407 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true
+  },
+  "references": [
+    {
+      "path": "../adjustments/tsconfig.runtime.json"
+    },
+    {
+      "path": "../animation"
+    },
+    {
+      "path": "../app/tsconfig.runtime.json"
+    },
+    {
+      "path": "../assets/tsconfig.runtime.json"
+    },
+    {
+      "path": "../audio/tsconfig.runtime.json"
+    },
+    {
+      "path": "../audio-effects"
+    },
+    {
+      "path": "../binpack"
+    },
+    {
+      "path": "../bitmap/tsconfig.runtime.json"
+    },
+    {
+      "path": "../bitmapfont/tsconfig.runtime.json"
+    },
+    {
+      "path": "../bitmapfont-formats/tsconfig.runtime.json"
+    },
+    {
+      "path": "../bitmaptext/tsconfig.runtime.json"
+    },
+    {
+      "path": "../buffer"
+    },
+    {
+      "path": "../camera/tsconfig.runtime.json"
+    },
+    {
+      "path": "../camera-controls/tsconfig.runtime.json"
+    },
+    {
+      "path": "../capture/tsconfig.runtime.json"
+    },
+    {
+      "path": "../clip/tsconfig.runtime.json"
+    },
+    {
+      "path": "../clipboard/tsconfig.runtime.json"
+    },
+    {
+      "path": "../clock"
+    },
+    {
+      "path": "../collision/tsconfig.runtime.json"
+    },
+    {
+      "path": "../color"
+    },
+    {
+      "path": "../command/tsconfig.runtime.json"
+    },
+    {
+      "path": "../connectivity/tsconfig.runtime.json"
+    },
+    {
+      "path": "../debug/tsconfig.runtime.json"
+    },
+    {
+      "path": "../device/tsconfig.runtime.json"
+    },
+    {
+      "path": "../dialog"
+    },
+    {
+      "path": "../easing"
+    },
+    {
+      "path": "../effects/tsconfig.runtime.json"
+    },
+    {
+      "path": "../effects-canvas/tsconfig.runtime.json"
+    },
+    {
+      "path": "../effects-gl/tsconfig.runtime.json"
+    },
+    {
+      "path": "../effects-wgpu/tsconfig.runtime.json"
+    },
+    {
+      "path": "../entity"
+    },
+    {
+      "path": "../flow/tsconfig.runtime.json"
+    },
+    {
+      "path": "../font/tsconfig.runtime.json"
+    },
+    {
+      "path": "../geolocation"
+    },
+    {
+      "path": "../geometry/tsconfig.runtime.json"
+    },
+    {
+      "path": "../gizmo/tsconfig.runtime.json"
+    },
+    {
+      "path": "../glyphatlas/tsconfig.runtime.json"
+    },
+    {
+      "path": "../gui/tsconfig.runtime.json"
+    },
+    {
+      "path": "../host/tsconfig.runtime.json"
+    },
+    {
+      "path": "../image/tsconfig.runtime.json"
+    },
+    {
+      "path": "../importdiagnostics"
+    },
+    {
+      "path": "../input"
+    },
+    {
+      "path": "../interaction/tsconfig.runtime.json"
+    },
+    {
+      "path": "../keyboard/tsconfig.runtime.json"
+    },
+    {
+      "path": "../layout"
+    },
+    {
+      "path": "../lifecycle/tsconfig.runtime.json"
+    },
+    {
+      "path": "../lighting/tsconfig.runtime.json"
+    },
+    {
+      "path": "../loader/tsconfig.runtime.json"
+    },
+    {
+      "path": "../log"
+    },
+    {
+      "path": "../materials/tsconfig.runtime.json"
+    },
+    {
+      "path": "../math"
+    },
+    {
+      "path": "../media/tsconfig.runtime.json"
+    },
+    {
+      "path": "../mediasession/tsconfig.runtime.json"
+    },
+    {
+      "path": "../menu/tsconfig.runtime.json"
+    },
+    {
+      "path": "../meshgeometry/tsconfig.runtime.json"
+    },
+    {
+      "path": "../midi/tsconfig.runtime.json"
+    },
+    {
+      "path": "../motionpath/tsconfig.runtime.json"
+    },
+    {
+      "path": "../movieclip/tsconfig.runtime.json"
+    },
+    {
+      "path": "../net/tsconfig.runtime.json"
+    },
+    {
+      "path": "../net-cookies"
+    },
+    {
+      "path": "../node/tsconfig.runtime.json"
+    },
+    {
+      "path": "../notification/tsconfig.runtime.json"
+    },
+    {
+      "path": "../particleemitter/tsconfig.runtime.json"
+    },
+    {
+      "path": "../particles/tsconfig.runtime.json"
+    },
+    {
+      "path": "../particles-formats/tsconfig.runtime.json"
+    },
+    {
+      "path": "../path/tsconfig.runtime.json"
+    },
+    {
+      "path": "../path-boolean/tsconfig.runtime.json"
+    },
+    {
+      "path": "../physics2d/tsconfig.runtime.json"
+    },
+    {
+      "path": "../physics2d-abi/tsconfig.runtime.json"
+    },
+    {
+      "path": "../physics3d/tsconfig.runtime.json"
+    },
+    {
+      "path": "../physics3d-abi/tsconfig.runtime.json"
+    },
+    {
+      "path": "../picking/tsconfig.runtime.json"
+    },
+    {
+      "path": "../platform/tsconfig.runtime.json"
+    },
+    {
+      "path": "../power/tsconfig.runtime.json"
+    },
+    {
+      "path": "../preferences/tsconfig.runtime.json"
+    },
+    {
+      "path": "../print"
+    },
+    {
+      "path": "../protocol/tsconfig.runtime.json"
+    },
+    {
+      "path": "../quadbatch/tsconfig.runtime.json"
+    },
+    {
+      "path": "../render/tsconfig.runtime.json"
+    },
+    {
+      "path": "../render-gl/tsconfig.runtime.json"
+    },
+    {
+      "path": "../render-wgpu/tsconfig.runtime.json"
+    },
+    {
+      "path": "../requirement"
+    },
+    {
+      "path": "../requirement-catalog"
+    },
+    {
+      "path": "../resource"
+    },
+    {
+      "path": "../scene-document/tsconfig.runtime.json"
+    },
+    {
+      "path": "../scene2d/tsconfig.runtime.json"
+    },
+    {
+      "path": "../scene2d-canvas/tsconfig.runtime.json"
+    },
+    {
+      "path": "../scene2d-dom/tsconfig.runtime.json"
+    },
+    {
+      "path": "../scene2d-formats/tsconfig.runtime.json"
+    },
+    {
+      "path": "../scene2d-resources/tsconfig.runtime.json"
+    },
+    {
+      "path": "../scene3d/tsconfig.runtime.json"
+    },
+    {
+      "path": "../scene3d-formats/tsconfig.runtime.json"
+    },
+    {
+      "path": "../screen/tsconfig.runtime.json"
+    },
+    {
+      "path": "../selection"
+    },
+    {
+      "path": "../sensors/tsconfig.runtime.json"
+    },
+    {
+      "path": "../shading/tsconfig.runtime.json"
+    },
+    {
+      "path": "../shape/tsconfig.runtime.json"
+    },
+    {
+      "path": "../share"
+    },
+    {
+      "path": "../signals"
+    },
+    {
+      "path": "../skeleton2d/tsconfig.runtime.json"
+    },
+    {
+      "path": "../skeleton2d-formats/tsconfig.runtime.json"
+    },
+    {
+      "path": "../socket/tsconfig.runtime.json"
+    },
+    {
+      "path": "../spatial/tsconfig.runtime.json"
+    },
+    {
+      "path": "../spring/tsconfig.runtime.json"
+    },
+    {
+      "path": "../spritesheet/tsconfig.runtime.json"
+    },
+    {
+      "path": "../spritesheet-formats"
+    },
+    {
+      "path": "../statechart/tsconfig.runtime.json"
+    },
+    {
+      "path": "../statusbar/tsconfig.runtime.json"
+    },
+    {
+      "path": "../surface/tsconfig.runtime.json"
+    },
+    {
+      "path": "../text/tsconfig.runtime.json"
+    },
+    {
+      "path": "../text-markup/tsconfig.runtime.json"
+    },
+    {
+      "path": "../textbidi/tsconfig.runtime.json"
+    },
+    {
+      "path": "../textformat/tsconfig.runtime.json"
+    },
+    {
+      "path": "../textinput/tsconfig.runtime.json"
+    },
+    {
+      "path": "../textlayout/tsconfig.runtime.json"
+    },
+    {
+      "path": "../textshaper/tsconfig.runtime.json"
+    },
+    {
+      "path": "../texture/tsconfig.runtime.json"
+    },
+    {
+      "path": "../texture-formats/tsconfig.runtime.json"
+    },
+    {
+      "path": "../textureatlas/tsconfig.runtime.json"
+    },
+    {
+      "path": "../textureatlas-formats"
+    },
+    {
+      "path": "../tilemap/tsconfig.runtime.json"
+    },
+    {
+      "path": "../tilemap-formats/tsconfig.runtime.json"
+    },
+    {
+      "path": "../timeline/tsconfig.runtime.json"
+    },
+    {
+      "path": "../tokens/tsconfig.runtime.json"
+    },
+    {
+      "path": "../tray/tsconfig.runtime.json"
+    },
+    {
+      "path": "../trianglebatch/tsconfig.runtime.json"
+    },
+    {
+      "path": "../tween/tsconfig.runtime.json"
+    },
+    {
+      "path": "../useragent"
+    },
+    {
+      "path": "../velocity/tsconfig.runtime.json"
+    },
+    {
+      "path": "../video/tsconfig.runtime.json"
+    },
+    {
+      "path": "../xml"
+    }
+  ],
+  "include": ["src"]
+}

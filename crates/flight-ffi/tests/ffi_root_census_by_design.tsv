@@ -9,6 +9,7 @@ host-tauri	*	javascript_runtime: binds the Tauri JavaScript bridge
 host-web	*	browser_runtime: fills host capabilities from window, document and other browser APIs
 media-web	*	browser_runtime: plays through Web Audio nodes on a browser AudioContext
 node	NullScene3D	javascript_runtime: unique JavaScript Symbol sentinel with no native payload or consumer
+oop	*	javascript_runtime: generated TypeScript class layer over the functional API; C binds the functions directly
 physics2d	physics2DBodyOwners	javascript_runtime: WeakMap records JavaScript body identity. The Rust body stores its owner link
 physics2d	physics2DColliderOwners	javascript_runtime: WeakMap records JavaScript collider identity. The Rust collider stores its owner link
 physics2d	physics2DJointOwners	javascript_runtime: WeakMap records JavaScript joint identity. The Rust joint stores its owner link

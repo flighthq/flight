@@ -30,8 +30,10 @@ const CRATES_WITHOUT_JAVASCRIPT: &[&str] = &[
     "@flighthq/scene2d-canvas",
 ];
 
-// Packages with no crate that run beside an app at build or test time, never inside one.
+// Packages with no crate that run beside an app at build or test time, never inside one, and the
+// TypeScript class layer, which a Haxe program has no use for over the functional surface.
 const EXCLUDED: &[&str] = &[
+    "@flighthq/oop",
     "@flighthq/tool-capture",
     "@flighthq/tool-manifest",
     "@flighthq/tool-pipeline",

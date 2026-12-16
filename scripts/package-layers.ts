@@ -176,6 +176,7 @@ const packageNamesByLayer: Readonly<Record<PackageLayer, readonly string[]>> = {
     '@flighthq/host-electron',
     '@flighthq/host-tauri',
     '@flighthq/host-web',
+    '@flighthq/oop',
     '@flighthq/sdk',
     '@flighthq/tool-capture',
     '@flighthq/tool-manifest',

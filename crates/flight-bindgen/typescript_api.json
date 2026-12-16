@@ -1,5 +1,6 @@
 {
   "excluded": [
+    {"name":"@flighthq/oop","reason":"the TypeScript class layer over the functional API; a Haxe program binds the functional surface and its own idiom"},
     {"name":"@flighthq/tool-capture","reason":"Node command-line and browser-automation tooling run beside an app, not inside one"},
     {"name":"@flighthq/tool-manifest","reason":"Node build tooling that analyzes content at build time"},
     {"name":"@flighthq/tool-pipeline","reason":"Node server and CI asset publishing tooling"},

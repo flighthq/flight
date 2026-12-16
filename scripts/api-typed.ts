@@ -25,6 +25,8 @@ export const TYPED_API_PACKAGES: readonly string[] = [
 ];
 
 export const TYPED_API_EXCLUDED: Readonly<Record<string, string>> = {
+  '@flighthq/oop':
+    'the TypeScript class layer over the functional API; a Haxe program binds the functional surface and its own idiom',
   '@flighthq/tool-capture': 'Node command-line and browser-automation tooling run beside an app, not inside one',
   '@flighthq/tool-manifest': 'Node build tooling that analyzes content at build time',
   '@flighthq/tool-pipeline': 'Node server and CI asset publishing tooling',

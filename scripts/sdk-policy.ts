@@ -20,10 +20,13 @@
  *     from vite.config.ts, and depend on Node — the bundler-side sibling of tool-*)
  *   - @flighthq/*-rs Rust wasm drop-ins (not TS API packages; mixable leaf crates)
  *   - @flighthq/*-wasm wasm bridge packages (not app-facing; consumed via their TS counterpart)
+ *   - @flighthq/oop, the generated class layer: a second barrel over the SDK that nothing imports
  */
 export function isSdkBarrelExcludedPackage(name: string): boolean {
   return (
     name === '@flighthq/sdk' ||
+    // The class layer is a second barrel over the whole SDK, never part of the first.
+    name === '@flighthq/oop' ||
     name.startsWith('@flighthq/host-') ||
     name.startsWith('@flighthq/tool-') ||
     name.startsWith('@flighthq/vite-plugin-') ||
