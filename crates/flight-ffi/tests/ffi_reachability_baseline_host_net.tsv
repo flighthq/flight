@@ -8,6 +8,8 @@ summary|policy-exempt|879|unreachable|3680|blocking-carriers|1039
 carrier|1|*const ()
 carrier|1|*const Option<String>
 carrier|2|*const flight_sdk::WgpuCustomDrawTarget
+carrier|3|*const flight_sdk::WgpuCustomRenderPipelineDescriptor
+carrier|1|*const flight_sdk::WgpuCustomVertexBufferLayout
 carrier|2|*mut flight_sdk::WgpuCustomDrawTarget
 carrier|3|*const flight_sdk::AbcInstruction
 carrier|2|*const flight_sdk::AbortError
@@ -926,6 +928,8 @@ carrier|1|*mut flight_sdk::WgpuColorAdjustmentFlush
 carrier|1|*mut flight_sdk::WgpuColorAdjustmentFlushF32
 carrier|1|*mut flight_sdk::WgpuColorAdjustmentFlushU32
 carrier|1|*mut flight_sdk::WgpuColorScaleBiasValues
+carrier|3|*mut flight_sdk::WgpuCustomRenderPipelineDescriptor
+carrier|1|*mut flight_sdk::WgpuCustomVertexBufferLayout
 carrier|2|*mut flight_sdk::WgpuDepthRenderPassBeginRecord
 carrier|1|*mut flight_sdk::WgpuDeviceRuntime
 carrier|5|*mut flight_sdk::WgpuDrawIndexedRecord
@@ -3787,6 +3791,10 @@ unreachable|flight_get_wgpu_custom_draw_target_height|*const flight_sdk::WgpuCus
 unreachable|flight_get_wgpu_custom_draw_target_sample_count|*const flight_sdk::WgpuCustomDrawTarget
 unreachable|flight_get_wgpu_custom_draw_target_stencil_reference|*const flight_sdk::WgpuCustomDrawTarget
 unreachable|flight_get_wgpu_custom_draw_target_width|*const flight_sdk::WgpuCustomDrawTarget
+unreachable|flight_get_wgpu_custom_render_pipeline_descriptor_depth_write|*const flight_sdk::WgpuCustomRenderPipelineDescriptor
+unreachable|flight_get_wgpu_custom_render_pipeline_descriptor_fragment_entry|*const flight_sdk::WgpuCustomRenderPipelineDescriptor
+unreachable|flight_get_wgpu_custom_render_pipeline_descriptor_vertex_entry|*const flight_sdk::WgpuCustomRenderPipelineDescriptor
+unreachable|flight_get_wgpu_custom_vertex_buffer_layout_stride|*const flight_sdk::WgpuCustomVertexBufferLayout
 unreachable|flight_get_wgpu_depth_render_pass_begin_record_depth_clear|*const flight_sdk::WgpuDepthRenderPassBeginRecord
 unreachable|flight_get_wgpu_device_lost_info_message|Box<flight_sdk::WgpuDeviceLostInfo>
 unreachable|flight_get_wgpu_device_lost_info_reason|Box<flight_sdk::WgpuDeviceLostInfo>
@@ -5558,6 +5566,10 @@ unreachable|flight_set_wgpu_custom_draw_target_height|*mut flight_sdk::WgpuCusto
 unreachable|flight_set_wgpu_custom_draw_target_sample_count|*mut flight_sdk::WgpuCustomDrawTarget
 unreachable|flight_set_wgpu_custom_draw_target_stencil_reference|*mut flight_sdk::WgpuCustomDrawTarget
 unreachable|flight_set_wgpu_custom_draw_target_width|*mut flight_sdk::WgpuCustomDrawTarget
+unreachable|flight_set_wgpu_custom_render_pipeline_descriptor_depth_write|*mut flight_sdk::WgpuCustomRenderPipelineDescriptor
+unreachable|flight_set_wgpu_custom_render_pipeline_descriptor_fragment_entry|*mut flight_sdk::WgpuCustomRenderPipelineDescriptor
+unreachable|flight_set_wgpu_custom_render_pipeline_descriptor_vertex_entry|*mut flight_sdk::WgpuCustomRenderPipelineDescriptor
+unreachable|flight_set_wgpu_custom_vertex_buffer_layout_stride|*mut flight_sdk::WgpuCustomVertexBufferLayout
 unreachable|flight_set_wgpu_depth_render_pass_begin_record_depth_clear|*mut flight_sdk::WgpuDepthRenderPassBeginRecord
 unreachable|flight_set_wgpu_device_lost_info_message|Box<flight_sdk::WgpuDeviceLostInfo>
 unreachable|flight_set_wgpu_device_lost_info_reason|Box<flight_sdk::WgpuDeviceLostInfo>
