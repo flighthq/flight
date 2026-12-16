@@ -35,14 +35,27 @@ pub fn read_gl_default_framebuffer_pixels(
     unsafe {
         let framebuffer = gl.get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING);
         let buffer = gl.get_parameter_buffer(glow::PIXEL_PACK_BUFFER_BINDING);
-        let fields = [glow::PACK_ALIGNMENT, glow::PACK_ROW_LENGTH, glow::PACK_SKIP_ROWS, glow::PACK_SKIP_PIXELS];
+        let fields = [
+            glow::PACK_ALIGNMENT,
+            glow::PACK_ROW_LENGTH,
+            glow::PACK_SKIP_ROWS,
+            glow::PACK_SKIP_PIXELS,
+        ];
         let saved = fields.map(|field| gl.get_parameter_i32(field));
         gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
         gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
         for (field, value) in fields.into_iter().zip([1, 0, 0, 0]) {
             gl.pixel_store_i32(field, value);
         }
-        gl.read_pixels(x, y, width, height, glow::RGBA, glow::UNSIGNED_BYTE, PixelPackData::Slice(Some(pixels)));
+        gl.read_pixels(
+            x,
+            y,
+            width,
+            height,
+            glow::RGBA,
+            glow::UNSIGNED_BYTE,
+            PixelPackData::Slice(Some(pixels)),
+        );
         for (field, value) in fields.into_iter().zip(saved) {
             gl.pixel_store_i32(field, value);
         }

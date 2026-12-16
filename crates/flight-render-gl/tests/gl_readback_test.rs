@@ -165,16 +165,45 @@ mod read_gl_default_framebuffer_pixels {
         let state = make_state();
         let target = make_texture_target(&state, 2.0, 2.0);
         // SAFETY: the mock framebuffer and context were constructed together above.
-        unsafe { state.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(target.framebuffer)) };
+        unsafe {
+            state
+                .gl
+                .bind_framebuffer(glow::READ_FRAMEBUFFER, Some(target.framebuffer))
+        };
         clear_calls();
         let mut pixels = [255; 5];
-        assert!(!read_gl_default_framebuffer_pixels(&state.gl, 0, 0, -1, 1, &mut pixels));
-        assert!(!read_gl_default_framebuffer_pixels(&state.gl, 0, 0, 1, 2, &mut pixels));
+        assert!(!read_gl_default_framebuffer_pixels(
+            &state.gl,
+            0,
+            0,
+            -1,
+            1,
+            &mut pixels
+        ));
+        assert!(!read_gl_default_framebuffer_pixels(
+            &state.gl,
+            0,
+            0,
+            1,
+            2,
+            &mut pixels
+        ));
         assert_eq!(calls_named("read_pixels"), 0);
-        assert!(read_gl_default_framebuffer_pixels(&state.gl, 0, 0, 1, 1, &mut pixels));
+        assert!(read_gl_default_framebuffer_pixels(
+            &state.gl,
+            0,
+            0,
+            1,
+            1,
+            &mut pixels
+        ));
         assert_eq!(pixels, [0, 0, 0, 0, 255]);
         // SAFETY: the mock context remains current.
-        let restored = unsafe { state.gl.get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING) };
+        let restored = unsafe {
+            state
+                .gl
+                .get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING)
+        };
         assert_eq!(restored, Some(target.framebuffer));
     }
 }

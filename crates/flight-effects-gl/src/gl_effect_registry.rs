@@ -30,12 +30,17 @@ pub fn apply_registered_gl_effect(
     scene_depth_texture: Option<glow::NativeTexture>,
     scene_velocity_texture: Option<glow::NativeTexture>,
 ) -> bool {
-    use flight_render_gl::{create_gl_texture_render_target_pool, destroy_gl_texture_render_target_pool, with_gl_render_state};
+    use flight_render_gl::{
+        create_gl_texture_render_target_pool, destroy_gl_texture_render_target_pool,
+        with_gl_render_state,
+    };
     use glow::HasContext;
     let Some(runner) = get_gl_effect_runner(state, kind) else {
         return false;
     };
-    if source.destroyed || destination.destroyed || source.texture == destination.texture
+    if source.destroyed
+        || destination.destroyed
+        || source.texture == destination.texture
         || scene_depth_texture == Some(destination.texture)
         || scene_velocity_texture == Some(destination.texture)
         || state.gl_runtime.borrow().current_pass.is_some()

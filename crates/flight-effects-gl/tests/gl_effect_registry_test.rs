@@ -150,10 +150,24 @@ mod apply_registered_gl_effect {
         let dest = make_texture_target(&state, 4.0, 4.0);
         let effect = make_effect("Probe");
         let effect = effect.read().unwrap();
-        assert!(!apply_registered_gl_effect(&mut state, "Probe", &source, &dest, &*effect, None, None));
+        assert!(!apply_registered_gl_effect(
+            &mut state, "Probe", &source, &dest, &*effect, None, None
+        ));
         register_gl_effect(&mut state, "Probe", super::noop_runner, None);
-        assert!(!apply_registered_gl_effect(&mut state, "Probe", &source, &source, &*effect, None, None));
-        assert!(!apply_registered_gl_effect(&mut state, "Probe", &source, &dest, &*effect, Some(dest.texture), None));
-        assert!(apply_registered_gl_effect(&mut state, "Probe", &source, &dest, &*effect, None, None));
+        assert!(!apply_registered_gl_effect(
+            &mut state, "Probe", &source, &source, &*effect, None, None
+        ));
+        assert!(!apply_registered_gl_effect(
+            &mut state,
+            "Probe",
+            &source,
+            &dest,
+            &*effect,
+            Some(dest.texture),
+            None
+        ));
+        assert!(apply_registered_gl_effect(
+            &mut state, "Probe", &source, &dest, &*effect, None, None
+        ));
     }
 }

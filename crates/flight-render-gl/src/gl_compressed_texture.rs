@@ -90,7 +90,10 @@ pub fn get_gl_compressed_texture_format(gl: &glow::Context, format: TextureConta
     return resolve_gl_compressed_format(&detect_gl_compressed_texture_support(gl), format);
 }
 
-fn resolve_gl_compressed_format(support: &GlCompressedTextureSupport, format: TextureContainerFormat) -> i32 {
+fn resolve_gl_compressed_format(
+    support: &GlCompressedTextureSupport,
+    format: TextureContainerFormat,
+) -> i32 {
     let value: i32 = match format {
         TextureContainerFormat::Bc1 if support.s3tc => glow::COMPRESSED_RGBA_S3TC_DXT1_EXT as i32,
         TextureContainerFormat::Bc1Srgb if support.s3tc => {
