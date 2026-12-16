@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use flight_host_winit::{
     WinitHost, WinitPumpStatus, create_winit_host, create_winit_host_options,
     create_winit_host_surface, destroy_winit_host, enable_winit_host_presented_frame_capture,
-    get_winit_host_input_ingress_capability, get_winit_host_input_source,
+    enable_winit_host_screen_copy, get_winit_host_input_ingress_capability, get_winit_host_input_source,
     get_winit_host_surface_display_capability, get_winit_host_surface_resize_capability,
     get_winit_host_wgpu_capability, get_winit_host_wgpu_device, pump_winit_host,
     read_winit_host_presented_frame,
@@ -16,10 +16,12 @@ use flight_host_winit::{
 use flight_input::{attach_pointer_input, create_input_manager, detach_pointer_input};
 use flight_render::RenderProxies2D;
 use flight_render_wgpu::{
-    WgpuCanvasContext, WgpuCanvasFrameError, WgpuRenderState, WgpuRenderTarget,
+    WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrameError, WgpuRenderState,
+    WgpuRenderTarget, WgpuScreenRenderTarget, bind_wgpu_screen_render_target,
     create_bitmap_from_wgpu_screen_render_target, create_wgpu_acquisition,
     create_wgpu_render_state, create_wgpu_screen_render_target,
-    enable_wgpu_screen_render_target_capture, get_wgpu_render_state_native_device,
+    enable_wgpu_screen_render_target_capture, end_wgpu_screen_render_target_frame,
+    get_wgpu_render_state_native_device,
     register_wgpu_bitmap_texture_resolver, upload_wgpu_compressed_texture_container,
 };
 use flight_scene2d_wgpu::register_wgpu_scene2d_render_preset;
@@ -64,6 +66,42 @@ fn assert_capture(
 
 fn display_available() -> bool {
     return std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
+}
+
+// Submit a caller-owned copy from the actual bound view. A validation scope catches a missing
+// COPY_SRC even on backends where the queue accepts the invalid submission asynchronously.
+fn verify_screen_copy(host: &WinitHost, state: &mut WgpuRenderState, screen: &mut WgpuScreenRenderTarget) {
+    assert!(!screen.capture_enabled);
+    let view = bind_wgpu_screen_render_target(state, screen);
+    let native = &screen.device;
+    let scope = native.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let buffer = native.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 4,
+        usage: wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut encoder = native
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    encoder.copy_texture_to_buffer(
+        view.texture().as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout::default(),
+        },
+        wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+    );
+    native.queue.submit([encoder.finish()]);
+    let error = futures::executor::block_on(scope.pop());
+    assert!(error.is_none(), "copy from bound screen failed: {error:?}");
+    end_wgpu_screen_render_target_frame(screen);
+    // A host readback would have populated the presented buffer on this very present.
+    assert!(read_winit_host_presented_frame(host, 5_000).is_none());
 }
 
 fn verify_bc1_dds_upload(state: &WgpuRenderState) {
@@ -217,6 +255,25 @@ fn main() {
         read_winit_host_presented_frame(&host, 1_000).is_none(),
         "nothing is read back before capture is enabled"
     );
+    assert!(enable_winit_host_screen_copy(&host));
+    {
+        let mut screen = screen.write().unwrap();
+        verify_screen_copy(&host, &mut state, &mut screen);
+        let canvas = screen.context.handle.downcast_ref::<Arc<dyn WgpuCanvasContext>>().unwrap();
+        canvas.configure(&WgpuCanvasConfiguration {
+            alpha_mode: wgpu::CompositeAlphaMode::Auto,
+            device: screen.device.clone(),
+            format: screen.format,
+            height: 600,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            width: 800,
+        });
+        verify_screen_copy(&host, &mut state, &mut screen);
+        (resize.resize)(&surface, 0.0, 0.0);
+        verify_screen_copy(&host, &mut state, &mut screen);
+        (resize.resize)(&surface, 800.0, 600.0);
+        verify_screen_copy(&host, &mut state, &mut screen);
+    }
     enable_winit_host_presented_frame_capture(&host);
 
     {

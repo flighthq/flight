@@ -994,6 +994,21 @@ pub unsafe extern "C" fn flight_enable_winit_host_presented_frame_capture(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Enables caller copies from the screen target across resizes without enabling presented-frame capture. Call between frames on the creator thread. Returns false for invalid, stale or wrong-thread hosts or surfaces without COPY_SRC."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_enable_winit_host_screen_copy(
+    host: *mut FfiWinitHostHandle,
+) -> bool {
+    return ffi_winit_operation(|| {
+        let entry = ffi_find_winit_host(host.addr())?;
+        return ffi_with_winit_host(entry, |host| {
+            Some(flight_host_winit::enable_winit_host_screen_copy(host))
+        });
+    })
+    .unwrap_or(false);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
 #[doc = "flight-ffi contract|Reads back the last frame presented since flight_enable_winit_host_presented_frame_capture as an RGBA Bitmap on the creator thread. timeout_ms bounds the map; 0 waits indefinitely. Returns NULL when capture is off, nothing has been presented since, the map fails or times out, or for an invalid, stale or wrong-thread host."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_bitmap_ref|flight_sdk::Ref<flight_sdk::Bitmap>"]
 #[unsafe(no_mangle)]

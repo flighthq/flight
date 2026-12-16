@@ -126,6 +126,7 @@ static int verify_foreign_thread(void *opaque) {
   CHECK(flight_get_winit_host_window_attention_capability(window->host) == NULL);
   CHECK(flight_get_winit_host_shell_external_capability(window->host) == NULL);
   CHECK(flight_create_winit_host_surface(window->host) == NULL);
+  CHECK(!flight_enable_winit_host_screen_copy(window->host));
   CHECK(flight_create_winit_host_render_target(window->host) == NULL);
   CHECK(flight_create_wgpu_render_state(window->device, NULL) == NULL);
   CHECK(flight_create_wgpu_screen_render_target(window->wgpu, window->device, window->surface,
@@ -404,7 +405,8 @@ int main(void) {
   flight_register_wgpu_scene2d_render_preset(state);
 
   CHECK(flight_read_winit_host_presented_frame(host, 1000u) == NULL);
-  CHECK(flight_enable_winit_host_presented_frame_capture(host));
+  CHECK(!flight_enable_winit_host_screen_copy(NULL));
+  CHECK(flight_enable_winit_host_screen_copy(host));
   bool presented = false;
   for (unsigned attempt = 0; attempt < 20; ++attempt) {
     CHECK(flight_pump_winit_host(host, NULL) == 0u);
@@ -416,6 +418,11 @@ int main(void) {
     flight_free_wgpu_render_pass_handle(pass);
     flight_submit_wgpu_frame(state);
     thrd_sleep(&delay, NULL);
+    if (attempt == 0) {
+      CHECK(flight_read_winit_host_presented_frame(host, 5000u) == NULL);
+      CHECK(flight_enable_winit_host_presented_frame_capture(host));
+      continue;
+    }
     if (presents_red_pixel()) {
       presented = true;
       break;
@@ -480,6 +487,7 @@ int main(void) {
   CHECK(flight_get_winit_host_adapter_name(host) == NULL);
   CHECK(flight_get_winit_host_adapter_backend(host) == NULL);
   CHECK(!flight_is_winit_host_software_adapter(host));
+  CHECK(!flight_enable_winit_host_screen_copy(host));
   CHECK(!flight_enable_winit_host_presented_frame_capture(host));
   CHECK(flight_read_winit_host_presented_frame(host, 0u) == NULL);
   struct surface_completion stale_surface = {NULL, NULL, 0};

@@ -15,6 +15,7 @@ fn winit_lent_carriers_make_the_window_sequence_reachable() {
     for function in [
         "flight_create_winit_host",
         "flight_pump_winit_host",
+        "flight_enable_winit_host_screen_copy",
         "flight_set_winit_host_cursor",
         "flight_request_window_attention",
         "flight_attach_window_visibility",

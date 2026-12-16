@@ -193,6 +193,7 @@ fn main() {
     get_winit_host_window_state_capability::verify(&mut host);
     get_winit_host_window_visibility_capability::verify(&mut host);
     get_winit_host_window_z_order_capability::verify(&host);
+    enable_winit_host_screen_copy::verify(&host);
     enable_winit_host_presented_frame_capture::verify(&mut host);
     read_winit_host_presented_frame::verify(&host);
     pump_winit_host::verify(&mut host);
@@ -410,6 +411,19 @@ mod enable_winit_host_presented_frame_capture {
         enable_winit_host_presented_frame_capture(host);
         pump_for(host, Duration::from_millis(30));
         // Nothing was presented through a render target yet, so there is no frame to read.
+        assert!(read_winit_host_presented_frame(host, 1_000).is_none());
+    }
+
+    #[test]
+    fn is_verified_by_main_on_the_creator_thread() {}
+}
+
+mod enable_winit_host_screen_copy {
+    use super::*;
+
+    pub fn verify(host: &WinitHost) {
+        let supported = enable_winit_host_screen_copy(host);
+        assert_eq!(enable_winit_host_screen_copy(host), supported);
         assert!(read_winit_host_presented_frame(host, 1_000).is_none());
     }
 

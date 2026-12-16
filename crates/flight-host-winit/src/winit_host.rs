@@ -165,7 +165,8 @@ struct GpuResources {
     _instance: wgpu::Instance,
     _adapter: wgpu::Adapter,
     alpha_modes: Vec<wgpu::CompositeAlphaMode>,
-    // The texture usages the surface accepts; COPY_SRC is what presented-frame readback needs.
+    // Caller copies and presented capture both need COPY_SRC across surface reconfiguration.
+    screen_copy_enabled: AtomicBool,
     usages: wgpu::TextureUsages,
     configuration: Mutex<wgpu::SurfaceConfiguration>,
     native: WgpuNativeDevice,
@@ -449,6 +450,7 @@ fn create_gpu_resources(
             _instance: native.instance,
             _adapter: native.adapter,
             alpha_modes: native.alpha_modes,
+            screen_copy_enabled: AtomicBool::new(false),
             usages: native.usages,
             configuration: Mutex::new(native.configuration),
             native: native_device,
@@ -1508,21 +1510,32 @@ pub fn destroy_winit_host(host: WinitHost) -> Result<(), WinitHostFailure> {
 /// copied for [`read_winit_host_presented_frame`]. The copy costs one texture-to-buffer transfer per
 /// present, so it stays off until asked for.
 pub fn enable_winit_host_presented_frame_capture(host: &WinitHost) {
+    if enable_winit_host_screen_copy(host) {
+        let state = &host.application.state;
+        state.presented_capture.lock().unwrap().enabled = true;
+    }
+}
+
+/// Enables caller-encoded copies from this window's screen target without arming presented-frame
+/// capture. Call between frames, before acquiring the next surface texture. The request persists
+/// across resizes and reconfiguration. Returns false if the live surface cannot support COPY_SRC.
+pub fn enable_winit_host_screen_copy(host: &WinitHost) -> bool {
     let state = &host.application.state;
-    state.presented_capture.lock().unwrap().enabled = true;
-    // The swap chain is only copyable when the surface was configured with COPY_SRC; a surface that
-    // does not accept it leaves every read empty.
-    if !state.gpu.usages.contains(wgpu::TextureUsages::COPY_SRC) {
-        return;
+    if state.created_thread != std::thread::current().id()
+        || !state.gpu.usages.contains(wgpu::TextureUsages::COPY_SRC)
+    {
+        return false;
     }
     let Some(surface) = state.surface() else {
-        return;
+        return false;
     };
     let mut configuration = state.gpu.configuration.lock().unwrap();
     if !configuration.usage.contains(wgpu::TextureUsages::COPY_SRC) {
         configuration.usage |= wgpu::TextureUsages::COPY_SRC;
         surface.configure(&state.gpu.native.device, &configuration);
     }
+    state.gpu.screen_copy_enabled.store(true, Ordering::Release);
+    return true;
 }
 
 /// Produces a stable creation/run diagnostic without relying on ambient last-error state.
@@ -2204,7 +2217,7 @@ impl ProviderState {
         };
         let mut configuration = self.gpu.configuration.lock().unwrap();
         configuration.usage = canvas.usage & self.gpu.usages;
-        if self.presented_capture.lock().unwrap().enabled {
+        if self.gpu.screen_copy_enabled.load(Ordering::Acquire) {
             configuration.usage |= self.gpu.usages & wgpu::TextureUsages::COPY_SRC;
         }
         configuration.format = canvas.format;

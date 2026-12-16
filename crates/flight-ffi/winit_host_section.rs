@@ -29,6 +29,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_enable_winit_host_presented_frame_capture",
         ),
         (
+            "enable_winit_host_screen_copy",
+            "flight_enable_winit_host_screen_copy",
+        ),
+        (
             "get_winit_host_app_loop_capability",
             "flight_get_winit_host_app_loop_capability",
         ),

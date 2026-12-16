@@ -27,6 +27,7 @@ pub use contract::create_winit_host_surface;
 pub use contract::destroy_winit_event_loop;
 pub use contract::destroy_winit_host;
 pub use contract::enable_winit_host_presented_frame_capture;
+pub use contract::enable_winit_host_screen_copy;
 pub use contract::explain_winit_host_failure;
 pub use contract::explain_winit_pump_status;
 pub use contract::get_winit_host_adapter_backend;
