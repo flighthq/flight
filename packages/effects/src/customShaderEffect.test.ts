@@ -4,6 +4,7 @@ import {
   createCustomShaderEffect,
   initializeCustomShaderEffect,
   setCustomShaderEffectBitmapInput,
+  setCustomShaderEffectChainInput,
 } from './customShaderEffect.ts';
 
 describe('createCustomShaderEffect', () => {
@@ -44,5 +45,18 @@ describe('setCustomShaderEffectBitmapInput', () => {
     setCustomShaderEffectBitmapInput(effect, 'u_mask', replacement);
 
     expect(effect.bitmapInputs).toEqual({ u_mask: replacement, u_other: other });
+  });
+});
+
+describe('setCustomShaderEffectChainInput', () => {
+  it('replaces a named bitmap or source without duplicate samplers', () => {
+    const bitmap = createBitmap(1, 1, 0xffffffff);
+    const effect = createCustomShaderEffect({ shaderKey: 'demo', bitmapInputs: { mask: bitmap } });
+    setCustomShaderEffectChainInput(effect, 'mask', '');
+    setCustomShaderEffectChainInput(effect, 'mask', 'first');
+    expect(effect.chainInputs).toEqual({ mask: 'first' });
+    expect(effect.bitmapInputs).toEqual({});
+    setCustomShaderEffectBitmapInput(effect, 'mask', bitmap);
+    expect(effect.chainInputs).toEqual({});
   });
 });

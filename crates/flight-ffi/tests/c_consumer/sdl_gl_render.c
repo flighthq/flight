@@ -1849,6 +1849,22 @@ int main(void) {
   CHECK(flight_apply_gl_effects_to_render_texture(state, effect_texture_pool, effect_source,
                                                    effect_dest, effect_scratch, effects, 1) == 1);
 
+  void *chain_shader = flight_create_custom_shader_effect();
+  void *chain_effect = flight_upcast_custom_shader_effect(chain_shader);
+  CHECK(chain_effect != NULL && flight_set_custom_shader_effect_shader_key(chain_shader, "chain"));
+  flight_register_gl_custom_shader_effect(state);
+  flight_register_gl_custom_shader_source(
+      state, "chain", "#version 300 es\nprecision highp float; in vec2 v_texCoord;"
+      "uniform sampler2D original; uniform sampler2D early; out vec4 o_color;"
+      "void main(){o_color=mix(texture(original,v_texCoord),texture(early,v_texCoord),0.5);}");
+  flight_set_effect_step_name(blur_effect, "first");
+  flight_set_custom_shader_effect_chain_input(chain_shader, "original", "");
+  flight_set_custom_shader_effect_chain_input(chain_shader, "early", "first");
+  const void *chain[] = {blur_effect, chain_effect};
+  CHECK(flight_apply_gl_effects_to_render_texture(state, effect_texture_pool, effect_source,
+                                                 effect_dest, effect_scratch, chain, 2) == 1);
+  flight_free_effect_ref(chain_effect);
+  flight_free_custom_shader_effect_ref(chain_shader);
   CHECK(flight_destroy_gl_render_texture_pool(state, effect_texture_pool));
   flight_free_gl_render_texture_pool(effect_texture_pool);
   flight_free_texture2_d_ref(effect_source);

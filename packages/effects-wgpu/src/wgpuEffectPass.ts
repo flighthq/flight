@@ -338,6 +338,8 @@ function getBlendState(blend: WgpuEffectBlendMode): WgpuBlendState {
  * that need to bind a custom texture (e.g., a gradient ramp) as group 2 or 3.
  */
 export function getWgpuEffectPassState(state: WgpuRenderState): {
+  uniformBuffer: WgpuBuffer;
+  acquireSpan: (byteSize: number) => number;
   uniformBG: WgpuBindGroup;
   textureBGLayout: WgpuBindGroupLayout;
   uniformBGLayout: WgpuBindGroupLayout;
@@ -348,6 +350,16 @@ export function getWgpuEffectPassState(state: WgpuRenderState): {
 } {
   const fs = getOrCreateEffectPassState(state);
   return {
+    uniformBuffer: fs.uniformBuffer,
+    acquireSpan: (byteSize) => {
+      const size = Math.ceil(byteSize / fs.uniformStride) * fs.uniformStride;
+      const capacity = fs.uniformStride * fs.uniformSlots;
+      if (!Number.isSafeInteger(byteSize) || byteSize <= 0 || size > capacity)
+        throw new RangeError('Invalid uniform span');
+      const offset = fs.uniformOffset + size > capacity ? 0 : fs.uniformOffset;
+      fs.uniformOffset = (offset + size) % capacity;
+      return offset;
+    },
     uniformBG: fs.uniformBG,
     textureBGLayout: fs.textureBGLayout,
     uniformBGLayout: fs.uniformBGLayout,

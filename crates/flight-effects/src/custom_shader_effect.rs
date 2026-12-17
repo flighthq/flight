@@ -10,6 +10,8 @@ use std::sync::{Arc, RwLock};
 pub struct CustomShaderEffect {
     fields: crate::contract::EffectFields,
     pub bitmap_inputs: Option<Vec<(String, Ref<Bitmap>)>>,
+    /// Sampler name to prior step name. The empty step names the chain's original source.
+    pub chain_inputs: Option<Vec<(String, String)>>,
     pub shader_key: String,
     pub uniforms: Option<HashMap<String, CustomShaderUniformValue>>,
 }
@@ -17,6 +19,7 @@ pub struct CustomShaderEffect {
 crate::impl_effect!(
     CustomShaderEffect,
     "bitmapInputs" => bitmap_inputs,
+    "chainInputs" => chain_inputs,
     "shaderKey" => shader_key,
     "uniforms" => uniforms,
 );
@@ -39,6 +42,9 @@ pub fn set_custom_shader_effect_bitmap_input(
     bitmap: &Ref<Bitmap>,
 ) {
     let mut out = out.write().unwrap();
+    if let Some(inputs) = &mut out.chain_inputs {
+        inputs.retain(|(key, _)| key != name);
+    }
     let inputs = out.bitmap_inputs.get_or_insert_default();
     for (input_name, input_bitmap) in inputs.iter_mut() {
         if input_name == name {
@@ -47,6 +53,18 @@ pub fn set_custom_shader_effect_bitmap_input(
         }
     }
     inputs.push((name.to_string(), Arc::clone(bitmap)));
+}
+
+/// Binds a sampler to the original chain source (empty step) or a named earlier output.
+/// Replaces a bitmap or chain binding of the same name.
+pub fn set_custom_shader_effect_chain_input(out: &Ref<CustomShaderEffect>, name: &str, step: &str) {
+    let mut out = out.write().unwrap();
+    if let Some(inputs) = &mut out.bitmap_inputs {
+        inputs.retain(|(key, _)| key != name);
+    }
+    let inputs = out.chain_inputs.get_or_insert_default();
+    inputs.retain(|(key, _)| key != name);
+    inputs.push((name.to_string(), step.to_string()));
 }
 
 /// Sets a named scalar uniform shared by the GL and WGPU effect runners.

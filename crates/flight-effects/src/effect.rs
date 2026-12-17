@@ -20,6 +20,7 @@ pub enum CustomShaderUniformValue {
 // flight-lint: allow(f64) public pixel-valued descriptor parameters are f64 CPU/API values (foreman-66f8c2c6); shader and normalized parameters stay f32
 pub enum EffectValue {
     BitmapInputs(Vec<(String, Ref<Bitmap>)>),
+    InputNames(Vec<(String, String)>),
     Boolean(bool),
     Color(u32),
     ColorList(Vec<u32>),
@@ -37,6 +38,7 @@ pub enum EffectValue {
 pub struct EffectFields {
     runtime: EntityRuntimeSlot,
     pub kind: Kind,
+    pub step_name: Option<String>,
     pub extra_fields: HashMap<String, EffectValue>,
 }
 
@@ -56,6 +58,12 @@ pub type EffectRef = Ref<dyn Effect>;
 
 pub fn initialize_effect<T: Effect + ?Sized>(out: &mut T, kind: &str) {
     out.effect_fields_mut().kind = kind.to_string();
+}
+
+/// Names a step for later custom shader inputs. An empty name removes the label.
+pub fn set_effect_step_name(effect: &EffectRef, name: &str) {
+    effect.write().unwrap().effect_fields_mut().step_name =
+        (!name.is_empty()).then(|| name.to_string());
 }
 
 pub trait EffectProperty {
@@ -310,6 +318,23 @@ impl EffectProperty for Option<HashMap<String, CustomShaderUniformValue>> {
         };
         *self = Some(value);
         return true;
+    }
+}
+
+impl EffectProperty for Option<Vec<(String, String)>> {
+    fn clear_effect_property(&mut self) -> bool {
+        *self = None;
+        true
+    }
+    fn get_effect_property(&self) -> Option<EffectValue> {
+        self.clone().map(EffectValue::InputNames)
+    }
+    fn set_effect_property(&mut self, value: EffectValue) -> bool {
+        let EffectValue::InputNames(names) = value else {
+            return false;
+        };
+        *self = Some(names);
+        true
     }
 }
 

@@ -72,7 +72,10 @@ pub fn apply_gl_effects_to_render_texture(
     }
 
     let effect_targets = &mut pool.effect_targets;
-    return with_gl_render_state(state, |state| -> Result<bool, String> {
+    let mut chain = crate::gl_custom_shader_effect::create_gl_chain_inputs(
+        source_entry.borrow().target.texture,
+    );
+    let result = with_gl_render_state(state, |state| -> Result<bool, String> {
         let mut current = source_entry;
         let count = operations.len();
         for (index, (effect, runner)) in operations.iter().enumerate() {
@@ -94,7 +97,7 @@ pub fn apply_gl_effects_to_render_texture(
                     scene_depth_texture: None,
                     scene_velocity_texture: None,
                 };
-                return runner(&mut context, &*effect);
+                return chain.run(&mut context, &*effect, *runner);
             })?;
             current = get_gl_render_texture_target(state, output).ok_or_else(|| {
                 return "applyGlEffectsToRenderTexture: written target is not ready".to_string();
@@ -102,6 +105,8 @@ pub fn apply_gl_effects_to_render_texture(
         }
         return Ok(true);
     });
+    crate::gl_custom_shader_effect::release_gl_chain_inputs(chain, effect_targets);
+    result
 }
 
 pub(crate) fn assert_distinct_render_textures(

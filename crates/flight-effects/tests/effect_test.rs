@@ -19,3 +19,18 @@ mod initialize_effect {
         assert_eq!(effect.effect_fields().kind, "acme.TestEffect");
     }
 }
+
+mod set_effect_step_name {
+    use super::*;
+    #[test]
+    fn names_and_unsets_an_arbitrary_step() {
+        let effect: EffectRef = create_blur_effect();
+        set_effect_step_name(&effect, "first");
+        assert_eq!(
+            effect.read().unwrap().effect_fields().step_name.as_deref(),
+            Some("first")
+        );
+        set_effect_step_name(&effect, "");
+        assert!(effect.read().unwrap().effect_fields().step_name.is_none());
+    }
+}

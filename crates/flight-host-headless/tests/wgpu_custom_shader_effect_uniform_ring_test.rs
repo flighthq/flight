@@ -74,6 +74,81 @@ fn read_back_first_pixel(native: &WgpuNativeDevice, texture: &wgpu::Texture) -> 
 mod register_wgpu_custom_shader_source {
     use super::*;
 
+    #[test]
+    fn original_and_named_step_survive_ping_pong_reuse() {
+        use flight_effects::{
+            EffectRef, set_custom_shader_effect_chain_input, set_effect_step_name,
+        };
+        let Some(host) =
+            create_test_headless_host("original_and_named_step_survive_ping_pong_reuse")
+        else {
+            return;
+        };
+        let mut state =
+            create_wgpu_render_state(get_headless_host_wgpu_device(&host).unwrap(), None);
+        let native = get_wgpu_render_state_native_device(&state);
+        register_wgpu_custom_shader_effect(&mut state);
+        let mut bindings = create_wgpu_custom_shader_effect_bindings(16);
+        set_wgpu_custom_shader_effect_uniform_binding(&mut bindings, "level", 0, 1, 4);
+        register_wgpu_custom_shader_source(&mut state, "level", LEVEL_EFFECT, &bindings).unwrap();
+        let mut mix = create_wgpu_custom_shader_effect_bindings(0);
+        for name in ["original", "early"] {
+            set_wgpu_custom_shader_effect_bitmap_binding(&mut mix, name);
+        }
+        register_wgpu_custom_shader_source(&mut state,"mix",r#"
+            @group(1) @binding(0) var current: texture_2d<f32>;
+            @group(1) @binding(2) var original: texture_2d<f32>;
+            @group(1) @binding(4) var early: texture_2d<f32>;
+            @fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f {
+                let p=vec2i(0);
+                return vec4f(textureLoad(current,p,0).r,textureLoad(early,p,0).r,1.-textureLoad(original,p,0).a,1.);
+            }
+        "#,&mix).unwrap();
+        let mut pool = create_wgpu_render_texture_pool();
+        let mut descriptor = flight_render::contract::create_render_target_descriptor();
+        descriptor.width = 4.;
+        descriptor.height = 4.;
+        let source = acquire_wgpu_render_texture(&state, &mut pool, &descriptor);
+        let dest = acquire_wgpu_render_texture(&state, &mut pool, &descriptor);
+        let scratch = acquire_wgpu_render_texture(&state, &mut pool, &descriptor);
+        let mut effects: Vec<EffectRef> = Vec::new();
+        for level in [0.2, 0.5, 0.8] {
+            let effect = create_custom_shader_effect();
+            effect.write().unwrap().shader_key = "level".into();
+            set_custom_shader_effect_uniform_number(&effect, "level", level);
+            effects.push(effect);
+        }
+        set_effect_step_name(&effects[0], "first");
+        let last = create_custom_shader_effect();
+        last.write().unwrap().shader_key = "mix".into();
+        set_custom_shader_effect_chain_input(&last, "original", "");
+        set_custom_shader_effect_chain_input(&last, "early", "first");
+        effects.push(last);
+        begin_wgpu_frame(&mut state);
+        write_wgpu_render_texture_target(
+            &mut state,
+            &mut source.write().unwrap(),
+            |state, target| {
+                flight_effects_wgpu::contract::clear_wgpu_effect_target(
+                    state,
+                    &target.read().unwrap(),
+                );
+            },
+        );
+        assert!(apply_wgpu_effects_to_render_texture(
+            &mut state,
+            &mut pool,
+            &source.read().unwrap(),
+            &mut dest.write().unwrap(),
+            &mut scratch.write().unwrap(),
+            &effects
+        ));
+        submit_wgpu_frame(&mut state);
+        let result = get_wgpu_render_texture_target(&mut state, &dest.read().unwrap()).unwrap();
+        let pixel = read_back_first_pixel(&native, &result.read().unwrap().texture);
+        assert_eq!(pixel, [204, 51, 255, 255]);
+    }
+
     // Three draws in one frame write 0.2, 0.5 and 0.8 into their own targets. Sharing one uniform
     // span would leave every target at the last value, 0.8 (red 204).
     #[test]

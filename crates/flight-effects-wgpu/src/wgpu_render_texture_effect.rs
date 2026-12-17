@@ -77,6 +77,9 @@ pub fn apply_wgpu_effects_to_render_texture(
         return false;
     }
 
+    let mut chain = crate::wgpu_custom_shader_effect::create_wgpu_chain_inputs(
+        source_target.read().unwrap().view.clone(),
+    );
     let mut current = source_target;
     let count = operations.len();
     for (index, (effect, runner)) in operations.iter().enumerate() {
@@ -98,11 +101,12 @@ pub fn apply_wgpu_effects_to_render_texture(
                 scene_depth_texture: None,
                 scene_velocity_texture: None,
             };
-            runner(&mut context, &*effect);
+            chain.run(&mut context, &*effect, *runner);
         });
         current = get_wgpu_render_texture_target(state, output)
             .expect("a written render texture is ready");
     }
+    crate::wgpu_custom_shader_effect::release_wgpu_chain_inputs(chain, &mut pool.effect_targets);
     return true;
 }
 

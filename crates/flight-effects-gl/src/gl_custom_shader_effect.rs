@@ -25,6 +25,13 @@ use crate::gl_effect_support::{
     with_gl_effect_state_runtime,
 };
 
+// Only named outputs require a copy. The alternating destinations remain available to
+// subsequent passes, without letting a later write change an earlier named result.
+pub(crate) struct GlChainInputs {
+    step_views: std::collections::HashMap<String, glow::NativeTexture>,
+    retained: Vec<GlTextureRenderTarget>,
+}
+
 const PASSTHROUGH_FRAGMENT_SRC: &str = r#"#version 300 es
 precision highp float;
 in vec2 v_texCoord;
@@ -34,14 +41,39 @@ void main() {
   o_color = texture(u_texture0, v_texCoord);
 }"#;
 
+pub(crate) fn create_gl_chain_inputs(original: glow::NativeTexture) -> GlChainInputs {
+    GlChainInputs {
+        step_views: [(String::new(), original)].into(),
+        retained: Vec::new(),
+    }
+}
+
 // flight-lint: allow(hashmap-iteration) each named uniform of the bag is written exactly once (names are sorted first); upload order is unobservable
+// flight-lint: allow(conform-params) The TS runner passes its scoped texture map explicitly, Rust keeps it in the native effect runtime.
 pub fn apply_custom_shader_effect_to_gl(
     state: &mut GlRenderState,
     source: &GlTextureRenderTarget,
     dest: &GlTextureRenderTarget,
     effect: &CustomShaderEffect,
 ) -> Result<(), String> {
-    let Some(fragment_source) = get_gl_custom_shader_source(state, &effect.shader_key) else {
+    let chain = with_gl_effect_state_runtime(state, |runtime| {
+        effect
+            .chain_inputs
+            .iter()
+            .flatten()
+            .map(|(name, step)| {
+                runtime
+                    .bound_steps
+                    .get(step)
+                    .copied()
+                    .map(|texture| (name, texture))
+            })
+            .collect::<Option<Vec<_>>>()
+    });
+    let (Some(fragment_source), Some(chain)) = (
+        get_gl_custom_shader_source(state, &effect.shader_key),
+        chain,
+    ) else {
         let passthrough =
             get_gl_effect_program(state, "custom.passthrough", PASSTHROUGH_FRAGMENT_SRC)?;
         return draw_gl_fullscreen_pass(
@@ -76,6 +108,12 @@ pub fn apply_custom_shader_effect_to_gl(
             let unit = inputs.len() as i32;
             inputs.push(texture);
             bitmap_uploads.push((location, unit));
+        }
+    }
+    for (name, texture) in chain {
+        if let Some(location) = get_gl_effect_uniform_location(state, &program, name) {
+            bitmap_uploads.push((location, inputs.len() as i32));
+            inputs.push(texture);
         }
     }
     // Uniform locations resolve through the per-program cache before the draw borrows the state.
@@ -187,6 +225,14 @@ pub fn register_gl_custom_shader_source(
         fragment_source.to_string(),
     ));
 }
+pub(crate) fn release_gl_chain_inputs(
+    chain: GlChainInputs,
+    pool: &mut flight_render_gl::GlTextureRenderTargetPool,
+) {
+    for target in chain.retained {
+        flight_render_gl::release_gl_texture_render_target(pool, target);
+    }
+}
 
 /// Installs (or clears, with `None`) the re-registration guard for this state.
 pub fn set_gl_custom_shader_source_guard(
@@ -194,4 +240,49 @@ pub fn set_gl_custom_shader_source_guard(
     guard: Option<GlCustomShaderSourceGuard>,
 ) {
     with_gl_effect_state_runtime(state, |runtime| runtime.custom_shader_source_guard = guard);
+}
+
+impl GlChainInputs {
+    pub(crate) fn run(
+        &mut self,
+        ctx: &mut GlEffectContext<'_>,
+        effect: &dyn Effect,
+        runner: crate::GlEffectRunner,
+    ) -> Result<(), String> {
+        if effect.as_any().is::<CustomShaderEffect>() {
+            let swap = |state: &GlRenderState, views: &mut _| {
+                with_gl_effect_state_runtime(state, |rt| std::mem::swap(&mut rt.bound_steps, views))
+            };
+            swap(ctx.state, &mut self.step_views);
+            let result =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runner(ctx, effect)));
+            swap(ctx.state, &mut self.step_views);
+            result.unwrap_or_else(|error| std::panic::resume_unwind(error))?;
+        } else {
+            runner(ctx, effect)?;
+        }
+        if let Some(name) = &effect.effect_fields().step_name {
+            let pass =
+                get_gl_effect_program(ctx.state, "custom.passthrough", PASSTHROUGH_FRAGMENT_SRC)?;
+            let target =
+                crate::gl_effect_support::acquire_gl_effect_target(ctx.state, ctx.pool, ctx.dest)?;
+            flight_render_gl::clear_gl_render_target(
+                &target,
+                &flight_render::RenderTargetClear {
+                    color: Some([0.; 4]),
+                    ..Default::default()
+                },
+            );
+            self.step_views.insert(name.clone(), target.texture);
+            self.retained.push(target);
+            draw_gl_fullscreen_pass(
+                ctx.state,
+                &pass,
+                &[ctx.dest.texture],
+                Some(self.retained.last().unwrap()),
+                |_, _| {},
+            )?;
+        }
+        Ok(())
+    }
 }

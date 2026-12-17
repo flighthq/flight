@@ -8,6 +8,7 @@ import type {
   WgpuEffectApplicationGuard,
   WgpuEffectApplicationStatus,
 } from './types.ts';
+import { _createWgpuChainInputs } from './wgpuChainInputs.ts';
 import { getWgpuEffectRunner, isWgpuEffectResolvable } from './wgpuEffectRegistry.ts';
 
 // Encodes the registered members of a chain from one completed RenderTexture into another. The
@@ -55,25 +56,32 @@ export function applyWgpuEffectsToRenderTexture(
   if (sourceTarget === null) return false;
   if (operations.length === 0) return false;
 
-  let current = sourceTarget;
-  for (let index = 0; index < operations.length; index++) {
-    const operation = operations[index];
-    const remaining = operations.length - index;
-    const output = remaining % 2 === 1 ? dest : scratch;
-    writeWgpuRenderTextureTarget(state, output, (target) => {
-      operation.runner(
-        {
-          state,
-          source: current,
-          dest: target,
-          pool: pool.effectTargets,
-          sceneDepthTexture: null,
-          sceneVelocityTexture: null,
-        },
-        operation.effect,
-      );
-    });
-    current = getWgpuRenderTextureTarget(state, output)!;
+  const chain = _createWgpuChainInputs(state, pool.effectTargets, sourceTarget);
+  try {
+    let current = sourceTarget;
+    for (let index = 0; index < operations.length; index++) {
+      const operation = operations[index];
+      const remaining = operations.length - index;
+      const output = remaining % 2 === 1 ? dest : scratch;
+      writeWgpuRenderTextureTarget(state, output, (target) => {
+        operation.runner(
+          {
+            state,
+            source: current,
+            dest: target,
+            pool: pool.effectTargets,
+            chainInputs: chain.inputs,
+            sceneDepthTexture: null,
+            sceneVelocityTexture: null,
+          },
+          operation.effect,
+        );
+        chain.save(operation.effect.stepName, target);
+      });
+      current = getWgpuRenderTextureTarget(state, output)!;
+    }
+  } finally {
+    chain.release();
   }
   return true;
 }

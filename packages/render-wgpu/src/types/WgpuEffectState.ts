@@ -11,6 +11,7 @@ import type { WgpuTexture } from './WgpuTexture.ts';
 // them — a depth/velocity-dependent recipe reads them when present and falls back to a color-only
 // path when null. The Wgpu mirror of GlEffectContext.
 export interface WgpuEffectContext {
+  readonly chainInputs?: ReadonlyMap<string, Readonly<WgpuTextureRenderTarget>>;
   state: WgpuRenderState;
   source: Readonly<WgpuTextureRenderTarget>;
   dest: Readonly<WgpuTextureRenderTarget>;

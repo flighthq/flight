@@ -8,6 +8,7 @@ import {
 import type { GlRenderState, GlRenderTexturePool } from '@flighthq/render-gl/contract';
 import type { RenderTexture } from '@flighthq/render/contract';
 
+import { _createGlChainInputs } from './glChainInputs.ts';
 import { getGlEffectRunner, isGlEffectResolvable } from './glEffectRegistry.ts';
 import type { GlEffectApplicationExplanation, GlEffectApplicationGuard } from './types.ts';
 
@@ -45,25 +46,32 @@ export function applyGlEffectsToRenderTexture(
   if (operations.length === 0) return false;
 
   withGlRenderState(state, () => {
-    let current = sourceTarget;
-    for (let index = 0; index < operations.length; index++) {
-      const operation = operations[index];
-      const remaining = operations.length - index;
-      const output = remaining % 2 === 1 ? dest : scratch;
-      writeGlRenderTextureTarget(state, output, (target) => {
-        operation.runner(
-          {
-            state,
-            source: current,
-            dest: target,
-            pool: pool.effectTargets,
-            sceneDepthTexture: null,
-            sceneVelocityTexture: null,
-          },
-          operation.effect,
-        );
-      });
-      current = getGlRenderTextureTarget(state, output)!;
+    const chain = _createGlChainInputs(state, pool.effectTargets, sourceTarget);
+    try {
+      let current = sourceTarget;
+      for (let index = 0; index < operations.length; index++) {
+        const operation = operations[index];
+        const remaining = operations.length - index;
+        const output = remaining % 2 === 1 ? dest : scratch;
+        writeGlRenderTextureTarget(state, output, (target) => {
+          operation.runner(
+            {
+              state,
+              source: current,
+              dest: target,
+              pool: pool.effectTargets,
+              chainInputs: chain.inputs,
+              sceneDepthTexture: null,
+              sceneVelocityTexture: null,
+            },
+            operation.effect,
+          );
+          chain.save(operation.effect.stepName, target);
+        });
+        current = getGlRenderTextureTarget(state, output)!;
+      }
+    } finally {
+      chain.release();
     }
   });
   return true;

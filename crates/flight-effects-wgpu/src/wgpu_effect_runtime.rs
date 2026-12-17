@@ -37,6 +37,7 @@ pub(crate) struct WgpuEffectPassState {
 /// Everything effects-wgpu caches for one render state.
 #[derive(Default)]
 pub(crate) struct WgpuEffectRuntime {
+    pub(crate) bound_steps: HashMap<String, wgpu::TextureView>,
     pub(crate) pass_state: Option<WgpuEffectPassState>,
     pub(crate) custom_shader_pipelines:
         HashMap<(String, wgpu::TextureFormat), WgpuCustomShaderEffectPipeline>,

@@ -6,9 +6,7 @@
 use std::num::NonZeroU64;
 use std::sync::Arc;
 
-use flight_bitmap::Bitmap;
 use flight_effects::{CustomShaderEffect, CustomShaderUniformValue, Effect};
-use flight_entity::Ref;
 use flight_registry::{KindMap, with_kind_map_entry};
 use flight_render_wgpu::{
     WgpuBindGroupRecord, WgpuCommandRecord, WgpuCustomShaderEffectSource,
@@ -35,6 +33,11 @@ use crate::wgpu_effect_runtime::{
     set_wgpu_effect_pass_pipeline,
 };
 
+pub(crate) struct WgpuChainInputs {
+    step_views: std::collections::HashMap<String, wgpu::TextureView>,
+    retained: Vec<flight_entity::Ref<WgpuTextureRenderTarget>>,
+}
+
 #[derive(Clone)]
 pub(crate) struct WgpuCustomShaderEffectPipeline {
     source: Arc<WgpuCustomShaderEffectSource>,
@@ -43,6 +46,13 @@ pub(crate) struct WgpuCustomShaderEffectPipeline {
     // Group 0: the state's effect uniform ring, bound once at the uniform struct's size and moved
     // per draw by a dynamic offset, so a draw allocates no buffer or uniform bind group.
     uniform_bind_group: wgpu::BindGroup,
+}
+
+pub(crate) fn create_wgpu_chain_inputs(original: wgpu::TextureView) -> WgpuChainInputs {
+    WgpuChainInputs {
+        step_views: [(String::new(), original)].into(),
+        retained: Vec::new(),
+    }
 }
 
 /// Creates a binding descriptor. `uniform_byte_size` is the WGSL uniform struct's total size
@@ -63,11 +73,11 @@ fn apply_custom_shader_effect_to_wgpu(
     effect: &CustomShaderEffect,
 ) {
     if let Some(registered) = get_custom_shader_source(state, &effect.shader_key)
-        && let Some(bitmaps) = get_custom_shader_bitmaps(effect, &registered.bindings)
+        && let Some(views) = get_custom_shader_views(state, effect, &registered.bindings)
         && let Ok(pipeline) =
             get_custom_shader_pipeline(state, &effect.shader_key, registered, dest.format)
     {
-        draw_custom_shader_effect(state, source, dest, effect, &pipeline, &bitmaps);
+        draw_custom_shader_effect(state, source, dest, effect, &pipeline, &views);
         return;
     }
     let passthrough = get_wgpu_effect_pipeline(state, "custom.passthrough", BLIT_WGSL, None);
@@ -173,15 +183,12 @@ fn draw_custom_shader_effect(
     dest: &WgpuTextureRenderTarget,
     effect: &CustomShaderEffect,
     pipeline: &WgpuCustomShaderEffectPipeline,
-    bitmaps: &[Ref<Bitmap>],
+    extra_views: &[wgpu::TextureView],
 ) {
     let native = get_wgpu_render_state_native_device(state);
     let sampler = get_wgpu_effect_pass_state(state).sampler;
     let mut views = vec![source.view.clone()];
-    for bitmap in bitmaps {
-        let texture = bind_wgpu_bitmap_texture(state, &bitmap.read().unwrap(), None, None, None);
-        views.push(texture.read().unwrap().view.clone());
-    }
+    views.extend_from_slice(extra_views);
     let mut texture_entries = Vec::with_capacity(views.len() * 2);
     for (index, view) in views.iter().enumerate() {
         texture_entries.push(wgpu::BindGroupEntry {
@@ -226,23 +233,6 @@ fn draw_custom_shader_effect(
     );
     set_wgpu_effect_pass_bind_group(&native, &mut pass, 1, &textures, &[]);
     draw_wgpu_effect_fullscreen_quad(&native, pass);
-}
-
-fn get_custom_shader_bitmaps(
-    effect: &CustomShaderEffect,
-    bindings: &WgpuCustomShaderEffectBindings,
-) -> Option<Vec<Ref<Bitmap>>> {
-    let inputs = effect.bitmap_inputs.as_deref().unwrap_or_default();
-    return bindings
-        .bitmap_inputs
-        .iter()
-        .map(|name| {
-            inputs
-                .iter()
-                .find(|(input_name, _)| input_name == name)
-                .map(|(_, bitmap)| Arc::clone(bitmap))
-        })
-        .collect();
 }
 
 fn get_custom_shader_pipeline(
@@ -302,6 +292,38 @@ fn get_custom_shader_uniform_bytes(
     return bytes;
 }
 
+fn get_custom_shader_views(
+    state: &mut WgpuRenderState,
+    effect: &CustomShaderEffect,
+    bindings: &WgpuCustomShaderEffectBindings,
+) -> Option<Vec<wgpu::TextureView>> {
+    bindings
+        .bitmap_inputs
+        .iter()
+        .map(|name| {
+            if let Some((_, step)) = effect
+                .chain_inputs
+                .iter()
+                .flatten()
+                .find(|(key, _)| key == name)
+            {
+                return get_wgpu_effect_runtime(state)
+                    .bound_steps
+                    .get(step)
+                    .cloned();
+            }
+            let (_, bitmap) = effect
+                .bitmap_inputs
+                .iter()
+                .flatten()
+                .find(|(key, _)| key == name)?;
+            let texture =
+                bind_wgpu_bitmap_texture(state, &bitmap.read().unwrap(), None, None, None);
+            Some(texture.read().unwrap().view.clone())
+        })
+        .collect()
+}
+
 fn is_wgpu_custom_shader_effect_resolvable(
     state: &mut WgpuRenderState,
     effect: &dyn Effect,
@@ -309,8 +331,20 @@ fn is_wgpu_custom_shader_effect_resolvable(
     let Some(effect) = effect.as_any().downcast_ref::<CustomShaderEffect>() else {
         return false;
     };
-    return get_custom_shader_source(state, &effect.shader_key)
-        .is_some_and(|source| get_custom_shader_bitmaps(effect, &source.bindings).is_some());
+    return get_custom_shader_source(state, &effect.shader_key).is_some_and(|source| {
+        source.bindings.bitmap_inputs.iter().all(|name| {
+            effect
+                .bitmap_inputs
+                .iter()
+                .flatten()
+                .any(|(key, _)| key == name)
+                || effect
+                    .chain_inputs
+                    .iter()
+                    .flatten()
+                    .any(|(key, _)| key == name)
+        })
+    });
 }
 
 /// Installs the fullscreen runner for `CustomShaderEffect` on this render state.
@@ -358,6 +392,14 @@ pub fn register_wgpu_custom_shader_source(
     pipelines.retain(|(key, _), _| key != shader_key);
     pipelines.insert((shader_key.to_string(), format), pipeline);
     return Ok(());
+}
+pub(crate) fn release_wgpu_chain_inputs(
+    chain: WgpuChainInputs,
+    pool: &mut flight_render_wgpu::WgpuRenderTargetPool,
+) {
+    for target in chain.retained {
+        flight_render_wgpu::release_wgpu_texture_render_target(pool, target);
+    }
 }
 
 /// Adds a named bitmap to the next texture and sampler binding pair, starting at 2 and 3.
@@ -454,4 +496,60 @@ fn wgpu_custom_shader_effect_runner(ctx: &mut WgpuEffectContext<'_>, effect: &dy
         &ctx.dest.read().unwrap(),
         effect,
     );
+}
+
+impl WgpuChainInputs {
+    // flight-lint: allow(f64) target descriptors widen physical dimensions to logical coordinates
+    pub(crate) fn run(
+        &mut self,
+        ctx: &mut WgpuEffectContext<'_>,
+        effect: &dyn Effect,
+        runner: flight_render_wgpu::WgpuEffectRunner,
+    ) {
+        if effect.as_any().is::<CustomShaderEffect>() {
+            std::mem::swap(
+                &mut get_wgpu_effect_runtime(ctx.state).bound_steps,
+                &mut self.step_views,
+            );
+            let result =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runner(ctx, effect)));
+            std::mem::swap(
+                &mut get_wgpu_effect_runtime(ctx.state).bound_steps,
+                &mut self.step_views,
+            );
+            result.unwrap_or_else(|error| std::panic::resume_unwind(error));
+        } else {
+            runner(ctx, effect);
+        }
+        if let Some(name) = &effect.effect_fields().step_name {
+            let dest = ctx.dest.read().unwrap();
+            let target = flight_render_wgpu::acquire_wgpu_texture_render_target(
+                ctx.state,
+                ctx.pool,
+                &flight_render_wgpu::WgpuTextureRenderTargetDescriptor {
+                    width: f64::from(dest.width),
+                    height: f64::from(dest.height),
+                    format: Some(dest.format),
+                    color_space: Some(dest.color_space),
+                    sample_count: None,
+                },
+            );
+            let pass = get_wgpu_effect_pipeline(
+                ctx.state,
+                "custom.snapshot",
+                BLIT_WGSL,
+                Some(WgpuEffectBlendMode::Replace),
+            );
+            draw_wgpu_effect_pass(
+                ctx.state,
+                &dest,
+                Some(&target.read().unwrap()),
+                &mut pass.write().unwrap(),
+                &mut |_, _| {},
+            );
+            self.step_views
+                .insert(name.clone(), target.read().unwrap().view.clone());
+            self.retained.push(target);
+        }
+    }
 }

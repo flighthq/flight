@@ -33,6 +33,7 @@ import type { RenderTargetColorSpace } from '@flighthq/render/contract';
 import type { RenderTargetClear } from '@flighthq/render/contract';
 
 import type { WgpuEffectState, WgpuEffectStateSampleCountGuard, WgpuEffectStateSkipGuard } from './types.ts';
+import { _createWgpuChainInputs } from './wgpuChainInputs.ts';
 import { applyColorLutPassToWgpu } from './wgpuColorLutPass.ts';
 import { applyColorMatrixPassToWgpu } from './wgpuColorMatrixPass.ts';
 import { drawWgpuEffectPass } from './wgpuEffectPass.ts';
@@ -149,43 +150,49 @@ export function endWgpuEffectPass(
     pending = [];
   };
 
-  for (const operation of operations) {
-    if (getAdjustmentColorMatrix(operation) !== null || isColorLutAdjustment(operation)) {
-      pending.push(operation as Adjustment);
-      continue;
-    }
-    const runner = getWgpuEffectRunner(state, operation.kind);
-    if (runner === null) {
-      reportWgpuEffectStateSkip(state, operation.kind);
-      continue;
+  const chain = _createWgpuChainInputs(state, pipeline.pool, scene);
+  try {
+    for (const operation of operations) {
+      if (getAdjustmentColorMatrix(operation) !== null || isColorLutAdjustment(operation)) {
+        pending.push(operation as Adjustment);
+        continue;
+      }
+      const runner = getWgpuEffectRunner(state, operation.kind);
+      if (runner === null) {
+        reportWgpuEffectStateSkip(state, operation.kind);
+        continue;
+      }
+      flushAdjustments();
+      ensureScratch();
+      const dest = source === scratchA ? scratchB! : scratchA!;
+      runner(
+        {
+          state,
+          source,
+          dest,
+          pool: pipeline.pool,
+          chainInputs: chain.inputs,
+          // Depth/velocity G-buffers are not yet produced for Wgpu; depth/velocity-driven recipes
+          // fall back to color-only when null. Wiring them is a follow-up (depth needs a sampleable
+          // depth attachment; velocity a separate pass), mirroring the Gl seam.
+          sceneDepthTexture: null,
+          sceneVelocityTexture: pipeline.velocityTexture,
+        },
+        operation as Readonly<Effect>,
+      );
+      chain.save((operation as Readonly<Effect>).stepName, dest);
+      source = dest;
     }
     flushAdjustments();
-    ensureScratch();
-    const dest = source === scratchA ? scratchB! : scratchA!;
-    runner(
-      {
-        state,
-        source,
-        dest,
-        pool: pipeline.pool,
-        // Depth/velocity G-buffers are not yet produced for Wgpu; depth/velocity-driven recipes
-        // fall back to color-only when null. Wiring them is a follow-up (depth needs a sampleable
-        // depth attachment; velocity a separate pass), mirroring the Gl seam.
-        sceneDepthTexture: null,
-        sceneVelocityTexture: pipeline.velocityTexture,
-      },
-      operation as Readonly<Effect>,
-    );
-    source = dest;
+
+    presentWgpuEffectResult(state, source);
+    // The effect chain recorded its fullscreen passes beside the enclosing pass; hand that pass its
+    // encoder back so the caller's own end closes a live bracket.
+    const enclosing = getWgpuActiveRenderPass(state);
+    if (enclosing !== null && enclosing.encoder === null) resumeWgpuRenderPass(enclosing);
+  } finally {
+    chain.release();
   }
-  flushAdjustments();
-
-  presentWgpuEffectResult(state, source);
-  // The effect chain recorded its fullscreen passes beside the enclosing pass; hand that pass its
-  // encoder back so the caller's own end closes a live bracket.
-  const enclosing = getWgpuActiveRenderPass(state);
-  if (enclosing !== null && enclosing.encoder === null) resumeWgpuRenderPass(enclosing);
-
   if (scratchA !== null) releaseWgpuTextureRenderTarget(pipeline.pool, scratchA);
   if (scratchB !== null) releaseWgpuTextureRenderTarget(pipeline.pool, scratchB);
 }

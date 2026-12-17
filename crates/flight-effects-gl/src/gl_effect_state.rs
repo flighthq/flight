@@ -188,6 +188,7 @@ pub fn end_gl_effect_pass(
     let mut source = GlEffectStageTarget::Scene;
     let mut pending: Vec<Ref<dyn Adjustment>> = Vec::new();
 
+    let mut chain = crate::gl_custom_shader_effect::create_gl_chain_inputs(scene.texture);
     let result = (|| -> Result<(), String> {
         for operation in operations {
             let effect = match operation {
@@ -254,7 +255,7 @@ pub fn end_gl_effect_pass(
                 scene_depth_texture,
                 scene_velocity_texture,
             };
-            runner(&mut context, &*effect)?;
+            chain.run(&mut context, &*effect, runner)?;
             source = dest_slot;
         }
         source = flush_gl_effect_adjustments(
@@ -273,6 +274,7 @@ pub fn end_gl_effect_pass(
         return present_gl_render_target(state, final_source, None);
     })();
 
+    crate::gl_custom_shader_effect::release_gl_chain_inputs(chain, pool);
     if let Some(target) = scratch_a.take() {
         release_gl_texture_render_target(pool, target);
     }

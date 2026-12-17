@@ -19,9 +19,11 @@ export function applyCustomShaderEffectToGl(
   source: Readonly<GlTextureRenderTarget>,
   dest: Readonly<GlTextureRenderTarget>,
   effect: Readonly<CustomShaderEffect>,
+  chainInputs?: ReadonlyMap<string, Readonly<GlTextureRenderTarget>>,
 ): void {
   const fragmentSource = getGlCustomShaderSource(state, effect.shaderKey);
-  if (fragmentSource === null) {
+  const chain = Object.entries(effect.chainInputs ?? {});
+  if (fragmentSource === null || chain.some(([, step]) => !chainInputs?.has(step))) {
     const passthrough = getGlEffectProgram(state, 'custom.passthrough', PASSTHROUGH_FRAGMENT_SRC);
     drawGlFullscreenPass(state, passthrough, [source.texture], dest, NO_UNIFORMS);
     return;
@@ -39,6 +41,12 @@ export function applyCustomShaderEffectToGl(
       inputs.push(bindGlBitmapTexture(state, bitmapInputs[name]));
       bitmapUniforms.push({ location, unit });
     }
+  }
+  for (const [name, step] of chain) {
+    const location = getGlEffectUniformLocation(state, program, name);
+    if (location === null) continue;
+    bitmapUniforms.push({ location, unit: inputs.length });
+    inputs.push(chainInputs!.get(step)!.texture);
   }
   const uniforms = effect.uniforms;
   drawGlFullscreenPass(state, program, inputs, dest, (gl, p) => {
@@ -86,7 +94,7 @@ export function getGlCustomShaderSource(state: GlRenderState, shaderKey: string)
 }
 
 export const glCustomShaderEffectRunner: GlEffectRunner = (ctx, effect) => {
-  applyCustomShaderEffectToGl(ctx.state, ctx.source, ctx.dest, effect as CustomShaderEffect);
+  applyCustomShaderEffectToGl(ctx.state, ctx.source, ctx.dest, effect as CustomShaderEffect, ctx.chainInputs);
 };
 
 // Whether this CustomShaderEffect names a shaderKey that has source registered for the state. An

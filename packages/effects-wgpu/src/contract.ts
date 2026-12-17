@@ -58,3 +58,5 @@ export * from './wgpuTiltShiftEffect.ts';
 export * from './wgpuToneMapEffect.ts';
 export * from './wgpuVignetteEffect.ts';
 export * from './wgpuWhiteBalanceEffect.ts';
+
+export * from './wgpuCustomShaderEffect.ts';

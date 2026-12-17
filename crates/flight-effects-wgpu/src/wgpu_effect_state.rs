@@ -226,6 +226,9 @@ pub fn end_wgpu_effect_pass(
             width: f64::from(scene.width),
         }
     };
+    let mut chain = crate::wgpu_custom_shader_effect::create_wgpu_chain_inputs(
+        scene.read().unwrap().view.clone(),
+    );
     let mut run = WgpuEffectChainRun {
         source: scene,
         scratch_a: None,
@@ -271,12 +274,13 @@ pub fn end_wgpu_effect_pass(
                 scene_depth_texture: None,
                 scene_velocity_texture: pipeline.velocity_texture.clone(),
             };
-            runner(&mut context, &*effect);
+            chain.run(&mut context, &*effect, runner);
         }
         run.source = dest;
     }
     flush_adjustments(state, pipeline, &mut run, &descriptor);
 
+    crate::wgpu_custom_shader_effect::release_wgpu_chain_inputs(chain, &mut pipeline.pool);
     present_wgpu_effect_result(state, &run.source.read().unwrap());
     // The chain recorded its fullscreen passes beside the enclosing pass; hand that pass its encoder
     // back so the caller's own end closes a live bracket.

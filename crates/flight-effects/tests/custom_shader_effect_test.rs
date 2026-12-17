@@ -76,6 +76,37 @@ mod set_custom_shader_effect_bitmap_input {
     }
 }
 
+mod set_custom_shader_effect_chain_input {
+    use super::*;
+
+    #[test]
+    fn replaces_a_named_bitmap_or_source_without_duplicate_samplers() {
+        let effect = create_custom_shader_effect();
+        let bitmap = flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(1, 1, None));
+        set_custom_shader_effect_bitmap_input(&effect, "mask", &bitmap);
+        set_custom_shader_effect_chain_input(&effect, "mask", "");
+        set_custom_shader_effect_chain_input(&effect, "mask", "first");
+        {
+            let guard = effect.read().unwrap();
+            assert!(guard.bitmap_inputs.as_ref().unwrap().is_empty());
+            assert_eq!(
+                guard.chain_inputs.as_deref().unwrap(),
+                &[("mask".into(), "first".into())]
+            );
+        }
+        set_custom_shader_effect_bitmap_input(&effect, "mask", &bitmap);
+        assert!(
+            effect
+                .read()
+                .unwrap()
+                .chain_inputs
+                .as_ref()
+                .unwrap()
+                .is_empty()
+        );
+    }
+}
+
 mod set_custom_shader_effect_uniform_number {
     use super::*;
 

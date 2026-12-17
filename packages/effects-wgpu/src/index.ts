@@ -80,3 +80,5 @@ export { wgpuTiltShiftEffectRunner, registerWgpuTiltShiftEffect } from './wgpuTi
 export { wgpuToneMapEffectRunner, registerWgpuToneMapEffect } from './wgpuToneMapEffect.ts';
 export { wgpuVignetteEffectRunner, registerWgpuVignetteEffect } from './wgpuVignetteEffect.ts';
 export { wgpuWhiteBalanceEffectRunner, registerWgpuWhiteBalanceEffect } from './wgpuWhiteBalanceEffect.ts';
+
+export * from './wgpuCustomShaderEffect.ts';

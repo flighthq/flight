@@ -5,4 +5,5 @@ import type { Entity, EntityRuntime, EntityRuntimeKey, Kind } from '@flighthq/en
 export interface Effect extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
   kind: Kind;
+  stepName?: string;
 }

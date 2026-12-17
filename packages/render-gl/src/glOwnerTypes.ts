@@ -34,6 +34,7 @@ export interface GlCompressedTextureSupport {
 }
 
 export interface GlEffectContext {
+  readonly chainInputs?: ReadonlyMap<string, Readonly<GlTextureRenderTarget>>;
   readonly state: GlRenderState;
   readonly source: Readonly<GlTextureRenderTarget>;
   readonly dest: Readonly<GlTextureRenderTarget>;

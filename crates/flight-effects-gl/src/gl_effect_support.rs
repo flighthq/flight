@@ -32,6 +32,7 @@ pub(crate) struct GlEffectContextCache {
 /// `effect_runtime` slot.
 #[derive(Default)]
 pub(crate) struct GlEffectStateRuntime {
+    pub bound_steps: HashMap<String, NativeTexture>,
     pub guards_enabled: bool,
     pub application_guard: Option<GlEffectApplicationGuard>,
     pub custom_shader_source_guard: Option<GlCustomShaderSourceGuard>,

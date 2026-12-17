@@ -26,6 +26,7 @@ import type { GlRenderPass, GlRenderState, GlTextureRenderTarget } from '@flight
 import type { RenderTargetColorSpace } from '@flighthq/render/contract';
 import type { RenderTargetClear } from '@flighthq/render/contract';
 
+import { _createGlChainInputs } from './glChainInputs.ts';
 import { applyColorLutPassToGl } from './glColorLutPass.ts';
 import { applyColorMatrixPassToGl } from './glColorMatrixPass.ts';
 import { getGlEffectRunner } from './glEffectRegistry.ts';
@@ -141,38 +142,44 @@ export function endGlEffectPass(
     pending = [];
   };
 
-  for (const operation of operations) {
-    if (getAdjustmentColorMatrix(operation) !== null || isColorLutAdjustment(operation)) {
-      pending.push(operation as Adjustment);
-      continue;
-    }
-    const runner = getGlEffectRunner(state, operation.kind);
-    if (runner === null) {
-      reportGlEffectStateSkip(state, operation.kind);
-      continue;
+  const chain = _createGlChainInputs(state, pipeline.pool, scene);
+  try {
+    for (const operation of operations) {
+      if (getAdjustmentColorMatrix(operation) !== null || isColorLutAdjustment(operation)) {
+        pending.push(operation as Adjustment);
+        continue;
+      }
+      const runner = getGlEffectRunner(state, operation.kind);
+      if (runner === null) {
+        reportGlEffectStateSkip(state, operation.kind);
+        continue;
+      }
+      flushAdjustments();
+      ensureScratch();
+      const dest = source === scratchA ? scratchB! : scratchA!;
+      clearGlRenderTarget(dest, { color: [0, 0, 0, 0] });
+      // Depth/velocity always come from the original scene target, not the ping-ponged `source`.
+      runner(
+        {
+          state,
+          source,
+          dest,
+          pool: pipeline.pool,
+          chainInputs: chain.inputs,
+          sceneDepthTexture: scene.depthTexture,
+          sceneVelocityTexture: pipeline.velocityTexture,
+        },
+        operation as Readonly<Effect>,
+      );
+      chain.save((operation as Readonly<Effect>).stepName, dest);
+      source = dest;
     }
     flushAdjustments();
-    ensureScratch();
-    const dest = source === scratchA ? scratchB! : scratchA!;
-    clearGlRenderTarget(dest, { color: [0, 0, 0, 0] });
-    // Depth/velocity always come from the original scene target, not the ping-ponged `source`.
-    runner(
-      {
-        state,
-        source,
-        dest,
-        pool: pipeline.pool,
-        sceneDepthTexture: scene.depthTexture,
-        sceneVelocityTexture: pipeline.velocityTexture,
-      },
-      operation as Readonly<Effect>,
-    );
-    source = dest;
+
+    presentGlRenderTarget(state, source);
+  } finally {
+    chain.release();
   }
-  flushAdjustments();
-
-  presentGlRenderTarget(state, source);
-
   if (scratchA !== null) releaseGlTextureRenderTarget(pipeline.pool, scratchA);
   if (scratchB !== null) releaseGlTextureRenderTarget(pipeline.pool, scratchB);
 }

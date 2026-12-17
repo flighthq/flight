@@ -165,5 +165,7 @@ export {
   registerEffectPaddingResolver,
   registerTiltShiftEffectPaddingResolver,
   setCustomShaderEffectBitmapInput,
+  setCustomShaderEffectChainInput,
+  setEffectStepName,
   validateEffectList,
 } from './contract.ts';
