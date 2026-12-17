@@ -105,6 +105,21 @@ int main(void) {
   check(mapper != NULL, "a mapper is built from two C functions");
 
   void *mapped = flight_vec_shape_command_token_create();
+  void *bounds = flight_create_rectangle(0, 0, 100, 100);
+  void *grid = flight_create_rectangle(10, 10, 80, 80);
+  check(flight_create_shape_scale9_mapper_from_grid(bounds, grid, 0, 1) == NULL,
+        "invalid scale is refused");
+  void *values = flight_create_shape_scale9_mapper_from_grid(bounds, grid, 2, 0.1);
+  flight_free_rectangle(grid);
+  flight_free_rectangle(bounds);
+  check(values != NULL, "a mapper snapshots its rectangles");
+  flight_map_scale9_shape_commands(mapped, source, values);
+  const double grid_line[] = {55.0, 5.0};
+  const double grid_rect[] = {5.0, 2.5, 16.25, 2.5};
+  check(args_are(mapped, "lineTo", grid_line, 2) && args_are(mapped, "drawRectangle", grid_rect, 4),
+        "grid mapping preserves corners and collapses a narrow centre");
+  flight_free_shape_scale9_mapper(values);
+
   flight_map_scale9_shape_commands(mapped, source, mapper);
   check(probe.calls > 0, "the C functions map the coordinates");
   check(flight_vec_shape_command_token_len(mapped) == flight_vec_shape_command_token_len(source),

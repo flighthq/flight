@@ -1,4 +1,45 @@
+import type { RectangleLike } from '@flighthq/geometry/contract';
+
 import type { Scale9Mapper, Scale9ShapeCommandRemap, ShapeCommandToken } from './contract.shape-types.ts';
+
+/** Snapshots a local grid and unscaled bounds. Borders shrink together if they cannot fit. */
+export function createShapeScale9MapperFromGrid(
+  bounds: Readonly<RectangleLike>,
+  grid: Readonly<RectangleLike>,
+  scaleX: number,
+  scaleY: number,
+): Scale9Mapper | null {
+  const mapX = createAxisMapper(grid.x, grid.width, bounds.width, scaleX);
+  const mapY = createAxisMapper(grid.y, grid.height, bounds.height, scaleY);
+  return mapX && mapY ? { mapX, mapY } : null;
+}
+
+function createAxisMapper(
+  start: number,
+  span: number,
+  extent: number,
+  scale: number,
+): ((pos: number) => number) | null {
+  const size = extent * scale;
+  if (
+    !Number.isFinite(size) ||
+    !Number.isFinite(start) ||
+    !Number.isFinite(span) ||
+    start < 0 ||
+    span <= 0 ||
+    start + span > extent ||
+    size <= 0
+  )
+    return null;
+  const fixed = extent - span;
+  const borderScale = size < fixed ? size / fixed : 1;
+  const middle = Math.max(0, size - fixed);
+  return (pos: number) => {
+    if (pos <= start) return pos * borderScale;
+    if (pos >= start + span) return (pos - span) * borderScale + middle;
+    return start * borderScale + (middle * (pos - start)) / span;
+  };
+}
 
 // Rewrites a shape's command stream through a nine-slice mapper, so the corners of a scaled shape keep
 // their size while the edges and centre stretch. This is pure command geometry — no renderer, no

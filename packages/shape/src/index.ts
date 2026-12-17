@@ -13,7 +13,7 @@ export * from './morphShapeBindings.ts';
 export * from './morphShapePaint.ts';
 export * from './registerDefaultShapeBoundsCommands.ts';
 export { createScale9Shape, createScale9ShapeData } from './scale9Shape.ts';
-export { mapScale9ShapeCommands } from './scale9ShapeCommands.ts';
+export { createShapeScale9MapperFromGrid, mapScale9ShapeCommands } from './scale9ShapeCommands.ts';
 export {
   clearShapeCommands,
   computeShapeLocalBoundsRectangle,

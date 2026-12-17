@@ -1,6 +1,7 @@
 import type { ShapeCommandToken } from './contract.shape-types.ts';
 import { createScale9Shape } from './scale9Shape.ts';
 import {
+  createShapeScale9MapperFromGrid,
   mapScale9ShapeCommands,
   registerScale9ShapeCommand,
   unregisterScale9ShapeCommand,
@@ -8,6 +9,25 @@ import {
 import { appendShapeBeginFill, appendShapeRectangle } from './shapeCommands.ts';
 
 const grid = { x: 10, y: 10, width: 80, height: 80 };
+
+describe('createShapeScale9MapperFromGrid', () => {
+  const bounds = { x: 0, y: 0, width: 100, height: 100 };
+
+  it('snapshots both axes and collapses the centre before shrinking the borders', () => {
+    const local = { ...grid };
+    const mapper = createShapeScale9MapperFromGrid(bounds, local, 2, 0.1)!;
+    local.x = 0;
+    const points = [0, 5, 10, 50, 90, 95, 100];
+    expect(points.map(mapper.mapX)).toEqual([0, 5, 10, 100, 190, 195, 200]);
+    expect(points.map(mapper.mapY)).toEqual([0, 2.5, 5, 5, 5, 7.5, 10]);
+  });
+
+  it('rejects invalid scales and grids outside the bounds', () => {
+    expect(createShapeScale9MapperFromGrid(bounds, grid, 0, 1)).toBeNull();
+    expect(createShapeScale9MapperFromGrid(bounds, grid, 1, NaN)).toBeNull();
+    expect(createShapeScale9MapperFromGrid(bounds, { ...grid, width: 95 }, 1, 1)).toBeNull();
+  });
+});
 
 describe('mapScale9ShapeCommands', () => {
   const out: ShapeCommandToken[] = [];

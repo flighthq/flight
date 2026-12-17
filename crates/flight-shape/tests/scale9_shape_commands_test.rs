@@ -6,6 +6,39 @@ use flight_shape::contract::*;
 
 use crate::support::*;
 
+mod create_shape_scale9_mapper_from_grid {
+    use super::*;
+    use flight_geometry::create_rectangle;
+
+    #[test]
+    fn snapshots_both_axes_and_collapses_the_centre_before_shrinking_borders() {
+        let bounds = create_rectangle(0., 0., 100., 100.);
+        let mut grid = create_rectangle(10., 10., 80., 80.);
+        let mapper = create_shape_scale9_mapper_from_grid(&bounds, &grid, 2., 0.1).unwrap();
+        grid.x = 0.;
+        assert_eq!(grid.x, 0.);
+        let points = [0., 5., 10., 50., 90., 95., 100.];
+        assert_eq!(
+            points.map(|x| (mapper.map_x)(x)),
+            [0., 5., 10., 100., 190., 195., 200.]
+        );
+        assert_eq!(
+            points.map(|y| (mapper.map_y)(y)),
+            [0., 2.5, 5., 5., 5., 7.5, 10.]
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_scales_and_out_of_bounds_grids() {
+        let bounds = create_rectangle(0., 0., 100., 100.);
+        let mut grid = create_rectangle(10., 10., 80., 80.);
+        assert!(create_shape_scale9_mapper_from_grid(&bounds, &grid, 0., 1.).is_none());
+        assert!(create_shape_scale9_mapper_from_grid(&bounds, &grid, 1., f64::NAN).is_none());
+        grid.width = 95.;
+        assert!(create_shape_scale9_mapper_from_grid(&bounds, &grid, 1., 1.).is_none());
+    }
+}
+
 mod map_scale9_shape_commands {
     use super::*;
 

@@ -19172,12 +19172,6 @@ pub unsafe extern "C" fn flight_create_shape_scale9_mapper(map_x_fn: Option<exte
     let map_y: flight_sdk::shape::contract::Scale9Mapper = std::sync::Arc::new(move |value| map_y_fn(context.ctx(), value));
     Box::into_raw(Box::new(flight_sdk::ShapeScale9Mapper { map_x, map_y }))
 }
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_shape_scale9_mapper(mapper: *mut flight_sdk::ShapeScale9Mapper) {
-    if !mapper.is_null() {
-        unsafe { drop(Box::from_raw(mapper)); }
-    }
-}
 #[doc = "flight-ffi contract|Creates a caller-owned shape geometry end at (0, 0) for flight_write_shape_geometry_command_end. Release it with flight_free_shape_geometry_end."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_shape_geometry_end|flight_sdk::shape::contract::ShapeGeometryEnd"]
 #[unsafe(no_mangle)]

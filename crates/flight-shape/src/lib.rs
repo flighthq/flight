@@ -72,6 +72,7 @@ pub use contract::create_scale9_shape;
 pub use contract::create_scale9_shape_data;
 pub use contract::create_shape;
 pub use contract::create_shape_data;
+pub use contract::create_shape_scale9_mapper_from_grid;
 pub use contract::default_shape_bounds_cubic_curve_to;
 pub use contract::default_shape_bounds_draw_circle;
 pub use contract::default_shape_bounds_draw_ellipse;

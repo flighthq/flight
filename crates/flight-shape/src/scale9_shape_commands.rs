@@ -2,7 +2,50 @@
 
 //! Nine-slice command-stream rewriting (TS `scale9ShapeCommands.ts`).
 
+use flight_geometry::Rectangle;
+use std::sync::Arc;
+
 use crate::types::*;
+
+/// Snapshots local grid coordinates and unscaled bounds. The fixed borders shrink
+/// proportionally only when the target cannot fit them. Matches the renderer mappers.
+// flight-lint: allow(f64) Shape coordinates and axis scales use the f64 geometry lane.
+pub fn create_shape_scale9_mapper_from_grid(
+    bounds: &Rectangle,
+    grid: &Rectangle,
+    scale_x: f64,
+    scale_y: f64,
+) -> Option<ShapeScale9Mapper> {
+    let axis = |start: f64, span: f64, extent: f64, scale: f64| -> Option<Scale9Mapper> {
+        let size = extent * scale;
+        if !size.is_finite()
+            || !start.is_finite()
+            || !span.is_finite()
+            || start < 0.0
+            || span <= 0.0
+            || start + span > extent
+            || size <= 0.0
+        {
+            return None;
+        }
+        let fixed = extent - span;
+        let border_scale = if size < fixed { size / fixed } else { 1.0 };
+        let middle = (size - fixed).max(0.0);
+        Some(Arc::new(move |pos| {
+            if pos <= start {
+                pos * border_scale
+            } else if pos >= start + span {
+                (pos - span) * border_scale + middle
+            } else {
+                start * border_scale + middle * (pos - start) / span
+            }
+        }))
+    };
+    Some(ShapeScale9Mapper {
+        map_x: axis(grid.x, grid.width, bounds.width, scale_x)?,
+        map_y: axis(grid.y, grid.height, bounds.height, scale_y)?,
+    })
+}
 
 fn map_number(out: &mut [ShapeCommandToken], index: usize, mapper: &Scale9Mapper) {
     if let Some(value) = out.get_mut(index).and_then(|token| token.as_number()) {
