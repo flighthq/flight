@@ -327,6 +327,7 @@ pub fn register_gl_compressed_texture_upload(state: &mut GlRenderState, enabled:
 
 /// Returns the original index of the first candidate with a native GL upload format.
 /// Unknown names retain their position in the caller's preference order.
+// flight-lint: allow(conform-extra) The native GL ABI returns the original candidate index for a list of format names
 pub fn select_gl_compressed_texture_format<'a>(
     support: &GlCompressedTextureSupport,
     candidates: impl IntoIterator<Item = &'a str>,

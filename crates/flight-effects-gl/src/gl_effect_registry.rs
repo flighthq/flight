@@ -21,6 +21,7 @@ use crate::contract::{GlEffectRegistration, GlEffectResolver, GlEffectRunner};
 /// Applies a registered effect synchronously using a temporary target pool. Both targets
 /// and any scene attachments must belong to the current context. Restores the drawing
 /// state and releases intermediate textures on errors and runner panics.
+// flight-lint: allow(conform-extra) Native dispatch scopes raw GL scene textures and temporary targets to one synchronous runner call
 pub fn apply_registered_gl_effect(
     state: &mut GlRenderState,
     kind: &str,

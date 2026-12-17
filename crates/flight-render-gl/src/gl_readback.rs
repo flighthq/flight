@@ -13,6 +13,7 @@ pub enum GlReadbackBuffer<'a> {
 
 /// Reads tightly packed, bottom-up RGBA8 pixels before presentation. The caller must
 /// keep the context current. The previous read framebuffer and pack settings are restored.
+// flight-lint: allow(conform-extra) Native window readback writes the current default framebuffer into a caller-owned byte slice
 pub fn read_gl_default_framebuffer_pixels(
     gl: &glow::Context,
     x: i32,
