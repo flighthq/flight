@@ -39,6 +39,7 @@
       "compressed-texture/webgl": ["referenceImage", "sceneAssertion", "screenshot"],
       "compressed-texture/webgpu": ["referenceImage", "sceneAssertion", "screenshot"],
       "custom-draw-bracket/webgpu": ["fingerprint", "sceneAssertion", "screenshot"],
+      "custom-draw-resources/webgl": ["fingerprint", "sceneAssertion", "screenshot"],
       "custom-draw-resources/webgpu": ["fingerprint", "sceneAssertion", "screenshot"],
       "custom-shader-batch/webgl": ["fingerprint", "sceneAssertion", "screenshot"],
       "custom-shader-batch/webgpu": ["fingerprint", "sceneAssertion", "screenshot"],
