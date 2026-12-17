@@ -540,6 +540,46 @@ pub const TOKEN_FAMILIES: &[TokenFamily] = &[
         tag_const: "FFI_SDL_RUMBLE_TOKEN_TAG",
         tag: 209,
     },
+    TokenFamily {
+        name: "SDL GL host GL caller buffer",
+        tag_const: "FFI_SDL_GL_CUSTOM_BUFFER_TOKEN_TAG",
+        tag: 211,
+    },
+    TokenFamily {
+        name: "SDL GL host GL caller shader program",
+        tag_const: "FFI_SDL_GL_CUSTOM_SHADER_PROGRAM_TOKEN_TAG",
+        tag: 213,
+    },
+    TokenFamily {
+        name: "SDL GL host GL caller sampler",
+        tag_const: "FFI_SDL_GL_CUSTOM_SAMPLER_TOKEN_TAG",
+        tag: 215,
+    },
+    TokenFamily {
+        name: "SDL GL host GL caller texture",
+        tag_const: "FFI_SDL_GL_CUSTOM_TEXTURE_TOKEN_TAG",
+        tag: 217,
+    },
+    TokenFamily {
+        name: "SDL GL host GL caller texture view",
+        tag_const: "FFI_SDL_GL_CUSTOM_TEXTURE_VIEW_TOKEN_TAG",
+        tag: 219,
+    },
+    TokenFamily {
+        name: "SDL GL host GL caller render pipeline",
+        tag_const: "FFI_SDL_GL_CUSTOM_RENDER_PIPELINE_TOKEN_TAG",
+        tag: 221,
+    },
+    TokenFamily {
+        name: "SDL GL host GL caller render pipeline descriptor",
+        tag_const: "FFI_SDL_GL_CUSTOM_RENDER_PIPELINE_DESCRIPTOR_TOKEN_TAG",
+        tag: 223,
+    },
+    TokenFamily {
+        name: "SDL GL host GL custom draw",
+        tag_const: "FFI_SDL_GL_CUSTOM_DRAW_TOKEN_TAG",
+        tag: 225,
+    },
 ];
 
 /// Fails when two families share a tag or a tag is even or does not fit below the sequence.

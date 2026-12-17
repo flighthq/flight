@@ -159,7 +159,23 @@ const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
     include_str!("ffi_root_census_residual_host_audio_codecs.delta"),
     "crates/flight-ffi/tests/ffi_root_census_residual_host_audio_codecs.delta",
 ));
+// The caller GL build scans the GL crates without any host, so it reaches the caller GL draw
+// objects' rows.
+#[cfg(all(
+    feature = "gl",
+    not(any(
+        feature = "host-audio-codecs",
+        feature = "host-image-codecs",
+        feature = "host-sdl",
+        feature = "host-winit"
+    ))
+))]
+const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
+    include_str!("ffi_root_census_residual_gl.delta"),
+    "crates/flight-ffi/tests/ffi_root_census_residual_gl.delta",
+));
 #[cfg(not(any(
+    feature = "gl",
     feature = "host-audio-codecs",
     feature = "host-image-codecs",
     feature = "host-sdl",
@@ -364,10 +380,40 @@ const TASK_S_REOPENED_ROWS: &[(&str, &str)] = &[
 ];
 const TASK_S_FIX_MARKER: &str = "fn is_host_supplied_type(";
 // Public GL exports the default build cannot reach: it does not scan the GL crates, so each reads as
-// unscanned_crate there, the class of every other scene2d-gl export, while a GL-scanning build
-// generates it and adds nothing to the native residual. The shrink check accepts exactly these
+// unscanned_crate there, the class of every other render-gl and scene2d-gl export, while a
+// GL-scanning build generates it and adds nothing to the native residual. The shrink check accepts exactly these
 // rows, with exactly that cause, only in a build that does not scan GL.
 const GL_PROFILE_ROWS: &[(&str, &str)] = &[
+    ("render-gl", "GlCustomBufferUsage"),
+    ("render-gl", "GlCustomColorWrite"),
+    ("render-gl", "appendGlCustomRenderPipelineTextureUnit"),
+    ("render-gl", "appendGlCustomRenderPipelineUniformBlock"),
+    ("render-gl", "appendGlCustomRenderPipelineVertexAttribute"),
+    ("render-gl", "appendGlCustomRenderPipelineVertexBuffer"),
+    ("render-gl", "createGlCustomBuffer"),
+    ("render-gl", "createGlCustomRenderPipeline"),
+    ("render-gl", "createGlCustomRenderPipelineDescriptor"),
+    ("render-gl", "createGlCustomSampler"),
+    ("render-gl", "createGlCustomSamplerDescriptor"),
+    ("render-gl", "createGlCustomShaderProgram"),
+    ("render-gl", "createGlCustomTexture"),
+    ("render-gl", "createGlCustomTextureDescriptor"),
+    ("render-gl", "createGlCustomTextureView"),
+    ("render-gl", "destroyGlCustomBuffer"),
+    ("render-gl", "destroyGlCustomRenderPipeline"),
+    ("render-gl", "destroyGlCustomSampler"),
+    ("render-gl", "destroyGlCustomShaderProgram"),
+    ("render-gl", "destroyGlCustomTexture"),
+    ("render-gl", "destroyGlCustomTextureView"),
+    ("render-gl", "explainGlCustomShaderProgram"),
+    ("render-gl", "generateGlCustomTextureMipmaps"),
+    ("render-gl", "getGlCustomTextureDescriptor"),
+    ("render-gl", "setGlCustomRenderPipelineBlend"),
+    ("render-gl", "setGlCustomRenderPipelineColorWriteMask"),
+    ("render-gl", "setGlCustomRenderPipelineDepth"),
+    ("render-gl", "setGlCustomRenderPipelinePrimitive"),
+    ("render-gl", "writeGlCustomBuffer"),
+    ("render-gl", "writeGlCustomTexture"),
     ("scene2d-gl", "areGlCustomShaderBatchGuardsEnabled"),
     ("scene2d-gl", "enableGlCustomShaderBatchGuards"),
     ("scene2d-gl", "explainGlCustomShaderBatch"),

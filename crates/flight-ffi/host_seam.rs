@@ -285,6 +285,14 @@ const GL_FEATURE: HostFeature = HostFeature {
         "FFI_SDL_GL_RENDER_TEXTURE_POOL_TOKEN_TAG",
         "FFI_SDL_GL_SHAPE_RENDERER_DATA_TOKEN_TAG",
         "FFI_SDL_GL_NATIVE_TEXTURE_TOKEN_TAG",
+        "FFI_SDL_GL_CUSTOM_BUFFER_TOKEN_TAG",
+        "FFI_SDL_GL_CUSTOM_SHADER_PROGRAM_TOKEN_TAG",
+        "FFI_SDL_GL_CUSTOM_SAMPLER_TOKEN_TAG",
+        "FFI_SDL_GL_CUSTOM_TEXTURE_TOKEN_TAG",
+        "FFI_SDL_GL_CUSTOM_TEXTURE_VIEW_TOKEN_TAG",
+        "FFI_SDL_GL_CUSTOM_RENDER_PIPELINE_TOKEN_TAG",
+        "FFI_SDL_GL_CUSTOM_RENDER_PIPELINE_DESCRIPTOR_TOKEN_TAG",
+        "FFI_SDL_GL_CUSTOM_DRAW_TOKEN_TAG",
     ],
     support: SDL_GL_SUPPORT_TEMPLATE,
     wrappers: SDL_GL_WRAPPERS,
@@ -2079,6 +2087,59 @@ pub const SDL_GL_TOKEN_CARRIERS: &[(&str, &str, &str, &str)] = &[
         "FFI_SDL_GL_SHAPE_RENDERER_DATA_TOKEN_TAG",
         "flight_free_gl_shape_renderer_data",
     ),
+    (
+        "flight_sdk::GlCustomBuffer",
+        "ffi_resolve_sdl_gl_custom_buffer",
+        "FFI_SDL_GL_CUSTOM_BUFFER_TOKEN_TAG",
+        "flight_free_gl_custom_buffer",
+    ),
+    (
+        "flight_sdk::GlCustomShaderProgram",
+        "ffi_resolve_sdl_gl_custom_shader_program",
+        "FFI_SDL_GL_CUSTOM_SHADER_PROGRAM_TOKEN_TAG",
+        "flight_free_gl_custom_shader_program",
+    ),
+    (
+        "flight_sdk::GlCustomSampler",
+        "ffi_resolve_sdl_gl_custom_sampler",
+        "FFI_SDL_GL_CUSTOM_SAMPLER_TOKEN_TAG",
+        "flight_free_gl_custom_sampler",
+    ),
+    (
+        "flight_sdk::GlCustomTexture",
+        "ffi_resolve_sdl_gl_custom_texture",
+        "FFI_SDL_GL_CUSTOM_TEXTURE_TOKEN_TAG",
+        "flight_free_gl_custom_texture",
+    ),
+    (
+        "flight_sdk::GlCustomTextureView",
+        "ffi_resolve_sdl_gl_custom_texture_view",
+        "FFI_SDL_GL_CUSTOM_TEXTURE_VIEW_TOKEN_TAG",
+        "flight_free_gl_custom_texture_view",
+    ),
+    (
+        "flight_sdk::GlCustomRenderPipeline",
+        "ffi_resolve_sdl_gl_custom_render_pipeline",
+        "FFI_SDL_GL_CUSTOM_RENDER_PIPELINE_TOKEN_TAG",
+        "flight_free_gl_custom_render_pipeline",
+    ),
+    (
+        "flight_sdk::GlCustomRenderPipelineDescriptor",
+        "ffi_resolve_sdl_gl_custom_render_pipeline_descriptor",
+        "FFI_SDL_GL_CUSTOM_RENDER_PIPELINE_DESCRIPTOR_TOKEN_TAG",
+        "flight_free_gl_custom_render_pipeline_descriptor",
+    ),
+];
+
+/// Caller GL records that cross only inside an SDL GL token: a pipeline descriptor and the layouts
+/// and blend components it holds. Their fields stay Rust-side, built through the descriptor's
+/// append and set calls, so no field accessor ever reads a token as a pointer.
+pub const SDL_GL_TOKEN_ONLY_RECORDS: &[&str] = &[
+    "GlCustomBlendComponent",
+    "GlCustomBlendState",
+    "GlCustomRenderPipelineDescriptor",
+    "GlCustomVertexAttribute",
+    "GlCustomVertexBufferLayout",
 ];
 
 const SDL_GL_PROXIES_CAST: &str = "as *mut flight_sdk::RenderProxies2D<flight_sdk::GlRenderState>)";
@@ -2189,6 +2250,20 @@ pub fn guard_sdl_gl_token_carriers(generated: &str) -> (String, Vec<String>) {
             ));
         }
         for (param, carrier, resolver) in &carriers {
+            // A carrier taken by value ends its token: the value moves out of the host registry.
+            let consumed = format!("Some(*unsafe {{ Box::from_raw({param}) }})");
+            if body.contains(&consumed) {
+                let tag = SDL_GL_TOKEN_CARRIERS
+                    .iter()
+                    .find(|(known, _, _, _)| return known == carrier)
+                    .map(|(_, _, tag, _)| return *tag)
+                    .expect("a consumed GL carrier has a token family");
+                body = body.replace(
+                    &consumed,
+                    &format!("ffi_take_sdl_gl_value::<{carrier}>({param}.addr(), {tag})"),
+                );
+                continue;
+            }
             let local = format!("ffi_gl_{}", param.trim_start_matches('_'));
             let nullable = body.contains(&format!("{param}.is_null()"));
             let resolved_by_pair = paired_render_call
@@ -2999,6 +3074,14 @@ fn ffi_end_sdl_gl_open_pass(state: usize) -> bool {
 // family, thread or host, or an already freed one, is left alone. Freeing an open pass, or a state
 // with a pass open, ends that pass first, exactly once; a pass that cannot be ended is not freed,
 // and neither is its state, so nothing drops while GL still holds the pass's saved state.
+// Moves the value a token names out of the host registry, ending the token, when the token is of
+// `tag`, lent on this thread through a live host whose context is current, and holds a `T`.
+fn ffi_take_sdl_gl_value<T: 'static>(token: usize, tag: usize) -> Option<T> {
+    ffi_resolve_sdl_gl_object::<T>(token, tag)?;
+    let entry = ffi_take_sdl_gl_object(token, tag)?;
+    return entry.value.downcast::<T>().ok().map(|value| return *value);
+}
+
 fn ffi_release_sdl_gl_object(token: usize, tag: usize) {
     let Some(host) = ffi_get_sdl_gl_object_host(token) else {
         return;
@@ -3295,8 +3378,53 @@ fn ffi_resolve_sdl_gl_effect_state(state: *const flight_sdk::GlEffectState) -> O
 fn ffi_resolve_sdl_gl_render_texture_pool(pool: *const flight_sdk::GlRenderTexturePool) -> Option<*mut flight_sdk::GlRenderTexturePool> {
     return ffi_resolve_sdl_gl_object(pool.addr(), FFI_SDL_GL_RENDER_TEXTURE_POOL_TOKEN_TAG);
 }
+/// A token for one GL custom draw opened explicitly on an SDL GL render state. It is a registry
+/// token, never a pointer to memory.
+pub struct FfiGlCustomDraw {
+    _token_only: [u8; 0],
+}
+
+// One explicit GL custom draw: the commands recorded for the pass it was opened on, and the render
+// state token they replay into when it ends.
+struct FfiGlCustomDrawEntry {
+    ended: bool,
+    recorder: flight_sdk::GlCustomDrawRecorder,
+    state: usize,
+}
+
+// Runs `command` on the recorder of an open custom draw token. NULL, forged, stale, other-thread
+// and ended tokens, and a contained panic, return None.
+fn ffi_with_gl_custom_draw_recorder<R>(draw: *mut FfiGlCustomDraw, command: impl FnOnce(&mut flight_sdk::GlCustomDrawRecorder) -> R) -> Option<R> {
+    let entry = ffi_resolve_sdl_gl_object::<FfiGlCustomDrawEntry>(draw.addr(), FFI_SDL_GL_CUSTOM_DRAW_TOKEN_TAG)?;
+    let entry = unsafe { &mut *entry };
+    if entry.ended {
+        return None;
+    }
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| command(&mut entry.recorder))).ok();
+}
 fn ffi_resolve_sdl_gl_shape_renderer_data(data: *const flight_sdk::GlShapeRendererData) -> Option<*mut flight_sdk::GlShapeRendererData> {
     return ffi_resolve_sdl_gl_object(data.addr(), FFI_SDL_GL_SHAPE_RENDERER_DATA_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_custom_buffer(value: *const flight_sdk::GlCustomBuffer) -> Option<*mut flight_sdk::GlCustomBuffer> {
+    return ffi_resolve_sdl_gl_object(value.addr(), FFI_SDL_GL_CUSTOM_BUFFER_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_custom_shader_program(value: *const flight_sdk::GlCustomShaderProgram) -> Option<*mut flight_sdk::GlCustomShaderProgram> {
+    return ffi_resolve_sdl_gl_object(value.addr(), FFI_SDL_GL_CUSTOM_SHADER_PROGRAM_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_custom_sampler(value: *const flight_sdk::GlCustomSampler) -> Option<*mut flight_sdk::GlCustomSampler> {
+    return ffi_resolve_sdl_gl_object(value.addr(), FFI_SDL_GL_CUSTOM_SAMPLER_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_custom_texture(value: *const flight_sdk::GlCustomTexture) -> Option<*mut flight_sdk::GlCustomTexture> {
+    return ffi_resolve_sdl_gl_object(value.addr(), FFI_SDL_GL_CUSTOM_TEXTURE_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_custom_texture_view(value: *const flight_sdk::GlCustomTextureView) -> Option<*mut flight_sdk::GlCustomTextureView> {
+    return ffi_resolve_sdl_gl_object(value.addr(), FFI_SDL_GL_CUSTOM_TEXTURE_VIEW_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_custom_render_pipeline(value: *const flight_sdk::GlCustomRenderPipeline) -> Option<*mut flight_sdk::GlCustomRenderPipeline> {
+    return ffi_resolve_sdl_gl_object(value.addr(), FFI_SDL_GL_CUSTOM_RENDER_PIPELINE_TOKEN_TAG);
+}
+fn ffi_resolve_sdl_gl_custom_render_pipeline_descriptor(value: *const flight_sdk::GlCustomRenderPipelineDescriptor) -> Option<*mut flight_sdk::GlCustomRenderPipelineDescriptor> {
+    return ffi_resolve_sdl_gl_object(value.addr(), FFI_SDL_GL_CUSTOM_RENDER_PIPELINE_DESCRIPTOR_TOKEN_TAG);
 }
 fn ffi_resolve_sdl_gl_native_texture(handle: *const FfiGlTextureHandle) -> Option<glow::NativeTexture> {
     let token = handle.addr();
@@ -4186,6 +4314,169 @@ pub unsafe extern "C" fn flight_with_gl_custom_draw(state: *mut flight_sdk::GlRe
         flight_sdk::end_gl_custom_draw(draw);
         result
     })).unwrap_or(false)
+}"#,
+    },
+    HostWrapper {
+        name: "flight_begin_gl_custom_draw",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Opens an explicit custom draw on the active pass of this SDL GL render state and returns an owned draw token; release it with flight_free_gl_custom_draw. Flight flushes the pass's queued draws first. Commands on the token are checked as they are recorded, against the context's limits and the pass target's extent, and are drawn in order when flight_end_gl_custom_draw replays them into the same pass, inside Flight's saved and restored GL state. Outside an active pass, with an invalid state, inside a custom draw callback or on a contained Rust panic, returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_gl_custom_draw|FfiGlCustomDraw"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_begin_gl_custom_draw(state: *mut flight_sdk::GlRenderState) -> *mut FfiGlCustomDraw {
+    let (Some(host), Some(resolved)) = (ffi_get_sdl_gl_object_host(state.addr()), ffi_resolve_sdl_gl_render_state(state)) else {
+        return std::ptr::null_mut();
+    };
+    let recorder = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let draw = flight_sdk::begin_gl_custom_draw(unsafe { &mut *resolved })?;
+        let recorder = flight_sdk::create_gl_custom_draw_recorder(&draw);
+        flight_sdk::end_gl_custom_draw(draw);
+        Some(recorder)
+    }))
+    .ok()
+    .flatten();
+    let Some(recorder) = recorder else {
+        return std::ptr::null_mut();
+    };
+    let entry = FfiGlCustomDrawEntry { ended: false, recorder, state: state.addr() };
+    return std::ptr::without_provenance_mut(ffi_lend_sdl_gl_object(host, FFI_SDL_GL_CUSTOM_DRAW_TOKEN_TAG, entry));
+}"#,
+    },
+    HostWrapper {
+        name: "flight_draw_gl_custom",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records a non-indexed draw of vertex_count vertices from first_vertex and instance_count instances from first_instance and returns true. A pipeline must be recorded, and a vertex buffer at every slot it declares that holds every vertex or instance it reads. A NULL, forged, stale, other-thread or ended token, or a draw those checks refuse, returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_draw_gl_custom(draw: *mut FfiGlCustomDraw, vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32) -> bool {
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::draw_gl_custom_draw_recorder(recorder, vertex_count, instance_count, first_vertex, first_instance)).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_draw_gl_custom_indexed",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records an indexed draw of index_count indices from first_index, each offset by base_vertex, and instance_count instances from first_instance and returns true. Besides the checks of flight_draw_gl_custom, an index buffer must be recorded that holds every index read, and every vertex an index selects must lie inside the vertex buffers; the indices are checked again against the buffer's contents when the draw ends. A NULL, forged, stale, other-thread or ended token, or a draw those checks refuse, returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_draw_gl_custom_indexed(draw: *mut FfiGlCustomDraw, index_count: u32, instance_count: u32, first_index: u32, base_vertex: i32, first_instance: u32) -> bool {
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::draw_gl_custom_draw_recorder_indexed(recorder, index_count, instance_count, first_index, base_vertex, first_instance)).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_end_gl_custom_draw",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Replays the commands recorded on a custom draw token into a custom draw on the pass it was opened on, then restores Flight's GL state, and returns whether every command was drawn. The token stays owned and accepts no more commands. A command whose buffer was rewritten so its check now fails is skipped. A NULL, forged, stale, other-thread or already ended token, a state whose pass has ended or changed, or a contained Rust panic returns false and draws nothing more."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_end_gl_custom_draw(draw: *mut FfiGlCustomDraw) -> bool {
+    let Some(entry) = ffi_resolve_sdl_gl_object::<FfiGlCustomDrawEntry>(draw.addr(), FFI_SDL_GL_CUSTOM_DRAW_TOKEN_TAG) else {
+        return false;
+    };
+    let entry = unsafe { &mut *entry };
+    if entry.ended {
+        return false;
+    }
+    entry.ended = true;
+    let Some(state) = ffi_resolve_sdl_gl_render_state(std::ptr::without_provenance(entry.state)) else {
+        return false;
+    };
+    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(mut custom) = flight_sdk::begin_gl_custom_draw(unsafe { &mut *state }) else {
+            return false;
+        };
+        let encoded = flight_sdk::encode_gl_custom_draw_recorder(&mut custom, &mut entry.recorder);
+        flight_sdk::end_gl_custom_draw(custom);
+        encoded
+    }))
+    .unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_free_gl_custom_draw",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Releases a custom draw token without drawing what it recorded. NULL, forged, stale and other-thread tokens are ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_gl_custom_draw(draw: *mut FfiGlCustomDraw) {
+    ffi_release_sdl_gl_object(draw.addr(), FFI_SDL_GL_CUSTOM_DRAW_TOKEN_TAG);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_set_gl_custom_draw_index_buffer",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records buffer from offset as the index buffer of later indexed draws and returns true. format is 0 Uint16 or 1 Uint32. buffer needs index usage and offset is aligned to the index size inside it. A NULL, forged, stale, other-thread or ended token, a NULL or released buffer, an unknown format or a bad offset returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gl_custom_draw_index_buffer(draw: *mut FfiGlCustomDraw, buffer: *const flight_sdk::GlCustomBuffer, format: u32, offset: u64) -> bool {
+    let format = match format {
+        0 => flight_sdk::GlCustomIndexFormat::Uint16,
+        1 => flight_sdk::GlCustomIndexFormat::Uint32,
+        _ => return false,
+    };
+    let Some(buffer) = ffi_resolve_sdl_gl_custom_buffer(buffer) else {
+        return false;
+    };
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::set_gl_custom_draw_recorder_index_buffer(recorder, unsafe { &*buffer }, format, offset)).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_set_gl_custom_draw_pipeline",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records pipeline's program and fixed-function state for later draws and returns true. A NULL, forged, stale, other-thread or ended token, or a NULL or released pipeline, returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gl_custom_draw_pipeline(draw: *mut FfiGlCustomDraw, pipeline: *const flight_sdk::GlCustomRenderPipeline) -> bool {
+    let Some(pipeline) = ffi_resolve_sdl_gl_custom_render_pipeline(pipeline) else {
+        return false;
+    };
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::set_gl_custom_draw_recorder_pipeline(recorder, unsafe { &*pipeline })).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_set_gl_custom_draw_scissor_rect",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records a scissor rectangle in physical pixels from the target's top-left corner for later draws and returns true. It must lie inside the pass target and replaces the scissor of the clip the draw sits inside; Flight restores its own scissor when the draw ends. A NULL, forged, stale, other-thread or ended token or a rectangle outside the target returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gl_custom_draw_scissor_rect(draw: *mut FfiGlCustomDraw, x: u32, y: u32, width: u32, height: u32) -> bool {
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::set_gl_custom_draw_recorder_scissor_rect(recorder, x, y, width, height)).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_set_gl_custom_draw_texture",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records view sampled through sampler at texture unit unit for later draws and returns true. unit is under the context's combined texture unit limit. A NULL, forged, stale, other-thread or ended token, a NULL or released view or sampler, or a unit past the limit returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gl_custom_draw_texture(draw: *mut FfiGlCustomDraw, unit: u32, view: *const flight_sdk::GlCustomTextureView, sampler: *const flight_sdk::GlCustomSampler) -> bool {
+    let (Some(view), Some(sampler)) = (ffi_resolve_sdl_gl_custom_texture_view(view), ffi_resolve_sdl_gl_custom_sampler(sampler)) else {
+        return false;
+    };
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::set_gl_custom_draw_recorder_texture(recorder, unit, unsafe { &*view }, unsafe { &*sampler })).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_set_gl_custom_draw_uniform_buffer",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records size bytes of buffer from offset at uniform block binding binding for later draws and returns true. buffer needs uniform usage, offset is a multiple of the context's uniform buffer offset alignment and the range lies inside buffer. A NULL, forged, stale, other-thread or ended token, a NULL or released buffer, or a range or binding those checks refuse returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gl_custom_draw_uniform_buffer(draw: *mut FfiGlCustomDraw, binding: u32, buffer: *const flight_sdk::GlCustomBuffer, offset: u64, size: u64) -> bool {
+    let Some(buffer) = ffi_resolve_sdl_gl_custom_buffer(buffer) else {
+        return false;
+    };
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::set_gl_custom_draw_recorder_uniform_buffer(recorder, binding, unsafe { &*buffer }, offset, size)).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_set_gl_custom_draw_vertex_buffer",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records buffer from offset at vertex buffer slot for later draws and returns true. buffer needs vertex usage, offset is a multiple of 4 inside it, and slot is under the context's vertex attribute limit. A NULL, forged, stale, other-thread or ended token, a NULL or released buffer, or a bad slot or offset returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gl_custom_draw_vertex_buffer(draw: *mut FfiGlCustomDraw, slot: u32, buffer: *const flight_sdk::GlCustomBuffer, offset: u64) -> bool {
+    let Some(buffer) = ffi_resolve_sdl_gl_custom_buffer(buffer) else {
+        return false;
+    };
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::set_gl_custom_draw_recorder_vertex_buffer(recorder, slot, unsafe { &*buffer }, offset)).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_set_gl_custom_draw_viewport",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records a viewport in physical pixels from the target's top-left corner, with a depth range, for later draws and returns true. The size is positive and finite and 0 <= min_depth <= max_depth <= 1; Flight restores its own viewport and depth range when the draw ends. A NULL, forged, stale, other-thread or ended token or an out-of-range viewport returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gl_custom_draw_viewport(draw: *mut FfiGlCustomDraw, x: f32, y: f32, width: f32, height: f32, min_depth: f32, max_depth: f32) -> bool {
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::set_gl_custom_draw_recorder_viewport(recorder, x, y, width, height, min_depth, max_depth)).unwrap_or(false);
 }"#,
     },
     HostWrapper {

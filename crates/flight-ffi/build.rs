@@ -2689,6 +2689,7 @@ fn collect_record_list_fields(crates_dir: &Path) -> (Vec<RecordListField>, Vec<S
             && !views.contains(name)
             && !is_ref_only_borrow_type(name)
             && !wgpu_caller_carriers::is_token_only_type(name)
+            && !host_seam::SDL_GL_TOKEN_ONLY_RECORDS.contains(&name)
             && !NODE_TYPES.get().unwrap().contains_key(name)
             && !matches!(
                 name,
@@ -5167,7 +5168,9 @@ pub fn generate(config: GenerateConfig) {
         }
         for s in &structs {
             // Custom-draw caller values cross only inside tokens; their fields stay Rust-side.
-            if wgpu_caller_carriers::is_token_only_type(&s.name) {
+            if wgpu_caller_carriers::is_token_only_type(&s.name)
+                || host_seam::SDL_GL_TOKEN_ONLY_RECORDS.contains(&s.name.as_str())
+            {
                 continue;
             }
             if REF_FIELD_RECORDS.contains(&s.name.as_str()) {
