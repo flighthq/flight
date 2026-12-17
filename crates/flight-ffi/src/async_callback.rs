@@ -922,3 +922,86 @@ impl Wake for FfiAsyncTask {
         poll_ffi_async_task(self);
     }
 }
+
+// The request owns the future or its untaken answer. A poll never parks the caller or spawns
+// an executor. The host pump settles the provider and the next explicit poll observes it.
+#[cfg(feature = "host-sdl-services")]
+pub(crate) enum DialogRequest<T> {
+    Pending(flight_sdk::DialogProviderFuture<T>),
+    Ready(T),
+    Failed(std::ffi::CString),
+    Taken,
+}
+
+#[cfg(feature = "host-sdl-services")]
+impl<T> DialogRequest<T> {
+    pub(crate) fn poll(&mut self) -> i32 {
+        if let Self::Pending(future) = self {
+            let mut context = Context::from_waker(Waker::noop());
+            let error = match catch_unwind(AssertUnwindSafe(|| future.as_mut().poll(&mut context))) {
+                Ok(Poll::Pending) => return 0,
+                Ok(Poll::Ready(Ok(value))) => {
+                    *self = Self::Ready(value);
+                    return 1;
+                }
+                Ok(Poll::Ready(Err(error))) => get_ffi_async_error_string(&error),
+                Err(payload) => get_ffi_async_panic_string(payload),
+            };
+            // Both helpers return ownership via CString::into_raw.
+            *self = Self::Failed(unsafe { std::ffi::CString::from_raw(error) });
+        }
+        match self {
+            Self::Pending(_) => 0,
+            Self::Ready(_) => 1,
+            Self::Failed(_) => 2,
+            Self::Taken => 3,
+        }
+    }
+
+    pub(crate) fn take_result(&mut self) -> *mut T {
+        if matches!(self, Self::Ready(_)) {
+            if let Self::Ready(value) = std::mem::replace(self, Self::Taken) {
+                return Box::into_raw(Box::new(value));
+            }
+        }
+        std::ptr::null_mut()
+    }
+
+    pub(crate) fn take_error(&mut self) -> *mut std::ffi::c_char {
+        if matches!(self, Self::Failed(_)) {
+            if let Self::Failed(error) = std::mem::replace(self, Self::Taken) {
+                return error.into_raw();
+            }
+        }
+        std::ptr::null_mut()
+    }
+}
+
+#[cfg(all(test, feature = "host-sdl-services"))]
+mod dialog_request_tests {
+    use super::DialogRequest;
+
+    #[test]
+    fn pending_can_be_abandoned_and_rejection_can_only_be_taken_once() {
+        let mut pending = DialogRequest::<bool>::Pending(Box::pin(std::future::pending()));
+        assert_eq!(pending.poll(), 0);
+        assert!(pending.take_result().is_null());
+        drop(pending);
+
+        let mut failed = DialogRequest::<bool>::Pending(Box::pin(async {
+            Err(flight_sdk::FlightError {
+                kind: flight_sdk::entity::contract::FlightErrorKind::Error,
+                message: "picker refused".to_string(),
+            })
+        }));
+        assert_eq!(failed.poll(), 2);
+        assert!(failed.take_result().is_null());
+        assert_eq!(failed.poll(), 2);
+        let error = failed.take_error();
+        assert!(!error.is_null());
+        let error = unsafe { std::ffi::CString::from_raw(error) };
+        assert!(error.to_string_lossy().contains("picker refused"));
+        assert_eq!(failed.poll(), 3);
+        assert!(failed.take_error().is_null());
+    }
+}

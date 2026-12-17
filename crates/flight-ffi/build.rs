@@ -15393,13 +15393,75 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
     if func.name == "write_file_atomic" {
         notes.push_str("#[doc = \"flight-ffi contract|data_kind tag: 0 means bytes; 1 means UTF-8 text; all other tags are invalid.\"]\n");
     }
+    let dialogs = dialog_request_helpers(&func.name, &ffi_params, &preamble, &call);
     Some((
         format!(
-            "{notes}{ownership}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}({params}){ret_decl} {{\n{body}\n}}{helpers}",
+            "{notes}{ownership}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}({params}){ret_decl} {{\n{body}\n}}{helpers}{dialogs}",
             params = ffi_params.join(", "),
         ),
         boxed_ty,
     ))
+}
+
+// Polling uses the same argument conversion and capability validation as the callback form.
+// Emit companions where the native file and directory picker capabilities are available.
+fn dialog_request_helpers(
+    name: &str,
+    params: &[String],
+    preamble: &str,
+    call: &str,
+) -> String {
+    let (stem, result, free) = match name {
+        "show_open_file_dialog" => ("open_file_dialog", "FileOpenDialogResult", "file_open_dialog_result"),
+        "show_save_file_dialog" => ("save_file_dialog", "FileSaveDialogResult", "file_save_dialog_result"),
+        "show_open_directory_dialog" => ("open_directory_dialog", "DirectoryOpenDialogResult", "directory_open_dialog_result"),
+        _ => return String::new(),
+    };
+    if std::env::var_os("CARGO_FEATURE_HOST_SDL_SERVICES").is_none() {
+        return String::new();
+    }
+    let inputs = params[..params.len() - 2].join(", ");
+    let request = format!("Ffi{result}Request");
+    format!(
+        r#"
+pub struct {request}(crate::async_callback::DialogRequest<flight_sdk::{result}>);
+
+#[doc = "flight-ffi contract|Start a picker. NULL means refused. Pump the host while polling. Free the live request once with flight_free_{stem}_request, even if abandoned."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_request_{stem}({inputs}) -> *mut {request} {{
+    let future = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {{
+{preamble}    Some({call})
+    }}));
+    let Ok(Some(future)) = future else {{ return std::ptr::null_mut() }};
+    Box::into_raw(Box::new({request}(crate::async_callback::DialogRequest::Pending(future))))
+}}
+
+#[doc = "flight-ffi contract|Poll a live request on its owner thread. -1 NULL, 0 pending, 1 result, 2 error, 3 taken. Ready states persist until taken."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_poll_{stem}(request: *mut {request}) -> i32 {{
+    unsafe {{ request.as_mut() }}.map_or(-1, |request| request.0.poll())
+}}
+
+#[doc = "flight-ffi contract|Take a ready result once, otherwise NULL. Release with flight_free_{free}."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_take_{stem}_result(request: *mut {request}) -> *mut flight_sdk::{result} {{
+    unsafe {{ request.as_mut() }}.map_or(std::ptr::null_mut(), |request| request.0.take_result())
+}}
+
+#[doc = "flight-ffi contract|Take a ready error once, otherwise NULL. Release with flight_free_string."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_take_{stem}_error(request: *mut {request}) -> *mut std::ffi::c_char {{
+    unsafe {{ request.as_mut() }}.map_or(std::ptr::null_mut(), |request| request.0.take_error())
+}}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_{stem}_request(request: *mut {request}) {{
+    if !request.is_null() {{
+        drop(unsafe {{ Box::from_raw(request) }});
+    }}
+}}
+"#
+    )
 }
 
 fn has_mono_dyn_param(func: &ParsedFn) -> bool {

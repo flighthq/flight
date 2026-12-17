@@ -117,6 +117,25 @@ int main(int argc, char **argv) {
   flight_free_string(direct.error);
 
   flight_free_file_dialog_handle_ref(handle);
+  {
+    CHECK(flight_request_open_file_dialog(NULL, options) == NULL);
+    CHECK(flight_poll_open_file_dialog(NULL) == -1);
+    void *request = flight_request_open_file_dialog(open_dialog, options);
+    CHECK(request != NULL);
+    CHECK(flight_take_open_file_dialog_result(request) == NULL);
+    for (int i = 0; i < 1000 && flight_poll_open_file_dialog(request) == 0; ++i) {
+      flight_pump_sdl_service_host(host);
+      thrd_sleep(&(struct timespec){.tv_nsec = 10 * 1000 * 1000}, NULL);
+    }
+    CHECK(flight_poll_open_file_dialog(request) == 1);
+    CHECK(flight_take_open_file_dialog_error(request) == NULL);
+    void *answer = flight_take_open_file_dialog_result(request);
+    CHECK(answer && flight_get_file_open_dialog_result_variant(answer) == 0);
+    CHECK(flight_poll_open_file_dialog(request) == 3);
+    CHECK(flight_take_open_file_dialog_result(request) == NULL);
+    flight_free_open_file_dialog_request(request);
+    flight_free_file_open_dialog_result(answer);
+  }
   flight_free_open_file_dialog_options(options);
 
   /* A save dialog's single handle reads the same way, through its handle selection. */
@@ -142,6 +161,25 @@ int main(int argc, char **argv) {
   CHECK(save_path != NULL && strcmp(save_path, picked) == 0);
   flight_free_string(save_path);
   flight_free_file_dialog_handle_ref(save_handle);
+  {
+    CHECK(flight_request_save_file_dialog(NULL, save_options) == NULL);
+    CHECK(flight_poll_save_file_dialog(NULL) == -1);
+    void *request = flight_request_save_file_dialog(save_dialog, save_options);
+    CHECK(request != NULL);
+    CHECK(flight_take_save_file_dialog_result(request) == NULL);
+    for (int i = 0; i < 1000 && flight_poll_save_file_dialog(request) == 0; ++i) {
+      flight_pump_sdl_service_host(host);
+      thrd_sleep(&(struct timespec){.tv_nsec = 10 * 1000 * 1000}, NULL);
+    }
+    CHECK(flight_poll_save_file_dialog(request) == 1);
+    CHECK(flight_take_save_file_dialog_error(request) == NULL);
+    void *answer = flight_take_save_file_dialog_result(request);
+    CHECK(answer && flight_get_file_save_dialog_result_variant(answer) == 0);
+    CHECK(flight_poll_save_file_dialog(request) == 3);
+    CHECK(flight_take_save_file_dialog_result(request) == NULL);
+    flight_free_save_file_dialog_request(request);
+    flight_free_file_save_dialog_result(answer);
+  }
   flight_free_save_file_dialog_options(save_options);
   void *directory = flight_get_sdl_service_host_directory_open_dialog(host);
   void *dir_options = flight_create_open_directory_dialog_options();
@@ -154,6 +192,25 @@ int main(int argc, char **argv) {
   CHECK(!selected.error && selected.value);
   CHECK(flight_get_directory_open_dialog_result_variant(selected.value) == 0);
   flight_free_directory_open_dialog_result(selected.value);
+  {
+    CHECK(flight_request_open_directory_dialog(NULL, dir_options) == NULL);
+    CHECK(flight_poll_open_directory_dialog(NULL) == -1);
+    void *request = flight_request_open_directory_dialog(directory, dir_options);
+    CHECK(request != NULL);
+    CHECK(flight_take_open_directory_dialog_result(request) == NULL);
+    for (int i = 0; i < 1000 && flight_poll_open_directory_dialog(request) == 0; ++i) {
+      flight_pump_sdl_service_host(host);
+      thrd_sleep(&(struct timespec){.tv_nsec = 10 * 1000 * 1000}, NULL);
+    }
+    CHECK(flight_poll_open_directory_dialog(request) == 1);
+    CHECK(flight_take_open_directory_dialog_error(request) == NULL);
+    void *answer = flight_take_open_directory_dialog_result(request);
+    CHECK(answer && flight_get_directory_open_dialog_result_variant(answer) == 0);
+    CHECK(flight_poll_open_directory_dialog(request) == 3);
+    CHECK(flight_take_open_directory_dialog_result(request) == NULL);
+    flight_free_open_directory_dialog_request(request);
+    flight_free_directory_open_dialog_result(answer);
+  }
   flight_free_open_directory_dialog_options(dir_options);
   CHECK(flight_destroy_sdl_service_host(host));
   printf("flight-ffi SDL file dialog host: ok\n");
