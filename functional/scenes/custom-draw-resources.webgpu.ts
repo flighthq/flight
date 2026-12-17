@@ -45,6 +45,7 @@ import {
   WgpuShaderStage,
   writeWgpuBuffer,
 } from '@flighthq/render-wgpu/contract';
+import type { WgpuDevice } from '@flighthq/render-wgpu/contract';
 import type { Bitmap, Node2D } from '@flighthq/sdk';
 import {
   addNodeChild,
@@ -106,7 +107,9 @@ const target = await createFunctionalTarget({
 });
 if (target.kind !== 'webgpu') throw new Error('[custom-draw-resources] runs on the WebGPU target only');
 const { screen, state, scale } = target;
-const device = state.device;
+// WgpuDevice names only the members portable code calls; error scopes are the browser GPUDevice's own
+// asynchronous validation channel, which this browser-only scene reads directly.
+const device = state.device as WgpuDevice & WgpuErrorScopeDevice;
 
 // Invalid WGSL is refused by the device asynchronously, through its error scope.
 device.pushErrorScope('validation');
@@ -235,4 +238,9 @@ function fillRectangle(rect: readonly [number, number, number, number], color: n
 
 function hex(value: number): string {
   return value.toString(16).padStart(6, '0');
+}
+
+interface WgpuErrorScopeDevice {
+  popErrorScope(): Promise<unknown>;
+  pushErrorScope(filter: 'validation'): void;
 }
