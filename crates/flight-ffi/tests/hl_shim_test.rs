@@ -8,6 +8,34 @@ use std::fs;
 use std::path::Path;
 
 #[test]
+fn hashlink_c_exports_the_same_physical_abi_as_the_primitive_table() {
+    let (_, shim) = generated();
+    let mut direct = std::collections::BTreeMap::new();
+    let mut lookup = std::collections::BTreeMap::new();
+    for line in shim.lines().filter_map(|line| line.strip_prefix("HL_PRIM ")) {
+        let (ret, tail, indirect) = if let Some((ret, tail)) = line.split_once(" HL_NAME(") {
+            (ret, tail, true)
+        } else if let Some((ret, tail)) = line.split_once(" flight_flight_") {
+            (ret, tail, false)
+        } else {
+            continue;
+        };
+        let (name, args) = tail.split_once(if indirect { ")(" } else { "(" }).unwrap();
+        let (params, _) = args.split_once(") {").unwrap();
+        let (map, key) = if indirect {
+            (&mut lookup, name.to_string())
+        } else {
+            (&mut direct, format!("flight_{name}"))
+        };
+        assert!(map.insert(key, (ret, params)).is_none());
+    }
+    assert!(!lookup.is_empty());
+    assert_eq!(lookup, direct);
+    assert!(shim.contains("flight_flight_create_matrix4_from_values(varray *flight_values) { return flight_hl_flight_create_matrix4_from_values(flight_values); }"));
+    assert!(shim.contains("flight_flight_set_matrix4(vbyte * arg0, varray *flight_values) { flight_hl_flight_set_matrix4(arg0, flight_values); }"));
+}
+
+#[test]
 fn hashlink_packs_every_signature_above_six_float_lanes_without_changing_the_c_abi() {
     let (header, shim) = generated();
     let mut packed_names: Vec<&str> = shim

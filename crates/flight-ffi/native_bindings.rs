@@ -1695,6 +1695,7 @@ typedef struct FlightCallerWgpuOptions {\n\
         };
         let mut c_params = Vec::new();
         let mut hl_params = Vec::new();
+        let mut hl_args = Vec::new();
         let mut call_args = Vec::new();
         let mut signatures = Vec::new();
         // HashLink's native-call bridge corrupts by-value floating-point arguments after six
@@ -1753,6 +1754,7 @@ typedef struct FlightCallerWgpuOptions {\n\
             if pack_floats && matches!(ty.signature.as_str(), "_F32" | "_F64") {
                 if packed_float_index == 0 {
                     hl_params.push("varray *flight_values".to_string());
+                    hl_args.push("flight_values".to_string());
                     signatures.push("_ARR".to_string());
                 }
                 call_args.push(format!(
@@ -1768,6 +1770,7 @@ typedef struct FlightCallerWgpuOptions {\n\
             );
             call_args.push(format!("({call_carrier}){arg}"));
             hl_params.push(format!("{} {arg}", ty.hl));
+            hl_args.push(arg);
             signatures.push(ty.signature);
         }
         let ret = result.as_ref().map(|r| r.c.as_str()).unwrap_or("void");
@@ -1838,6 +1841,15 @@ typedef struct FlightCallerWgpuOptions {\n\
             signatures.join(" ")
         };
         writeln!(shim, "DEFINE_PRIM({ret_signature}, {name}, {signature});").unwrap();
+        // HashLink/C links library_primitive directly. Forward its physical HL arguments
+        // to the same implementation used by DEFINE_PRIM, including any packed float array.
+        let arguments = hl_args.join(", ");
+        let prefix = if result.is_some() { "return " } else { "" };
+        writeln!(
+            shim,
+            "HL_PRIM {hl_ret} flight_{name}({hl_params}) {{ {prefix}flight_hl_{name}({arguments}); }}"
+        )
+        .unwrap();
     }
     if let Some(guard) = open_section {
         writeln!(header, "#endif /* {guard} */").unwrap();
