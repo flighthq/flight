@@ -566,6 +566,15 @@ pub unsafe extern "C" fn flight_poll_winit_host_pointer_lock(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Non-consuming pointer-lock request status, readable immediately. -2 invalid host or no request, -1 pending, 0 success, 1 unavailable, 2 denied, 3 failed, 4 target missing. Poll to collect the outcome."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_pointer_lock_status(
+    host: *mut FfiWinitHostHandle,
+) -> i32 {
+    unsafe { flight_get_native_window_pointer_lock_status(ffi_winit_pointer_window(host)) }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
 #[doc = "flight-ffi contract|Lends the winit host message dialog on its creator thread. A stale or invalid host returns NULL."]
 #[doc = "flight-ffi ownership|borrowed|the host remains live"]
 #[unsafe(no_mangle)]

@@ -825,6 +825,15 @@ pub unsafe extern "C" fn flight_poll_sdl_host_pointer_lock(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Non-consuming pointer-lock request status, readable immediately. -2 invalid host or no request, -1 pending, 0 success, 1 unavailable, 2 denied, 3 failed, 4 target missing. Poll to collect the outcome."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_host_pointer_lock_status(
+    host: *const FfiSdlGlHostHandle,
+) -> i32 {
+    unsafe { flight_get_native_window_pointer_lock_status(ffi_sdl_pointer_window(host)) }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
 #[doc = "flight-ffi contract|Lends the HostAppPathCapability snapshot from the SDL window host on its creator thread. Returns NULL for a refused host."]
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]

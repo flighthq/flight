@@ -464,6 +464,7 @@ pub(crate) fn generate() -> HostSection {
             "flight_get_winit_host_preferred_locale",
             "flight_request_winit_host_pointer_lock",
             "flight_poll_winit_host_pointer_lock",
+            "flight_get_winit_host_pointer_lock_status",
             "flight_set_winit_host_display_keep_awake",
         ])
         .collect();

@@ -256,9 +256,13 @@ static int verify_window_controls(FlightWinitHost *host) {
 
   CHECK(flight_poll_winit_host_pointer_lock(host) == -2);
   CHECK(flight_request_winit_host_pointer_lock(host, true));
+  int immediate = flight_get_winit_host_pointer_lock_status(host);
+  CHECK(immediate == 0 || immediate == 3);
+  CHECK(flight_get_winit_host_pointer_lock_status(host) == immediate);
   CHECK(!flight_request_winit_host_pointer_lock(host, false));
   int result = flight_poll_winit_host_pointer_lock(host);
-  CHECK(result == 0 || result == 3);
+  CHECK(result == immediate);
+  CHECK(flight_get_winit_host_pointer_lock_status(host) == -2);
   CHECK(flight_poll_winit_host_pointer_lock(host) == -2);
   if (result == 0) {
     CHECK(flight_request_winit_host_pointer_lock(host, false));
