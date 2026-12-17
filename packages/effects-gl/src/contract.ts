@@ -22,6 +22,7 @@ export * from './glDitherEffect.ts';
 export * from './glDropShadowEffect.ts';
 export * from './glEffectBlitShader.ts';
 export * from './glEffectBoxBlur.ts';
+export * from './glEffectCache.ts';
 export * from './glEffectGradientRamp.ts';
 export * from './glEffectProgramCache.ts';
 export * from './glEffectRegistry.ts';

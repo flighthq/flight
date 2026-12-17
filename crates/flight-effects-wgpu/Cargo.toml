@@ -23,14 +23,17 @@ flight-color = { workspace = true }
 flight-effects = { workspace = true }
 flight-entity = { workspace = true }
 flight-log = { workspace = true }
+flight-node = { workspace = true }
 flight-registry = { workspace = true }
 flight-render = { workspace = true }
 flight-render-wgpu = { workspace = true }
+flight-scene2d-wgpu = { workspace = true }
 flight-texture = { workspace = true }
 pollster = "0.4"
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl"] }
 
 [dev-dependencies]
+flight-scene2d = { workspace = true }
 flight-host = { workspace = true }
 flight-surface = { workspace = true }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "noop"] }

@@ -2067,6 +2067,46 @@ int main(void) {
   for (size_t index = 0; index < sizeof PROBES / sizeof PROBES[0]; ++index) {
     CHECK(pixel_matches(frame, PROBES[index].x, PROBES[index].y, PROBES[index].first_frame));
   }
+  /* Redraw the same probes through a padded original-source effect cache. */
+  void *cache_options = flight_gl_scene2d_render_preset();
+  void *cache_state = flight_create_gl_render_state(host, cache_options);
+  flight_free_gl_render_state_options(cache_options);
+  void *cache_proxies = flight_create_gl_scene_2d_render_proxies(host);
+  void *cache_pool = flight_create_gl_render_texture_pool(host);
+  CHECK(cache_state != NULL && cache_proxies != NULL && cache_pool != NULL);
+  flight_enable_gl_render_cache(state);
+  void *identity = flight_create_custom_shader_effect();
+  void *identity_effect = flight_upcast_custom_shader_effect(identity);
+  CHECK(identity_effect != NULL && flight_set_custom_shader_effect_shader_key(identity, "cache"));
+  flight_register_gl_custom_shader_source(
+      state, "cache", "#version 300 es\nprecision highp float; in vec2 v_texCoord;"
+      "uniform sampler2D original; out vec4 o_color;"
+      "void main(){o_color=texture(original,v_texCoord);}");
+  flight_set_custom_shader_effect_chain_input(identity, "original", "");
+  const void *cache_effects[] = {identity_effect};
+  void *padding = flight_create_render_cache_refresh_options();
+  CHECK(padding != NULL && flight_set_render_cache_refresh_options_padding(padding, 3.0));
+  void *baked = flight_bake_gl_effect_cache(state, cache_state, cache_proxies, cache_pool,
+                                             root, cache_effects, 1, padding);
+  CHECK(baked != NULL);
+  flight_free_render_cache_refresh_options(padding);
+  void *snapshot = flight_create_shared_render_cache(baked);
+  void *adapter = flight_use_gl_render_cache(state, root, snapshot);
+  CHECK(adapter != NULL);
+  flight_free_gl_render_state_render_proxy_adapter_ref(adapter);
+  CHECK(draw_frame(host, state, target, root, frame));
+  for (size_t index = 0; index < sizeof PROBES / sizeof PROBES[0]; ++index) {
+    CHECK(pixel_matches(frame, PROBES[index].x, PROBES[index].y, PROBES[index].first_frame));
+  }
+  flight_invalidate_gl_effect_cache(state, root, snapshot);
+  flight_free_render_cache_ref(snapshot);
+  flight_free_effect_ref(identity_effect);
+  flight_free_custom_shader_effect_ref(identity);
+  CHECK(flight_destroy_gl_render_texture_pool(state, cache_pool));
+  flight_free_gl_render_texture_pool(cache_pool);
+  flight_destroy_gl_render_state(cache_state, cache_proxies);
+  flight_free_gl_scene_2d_render_proxies(cache_proxies);
+  flight_free_gl_render_state(cache_state);
   CHECK(verify_gl_compressed_texture_upload(host, state, target, root) == 0);
 
   flight_register_gl_node_renderer(state, CUSTOM_KIND, shape_renderer);

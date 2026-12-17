@@ -10,6 +10,8 @@
     "tsBuildInfoFile": "dist/.tsbuildinfo.runtime"
   },
   "references": [
+    { "path": "../scene2d/tsconfig.runtime.json" },
+    { "path": "../scene2d-gl/tsconfig.runtime.json" },
     { "path": "../adjustments/tsconfig.runtime.json" },
     { "path": "../bitmap/tsconfig.runtime.json" },
     { "path": "../color" },

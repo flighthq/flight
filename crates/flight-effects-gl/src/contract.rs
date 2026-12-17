@@ -22,6 +22,7 @@ pub use crate::gl_dither_effect::*;
 pub use crate::gl_drop_shadow_effect::*;
 pub use crate::gl_effect_blit_shader::*;
 pub use crate::gl_effect_box_blur::*;
+pub use crate::gl_effect_cache::*;
 pub use crate::gl_effect_gradient_ramp::*;
 pub use crate::gl_effect_program_cache::*;
 pub use crate::gl_effect_registry::*;

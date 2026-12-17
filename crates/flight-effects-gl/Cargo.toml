@@ -23,14 +23,17 @@ flight-color = { workspace = true }
 flight-effects = { workspace = true }
 flight-entity = { workspace = true }
 flight-log = { workspace = true }
+flight-node = { workspace = true }
 flight-registry = { workspace = true }
 flight-regexp = { workspace = true }
 flight-render = { workspace = true }
 flight-render-gl = { workspace = true }
+flight-scene2d-gl = { workspace = true }
 flight-texture = { workspace = true }
 glow = "0.18.0"
 
 [dev-dependencies]
+flight-scene2d = { workspace = true }
 flight-host = { workspace = true }
 flight-image = { workspace = true }
 flight-texture-formats = { workspace = true }

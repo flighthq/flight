@@ -150,6 +150,8 @@ mod flight_effects_gl_gl_drop_shadow_effect_test;
 mod flight_effects_gl_gl_effect_blit_shader_test;
 #[path = "gl_effect_box_blur_test.rs"]
 mod flight_effects_gl_gl_effect_box_blur_test;
+#[path = "gl_effect_cache_test.rs"]
+mod flight_effects_gl_gl_effect_cache_test;
 #[path = "gl_effect_gradient_ramp_test.rs"]
 mod flight_effects_gl_gl_effect_gradient_ramp_test;
 #[path = "gl_effect_program_cache_test.rs"]

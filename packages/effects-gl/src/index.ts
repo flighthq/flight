@@ -89,3 +89,4 @@ export { glTiltShiftEffectRunner, registerGlTiltShiftEffect } from './glTiltShif
 export { glToneMapEffectRunner, registerGlToneMapEffect } from './glToneMapEffect.ts';
 export { glVignetteEffectRunner, registerGlVignetteEffect } from './glVignetteEffect.ts';
 export { glWhiteBalanceEffectRunner, registerGlWhiteBalanceEffect } from './glWhiteBalanceEffect.ts';
+export * from './glEffectCache.ts';

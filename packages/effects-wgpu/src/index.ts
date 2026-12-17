@@ -82,3 +82,4 @@ export { wgpuVignetteEffectRunner, registerWgpuVignetteEffect } from './wgpuVign
 export { wgpuWhiteBalanceEffectRunner, registerWgpuWhiteBalanceEffect } from './wgpuWhiteBalanceEffect.ts';
 
 export * from './wgpuCustomShaderEffect.ts';
+export * from './wgpuEffectCache.ts';

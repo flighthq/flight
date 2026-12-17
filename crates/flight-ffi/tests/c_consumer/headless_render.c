@@ -886,8 +886,7 @@ int main(int argc, char **argv) {
       state, effect_texture_pool, effect_source, effect_dest, effect_scratch, chain, 3));
   flight_set_effect_step_name(blur_effect, "");
   flight_submit_wgpu_frame(state);
-  flight_free_effect_ref(custom_shader_effect);
-  flight_free_custom_shader_effect_ref(custom_shader);
+
 
   /* The WGPU pool bracket transfers one owned list of shared Texture2D handles to C while it
    * retains every actual lease. The callback thread may use the lent state and pool normally;
@@ -1013,6 +1012,20 @@ int main(int argc, char **argv) {
   CHECK(render_cache != NULL);
   CHECK(flight_refresh_wgpu_render_cache(state, cache_state, cache_proxies, render_cache, root,
                                          NULL));
+  /* Preserve the exact reference image through an explicit original-source pass. */
+  void *plain_cache = render_cache;
+  flight_set_custom_shader_effect_chain_input(custom_shader, "mask", "");
+  flight_set_custom_shader_effect_uniform_number(custom_shader, "gain", 0.0f);
+  custom_weights[0] = 1.0f;
+  flight_set_custom_shader_effect_uniform_numbers(custom_shader, "weights", custom_weights, 2);
+  CHECK(flight_set_custom_shader_effect_blend(custom_shader, "replace"));
+  void *baked = flight_bake_wgpu_effect_cache(state, cache_state, cache_proxies,
+                                               effect_texture_pool, root, custom_effects, 1, NULL);
+  CHECK(baked != NULL);
+  render_cache = flight_create_shared_render_cache(baked);
+  CHECK(render_cache != NULL);
+  flight_free_effect_ref(custom_shader_effect);
+  flight_free_custom_shader_effect_ref(custom_shader);
   void *cache_adapter = flight_use_wgpu_render_cache(state, root, render_cache);
   CHECK(cache_adapter != NULL);
   flight_free_wgpu_render_state_render_proxy_adapter_ref(cache_adapter);
@@ -1036,6 +1049,9 @@ int main(int argc, char **argv) {
   flight_destroy_wgpu_effect_state(state, effect_state);
   flight_free_wgpu_effect_state(effect_state);
   flight_submit_wgpu_frame(state);
+  flight_invalidate_wgpu_effect_cache(state, root, plain_cache);
+  flight_free_render_cache_ref(plain_cache);
+  flight_invalidate_wgpu_effect_cache(state, root, render_cache);
   flight_destroy_wgpu_render_texture_pool(state, effect_texture_pool);
   flight_free_wgpu_render_texture_pool(effect_texture_pool);
   flight_free_effect_ref(bitmap_displacement_effect);

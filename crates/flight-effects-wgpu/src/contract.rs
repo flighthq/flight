@@ -23,6 +23,7 @@ pub use crate::wgpu_dither_effect::*;
 pub use crate::wgpu_drop_shadow_effect::*;
 pub use crate::wgpu_effect_blit_shader::*;
 pub use crate::wgpu_effect_box_blur::*;
+pub use crate::wgpu_effect_cache::*;
 pub use crate::wgpu_effect_gradient_ramp::*;
 pub use crate::wgpu_effect_pass::*;
 pub use crate::wgpu_effect_program_cache::*;
