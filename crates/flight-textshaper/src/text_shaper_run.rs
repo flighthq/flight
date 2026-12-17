@@ -170,6 +170,46 @@ pub fn get_glyph_name(
     };
 }
 
+/// Copies one active glyph. An invalid index leaves the caller's record unchanged.
+pub fn get_shaped_run_glyph_into(out: &mut ShapedGlyph, run: &ShapedRun, index: usize) -> bool {
+    if index >= run.glyph_count {
+        return false;
+    }
+    let Some(glyph) = run.glyphs.get(index) else {
+        return false;
+    };
+    *out = *glyph;
+    return true;
+}
+
+/// Changes only the active glyph's positioning and adjusts the run total by the
+/// advance delta along its writing direction. An invalid index changes nothing.
+pub fn set_shaped_run_glyph_position(
+    run: &mut ShapedRun,
+    index: usize,
+    x_advance: f32,
+    y_advance: f32,
+    x_offset: f32,
+    y_offset: f32,
+) -> bool {
+    if index >= run.glyph_count {
+        return false;
+    }
+    let Some(glyph) = run.glyphs.get_mut(index) else {
+        return false;
+    };
+    run.advance_width += if run.direction == TextDirection::TopToBottom {
+        y_advance - glyph.y_advance
+    } else {
+        x_advance - glyph.x_advance
+    };
+    glyph.x_advance = x_advance;
+    glyph.y_advance = y_advance;
+    glyph.x_offset = x_offset;
+    glyph.y_offset = y_offset;
+    return true;
+}
+
 /// The host's shaped run (its own object, unchanged), or `None` from an advances-only host.
 pub fn shape_text_run(
     host_text_shaper: &HostTextShaperCapability,

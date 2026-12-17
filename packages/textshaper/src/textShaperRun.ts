@@ -7,6 +7,7 @@ import type {
   GlyphExtents,
   HostTextShaperCapability,
   ShapeRunOptions,
+  ShapedGlyph,
   ShapedRun,
 } from './textShaperTypes.ts';
 
@@ -136,6 +137,20 @@ export function getGlyphName(
   return hostTextShaper.getGlyphName(glyphId);
 }
 
+/** Copies one active glyph. An invalid index leaves the caller's record unchanged. */
+export function getShapedRunGlyphInto(out: ShapedGlyph, run: Readonly<ShapedRun>, index: number): boolean {
+  if (!Number.isInteger(index) || index < 0 || index >= run.glyphCount) return false;
+  const glyph = run.glyphs[index];
+  if (!glyph) return false;
+  out.cluster = glyph.cluster;
+  out.glyphId = glyph.glyphId;
+  out.xAdvance = glyph.xAdvance;
+  out.yAdvance = glyph.yAdvance;
+  out.xOffset = glyph.xOffset;
+  out.yOffset = glyph.yOffset;
+  return true;
+}
+
 export function initializeShapedRun(out: EntityConstruction<ShapedRunEntity>): void {
   out.advanceWidth = 0;
   out.direction = 'LeftToRight';
@@ -143,6 +158,26 @@ export function initializeShapedRun(out: EntityConstruction<ShapedRunEntity>): v
   out.glyphCount = 0;
   out.glyphs = [];
   out.script = '';
+}
+
+/** Updates positioning and adjusts the run total by the advance delta along its writing direction. */
+export function setShapedRunGlyphPosition(
+  run: ShapedRun,
+  index: number,
+  xAdvance: number,
+  yAdvance: number,
+  xOffset: number,
+  yOffset: number,
+): boolean {
+  if (!Number.isInteger(index) || index < 0 || index >= run.glyphCount) return false;
+  const glyph = run.glyphs[index];
+  if (!glyph) return false;
+  run.advanceWidth += run.direction === 'TopToBottom' ? yAdvance - glyph.yAdvance : xAdvance - glyph.xAdvance;
+  glyph.xAdvance = xAdvance;
+  glyph.yAdvance = yAdvance;
+  glyph.xOffset = xOffset;
+  glyph.yOffset = yOffset;
+  return true;
 }
 
 export function shapeTextRun(

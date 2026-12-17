@@ -275,6 +275,29 @@ static int check_shaping(const char *font_path, size_t expected_glyphs, float ex
   CHECK(run != NULL);
   CHECK(flight_get_shaped_run_glyph_count(run) == expected_glyphs);
   CHECK(flight_get_shaped_run_advance_width(run) == expected_advance);
+
+  /* Read a snapshot, reposition the middle glyph, then read back through the same record. */
+  void *snapshot = flight_create_shaped_glyph();
+  CHECK(snapshot != NULL && expected_glyphs == 3);
+  CHECK(flight_get_shaped_run_glyph_into(snapshot, run, 1));
+  CHECK(flight_get_shaped_glyph_glyph_id(snapshot) == 1 && flight_get_shaped_glyph_cluster(snapshot) == 1);
+  float advance = flight_get_shaped_glyph_x_advance(snapshot);
+  CHECK(flight_set_shaped_run_glyph_position(run, 1, advance + 2, -1, -3, 0.5f));
+  CHECK(flight_get_shaped_glyph_x_advance(snapshot) == advance);
+  CHECK(!flight_get_shaped_run_glyph_into(snapshot, run, expected_glyphs));
+  CHECK(flight_get_shaped_glyph_x_advance(snapshot) == advance);
+  CHECK(!flight_set_shaped_run_glyph_position(run, expected_glyphs, 0, 0, 0, 0));
+  CHECK(flight_get_shaped_run_advance_width(run) == expected_advance + 2);
+  CHECK(flight_get_shaped_run_glyph_into(snapshot, run, 1));
+  CHECK(flight_get_shaped_glyph_glyph_id(snapshot) == 1 && flight_get_shaped_glyph_cluster(snapshot) == 1);
+  CHECK(flight_get_shaped_glyph_x_advance(snapshot) == advance + 2);
+  CHECK(flight_get_shaped_glyph_y_advance(snapshot) == -1);
+  CHECK(flight_get_shaped_glyph_x_offset(snapshot) == -3);
+  CHECK(flight_get_shaped_glyph_y_offset(snapshot) == 0.5f);
+  CHECK(!flight_get_shaped_run_glyph_into(NULL, run, 0));
+  CHECK(!flight_get_shaped_run_glyph_into(snapshot, NULL, 0));
+  CHECK(!flight_set_shaped_run_glyph_position(NULL, 0, 0, 0, 0, 0));
+  flight_free_shaped_glyph(snapshot);
   flight_free_shaped_run_ref(run);
 
   /* Glyph extents for the generated font's .notdef and 'A' glyphs fill a tagged caller-owned list

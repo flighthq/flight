@@ -22,6 +22,8 @@ export {
   getGlyphExtentsInto,
   getGlyphIndexForCodePoint,
   getGlyphName,
+  getShapedRunGlyphInto,
+  setShapedRunGlyphPosition,
   shapeTextRun,
   shapeTextRunInto,
 } from './textShaperRun.ts';

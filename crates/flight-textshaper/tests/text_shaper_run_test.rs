@@ -377,6 +377,25 @@ mod get_glyph_name {
     }
 }
 
+mod get_shaped_run_glyph_into {
+    use super::*;
+
+    #[test]
+    fn copies_only_active_glyphs_and_leaves_output_untouched_on_failure() {
+        let source = run(15., test_glyphs(), "Latn");
+        let mut run = source.write().unwrap();
+        let mut out = glyph(0, 0, 0.0, 0.0);
+        assert!(get_shaped_run_glyph_into(&mut out, &run, 1));
+        assert_eq!(out, run.glyphs[1]);
+        run.glyph_count = 1;
+        run.glyphs[1].glyph_id = 99;
+        assert!(!get_shaped_run_glyph_into(&mut out, &run, 1));
+        run.glyph_count = 3;
+        assert!(!get_shaped_run_glyph_into(&mut out, &run, 2));
+        assert_eq!(out, test_glyphs()[1]);
+    }
+}
+
 mod initialize_shaped_run {
     use super::*;
 
@@ -394,6 +413,61 @@ mod initialize_shaped_run {
             ),
             (0.0, 0, 0, "")
         );
+    }
+}
+
+mod set_shaped_run_glyph_position {
+    use super::*;
+
+    #[test]
+    fn changes_position_only_and_adjusts_the_inline_advance() {
+        for direction in [
+            TextDirection::LeftToRight,
+            TextDirection::RightToLeft,
+            TextDirection::TopToBottom,
+        ] {
+            let source = run(15., test_glyphs(), "Latn");
+            let mut run = source.write().unwrap();
+            run.direction = direction;
+            run.glyphs[1].y_advance = 3.;
+            assert!(set_shaped_run_glyph_position(
+                &mut run, 1, 9., -1., -2., 0.5
+            ));
+            assert_eq!(
+                run.advance_width,
+                if direction == TextDirection::TopToBottom {
+                    11.
+                } else {
+                    17.
+                }
+            );
+            assert_eq!(run.glyphs[0], test_glyphs()[0]);
+            assert_eq!(
+                run.glyphs[1],
+                ShapedGlyph {
+                    cluster: 1,
+                    glyph_id: 20,
+                    x_advance: 9.,
+                    y_advance: -1.,
+                    x_offset: -2.,
+                    y_offset: 0.5
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_unused_storage_and_missing_glyphs() {
+        let source = run(15., test_glyphs(), "Latn");
+        let mut run = source.write().unwrap();
+        for (count, index) in [(1, 1), (3, 2), (2, usize::MAX)] {
+            run.glyph_count = count;
+            assert!(!set_shaped_run_glyph_position(
+                &mut run, index, 9., -1., -2., 0.5
+            ));
+        }
+        assert_eq!(run.advance_width, 15.);
+        assert_eq!(run.glyphs, test_glyphs());
     }
 }
 

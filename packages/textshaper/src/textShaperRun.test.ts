@@ -10,7 +10,9 @@ import {
   getGlyphExtentsInto,
   getGlyphIndexForCodePoint,
   getGlyphName,
+  getShapedRunGlyphInto,
   initializeShapedRun,
+  setShapedRunGlyphPosition,
   shapeTextRun,
   shapeTextRunInto,
 } from './textShaperRun.ts';
@@ -241,9 +243,52 @@ describe('getGlyphName', () => {
   });
 });
 
+describe('getShapedRunGlyphInto', () => {
+  it('copies only active glyphs and leaves output untouched on failure', () => {
+    const run = { ..._testRun, glyphs: _testGlyphs.map((glyph) => ({ ...glyph })) };
+    const out = { ..._testGlyphs[0] };
+    expect(getShapedRunGlyphInto(out, run, 1)).toBe(true);
+    expect(out).toEqual(_testGlyphs[1]);
+    run.glyphCount = 1;
+    run.glyphs[1].glyphId = 99;
+    expect(getShapedRunGlyphInto(out, run, 1)).toBe(false);
+    run.glyphCount = 3;
+    for (const index of [2, -1, 0.5, NaN]) expect(getShapedRunGlyphInto(out, run, index)).toBe(false);
+    expect(out).toEqual(_testGlyphs[1]);
+  });
+});
+
 describe('initializeShapedRun', () => {
   it('is the construction initializer of createShapedRun', () => {
     expect(typeof initializeShapedRun).toBe('function');
+  });
+});
+
+describe('setShapedRunGlyphPosition', () => {
+  it('changes position only and adjusts the inline advance', () => {
+    for (const direction of ['LeftToRight', 'RightToLeft', 'TopToBottom'] as const) {
+      const run = { ..._testRun, direction, glyphs: _testGlyphs.map((glyph) => ({ ...glyph })) };
+      run.glyphs[1].yAdvance = 3;
+      expect(setShapedRunGlyphPosition(run, 1, 9, -1, -2, 0.5)).toBe(true);
+      expect(run.advanceWidth).toBe(direction === 'TopToBottom' ? 11 : 17);
+      expect(run.glyphs[0]).toEqual(_testGlyphs[0]);
+      expect(run.glyphs[1]).toEqual({ cluster: 1, glyphId: 20, xAdvance: 9, yAdvance: -1, xOffset: -2, yOffset: 0.5 });
+    }
+  });
+  it('refuses unused storage and missing glyphs', () => {
+    const run = { ..._testRun, glyphs: _testGlyphs.map((glyph) => ({ ...glyph })) };
+    for (const [count, index] of [
+      [1, 1],
+      [3, 2],
+      [2, -1],
+      [2, 0.5],
+      [2, NaN],
+    ]) {
+      run.glyphCount = count;
+      expect(setShapedRunGlyphPosition(run, index, 9, -1, -2, 0.5)).toBe(false);
+    }
+    expect(run.glyphs).toEqual(_testGlyphs);
+    expect(run.advanceWidth).toBe(15);
   });
 });
 

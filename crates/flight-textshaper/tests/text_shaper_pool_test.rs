@@ -59,6 +59,23 @@ mod acquire_shaped_run {
     }
 }
 
+mod create_shaped_run_pool {
+    use super::*;
+
+    #[test]
+    fn a_fresh_pool_has_no_addressable_glyphs() {
+        let mut pool = create_shaped_run_pool();
+        let run = acquire_shaped_run(&mut pool);
+        let mut glyph = crate::text_shaper_fixture::glyph(0, 0, 0.0, 0.0);
+        assert!(!get_shaped_run_glyph_into(
+            &mut glyph,
+            &run.read().unwrap(),
+            0
+        ));
+        release_shaped_run(&mut pool, &run);
+    }
+}
+
 mod release_shaped_run {
     use super::*;
 
