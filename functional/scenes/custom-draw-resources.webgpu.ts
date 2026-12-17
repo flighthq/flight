@@ -1,11 +1,14 @@
 // custom-draw-resources — validates Flight's caller-drawing resources and validated draw commands on
-// WebGPU: buffers, a shader module, a sampled texture view, a bind group layout and bind group with a
+// WebGPU: buffers, a shader module, a written and mipmapped texture sampled through a view of one level,
+// a bind group layout and bind group with a
 // dynamic uniform offset, a render pipeline with a per-vertex and a per-instance buffer, and an
 // indexed instanced draw, all built and recorded through render-wgpu between two Flight draws.
 //
 // Flight draws a blue rectangle. A custom draw then draws one indexed unit quad twice: the first
-// instance fills YELLOW_QUAD with the 1x1 yellow texture, the second fills RED_QUAD with the same
-// texture tinted by its instance colour (yellow times magenta is red). Their pixel placement comes
+// instance fills YELLOW_QUAD with the texture, the second fills RED_QUAD with the same texture tinted
+// by its instance colour (yellow times magenta is red). The texture's 2x2 level 0 is written yellow
+// and its 1x1 level 1 is only ever rendered by mip generation; the view covers level 1 alone, so
+// without the generated level both quads would be black. Their pixel placement comes
 // from a uniform read at a dynamic offset of 256 bytes; the uniform at offset 0 would put both quads
 // off screen. The caller's scissor stops at x = SCISSOR_RIGHT, so the right part of RED_QUAD is cut.
 // Flight then draws a green rectangle over the yellow quad, which lands only if Flight restored its
@@ -13,6 +16,8 @@
 // vertex buffer, an unaligned dynamic offset, an indexed draw past the index buffer) are asserted
 // while the scene builds, and invalid WGSL must be reported through the device's error scope.
 import {
+  WgpuCustomBufferUsage,
+  WgpuShaderStage,
   appendWgpuBindGroupBuffer,
   appendWgpuBindGroupLayoutBuffer,
   appendWgpuBindGroupLayoutSampler,
@@ -32,18 +37,22 @@ import {
   createWgpuRenderPipelineDescriptor,
   createWgpuSampler,
   createWgpuShaderModule,
+  createWgpuTexture,
+  createWgpuTextureDescriptor,
   createWgpuTextureView,
   drawWgpuCustom,
   drawWgpuCustomIndexed,
   endWgpuCustomDraw,
+  generateWgpuTextureMipmaps,
   setWgpuCustomDrawBindGroup,
   setWgpuCustomDrawIndexBuffer,
   setWgpuCustomDrawPipeline,
   setWgpuCustomDrawScissorRect,
   setWgpuCustomDrawVertexBuffer,
-  WgpuCustomBufferUsage,
-  WgpuShaderStage,
+  setWgpuTextureDescriptorFormat,
+  setWgpuTextureDescriptorMipLevelCount,
   writeWgpuBuffer,
+  writeWgpuTexture,
 } from '@flighthq/render-wgpu/contract';
 import type { WgpuDevice } from '@flighthq/render-wgpu/contract';
 import type { Bitmap, Node2D } from '@flighthq/sdk';
@@ -135,13 +144,15 @@ placementData.set([0, 0, 5, 5], 0);
 placementData.set([(2 * scale) / physicalWidth, (-2 * scale) / physicalHeight, -1, 1], 64);
 writeWgpuBuffer(state, placement, 0, new Uint8Array(placementData.buffer));
 
-const texture = device.createTexture({
-  size: [1, 1, 1],
-  format: 'rgba8unorm',
-  usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-});
-device.queue.writeTexture({ texture }, new Uint8Array([255, 255, 0, 255]), { bytesPerRow: 4 }, [1, 1, 1]);
-const view = createWgpuTextureView(state, texture, '2d', 0, 0, 0, 0)!;
+const textureDescriptor = createWgpuTextureDescriptor(2, 2)!;
+expectAccepted('an rgba8unorm format', setWgpuTextureDescriptorFormat(textureDescriptor, 'rgba8unorm'));
+expectAccepted('the full mip chain', setWgpuTextureDescriptorMipLevelCount(textureDescriptor, 0));
+const texture = createWgpuTexture(state, textureDescriptor)!;
+const yellowTexels = new Uint8Array([255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 0, 255]);
+expectRefused('a write past level 0', writeWgpuTexture(state, texture, 0, 1, 0, 0, 2, 2, 1, yellowTexels, 8, 2));
+expectAccepted('level 0 texels', writeWgpuTexture(state, texture, 0, 0, 0, 0, 2, 2, 1, yellowTexels, 8, 2));
+expectAccepted('mip generation', generateWgpuTextureMipmaps(state, texture));
+const view = createWgpuTextureView(state, texture, '2d', 1, 1, 0, 0)!;
 const sampler = createWgpuSampler(state, 'nearest', 'nearest', 'clamp-to-edge');
 
 const layoutDescriptor = createWgpuBindGroupLayoutDescriptor();
