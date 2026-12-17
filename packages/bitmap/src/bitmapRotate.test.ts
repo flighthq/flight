@@ -27,8 +27,7 @@ describe('rotateBitmap', () => {
     const source = ab();
     const out = createBitmap(2, 1);
     rotateBitmap(region(out), region(source), Math.PI);
-    // Bilinear introduces slight blending, so just check direction
-    expect(out.data[0]).toBeGreaterThan(out.data[4]); // B-side (brighter) on left
+    expect(Array.from(out.data)).toEqual([0xb0, 0, 0, 255, 0xa0, 0, 0, 255]);
   });
 
   it('clamp edge mode (default) repeats edge pixels for out-of-bounds', () => {
@@ -47,6 +46,12 @@ describe('rotateBitmap', () => {
     // Only center pixel maps back to source; corners are out of bounds
     expect(out.data[(0 * 5 + 0) * 4 + 3]).toBe(0);
     expect(out.data[(2 * 5 + 2) * 4 + 3]).toBe(0xff);
+  });
+
+  it('samples one quarter of the pixel at an explicit corner pivot', () => {
+    const out = createBitmap(1, 1);
+    rotateBitmap(region(out), region(createBitmap(1, 1, 0xff0000ff)), 0, 0, 0, 'transparent');
+    expect(out.data[3]).toBe(64);
   });
 
   it('wrap edge mode tiles the source', () => {

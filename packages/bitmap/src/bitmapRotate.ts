@@ -15,15 +15,15 @@ export function rotateBitmap(
   dest: Readonly<BitmapRegion>,
   source: Readonly<BitmapRegion>,
   angle: number,
-  pivotX: number = (source.width - 1) / 2,
-  pivotY: number = (source.height - 1) / 2,
+  pivotX: number = source.width / 2,
+  pivotY: number = source.height / 2,
   edgeMode: BitmapEdgeMode = 'clamp',
   sampleMode: BitmapResizeMode = 'bilinear',
 ): void {
   const cosA = Math.cos(-angle);
   const sinA = Math.sin(-angle);
-  const destPivotX = (dest.width - 1) / 2;
-  const destPivotY = (dest.height - 1) / 2;
+  const destPivotX = dest.width / 2;
+  const destPivotY = dest.height / 2;
   const e = pivotX - cosA * destPivotX + sinA * destPivotY;
   const f = pivotY - sinA * destPivotX - cosA * destPivotY;
   transformBitmap(dest, source, [cosA, sinA, -sinA, cosA, e, f], edgeMode, sampleMode);

@@ -115,8 +115,8 @@ pub fn rotate_bitmap(
 ) {
     let cos_a = (-angle).cos();
     let sin_a = (-angle).sin();
-    let dest_pivot_x = (dest.width - 1) as f64 / 2.0;
-    let dest_pivot_y = (dest.height - 1) as f64 / 2.0;
+    let dest_pivot_x = dest.width as f64 / 2.0;
+    let dest_pivot_y = dest.height as f64 / 2.0;
     let e = pivot_x - cos_a * dest_pivot_x + sin_a * dest_pivot_y;
     let f = pivot_y - sin_a * dest_pivot_x - cos_a * dest_pivot_y;
     transform_bitmap(

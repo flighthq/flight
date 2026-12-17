@@ -63,7 +63,10 @@ mod rotate_bitmap {
             BitmapEdgeMode::Clamp,
             BitmapResizeMode::Bilinear,
         );
-        assert!(dr.bitmap.read().unwrap().data[0] > dr.bitmap.read().unwrap().data[4]);
+        assert_eq!(
+            &dr.bitmap.read().unwrap().data[..],
+            &[0xb0, 0, 0, 255, 0xa0, 0, 0, 255]
+        );
     }
 
     #[test]
@@ -95,13 +98,29 @@ mod rotate_bitmap {
             &mut dr,
             &sr,
             0.0,
-            0.0,
-            0.0,
+            0.5,
+            0.5,
             BitmapEdgeMode::Transparent,
             BitmapResizeMode::Bilinear,
         );
         assert_eq!(dr.bitmap.read().unwrap().data[(0 * 5 + 0) * 4 + 3], 0);
         assert_eq!(dr.bitmap.read().unwrap().data[(2 * 5 + 2) * 4 + 3], 0xff);
+    }
+
+    #[test]
+    fn explicit_corner_pivot_samples_one_quarter_of_the_pixel() {
+        let src = region(create_bitmap(1, 1, Some(0xff0000ff)));
+        let mut dest = region(create_bitmap(1, 1, None));
+        rotate_bitmap(
+            &mut dest,
+            &src,
+            0.0,
+            0.0,
+            0.0,
+            BitmapEdgeMode::Transparent,
+            BitmapResizeMode::Bilinear,
+        );
+        assert_eq!(dest.bitmap.read().unwrap().data[3], 64);
     }
 
     #[test]
