@@ -10,9 +10,12 @@ use flight_render::{
 use flight_render_gl::create_gl_render_texture_pool;
 use flight_scene2d_gl::contract::{create_gl_cache_state, get_gl_render_cache_target};
 
-// flight-lint: allow(test-default-call) D17 the native proxy store has no separate constructor.
 fn cache_proxies() -> flight_render::RenderProxies2D<flight_render_gl::GlRenderState> {
-    flight_render::RenderProxies2D::default()
+    flight_render::RenderProxies2D {
+        entries: Vec::new(),
+        by_uid: std::collections::HashMap::new(),
+        temp_stack: Vec::new(),
+    }
 }
 
 fn source_node() -> NodeRef {

@@ -21,7 +21,6 @@ export * from './wgpuDisplacementEffect.ts';
 export * from './wgpuDitherEffect.ts';
 export * from './wgpuDropShadowEffect.ts';
 export * from './wgpuEffectBlitShader.ts';
-
 export * from './wgpuEffectBoxBlur.ts';
 export * from './wgpuEffectCache.ts';
 export * from './wgpuEffectGradientRamp.ts';
