@@ -198,7 +198,7 @@ const NATIVE_LOOP_SURFACE: &[&str] = &[
     "flight_poll_native_window_pointer_lock",
     "flight_get_native_window_creation_failure_stage",
     "flight_get_native_window_creation_failure_platform_message",
-    "flight_get_native_window_pointer_lock_status",
+    "flight_is_native_window_pointer_lock_pending",
     "flight_get_native_window_gl_capability",
     "flight_get_native_window_wgpu_capability",
     "flight_get_native_window_wgpu_device",
@@ -386,6 +386,11 @@ const SDL_FEATURE: HostFeature = HostFeature {
             "flight_create_sdl_host_options",
         ),
         ("create_sdl_host", "flight_create_sdl_host"),
+        ("get_sdl_user_folder", "flight_get_sdl_user_folder"),
+        (
+            "get_sdl_preferred_locale",
+            "flight_get_sdl_preferred_locale",
+        ),
         // The C host handle is the SDL GL context owner: creation brings it up and destruction
         // tears it down through these.
         ("create_sdl_host_gl_context", "flight_create_sdl_host"),
@@ -764,9 +769,11 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_get_sdl_host_app_loop_capability",
     "flight_get_sdl_host_app_locale_capability",
     "flight_get_sdl_host_preferred_locale",
+    "flight_get_sdl_preferred_locale",
+    "flight_get_sdl_user_folder",
     "flight_request_sdl_host_pointer_lock",
     "flight_poll_sdl_host_pointer_lock",
-    "flight_get_sdl_host_pointer_lock_status",
+    "flight_is_sdl_host_pointer_lock_pending",
     "flight_get_sdl_host_app_path_capability",
     "flight_get_sdl_host_power_capabilities",
     "flight_get_sdl_host_power_keep_awake_capability",

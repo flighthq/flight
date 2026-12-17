@@ -78,6 +78,20 @@ int main(void) {
   CHECK(flight_get_native_window_creation_failure_platform_message(event_loop) == NULL);
   CHECK(strcmp(stage, "options") == 0);
   flight_free_string(stage);
+  /* A second loop cannot claim this backend. Its raw error belongs only to that loop. */
+  FlightNativeEventLoop *other = flight_create_sdl_native_event_loop();
+  CHECK(other != NULL);
+  CHECK(flight_create_sdl_native_gl_window(other, NULL, &diagnostic) == NULL);
+  stage = flight_get_native_window_creation_failure_stage(other);
+  message = flight_get_native_window_creation_failure_platform_message(other);
+  CHECK(stage && strcmp(stage, "sdl") == 0);
+  CHECK(message && *message && diagnostic && strcmp(message, diagnostic) != 0);
+  CHECK(strstr(diagnostic, message) != NULL);
+  CHECK(flight_get_native_window_creation_failure_stage(event_loop) == NULL);
+  flight_free_string(stage);
+  flight_free_string(message);
+  flight_free_string(diagnostic);
+  flight_free_native_event_loop(other);
   CHECK(flight_pump_native_event_loop(event_loop, NULL) == 0u);
 
   FlightNativeWindowDescriptor lent;

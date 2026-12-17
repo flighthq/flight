@@ -113,6 +113,8 @@ pub use contract::get_sdl_host_window_size_constraints_capability;
 pub use contract::get_sdl_host_window_state_capability;
 pub use contract::get_sdl_host_window_visibility_capability;
 pub use contract::get_sdl_host_window_z_order_capability;
+pub use contract::get_sdl_preferred_locale;
+pub use contract::get_sdl_user_folder;
 pub use contract::is_sdl_host_gl_context_current;
 pub use contract::is_sdl_host_wgpu_frame_open;
 pub use contract::make_sdl_host_gl_context_current;

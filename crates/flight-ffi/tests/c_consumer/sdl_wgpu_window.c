@@ -114,6 +114,14 @@ static bool presents_red_pixel(void) {
 #endif
 
 int main(void) {
+  char *preferred_before_window = flight_get_sdl_preferred_locale(0);
+  CHECK(preferred_before_window && strcmp(preferred_before_window, "fr-CA") == 0);
+  flight_free_string(preferred_before_window);
+  CHECK(!flight_get_sdl_preferred_locale(UINT32_MAX));
+  char *home = flight_get_sdl_user_folder(0);
+  CHECK(home && home[0] == '/');
+  flight_free_string(home);
+  CHECK(!flight_get_sdl_user_folder(UINT32_MAX));
   void *options = flight_create_sdl_host_wgpu_options(TITLE, 64.0, 48.0, true);
   CHECK(options != NULL);
   FlightSdlGlHost *host = flight_create_sdl_host(options);

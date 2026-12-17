@@ -159,12 +159,7 @@ fn ffi_get_native_window_carrier<T: 'static>(window: *const FfiNativeWindowHandl
 
 // SDL enqueues the command when the capability is called. Winit applies it immediately.
 // Keep just one result per window so a later request cannot overwrite an unread outcome.
-type FfiPointerLockFuture = std::pin::Pin<Box<dyn std::future::Future<Output = i32>>>;
-
-enum FfiPointerLockChange {
-    Waiting(FfiPointerLockFuture),
-    Ready(i32),
-}
+type FfiPointerLockChange = std::pin::Pin<Box<dyn std::future::Future<Output = i32>>>;
 
 fn ffi_request_pointer_lock(window: *const FfiNativeWindowHandle, enabled: bool) -> Option<()> {
     let pointer = ffi_native_window_pointer(window)?;
@@ -174,7 +169,7 @@ fn ffi_request_pointer_lock(window: *const FfiNativeWindowHandle, enabled: bool)
         return None;
     }
     let capability = ffi_native_window_carrier_value::<flight_sdk::HostInputPointerLockCapability>(owner)?;
-    let change: FfiPointerLockFuture = if enabled {
+    let change: FfiPointerLockChange = if enabled {
         let target = ffi_native_window_carrier_value::<flight_sdk::Ref<flight_sdk::InputTargetHandle>>(owner)?;
         let target = target.try_read().ok()?;
         let result = (capability.request)(&target);
@@ -189,7 +184,7 @@ fn ffi_request_pointer_lock(window: *const FfiNativeWindowHandle, enabled: bool)
             }
         })
     };
-    *slot = Some(FfiPointerLockChange::Waiting(change));
+    *slot = Some(change);
     return Some(());
 }
 
@@ -210,42 +205,31 @@ pub unsafe extern "C" fn flight_request_native_window_pointer_lock(
 pub unsafe extern "C" fn flight_poll_native_window_pointer_lock(
     window: *const FfiNativeWindowHandle,
 ) -> i32 {
-    ffi_pointer_lock_status(window, true)
-}
-
-#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
-#[doc = "flight-ffi contract|Read immediately after requesting pointer lock or release, without consuming the result. -2 invalid window or no request, -1 pending, 0 success, 1 unavailable, 2 denied, 3 failed, 4 target missing. Poll to collect the outcome."]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_get_native_window_pointer_lock_status(
-    window: *const FfiNativeWindowHandle,
-) -> i32 {
-    ffi_pointer_lock_status(window, false)
-}
-
-fn ffi_pointer_lock_status(window: *const FfiNativeWindowHandle, consume: bool) -> i32 {
-    std::panic::catch_unwind(|| {
+    return std::panic::catch_unwind(|| {
         let pointer = ffi_native_window_pointer(window)?;
         let owner = unsafe { pointer.as_ref() }?;
         let mut slot = owner.pointer_lock.try_borrow_mut().ok()?;
-        let result = match slot.take()? {
-            FfiPointerLockChange::Ready(reason) => reason,
-            FfiPointerLockChange::Waiting(mut change) => {
-                let mut context = std::task::Context::from_waker(std::task::Waker::noop());
-                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| change.as_mut().poll(&mut context))) {
-                    Ok(std::task::Poll::Pending) => {
-                        *slot = Some(FfiPointerLockChange::Waiting(change));
-                        return Some(-1);
-                    }
-                    Ok(std::task::Poll::Ready(reason)) => reason,
-                    Err(_) => 3,
-                }
+        let mut change = slot.take()?;
+        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        match change.as_mut().poll(&mut context) {
+            std::task::Poll::Ready(reason) => Some(reason),
+            std::task::Poll::Pending => {
+                *slot = Some(change);
+                Some(-1)
             }
-        };
-        if !consume {
-            *slot = Some(FfiPointerLockChange::Ready(result));
         }
-        Some(result)
-    }).unwrap_or(Some(3)).unwrap_or(-2)
+    }).unwrap_or(Some(3)).unwrap_or(-2);
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|True immediately after an accepted lock or release request until poll collects its outcome, including an immediately completed backend operation. This read never polls the future. False for invalid or wrong-thread windows."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_is_native_window_pointer_lock_pending(
+    window: *const FfiNativeWindowHandle,
+) -> bool {
+    let Some(pointer) = ffi_native_window_pointer(window) else { return false };
+    let owner = unsafe { &*pointer };
+    owner.pointer_lock.try_borrow().is_ok_and(|slot| slot.is_some())
 }
 
 // Both desktop hosts capture the complete ordered preference list at creation.
@@ -291,7 +275,7 @@ fn ffi_resolve_native_window_carrier<T: Clone + 'static>(handle: *const T) -> Op
     return carrier.value.downcast_ref::<T>().cloned();
 }
 
-fn ffi_native_window_error(message: &str) -> *mut std::ffi::c_char {
+fn ffi_native_owned_string(message: &str) -> *mut std::ffi::c_char {
     return std::ffi::CString::new(message.replace('\0', " "))
         .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw);
 }
@@ -308,7 +292,7 @@ unsafe fn ffi_finish_window_creation(
         Err(_) => (std::ptr::null_mut(), Some(FfiWindowFailure::local("panic", panic_message))),
     };
     if !out_error.is_null() {
-        unsafe { out_error.write(failure.as_ref().map_or(std::ptr::null_mut(), |f| ffi_native_window_error(&f.diagnostic))) };
+        unsafe { out_error.write(failure.as_ref().map_or(std::ptr::null_mut(), |f| ffi_native_owned_string(&f.diagnostic))) };
     }
     if let Some(owner) = ffi_native_event_loop_pointer(event_loop) {
         unsafe { &*owner }.failure.replace(failure);
@@ -705,7 +689,7 @@ pub unsafe extern "C" fn flight_get_native_window_creation_failure_stage(
 ) -> *mut std::ffi::c_char {
     let Some(owner) = ffi_native_event_loop_pointer(event_loop) else { return std::ptr::null_mut() };
     let failure = unsafe { &*owner }.failure.borrow();
-    failure.as_ref().map_or(std::ptr::null_mut(), |f| ffi_native_window_error(f.stage))
+    failure.as_ref().map_or(std::ptr::null_mut(), |f| ffi_native_owned_string(f.stage))
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
@@ -717,5 +701,5 @@ pub unsafe extern "C" fn flight_get_native_window_creation_failure_platform_mess
 ) -> *mut std::ffi::c_char {
     let Some(owner) = ffi_native_event_loop_pointer(event_loop) else { return std::ptr::null_mut() };
     let failure = unsafe { &*owner }.failure.borrow();
-    failure.as_ref().map_or(std::ptr::null_mut(), |f| ffi_native_window_error(&f.platform_message))
+    failure.as_ref().map_or(std::ptr::null_mut(), |f| ffi_native_owned_string(&f.platform_message))
 }

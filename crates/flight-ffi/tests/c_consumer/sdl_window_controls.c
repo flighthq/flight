@@ -302,14 +302,13 @@ int main(int argc, char **argv) {
   CHECK(flight_poll_sdl_host_pointer_lock(host) == -2);
   for (int enabled = 1; enabled >= 0; --enabled) {
     CHECK(flight_request_sdl_host_pointer_lock(host, enabled != 0));
-    CHECK(flight_get_sdl_host_pointer_lock_status(host) == -1);
+    CHECK(flight_is_sdl_host_pointer_lock_pending(host));
     CHECK(!flight_request_sdl_host_pointer_lock(host, false));
     CHECK(flight_poll_sdl_host_pointer_lock(host) == -1);
     CHECK(flight_pump_sdl_host(host, NULL) == 0);
-    CHECK(flight_get_sdl_host_pointer_lock_status(host) == 0);
-    CHECK(flight_get_sdl_host_pointer_lock_status(host) == 0);
+    CHECK(flight_is_sdl_host_pointer_lock_pending(host));
     CHECK(flight_poll_sdl_host_pointer_lock(host) == 0);
-    CHECK(flight_get_sdl_host_pointer_lock_status(host) == -2);
+    CHECK(!flight_is_sdl_host_pointer_lock_pending(host));
     CHECK(flight_poll_sdl_host_pointer_lock(host) == -2);
   }
 

@@ -799,12 +799,12 @@ pub unsafe extern "C" fn flight_poll_sdl_host_pointer_lock(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
-#[doc = "flight-ffi contract|Non-consuming pointer-lock request status, readable immediately. -2 invalid host or no request, -1 pending, 0 success, 1 unavailable, 2 denied, 3 failed, 4 target missing. Poll to collect the outcome."]
+#[doc = "flight-ffi contract|True immediately after an accepted lock or release request until poll collects the outcome. Does not poll or consume the result. False for invalid or wrong-thread hosts."]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_get_sdl_host_pointer_lock_status(
+pub unsafe extern "C" fn flight_is_sdl_host_pointer_lock_pending(
     host: *const FfiSdlGlHostHandle,
-) -> i32 {
-    unsafe { flight_get_native_window_pointer_lock_status(ffi_sdl_pointer_window(host)) }
+) -> bool {
+    unsafe { flight_is_native_window_pointer_lock_pending(ffi_sdl_pointer_window(host)) }
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
@@ -1357,4 +1357,22 @@ pub unsafe extern "C" fn flight_get_sdl_host_screen_query_capability(
     host: *const FfiSdlGlHostHandle,
 ) -> *const flight_sdk::HostScreenQueryCapability {
     return ffi_get_sdl_window_carrier(host);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Preferred locale in zero-based preference order. Stop at NULL. No event loop or window is required. Free the owned UTF-8 result with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_preferred_locale(index: u32) -> *mut std::ffi::c_char {
+    flight_host_sdl::get_sdl_preferred_locale(index)
+        .map_or(std::ptr::null_mut(), |value| ffi_native_owned_string(&value))
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Standard user folder, 0 home, 1 desktop, 2 documents, 3 downloads, 4 music, 5 pictures, 6 public share, 7 saved games, 8 screenshots, 9 templates, 10 videos. NULL for invalid or unavailable folders. No event loop or window is required. Free the owned UTF-8 result with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_user_folder(kind: u32) -> *mut std::ffi::c_char {
+    flight_host_sdl::get_sdl_user_folder(kind)
+        .map_or(std::ptr::null_mut(), |value| ffi_native_owned_string(&value))
 }

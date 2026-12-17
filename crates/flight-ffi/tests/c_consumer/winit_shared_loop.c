@@ -127,6 +127,20 @@ int main(void) {
   flight_free_string(stage);
   FlightNativeWindow *second = open_window(event_loop, SECOND);
   CHECK(first != NULL && second != NULL && first != second);
+  /* A second loop cannot claim this backend. Its raw error belongs only to that loop. */
+  FlightNativeEventLoop *other = flight_create_winit_native_event_loop();
+  CHECK(other != NULL);
+  CHECK(flight_create_winit_native_window(other, FIRST, 64u, 48u, true, 0u, &diagnostic) == NULL);
+  stage = flight_get_native_window_creation_failure_stage(other);
+  message = flight_get_native_window_creation_failure_platform_message(other);
+  CHECK(stage && strcmp(stage, "event-loop") == 0);
+  CHECK(message && *message && diagnostic && strcmp(message, diagnostic) != 0);
+  CHECK(strstr(diagnostic, message) != NULL);
+  CHECK(flight_get_native_window_creation_failure_stage(event_loop) == NULL);
+  flight_free_string(stage);
+  flight_free_string(message);
+  flight_free_string(diagnostic);
+  flight_free_native_event_loop(other);
   /* The private-loop single-call host cannot claim winit while the shared loop holds it. */
   CHECK(flight_create_winit_host("flight-ffi winit refused", 64u, 48u, true, 0u) == NULL);
 

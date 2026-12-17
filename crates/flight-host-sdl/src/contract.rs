@@ -1,6 +1,8 @@
 //! Full inter-crate contract surface.
 
 pub use crate::input_translation::*;
+pub use crate::native_locale::get_sdl_preferred_locale;
+pub use crate::native_locale::get_sdl_user_folder;
 #[cfg(any(
     feature = "audio",
     feature = "clipboard",

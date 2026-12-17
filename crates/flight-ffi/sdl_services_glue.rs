@@ -1230,3 +1230,23 @@ pub unsafe extern "C" fn flight_set_sdl_service_audio_builtin_enabled(
         true
     })
 }
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Preferred locale in zero-based preference order. Stop at NULL. No event loop or window is required. Free the owned UTF-8 result with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_preferred_locale(index: u32) -> *mut std::ffi::c_char {
+    flight_host_sdl::get_sdl_preferred_locale(index)
+        .and_then(|value| std::ffi::CString::new(value).ok())
+        .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw)
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
+#[doc = "flight-ffi contract|Standard user folder, 0 home, 1 desktop, 2 documents, 3 downloads, 4 music, 5 pictures, 6 public share, 7 saved games, 8 screenshots, 9 templates, 10 videos. NULL for invalid or unavailable folders. No event loop or window is required. Free the owned UTF-8 result with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_sdl_service_user_folder(kind: u32) -> *mut std::ffi::c_char {
+    flight_host_sdl::get_sdl_user_folder(kind)
+        .and_then(|value| std::ffi::CString::new(value).ok())
+        .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw)
+}

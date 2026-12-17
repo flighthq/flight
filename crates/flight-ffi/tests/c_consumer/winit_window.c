@@ -256,13 +256,12 @@ static int verify_window_controls(FlightWinitHost *host) {
 
   CHECK(flight_poll_winit_host_pointer_lock(host) == -2);
   CHECK(flight_request_winit_host_pointer_lock(host, true));
-  int immediate = flight_get_winit_host_pointer_lock_status(host);
-  CHECK(immediate == 0 || immediate == 3);
-  CHECK(flight_get_winit_host_pointer_lock_status(host) == immediate);
+  CHECK(flight_is_winit_host_pointer_lock_pending(host));
+  CHECK(flight_is_winit_host_pointer_lock_pending(host));
   CHECK(!flight_request_winit_host_pointer_lock(host, false));
   int result = flight_poll_winit_host_pointer_lock(host);
-  CHECK(result == immediate);
-  CHECK(flight_get_winit_host_pointer_lock_status(host) == -2);
+  CHECK(result == 0 || result == 3);
+  CHECK(!flight_is_winit_host_pointer_lock_pending(host));
   CHECK(flight_poll_winit_host_pointer_lock(host) == -2);
   if (result == 0) {
     CHECK(flight_request_winit_host_pointer_lock(host, false));
@@ -334,6 +333,10 @@ static int verify_window_controls(FlightWinitHost *host) {
 }
 
 int main(void) {
+  char *preferred_before_window = flight_get_winit_preferred_locale(0);
+  CHECK(preferred_before_window && strcmp(preferred_before_window, "fr-CA") == 0);
+  flight_free_string(preferred_before_window);
+  CHECK(!flight_get_winit_preferred_locale(UINT32_MAX));
   const struct timespec delay = {0, 20000000};
   CHECK(getenv("FLIGHT_FFI_PRIVATE_X11") != NULL);
   CHECK(flight_create_winit_host(TITLE, 0u, 48u, true, 0u) == NULL);

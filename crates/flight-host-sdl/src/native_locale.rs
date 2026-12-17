@@ -72,6 +72,28 @@ fn locale_from_parts(language: &str, country: Option<&str>) -> Option<String> {
     });
 }
 
+/// Reads an SDL standard folder without initializing video or creating a window.
+pub fn get_sdl_user_folder(kind: u32) -> Option<String> {
+    use sdl3::sys::filesystem::{SDL_Folder, SDL_GetUserFolder};
+    if kind >= SDL_Folder::COUNT.0 as u32 {
+        return None;
+    }
+    // SDL owns this NUL-terminated path. Copy it immediately, and never free it.
+    let path = unsafe { SDL_GetUserFolder(SDL_Folder(kind as i32)) };
+    if path.is_null() {
+        return None;
+    }
+    unsafe { CStr::from_ptr(path) }
+        .to_str()
+        .ok()
+        .map(str::to_owned)
+}
+
+/// Reads a preferred language by zero-based index, without requiring a window.
+pub fn get_sdl_preferred_locale(index: u32) -> Option<String> {
+    get_sdl_preferred_locales().into_iter().nth(index as usize)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

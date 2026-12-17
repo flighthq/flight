@@ -111,6 +111,11 @@ static int reject_wrong_thread(void *context) {
 
 int main(int argc, char **argv) {
   CHECK(argc == 2);
+  char *home = flight_get_sdl_service_user_folder(0);
+  CHECK(home && home[0] == '/');
+  flight_free_string(home);
+  CHECK(!flight_get_sdl_service_user_folder(UINT32_MAX));
+  CHECK(!flight_get_sdl_service_preferred_locale(UINT32_MAX));
   CHECK(flight_explain_sdl_service_failure() == NULL);
   CHECK(flight_create_sdl_service_host("relative", "strict-c") == NULL);
   char *failure = flight_explain_sdl_service_failure();

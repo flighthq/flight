@@ -11,6 +11,11 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
     c_handle: "FlightSdlServiceHost",
     lowerings: &[
         (
+            "get_sdl_preferred_locale",
+            "flight_get_sdl_service_preferred_locale",
+        ),
+        ("get_sdl_user_folder", "flight_get_sdl_service_user_folder"),
+        (
             "capture_sdl_service_audio",
             "flight_capture_sdl_service_audio",
         ),

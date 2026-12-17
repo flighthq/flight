@@ -16,12 +16,7 @@ struct NativeLocaleSnapshot {
 pub(crate) fn create_winit_app_locale_capability(
     provider: &ProviderRef,
 ) -> HostAppLocaleCapability {
-    let snapshot = native_locale_snapshot(
-        std::env::var("LANGUAGE").ok().as_deref(),
-        std::env::var("LC_ALL").ok().as_deref(),
-        std::env::var("LC_MESSAGES").ok().as_deref(),
-        std::env::var("LANG").ok().as_deref(),
-    );
+    let snapshot = process_locale_snapshot();
     let preferred = Arc::new(snapshot.preferred);
     let preferred_for_get = preferred.clone();
     let locale = snapshot.locale;
@@ -89,6 +84,23 @@ fn normalize_environment_locale(value: &str) -> Option<String> {
         return None;
     }
     return Some(value);
+}
+
+fn process_locale_snapshot() -> NativeLocaleSnapshot {
+    native_locale_snapshot(
+        std::env::var("LANGUAGE").ok().as_deref(),
+        std::env::var("LC_ALL").ok().as_deref(),
+        std::env::var("LC_MESSAGES").ok().as_deref(),
+        std::env::var("LANG").ok().as_deref(),
+    )
+}
+
+/// Reads a preferred language by zero-based index, without requiring a window.
+pub fn get_winit_preferred_locale(index: u32) -> Option<String> {
+    process_locale_snapshot()
+        .preferred
+        .into_iter()
+        .nth(index as usize)
 }
 
 #[cfg(test)]

@@ -555,12 +555,12 @@ pub unsafe extern "C" fn flight_poll_winit_host_pointer_lock(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
-#[doc = "flight-ffi contract|Non-consuming pointer-lock request status, readable immediately. -2 invalid host or no request, -1 pending, 0 success, 1 unavailable, 2 denied, 3 failed, 4 target missing. Poll to collect the outcome."]
+#[doc = "flight-ffi contract|True immediately after an accepted lock or release request until poll collects the outcome. Does not poll or consume the result. False for invalid or wrong-thread hosts."]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_get_winit_host_pointer_lock_status(
+pub unsafe extern "C" fn flight_is_winit_host_pointer_lock_pending(
     host: *mut FfiWinitHostHandle,
-) -> i32 {
-    unsafe { flight_get_native_window_pointer_lock_status(ffi_winit_pointer_window(host)) }
+) -> bool {
+    unsafe { flight_is_native_window_pointer_lock_pending(ffi_winit_pointer_window(host)) }
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
@@ -1052,3 +1052,12 @@ pub unsafe extern "C" fn flight_read_winit_host_presented_frame(
     .unwrap_or(std::ptr::null_mut());
 }
 
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Preferred locale in zero-based preference order. Stop at NULL. No event loop or window is required. Free the owned UTF-8 result with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_preferred_locale(index: u32) -> *mut std::ffi::c_char {
+    flight_host_winit::get_winit_preferred_locale(index)
+        .map_or(std::ptr::null_mut(), |value| ffi_native_owned_string(&value))
+}
