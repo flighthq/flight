@@ -1016,6 +1016,7 @@ pub struct WgpuCustomVertexBufferLayout {
 pub struct WgpuCustomRenderPipelineDescriptor {
     pub bind_group_layouts: Vec<WgpuCustomBindGroupLayout>,
     pub blend: Option<wgpu::BlendState>,
+    pub color_write_mask: wgpu::ColorWrites,
     pub cull_mode: Option<wgpu::Face>,
     pub depth_compare: wgpu::CompareFunction,
     pub depth_write: bool,

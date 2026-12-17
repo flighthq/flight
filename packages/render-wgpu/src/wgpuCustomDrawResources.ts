@@ -47,6 +47,7 @@ import type {
 } from './contract.render-wgpu-types.ts';
 import {
   WgpuBufferUsage,
+  WgpuColorWrite,
   WgpuCustomBufferUsage,
   WgpuShaderStage,
   WgpuTextureUsage,
@@ -276,7 +277,13 @@ export function createWgpuCustomDrawRenderPipeline(
     fragment: {
       module: descriptor.module,
       entryPoint: descriptor.fragmentEntry,
-      targets: [{ format: target.colorFormat, ...(descriptor.blend === null ? {} : { blend: descriptor.blend }) }],
+      targets: [
+        {
+          format: target.colorFormat,
+          writeMask: descriptor.colorWriteMask,
+          ...(descriptor.blend === null ? {} : { blend: descriptor.blend }),
+        },
+      ],
     },
     primitive: { topology: descriptor.topology, cullMode: descriptor.cullMode, frontFace: descriptor.frontFace },
     depthStencil: {
@@ -316,6 +323,7 @@ export function createWgpuRenderPipelineDescriptor(
   return {
     bindGroupLayouts: [],
     blend: null,
+    colorWriteMask: WgpuColorWrite.ALL,
     cullMode: 'none',
     depthCompare: 'always',
     depthWrite: false,
@@ -830,6 +838,17 @@ const _vertexFormatSizes: Readonly<Record<WgpuVertexFormat, number>> = {
 };
 
 // Draws share the depth of Flight's pass, so a depth test sees what earlier draws in the pass wrote.
+// Sets the color channels the pipeline writes, as WgpuColorWrite bits; zero writes none. Refuses an
+// unknown bit without a change.
+export function setWgpuRenderPipelineColorWriteMask(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  mask: number,
+): boolean {
+  if (!Number.isInteger(mask) || mask < 0 || mask > WgpuColorWrite.ALL) return false;
+  descriptor.colorWriteMask = mask;
+  return true;
+}
+
 export function setWgpuRenderPipelineDepth(
   descriptor: WgpuCustomRenderPipelineDescriptor,
   write: boolean,

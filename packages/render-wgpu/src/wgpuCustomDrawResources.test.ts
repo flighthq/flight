@@ -7,7 +7,12 @@ import type {
   WgpuRenderState,
   WgpuTexture,
 } from './contract.render-wgpu-types.ts';
-import { WgpuCustomBufferUsage, WgpuShaderStage, WgpuTextureUsage } from './contract.render-wgpu-types.ts';
+import {
+  WgpuColorWrite,
+  WgpuCustomBufferUsage,
+  WgpuShaderStage,
+  WgpuTextureUsage,
+} from './contract.render-wgpu-types.ts';
 import {
   appendWgpuBindGroupBuffer,
   appendWgpuBindGroupLayoutBuffer,
@@ -45,6 +50,7 @@ import {
   setWgpuCustomDrawViewport,
   setWgpuRenderPipelineBlend,
   setWgpuRenderPipelineBlendComponents,
+  setWgpuRenderPipelineColorWriteMask,
   setWgpuRenderPipelineDepth,
   setWgpuRenderPipelineImmediateSize,
   setWgpuRenderPipelinePrimitive,
@@ -332,6 +338,7 @@ describe('createWgpuRenderPipelineDescriptor', () => {
     expect(createWgpuRenderPipelineDescriptor(module, 'vs', 'fs')).toEqual({
       bindGroupLayouts: [],
       blend: null,
+      colorWriteMask: WgpuColorWrite.ALL,
       cullMode: 'none',
       depthCompare: 'always',
       depthWrite: false,
@@ -682,6 +689,27 @@ describe('setWgpuRenderPipelineBlendComponents', () => {
       setWgpuRenderPipelineBlendComponents(descriptor, 'one', 'one-minus-src1-alpha', 'add', 'one', 'zero', 'add'),
     ).toBe(false);
     expect(descriptor.blend).toBe(before);
+  });
+});
+
+describe('setWgpuRenderPipelineColorWriteMask', () => {
+  it('builds the pipeline with the written channels', async () => {
+    await withDraw((draw, state) => {
+      const descriptor = quadDescriptor(state, uniformLayout(state));
+      expect(setWgpuRenderPipelineColorWriteMask(descriptor, WgpuColorWrite.RED | WgpuColorWrite.ALPHA)).toBe(true);
+      const create = vi.spyOn(state.device, 'createRenderPipeline');
+      createWgpuCustomDrawRenderPipeline(draw, descriptor);
+      expect(create.mock.lastCall![0].fragment!.targets[0]!.writeMask).toBe(9);
+      expect(setWgpuRenderPipelineColorWriteMask(descriptor, 0)).toBe(true);
+      expect(descriptor.colorWriteMask).toBe(0);
+    });
+  });
+
+  it('refuses an unknown bit without a change', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+    for (const mask of [16, -1, 1.5, NaN]) expect(setWgpuRenderPipelineColorWriteMask(descriptor, mask)).toBe(false);
+    expect(descriptor.colorWriteMask).toBe(WgpuColorWrite.ALL);
   });
 });
 

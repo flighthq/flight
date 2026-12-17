@@ -50,6 +50,7 @@ export {
   generateWgpuTextureMipmaps,
   setWgpuRenderPipelineBlend,
   setWgpuRenderPipelineBlendComponents,
+  setWgpuRenderPipelineColorWriteMask,
   setWgpuRenderPipelineDepth,
   setWgpuRenderPipelineImmediateSize,
   setWgpuRenderPipelinePrimitive,

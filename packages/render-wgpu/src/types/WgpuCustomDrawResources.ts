@@ -98,6 +98,7 @@ export interface WgpuCustomVertexBufferLayout {
 export interface WgpuCustomRenderPipelineDescriptor {
   bindGroupLayouts: WgpuCustomBindGroupLayout[];
   blend: WgpuBlendState | null;
+  colorWriteMask: number;
   cullMode: WgpuCullMode;
   depthCompare: WgpuCompareFunction;
   depthWrite: boolean;

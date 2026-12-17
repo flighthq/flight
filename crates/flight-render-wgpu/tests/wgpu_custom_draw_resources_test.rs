@@ -1485,6 +1485,43 @@ mod set_wgpu_render_pipeline_blend_components {
     }
 }
 
+mod set_wgpu_render_pipeline_color_write_mask {
+    use super::*;
+
+    #[test]
+    fn refuses_an_unknown_bit_without_a_change() {
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        assert_eq!(descriptor.color_write_mask, wgpu::ColorWrites::ALL);
+        assert!(!set_wgpu_render_pipeline_color_write_mask(
+            &mut descriptor,
+            16
+        ));
+        assert_eq!(descriptor.color_write_mask, wgpu::ColorWrites::ALL);
+    }
+
+    #[test]
+    fn sets_the_written_channels() {
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        assert!(set_wgpu_render_pipeline_color_write_mask(
+            &mut descriptor,
+            9
+        ));
+        assert_eq!(
+            descriptor.color_write_mask,
+            wgpu::ColorWrites::RED | wgpu::ColorWrites::ALPHA
+        );
+        assert!(set_wgpu_render_pipeline_color_write_mask(
+            &mut descriptor,
+            0
+        ));
+        assert_eq!(descriptor.color_write_mask, wgpu::ColorWrites::empty());
+    }
+}
+
 mod set_wgpu_render_pipeline_depth {
     use super::*;
 

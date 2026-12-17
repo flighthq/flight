@@ -212,6 +212,37 @@ static int verify_blend(void *state, void *target) {
   return 0;
 }
 
+/* Only red and alpha written over a known destination, no blending: destination #336699 alpha 0x80,
+ * source (0.8, 0.6, 0.2, 0.25) gives red 0xcc and alpha 0x40 with green and blue kept. Writing every
+ * channel gives #cc9933; writing none keeps the clear. */
+static int verify_color_write_mask(void *state, void *target) {
+  FlightWgpuShaderModule *module = flight_create_wgpu_shader_module(state, BLEND_WGSL);
+  CHECK(module != NULL);
+  FlightWgpuRenderPipelineDescriptor *descriptor =
+      flight_create_wgpu_render_pipeline_descriptor(module, "vs", "fs");
+  CHECK(descriptor != NULL);
+  CHECK(!flight_set_wgpu_render_pipeline_color_write_mask(descriptor, 16));
+  CHECK(flight_set_wgpu_render_pipeline_color_write_mask(descriptor, 1 | 8));
+
+  FlightWgpuRenderPassHandle *pass = NULL;
+  FlightWgpuCustomDrawHandle *draw = begin_draw(state, target, UINT32_C(0x33669980), &pass);
+  CHECK(draw != NULL);
+  FlightWgpuRenderPipeline *pipeline = flight_create_wgpu_custom_draw_render_pipeline(draw, descriptor);
+  flight_free_wgpu_render_pipeline_descriptor(descriptor);
+  CHECK(pipeline != NULL);
+  CHECK(flight_set_wgpu_custom_draw_pipeline(draw, pipeline));
+  CHECK(flight_draw_wgpu_custom(draw, 6, 1, 0, 0));
+  void *bitmap = end_draw(state, target, draw, pass);
+  CHECK(bitmap != NULL);
+  CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 12, 12), UINT32_C(0xcc669940)));
+  CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 26, 26), UINT32_C(0x33669980)));
+  flight_free_bitmap_ref(bitmap);
+
+  flight_free_wgpu_render_pipeline(pipeline);
+  flight_free_wgpu_shader_module(module);
+  return 0;
+}
+
 int main(void) {
   FlightHeadlessHost *host = flight_create_headless_host(NULL);
   if (host == NULL) {
@@ -231,6 +262,9 @@ int main(void) {
   int failed = verify_vertex_formats(state, target);
   if (!failed) {
     failed = verify_blend(state, target);
+  }
+  if (!failed) {
+    failed = verify_color_write_mask(state, target);
   }
 
   flight_destroy_headless_host(host);

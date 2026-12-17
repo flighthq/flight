@@ -322,7 +322,7 @@ pub fn create_wgpu_custom_draw_recorder_render_pipeline(
                 targets: &[Some(wgpu::ColorTargetState {
                     format: target.color_format,
                     blend: descriptor.blend,
-                    write_mask: wgpu::ColorWrites::ALL,
+                    write_mask: descriptor.color_write_mask,
                 })],
             }),
             primitive: wgpu::PrimitiveState {
@@ -397,8 +397,8 @@ pub fn create_wgpu_custom_draw_render_pipeline(
 
 /// Creates a render pipeline descriptor that runs `vertex_entry` and `fragment_entry` of `module`
 /// (TS `createWgpuRenderPipelineDescriptor`), with no vertex buffers or bind groups, a triangle
-/// list, no culling, counter-clockwise front faces, no depth write, an always-passing depth test
-/// and no blending.
+/// list, no culling, counter-clockwise front faces, no depth write, an always-passing depth test,
+/// no blending and every colour channel written.
 pub fn create_wgpu_render_pipeline_descriptor(
     module: &wgpu::ShaderModule,
     vertex_entry: &str,
@@ -407,6 +407,7 @@ pub fn create_wgpu_render_pipeline_descriptor(
     return WgpuCustomRenderPipelineDescriptor {
         bind_group_layouts: Vec::new(),
         blend: None,
+        color_write_mask: wgpu::ColorWrites::ALL,
         cull_mode: None,
         depth_compare: wgpu::CompareFunction::Always,
         depth_write: false,
@@ -1626,6 +1627,20 @@ pub fn set_wgpu_render_pipeline_blend_components(
 /// Sets a render pipeline descriptor's depth test and returns true (TS
 /// `setWgpuRenderPipelineDepth`). Draws share the depth of Flight's pass, so a depth test sees what
 /// earlier draws in the pass wrote.
+/// Sets the colour channels the pipeline writes, as `WgpuColorWrite` bits (TS
+/// `setWgpuRenderPipelineColorWriteMask`). Zero writes no channel. Refuses an unknown bit without a
+/// change.
+pub fn set_wgpu_render_pipeline_color_write_mask(
+    descriptor: &mut WgpuCustomRenderPipelineDescriptor,
+    mask: u32,
+) -> bool {
+    let Some(writes) = wgpu::ColorWrites::from_bits(mask) else {
+        return false;
+    };
+    descriptor.color_write_mask = writes;
+    return true;
+}
+
 pub fn set_wgpu_render_pipeline_depth(
     descriptor: &mut WgpuCustomRenderPipelineDescriptor,
     write: bool,
