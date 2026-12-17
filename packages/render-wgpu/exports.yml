@@ -10,6 +10,17 @@ public:
 
 protected:
   - beginWgpuCustomDraw
+  - createWgpuCustomDrawRenderPipeline
+  - createWgpuTextureView
+  - drawWgpuCustom
+  - drawWgpuCustomIndexed
+  - drawWgpuCustomTriangles
+  - setWgpuCustomDrawBindGroup
+  - setWgpuCustomDrawIndexBuffer
+  - setWgpuCustomDrawPipeline
+  - setWgpuCustomDrawScissorRect
+  - setWgpuCustomDrawVertexBuffer
+  - setWgpuCustomDrawViewport
   - createWgpuTrianglesBuffers
   - disposeWgpuTrianglesBuffers
   - drawWgpuTriangles
