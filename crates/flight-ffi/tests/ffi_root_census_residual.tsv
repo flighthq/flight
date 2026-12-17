@@ -248,7 +248,6 @@ render-gl	standardGlBlendRealizations	unscanned_crate
 render-gl	standardGlTextureResolvers	unscanned_crate
 render-gl	withGlRenderState	unscanned_crate
 render-gl	withGlRenderTextures	unscanned_crate
-render-wgpu	appendWgpuBindGroupTextureView	unreachable_carrier
 scene2d	HtmlView.data.element	node_data_field_accessor
 scene2d-gl	areGlColorAdjustmentGuardsEnabled	unscanned_crate
 scene2d-gl	areGlCustomShaderBatchGuardsEnabled	unscanned_crate

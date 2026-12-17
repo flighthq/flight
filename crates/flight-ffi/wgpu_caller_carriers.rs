@@ -332,9 +332,9 @@ pub fn emit_return(preamble: &str, call: &str, optional: bool, device: Option<&s
     return format!("{preamble}    let v = {call};\n    return {issue}.cast();");
 }
 
-/// The handle types, registry, resolvers, frees and enum converters, emitted once. Texture views and
-/// render pipelines are produced only by the custom-draw bridge a WGPU host section brings, so their
-/// frees exist only beside it.
+/// The handle types, registry, resolvers, frees, texture view creator and enum converters, emitted
+/// once. Render pipelines are produced only by the custom-draw bridge a WGPU host section brings, so
+/// their free exists only beside it.
 pub fn source(has_wgpu_host: bool) -> String {
     let mut out = String::from(SUPPORT);
     for (rust, marker, free, what) in CARRIERS {
@@ -353,6 +353,7 @@ pub struct {marker} {{\n    _token_only: [u8; 0],\n}}\n"
 pub unsafe extern \"C\" fn {free}(handle: *mut {marker}) {{\n    ffi_release_wgpu_caller_value::<{path}>(handle.addr());\n}}\n"
         ));
     }
+    out.push_str(TEXTURE_VIEW_SOURCE);
     for (ty, converter, variants) in ENUMS {
         out.push_str(&format!("#[allow(dead_code)]\nfn {converter}(code: i32) -> Option<{ty}> {{\n    return Some(match code {{\n"));
         for (code, variant) in variants.iter().enumerate() {
@@ -363,17 +364,40 @@ pub unsafe extern \"C\" fn {free}(handle: *mut {marker}) {{\n    ffi_release_wgp
     return out;
 }
 
+// Views of a texture handle: texture handles exist in every build, so views do too.
+const TEXTURE_VIEW_SOURCE: &str = r#"#[doc = "flight-ffi contract|Creates a view of texture on state's device and returns an owned registry token. dimension -1 uses the dimension the texture was created with; otherwise 0 2D, 1 2D array, 2 cube, 3 cube array or 4 3D, which must be compatible with the texture and its layer range. The view covers mip_level_count levels from base_mip_level and array_layer_count layers from base_array_layer; a count of 0 covers the rest. A refused state, a NULL, freed or foreign texture, an out-of-range level or layer, an incompatible dimension, a device validation error or a contained panic returns NULL."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_texture_view|FfiWgpuTextureView"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_wgpu_texture_view(state: *const flight_sdk::WgpuRenderState, texture: *const FfiWgpuTextureHandle, dimension: i32, base_mip_level: u32, mip_level_count: u32, base_array_layer: u32, array_layer_count: u32) -> *mut FfiWgpuTextureView {
+    let Some(_state_claim) = ffi_claim_wgpu_render_state(state, false) else {
+        return std::ptr::null_mut();
+    };
+    let (Some(state), Some(entry)) = (unsafe { state.as_ref() }, ffi_resolve_wgpu_texture_handle(texture)) else {
+        return std::ptr::null_mut();
+    };
+    if !ffi_is_wgpu_texture_on_state(&entry, state) {
+        return std::ptr::null_mut();
+    }
+    let Some(dimension) = (if dimension == -1 { Some(entry.view_dimension) } else { ffi_wgpu_texture_view_dimension(dimension) }) else {
+        return std::ptr::null_mut();
+    };
+    let view = flight_sdk::create_wgpu_texture_view(state, &entry.texture, dimension, base_mip_level, mip_level_count, base_array_layer, array_layer_count);
+    return view.map_or(std::ptr::null_mut(), |view| ffi_issue_wgpu_caller_value_on(view, state.device.handle.clone()).cast());
+}
+"#;
+
 /// Every C symbol `source` defines.
 pub fn symbols(has_wgpu_host: bool) -> Vec<&'static str> {
     return CARRIERS
         .iter()
         .filter(|(_, marker, ..)| has_wgpu_host || !HOST_PRODUCED.contains(marker))
         .map(|(_, _, free, _)| *free)
+        .chain(["flight_create_wgpu_texture_view"])
         .collect();
 }
 
 /// The handles only the host section's custom-draw bridge produces.
-const HOST_PRODUCED: &[&str] = &["FfiWgpuRenderPipeline", "FfiWgpuTextureView"];
+const HOST_PRODUCED: &[&str] = &["FfiWgpuRenderPipeline"];
 
 fn get_rust_path(rust: &str) -> String {
     if rust.starts_with("wgpu::") {

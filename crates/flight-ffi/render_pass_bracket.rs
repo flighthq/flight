@@ -966,7 +966,6 @@ pub const CUSTOM_DRAW_SYMBOLS: &[&str] = &[
     "flight_free_wgpu_custom_draw",
     "flight_register_wgpu_custom_node_renderer",
     "flight_create_wgpu_custom_draw_render_pipeline",
-    "flight_create_wgpu_texture_view",
     "flight_draw_wgpu_custom",
     "flight_draw_wgpu_custom_indexed",
     "flight_set_wgpu_custom_draw_bind_group",

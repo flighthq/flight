@@ -42,26 +42,6 @@ pub unsafe extern "C" fn flight_create_wgpu_custom_draw_render_pipeline(draw: *m
     return pipeline.map_or(std::ptr::null_mut(), |pipeline| ffi_issue_wgpu_caller_value(pipeline).cast());
 }
 
-#[doc = "flight-ffi contract|Creates a view of texture on state's device and returns an owned registry token. dimension -1 uses the dimension the texture was created with; otherwise 0 2D, 1 2D array, 2 cube, 3 cube array or 4 3D, which must be compatible with the texture and its layer range. The view covers mip_level_count levels from base_mip_level and array_layer_count layers from base_array_layer; a count of 0 covers the rest. A refused state, a NULL, freed or foreign texture, an out-of-range level or layer, an incompatible dimension, a device validation error or a contained panic returns NULL."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_texture_view|FfiWgpuTextureView"]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_create_wgpu_texture_view(state: *const flight_sdk::WgpuRenderState, texture: *const FfiWgpuTextureHandle, dimension: i32, base_mip_level: u32, mip_level_count: u32, base_array_layer: u32, array_layer_count: u32) -> *mut FfiWgpuTextureView {
-    let Some(_state_claim) = ffi_claim_wgpu_render_state(state, false) else {
-        return std::ptr::null_mut();
-    };
-    let (Some(state), Some(entry)) = (unsafe { state.as_ref() }, ffi_resolve_wgpu_texture_handle(texture)) else {
-        return std::ptr::null_mut();
-    };
-    if !ffi_is_wgpu_texture_on_state(&entry, state) {
-        return std::ptr::null_mut();
-    }
-    let Some(dimension) = (if dimension == -1 { Some(entry.view_dimension) } else { ffi_wgpu_texture_view_dimension(dimension) }) else {
-        return std::ptr::null_mut();
-    };
-    let view = flight_sdk::create_wgpu_texture_view(state, &entry.texture, dimension, base_mip_level, mip_level_count, base_array_layer, array_layer_count);
-    return view.map_or(std::ptr::null_mut(), |view| ffi_issue_wgpu_caller_value_on(view, state.device.handle.clone()).cast());
-}
-
 #[doc = "flight-ffi contract|Records a non-indexed draw of vertex_count vertices from first_vertex and instance_count instances from first_instance into a custom draw token and returns true. A pipeline must be set, a bind group of the matching layout set at every index the pipeline's layout uses, and a vertex buffer bound at every slot it reads, large enough for the vertices or instances it steps through. A NULL, forged, expired, wrong-thread or ended token, or a draw those checks refuse, returns false and records nothing."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_draw_wgpu_custom(draw: *mut WgpuCustomDrawToken, vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32) -> bool {

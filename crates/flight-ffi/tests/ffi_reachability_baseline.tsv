@@ -950,7 +950,6 @@ carrier|3|*mut flight_sdk::WgpuVideoTextureState
 carrier|5|*mut flight_sdk::Woff2TableEntry
 carrier|3|*mut flight_sdk::WoffChecksumMismatch
 carrier|1|*mut flight_sdk::skeleton2d::contract::Slot2D
-carrier|1|Box<FfiWgpuTextureView>
 carrier|1|Box<Vec<flight_sdk::CommandRef>>
 carrier|1|Box<Vec<flight_sdk::GlyphExtents>>
 carrier|1|Box<Vec<flight_sdk::ParticleConfigIssue>>
@@ -1063,6 +1062,7 @@ exempt|flight_announce_accessibility|host_capability|*const flight_sdk::HostAcce
 exempt|flight_append_text_file|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_append_wgpu_bind_group_buffer|provisional_wgpu_host|transitive
 exempt|flight_append_wgpu_bind_group_sampler|provisional_wgpu_host|transitive
+exempt|flight_append_wgpu_bind_group_texture_view|provisional_wgpu_host|transitive
 exempt|flight_append_wgpu_render_pipeline_bind_group_layout|provisional_wgpu_host|transitive
 exempt|flight_append_wgpu_render_pipeline_vertex_attribute|provisional_wgpu_host|transitive
 exempt|flight_append_wgpu_render_pipeline_vertex_buffer|provisional_wgpu_host|transitive
@@ -1115,6 +1115,7 @@ exempt|flight_create_wgpu_buffer|provisional_wgpu_host|transitive
 exempt|flight_create_wgpu_render_pipeline_descriptor|provisional_wgpu_host|transitive
 exempt|flight_create_wgpu_sampler|provisional_wgpu_host|transitive
 exempt|flight_create_wgpu_shader_module|provisional_wgpu_host|transitive
+exempt|flight_create_wgpu_texture_view|provisional_wgpu_host|transitive
 exempt|flight_detect_connectivity_reachability|host_capability|*const flight_sdk::HostConnectivityReachabilityCapability
 exempt|flight_enable_wgpu_custom_shader_batch_guards|provisional_wgpu_host|transitive
 exempt|flight_explain_wgpu_custom_shader_batch|provisional_wgpu_host|transitive
@@ -1125,6 +1126,7 @@ exempt|flight_free_wgpu_buffer|provisional_wgpu_host|transitive
 exempt|flight_free_wgpu_render_pipeline_descriptor|provisional_wgpu_host|transitive
 exempt|flight_free_wgpu_sampler|provisional_wgpu_host|transitive
 exempt|flight_free_wgpu_shader_module|provisional_wgpu_host|transitive
+exempt|flight_free_wgpu_texture_view|provisional_wgpu_host|transitive
 exempt|flight_get_screen_display_modes|host_capability|*const flight_sdk::HostScreenDisplayModeCapability
 exempt|flight_install_downloaded_update|host_capability|Box<flight_sdk::Ref<flight_sdk::HostUpdaterCommandCapability>>
 exempt|flight_clear_accessibility_tree|host_capability|*const flight_sdk::HostAccessibilityCapability
@@ -2057,7 +2059,6 @@ unreachable|flight_add_movie_clip_frame_script|Box<flight_sdk::FrameScript>
 unreachable|flight_add_node_color_adjustment|*const flight_sdk::node::contract::AdjustmentRef
 unreachable|flight_add_physics_3d_collider|Box<flight_sdk::Physics3DColliderRef>
 unreachable|flight_add_timeline_frame_script|Box<flight_sdk::FrameScript>
-unreachable|flight_append_wgpu_bind_group_texture_view|Box<FfiWgpuTextureView>
 unreachable|flight_apply_node_interactive_states|*const flight_sdk::NodeInteractiveStateFlags
 unreachable|flight_apply_particle_collisions|*const flight_sdk::ParticleCollider
 unreachable|flight_apply_particle_forces|*const flight_sdk::ParticleForce
