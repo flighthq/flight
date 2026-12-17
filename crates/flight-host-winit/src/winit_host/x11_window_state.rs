@@ -6,7 +6,7 @@ use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
-use x11rb::protocol::xproto::{Atom, ChangeWindowAttributesAux, ConnectionExt, EventMask};
+use x11rb::protocol::xproto::{Atom, ChangeWindowAttributesAux, ConnectionExt, EventMask, Visibility};
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
@@ -45,8 +45,12 @@ pub(super) fn observe_x11_window(window: &Window) -> Option<X11WindowState> {
         .reply()
         .ok()?
         .atom;
-    let attributes = ChangeWindowAttributesAux::new()
-        .event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::PROPERTY_CHANGE | EventMask::EXPOSURE);
+    let attributes = ChangeWindowAttributesAux::new().event_mask(
+        EventMask::STRUCTURE_NOTIFY
+            | EventMask::PROPERTY_CHANGE
+            | EventMask::VISIBILITY_CHANGE
+            | EventMask::EXPOSURE,
+    );
     connection
         .change_window_attributes(id, &attributes)
         .ok()?
@@ -66,10 +70,11 @@ pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderStat
     let mut unmapping = false;
     let mut reparented = false;
     let mut synchronized = false;
+    let mut covered = false;
     loop {
         let event = match observer.connection.poll_for_event() {
             Ok(Some(event)) => event,
-            Ok(None) if unmapping && !synchronized => {
+            Ok(None) if (unmapping || covered) && !synchronized => {
                 // ReparentWindow generates Unmap, Reparent, Map in one server request. If the
                 // socket split that sequence, drain through a reply before deciding it was a hide.
                 synchronized = true;
@@ -89,6 +94,9 @@ pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderStat
                     continue;
                 }
                 Event::MapNotify(_) if reparented => {
+                    // Mapping the new parent over the client can briefly cover it before
+                    // ReparentWindow. The remapped child gets its own VisibilityNotify.
+                    covered = false;
                     unmapping = false;
                     continue;
                 }
@@ -98,7 +106,19 @@ pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderStat
                 }
             }
         }
+        if covered && !matches!(&event, Event::UnmapNotify(_)) {
+            report_occlusion(state, true);
+            covered = false;
+        }
         match event {
+            Event::VisibilityNotify(visibility) => {
+                if visibility.state == Visibility::FULLY_OBSCURED {
+                    covered = true;
+                    synchronized = false;
+                } else {
+                    report_occlusion(state, false);
+                }
+            }
             Event::UnmapNotify(_) => {
                 unmapping = true;
                 reparented = false;
@@ -124,10 +144,18 @@ pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderStat
     if unmapping {
         report_mapping(state, false);
     }
+    if covered {
+        report_occlusion(state, true);
+    }
     // A withdrawn window can still have NormalState. Never infer iconification from unmap.
     if changed {
         state.refresh_window_state();
     }
+}
+
+fn report_occlusion(state: &ProviderState, occluded: bool) {
+    state.occluded.store(occluded, Ordering::Release);
+    state.refresh_visibility();
 }
 
 fn report_mapping(state: &ProviderState, shown: bool) {

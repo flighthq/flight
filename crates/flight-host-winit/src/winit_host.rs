@@ -2984,6 +2984,12 @@ impl WinitApplication {
                 self.state.notify_drop_file(&path.to_string_lossy());
             }
             WindowEvent::Occluded(occluded) => {
+                // X11 visibility must be ordered with mapping and reparent notifications
+                // on one connection. Winit's separate queue can deliver the cover first.
+                #[cfg(target_os = "linux")]
+                if self.state.x11.is_some() {
+                    return;
+                }
                 self.state.occluded.store(occluded, Ordering::Release);
                 self.state.refresh_visibility();
                 self.state.refresh_window_state();
