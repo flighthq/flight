@@ -232,7 +232,7 @@ describe('createGlCustomRenderPipelineDescriptor', () => {
     expect(descriptor).toMatchObject({
       blend: null,
       colorWriteMask: GlCustomColorWrite.ALL,
-      cullMode: null,
+      cullMode: 'none',
       depthCompare: 'always',
       depthWrite: false,
       frontFace: 'ccw',

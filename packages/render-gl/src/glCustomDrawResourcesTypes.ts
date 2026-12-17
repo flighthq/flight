@@ -46,7 +46,7 @@ export type GlCustomCompareFunction =
   | 'never'
   | 'not-equal';
 
-export type GlCustomFace = 'back' | 'front';
+export type GlCustomCullMode = 'back' | 'front' | 'none';
 
 export type GlCustomFilterMode = 'linear' | 'nearest';
 
@@ -202,7 +202,7 @@ export interface GlCustomRenderPipelineDescriptor {
   blend: GlCustomBlendState | null;
   // GlCustomColorWrite bits.
   colorWriteMask: number;
-  cullMode: GlCustomFace | null;
+  cullMode: GlCustomCullMode;
   depthCompare: GlCustomCompareFunction;
   depthWrite: boolean;
   frontFace: GlCustomFrontFace;

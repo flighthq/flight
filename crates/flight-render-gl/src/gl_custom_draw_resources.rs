@@ -71,6 +71,7 @@ pub struct GlCustomRenderPipeline {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomTextureDimension {
     D2,
     D2Array,
@@ -79,6 +80,7 @@ pub enum GlCustomTextureDimension {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomTextureFormat {
     Rgba8Unorm,
     Rgba8UnormSrgb,
@@ -100,12 +102,14 @@ pub struct GlCustomTextureDescriptor {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomFilterMode {
     Nearest,
     Linear,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomAddressMode {
     ClampToEdge,
     Repeat,
@@ -128,6 +132,7 @@ pub struct GlCustomSamplerDescriptor {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomVertexFormat {
     Float32,
     Float32x2,
@@ -171,6 +176,7 @@ pub enum GlCustomVertexFormat {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomVertexStepMode {
     Vertex,
     Instance,
@@ -191,6 +197,7 @@ pub struct GlCustomVertexBufferLayout {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomPrimitiveTopology {
     TriangleList,
     TriangleStrip,
@@ -200,18 +207,22 @@ pub enum GlCustomPrimitiveTopology {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GlCustomFace {
+#[repr(u32)]
+pub enum GlCustomCullMode {
+    None,
     Front,
     Back,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomFrontFace {
     Ccw,
     Cw,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomCompareFunction {
     Always,
     Less,
@@ -224,6 +235,7 @@ pub enum GlCustomCompareFunction {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomBlendFactor {
     Zero,
     One,
@@ -241,6 +253,7 @@ pub enum GlCustomBlendFactor {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomBlendOperation {
     Add,
     Subtract,
@@ -263,6 +276,7 @@ pub struct GlCustomBlendState {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum GlCustomIndexFormat {
     Uint16,
     Uint32,
@@ -277,7 +291,7 @@ pub struct GlCustomRenderPipelineDescriptor {
     pub uniform_blocks: Vec<(String, u32)>,
     pub texture_units: Vec<(String, u32)>,
     pub topology: GlCustomPrimitiveTopology,
-    pub cull_mode: Option<GlCustomFace>,
+    pub cull_mode: GlCustomCullMode,
     pub front_face: GlCustomFrontFace,
     pub depth_write: bool,
     pub depth_compare: GlCustomCompareFunction,
@@ -460,7 +474,7 @@ pub fn create_gl_custom_render_pipeline_descriptor(
     return GlCustomRenderPipelineDescriptor {
         blend: None,
         color_write_mask: GL_CUSTOM_COLOR_WRITE_ALL,
-        cull_mode: None,
+        cull_mode: GlCustomCullMode::None,
         depth_compare: GlCustomCompareFunction::Always,
         depth_write: false,
         front_face: GlCustomFrontFace::Ccw,
@@ -1405,13 +1419,14 @@ pub fn set_gl_custom_draw_pipeline(
             gl.uniform_1_i32(Some(location), *unit as i32);
         }
         match descriptor.cull_mode {
-            None => gl.disable(glow::CULL_FACE),
-            Some(face) => {
+            GlCustomCullMode::None => gl.disable(glow::CULL_FACE),
+            GlCustomCullMode::Front => {
                 gl.enable(glow::CULL_FACE);
-                gl.cull_face(match face {
-                    GlCustomFace::Front => glow::FRONT,
-                    GlCustomFace::Back => glow::BACK,
-                });
+                gl.cull_face(glow::FRONT);
+            }
+            GlCustomCullMode::Back => {
+                gl.enable(glow::CULL_FACE);
+                gl.cull_face(glow::BACK);
             }
         }
         gl.front_face(match descriptor.front_face {
@@ -1714,11 +1729,11 @@ pub fn set_gl_custom_render_pipeline_depth(
 }
 
 /// Sets a pipeline descriptor's primitive state and returns true (TS
-/// `setGlCustomRenderPipelinePrimitive`); `None` culls nothing.
+/// `setGlCustomRenderPipelinePrimitive`).
 pub fn set_gl_custom_render_pipeline_primitive(
     descriptor: &mut GlCustomRenderPipelineDescriptor,
     topology: GlCustomPrimitiveTopology,
-    cull_mode: Option<GlCustomFace>,
+    cull_mode: GlCustomCullMode,
     front_face: GlCustomFrontFace,
 ) -> bool {
     descriptor.cull_mode = cull_mode;

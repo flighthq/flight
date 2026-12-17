@@ -4,7 +4,7 @@ use flight_render_gl::{
     GL_CUSTOM_BUFFER_USAGE_INDEX, GL_CUSTOM_BUFFER_USAGE_UNIFORM, GL_CUSTOM_BUFFER_USAGE_VERTEX,
     GL_CUSTOM_COLOR_WRITE_ALL, GlCustomAddressMode, GlCustomBlendComponent, GlCustomBlendFactor,
     GlCustomBlendOperation, GlCustomBlendState, GlCustomBuffer, GlCustomCompareFunction,
-    GlCustomFace, GlCustomFilterMode, GlCustomFrontFace, GlCustomIndexFormat,
+    GlCustomCullMode, GlCustomFilterMode, GlCustomFrontFace, GlCustomIndexFormat,
     GlCustomPrimitiveTopology, GlCustomRenderPipeline, GlCustomRenderPipelineDescriptor,
     GlCustomSampler, GlCustomSamplerDescriptor, GlCustomShaderProgram, GlCustomTexture,
     GlCustomTextureDescriptor, GlCustomTextureDimension, GlCustomTextureFormat,
@@ -60,7 +60,7 @@ fn make_pipeline_descriptor(
         uniform_blocks: Vec::new(),
         texture_units: Vec::new(),
         topology: GlCustomPrimitiveTopology::TriangleList,
-        cull_mode: None,
+        cull_mode: GlCustomCullMode::None,
         front_face: GlCustomFrontFace::Ccw,
         depth_write: false,
         depth_compare: GlCustomCompareFunction::Always,
@@ -357,7 +357,7 @@ mod create_gl_custom_render_pipeline_descriptor {
         assert!(descriptor.uniform_blocks.is_empty());
         assert!(descriptor.texture_units.is_empty());
         assert_eq!(descriptor.topology, GlCustomPrimitiveTopology::TriangleList);
-        assert_eq!(descriptor.cull_mode, None);
+        assert_eq!(descriptor.cull_mode, GlCustomCullMode::None);
         assert_eq!(descriptor.front_face, GlCustomFrontFace::Ccw);
         assert!(!descriptor.depth_write);
         assert_eq!(descriptor.depth_compare, GlCustomCompareFunction::Always);
@@ -1115,11 +1115,11 @@ mod set_gl_custom_render_pipeline_primitive {
         assert!(set_gl_custom_render_pipeline_primitive(
             &mut descriptor,
             GlCustomPrimitiveTopology::LineStrip,
-            Some(GlCustomFace::Back),
+            GlCustomCullMode::Back,
             GlCustomFrontFace::Cw
         ));
         assert_eq!(descriptor.topology, GlCustomPrimitiveTopology::LineStrip);
-        assert_eq!(descriptor.cull_mode, Some(GlCustomFace::Back));
+        assert_eq!(descriptor.cull_mode, GlCustomCullMode::Back);
         assert_eq!(descriptor.front_face, GlCustomFrontFace::Cw);
     }
 }

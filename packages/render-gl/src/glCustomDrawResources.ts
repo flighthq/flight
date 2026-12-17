@@ -11,8 +11,8 @@ import type {
   GlCustomBlendOperation,
   GlCustomBuffer,
   GlCustomCompareFunction,
+  GlCustomCullMode,
   GlCustomDrawBindings,
-  GlCustomFace,
   GlCustomFilterMode,
   GlCustomFrontFace,
   GlCustomIndexFormat,
@@ -174,7 +174,7 @@ export function createGlCustomRenderPipelineDescriptor(
   return {
     blend: null,
     colorWriteMask: GlCustomColorWrite.ALL,
-    cullMode: null,
+    cullMode: 'none',
     depthCompare: 'always',
     depthWrite: false,
     frontFace: 'ccw',
@@ -508,7 +508,7 @@ export function setGlCustomDrawPipeline(draw: GlCustomDraw, pipeline: GlCustomRe
   gl.useProgram(program);
   for (const [index, binding] of pipeline.uniformBlockIndices) gl.uniformBlockBinding(program, index, binding);
   for (const [location, unit] of pipeline.samplerLocations) gl.uniform1i(location, unit);
-  if (descriptor.cullMode === null) {
+  if (descriptor.cullMode === 'none') {
     gl.disable(gl.CULL_FACE);
   } else {
     gl.enable(gl.CULL_FACE);
@@ -696,11 +696,11 @@ export function setGlCustomRenderPipelineDepth(
   return true;
 }
 
-// Sets a pipeline descriptor's primitive state; a null cull mode culls nothing.
+// Sets a pipeline descriptor's primitive state.
 export function setGlCustomRenderPipelinePrimitive(
   descriptor: GlCustomRenderPipelineDescriptor,
   topology: GlCustomPrimitiveTopology,
-  cullMode: GlCustomFace | null,
+  cullMode: GlCustomCullMode,
   frontFace: GlCustomFrontFace,
 ): boolean {
   descriptor.cullMode = cullMode;
