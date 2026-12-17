@@ -12,7 +12,63 @@ import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FEATURES = "native,host-winit,host-headless"
+FEATURES = "native"
+EXCLUDED = {"host-openal", "host-gstreamer", "stand-in-wgpu-host"}
+SYSTEM_CODECS = {
+    "windows": {"host-media-foundation"},
+    "apple": {"host-audiotoolbox", "host-videotoolbox"},
+    "android": {"host-mediacodec"},
+}
+
+
+def native_features(features):
+    """Require an explicit decision for every new C capability, including non-host switches."""
+    bundled = set()
+    pending = list(features["native"])
+    while pending:
+        name = pending.pop()
+        if name in features and name not in bundled:
+            bundled.add(name)
+            pending.extend(features[name])
+    if "dep:flight-host-native-codecs" not in features["native"]:
+        raise SystemExit("native must include the target-selected system codecs")
+    system = set().union(*SYSTEM_CODECS.values())
+    unclassified = set(features) - {"native", "default"} - bundled - system - EXCLUDED
+    if unclassified:
+        raise SystemExit(f"Unclassified flight-ffi features: {sorted(unclassified)}")
+    if features.get("default") or bundled & (system | EXCLUDED):
+        raise SystemExit("Default, target-specific or excluded flight-ffi feature enabled unconditionally")
+    return bundled
+
+
+def check_header(target, header):
+    manifest = ROOT / "crates/flight-ffi/Cargo.toml"
+    features = native_features(tomllib.loads(manifest.read_text(encoding="utf-8"))["features"])
+    if "windows" in target:
+        features.remove("host-ipc-unix")
+    for platform, codecs in SYSTEM_CODECS.items():
+        if platform in target:
+            features.update(codecs)
+    # Translation is a regular SDK export. All host sections have opt-in C guards.
+    expected = {"FLIGHT_" + name.upper().replace("-", "_") for name in features - {"glsl-to-wgsl"}}
+    guards = set(re.findall(r"^#ifdef (FLIGHT_[A-Z0-9_]+)\s*$", header.read_text(encoding="utf-8"), re.M))
+    if expected != guards:
+        raise SystemExit(f"Native header mismatch for {target}, missing {expected - guards}, unexpected {guards - expected}")
+    return sorted(guards)
+
+
+def compile_proofs(target, header, guards):
+    compiler = "clang" if "windows" in target else "cc"
+    proofs = ["native_bundle.c", "glsl_to_wgsl.c", "headless_host.c", "render_options_carriers.c",
+              "wgpu_image_readback.c"]
+    if "windows" in target:
+        proofs.append("media_foundation_host.c")
+    subprocess.run([
+        compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic-errors", "-fsyntax-only",
+        "-I", str(header.parent), *(f"-D{guard}" for guard in guards),
+        *(str(ROOT / "crates/flight-ffi/tests/c_consumer" / name) for name in proofs),
+    ], check=True)
+
 
 
 def build():
@@ -57,7 +113,7 @@ def build():
     )
 
 
-def package(destination, target, libraries, header, native_flags):
+def package(destination, target, libraries, header, native_flags, *, check_c=False):
     if target.endswith("-linux-gnu"):
         files = {"libflight_ffi.a": "lib/libflight_ffi.a", "libflight_ffi.so": "lib/libflight_ffi.so"}
     elif target.endswith("-apple-darwin"):
@@ -75,10 +131,9 @@ def package(destination, target, libraries, header, native_flags):
     if target.endswith("-windows-msvc") and "flight_ffi.dll.lib" not in library_by_name:
         dll = library_by_name["flight_ffi.dll"]
         library_by_name["flight_ffi.dll.lib"] = dll.with_suffix(".dll.lib")
-    header_text = header.read_text(encoding="utf-8")
-    guards = sorted(set(re.findall(r"^#ifdef (FLIGHT_HOST_[A-Z0-9_]+)\s*$", header_text, re.M)))
-    if not {"FLIGHT_HOST_SDL", "FLIGHT_HOST_HEADLESS", "FLIGHT_HOST_WINIT"} <= set(guards):
-        raise SystemExit("Cargo's header is missing a required SDL, headless or winit section")
+    guards = check_header(target, header)
+    if check_c:
+        compile_proofs(target, header, guards)
     cflags = " ".join(f"-D{guard}" for guard in guards)
     version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
     name = f"flight-ffi-{version}-{target}"
@@ -116,5 +171,5 @@ def package(destination, target, libraries, header, native_flags):
 if __name__ == "__main__":
     version_info = subprocess.check_output(["rustc", "-vV"], cwd=ROOT, text=True)
     target = next(line.removeprefix("host: ") for line in version_info.splitlines() if line.startswith("host: "))
-    packaged = package(Path(sys.argv[1]).resolve(), target, *build())
+    packaged = package(Path(sys.argv[1]).resolve(), target, *build(), check_c="--check-c" in sys.argv)
     print(f"Packaged {packaged}")

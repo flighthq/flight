@@ -2,12 +2,17 @@ name: Flight C SDK Archive
 
 on:
   workflow_dispatch:
-  push:
-    branches: [develop]
-    paths:
+  pull_request:
+    paths: &native-paths
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/**'
       - '.github/workflows/flight-ffi-archive.yml'
       - 'scripts/package-flight-ffi.py'
       - 'scripts/smoke-flight-ffi-archive.sh'
+  push:
+    branches: [develop]
+    paths: *native-paths
 
 permissions:
   contents: read
@@ -27,8 +32,8 @@ jobs:
             build-essential cmake ninja-build pkg-config \
             libasound2-dev libdbus-1-dev libgl1-mesa-dev libudev-dev libwayland-dev \
             libx11-dev libxcursor-dev libxext-dev libxi-dev libxkbcommon-dev libxrandr-dev libxss-dev
-      - name: Build the C SDK archive
-        run: python3 scripts/package-flight-ffi.py "$RUNNER_TEMP/flight-ffi-archive"
+      - name: Build native and compile strict C proofs against its header
+        run: python3 scripts/package-flight-ffi.py "$RUNNER_TEMP/flight-ffi-archive" --check-c
       - name: Link and render from the unpacked archive without Rust
         run: |
           set -euo pipefail
@@ -69,9 +74,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Build the C SDK archive
+      - name: Build native and compile strict C proofs against its header
         shell: bash
-        run: python scripts/package-flight-ffi.py "$RUNNER_TEMP/flight-ffi-archive"
+        run: python scripts/package-flight-ffi.py "$RUNNER_TEMP/flight-ffi-archive" --check-c
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.artifact }}
