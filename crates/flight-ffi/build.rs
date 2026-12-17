@@ -7602,7 +7602,7 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
                 .insert(public_perimeter::get_export_key(native));
         }
     }
-    // The custom effect and translator are public native APIs. Their symbols use the normal
+    // These public native APIs use the normal
     // lowering, ownership, and raw Haxe generation paths without a TypeScript facade.
     let native_exports: &[&str] = match package {
         "effects" => &[
@@ -7622,6 +7622,7 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
             "register_wgpu_custom_shader_glsl_source",
             "translate_glsl_to_wgsl",
         ],
+        "render-wgpu" => &["get_wgpu_device_downlevel_flags", "get_wgpu_device_limits"],
         _ => &[],
     };
     perimeter.public.extend(
