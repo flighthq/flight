@@ -379,6 +379,21 @@ fn spatial_indexing_notices_are_formatted_and_delivered_to_c_under_sanitizers() 
     }
 }
 
+#[test]
+fn shape_command_buffer_round_trips_through_a_shape_under_sanitizers() {
+    if let Some(output) = z_compile_link_and_run(
+        "shape_command_buffer.c",
+        "shape_command_buffer",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi shape command buffer: ok"
+        );
+    }
+}
+
 // A real shape's commands mapped from C through a nine-slice mapper built from C functions, into
 // another list and in place, and each geometry command's end position read back.
 #[test]

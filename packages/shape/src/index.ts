@@ -43,6 +43,7 @@ export {
   normalizeShapeStrokeWidth,
 } from './shapeBounds.ts';
 export * from './shapeBoundsRegistry.ts';
+export * from './shapeCommandBuffer.ts';
 export * from './shapeCommandGeometry.ts';
 export * from './shapeCommands.ts';
 export {

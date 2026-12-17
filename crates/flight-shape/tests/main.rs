@@ -26,6 +26,8 @@ mod flight_shape_scale9_shape_test;
 mod flight_shape_shape_bounds_registry_test;
 #[path = "shape_bounds_test.rs"]
 mod flight_shape_shape_bounds_test;
+#[path = "shape_command_buffer_test.rs"]
+mod flight_shape_shape_command_buffer_test;
 #[path = "shape_command_geometry_test.rs"]
 mod flight_shape_shape_command_geometry_test;
 #[path = "shape_commands_test.rs"]

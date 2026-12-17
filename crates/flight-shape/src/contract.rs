@@ -14,6 +14,7 @@ pub use crate::scale9_shape_commands::*;
 pub use crate::shape::*;
 pub use crate::shape_bounds::*;
 pub use crate::shape_bounds_registry::*;
+pub use crate::shape_command_buffer::*;
 pub use crate::shape_command_geometry::*;
 pub use crate::shape_commands::*;
 pub use crate::shape_draw_triangles::*;

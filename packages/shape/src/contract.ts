@@ -13,6 +13,7 @@ export * from './scale9ShapeCommands.ts';
 export * from './shape.ts';
 export * from './shapeBounds.ts';
 export * from './shapeBoundsRegistry.ts';
+export * from './shapeCommandBuffer.ts';
 export * from './shapeCommandGeometry.ts';
 export * from './shapeCommands.ts';
 export * from './shapeDrawTriangles.ts';
