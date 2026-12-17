@@ -1,3 +1,4 @@
+export * from './bitmapImageChannel.ts';
 export * from './bitmap.ts';
 export * from './bitmapAffine.ts';
 export * from './bitmapAlpha.ts';
@@ -22,7 +23,6 @@ export * from './bitmapFrom.ts';
 export * from './bitmapGradient.ts';
 export * from './bitmapGradientFill.ts';
 export * from './bitmapHistogram.ts';
-export * from './bitmapImageChannel.ts';
 export * from './bitmapMedian.ts';
 export * from './bitmapMorphological.ts';
 export * from './bitmapNoise.ts';
@@ -40,4 +40,5 @@ export * from './bitmapTone.ts';
 export * from './bitmapTransform.ts';
 export * from './bitmapWarp.ts';
 export * from './explainBitmapReadback.ts';
+export * from './pixelStorage.ts';
 export * from './types.ts';
