@@ -48,6 +48,7 @@ type GlContextMember =
   | 'DST_COLOR'
   | 'DYNAMIC_DRAW'
   | 'ELEMENT_ARRAY_BUFFER'
+  | 'ELEMENT_ARRAY_BUFFER_BINDING'
   | 'EQUAL'
   | 'FLOAT'
   | 'FLOAT_MAT2'

@@ -96,19 +96,19 @@ export function appendGlCustomRenderPipelineVertexBuffer(
 }
 
 // Creates a zero-initialized buffer of `size` bytes. `usage` is a non-empty set of GlCustomBufferUsage
-// bits; `size` is a positive multiple of 4.
+// bits; `size` is a positive multiple of 4. WebGL 2 fixes a buffer as an index buffer or not when it is
+// first bound, so an index buffer takes no other usage.
 export function createGlCustomBuffer(state: GlRenderState, size: number, usage: number): GlCustomBuffer | null {
   const known = GlCustomBufferUsage.VERTEX | GlCustomBufferUsage.INDEX | GlCustomBufferUsage.UNIFORM;
   if (!isUnsigned(usage) || usage === 0 || (usage & ~known) !== 0) return null;
+  const index = (usage & GlCustomBufferUsage.INDEX) !== 0;
+  if (index && usage !== GlCustomBufferUsage.INDEX) return null;
   if (!isUnsigned(size) || size === 0 || size % 4 !== 0 || size > MAX_I32) return null;
   const gl = state.gl;
   const native = gl.createBuffer();
   if (native === null) return null;
-  const previous = gl.getParameter(gl.COPY_WRITE_BUFFER_BINDING) as WebGLBuffer | null;
-  gl.bindBuffer(gl.COPY_WRITE_BUFFER, native);
-  gl.bufferData(gl.COPY_WRITE_BUFFER, size, gl.DYNAMIC_DRAW);
-  gl.bindBuffer(gl.COPY_WRITE_BUFFER, previous);
-  const shadow = (usage & GlCustomBufferUsage.INDEX) !== 0 ? new Uint8Array(size) : null;
+  withGlCustomBufferBound(gl, native, index, (target) => gl.bufferData(target, size, gl.DYNAMIC_DRAW));
+  const shadow = index ? new Uint8Array(size) : null;
   const buffer: GlCustomBuffer = { gl, native, shadow, size, usage };
   _holds.set(buffer, 1);
   return buffer;
@@ -722,10 +722,8 @@ export function writeGlCustomBuffer(
     return false;
   if (offset + length > buffer.size) return false;
   const gl = state.gl;
-  const previous = gl.getParameter(gl.COPY_WRITE_BUFFER_BINDING) as WebGLBuffer | null;
-  gl.bindBuffer(gl.COPY_WRITE_BUFFER, buffer.native);
-  gl.bufferSubData(gl.COPY_WRITE_BUFFER, offset, bytes as Uint8Array);
-  gl.bindBuffer(gl.COPY_WRITE_BUFFER, previous);
+  const index = buffer.shadow !== null;
+  withGlCustomBufferBound(gl, buffer.native, index, (target) => gl.bufferSubData(target, offset, bytes as Uint8Array));
   buffer.shadow?.set(bytes, offset);
   return true;
 }
@@ -1058,6 +1056,31 @@ function getVertexFormatValues(
     ushort: gl.UNSIGNED_SHORT,
   };
   return [count, types[kind], normalized, integer];
+}
+
+// Binds `native` for one upload and restores every binding it touched. An index buffer binds as the
+// element array of the default vertex array, so no vertex array the caller or Flight owns changes;
+// any other buffer binds to the copy-write target, which no vertex array records.
+function withGlCustomBufferBound(
+  gl: GlContext,
+  native: WebGLBuffer,
+  index: boolean,
+  upload: (target: number) => void,
+): void {
+  if (!index) {
+    const previous = gl.getParameter(gl.COPY_WRITE_BUFFER_BINDING) as WebGLBuffer | null;
+    gl.bindBuffer(gl.COPY_WRITE_BUFFER, native);
+    upload(gl.COPY_WRITE_BUFFER);
+    gl.bindBuffer(gl.COPY_WRITE_BUFFER, previous);
+    return;
+  }
+  const previousArray = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null;
+  gl.bindVertexArray(null);
+  const previous = gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING) as WebGLBuffer | null;
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, native);
+  upload(gl.ELEMENT_ARRAY_BUFFER);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, previous);
+  gl.bindVertexArray(previousArray);
 }
 
 function holdGlCustomObject(object: object): void {

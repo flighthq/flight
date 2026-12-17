@@ -181,7 +181,13 @@ describe('createGlCustomBuffer', () => {
     expect(buffer.shadow).toBeNull();
     expect(gl.bufferData).toHaveBeenCalledWith(gl.COPY_WRITE_BUFFER, 16, gl.DYNAMIC_DRAW);
     expect(vi.mocked(gl.bindBuffer).mock.calls.every(([target]) => target === gl.COPY_WRITE_BUFFER)).toBe(true);
+    vi.mocked(gl.bindBuffer).mockClear();
     expect(createGlCustomBuffer(state, 16, GlCustomBufferUsage.INDEX)!.shadow).toHaveLength(16);
+    // WebGL 2 fixes an index buffer's type at its first bind, so it uploads through the element target
+    // of the default vertex array and takes no other usage.
+    expect(gl.bindBuffer).toHaveBeenCalledWith(gl.ELEMENT_ARRAY_BUFFER, expect.anything());
+    expect(gl.bindVertexArray).toHaveBeenCalledWith(null);
+    expect(createGlCustomBuffer(state, 16, GlCustomBufferUsage.INDEX | GlCustomBufferUsage.VERTEX)).toBeNull();
     expect(createGlCustomBuffer(state, 0, GlCustomBufferUsage.VERTEX)).toBeNull();
     expect(createGlCustomBuffer(state, 6, GlCustomBufferUsage.VERTEX)).toBeNull();
     expect(createGlCustomBuffer(state, 16, 0)).toBeNull();
@@ -680,7 +686,7 @@ describe('writeGlCustomBuffer', () => {
     const indices = createGlCustomBuffer(state, 8, GlCustomBufferUsage.INDEX)!;
     const bytes = new Uint8Array([1, 2, 3, 4]);
     expect(writeGlCustomBuffer(state, indices, 4, bytes)).toBe(true);
-    expect(gl.bufferSubData).toHaveBeenCalledWith(gl.COPY_WRITE_BUFFER, 4, bytes);
+    expect(gl.bufferSubData).toHaveBeenCalledWith(gl.ELEMENT_ARRAY_BUFFER, 4, bytes);
     expect(Array.from(indices.shadow!)).toEqual([0, 0, 0, 0, 1, 2, 3, 4]);
     expect(writeGlCustomBuffer(state, indices, 6, bytes)).toBe(false);
     expect(writeGlCustomBuffer(state, indices, 8, bytes)).toBe(false);
