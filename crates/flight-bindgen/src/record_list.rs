@@ -103,15 +103,29 @@ fn parse_emitted_function(line: &str) -> Option<(String, Vec<String>, String)> {
         .map(|param| param.split_once(':').map(|(_, ty)| normalize_rust_type(ty)))
         .collect::<Option<Vec<_>>>()?;
     let rest = body[close + 1..].trim();
-    let ret = rest.strip_prefix("->")?.split_once('{')?.0.trim();
+    let ret = rest.split_once('{')?.0.trim();
+    let ret = if ret.is_empty() { "()" } else { ret.strip_prefix("->")?.trim() };
     Some((name.to_string(), params, normalize_rust_type(ret)))
 }
 
 pub fn parse_emitted_rust_functions(text: &str) -> EmittedRustFunctions {
     let mut output = BTreeMap::new();
     let mut pending_ownership = Vec::new();
-    for line in text.lines() {
-        let trimmed = line.trim();
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        let mut declaration = String::new();
+        let mut trimmed = line.trim();
+        if trimmed.starts_with("pub unsafe extern \"C\" fn flight_") && !trimmed.contains('{') {
+            declaration.push_str(trimmed);
+            for continuation in lines.by_ref() {
+                declaration.push(' ');
+                declaration.push_str(continuation.trim());
+                if continuation.contains('{') {
+                    break;
+                }
+            }
+            trimmed = &declaration;
+        }
         if let Some(doc) = trimmed
             .strip_prefix("#[doc = \"")
             .and_then(|value| value.strip_suffix("\"]"))

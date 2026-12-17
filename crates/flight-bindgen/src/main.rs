@@ -11,6 +11,7 @@ mod haxe_host;
 mod haxe_js;
 mod haxe_js_typed;
 mod list_handle;
+mod managed;
 mod native_string;
 mod node_types;
 mod offsets;
@@ -666,6 +667,9 @@ fn main() {
         };
         for backend in backends {
             generate_raw_externs(&out_dir, surface, backend);
+        }
+        if target == "haxe" {
+            managed::generate(&out_dir, surface, &emitted_rust_functions);
         }
     }
 

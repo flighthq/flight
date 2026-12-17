@@ -116,4 +116,11 @@ if [ -f "$WORK_DIR/haxe/flight/HostGl.hx" ]; then
     done
 fi
 
+for target in hl cpp; do
+    echo "==> Checking the managed native API on $target..."
+    haxe --no-output -cp "$WORK_DIR/haxe" \
+        -cp "$REPO_DIR/crates/flight-bindgen/tests/fixtures" \
+        "--$target" /dev/null -main ManagedNativeTypeCheck
+done
+
 echo "==> All Haxe targets type-check passed."

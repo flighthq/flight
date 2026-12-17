@@ -419,3 +419,29 @@ mod render_raw_extern_classes {
         ));
     }
 }
+
+#[test]
+fn managed_facades_share_one_signature_and_box_handles_on_both_targets() {
+    let surface = fixture_surface();
+    let out = temp_out("managed");
+    let rust = crate::record_list::parse_emitted_rust_functions(
+        r#"pub unsafe extern "C" fn flight_create_capsule(a: f64, b: f64) -> *mut flight_sdk::Capsule {
+pub unsafe extern "C" fn flight_free_audio_bus(
+    bus: *mut flight_sdk::AudioBus,
+) {"#,
+    );
+    crate::managed::generate(&out, &surface, &rust);
+    let dir = out.join("flight/nativeapi");
+    let create = fs::read_to_string(dir.join("NativeCreate.hx")).unwrap();
+    assert!(create.contains("createCapsule(a0:Float, a1:Float):flight.nativeapi.Handles.HandleCapsule"));
+    assert!(create.contains("lanes[1] = a1;"));
+    assert!(create.contains("Bindings.createCapsule(lanes)"));
+    assert!(create.contains("Bindings.createCapsule(a0, a1)"));
+    let free = fs::read_to_string(dir.join("NativeFree.hx")).unwrap();
+    assert!(free.contains("freeAudioBus(a0:flight.nativeapi.Handles.HandleAudioBus)"));
+    let types = fs::read_to_string(dir.join("Handles.hx")).unwrap();
+    assert!(types.contains("class HandleCapsule {"));
+    assert!(types.contains("raw:hl.Bytes"));
+    assert!(types.contains("raw:cpp.Star<cpp.Void>"));
+    fs::remove_dir_all(out).unwrap();
+}
