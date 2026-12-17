@@ -449,6 +449,28 @@ pub fn create_gl_custom_render_pipeline(
     });
 }
 
+/// Creates a pipeline descriptor that runs `program` (TS `createGlCustomRenderPipelineDescriptor`),
+/// with no vertex buffers, uniform blocks or texture units, a triangle list, no culling,
+/// counter-clockwise front faces, no depth write, an always-passing depth test, no blending and
+/// every colour channel written.
+pub fn create_gl_custom_render_pipeline_descriptor(
+    program: &GlCustomShaderProgram,
+) -> GlCustomRenderPipelineDescriptor {
+    return GlCustomRenderPipelineDescriptor {
+        blend: None,
+        color_write_mask: GL_CUSTOM_COLOR_WRITE_ALL,
+        cull_mode: None,
+        depth_compare: GlCustomCompareFunction::Always,
+        depth_write: false,
+        front_face: GlCustomFrontFace::Ccw,
+        program: program.clone(),
+        texture_units: Vec::new(),
+        topology: GlCustomPrimitiveTopology::TriangleList,
+        uniform_blocks: Vec::new(),
+        vertex_buffers: Vec::new(),
+    };
+}
+
 /// Creates a sampler. A maximum anisotropy above 1 needs the anisotropic filtering extension and
 /// is clamped to the context's limit. A non-finite LOD bias, an anisotropy below 1, a negative
 /// minimum LOD or a maximum below the minimum is refused. An infinite maximum LOD is allowed.
@@ -527,6 +549,27 @@ pub fn create_gl_custom_sampler(
             sampler,
         }),
     });
+}
+
+/// Creates a sampler descriptor (TS `createGlCustomSamplerDescriptor`) filtering with `filter` at
+/// every stage and addressing every axis with `address_mode`, without anisotropy or LOD bias and
+/// with every mip level reachable.
+pub fn create_gl_custom_sampler_descriptor(
+    filter: GlCustomFilterMode,
+    address_mode: GlCustomAddressMode,
+) -> GlCustomSamplerDescriptor {
+    return GlCustomSamplerDescriptor {
+        address_mode_u: address_mode,
+        address_mode_v: address_mode,
+        address_mode_w: address_mode,
+        lod_bias: 0.0,
+        lod_max_clamp: f32::INFINITY,
+        lod_min_clamp: 0.0,
+        mag_filter: filter,
+        max_anisotropy: 1.0,
+        min_filter: filter,
+        mipmap_filter: filter,
+    };
 }
 
 /// Compiles and links a GLSL program. Sources are written for `#version 300 es` and run on
@@ -621,6 +664,26 @@ pub fn create_gl_custom_texture(
     });
 }
 
+/// Creates a texture descriptor (TS `createGlCustomTextureDescriptor`). `depth_or_array_layers` is
+/// the layer count of a 2D array, the depth of a 3D texture, 6 for a cube and 1 for a 2D texture.
+pub fn create_gl_custom_texture_descriptor(
+    dimension: GlCustomTextureDimension,
+    format: GlCustomTextureFormat,
+    width: u32,
+    height: u32,
+    depth_or_array_layers: u32,
+    mip_level_count: u32,
+) -> GlCustomTextureDescriptor {
+    return GlCustomTextureDescriptor {
+        depth_or_array_layers,
+        dimension,
+        format,
+        height,
+        mip_level_count,
+        width,
+    };
+}
+
 /// Views `mip_level_count` levels of `texture` from `base_mip_level`, with every layer.
 pub fn create_gl_custom_texture_view(
     texture: &GlCustomTexture,
@@ -636,6 +699,89 @@ pub fn create_gl_custom_texture_view(
         base_mip_level,
         mip_level_count,
     });
+}
+
+/// Binds the sampler uniform `name` of a pipeline descriptor's program to texture `unit` and
+/// returns true (TS `appendGlCustomRenderPipelineTextureUnit`). An empty name, or a name or unit
+/// already appended, returns false. The program is checked for the name when the pipeline is
+/// created.
+pub fn append_gl_custom_render_pipeline_texture_unit(
+    descriptor: &mut GlCustomRenderPipelineDescriptor,
+    name: &str,
+    unit: u32,
+) -> bool {
+    if name.is_empty()
+        || descriptor
+            .texture_units
+            .iter()
+            .any(|(known, known_unit)| known == name || *known_unit == unit)
+    {
+        return false;
+    }
+    descriptor.texture_units.push((name.to_owned(), unit));
+    return true;
+}
+
+/// Binds the uniform block `name` of a pipeline descriptor's program to uniform buffer `binding`
+/// and returns true (TS `appendGlCustomRenderPipelineUniformBlock`). An empty name or a name
+/// already appended returns false. The program is checked for the block when the pipeline is
+/// created.
+pub fn append_gl_custom_render_pipeline_uniform_block(
+    descriptor: &mut GlCustomRenderPipelineDescriptor,
+    name: &str,
+    binding: u32,
+) -> bool {
+    if name.is_empty()
+        || descriptor
+            .uniform_blocks
+            .iter()
+            .any(|(known, _)| known == name)
+    {
+        return false;
+    }
+    descriptor.uniform_blocks.push((name.to_owned(), binding));
+    return true;
+}
+
+/// Appends an attribute at `offset` bytes and `shader_location` to the last vertex buffer layout of
+/// a pipeline descriptor and returns true (TS `appendGlCustomRenderPipelineVertexAttribute`). No
+/// vertex buffer layout yet, or an attribute past the stride of a strided buffer, returns false.
+pub fn append_gl_custom_render_pipeline_vertex_attribute(
+    descriptor: &mut GlCustomRenderPipelineDescriptor,
+    format: GlCustomVertexFormat,
+    offset: u64,
+    shader_location: u32,
+) -> bool {
+    let Some(layout) = descriptor.vertex_buffers.last_mut() else {
+        return false;
+    };
+    let ends_inside = offset
+        .checked_add(get_vertex_format_size(format))
+        .is_some_and(|end| end <= layout.stride);
+    if layout.stride != 0 && !ends_inside {
+        return false;
+    }
+    layout.attributes.push(GlCustomVertexAttribute {
+        format,
+        offset,
+        shader_location,
+    });
+    return true;
+}
+
+/// Appends a vertex buffer layout at the next slot of a pipeline descriptor and returns true (TS
+/// `appendGlCustomRenderPipelineVertexBuffer`). Attributes appended after it belong to it.
+pub fn append_gl_custom_render_pipeline_vertex_buffer(
+    descriptor: &mut GlCustomRenderPipelineDescriptor,
+    stride: u64,
+    step_mode: GlCustomVertexStepMode,
+) -> bool {
+    descriptor.vertex_buffers.push(GlCustomVertexBufferLayout {
+        attributes: Vec::new(),
+        step_mode,
+        stride,
+    });
+    return true;
 }
 
 fn are_vertex_reads_in_range(
@@ -1506,6 +1652,77 @@ pub fn set_gl_custom_draw_viewport(
         );
         gl.depth_range_f32(min_depth, max_depth);
     }
+    return true;
+}
+
+/// Blends a pipeline descriptor's colour channels as `color_operation(source * color_src_factor,
+/// destination * color_dst_factor)` and its alpha channel likewise, and returns true (TS
+/// `setGlCustomRenderPipelineBlend`). A min or max operation takes one as both factors; any other
+/// factor with it returns false and leaves the descriptor as it was.
+pub fn set_gl_custom_render_pipeline_blend(
+    descriptor: &mut GlCustomRenderPipelineDescriptor,
+    color_src_factor: GlCustomBlendFactor,
+    color_dst_factor: GlCustomBlendFactor,
+    color_operation: GlCustomBlendOperation,
+    alpha_src_factor: GlCustomBlendFactor,
+    alpha_dst_factor: GlCustomBlendFactor,
+    alpha_operation: GlCustomBlendOperation,
+) -> bool {
+    let color = GlCustomBlendComponent {
+        dst_factor: color_dst_factor,
+        operation: color_operation,
+        src_factor: color_src_factor,
+    };
+    let alpha = GlCustomBlendComponent {
+        dst_factor: alpha_dst_factor,
+        operation: alpha_operation,
+        src_factor: alpha_src_factor,
+    };
+    if !is_blend_component_valid(color) || !is_blend_component_valid(alpha) {
+        return false;
+    }
+    descriptor.blend = Some(GlCustomBlendState { alpha, color });
+    return true;
+}
+
+/// Sets the colour channels a pipeline descriptor writes and returns true (TS
+/// `setGlCustomRenderPipelineColorWriteMask`): bits 1 red, 2 green, 4 blue, 8 alpha. Any other bit
+/// returns false and leaves the descriptor as it was.
+pub fn set_gl_custom_render_pipeline_color_write_mask(
+    descriptor: &mut GlCustomRenderPipelineDescriptor,
+    mask: u32,
+) -> bool {
+    if mask & !GL_CUSTOM_COLOR_WRITE_ALL != 0 {
+        return false;
+    }
+    descriptor.color_write_mask = mask;
+    return true;
+}
+
+/// Sets a pipeline descriptor's depth test and returns true (TS `setGlCustomRenderPipelineDepth`).
+/// Draws share the depth of Flight's pass, so a depth test sees what earlier draws in the pass
+/// wrote.
+pub fn set_gl_custom_render_pipeline_depth(
+    descriptor: &mut GlCustomRenderPipelineDescriptor,
+    write: bool,
+    compare: GlCustomCompareFunction,
+) -> bool {
+    descriptor.depth_compare = compare;
+    descriptor.depth_write = write;
+    return true;
+}
+
+/// Sets a pipeline descriptor's primitive state and returns true (TS
+/// `setGlCustomRenderPipelinePrimitive`); `None` culls nothing.
+pub fn set_gl_custom_render_pipeline_primitive(
+    descriptor: &mut GlCustomRenderPipelineDescriptor,
+    topology: GlCustomPrimitiveTopology,
+    cull_mode: Option<GlCustomFace>,
+    front_face: GlCustomFrontFace,
+) -> bool {
+    descriptor.cull_mode = cull_mode;
+    descriptor.front_face = front_face;
+    descriptor.topology = topology;
     return true;
 }
 

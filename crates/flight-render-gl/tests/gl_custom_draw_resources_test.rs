@@ -4,22 +4,30 @@ use flight_render_gl::{
     GL_CUSTOM_BUFFER_USAGE_INDEX, GL_CUSTOM_BUFFER_USAGE_UNIFORM, GL_CUSTOM_BUFFER_USAGE_VERTEX,
     GL_CUSTOM_COLOR_WRITE_ALL, GlCustomAddressMode, GlCustomBlendComponent, GlCustomBlendFactor,
     GlCustomBlendOperation, GlCustomBlendState, GlCustomBuffer, GlCustomCompareFunction,
-    GlCustomFilterMode, GlCustomFrontFace, GlCustomIndexFormat, GlCustomPrimitiveTopology,
-    GlCustomRenderPipeline, GlCustomRenderPipelineDescriptor, GlCustomSampler,
-    GlCustomSamplerDescriptor, GlCustomShaderProgram, GlCustomTexture, GlCustomTextureDescriptor,
-    GlCustomTextureDimension, GlCustomTextureFormat, GlCustomVertexAttribute,
-    GlCustomVertexBufferLayout, GlCustomVertexFormat, GlCustomVertexStepMode, GlRenderState,
-    begin_gl_custom_draw, begin_gl_render_pass, create_gl_custom_buffer,
-    create_gl_custom_render_pipeline, create_gl_custom_sampler, create_gl_custom_shader_program,
-    create_gl_custom_texture, create_gl_custom_texture_view, create_gl_screen_render_target,
-    destroy_gl_custom_buffer, destroy_gl_custom_render_pipeline, destroy_gl_custom_sampler,
-    destroy_gl_custom_shader_program, destroy_gl_custom_texture, destroy_gl_custom_texture_view,
-    draw_gl_custom, draw_gl_custom_indexed, end_gl_custom_draw, end_gl_render_pass,
-    explain_gl_custom_shader_program, flush_gl_delete_queue, generate_gl_custom_texture_mipmaps,
-    get_gl_custom_texture_descriptor, set_gl_custom_draw_index_buffer, set_gl_custom_draw_pipeline,
-    set_gl_custom_draw_scissor_rect, set_gl_custom_draw_texture, set_gl_custom_draw_uniform_buffer,
-    set_gl_custom_draw_vertex_buffer, set_gl_custom_draw_viewport, write_gl_custom_buffer,
-    write_gl_custom_texture,
+    GlCustomFace, GlCustomFilterMode, GlCustomFrontFace, GlCustomIndexFormat,
+    GlCustomPrimitiveTopology, GlCustomRenderPipeline, GlCustomRenderPipelineDescriptor,
+    GlCustomSampler, GlCustomSamplerDescriptor, GlCustomShaderProgram, GlCustomTexture,
+    GlCustomTextureDescriptor, GlCustomTextureDimension, GlCustomTextureFormat,
+    GlCustomVertexAttribute, GlCustomVertexBufferLayout, GlCustomVertexFormat,
+    GlCustomVertexStepMode, GlRenderState, append_gl_custom_render_pipeline_texture_unit,
+    append_gl_custom_render_pipeline_uniform_block,
+    append_gl_custom_render_pipeline_vertex_attribute,
+    append_gl_custom_render_pipeline_vertex_buffer, begin_gl_custom_draw, begin_gl_render_pass,
+    create_gl_custom_buffer, create_gl_custom_render_pipeline,
+    create_gl_custom_render_pipeline_descriptor, create_gl_custom_sampler,
+    create_gl_custom_sampler_descriptor, create_gl_custom_shader_program, create_gl_custom_texture,
+    create_gl_custom_texture_descriptor, create_gl_custom_texture_view,
+    create_gl_screen_render_target, destroy_gl_custom_buffer, destroy_gl_custom_render_pipeline,
+    destroy_gl_custom_sampler, destroy_gl_custom_shader_program, destroy_gl_custom_texture,
+    destroy_gl_custom_texture_view, draw_gl_custom, draw_gl_custom_indexed, end_gl_custom_draw,
+    end_gl_render_pass, explain_gl_custom_shader_program, flush_gl_delete_queue,
+    generate_gl_custom_texture_mipmaps, get_gl_custom_texture_descriptor,
+    set_gl_custom_draw_index_buffer, set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect,
+    set_gl_custom_draw_texture, set_gl_custom_draw_uniform_buffer,
+    set_gl_custom_draw_vertex_buffer, set_gl_custom_draw_viewport,
+    set_gl_custom_render_pipeline_blend, set_gl_custom_render_pipeline_color_write_mask,
+    set_gl_custom_render_pipeline_depth, set_gl_custom_render_pipeline_primitive,
+    write_gl_custom_buffer, write_gl_custom_texture,
 };
 
 use crate::gl_test_helper::{
@@ -116,6 +124,154 @@ fn with_draw(state: &mut GlRenderState, run: impl FnOnce(&mut flight_render_gl::
     end_gl_render_pass(state, &pass).unwrap();
 }
 
+mod append_gl_custom_render_pipeline_texture_unit {
+    use super::*;
+
+    #[test]
+    fn appends_a_named_unit_and_refuses_empty_or_repeated_names_and_units() {
+        let state = make_state();
+        let mut descriptor = create_gl_custom_render_pipeline_descriptor(&make_program(&state));
+        assert!(append_gl_custom_render_pipeline_texture_unit(
+            &mut descriptor,
+            "u_image",
+            2
+        ));
+        assert!(!append_gl_custom_render_pipeline_texture_unit(
+            &mut descriptor,
+            "",
+            3
+        ));
+        assert!(!append_gl_custom_render_pipeline_texture_unit(
+            &mut descriptor,
+            "u_image",
+            3
+        ));
+        assert!(!append_gl_custom_render_pipeline_texture_unit(
+            &mut descriptor,
+            "u_mask",
+            2
+        ));
+        assert_eq!(descriptor.texture_units, vec![("u_image".to_string(), 2)]);
+    }
+}
+
+mod append_gl_custom_render_pipeline_uniform_block {
+    use super::*;
+
+    #[test]
+    fn appends_a_named_block_and_refuses_empty_or_repeated_names() {
+        let state = make_state();
+        let mut descriptor = create_gl_custom_render_pipeline_descriptor(&make_program(&state));
+        assert!(append_gl_custom_render_pipeline_uniform_block(
+            &mut descriptor,
+            "Globals",
+            1
+        ));
+        assert!(append_gl_custom_render_pipeline_uniform_block(
+            &mut descriptor,
+            "Locals",
+            1
+        ));
+        assert!(!append_gl_custom_render_pipeline_uniform_block(
+            &mut descriptor,
+            "",
+            2
+        ));
+        assert!(!append_gl_custom_render_pipeline_uniform_block(
+            &mut descriptor,
+            "Globals",
+            2
+        ));
+        assert_eq!(descriptor.uniform_blocks.len(), 2);
+    }
+}
+
+mod append_gl_custom_render_pipeline_vertex_attribute {
+    use super::*;
+
+    #[test]
+    fn appends_to_the_last_layout_inside_its_stride() {
+        let state = make_state();
+        let mut descriptor = create_gl_custom_render_pipeline_descriptor(&make_program(&state));
+        assert!(!append_gl_custom_render_pipeline_vertex_attribute(
+            &mut descriptor,
+            GlCustomVertexFormat::Float32x2,
+            0,
+            0
+        ));
+        append_gl_custom_render_pipeline_vertex_buffer(
+            &mut descriptor,
+            12,
+            GlCustomVertexStepMode::Vertex,
+        );
+        assert!(append_gl_custom_render_pipeline_vertex_attribute(
+            &mut descriptor,
+            GlCustomVertexFormat::Float32x2,
+            0,
+            0
+        ));
+        assert!(append_gl_custom_render_pipeline_vertex_attribute(
+            &mut descriptor,
+            GlCustomVertexFormat::Unorm8x4,
+            8,
+            1
+        ));
+        assert!(!append_gl_custom_render_pipeline_vertex_attribute(
+            &mut descriptor,
+            GlCustomVertexFormat::Float32x2,
+            8,
+            2
+        ));
+        assert_eq!(descriptor.vertex_buffers[0].attributes.len(), 2);
+    }
+
+    #[test]
+    fn accepts_any_offset_on_a_layout_without_a_stride() {
+        let state = make_state();
+        let mut descriptor = create_gl_custom_render_pipeline_descriptor(&make_program(&state));
+        append_gl_custom_render_pipeline_vertex_buffer(
+            &mut descriptor,
+            0,
+            GlCustomVertexStepMode::Instance,
+        );
+        assert!(append_gl_custom_render_pipeline_vertex_attribute(
+            &mut descriptor,
+            GlCustomVertexFormat::Float32x4,
+            64,
+            3
+        ));
+    }
+}
+
+mod append_gl_custom_render_pipeline_vertex_buffer {
+    use super::*;
+
+    #[test]
+    fn appends_a_layout_that_later_attributes_belong_to() {
+        let state = make_state();
+        let mut descriptor = create_gl_custom_render_pipeline_descriptor(&make_program(&state));
+        assert!(append_gl_custom_render_pipeline_vertex_buffer(
+            &mut descriptor,
+            8,
+            GlCustomVertexStepMode::Vertex
+        ));
+        assert!(append_gl_custom_render_pipeline_vertex_buffer(
+            &mut descriptor,
+            16,
+            GlCustomVertexStepMode::Instance
+        ));
+        append_gl_custom_render_pipeline_vertex_attribute(
+            &mut descriptor,
+            GlCustomVertexFormat::Float32x4,
+            0,
+            1,
+        );
+        assert!(descriptor.vertex_buffers[0].attributes.is_empty());
+        assert_eq!(descriptor.vertex_buffers[1].stride, 16);
+        assert_eq!(descriptor.vertex_buffers[1].attributes.len(), 1);
+    }
+}
+
 mod create_gl_custom_buffer {
     use super::*;
 
@@ -187,6 +343,44 @@ mod create_gl_custom_render_pipeline {
         let mut bad_mask = make_pipeline_descriptor(&state, 8);
         bad_mask.color_write_mask = 16;
         assert!(create_gl_custom_render_pipeline(&state, &bad_mask).is_none());
+    }
+}
+
+mod create_gl_custom_render_pipeline_descriptor {
+    use super::*;
+
+    #[test]
+    fn starts_empty_with_default_state_and_builds_a_pipeline() {
+        let mut state = make_state();
+        let mut descriptor = create_gl_custom_render_pipeline_descriptor(&make_program(&state));
+        assert!(descriptor.vertex_buffers.is_empty());
+        assert!(descriptor.uniform_blocks.is_empty());
+        assert!(descriptor.texture_units.is_empty());
+        assert_eq!(descriptor.topology, GlCustomPrimitiveTopology::TriangleList);
+        assert_eq!(descriptor.cull_mode, None);
+        assert_eq!(descriptor.front_face, GlCustomFrontFace::Ccw);
+        assert!(!descriptor.depth_write);
+        assert_eq!(descriptor.depth_compare, GlCustomCompareFunction::Always);
+        assert_eq!(descriptor.blend, None);
+        assert_eq!(descriptor.color_write_mask, GL_CUSTOM_COLOR_WRITE_ALL);
+        append_gl_custom_render_pipeline_vertex_buffer(
+            &mut descriptor,
+            8,
+            GlCustomVertexStepMode::Vertex,
+        );
+        append_gl_custom_render_pipeline_vertex_attribute(
+            &mut descriptor,
+            GlCustomVertexFormat::Float32x2,
+            0,
+            0,
+        );
+        let pipeline = create_gl_custom_render_pipeline(&state, &descriptor).unwrap();
+        let buffer = make_vertex_buffer(&state, 24);
+        with_draw(&mut state, |draw| {
+            assert!(set_gl_custom_draw_pipeline(draw, &pipeline));
+            assert!(set_gl_custom_draw_vertex_buffer(draw, 0, &buffer, 0));
+            assert!(draw_gl_custom(draw, 3, 1, 0, 0));
+        });
     }
 }
 
@@ -263,6 +457,30 @@ mod create_gl_custom_sampler {
     }
 }
 
+mod create_gl_custom_sampler_descriptor {
+    use super::*;
+
+    #[test]
+    fn filters_and_addresses_uniformly_and_creates_a_sampler() {
+        let state = make_state();
+        let descriptor = create_gl_custom_sampler_descriptor(
+            GlCustomFilterMode::Linear,
+            GlCustomAddressMode::MirrorRepeat,
+        );
+        assert_eq!(descriptor.mag_filter, GlCustomFilterMode::Linear);
+        assert_eq!(descriptor.min_filter, GlCustomFilterMode::Linear);
+        assert_eq!(descriptor.mipmap_filter, GlCustomFilterMode::Linear);
+        assert_eq!(descriptor.address_mode_u, GlCustomAddressMode::MirrorRepeat);
+        assert_eq!(descriptor.address_mode_v, GlCustomAddressMode::MirrorRepeat);
+        assert_eq!(descriptor.address_mode_w, GlCustomAddressMode::MirrorRepeat);
+        assert_eq!(descriptor.max_anisotropy, 1.0);
+        assert_eq!(descriptor.lod_min_clamp, 0.0);
+        assert_eq!(descriptor.lod_max_clamp, f32::INFINITY);
+        assert_eq!(descriptor.lod_bias, 0.0);
+        assert!(create_gl_custom_sampler(&state, &descriptor).is_some());
+    }
+}
+
 mod create_gl_custom_shader_program {
     use super::*;
 
@@ -295,6 +513,35 @@ mod create_gl_custom_texture {
         assert!(make_texture(&state, GlCustomTextureDimension::D2Array, 3, 1).is_some());
         assert_eq!(last_call("tex_storage_3d").integers[5], 3);
         assert!(make_texture(&state, GlCustomTextureDimension::D2, 1, 0).is_none());
+    }
+}
+
+mod create_gl_custom_texture_descriptor {
+    use super::*;
+
+    #[test]
+    fn carries_its_arguments_into_a_creatable_descriptor() {
+        let state = make_state();
+        let descriptor = create_gl_custom_texture_descriptor(
+            GlCustomTextureDimension::D2Array,
+            GlCustomTextureFormat::R8Unorm,
+            8,
+            4,
+            3,
+            2,
+        );
+        assert_eq!(
+            descriptor,
+            GlCustomTextureDescriptor {
+                dimension: GlCustomTextureDimension::D2Array,
+                format: GlCustomTextureFormat::R8Unorm,
+                width: 8,
+                height: 4,
+                depth_or_array_layers: 3,
+                mip_level_count: 2,
+            }
+        );
+        assert!(create_gl_custom_texture(&state, &descriptor).is_some());
     }
 }
 
@@ -768,6 +1015,112 @@ mod set_gl_custom_draw_viewport {
                 draw, 0.0, 0.0, 0.0, 6.0, 0.0, 1.0
             ));
         });
+    }
+}
+
+mod set_gl_custom_render_pipeline_blend {
+    use super::*;
+
+    #[test]
+    fn sets_separate_colour_and_alpha_components() {
+        let state = make_state();
+        let mut descriptor = create_gl_custom_render_pipeline_descriptor(&make_program(&state));
+        assert!(set_gl_custom_render_pipeline_blend(
+            &mut descriptor,
+            GlCustomBlendFactor::SrcAlpha,
+            GlCustomBlendFactor::OneMinusSrcAlpha,
+            GlCustomBlendOperation::Add,
+            GlCustomBlendFactor::One,
+            GlCustomBlendFactor::One,
+            GlCustomBlendOperation::Max,
+        ));
+        assert_eq!(
+            descriptor.blend,
+            Some(GlCustomBlendState {
+                color: GlCustomBlendComponent {
+                    src_factor: GlCustomBlendFactor::SrcAlpha,
+                    dst_factor: GlCustomBlendFactor::OneMinusSrcAlpha,
+                    operation: GlCustomBlendOperation::Add,
+                },
+                alpha: GlCustomBlendComponent {
+                    src_factor: GlCustomBlendFactor::One,
+                    dst_factor: GlCustomBlendFactor::One,
+                    operation: GlCustomBlendOperation::Max,
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn refuses_a_min_or_max_operation_with_factors_other_than_one() {
+        let state = make_state();
+        let mut descriptor = create_gl_custom_render_pipeline_descriptor(&make_program(&state));
+        assert!(!set_gl_custom_render_pipeline_blend(
+            &mut descriptor,
+            GlCustomBlendFactor::One,
+            GlCustomBlendFactor::One,
+            GlCustomBlendOperation::Add,
+            GlCustomBlendFactor::SrcAlpha,
+            GlCustomBlendFactor::One,
+            GlCustomBlendOperation::Min,
+        ));
+        assert_eq!(descriptor.blend, None);
+    }
+}
+
+mod set_gl_custom_render_pipeline_color_write_mask {
+    use super::*;
+
+    #[test]
+    fn sets_known_channel_bits_and_refuses_others() {
+        let state = make_state();
+        let mut descriptor = create_gl_custom_render_pipeline_descriptor(&make_program(&state));
+        assert!(set_gl_custom_render_pipeline_color_write_mask(
+            &mut descriptor,
+            5
+        ));
+        assert_eq!(descriptor.color_write_mask, 5);
+        assert!(!set_gl_custom_render_pipeline_color_write_mask(
+            &mut descriptor,
+            16
+        ));
+        assert_eq!(descriptor.color_write_mask, 5);
+    }
+}
+
+mod set_gl_custom_render_pipeline_depth {
+    use super::*;
+
+    #[test]
+    fn sets_the_depth_write_and_compare_function() {
+        let state = make_state();
+        let mut descriptor = create_gl_custom_render_pipeline_descriptor(&make_program(&state));
+        assert!(set_gl_custom_render_pipeline_depth(
+            &mut descriptor,
+            true,
+            GlCustomCompareFunction::LessEqual
+        ));
+        assert!(descriptor.depth_write);
+        assert_eq!(descriptor.depth_compare, GlCustomCompareFunction::LessEqual);
+    }
+}
+
+mod set_gl_custom_render_pipeline_primitive {
+    use super::*;
+
+    #[test]
+    fn sets_the_topology_cull_mode_and_front_face() {
+        let state = make_state();
+        let mut descriptor = create_gl_custom_render_pipeline_descriptor(&make_program(&state));
+        assert!(set_gl_custom_render_pipeline_primitive(
+            &mut descriptor,
+            GlCustomPrimitiveTopology::LineStrip,
+            Some(GlCustomFace::Back),
+            GlCustomFrontFace::Cw
+        ));
+        assert_eq!(descriptor.topology, GlCustomPrimitiveTopology::LineStrip);
+        assert_eq!(descriptor.cull_mode, Some(GlCustomFace::Back));
+        assert_eq!(descriptor.front_face, GlCustomFrontFace::Cw);
     }
 }
 
