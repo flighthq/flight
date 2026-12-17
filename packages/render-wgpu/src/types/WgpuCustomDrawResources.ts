@@ -15,6 +15,7 @@ import type {
 } from './WgpuRenderPipeline.ts';
 import type { WgpuCompareFunction, WgpuSampler } from './WgpuSampler.ts';
 import type { WgpuShaderModule } from './WgpuShaderModule.ts';
+import type { WgpuTextureFormat } from './WgpuTextureFormat.ts';
 import type { WgpuTextureView, WgpuTextureViewDimension } from './WgpuTextureView.ts';
 
 // What a custom buffer is read as, combined with `|`. Every custom buffer can also be written with
@@ -137,4 +138,17 @@ export interface WgpuCustomDrawRecorder {
   pipeline: WgpuCustomPipelineShape | null;
   readonly target: Readonly<WgpuCustomDrawTarget>;
   vertexBuffers: Map<number, number>;
+}
+
+// The caller-owned description of one native texture. Plain data: nothing is allocated on a device until
+// createWgpuTexture. A cube is 6 square layers and a cube array a multiple of 6; the dimension is checked
+// against the layer count and shape when a texture is created. A mipLevelCount of 0 requests the full
+// chain down to 1x1 (1x1x1 for a volume), and a null format uses the render state's own format.
+export interface WgpuCustomTextureDescriptor {
+  depthOrArrayLayers: number;
+  dimension: WgpuTextureViewDimension;
+  format: WgpuTextureFormat | null;
+  height: number;
+  mipLevelCount: number;
+  width: number;
 }

@@ -143,7 +143,9 @@ function makeDevice(): WgpuDevice {
     limits: {
       maxBindGroups: 4,
       maxBufferSize: 268435456,
+      maxTextureArrayLayers: 256,
       maxTextureDimension2D: 8192,
+      maxTextureDimension3D: 2048,
       maxVertexBuffers: 8,
       minStorageBufferOffsetAlignment: 256,
       minUniformBufferOffsetAlignment: 256,

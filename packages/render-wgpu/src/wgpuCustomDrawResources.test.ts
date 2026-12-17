@@ -1,4 +1,5 @@
 import type {
+  WgpuCustomTextureDescriptor,
   WgpuBuffer,
   WgpuCustomBindGroup,
   WgpuCustomBindGroupLayout,
@@ -6,7 +7,7 @@ import type {
   WgpuRenderState,
   WgpuTexture,
 } from './contract.render-wgpu-types.ts';
-import { WgpuCustomBufferUsage, WgpuShaderStage } from './contract.render-wgpu-types.ts';
+import { WgpuCustomBufferUsage, WgpuShaderStage, WgpuTextureUsage } from './contract.render-wgpu-types.ts';
 import {
   appendWgpuBindGroupBuffer,
   appendWgpuBindGroupLayoutBuffer,
@@ -26,10 +27,13 @@ import {
   createWgpuRenderPipelineDescriptor,
   createWgpuSampler,
   createWgpuShaderModule,
+  createWgpuTexture,
+  createWgpuTextureDescriptor,
   createWgpuTextureView,
   drawWgpuCustom,
   drawWgpuCustomIndexed,
   drawWgpuCustomTriangles,
+  generateWgpuTextureMipmaps,
   setWgpuCustomDrawBindGroup,
   setWgpuCustomDrawIndexBuffer,
   setWgpuCustomDrawPipeline,
@@ -39,7 +43,12 @@ import {
   setWgpuRenderPipelineBlend,
   setWgpuRenderPipelineDepth,
   setWgpuRenderPipelinePrimitive,
+  setWgpuTextureDescriptorDepthOrArrayLayers,
+  setWgpuTextureDescriptorDimension,
+  setWgpuTextureDescriptorFormat,
+  setWgpuTextureDescriptorMipLevelCount,
   writeWgpuBuffer,
+  writeWgpuTexture,
 } from './wgpuCustomDrawResources.ts';
 import type { WgpuCustomDraw } from './wgpuRenderPass.ts';
 import {
@@ -339,6 +348,45 @@ describe('createWgpuShaderModule', () => {
   });
 });
 
+describe('createWgpuTexture', () => {
+  it('creates layered, cube and volume textures with their chains', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const cube = createWgpuTexture(state, textureDescriptor('cube', 6, 0, 'rgba8unorm'))!;
+    expect(cube.depthOrArrayLayers).toBe(6);
+    expect(cube.mipLevelCount).toBe(4);
+    expect(cube.usage & WgpuTextureUsage.RENDER_ATTACHMENT).not.toBe(0);
+    const volume = createWgpuTexture(state, textureDescriptor('3d', 4, 0, 'rgba8unorm'))!;
+    expect(volume.dimension).toBe('3d');
+    expect(volume.mipLevelCount).toBe(4);
+    expect(volume.usage & WgpuTextureUsage.RENDER_ATTACHMENT).toBe(0);
+    expect(createWgpuTexture(state, textureDescriptor('2d', 1, 1, null))!.format).toBe(state.format);
+  });
+
+  it('refuses an inconsistent layer count or a chain longer than the full one', async () => {
+    const state = await createWgpuRenderStateForTest();
+    expect(createWgpuTexture(state, textureDescriptor('cube', 5, 1, 'rgba8unorm'))).toBeNull();
+    expect(createWgpuTexture(state, textureDescriptor('cube-array', 9, 1, 'rgba8unorm'))).toBeNull();
+    expect(createWgpuTexture(state, textureDescriptor('2d', 2, 1, 'rgba8unorm'))).toBeNull();
+    expect(createWgpuTexture(state, textureDescriptor('cube', 6, 5, 'rgba8unorm'))).toBeNull();
+    expect(createWgpuTexture(state, textureDescriptor('cube', 6, 4, 'rgba8unorm'))).not.toBeNull();
+  });
+});
+
+describe('createWgpuTextureDescriptor', () => {
+  it('describes a one-level, one-layer 2D texture in the state format', () => {
+    expect(createWgpuTextureDescriptor(8, 4)).toEqual({
+      depthOrArrayLayers: 1,
+      dimension: '2d',
+      format: null,
+      height: 4,
+      mipLevelCount: 1,
+      width: 8,
+    });
+    expect(createWgpuTextureDescriptor(0, 4)).toBeNull();
+    expect(createWgpuTextureDescriptor(8, 0)).toBeNull();
+  });
+});
+
 describe('createWgpuTextureView', () => {
   it('views a level and layer range of a compatible dimension', async () => {
     const state = await createWgpuRenderStateForTest();
@@ -404,6 +452,23 @@ describe('drawWgpuCustomTriangles', () => {
       expect(encode).toHaveBeenLastCalledWith(3, 1, 0, 0);
       expect(drawWgpuCustom(draw, 6, 1, 0, 0)).toBe(false);
     });
+  });
+});
+
+describe('generateWgpuTextureMipmaps', () => {
+  it('renders a full chain and refuses a partial one or an unfilterable format', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const full = createWgpuTexture(state, textureDescriptor('cube', 6, 0, 'rgba8unorm'))!;
+    const submit = vi.spyOn(state.device.queue, 'submit');
+    expect(generateWgpuTextureMipmaps(state, full)).toBe(true);
+    expect(submit).toHaveBeenCalledTimes(1);
+    const partial = createWgpuTexture(state, textureDescriptor('cube', 6, 2, 'rgba8unorm'))!;
+    expect(generateWgpuTextureMipmaps(state, partial)).toBe(false);
+    const float = createWgpuTexture(state, textureDescriptor('cube', 6, 0, 'rgba32float'))!;
+    expect(generateWgpuTextureMipmaps(state, float)).toBe(false);
+    const volume = createWgpuTexture(state, textureDescriptor('3d', 8, 0, null))!;
+    expect(generateWgpuTextureMipmaps(state, volume)).toBe(false);
+    expect(submit).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -521,6 +586,44 @@ describe('setWgpuRenderPipelinePrimitive', () => {
   });
 });
 
+describe('setWgpuTextureDescriptorDepthOrArrayLayers', () => {
+  it('refuses zero without a change', () => {
+    const descriptor = createWgpuTextureDescriptor(8, 8)!;
+    expect(setWgpuTextureDescriptorDepthOrArrayLayers(descriptor, 6)).toBe(true);
+    expect(setWgpuTextureDescriptorDepthOrArrayLayers(descriptor, 0)).toBe(false);
+    expect(descriptor.depthOrArrayLayers).toBe(6);
+  });
+});
+
+describe('setWgpuTextureDescriptorDimension', () => {
+  it('refuses one dimension without a change', () => {
+    const descriptor = createWgpuTextureDescriptor(8, 8)!;
+    expect(setWgpuTextureDescriptorDimension(descriptor, 'cube-array')).toBe(true);
+    expect(setWgpuTextureDescriptorDimension(descriptor, '1d')).toBe(false);
+    expect(descriptor.dimension).toBe('cube-array');
+  });
+});
+
+describe('setWgpuTextureDescriptorFormat', () => {
+  it('refuses depth and compressed formats without a change', () => {
+    const descriptor = createWgpuTextureDescriptor(8, 8)!;
+    expect(setWgpuTextureDescriptorFormat(descriptor, 'rg8unorm')).toBe(true);
+    expect(setWgpuTextureDescriptorFormat(descriptor, 'depth32float')).toBe(false);
+    expect(setWgpuTextureDescriptorFormat(descriptor, 'bc1-rgba-unorm')).toBe(false);
+    expect(descriptor.format).toBe('rg8unorm');
+    expect(setWgpuTextureDescriptorFormat(descriptor, null)).toBe(true);
+    expect(descriptor.format).toBeNull();
+  });
+});
+
+describe('setWgpuTextureDescriptorMipLevelCount', () => {
+  it('sets any count, and zero requests the full chain', () => {
+    const descriptor = createWgpuTextureDescriptor(8, 8)!;
+    expect(setWgpuTextureDescriptorMipLevelCount(descriptor, 0)).toBe(true);
+    expect(descriptor.mipLevelCount).toBe(0);
+  });
+});
+
 describe('writeWgpuBuffer', () => {
   it('writes aligned ranges inside the buffer', async () => {
     const state = await createWgpuRenderStateForTest();
@@ -533,3 +636,39 @@ describe('writeWgpuBuffer', () => {
     expect(writeWgpuBuffer(state, buffer, 0, new Uint8Array(0))).toBe(false);
   });
 });
+
+describe('writeWgpuTexture', () => {
+  it('writes a region of one level and layer and refuses one outside it', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const cube = createWgpuTexture(state, textureDescriptor('cube', 6, 0, 'rgba8unorm'))!;
+    const write = vi.spyOn(state.device.queue, 'writeTexture');
+    const face = new Uint8Array(4 * 4 * 4);
+    expect(writeWgpuTexture(state, cube, 1, 0, 0, 3, 4, 4, 1, face, 16, 4)).toBe(true);
+    expect(write).toHaveBeenLastCalledWith(
+      { mipLevel: 1, origin: { x: 0, y: 0, z: 3 }, texture: cube },
+      face,
+      { bytesPerRow: 16, offset: 0, rowsPerImage: 4 },
+      { depthOrArrayLayers: 1, height: 4, width: 4 },
+    );
+    expect(writeWgpuTexture(state, cube, 1, 1, 0, 3, 4, 4, 1, face, 16, 4)).toBe(false);
+    expect(writeWgpuTexture(state, cube, 0, 0, 0, 5, 4, 4, 2, face, 16, 4)).toBe(false);
+    expect(writeWgpuTexture(state, cube, 4, 0, 0, 0, 1, 1, 1, face, 4, 1)).toBe(false);
+    expect(writeWgpuTexture(state, cube, 1, 0, 0, 3, 4, 4, 1, face, 12, 4)).toBe(false);
+    expect(writeWgpuTexture(state, cube, 1, 0, 0, 3, 4, 4, 1, face.subarray(1), 16, 4)).toBe(false);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+});
+
+function textureDescriptor(
+  dimension: WgpuCustomTextureDescriptor['dimension'],
+  layers: number,
+  levels: number,
+  format: WgpuCustomTextureDescriptor['format'],
+): WgpuCustomTextureDescriptor {
+  const descriptor = createWgpuTextureDescriptor(8, 8)!;
+  setWgpuTextureDescriptorDimension(descriptor, dimension);
+  setWgpuTextureDescriptorDepthOrArrayLayers(descriptor, layers);
+  setWgpuTextureDescriptorMipLevelCount(descriptor, levels);
+  setWgpuTextureDescriptorFormat(descriptor, format);
+  return descriptor;
+}

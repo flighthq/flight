@@ -21,12 +21,14 @@ import type {
   WgpuCustomPipelineShape,
   WgpuCustomRenderPipeline,
   WgpuCustomRenderPipelineDescriptor,
+  WgpuCustomTextureDescriptor,
   WgpuIndexFormat,
   WgpuRenderPassEncoder,
   WgpuRenderState,
   WgpuSampler,
   WgpuShaderModule,
   WgpuTexture,
+  WgpuTextureFormat,
   WgpuTextureView,
   WgpuTextureViewDimension,
   WgpuAddressMode,
@@ -40,7 +42,13 @@ import type {
   WgpuVertexFormat,
   WgpuVertexStepMode,
 } from './contract.render-wgpu-types.ts';
-import { WgpuBufferUsage, WgpuCustomBufferUsage, WgpuShaderStage } from './contract.render-wgpu-types.ts';
+import {
+  WgpuBufferUsage,
+  WgpuCustomBufferUsage,
+  WgpuShaderStage,
+  WgpuTextureUsage,
+} from './contract.render-wgpu-types.ts';
+import { generateWgpuMipmaps, getWgpuMipLevelCount } from './wgpuMipmap.ts';
 import { getWgpuCustomDrawTarget } from './wgpuRenderPass.ts';
 import type { WgpuCustomDraw } from './wgpuRenderPass.ts';
 import { getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
@@ -331,6 +339,53 @@ export function createWgpuShaderModule(state: WgpuRenderState, wgsl: string): Wg
   return state.device.createShaderModule({ code: wgsl });
 }
 
+// A 2D texture has exactly 1 layer, a cube exactly 6 square layers and a cube array a positive multiple of
+// 6 square layers; the mip level count may not exceed the full chain, and every extent must fit the
+// device's limits. 2D, 2D-array and cube textures support sampling, render attachment and copies; a volume
+// texture supports sampling and copies. Otherwise null.
+export function createWgpuTexture(
+  state: WgpuRenderState,
+  descriptor: Readonly<WgpuCustomTextureDescriptor>,
+): WgpuTexture | null {
+  const { depthOrArrayLayers: layers, dimension, height, width } = descriptor;
+  const square = width === height;
+  const consistent =
+    dimension === '2d'
+      ? layers === 1
+      : dimension === 'cube'
+        ? square && layers === 6
+        : dimension === 'cube-array'
+          ? square && layers % 6 === 0
+          : dimension === '2d-array' || dimension === '3d';
+  const volume = dimension === '3d';
+  const fullChain = volume
+    ? 1 + Math.floor(Math.log2(Math.max(1, width, height, layers)))
+    : getWgpuMipLevelCount(width, height);
+  const mipLevelCount = descriptor.mipLevelCount === 0 ? fullChain : descriptor.mipLevelCount;
+  if (width <= 0 || height <= 0 || layers <= 0 || !consistent || mipLevelCount > fullChain) return null;
+  const limits = state.device.limits;
+  const withinLimits = volume
+    ? Math.max(width, height, layers) <= limits.maxTextureDimension3D
+    : Math.max(width, height) <= limits.maxTextureDimension2D && layers <= limits.maxTextureArrayLayers;
+  if (!withinLimits) return null;
+  let usage = WgpuTextureUsage.COPY_SRC | WgpuTextureUsage.COPY_DST | WgpuTextureUsage.TEXTURE_BINDING;
+  if (!volume) usage |= WgpuTextureUsage.RENDER_ATTACHMENT;
+  return state.device.createTexture({
+    dimension: volume ? '3d' : '2d',
+    format: descriptor.format ?? state.format,
+    mipLevelCount,
+    size: [width, height, layers],
+    textureBindingViewDimension: dimension,
+    usage,
+  });
+}
+
+// A zero extent returns null.
+export function createWgpuTextureDescriptor(width: number, height: number): WgpuCustomTextureDescriptor | null {
+  if (width <= 0 || height <= 0) return null;
+  return { depthOrArrayLayers: 1, dimension: '2d', format: null, height, mipLevelCount: 1, width };
+}
+
 // The view covers `mipLevelCount` levels from `baseMipLevel` and `arrayLayerCount` layers from
 // `baseArrayLayer`; a count of 0 covers the rest. `dimension` must fit the texture and its layer range:
 // 2D takes one layer, a cube six square layers and a cube array a multiple of six. Otherwise null.
@@ -435,6 +490,23 @@ export function drawWgpuCustomTriangles(draw: WgpuCustomDraw, wgsl: string, vert
   encoder.setStencilReference(target.stencilReference);
   encoder.setPipeline(pipeline);
   encoder.draw(vertexCount, 1, 0, 0);
+  return true;
+}
+
+// Renders every layer's levels 1 and up and submits them on the state's queue. The texture must be a 2D,
+// 2D-array or cube texture created with its full mip chain and render attachment use, in a filterable,
+// renderable format (rgba32float is neither). A single-level texture returns true without work.
+export function generateWgpuTextureMipmaps(state: WgpuRenderState, texture: WgpuTexture): boolean {
+  const { format, height, width } = texture;
+  if (
+    texture.dimension !== '2d' ||
+    texture.mipLevelCount !== getWgpuMipLevelCount(width, height) ||
+    format === 'rgba32float' ||
+    (texture.usage & WgpuTextureUsage.RENDER_ATTACHMENT) === 0
+  ) {
+    return false;
+  }
+  if (texture.mipLevelCount > 1) generateWgpuMipmaps(state, texture, width, height, format);
   return true;
 }
 
@@ -569,43 +641,6 @@ export function setWgpuRenderPipelineBlend(
   return true;
 }
 
-// Draws share the depth of Flight's pass, so a depth test sees what earlier draws in the pass wrote.
-export function setWgpuRenderPipelineDepth(
-  descriptor: WgpuCustomRenderPipelineDescriptor,
-  write: boolean,
-  compare: WgpuCompareFunction,
-): boolean {
-  descriptor.depthCompare = compare;
-  descriptor.depthWrite = write;
-  return true;
-}
-
-export function setWgpuRenderPipelinePrimitive(
-  descriptor: WgpuCustomRenderPipelineDescriptor,
-  topology: WgpuPrimitiveTopology,
-  cullMode: WgpuCullMode,
-  frontFace: WgpuFrontFace,
-): boolean {
-  descriptor.topology = topology;
-  descriptor.cullMode = cullMode;
-  descriptor.frontFace = frontFace;
-  return true;
-}
-
-// The write is ordered before the state's next submission. `offset` and the byte length are multiples of
-// 4 and stay inside the buffer; anything else returns false and writes nothing.
-export function writeWgpuBuffer(
-  state: WgpuRenderState,
-  buffer: WgpuBuffer,
-  offset: number,
-  bytes: Readonly<Uint8Array>,
-): boolean {
-  const length = bytes.byteLength;
-  if (length === 0 || offset % 4 !== 0 || length % 4 !== 0 || offset + length > buffer.size) return false;
-  state.device.queue.writeBuffer(buffer, offset, bytes as Uint8Array<ArrayBuffer>);
-  return true;
-}
-
 function appendLayoutEntry(
   descriptor: WgpuCustomBindGroupLayoutDescriptor,
   binding: number,
@@ -706,3 +741,146 @@ const _vertexFormatSizes: Readonly<Record<WgpuVertexFormat, number>> = {
   unorm8x4: 4,
   'unorm8x4-bgra': 4,
 };
+
+// Draws share the depth of Flight's pass, so a depth test sees what earlier draws in the pass wrote.
+export function setWgpuRenderPipelineDepth(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  write: boolean,
+  compare: WgpuCompareFunction,
+): boolean {
+  descriptor.depthCompare = compare;
+  descriptor.depthWrite = write;
+  return true;
+}
+
+export function setWgpuRenderPipelinePrimitive(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  topology: WgpuPrimitiveTopology,
+  cullMode: WgpuCullMode,
+  frontFace: WgpuFrontFace,
+): boolean {
+  descriptor.topology = topology;
+  descriptor.cullMode = cullMode;
+  descriptor.frontFace = frontFace;
+  return true;
+}
+
+// Zero returns false without a change.
+export function setWgpuTextureDescriptorDepthOrArrayLayers(
+  descriptor: WgpuCustomTextureDescriptor,
+  depthOrArrayLayers: number,
+): boolean {
+  if (depthOrArrayLayers <= 0) return false;
+  descriptor.depthOrArrayLayers = depthOrArrayLayers;
+  return true;
+}
+
+// A 1D dimension returns false without a change.
+export function setWgpuTextureDescriptorDimension(
+  descriptor: WgpuCustomTextureDescriptor,
+  dimension: WgpuTextureViewDimension,
+): boolean {
+  if (dimension === '1d') return false;
+  descriptor.dimension = dimension;
+  return true;
+}
+
+// Null uses the render state's format. A depth, stencil or block-compressed format returns false without a
+// change: such textures cannot be written as texel rows or render their own mip chains.
+export function setWgpuTextureDescriptorFormat(
+  descriptor: WgpuCustomTextureDescriptor,
+  format: WgpuTextureFormat | null,
+): boolean {
+  if (format !== null && getTexelByteSize(format) === null) return false;
+  descriptor.format = format;
+  return true;
+}
+
+// 0 requests the full chain; a count longer than the full chain is refused when a texture is created.
+export function setWgpuTextureDescriptorMipLevelCount(
+  descriptor: WgpuCustomTextureDescriptor,
+  mipLevelCount: number,
+): boolean {
+  descriptor.mipLevelCount = mipLevelCount;
+  return true;
+}
+
+// The write is ordered before the state's next submission. `offset` and the byte length are multiples of
+// 4 and stay inside the buffer; anything else returns false and writes nothing.
+export function writeWgpuBuffer(
+  state: WgpuRenderState,
+  buffer: WgpuBuffer,
+  offset: number,
+  bytes: Readonly<Uint8Array>,
+): boolean {
+  const length = bytes.byteLength;
+  if (length === 0 || offset % 4 !== 0 || length % 4 !== 0 || offset + length > buffer.size) return false;
+  state.device.queue.writeBuffer(buffer, offset, bytes as Uint8Array<ArrayBuffer>);
+  return true;
+}
+
+// The region starts at x, y and layer or depth slice z and spans width by height texels over depthOrLayers
+// slices; bytesPerRow and rowsPerImage give the source layout, and bytes must reach the last texel. The
+// upload is ordered before the state's next submission. An empty or out-of-bounds region, a missing mip
+// level or a short layout or byte length returns false and writes nothing.
+export function writeWgpuTexture(
+  state: WgpuRenderState,
+  texture: WgpuTexture,
+  mipLevel: number,
+  x: number,
+  y: number,
+  z: number,
+  width: number,
+  height: number,
+  depthOrLayers: number,
+  bytes: Readonly<Uint8Array>,
+  bytesPerRow: number,
+  rowsPerImage: number,
+): boolean {
+  if (mipLevel >= texture.mipLevelCount || width <= 0 || height <= 0 || depthOrLayers <= 0) return false;
+  const texelSize = getTexelByteSize(texture.format);
+  if (texelSize === null) return false;
+  const levelWidth = Math.max(1, texture.width >> mipLevel);
+  const levelHeight = Math.max(1, texture.height >> mipLevel);
+  const levelDepth =
+    texture.dimension === '3d' ? Math.max(1, texture.depthOrArrayLayers >> mipLevel) : texture.depthOrArrayLayers;
+  const fits = (origin: number, extent: number, limit: number): boolean => origin >= 0 && origin + extent <= limit;
+  if (!fits(x, width, levelWidth) || !fits(y, height, levelHeight) || !fits(z, depthOrLayers, levelDepth)) {
+    return false;
+  }
+  const rowLength = width * texelSize;
+  if (bytesPerRow < rowLength || rowsPerImage < height) return false;
+  const required = bytesPerRow * (rowsPerImage * (depthOrLayers - 1) + (height - 1)) + rowLength;
+  if (bytes.byteLength < required) return false;
+  state.device.queue.writeTexture(
+    { mipLevel, origin: { x, y, z }, texture },
+    bytes as Uint8Array<ArrayBuffer>,
+    { bytesPerRow, offset: 0, rowsPerImage },
+    { depthOrArrayLayers: depthOrLayers, height, width },
+  );
+  return true;
+}
+
+// The bytes one texel of an uncompressed color format occupies; null for depth, stencil and
+// block-compressed formats.
+function getTexelByteSize(format: WgpuTextureFormat): number | null {
+  for (const [prefix, size] of TEXEL_BYTE_SIZES) if (format.startsWith(prefix)) return size;
+  return null;
+}
+
+// Uncompressed color formats by spelling prefix, longest-first where prefixes overlap.
+const TEXEL_BYTE_SIZES: readonly (readonly [prefix: string, size: number])[] = [
+  ['rgba32', 16],
+  ['rgba16', 8],
+  ['rg32', 8],
+  ['rgba8', 4],
+  ['bgra8', 4],
+  ['rgb10a2', 4],
+  ['rgb9e5', 4],
+  ['rg11b10', 4],
+  ['rg16', 4],
+  ['r32', 4],
+  ['rg8', 2],
+  ['r16', 2],
+  ['r8', 1],
+];

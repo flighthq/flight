@@ -1078,6 +1078,21 @@ pub struct WgpuCustomDrawRecorder {
     pub(crate) vertex_buffers: std::collections::BTreeMap<u32, u64>,
 }
 
+/// The caller-owned description of one native texture (TS `WgpuCustomTextureDescriptor`). Plain
+/// data: nothing is allocated on a device until `create_wgpu_texture`. A cube is 6 square layers and
+/// a cube array a multiple of 6; `dimension` is checked against the layer count and shape when a
+/// texture is created. A `mip_level_count` of 0 requests the full chain down to 1x1 (1x1x1 for a
+/// volume), and a `format` of `None` uses the render state's own format.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WgpuCustomTextureDescriptor {
+    pub depth_or_array_layers: u32,
+    pub dimension: wgpu::TextureViewDimension,
+    pub format: Option<wgpu::TextureFormat>,
+    pub height: u32,
+    pub mip_level_count: u32,
+    pub width: u32,
+}
+
 /// The enclosing pass state one begin/end bracket saves and restores (TS `WgpuSavedPassState`).
 #[derive(Clone)]
 pub struct WgpuSavedPassState {

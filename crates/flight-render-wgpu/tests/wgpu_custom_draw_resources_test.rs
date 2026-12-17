@@ -1315,3 +1315,235 @@ mod write_wgpu_buffer {
         assert!(!write_wgpu_buffer(&state, &buffer, 0, &[]));
     }
 }
+
+// A texture created from a descriptor of the given dimension, layers, levels and format.
+fn descriptor_texture(
+    state: &WgpuRenderState,
+    dimension: wgpu::TextureViewDimension,
+    layers: u32,
+    levels: u32,
+    format: Option<wgpu::TextureFormat>,
+) -> Option<wgpu::Texture> {
+    let mut descriptor = create_wgpu_texture_descriptor(8, 8).unwrap();
+    set_wgpu_texture_descriptor_dimension(&mut descriptor, dimension);
+    set_wgpu_texture_descriptor_depth_or_array_layers(&mut descriptor, layers);
+    set_wgpu_texture_descriptor_mip_level_count(&mut descriptor, levels);
+    set_wgpu_texture_descriptor_format(&mut descriptor, format);
+    return create_wgpu_texture(state, &descriptor);
+}
+
+mod create_wgpu_texture {
+    use super::*;
+
+    #[test]
+    fn creates_layered_cube_and_volume_textures_with_their_chains() {
+        let state = create_wgpu_render_state_for_test(None);
+        let rgba = Some(wgpu::TextureFormat::Rgba8Unorm);
+        let cube =
+            descriptor_texture(&state, wgpu::TextureViewDimension::Cube, 6, 0, rgba).unwrap();
+        assert_eq!(cube.depth_or_array_layers(), 6);
+        assert_eq!(cube.mip_level_count(), 4);
+        assert!(
+            cube.usage()
+                .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
+        );
+        let volume =
+            descriptor_texture(&state, wgpu::TextureViewDimension::D3, 4, 0, rgba).unwrap();
+        assert_eq!(volume.dimension(), wgpu::TextureDimension::D3);
+        assert_eq!(volume.mip_level_count(), 4);
+        assert!(
+            !volume
+                .usage()
+                .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
+        );
+        let own = descriptor_texture(&state, wgpu::TextureViewDimension::D2, 1, 1, None).unwrap();
+        assert_eq!(own.format(), state.format);
+    }
+
+    #[test]
+    fn refuses_an_inconsistent_layer_count_or_a_chain_longer_than_the_full_one() {
+        let state = create_wgpu_render_state_for_test(None);
+        let rgba = Some(wgpu::TextureFormat::Rgba8Unorm);
+        let cube = wgpu::TextureViewDimension::Cube;
+        assert!(descriptor_texture(&state, cube, 5, 1, rgba).is_none());
+        assert!(
+            descriptor_texture(&state, wgpu::TextureViewDimension::CubeArray, 9, 1, rgba).is_none()
+        );
+        assert!(descriptor_texture(&state, wgpu::TextureViewDimension::D2, 2, 1, rgba).is_none());
+        assert!(descriptor_texture(&state, cube, 6, 5, rgba).is_none());
+        assert!(descriptor_texture(&state, cube, 6, 4, rgba).is_some());
+    }
+}
+
+mod create_wgpu_texture_descriptor {
+    use super::*;
+
+    #[test]
+    fn describes_one_level_one_layer_2d_texture_in_the_state_format() {
+        let descriptor = create_wgpu_texture_descriptor(8, 4).unwrap();
+        assert_eq!(
+            descriptor,
+            WgpuCustomTextureDescriptor {
+                depth_or_array_layers: 1,
+                dimension: wgpu::TextureViewDimension::D2,
+                format: None,
+                height: 4,
+                mip_level_count: 1,
+                width: 8,
+            }
+        );
+        assert!(create_wgpu_texture_descriptor(0, 4).is_none());
+        assert!(create_wgpu_texture_descriptor(8, 0).is_none());
+    }
+}
+
+mod generate_wgpu_texture_mipmaps {
+    use super::*;
+
+    #[test]
+    fn renders_a_full_chain_and_refuses_a_partial_one_or_an_unfilterable_format() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let cube = wgpu::TextureViewDimension::Cube;
+        let full =
+            descriptor_texture(&state, cube, 6, 0, Some(wgpu::TextureFormat::Rgba8Unorm)).unwrap();
+        assert!(generate_wgpu_texture_mipmaps(&mut state, &full));
+        let partial =
+            descriptor_texture(&state, cube, 6, 2, Some(wgpu::TextureFormat::Rgba8Unorm)).unwrap();
+        assert!(!generate_wgpu_texture_mipmaps(&mut state, &partial));
+        let float =
+            descriptor_texture(&state, cube, 6, 0, Some(wgpu::TextureFormat::Rgba32Float)).unwrap();
+        assert!(!generate_wgpu_texture_mipmaps(&mut state, &float));
+        let volume =
+            descriptor_texture(&state, wgpu::TextureViewDimension::D3, 8, 0, None).unwrap();
+        assert!(!generate_wgpu_texture_mipmaps(&mut state, &volume));
+        let single =
+            descriptor_texture(&state, wgpu::TextureViewDimension::D2, 1, 1, None).unwrap();
+        assert!(!generate_wgpu_texture_mipmaps(&mut state, &single));
+    }
+}
+
+mod set_wgpu_texture_descriptor_depth_or_array_layers {
+    use super::*;
+
+    #[test]
+    fn refuses_zero_without_a_change() {
+        let mut descriptor = create_wgpu_texture_descriptor(8, 8).unwrap();
+        assert!(set_wgpu_texture_descriptor_depth_or_array_layers(
+            &mut descriptor,
+            6
+        ));
+        assert!(!set_wgpu_texture_descriptor_depth_or_array_layers(
+            &mut descriptor,
+            0
+        ));
+        assert_eq!(descriptor.depth_or_array_layers, 6);
+    }
+}
+
+mod set_wgpu_texture_descriptor_dimension {
+    use super::*;
+
+    #[test]
+    fn refuses_one_dimension_without_a_change() {
+        let mut descriptor = create_wgpu_texture_descriptor(8, 8).unwrap();
+        assert!(set_wgpu_texture_descriptor_dimension(
+            &mut descriptor,
+            wgpu::TextureViewDimension::CubeArray
+        ));
+        assert!(!set_wgpu_texture_descriptor_dimension(
+            &mut descriptor,
+            wgpu::TextureViewDimension::D1
+        ));
+        assert_eq!(descriptor.dimension, wgpu::TextureViewDimension::CubeArray);
+    }
+}
+
+mod set_wgpu_texture_descriptor_format {
+    use super::*;
+
+    #[test]
+    fn refuses_depth_and_compressed_formats_without_a_change() {
+        let mut descriptor = create_wgpu_texture_descriptor(8, 8).unwrap();
+        assert!(set_wgpu_texture_descriptor_format(
+            &mut descriptor,
+            Some(wgpu::TextureFormat::Rg8Unorm)
+        ));
+        assert!(!set_wgpu_texture_descriptor_format(
+            &mut descriptor,
+            Some(wgpu::TextureFormat::Depth32Float)
+        ));
+        assert!(!set_wgpu_texture_descriptor_format(
+            &mut descriptor,
+            Some(wgpu::TextureFormat::Bc1RgbaUnorm)
+        ));
+        assert_eq!(descriptor.format, Some(wgpu::TextureFormat::Rg8Unorm));
+        assert!(set_wgpu_texture_descriptor_format(&mut descriptor, None));
+        assert_eq!(descriptor.format, None);
+    }
+}
+
+mod set_wgpu_texture_descriptor_mip_level_count {
+    use super::*;
+
+    #[test]
+    fn sets_any_count_and_zero_requests_the_full_chain() {
+        let mut descriptor = create_wgpu_texture_descriptor(8, 8).unwrap();
+        assert!(set_wgpu_texture_descriptor_mip_level_count(
+            &mut descriptor,
+            0
+        ));
+        assert_eq!(descriptor.mip_level_count, 0);
+    }
+}
+
+mod write_wgpu_texture {
+    use super::*;
+
+    #[test]
+    fn writes_a_region_of_one_level_and_layer_and_refuses_one_outside_it() {
+        let state = create_wgpu_render_state_for_test(None);
+        let cube = descriptor_texture(
+            &state,
+            wgpu::TextureViewDimension::Cube,
+            6,
+            0,
+            Some(wgpu::TextureFormat::Rgba8Unorm),
+        )
+        .unwrap();
+        let face = vec![255u8; 4 * 4 * 4];
+        assert!(write_wgpu_texture(
+            &state, &cube, 1, 0, 0, 3, 4, 4, 1, &face, 16, 4
+        ));
+        assert!(!write_wgpu_texture(
+            &state, &cube, 1, 1, 0, 3, 4, 4, 1, &face, 16, 4
+        ));
+        assert!(!write_wgpu_texture(
+            &state, &cube, 0, 0, 0, 5, 4, 4, 2, &face, 16, 4
+        ));
+        assert!(!write_wgpu_texture(
+            &state, &cube, 4, 0, 0, 0, 1, 1, 1, &face, 4, 1
+        ));
+        assert!(!write_wgpu_texture(
+            &state, &cube, 1, 0, 0, 3, 4, 4, 1, &face, 12, 4
+        ));
+        let short = vec![255u8; 4 * 4 * 4 - 1];
+        assert!(!write_wgpu_texture(
+            &state, &cube, 1, 0, 0, 3, 4, 4, 1, &short, 16, 4
+        ));
+    }
+
+    #[test]
+    fn refuses_a_texture_from_another_device() {
+        let state = create_wgpu_render_state_for_test(None);
+        let other = create_wgpu_render_state_for_test(None);
+        let foreign =
+            descriptor_texture(&other, wgpu::TextureViewDimension::D2, 1, 1, None).unwrap();
+        let texels = vec![255u8; 8 * 8 * 4];
+        assert!(!write_wgpu_texture(
+            &state, &foreign, 0, 0, 0, 0, 8, 8, 1, &texels, 32, 8
+        ));
+        assert!(write_wgpu_texture(
+            &other, &foreign, 0, 0, 0, 0, 8, 8, 1, &texels, 32, 8
+        ));
+    }
+}

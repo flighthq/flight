@@ -43,6 +43,8 @@ export interface WgpuTexture {
   readonly mipLevelCount: number;
   // Samples per texel of an attachment; Flight renders into single-sample (1) attachments.
   readonly sampleCount: number;
+  // The WgpuTextureUsage flags the texture was created with.
+  readonly usage: number;
   readonly width: number;
   createView(descriptor?: Readonly<WgpuTextureViewDescriptor>): WgpuTextureView;
   destroy(): void;
