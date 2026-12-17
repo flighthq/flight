@@ -1,10 +1,9 @@
 //! flight-compiler: target-native
 
 use flight_render_gl::{
-    GL_CUSTOM_BUFFER_USAGE_INDEX, GL_CUSTOM_BUFFER_USAGE_UNIFORM, GL_CUSTOM_BUFFER_USAGE_VERTEX,
-    GlCustomAddressMode, GlCustomBuffer, GlCustomDrawRecorder, GlCustomFilterMode,
-    GlCustomIndexFormat, GlCustomRenderPipeline, GlCustomTextureDimension, GlCustomTextureFormat,
-    GlCustomVertexFormat, GlCustomVertexStepMode, GlRenderState,
+    GL_CUSTOM_BUFFER_USAGE, GlCustomAddressMode, GlCustomBuffer, GlCustomDrawRecorder,
+    GlCustomFilterMode, GlCustomIndexFormat, GlCustomRenderPipeline, GlCustomTextureDimension,
+    GlCustomTextureFormat, GlCustomVertexFormat, GlCustomVertexStepMode, GlRenderState,
     append_gl_custom_render_pipeline_vertex_attribute,
     append_gl_custom_render_pipeline_vertex_buffer, begin_gl_custom_draw, begin_gl_render_pass,
     create_gl_custom_buffer, create_gl_custom_draw_recorder, create_gl_custom_render_pipeline,
@@ -21,6 +20,15 @@ use flight_render_gl::{
 };
 
 use crate::gl_test_helper::{calls_named, calls_with, clear_calls, make_state};
+
+// A code of one of Flight's custom-draw code tables by name.
+fn code(table: &[(&str, u32)], name: &str) -> u32 {
+    return table
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, code)| *code)
+        .unwrap();
+}
 
 const VERTEX: &str = "#version 300 es\nlayout(location = 0) in vec2 a_position;\nvoid main() { gl_Position = vec4(a_position, 0.0, 1.0); }";
 const FRAGMENT: &str = "#version 300 es\nprecision mediump float;\nout vec4 o_color;\nvoid main() { o_color = vec4(1.0); }";
@@ -43,7 +51,7 @@ fn make_pipeline(state: &GlRenderState) -> GlCustomRenderPipeline {
 }
 
 fn make_vertex_buffer(state: &GlRenderState, size: u64) -> GlCustomBuffer {
-    return create_gl_custom_buffer(state, size, GL_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+    return create_gl_custom_buffer(state, size, code(GL_CUSTOM_BUFFER_USAGE, "VERTEX")).unwrap();
 }
 
 // Records inside one custom draw, then replays into a second custom draw on the same pass.
@@ -117,7 +125,8 @@ mod draw_gl_custom_draw_recorder_indexed {
         let mut state = make_state();
         let pipeline = make_pipeline(&state);
         let vertices = make_vertex_buffer(&state, 32);
-        let indices = create_gl_custom_buffer(&state, 8, GL_CUSTOM_BUFFER_USAGE_INDEX).unwrap();
+        let indices =
+            create_gl_custom_buffer(&state, 8, code(GL_CUSTOM_BUFFER_USAGE, "INDEX")).unwrap();
         let in_range: Vec<u8> = [0u16, 1, 2, 3]
             .iter()
             .flat_map(|index| index.to_ne_bytes())
@@ -231,7 +240,8 @@ mod set_gl_custom_draw_recorder_index_buffer {
     #[test]
     fn needs_index_usage_and_an_aligned_offset() {
         let mut state = make_state();
-        let indices = create_gl_custom_buffer(&state, 8, GL_CUSTOM_BUFFER_USAGE_INDEX).unwrap();
+        let indices =
+            create_gl_custom_buffer(&state, 8, code(GL_CUSTOM_BUFFER_USAGE, "INDEX")).unwrap();
         let vertices = make_vertex_buffer(&state, 8);
         record_and_encode(&mut state, |recorder| {
             assert!(set_gl_custom_draw_recorder_index_buffer(
@@ -337,7 +347,7 @@ mod set_gl_custom_draw_recorder_uniform_buffer {
     fn checks_the_aligned_range_and_binds_it_when_replayed() {
         let mut state = make_state();
         let uniforms =
-            create_gl_custom_buffer(&state, 512, GL_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+            create_gl_custom_buffer(&state, 512, code(GL_CUSTOM_BUFFER_USAGE, "UNIFORM")).unwrap();
         let encoded = record_and_encode(&mut state, |recorder| {
             assert!(set_gl_custom_draw_recorder_uniform_buffer(
                 recorder, 1, &uniforms, 256, 64
@@ -358,7 +368,8 @@ mod set_gl_custom_draw_recorder_vertex_buffer {
     fn needs_vertex_usage_and_an_aligned_offset() {
         let mut state = make_state();
         let vertices = make_vertex_buffer(&state, 16);
-        let uniforms = create_gl_custom_buffer(&state, 16, GL_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let uniforms =
+            create_gl_custom_buffer(&state, 16, code(GL_CUSTOM_BUFFER_USAGE, "UNIFORM")).unwrap();
         record_and_encode(&mut state, |recorder| {
             assert!(set_gl_custom_draw_recorder_vertex_buffer(
                 recorder, 0, &vertices, 4

@@ -20,15 +20,18 @@ use crate::{
     get_gl_custom_draw_render_state,
 };
 
-/// The bit a buffer needs to be bound as a vertex buffer.
-pub const GL_CUSTOM_BUFFER_USAGE_VERTEX: u32 = 1;
-/// The bit a buffer needs to be bound as an index buffer. An index buffer keeps a CPU copy of its
-/// contents so every indexed draw can be checked against the vertex buffers it reads.
-pub const GL_CUSTOM_BUFFER_USAGE_INDEX: u32 = 2;
-/// The bit a buffer needs to be bound as a uniform buffer.
-pub const GL_CUSTOM_BUFFER_USAGE_UNIFORM: u32 = 4;
-/// Every colour channel written.
-pub const GL_CUSTOM_COLOR_WRITE_ALL: u32 = 15;
+/// The uses a caller buffer is read as (TS `GlCustomBufferUsage`), combined with `|`. An index
+/// buffer keeps a CPU copy of its contents so every indexed draw can be checked against the vertex
+/// buffers it reads. Flight's own codes, shared by every backend's custom draw resources.
+pub const GL_CUSTOM_BUFFER_USAGE: &[(&str, u32)] = &[("INDEX", 2), ("UNIFORM", 4), ("VERTEX", 1)];
+/// The colour channels a caller pipeline writes (TS `GlCustomColorWrite`), combined with `|`.
+pub const GL_CUSTOM_COLOR_WRITE: &[(&str, u32)] = &[
+    ("ALL", 15),
+    ("ALPHA", 8),
+    ("BLUE", 4),
+    ("GREEN", 2),
+    ("RED", 1),
+];
 
 /// A caller-owned GL buffer.
 #[derive(Clone)]
@@ -358,15 +361,13 @@ struct GlCustomPipelineObject {
 }
 
 /// Creates a zero-initialized buffer of `size` bytes. `usage` is a non-empty set of the
-/// `GL_CUSTOM_BUFFER_USAGE_*` bits; `size` is a positive multiple of 4.
+/// `GL_CUSTOM_BUFFER_USAGE` codes; `size` is a positive multiple of 4.
 pub fn create_gl_custom_buffer(
     state: &GlRenderState,
     size: u64,
     usage: u32,
 ) -> Option<GlCustomBuffer> {
-    let known = GL_CUSTOM_BUFFER_USAGE_VERTEX
-        | GL_CUSTOM_BUFFER_USAGE_INDEX
-        | GL_CUSTOM_BUFFER_USAGE_UNIFORM;
+    let known = USAGE_VERTEX | USAGE_INDEX | USAGE_UNIFORM;
     if usage == 0
         || usage & !known != 0
         || size == 0
@@ -386,8 +387,7 @@ pub fn create_gl_custom_buffer(
         gl.bind_buffer(glow::COPY_WRITE_BUFFER, previous);
         buffer
     };
-    let shadow =
-        (usage & GL_CUSTOM_BUFFER_USAGE_INDEX != 0).then(|| RefCell::new(vec![0; size as usize]));
+    let shadow = (usage & USAGE_INDEX != 0).then(|| RefCell::new(vec![0; size as usize]));
     return Some(GlCustomBuffer {
         object: Rc::new(GlCustomBufferObject {
             buffer,
@@ -437,7 +437,7 @@ pub fn create_gl_custom_render_pipeline(
             return None;
         }
     }
-    if descriptor.color_write_mask & !GL_CUSTOM_COLOR_WRITE_ALL != 0
+    if descriptor.color_write_mask & !COLOR_WRITE_ALL != 0
         || descriptor.blend.is_some_and(|blend| {
             !is_blend_component_valid(blend.color) || !is_blend_component_valid(blend.alpha)
         })
@@ -484,7 +484,7 @@ pub fn create_gl_custom_render_pipeline_descriptor(
 ) -> GlCustomRenderPipelineDescriptor {
     return GlCustomRenderPipelineDescriptor {
         blend: None,
-        color_write_mask: GL_CUSTOM_COLOR_WRITE_ALL,
+        color_write_mask: COLOR_WRITE_ALL,
         cull_mode: GlCustomCullMode::None,
         depth_compare: GlCustomCompareFunction::Always,
         depth_write: false,
@@ -923,7 +923,7 @@ pub(crate) fn can_bind_gl_custom_index_buffer(
     format: GlCustomIndexFormat,
     offset: u64,
 ) -> bool {
-    return buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_INDEX != 0
+    return buffer.object.usage & USAGE_INDEX != 0
         && offset.is_multiple_of(get_index_format_size(format))
         && offset < buffer.object.size;
 }
@@ -941,7 +941,7 @@ pub(crate) fn can_bind_gl_custom_uniform_buffer(
     offset: u64,
     size: u64,
 ) -> bool {
-    return buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_UNIFORM != 0
+    return buffer.object.usage & USAGE_UNIFORM != 0
         && binding < limits.max_uniform_bindings
         && size != 0
         && offset.is_multiple_of(limits.uniform_offset_alignment)
@@ -957,7 +957,7 @@ pub(crate) fn can_bind_gl_custom_vertex_buffer(
     buffer: &GlCustomBuffer,
     offset: u64,
 ) -> bool {
-    return buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_VERTEX != 0
+    return buffer.object.usage & USAGE_VERTEX != 0
         && slot < limits.max_vertex_attributes
         && offset.is_multiple_of(4)
         && offset < buffer.object.size;
@@ -1842,7 +1842,7 @@ pub fn set_gl_custom_render_pipeline_color_write_mask(
     descriptor: &mut GlCustomRenderPipelineDescriptor,
     mask: u32,
 ) -> bool {
-    if mask & !GL_CUSTOM_COLOR_WRITE_ALL != 0 {
+    if mask & !COLOR_WRITE_ALL != 0 {
         return false;
     }
     descriptor.color_write_mask = mask;
@@ -2033,3 +2033,8 @@ impl Drop for GlCustomTextureObject {
         enqueue_gl_custom_deletion(&self.delete_queue, GlDeletion::Texture(self.texture));
     }
 }
+
+const COLOR_WRITE_ALL: u32 = 15;
+const USAGE_INDEX: u32 = 2;
+const USAGE_UNIFORM: u32 = 4;
+const USAGE_VERTEX: u32 = 1;

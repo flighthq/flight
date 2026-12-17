@@ -1,16 +1,15 @@
 //! flight-compiler: target-native
 
 use flight_render_gl::{
-    GL_CUSTOM_BUFFER_USAGE_INDEX, GL_CUSTOM_BUFFER_USAGE_UNIFORM, GL_CUSTOM_BUFFER_USAGE_VERTEX,
-    GL_CUSTOM_COLOR_WRITE_ALL, GlCustomAddressMode, GlCustomBlendComponent, GlCustomBlendFactor,
-    GlCustomBlendOperation, GlCustomBlendState, GlCustomBuffer, GlCustomCompareFunction,
-    GlCustomCullMode, GlCustomFilterMode, GlCustomFrontFace, GlCustomIndexFormat,
-    GlCustomPrimitiveTopology, GlCustomRenderPipeline, GlCustomRenderPipelineDescriptor,
-    GlCustomSampler, GlCustomSamplerDescriptor, GlCustomShaderProgram, GlCustomTexture,
-    GlCustomTextureDescriptor, GlCustomTextureDimension, GlCustomTextureFormat,
-    GlCustomVertexAttribute, GlCustomVertexBufferLayout, GlCustomVertexFormat,
-    GlCustomVertexStepMode, GlRenderState, append_gl_custom_render_pipeline_texture_unit,
-    append_gl_custom_render_pipeline_uniform_block,
+    GL_CUSTOM_BUFFER_USAGE, GL_CUSTOM_COLOR_WRITE, GlCustomAddressMode, GlCustomBlendComponent,
+    GlCustomBlendFactor, GlCustomBlendOperation, GlCustomBlendState, GlCustomBuffer,
+    GlCustomCompareFunction, GlCustomCullMode, GlCustomFilterMode, GlCustomFrontFace,
+    GlCustomIndexFormat, GlCustomPrimitiveTopology, GlCustomRenderPipeline,
+    GlCustomRenderPipelineDescriptor, GlCustomSampler, GlCustomSamplerDescriptor,
+    GlCustomShaderProgram, GlCustomTexture, GlCustomTextureDescriptor, GlCustomTextureDimension,
+    GlCustomTextureFormat, GlCustomVertexAttribute, GlCustomVertexBufferLayout,
+    GlCustomVertexFormat, GlCustomVertexStepMode, GlRenderState,
+    append_gl_custom_render_pipeline_texture_unit, append_gl_custom_render_pipeline_uniform_block,
     append_gl_custom_render_pipeline_vertex_attribute,
     append_gl_custom_render_pipeline_vertex_buffer, begin_gl_custom_draw, begin_gl_render_pass,
     create_gl_custom_buffer, create_gl_custom_render_pipeline,
@@ -33,6 +32,15 @@ use flight_render_gl::{
 use crate::gl_test_helper::{
     calls_named, calls_with, clear_calls, last_call, make_state, set_integer, set_shader_compile,
 };
+
+// A code of one of Flight's custom-draw code tables by name.
+fn code(table: &[(&str, u32)], name: &str) -> u32 {
+    return table
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, code)| *code)
+        .unwrap();
+}
 
 const VERTEX: &str = "#version 300 es\nlayout(location = 0) in vec2 a_position;\nvoid main() { gl_Position = vec4(a_position, 0.0, 1.0); }";
 const FRAGMENT: &str = "#version 300 es\nprecision mediump float;\nout vec4 o_color;\nvoid main() { o_color = vec4(1.0); }";
@@ -65,7 +73,7 @@ fn make_pipeline_descriptor(
         depth_write: false,
         depth_compare: GlCustomCompareFunction::Always,
         blend: None,
-        color_write_mask: GL_CUSTOM_COLOR_WRITE_ALL,
+        color_write_mask: code(GL_CUSTOM_COLOR_WRITE, "ALL"),
     };
 }
 
@@ -112,7 +120,7 @@ fn make_texture(
 }
 
 fn make_vertex_buffer(state: &GlRenderState, size: u64) -> GlCustomBuffer {
-    return create_gl_custom_buffer(state, size, GL_CUSTOM_BUFFER_USAGE_VERTEX).unwrap();
+    return create_gl_custom_buffer(state, size, code(GL_CUSTOM_BUFFER_USAGE, "VERTEX")).unwrap();
 }
 
 fn with_draw(state: &mut GlRenderState, run: impl FnOnce(&mut flight_render_gl::GlCustomDraw<'_>)) {
@@ -279,15 +287,21 @@ mod create_gl_custom_buffer {
     fn allocates_through_the_copy_write_target_and_refuses_bad_sizes_and_usages() {
         let state = make_state();
         clear_calls();
-        assert!(create_gl_custom_buffer(&state, 16, GL_CUSTOM_BUFFER_USAGE_VERTEX).is_some());
+        assert!(
+            create_gl_custom_buffer(&state, 16, code(GL_CUSTOM_BUFFER_USAGE, "VERTEX")).is_some()
+        );
         let binds = calls_with("bind_buffer");
         assert!(
             binds
                 .iter()
                 .all(|call| call.integers[0] == i64::from(glow::COPY_WRITE_BUFFER))
         );
-        assert!(create_gl_custom_buffer(&state, 0, GL_CUSTOM_BUFFER_USAGE_VERTEX).is_none());
-        assert!(create_gl_custom_buffer(&state, 6, GL_CUSTOM_BUFFER_USAGE_VERTEX).is_none());
+        assert!(
+            create_gl_custom_buffer(&state, 0, code(GL_CUSTOM_BUFFER_USAGE, "VERTEX")).is_none()
+        );
+        assert!(
+            create_gl_custom_buffer(&state, 6, code(GL_CUSTOM_BUFFER_USAGE, "VERTEX")).is_none()
+        );
         assert!(create_gl_custom_buffer(&state, 16, 0).is_none());
         assert!(create_gl_custom_buffer(&state, 16, 8).is_none());
     }
@@ -362,7 +376,10 @@ mod create_gl_custom_render_pipeline_descriptor {
         assert!(!descriptor.depth_write);
         assert_eq!(descriptor.depth_compare, GlCustomCompareFunction::Always);
         assert_eq!(descriptor.blend, None);
-        assert_eq!(descriptor.color_write_mask, GL_CUSTOM_COLOR_WRITE_ALL);
+        assert_eq!(
+            descriptor.color_write_mask,
+            code(GL_CUSTOM_COLOR_WRITE, "ALL")
+        );
         append_gl_custom_render_pipeline_vertex_buffer(
             &mut descriptor,
             8,
@@ -690,7 +707,7 @@ mod draw_gl_custom {
         let pipeline = make_pipeline(&state, 8);
         let vertices = make_vertex_buffer(&state, 24);
         let uniforms =
-            create_gl_custom_buffer(&state, 256, GL_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+            create_gl_custom_buffer(&state, 256, code(GL_CUSTOM_BUFFER_USAGE, "UNIFORM")).unwrap();
         let texture = make_texture(&state, GlCustomTextureDimension::D2, 1, 1).unwrap();
         let view = create_gl_custom_texture_view(&texture, 0, 1).unwrap();
         let sampler = make_sampler(&state);
@@ -722,7 +739,8 @@ mod draw_gl_custom_indexed {
         let mut state = make_state();
         let pipeline = make_pipeline(&state, 8);
         let vertices = make_vertex_buffer(&state, 24);
-        let indices = create_gl_custom_buffer(&state, 8, GL_CUSTOM_BUFFER_USAGE_INDEX).unwrap();
+        let indices =
+            create_gl_custom_buffer(&state, 8, code(GL_CUSTOM_BUFFER_USAGE, "INDEX")).unwrap();
         let in_range: Vec<u8> = [0u16, 1, 2, 0]
             .iter()
             .flat_map(|index| index.to_ne_bytes())
@@ -823,7 +841,8 @@ mod set_gl_custom_draw_index_buffer {
     #[test]
     fn needs_index_usage_and_an_aligned_offset() {
         let mut state = make_state();
-        let indices = create_gl_custom_buffer(&state, 8, GL_CUSTOM_BUFFER_USAGE_INDEX).unwrap();
+        let indices =
+            create_gl_custom_buffer(&state, 8, code(GL_CUSTOM_BUFFER_USAGE, "INDEX")).unwrap();
         let vertices = make_vertex_buffer(&state, 8);
         with_draw(&mut state, |draw| {
             assert!(set_gl_custom_draw_index_buffer(
@@ -951,7 +970,7 @@ mod set_gl_custom_draw_uniform_buffer {
     fn binds_an_aligned_range_of_a_uniform_buffer() {
         let mut state = make_state();
         let uniforms =
-            create_gl_custom_buffer(&state, 512, GL_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+            create_gl_custom_buffer(&state, 512, code(GL_CUSTOM_BUFFER_USAGE, "UNIFORM")).unwrap();
         let vertices = make_vertex_buffer(&state, 512);
         with_draw(&mut state, |draw| {
             clear_calls();
@@ -985,7 +1004,8 @@ mod set_gl_custom_draw_vertex_buffer {
     fn needs_vertex_usage_an_aligned_offset_and_a_slot_under_the_limit() {
         let mut state = make_state();
         let vertices = make_vertex_buffer(&state, 16);
-        let uniforms = create_gl_custom_buffer(&state, 16, GL_CUSTOM_BUFFER_USAGE_UNIFORM).unwrap();
+        let uniforms =
+            create_gl_custom_buffer(&state, 16, code(GL_CUSTOM_BUFFER_USAGE, "UNIFORM")).unwrap();
         with_draw(&mut state, |draw| {
             assert!(set_gl_custom_draw_vertex_buffer(draw, 1, &vertices, 4));
             assert!(!set_gl_custom_draw_vertex_buffer(draw, 1, &vertices, 2));
