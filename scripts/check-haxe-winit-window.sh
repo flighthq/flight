@@ -28,9 +28,10 @@ case "${1:-winit}" in
     shell) features=host-shell; fixture=NativeShellSpawnRuntime ;;
     audio) features=host-sdl-services; fixture=NativeSdlAudioRuntime
         export SDL_AUDIO_DRIVER=dummy SDL_AUDIODRIVER=dummy SDL_VIDEO_DRIVER=dummy SDL_VIDEODRIVER=dummy ;;
+    managed) features=""; fixture=ManagedNativeTypeCheck ;;
     window-rumble) features=host-sdl; fixture=NativeSdlWindowRumbleRuntime ;;
     gamepad) features=host-sdl-services; fixture=NativeSdlGamepadRuntime ;;
-    *) echo "usage: $0 [winit|shell|gamepad|window-rumble|audio|glsl]" >&2; exit 2 ;;
+    *) echo "usage: $0 [winit|shell|gamepad|window-rumble|managed|audio|glsl]" >&2; exit 2 ;;
 esac
 cargo build -p flight-ffi --features "$features" --message-format=json-render-diagnostics > "$WORK_DIR/build.jsonl"
 FFI_BUILD_DIR=$(node -e '
@@ -72,6 +73,19 @@ const rendered = fs.readFileSync(source, "utf8")
   .replaceAll("@FLIGHT_FFI_LIBRARY@", libraryDir);
 fs.writeFileSync(destination, rendered);
 NODE
+
+if [[ "$fixture" == ManagedNativeTypeCheck ]]; then
+    : "${HASHLINK_DIR:?Set HASHLINK_DIR to the directory containing src/hl.h and libhl.so}"
+    mkdir -p "$WORK_DIR/hlc"
+    echo "==> Linking the generated HashLink/C application against the stock shim..."
+    "$HAXE_BIN" -cp "$WORK_DIR/generated" -cp "$WORK_DIR/source" \
+        -main "$fixture" -D no-compilation --hl "$WORK_DIR/hlc/main.c"
+    cc -std=c11 -I"$WORK_DIR/hlc" -I"$HASHLINK_DIR/src" -I"$FFI_BUILD_DIR" \
+        "$WORK_DIR/hlc/main.c" "$FFI_BUILD_DIR/flight_hl.c" \
+        -L"$HASHLINK_DIR" -L"$FFI_LIBRARY_DIR" -lhl -lflight_ffi -lm \
+        -Wl,-rpath,"$HASHLINK_DIR" -Wl,-rpath,"$FFI_LIBRARY_DIR" -o "$WORK_DIR/managed-hlc"
+    "$WORK_DIR/managed-hlc"
+fi
 
 echo "==> Compiling hxcpp $fixture..."
 "$HAXE_BIN" \
