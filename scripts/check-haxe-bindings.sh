@@ -91,7 +91,8 @@ haxe --no-output \
     --macro "include(\"flight\", true, [\"flight._hl\", \"flight._cpp\"${JS_IGNORE:+, $JS_IGNORE}])" \
     2>&1
 
-if [[ ",${GENERATE_ARGS[1]:-}," == *,glsl-to-wgsl,* ]]; then
+# The native bundle includes glsl-to-wgsl. Cargo accepts comma or whitespace separators.
+if [[ ${GENERATE_ARGS[1]:-} =~ (^|[[:space:],])(native|glsl-to-wgsl)($|[[:space:],]) ]]; then
     for target in hl cpp; do
         haxe --no-output -cp "$WORK_DIR/haxe" \
             -cp "$REPO_DIR/crates/flight-bindgen/tests/fixtures" \
