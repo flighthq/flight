@@ -95,6 +95,18 @@ static void check_compressed(void) {
   check(flight_get_texture_width__texture(texture) == 8 &&
             flight_get_texture_height__texture(texture) == 4,
         "the compressed source has the container's size after its inputs are freed");
+  void *bitmap = flight_create_bitmap(3, 7, 0x11223344);
+  source = flight_bitmap_as_texture_source(bitmap);
+  flight_free_bitmap_ref(bitmap);
+  flight_set_texture_source__texture(texture, source);
+  flight_free_texture_source_ref(source);
+  check(flight_get_texture_width__texture(texture) == 3 &&
+            flight_get_texture_height__texture(texture) == 7,
+        "replacing the source updates both dimensions without resolving a GPU texture");
+  flight_set_texture_source__texture(texture, NULL);
+  check(flight_get_texture_width__texture(texture) == -1 &&
+            flight_get_texture_height__texture(texture) == -1,
+        "clearing the source clears both dimensions");
   flight_free_texture_ref(texture);
   check(flight_create_compressed_image_resource(NULL) == NULL, "NULL data builds no resource");
 }
