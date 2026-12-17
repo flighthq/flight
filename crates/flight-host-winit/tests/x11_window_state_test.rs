@@ -1,5 +1,5 @@
-//! Run on a fresh X11 display with an EWMH window manager. The window manager and X server,
-//! independently of winit, confirm each transition before we judge the callbacks.
+//! Run on a fresh bare X11 display or with an EWMH window manager. X11 drives the actions
+//! and confirms readiness. Only Flight callbacks and queries supply the observed results.
 
 #[cfg(not(target_os = "linux"))]
 fn main() {}
@@ -129,66 +129,24 @@ fn main() {
         seen.lock().unwrap().push("expose");
     }));
     let mut failures = Vec::new();
-    if bare {
-        // ReparentWindow implicitly unmaps and remaps a mapped child. Check both directions
-        // without a window manager that might reclaim the child during the test.
-        let root = connection.query_tree(id).unwrap().reply().unwrap().root;
-        // Map beside the 320px client. Covering it first would cause a genuine occlusion
-        // before ReparentWindow and would mix two independent visibility changes.
-        let parent = connection.generate_id().unwrap();
-        connection
-            .create_window(
-                x11rb::COPY_DEPTH_FROM_PARENT,
-                parent,
-                root,
-                360,
-                0,
-                480,
-                320,
-                0,
-                WindowClass::INPUT_OUTPUT,
-                x11rb::COPY_FROM_PARENT,
-                &CreateWindowAux::new(),
-            )
-            .unwrap()
-            .check()
-            .unwrap();
-        connection.map_window(parent).unwrap().check().unwrap();
-        settle(&mut host, "parent mapped", true, false);
-        assert!(changes.lock().unwrap().is_empty(), "parent obscured client");
-        for destination in [parent, root] {
-            connection
-                .reparent_window(id, destination, 0, 0)
-                .unwrap()
-                .check()
-                .unwrap();
-            settle(&mut host, "reparent", true, false);
-            assert_eq!(
-                connection.query_tree(id).unwrap().reply().unwrap().parent,
-                destination
-            );
-            let events = std::mem::take(&mut *changes.lock().unwrap());
-            eprintln!("reparent: {events:?}");
-            if events.iter().any(|event| *event != "expose") {
-                failures.push("reparent");
-            }
-        }
-        connection.destroy_window(parent).unwrap().check().unwrap();
-    }
     for (action, visible, iconic, expected_state) in [
-        ("windowminimize", false, true, Some(true)),
-        ("windowactivate", true, false, Some(false)),
         ("windowunmap", false, false, None),
         ("windowmap", true, false, None),
-        ("hide", false, false, None),
-        ("show", true, false, None),
+        ("expose", true, false, None),
+        ("maximize", true, false, Some(false)),
+        ("normalize", true, false, Some(false)),
         ("windowminimize", false, true, Some(true)),
         ("windowactivate", true, false, Some(false)),
+        ("hide", false, false, None),
+        ("show", true, false, None),
     ] {
         if bare && expected_state.is_some() {
             continue;
         }
         match action {
+            "expose" => connection.clear_area(true, id, 0, 0, 32, 32).unwrap().check().unwrap(),
+            "maximize" => (state.maximize)(&window),
+            "normalize" => (state.restore)(&window),
             "hide" => (visibility.hide)(&window),
             "show" => (visibility.show)(&window),
             _ => assert!(
@@ -205,14 +163,76 @@ fn main() {
         let events = std::mem::take(&mut *changes.lock().unwrap());
         let minimized = flight_app::get_window_minimized_state(&state, &window);
         eprintln!("{action}: state={reported:?}, events={events:?}, query={minimized:?}");
-        let expected: Vec<_> = expected_state.into_iter().map(|min| (min, false)).collect();
-        let ordered = if visible {
+        let expected: Vec<_> = expected_state.into_iter().map(|min| (min, action == "maximize")).collect();
+        let ordered = if matches!(action, "expose" | "maximize" | "normalize") {
+            (action != "expose" || !events.is_empty()) && events.iter().all(|e| *e == "expose")
+        } else if visible {
             events.starts_with(&["show", "expose"]) && events[1..].iter().all(|e| *e == "expose")
         } else {
             events == ["hide"]
         };
         if reported != expected || !ordered {
             failures.push(action);
+        }
+    }
+    if bare {
+        // ReparentWindow implicitly unmaps and remaps a mapped child. Check both directions
+        // without a window manager that might reclaim the child during the test.
+        let root = connection.query_tree(id).unwrap().reply().unwrap().root;
+        // Exercise both an adjacent parent and a covering parent mapped immediately
+        // before reparenting. No Flight pump separates the latter two X requests.
+        for x in [360, 0] {
+            let parent = connection.generate_id().unwrap();
+            connection
+                .create_window(
+                    x11rb::COPY_DEPTH_FROM_PARENT,
+                    parent,
+                    root,
+                    x,
+                    0,
+                    480,
+                    320,
+                    0,
+                    WindowClass::INPUT_OUTPUT,
+                    x11rb::COPY_FROM_PARENT,
+                    &CreateWindowAux::new(),
+                )
+                .unwrap()
+                .check()
+                .unwrap();
+            if x == 0 {
+                // A cover that survives a pump is a real occlusion, even on bare X11.
+                connection.map_window(parent).unwrap().check().unwrap();
+                settle(&mut host, "covered", true, false);
+                assert_eq!(std::mem::take(&mut *changes.lock().unwrap()), ["hide"]);
+                connection.unmap_window(parent).unwrap().check().unwrap();
+                settle(&mut host, "uncovered", true, false);
+                let events = std::mem::take(&mut *changes.lock().unwrap());
+                assert!(events.starts_with(&["show", "expose"]), "{events:?}");
+            }
+            connection.map_window(parent).unwrap().check().unwrap();
+            if x != 0 {
+                settle(&mut host, "parent beside client", true, false);
+                assert!(changes.lock().unwrap().is_empty());
+            }
+            for destination in [parent, root] {
+                connection
+                    .reparent_window(id, destination, 0, 0)
+                    .unwrap()
+                    .check()
+                    .unwrap();
+                settle(&mut host, "reparent", true, false);
+                assert_eq!(
+                    connection.query_tree(id).unwrap().reply().unwrap().parent,
+                    destination
+                );
+                let events = std::mem::take(&mut *changes.lock().unwrap());
+                eprintln!("reparent x={x}: {events:?}");
+                if events.iter().any(|event| *event != "expose") || !states.lock().unwrap().is_empty() {
+                    failures.push("reparent");
+                }
+            }
+            connection.destroy_window(parent).unwrap().check().unwrap();
         }
     }
     release_expose();
