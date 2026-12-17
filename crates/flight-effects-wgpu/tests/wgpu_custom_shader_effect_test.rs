@@ -29,6 +29,34 @@ fn custom_fragment(@location(0) uv: vec2f) -> @location(0) vec4f {
 }
 "#;
 
+const GAIN_EFFECT: &str = r#"
+struct Uniforms {
+    gain: f32,
+}
+@group(0) @binding(0) var<uniform> uniforms: Uniforms;
+@group(1) @binding(0) var scene: texture_2d<f32>;
+@group(1) @binding(1) var scene_sampler: sampler;
+
+@fragment
+fn custom_fragment(@location(0) uv: vec2f) -> @location(0) vec4f {
+    return textureSample(scene, scene_sampler, uv) * uniforms.gain;
+}
+"#;
+
+const WIDE_EFFECT: &str = r#"
+struct Uniforms {
+    values: array<vec4f, 20>,
+}
+@group(0) @binding(0) var<uniform> uniforms: Uniforms;
+@group(1) @binding(0) var scene: texture_2d<f32>;
+@group(1) @binding(1) var scene_sampler: sampler;
+
+@fragment
+fn custom_fragment(@location(0) uv: vec2f) -> @location(0) vec4f {
+    return textureSample(scene, scene_sampler, uv) * uniforms.values[19];
+}
+"#;
+
 fn draw(state: &mut WgpuRenderState, effect: &CustomShaderEffect) {
     let source = create_test_target(state, 8, 8);
     let dest = create_test_target(state, 8, 8);
@@ -122,6 +150,93 @@ mod register_wgpu_custom_shader_source {
             matches!(record, WgpuCommandRecord::WriteBuffer(write) if write.data == [0.5f32, 0.0, 0.25, 0.75].into_iter().flat_map(f32::to_le_bytes).collect::<Vec<_>>())
         }));
         assert_eq!(recorded_draws(&records).len(), 1);
+    }
+
+    // Successive draws in one frame reuse the pipeline's single uniform bind group over the state's
+    // uniform ring, each at its own dynamic offset holding its own values: no per-draw buffer or
+    // uniform bind group.
+    #[test]
+    fn reuses_one_uniform_bind_group_at_a_distinct_ring_offset_per_draw() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        register_wgpu_custom_shader_effect(&mut state);
+        let mut bindings = create_wgpu_custom_shader_effect_bindings(16);
+        set_wgpu_custom_shader_effect_uniform_binding(&mut bindings, "gain", 0, 1, 4);
+        register_wgpu_custom_shader_source(&mut state, "gain", GAIN_EFFECT, &bindings).unwrap();
+        let source = create_test_target(&state, 8, 8);
+        let dest = create_test_target(&state, 8, 8);
+        let mut pool = create_wgpu_render_target_pool();
+        let runner = get_wgpu_effect_runner(&state, "CustomShaderEffect").unwrap();
+        let records = record_test_commands(&state);
+        let gains = [0.25, 0.5, 0.75];
+        with_test_frame(&mut state, |state| {
+            for gain in gains {
+                let effect = create_custom_shader_effect();
+                effect.write().unwrap().shader_key = "gain".to_string();
+                set_custom_shader_effect_uniform_number(&effect, "gain", gain);
+                runner(
+                    &mut WgpuEffectContext {
+                        state,
+                        source: source.clone(),
+                        dest: dest.clone(),
+                        pool: &mut pool,
+                        scene_depth_texture: None,
+                        scene_velocity_texture: None,
+                    },
+                    &*effect.read().unwrap(),
+                );
+            }
+        });
+        let uniform_sets: Vec<_> = recorded_set_bind_groups(&records)
+            .into_iter()
+            .filter(|set| set.index == 0)
+            .collect();
+        assert_eq!(uniform_sets.len(), gains.len());
+        assert!(
+            uniform_sets
+                .iter()
+                .all(|set| set.bind_group == uniform_sets[0].bind_group)
+        );
+        let offsets: Vec<u32> = uniform_sets.iter().map(|set| set.offsets[0]).collect();
+        assert_eq!(offsets, [0, 256, 512]);
+        let writes: Vec<_> = records
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|record| match record {
+                WgpuCommandRecord::WriteBuffer(write) if write.data.len() == 16 => {
+                    Some(write.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(writes.len(), gains.len());
+        for (write, (offset, gain)) in writes.iter().zip(offsets.iter().zip(gains)) {
+            assert_eq!(write.buffer, writes[0].buffer);
+            assert_eq!(write.offset, u64::from(*offset));
+            assert_eq!(write.data[..4], gain.to_le_bytes());
+        }
+    }
+    // A uniform struct wider than one 256-byte ring slot takes whole consecutive slots, so the
+    // next draw's span starts past it rather than overlapping its tail.
+    #[test]
+    fn spans_whole_ring_slots_for_a_uniform_struct_wider_than_one_slot() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        register_wgpu_custom_shader_effect(&mut state);
+        let mut bindings = create_wgpu_custom_shader_effect_bindings(320);
+        set_wgpu_custom_shader_effect_uniform_binding(&mut bindings, "values", 0, 80, 4);
+        register_wgpu_custom_shader_source(&mut state, "wide", WIDE_EFFECT, &bindings).unwrap();
+        let effect = create_custom_shader_effect();
+        effect.write().unwrap().shader_key = "wide".to_string();
+        set_custom_shader_effect_uniform_numbers(&effect, "values", &[1.0; 80]);
+        let records = record_test_commands(&state);
+        draw(&mut state, &effect.read().unwrap());
+        draw(&mut state, &effect.read().unwrap());
+        let offsets: Vec<u32> = recorded_set_bind_groups(&records)
+            .into_iter()
+            .filter(|set| set.index == 0)
+            .map(|set| set.offsets[0])
+            .collect();
+        assert_eq!(offsets, [0, 512]);
     }
 }
 

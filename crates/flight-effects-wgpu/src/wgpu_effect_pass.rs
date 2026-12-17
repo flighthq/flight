@@ -49,8 +49,8 @@ fn vs_main(@builtin(vertex_index) vi : u32) -> VertexOut {
 // the largest pass (convolution: ~244 bytes). Separate slots per draw avoid write ordering issues
 // when several passes of the same type run within one command encoder; wrapping back to slot 0
 // within a frame would need more than 512 pass applications.
-const EFFECT_UNIFORM_SLOTS: u32 = 512;
-const EFFECT_UNIFORM_STRIDE: u32 = 256;
+pub(crate) const EFFECT_UNIFORM_SLOTS: u32 = 512;
+pub(crate) const EFFECT_UNIFORM_STRIDE: u32 = 256;
 
 /// Compiles a dual-source effect pipeline (TS `createWgpuDualSourceEffectPipeline`): source0 at
 /// @group(1), source1 at @group(2). `blend` defaults to premultiplied compositing.
@@ -107,6 +107,22 @@ pub fn initialize_wgpu_dual_source_effect_pipeline(
 fn acquire_effect_pass_uniform_slot(state: &mut WgpuRenderState) -> u32 {
     ensure_effect_pass_state(state);
     return acquire_uniform_slot(state);
+}
+
+// Reserves whole consecutive slots covering `byte_size` (at least one) and returns the first one's
+// offset. A span never straddles the ring's end: one that would restarts at slot 0, so a single
+// dynamic-offset binding of `byte_size` bytes stays inside the buffer.
+pub(crate) fn acquire_effect_uniform_span(state: &mut WgpuRenderState, byte_size: u32) -> u32 {
+    let pass_state = get_effect_pass_state(state);
+    let capacity = pass_state.uniform_slots * pass_state.uniform_stride;
+    let span = byte_size.div_ceil(pass_state.uniform_stride).max(1) * pass_state.uniform_stride;
+    let offset = if pass_state.uniform_offset + span > capacity {
+        0
+    } else {
+        pass_state.uniform_offset
+    };
+    pass_state.uniform_offset = (offset + span) % capacity;
+    return offset;
 }
 
 fn acquire_uniform_slot(state: &mut WgpuRenderState) -> u32 {
@@ -493,6 +509,19 @@ fn write_effect_pass_uniform_slot(
 ) {
     ensure_effect_pass_state(state);
     write_uniform_slot(state, slot_offset, set_uniforms);
+}
+
+// Writes caller-laid-out bytes at a ring offset from `acquire_effect_uniform_span`, keeping the
+// CPU mirror the slot writers start from in step with the buffer.
+pub(crate) fn write_effect_uniform_bytes(state: &mut WgpuRenderState, offset: u32, bytes: &[u8]) {
+    let native = get_wgpu_render_state_native_device(state);
+    let pass_state = get_effect_pass_state(state);
+    let start = (offset / 4) as usize;
+    for (index, word) in bytes.as_chunks::<4>().0.iter().enumerate() {
+        pass_state.uniform_data[start + index] = f32::from_ne_bytes(*word);
+    }
+    let buffer = pass_state.uniform_buffer.clone();
+    write_wgpu_buffer_recorded(&native, &buffer, u64::from(offset), bytes);
 }
 
 // Hands the writer a float view and an int view of the slot. Safe Rust cannot alias the two, so

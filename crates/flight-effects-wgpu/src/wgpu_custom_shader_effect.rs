@@ -15,7 +15,6 @@ use flight_render_wgpu::{
     WgpuCustomShaderEffectUniformBinding, WgpuEffectContext, WgpuNativeDevice, WgpuRenderState,
     WgpuTextureRenderTarget, bind_wgpu_bitmap_texture, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut, record_wgpu_command,
-    write_wgpu_buffer_recorded,
 };
 
 pub use flight_render_wgpu::WgpuCustomShaderEffectBindings;
@@ -23,7 +22,9 @@ pub use flight_render_wgpu::WgpuCustomShaderEffectBindings;
 use crate::types::WgpuEffectBlendMode;
 use crate::wgpu_effect_blit_shader::BLIT_WGSL;
 use crate::wgpu_effect_pass::{
-    EFFECT_VERTEX_WGSL, begin_effect_pass, draw_wgpu_effect_pass, get_wgpu_effect_pass_state,
+    EFFECT_UNIFORM_SLOTS, EFFECT_UNIFORM_STRIDE, EFFECT_VERTEX_WGSL, acquire_effect_uniform_span,
+    begin_effect_pass, draw_wgpu_effect_pass, get_effect_pass_state, get_wgpu_effect_pass_state,
+    write_effect_uniform_bytes,
 };
 use crate::wgpu_effect_program_cache::get_wgpu_effect_pipeline;
 use crate::wgpu_effect_registry::register_wgpu_effect;
@@ -39,7 +40,9 @@ pub(crate) struct WgpuCustomShaderEffectPipeline {
     source: Arc<WgpuCustomShaderEffectSource>,
     pipeline: wgpu::RenderPipeline,
     texture_layout: wgpu::BindGroupLayout,
-    uniform_layout: wgpu::BindGroupLayout,
+    // Group 0: the state's effect uniform ring, bound once at the uniform struct's size and moved
+    // per draw by a dynamic offset, so a draw allocates no buffer or uniform bind group.
+    uniform_bind_group: wgpu::BindGroup,
 }
 
 /// Creates a binding descriptor. `uniform_byte_size` is the WGSL uniform struct's total size
@@ -79,6 +82,7 @@ fn apply_custom_shader_effect_to_wgpu(
 
 fn compile_custom_shader_pipeline(
     native: &WgpuNativeDevice,
+    uniform_ring: &wgpu::Buffer,
     source: Arc<WgpuCustomShaderEffectSource>,
     format: wgpu::TextureFormat,
 ) -> Result<WgpuCustomShaderEffectPipeline, String> {
@@ -91,7 +95,7 @@ fn compile_custom_shader_pipeline(
         visibility: wgpu::ShaderStages::FRAGMENT,
         ty: wgpu::BindingType::Buffer {
             ty: wgpu::BufferBindingType::Uniform,
-            has_dynamic_offset: false,
+            has_dynamic_offset: true,
             min_binding_size: Some(size),
         },
         count: None,
@@ -102,6 +106,19 @@ fn compile_custom_shader_pipeline(
             label: None,
             entries: uniform_entry.as_slice(),
         });
+    let uniform_binding = size.map(|size| wgpu::BindGroupEntry {
+        binding: 0,
+        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+            buffer: uniform_ring,
+            offset: 0,
+            size: Some(size),
+        }),
+    });
+    let uniform_bind_group = native.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &uniform_layout,
+        entries: uniform_binding.as_slice(),
+    });
     let mut texture_entries = Vec::new();
     for index in 0..=source.bindings.bitmap_inputs.len() as u32 {
         texture_entries.push(wgpu::BindGroupLayoutEntry {
@@ -146,7 +163,7 @@ fn compile_custom_shader_pipeline(
         source,
         pipeline,
         texture_layout,
-        uniform_layout,
+        uniform_bind_group,
     });
 }
 
@@ -188,30 +205,25 @@ fn draw_custom_shader_effect(
         })
     });
 
+    // Each draw takes its own span of the ring: queue writes land before the frame's passes run,
+    // so successive draws sharing one span would all read the last draw's values.
     let uniforms = get_custom_shader_uniform_bytes(effect, &pipeline.source.bindings);
-    let uniform_buffer = (!uniforms.is_empty()).then(|| {
-        let buffer = native.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: uniforms.len() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        write_wgpu_buffer_recorded(&native, &buffer, 0, &uniforms);
-        return buffer;
-    });
-    let uniform_entry = uniform_buffer.as_ref().map(|buffer| wgpu::BindGroupEntry {
-        binding: 0,
-        resource: buffer.as_entire_binding(),
-    });
-    let uniform_bind_group = native.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: None,
-        layout: &pipeline.uniform_layout,
-        entries: uniform_entry.as_slice(),
-    });
+    let mut uniform_offsets = Vec::with_capacity(1);
+    if !uniforms.is_empty() {
+        let offset = acquire_effect_uniform_span(state, uniforms.len() as u32);
+        write_effect_uniform_bytes(state, offset, &uniforms);
+        uniform_offsets.push(offset);
+    }
 
     let mut pass = begin_effect_pass(state, Some(dest), wgpu::LoadOp::Load);
     set_wgpu_effect_pass_pipeline(&native, &mut pass, &pipeline.pipeline);
-    set_wgpu_effect_pass_bind_group(&native, &mut pass, 0, &uniform_bind_group, &[]);
+    set_wgpu_effect_pass_bind_group(
+        &native,
+        &mut pass,
+        0,
+        &pipeline.uniform_bind_group,
+        &uniform_offsets,
+    );
     set_wgpu_effect_pass_bind_group(&native, &mut pass, 1, &textures, &[]);
     draw_wgpu_effect_fullscreen_quad(&native, pass);
 }
@@ -248,7 +260,8 @@ fn get_custom_shader_pipeline(
         return Ok(cached.clone());
     }
     let native = get_wgpu_render_state_native_device(state);
-    let pipeline = compile_custom_shader_pipeline(&native, source, format)?;
+    let uniform_ring = get_effect_pass_state(state).uniform_buffer.clone();
+    let pipeline = compile_custom_shader_pipeline(&native, &uniform_ring, source, format)?;
     get_wgpu_effect_runtime(state)
         .custom_shader_pipelines
         .insert(key, pipeline.clone());
@@ -313,7 +326,8 @@ pub fn register_wgpu_custom_shader_effect(state: &mut WgpuRenderState) {
 /// Registers WGSL for `shader_key`. The source declares one fragment entry point, with color at
 /// location 0 and optional top-left UV at location 0. The input texture and its filtering sampler
 /// use group 1 bindings 0 and 1. The named bitmaps use successive pairs starting at binding 2.
-/// The optional numeric uniform buffer uses group 0 binding 0. Uniforms left unset read as zero.
+/// The optional numeric uniform buffer uses group 0 binding 0 and holds at most 128 KiB, the
+/// effect uniform ring each draw takes its own span of. Uniforms left unset read as zero.
 /// A shader key or required bitmap that cannot resolve copies the input through unchanged.
 /// A validation error leaves an earlier registration under the same key intact.
 pub fn register_wgpu_custom_shader_source(
@@ -329,7 +343,9 @@ pub fn register_wgpu_custom_shader_source(
         fragment_source: fragment_source.into(),
     });
     let format = state.format;
-    let pipeline = compile_custom_shader_pipeline(&native, Arc::clone(&source), format)?;
+    let uniform_ring = get_effect_pass_state(state).uniform_buffer.clone();
+    let pipeline =
+        compile_custom_shader_pipeline(&native, &uniform_ring, Arc::clone(&source), format)?;
     let registries = &mut get_wgpu_render_state_runtime_mut(state).registries;
     let sources = registries.custom_effect_shaders.get_or_insert_with(|| {
         Arc::new(KindMap {
@@ -390,7 +406,11 @@ fn validate_custom_shader_bindings(
         return Err("custom shader uses too many bitmap bindings".to_string());
     }
     let size = bindings.uniform_byte_size as usize;
-    if size > limits.max_uniform_buffer_binding_size as usize || size % 4 != 0 {
+    let ring_capacity = (EFFECT_UNIFORM_SLOTS * EFFECT_UNIFORM_STRIDE) as usize;
+    if size > limits.max_uniform_buffer_binding_size as usize
+        || size > ring_capacity
+        || !size.is_multiple_of(4)
+    {
         return Err("invalid custom shader uniform buffer size".to_string());
     }
     let mut occupied = vec![false; size / 4];

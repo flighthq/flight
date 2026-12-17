@@ -1,0 +1,140 @@
+//! flight-compiler: target-native
+
+//! Successive custom shader effect draws in one frame, each with its own uniform values, read back
+//! on a real adapter. Queue writes land before any of the frame's passes run, so the draws only
+//! keep their own values when each reads a distinct span of the effect uniform ring; the noop
+//! device the effects-wgpu tests use records the offsets but draws nothing.
+
+use std::sync::{Arc, RwLock};
+
+use flight_effects::{create_custom_shader_effect, set_custom_shader_effect_uniform_number};
+use flight_effects_wgpu::*;
+use flight_host_headless::*;
+use flight_render_wgpu::*;
+
+use crate::support::*;
+
+const SIZE: u32 = 4;
+const LEVEL_EFFECT: &str = r#"
+struct Uniforms {
+    level: f32,
+}
+@group(0) @binding(0) var<uniform> uniforms: Uniforms;
+@group(1) @binding(0) var scene: texture_2d<f32>;
+@group(1) @binding(1) var scene_sampler: sampler;
+
+@fragment
+fn custom_fragment(@location(0) uv: vec2f) -> @location(0) vec4f {
+    return vec4f(uniforms.level, 1.0 - uniforms.level, 0.0, 1.0);
+}
+"#;
+
+fn read_back_first_pixel(native: &WgpuNativeDevice, texture: &wgpu::Texture) -> [u8; 4] {
+    let buffer = native.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 256 * u64::from(SIZE),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = native
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    encoder.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(256),
+                rows_per_image: None,
+            },
+        },
+        wgpu::Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
+    );
+    native.queue.submit([encoder.finish()]);
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |result| {
+        result.expect("the read-back buffer maps");
+    });
+    native
+        .device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("the device settles");
+    let bytes = buffer
+        .slice(..)
+        .get_mapped_range()
+        .expect("the mapped range")
+        .to_vec();
+    return bytes[..4].try_into().unwrap();
+}
+
+mod register_wgpu_custom_shader_source {
+    use super::*;
+
+    // Three draws in one frame write 0.2, 0.5 and 0.8 into their own targets. Sharing one uniform
+    // span would leave every target at the last value, 0.8 (red 204).
+    #[test]
+    fn keeps_each_draws_own_uniforms_across_successive_draws_in_one_frame() {
+        let test = "keeps_each_draws_own_uniforms_across_successive_draws_in_one_frame";
+        let Some(host) = create_test_headless_host(test) else {
+            return;
+        };
+        let mut state =
+            create_wgpu_render_state(get_headless_host_wgpu_device(&host).unwrap(), None);
+        let native = get_wgpu_render_state_native_device(&state);
+        register_wgpu_custom_shader_effect(&mut state);
+        let mut bindings = create_wgpu_custom_shader_effect_bindings(16);
+        set_wgpu_custom_shader_effect_uniform_binding(&mut bindings, "level", 0, 1, 4);
+        register_wgpu_custom_shader_source(&mut state, "level", LEVEL_EFFECT, &bindings).unwrap();
+        let format = Some(wgpu::TextureFormat::Rgba8Unorm);
+        let size = f64::from(SIZE);
+        let target = |state: &WgpuRenderState| {
+            return Arc::new(RwLock::new(create_wgpu_texture_render_target(
+                state, size, size, format, None, None,
+            )));
+        };
+        let source = target(&state);
+        let levels: [f32; 3] = [0.2, 0.5, 0.8];
+        let dests: Vec<_> = levels.iter().map(|_| target(&state)).collect();
+        let mut pool = create_wgpu_render_target_pool();
+        let runner = get_wgpu_effect_runner(&state, "CustomShaderEffect").unwrap();
+        begin_wgpu_frame(&mut state);
+        for (level, dest) in levels.iter().zip(&dests) {
+            let effect = create_custom_shader_effect();
+            effect.write().unwrap().shader_key = "level".to_string();
+            set_custom_shader_effect_uniform_number(&effect, "level", *level);
+            runner(
+                &mut WgpuEffectContext {
+                    state: &mut state,
+                    source: source.clone(),
+                    dest: dest.clone(),
+                    pool: &mut pool,
+                    scene_depth_texture: None,
+                    scene_velocity_texture: None,
+                },
+                &*effect.read().unwrap(),
+            );
+        }
+        submit_wgpu_frame(&mut state);
+        let pixels: Vec<[u8; 4]> = dests
+            .iter()
+            .map(|dest| read_back_first_pixel(&native, &dest.read().unwrap().texture))
+            .collect();
+        let expected: Vec<[u8; 4]> = levels
+            .iter()
+            .map(|level| {
+                let red = (level * 255.0).round() as u8;
+                return [red, 255 - red, 0, 255];
+            })
+            .collect();
+        for (pixel, want) in pixels.iter().zip(&expected) {
+            assert!(
+                pixel.iter().zip(want).all(|(a, e)| a.abs_diff(*e) <= 1),
+                "pixels {pixels:?} != {expected:?}"
+            );
+        }
+    }
+}
