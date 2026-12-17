@@ -1131,6 +1131,30 @@ fn generated_stats() -> &'static str {
     crate::generated("ffi_stats.txt")
 }
 
+// The GL-only scan had one unused skip before the two native device reads landed.
+// Account for the one additional slot only while both queries lack a device provider.
+fn gl_device_snapshot_skip_delta(stats: &str) -> usize {
+    if !cfg!(feature = "gl")
+        || cfg!(any(
+            feature = "host-headless",
+            feature = "host-sdl",
+            feature = "host-winit",
+            feature = "caller-wgpu"
+        ))
+    {
+        return 0;
+    }
+    let queries = ["get_wgpu_device_downlevel_flags", "get_wgpu_device_limits"];
+    usize::from(queries.iter().all(|query| {
+        let decision = format!("no_ts_public_export({query})");
+        stats.lines().any(|line| {
+            line.strip_prefix("  skip:")
+                .and_then(|row| row.strip_suffix(&decision))
+                .is_some_and(|count| count.trim() == "1")
+        })
+    }))
+}
+
 fn source_census(stats: &str) -> (usize, usize, usize) {
     let line = stats.lines().next().expect("FFI source census line");
     let line = line
@@ -1419,7 +1443,8 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
         + INTERACTION_SIGNAL_SKIPPED_SOURCES
         + BACKEND_SCAN_SKIPPED_SOURCES
         + WGPU_CUSTOM_DRAW_BRIDGED_SKIPPED_SOURCES
-        + ROOT_DISCOVERY_SKIPPED_SOURCES;
+        + ROOT_DISCOVERY_SKIPPED_SOURCES
+        + gl_device_snapshot_skip_delta(stats);
     // The ledger is a floor on generated sources and wrappers and a ceiling on skips: later work
     // may generate more or skip less without editing it, and the perimeter may grow.
     let (_, generated, skipped) = source_census(stats);
