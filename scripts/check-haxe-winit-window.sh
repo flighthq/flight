@@ -84,7 +84,7 @@ if [[ "$fixture" == ManagedNativeTypeCheck ]]; then
     "$HAXE_BIN" -cp "$WORK_DIR/generated" -cp "$WORK_DIR/source" \
         -main "$fixture" "${extra_flags[@]}" -D no-compilation --hl "$WORK_DIR/hlc/main.c"
     cp "$REPO_DIR/crates/flight-bindgen/tests/fixtures/managed_measure.h" "$WORK_DIR/measure.c"
-    cc -std=c11 -DFLIGHT_MEASURE_HLC -I"$WORK_DIR/hlc" -I"$HASHLINK_DIR/src" -I"$FFI_BUILD_DIR" \
+    cc -std=c11 -DFLIGHT_MEASURE_HLC -DFLIGHT_HOST_HEADLESS -I"$WORK_DIR/hlc" -I"$HASHLINK_DIR/src" -I"$FFI_BUILD_DIR" \
         "$WORK_DIR/hlc/main.c" "$FFI_BUILD_DIR/flight_hl.c" "$WORK_DIR/measure.c" \
         -L"$HASHLINK_DIR" -L"$FFI_LIBRARY_DIR" -lhl -lflight_ffi -lm \
         -Wl,-rpath,"$HASHLINK_DIR" -Wl,-rpath,"$FFI_LIBRARY_DIR" -o "$WORK_DIR/managed-hlc"
