@@ -218,7 +218,11 @@ fn emit_method(
     writeln!(out, "\t\t#end").unwrap();
     out.push_str(&after);
     if pointer {
-        writeln!(out, "\t\treturn result == null ? null : new {ret}(result);").unwrap();
+        writeln!(
+            out,
+            "\t\treturn result == null ? null : {ret}.fromRaw(result);"
+        )
+        .unwrap();
     } else if ret != "Void" {
         writeln!(out, "\t\treturn result;").unwrap();
     }
@@ -290,9 +294,15 @@ pub fn generate(
         "{PREFIX}\nclass Out<T> {{\n\tpublic var value:T;\n\tpublic inline function new(value:T) this.value = value;\n}}\n"
     );
     for (name, (hl, cpp)) in handles {
-        writeln!(types, "\nclass {name} {{").unwrap();
+        // hxcpp emits a reflective constructor which receives Dynamic arguments.
+        // Keep pointers out of that constructor, even for a handle used only in an array.
+        writeln!(
+            types,
+            "\n@:unreflective\nclass {name} {{\n\tprivate inline function new() {{}}"
+        )
+        .unwrap();
         for (guard, ty) in [("#if hl", hl), ("#else", cpp)] {
-            writeln!(types, "\t{guard}\n\t@:noCompletion public final raw:{ty};\n\t@:noCompletion public inline function new(raw:{ty}) this.raw = raw;").unwrap();
+            writeln!(types, "\t{guard}\n\t@:noCompletion public var raw(default, null):{ty};\n\tpublic static inline function fromRaw(value:{ty}):{name} {{\n\t\tvar handle = new {name}();\n\t\thandle.raw = value;\n\t\treturn handle;\n\t}}").unwrap();
         }
         types.push_str("\t#end\n");
         if name == "HandleChar" {

@@ -27,13 +27,13 @@ private extern class Probe {
 class ManagedNativeTypeCheck {
 	static function checkMeasure():Void {
 		#if cpp
-		var measure = new CallbackCreateTextMeasureFunctionArg0(untyped __cpp__("&flight_test_measure"));
-		var release = new CallbackCreateTextMeasureFunctionArg2(untyped __cpp__("&flight_test_release"));
+		var measure = CallbackCreateTextMeasureFunctionArg0.fromRaw(untyped __cpp__("&flight_test_measure"));
+		var release = CallbackCreateTextMeasureFunctionArg2.fromRaw(untyped __cpp__("&flight_test_release"));
 		var calls = () -> (untyped __cpp__("flight_measure_calls") : Int);
 		var releases = () -> (untyped __cpp__("flight_measure_releases") : Int);
 		#else
-		var measure = new CallbackCreateTextMeasureFunctionArg0(Probe.measure());
-		var release = new CallbackCreateTextMeasureFunctionArg2(Probe.release());
+		var measure = CallbackCreateTextMeasureFunctionArg0.fromRaw(Probe.measure());
+		var release = CallbackCreateTextMeasureFunctionArg2.fromRaw(Probe.release());
 		var calls = () -> Probe.calls();
 		var releases = () -> Probe.releases();
 		#end

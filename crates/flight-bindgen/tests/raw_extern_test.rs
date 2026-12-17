@@ -455,8 +455,8 @@ pub unsafe extern "C" fn flight_free_audio_bus(
     assert!(types.contains("class HandleRefOfAudioBus {"));
     assert!(types.contains("class HandleAudioBus {"));
     assert!(types.contains("function readUtf8():String"));
-    assert!(types.contains("raw:hl.Bytes"));
-    assert!(types.contains("raw:cpp.Star<cpp.Void>"));
+    assert!(types.contains("raw(default, null):hl.Bytes"));
+    assert!(types.contains("raw(default, null):cpp.Star<cpp.Void>"));
     fs::remove_dir_all(out).unwrap();
 }
 

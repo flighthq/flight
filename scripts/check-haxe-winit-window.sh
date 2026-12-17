@@ -75,12 +75,14 @@ const rendered = fs.readFileSync(source, "utf8")
 fs.writeFileSync(destination, rendered);
 NODE
 
+extra_flags=()
 if [[ "$fixture" == ManagedNativeTypeCheck ]]; then
+    extra_flags=(-dce full)
     : "${HASHLINK_DIR:?Set HASHLINK_DIR to the directory containing src/hl.h and libhl.so}"
     mkdir -p "$WORK_DIR/hlc"
     echo "==> Linking the generated HashLink/C application against the stock shim..."
     "$HAXE_BIN" -cp "$WORK_DIR/generated" -cp "$WORK_DIR/source" \
-        -main "$fixture" -D no-compilation --hl "$WORK_DIR/hlc/main.c"
+        -main "$fixture" "${extra_flags[@]}" -D no-compilation --hl "$WORK_DIR/hlc/main.c"
     cp "$REPO_DIR/crates/flight-bindgen/tests/fixtures/managed_measure.h" "$WORK_DIR/measure.c"
     cc -std=c11 -DFLIGHT_MEASURE_HLC -I"$WORK_DIR/hlc" -I"$HASHLINK_DIR/src" -I"$FFI_BUILD_DIR" \
         "$WORK_DIR/hlc/main.c" "$FFI_BUILD_DIR/flight_hl.c" "$WORK_DIR/measure.c" \
@@ -94,7 +96,7 @@ echo "==> Compiling hxcpp $fixture..."
     -cp "$WORK_DIR/generated" \
     -cp "$WORK_DIR/source" \
     --cpp "$WORK_DIR/cpp" \
-    -main ${fixture}
+    "${extra_flags[@]}" -main "${fixture}"
 
 echo "==> Running $fixture through generated Haxe externs..."
 if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then
