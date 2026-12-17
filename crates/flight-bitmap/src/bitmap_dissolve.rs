@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -45,6 +46,7 @@ pub fn dissolve_bitmap_pixels(
     fill_color: u32,
 ) -> u32 {
     return write_region_with_sources(dest, [source], |bitmap, [source_pixels]| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let width = dest.width;
         let height = dest.height;
         let total = (width * height) as u32;
@@ -101,9 +103,9 @@ pub fn dissolve_bitmap_pixels(
             let di = (dy as usize * dest_stride as usize + dx as usize) * 4;
 
             if to_fill {
-                bitmap.data[di] = fill_r;
+                bitmap.data[di + dest_offsets[0]] = fill_r;
                 bitmap.data[di + 1] = fill_g;
-                bitmap.data[di + 2] = fill_b;
+                bitmap.data[di + dest_offsets[2]] = fill_b;
                 bitmap.data[di + 3] = fill_a;
                 continue;
             }
@@ -114,9 +116,9 @@ pub fn dissolve_bitmap_pixels(
                 continue;
             }
             let si = (sy as usize * source_stride as usize + sx as usize) * 4;
-            bitmap.data[di] = source_data[si];
+            bitmap.data[di + dest_offsets[0]] = source_data[si];
             bitmap.data[di + 1] = source_data[si + 1];
-            bitmap.data[di + 2] = source_data[si + 2];
+            bitmap.data[di + dest_offsets[2]] = source_data[si + 2];
             bitmap.data[di + 3] = source_data[si + 3];
         }
 

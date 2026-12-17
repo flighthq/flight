@@ -2,6 +2,7 @@
 
 use flight_geometry::{Rectangle, create_rectangle};
 
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -46,6 +47,7 @@ pub fn get_bitmap_color_bounds_rectangle(
     find_color: bool,
 ) -> Option<Rectangle> {
     return read_region_bitmap(source, |source_bitmap| {
+        let source_offsets = storage_offsets(source_bitmap.format);
         let data = &source_bitmap.data;
         let bitmap_width = source_bitmap.width as i32;
         let masked_color = color & mask;
@@ -65,9 +67,9 @@ pub fn get_bitmap_color_bounds_rectangle(
                     continue;
                 }
                 let i = (y as usize * bitmap_width as usize + x as usize) * 4;
-                let pixel = (((data[i] as u32) << 24)
+                let pixel = (((data[i + source_offsets[0]] as u32) << 24)
                     | ((data[i + 1] as u32) << 16)
-                    | ((data[i + 2] as u32) << 8)
+                    | ((data[i + source_offsets[2]] as u32) << 8)
                     | (data[i + 3] as u32))
                     & mask;
                 let matches = pixel == masked_color;

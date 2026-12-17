@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -59,6 +60,7 @@ pub fn copy_bitmap_channel(
     source_channel: ImageChannel,
 ) {
     return write_region_with_sources(dest, [source], |bitmap, [source_pixels]| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let w = dest.width.min(source.width);
         let h = dest.height.min(source.height);
         let sd = &source_pixels;
@@ -79,7 +81,7 @@ pub fn copy_bitmap_channel(
                 }
                 let si = (sy as usize * source_pixels.width as usize + sx as usize) * 4;
                 let di = (dy as usize * bitmap.width as usize + dx as usize) * 4;
-                bitmap.data[di + dc] = sd[si + sc];
+                bitmap.data[di + dest_offsets[dc]] = sd[si + sc];
             }
         }
         invalidate_bitmap(bitmap);
@@ -89,6 +91,7 @@ pub fn copy_bitmap_channel(
 /// Copies source into dest. When composite is true, alpha-composites source-over.
 pub fn copy_bitmap_pixels(dest: &mut BitmapRegion, source: &BitmapRegion, composite: bool) {
     return write_region_with_sources(dest, [source], |bitmap, [source_pixels]| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let w = dest.width.min(source.width);
         let h = dest.height.min(source.height);
         let sd = &source_pixels;
@@ -112,24 +115,26 @@ pub fn copy_bitmap_pixels(dest: &mut BitmapRegion, source: &BitmapRegion, compos
                     let dst_a = bitmap.data[di + 3] as f32 / 255.0;
                     let out_a = src_a + dst_a * (1.0 - src_a);
                     if out_a > 0.0 {
-                        bitmap.data[di] = ((sd[si] as f32 * src_a
-                            + bitmap.data[di] as f32 * dst_a * (1.0 - src_a))
+                        bitmap.data[di + dest_offsets[0]] = ((sd[si] as f32 * src_a
+                            + bitmap.data[di + dest_offsets[0]] as f32 * dst_a * (1.0 - src_a))
                             / out_a)
-                            .round() as u8;
+                            .round()
+                            as u8;
                         bitmap.data[di + 1] = ((sd[si + 1] as f32 * src_a
                             + bitmap.data[di + 1] as f32 * dst_a * (1.0 - src_a))
                             / out_a)
                             .round() as u8;
-                        bitmap.data[di + 2] = ((sd[si + 2] as f32 * src_a
-                            + bitmap.data[di + 2] as f32 * dst_a * (1.0 - src_a))
+                        bitmap.data[di + dest_offsets[2]] = ((sd[si + 2] as f32 * src_a
+                            + bitmap.data[di + dest_offsets[2]] as f32 * dst_a * (1.0 - src_a))
                             / out_a)
-                            .round() as u8;
+                            .round()
+                            as u8;
                         bitmap.data[di + 3] = (out_a * 255.0).round() as u8;
                     }
                 } else {
-                    bitmap.data[di] = sd[si];
+                    bitmap.data[di + dest_offsets[0]] = sd[si];
                     bitmap.data[di + 1] = sd[si + 1];
-                    bitmap.data[di + 2] = sd[si + 2];
+                    bitmap.data[di + dest_offsets[2]] = sd[si + 2];
                     bitmap.data[di + 3] = sd[si + 3];
                 }
             }

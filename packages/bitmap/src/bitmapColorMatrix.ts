@@ -1,3 +1,4 @@
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapRegion } from './types.ts';
 
 // 4×5 color matrices are row-major: 4 rows (R, G, B, A output), each with 5
@@ -100,6 +101,7 @@ export function buildBitmapSepiaColorMatrix(out: number[]): void {
  * of that pixel is written.
  */
 export function colorMatrixBitmap(out: Uint8Array, source: Readonly<BitmapRegion>, matrix: ArrayLike<number>): void {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   if (matrix.length < 20) throw new Error('Color matrix filter requires 20 values');
 
   for (let py = 0; py < source.height; py++) {
@@ -110,9 +112,9 @@ export function colorMatrixBitmap(out: Uint8Array, source: Readonly<BitmapRegion
       if (sourceX < 0 || sourceX >= source.bitmap.width) continue;
       const si = (sourceY * source.bitmap.width + sourceX) * 4;
       const di = (py * source.width + px) * 4;
-      const r = source.bitmap.data[si];
+      const r = source.bitmap.data[si + sourceOffsets[0]];
       const g = source.bitmap.data[si + 1];
-      const b = source.bitmap.data[si + 2];
+      const b = source.bitmap.data[si + sourceOffsets[2]];
       const a = source.bitmap.data[si + 3];
       out[di] = clampByte(r * matrix[0] + g * matrix[1] + b * matrix[2] + a * matrix[3] + matrix[4]);
       out[di + 1] = clampByte(r * matrix[5] + g * matrix[6] + b * matrix[7] + a * matrix[8] + matrix[9]);

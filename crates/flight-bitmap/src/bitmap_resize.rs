@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -86,6 +87,7 @@ pub fn resize_bitmap(
     premultiplied: bool,
 ) {
     return write_region_with_sources(dest, [source], |bitmap, [source_pixels]| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let sw = source.width as usize;
         let sh = source.height as usize;
         let dw = dest.width as usize;
@@ -122,9 +124,9 @@ pub fn resize_bitmap(
                         }
                         let si = (sy * s_stride + sx) * 4;
                         let di = (oy * d_stride + ox) * 4;
-                        bitmap.data[di] = sd[si];
+                        bitmap.data[di + dest_offsets[0]] = sd[si];
                         bitmap.data[di + 1] = sd[si + 1];
-                        bitmap.data[di + 2] = sd[si + 2];
+                        bitmap.data[di + dest_offsets[2]] = sd[si + 2];
                         bitmap.data[di + 3] = sd[si + 3];
                     }
                 }
@@ -170,27 +172,28 @@ pub fn resize_bitmap(
                                     }
                                 }
                             }
-                            bitmap.data[di + c] = sum.round().max(0.0).min(255.0) as u8;
+                            bitmap.data[di + dest_offsets[c]] =
+                                sum.round().max(0.0).min(255.0) as u8;
                         }
                         if premultiplied {
                             let a = bitmap.data[di + 3];
                             if a > 0 {
-                                bitmap.data[di] = ((bitmap.data[di] as f64 * 255.0) / a as f64)
-                                    .round()
-                                    .min(255.0)
-                                    as u8;
+                                bitmap.data[di + dest_offsets[0]] =
+                                    ((bitmap.data[di + dest_offsets[0]] as f64 * 255.0) / a as f64)
+                                        .round()
+                                        .min(255.0) as u8;
                                 bitmap.data[di + 1] =
                                     ((bitmap.data[di + 1] as f64 * 255.0) / a as f64)
                                         .round()
                                         .min(255.0) as u8;
-                                bitmap.data[di + 2] =
-                                    ((bitmap.data[di + 2] as f64 * 255.0) / a as f64)
+                                bitmap.data[di + dest_offsets[2]] =
+                                    ((bitmap.data[di + dest_offsets[2]] as f64 * 255.0) / a as f64)
                                         .round()
                                         .min(255.0) as u8;
                             } else {
-                                bitmap.data[di] = 0;
+                                bitmap.data[di + dest_offsets[0]] = 0;
                                 bitmap.data[di + 1] = 0;
-                                bitmap.data[di + 2] = 0;
+                                bitmap.data[di + dest_offsets[2]] = 0;
                             }
                         }
                     }
@@ -237,27 +240,28 @@ pub fn resize_bitmap(
                             }
                             let top = v00 * (1.0 - tx) + v10 * tx;
                             let bottom = v01 * (1.0 - tx) + v11 * tx;
-                            bitmap.data[di + c] = (top * (1.0 - ty) + bottom * ty).round() as u8;
+                            bitmap.data[di + dest_offsets[c]] =
+                                (top * (1.0 - ty) + bottom * ty).round() as u8;
                         }
                         if premultiplied {
                             let a = bitmap.data[di + 3];
                             if a > 0 {
-                                bitmap.data[di] = ((bitmap.data[di] as f64 * 255.0) / a as f64)
-                                    .round()
-                                    .min(255.0)
-                                    as u8;
+                                bitmap.data[di + dest_offsets[0]] =
+                                    ((bitmap.data[di + dest_offsets[0]] as f64 * 255.0) / a as f64)
+                                        .round()
+                                        .min(255.0) as u8;
                                 bitmap.data[di + 1] =
                                     ((bitmap.data[di + 1] as f64 * 255.0) / a as f64)
                                         .round()
                                         .min(255.0) as u8;
-                                bitmap.data[di + 2] =
-                                    ((bitmap.data[di + 2] as f64 * 255.0) / a as f64)
+                                bitmap.data[di + dest_offsets[2]] =
+                                    ((bitmap.data[di + dest_offsets[2]] as f64 * 255.0) / a as f64)
                                         .round()
                                         .min(255.0) as u8;
                             } else {
-                                bitmap.data[di] = 0;
+                                bitmap.data[di + dest_offsets[0]] = 0;
                                 bitmap.data[di + 1] = 0;
-                                bitmap.data[di + 2] = 0;
+                                bitmap.data[di + dest_offsets[2]] = 0;
                             }
                         }
                     }

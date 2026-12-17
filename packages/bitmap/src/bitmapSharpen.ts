@@ -1,4 +1,5 @@
 import { boxBlurBitmap } from './bitmapBlur.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapRegion, BitmapSharpenOptions } from './types.ts';
 
 /**
@@ -20,6 +21,7 @@ export function sharpenBitmap(
   source: Readonly<BitmapRegion>,
   options: Readonly<BitmapSharpenOptions> = {},
 ): void {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const amount = options.amount ?? 1;
   boxBlurBitmap(out, scratch, source, {
     radiusX: options.radiusX ?? 2,
@@ -40,9 +42,9 @@ export function sharpenBitmap(
       if (sx < 0 || sx >= bitmapWidth) continue;
       const si = (sy * bitmapWidth + sx) * 4;
       const di = (py * w + px) * 4;
-      const r = data[si];
+      const r = data[si + sourceOffsets[0]];
       const g = data[si + 1];
-      const b = data[si + 2];
+      const b = data[si + sourceOffsets[2]];
       out[di] = clampByte(r + amount * (r - out[di]));
       out[di + 1] = clampByte(g + amount * (g - out[di + 1]));
       out[di + 2] = clampByte(b + amount * (b - out[di + 2]));

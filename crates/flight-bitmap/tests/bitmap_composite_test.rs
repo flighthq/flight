@@ -462,3 +462,99 @@ mod write_bitmap_pixels32 {
         assert_eq!(dr.bitmap.read().unwrap().version, before + 1);
     }
 }
+
+#[test]
+fn bgra_region_io_keeps_rgba_order_and_respects_clipping() {
+    let mut bmp = create_bitmap(2, 1, None);
+    bmp.format = flight_texture::PixelFormat::Bgra8Unorm;
+    let mut dest = region_at(bmp, 1, 0, 1, 1);
+    write_bitmap_pixels(&mut dest, &vec![17, 34, 51, 68]);
+    assert_eq!(
+        &dest.bitmap.read().unwrap().data[..],
+        &[0, 0, 0, 0, 51, 34, 17, 68]
+    );
+    let mut bytes = [0; 4];
+    extract_bitmap_pixels(&mut bytes, &dest);
+    assert_eq!(bytes, [17, 34, 51, 68]);
+    write_bitmap_pixels32(&mut dest, &[0xabcdef01]);
+    assert_eq!(
+        &dest.bitmap.read().unwrap().data[..],
+        &[0, 0, 0, 0, 239, 205, 171, 1]
+    );
+    let mut packed = [0];
+    extract_bitmap_pixels32(&mut packed, &dest);
+    assert_eq!(packed[0], 0xabcdef01);
+}
+
+#[test]
+fn bgra_region_copies_between_formats_and_counts_logical_channels() {
+    let mut src = region(create_bitmap(1, 1, Some(0x112233ff)));
+    let mut dest = region(create_bitmap(1, 1, None));
+    dest.bitmap.write().unwrap().format = flight_texture::PixelFormat::Bgra8Unorm;
+    copy_bitmap_pixels(&mut dest, &src, false);
+    assert_eq!(&dest.bitmap.read().unwrap().data[..], &[51, 34, 17, 255]);
+    assert_eq!(get_bitmap_histogram(&dest).red[17], 1);
+    src.bitmap.write().unwrap().data.fill(0);
+    copy_bitmap_pixels(&mut src, &dest, false);
+    assert_eq!(&src.bitmap.read().unwrap().data[..], &[17, 34, 51, 255]);
+}
+
+#[test]
+fn bgra_region_in_place_channels_analysis_and_filters() {
+    let mut target = region(create_bitmap(1, 1, None));
+    target.bitmap.write().unwrap().format = flight_texture::PixelFormat::Bgra8Unorm;
+    fill_bitmap_rectangle(&mut target, 0x112233ff);
+    let rgba = create_bitmap(1, 1, Some(0x112233ff));
+    {
+        let bmp = target.bitmap.read().unwrap();
+        assert!(compare_bitmap(&bmp, &rgba).is_none());
+        assert_eq!(get_bitmap_mismatch(&bmp, &rgba, 0).max_channel_delta, 0);
+        assert_eq!(get_bitmap_coverage(&bmp, 0x112233ff, 0), 0.0);
+        assert_eq!(&create_bitmap_fingerprint(&bmp, 1).cells[..], &[17, 34, 51]);
+    }
+    let mut matrix = [0.0; 20];
+    set_bitmap_color_matrix_identity(&mut matrix);
+    let mut out = vec![0; 4];
+    color_matrix_bitmap(&mut out, &target, &matrix);
+    assert_eq!(out, [17, 34, 51, 255]);
+    let src = target.clone();
+    copy_bitmap_channel(&mut target, ImageChannel::Green, &src, ImageChannel::Red);
+    let bmp = target.bitmap.read().unwrap();
+    assert_eq!(&bmp.data[..], &[51, 17, 17, 255]);
+    assert_eq!(bmp.version, 2);
+}
+
+#[test]
+fn bgra_region_stores_generated_and_resampled_pixels_in_destination_order() {
+    let mut rgba = region(create_bitmap(2, 1, None));
+    let mut bgra = region(create_bitmap(2, 1, None));
+    bgra.bitmap.write().unwrap().format = flight_texture::PixelFormat::Bgra8Unorm;
+    fill_bitmap_noise(&mut rgba, 42, 0, 255, false);
+    fill_bitmap_noise(&mut bgra, 42, 0, 255, false);
+    assert!(compare_bitmap(&rgba.bitmap.read().unwrap(), &bgra.bitmap.read().unwrap()).is_none());
+    fill_bitmap_rectangle(&mut rgba, 0x112233ff);
+    let identity = [1., 0., 0., 1., 0., 0.];
+    transform_bitmap(
+        &mut bgra,
+        &rgba,
+        &identity,
+        BitmapEdgeMode::Clamp,
+        BitmapResizeMode::Bilinear,
+    );
+    assert_eq!(
+        &bgra.bitmap.read().unwrap().data[..],
+        &[51, 34, 17, 255, 51, 34, 17, 255]
+    );
+    rgba.bitmap.write().unwrap().data.fill(0);
+    transform_bitmap(
+        &mut rgba,
+        &bgra,
+        &identity,
+        BitmapEdgeMode::Clamp,
+        BitmapResizeMode::Nearest,
+    );
+    assert_eq!(
+        &rgba.bitmap.read().unwrap().data[..],
+        &[17, 34, 51, 255, 17, 34, 51, 255]
+    );
+}

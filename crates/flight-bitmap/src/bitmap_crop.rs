@@ -4,6 +4,7 @@ use flight_entity::allocate_entity;
 use flight_geometry::{Rectangle, create_rectangle};
 
 use crate::bitmap_channel::initialize_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::types::*;
 
 #[cfg(all(test, feature = "object-api"))]
@@ -95,6 +96,7 @@ pub fn extend_bitmap(
     edge_mode: BitmapEdgeMode,
     fill_color: u32,
 ) -> Bitmap {
+    let source_offsets = storage_offsets(source.format);
     let sw = source.width as i32;
     let sh = source.height as i32;
     let dw = (sw + left + right) as usize;
@@ -126,9 +128,9 @@ pub fn extend_bitmap(
                     data[di + 2] = sd[si + 2];
                     data[di + 3] = sd[si + 3];
                 } else {
-                    data[di] = fr;
+                    data[di + source_offsets[0]] = fr;
                     data[di + 1] = fg;
-                    data[di + 2] = fb;
+                    data[di + source_offsets[2]] = fb;
                     data[di + 3] = fa;
                 }
             }

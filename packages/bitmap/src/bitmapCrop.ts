@@ -2,6 +2,7 @@ import { allocateEntity } from '@flighthq/entity/contract';
 import type { RectangleLike } from '@flighthq/geometry/contract';
 
 import { initializeBitmap } from './bitmapChannel.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { Bitmap, BitmapEdgeMode } from './types.ts';
 
 /**
@@ -69,6 +70,7 @@ export function extendBitmap(
   const dh = sh + top + bottom;
   const data = new Uint8Array(dw * dh * 4);
   const sd = source.data;
+  const offsets = CHANNEL_OFFSETS[source.format];
   const fr = (fillColor >>> 24) & 0xff;
   const fg = (fillColor >> 16) & 0xff;
   const fb = (fillColor >> 8) & 0xff;
@@ -94,9 +96,9 @@ export function extendBitmap(
           data[di + 2] = sd[si + 2];
           data[di + 3] = sd[si + 3];
         } else {
-          data[di] = fr;
+          data[di + offsets[0]] = fr;
           data[di + 1] = fg;
-          data[di + 2] = fb;
+          data[di + offsets[2]] = fb;
           data[di + 3] = fa;
         }
       }

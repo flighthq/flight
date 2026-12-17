@@ -174,3 +174,17 @@ mod to_clamped_u8 {
         assert_eq!(to_clamped_u8(f32::NAN), 0);
     }
 }
+
+#[test]
+fn bgra_storage_reads_logical_channels_and_stores_native_bytes() {
+    let mut bmp = create_bitmap(1, 1, None);
+    bmp.format = flight_texture::PixelFormat::Bgra8Unorm;
+    bmp.data[..].copy_from_slice(&[51, 34, 17, 68]);
+    assert_eq!(get_bitmap_pixel(&bmp, 0, 0), 0x11223344);
+    assert_eq!(get_bitmap_pixel_channel(&bmp, 0, 0, ImageChannel::Red), 17);
+    assert_eq!(get_bitmap_pixel_rgb(&bmp, 0, 0), 0x112233);
+    set_bitmap_pixel_rgb(&mut bmp, 0, 0, 0xabcdef);
+    assert_eq!(&bmp.data[..], &[239, 205, 171, 68]);
+    set_bitmap_pixel(&mut bmp, 0, 0, 0x112233ff);
+    assert_eq!(&bmp.data[..], &[51, 34, 17, 255]);
+}

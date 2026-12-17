@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::bitmap_palette_map::apply_bitmap_palette_map;
 use crate::region_access::*;
 use crate::types::*;
@@ -84,6 +85,7 @@ pub fn equalize_bitmap_histogram(dest: &mut BitmapRegion, source: &BitmapRegion)
 /// Counts how many pixels in the `source` region fall into each 0..255 value.
 pub fn get_bitmap_histogram(source: &BitmapRegion) -> BitmapHistogram {
     return read_region_bitmap(source, |source_bitmap| {
+        let source_offsets = storage_offsets(source_bitmap.format);
         let mut red = vec![0u32; 256];
         let mut green = vec![0u32; 256];
         let mut blue = vec![0u32; 256];
@@ -101,9 +103,9 @@ pub fn get_bitmap_histogram(source: &BitmapRegion) -> BitmapHistogram {
                     continue;
                 }
                 let i = (y as usize * bitmap_width as usize + x as usize) * 4;
-                red[data[i] as usize] += 1;
+                red[data[i + source_offsets[0]] as usize] += 1;
                 green[data[i + 1] as usize] += 1;
-                blue[data[i + 2] as usize] += 1;
+                blue[data[i + source_offsets[2]] as usize] += 1;
                 alpha[data[i + 3] as usize] += 1;
             }
         }

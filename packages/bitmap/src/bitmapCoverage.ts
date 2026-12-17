@@ -1,3 +1,4 @@
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { Bitmap } from './types.ts';
 
 /**
@@ -13,6 +14,7 @@ export function getBitmapCoverage(
   backgroundColor: number,
   channelTolerance: number = 0,
 ): number {
+  const sourceOffsets = CHANNEL_OFFSETS[source.format];
   const br = (backgroundColor >>> 24) & 0xff;
   const bg = (backgroundColor >> 16) & 0xff;
   const bb = (backgroundColor >> 8) & 0xff;
@@ -24,9 +26,9 @@ export function getBitmapCoverage(
   let covered = 0;
   for (let i = 0; i < data.length; i += 4) {
     if (
-      Math.abs(data[i] - br) > channelTolerance ||
+      Math.abs(data[i + sourceOffsets[0]] - br) > channelTolerance ||
       Math.abs(data[i + 1] - bg) > channelTolerance ||
-      Math.abs(data[i + 2] - bb) > channelTolerance ||
+      Math.abs(data[i + sourceOffsets[2]] - bb) > channelTolerance ||
       Math.abs(data[i + 3] - ba) > channelTolerance
     ) {
       covered++;

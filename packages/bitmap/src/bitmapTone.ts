@@ -1,4 +1,5 @@
 import { invalidateBitmap } from './bitmap.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapRegion } from './types.ts';
 
 /**
@@ -21,6 +22,8 @@ export function applyBitmapCurve(
   blueLut: ArrayLike<number> | null,
   alphaLut: ArrayLike<number> | null = null,
 ): void {
+  const outOffsets = CHANNEL_OFFSETS[out.bitmap.format];
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const w = Math.min(out.width, source.width);
   const h = Math.min(out.height, source.height);
   const od = out.bitmap.data;
@@ -36,13 +39,13 @@ export function applyBitmapCurve(
       const si = (sy * source.bitmap.width + sx) * 4;
       const oi = (oy * out.bitmap.width + ox) * 4;
       // Read inputs before writing (alias-safe).
-      const r = sd[si];
+      const r = sd[si + sourceOffsets[0]];
       const g = sd[si + 1];
-      const b = sd[si + 2];
+      const b = sd[si + sourceOffsets[2]];
       const a = sd[si + 3];
-      od[oi] = redLut !== null ? redLut[r] : r;
+      od[oi + outOffsets[0]] = redLut !== null ? redLut[r] : r;
       od[oi + 1] = greenLut !== null ? greenLut[g] : g;
-      od[oi + 2] = blueLut !== null ? blueLut[b] : b;
+      od[oi + outOffsets[2]] = blueLut !== null ? blueLut[b] : b;
       od[oi + 3] = alphaLut !== null ? alphaLut[a] : a;
     }
   }

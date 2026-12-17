@@ -24,18 +24,6 @@ fn region_at(bmp: Bitmap, x: i32, y: i32, width: i32, height: i32) -> BitmapRegi
     };
 }
 
-mod create_bitmap_box_blur_options {
-    use super::*;
-
-    #[test]
-    fn starts_with_every_option_absent() {
-        let options = create_bitmap_box_blur_options();
-        assert!(
-            options.radius_x.is_none() && options.radius_y.is_none() && options.passes.is_none()
-        );
-    }
-}
-
 mod blur_bitmap_pixels_horizontal {
     use super::*;
 
@@ -269,6 +257,18 @@ mod compute_gaussian_kernel {
         assert_eq!(kernel[0], 0.0);
         assert_eq!(kernel[4], 0.0);
         assert!(kernel.iter().all(|v| !v.is_nan()));
+    }
+}
+
+mod create_bitmap_box_blur_options {
+    use super::*;
+
+    #[test]
+    fn starts_with_every_option_absent() {
+        let options = create_bitmap_box_blur_options();
+        assert!(
+            options.radius_x.is_none() && options.radius_y.is_none() && options.passes.is_none()
+        );
     }
 }
 

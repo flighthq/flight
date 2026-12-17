@@ -1,6 +1,7 @@
 import type { ColorScaleBiasLike } from '@flighthq/adjustments/contract';
 
 import { invalidateBitmap } from './bitmap.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { Bitmap, BitmapRegion, ThresholdOperation } from './types.ts';
 
 let _scrollScratch: Uint8Array | null = null;
@@ -16,6 +17,8 @@ export function applyBitmapColorScaleBias(
   source: Readonly<BitmapRegion>,
   ct: Readonly<ColorScaleBiasLike>,
 ): void {
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const w = Math.min(dest.width, source.width);
   const h = Math.min(dest.height, source.height);
   for (let py = 0; py < h; py++) {
@@ -28,13 +31,19 @@ export function applyBitmapColorScaleBias(
       if (sx < 0 || sx >= source.bitmap.width || dx < 0 || dx >= dest.bitmap.width) continue;
       const si = (sy * source.bitmap.width + sx) * 4;
       const di = (dy * dest.bitmap.width + dx) * 4;
-      const r = source.bitmap.data[si];
+      const r = source.bitmap.data[si + sourceOffsets[0]];
       const g = source.bitmap.data[si + 1];
-      const b = source.bitmap.data[si + 2];
+      const b = source.bitmap.data[si + sourceOffsets[2]];
       const a = source.bitmap.data[si + 3];
-      dest.bitmap.data[di] = Math.max(0, Math.min(255, Math.round(r * ct.redScale + ct.redBias * 255)));
+      dest.bitmap.data[di + destOffsets[0]] = Math.max(
+        0,
+        Math.min(255, Math.round(r * ct.redScale + ct.redBias * 255)),
+      );
       dest.bitmap.data[di + 1] = Math.max(0, Math.min(255, Math.round(g * ct.greenScale + ct.greenBias * 255)));
-      dest.bitmap.data[di + 2] = Math.max(0, Math.min(255, Math.round(b * ct.blueScale + ct.blueBias * 255)));
+      dest.bitmap.data[di + destOffsets[2]] = Math.max(
+        0,
+        Math.min(255, Math.round(b * ct.blueScale + ct.blueBias * 255)),
+      );
       dest.bitmap.data[di + 3] = Math.max(0, Math.min(255, Math.round(a * ct.alphaScale + ct.alphaBias * 255)));
     }
   }
@@ -62,6 +71,8 @@ export function applyBitmapThreshold(
   mask: number = 0xffffffff,
   copySource: boolean = false,
 ): number {
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const w = Math.min(dest.width, source.width);
   const h = Math.min(dest.height, source.height);
   const sd = source.bitmap.data;
@@ -77,18 +88,21 @@ export function applyBitmapThreshold(
       if (sx < 0 || sx >= source.bitmap.width || dx < 0 || dx >= dest.bitmap.width) continue;
       const si = (sy * source.bitmap.width + sx) * 4;
       const di = (dy * dest.bitmap.width + dx) * 4;
-      const pixel = (((sd[si] << 24) | (sd[si + 1] << 16) | (sd[si + 2] << 8) | sd[si + 3]) & mask) >>> 0;
+      const pixel =
+        (((sd[si + sourceOffsets[0]] << 24) | (sd[si + 1] << 16) | (sd[si + sourceOffsets[2]] << 8) | sd[si + 3]) &
+          mask) >>>
+        0;
       const passes = compare(pixel, operation, thresholdValue >>> 0);
       if (passes) {
-        dd[di] = (color >>> 24) & 0xff;
+        dd[di + destOffsets[0]] = (color >>> 24) & 0xff;
         dd[di + 1] = (color >> 16) & 0xff;
-        dd[di + 2] = (color >> 8) & 0xff;
+        dd[di + destOffsets[2]] = (color >> 8) & 0xff;
         dd[di + 3] = color & 0xff;
         changed++;
       } else if (copySource) {
-        dd[di] = sd[si];
+        dd[di + destOffsets[0]] = sd[si + sourceOffsets[0]];
         dd[di + 1] = sd[si + 1];
-        dd[di + 2] = sd[si + 2];
+        dd[di + destOffsets[2]] = sd[si + sourceOffsets[2]];
         dd[di + 3] = sd[si + 3];
       }
     }
@@ -116,6 +130,8 @@ export function mergeBitmap(
   blueScale: number,
   alphaScale: number,
 ): void {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   const w = Math.min(dest.width, source.width);
   const h = Math.min(dest.height, source.height);
   const sd = source.bitmap.data;
@@ -130,9 +146,13 @@ export function mergeBitmap(
       if (sx < 0 || sx >= source.bitmap.width || dx < 0 || dx >= dest.bitmap.width) continue;
       const si = (sy * source.bitmap.width + sx) * 4;
       const di = (dy * dest.bitmap.width + dx) * 4;
-      dd[di] = Math.round(sd[si] * redScale + dd[di] * (1 - redScale));
+      dd[di + destOffsets[0]] = Math.round(
+        sd[si + sourceOffsets[0]] * redScale + dd[di + destOffsets[0]] * (1 - redScale),
+      );
       dd[di + 1] = Math.round(sd[si + 1] * greenScale + dd[di + 1] * (1 - greenScale));
-      dd[di + 2] = Math.round(sd[si + 2] * blueScale + dd[di + 2] * (1 - blueScale));
+      dd[di + destOffsets[2]] = Math.round(
+        sd[si + sourceOffsets[2]] * blueScale + dd[di + destOffsets[2]] * (1 - blueScale),
+      );
       dd[di + 3] = Math.round(sd[si + 3] * alphaScale + dd[di + 3] * (1 - alphaScale));
     }
   }

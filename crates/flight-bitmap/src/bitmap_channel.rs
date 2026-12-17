@@ -3,6 +3,7 @@
 use flight_entity::{Uint8Array, allocate_entity};
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -90,6 +91,7 @@ pub fn merge_bitmap_channels(
         out,
         [r, g, b, a],
         |bitmap, [r_pixels, g_pixels, b_pixels, a_pixels]| {
+            let dest_offsets = storage_offsets(bitmap.format);
             let w = out
                 .width
                 .min(r.width)
@@ -145,10 +147,11 @@ pub fn merge_bitmap_channels(
                         continue;
                     }
                     let di = (oy as usize * bitmap.width as usize + ox as usize) * 4;
-                    bitmap.data[di] = rd[(ry as usize * r_pixels.width as usize + rx as usize) * 4];
+                    bitmap.data[di + dest_offsets[0]] =
+                        rd[(ry as usize * r_pixels.width as usize + rx as usize) * 4];
                     bitmap.data[di + 1] =
                         gd[(gy as usize * g_pixels.width as usize + gx as usize) * 4 + 1];
-                    bitmap.data[di + 2] =
+                    bitmap.data[di + dest_offsets[2]] =
                         bd[(by as usize * b_pixels.width as usize + bx as usize) * 4 + 2];
                     bitmap.data[di + 3] =
                         ad[(ay as usize * a_pixels.width as usize + ax as usize) * 4 + 3];
@@ -161,6 +164,7 @@ pub fn merge_bitmap_channels(
 
 /// Splits source into four single-channel grayscale bitmaps [R, G, B, A].
 pub fn split_bitmap_channels(source: &Bitmap) -> [Bitmap; 4] {
+    let source_offsets = storage_offsets(source.format);
     let w = source.width as usize;
     let h = source.height as usize;
     let sd = &source.data;
@@ -170,9 +174,9 @@ pub fn split_bitmap_channels(source: &Bitmap) -> [Bitmap; 4] {
     let mut a_data = vec![0u8; w * h * 4];
     for i in 0..(w * h) {
         let si = i * 4;
-        let rv = sd[si];
+        let rv = sd[si + source_offsets[0]];
         let gv = sd[si + 1];
-        let bv = sd[si + 2];
+        let bv = sd[si + source_offsets[2]];
         let av = sd[si + 3];
         r_data[si] = rv;
         r_data[si + 1] = rv;

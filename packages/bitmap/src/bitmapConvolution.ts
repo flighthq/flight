@@ -1,3 +1,4 @@
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapConvolutionOptions, BitmapRegion } from './types.ts';
 
 /**
@@ -19,6 +20,7 @@ export function convolveBitmap(
   source: Readonly<BitmapRegion>,
   options: Readonly<BitmapConvolutionOptions>,
 ): void {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const { matrix, matrixX, matrixY } = options;
   if (matrixX <= 0 || matrixY <= 0) throw new Error('Convolution filter matrix dimensions must be positive');
   if (matrix.length < matrixX * matrixY) throw new Error('Convolution filter matrix does not match its dimensions');
@@ -68,9 +70,9 @@ export function convolveBitmap(
           }
 
           const i = (sampleY * bitmapWidth + sampleX) * 4;
-          r += data[i] * weight;
+          r += data[i + sourceOffsets[0]] * weight;
           g += data[i + 1] * weight;
-          b += data[i + 2] * weight;
+          b += data[i + sourceOffsets[2]] * weight;
           a += data[i + 3] * weight;
         }
       }

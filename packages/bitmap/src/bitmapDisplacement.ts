@@ -1,3 +1,4 @@
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapDisplacementMapOptions, BitmapEdgeMode, BitmapRegion } from './types.ts';
 
 /**
@@ -24,6 +25,7 @@ export function displaceBitmap(
   source: Readonly<BitmapRegion>,
   options: Readonly<BitmapDisplacementMapOptions>,
 ): void {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const w = source.width;
   const h = source.height;
   const map = options.map;
@@ -86,8 +88,10 @@ export function displaceBitmap(
       const i01 = rx0 === null || ry1 === null ? -1 : ((source.y + ry1) * sStride + source.x + rx0) * 4;
       const i11 = rx1 === null || ry1 === null ? -1 : ((source.y + ry1) * sStride + source.x + rx1) * 4;
       for (let c = 0; c < 4; c++) {
-        const top = (i00 < 0 ? 0 : sData[i00 + c]) * (1 - tx) + (i10 < 0 ? 0 : sData[i10 + c]) * tx;
-        const bottom = (i01 < 0 ? 0 : sData[i01 + c]) * (1 - tx) + (i11 < 0 ? 0 : sData[i11 + c]) * tx;
+        const top =
+          (i00 < 0 ? 0 : sData[i00 + sourceOffsets[c]]) * (1 - tx) + (i10 < 0 ? 0 : sData[i10 + sourceOffsets[c]]) * tx;
+        const bottom =
+          (i01 < 0 ? 0 : sData[i01 + sourceOffsets[c]]) * (1 - tx) + (i11 < 0 ? 0 : sData[i11 + sourceOffsets[c]]) * tx;
         out[di + c] = Math.round(top * (1 - ty) + bottom * ty);
       }
     }
@@ -112,8 +116,9 @@ function resolveDisplacementEdge(v: number, size: number, mode: BitmapEdgeMode):
 }
 
 function sampleMapChannel(map: Readonly<BitmapRegion>, px: number, py: number, component: number): number {
+  const mapOffsets = CHANNEL_OFFSETS[map.bitmap.format];
   const mx = map.x + px;
   const my = map.y + py;
   if (mx < 0 || mx >= map.bitmap.width || my < 0 || my >= map.bitmap.height) return 128;
-  return map.bitmap.data[(my * map.bitmap.width + mx) * 4 + component];
+  return map.bitmap.data[(my * map.bitmap.width + mx) * 4 + mapOffsets[component]];
 }

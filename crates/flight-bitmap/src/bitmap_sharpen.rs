@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap_blur::box_blur_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::bitmap_pixel::to_clamped_u8;
 use crate::region_access::*;
 use crate::types::*;
@@ -21,6 +22,7 @@ pub fn sharpen_bitmap(
     options: &BitmapSharpenOptions,
 ) {
     return read_region_bitmap(source, |source_bitmap| {
+        let source_offsets = storage_offsets(source_bitmap.format);
         let amount = options.amount.unwrap_or(1.0);
         let blur_opts = BitmapBoxBlurOptions {
             radius_x: Some(options.radius_x.unwrap_or(2)),
@@ -46,9 +48,9 @@ pub fn sharpen_bitmap(
                 }
                 let si = (sy * bitmap_width + sx) * 4;
                 let di = (py * w + px) * 4;
-                let r = data[si] as f32;
+                let r = data[si + source_offsets[0]] as f32;
                 let g = data[si + 1] as f32;
-                let b = data[si + 2] as f32;
+                let b = data[si + source_offsets[2]] as f32;
                 out[di] = to_clamped_u8(r + amount * (r - out[di] as f32));
                 out[di + 1] = to_clamped_u8(g + amount * (g - out[di + 1] as f32));
                 out[di + 2] = to_clamped_u8(b + amount * (b - out[di + 2] as f32));

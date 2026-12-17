@@ -1,4 +1,5 @@
 import { invalidateBitmap } from './bitmap.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapRegion } from './types.ts';
 
 /**
@@ -17,6 +18,7 @@ export function fillBitmapNoise(
   high: number = 255,
   grayScale: boolean = false,
 ): void {
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   let state = (seed | 0) >>> 0 || 1;
   const lo = Math.max(0, Math.min(255, low));
   const span = Math.max(0, Math.min(255, high)) - lo;
@@ -40,9 +42,9 @@ export function fillBitmapNoise(
       const x = dest.x + px;
       if (y < 0 || y >= dest.bitmap.height || x < 0 || x >= bitmapWidth) continue;
       const i = (y * bitmapWidth + x) * 4;
-      data[i] = Math.round(r);
+      data[i + destOffsets[0]] = Math.round(r);
       data[i + 1] = Math.round(g);
-      data[i + 2] = Math.round(b);
+      data[i + destOffsets[2]] = Math.round(b);
       data[i + 3] = 255;
     }
   }
@@ -80,6 +82,7 @@ export function fillBitmapPerlinNoise(
   stitch: boolean = false,
   channelOptions: number = 0x7,
 ): void {
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   const fx0 = baseX > 0 ? 1 / baseX : 0;
   const fy0 = baseY > 0 ? 1 / baseY : 0;
   const passes = Math.max(1, Math.round(octaves));
@@ -101,18 +104,18 @@ export function fillBitmapPerlinNoise(
       if (grayScale) {
         const value = fractalValueNoise(nx, ny, passes, seed | 0);
         const byte = Math.round(value * 255);
-        if (channelOptions & BITMAP_NOISE_CHANNEL_R) data[di] = byte;
+        if (channelOptions & BITMAP_NOISE_CHANNEL_R) data[di + destOffsets[0]] = byte;
         if (channelOptions & BITMAP_NOISE_CHANNEL_G) data[di + 1] = byte;
-        if (channelOptions & BITMAP_NOISE_CHANNEL_B) data[di + 2] = byte;
+        if (channelOptions & BITMAP_NOISE_CHANNEL_B) data[di + destOffsets[2]] = byte;
       } else {
         if (channelOptions & BITMAP_NOISE_CHANNEL_R) {
-          data[di] = Math.round(fractalValueNoise(nx, ny, passes, seed | 0) * 255);
+          data[di + destOffsets[0]] = Math.round(fractalValueNoise(nx, ny, passes, seed | 0) * 255);
         }
         if (channelOptions & BITMAP_NOISE_CHANNEL_G) {
           data[di + 1] = Math.round(fractalValueNoise(nx, ny, passes, (seed | 0) + 0x9e3779b1) * 255);
         }
         if (channelOptions & BITMAP_NOISE_CHANNEL_B) {
-          data[di + 2] = Math.round(fractalValueNoise(nx, ny, passes, (seed | 0) + 0x9e3779b2) * 255);
+          data[di + destOffsets[2]] = Math.round(fractalValueNoise(nx, ny, passes, (seed | 0) + 0x9e3779b2) * 255);
         }
       }
       if (channelOptions & BITMAP_NOISE_CHANNEL_A) {
@@ -144,6 +147,7 @@ export function fillBitmapTurbulence(
   stitch: boolean = false,
   channelOptions: number = 0x7,
 ): void {
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   const fx0 = baseX > 0 ? 1 / baseX : 0;
   const fy0 = baseY > 0 ? 1 / baseY : 0;
   const passes = Math.max(1, Math.round(octaves));
@@ -166,18 +170,18 @@ export function fillBitmapTurbulence(
       if (grayScale) {
         const value = turbulenceNoise(nx, ny, passes, seed | 0);
         const byte = Math.round(value * 255);
-        if (channelOptions & BITMAP_NOISE_CHANNEL_R) data[di] = byte;
+        if (channelOptions & BITMAP_NOISE_CHANNEL_R) data[di + destOffsets[0]] = byte;
         if (channelOptions & BITMAP_NOISE_CHANNEL_G) data[di + 1] = byte;
-        if (channelOptions & BITMAP_NOISE_CHANNEL_B) data[di + 2] = byte;
+        if (channelOptions & BITMAP_NOISE_CHANNEL_B) data[di + destOffsets[2]] = byte;
       } else {
         if (channelOptions & BITMAP_NOISE_CHANNEL_R) {
-          data[di] = Math.round(turbulenceNoise(nx, ny, passes, seed | 0) * 255);
+          data[di + destOffsets[0]] = Math.round(turbulenceNoise(nx, ny, passes, seed | 0) * 255);
         }
         if (channelOptions & BITMAP_NOISE_CHANNEL_G) {
           data[di + 1] = Math.round(turbulenceNoise(nx, ny, passes, (seed | 0) + 0x9e3779b1) * 255);
         }
         if (channelOptions & BITMAP_NOISE_CHANNEL_B) {
-          data[di + 2] = Math.round(turbulenceNoise(nx, ny, passes, (seed | 0) + 0x9e3779b2) * 255);
+          data[di + destOffsets[2]] = Math.round(turbulenceNoise(nx, ny, passes, (seed | 0) + 0x9e3779b2) * 255);
         }
       }
       if (channelOptions & BITMAP_NOISE_CHANNEL_A) {

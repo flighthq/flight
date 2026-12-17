@@ -16,13 +16,15 @@ use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use flight_entity::Ref;
 
+use crate::bitmap_format::storage_offsets;
 use crate::types::*;
 
 /// Source pixels for an operation, indexed by absolute byte offset into the source bitmap
-/// (`(y * width + x) * 4 + channel`), exactly as the bitmap's own `data` would be.
+/// (`(y * width + x) * 4 + channel`), with logical RGBA channels for both shared and scratch storage.
 pub(crate) struct SourcePixels<'a> {
     pub width: u32,
     pub height: u32,
+    offsets: [usize; 4],
     storage: SourceStorage<'a>,
 }
 
@@ -91,6 +93,7 @@ fn get_scratch_source<'a>(bitmap: &Bitmap, region: &BitmapRegion) -> SourcePixel
     return SourcePixels {
         width,
         height,
+        offsets: storage_offsets(bitmap.format),
         storage: SourceStorage::Scratch {
             data,
             x: x0,
@@ -113,12 +116,14 @@ fn get_shared_source<'a>(
     return SourcePixels {
         width: guard.width,
         height: guard.height,
+        offsets: storage_offsets(guard.format),
         storage: SourceStorage::Shared(&guard.data),
     };
 }
 
 // The byte at absolute offset `index`; a scratch source maps the offset into its copied rectangle.
 fn get_source_pixel_byte<'a>(pixels: &'a SourcePixels<'_>, index: usize) -> &'a u8 {
+    let index = (index & !3) + pixels.offsets[index % 4];
     return match &pixels.storage {
         SourceStorage::Shared(data) => &data[index],
         SourceStorage::Scratch {

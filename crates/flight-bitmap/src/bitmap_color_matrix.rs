@@ -1,5 +1,6 @@
 //! flight-compiler: target-native
 
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 use flight_entity::Uint8Array;
@@ -123,6 +124,7 @@ fn clamp_byte(value: f32) -> u8 {
 /// Applies a 4x5 color matrix to source and writes into out.
 pub fn color_matrix_bitmap(out: &mut Uint8Array, source: &BitmapRegion, matrix: &[f32]) {
     return read_region_bitmap(source, |source_bitmap| {
+        let source_offsets = storage_offsets(source_bitmap.format);
         assert!(matrix.len() >= 20, "Color matrix filter requires 20 values");
         for py in 0..source.height {
             let source_y = source.y + py;
@@ -136,9 +138,9 @@ pub fn color_matrix_bitmap(out: &mut Uint8Array, source: &BitmapRegion, matrix: 
                 }
                 let si = (source_y as usize * source_bitmap.width as usize + source_x as usize) * 4;
                 let di = (py as usize * source.width as usize + px as usize) * 4;
-                let r = source_bitmap.data[si] as f32;
+                let r = source_bitmap.data[si + source_offsets[0]] as f32;
                 let g = source_bitmap.data[si + 1] as f32;
-                let b = source_bitmap.data[si + 2] as f32;
+                let b = source_bitmap.data[si + source_offsets[2]] as f32;
                 let a = source_bitmap.data[si + 3] as f32;
                 out[di] = clamp_byte(
                     r * matrix[0] + g * matrix[1] + b * matrix[2] + a * matrix[3] + matrix[4],

@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 use flight_entity::Uint8Array;
@@ -84,6 +85,7 @@ pub fn fill_bitmap_linear_gradient(
     spread: GradientSpread,
 ) {
     return write_region_bitmap(dest, |bitmap| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let dw = dest.width;
         let dh = dest.height;
         let bitmap_width = bitmap.width as i32;
@@ -106,9 +108,9 @@ pub fn fill_bitmap_linear_gradient(
                 let idx = spread_index(t, spread);
                 let ri = idx * 4;
                 let i = (y as usize * bitmap_width as usize + x as usize) * 4;
-                bitmap.data[i] = ramp[ri];
+                bitmap.data[i + dest_offsets[0]] = ramp[ri];
                 bitmap.data[i + 1] = ramp[ri + 1];
-                bitmap.data[i + 2] = ramp[ri + 2];
+                bitmap.data[i + dest_offsets[2]] = ramp[ri + 2];
                 bitmap.data[i + 3] = ramp[ri + 3];
             }
         }
@@ -129,6 +131,7 @@ pub fn fill_bitmap_radial_gradient(
     spread: GradientSpread,
 ) {
     return write_region_bitmap(dest, |bitmap| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let dw = dest.width;
         let dh = dest.height;
         let bitmap_width = bitmap.width as i32;
@@ -153,9 +156,9 @@ pub fn fill_bitmap_radial_gradient(
                 let idx = spread_index(t, spread);
                 let ri = idx * 4;
                 let i = (y as usize * bitmap_width as usize + x as usize) * 4;
-                bitmap.data[i] = ramp[ri];
+                bitmap.data[i + dest_offsets[0]] = ramp[ri];
                 bitmap.data[i + 1] = ramp[ri + 1];
-                bitmap.data[i + 2] = ramp[ri + 2];
+                bitmap.data[i + dest_offsets[2]] = ramp[ri + 2];
                 bitmap.data[i + 3] = ramp[ri + 3];
             }
         }

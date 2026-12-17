@@ -1,4 +1,5 @@
 import { invalidateBitmap } from './bitmap.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapEdgeMode, BitmapRegion, BitmapResizeMode } from './types.ts';
 
 /**
@@ -22,6 +23,8 @@ export function resizeBitmap(
   edgeMode: BitmapEdgeMode,
   premultiplied: boolean,
 ): void {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   const sw = source.width;
   const sh = source.height;
   const dw = dest.width;
@@ -45,9 +48,9 @@ export function resizeBitmap(
         if (sx < 0 || sx >= sStride) continue;
         const si = (sy * sStride + sx) * 4;
         const di = (oy * dStride + ox) * 4;
-        dd[di] = sd[si];
+        dd[di + destOffsets[0]] = sd[si + sourceOffsets[0]];
         dd[di + 1] = sd[si + 1];
-        dd[di + 2] = sd[si + 2];
+        dd[di + destOffsets[2]] = sd[si + sourceOffsets[2]];
         dd[di + 3] = sd[si + 3];
       }
     }
@@ -83,22 +86,23 @@ export function resizeBitmap(
               const sy = source.y + ry;
               const sx = source.x + rx;
               const si = (sy * sStride + sx) * 4;
-              const v = premultiplied && c < 3 ? (sd[si + c] * sd[si + 3]) / 255 : sd[si + c];
+              const v =
+                premultiplied && c < 3 ? (sd[si + sourceOffsets[c]] * sd[si + 3]) / 255 : sd[si + sourceOffsets[c]];
               sum += v * wy * wx;
             }
           }
-          dd[di + c] = Math.max(0, Math.min(255, Math.round(sum)));
+          dd[di + destOffsets[c]] = Math.max(0, Math.min(255, Math.round(sum)));
         }
         if (premultiplied) {
           const a = dd[di + 3];
           if (a > 0) {
-            dd[di] = Math.min(255, Math.round((dd[di] * 255) / a));
+            dd[di + destOffsets[0]] = Math.min(255, Math.round((dd[di + destOffsets[0]] * 255) / a));
             dd[di + 1] = Math.min(255, Math.round((dd[di + 1] * 255) / a));
-            dd[di + 2] = Math.min(255, Math.round((dd[di + 2] * 255) / a));
+            dd[di + destOffsets[2]] = Math.min(255, Math.round((dd[di + destOffsets[2]] * 255) / a));
           } else {
-            dd[di] = 0;
+            dd[di + destOffsets[0]] = 0;
             dd[di + 1] = 0;
-            dd[di + 2] = 0;
+            dd[di + destOffsets[2]] = 0;
           }
         }
       }
@@ -129,10 +133,10 @@ export function resizeBitmap(
       const i01 = rx0 !== null && ry1 !== null ? ((source.y + ry1) * sStride + source.x + rx0) * 4 : -1;
       const i11 = rx1 !== null && ry1 !== null ? ((source.y + ry1) * sStride + source.x + rx1) * 4 : -1;
       for (let c = 0; c < 4; c++) {
-        let v00 = i00 >= 0 ? sd[i00 + c] : 0;
-        let v10 = i10 >= 0 ? sd[i10 + c] : 0;
-        let v01 = i01 >= 0 ? sd[i01 + c] : 0;
-        let v11 = i11 >= 0 ? sd[i11 + c] : 0;
+        let v00 = i00 >= 0 ? sd[i00 + sourceOffsets[c]] : 0;
+        let v10 = i10 >= 0 ? sd[i10 + sourceOffsets[c]] : 0;
+        let v01 = i01 >= 0 ? sd[i01 + sourceOffsets[c]] : 0;
+        let v11 = i11 >= 0 ? sd[i11 + sourceOffsets[c]] : 0;
         if (premultiplied && c < 3) {
           v00 = i00 >= 0 ? (v00 * sd[i00 + 3]) / 255 : 0;
           v10 = i10 >= 0 ? (v10 * sd[i10 + 3]) / 255 : 0;
@@ -141,18 +145,18 @@ export function resizeBitmap(
         }
         const top = v00 * (1 - tx) + v10 * tx;
         const bottom = v01 * (1 - tx) + v11 * tx;
-        dd[di + c] = Math.round(top * (1 - ty) + bottom * ty);
+        dd[di + destOffsets[c]] = Math.round(top * (1 - ty) + bottom * ty);
       }
       if (premultiplied) {
         const a = dd[di + 3];
         if (a > 0) {
-          dd[di] = Math.min(255, Math.round((dd[di] * 255) / a));
+          dd[di + destOffsets[0]] = Math.min(255, Math.round((dd[di + destOffsets[0]] * 255) / a));
           dd[di + 1] = Math.min(255, Math.round((dd[di + 1] * 255) / a));
-          dd[di + 2] = Math.min(255, Math.round((dd[di + 2] * 255) / a));
+          dd[di + destOffsets[2]] = Math.min(255, Math.round((dd[di + destOffsets[2]] * 255) / a));
         } else {
-          dd[di] = 0;
+          dd[di + destOffsets[0]] = 0;
           dd[di + 1] = 0;
-          dd[di + 2] = 0;
+          dd[di + destOffsets[2]] = 0;
         }
       }
     }

@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -57,6 +58,7 @@ fn copy_mirrored(
     mirror_y: bool,
 ) {
     return write_region_with_sources(dest, [source], |bitmap, [source_pixels]| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let sd = &source_pixels;
         let s_stride = source_pixels.width as usize;
         let d_stride = bitmap.width as usize;
@@ -74,9 +76,9 @@ fn copy_mirrored(
                 }
                 let si = (sy as usize * s_stride + sx as usize) * 4;
                 let di = (dy as usize * d_stride + dx as usize) * 4;
-                bitmap.data[di] = sd[si];
+                bitmap.data[di + dest_offsets[0]] = sd[si];
                 bitmap.data[di + 1] = sd[si + 1];
-                bitmap.data[di + 2] = sd[si + 2];
+                bitmap.data[di + dest_offsets[2]] = sd[si + 2];
                 bitmap.data[di + 3] = sd[si + 3];
             }
         }

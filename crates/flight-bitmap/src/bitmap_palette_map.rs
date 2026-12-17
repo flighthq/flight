@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -64,6 +65,7 @@ pub fn apply_bitmap_palette_map(
     alpha_map: Option<&[u8]>,
 ) {
     return write_region_with_sources(dest, [source], |bitmap, [source_pixels]| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let w = dest.width.min(source.width);
         let h = dest.height.min(source.height);
         let sd = &source_pixels;
@@ -87,9 +89,9 @@ pub fn apply_bitmap_palette_map(
                 let g = sd[si + 1];
                 let b = sd[si + 2];
                 let a = sd[si + 3];
-                bitmap.data[di] = red_map.map_or(r, |m| m[r as usize]);
+                bitmap.data[di + dest_offsets[0]] = red_map.map_or(r, |m| m[r as usize]);
                 bitmap.data[di + 1] = green_map.map_or(g, |m| m[g as usize]);
-                bitmap.data[di + 2] = blue_map.map_or(b, |m| m[b as usize]);
+                bitmap.data[di + dest_offsets[2]] = blue_map.map_or(b, |m| m[b as usize]);
                 bitmap.data[di + 3] = alpha_map.map_or(a, |m| m[a as usize]);
             }
         }

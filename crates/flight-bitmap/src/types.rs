@@ -167,6 +167,8 @@ pub const BITMAP_TEXTURE_SOURCE_KIND: &str = "bitmap";
 // Structs
 // ---------------------------------------------------------------------------
 
+/// The format gives the byte order in data. CPU channels, packed colors and untagged
+/// buffers use RGBA order regardless of storage.
 /// Mutable, CPU-readable pixel bytes (TS `Bitmap extends TextureSource`). The shared texture-source
 /// facts (entity identity, alpha type, gamut, dimensions, open `kind`, version) are the composed
 /// `TextureSourceFields`, reached through `Deref`; `data` is the RGBA8 pixel payload (clamped-u8

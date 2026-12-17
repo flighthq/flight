@@ -1,5 +1,6 @@
 //! flight-compiler: target-native
 
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -7,6 +8,7 @@ use crate::types::*;
 // flight-lint: allow(conform-array) pixel ruling (agents/rust/ir-vocabulary.md): no clamped array in the IR; TS Uint8ClampedArray pixel buffers become Uint8Array, stores clamp explicitly
 pub fn median_bitmap(out: &mut [u8], source: &BitmapRegion, radius: i32) {
     return read_region_bitmap(source, |source_bitmap| {
+        let source_offsets = storage_offsets(source_bitmap.format);
         let r = radius.max(0) as usize;
         let w = source.width as usize;
         let h = source.height as usize;
@@ -31,9 +33,9 @@ pub fn median_bitmap(out: &mut [u8], source: &BitmapRegion, radius: i32) {
                         let sx = ((source.x as i64 + px as i64 + kx as i64).max(0) as usize)
                             .min(bitmap_width - 1);
                         let si = (sy * bitmap_width + sx) * 4;
-                        rs[n] = data[si];
+                        rs[n] = data[si + source_offsets[0]];
                         gs[n] = data[si + 1];
-                        bs[n] = data[si + 2];
+                        bs[n] = data[si + source_offsets[2]];
                         a_s[n] = data[si + 3];
                         n += 1;
                     }

@@ -1,3 +1,4 @@
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapRegion } from './types.ts';
 
 /**
@@ -11,6 +12,7 @@ import type { BitmapRegion } from './types.ts';
  * read before it is written, and cells do not overlap.
  */
 export function pixelateBitmap(out: Uint8Array, source: Readonly<BitmapRegion>, blockSize: number): void {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const block = Math.max(1, Math.round(blockSize));
   const w = source.width;
   const h = source.height;
@@ -34,9 +36,9 @@ export function pixelateBitmap(out: Uint8Array, source: Readonly<BitmapRegion>, 
           const sx = source.x + px;
           if (sx < 0 || sx >= bitmapWidth) continue;
           const si = (sy * bitmapWidth + sx) * 4;
-          r += data[si];
+          r += data[si + sourceOffsets[0]];
           g += data[si + 1];
-          b += data[si + 2];
+          b += data[si + sourceOffsets[2]];
           a += data[si + 3];
           count++;
         }

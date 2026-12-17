@@ -9,6 +9,21 @@ import {
   setBitmapPixelRgb,
 } from './bitmapPixel.ts';
 
+describe('BGRA storage', () => {
+  it('reads logical channels and stores packed colors in native order', () => {
+    const bmp = createBitmap(1, 1);
+    bmp.format = 'bgra8unorm';
+    bmp.data.set([51, 34, 17, 68]);
+    expect(getBitmapPixel(bmp, 0, 0)).toBe(0x11223344);
+    expect(getBitmapPixelChannel(bmp, 0, 0, ImageChannel.Red)).toBe(17);
+    expect(getBitmapPixelRgb(bmp, 0, 0)).toBe(0x112233);
+    setBitmapPixelRgb(bmp, 0, 0, 0xabcdef);
+    expect(Array.from(bmp.data)).toEqual([239, 205, 171, 68]);
+    setBitmapPixel(bmp, 0, 0, 0x112233ff);
+    expect(Array.from(bmp.data)).toEqual([51, 34, 17, 255]);
+  });
+});
+
 describe('getBitmapPixel', () => {
   it('reads back a full 0xRRGGBBAA value written by setBitmapPixel', () => {
     const img = createBitmap(2, 2);

@@ -3,6 +3,7 @@
 
 use flight_entity::allocate_entity;
 
+use crate::bitmap_format::storage_offsets;
 use crate::types::*;
 
 #[cfg(all(test, feature = "object-api"))]
@@ -48,6 +49,7 @@ const HEX: &[u8; 16] = b"0123456789abcdef";
 // flight-lint: allow(f64) integer channel sums over a region exceed f32 exact range (2^24) on large bitmaps; averaged in double before rounding, as TS number does
 // D23 (KEEP; Principal c0f9227c): source pixels and grid size derive the owned cell buffer.
 pub fn create_bitmap_fingerprint(source: &Bitmap, grid_size: u32) -> BitmapFingerprint {
+    let source_offsets = storage_offsets(source.format);
     assert!(
         grid_size >= 1,
         "createBitmapFingerprint: gridSize must be >= 1 (got {})",
@@ -74,9 +76,9 @@ pub fn create_bitmap_fingerprint(source: &Bitmap, grid_size: u32) -> BitmapFinge
             for y in y0..y1.min(h) {
                 let mut i = (y * w + x0) * 4;
                 for _x in x0..x1.min(w) {
-                    sum_r += data[i] as u64;
+                    sum_r += data[i + source_offsets[0]] as u64;
                     sum_g += data[i + 1] as u64;
-                    sum_b += data[i + 2] as u64;
+                    sum_b += data[i + source_offsets[2]] as u64;
                     count += 1;
                     i += 4;
                 }

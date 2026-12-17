@@ -2,6 +2,7 @@
 
 use crate::bitmap::invalidate_bitmap;
 use crate::bitmap_affine::transform_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -82,10 +83,17 @@ mod sugar_tests {
     }
 }
 
-fn copy_pixel(dest: &mut [u8], di: usize, source: &SourcePixels<'_>, si: usize) {
-    dest[di] = source[si];
+fn copy_pixel(
+    dest: &mut [u8],
+    format: PixelFormat,
+    di: usize,
+    source: &SourcePixels<'_>,
+    si: usize,
+) {
+    let format_offsets = storage_offsets(format);
+    dest[di + format_offsets[0]] = source[si];
     dest[di + 1] = source[si + 1];
-    dest[di + 2] = source[si + 2];
+    dest[di + format_offsets[2]] = source[si + 2];
     dest[di + 3] = source[si + 3];
 }
 
@@ -174,7 +182,7 @@ pub fn rotate_bitmap_180(dest: &mut BitmapRegion, source: &BitmapRegion) {
                 }
                 let si = (sy as usize * s_stride + sx as usize) * 4;
                 let di = (dy as usize * d_stride + dx as usize) * 4;
-                copy_pixel(&mut bitmap.data, di, &sd, si);
+                copy_pixel(&mut bitmap.data, bitmap.format, di, &sd, si);
             }
         }
         invalidate_bitmap(bitmap);
@@ -206,7 +214,7 @@ pub fn rotate_bitmap_clockwise(dest: &mut BitmapRegion, source: &BitmapRegion) {
                 }
                 let si = (sy as usize * s_stride + sx as usize) * 4;
                 let di = (dy as usize * d_stride + dx as usize) * 4;
-                copy_pixel(&mut bitmap.data, di, &sd, si);
+                copy_pixel(&mut bitmap.data, bitmap.format, di, &sd, si);
             }
         }
         invalidate_bitmap(bitmap);
@@ -238,7 +246,7 @@ pub fn rotate_bitmap_counter_clockwise(dest: &mut BitmapRegion, source: &BitmapR
                 }
                 let si = (sy as usize * s_stride + sx as usize) * 4;
                 let di = (dy as usize * d_stride + dx as usize) * 4;
-                copy_pixel(&mut bitmap.data, di, &sd, si);
+                copy_pixel(&mut bitmap.data, bitmap.format, di, &sd, si);
             }
         }
         invalidate_bitmap(bitmap);

@@ -3,6 +3,7 @@ import type { EntityConstruction } from '@flighthq/entity/contract';
 import { BitmapTextureSourceKind } from '@flighthq/texture/contract';
 
 import { invalidateBitmap } from './bitmap.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { Bitmap, BitmapRegion } from './types.ts';
 
 export function initializeBitmap(
@@ -42,6 +43,9 @@ export function mergeBitmapChannels(
   b: Readonly<BitmapRegion>,
   a: Readonly<BitmapRegion>,
 ): void {
+  const bOffsets = CHANNEL_OFFSETS[b.bitmap.format];
+  const rOffsets = CHANNEL_OFFSETS[r.bitmap.format];
+  const outOffsets = CHANNEL_OFFSETS[out.bitmap.format];
   const w = Math.min(out.width, r.width, g.width, b.width, a.width);
   const h = Math.min(out.height, r.height, g.height, b.height, a.height);
   const od = out.bitmap.data;
@@ -88,9 +92,9 @@ export function mergeBitmapChannels(
       )
         continue;
       const di = (oy * out.bitmap.width + ox) * 4;
-      od[di] = rd[(ry * r.bitmap.width + rx) * 4];
+      od[di + outOffsets[0]] = rd[(ry * r.bitmap.width + rx) * 4 + rOffsets[0]];
       od[di + 1] = gd[(gy * g.bitmap.width + gx) * 4 + 1];
-      od[di + 2] = bd[(by * b.bitmap.width + bx) * 4 + 2];
+      od[di + outOffsets[2]] = bd[(by * b.bitmap.width + bx) * 4 + bOffsets[2]];
       od[di + 3] = ad[(ay * a.bitmap.width + ax) * 4 + 3];
     }
   }
@@ -107,6 +111,7 @@ export function mergeBitmapChannels(
  * Returns an array of four bitmaps in RGBA order: `[r, g, b, a]`.
  */
 export function splitBitmapChannels(source: Readonly<Bitmap>): [Bitmap, Bitmap, Bitmap, Bitmap] {
+  const sourceOffsets = CHANNEL_OFFSETS[source.format];
   const w = source.width;
   const h = source.height;
   const sd = source.data;
@@ -116,9 +121,9 @@ export function splitBitmapChannels(source: Readonly<Bitmap>): [Bitmap, Bitmap, 
   const aData = new Uint8Array(w * h * 4);
   for (let i = 0; i < w * h; i++) {
     const si = i * 4;
-    const r = sd[si];
+    const r = sd[si + sourceOffsets[0]];
     const g = sd[si + 1];
-    const b = sd[si + 2];
+    const b = sd[si + sourceOffsets[2]];
     const a = sd[si + 3];
     rData[si] = r;
     rData[si + 1] = r;

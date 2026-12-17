@@ -3,6 +3,7 @@
 use flight_materials::ColorScaleBias;
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -102,6 +103,7 @@ pub fn apply_bitmap_color_scale_bias(
     ct: &ColorScaleBias,
 ) {
     return write_region_with_sources(dest, [source], |bitmap, [source_pixels]| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let w = dest.width.min(source.width);
         let h = dest.height.min(source.height);
         let sd = &source_pixels;
@@ -125,7 +127,7 @@ pub fn apply_bitmap_color_scale_bias(
                 let g = sd[si + 1] as f32;
                 let b = sd[si + 2] as f32;
                 let a = sd[si + 3] as f32;
-                bitmap.data[di] = (r * ct.red_scale + ct.red_bias * 255.0)
+                bitmap.data[di + dest_offsets[0]] = (r * ct.red_scale + ct.red_bias * 255.0)
                     .round()
                     .max(0.0)
                     .min(255.0) as u8;
@@ -133,7 +135,7 @@ pub fn apply_bitmap_color_scale_bias(
                     .round()
                     .max(0.0)
                     .min(255.0) as u8;
-                bitmap.data[di + 2] = (b * ct.blue_scale + ct.blue_bias * 255.0)
+                bitmap.data[di + dest_offsets[2]] = (b * ct.blue_scale + ct.blue_bias * 255.0)
                     .round()
                     .max(0.0)
                     .min(255.0) as u8;
@@ -158,6 +160,7 @@ pub fn apply_bitmap_threshold(
     copy_source: bool,
 ) -> u32 {
     return write_region_with_sources(dest, [source], |bitmap, [source_pixels]| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let w = dest.width.min(source.width);
         let h = dest.height.min(source.height);
         let sd = &source_pixels;
@@ -185,15 +188,15 @@ pub fn apply_bitmap_threshold(
                     & mask;
                 let passes = compare(pixel, &operation, threshold_value);
                 if passes {
-                    bitmap.data[di] = ((color >> 24) & 0xff) as u8;
+                    bitmap.data[di + dest_offsets[0]] = ((color >> 24) & 0xff) as u8;
                     bitmap.data[di + 1] = ((color >> 16) & 0xff) as u8;
-                    bitmap.data[di + 2] = ((color >> 8) & 0xff) as u8;
+                    bitmap.data[di + dest_offsets[2]] = ((color >> 8) & 0xff) as u8;
                     bitmap.data[di + 3] = (color & 0xff) as u8;
                     changed += 1;
                 } else if copy_source {
-                    bitmap.data[di] = sd[si];
+                    bitmap.data[di + dest_offsets[0]] = sd[si];
                     bitmap.data[di + 1] = sd[si + 1];
-                    bitmap.data[di + 2] = sd[si + 2];
+                    bitmap.data[di + dest_offsets[2]] = sd[si + 2];
                     bitmap.data[di + 3] = sd[si + 3];
                 }
             }
@@ -224,6 +227,7 @@ pub fn merge_bitmap(
     alpha_scale: f32,
 ) {
     return write_region_with_sources(dest, [source], |bitmap, [source_pixels]| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let w = dest.width.min(source.width);
         let h = dest.height.min(source.height);
         let sd = &source_pixels;
@@ -243,14 +247,14 @@ pub fn merge_bitmap(
                 }
                 let si = (sy as usize * s_bw as usize + sx as usize) * 4;
                 let di = (dy as usize * d_bw as usize + dx as usize) * 4;
-                bitmap.data[di] = (sd[si] as f32 * red_scale
-                    + bitmap.data[di] as f32 * (1.0 - red_scale))
+                bitmap.data[di + dest_offsets[0]] = (sd[si] as f32 * red_scale
+                    + bitmap.data[di + dest_offsets[0]] as f32 * (1.0 - red_scale))
                     .round() as u8;
                 bitmap.data[di + 1] = (sd[si + 1] as f32 * green_scale
                     + bitmap.data[di + 1] as f32 * (1.0 - green_scale))
                     .round() as u8;
-                bitmap.data[di + 2] = (sd[si + 2] as f32 * blue_scale
-                    + bitmap.data[di + 2] as f32 * (1.0 - blue_scale))
+                bitmap.data[di + dest_offsets[2]] = (sd[si + 2] as f32 * blue_scale
+                    + bitmap.data[di + dest_offsets[2]] as f32 * (1.0 - blue_scale))
                     .round() as u8;
                 bitmap.data[di + 3] = (sd[si + 3] as f32 * alpha_scale
                     + bitmap.data[di + 3] as f32 * (1.0 - alpha_scale))

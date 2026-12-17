@@ -1,3 +1,4 @@
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapRegion } from './types.ts';
 
 /**
@@ -12,6 +13,7 @@ import type { BitmapRegion } from './types.ts';
  * source pixels.
  */
 export function medianBitmap(out: Uint8Array, source: Readonly<BitmapRegion>, radius: number): void {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const r = Math.max(0, Math.round(radius));
   const w = source.width;
   const h = source.height;
@@ -40,9 +42,9 @@ export function medianBitmap(out: Uint8Array, source: Readonly<BitmapRegion>, ra
         for (let kx = -r; kx <= r; kx++) {
           const sx = Math.max(0, Math.min(bitmapWidth - 1, source.x + px + kx));
           const si = (sy * bitmapWidth + sx) * 4;
-          rs[n] = data[si];
+          rs[n] = data[si + sourceOffsets[0]];
           gs[n] = data[si + 1];
-          bs[n] = data[si + 2];
+          bs[n] = data[si + sourceOffsets[2]];
           as[n] = data[si + 3];
           n++;
         }

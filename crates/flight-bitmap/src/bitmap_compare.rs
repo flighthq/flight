@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::create_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::types::*;
 
 #[cfg(all(test, feature = "object-api"))]
@@ -33,6 +34,8 @@ mod sugar_tests {
 
 /// Compares two bitmaps pixel by pixel. Returns None if identical, or a diff Bitmap.
 pub fn compare_bitmap(source: &Bitmap, other: &Bitmap) -> Option<Bitmap> {
+    let source_offsets = storage_offsets(source.format);
+    let other_offsets = storage_offsets(other.format);
     assert!(
         source.width == other.width && source.height == other.height,
         "compareBitmap: bitmap dimensions do not match ({}x{} vs {}x{})",
@@ -47,9 +50,13 @@ pub fn compare_bitmap(source: &Bitmap, other: &Bitmap) -> Option<Bitmap> {
 
     let mut i = 0;
     while i < source.data.len() {
-        let dr = (source.data[i] as i32 - other.data[i] as i32).unsigned_abs() as u8;
+        let dr = (source.data[i + source_offsets[0]] as i32
+            - other.data[i + other_offsets[0]] as i32)
+            .unsigned_abs() as u8;
         let dg = (source.data[i + 1] as i32 - other.data[i + 1] as i32).unsigned_abs() as u8;
-        let db = (source.data[i + 2] as i32 - other.data[i + 2] as i32).unsigned_abs() as u8;
+        let db = (source.data[i + source_offsets[2]] as i32
+            - other.data[i + other_offsets[2]] as i32)
+            .unsigned_abs() as u8;
         let da = (source.data[i + 3] as i32 - other.data[i + 3] as i32).unsigned_abs() as u8;
         if dr != 0 || dg != 0 || db != 0 || da != 0 {
             result.data[i] = dr;
@@ -71,6 +78,8 @@ pub fn get_bitmap_mismatch(
     other: &Bitmap,
     channel_tolerance: u32,
 ) -> BitmapMismatch {
+    let source_offsets = storage_offsets(source.format);
+    let other_offsets = storage_offsets(other.format);
     assert!(
         source.width == other.width && source.height == other.height,
         "getBitmapMismatch: bitmap dimensions do not match ({}x{} vs {}x{})",
@@ -88,9 +97,9 @@ pub fn get_bitmap_mismatch(
 
     let mut i = 0;
     while i < a.len() {
-        let dr = (a[i] as i32 - b[i] as i32).unsigned_abs();
+        let dr = (a[i + source_offsets[0]] as i32 - b[i + other_offsets[0]] as i32).unsigned_abs();
         let dg = (a[i + 1] as i32 - b[i + 1] as i32).unsigned_abs();
-        let db = (a[i + 2] as i32 - b[i + 2] as i32).unsigned_abs();
+        let db = (a[i + source_offsets[2]] as i32 - b[i + other_offsets[2]] as i32).unsigned_abs();
         let da = (a[i + 3] as i32 - b[i + 3] as i32).unsigned_abs();
         let pixel_delta = dr.max(dg).max(db).max(da);
         if pixel_delta > max_channel_delta {

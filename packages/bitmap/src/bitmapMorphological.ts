@@ -1,3 +1,4 @@
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapRegion } from './types.ts';
 
 /**
@@ -34,6 +35,7 @@ export function erodeBitmap(out: Uint8Array, source: Readonly<BitmapRegion>, rad
 }
 
 function applyMorphological(out: Uint8Array, source: Readonly<BitmapRegion>, radius: number, dilate: boolean): void {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const r = Math.max(0, Math.round(radius));
   const w = source.width;
   const h = source.height;
@@ -54,14 +56,14 @@ function applyMorphological(out: Uint8Array, source: Readonly<BitmapRegion>, rad
           const sx = Math.max(0, Math.min(bitmapWidth - 1, source.x + px + kx));
           const si = (sy * bitmapWidth + sx) * 4;
           if (dilate) {
-            if (data[si] > vR) vR = data[si];
+            if (data[si + sourceOffsets[0]] > vR) vR = data[si + sourceOffsets[0]];
             if (data[si + 1] > vG) vG = data[si + 1];
-            if (data[si + 2] > vB) vB = data[si + 2];
+            if (data[si + sourceOffsets[2]] > vB) vB = data[si + sourceOffsets[2]];
             if (data[si + 3] > vA) vA = data[si + 3];
           } else {
-            if (data[si] < vR) vR = data[si];
+            if (data[si + sourceOffsets[0]] < vR) vR = data[si + sourceOffsets[0]];
             if (data[si + 1] < vG) vG = data[si + 1];
-            if (data[si + 2] < vB) vB = data[si + 2];
+            if (data[si + sourceOffsets[2]] < vB) vB = data[si + sourceOffsets[2]];
             if (data[si + 3] < vA) vA = data[si + 3];
           }
         }

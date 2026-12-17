@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -49,7 +50,10 @@ mod sugar_tests {
 /// Fills the rectangular dest region with a packed RGBA color.
 pub fn fill_bitmap_rectangle(dest: &mut BitmapRegion, color: u32) {
     return write_region_bitmap(dest, |bitmap| {
-        let rgba = color.to_be_bytes();
+        let mut rgba = color.to_be_bytes();
+        if bitmap.format == PixelFormat::Bgra8Unorm {
+            rgba.swap(0, 2);
+        }
         let (Some((_, x, columns)), Some((_, y, rows))) = (
             get_region_axis_span(dest.x, dest.width, bitmap.width),
             get_region_axis_span(dest.y, dest.height, bitmap.height),
@@ -70,6 +74,7 @@ pub fn fill_bitmap_rectangle(dest: &mut BitmapRegion, color: u32) {
 
 /// Flood-fills a connected region of out starting at (x, y).
 pub fn flood_fill_bitmap(out: &mut Bitmap, x: i32, y: i32, color: u32) {
+    let out_offsets = storage_offsets(out.format);
     if x < 0 || x >= out.width as i32 || y < 0 || y >= out.height as i32 {
         return;
     }
@@ -81,9 +86,9 @@ pub fn flood_fill_bitmap(out: &mut Bitmap, x: i32, y: i32, color: u32) {
 
     let w = out.width as usize;
     let target_i = (y as usize * w + x as usize) * 4;
-    let target_r = out.data[target_i];
+    let target_r = out.data[target_i + out_offsets[0]];
     let target_g = out.data[target_i + 1];
-    let target_b = out.data[target_i + 2];
+    let target_b = out.data[target_i + out_offsets[2]];
     let target_a = out.data[target_i + 3];
 
     if target_r == fill_r && target_g == fill_g && target_b == fill_b && target_a == fill_a {
@@ -102,17 +107,17 @@ pub fn flood_fill_bitmap(out: &mut Bitmap, x: i32, y: i32, color: u32) {
         visited[idx] = 1;
 
         let i = idx * 4;
-        if out.data[i] != target_r
+        if out.data[i + out_offsets[0]] != target_r
             || out.data[i + 1] != target_g
-            || out.data[i + 2] != target_b
+            || out.data[i + out_offsets[2]] != target_b
             || out.data[i + 3] != target_a
         {
             continue;
         }
 
-        out.data[i] = fill_r;
+        out.data[i + out_offsets[0]] = fill_r;
         out.data[i + 1] = fill_g;
-        out.data[i + 2] = fill_b;
+        out.data[i + out_offsets[2]] = fill_b;
         out.data[i + 3] = fill_a;
 
         let px = idx % w;

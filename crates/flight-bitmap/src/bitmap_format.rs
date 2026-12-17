@@ -57,6 +57,14 @@ pub fn premultiply_bitmap_pixels(out: &mut [u8], source: &Uint8Array, length: us
     }
 }
 
+// Public colors and untagged buffers are RGBA. Only bitmap storage varies.
+pub(crate) fn storage_offsets(format: PixelFormat) -> [usize; 4] {
+    match format {
+        PixelFormat::Rgba8Unorm => [0, 1, 2, 3],
+        PixelFormat::Bgra8Unorm => [2, 1, 0, 3],
+    }
+}
+
 /// Converts premultiplied-alpha pixels back to straight alpha.
 // flight-lint: allow(conform-array) pixel ruling (agents/rust/ir-vocabulary.md): no clamped array in the IR; TS Uint8ClampedArray pixel buffers become Uint8Array, stores clamp explicitly
 pub fn unpremultiply_bitmap_pixels(out: &mut [u8], source: &Uint8Array, length: usize) {

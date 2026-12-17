@@ -223,6 +223,9 @@ pub fn warp_bitmap(
                     sample_mode,
                     edge_mode,
                 );
+                if bitmap.format == PixelFormat::Bgra8Unorm {
+                    bitmap.data.swap(di, di + 2);
+                }
             }
         }
         invalidate_bitmap(bitmap);

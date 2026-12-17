@@ -1,4 +1,5 @@
 import { invalidateBitmap } from './bitmap.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapRegion } from './types.ts';
 
 /**
@@ -69,6 +70,8 @@ function copyMirrored(
   mirrorX: boolean,
   mirrorY: boolean,
 ): void {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   const sd = source.bitmap.data;
   const dd = dest.bitmap.data;
   const sStride = source.bitmap.width;
@@ -83,9 +86,9 @@ function copyMirrored(
       if (sx < 0 || sx >= sStride || dx < 0 || dx >= dStride) continue;
       const si = (sy * sStride + sx) * 4;
       const di = (dy * dStride + dx) * 4;
-      dd[di] = sd[si];
+      dd[di + destOffsets[0]] = sd[si + sourceOffsets[0]];
       dd[di + 1] = sd[si + 1];
-      dd[di + 2] = sd[si + 2];
+      dd[di + destOffsets[2]] = sd[si + sourceOffsets[2]];
       dd[di + 3] = sd[si + 3];
     }
   }

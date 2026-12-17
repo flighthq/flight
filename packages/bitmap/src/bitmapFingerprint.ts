@@ -1,6 +1,7 @@
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
 
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { Bitmap, BitmapFingerprint } from './types.ts';
 
 // A coarse downscaled RGB fingerprint: the bitmap is averaged into a gridSize × gridSize grid, so
@@ -40,6 +41,7 @@ export function compareBitmapFingerprints(a: Readonly<BitmapFingerprint>, b: Rea
  * while staying ~1 KB as text. An empty bitmap yields an all-zero grid.
  */
 export function createBitmapFingerprint(source: Readonly<Bitmap>, gridSize: number = 16): BitmapFingerprint {
+  const sourceOffsets = CHANNEL_OFFSETS[source.format];
   if (gridSize < 1) throw new Error(`createBitmapFingerprint: gridSize must be >= 1 (got ${gridSize})`);
 
   const cells = new Array<number>(gridSize * gridSize * 3).fill(0);
@@ -64,9 +66,9 @@ export function createBitmapFingerprint(source: Readonly<Bitmap>, gridSize: numb
       for (let y = y0; y < y1 && y < height; y++) {
         let i = (y * width + x0) * 4;
         for (let x = x0; x < x1 && x < width; x++) {
-          sumR += data[i];
+          sumR += data[i + sourceOffsets[0]];
           sumG += data[i + 1];
-          sumB += data[i + 2];
+          sumB += data[i + sourceOffsets[2]];
           count++;
           i += 4;
         }

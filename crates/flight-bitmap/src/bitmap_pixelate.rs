@@ -1,5 +1,6 @@
 //! flight-compiler: target-native
 
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -8,6 +9,7 @@ use crate::types::*;
 // flight-lint: allow(f64) integer channel sums over a region exceed f32 exact range (2^24) on large bitmaps; averaged in double before rounding, as TS number does
 pub fn pixelate_bitmap(out: &mut [u8], source: &BitmapRegion, block_size: i32) {
     return read_region_bitmap(source, |source_bitmap| {
+        let source_offsets = storage_offsets(source_bitmap.format);
         let block = block_size.max(1) as usize;
         let w = source.width as usize;
         let h = source.height as usize;
@@ -37,9 +39,9 @@ pub fn pixelate_bitmap(out: &mut [u8], source: &BitmapRegion, block_size: i32) {
                             continue;
                         }
                         let si = (sy * bitmap_width + sx) * 4;
-                        r += data[si] as u32;
+                        r += data[si + source_offsets[0]] as u32;
                         g += data[si + 1] as u32;
-                        b += data[si + 2] as u32;
+                        b += data[si + source_offsets[2]] as u32;
                         a += data[si + 3] as u32;
                         count += 1;
                     }

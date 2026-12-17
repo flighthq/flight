@@ -1,4 +1,5 @@
 import { invalidateBitmap } from './bitmap.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapRegion } from './types.ts';
 import { BitmapCompositeMode } from './types.ts';
 
@@ -18,6 +19,7 @@ export function compositeBitmapPixels(
   pixels: Readonly<Uint8Array>,
   mode: BitmapCompositeMode = BitmapCompositeMode.Normal,
 ): void {
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   for (let py = 0; py < dest.height; py++) {
     const y = dest.y + py;
     if (y < 0 || y >= dest.bitmap.height) continue;
@@ -27,6 +29,7 @@ export function compositeBitmapPixels(
       const si = (py * dest.width + px) * 4;
       compositePixelInto(
         dest.bitmap.data,
+        destOffsets,
         (y * dest.bitmap.width + x) * 4,
         pixels[si],
         pixels[si + 1],
@@ -48,6 +51,8 @@ export function compositeBitmapRegion(
   source: Readonly<BitmapRegion>,
   mode: BitmapCompositeMode = BitmapCompositeMode.Normal,
 ): void {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   const sw = Math.min(dest.width, source.width);
   const sh = Math.min(dest.height, source.height);
   for (let py = 0; py < sh; py++) {
@@ -61,10 +66,11 @@ export function compositeBitmapRegion(
       const si = (sourceY * source.bitmap.width + sourceX) * 4;
       compositePixelInto(
         dest.bitmap.data,
+        destOffsets,
         (y * dest.bitmap.width + x) * 4,
-        source.bitmap.data[si],
+        source.bitmap.data[si + sourceOffsets[0]],
         source.bitmap.data[si + 1],
-        source.bitmap.data[si + 2],
+        source.bitmap.data[si + sourceOffsets[2]],
         source.bitmap.data[si + 3],
         mode,
       );
@@ -93,7 +99,15 @@ export function extractBitmapPixels(out: Uint8Array, source: Readonly<BitmapRegi
   for (let y = y0; y < y1; y++) {
     const si = (y * bitmap.width + x0) * 4;
     const di = ((y - source.y) * source.width + (x0 - source.x)) * 4;
-    if (di + bytes <= out.length) {
+    if (bitmap.format === 'bgra8unorm') {
+      for (let i = 0; i < bytes; i += 4) {
+        const blue = bitmap.data[si + i];
+        out[di + i] = bitmap.data[si + i + 2];
+        out[di + i + 1] = bitmap.data[si + i + 1];
+        out[di + i + 2] = blue;
+        out[di + i + 3] = bitmap.data[si + i + 3];
+      }
+    } else if (di + bytes <= out.length) {
       out.set(bitmap.data.subarray(si, si + bytes), di);
     } else {
       // A short `out` keeps the bytes that fit, as indexed writes past the end are dropped.
@@ -113,6 +127,7 @@ export function extractBitmapPixels(out: Uint8Array, source: Readonly<BitmapRegi
  * regions of colors without reassembling channel bytes.
  */
 export function extractBitmapPixels32(out: Uint32Array, source: Readonly<BitmapRegion>): void {
+  const bitmapOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const bitmap = source.bitmap;
   const data = bitmap.data;
   const x0 = Math.max(source.x, 0);
@@ -124,7 +139,12 @@ export function extractBitmapPixels32(out: Uint32Array, source: Readonly<BitmapR
     let si = (y * bitmap.width + x0) * 4;
     let di = (y - source.y) * source.width + (x0 - source.x);
     for (let x = x0; x < x1; x++, si += 4, di++) {
-      out[di] = ((data[si] << 24) | (data[si + 1] << 16) | (data[si + 2] << 8) | data[si + 3]) >>> 0;
+      out[di] =
+        ((data[si + bitmapOffsets[0]] << 24) |
+          (data[si + 1] << 16) |
+          (data[si + bitmapOffsets[2]] << 8) |
+          data[si + 3]) >>>
+        0;
     }
   }
 }
@@ -145,7 +165,15 @@ export function writeBitmapPixels(dest: Readonly<BitmapRegion>, pixels: Readonly
     for (let y = y0; y < y1; y++) {
       const si = ((y - dest.y) * dest.width + (x0 - dest.x)) * 4;
       const di = (y * bitmap.width + x0) * 4;
-      if (si + bytes <= pixels.length) {
+      if (bitmap.format === 'bgra8unorm') {
+        for (let i = 0; i < bytes; i += 4) {
+          const red = pixels[si + i];
+          bitmap.data[di + i] = pixels[si + i + 2];
+          bitmap.data[di + i + 1] = pixels[si + i + 1];
+          bitmap.data[di + i + 2] = red;
+          bitmap.data[di + i + 3] = pixels[si + i + 3];
+        }
+      } else if (si + bytes <= pixels.length) {
         bitmap.data.set(pixels.subarray(si, si + bytes), di);
       } else {
         // A short `pixels` writes 0 past its end, as an out-of-range read stores undefined.
@@ -163,6 +191,7 @@ export function writeBitmapPixels(dest: Readonly<BitmapRegion>, pixels: Readonly
  * entries. This is the color-per-element counterpart to `writeBitmapPixels`.
  */
 export function writeBitmapPixels32(dest: Readonly<BitmapRegion>, pixels: ArrayLike<number>): void {
+  const bitmapOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   const bitmap = dest.bitmap;
   const data = bitmap.data;
   const x0 = Math.max(dest.x, 0);
@@ -175,9 +204,9 @@ export function writeBitmapPixels32(dest: Readonly<BitmapRegion>, pixels: ArrayL
       let di = (y * bitmap.width + x0) * 4;
       for (let x = x0; x < x1; x++, si++, di += 4) {
         const color = pixels[si];
-        data[di] = (color >>> 24) & 0xff;
+        data[di + bitmapOffsets[0]] = (color >>> 24) & 0xff;
         data[di + 1] = (color >> 16) & 0xff;
-        data[di + 2] = (color >> 8) & 0xff;
+        data[di + bitmapOffsets[2]] = (color >> 8) & 0xff;
         data[di + 3] = color & 0xff;
       }
     }
@@ -268,6 +297,7 @@ function softLightChannel(cb: number, cs: number): number {
 
 function compositePixelInto(
   dest: Uint8Array,
+  destOffsets: readonly number[],
   di: number,
   r: number,
   g: number,
@@ -284,20 +314,20 @@ function compositePixelInto(
   const [fa, fb] = porterDuffFactors(mode, srcA, dstA);
   const outA = fa * srcA + fb * dstA;
   if (outA <= 0) {
-    dest[di] = 0;
+    dest[di + destOffsets[0]] = 0;
     dest[di + 1] = 0;
-    dest[di + 2] = 0;
+    dest[di + destOffsets[2]] = 0;
     dest[di + 3] = 0;
     return;
   }
-  const cbR = dest[di];
+  const cbR = dest[di + destOffsets[0]];
   const cbG = dest[di + 1];
-  const cbB = dest[di + 2];
+  const cbB = dest[di + destOffsets[2]];
   const csR = (1 - dstA) * r + dstA * blendChannel(mode, cbR, r);
   const csG = (1 - dstA) * g + dstA * blendChannel(mode, cbG, g);
   const csB = (1 - dstA) * b + dstA * blendChannel(mode, cbB, b);
-  dest[di] = Math.round((fa * srcA * csR + fb * dstA * cbR) / outA);
+  dest[di + destOffsets[0]] = Math.round((fa * srcA * csR + fb * dstA * cbR) / outA);
   dest[di + 1] = Math.round((fa * srcA * csG + fb * dstA * cbG) / outA);
-  dest[di + 2] = Math.round((fa * srcA * csB + fb * dstA * cbB) / outA);
+  dest[di + destOffsets[2]] = Math.round((fa * srcA * csB + fb * dstA * cbB) / outA);
   dest[di + 3] = Math.round(outA * 255);
 }

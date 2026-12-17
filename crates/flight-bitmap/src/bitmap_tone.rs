@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -73,6 +74,7 @@ pub fn apply_bitmap_curve(
     alpha_lut: Option<&[u8]>,
 ) {
     return write_region_with_sources(out, [source], |bitmap, [source_pixels]| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let w = out.width.min(source.width);
         let h = out.height.min(source.height);
         let sd = &source_pixels;
@@ -96,9 +98,9 @@ pub fn apply_bitmap_curve(
                 let g = sd[si + 1];
                 let b = sd[si + 2];
                 let a = sd[si + 3];
-                bitmap.data[oi] = red_lut.map_or(r, |lut| lut[r as usize]);
+                bitmap.data[oi + dest_offsets[0]] = red_lut.map_or(r, |lut| lut[r as usize]);
                 bitmap.data[oi + 1] = green_lut.map_or(g, |lut| lut[g as usize]);
-                bitmap.data[oi + 2] = blue_lut.map_or(b, |lut| lut[b as usize]);
+                bitmap.data[oi + dest_offsets[2]] = blue_lut.map_or(b, |lut| lut[b as usize]);
                 bitmap.data[oi + 3] = alpha_lut.map_or(a, |lut| lut[a as usize]);
             }
         }

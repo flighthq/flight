@@ -1,4 +1,7 @@
 import { createBitmap } from './bitmap.ts';
+import { transformBitmap } from './bitmapAffine.ts';
+import { colorMatrixBitmap, setBitmapColorMatrixIdentity } from './bitmapColorMatrix.ts';
+import { compareBitmap, getBitmapMismatch } from './bitmapCompare.ts';
 import {
   compositeBitmapPixels,
   compositeBitmapRegion,
@@ -7,12 +10,82 @@ import {
   writeBitmapPixels,
   writeBitmapPixels32,
 } from './bitmapComposite.ts';
+import { copyBitmapChannel, copyBitmapPixels } from './bitmapCopy.ts';
+import { getBitmapCoverage } from './bitmapCoverage.ts';
+import { fillBitmapRectangle } from './bitmapFill.ts';
+import { createBitmapFingerprint } from './bitmapFingerprint.ts';
+import { getBitmapHistogram } from './bitmapHistogram.ts';
+import { ImageChannel } from './bitmapImageChannel.ts';
+import { fillBitmapNoise } from './bitmapNoise.ts';
 import { getBitmapPixel, setBitmapPixel } from './bitmapPixel.ts';
 import { BitmapCompositeMode } from './types.ts';
 
 function region(bitmap: ReturnType<typeof createBitmap>, x = 0, y = 0, width = bitmap.width, height = bitmap.height) {
   return { bitmap, x, y, width, height };
 }
+
+describe('BGRA region operations', () => {
+  it('uses logical channels for in-place copies, analysis and filters', () => {
+    const target = region(createBitmap(1, 1));
+    target.bitmap.format = 'bgra8unorm';
+    fillBitmapRectangle(target, 0x112233ff);
+    const rgba = createBitmap(1, 1, 0x112233ff);
+    expect(compareBitmap(target.bitmap, rgba)).toBeNull();
+    expect(getBitmapMismatch(target.bitmap, rgba).maxChannelDelta).toBe(0);
+    expect(getBitmapCoverage(target.bitmap, 0x112233ff)).toBe(0);
+    expect(createBitmapFingerprint(target.bitmap, 1).cells).toEqual([17, 34, 51]);
+    const matrix: number[] = [];
+    setBitmapColorMatrixIdentity(matrix);
+    const out = new Uint8Array(4);
+    colorMatrixBitmap(out, target, matrix);
+    expect(Array.from(out)).toEqual([17, 34, 51, 255]);
+    copyBitmapChannel(target, ImageChannel.Green, target, ImageChannel.Red);
+    expect(Array.from(target.bitmap.data)).toEqual([51, 17, 17, 255]);
+    expect(target.bitmap.version).toBe(2);
+  });
+
+  it('stores generated and resampled pixels in destination order', () => {
+    const rgba = region(createBitmap(2, 1));
+    const bgra = region(createBitmap(2, 1));
+    bgra.bitmap.format = 'bgra8unorm';
+    fillBitmapNoise(rgba, 42);
+    fillBitmapNoise(bgra, 42);
+    expect(compareBitmap(rgba.bitmap, bgra.bitmap)).toBeNull();
+    fillBitmapRectangle(rgba, 0x112233ff);
+    transformBitmap(bgra, rgba, [1, 0, 0, 1, 0, 0], 'clamp', 'bilinear');
+    expect(Array.from(bgra.bitmap.data)).toEqual([51, 34, 17, 255, 51, 34, 17, 255]);
+    rgba.bitmap.data.fill(0);
+    transformBitmap(rgba, bgra, [1, 0, 0, 1, 0, 0], 'clamp', 'nearest');
+    expect(Array.from(rgba.bitmap.data)).toEqual([17, 34, 51, 255, 17, 34, 51, 255]);
+  });
+
+  it('keeps raw IO in RGBA order and respects clipping', () => {
+    const bmp = createBitmap(2, 1);
+    bmp.format = 'bgra8unorm';
+    const dest = region(bmp, 1, 0, 1, 1);
+    writeBitmapPixels(dest, new Uint8Array([17, 34, 51, 68]));
+    expect(Array.from(bmp.data)).toEqual([0, 0, 0, 0, 51, 34, 17, 68]);
+    const bytes = new Uint8Array(4);
+    extractBitmapPixels(bytes, dest);
+    expect(Array.from(bytes)).toEqual([17, 34, 51, 68]);
+    writeBitmapPixels32(dest, [0xabcdef01]);
+    expect(Array.from(bmp.data)).toEqual([0, 0, 0, 0, 239, 205, 171, 1]);
+    const packed = new Uint32Array(1);
+    extractBitmapPixels32(packed, dest);
+    expect(packed[0]).toBe(0xabcdef01);
+  });
+  it('copies between formats and counts logical channels', () => {
+    const src = region(createBitmap(1, 1, 0x112233ff));
+    const dest = region(createBitmap(1, 1));
+    dest.bitmap.format = 'bgra8unorm';
+    copyBitmapPixels(dest, src);
+    expect(Array.from(dest.bitmap.data)).toEqual([51, 34, 17, 255]);
+    expect(getBitmapHistogram(dest).red[17]).toBe(1);
+    src.bitmap.data.fill(0);
+    copyBitmapPixels(src, dest);
+    expect(Array.from(src.bitmap.data)).toEqual([17, 34, 51, 255]);
+  });
+});
 
 describe('compositeBitmapPixels', () => {
   it('alpha-composites pixels over the destination', () => {

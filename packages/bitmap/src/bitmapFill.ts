@@ -1,4 +1,5 @@
 import { invalidateBitmap } from './bitmap.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { Bitmap, BitmapRegion } from './types.ts';
 
 let _floodFillVisited: Uint8Array | null = null;
@@ -8,6 +9,7 @@ let _floodFillVisited: Uint8Array | null = null;
  * region that fall outside the bitmap are skipped.
  */
 export function fillBitmapRectangle(dest: Readonly<BitmapRegion>, color: number): void {
+  const bitmapOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   const r = (color >>> 24) & 0xff;
   const g = (color >> 16) & 0xff;
   const b = (color >> 8) & 0xff;
@@ -23,9 +25,9 @@ export function fillBitmapRectangle(dest: Readonly<BitmapRegion>, color: number)
     const first = (y0 * bitmap.width + x0) * 4;
     const bytes = (x1 - x0) * 4;
     for (let i = first; i < first + bytes; i += 4) {
-      data[i] = r;
+      data[i + bitmapOffsets[0]] = r;
       data[i + 1] = g;
-      data[i + 2] = b;
+      data[i + bitmapOffsets[2]] = b;
       data[i + 3] = a;
     }
     for (let y = y0 + 1; y < y1; y++) {
@@ -41,6 +43,7 @@ export function fillBitmapRectangle(dest: Readonly<BitmapRegion>, color: number)
  * module-level visited buffer that grows as needed and is reused across calls.
  */
 export function floodFillBitmap(out: Bitmap, x: number, y: number, color: number): void {
+  const outOffsets = CHANNEL_OFFSETS[out.format];
   if (x < 0 || x >= out.width || y < 0 || y >= out.height) return;
 
   const fillR = (color >>> 24) & 0xff;
@@ -49,9 +52,9 @@ export function floodFillBitmap(out: Bitmap, x: number, y: number, color: number
   const fillA = color & 0xff;
 
   const targetI = (y * out.width + x) * 4;
-  const targetR = out.data[targetI];
+  const targetR = out.data[targetI + outOffsets[0]];
   const targetG = out.data[targetI + 1];
-  const targetB = out.data[targetI + 2];
+  const targetB = out.data[targetI + outOffsets[2]];
   const targetA = out.data[targetI + 3];
 
   if (targetR === fillR && targetG === fillG && targetB === fillB && targetA === fillA) return;
@@ -76,17 +79,17 @@ export function floodFillBitmap(out: Bitmap, x: number, y: number, color: number
     const i = idx * 4;
 
     if (
-      out.data[i] !== targetR ||
+      out.data[i + outOffsets[0]] !== targetR ||
       out.data[i + 1] !== targetG ||
-      out.data[i + 2] !== targetB ||
+      out.data[i + outOffsets[2]] !== targetB ||
       out.data[i + 3] !== targetA
     ) {
       continue;
     }
 
-    out.data[i] = fillR;
+    out.data[i + outOffsets[0]] = fillR;
     out.data[i + 1] = fillG;
-    out.data[i + 2] = fillB;
+    out.data[i + outOffsets[2]] = fillB;
     out.data[i + 3] = fillA;
 
     if (px > 0) stack.push(idx - 1);

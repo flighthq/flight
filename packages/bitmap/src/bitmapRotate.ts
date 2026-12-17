@@ -65,7 +65,7 @@ export function rotateBitmap180(dest: Readonly<BitmapRegion>, source: Readonly<B
       const sx = source.x + (w - 1 - px);
       const dx = dest.x + px;
       if (sx < 0 || sx >= sStride || dx < 0 || dx >= dStride) continue;
-      copyPixel(dd, (dy * dStride + dx) * 4, sd, (sy * sStride + sx) * 4);
+      copyPixel(dd, dest.bitmap.format !== source.bitmap.format, (dy * dStride + dx) * 4, sd, (sy * sStride + sx) * 4);
     }
   }
   invalidateBitmap(dest.bitmap);
@@ -92,7 +92,7 @@ export function rotateBitmapClockwise(dest: Readonly<BitmapRegion>, source: Read
       const dx = dest.x + (sh - 1 - py);
       const dy = dest.y + px;
       if (dx < 0 || dx >= dStride || dy < 0 || dy >= dest.bitmap.height) continue;
-      copyPixel(dd, (dy * dStride + dx) * 4, sd, (sy * sStride + sx) * 4);
+      copyPixel(dd, dest.bitmap.format !== source.bitmap.format, (dy * dStride + dx) * 4, sd, (sy * sStride + sx) * 4);
     }
   }
   invalidateBitmap(dest.bitmap);
@@ -120,16 +120,16 @@ export function rotateBitmapCounterClockwise(dest: Readonly<BitmapRegion>, sourc
       const dx = dest.x + py;
       const dy = dest.y + (sw - 1 - px);
       if (dx < 0 || dx >= dStride || dy < 0 || dy >= dest.bitmap.height) continue;
-      copyPixel(dd, (dy * dStride + dx) * 4, sd, (sy * sStride + sx) * 4);
+      copyPixel(dd, dest.bitmap.format !== source.bitmap.format, (dy * dStride + dx) * 4, sd, (sy * sStride + sx) * 4);
     }
   }
   invalidateBitmap(dest.bitmap);
 }
 
-function copyPixel(dest: Uint8Array, di: number, source: Readonly<Uint8Array>, si: number): void {
-  dest[di] = source[si];
+function copyPixel(dest: Uint8Array, swap: boolean, di: number, source: Readonly<Uint8Array>, si: number): void {
+  dest[di] = source[swap ? si + 2 : si];
   dest[di + 1] = source[si + 1];
-  dest[di + 2] = source[si + 2];
+  dest[di + 2] = source[swap ? si : si + 2];
   dest[di + 3] = source[si + 3];
 }
 

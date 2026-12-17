@@ -79,6 +79,12 @@ export function warpBitmap(
         sampleMode,
         edgeMode,
       );
+      // The sampler interpolates each channel in source storage order.
+      if (source.bitmap.format !== dest.bitmap.format) {
+        const first = dd[di];
+        dd[di] = dd[di + 2];
+        dd[di + 2] = first;
+      }
     }
   }
   invalidateBitmap(dest.bitmap);

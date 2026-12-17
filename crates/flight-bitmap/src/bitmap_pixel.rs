@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::types::*;
 
 #[cfg(all(test, feature = "object-api"))]
@@ -73,51 +74,58 @@ const LUMA_B: f32 = 0.0722;
 
 /// Returns the packed 0xRRGGBBAA pixel at (x, y).
 pub fn get_bitmap_pixel(source: &Bitmap, x: u32, y: u32) -> u32 {
+    let source_offsets = storage_offsets(source.format);
     let i = (y as usize * source.width as usize + x as usize) * 4;
-    ((source.data[i] as u32) << 24)
+    ((source.data[i + source_offsets[0]] as u32) << 24)
         | ((source.data[i + 1] as u32) << 16)
-        | ((source.data[i + 2] as u32) << 8)
+        | ((source.data[i + source_offsets[2]] as u32) << 8)
         | (source.data[i + 3] as u32)
 }
 
 /// Returns a single channel value at (x, y).
 pub fn get_bitmap_pixel_channel(source: &Bitmap, x: u32, y: u32, channel: ImageChannel) -> u8 {
-    source.data[(y as usize * source.width as usize + x as usize) * 4 + channel as usize]
+    let source_offsets = storage_offsets(source.format);
+    source.data
+        [(y as usize * source.width as usize + x as usize) * 4 + source_offsets[channel as usize]]
 }
 
 /// Returns the perceptual luminance at (x, y).
 pub fn get_bitmap_pixel_luminance(source: &Bitmap, x: u32, y: u32) -> u8 {
+    let source_offsets = storage_offsets(source.format);
     let i = (y as usize * source.width as usize + x as usize) * 4;
-    (source.data[i] as f32 * LUMA_R
+    (source.data[i + source_offsets[0]] as f32 * LUMA_R
         + source.data[i + 1] as f32 * LUMA_G
-        + source.data[i + 2] as f32 * LUMA_B)
+        + source.data[i + source_offsets[2]] as f32 * LUMA_B)
         .round() as u8
 }
 
 /// Returns the packed 0xRRGGBB pixel at (x, y) (no alpha).
 pub fn get_bitmap_pixel_rgb(source: &Bitmap, x: u32, y: u32) -> u32 {
+    let source_offsets = storage_offsets(source.format);
     let i = (y as usize * source.width as usize + x as usize) * 4;
-    ((source.data[i] as u32) << 16)
+    ((source.data[i + source_offsets[0]] as u32) << 16)
         | ((source.data[i + 1] as u32) << 8)
-        | (source.data[i + 2] as u32)
+        | (source.data[i + source_offsets[2]] as u32)
 }
 
 /// Sets a pixel at (x, y) from packed 0xRRGGBBAA.
 pub fn set_bitmap_pixel(out: &mut Bitmap, x: u32, y: u32, color: u32) {
+    let out_offsets = storage_offsets(out.format);
     let i = (y as usize * out.width as usize + x as usize) * 4;
-    out.data[i] = ((color >> 24) & 0xff) as u8;
+    out.data[i + out_offsets[0]] = ((color >> 24) & 0xff) as u8;
     out.data[i + 1] = ((color >> 16) & 0xff) as u8;
-    out.data[i + 2] = ((color >> 8) & 0xff) as u8;
+    out.data[i + out_offsets[2]] = ((color >> 8) & 0xff) as u8;
     out.data[i + 3] = (color & 0xff) as u8;
     invalidate_bitmap(out);
 }
 
 /// Sets RGB channels at (x, y) from packed 0xRRGGBB, leaving alpha unchanged.
 pub fn set_bitmap_pixel_rgb(out: &mut Bitmap, x: u32, y: u32, color: u32) {
+    let out_offsets = storage_offsets(out.format);
     let i = (y as usize * out.width as usize + x as usize) * 4;
-    out.data[i] = ((color >> 16) & 0xff) as u8;
+    out.data[i + out_offsets[0]] = ((color >> 16) & 0xff) as u8;
     out.data[i + 1] = ((color >> 8) & 0xff) as u8;
-    out.data[i + 2] = (color & 0xff) as u8;
+    out.data[i + out_offsets[2]] = (color & 0xff) as u8;
     invalidate_bitmap(out);
 }
 

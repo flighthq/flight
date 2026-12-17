@@ -1,4 +1,5 @@
 import { invalidateBitmap } from './bitmap.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapRegion } from './types.ts';
 
 /**
@@ -26,6 +27,8 @@ export function dissolveBitmapPixels(
   pixelCount: number,
   fillColor: number = 0,
 ): number {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   const width = dest.width;
   const height = dest.height;
   const total = width * height;
@@ -72,9 +75,9 @@ export function dissolveBitmapPixels(
     const di = (dy * destStride + dx) * 4;
 
     if (toFill) {
-      destData[di] = fillR;
+      destData[di + destOffsets[0]] = fillR;
       destData[di + 1] = fillG;
-      destData[di + 2] = fillB;
+      destData[di + destOffsets[2]] = fillB;
       destData[di + 3] = fillA;
       continue;
     }
@@ -83,9 +86,9 @@ export function dissolveBitmapPixels(
     const sy = source.y + py;
     if (sx < 0 || sx >= sourceStride || sy < 0 || sy >= sourceBitmapHeight) continue;
     const si = (sy * sourceStride + sx) * 4;
-    destData[di] = sourceData[si];
+    destData[di + destOffsets[0]] = sourceData[si + sourceOffsets[0]];
     destData[di + 1] = sourceData[si + 1];
-    destData[di + 2] = sourceData[si + 2];
+    destData[di + destOffsets[2]] = sourceData[si + sourceOffsets[2]];
     destData[di + 3] = sourceData[si + 3];
   }
 

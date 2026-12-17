@@ -1,4 +1,5 @@
 import { invalidateBitmap } from './bitmap.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { GradientSpread, BitmapRegion } from './types.ts';
 
 /**
@@ -23,6 +24,7 @@ export function fillBitmapLinearGradient(
   y1: number,
   spread: GradientSpread = 'pad',
 ): void {
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   const dw = dest.width;
   const dh = dest.height;
   const data = dest.bitmap.data;
@@ -43,9 +45,9 @@ export function fillBitmapLinearGradient(
       const idx = spreadIndex(t, spread);
       const ri = idx * 4;
       const i = (y * bitmapWidth + x) * 4;
-      data[i] = ramp[ri];
+      data[i + destOffsets[0]] = ramp[ri];
       data[i + 1] = ramp[ri + 1];
-      data[i + 2] = ramp[ri + 2];
+      data[i + destOffsets[2]] = ramp[ri + 2];
       data[i + 3] = ramp[ri + 3];
     }
   }
@@ -77,6 +79,7 @@ export function fillBitmapRadialGradient(
   focalY: number = cy,
   spread: GradientSpread = 'pad',
 ): void {
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
   const dw = dest.width;
   const dh = dest.height;
   const data = dest.bitmap.data;
@@ -101,9 +104,9 @@ export function fillBitmapRadialGradient(
       const idx = spreadIndex(t, spread);
       const ri = idx * 4;
       const i = (y * bitmapWidth + x) * 4;
-      data[i] = ramp[ri];
+      data[i + destOffsets[0]] = ramp[ri];
       data[i + 1] = ramp[ri + 1];
-      data[i + 2] = ramp[ri + 2];
+      data[i + destOffsets[2]] = ramp[ri + 2];
       data[i + 3] = ramp[ri + 3];
     }
   }

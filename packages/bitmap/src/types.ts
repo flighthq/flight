@@ -274,7 +274,11 @@ export interface BitmapReadbackExplanation {
 export type BitmapReadbackBlockReason = 'backend-not-installed' | 'empty-size' | 'no-canvas' | 'ok' | 'tainted-source';
 
 /**
- * Mutable, CPU-readable pixel bytes. Bitmap is a sibling of Image rather than a subtype:
+ * Mutable, CPU-readable pixels. The format specifies byte order in data (RGBA or BGRA).
+ * CPU operations use logical RGBA channels, packed 0xRRGGBBAA colors and RGBA byte
+ * buffers unless an explicit order is supplied. Use a separate RGBA output buffer
+ * when filtering a BGRA bitmap to preserve the source storage format.
+ * Bitmap is a sibling of Image rather than a subtype:
  * converting between raw pixels and a host-drawable image is an explicit allocating operation.
  */
 export interface Bitmap extends TextureSource {

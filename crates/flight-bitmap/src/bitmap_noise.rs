@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
@@ -90,6 +91,7 @@ pub fn bitmap_noise_channel_r() -> u32 {
 // flight-lint: allow(f64) value/Perlin lattice hashing and octave sums in double to reproduce TS noise bytes; f32 sufficiency not yet confirmed (D1)
 pub fn fill_bitmap_noise(dest: &mut BitmapRegion, seed: u32, low: u8, high: u8, gray_scale: bool) {
     return write_region_bitmap(dest, |bitmap| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let mut state = if seed == 0 { 1u32 } else { seed };
         let lo = low.max(0) as f32;
         let span = high.max(low) as f32 - lo;
@@ -112,9 +114,9 @@ pub fn fill_bitmap_noise(dest: &mut BitmapRegion, seed: u32, low: u8, high: u8, 
                     continue;
                 }
                 let i = (y as usize * bitmap_width as usize + x as usize) * 4;
-                bitmap.data[i] = r.round() as u8;
+                bitmap.data[i + dest_offsets[0]] = r.round() as u8;
                 bitmap.data[i + 1] = g.round() as u8;
-                bitmap.data[i + 2] = b.round() as u8;
+                bitmap.data[i + dest_offsets[2]] = b.round() as u8;
                 bitmap.data[i + 3] = 255;
             }
         }
@@ -135,6 +137,7 @@ pub fn fill_bitmap_perlin_noise(
     channel_options: u32,
 ) {
     return write_region_bitmap(dest, |bitmap| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let fx0 = if base_x > 0.0 { 1.0 / base_x } else { 0.0 };
         let fy0 = if base_y > 0.0 { 1.0 / base_y } else { 0.0 };
         let passes = octaves.max(1) as usize;
@@ -168,17 +171,17 @@ pub fn fill_bitmap_perlin_noise(
                     let value = fractal_value_noise(nx, ny, passes, seed);
                     let byte = (value * 255.0).round() as u8;
                     if channel_options & BITMAP_NOISE_CHANNEL_R != 0 {
-                        bitmap.data[di] = byte;
+                        bitmap.data[di + dest_offsets[0]] = byte;
                     }
                     if channel_options & BITMAP_NOISE_CHANNEL_G != 0 {
                         bitmap.data[di + 1] = byte;
                     }
                     if channel_options & BITMAP_NOISE_CHANNEL_B != 0 {
-                        bitmap.data[di + 2] = byte;
+                        bitmap.data[di + dest_offsets[2]] = byte;
                     }
                 } else {
                     if channel_options & BITMAP_NOISE_CHANNEL_R != 0 {
-                        bitmap.data[di] =
+                        bitmap.data[di + dest_offsets[0]] =
                             (fractal_value_noise(nx, ny, passes, seed) * 255.0).round() as u8;
                     }
                     if channel_options & BITMAP_NOISE_CHANNEL_G != 0 {
@@ -191,13 +194,14 @@ pub fn fill_bitmap_perlin_noise(
                             .round() as u8;
                     }
                     if channel_options & BITMAP_NOISE_CHANNEL_B != 0 {
-                        bitmap.data[di + 2] = (fractal_value_noise(
+                        bitmap.data[di + dest_offsets[2]] = (fractal_value_noise(
                             nx,
                             ny,
                             passes,
                             seed.wrapping_add(0x9e3779b2u32 as i32),
                         ) * 255.0)
-                            .round() as u8;
+                            .round()
+                            as u8;
                     }
                 }
                 if channel_options & BITMAP_NOISE_CHANNEL_A != 0 {
@@ -230,6 +234,7 @@ pub fn fill_bitmap_turbulence(
     channel_options: u32,
 ) {
     return write_region_bitmap(dest, |bitmap| {
+        let dest_offsets = storage_offsets(bitmap.format);
         let fx0 = if base_x > 0.0 { 1.0 / base_x } else { 0.0 };
         let fy0 = if base_y > 0.0 { 1.0 / base_y } else { 0.0 };
         let passes = octaves.max(1) as usize;
@@ -263,17 +268,17 @@ pub fn fill_bitmap_turbulence(
                     let value = turbulence_noise(nx, ny, passes, seed);
                     let byte = (value * 255.0).round() as u8;
                     if channel_options & BITMAP_NOISE_CHANNEL_R != 0 {
-                        bitmap.data[di] = byte;
+                        bitmap.data[di + dest_offsets[0]] = byte;
                     }
                     if channel_options & BITMAP_NOISE_CHANNEL_G != 0 {
                         bitmap.data[di + 1] = byte;
                     }
                     if channel_options & BITMAP_NOISE_CHANNEL_B != 0 {
-                        bitmap.data[di + 2] = byte;
+                        bitmap.data[di + dest_offsets[2]] = byte;
                     }
                 } else {
                     if channel_options & BITMAP_NOISE_CHANNEL_R != 0 {
-                        bitmap.data[di] =
+                        bitmap.data[di + dest_offsets[0]] =
                             (turbulence_noise(nx, ny, passes, seed) * 255.0).round() as u8;
                     }
                     if channel_options & BITMAP_NOISE_CHANNEL_G != 0 {
@@ -286,13 +291,14 @@ pub fn fill_bitmap_turbulence(
                             .round() as u8;
                     }
                     if channel_options & BITMAP_NOISE_CHANNEL_B != 0 {
-                        bitmap.data[di + 2] = (turbulence_noise(
+                        bitmap.data[di + dest_offsets[2]] = (turbulence_noise(
                             nx,
                             ny,
                             passes,
                             seed.wrapping_add(0x9e3779b2u32 as i32),
                         ) * 255.0)
-                            .round() as u8;
+                            .round()
+                            as u8;
                     }
                 }
                 if channel_options & BITMAP_NOISE_CHANNEL_A != 0 {

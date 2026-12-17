@@ -48,6 +48,12 @@ export function transformBitmap(
       const sy = b * (dx + 0.5) + d * (dy + 0.5) + f - offset;
       const di = (oy * dStride + ox) * 4;
       sampleBitmap(dd, di, sd, sw, sh, source.x, source.y, sStride, source.bitmap.height, sx, sy, sampleMode, edgeMode);
+      // The sampler interpolates each channel in source storage order.
+      if (source.bitmap.format !== dest.bitmap.format) {
+        const first = dd[di];
+        dd[di] = dd[di + 2];
+        dd[di + 2] = first;
+      }
     }
   }
   invalidateBitmap(dest.bitmap);

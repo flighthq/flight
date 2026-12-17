@@ -1,5 +1,6 @@
 import type { RectangleLike } from '@flighthq/geometry/contract';
 
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapRegion } from './types.ts';
 
 /**
@@ -18,6 +19,7 @@ export function getBitmapColorBoundsRectangle(
   color: number,
   findColor: boolean = true,
 ): RectangleLike | null {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const data = source.bitmap.data;
   const bitmapWidth = source.bitmap.width;
   const maskedColor = (color >>> 0) & (mask >>> 0);
@@ -33,7 +35,13 @@ export function getBitmapColorBoundsRectangle(
       const x = source.x + px;
       if (x < 0 || x >= bitmapWidth) continue;
       const i = (y * bitmapWidth + x) * 4;
-      const pixel = (((data[i] << 24) | (data[i + 1] << 16) | (data[i + 2] << 8) | data[i + 3]) >>> 0) & (mask >>> 0);
+      const pixel =
+        (((data[i + sourceOffsets[0]] << 24) |
+          (data[i + 1] << 16) |
+          (data[i + sourceOffsets[2]] << 8) |
+          data[i + 3]) >>>
+          0) &
+        (mask >>> 0);
       const matches = pixel === maskedColor;
       if (matches === findColor) {
         if (x < minX) minX = x;

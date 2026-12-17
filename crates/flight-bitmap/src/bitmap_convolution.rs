@@ -1,8 +1,24 @@
 //! flight-compiler: target-native
 
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 use flight_entity::Uint8Array;
+
+// flight-lint: allow(conform-extra) D5: native callers need an owned options value before they can set the TS options-literal fields
+/// Creates a valid identity kernel with all optional convolution behavior left at its default.
+// flight-ffi: root-state-seam
+pub fn create_bitmap_convolution_options() -> BitmapConvolutionOptions {
+    return BitmapConvolutionOptions {
+        matrix: vec![1.0],
+        matrix_x: 1,
+        matrix_y: 1,
+        divisor: None,
+        bias: None,
+        edge: None,
+        preserve_alpha: None,
+    };
+}
 
 fn clamp_byte(value: f32) -> u8 {
     value.round().max(0.0).min(255.0) as u8
@@ -16,6 +32,7 @@ pub fn convolve_bitmap(
     options: &BitmapConvolutionOptions,
 ) {
     return read_region_bitmap(source, |source_bitmap| {
+        let source_offsets = storage_offsets(source_bitmap.format);
         let matrix = &options.matrix;
         let mx = options.matrix_x;
         let my = options.matrix_y;
@@ -75,9 +92,9 @@ pub fn convolve_bitmap(
                             sample_y = raw_sy;
                         }
                         let i = (sample_y as usize * bw as usize + sample_x as usize) * 4;
-                        r += data[i] as f32 * weight;
+                        r += data[i + source_offsets[0]] as f32 * weight;
                         g += data[i + 1] as f32 * weight;
-                        b += data[i + 2] as f32 * weight;
+                        b += data[i + source_offsets[2]] as f32 * weight;
                         a += data[i + 3] as f32 * weight;
                     }
                 }
@@ -95,21 +112,6 @@ pub fn convolve_bitmap(
             }
         }
     });
-}
-
-// flight-lint: allow(conform-extra) D5: native callers need an owned options value before they can set the TS options-literal fields
-/// Creates a valid identity kernel with all optional convolution behavior left at its default.
-// flight-ffi: root-state-seam
-pub fn create_bitmap_convolution_options() -> BitmapConvolutionOptions {
-    return BitmapConvolutionOptions {
-        matrix: vec![1.0],
-        matrix_x: 1,
-        matrix_y: 1,
-        divisor: None,
-        bias: None,
-        edge: None,
-        preserve_alpha: None,
-    };
 }
 
 fn get_convolution_divisor(matrix: &[f32], length: usize) -> f32 {

@@ -1,4 +1,5 @@
 import { invalidateBitmap } from './bitmap.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapRegion } from './types.ts';
 
 /**
@@ -23,6 +24,8 @@ export function applyBitmapPaletteMap(
   blueMap: ArrayLike<number> | null,
   alphaMap: ArrayLike<number> | null,
 ): void {
+  const destOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const w = Math.min(dest.width, source.width);
   const h = Math.min(dest.height, source.height);
   const sd = source.bitmap.data;
@@ -37,13 +40,13 @@ export function applyBitmapPaletteMap(
       if (sx < 0 || sx >= source.bitmap.width || dx < 0 || dx >= dest.bitmap.width) continue;
       const si = (sy * source.bitmap.width + sx) * 4;
       const di = (dy * dest.bitmap.width + dx) * 4;
-      const r = sd[si];
+      const r = sd[si + sourceOffsets[0]];
       const g = sd[si + 1];
-      const b = sd[si + 2];
+      const b = sd[si + sourceOffsets[2]];
       const a = sd[si + 3];
-      dd[di] = redMap ? redMap[r] : r;
+      dd[di + destOffsets[0]] = redMap ? redMap[r] : r;
       dd[di + 1] = greenMap ? greenMap[g] : g;
-      dd[di + 2] = blueMap ? blueMap[b] : b;
+      dd[di + destOffsets[2]] = blueMap ? blueMap[b] : b;
       dd[di + 3] = alphaMap ? alphaMap[a] : a;
     }
   }

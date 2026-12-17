@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 use crate::bitmap::invalidate_bitmap;
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 use flight_entity::Uint8Array;
@@ -133,6 +134,7 @@ pub fn composite_bitmap_pixels(
                 let di = (y as usize * bitmap.width as usize + x as usize) * 4;
                 composite_pixel_into(
                     &mut bitmap.data,
+                    bitmap.format,
                     di,
                     pixels[si],
                     pixels[si + 1],
@@ -180,6 +182,7 @@ pub fn composite_bitmap_region(
                 let di = (y as usize * bitmap.width as usize + x as usize) * 4;
                 composite_pixel_into(
                     &mut bitmap.data,
+                    bitmap.format,
                     di,
                     sd[si],
                     sd[si + 1],
@@ -195,6 +198,7 @@ pub fn composite_bitmap_region(
 
 fn composite_pixel_into(
     dest: &mut [u8],
+    format: PixelFormat,
     di: usize,
     r: u8,
     g: u8,
@@ -202,30 +206,42 @@ fn composite_pixel_into(
     a: u8,
     mode: BitmapCompositeMode,
 ) {
+    let format_offsets = storage_offsets(format);
     let src_a = a as f32 / 255.0;
     let dst_a = dest[di + 3] as f32 / 255.0;
     let (fa, fb) = porter_duff_factors(mode, src_a, dst_a);
     let out_a = fa * src_a + fb * dst_a;
     if out_a <= 0.0 {
-        dest[di] = 0;
+        dest[di + format_offsets[0]] = 0;
         dest[di + 1] = 0;
-        dest[di + 2] = 0;
+        dest[di + format_offsets[2]] = 0;
         dest[di + 3] = 0;
         return;
     }
-    let cb_r = dest[di] as f32;
+    let cb_r = dest[di + format_offsets[0]] as f32;
     let cb_g = dest[di + 1] as f32;
-    let cb_b = dest[di + 2] as f32;
+    let cb_b = dest[di + format_offsets[2]] as f32;
     let cs_r = (1.0 - dst_a) * r as f32 + dst_a * blend_channel(mode, cb_r, r as f32);
     let cs_g = (1.0 - dst_a) * g as f32 + dst_a * blend_channel(mode, cb_g, g as f32);
     let cs_b = (1.0 - dst_a) * b as f32 + dst_a * blend_channel(mode, cb_b, b as f32);
-    dest[di] = ((fa * src_a * cs_r + fb * dst_a * cb_r) / out_a).round() as u8;
+    dest[di + format_offsets[0]] = ((fa * src_a * cs_r + fb * dst_a * cb_r) / out_a).round() as u8;
     dest[di + 1] = ((fa * src_a * cs_g + fb * dst_a * cb_g) / out_a).round() as u8;
-    dest[di + 2] = ((fa * src_a * cs_b + fb * dst_a * cb_b) / out_a).round() as u8;
+    dest[di + format_offsets[2]] = ((fa * src_a * cs_b + fb * dst_a * cb_b) / out_a).round() as u8;
     dest[di + 3] = (out_a * 255.0).round() as u8;
 }
 
-/// Extracts source region pixels into out buffer.
+// Swapping red and blue converts in either direction between BGRA and RGBA.
+fn copy_pixel_row(dest: &mut [u8], source: &[u8], format: PixelFormat) {
+    if format == PixelFormat::Rgba8Unorm {
+        dest.copy_from_slice(source);
+        return;
+    }
+    for (target, pixel) in dest.chunks_exact_mut(4).zip(source.chunks_exact(4)) {
+        target.copy_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
+    }
+}
+
+/// Extracts source region pixels into an RGBA buffer.
 // flight-lint: allow(conform-array) pixel ruling (agents/rust/ir-vocabulary.md): no clamped array in the IR; TS Uint8ClampedArray pixel buffers become Uint8Array, stores clamp explicitly
 pub fn extract_bitmap_pixels(out: &mut [u8], source: &BitmapRegion) {
     return read_region_bitmap(source, |source_bitmap| {
@@ -240,7 +256,11 @@ pub fn extract_bitmap_pixels(out: &mut [u8], source: &BitmapRegion) {
         for row in 0..rows {
             let si = (y + row) * source_stride + x * 4;
             let di = (region_y + row) * out_stride + region_x * 4;
-            out[di..di + columns * 4].copy_from_slice(&source_bitmap.data[si..si + columns * 4]);
+            copy_pixel_row(
+                &mut out[di..di + columns * 4],
+                &source_bitmap.data[si..si + columns * 4],
+                source_bitmap.format,
+            );
         }
     });
 }
@@ -248,6 +268,7 @@ pub fn extract_bitmap_pixels(out: &mut [u8], source: &BitmapRegion) {
 /// Extracts source region as packed 0xRRGGBBAA u32 values.
 pub fn extract_bitmap_pixels32(out: &mut [u32], source: &BitmapRegion) {
     return read_region_bitmap(source, |source_bitmap| {
+        let source_offsets = storage_offsets(source_bitmap.format);
         let (Some((region_x, x, columns)), Some((region_y, y, rows))) = (
             get_region_axis_span(source.x, source.width, source_bitmap.width),
             get_region_axis_span(source.y, source.height, source_bitmap.height),
@@ -261,7 +282,12 @@ pub fn extract_bitmap_pixels32(out: &mut [u32], source: &BitmapRegion) {
             let di = (region_y + row) * out_stride + region_x;
             let pixels = source_bitmap.data[si..si + columns * 4].chunks_exact(4);
             for (target, pixel) in out[di..di + columns].iter_mut().zip(pixels) {
-                *target = u32::from_be_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
+                *target = u32::from_be_bytes([
+                    pixel[source_offsets[0]],
+                    pixel[1],
+                    pixel[source_offsets[2]],
+                    pixel[3],
+                ]);
             }
         }
     });
@@ -317,7 +343,11 @@ pub fn write_bitmap_pixels(dest: &mut BitmapRegion, pixels: &Uint8Array) {
         for row in 0..rows {
             let si = (region_y + row) * source_stride + region_x * 4;
             let di = (y + row) * stride + x * 4;
-            bitmap.data[di..di + columns * 4].copy_from_slice(&pixels[si..si + columns * 4]);
+            copy_pixel_row(
+                &mut bitmap.data[di..di + columns * 4],
+                &pixels[si..si + columns * 4],
+                bitmap.format,
+            );
         }
         invalidate_bitmap(bitmap);
     });
@@ -343,6 +373,9 @@ pub fn write_bitmap_pixels32(dest: &mut BitmapRegion, pixels: &[u32]) {
             let targets = bitmap.data[di..di + columns * 4].chunks_exact_mut(4);
             for (target, color) in targets.zip(&pixels[si..si + columns]) {
                 target.copy_from_slice(&color.to_be_bytes());
+                if bitmap.format == PixelFormat::Bgra8Unorm {
+                    target.swap(0, 2);
+                }
             }
         }
         invalidate_bitmap(bitmap);

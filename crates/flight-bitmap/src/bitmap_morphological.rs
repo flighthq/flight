@@ -1,10 +1,12 @@
 //! flight-compiler: target-native
 
+use crate::bitmap_format::storage_offsets;
 use crate::region_access::*;
 use crate::types::*;
 
 fn apply_morphological(out: &mut [u8], source: &BitmapRegion, radius: i32, dilate: bool) {
     return read_region_bitmap(source, |source_bitmap| {
+        let source_offsets = storage_offsets(source_bitmap.format);
         let r = radius.max(0);
         let w = source.width as usize;
         let h = source.height as usize;
@@ -27,27 +29,27 @@ fn apply_morphological(out: &mut [u8], source: &BitmapRegion, radius: i32, dilat
                             .min(bitmap_width - 1);
                         let si = (sy * bitmap_width + sx) * 4;
                         if dilate {
-                            if data[si] > v_r {
-                                v_r = data[si];
+                            if data[si + source_offsets[0]] > v_r {
+                                v_r = data[si + source_offsets[0]];
                             }
                             if data[si + 1] > v_g {
                                 v_g = data[si + 1];
                             }
-                            if data[si + 2] > v_b {
-                                v_b = data[si + 2];
+                            if data[si + source_offsets[2]] > v_b {
+                                v_b = data[si + source_offsets[2]];
                             }
                             if data[si + 3] > v_a {
                                 v_a = data[si + 3];
                             }
                         } else {
-                            if data[si] < v_r {
-                                v_r = data[si];
+                            if data[si + source_offsets[0]] < v_r {
+                                v_r = data[si + source_offsets[0]];
                             }
                             if data[si + 1] < v_g {
                                 v_g = data[si + 1];
                             }
-                            if data[si + 2] < v_b {
-                                v_b = data[si + 2];
+                            if data[si + source_offsets[2]] < v_b {
+                                v_b = data[si + source_offsets[2]];
                             }
                             if data[si + 3] < v_a {
                                 v_a = data[si + 3];

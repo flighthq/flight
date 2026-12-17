@@ -1,5 +1,6 @@
 import { invalidateBitmap } from './bitmap.ts';
 import { applyBitmapPaletteMap } from './bitmapPaletteMap.ts';
+import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapHistogram, BitmapRegion } from './types.ts';
 
 /**
@@ -34,6 +35,7 @@ export function equalizeBitmapHistogram(dest: Readonly<BitmapRegion>, source: Re
  * Allocates the result arrays; this is an analysis query, not a hot-path pass.
  */
 export function getBitmapHistogram(source: Readonly<BitmapRegion>): BitmapHistogram {
+  const sourceOffsets = CHANNEL_OFFSETS[source.bitmap.format];
   const red = new Array<number>(256).fill(0);
   const green = new Array<number>(256).fill(0);
   const blue = new Array<number>(256).fill(0);
@@ -47,9 +49,9 @@ export function getBitmapHistogram(source: Readonly<BitmapRegion>): BitmapHistog
       const x = source.x + px;
       if (x < 0 || x >= bitmapWidth) continue;
       const i = (y * bitmapWidth + x) * 4;
-      red[data[i]]++;
+      red[data[i + sourceOffsets[0]]]++;
       green[data[i + 1]]++;
-      blue[data[i + 2]]++;
+      blue[data[i + sourceOffsets[2]]]++;
       alpha[data[i + 3]]++;
     }
   }
