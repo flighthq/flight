@@ -479,3 +479,27 @@ fn raw_callbacks_keep_the_native_text_measure_and_release_prototypes() {
         ]
     );
 }
+
+#[test]
+fn erased_handles_follow_the_owned_return_and_the_exact_cast_argument() {
+    let mut rust = crate::record_list::parse_emitted_rust_functions(
+        r#"#[doc = "flight-ffi ownership|owned-return|flight_free_layout_ref|flight_sdk::Ref<flight_sdk::Layout>"]
+pub unsafe extern "C" fn flight_create_layout() -> *mut std::ffi::c_void {
+pub unsafe extern "C" fn flight_use_layout(ctx: *mut std::ffi::c_void, layout: *const std::ffi::c_void) {"#,
+    );
+    crate::managed::resolve_erased_handles(
+        &mut rust,
+        "flight_use_layout\t1\tflight_sdk::Ref<flight_sdk::Layout>\n",
+    );
+    assert_eq!(
+        rust["flight_create_layout"][0].ret,
+        "*mut flight_sdk::Ref<flight_sdk::Layout>"
+    );
+    assert_eq!(
+        rust["flight_use_layout"][0].params,
+        [
+            "*mut std::ffi::c_void",
+            "*const flight_sdk::Ref<flight_sdk::Layout>"
+        ]
+    );
+}

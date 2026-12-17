@@ -76,7 +76,7 @@ fn main() {
         .as_ref()
         .map(|dir| ffi_surface::load_bindgen_fields(dir))
         .unwrap_or_default();
-    let emitted_rust_functions = ffi_dir
+    let mut emitted_rust_functions = ffi_dir
         .as_ref()
         .map(|dir| record_list::load_emitted_rust_functions(dir))
         .unwrap_or_default();
@@ -672,6 +672,11 @@ fn main() {
             generate_raw_externs(&out_dir, surface, backend, &callbacks);
         }
         if target == "haxe" {
+            let path = ffi_dir.as_ref().unwrap().join("ffi_erased_parameters.tsv");
+            if path.exists() {
+                let parameters = std::fs::read_to_string(path).unwrap();
+                managed::resolve_erased_handles(&mut emitted_rust_functions, &parameters);
+            }
             managed::generate(&out_dir, surface, &emitted_rust_functions, &callbacks);
         }
     }

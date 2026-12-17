@@ -38,6 +38,8 @@ struct Ownership {
 
 #[derive(Debug, Default)]
 struct FunctionCarriers {
+    // Only unambiguous casts rooted in a particular erased argument identify its type.
+    erased: BTreeMap<usize, String>,
     consumes: BTreeSet<String>,
     // Carriers of nullable parameters (Rust `Option` inputs): passing NULL is a valid call, so they
     // never block reachability. Reported separately as optional coverage.
@@ -51,6 +53,7 @@ struct FunctionCarriers {
 
 #[derive(Debug)]
 pub struct Reports {
+    pub erased: String,
     pub graph: String,
     pub baseline: String,
 }
@@ -509,7 +512,7 @@ fn collect_function_carriers(
 
     let nullable = function_doc_values(function, NULLABLE_PARAM_DOC_PREFIX);
     let mut carriers = FunctionCarriers::default();
-    for argument in &function.sig.inputs {
+    for (index, argument) in function.sig.inputs.iter().enumerate() {
         let FnArg::Typed(parameter) = argument else {
             continue;
         };
@@ -555,6 +558,18 @@ fn collect_function_carriers(
             continue;
         }
         if is_void(&pointee) {
+            let types: BTreeSet<_> = visitor
+                .casts
+                .get(&name)
+                .into_iter()
+                .flatten()
+                .map(|cast| type_fingerprint_with_aliases(&cast.elem, aliases))
+                .collect();
+            if types.len() == 1 {
+                carriers
+                    .erased
+                    .insert(index, types.into_iter().next().unwrap());
+            }
             for cast in visitor.casts.get(&name).into_iter().flatten() {
                 if let Some(carrier) =
                     carrier_for_pointer(cast, owned_types, caller_producible, aliases)
@@ -984,7 +999,17 @@ pub fn generate(
         writeln!(baseline, "unreachable|{name}|{carrier}").unwrap();
     }
 
-    Reports { graph, baseline }
+    let mut erased = String::new();
+    for (name, function) in &functions {
+        for (index, ty) in &function.erased {
+            writeln!(erased, "{name}\t{index}\t{ty}").unwrap();
+        }
+    }
+    Reports {
+        graph,
+        baseline,
+        erased,
+    }
 }
 
 #[cfg(test)]

@@ -1506,6 +1506,7 @@ pub fn emit(
         reachability_callable_types,
         reachability_surface,
     );
+    std::fs::write(out.join("ffi_erased_parameters.tsv"), reachability.erased).unwrap();
     std::fs::write(out.join("ffi_reachability_graph.tsv"), reachability.graph).unwrap();
     std::fs::write(
         out.join("ffi_reachability_baseline.tsv"),

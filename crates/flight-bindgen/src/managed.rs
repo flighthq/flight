@@ -226,6 +226,33 @@ fn emit_method(
     return out;
 }
 
+// Preserve the types of canonical shared references even when both the Rust and C
+// declarations use void pointers. The FFI generator already resolves argument casts
+// for its reachability graph. Return allocations carry an explicit ownership claim.
+pub fn resolve_erased_handles(rust: &mut EmittedRustFunctions, parameters: &str) {
+    for line in parameters.lines() {
+        let mut fields = line.splitn(3, '\t');
+        let name = fields.next().unwrap();
+        let index: usize = fields.next().unwrap().parse().unwrap();
+        let ty = fields.next().unwrap();
+        for function in rust.get_mut(name).into_iter().flatten() {
+            if let Some(param) = function.params.get_mut(index)
+                && param.ends_with("::c_void")
+            {
+                *param = format!("*const {ty}");
+            }
+        }
+    }
+    for function in rust.values_mut().flatten() {
+        if function.ret.ends_with("::c_void")
+            && let Some(claim) = function.ownership.iter().find(|c| c.kind == "owned-return")
+            && let Some((_, ty)) = claim.scope.split_once('|')
+        {
+            function.ret = format!("*mut {ty}");
+        }
+    }
+}
+
 pub fn generate(
     out: &Path,
     surface: &FfiSurface,
