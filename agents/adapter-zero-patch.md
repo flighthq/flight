@@ -626,11 +626,33 @@ On GL and wgpu, for custom shader effects, in Rust, TypeScript and C:
   Revisit with a hardware measurement.
 - A CPU vector rasteriser that runs on every target including a document-less JavaScript runtime.
 
+## Q. One complete feature bundle for the C library (approved 2026-12-17)
+
+Every host capability of `flight-ffi` is an opt-in Cargo feature and none is on by default, which is
+right. But the `native` bundle is incomplete: it omits the winit host, the GLSL-to-WGSL translator,
+rendering into a caller-owned window, and the platform decoders. A binding library therefore composes
+its own list, misses capabilities that exist, and its consumers rewrite that list.
+
+1. **`native` means everything that builds on the target platform and adds no run-time package
+   requirement.** It includes both window hosts, the translator, caller-owned-window rendering, the
+   canvas hosts, shell, net, text, IPC, the pure-Rust codecs and the video hosts, and on each platform
+   the decoder that ships with the operating system (Media Foundation, the Apple toolboxes, MediaCodec).
+   Platform-specific features resolve per target inside the bundle, so one name is correct everywhere.
+2. **Kept outside the bundle:** anything that requires a package at run time on a default system
+   (today the OpenAL engine and the GStreamer decoders), and test-only features. List these in the
+   manifest comment with the reason.
+3. **Any Cargo feature of a dependency that a C caller needs** (shader source languages on wgpu, for
+   example) is turned on by the Flight feature that needs it, not left for the consumer to pass on the
+   command line.
+4. **Proof:** CI builds `flight-ffi` with `native` on each hosted operating system and the strict C
+   proofs compile against that header. A new host feature that is not in the bundle or in the excluded
+   list fails a check.
+
 ## Order
 
 Defects first wherever they sit: the open M1 items, then P1. Then N (N0 before N2, N4 beside them, N1 as
 its own track, N3 early) with O beside it (O1 first, O2 ahead of N1's GL objects). P2 runs with N0,
-since the facades are generated from the same Rust; P3 and P4 follow as builders free up. Nothing is
+since the facades are generated from the same Rust; P3 and P4 follow as builders free up. Q is small and goes early, beside P1. Nothing is
 held except P5.
 
 ## Acceptance
