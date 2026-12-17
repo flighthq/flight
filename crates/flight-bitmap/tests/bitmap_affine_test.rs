@@ -18,6 +18,66 @@ mod transform_bitmap {
     use super::*;
 
     #[test]
+    fn maps_pixel_centres_for_double_nearest_scaling_on_both_axes() {
+        let mut src = create_bitmap(2, 2, None);
+        for i in 0..4 {
+            src.data[i * 4] = (i + 1) as u8;
+        }
+        let mut dst = region(create_bitmap(4, 4, None));
+        transform_bitmap(
+            &mut dst,
+            &region(src),
+            &[0.5, 0.0, 0.0, 0.5, 0.0, 0.0],
+            BitmapEdgeMode::Transparent,
+            BitmapResizeMode::Nearest,
+        );
+        assert_eq!(
+            dst.bitmap
+                .read()
+                .unwrap()
+                .data
+                .iter()
+                .step_by(4)
+                .copied()
+                .collect::<Vec<_>>(),
+            [1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 4, 4, 3, 3, 4, 4]
+        );
+    }
+
+    #[test]
+    fn rounds_negative_nearest_half_ties_toward_positive_infinity() {
+        let mut src = create_bitmap(2, 1, None);
+        src.data[0] = 10;
+        src.data[4] = 20;
+        let mut dst = region(create_bitmap(2, 1, None));
+        transform_bitmap(
+            &mut dst,
+            &region(src),
+            &[1.0, 0.0, 0.0, 1.0, -1.5, -0.5],
+            BitmapEdgeMode::Wrap,
+            BitmapResizeMode::Nearest,
+        );
+        let data = &dst.bitmap.read().unwrap().data;
+        assert_eq!([data[0], data[4]], [20, 10]);
+    }
+
+    #[test]
+    fn uses_centre_aligned_bilinear_weights_when_scaling() {
+        let mut src = create_bitmap(2, 1, None);
+        src.data[4] = 100;
+        let mut dst = region(create_bitmap(4, 1, None));
+        transform_bitmap(
+            &mut dst,
+            &region(src),
+            &[0.5, 0.0, 0.0, 1.0, 0.0, 0.0],
+            BitmapEdgeMode::Clamp,
+            BitmapResizeMode::Bilinear,
+        );
+        let data = &dst.bitmap.read().unwrap().data;
+        assert_eq!([data[0], data[4], data[8], data[12]], [0, 25, 75, 100]);
+    }
+
+    #[test]
     fn identity_matrix_copies_source_to_dest() {
         let mut src = create_bitmap(3, 3, None);
         set_bitmap_pixel(&mut src, 1, 1, 0xff0000ff);

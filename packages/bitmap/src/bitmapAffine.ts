@@ -10,18 +10,13 @@ import type { BitmapEdgeMode, BitmapRegion, BitmapResizeMode } from './types.ts'
  *   [ b  d  f ]
  * ```
  *
- * Maps each `dest` pixel `(x, y)` back to source coordinates by the inverse
- * transform:
+ * Maps each destination pixel centre (x + 0.5, y + 0.5) into source-region
+ * coordinates. The nearest pixel is the containing cell, with boundary ties
+ * going toward positive infinity. Interpolation uses integer sample centres,
+ * so subtract 0.5 from each mapped coordinate before computing weights.
  *
- * ```
- *   srcX = a * x + c * y + e
- *   srcY = b * x + d * y + f
- * ```
- *
- * This is a forward-mapping: for each output pixel the source position is
- * computed, then sampled according to `sampleMode` (default `'bilinear'`).
- * Out-of-bounds source positions are resolved with `edgeMode` (default
- * `'transparent'`).
+ * Sampling defaults to bilinear. Out-of-bounds source positions are
+ * resolved with edgeMode (default 'transparent').
  *
  * `dest` must not alias `source` when their regions overlap.
  */
@@ -38,6 +33,7 @@ export function transformBitmap(
   const sh = source.height;
   if (dw === 0 || dh === 0 || sw === 0 || sh === 0) return;
   const [a, b, c, d, e, f] = matrix;
+  const offset = sampleMode === 'nearest' ? 0 : 0.5;
   const sd = source.bitmap.data;
   const dd = dest.bitmap.data;
   const sStride = source.bitmap.width;
@@ -48,9 +44,8 @@ export function transformBitmap(
     for (let dx = 0; dx < dw; dx++) {
       const ox = dest.x + dx;
       if (ox < 0 || ox >= dStride) continue;
-      // Map dest pixel to source coordinates.
-      const sx = a * dx + c * dy + e;
-      const sy = b * dx + d * dy + f;
+      const sx = a * (dx + 0.5) + c * (dy + 0.5) + e - offset;
+      const sy = b * (dx + 0.5) + d * (dy + 0.5) + f - offset;
       const di = (oy * dStride + ox) * 4;
       sampleBitmap(dd, di, sd, sw, sh, source.x, source.y, sStride, source.bitmap.height, sx, sy, sampleMode, edgeMode);
     }
@@ -79,8 +74,8 @@ function sampleBitmap(
   edgeMode: BitmapEdgeMode,
 ): void {
   if (sampleMode === 'nearest') {
-    const ix = Math.round(sx);
-    const iy = Math.round(sy);
+    const ix = Math.floor(sx);
+    const iy = Math.floor(sy);
     const cx = resolveEdge(ix, sw, edgeMode);
     const cy = resolveEdge(iy, sh, edgeMode);
     if (cx === null || cy === null) {

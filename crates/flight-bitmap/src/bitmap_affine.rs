@@ -170,8 +170,8 @@ fn sample_bitmap(
 ) {
     match sample_mode {
         BitmapResizeMode::Nearest => {
-            let ix = sx.round() as i32;
-            let iy = sy.round() as i32;
+            let ix = sx.floor() as i32;
+            let iy = sy.floor() as i32;
             let cx = resolve_edge(ix, sw, edge_mode);
             let cy = resolve_edge(iy, sh, edge_mode);
             if let (Some(cx), Some(cy)) = (cx, cy) {
@@ -199,7 +199,9 @@ fn sample_bitmap(
 }
 
 /// Applies a 2x3 affine transform to source, writing into dest.
-/// matrix is [a, b, c, d, e, f] mapping dest pixel (x,y) to source (a*x+c*y+e, b*x+d*y+f).
+/// The matrix [a, b, c, d, e, f] maps destination pixel centres (x + 0.5, y + 0.5)
+/// into source-region coordinates. Nearest uses the containing cell, so ties go
+/// toward positive infinity even at negative coordinates.
 // flight-lint: allow(f64) resampling coordinates and weights kept in double (TS number) so Math.round/floor boundaries match TS bytes; f32 sufficiency not yet confirmed (D1)
 pub fn transform_bitmap(
     dest: &mut BitmapRegion,
@@ -217,6 +219,12 @@ pub fn transform_bitmap(
             return;
         }
         let [a, b, c, d, e, f] = *matrix;
+        // Interpolation weights use integer sample centres.
+        let offset = if sample_mode == BitmapResizeMode::Nearest {
+            0.0
+        } else {
+            0.5
+        };
         let s_stride = source_pixels.width as i32;
         let d_stride = bitmap.width as i32;
         let s_data = &source_pixels;
@@ -231,8 +239,8 @@ pub fn transform_bitmap(
                 if ox < 0 || ox >= d_stride {
                     continue;
                 }
-                let sx = a * dx as f64 + c * dy as f64 + e;
-                let sy = b * dx as f64 + d * dy as f64 + f;
+                let sx = a * (dx as f64 + 0.5) + c * (dy as f64 + 0.5) + e - offset;
+                let sy = b * (dx as f64 + 0.5) + d * (dy as f64 + 0.5) + f - offset;
                 let di = ((oy as usize) * (d_stride as usize) + (ox as usize)) * 4;
                 sample_bitmap(
                     &mut bitmap.data,

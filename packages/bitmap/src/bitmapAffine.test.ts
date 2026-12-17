@@ -4,6 +4,33 @@ import { getBitmapPixel, setBitmapPixel } from './bitmapPixel.ts';
 import { createBitmapRegion } from './bitmapRegion.ts';
 
 describe('transformBitmap', () => {
+  it('maps pixel centres for 2x nearest scaling on both axes', () => {
+    const src = createBitmap(2, 2);
+    const dst = createBitmap(4, 4);
+    for (let i = 0; i < 4; i++) src.data[i * 4] = i + 1;
+    transformBitmap(createBitmapRegion(dst), createBitmapRegion(src), [0.5, 0, 0, 0.5, 0, 0], 'transparent', 'nearest');
+    expect(Array.from(dst.data.filter((_, i) => i % 4 === 0))).toEqual([
+      1, 1, 2, 2, 1, 1, 2, 2, 3, 3, 4, 4, 3, 3, 4, 4,
+    ]);
+  });
+
+  it('rounds negative nearest half ties toward positive infinity', () => {
+    const src = createBitmap(2, 1);
+    src.data[0] = 10;
+    src.data[4] = 20;
+    const dst = createBitmap(2, 1);
+    transformBitmap(createBitmapRegion(dst), createBitmapRegion(src), [1, 0, 0, 1, -1.5, -0.5], 'wrap', 'nearest');
+    expect([dst.data[0], dst.data[4]]).toEqual([20, 10]);
+  });
+
+  it('uses centre-aligned bilinear weights when scaling', () => {
+    const src = createBitmap(2, 1);
+    src.data[4] = 100;
+    const dst = createBitmap(4, 1);
+    transformBitmap(createBitmapRegion(dst), createBitmapRegion(src), [0.5, 0, 0, 1, 0, 0], 'clamp', 'bilinear');
+    expect([dst.data[0], dst.data[4], dst.data[8], dst.data[12]]).toEqual([0, 25, 75, 100]);
+  });
+
   it('identity matrix copies source to dest', () => {
     const src = createBitmap(3, 3);
     setBitmapPixel(src, 1, 1, 0xff0000ff);
