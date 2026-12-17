@@ -44,6 +44,7 @@ export interface WgpuRenderPassDescriptor {
 }
 
 export interface WgpuRenderPassEncoder {
+  setImmediates?(offset: number, data: Uint8Array): void;
   draw(vertexCount: number, instanceCount?: number, firstVertex?: number, firstInstance?: number): void;
   drawIndexed(
     indexCount: number,

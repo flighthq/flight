@@ -1002,6 +1002,22 @@ mod set_wgpu_custom_draw_bind_group {
     }
 }
 
+mod set_wgpu_custom_draw_immediates {
+    use super::*;
+
+    #[test]
+    fn refuses_writes_without_a_range() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let descriptor = quad_descriptor(&state, &uniform_layout(&state, false));
+        assert!(with_draw(&mut state, |draw| {
+            assert!(!set_wgpu_custom_draw_immediates(draw, 0, &[0; 4]));
+            let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
+            assert!(set_wgpu_custom_draw_pipeline(draw, &pipeline));
+            assert!(!set_wgpu_custom_draw_immediates(draw, 0, &[0; 4]));
+        }));
+    }
+}
+
 mod set_wgpu_custom_draw_index_buffer {
     use super::*;
 
@@ -1075,6 +1091,61 @@ mod set_wgpu_custom_draw_recorder_bind_group {
                 &[0]
             ));
         });
+    }
+}
+
+mod set_wgpu_custom_draw_recorder_immediates {
+    use super::*;
+
+    #[test]
+    fn validates_and_encodes_multiple_writes() {
+        let mut options = wgpu::InstanceDescriptor::new_without_display_handle();
+        options.backends = wgpu::Backends::NOOP;
+        options.backend_options.noop.enable = true;
+        let instance = wgpu::Instance::new(options);
+        let adapter = block_on(instance.request_adapter(&test_default())).unwrap();
+        let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_features: wgpu::Features::IMMEDIATES,
+            required_limits: wgpu::Limits {
+                max_immediate_size: 16,
+                ..test_default()
+            },
+            ..test_default()
+        }))
+        .unwrap();
+        let native = create_wgpu_native_device(device, queue, test_host_spawn());
+        let mut state = create_wgpu_render_state(&create_test_wgpu_device(native), None);
+        assert_eq!(explain_wgpu_immediate_data(&state, 20), "limit-exceeded");
+        let wgsl = TRIANGLE_WGSL.replace("return vec4f(1.0);", "return color;");
+        let module =
+            create_wgpu_shader_module(&state, &format!("var<immediate> color: vec4f;\n{wgsl}"))
+                .unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs_main", "fs_main");
+        assert!(set_wgpu_render_pipeline_immediate_size(&mut descriptor, 16));
+        assert!(with_draw(&mut state, |draw| {
+            let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
+            let mut recorder = create_wgpu_custom_draw_recorder(draw);
+            assert!(set_wgpu_custom_draw_recorder_pipeline(
+                &mut recorder,
+                &pipeline
+            ));
+            for (offset, bytes) in [(0, 0), (0, 3), (1, 4), (16, 4), (u32::MAX - 3, 4)] {
+                assert!(!set_wgpu_custom_draw_recorder_immediates(
+                    &mut recorder,
+                    offset,
+                    &[0; 4][..bytes]
+                ));
+            }
+            for offset in [0, 12] {
+                assert!(set_wgpu_custom_draw_recorder_immediates(
+                    &mut recorder,
+                    offset,
+                    &1f32.to_ne_bytes()
+                ));
+                assert!(draw_wgpu_custom_draw_recorder(&mut recorder, 3, 1, 0, 0));
+            }
+            assert!(encode_wgpu_custom_draw_recorder(draw, &mut recorder));
+        }));
     }
 }
 
@@ -1280,6 +1351,23 @@ mod set_wgpu_render_pipeline_depth {
     }
 }
 
+mod set_wgpu_render_pipeline_immediate_size {
+    use super::*;
+
+    #[test]
+    fn rejects_unaligned_and_unsupported_ranges() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let mut descriptor = quad_descriptor(&state, &uniform_layout(&state, false));
+        assert_eq!(descriptor.immediate_size, 0);
+        assert!(set_wgpu_render_pipeline_immediate_size(&mut descriptor, 8));
+        assert!(!set_wgpu_render_pipeline_immediate_size(&mut descriptor, 3));
+        assert_eq!(descriptor.immediate_size, 8);
+        assert!(with_draw(&mut state, |draw| {
+            assert!(create_wgpu_custom_draw_render_pipeline(draw, &descriptor).is_none());
+        }));
+    }
+}
+
 mod set_wgpu_render_pipeline_primitive {
     use super::*;
 
@@ -1394,6 +1482,21 @@ mod create_wgpu_texture_descriptor {
         );
         assert!(create_wgpu_texture_descriptor(0, 4).is_none());
         assert!(create_wgpu_texture_descriptor(8, 0).is_none());
+    }
+}
+
+mod explain_wgpu_immediate_data {
+    use super::*;
+
+    #[test]
+    fn zero_needs_no_feature() {
+        let state = create_wgpu_render_state_for_test(None);
+        assert_eq!(explain_wgpu_immediate_data(&state, 0), "available");
+        assert_eq!(explain_wgpu_immediate_data(&state, 2), "unaligned-size");
+        assert_eq!(
+            explain_wgpu_immediate_data(&state, 4),
+            "feature-unavailable"
+        );
     }
 }
 

@@ -279,6 +279,9 @@ pub fn create_wgpu_custom_draw_recorder_render_pipeline(
     }
     let target = recorder.target;
     let device = &recorder.device;
+    if immediate_data_support(device, descriptor.immediate_size) != "available" {
+        return None;
+    }
     let clipped = target.stencil_reference != 0;
     let stencil = get_clip_stencil_face(clipped);
     let pipeline = validate_wgpu_device_call(device, || {
@@ -290,7 +293,7 @@ pub fn create_wgpu_custom_draw_recorder_render_pipeline(
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &layout_refs,
-            immediate_size: 0,
+            immediate_size: descriptor.immediate_size,
         });
         let buffers: Vec<Option<wgpu::VertexBufferLayout<'_>>> = descriptor
             .vertex_buffers
@@ -357,6 +360,7 @@ pub fn create_wgpu_custom_draw_recorder_render_pipeline(
         clipped,
         color_format: target.color_format,
         depth_stencil_format: target.depth_stencil_format,
+        immediate_size: descriptor.immediate_size,
         sample_count: target.sample_count,
         vertex_buffers: descriptor
             .vertex_buffers
@@ -408,6 +412,7 @@ pub fn create_wgpu_render_pipeline_descriptor(
         depth_write: false,
         fragment_entry: fragment_entry.to_owned(),
         front_face: wgpu::FrontFace::Ccw,
+        immediate_size: 0,
         module: module.clone(),
         topology: wgpu::PrimitiveTopology::TriangleList,
         vertex_buffers: Vec::new(),
@@ -1044,6 +1049,10 @@ fn encode_commands(
             WgpuCustomDrawCommand::SetBindGroup(index, group, offsets) => {
                 pass.set_bind_group(*index, group, offsets);
             }
+            WgpuCustomDrawCommand::SetImmediates(offset, bytes) => {
+                pass.set_immediates(*offset, bytes)
+            }
+
             WgpuCustomDrawCommand::SetIndexBuffer(buffer, format, offset) => {
                 pass.set_index_buffer(buffer.slice(*offset..), *format);
             }
@@ -1078,6 +1087,12 @@ pub fn encode_wgpu_custom_draw_recorder(
     let commands = std::mem::take(&mut recorder.commands);
     encode_commands(draw, &recorder.target, &commands);
     return true;
+}
+
+/// Explains whether this device accepts the requested byte range. Zero needs no feature.
+pub fn explain_wgpu_immediate_data(state: &WgpuRenderState, size: u32) -> String {
+    return immediate_data_support(&get_wgpu_render_state_native_device(state).device, size)
+        .to_owned();
 }
 
 // Encodes the draw's own recorded commands at once; always true, so a draw call can return its
@@ -1148,6 +1163,19 @@ pub fn get_wgpu_custom_draw_recorder<'scope>(
         .expect("the recorder was just created");
 }
 
+fn immediate_data_support(device: &wgpu::Device, size: u32) -> &'static str {
+    if !size.is_multiple_of(4) {
+        return "unaligned-size";
+    }
+    if size != 0 && !device.features().contains(wgpu::Features::IMMEDIATES) {
+        return "feature-unavailable";
+    }
+    if size > device.limits().max_immediate_size {
+        return "limit-exceeded";
+    }
+    return "available";
+}
+
 /// Records `group` at bind group `index` with its dynamic offsets, one per dynamic buffer binding in
 /// binding order, and returns true (TS `setWgpuCustomDrawBindGroup`). See
 /// `set_wgpu_custom_draw_recorder_bind_group`.
@@ -1163,6 +1191,18 @@ pub fn set_wgpu_custom_draw_bind_group(
         group,
         offsets,
     );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
+/// Records aligned immediate bytes for subsequent draws until overwritten or a pipeline is set.
+/// Setting a pipeline zeroes its declared range. Invalid writes leave the current values intact.
+pub fn set_wgpu_custom_draw_immediates(
+    draw: &mut WgpuCustomDraw<'_>,
+    offset: u32,
+    data: &Uint8Array,
+) -> bool {
+    let recorded =
+        set_wgpu_custom_draw_recorder_immediates(get_wgpu_custom_draw_recorder(draw), offset, data);
     return recorded && flush_wgpu_custom_draw_recorder(draw);
 }
 
@@ -1231,6 +1271,29 @@ pub fn set_wgpu_custom_draw_recorder_bind_group(
     return true;
 }
 
+/// Copies one nonempty, word-aligned write inside the current pipeline's immediate range.
+// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_immediates the C bridge records through
+pub fn set_wgpu_custom_draw_recorder_immediates(
+    recorder: &mut WgpuCustomDrawRecorder,
+    offset: u32,
+    data: &Uint8Array,
+) -> bool {
+    let Some(shape) = &recorder.pipeline else {
+        return false;
+    };
+    if data.is_empty()
+        || !offset.is_multiple_of(4)
+        || !data.len().is_multiple_of(4)
+        || data.len() > shape.immediate_size.saturating_sub(offset) as usize
+    {
+        return false;
+    }
+    recorder
+        .commands
+        .push(WgpuCustomDrawCommand::SetImmediates(offset, data.to_vec()));
+    return true;
+}
+
 /// Records `buffer` from `offset` as the index buffer of a recorder and returns true. The buffer
 /// must be an index buffer and `offset` aligned to the format and before its end. Otherwise
 /// returns false and records nothing.
@@ -1284,6 +1347,12 @@ pub fn set_wgpu_custom_draw_recorder_pipeline(
     recorder
         .commands
         .push(WgpuCustomDrawCommand::SetPipeline(pipeline.native.clone()));
+    if shape.immediate_size != 0 {
+        recorder.commands.push(WgpuCustomDrawCommand::SetImmediates(
+            0,
+            vec![0; shape.immediate_size as usize],
+        ));
+    }
     return true;
 }
 
@@ -1457,6 +1526,18 @@ pub fn set_wgpu_render_pipeline_depth(
 ) -> bool {
     descriptor.depth_compare = compare;
     descriptor.depth_write = write;
+    return true;
+}
+
+/// Declares a word-aligned immediate byte range. Zero disables it. Creation checks device support.
+pub fn set_wgpu_render_pipeline_immediate_size(
+    descriptor: &mut WgpuCustomRenderPipelineDescriptor,
+    size: u32,
+) -> bool {
+    if !size.is_multiple_of(4) {
+        return false;
+    }
+    descriptor.immediate_size = size;
     return true;
 }
 

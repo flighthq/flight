@@ -644,6 +644,11 @@ static int verify_wgpu_custom_draw_resources(void *state, void *target) {
   CHECK(flight_append_wgpu_render_pipeline_vertex_attribute(pipeline_descriptor, 0, 24, 5));
   CHECK(flight_set_wgpu_render_pipeline_depth(pipeline_descriptor, true, 1));
   CHECK(flight_set_wgpu_render_pipeline_primitive(pipeline_descriptor, 0, 0, 0));
+  char *support = flight_explain_wgpu_immediate_data(state, 4);
+  CHECK(support != NULL && strcmp(support, "feature-unavailable") == 0);
+  flight_free_string(support);
+  CHECK(!flight_set_wgpu_render_pipeline_immediate_size(pipeline_descriptor, 2));
+  CHECK(flight_set_wgpu_render_pipeline_immediate_size(pipeline_descriptor, 4));
   CHECK(flight_set_wgpu_render_pipeline_blend(pipeline_descriptor, 0));
   CHECK(!flight_set_wgpu_render_pipeline_depth(pipeline_descriptor, true, 8));
 
@@ -656,6 +661,8 @@ static int verify_wgpu_custom_draw_resources(void *state, void *target) {
   CHECK(pass != NULL);
   FlightWgpuCustomDrawHandle *draw = flight_begin_wgpu_custom_draw(pass);
   CHECK(draw != NULL);
+  CHECK(flight_create_wgpu_custom_draw_render_pipeline(draw, pipeline_descriptor) == NULL);
+  CHECK(flight_set_wgpu_render_pipeline_immediate_size(pipeline_descriptor, 0));
   FlightWgpuRenderPipeline *pipeline =
       flight_create_wgpu_custom_draw_render_pipeline(draw, pipeline_descriptor);
   CHECK(pipeline != NULL);
@@ -666,6 +673,9 @@ static int verify_wgpu_custom_draw_resources(void *state, void *target) {
   CHECK(!flight_draw_wgpu_custom_indexed(draw, 6, 2, 0, 0, 0));
   CHECK(!flight_set_wgpu_custom_draw_pipeline(draw, (FlightWgpuRenderPipeline *)group));
   CHECK(flight_set_wgpu_custom_draw_pipeline(draw, pipeline));
+  uint8_t immediate[4] = {0};
+  CHECK(!flight_set_wgpu_custom_draw_immediates(draw, 0, NULL, sizeof immediate));
+  CHECK(!flight_set_wgpu_custom_draw_immediates(draw, 0, immediate, sizeof immediate));
   CHECK(!flight_draw_wgpu_custom_indexed(draw, 6, 2, 0, 0, 0));
   uint32_t no_offsets[1] = {0};
   uint32_t unaligned[1] = {4};

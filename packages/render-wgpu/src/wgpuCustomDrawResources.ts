@@ -245,11 +245,15 @@ export function createWgpuCustomDrawRenderPipeline(
   const recorder = getRecorder(draw);
   if (recorder === null) return null;
   const device = recorder.device;
+  const immediateSize = descriptor.immediateSize ?? 0;
+  if (explainWgpuImmediateData(draw.state, immediateSize) !== 'available') return null;
+  if (immediateSize !== 0 && !getEncoder(draw).setImmediates) return null;
   if (descriptor.bindGroupLayouts.some((layout) => layout.device !== device)) return null;
   const target = recorder.target;
   const clipped = target.stencilReference !== 0;
   const stencil = getClipStencilFace(clipped);
   const layout = device.createPipelineLayout({
+    ...(immediateSize === 0 ? {} : { immediateSize }),
     bindGroupLayouts: descriptor.bindGroupLayouts.map((bindGroupLayout) => bindGroupLayout.native),
   });
   const native = device.createRenderPipeline({
@@ -282,6 +286,7 @@ export function createWgpuCustomDrawRenderPipeline(
   });
   const shape: WgpuCustomPipelineShape = {
     bindGroupLayouts: [...descriptor.bindGroupLayouts],
+    immediateSize,
     clipped,
     colorFormat: target.colorFormat,
     depthStencilFormat: target.depthStencilFormat,
@@ -309,6 +314,7 @@ export function createWgpuRenderPipelineDescriptor(
     depthCompare: 'always',
     depthWrite: false,
     fragmentEntry,
+    immediateSize: 0,
     frontFace: 'ccw',
     module,
     topology: 'triangle-list',
@@ -493,6 +499,15 @@ export function drawWgpuCustomTriangles(draw: WgpuCustomDraw, wgsl: string, vert
   return true;
 }
 
+export function explainWgpuImmediateData(state: WgpuRenderState, size: number): string {
+  if (!Number.isInteger(size) || size < 0 || size > 0xffffffff) return 'invalid-size';
+  if (size % 4 !== 0) return 'unaligned-size';
+  if (size === 0) return 'available';
+  if (!state.device.features.has('immediates')) return 'feature-unavailable';
+  if (size > (state.device.limits.maxImmediateSize ?? 0)) return 'limit-exceeded';
+  return 'available';
+}
+
 // Renders every layer's levels 1 and up and submits them on the state's queue. The texture must be a 2D,
 // 2D-array or cube texture created with its full mip chain and render attachment use, in a filterable,
 // renderable format (rgba32float is neither). A single-level texture returns true without work.
@@ -531,6 +546,25 @@ export function setWgpuCustomDrawBindGroup(
   return true;
 }
 
+// Writes aligned bytes for subsequent draws. Binding a pipeline resets its range to zero.
+export function setWgpuCustomDrawImmediates(draw: WgpuCustomDraw, offset: number, data: Uint8Array): boolean {
+  const shape = getRecorder(draw)?.pipeline;
+  if (
+    !shape ||
+    !Number.isInteger(offset) ||
+    offset < 0 ||
+    offset % 4 !== 0 ||
+    !data.byteLength ||
+    data.byteLength % 4 !== 0 ||
+    offset + data.byteLength > shape.immediateSize
+  )
+    return false;
+  const encoder = getEncoder(draw);
+  if (!encoder.setImmediates) return false;
+  encoder.setImmediates(offset, data);
+  return true;
+}
+
 // The buffer must be an index buffer and `offset` aligned to the format and before its end.
 export function setWgpuCustomDrawIndexBuffer(
   draw: WgpuCustomDraw,
@@ -561,10 +595,12 @@ export function setWgpuCustomDrawPipeline(draw: WgpuCustomDraw, pipeline: WgpuCu
     shape.sampleCount === target.sampleCount &&
     shape.clipped === (target.stencilReference !== 0);
   if (!matches) return false;
-  recorder.pipeline = shape;
   const encoder = getEncoder(draw);
+  if (shape.immediateSize !== 0 && !encoder.setImmediates) return false;
+  recorder.pipeline = shape;
   encoder.setStencilReference(target.stencilReference);
   encoder.setPipeline(pipeline.native);
+  if (shape.immediateSize !== 0) encoder.setImmediates!(0, new Uint8Array(shape.immediateSize));
   return true;
 }
 
@@ -622,25 +658,6 @@ export function setWgpuCustomDrawViewport(
   return true;
 }
 
-export function setWgpuRenderPipelineBlend(
-  descriptor: WgpuCustomRenderPipelineDescriptor,
-  preset: WgpuCustomBlendPreset,
-): boolean {
-  descriptor.blend =
-    preset === 'replace'
-      ? null
-      : preset === 'premultiplied-alpha'
-        ? {
-            color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-            alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-          }
-        : {
-            color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-            alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-          };
-  return true;
-}
-
 function appendLayoutEntry(
   descriptor: WgpuCustomBindGroupLayoutDescriptor,
   binding: number,
@@ -667,6 +684,25 @@ function canDraw(recorder: Readonly<WgpuCustomDrawRecorder>, vertexEnd: number |
     if (end === null || end <= 0) continue;
     if ((end - 1) * stride + attributesEnd > available) return false;
   }
+  return true;
+}
+
+export function setWgpuRenderPipelineBlend(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  preset: WgpuCustomBlendPreset,
+): boolean {
+  descriptor.blend =
+    preset === 'replace'
+      ? null
+      : preset === 'premultiplied-alpha'
+        ? {
+            color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+            alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+          }
+        : {
+            color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+            alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+          };
   return true;
 }
 
@@ -750,6 +786,15 @@ export function setWgpuRenderPipelineDepth(
 ): boolean {
   descriptor.depthCompare = compare;
   descriptor.depthWrite = write;
+  return true;
+}
+
+export function setWgpuRenderPipelineImmediateSize(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  size: number,
+): boolean {
+  if (!Number.isInteger(size) || size < 0 || size > 0xffffffff || size % 4 !== 0) return false;
+  descriptor.immediateSize = size;
   return true;
 }
 

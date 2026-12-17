@@ -102,6 +102,7 @@ export interface WgpuCustomRenderPipelineDescriptor {
   depthCompare: WgpuCompareFunction;
   depthWrite: boolean;
   fragmentEntry: string;
+  immediateSize?: number;
   frontFace: WgpuFrontFace;
   module: WgpuShaderModule;
   topology: WgpuPrimitiveTopology;
@@ -116,6 +117,7 @@ export interface WgpuCustomPipelineShape {
   readonly clipped: boolean;
   readonly colorFormat: string;
   readonly depthStencilFormat: string;
+  readonly immediateSize: number;
   readonly sampleCount: number;
   readonly vertexBuffers: readonly (readonly [stride: number, stepMode: WgpuVertexStepMode, end: number])[];
 }

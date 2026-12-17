@@ -1021,6 +1021,7 @@ pub struct WgpuCustomRenderPipelineDescriptor {
     pub depth_write: bool,
     pub fragment_entry: String,
     pub front_face: wgpu::FrontFace,
+    pub immediate_size: u32,
     pub module: wgpu::ShaderModule,
     pub topology: wgpu::PrimitiveTopology,
     pub vertex_buffers: Vec<WgpuCustomVertexBufferLayout>,
@@ -1035,6 +1036,7 @@ pub(crate) struct WgpuCustomPipelineShape {
     pub(crate) clipped: bool,
     pub(crate) color_format: wgpu::TextureFormat,
     pub(crate) depth_stencil_format: wgpu::TextureFormat,
+    pub(crate) immediate_size: u32,
     pub(crate) sample_count: u32,
     pub(crate) vertex_buffers: Vec<(u64, wgpu::VertexStepMode, u64)>,
 }
@@ -1055,6 +1057,7 @@ pub(crate) enum WgpuCustomDrawCommand {
     Draw(std::ops::Range<u32>, std::ops::Range<u32>),
     DrawIndexed(std::ops::Range<u32>, i32, std::ops::Range<u32>),
     SetBindGroup(u32, wgpu::BindGroup, Vec<u32>),
+    SetImmediates(u32, Vec<u8>),
     SetIndexBuffer(wgpu::Buffer, wgpu::IndexFormat, u64),
     SetPipeline(wgpu::RenderPipeline),
     SetScissorRect([u32; 4]),

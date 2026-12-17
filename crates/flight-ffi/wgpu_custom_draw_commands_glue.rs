@@ -71,6 +71,17 @@ pub unsafe extern "C" fn flight_set_wgpu_custom_draw_bind_group(draw: *mut WgpuC
     .unwrap_or(false);
 }
 
+#[doc = "flight-ffi contract|Copies byte_count bytes from data into the current pipeline immediate range at offset for subsequent draws. Setting a pipeline zeroes its range. Invalid tokens, NULL data, empty, unaligned or out-of-range writes and missing pipelines return false without recording."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_wgpu_custom_draw_immediates(draw: *mut WgpuCustomDrawToken, offset: u32, data: *const u8, byte_count: usize) -> bool {
+    if data.is_null() || byte_count == 0 || byte_count > isize::MAX as usize || u32::try_from(byte_count).is_err() {
+        return false;
+    }
+    return ffi_with_wgpu_custom_draw_recorder(draw.addr(), |recorder, _| {
+        return flight_sdk::set_wgpu_custom_draw_recorder_immediates(recorder, offset, unsafe { ffi_slice_from_raw_parts(data, byte_count) });
+    }).unwrap_or(false);
+}
+
 #[doc = "flight-ffi contract|Records buffer from offset as the index buffer of a custom draw token and returns true. format is 0 Uint16 or 1 Uint32. buffer must come from the draw's device with index usage, and offset must be aligned to the index size and inside the buffer. A NULL, forged, expired, wrong-thread or ended token, a NULL, freed, foreign or non-index buffer, an unknown format or a bad offset returns false and records nothing."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_set_wgpu_custom_draw_index_buffer(draw: *mut WgpuCustomDrawToken, buffer: *const FfiWgpuBuffer, format: i32, offset: u64) -> bool {

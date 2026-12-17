@@ -52,6 +52,7 @@ export type WgpuFeatureName =
   | 'dual-source-blending'
   | 'float32-blendable'
   | 'float32-filterable'
+  | 'immediates'
   | 'indirect-first-instance'
   | 'primitive-index'
   | 'rg11b10ufloat-renderable'
@@ -75,6 +76,7 @@ export interface WgpuQueueDescriptor {
 export type WgpuSupportedFeatures = ReadonlySet<string>;
 
 export interface WgpuSupportedLimits {
+  readonly maxImmediateSize?: number;
   readonly maxBindGroups: number;
   readonly maxBindGroupsPlusVertexBuffers: number;
   readonly maxBindingsPerBindGroup: number;

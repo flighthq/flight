@@ -33,8 +33,10 @@ import {
   drawWgpuCustom,
   drawWgpuCustomIndexed,
   drawWgpuCustomTriangles,
+  explainWgpuImmediateData,
   generateWgpuTextureMipmaps,
   setWgpuCustomDrawBindGroup,
+  setWgpuCustomDrawImmediates,
   setWgpuCustomDrawIndexBuffer,
   setWgpuCustomDrawPipeline,
   setWgpuCustomDrawScissorRect,
@@ -42,6 +44,7 @@ import {
   setWgpuCustomDrawViewport,
   setWgpuRenderPipelineBlend,
   setWgpuRenderPipelineDepth,
+  setWgpuRenderPipelineImmediateSize,
   setWgpuRenderPipelinePrimitive,
   setWgpuTextureDescriptorDepthOrArrayLayers,
   setWgpuTextureDescriptorDimension,
@@ -315,6 +318,7 @@ describe('createWgpuRenderPipelineDescriptor', () => {
       depthWrite: false,
       fragmentEntry: 'fs',
       frontFace: 'ccw',
+      immediateSize: 0,
       module,
       topology: 'triangle-list',
       vertexBuffers: [],
@@ -455,6 +459,19 @@ describe('drawWgpuCustomTriangles', () => {
   });
 });
 
+describe('explainWgpuImmediateData', () => {
+  it('explains missing support and rejects a nonzero range before pipeline creation', async () => {
+    await withDraw((draw, state) => {
+      const descriptor = quadDescriptor(state, uniformLayout(state));
+      expect(explainWgpuImmediateData(state, 0)).toBe('available');
+      expect(explainWgpuImmediateData(state, 2)).toBe('unaligned-size');
+      expect(explainWgpuImmediateData(state, 4)).toBe('feature-unavailable');
+      expect(setWgpuRenderPipelineImmediateSize(descriptor, 4)).toBe(true);
+      expect(createWgpuCustomDrawRenderPipeline(draw, descriptor)).toBeNull();
+    });
+  });
+});
+
 describe('generateWgpuTextureMipmaps', () => {
   it('renders a full chain and refuses a partial one or an unfilterable format', async () => {
     const state = await createWgpuRenderStateForTest();
@@ -486,6 +503,38 @@ describe('setWgpuCustomDrawBindGroup', () => {
       expect(setWgpuCustomDrawBindGroup(draw, 0, foreign, new Uint32Array([0]))).toBe(false);
       expect(setWgpuCustomDrawBindGroup(draw, 4, group, new Uint32Array([0]))).toBe(false);
       expect(setWgpuCustomDrawBindGroup(draw, 0, group, new Uint32Array([256]))).toBe(true);
+    });
+  });
+});
+
+describe('setWgpuCustomDrawImmediates', () => {
+  it('resets the range on bind and passes only aligned writes inside it', async () => {
+    await withDraw((draw, state) => {
+      const descriptor = quadDescriptor(state, uniformLayout(state));
+      const data = new Uint8Array([1, 2, 3, 4]);
+      expect(setWgpuCustomDrawImmediates(draw, 0, data)).toBe(false);
+      Object.assign(state.device, {
+        features: new Set(['immediates']),
+        limits: { ...state.device.limits, maxImmediateSize: 8 },
+      });
+      expect(explainWgpuImmediateData(state, 12)).toBe('limit-exceeded');
+      setWgpuRenderPipelineImmediateSize(descriptor, 8);
+      const writes: [number, Uint8Array][] = [];
+      const encoder = getWgpuRenderStateRuntime(state).renderPass!;
+      expect(createWgpuCustomDrawRenderPipeline(draw, descriptor)).toBeNull();
+      encoder.setImmediates = (offset, bytes) => {
+        writes.push([offset, bytes]);
+      };
+      const pipeline = createWgpuCustomDrawRenderPipeline(draw, descriptor)!;
+      expect(setWgpuCustomDrawPipeline(draw, pipeline)).toBe(true);
+      for (const offset of [-4, 2, 8, NaN]) expect(setWgpuCustomDrawImmediates(draw, offset, data)).toBe(false);
+      expect(setWgpuCustomDrawImmediates(draw, 0, data.subarray(1))).toBe(false);
+      expect(setWgpuCustomDrawImmediates(draw, 0, data.subarray(4))).toBe(false);
+      expect(setWgpuCustomDrawImmediates(draw, 4, data)).toBe(true);
+      expect(writes).toEqual([
+        [0, new Uint8Array(8)],
+        [4, data],
+      ]);
     });
   });
 });
@@ -574,6 +623,18 @@ describe('setWgpuRenderPipelineDepth', () => {
     const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
     expect(setWgpuRenderPipelineDepth(descriptor, true, 'less')).toBe(true);
     expect([descriptor.depthWrite, descriptor.depthCompare]).toEqual([true, 'less']);
+  });
+});
+
+describe('setWgpuRenderPipelineImmediateSize', () => {
+  it('preserves the last valid range on invalid input', async () => {
+    await withDraw((_draw, state) => {
+      const descriptor = quadDescriptor(state, uniformLayout(state));
+      expect(setWgpuRenderPipelineImmediateSize(descriptor, 8)).toBe(true);
+      for (const size of [-4, 3, Infinity, 2 ** 32])
+        expect(setWgpuRenderPipelineImmediateSize(descriptor, size)).toBe(false);
+      expect(descriptor.immediateSize).toBe(8);
+    });
   });
 });
 
