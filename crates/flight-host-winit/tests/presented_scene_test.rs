@@ -18,10 +18,10 @@ use flight_input::{attach_pointer_input, create_input_manager, detach_pointer_in
 use flight_render::RenderProxies2D;
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrameError, WgpuRenderState,
-    WgpuRenderTarget, WgpuScreenRenderTarget, bind_wgpu_screen_render_target,
+    WgpuRenderTarget, WgpuScreenRenderTarget, begin_wgpu_render_pass, bind_wgpu_screen_render_target,
     create_bitmap_from_wgpu_screen_render_target, create_wgpu_acquisition,
     create_wgpu_render_state, enable_wgpu_screen_render_target_capture,
-    end_wgpu_screen_render_target_frame, get_wgpu_render_state_native_device,
+    end_wgpu_render_pass, end_wgpu_screen_render_target_frame, get_wgpu_render_state_native_device,
     register_wgpu_bitmap_texture_resolver, upload_wgpu_compressed_texture_container,
 };
 use flight_scene2d_wgpu::register_wgpu_scene2d_render_preset;
@@ -390,8 +390,15 @@ fn main() {
     }
 
     detach_pointer_input(&input, &source);
+    // Match a C caller closing the window after encoding but before submitting the pass.
+    let pending = Arc::downgrade(&screen);
+    let pass = begin_wgpu_render_pass(&mut state, &target, None);
+    drop(screen);
     drop(target);
     destroy_winit_host(host).expect("destroy on creator thread");
+    assert!(pending.upgrade().is_some());
+    end_wgpu_render_pass(pass);
+    assert!(pending.upgrade().is_none());
     if let Some(remaining) = x11_window() {
         panic!("destroy left X11 window {remaining} on the display");
     }

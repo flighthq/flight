@@ -1799,7 +1799,7 @@ pub fn get_winit_host_surface_resize_capability(
 }
 
 /// Borrows this window's canonical screen target, configured for its presentation format.
-/// The host releases its GPU storage before shutting down the native window.
+/// An open pass retains the target and its acquired frame until submission, even if the host closes.
 pub fn get_winit_host_render_target(
     host: &WinitHost,
 ) -> Option<&flight_render_wgpu::WgpuRenderTarget> {
@@ -3082,12 +3082,9 @@ impl Drop for WinitHost {
     // `WinitHost` is !Send, so this runs on the creator thread. Pump any native window destruction
     // queued when the host releases its references.
     fn drop(&mut self) {
-        if let Some(flight_render_wgpu::WgpuRenderTarget::Screen(screen)) =
-            self.render_target.take()
-            && let Ok(mut target) = screen.try_write()
-        {
-            flight_render_wgpu::destroy_wgpu_screen_render_target(&mut target);
-        }
+        // A pass retains the target between encoding and submission without holding its lock.
+        // Release only our reference so the last owner retires the textures and acquired frame.
+        drop(self.render_target.take());
         if let Some(capability) = &self.power_capabilities.keep_awake
             && let Some(destroy) = &capability.destroy
         {
