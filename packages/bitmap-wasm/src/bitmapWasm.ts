@@ -58,7 +58,7 @@ export function applyBitmapCurve(
   blueLut: ArrayLike<number> | null,
   alphaLut: ArrayLike<number> | null = null,
 ): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(out.bitmap, source.bitmap);
   apply_bitmap_curve_wasm(
     asUint8(out.bitmap.data),
     descriptorOf(out),
@@ -81,7 +81,7 @@ export function applyBitmapLevels(
   whitePoint: number = 255,
   gamma: number = 1,
 ): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(out.bitmap, source.bitmap);
   apply_bitmap_levels_wasm(
     asUint8(out.bitmap.data),
     descriptorOf(out),
@@ -102,7 +102,7 @@ export function applyBitmapPaletteMap(
   blueMap: ArrayLike<number> | null,
   alphaMap: ArrayLike<number> | null,
 ): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(dest.bitmap, source.bitmap);
   apply_bitmap_palette_map_wasm(
     asUint8(dest.bitmap.data),
     descriptorOf(dest),
@@ -147,7 +147,7 @@ export function buildBitmapSepiaColorMatrix(out: number[]): void {
 }
 
 export function colorMatrixBitmap(out: Uint8Array, source: Readonly<BitmapRegion>, matrix: ArrayLike<number>): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(source.bitmap);
   color_matrix_bitmap_wasm(asUint8(out), asUint8(source.bitmap.data), descriptorOf(source), Float64Array.from(matrix));
 }
 
@@ -180,7 +180,7 @@ export function convolveBitmap(
   source: Readonly<BitmapRegion>,
   options: Readonly<BitmapConvolutionOptions>,
 ): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(source.bitmap);
   convolve_bitmap_wasm(
     asUint8(out),
     asUint8(source.bitmap.data),
@@ -215,7 +215,7 @@ export function copyBitmapPixels(
   source: Readonly<BitmapRegion>,
   composite: boolean = false,
 ): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(dest.bitmap, source.bitmap);
   copy_bitmap_pixels_wasm(
     asUint8(dest.bitmap.data),
     descriptorOf(dest),
@@ -229,12 +229,12 @@ export function copyBitmapPixels(
 // --- Fill ---
 
 export function dilateBitmap(out: Uint8Array, source: Readonly<BitmapRegion>, radius: number): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(source.bitmap);
   dilate_bitmap_wasm(asUint8(out), asUint8(source.bitmap.data), descriptorOf(source), radius);
 }
 
 export function erodeBitmap(out: Uint8Array, source: Readonly<BitmapRegion>, radius: number): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(source.bitmap);
   erode_bitmap_wasm(asUint8(out), asUint8(source.bitmap.data), descriptorOf(source), radius);
 }
 
@@ -245,7 +245,7 @@ export function fillBitmapNoise(
   high: number = 255,
   grayScale: boolean = false,
 ): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(out.bitmap);
   fill_bitmap_noise_wasm(asUint8(out.bitmap.data), descriptorOf(out), seed, low, high, grayScale);
   invalidateBitmap(out.bitmap);
 }
@@ -260,7 +260,7 @@ export function fillBitmapPerlinNoise(
   stitch: boolean = false,
   channelOptions: number = 0,
 ): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(out.bitmap);
   fill_bitmap_perlin_noise_wasm(
     asUint8(out.bitmap.data),
     descriptorOf(out),
@@ -278,7 +278,7 @@ export function fillBitmapPerlinNoise(
 // --- Morphological ---
 
 export function fillBitmapRectangle(dest: Readonly<BitmapRegion>, color: number): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(dest.bitmap);
   fill_bitmap_rectangle_wasm(asUint8(dest.bitmap.data), descriptorOf(dest), color);
   invalidateBitmap(dest.bitmap);
 }
@@ -293,7 +293,7 @@ export function fillBitmapTurbulence(
   stitch: boolean = false,
   channelOptions: number = 0,
 ): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(out.bitmap);
   fill_bitmap_turbulence_wasm(
     asUint8(out.bitmap.data),
     descriptorOf(out),
@@ -316,7 +316,7 @@ export function getBitmapColorBoundsRectangle(
   color: number,
   findColor: boolean = true,
 ): RectangleLike | null {
-  ensureBitmapWasm();
+  ensureBitmapWasm(region.bitmap);
   const out = new Float64Array(4);
   const found = get_bitmap_color_bounds_rectangle_wasm(
     out,
@@ -337,12 +337,12 @@ export function getBitmapCoverage(
   backgroundColor: number,
   channelTolerance: number = 0,
 ): number {
-  ensureBitmapWasm();
+  ensureBitmapWasm(bitmap);
   return get_bitmap_coverage_wasm(asUint8(bitmap.data), bitmap.width, bitmap.height, backgroundColor, channelTolerance);
 }
 
 export function getBitmapHistogram(region: Readonly<BitmapRegion>): BitmapHistogram {
-  ensureBitmapWasm();
+  ensureBitmapWasm(region.bitmap);
   const out = new Float64Array(1024);
   get_bitmap_histogram_wasm(out, asUint8(region.bitmap.data), descriptorOf(region));
   return {
@@ -360,7 +360,7 @@ export function getBitmapMismatch(
   other: Readonly<Bitmap>,
   channelTolerance: number = 0,
 ): BitmapMismatch {
-  ensureBitmapWasm();
+  ensureBitmapWasm(source, other);
   const out = new Float64Array(4);
   get_bitmap_mismatch_wasm(
     out,
@@ -386,7 +386,7 @@ export function mergeBitmapChannels(
   blue: Readonly<BitmapRegion>,
   alpha: Readonly<BitmapRegion>,
 ): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(out.bitmap, red.bitmap, green.bitmap, blue.bitmap, alpha.bitmap);
   merge_bitmap_channels_wasm(
     asUint8(out.bitmap.data),
     descriptorOf(out),
@@ -411,7 +411,7 @@ export function multiplyBitmapAlpha(out: Readonly<BitmapRegion>, factor: number)
 }
 
 export function pixelateBitmap(out: Uint8Array, source: Readonly<BitmapRegion>, blockSize: number): void {
-  ensureBitmapWasm();
+  ensureBitmapWasm(source.bitmap);
   pixelate_bitmap_wasm(asUint8(out), asUint8(source.bitmap.data), descriptorOf(source), blockSize);
 }
 
@@ -441,7 +441,16 @@ export function unpremultiplyBitmapPixels(out: Uint8Array, source: Readonly<Uint
 
 // --- Helpers ---
 
-function ensureBitmapWasm(): void {
+// The flat WASM descriptor has no pixel format. Validate color-bearing inputs and
+// destinations on every call, including after initialization. Alpha is always byte 3.
+function ensureBitmapWasm(...bitmaps: Readonly<Bitmap>[]): void {
+  for (const bitmap of bitmaps) {
+    if (bitmap.format !== 'rgba8unorm') {
+      throw new Error(
+        `bitmap-wasm requires rgba8unorm, received ${bitmap.format}. Use @flighthq/bitmap for BGRA operations.`,
+      );
+    }
+  }
   if (initialized) return;
   initSync({ module: bitmapWasmBytes });
   initialized = true;

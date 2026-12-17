@@ -2,6 +2,7 @@ import { createBitmap, createBitmapRegion } from '@flighthq/bitmap';
 
 import {
   buildBitmapGrayscaleColorMatrix,
+  copyBitmapPixels,
   fillBitmapRectangle,
   getBitmapCoverage,
   initBitmapWasm,
@@ -13,6 +14,19 @@ import {
 describe('bitmap-wasm wiring', () => {
   it('initializes without error', () => {
     expect(() => initBitmapWasm()).not.toThrow();
+  });
+
+  it('rejects BGRA reads and writes before mutating a destination', () => {
+    const bgra = createBitmap(1, 1);
+    bgra.format = 'bgra8unorm';
+    const rgba = createBitmap(1, 1);
+    const message = /bgra8unorm.*@flighthq\/bitmap/;
+    expect(() => fillBitmapRectangle(createBitmapRegion(bgra), 0xff0000ff)).toThrow(message);
+    expect(() => copyBitmapPixels(createBitmapRegion(rgba), createBitmapRegion(bgra))).toThrow(message);
+    expect(() => getBitmapCoverage(bgra, 0)).toThrow(message);
+    expect(Array.from(bgra.data)).toEqual([0, 0, 0, 0]);
+    expect(bgra.version).toBe(0);
+    expect(rgba.version).toBe(0);
   });
 
   it('fills a bitmap rectangle', () => {
