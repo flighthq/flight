@@ -776,12 +776,13 @@ function getRecorder(draw: WgpuCustomDraw): WgpuCustomDrawRecorder | null {
 }
 
 // A component the device accepts without an optional feature: no dual-source factor, and min and max with
-// both factors one.
+// both factors one. Omitted fields take the WebGPU defaults (src one, dst zero, add).
 function isBlendComponentValid(component: Readonly<WgpuBlendComponent>): boolean {
-  const factors = [component.srcFactor, component.dstFactor];
-  if (factors.some((factor) => factor.includes('src1'))) return false;
+  const srcFactor = component.srcFactor ?? 'one';
+  const dstFactor = component.dstFactor ?? 'zero';
+  if (srcFactor.includes('src1') || dstFactor.includes('src1')) return false;
   const factorless = component.operation === 'min' || component.operation === 'max';
-  return !factorless || (factors[0] === 'one' && factors[1] === 'one');
+  return !factorless || (srcFactor === 'one' && dstFactor === 'one');
 }
 
 const _vertexFormatSizes: Readonly<Record<WgpuVertexFormat, number>> = {
