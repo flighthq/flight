@@ -1,0 +1,1141 @@
+// Caller-owned GL objects and the draw commands that use them inside a custom draw: buffers, GLSL
+// programs, samplers, textures and their views, and render pipelines. Every command is validated on
+// the CPU before it reaches GL, so a refused command changes no GL state, and the custom draw restores
+// everything its commands touched when it ends. Objects share their GL names: destroying a program a
+// pipeline still holds, or a texture a view still holds, defers the GL deletion until the last holder
+// is destroyed.
+import type {
+  GlCustomAddressMode,
+  GlCustomBlendComponent,
+  GlCustomBlendFactor,
+  GlCustomBlendOperation,
+  GlCustomBuffer,
+  GlCustomCompareFunction,
+  GlCustomDrawBindings,
+  GlCustomFace,
+  GlCustomFilterMode,
+  GlCustomFrontFace,
+  GlCustomIndexFormat,
+  GlCustomPrimitiveTopology,
+  GlCustomRenderPipeline,
+  GlCustomRenderPipelineDescriptor,
+  GlCustomSampler,
+  GlCustomSamplerDescriptor,
+  GlCustomShaderProgram,
+  GlCustomTexture,
+  GlCustomTextureDescriptor,
+  GlCustomTextureDimension,
+  GlCustomTextureFormat,
+  GlCustomTextureView,
+  GlCustomVertexFormat,
+  GlCustomVertexStepMode,
+  GlRenderState,
+} from './contract.render-gl-types.ts';
+import { getGlCustomDrawBindings } from './glCustomDrawBindings.ts';
+import { GlCustomBufferUsage, GlCustomColorWrite } from './glCustomDrawResourcesTypes.ts';
+import { createGlProgram } from './glProgram.ts';
+import type { GlCustomDraw } from './glRenderPass.ts';
+import { getGlCustomDrawRenderState } from './glRenderPass.ts';
+import { getGlRenderStateRuntime } from './glRenderState.ts';
+import type { GlContext } from './types.ts';
+
+// Binds the sampler uniform `name` of a pipeline descriptor's program to texture `unit`. An empty name,
+// or a name or unit already appended, returns false. The program is checked for the name when the
+// pipeline is created.
+export function appendGlCustomRenderPipelineTextureUnit(
+  descriptor: GlCustomRenderPipelineDescriptor,
+  name: string,
+  unit: number,
+): boolean {
+  if (name.length === 0 || !isUnsigned(unit)) return false;
+  if (descriptor.textureUnits.some(([known, knownUnit]) => known === name || knownUnit === unit)) return false;
+  descriptor.textureUnits.push([name, unit]);
+  return true;
+}
+
+// Binds the uniform block `name` of a pipeline descriptor's program to uniform buffer `binding`. An
+// empty name or a name already appended returns false. The program is checked for the block when the
+// pipeline is created.
+export function appendGlCustomRenderPipelineUniformBlock(
+  descriptor: GlCustomRenderPipelineDescriptor,
+  name: string,
+  binding: number,
+): boolean {
+  if (name.length === 0 || !isUnsigned(binding)) return false;
+  if (descriptor.uniformBlocks.some(([known]) => known === name)) return false;
+  descriptor.uniformBlocks.push([name, binding]);
+  return true;
+}
+
+// Appends an attribute at `offset` bytes and `shaderLocation` to the last vertex buffer layout of a
+// pipeline descriptor. No vertex buffer layout yet, or an attribute past the stride of a strided
+// buffer, returns false.
+export function appendGlCustomRenderPipelineVertexAttribute(
+  descriptor: GlCustomRenderPipelineDescriptor,
+  format: GlCustomVertexFormat,
+  offset: number,
+  shaderLocation: number,
+): boolean {
+  const layout = descriptor.vertexBuffers.at(-1);
+  if (layout === undefined || !isUnsigned(offset) || !isUnsigned(shaderLocation)) return false;
+  if (layout.stride !== 0 && offset + getVertexFormatSize(format) > layout.stride) return false;
+  layout.attributes.push({ format, offset, shaderLocation });
+  return true;
+}
+
+// Appends a vertex buffer layout at the next slot of a pipeline descriptor. Attributes appended after
+// it belong to it.
+export function appendGlCustomRenderPipelineVertexBuffer(
+  descriptor: GlCustomRenderPipelineDescriptor,
+  stride: number,
+  stepMode: GlCustomVertexStepMode,
+): boolean {
+  if (!isUnsigned(stride)) return false;
+  descriptor.vertexBuffers.push({ attributes: [], stepMode, stride });
+  return true;
+}
+
+// Creates a zero-initialized buffer of `size` bytes. `usage` is a non-empty set of GlCustomBufferUsage
+// bits; `size` is a positive multiple of 4.
+export function createGlCustomBuffer(state: GlRenderState, size: number, usage: number): GlCustomBuffer | null {
+  const known = GlCustomBufferUsage.VERTEX | GlCustomBufferUsage.INDEX | GlCustomBufferUsage.UNIFORM;
+  if (!isUnsigned(usage) || usage === 0 || (usage & ~known) !== 0) return null;
+  if (!isUnsigned(size) || size === 0 || size % 4 !== 0 || size > MAX_I32) return null;
+  const gl = state.gl;
+  const native = gl.createBuffer();
+  if (native === null) return null;
+  const previous = gl.getParameter(gl.COPY_WRITE_BUFFER_BINDING) as WebGLBuffer | null;
+  gl.bindBuffer(gl.COPY_WRITE_BUFFER, native);
+  gl.bufferData(gl.COPY_WRITE_BUFFER, size, gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.COPY_WRITE_BUFFER, previous);
+  const shadow = (usage & GlCustomBufferUsage.INDEX) !== 0 ? new Uint8Array(size) : null;
+  const buffer: GlCustomBuffer = { gl, native, shadow, size, usage };
+  _holds.set(buffer, 1);
+  return buffer;
+}
+
+// Creates the pipeline. Every vertex attribute must lie inside its buffer's stride at an offset aligned
+// to its size (up to 4), shader locations must be distinct and under the context's attribute limit,
+// and every named uniform block and sampler uniform must exist in the program with a binding under the
+// context's limit.
+export function createGlCustomRenderPipeline(
+  state: GlRenderState,
+  descriptor: Readonly<GlCustomRenderPipelineDescriptor>,
+): GlCustomRenderPipeline | null {
+  const gl = state.gl;
+  const program = descriptor.program.native;
+  const maxAttributes = gl.getParameter(gl.MAX_VERTEX_ATTRIBS) as number;
+  const maxUniformBindings = gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS) as number;
+  const maxUnits = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number;
+  const locations: number[] = [];
+  for (const layout of descriptor.vertexBuffers) {
+    if (layout.stride > MAX_I32) return null;
+    for (const attribute of layout.attributes) {
+      const size = getVertexFormatSize(attribute.format);
+      const end = attribute.offset + size;
+      if (layout.stride !== 0 && end > layout.stride) return null;
+      if (attribute.offset % Math.min(size, 4) !== 0 || attribute.offset > MAX_I32) return null;
+      if (attribute.shaderLocation >= maxAttributes || locations.includes(attribute.shaderLocation)) return null;
+      locations.push(attribute.shaderLocation);
+    }
+  }
+  if ((descriptor.colorWriteMask & ~GlCustomColorWrite.ALL) !== 0) return null;
+  const blend = descriptor.blend;
+  if (blend !== null && (!isBlendComponentValid(blend.color) || !isBlendComponentValid(blend.alpha))) return null;
+  const uniformBlockIndices: [number, number][] = [];
+  for (const [name, binding] of descriptor.uniformBlocks) {
+    const index = gl.getUniformBlockIndex(program, name);
+    if (typeof index !== 'number' || index === gl.INVALID_INDEX || binding >= maxUniformBindings) return null;
+    if (uniformBlockIndices.some(([known]) => known === index)) return null;
+    uniformBlockIndices.push([index, binding]);
+  }
+  const samplerLocations: [WebGLUniformLocation, number][] = [];
+  for (const [name, unit] of descriptor.textureUnits) {
+    const location = gl.getUniformLocation(program, name);
+    if (location === null || unit >= maxUnits) return null;
+    if (samplerLocations.some(([, known]) => known === unit)) return null;
+    samplerLocations.push([location, unit]);
+  }
+  const pipeline: GlCustomRenderPipeline = {
+    descriptor: cloneGlCustomRenderPipelineDescriptor(descriptor),
+    samplerLocations,
+    uniformBlockIndices,
+  };
+  holdGlCustomObject(descriptor.program);
+  return pipeline;
+}
+
+// Creates a pipeline descriptor that runs `program`, with no vertex buffers, uniform blocks or texture
+// units, a triangle list, no culling, counter-clockwise front faces, no depth write, an always-passing
+// depth test, no blending and every colour channel written.
+export function createGlCustomRenderPipelineDescriptor(
+  program: GlCustomShaderProgram,
+): GlCustomRenderPipelineDescriptor {
+  return {
+    blend: null,
+    colorWriteMask: GlCustomColorWrite.ALL,
+    cullMode: null,
+    depthCompare: 'always',
+    depthWrite: false,
+    frontFace: 'ccw',
+    program,
+    textureUnits: [],
+    topology: 'triangle-list',
+    uniformBlocks: [],
+    vertexBuffers: [],
+  };
+}
+
+// Creates a sampler. A maximum anisotropy above 1 needs EXT_texture_filter_anisotropic and is clamped
+// to the context's limit. WebGL 2 has no LOD bias, so a non-zero bias is refused, as are an anisotropy
+// below 1, a negative minimum LOD and a maximum below the minimum. An infinite maximum LOD is allowed.
+export function createGlCustomSampler(
+  state: GlRenderState,
+  descriptor: Readonly<GlCustomSamplerDescriptor>,
+): GlCustomSampler | null {
+  if (descriptor.lodBias !== 0 || !(descriptor.maxAnisotropy >= 1)) return null;
+  if (!(descriptor.lodMinClamp >= 0) || !(descriptor.lodMaxClamp >= descriptor.lodMinClamp)) return null;
+  const gl = state.gl;
+  let maxAnisotropy = 1;
+  if (descriptor.maxAnisotropy > 1) {
+    const extension = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (extension === null) return null;
+    maxAnisotropy = gl.getParameter(extension.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
+  }
+  const native = gl.createSampler();
+  if (native === null) return null;
+  gl.samplerParameteri(native, gl.TEXTURE_MAG_FILTER, getFilterValue(gl, descriptor.magFilter));
+  gl.samplerParameteri(
+    native,
+    gl.TEXTURE_MIN_FILTER,
+    getMinFilterValue(gl, descriptor.minFilter, descriptor.mipmapFilter),
+  );
+  gl.samplerParameteri(native, gl.TEXTURE_WRAP_S, getAddressModeValue(gl, descriptor.addressModeU));
+  gl.samplerParameteri(native, gl.TEXTURE_WRAP_T, getAddressModeValue(gl, descriptor.addressModeV));
+  gl.samplerParameteri(native, gl.TEXTURE_WRAP_R, getAddressModeValue(gl, descriptor.addressModeW));
+  if (descriptor.maxAnisotropy > 1) {
+    gl.samplerParameterf(native, TEXTURE_MAX_ANISOTROPY_EXT, Math.min(descriptor.maxAnisotropy, maxAnisotropy));
+  }
+  gl.samplerParameterf(native, gl.TEXTURE_MIN_LOD, descriptor.lodMinClamp);
+  gl.samplerParameterf(native, gl.TEXTURE_MAX_LOD, descriptor.lodMaxClamp);
+  const sampler: GlCustomSampler = { gl, native };
+  _holds.set(sampler, 1);
+  return sampler;
+}
+
+// Creates a sampler descriptor filtering with `filter` at every stage and addressing every axis with
+// `addressMode`, without anisotropy or LOD bias and with every mip level reachable.
+export function createGlCustomSamplerDescriptor(
+  filter: GlCustomFilterMode,
+  addressMode: GlCustomAddressMode,
+): GlCustomSamplerDescriptor {
+  return {
+    addressModeU: addressMode,
+    addressModeV: addressMode,
+    addressModeW: addressMode,
+    lodBias: 0,
+    lodMaxClamp: Infinity,
+    lodMinClamp: 0,
+    magFilter: filter,
+    maxAnisotropy: 1,
+    minFilter: filter,
+    mipmapFilter: filter,
+  };
+}
+
+// Compiles and links a GLSL `#version 300 es` program. Returns null when compilation or linking fails;
+// ask explainGlCustomShaderProgram for the reason.
+export function createGlCustomShaderProgram(
+  state: GlRenderState,
+  vertexSource: string,
+  fragmentSource: string,
+): GlCustomShaderProgram | null {
+  let native: WebGLProgram;
+  try {
+    native = createGlProgram(state.gl, vertexSource, fragmentSource, 'custom draw');
+  } catch {
+    return null;
+  }
+  const program: GlCustomShaderProgram = { gl: state.gl, native };
+  _holds.set(program, 1);
+  return program;
+}
+
+// Creates a texture with immutable storage for every mip level. A 2D texture has one layer and a cube
+// exactly six square ones; the mip count is between 1 and the full chain of the largest extent.
+export function createGlCustomTexture(
+  state: GlRenderState,
+  descriptor: Readonly<GlCustomTextureDescriptor>,
+): GlCustomTexture | null {
+  const gl = state.gl;
+  const maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+  const { depthOrArrayLayers: layers, dimension, height, mipLevelCount, width } = descriptor;
+  if (!isUnsigned(width) || !isUnsigned(height) || !isUnsigned(layers) || !isUnsigned(mipLevelCount)) return null;
+  const validShape =
+    dimension === '2d' ? layers === 1 : dimension === 'cube' ? layers === 6 && width === height : layers >= 1;
+  const largest = dimension === '3d' ? Math.max(width, height, layers) : Math.max(width, height);
+  const fullChain = largest > 0 ? Math.floor(Math.log2(largest)) + 1 : 0;
+  if (!validShape || width === 0 || height === 0 || width > maxSize || height > maxSize || layers > MAX_I32)
+    return null;
+  if (mipLevelCount === 0 || mipLevelCount > fullChain) return null;
+  const native = gl.createTexture();
+  if (native === null) return null;
+  const target = getTextureTarget(gl, dimension);
+  const [internalFormat] = getTextureFormatValues(gl, descriptor.format);
+  const previous = gl.getParameter(getTextureBindingQuery(gl, dimension)) as WebGLTexture | null;
+  gl.bindTexture(target, native);
+  if (dimension === '2d' || dimension === 'cube') {
+    gl.texStorage2D(target, mipLevelCount, internalFormat, width, height);
+  } else {
+    gl.texStorage3D(target, mipLevelCount, internalFormat, width, height, layers);
+  }
+  gl.bindTexture(target, previous);
+  const texture: GlCustomTexture = { descriptor: { ...descriptor }, gl, native };
+  _holds.set(texture, 1);
+  return texture;
+}
+
+// Creates a texture descriptor. `depthOrArrayLayers` is the layer count of a 2D array, the depth of a
+// 3D texture, 6 for a cube and 1 for a 2D texture.
+export function createGlCustomTextureDescriptor(
+  dimension: GlCustomTextureDimension,
+  format: GlCustomTextureFormat,
+  width: number,
+  height: number,
+  depthOrArrayLayers: number,
+  mipLevelCount: number,
+): GlCustomTextureDescriptor {
+  return { depthOrArrayLayers, dimension, format, height, mipLevelCount, width };
+}
+
+// Views `mipLevelCount` levels of `texture` from `baseMipLevel`, with every layer. The view holds the
+// texture until it is destroyed.
+export function createGlCustomTextureView(
+  texture: GlCustomTexture,
+  baseMipLevel: number,
+  mipLevelCount: number,
+): GlCustomTextureView | null {
+  if (!isUnsigned(baseMipLevel) || !isUnsigned(mipLevelCount) || mipLevelCount === 0) return null;
+  if (baseMipLevel + mipLevelCount > texture.descriptor.mipLevelCount) return null;
+  holdGlCustomObject(texture);
+  return { baseMipLevel, mipLevelCount, texture };
+}
+
+// Releases the caller's hold on a buffer and deletes its GL buffer.
+export function destroyGlCustomBuffer(buffer: GlCustomBuffer): void {
+  if (releaseGlCustomObject(buffer)) buffer.gl.deleteBuffer(buffer.native);
+}
+
+// Releases the caller's hold on a pipeline and the pipeline's hold on its program.
+export function destroyGlCustomRenderPipeline(pipeline: GlCustomRenderPipeline): void {
+  if (_destroyedPipelines.has(pipeline)) return;
+  _destroyedPipelines.add(pipeline);
+  destroyGlCustomShaderProgram(pipeline.descriptor.program);
+}
+
+// Releases the caller's hold on a sampler and deletes its GL sampler.
+export function destroyGlCustomSampler(sampler: GlCustomSampler): void {
+  if (releaseGlCustomObject(sampler)) sampler.gl.deleteSampler(sampler.native);
+}
+
+// Releases one hold on a program; GL deletes it once no pipeline still holds it.
+export function destroyGlCustomShaderProgram(program: GlCustomShaderProgram): void {
+  if (releaseGlCustomObject(program)) program.gl.deleteProgram(program.native);
+}
+
+// Releases one hold on a texture; GL deletes it once no view still holds it.
+export function destroyGlCustomTexture(texture: GlCustomTexture): void {
+  if (releaseGlCustomObject(texture)) texture.gl.deleteTexture(texture.native);
+}
+
+// Releases a view's hold on its texture.
+export function destroyGlCustomTextureView(view: GlCustomTextureView): void {
+  if (_destroyedViews.has(view)) return;
+  _destroyedViews.add(view);
+  destroyGlCustomTexture(view.texture);
+}
+
+// Draws `vertexCount` vertices of `instanceCount` instances with the bound pipeline. Every vertex buffer
+// the pipeline declares must be bound, and every vertex and instance read must lie inside its buffer.
+// Returns false and draws nothing otherwise.
+export function drawGlCustom(
+  draw: GlCustomDraw,
+  vertexCount: number,
+  instanceCount: number,
+  firstVertex: number,
+  firstInstance: number,
+): boolean {
+  if (getGlCustomDrawRenderState(draw) === null) return false;
+  const bindings = getGlCustomDrawBindings(draw);
+  const pipeline = bindings.pipeline;
+  if (pipeline === null) return false;
+  if (!isUnsigned(vertexCount) || !isUnsigned(instanceCount) || !isUnsigned(firstVertex)) return false;
+  if (!isUnsigned(firstInstance)) return false;
+  if (vertexCount === 0 || instanceCount === 0) return true;
+  const lastVertex = firstVertex + vertexCount - 1;
+  const lastInstance = firstInstance + instanceCount - 1;
+  if (lastVertex > MAX_U32 || lastInstance > MAX_U32 || firstVertex > MAX_I32) return false;
+  if (vertexCount > MAX_I32 || instanceCount > MAX_I32) return false;
+  if (!areVertexReadsInRange(bindings, pipeline, [firstVertex, lastVertex], lastInstance)) return false;
+  if (!bindGlCustomVertexInput(draw.gl, bindings, pipeline, 0, firstInstance)) return false;
+  draw.gl.drawArraysInstanced(
+    getTopologyValue(draw.gl, pipeline.descriptor.topology),
+    firstVertex,
+    vertexCount,
+    instanceCount,
+  );
+  return true;
+}
+
+// Draws `indexCount` indices from the bound index buffer, each offset by `baseVertex`, of
+// `instanceCount` instances. Every index read must lie inside the index buffer and every vertex it
+// selects inside the vertex buffers. Returns false and draws nothing otherwise.
+export function drawGlCustomIndexed(
+  draw: GlCustomDraw,
+  indexCount: number,
+  instanceCount: number,
+  firstIndex: number,
+  baseVertex: number,
+  firstInstance: number,
+): boolean {
+  if (getGlCustomDrawRenderState(draw) === null) return false;
+  const bindings = getGlCustomDrawBindings(draw);
+  const pipeline = bindings.pipeline;
+  const index = bindings.indexBuffer;
+  if (pipeline === null || index === null) return false;
+  if (!isUnsigned(indexCount) || !isUnsigned(instanceCount) || !isUnsigned(firstIndex)) return false;
+  if (!isUnsigned(firstInstance) || !Number.isInteger(baseVertex) || Math.abs(baseVertex) > MAX_I32) return false;
+  if (indexCount === 0 || instanceCount === 0) return true;
+  const lastInstance = firstInstance + instanceCount - 1;
+  const indexSize = index.format === 'uint16' ? 2 : 4;
+  const byteStart = index.offset + firstIndex * indexSize;
+  const byteEnd = byteStart + indexCount * indexSize;
+  if (lastInstance > MAX_U32 || byteEnd > index.buffer.size || byteEnd > MAX_I32 || instanceCount > MAX_I32) {
+    return false;
+  }
+  const shadow = index.buffer.shadow;
+  if (shadow === null) return false;
+  const view = new DataView(shadow.buffer, shadow.byteOffset, shadow.byteLength);
+  let low = Infinity;
+  let high = -Infinity;
+  for (let byte = byteStart; byte < byteEnd; byte += indexSize) {
+    const value = index.format === 'uint16' ? view.getUint16(byte, true) : view.getUint32(byte, true);
+    const vertex = value + baseVertex;
+    low = Math.min(low, vertex);
+    high = Math.max(high, vertex);
+  }
+  if (low < 0 || high > MAX_U32) return false;
+  if (!areVertexReadsInRange(bindings, pipeline, [low, high], lastInstance)) return false;
+  const gl = draw.gl;
+  if (!bindGlCustomVertexInput(gl, bindings, pipeline, baseVertex, firstInstance)) return false;
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index.buffer.native);
+  const elementType = index.format === 'uint16' ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
+  gl.drawElementsInstanced(
+    getTopologyValue(gl, pipeline.descriptor.topology),
+    indexCount,
+    elementType,
+    byteStart,
+    instanceCount,
+  );
+  return true;
+}
+
+// Why createGlCustomShaderProgram refuses these sources: the compile or link log, or null when they
+// build.
+export function explainGlCustomShaderProgram(
+  state: GlRenderState,
+  vertexSource: string,
+  fragmentSource: string,
+): string | null {
+  try {
+    state.gl.deleteProgram(createGlProgram(state.gl, vertexSource, fragmentSource, 'custom draw'));
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+// Renders mip levels 1 and up of every layer from level 0. The texture must have its full chain and a
+// filterable, renderable format (rgba32float is neither).
+export function generateGlCustomTextureMipmaps(state: GlRenderState, texture: GlCustomTexture): boolean {
+  const descriptor = texture.descriptor;
+  if (descriptor.mipLevelCount === 1) return true;
+  const largest =
+    descriptor.dimension === '3d'
+      ? Math.max(descriptor.width, descriptor.height, descriptor.depthOrArrayLayers)
+      : Math.max(descriptor.width, descriptor.height);
+  if (descriptor.mipLevelCount !== Math.floor(Math.log2(largest)) + 1 || descriptor.format === 'rgba32float') {
+    return false;
+  }
+  const gl = state.gl;
+  const target = getTextureTarget(gl, descriptor.dimension);
+  const previous = gl.getParameter(getTextureBindingQuery(gl, descriptor.dimension)) as WebGLTexture | null;
+  gl.bindTexture(target, texture.native);
+  gl.texParameteri(target, gl.TEXTURE_BASE_LEVEL, 0);
+  gl.texParameteri(target, gl.TEXTURE_MAX_LEVEL, descriptor.mipLevelCount - 1);
+  gl.generateMipmap(target);
+  gl.bindTexture(target, previous);
+  return true;
+}
+
+// The descriptor a texture was created with.
+export function getGlCustomTextureDescriptor(texture: GlCustomTexture): GlCustomTextureDescriptor {
+  return { ...texture.descriptor };
+}
+
+// Binds `buffer` from `offset` as the index buffer of later indexed draws. The buffer needs index usage
+// and `offset` is aligned to the index size inside the buffer.
+export function setGlCustomDrawIndexBuffer(
+  draw: GlCustomDraw,
+  buffer: GlCustomBuffer,
+  format: GlCustomIndexFormat,
+  offset: number,
+): boolean {
+  if (getGlCustomDrawRenderState(draw) === null || buffer.gl !== draw.gl) return false;
+  const size = format === 'uint16' ? 2 : 4;
+  if ((buffer.usage & GlCustomBufferUsage.INDEX) === 0 || !isUnsigned(offset)) return false;
+  if (offset % size !== 0 || offset >= buffer.size) return false;
+  getGlCustomDrawBindings(draw).indexBuffer = { buffer, format, offset };
+  return true;
+}
+
+// Applies `pipeline`'s program and fixed-function state for later draws.
+export function setGlCustomDrawPipeline(draw: GlCustomDraw, pipeline: GlCustomRenderPipeline): boolean {
+  const gl = draw.gl;
+  const descriptor = pipeline.descriptor;
+  if (getGlCustomDrawRenderState(draw) === null || descriptor.program.gl !== gl) return false;
+  const program = descriptor.program.native;
+  gl.useProgram(program);
+  for (const [index, binding] of pipeline.uniformBlockIndices) gl.uniformBlockBinding(program, index, binding);
+  for (const [location, unit] of pipeline.samplerLocations) gl.uniform1i(location, unit);
+  if (descriptor.cullMode === null) {
+    gl.disable(gl.CULL_FACE);
+  } else {
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(descriptor.cullMode === 'front' ? gl.FRONT : gl.BACK);
+  }
+  gl.frontFace(descriptor.frontFace === 'ccw' ? gl.CCW : gl.CW);
+  if (descriptor.depthWrite || descriptor.depthCompare !== 'always') gl.enable(gl.DEPTH_TEST);
+  else gl.disable(gl.DEPTH_TEST);
+  gl.depthFunc(getCompareValue(gl, descriptor.depthCompare));
+  gl.depthMask(descriptor.depthWrite);
+  const blend = descriptor.blend;
+  if (blend === null) {
+    gl.disable(gl.BLEND);
+  } else {
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(
+      getBlendFactorValue(gl, blend.color.srcFactor),
+      getBlendFactorValue(gl, blend.color.dstFactor),
+      getBlendFactorValue(gl, blend.alpha.srcFactor),
+      getBlendFactorValue(gl, blend.alpha.dstFactor),
+    );
+    gl.blendEquationSeparate(
+      getBlendOperationValue(gl, blend.color.operation),
+      getBlendOperationValue(gl, blend.alpha.operation),
+    );
+  }
+  const mask = descriptor.colorWriteMask;
+  gl.colorMask((mask & 1) !== 0, (mask & 2) !== 0, (mask & 4) !== 0, (mask & 8) !== 0);
+  getGlCustomDrawBindings(draw).pipeline = pipeline;
+  return true;
+}
+
+// Sets a scissor rectangle in physical pixels from the target's top-left corner for later draws. It
+// must lie inside the target and replaces the scissor of the clip the draw sits inside.
+export function setGlCustomDrawScissorRect(
+  draw: GlCustomDraw,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): boolean {
+  const size = getGlCustomDrawTargetSize(draw);
+  if (size === null || !isUnsigned(x) || !isUnsigned(y) || !isUnsigned(width) || !isUnsigned(height)) return false;
+  if (x + width > size[0] || y + height > size[1]) return false;
+  const gl = draw.gl;
+  gl.enable(gl.SCISSOR_TEST);
+  gl.scissor(x, size[1] - y - height, width, height);
+  return true;
+}
+
+// Binds `view` sampled through `sampler` at texture unit `unit` for later draws.
+export function setGlCustomDrawTexture(
+  draw: GlCustomDraw,
+  unit: number,
+  view: GlCustomTextureView,
+  sampler: GlCustomSampler,
+): boolean {
+  const gl = draw.gl;
+  if (getGlCustomDrawRenderState(draw) === null || view.texture.gl !== gl || sampler.gl !== gl) return false;
+  const maxUnits = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number;
+  if (!isUnsigned(unit) || unit >= maxUnits) return false;
+  const bindings = getGlCustomDrawBindings(draw);
+  const dimension = view.texture.descriptor.dimension;
+  const target = getTextureTarget(gl, dimension);
+  const active = gl.getParameter(gl.ACTIVE_TEXTURE) as number;
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  const saved = bindings.savedTextureBindings.some(([known, knownTarget]) => known === unit && knownTarget === target);
+  if (dimension !== '2d' && !saved) {
+    const previous = gl.getParameter(getTextureBindingQuery(gl, dimension)) as WebGLTexture | null;
+    bindings.savedTextureBindings.push([unit, target, previous]);
+  }
+  gl.bindTexture(target, view.texture.native);
+  gl.texParameteri(target, gl.TEXTURE_BASE_LEVEL, view.baseMipLevel);
+  gl.texParameteri(target, gl.TEXTURE_MAX_LEVEL, view.baseMipLevel + view.mipLevelCount - 1);
+  gl.bindSampler(unit, sampler.native);
+  gl.activeTexture(active);
+  if (!bindings.touchedSamplerUnits.includes(unit)) bindings.touchedSamplerUnits.push(unit);
+  return true;
+}
+
+// Binds `size` bytes of `buffer` from `offset` to uniform block binding `binding` for later draws. The
+// buffer needs uniform usage; `offset` is a multiple of the context's uniform offset alignment and the
+// range lies inside the buffer.
+export function setGlCustomDrawUniformBuffer(
+  draw: GlCustomDraw,
+  binding: number,
+  buffer: GlCustomBuffer,
+  offset: number,
+  size: number,
+): boolean {
+  const gl = draw.gl;
+  if (getGlCustomDrawRenderState(draw) === null || buffer.gl !== gl) return false;
+  const maxBindings = gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS) as number;
+  const alignment = Math.max(1, gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number);
+  if ((buffer.usage & GlCustomBufferUsage.UNIFORM) === 0 || !isUnsigned(binding) || binding >= maxBindings)
+    return false;
+  if (!isUnsigned(offset) || !isUnsigned(size) || size === 0 || offset % alignment !== 0) return false;
+  if (offset + size > buffer.size) return false;
+  gl.bindBufferRange(gl.UNIFORM_BUFFER, binding, buffer.native, offset, size);
+  const bindings = getGlCustomDrawBindings(draw);
+  if (!bindings.touchedUniformBindings.includes(binding)) bindings.touchedUniformBindings.push(binding);
+  return true;
+}
+
+// Binds `buffer` from `offset` at vertex buffer `slot` for later draws. The buffer needs vertex usage
+// and `offset` is a multiple of 4 inside the buffer.
+export function setGlCustomDrawVertexBuffer(
+  draw: GlCustomDraw,
+  slot: number,
+  buffer: GlCustomBuffer,
+  offset: number,
+): boolean {
+  const gl = draw.gl;
+  if (getGlCustomDrawRenderState(draw) === null || buffer.gl !== gl) return false;
+  const maxSlots = gl.getParameter(gl.MAX_VERTEX_ATTRIBS) as number;
+  if ((buffer.usage & GlCustomBufferUsage.VERTEX) === 0 || !isUnsigned(slot) || slot >= maxSlots) return false;
+  if (!isUnsigned(offset) || offset % 4 !== 0 || offset >= buffer.size) return false;
+  const slots = getGlCustomDrawBindings(draw).vertexBuffers;
+  while (slots.length <= slot) slots.push(null);
+  slots[slot] = { buffer, offset };
+  return true;
+}
+
+// Sets the viewport in physical pixels from the target's top-left corner and its depth range for later
+// draws. Depths lie in 0..=1 with `minDepth <= maxDepth`.
+export function setGlCustomDrawViewport(
+  draw: GlCustomDraw,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  minDepth: number,
+  maxDepth: number,
+): boolean {
+  const size = getGlCustomDrawTargetSize(draw);
+  if (size === null || ![x, y, width, height, minDepth, maxDepth].every(Number.isFinite)) return false;
+  if (width <= 0 || height <= 0 || minDepth < 0 || maxDepth > 1 || minDepth > maxDepth) return false;
+  const gl = draw.gl;
+  // Registering the draw's bindings is what makes its end reset the depth range to Flight's 0..1.
+  getGlCustomDrawBindings(draw);
+  gl.viewport(Math.round(x), Math.round(size[1] - y - height), Math.round(width), Math.round(height));
+  gl.depthRange(minDepth, maxDepth);
+  return true;
+}
+
+// Blends a pipeline descriptor's colour channels as `colorOperation(source * colorSrcFactor,
+// destination * colorDstFactor)` and its alpha channel likewise. A min or max operation takes 'one' as
+// both factors; any other factor with it returns false and leaves the descriptor as it was.
+export function setGlCustomRenderPipelineBlend(
+  descriptor: GlCustomRenderPipelineDescriptor,
+  colorSrcFactor: GlCustomBlendFactor,
+  colorDstFactor: GlCustomBlendFactor,
+  colorOperation: GlCustomBlendOperation,
+  alphaSrcFactor: GlCustomBlendFactor,
+  alphaDstFactor: GlCustomBlendFactor,
+  alphaOperation: GlCustomBlendOperation,
+): boolean {
+  const color = { dstFactor: colorDstFactor, operation: colorOperation, srcFactor: colorSrcFactor };
+  const alpha = { dstFactor: alphaDstFactor, operation: alphaOperation, srcFactor: alphaSrcFactor };
+  if (!isBlendComponentValid(color) || !isBlendComponentValid(alpha)) return false;
+  descriptor.blend = { alpha, color };
+  return true;
+}
+
+// Sets the colour channels a pipeline descriptor writes as GlCustomColorWrite bits. Any other bit
+// returns false and leaves the descriptor as it was.
+export function setGlCustomRenderPipelineColorWriteMask(
+  descriptor: GlCustomRenderPipelineDescriptor,
+  mask: number,
+): boolean {
+  if (!isUnsigned(mask) || (mask & ~GlCustomColorWrite.ALL) !== 0) return false;
+  descriptor.colorWriteMask = mask;
+  return true;
+}
+
+// Sets a pipeline descriptor's depth test. Draws share the depth of Flight's pass, so a depth test sees
+// what earlier draws in the pass wrote.
+export function setGlCustomRenderPipelineDepth(
+  descriptor: GlCustomRenderPipelineDescriptor,
+  write: boolean,
+  compare: GlCustomCompareFunction,
+): boolean {
+  descriptor.depthCompare = compare;
+  descriptor.depthWrite = write;
+  return true;
+}
+
+// Sets a pipeline descriptor's primitive state; a null cull mode culls nothing.
+export function setGlCustomRenderPipelinePrimitive(
+  descriptor: GlCustomRenderPipelineDescriptor,
+  topology: GlCustomPrimitiveTopology,
+  cullMode: GlCustomFace | null,
+  frontFace: GlCustomFrontFace,
+): boolean {
+  descriptor.cullMode = cullMode;
+  descriptor.frontFace = frontFace;
+  descriptor.topology = topology;
+  return true;
+}
+
+// Copies `bytes` into `buffer` at `offset`. `offset` and the byte length are multiples of 4 and stay
+// inside the buffer; an empty write is refused.
+export function writeGlCustomBuffer(
+  state: GlRenderState,
+  buffer: GlCustomBuffer,
+  offset: number,
+  bytes: Readonly<Uint8Array>,
+): boolean {
+  const length = bytes.length;
+  if (buffer.gl !== state.gl || length === 0 || !isUnsigned(offset) || offset % 4 !== 0 || length % 4 !== 0)
+    return false;
+  if (offset + length > buffer.size) return false;
+  const gl = state.gl;
+  const previous = gl.getParameter(gl.COPY_WRITE_BUFFER_BINDING) as WebGLBuffer | null;
+  gl.bindBuffer(gl.COPY_WRITE_BUFFER, buffer.native);
+  gl.bufferSubData(gl.COPY_WRITE_BUFFER, offset, bytes as Uint8Array);
+  gl.bindBuffer(gl.COPY_WRITE_BUFFER, previous);
+  buffer.shadow?.set(bytes, offset);
+  return true;
+}
+
+// Writes a `width` x `height` x `depthOrLayers` region at (`x`, `y`, `z`) of mip level `mipLevel`. Rows
+// are tightly packed in the texture's format; `z` is the layer, cube face or depth slice. The region
+// must lie inside the level and `bytes` must hold it exactly.
+export function writeGlCustomTexture(
+  state: GlRenderState,
+  texture: GlCustomTexture,
+  mipLevel: number,
+  origin: Readonly<[x: number, y: number, z: number]>,
+  extent: Readonly<[width: number, height: number, depthOrLayers: number]>,
+  bytes: Readonly<Uint8Array>,
+): boolean {
+  const descriptor = texture.descriptor;
+  if (texture.gl !== state.gl || !isUnsigned(mipLevel) || mipLevel >= descriptor.mipLevelCount) return false;
+  if (!origin.every(isUnsigned) || !extent.every(isUnsigned) || extent.includes(0)) return false;
+  const levelWidth = Math.max(1, descriptor.width >> mipLevel);
+  const levelHeight = Math.max(1, descriptor.height >> mipLevel);
+  const levelDepth =
+    descriptor.dimension === '3d'
+      ? Math.max(1, descriptor.depthOrArrayLayers >> mipLevel)
+      : descriptor.depthOrArrayLayers;
+  const [x, y, z] = origin;
+  const [width, height, depth] = extent;
+  if (x + width > levelWidth || y + height > levelHeight || z + depth > levelDepth) return false;
+  const [, format, type, texelSize] = getTextureFormatValues(state.gl, descriptor.format);
+  const layerSize = width * height * texelSize;
+  if (bytes.length !== layerSize * depth) return false;
+  const gl = state.gl;
+  const target = getTextureTarget(gl, descriptor.dimension);
+  const previous = gl.getParameter(getTextureBindingQuery(gl, descriptor.dimension)) as WebGLTexture | null;
+  const alignment = gl.getParameter(gl.UNPACK_ALIGNMENT) as number;
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.bindTexture(target, texture.native);
+  const pixels = bytes as Uint8Array;
+  if (descriptor.dimension === '2d') {
+    gl.texSubImage2D(target, mipLevel, x, y, width, height, format, type, getTexelView(pixels, descriptor.format));
+  } else if (descriptor.dimension === 'cube') {
+    for (let face = 0; face < depth; face++) {
+      const slice = pixels.subarray(face * layerSize, (face + 1) * layerSize);
+      gl.texSubImage2D(
+        gl.TEXTURE_CUBE_MAP_POSITIVE_X + z + face,
+        mipLevel,
+        x,
+        y,
+        width,
+        height,
+        format,
+        type,
+        getTexelView(slice, descriptor.format),
+      );
+    }
+  } else {
+    gl.texSubImage3D(
+      target,
+      mipLevel,
+      x,
+      y,
+      z,
+      width,
+      height,
+      depth,
+      format,
+      type,
+      getTexelView(pixels, descriptor.format),
+    );
+  }
+  gl.bindTexture(target, previous);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, alignment);
+  return true;
+}
+
+function areVertexReadsInRange(
+  bindings: Readonly<GlCustomDrawBindings>,
+  pipeline: GlCustomRenderPipeline,
+  vertices: readonly [first: number, last: number],
+  lastInstance: number,
+): boolean {
+  const layouts = pipeline.descriptor.vertexBuffers;
+  for (let slot = 0; slot < layouts.length; slot++) {
+    const layout = layouts[slot];
+    const bound = bindings.vertexBuffers[slot];
+    if (bound === null || bound === undefined) return false;
+    const last = layout.stepMode === 'vertex' ? vertices[1] : lastInstance;
+    let attributeEnd = 0;
+    for (const attribute of layout.attributes) {
+      attributeEnd = Math.max(attributeEnd, attribute.offset + getVertexFormatSize(attribute.format));
+    }
+    const end = bound.offset + last * layout.stride + attributeEnd;
+    if (end > bound.buffer.size || end > MAX_I32) return false;
+  }
+  return true;
+}
+
+// The bound vertex buffers are attached to the draw's own vertex array; `baseVertex` and
+// `firstInstance` are folded into the attribute offsets, since WebGL 2 has neither.
+function bindGlCustomVertexInput(
+  gl: GlContext,
+  bindings: GlCustomDrawBindings,
+  pipeline: GlCustomRenderPipeline,
+  baseVertex: number,
+  firstInstance: number,
+): boolean {
+  if (bindings.savedArrayBuffer === undefined) {
+    bindings.savedArrayBuffer = gl.getParameter(gl.ARRAY_BUFFER_BINDING) as WebGLBuffer | null;
+  }
+  if (bindings.vertexArray === null) {
+    bindings.vertexArray = gl.createVertexArray();
+    if (bindings.vertexArray === null) return false;
+  }
+  gl.bindVertexArray(bindings.vertexArray);
+  const maxAttributes = gl.getParameter(gl.MAX_VERTEX_ATTRIBS) as number;
+  for (let location = 0; location < maxAttributes; location++) gl.disableVertexAttribArray(location);
+  const layouts = pipeline.descriptor.vertexBuffers;
+  for (let slot = 0; slot < layouts.length; slot++) {
+    const layout = layouts[slot];
+    const bound = bindings.vertexBuffers[slot];
+    if (bound === null || bound === undefined) return false;
+    const shift = layout.stepMode === 'vertex' ? baseVertex : firstInstance;
+    const start = bound.offset + shift * layout.stride;
+    if (start < 0) return false;
+    gl.bindBuffer(gl.ARRAY_BUFFER, bound.buffer.native);
+    for (const attribute of layout.attributes) {
+      const [size, type, normalized, integer] = getVertexFormatValues(gl, attribute.format);
+      const location = attribute.shaderLocation;
+      gl.enableVertexAttribArray(location);
+      if (integer) gl.vertexAttribIPointer(location, size, type, layout.stride, start + attribute.offset);
+      else gl.vertexAttribPointer(location, size, type, normalized, layout.stride, start + attribute.offset);
+      gl.vertexAttribDivisor(location, layout.stepMode === 'instance' ? 1 : 0);
+    }
+  }
+  return true;
+}
+
+function cloneGlCustomRenderPipelineDescriptor(
+  descriptor: Readonly<GlCustomRenderPipelineDescriptor>,
+): GlCustomRenderPipelineDescriptor {
+  return {
+    ...descriptor,
+    blend:
+      descriptor.blend === null ? null : { alpha: { ...descriptor.blend.alpha }, color: { ...descriptor.blend.color } },
+    textureUnits: descriptor.textureUnits.map(([name, unit]) => [name, unit]),
+    uniformBlocks: descriptor.uniformBlocks.map(([name, binding]) => [name, binding]),
+    vertexBuffers: descriptor.vertexBuffers.map((layout) => ({
+      ...layout,
+      attributes: layout.attributes.map((attribute) => ({ ...attribute })),
+    })),
+  };
+}
+
+function getAddressModeValue(gl: GlContext, mode: GlCustomAddressMode): number {
+  return mode === 'repeat' ? gl.REPEAT : mode === 'mirror-repeat' ? gl.MIRRORED_REPEAT : gl.CLAMP_TO_EDGE;
+}
+
+function getBlendFactorValue(gl: GlContext, factor: GlCustomBlendFactor): number {
+  switch (factor) {
+    case 'zero':
+      return gl.ZERO;
+    case 'one':
+      return gl.ONE;
+    case 'src':
+      return gl.SRC_COLOR;
+    case 'one-minus-src':
+      return gl.ONE_MINUS_SRC_COLOR;
+    case 'src-alpha':
+      return gl.SRC_ALPHA;
+    case 'one-minus-src-alpha':
+      return gl.ONE_MINUS_SRC_ALPHA;
+    case 'dst':
+      return gl.DST_COLOR;
+    case 'one-minus-dst':
+      return gl.ONE_MINUS_DST_COLOR;
+    case 'dst-alpha':
+      return gl.DST_ALPHA;
+    case 'one-minus-dst-alpha':
+      return gl.ONE_MINUS_DST_ALPHA;
+    case 'src-alpha-saturated':
+      return gl.SRC_ALPHA_SATURATE;
+    case 'constant':
+      return gl.CONSTANT_COLOR;
+    case 'one-minus-constant':
+      return gl.ONE_MINUS_CONSTANT_COLOR;
+  }
+}
+
+function getBlendOperationValue(gl: GlContext, operation: GlCustomBlendOperation): number {
+  switch (operation) {
+    case 'add':
+      return gl.FUNC_ADD;
+    case 'subtract':
+      return gl.FUNC_SUBTRACT;
+    case 'reverse-subtract':
+      return gl.FUNC_REVERSE_SUBTRACT;
+    case 'min':
+      return gl.MIN;
+    case 'max':
+      return gl.MAX;
+  }
+}
+
+function getCompareValue(gl: GlContext, compare: GlCustomCompareFunction): number {
+  switch (compare) {
+    case 'always':
+      return gl.ALWAYS;
+    case 'less':
+      return gl.LESS;
+    case 'less-equal':
+      return gl.LEQUAL;
+    case 'greater':
+      return gl.GREATER;
+    case 'greater-equal':
+      return gl.GEQUAL;
+    case 'equal':
+      return gl.EQUAL;
+    case 'not-equal':
+      return gl.NOTEQUAL;
+    case 'never':
+      return gl.NEVER;
+  }
+}
+
+function getFilterValue(gl: GlContext, filter: GlCustomFilterMode): number {
+  return filter === 'linear' ? gl.LINEAR : gl.NEAREST;
+}
+
+function getGlCustomDrawTargetSize(draw: GlCustomDraw): [width: number, height: number] | null {
+  const state = getGlCustomDrawRenderState(draw);
+  if (state === null) return null;
+  const target = getGlRenderStateRuntime(state).currentRenderTarget;
+  return target === null || target === undefined ? null : [target.width, target.height];
+}
+
+function getMinFilterValue(gl: GlContext, filter: GlCustomFilterMode, mipmapFilter: GlCustomFilterMode): number {
+  if (filter === 'nearest') return mipmapFilter === 'nearest' ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST_MIPMAP_LINEAR;
+  return mipmapFilter === 'nearest' ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR;
+}
+
+// WebGL 2 takes half-float texels as 16-bit words and float texels as 32-bit floats.
+function getTexelView(bytes: Uint8Array, format: GlCustomTextureFormat): ArrayBufferView {
+  if (format === 'rgba16float') return new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2);
+  if (format === 'rgba32float') return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+  return bytes;
+}
+
+function getTextureBindingQuery(gl: GlContext, dimension: GlCustomTextureDimension): number {
+  switch (dimension) {
+    case '2d':
+      return gl.TEXTURE_BINDING_2D;
+    case '2d-array':
+      return gl.TEXTURE_BINDING_2D_ARRAY;
+    case 'cube':
+      return gl.TEXTURE_BINDING_CUBE_MAP;
+    case '3d':
+      return gl.TEXTURE_BINDING_3D;
+  }
+}
+
+// [internal format, pixel format, pixel type, bytes per texel]
+function getTextureFormatValues(
+  gl: GlContext,
+  format: GlCustomTextureFormat,
+): [internalFormat: number, format: number, type: number, texelSize: number] {
+  switch (format) {
+    case 'rgba8unorm':
+      return [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 4];
+    case 'rgba8unorm-srgb':
+      return [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, 4];
+    case 'rgba16float':
+      return [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 8];
+    case 'rgba32float':
+      return [gl.RGBA32F, gl.RGBA, gl.FLOAT, 16];
+    case 'r8unorm':
+      return [gl.R8, gl.RED, gl.UNSIGNED_BYTE, 1];
+    case 'rg8unorm':
+      return [gl.RG8, gl.RG, gl.UNSIGNED_BYTE, 2];
+  }
+}
+
+function getTextureTarget(gl: GlContext, dimension: GlCustomTextureDimension): number {
+  switch (dimension) {
+    case '2d':
+      return gl.TEXTURE_2D;
+    case '2d-array':
+      return gl.TEXTURE_2D_ARRAY;
+    case 'cube':
+      return gl.TEXTURE_CUBE_MAP;
+    case '3d':
+      return gl.TEXTURE_3D;
+  }
+}
+
+function getTopologyValue(gl: GlContext, topology: GlCustomPrimitiveTopology): number {
+  switch (topology) {
+    case 'triangle-list':
+      return gl.TRIANGLES;
+    case 'triangle-strip':
+      return gl.TRIANGLE_STRIP;
+    case 'line-list':
+      return gl.LINES;
+    case 'line-strip':
+      return gl.LINE_STRIP;
+    case 'point-list':
+      return gl.POINTS;
+  }
+}
+
+function getVertexFormatSize(format: GlCustomVertexFormat): number {
+  const [count, kind] = VERTEX_FORMATS[format];
+  return (
+    count * (kind === 'byte' || kind === 'ubyte' ? 1 : kind === 'short' || kind === 'ushort' || kind === 'half' ? 2 : 4)
+  );
+}
+
+// [component count, component type, normalized, integer]
+function getVertexFormatValues(
+  gl: GlContext,
+  format: GlCustomVertexFormat,
+): [size: number, type: number, normalized: boolean, integer: boolean] {
+  const [count, kind, normalized, integer] = VERTEX_FORMATS[format];
+  const types = {
+    byte: gl.BYTE,
+    float: gl.FLOAT,
+    half: gl.HALF_FLOAT,
+    int: gl.INT,
+    short: gl.SHORT,
+    ubyte: gl.UNSIGNED_BYTE,
+    uint: gl.UNSIGNED_INT,
+    ushort: gl.UNSIGNED_SHORT,
+  };
+  return [count, types[kind], normalized, integer];
+}
+
+function holdGlCustomObject(object: object): void {
+  _holds.set(object, (_holds.get(object) ?? 0) + 1);
+}
+
+// GL ignores the factors of a min or max operation and WebGPU requires them to be one, so any other
+// factor is refused to keep both backends identical.
+function isBlendComponentValid(component: Readonly<GlCustomBlendComponent>): boolean {
+  if (component.operation !== 'min' && component.operation !== 'max') return true;
+  return component.srcFactor === 'one' && component.dstFactor === 'one';
+}
+
+function isUnsigned(value: number): boolean {
+  return Number.isInteger(value) && value >= 0 && value <= MAX_U32;
+}
+
+// Releases one hold and reports whether it was the last, so the caller deletes the GL name.
+function releaseGlCustomObject(object: object): boolean {
+  const holds = _holds.get(object);
+  if (holds === undefined) return false;
+  if (holds > 1) {
+    _holds.set(object, holds - 1);
+    return false;
+  }
+  _holds.delete(object);
+  return true;
+}
+
+type VertexComponentKind = 'byte' | 'float' | 'half' | 'int' | 'short' | 'ubyte' | 'uint' | 'ushort';
+
+const MAX_I32 = 0x7fffffff;
+const MAX_U32 = 0xffffffff;
+const TEXTURE_MAX_ANISOTROPY_EXT = 0x84fe;
+const VERTEX_FORMATS: Record<
+  GlCustomVertexFormat,
+  readonly [count: number, kind: VertexComponentKind, normalized: boolean, integer: boolean]
+> = {
+  float16: [1, 'half', false, false],
+  float16x2: [2, 'half', false, false],
+  float16x4: [4, 'half', false, false],
+  float32: [1, 'float', false, false],
+  float32x2: [2, 'float', false, false],
+  float32x3: [3, 'float', false, false],
+  float32x4: [4, 'float', false, false],
+  sint16: [1, 'short', false, true],
+  sint16x2: [2, 'short', false, true],
+  sint16x4: [4, 'short', false, true],
+  sint32: [1, 'int', false, true],
+  sint32x2: [2, 'int', false, true],
+  sint32x3: [3, 'int', false, true],
+  sint32x4: [4, 'int', false, true],
+  sint8: [1, 'byte', false, true],
+  sint8x2: [2, 'byte', false, true],
+  sint8x4: [4, 'byte', false, true],
+  snorm16: [1, 'short', true, false],
+  snorm16x2: [2, 'short', true, false],
+  snorm16x4: [4, 'short', true, false],
+  snorm8: [1, 'byte', true, false],
+  snorm8x2: [2, 'byte', true, false],
+  snorm8x4: [4, 'byte', true, false],
+  uint16: [1, 'ushort', false, true],
+  uint16x2: [2, 'ushort', false, true],
+  uint16x4: [4, 'ushort', false, true],
+  uint32: [1, 'uint', false, true],
+  uint32x2: [2, 'uint', false, true],
+  uint32x3: [3, 'uint', false, true],
+  uint32x4: [4, 'uint', false, true],
+  uint8: [1, 'ubyte', false, true],
+  uint8x2: [2, 'ubyte', false, true],
+  uint8x4: [4, 'ubyte', false, true],
+  unorm16: [1, 'ushort', true, false],
+  unorm16x2: [2, 'ushort', true, false],
+  unorm16x4: [4, 'ushort', true, false],
+  unorm8: [1, 'ubyte', true, false],
+  unorm8x2: [2, 'ubyte', true, false],
+  unorm8x4: [4, 'ubyte', true, false],
+};
+const _destroyedPipelines = new WeakSet<GlCustomRenderPipeline>();
+const _destroyedViews = new WeakSet<GlCustomTextureView>();
+const _holds = new WeakMap<object, number>();

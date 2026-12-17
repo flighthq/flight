@@ -14,6 +14,35 @@ export type { GlContextRuntime } from './glContextRuntimeTypes.ts';
 export type { GlContextState } from './glContextStateTypes.ts';
 export type { GlCustomBatchShaderSource } from './glCustomBatchShaderSourceTypes.ts';
 export type { GlCustomMaterialShaderSource } from './glCustomMaterialShaderSourceTypes.ts';
+export type {
+  GlCustomAddressMode,
+  GlCustomBlendComponent,
+  GlCustomBlendFactor,
+  GlCustomBlendOperation,
+  GlCustomBlendState,
+  GlCustomBuffer,
+  GlCustomCompareFunction,
+  GlCustomDrawBindings,
+  GlCustomFace,
+  GlCustomFilterMode,
+  GlCustomFrontFace,
+  GlCustomIndexFormat,
+  GlCustomPrimitiveTopology,
+  GlCustomRenderPipeline,
+  GlCustomRenderPipelineDescriptor,
+  GlCustomSampler,
+  GlCustomSamplerDescriptor,
+  GlCustomShaderProgram,
+  GlCustomTexture,
+  GlCustomTextureDescriptor,
+  GlCustomTextureDimension,
+  GlCustomTextureFormat,
+  GlCustomTextureView,
+  GlCustomVertexAttribute,
+  GlCustomVertexBufferLayout,
+  GlCustomVertexFormat,
+  GlCustomVertexStepMode,
+} from './glCustomDrawResourcesTypes.ts';
 export type { GlCubeRenderTarget, GlCubeRenderTargetOptions } from './glCubeRenderTargetTypes.ts';
 export type { GlMeshMaterialRenderer } from './glMeshMaterialRendererTypes.ts';
 export type {

@@ -10,6 +10,37 @@ export {
   destroyGlCubeRenderTarget,
   endGlCubeRenderFace,
 } from './glCubeRenderTarget.ts';
+export {
+  appendGlCustomRenderPipelineTextureUnit,
+  appendGlCustomRenderPipelineUniformBlock,
+  appendGlCustomRenderPipelineVertexAttribute,
+  appendGlCustomRenderPipelineVertexBuffer,
+  createGlCustomBuffer,
+  createGlCustomRenderPipeline,
+  createGlCustomRenderPipelineDescriptor,
+  createGlCustomSampler,
+  createGlCustomSamplerDescriptor,
+  createGlCustomShaderProgram,
+  createGlCustomTexture,
+  createGlCustomTextureDescriptor,
+  createGlCustomTextureView,
+  destroyGlCustomBuffer,
+  destroyGlCustomRenderPipeline,
+  destroyGlCustomSampler,
+  destroyGlCustomShaderProgram,
+  destroyGlCustomTexture,
+  destroyGlCustomTextureView,
+  explainGlCustomShaderProgram,
+  generateGlCustomTextureMipmaps,
+  getGlCustomTextureDescriptor,
+  setGlCustomRenderPipelineBlend,
+  setGlCustomRenderPipelineColorWriteMask,
+  setGlCustomRenderPipelineDepth,
+  setGlCustomRenderPipelinePrimitive,
+  writeGlCustomBuffer,
+  writeGlCustomTexture,
+} from './glCustomDrawResources.ts';
+export { GlCustomBufferUsage, GlCustomColorWrite } from './glCustomDrawResourcesTypes.ts';
 export { enableGlBlendModeSupport, standardGlBlendRealizations } from './glDraw.ts';
 export { createExternalGlTexture, disposeExternalGlTexture } from './glExternalTexture.ts';
 export { clearGlRenderTarget, clearGlRenderTargetAttachments } from './glFullscreenPass.ts';

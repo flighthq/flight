@@ -12,6 +12,7 @@ import type {
   GlTextureRenderTarget,
   GlViewportRect,
 } from './contract.render-gl-types.ts';
+import { restoreGlCustomDrawBindings } from './glCustomDrawBindings.ts';
 import { getGlRenderStateRuntime } from './glRenderState.ts';
 import { popGlRenderState, pushGlRenderState } from './glRenderStateBracket.ts';
 import { resolveGlTextureRenderTarget } from './glRenderTarget.ts';
@@ -175,6 +176,7 @@ export function endGlCustomDraw(draw: GlCustomDraw): void {
   const active = _customDraws.get(draw.gl);
   if (active?.draw !== draw) return;
   _customDraws.delete(draw.gl);
+  restoreGlCustomDrawBindings(draw);
   popGlRenderState(active.state);
   draw.gl.bindFramebuffer(draw.gl.READ_FRAMEBUFFER, active.readFramebuffer);
   invalidateGlPassBindingCache(getGlRenderStateRuntime(active.state));
@@ -236,6 +238,12 @@ export function getGlCurrentRenderPass(state: GlRenderState): GlRenderPass | nul
 
 export function getGlCustomDrawContext(draw: GlCustomDraw): GlContext | null {
   return _customDraws.get(draw.gl)?.draw === draw ? draw.gl : null;
+}
+
+// The render state a custom draw is open on, or null once it has ended.
+export function getGlCustomDrawRenderState(draw: GlCustomDraw): GlRenderState | null {
+  const active = _customDraws.get(draw.gl);
+  return active?.draw === draw ? active.state : null;
 }
 
 export type GlCustomNodeRenderer = (gl: GlContext, proxy: RenderProxy) => void;

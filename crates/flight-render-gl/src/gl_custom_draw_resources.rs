@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 // flight-lint: allow-file(contract-vocabulary) D17 caller GL objects own native GL names and are destroyed through the context's deferred deletion queue
+// flight-lint: conform-skip(getGlCustomDrawBindings, getGlCustomDrawRenderState, restoreGlCustomDrawBindings) TS modules share a custom draw's bindings through exported seams; Rust keeps them pub(crate) on GlCustomDraw
 
 //! Caller-owned GL objects and the draw commands that use them inside a custom draw: buffers,
 //! GLSL programs, samplers, textures and their views, and render pipelines. Every command is
@@ -1728,6 +1729,7 @@ pub fn set_gl_custom_render_pipeline_primitive(
 
 /// Copies `bytes` into `buffer` at `offset`. `offset` and the byte length are multiples of 4 and
 /// stay inside the buffer; an empty write is refused.
+// flight-lint: allow(conform-array) D17 a borrowed byte slice is the native zero-copy analogue of the source Uint8Array buffer bytes
 pub fn write_gl_custom_buffer(
     state: &GlRenderState,
     buffer: &GlCustomBuffer,
@@ -1762,6 +1764,7 @@ pub fn write_gl_custom_buffer(
 /// Writes a `width` x `height` x `depth_or_layers` region at (`x`, `y`, `z`) of mip level
 /// `mip_level`. Rows are tightly packed in the texture's format; `z` is the layer, cube face or
 /// depth slice. The region must lie inside the level and `bytes` must hold it exactly.
+// flight-lint: allow(conform-array) D17 a borrowed byte slice is the native zero-copy analogue of the source Uint8Array texel bytes
 pub fn write_gl_custom_texture(
     state: &GlRenderState,
     texture: &GlCustomTexture,

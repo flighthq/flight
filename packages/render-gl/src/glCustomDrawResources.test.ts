@@ -1,0 +1,718 @@
+import { vi } from 'vitest';
+
+import type {
+  GlCustomRenderPipeline,
+  GlCustomRenderPipelineDescriptor,
+  GlCustomShaderProgram,
+  GlCustomTexture,
+  GlCustomTextureDimension,
+  GlRenderState,
+} from './contract.render-gl-types.ts';
+import {
+  appendGlCustomRenderPipelineTextureUnit,
+  appendGlCustomRenderPipelineUniformBlock,
+  appendGlCustomRenderPipelineVertexAttribute,
+  appendGlCustomRenderPipelineVertexBuffer,
+  createGlCustomBuffer,
+  createGlCustomRenderPipeline,
+  createGlCustomRenderPipelineDescriptor,
+  createGlCustomSampler,
+  createGlCustomSamplerDescriptor,
+  createGlCustomShaderProgram,
+  createGlCustomTexture,
+  createGlCustomTextureDescriptor,
+  createGlCustomTextureView,
+  destroyGlCustomBuffer,
+  destroyGlCustomRenderPipeline,
+  destroyGlCustomSampler,
+  destroyGlCustomShaderProgram,
+  destroyGlCustomTexture,
+  destroyGlCustomTextureView,
+  drawGlCustom,
+  drawGlCustomIndexed,
+  explainGlCustomShaderProgram,
+  generateGlCustomTextureMipmaps,
+  getGlCustomTextureDescriptor,
+  setGlCustomDrawIndexBuffer,
+  setGlCustomDrawPipeline,
+  setGlCustomDrawScissorRect,
+  setGlCustomDrawTexture,
+  setGlCustomDrawUniformBuffer,
+  setGlCustomDrawVertexBuffer,
+  setGlCustomDrawViewport,
+  setGlCustomRenderPipelineBlend,
+  setGlCustomRenderPipelineColorWriteMask,
+  setGlCustomRenderPipelineDepth,
+  setGlCustomRenderPipelinePrimitive,
+  writeGlCustomBuffer,
+  writeGlCustomTexture,
+} from './glCustomDrawResources.ts';
+import { GlCustomBufferUsage, GlCustomColorWrite } from './glCustomDrawResourcesTypes.ts';
+import type { GlCustomDraw } from './glRenderPass.ts';
+import { beginGlCustomDraw, beginGlRenderPass, endGlCustomDraw, endGlRenderPass } from './glRenderPass.ts';
+import { createGlScreenRenderTarget } from './glRenderTarget.ts';
+import { createGlState } from './glTestHelper.ts';
+
+const VERTEX =
+  '#version 300 es\nlayout(location = 0) in vec2 a_position;\nvoid main() { gl_Position = vec4(a_position, 0.0, 1.0); }';
+const FRAGMENT = '#version 300 es\nprecision mediump float;\nout vec4 o_color;\nvoid main() { o_color = vec4(1.0); }';
+
+function makeDescriptor(state: GlRenderState, stride: number): GlCustomRenderPipelineDescriptor {
+  const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+  appendGlCustomRenderPipelineVertexBuffer(descriptor, stride, 'vertex');
+  appendGlCustomRenderPipelineVertexAttribute(descriptor, 'float32x2', 0, 0);
+  return descriptor;
+}
+
+function makePipeline(state: GlRenderState, stride = 8): GlCustomRenderPipeline {
+  return createGlCustomRenderPipeline(state, makeDescriptor(state, stride))!;
+}
+
+function makeProgram(state: GlRenderState): GlCustomShaderProgram {
+  return createGlCustomShaderProgram(state, VERTEX, FRAGMENT)!;
+}
+
+// A render state on a 200x100 drawing buffer whose context reports the limits a real WebGL 2 context reports.
+function makeState(): { gl: WebGL2RenderingContext; state: GlRenderState } {
+  const { gl, state } = createGlState();
+  const limits = new Map<number, unknown>([
+    [gl.ACTIVE_TEXTURE, gl.TEXTURE0],
+    [gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS, 16],
+    [gl.MAX_TEXTURE_SIZE, 4096],
+    [gl.MAX_UNIFORM_BUFFER_BINDINGS, 24],
+    [gl.MAX_VERTEX_ATTRIBS, 16],
+    [gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT, 256],
+    [gl.UNPACK_ALIGNMENT, 4],
+  ]);
+  const base = vi.mocked(gl.getParameter).getMockImplementation()!;
+  vi.mocked(gl.getParameter).mockImplementation((parameter: number) =>
+    limits.has(parameter) ? limits.get(parameter) : base(parameter),
+  );
+  vi.mocked(gl.getUniformBlockIndex).mockImplementation((_, name) => (name === 'Globals' ? 0 : gl.INVALID_INDEX));
+  vi.mocked(gl.getUniformLocation).mockImplementation((_, name) => (name === 'missing' ? null : {}));
+  return { gl, state };
+}
+
+function makeTexture(
+  state: GlRenderState,
+  dimension: GlCustomTextureDimension,
+  layers: number,
+  mips: number,
+): GlCustomTexture | null {
+  return createGlCustomTexture(state, createGlCustomTextureDescriptor(dimension, 'rgba8unorm', 8, 8, layers, mips));
+}
+
+function withDraw(state: GlRenderState, run: (draw: GlCustomDraw) => void): void {
+  const target = createGlScreenRenderTarget(state.gl);
+  const pass = beginGlRenderPass(state, target);
+  const draw = beginGlCustomDraw(state)!;
+  run(draw);
+  endGlCustomDraw(draw);
+  endGlRenderPass(pass);
+}
+
+describe('appendGlCustomRenderPipelineTextureUnit', () => {
+  it('appends a named unit and refuses empty or repeated names and units', () => {
+    const { state } = makeState();
+    const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+    expect(appendGlCustomRenderPipelineTextureUnit(descriptor, 'u_image', 2)).toBe(true);
+    expect(appendGlCustomRenderPipelineTextureUnit(descriptor, '', 3)).toBe(false);
+    expect(appendGlCustomRenderPipelineTextureUnit(descriptor, 'u_image', 3)).toBe(false);
+    expect(appendGlCustomRenderPipelineTextureUnit(descriptor, 'u_mask', 2)).toBe(false);
+    expect(descriptor.textureUnits).toEqual([['u_image', 2]]);
+  });
+});
+
+describe('appendGlCustomRenderPipelineUniformBlock', () => {
+  it('appends a named block and refuses empty or repeated names', () => {
+    const { state } = makeState();
+    const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+    expect(appendGlCustomRenderPipelineUniformBlock(descriptor, 'Globals', 1)).toBe(true);
+    expect(appendGlCustomRenderPipelineUniformBlock(descriptor, 'Locals', 1)).toBe(true);
+    expect(appendGlCustomRenderPipelineUniformBlock(descriptor, '', 2)).toBe(false);
+    expect(appendGlCustomRenderPipelineUniformBlock(descriptor, 'Globals', 2)).toBe(false);
+    expect(descriptor.uniformBlocks).toHaveLength(2);
+  });
+});
+
+describe('appendGlCustomRenderPipelineVertexAttribute', () => {
+  it('appends to the last layout inside its stride', () => {
+    const { state } = makeState();
+    const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+    expect(appendGlCustomRenderPipelineVertexAttribute(descriptor, 'float32x2', 0, 0)).toBe(false);
+    appendGlCustomRenderPipelineVertexBuffer(descriptor, 12, 'vertex');
+    expect(appendGlCustomRenderPipelineVertexAttribute(descriptor, 'float32x2', 0, 0)).toBe(true);
+    expect(appendGlCustomRenderPipelineVertexAttribute(descriptor, 'unorm8x4', 8, 1)).toBe(true);
+    expect(appendGlCustomRenderPipelineVertexAttribute(descriptor, 'float32x2', 8, 2)).toBe(false);
+    expect(descriptor.vertexBuffers[0].attributes).toHaveLength(2);
+  });
+
+  it('accepts any offset on a layout without a stride', () => {
+    const { state } = makeState();
+    const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+    appendGlCustomRenderPipelineVertexBuffer(descriptor, 0, 'instance');
+    expect(appendGlCustomRenderPipelineVertexAttribute(descriptor, 'float32x4', 64, 3)).toBe(true);
+  });
+});
+
+describe('appendGlCustomRenderPipelineVertexBuffer', () => {
+  it('appends a layout that later attributes belong to', () => {
+    const { state } = makeState();
+    const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+    expect(appendGlCustomRenderPipelineVertexBuffer(descriptor, 8, 'vertex')).toBe(true);
+    expect(appendGlCustomRenderPipelineVertexBuffer(descriptor, 16, 'instance')).toBe(true);
+    appendGlCustomRenderPipelineVertexAttribute(descriptor, 'float32x4', 0, 1);
+    expect(descriptor.vertexBuffers[0].attributes).toHaveLength(0);
+    expect(descriptor.vertexBuffers[1]).toEqual({
+      attributes: [{ format: 'float32x4', offset: 0, shaderLocation: 1 }],
+      stepMode: 'instance',
+      stride: 16,
+    });
+    expect(appendGlCustomRenderPipelineVertexBuffer(descriptor, -4, 'vertex')).toBe(false);
+  });
+});
+
+describe('createGlCustomBuffer', () => {
+  it('allocates through the copy-write target and refuses bad sizes and usages', () => {
+    const { gl, state } = makeState();
+    vi.mocked(gl.bindBuffer).mockClear();
+    const buffer = createGlCustomBuffer(state, 16, GlCustomBufferUsage.VERTEX)!;
+    expect(buffer.size).toBe(16);
+    expect(buffer.shadow).toBeNull();
+    expect(gl.bufferData).toHaveBeenCalledWith(gl.COPY_WRITE_BUFFER, 16, gl.DYNAMIC_DRAW);
+    expect(vi.mocked(gl.bindBuffer).mock.calls.every(([target]) => target === gl.COPY_WRITE_BUFFER)).toBe(true);
+    expect(createGlCustomBuffer(state, 16, GlCustomBufferUsage.INDEX)!.shadow).toHaveLength(16);
+    expect(createGlCustomBuffer(state, 0, GlCustomBufferUsage.VERTEX)).toBeNull();
+    expect(createGlCustomBuffer(state, 6, GlCustomBufferUsage.VERTEX)).toBeNull();
+    expect(createGlCustomBuffer(state, 16, 0)).toBeNull();
+    expect(createGlCustomBuffer(state, 16, 8)).toBeNull();
+  });
+});
+
+describe('createGlCustomRenderPipeline', () => {
+  it('resolves uniform blocks and sampler uniforms against the program', () => {
+    const { state } = makeState();
+    const descriptor = makeDescriptor(state, 8);
+    appendGlCustomRenderPipelineUniformBlock(descriptor, 'Globals', 3);
+    appendGlCustomRenderPipelineTextureUnit(descriptor, 'u_image', 1);
+    const pipeline = createGlCustomRenderPipeline(state, descriptor)!;
+    expect(pipeline.uniformBlockIndices).toEqual([[0, 3]]);
+    expect(pipeline.samplerLocations.map(([, unit]) => unit)).toEqual([1]);
+    descriptor.topology = 'point-list';
+    expect(pipeline.descriptor.topology).toBe('triangle-list');
+  });
+
+  it('refuses misaligned or overlapping attributes, unknown names and out-of-range bind points', () => {
+    const { state } = makeState();
+    const misaligned = makeDescriptor(state, 12);
+    appendGlCustomRenderPipelineVertexAttribute(misaligned, 'float32', 2, 1);
+    expect(createGlCustomRenderPipeline(state, misaligned)).toBeNull();
+    const repeated = makeDescriptor(state, 16);
+    appendGlCustomRenderPipelineVertexAttribute(repeated, 'float32x2', 8, 0);
+    expect(createGlCustomRenderPipeline(state, repeated)).toBeNull();
+    const unknownBlock = makeDescriptor(state, 8);
+    appendGlCustomRenderPipelineUniformBlock(unknownBlock, 'Other', 0);
+    expect(createGlCustomRenderPipeline(state, unknownBlock)).toBeNull();
+    const unknownSampler = makeDescriptor(state, 8);
+    appendGlCustomRenderPipelineTextureUnit(unknownSampler, 'missing', 0);
+    expect(createGlCustomRenderPipeline(state, unknownSampler)).toBeNull();
+    const farBinding = makeDescriptor(state, 8);
+    appendGlCustomRenderPipelineUniformBlock(farBinding, 'Globals', 24);
+    expect(createGlCustomRenderPipeline(state, farBinding)).toBeNull();
+    const farLocation = makeDescriptor(state, 0);
+    appendGlCustomRenderPipelineVertexAttribute(farLocation, 'float32', 0, 16);
+    expect(createGlCustomRenderPipeline(state, farLocation)).toBeNull();
+  });
+});
+
+describe('createGlCustomRenderPipelineDescriptor', () => {
+  it('starts empty with default state and builds a drawable pipeline', () => {
+    const { gl, state } = makeState();
+    const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+    expect(descriptor).toMatchObject({
+      blend: null,
+      colorWriteMask: GlCustomColorWrite.ALL,
+      cullMode: null,
+      depthCompare: 'always',
+      depthWrite: false,
+      frontFace: 'ccw',
+      textureUnits: [],
+      topology: 'triangle-list',
+      uniformBlocks: [],
+      vertexBuffers: [],
+    });
+    appendGlCustomRenderPipelineVertexBuffer(descriptor, 8, 'vertex');
+    appendGlCustomRenderPipelineVertexAttribute(descriptor, 'float32x2', 0, 0);
+    const pipeline = createGlCustomRenderPipeline(state, descriptor)!;
+    const buffer = createGlCustomBuffer(state, 24, GlCustomBufferUsage.VERTEX)!;
+    withDraw(state, (draw) => {
+      expect(setGlCustomDrawPipeline(draw, pipeline)).toBe(true);
+      expect(setGlCustomDrawVertexBuffer(draw, 0, buffer, 0)).toBe(true);
+      expect(drawGlCustom(draw, 3, 1, 0, 0)).toBe(true);
+    });
+    expect(gl.drawArraysInstanced).toHaveBeenCalledWith(gl.TRIANGLES, 0, 3, 1);
+  });
+});
+
+describe('createGlCustomSampler', () => {
+  it('configures filtering, addressing and LOD on a sampler object', () => {
+    const { gl, state } = makeState();
+    const descriptor = createGlCustomSamplerDescriptor('linear', 'repeat');
+    descriptor.mipmapFilter = 'nearest';
+    descriptor.addressModeV = 'clamp-to-edge';
+    descriptor.lodMaxClamp = 4;
+    const sampler = createGlCustomSampler(state, descriptor)!;
+    expect(gl.samplerParameteri).toHaveBeenCalledWith(sampler.native, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
+    expect(gl.samplerParameteri).toHaveBeenCalledWith(sampler.native, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    expect(gl.samplerParameteri).toHaveBeenCalledWith(sampler.native, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    expect(gl.samplerParameterf).toHaveBeenCalledWith(sampler.native, gl.TEXTURE_MAX_LOD, 4);
+  });
+
+  it('refuses a LOD bias, a bad LOD range and anisotropy without the extension', () => {
+    const { gl, state } = makeState();
+    const descriptor = createGlCustomSamplerDescriptor('nearest', 'clamp-to-edge');
+    expect(createGlCustomSampler(state, { ...descriptor, lodBias: 0.5 })).toBeNull();
+    expect(createGlCustomSampler(state, { ...descriptor, lodMinClamp: -1 })).toBeNull();
+    expect(createGlCustomSampler(state, { ...descriptor, lodMaxClamp: -1 })).toBeNull();
+    expect(createGlCustomSampler(state, { ...descriptor, maxAnisotropy: 0.5 })).toBeNull();
+    vi.mocked(gl.getExtension).mockReturnValue(null);
+    expect(createGlCustomSampler(state, { ...descriptor, maxAnisotropy: 4 })).toBeNull();
+  });
+});
+
+describe('createGlCustomSamplerDescriptor', () => {
+  it('filters and addresses uniformly with every mip level reachable', () => {
+    expect(createGlCustomSamplerDescriptor('linear', 'mirror-repeat')).toEqual({
+      addressModeU: 'mirror-repeat',
+      addressModeV: 'mirror-repeat',
+      addressModeW: 'mirror-repeat',
+      lodBias: 0,
+      lodMaxClamp: Infinity,
+      lodMinClamp: 0,
+      magFilter: 'linear',
+      maxAnisotropy: 1,
+      minFilter: 'linear',
+      mipmapFilter: 'linear',
+    });
+  });
+});
+
+describe('createGlCustomShaderProgram', () => {
+  it('links the sources and returns null when they fail to build', () => {
+    const { gl, state } = makeState();
+    expect(createGlCustomShaderProgram(state, VERTEX, FRAGMENT)).not.toBeNull();
+    vi.mocked(gl.getShaderParameter).mockReturnValue(false);
+    expect(createGlCustomShaderProgram(state, VERTEX, 'not glsl')).toBeNull();
+  });
+});
+
+describe('createGlCustomTexture', () => {
+  it('allocates immutable storage and enforces the shape and mip chain', () => {
+    const { gl, state } = makeState();
+    expect(makeTexture(state, '2d', 1, 4)).not.toBeNull();
+    expect(gl.texStorage2D).toHaveBeenCalledWith(gl.TEXTURE_2D, 4, gl.RGBA8, 8, 8);
+    expect(makeTexture(state, '2d-array', 3, 1)).not.toBeNull();
+    expect(gl.texStorage3D).toHaveBeenCalledWith(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 8, 8, 3);
+    expect(makeTexture(state, 'cube', 6, 1)).not.toBeNull();
+    expect(makeTexture(state, '2d', 2, 1)).toBeNull();
+    expect(makeTexture(state, 'cube', 5, 1)).toBeNull();
+    expect(makeTexture(state, '2d', 1, 5)).toBeNull();
+    expect(makeTexture(state, '2d', 1, 0)).toBeNull();
+  });
+});
+
+describe('createGlCustomTextureDescriptor', () => {
+  it('carries its arguments into a creatable descriptor', () => {
+    const { state } = makeState();
+    const descriptor = createGlCustomTextureDescriptor('2d-array', 'r8unorm', 8, 4, 3, 2);
+    expect(descriptor).toEqual({
+      depthOrArrayLayers: 3,
+      dimension: '2d-array',
+      format: 'r8unorm',
+      height: 4,
+      mipLevelCount: 2,
+      width: 8,
+    });
+    expect(createGlCustomTexture(state, descriptor)).not.toBeNull();
+  });
+});
+
+describe('createGlCustomTextureView', () => {
+  it('views a range of levels inside the texture', () => {
+    const { state } = makeState();
+    const texture = makeTexture(state, '2d', 1, 4)!;
+    expect(createGlCustomTextureView(texture, 1, 2)).toEqual({ baseMipLevel: 1, mipLevelCount: 2, texture });
+    expect(createGlCustomTextureView(texture, 3, 2)).toBeNull();
+    expect(createGlCustomTextureView(texture, 0, 0)).toBeNull();
+  });
+});
+
+describe('destroyGlCustomBuffer', () => {
+  it('deletes the GL buffer once', () => {
+    const { gl, state } = makeState();
+    const buffer = createGlCustomBuffer(state, 16, GlCustomBufferUsage.VERTEX)!;
+    destroyGlCustomBuffer(buffer);
+    destroyGlCustomBuffer(buffer);
+    expect(gl.deleteBuffer).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('destroyGlCustomRenderPipeline', () => {
+  it('releases the program the pipeline holds', () => {
+    const { gl, state } = makeState();
+    const descriptor = makeDescriptor(state, 8);
+    const pipeline = createGlCustomRenderPipeline(state, descriptor)!;
+    destroyGlCustomShaderProgram(descriptor.program);
+    expect(gl.deleteProgram).not.toHaveBeenCalled();
+    destroyGlCustomRenderPipeline(pipeline);
+    destroyGlCustomRenderPipeline(pipeline);
+    expect(gl.deleteProgram).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('destroyGlCustomSampler', () => {
+  it('deletes the GL sampler once', () => {
+    const { gl, state } = makeState();
+    const sampler = createGlCustomSampler(state, createGlCustomSamplerDescriptor('linear', 'repeat'))!;
+    destroyGlCustomSampler(sampler);
+    destroyGlCustomSampler(sampler);
+    expect(gl.deleteSampler).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('destroyGlCustomShaderProgram', () => {
+  it('deletes an unheld program at once', () => {
+    const { gl, state } = makeState();
+    destroyGlCustomShaderProgram(makeProgram(state));
+    expect(gl.deleteProgram).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('destroyGlCustomTexture', () => {
+  it('defers the deletion until the last view is destroyed', () => {
+    const { gl, state } = makeState();
+    const texture = makeTexture(state, '2d', 1, 1)!;
+    const view = createGlCustomTextureView(texture, 0, 1)!;
+    destroyGlCustomTexture(texture);
+    expect(gl.deleteTexture).not.toHaveBeenCalled();
+    destroyGlCustomTextureView(view);
+    expect(gl.deleteTexture).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('destroyGlCustomTextureView', () => {
+  it('releases its texture hold only once', () => {
+    const { gl, state } = makeState();
+    const texture = makeTexture(state, '2d', 1, 1)!;
+    const view = createGlCustomTextureView(texture, 0, 1)!;
+    destroyGlCustomTextureView(view);
+    destroyGlCustomTextureView(view);
+    expect(gl.deleteTexture).not.toHaveBeenCalled();
+    destroyGlCustomTexture(texture);
+    expect(gl.deleteTexture).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('drawGlCustom', () => {
+  it('draws inside the bound buffers and refuses reads past them', () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    const buffer = createGlCustomBuffer(state, 24, GlCustomBufferUsage.VERTEX)!;
+    withDraw(state, (draw) => {
+      expect(drawGlCustom(draw, 3, 1, 0, 0)).toBe(false);
+      setGlCustomDrawPipeline(draw, pipeline);
+      expect(drawGlCustom(draw, 3, 1, 0, 0)).toBe(false);
+      setGlCustomDrawVertexBuffer(draw, 0, buffer, 0);
+      expect(drawGlCustom(draw, 4, 1, 0, 0)).toBe(false);
+      expect(drawGlCustom(draw, 3, 1, 0, 0)).toBe(true);
+      expect(drawGlCustom(draw, 0, 1, 0, 0)).toBe(true);
+    });
+    expect(gl.drawArraysInstanced).toHaveBeenCalledTimes(1);
+    expect(gl.vertexAttribPointer).toHaveBeenCalledWith(0, 2, gl.FLOAT, false, 8, 0);
+  });
+
+  it('folds the first instance into instance attribute offsets', () => {
+    const { gl, state } = makeState();
+    const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+    appendGlCustomRenderPipelineVertexBuffer(descriptor, 16, 'instance');
+    appendGlCustomRenderPipelineVertexAttribute(descriptor, 'uint32x4', 0, 2);
+    const pipeline = createGlCustomRenderPipeline(state, descriptor)!;
+    const buffer = createGlCustomBuffer(state, 64, GlCustomBufferUsage.VERTEX)!;
+    withDraw(state, (draw) => {
+      setGlCustomDrawPipeline(draw, pipeline);
+      setGlCustomDrawVertexBuffer(draw, 0, buffer, 0);
+      expect(drawGlCustom(draw, 6, 2, 0, 2)).toBe(true);
+      expect(drawGlCustom(draw, 6, 2, 0, 3)).toBe(false);
+    });
+    expect(gl.vertexAttribIPointer).toHaveBeenCalledWith(2, 4, gl.UNSIGNED_INT, 16, 32);
+    expect(gl.vertexAttribDivisor).toHaveBeenCalledWith(2, 1);
+  });
+});
+
+describe('drawGlCustomIndexed', () => {
+  it('checks every index against the vertex buffers before drawing', () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    const vertices = createGlCustomBuffer(state, 32, GlCustomBufferUsage.VERTEX)!;
+    const indices = createGlCustomBuffer(state, 8, GlCustomBufferUsage.INDEX)!;
+    writeGlCustomBuffer(state, indices, 0, new Uint8Array(new Uint16Array([0, 1, 2, 3]).buffer));
+    withDraw(state, (draw) => {
+      setGlCustomDrawPipeline(draw, pipeline);
+      setGlCustomDrawVertexBuffer(draw, 0, vertices, 0);
+      expect(drawGlCustomIndexed(draw, 3, 1, 0, 0, 0)).toBe(false);
+      setGlCustomDrawIndexBuffer(draw, indices, 'uint16', 0);
+      expect(drawGlCustomIndexed(draw, 4, 1, 0, 0, 0)).toBe(true);
+      expect(drawGlCustomIndexed(draw, 4, 1, 0, 1, 0)).toBe(false);
+      // A negative base vertex is folded into the attribute offsets, so it needs bytes before them.
+      expect(drawGlCustomIndexed(draw, 3, 1, 1, -1, 0)).toBe(false);
+      setGlCustomDrawVertexBuffer(draw, 0, vertices, 8);
+      expect(drawGlCustomIndexed(draw, 3, 1, 1, -1, 0)).toBe(true);
+      expect(drawGlCustomIndexed(draw, 3, 1, 0, -1, 0)).toBe(false);
+    });
+    expect(gl.drawElementsInstanced).toHaveBeenCalledTimes(2);
+    expect(gl.drawElementsInstanced).toHaveBeenLastCalledWith(gl.TRIANGLES, 3, gl.UNSIGNED_SHORT, 2, 1);
+  });
+});
+
+describe('explainGlCustomShaderProgram', () => {
+  it('returns the build log for failing sources and null for building ones', () => {
+    const { gl, state } = makeState();
+    expect(explainGlCustomShaderProgram(state, VERTEX, FRAGMENT)).toBeNull();
+    vi.mocked(gl.getShaderParameter).mockReturnValue(false);
+    vi.mocked(gl.getShaderInfoLog).mockReturnValue('ERROR: 0:1: syntax error');
+    expect(explainGlCustomShaderProgram(state, VERTEX, 'nope')).toContain('syntax error');
+  });
+});
+
+describe('generateGlCustomTextureMipmaps', () => {
+  it('generates a full chain and refuses partial chains and float textures', () => {
+    const { gl, state } = makeState();
+    expect(generateGlCustomTextureMipmaps(state, makeTexture(state, '2d', 1, 4)!)).toBe(true);
+    expect(gl.generateMipmap).toHaveBeenCalledWith(gl.TEXTURE_2D);
+    expect(generateGlCustomTextureMipmaps(state, makeTexture(state, '2d', 1, 2)!)).toBe(false);
+    const float = createGlCustomTexture(state, createGlCustomTextureDescriptor('2d', 'rgba32float', 8, 8, 1, 4))!;
+    expect(generateGlCustomTextureMipmaps(state, float)).toBe(false);
+    expect(generateGlCustomTextureMipmaps(state, makeTexture(state, '2d', 1, 1)!)).toBe(true);
+    expect(gl.generateMipmap).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('getGlCustomTextureDescriptor', () => {
+  it('returns a copy of the creation descriptor', () => {
+    const { state } = makeState();
+    const texture = makeTexture(state, 'cube', 6, 2)!;
+    const descriptor = getGlCustomTextureDescriptor(texture);
+    expect(descriptor).toEqual(createGlCustomTextureDescriptor('cube', 'rgba8unorm', 8, 8, 6, 2));
+    descriptor.width = 1;
+    expect(texture.descriptor.width).toBe(8);
+  });
+});
+
+describe('setGlCustomDrawIndexBuffer', () => {
+  it('needs index usage and an aligned offset inside the buffer', () => {
+    const { state } = makeState();
+    const indices = createGlCustomBuffer(state, 8, GlCustomBufferUsage.INDEX)!;
+    const vertices = createGlCustomBuffer(state, 8, GlCustomBufferUsage.VERTEX)!;
+    withDraw(state, (draw) => {
+      expect(setGlCustomDrawIndexBuffer(draw, indices, 'uint16', 2)).toBe(true);
+      expect(setGlCustomDrawIndexBuffer(draw, indices, 'uint32', 2)).toBe(false);
+      expect(setGlCustomDrawIndexBuffer(draw, indices, 'uint16', 8)).toBe(false);
+      expect(setGlCustomDrawIndexBuffer(draw, vertices, 'uint16', 0)).toBe(false);
+    });
+  });
+});
+
+describe('setGlCustomDrawPipeline', () => {
+  it('applies the program and fixed-function state', () => {
+    const { gl, state } = makeState();
+    const descriptor = makeDescriptor(state, 8);
+    setGlCustomRenderPipelinePrimitive(descriptor, 'triangle-strip', 'back', 'cw');
+    setGlCustomRenderPipelineDepth(descriptor, true, 'less');
+    setGlCustomRenderPipelineBlend(descriptor, 'src-alpha', 'one-minus-src-alpha', 'add', 'one', 'one', 'max');
+    setGlCustomRenderPipelineColorWriteMask(descriptor, GlCustomColorWrite.RED | GlCustomColorWrite.ALPHA);
+    const pipeline = createGlCustomRenderPipeline(state, descriptor)!;
+    withDraw(state, (draw) => {
+      vi.mocked(gl.useProgram).mockClear();
+      expect(setGlCustomDrawPipeline(draw, pipeline)).toBe(true);
+      expect(gl.useProgram).toHaveBeenCalledWith(descriptor.program.native);
+      expect(gl.isEnabled(gl.CULL_FACE)).toBe(true);
+      expect(gl.cullFace).toHaveBeenLastCalledWith(gl.BACK);
+      expect(gl.frontFace).toHaveBeenLastCalledWith(gl.CW);
+      expect(gl.isEnabled(gl.DEPTH_TEST)).toBe(true);
+      expect(gl.depthFunc).toHaveBeenLastCalledWith(gl.LESS);
+      expect(gl.blendFuncSeparate).toHaveBeenLastCalledWith(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
+      expect(gl.blendEquationSeparate).toHaveBeenLastCalledWith(gl.FUNC_ADD, gl.MAX);
+      expect(gl.colorMask).toHaveBeenLastCalledWith(true, false, false, true);
+    });
+  });
+});
+
+describe('setGlCustomDrawScissorRect', () => {
+  it('flips the top-left rectangle to GL rows inside the target', () => {
+    const { gl, state } = makeState();
+    withDraw(state, (draw) => {
+      expect(setGlCustomDrawScissorRect(draw, 2, 3, 4, 5)).toBe(true);
+      expect(gl.scissor).toHaveBeenLastCalledWith(2, 92, 4, 5);
+      expect(setGlCustomDrawScissorRect(draw, 198, 0, 4, 4)).toBe(false);
+      expect(setGlCustomDrawScissorRect(draw, 0, 98, 4, 4)).toBe(false);
+    });
+  });
+});
+
+describe('setGlCustomDrawTexture', () => {
+  it('binds the view range and sampler and restores non-2D targets when the draw ends', () => {
+    const { gl, state } = makeState();
+    const array = makeTexture(state, '2d-array', 2, 3)!;
+    const view = createGlCustomTextureView(array, 1, 2)!;
+    const sampler = createGlCustomSampler(state, createGlCustomSamplerDescriptor('linear', 'repeat'))!;
+    withDraw(state, (draw) => {
+      expect(setGlCustomDrawTexture(draw, 3, view, sampler)).toBe(true);
+      expect(gl.texParameteri).toHaveBeenCalledWith(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_BASE_LEVEL, 1);
+      expect(gl.texParameteri).toHaveBeenCalledWith(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, 2);
+      expect(gl.bindSampler).toHaveBeenLastCalledWith(3, sampler.native);
+      expect(setGlCustomDrawTexture(draw, 16, view, sampler)).toBe(false);
+    });
+    expect(gl.bindSampler).toHaveBeenLastCalledWith(3, null);
+    expect(gl.bindTexture).toHaveBeenCalledWith(gl.TEXTURE_2D_ARRAY, undefined);
+  });
+});
+
+describe('setGlCustomDrawUniformBuffer', () => {
+  it('binds an aligned range and unbinds it when the draw ends', () => {
+    const { gl, state } = makeState();
+    const uniforms = createGlCustomBuffer(state, 512, GlCustomBufferUsage.UNIFORM)!;
+    const vertices = createGlCustomBuffer(state, 512, GlCustomBufferUsage.VERTEX)!;
+    withDraw(state, (draw) => {
+      expect(setGlCustomDrawUniformBuffer(draw, 2, uniforms, 256, 64)).toBe(true);
+      expect(gl.bindBufferRange).toHaveBeenLastCalledWith(gl.UNIFORM_BUFFER, 2, uniforms.native, 256, 64);
+      expect(setGlCustomDrawUniformBuffer(draw, 2, uniforms, 128, 64)).toBe(false);
+      expect(setGlCustomDrawUniformBuffer(draw, 2, uniforms, 256, 512)).toBe(false);
+      expect(setGlCustomDrawUniformBuffer(draw, 24, uniforms, 0, 64)).toBe(false);
+      expect(setGlCustomDrawUniformBuffer(draw, 0, vertices, 0, 64)).toBe(false);
+    });
+    expect(gl.bindBufferBase).toHaveBeenLastCalledWith(gl.UNIFORM_BUFFER, 2, null);
+  });
+});
+
+describe('setGlCustomDrawVertexBuffer', () => {
+  it('needs vertex usage, a slot under the limit and an aligned offset inside the buffer', () => {
+    const { state } = makeState();
+    const vertices = createGlCustomBuffer(state, 16, GlCustomBufferUsage.VERTEX)!;
+    const uniforms = createGlCustomBuffer(state, 16, GlCustomBufferUsage.UNIFORM)!;
+    withDraw(state, (draw) => {
+      expect(setGlCustomDrawVertexBuffer(draw, 3, vertices, 4)).toBe(true);
+      expect(setGlCustomDrawVertexBuffer(draw, 16, vertices, 0)).toBe(false);
+      expect(setGlCustomDrawVertexBuffer(draw, 0, vertices, 2)).toBe(false);
+      expect(setGlCustomDrawVertexBuffer(draw, 0, vertices, 16)).toBe(false);
+      expect(setGlCustomDrawVertexBuffer(draw, 0, uniforms, 0)).toBe(false);
+    });
+  });
+});
+
+describe('setGlCustomDrawViewport', () => {
+  it('flips the top-left viewport to GL rows and resets the depth range at the end', () => {
+    const { gl, state } = makeState();
+    withDraw(state, (draw) => {
+      expect(setGlCustomDrawViewport(draw, 1, 2, 8, 6, 0.25, 0.75)).toBe(true);
+      expect(gl.viewport).toHaveBeenLastCalledWith(1, 92, 8, 6);
+      expect(gl.depthRange).toHaveBeenLastCalledWith(0.25, 0.75);
+      expect(setGlCustomDrawViewport(draw, 0, 0, 0, 6, 0, 1)).toBe(false);
+      expect(setGlCustomDrawViewport(draw, 0, 0, 8, 6, 0.8, 0.2)).toBe(false);
+      expect(setGlCustomDrawViewport(draw, 0, 0, 8, 6, 0, 2)).toBe(false);
+    });
+    expect(gl.depthRange).toHaveBeenLastCalledWith(0, 1);
+  });
+});
+
+describe('setGlCustomRenderPipelineBlend', () => {
+  it('sets separate colour and alpha components', () => {
+    const { state } = makeState();
+    const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+    expect(
+      setGlCustomRenderPipelineBlend(descriptor, 'src-alpha', 'one-minus-src-alpha', 'add', 'one', 'one', 'max'),
+    ).toBe(true);
+    expect(descriptor.blend).toEqual({
+      alpha: { dstFactor: 'one', operation: 'max', srcFactor: 'one' },
+      color: { dstFactor: 'one-minus-src-alpha', operation: 'add', srcFactor: 'src-alpha' },
+    });
+  });
+
+  it('refuses a min or max operation with factors other than one', () => {
+    const { state } = makeState();
+    const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+    expect(setGlCustomRenderPipelineBlend(descriptor, 'one', 'one', 'add', 'src-alpha', 'one', 'min')).toBe(false);
+    expect(descriptor.blend).toBeNull();
+  });
+});
+
+describe('setGlCustomRenderPipelineColorWriteMask', () => {
+  it('sets known channel bits and refuses others', () => {
+    const { state } = makeState();
+    const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+    expect(setGlCustomRenderPipelineColorWriteMask(descriptor, 5)).toBe(true);
+    expect(setGlCustomRenderPipelineColorWriteMask(descriptor, 16)).toBe(false);
+    expect(descriptor.colorWriteMask).toBe(5);
+  });
+});
+
+describe('setGlCustomRenderPipelineDepth', () => {
+  it('sets the depth write and compare function', () => {
+    const { state } = makeState();
+    const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+    expect(setGlCustomRenderPipelineDepth(descriptor, true, 'less-equal')).toBe(true);
+    expect(descriptor.depthWrite).toBe(true);
+    expect(descriptor.depthCompare).toBe('less-equal');
+  });
+});
+
+describe('setGlCustomRenderPipelinePrimitive', () => {
+  it('sets the topology, cull mode and front face', () => {
+    const { state } = makeState();
+    const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
+    expect(setGlCustomRenderPipelinePrimitive(descriptor, 'line-strip', 'back', 'cw')).toBe(true);
+    expect(descriptor).toMatchObject({ cullMode: 'back', frontFace: 'cw', topology: 'line-strip' });
+  });
+});
+
+describe('writeGlCustomBuffer', () => {
+  it('writes aligned ranges inside the buffer and keeps the index copy current', () => {
+    const { gl, state } = makeState();
+    const indices = createGlCustomBuffer(state, 8, GlCustomBufferUsage.INDEX)!;
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    expect(writeGlCustomBuffer(state, indices, 4, bytes)).toBe(true);
+    expect(gl.bufferSubData).toHaveBeenCalledWith(gl.COPY_WRITE_BUFFER, 4, bytes);
+    expect(Array.from(indices.shadow!)).toEqual([0, 0, 0, 0, 1, 2, 3, 4]);
+    expect(writeGlCustomBuffer(state, indices, 6, bytes)).toBe(false);
+    expect(writeGlCustomBuffer(state, indices, 8, bytes)).toBe(false);
+    expect(writeGlCustomBuffer(state, indices, 0, new Uint8Array(0))).toBe(false);
+  });
+});
+
+describe('writeGlCustomTexture', () => {
+  it('writes a region of one level and of cube faces, restoring the unpack alignment', () => {
+    const { gl, state } = makeState();
+    const texture = makeTexture(state, '2d', 1, 2)!;
+    expect(writeGlCustomTexture(state, texture, 1, [0, 0, 0], [4, 4, 1], new Uint8Array(64))).toBe(true);
+    expect(gl.texSubImage2D).toHaveBeenLastCalledWith(
+      gl.TEXTURE_2D,
+      1,
+      0,
+      0,
+      4,
+      4,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      expect.anything(),
+    );
+    expect(gl.pixelStorei).toHaveBeenLastCalledWith(gl.UNPACK_ALIGNMENT, 4);
+    expect(writeGlCustomTexture(state, texture, 1, [1, 0, 0], [4, 4, 1], new Uint8Array(64))).toBe(false);
+    expect(writeGlCustomTexture(state, texture, 0, [0, 0, 0], [4, 4, 1], new Uint8Array(60))).toBe(false);
+    const cube = makeTexture(state, 'cube', 6, 1)!;
+    vi.mocked(gl.texSubImage2D).mockClear();
+    expect(writeGlCustomTexture(state, cube, 0, [0, 0, 2], [8, 8, 2], new Uint8Array(512))).toBe(true);
+    expect(vi.mocked(gl.texSubImage2D).mock.calls.map(([target]) => target)).toEqual([
+      gl.TEXTURE_CUBE_MAP_POSITIVE_X + 2,
+      gl.TEXTURE_CUBE_MAP_POSITIVE_X + 3,
+    ]);
+  });
+});

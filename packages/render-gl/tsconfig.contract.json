@@ -99,6 +99,7 @@
     "src/glContextRuntimeTypes.ts",
     "src/glContextStateTypes.ts",
     "src/glCustomBatchShaderSourceTypes.ts",
+    "src/glCustomDrawResourcesTypes.ts",
     "src/glCustomMaterialShaderSourceTypes.ts",
     "src/glCubeRenderTargetTypes.ts",
     "src/glMeshMaterialRendererTypes.ts",

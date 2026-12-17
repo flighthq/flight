@@ -13,6 +13,7 @@ import {
   endGlCustomDraw,
   endGlRenderPass,
   getGlCustomDrawContext,
+  getGlCustomDrawRenderState,
   getGlCurrentRenderPass,
   registerGlCustomNodeRenderer,
   releaseGlRenderPassHandle,
@@ -463,6 +464,19 @@ describe('getGlCustomDrawContext', () => {
     expect(getGlCustomDrawContext(draw)).toBe(gl);
     endGlCustomDraw(draw);
     expect(getGlCustomDrawContext(draw)).toBeNull();
+    endGlRenderPass(pass);
+  });
+});
+
+describe('getGlCustomDrawRenderState', () => {
+  it('returns the state only while the matching draw is open', () => {
+    const { state } = createGlState();
+    const pass = beginGlRenderPass(state, makeTarget());
+    const draw = beginGlCustomDraw(state)!;
+    expect(getGlCustomDrawRenderState(draw)).toBe(state);
+    expect(getGlCustomDrawRenderState({ gl: draw.gl })).toBeNull();
+    endGlCustomDraw(draw);
+    expect(getGlCustomDrawRenderState(draw)).toBeNull();
     endGlRenderPass(pass);
   });
 });
