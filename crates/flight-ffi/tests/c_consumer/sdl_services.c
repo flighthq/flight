@@ -112,9 +112,24 @@ static int reject_wrong_thread(void *context) {
 int main(int argc, char **argv) {
   CHECK(argc == 2);
   char *home = flight_get_sdl_service_user_folder(0);
-  CHECK(home && home[0] == '/');
+  CHECK(home && *home);
   flight_free_string(home);
   CHECK(!flight_get_sdl_service_user_folder(UINT32_MAX));
+#if defined(__linux__)
+  char *desktop = flight_get_sdl_service_user_folder(1);
+  char *documents = flight_get_sdl_service_user_folder(2);
+  CHECK(desktop && strcmp(desktop, "/tmp/Flight Work Area/") == 0);
+  CHECK(documents && strcmp(documents, "/tmp/Flight My Files/") == 0);
+  flight_free_string(desktop);
+  flight_free_string(documents);
+#endif
+  const char *expected_locales[] = {"fr-CA", "en-US"};
+  for (uint32_t i = 0; i < 2; ++i) {
+    char *tag = flight_get_sdl_service_preferred_locale(i);
+    CHECK(tag && strcmp(tag, expected_locales[i]) == 0);
+    flight_free_string(tag);
+  }
+  CHECK(!flight_get_sdl_service_preferred_locale(2));
   CHECK(!flight_get_sdl_service_preferred_locale(UINT32_MAX));
   CHECK(flight_explain_sdl_service_failure() == NULL);
   CHECK(flight_create_sdl_service_host("relative", "strict-c") == NULL);

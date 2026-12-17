@@ -57,8 +57,17 @@ fn sdl_services_consumer_preserves_clipboard_completion_and_lifetimes() {
         std::process::id()
     ));
     std::fs::create_dir(&root).unwrap();
+    // Use configured names with spaces so guessing $HOME/Desktop or Documents cannot pass.
+    #[cfg(target_os = "linux")]
+    std::fs::write(
+        root.join("user-dirs.dirs"),
+        "XDG_DESKTOP_DIR=\"/tmp/Flight Work Area\"\nXDG_DOCUMENTS_DIR=\"/tmp/Flight My Files\"\n",
+    )
+    .unwrap();
     let result = Command::new(&consumer.executable)
         .arg(root.canonicalize().unwrap())
+        .env("XDG_CONFIG_HOME", &root)
+        .env("SDL_PREFERRED_LOCALES", "fr_CA,en_US")
         .env("SDL_AUDIO_DRIVER", "dummy")
         .env("SDL_AUDIODRIVER", "dummy")
         .env("SDL_VIDEO_DRIVER", "dummy")
