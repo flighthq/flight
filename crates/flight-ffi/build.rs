@@ -3361,12 +3361,12 @@ fn emit_enum_payload_readers(
         let reader = format!("flight_get_{snake}_{}", type_name_snake_case(variant));
         let (params, ret, empty, body, docs) = if is_scalar(ty) {
             (
-                format!(", out: *mut {ty}"),
+                format!(", out_0: *mut {ty}"),
                 "bool".to_string(),
                 "false".to_string(),
-                "if !out.is_null() { unsafe { *out = *payload; } }\n        true".to_string(),
+                "if !out_0.is_null() { unsafe { *out_0 = *payload; } }\n        true".to_string(),
                 format!(
-                    "#[doc = \"flight-ffi contract|Writes the {variant} payload to out and returns true when value is {variant}; otherwise, or for NULL, returns false.\"]\n"
+                    "#[doc = \"flight-ffi contract|Writes the {variant} payload to out_0 and returns true when value is {variant}; otherwise, or for NULL, returns false.\"]\n"
                 ),
             )
         } else if ty == "String" {

@@ -1,11 +1,21 @@
 //! Pins the HashLink carriers `native_bindings.rs` writes into `flight_hl.c` and `flight_ffi.h`.
-//! Scalar tuple outputs (`out_0`, `out_1`, ...) and complete `Option<scalar>` field getter quartets
+//! Scalar tuple and variant outputs (`out_0`, `out_1`, ...) and complete `Option<scalar>` field getter quartets
 //! are typed `_REF` pointers that match the generated `hl.Ref<T>` externs; every other pointer,
 //! including scalar slices and fixed-array outputs, stays an opaque `_BYTES` carrier that matches
 //! `hl.Bytes`.
 
 use std::fs;
 use std::path::Path;
+
+#[test]
+fn scalar_shape_command_payloads_are_typed_outputs() {
+    let (header, shim) = generated();
+    for (variant, c, hl) in [("number", "double", "_F64"), ("boolean", "bool", "_BOOL")] {
+        let name = format!("flight_get_shape_command_token_{variant}");
+        assert_line(&header, &format!("bool {name}(void * arg0, {c} * arg1);"));
+        assert_line(&shim, &format!("DEFINE_PRIM(_BOOL, {name}, _BYTES _REF({hl}));"));
+    }
+}
 
 #[test]
 fn hashlink_c_exports_the_same_physical_abi_as_the_primitive_table() {
@@ -210,7 +220,7 @@ fn random_gaussian_pair_outputs_are_typed_f64_hashlink_references() {
         &shim,
         "DEFINE_PRIM(_VOID, flight_random_gaussian_pair, _BYTES _BYTES _F64 _F64 _REF(_F64) _REF(_F64));",
     );
-    // Outside the complete Option-field quartets below, only tuple and outcome-reason outputs are
+    // Outside the complete Option-field quartets below, only tuple, variant and outcome-reason outputs are
     // references; a new `_REF` carrier must be a deliberate ABI change.
     let mut references: Vec<_> = shim
         .lines()
@@ -245,8 +255,21 @@ fn random_gaussian_pair_outputs_are_typed_f64_hashlink_references() {
         [
             "DEFINE_PRIM(_BOOL, flight_announce_accessibility, _BYTES _BYTES _I32 _REF(_I32));",
             "DEFINE_PRIM(_BOOL, flight_clear_accessibility_tree, _BYTES _REF(_I32));",
+            "DEFINE_PRIM(_BOOL, flight_get_amf_value_boolean, _BYTES _REF(_BOOL));",
+            "DEFINE_PRIM(_BOOL, flight_get_amf_value_date, _BYTES _REF(_F64));",
+            "DEFINE_PRIM(_BOOL, flight_get_amf_value_integer, _BYTES _REF(_I32));",
+            "DEFINE_PRIM(_BOOL, flight_get_amf_value_number, _BYTES _REF(_F64));",
             "DEFINE_PRIM(_BOOL, flight_get_index_range_for_cluster, _BYTES _I32 _I32 _REF(_I32) _REF(_I32));",
             "DEFINE_PRIM(_BOOL, flight_get_path_last_point, _BYTES _REF(_F64) _REF(_F64));",
+            "DEFINE_PRIM(_BOOL, flight_get_log_value_bool, _BYTES _REF(_BOOL));",
+            "DEFINE_PRIM(_BOOL, flight_get_log_value_number, _BYTES _REF(_F64));",
+            "DEFINE_PRIM(_BOOL, flight_get_scene_document_yaml_subset_value_boolean, _BYTES _REF(_BOOL));",
+            "DEFINE_PRIM(_BOOL, flight_get_scene_document_yaml_subset_value_number, _BYTES _REF(_F64));",
+            "DEFINE_PRIM(_BOOL, flight_get_shape_command_token_boolean, _BYTES _REF(_BOOL));",
+            "DEFINE_PRIM(_BOOL, flight_get_shape_command_token_number, _BYTES _REF(_F64));",
+            "DEFINE_PRIM(_BOOL, flight_get_snapshot_value_bool, _BYTES _REF(_BOOL));",
+            "DEFINE_PRIM(_BOOL, flight_get_snapshot_value_number, _BYTES _REF(_F64));",
+            "DEFINE_PRIM(_BOOL, flight_get_timeline_frame_arg_frame, _BYTES _REF(_I32));",
             "DEFINE_PRIM(_BOOL, flight_remove_accessibility_node, _BYTES _BYTES _REF(_I32));",
             "DEFINE_PRIM(_BOOL, flight_set_accessibility_focus, _BYTES _BYTES _REF(_I32));",
             "DEFINE_PRIM(_BOOL, flight_set_accessibility_node, _BYTES _BYTES _REF(_I32));",

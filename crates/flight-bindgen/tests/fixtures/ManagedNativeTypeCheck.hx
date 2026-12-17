@@ -60,6 +60,16 @@ class ManagedNativeTypeCheck {
 		var byName = ["commands" => arrays[0]];
 		var object = {commands: byName.get("commands")};
 		if (NativeVec.vecShapeCommandTokenLen(object.commands) != 0) throw "expected empty list";
+		var token = NativeCreate.createShapeCommandTokenFromNumber(42.5);
+		if (!NativeVec.vecShapeCommandTokenPush(object.commands, token)) throw "push failed";
+		NativeFree.freeShapeCommandToken(token);
+		var borrowed = NativeVec.vecShapeCommandTokenGet(commands, 0);
+		var number = new flight.nativeapi.Handles.Out<Float>(0.0);
+		if (!NativeGet.getShapeCommandTokenNumber(borrowed, number) || number.value != 42.5)
+			throw "number did not round trip";
+		var flag = new flight.nativeapi.Handles.Out<Bool>(true);
+		if (NativeGet.getShapeCommandTokenBoolean(borrowed, flag) || !flag.value)
+			throw "wrong variant changed output";
 		NativeVec.vecShapeCommandTokenFree(commands);
 		var pass = NativeBegin.beginWgpuRenderPass(null, null, null);
 		if (pass != null) throw "invalid pass accepted";
