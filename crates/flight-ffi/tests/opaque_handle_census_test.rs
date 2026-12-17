@@ -1437,11 +1437,13 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
         + INTERACTION_SIGNAL_GENERATED_SOURCES
         + BACKEND_SCAN_GENERATED_SOURCES
         + ROOT_DISCOVERY_GENERATED_SOURCES;
-    // The GL scan without SDL also sees the borrowed WGPU blend constant and immediate
-    // commands and their detached recorder forms. Only count these while the draw-token
-    // bridge owns them.
+    // The GL scan without SDL also sees the borrowed GL and WGPU blend constant and WGPU
+    // immediate commands and their detached recorder forms. Only count these while the
+    // draw-token bridges own them.
     let bridged_command_skips = if cfg!(feature = "gl") && !cfg!(feature = "host-sdl") {
         [
+            "no_ts_public_export(set_gl_custom_draw_blend_constant)",
+            "no_ts_public_export(set_gl_custom_draw_recorder_blend_constant)",
             "no_ts_public_export(set_wgpu_custom_draw_blend_constant)",
             "no_ts_public_export(set_wgpu_custom_draw_immediates)",
             "no_ts_public_export(set_wgpu_custom_draw_recorder_blend_constant)",

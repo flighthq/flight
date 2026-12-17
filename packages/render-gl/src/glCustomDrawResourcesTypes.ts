@@ -228,6 +228,7 @@ export interface GlCustomDrawBindings {
   pipeline: GlCustomRenderPipeline | null;
   savedArrayBuffer: WebGLBuffer | null | undefined;
   savedTextureBindings: [unit: number, target: number, texture: WebGLTexture | null][];
+  touchedBlendConstant: boolean;
   touchedDepthRange: boolean;
   touchedSamplerUnits: number[];
   touchedUniformBindings: number[];

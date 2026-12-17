@@ -11,6 +11,7 @@ describe('getGlCustomDrawBindings', () => {
       pipeline: null,
       savedArrayBuffer: undefined,
       savedTextureBindings: [],
+      touchedBlendConstant: false,
       touchedDepthRange: false,
       touchedSamplerUnits: [],
       touchedUniformBindings: [],
@@ -43,6 +44,7 @@ describe('restoreGlCustomDrawBindings', () => {
     bindings.touchedUniformBindings.push(4);
     bindings.savedTextureBindings.push([5, gl.TEXTURE_3D, texture]);
     bindings.savedArrayBuffer = arrayBuffer;
+    bindings.touchedBlendConstant = true;
     bindings.touchedDepthRange = true;
     bindings.vertexArray = vertexArray;
     restoreGlCustomDrawBindings(draw);
@@ -51,17 +53,19 @@ describe('restoreGlCustomDrawBindings', () => {
     expect(gl.bindTexture).toHaveBeenCalledWith(gl.TEXTURE_3D, texture);
     expect(gl.activeTexture).toHaveBeenLastCalledWith(gl.TEXTURE2);
     expect(gl.bindBuffer).toHaveBeenCalledWith(gl.ARRAY_BUFFER, arrayBuffer);
+    expect(gl.blendColor).toHaveBeenCalledWith(0, 0, 0, 0);
     expect(gl.depthRange).toHaveBeenCalledWith(0, 1);
     expect(gl.deleteVertexArray).toHaveBeenCalledWith(vertexArray);
     expect(getGlCustomDrawBindings(draw).vertexArray).toBeNull();
   });
 
-  it('leaves the depth range alone when the draw did not set one', () => {
+  it('leaves the blend constant and depth range alone when the draw did not set them', () => {
     const gl = makeGL();
     const draw: GlCustomDraw = { gl };
     getGlCustomDrawBindings(draw).touchedSamplerUnits.push(1);
     restoreGlCustomDrawBindings(draw);
     expect(gl.bindSampler).toHaveBeenCalledWith(1, null);
+    expect(gl.blendColor).not.toHaveBeenCalled();
     expect(gl.depthRange).not.toHaveBeenCalled();
   });
 });

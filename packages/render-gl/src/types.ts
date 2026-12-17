@@ -191,6 +191,7 @@ type GlContextMember =
   | 'bindSampler'
   | 'bindTexture'
   | 'bindVertexArray'
+  | 'blendColor'
   | 'blendEquation'
   | 'blendEquationSeparate'
   | 'blendFunc'

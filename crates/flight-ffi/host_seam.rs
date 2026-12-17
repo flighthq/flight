@@ -4408,6 +4408,15 @@ pub unsafe extern "C" fn flight_free_gl_custom_draw(draw: *mut FfiGlCustomDraw) 
 }"#,
     },
     HostWrapper {
+        name: "flight_set_gl_custom_draw_blend_constant",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records the colour the constant blend factors read for later draws and returns true. Flight sets no blend constant of its own and resets it to zero when the draw ends. A NULL, forged, stale, other-thread or ended token or a non-finite channel returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gl_custom_draw_blend_constant(draw: *mut FfiGlCustomDraw, red: f32, green: f32, blue: f32, alpha: f32) -> bool {
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::set_gl_custom_draw_recorder_blend_constant(recorder, red, green, blue, alpha)).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
         name: "flight_set_gl_custom_draw_index_buffer",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Records buffer from offset as the index buffer of later indexed draws and returns true. format is 0 Uint16 or 1 Uint32. buffer needs index usage and offset is aligned to the index size inside it. A NULL, forged, stale, other-thread or ended token, a NULL or released buffer, an unknown format or a bad offset returns false and records nothing."]

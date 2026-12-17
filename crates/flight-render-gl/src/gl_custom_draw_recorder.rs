@@ -16,10 +16,11 @@ use crate::{
     GlCustomRenderPipeline, GlCustomSampler, GlCustomTextureView, GlRenderPass,
     can_bind_gl_custom_index_buffer, can_bind_gl_custom_texture, can_bind_gl_custom_uniform_buffer,
     can_bind_gl_custom_vertex_buffer, can_draw_gl_custom, can_draw_gl_custom_indexed,
-    can_set_gl_custom_scissor_rect, can_set_gl_custom_viewport, draw_gl_custom,
-    draw_gl_custom_indexed, get_gl_current_render_pass, get_gl_custom_draw_limits,
-    get_gl_custom_draw_render_state, set_gl_custom_draw_index_buffer, set_gl_custom_draw_pipeline,
-    set_gl_custom_draw_scissor_rect, set_gl_custom_draw_texture, set_gl_custom_draw_uniform_buffer,
+    can_set_gl_custom_blend_constant, can_set_gl_custom_scissor_rect, can_set_gl_custom_viewport,
+    draw_gl_custom, draw_gl_custom_indexed, get_gl_current_render_pass, get_gl_custom_draw_limits,
+    get_gl_custom_draw_render_state, set_gl_custom_draw_blend_constant,
+    set_gl_custom_draw_index_buffer, set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect,
+    set_gl_custom_draw_texture, set_gl_custom_draw_uniform_buffer,
     set_gl_custom_draw_vertex_buffer, set_gl_custom_draw_viewport,
 };
 
@@ -32,6 +33,7 @@ pub struct GlCustomDrawRecorder {
 }
 
 enum GlCustomDrawCommand {
+    BlendConstant(f32, f32, f32, f32),
     Draw(u32, u32, u32, u32),
     DrawIndexed(u32, u32, u32, i32, u32),
     IndexBuffer(GlCustomBuffer, GlCustomIndexFormat, u64),
@@ -140,6 +142,9 @@ pub fn encode_gl_custom_draw_recorder(
     let mut replayed = true;
     for command in recorder.commands.drain(..) {
         replayed &= match command {
+            GlCustomDrawCommand::BlendConstant(red, green, blue, alpha) => {
+                set_gl_custom_draw_blend_constant(draw, red, green, blue, alpha)
+            }
             GlCustomDrawCommand::Draw(vertices, instances, first_vertex, first_instance) => {
                 draw_gl_custom(draw, vertices, instances, first_vertex, first_instance)
             }
@@ -169,6 +174,25 @@ pub fn encode_gl_custom_draw_recorder(
     }
     recorder.bindings = GlCustomDrawBindings::default();
     return replayed;
+}
+
+/// Records the colour the constant blend factors read for later draws; see
+/// [`crate::set_gl_custom_draw_blend_constant`].
+// flight-lint: allow(conform-extra) the detached form of set_gl_custom_draw_blend_constant the C bridge records through
+pub fn set_gl_custom_draw_recorder_blend_constant(
+    recorder: &mut GlCustomDrawRecorder,
+    red: f32,
+    green: f32,
+    blue: f32,
+    alpha: f32,
+) -> bool {
+    if !can_set_gl_custom_blend_constant(red, green, blue, alpha) {
+        return false;
+    }
+    recorder
+        .commands
+        .push(GlCustomDrawCommand::BlendConstant(red, green, blue, alpha));
+    return true;
 }
 
 /// Records `buffer` from `offset` as the index buffer of later indexed draws; see

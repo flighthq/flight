@@ -11,6 +11,7 @@ export function getGlCustomDrawBindings(draw: GlCustomDraw): GlCustomDrawBinding
       pipeline: null,
       savedArrayBuffer: undefined,
       savedTextureBindings: [],
+      touchedBlendConstant: false,
       touchedDepthRange: false,
       touchedSamplerUnits: [],
       touchedUniformBindings: [],
@@ -23,8 +24,8 @@ export function getGlCustomDrawBindings(draw: GlCustomDraw): GlCustomDrawBinding
 }
 
 // Restores what a custom draw's commands bound outside Flight's tracked bracket — sampler objects,
-// uniform buffer bindings, non-2D texture targets, the array buffer and the depth range — and deletes
-// the draw's vertex array. Runs before the bracket restores Flight's tracked state. A draw whose
+// uniform buffer bindings, non-2D texture targets, the array buffer, the blend constant and the depth
+// range — and deletes the draw's vertex array. Runs before the bracket restores Flight's tracked state. A draw whose
 // commands bound nothing makes no GL call.
 export function restoreGlCustomDrawBindings(draw: GlCustomDraw): void {
   const bindings = _bindings.get(draw);
@@ -42,6 +43,7 @@ export function restoreGlCustomDrawBindings(draw: GlCustomDraw): void {
     gl.activeTexture(active);
   }
   if (bindings.savedArrayBuffer !== undefined) gl.bindBuffer(gl.ARRAY_BUFFER, bindings.savedArrayBuffer);
+  if (bindings.touchedBlendConstant) gl.blendColor(0, 0, 0, 0);
   if (bindings.touchedDepthRange) gl.depthRange(0, 1);
   if (bindings.vertexArray !== null) gl.deleteVertexArray(bindings.vertexArray);
 }

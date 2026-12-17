@@ -21,12 +21,12 @@ use flight_render_gl::{
     destroy_gl_custom_texture_view, draw_gl_custom, draw_gl_custom_indexed, end_gl_custom_draw,
     end_gl_render_pass, explain_gl_custom_shader_program, flush_gl_delete_queue,
     generate_gl_custom_texture_mipmaps, get_gl_custom_texture_descriptor,
-    set_gl_custom_draw_index_buffer, set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect,
-    set_gl_custom_draw_texture, set_gl_custom_draw_uniform_buffer,
-    set_gl_custom_draw_vertex_buffer, set_gl_custom_draw_viewport,
-    set_gl_custom_render_pipeline_blend, set_gl_custom_render_pipeline_color_write_mask,
-    set_gl_custom_render_pipeline_depth, set_gl_custom_render_pipeline_primitive,
-    write_gl_custom_buffer, write_gl_custom_texture,
+    set_gl_custom_draw_blend_constant, set_gl_custom_draw_index_buffer,
+    set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect, set_gl_custom_draw_texture,
+    set_gl_custom_draw_uniform_buffer, set_gl_custom_draw_vertex_buffer,
+    set_gl_custom_draw_viewport, set_gl_custom_render_pipeline_blend,
+    set_gl_custom_render_pipeline_color_write_mask, set_gl_custom_render_pipeline_depth,
+    set_gl_custom_render_pipeline_primitive, write_gl_custom_buffer, write_gl_custom_texture,
 };
 
 use crate::gl_test_helper::{
@@ -702,7 +702,7 @@ mod draw_gl_custom {
     }
 
     #[test]
-    fn restores_sampler_uniform_and_depth_range_bindings_and_deletes_its_vertex_array() {
+    fn restores_the_bindings_outside_the_bracket_and_deletes_its_vertex_array() {
         let mut state = make_state();
         let pipeline = make_pipeline(&state, 8);
         let vertices = make_vertex_buffer(&state, 24);
@@ -720,9 +720,13 @@ mod draw_gl_custom {
             assert!(set_gl_custom_draw_viewport(
                 draw, 0.0, 0.0, 4.0, 4.0, 0.25, 0.75
             ));
+            assert!(set_gl_custom_draw_blend_constant(
+                draw, 0.5, 0.25, 1.0, 0.75
+            ));
             assert!(draw_gl_custom(draw, 3, 1, 0, 0));
         });
         assert_eq!(last_call("bind_sampler").integers, vec![3, 0]);
+        assert_eq!(last_call("blend_color").floats, vec![0.0, 0.0, 0.0, 0.0]);
         assert_eq!(
             last_call("bind_buffer_base").integers,
             vec![i64::from(glow::UNIFORM_BUFFER), 2, 0]
@@ -734,7 +738,7 @@ mod draw_gl_custom {
     }
 
     #[test]
-    fn leaves_the_depth_range_alone_when_the_draw_did_not_set_one() {
+    fn leaves_the_depth_range_and_blend_constant_alone_when_the_draw_did_not_set_them() {
         let mut state = make_state();
         let pipeline = make_pipeline(&state, 8);
         let vertices = make_vertex_buffer(&state, 24);
@@ -745,6 +749,7 @@ mod draw_gl_custom {
             assert!(draw_gl_custom(draw, 3, 1, 0, 0));
         });
         assert_eq!(calls_named("depth_range_f"), 0);
+        assert_eq!(calls_named("blend_color"), 0);
     }
 }
 
@@ -849,6 +854,38 @@ mod get_gl_custom_texture_descriptor {
         let descriptor = get_gl_custom_texture_descriptor(&texture);
         assert_eq!(descriptor.depth_or_array_layers, 3);
         assert_eq!(descriptor.mip_level_count, 2);
+    }
+}
+
+mod set_gl_custom_draw_blend_constant {
+    use super::*;
+
+    #[test]
+    fn sets_a_finite_constant_and_refuses_a_non_finite_channel() {
+        let mut state = make_state();
+        with_draw(&mut state, |draw| {
+            clear_calls();
+            assert!(set_gl_custom_draw_blend_constant(
+                draw, 0.5, 0.25, 1.0, 0.75
+            ));
+            assert_eq!(last_call("blend_color").floats, vec![0.5, 0.25, 1.0, 0.75]);
+            clear_calls();
+            assert!(!set_gl_custom_draw_blend_constant(
+                draw,
+                f32::NAN,
+                0.0,
+                0.0,
+                1.0
+            ));
+            assert!(!set_gl_custom_draw_blend_constant(
+                draw,
+                0.0,
+                0.0,
+                f32::INFINITY,
+                1.0
+            ));
+            assert_eq!(calls_named("blend_color"), 0);
+        });
     }
 }
 

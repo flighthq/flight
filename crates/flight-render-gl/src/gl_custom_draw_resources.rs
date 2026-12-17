@@ -316,6 +316,7 @@ pub struct GlCustomDrawBindings {
     saved_array_buffer: Option<Option<NativeBuffer>>,
     touched_uniform_bindings: Vec<u32>,
     touched_sampler_units: Vec<u32>,
+    touched_blend_constant: bool,
     touched_depth_range: bool,
     vertex_array: Option<glow::NativeVertexArray>,
 }
@@ -1059,6 +1060,18 @@ pub(crate) fn can_draw_gl_custom_indexed(
     );
 }
 
+// Whether every channel of a blend constant is finite.
+pub(crate) fn can_set_gl_custom_blend_constant(
+    red: f32,
+    green: f32,
+    blue: f32,
+    alpha: f32,
+) -> bool {
+    return [red, green, blue, alpha]
+        .iter()
+        .all(|channel| channel.is_finite());
+}
+
 // Whether a scissor rectangle from the target's top-left corner lies inside the target.
 pub(crate) fn can_set_gl_custom_scissor_rect(
     limits: &GlCustomDrawLimits,
@@ -1517,8 +1530,8 @@ fn is_blend_component_valid(component: GlCustomBlendComponent) -> bool {
 }
 
 /// Restores the bindings a custom draw's commands made outside Flight's tracked bracket: sampler
-/// objects, uniform buffer bindings, non-2D texture targets, the array buffer and a set depth range,
-/// and deletes the draw's vertex array. Runs before the bracket restores Flight's tracked state.
+/// objects, uniform buffer bindings, non-2D texture targets, the array buffer, a set blend constant
+/// and a set depth range, and deletes the draw's vertex array. Runs before the bracket restores Flight's tracked state.
 pub(crate) fn restore_gl_custom_draw_bindings(
     gl: &glow::Context,
     bindings: &mut GlCustomDrawBindings,
@@ -1543,6 +1556,9 @@ pub(crate) fn restore_gl_custom_draw_bindings(
         if let Some(buffer) = bindings.saved_array_buffer.take() {
             gl.bind_buffer(glow::ARRAY_BUFFER, buffer);
         }
+        if bindings.touched_blend_constant {
+            gl.blend_color(0.0, 0.0, 0.0, 0.0);
+        }
         if bindings.touched_depth_range {
             gl.depth_range_f32(0.0, 1.0);
         }
@@ -1551,6 +1567,28 @@ pub(crate) fn restore_gl_custom_draw_bindings(
         enqueue_gl_custom_deletion(delete_queue, GlDeletion::VertexArray(vertex_array));
     }
     *bindings = GlCustomDrawBindings::default();
+}
+
+/// Sets the colour the constant blend factors read for later draws and returns true (TS
+/// `setGlCustomDrawBlendConstant`). Flight sets no blend constant of its own, so the draw's end
+/// resets it to GL's initial zero. A non-finite channel returns false and sets nothing.
+pub fn set_gl_custom_draw_blend_constant(
+    draw: &mut GlCustomDraw<'_>,
+    red: f32,
+    green: f32,
+    blue: f32,
+    alpha: f32,
+) -> bool {
+    if !can_set_gl_custom_blend_constant(red, green, blue, alpha) {
+        return false;
+    }
+    let gl = &get_gl_custom_draw_render_state(draw).gl;
+    // SAFETY: the blend constant is reset when the custom draw ends.
+    unsafe {
+        gl.blend_color(red, green, blue, alpha);
+    }
+    draw.bindings.touched_blend_constant = true;
+    return true;
 }
 
 /// Binds `buffer` from `offset` as the index buffer of later indexed draws. The buffer needs index

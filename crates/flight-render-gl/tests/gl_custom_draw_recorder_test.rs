@@ -12,11 +12,11 @@ use flight_render_gl::{
     create_gl_custom_texture_descriptor, create_gl_custom_texture_view,
     create_gl_screen_render_target, draw_gl_custom_draw_recorder,
     draw_gl_custom_draw_recorder_indexed, encode_gl_custom_draw_recorder, end_gl_custom_draw,
-    end_gl_render_pass, set_gl_custom_draw_recorder_index_buffer,
-    set_gl_custom_draw_recorder_pipeline, set_gl_custom_draw_recorder_scissor_rect,
-    set_gl_custom_draw_recorder_texture, set_gl_custom_draw_recorder_uniform_buffer,
-    set_gl_custom_draw_recorder_vertex_buffer, set_gl_custom_draw_recorder_viewport,
-    write_gl_custom_buffer,
+    end_gl_render_pass, set_gl_custom_draw_recorder_blend_constant,
+    set_gl_custom_draw_recorder_index_buffer, set_gl_custom_draw_recorder_pipeline,
+    set_gl_custom_draw_recorder_scissor_rect, set_gl_custom_draw_recorder_texture,
+    set_gl_custom_draw_recorder_uniform_buffer, set_gl_custom_draw_recorder_vertex_buffer,
+    set_gl_custom_draw_recorder_viewport, write_gl_custom_buffer,
 };
 
 use crate::gl_test_helper::{calls_named, calls_with, clear_calls, make_state};
@@ -231,6 +231,31 @@ mod encode_gl_custom_draw_recorder {
         assert_eq!(calls_named("use_program"), 0);
         end_gl_custom_draw(draw);
         end_gl_render_pass(&mut state, &pass).unwrap();
+    }
+}
+
+mod set_gl_custom_draw_recorder_blend_constant {
+    use super::*;
+
+    #[test]
+    fn refuses_a_non_finite_channel_and_sets_the_constant_when_replayed() {
+        let mut state = make_state();
+        let encoded = record_and_encode(&mut state, |recorder| {
+            assert!(!set_gl_custom_draw_recorder_blend_constant(
+                recorder,
+                0.0,
+                f32::NAN,
+                0.0,
+                1.0
+            ));
+            assert!(set_gl_custom_draw_recorder_blend_constant(
+                recorder, 0.5, 0.25, 1.0, 0.75
+            ));
+        });
+        assert!(encoded);
+        let calls = calls_with("blend_color");
+        assert_eq!(calls[0].floats, vec![0.5, 0.25, 1.0, 0.75]);
+        assert_eq!(calls.last().unwrap().floats, vec![0.0, 0.0, 0.0, 0.0]);
     }
 }
 

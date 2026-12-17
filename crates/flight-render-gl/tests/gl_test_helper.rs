@@ -492,6 +492,7 @@ fn load(name: &str) -> *const c_void {
         "glUniformBlockBinding" => gl_uniform_block_binding as *const (),
         "glTexStorage2D" => gl_tex_storage_2d as *const (),
         "glDepthRangef" => gl_depth_range_f as *const (),
+        "glBlendColor" => gl_blend_color as *const (),
         _ => std::ptr::null(),
     };
     return pointer.cast();
@@ -833,6 +834,16 @@ unsafe extern "system" fn gl_tex_storage_2d(
             height.into(),
         ],
         &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+
+unsafe extern "system" fn gl_blend_color(red: f32, green: f32, blue: f32, alpha: f32) {
+    record_call(
+        "blend_color",
+        &[],
+        &[red, green, blue, alpha],
         Vec::new(),
         String::new(),
     );

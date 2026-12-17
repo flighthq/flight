@@ -33,6 +33,7 @@ import {
   explainGlCustomShaderProgram,
   generateGlCustomTextureMipmaps,
   getGlCustomTextureDescriptor,
+  setGlCustomDrawBlendConstant,
   setGlCustomDrawIndexBuffer,
   setGlCustomDrawPipeline,
   setGlCustomDrawScissorRect,
@@ -511,6 +512,21 @@ describe('getGlCustomTextureDescriptor', () => {
     expect(descriptor).toEqual(createGlCustomTextureDescriptor('cube', 'rgba8unorm', 8, 8, 6, 2));
     descriptor.width = 1;
     expect(texture.descriptor.width).toBe(8);
+  });
+});
+
+describe('setGlCustomDrawBlendConstant', () => {
+  it('sets a finite constant, refuses a non-finite channel and resets the constant at the end', () => {
+    const { gl, state } = makeState();
+    withDraw(state, (draw) => {
+      expect(setGlCustomDrawBlendConstant(draw, 0.5, 0.25, 1, 0.75)).toBe(true);
+      expect(gl.blendColor).toHaveBeenLastCalledWith(0.5, 0.25, 1, 0.75);
+      vi.mocked(gl.blendColor).mockClear();
+      expect(setGlCustomDrawBlendConstant(draw, Number.NaN, 0, 0, 1)).toBe(false);
+      expect(setGlCustomDrawBlendConstant(draw, 0, 0, Number.POSITIVE_INFINITY, 1)).toBe(false);
+      expect(gl.blendColor).not.toHaveBeenCalled();
+    });
+    expect(gl.blendColor).toHaveBeenLastCalledWith(0, 0, 0, 0);
   });
 });
 

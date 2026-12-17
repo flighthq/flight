@@ -23,6 +23,7 @@ protected:
   - getGlCustomDrawBindings
   - getGlCustomDrawRenderState
   - restoreGlCustomDrawBindings
+  - setGlCustomDrawBlendConstant
   - setGlCustomDrawIndexBuffer
   - setGlCustomDrawPipeline
   - setGlCustomDrawScissorRect

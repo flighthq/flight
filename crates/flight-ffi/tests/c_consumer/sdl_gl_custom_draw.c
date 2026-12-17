@@ -4,10 +4,12 @@
  * draw inside a Flight pass that cleared the window blue, records an indexed quad scissored to the
  * top half of the window, and ends the draw so Flight replays it. The frame is read back and checked
  * pixel by pixel: the top half holds the two texels tinted by the uniform, the bottom half keeps
- * Flight's blue.
+ * Flight's blue. A second pipeline then blends the bottom-left quarter by the caller's blend
+ * constant alone, scaling the blue there by the constant's blue channel.
  *
  * Prints a skip line when SDL cannot open a GL window. */
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -43,6 +45,9 @@ enum {
   USAGE_UNIFORM = 4,
   TINT_BINDING = 2,
   IMAGE_UNIT = 3,
+  BLEND_ZERO = 0,
+  BLEND_CONSTANT = 11,
+  BLEND_ADD = 0,
 };
 
 static const char VERTEX_SOURCE[] =
@@ -117,6 +122,11 @@ int main(void) {
   CHECK(flight_append_gl_custom_render_pipeline_texture_unit(descriptor, "u_image", IMAGE_UNIT));
   void *pipeline = flight_create_gl_custom_render_pipeline(state, descriptor);
   CHECK(pipeline != NULL);
+  /* The same descriptor blended as destination * constant, ignoring what the shader writes. */
+  CHECK(flight_set_gl_custom_render_pipeline_blend(descriptor, BLEND_ZERO, BLEND_CONSTANT, BLEND_ADD,
+                                                   BLEND_ZERO, BLEND_CONSTANT, BLEND_ADD));
+  void *constant_pipeline = flight_create_gl_custom_render_pipeline(state, descriptor);
+  CHECK(constant_pipeline != NULL);
   /* The pipeline holds the program: releasing both handles keeps the pipeline drawable. */
   flight_free_gl_custom_render_pipeline_descriptor(descriptor);
   flight_free_gl_custom_shader_program(program);
@@ -182,6 +192,11 @@ int main(void) {
   CHECK(!flight_draw_gl_custom_indexed(draw, 8, 1, 0, 0, 0));
   CHECK(!flight_draw_gl_custom(draw, 5, 1, 0, 0));
   CHECK(flight_draw_gl_custom_indexed(draw, 6, 1, 0, 0, 0));
+  CHECK(flight_set_gl_custom_draw_pipeline(draw, constant_pipeline));
+  CHECK(!flight_set_gl_custom_draw_blend_constant(draw, 1.0f, NAN, 0.5f, 1.0f));
+  CHECK(flight_set_gl_custom_draw_blend_constant(draw, 1.0f, 1.0f, 0.5f, 1.0f));
+  CHECK(flight_set_gl_custom_draw_scissor_rect(draw, 0, HEIGHT / 2, WIDTH / 2, HEIGHT / 2));
+  CHECK(flight_draw_gl_custom_indexed(draw, 6, 1, 0, 0, 0));
   CHECK(flight_end_gl_custom_draw(draw));
   /* An ended draw records and replays nothing more. */
   CHECK(!flight_draw_gl_custom_indexed(draw, 6, 1, 0, 0, 0));
@@ -197,8 +212,11 @@ int main(void) {
   CHECK(pixel_is(frame, 2, 2, 128, 0, 0));
   CHECK(pixel_is(frame, WIDTH - 3, 2, 0, 255, 0));
   CHECK(pixel_is(frame, 2, HEIGHT / 2 - 1, 128, 0, 0));
-  /* Bottom half: the scissor kept Flight's clear. */
-  CHECK(pixel_is(frame, 2, HEIGHT / 2, 0, 0, 255));
+  /* Bottom left: the blue clear scaled by the blend constant's blue channel. */
+  CHECK(pixel_is(frame, 2, HEIGHT / 2, 0, 0, 128));
+  CHECK(pixel_is(frame, WIDTH / 2 - 1, HEIGHT - 2, 0, 0, 128));
+  /* Bottom right: both scissors kept Flight's clear. */
+  CHECK(pixel_is(frame, WIDTH / 2, HEIGHT / 2, 0, 0, 255));
   CHECK(pixel_is(frame, WIDTH - 3, HEIGHT - 2, 0, 0, 255));
   CHECK(flight_present_sdl_host_gl(host));
 
@@ -208,6 +226,7 @@ int main(void) {
   flight_free_gl_custom_buffer(uniform_buffer);
   flight_free_gl_custom_buffer(index_buffer);
   flight_free_gl_custom_buffer(vertex_buffer);
+  flight_free_gl_custom_render_pipeline(constant_pipeline);
   flight_free_gl_custom_render_pipeline(pipeline);
   flight_free_gl_screen_render_target(target);
   flight_free_gl_render_state(state);

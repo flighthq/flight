@@ -483,6 +483,23 @@ export function getGlCustomTextureDescriptor(texture: GlCustomTexture): GlCustom
   return { ...texture.descriptor };
 }
 
+// Sets the colour the constant blend factors read for later draws. Flight sets no blend constant of its
+// own, so the draw's end resets it to GL's initial zero. A non-finite channel returns false and sets
+// nothing.
+export function setGlCustomDrawBlendConstant(
+  draw: GlCustomDraw,
+  red: number,
+  green: number,
+  blue: number,
+  alpha: number,
+): boolean {
+  if (getGlCustomDrawRenderState(draw) === null) return false;
+  if (![red, green, blue, alpha].every(Number.isFinite)) return false;
+  draw.gl.blendColor(red, green, blue, alpha);
+  getGlCustomDrawBindings(draw).touchedBlendConstant = true;
+  return true;
+}
+
 // Binds `buffer` from `offset` as the index buffer of later indexed draws. The buffer needs index usage
 // and `offset` is aligned to the index size inside the buffer.
 export function setGlCustomDrawIndexBuffer(
