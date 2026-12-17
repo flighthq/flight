@@ -18,6 +18,7 @@ effects-gl	applyBlurEffectToGlRenderTextures	unscanned_crate
 effects-gl	applyGaussianBlurToGlRenderTextures	unscanned_crate
 effects-gl	applyGlEffectsToRenderTexture	unscanned_crate
 effects-gl	areGlEffectGuardsEnabled	unscanned_crate
+effects-gl	bakeGlEffectCache	unscanned_crate
 effects-gl	beginGlEffectPass	unscanned_crate
 effects-gl	createGlEffectState	unscanned_crate
 effects-gl	destroyGlEffectState	unscanned_crate
@@ -75,6 +76,7 @@ effects-gl	glToneMapEffectRunner	unscanned_crate
 effects-gl	glVignetteEffectRunner	unscanned_crate
 effects-gl	glWhiteBalanceEffectRunner	unscanned_crate
 effects-gl	hasGlEffectRunner	unscanned_crate
+effects-gl	invalidateGlEffectCache	unscanned_crate
 effects-gl	isGlBitmapDisplacementEffectResolvable	unscanned_crate
 effects-gl	isGlCustomShaderEffectResolvable	unscanned_crate
 effects-gl	isGlEffectResolvable	unscanned_crate

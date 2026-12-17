@@ -2,6 +2,7 @@ app	attachWindow	unreachable_carrier
 app	attachWindowResize	unreachable_carrier
 app	requestAppWindowFullscreen	unreachable_carrier
 effects-gl	areGlEffectGuardsEnabled	unscanned_crate
+effects-gl	bakeGlEffectCache	unscanned_crate
 effects-gl	createGlEffectState	unscanned_crate
 effects-gl	destroyGlEffectState	unscanned_crate
 effects-gl	disableGlEffectGuards	unscanned_crate
@@ -10,6 +11,7 @@ effects-gl	explainGlEffectApplication	unscanned_crate
 effects-gl	getGlCustomShaderSource	unscanned_crate
 effects-gl	getGlEffectRunner	unscanned_crate
 effects-gl	hasGlEffectRunner	unscanned_crate
+effects-gl	invalidateGlEffectCache	unscanned_crate
 effects-gl	registerGlBevelEffect	unscanned_crate
 effects-gl	registerGlBitmapDisplacementEffect	unscanned_crate
 effects-gl	registerGlBlendEffect	unscanned_crate

@@ -384,6 +384,8 @@ const TASK_S_FIX_MARKER: &str = "fn is_host_supplied_type(";
 // GL-scanning build generates it and adds nothing to the native residual. The shrink check accepts exactly these
 // rows, with exactly that cause, only in a build that does not scan GL.
 const GL_PROFILE_ROWS: &[(&str, &str)] = &[
+    ("effects-gl", "bakeGlEffectCache"),
+    ("effects-gl", "invalidateGlEffectCache"),
     ("render-gl", "GlCustomBufferUsage"),
     ("render-gl", "GlCustomColorWrite"),
     ("render-gl", "appendGlCustomRenderPipelineTextureUnit"),
