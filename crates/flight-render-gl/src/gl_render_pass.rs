@@ -24,17 +24,21 @@ pub fn acquire_gl_render_pass_handle(
     let snapshot = snapshot_gl_render_target(target);
     let owner_id = get_entity_id(state);
     let mut context = state.context_state.runtime_state.borrow_mut();
+    context.pass_serial += 1;
+    let serial = context.pass_serial;
     if let Some(handle) = context.pass_handle_pool.pop() {
         {
             let mut data = handle.0.borrow_mut();
             data.gl = Rc::clone(&state.gl);
             data.owner_id = owner_id;
+            data.serial = serial;
             data.target = snapshot;
         }
         return handle;
     }
     return GlRenderPass(Rc::new(RefCell::new(GlRenderPassHandle {
         runtime: EntityRuntimeSlot::default(),
+        serial,
         gl: Rc::clone(&state.gl),
         owner_id,
         target: snapshot,

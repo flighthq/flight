@@ -13,6 +13,7 @@ mod explain_gl_texture_resolution;
 mod gl_compressed_texture;
 mod gl_context_owner;
 mod gl_cube_render_target;
+mod gl_custom_draw_recorder;
 mod gl_custom_draw_resources;
 mod gl_draw;
 mod gl_external_image_source;

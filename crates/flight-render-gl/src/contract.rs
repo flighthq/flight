@@ -8,6 +8,7 @@ pub use crate::explain_gl_texture_resolution::*;
 pub use crate::gl_compressed_texture::*;
 pub use crate::gl_context_owner::*;
 pub use crate::gl_cube_render_target::*;
+pub use crate::gl_custom_draw_recorder::*;
 pub use crate::gl_custom_draw_resources::*;
 pub use crate::gl_draw::*;
 pub use crate::gl_external_image_source::*;

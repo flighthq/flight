@@ -304,9 +304,9 @@ pub struct GlCustomRenderPipelineDescriptor {
 /// bindings Flight's tracked bracket does not cover when it ends.
 #[derive(Default)]
 pub struct GlCustomDrawBindings {
-    pipeline: Option<GlCustomRenderPipeline>,
-    vertex_buffers: Vec<Option<(GlCustomBuffer, u64)>>,
-    index_buffer: Option<(GlCustomBuffer, GlCustomIndexFormat, u64)>,
+    pub(crate) pipeline: Option<GlCustomRenderPipeline>,
+    pub(crate) vertex_buffers: Vec<Option<(GlCustomBuffer, u64)>>,
+    pub(crate) index_buffer: Option<(GlCustomBuffer, GlCustomIndexFormat, u64)>,
     uniform_buffers: Vec<(u32, GlCustomBuffer, u64, u64)>,
     textures: Vec<(u32, GlCustomTextureView, GlCustomSampler)>,
     saved_texture_bindings: Vec<(u32, u32, Option<NativeTexture>)>,
@@ -314,6 +314,17 @@ pub struct GlCustomDrawBindings {
     touched_uniform_bindings: Vec<u32>,
     touched_sampler_units: Vec<u32>,
     vertex_array: Option<glow::NativeVertexArray>,
+}
+
+// The limits and target extent a custom draw's commands are checked against, read once from the
+// draw's context so a recorder can check commands after the draw has ended.
+#[derive(Clone, Copy)]
+pub(crate) struct GlCustomDrawLimits {
+    pub(crate) max_texture_units: u32,
+    pub(crate) max_uniform_bindings: u32,
+    pub(crate) max_vertex_attributes: u32,
+    pub(crate) target_size: Option<(u32, u32)>,
+    pub(crate) uniform_offset_alignment: u64,
 }
 
 struct GlCustomBufferObject {
@@ -906,6 +917,186 @@ fn bind_gl_custom_vertex_input(
     return true;
 }
 
+// Whether `buffer` can be bound from `offset` as an index buffer of `format`.
+pub(crate) fn can_bind_gl_custom_index_buffer(
+    buffer: &GlCustomBuffer,
+    format: GlCustomIndexFormat,
+    offset: u64,
+) -> bool {
+    return buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_INDEX != 0
+        && offset.is_multiple_of(get_index_format_size(format))
+        && offset < buffer.object.size;
+}
+
+// Whether a texture can be bound at `unit`.
+pub(crate) fn can_bind_gl_custom_texture(limits: &GlCustomDrawLimits, unit: u32) -> bool {
+    return unit < limits.max_texture_units;
+}
+
+// Whether `size` bytes of `buffer` from `offset` can be bound to uniform block binding `binding`.
+pub(crate) fn can_bind_gl_custom_uniform_buffer(
+    limits: &GlCustomDrawLimits,
+    binding: u32,
+    buffer: &GlCustomBuffer,
+    offset: u64,
+    size: u64,
+) -> bool {
+    return buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_UNIFORM != 0
+        && binding < limits.max_uniform_bindings
+        && size != 0
+        && offset.is_multiple_of(limits.uniform_offset_alignment)
+        && offset
+            .checked_add(size)
+            .is_some_and(|end| end <= buffer.object.size);
+}
+
+// Whether `buffer` can be bound from `offset` at vertex buffer `slot`.
+pub(crate) fn can_bind_gl_custom_vertex_buffer(
+    limits: &GlCustomDrawLimits,
+    slot: u32,
+    buffer: &GlCustomBuffer,
+    offset: u64,
+) -> bool {
+    return buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_VERTEX != 0
+        && slot < limits.max_vertex_attributes
+        && offset.is_multiple_of(4)
+        && offset < buffer.object.size;
+}
+
+// Whether the bound pipeline and vertex buffers cover a non-indexed draw. A draw of no vertices or
+// instances is accepted and draws nothing.
+pub(crate) fn can_draw_gl_custom(
+    bindings: &GlCustomDrawBindings,
+    vertex_count: u32,
+    instance_count: u32,
+    first_vertex: u32,
+    first_instance: u32,
+) -> bool {
+    let Some(pipeline) = &bindings.pipeline else {
+        return false;
+    };
+    if vertex_count == 0 || instance_count == 0 {
+        return true;
+    }
+    let (Some(last_vertex), Some(last_instance)) = (
+        first_vertex.checked_add(vertex_count - 1),
+        first_instance.checked_add(instance_count - 1),
+    ) else {
+        return false;
+    };
+    return first_vertex <= i32::MAX as u32
+        && vertex_count <= i32::MAX as u32
+        && instance_count <= i32::MAX as u32
+        && are_vertex_reads_in_range(
+            bindings,
+            pipeline,
+            Some((first_vertex, last_vertex)),
+            (first_instance, last_instance),
+        );
+}
+
+// Whether the bound pipeline, index buffer and vertex buffers cover an indexed draw: every index
+// read lies inside the index buffer and every vertex it selects inside the vertex buffers. A draw
+// of no indices or instances is accepted and draws nothing.
+pub(crate) fn can_draw_gl_custom_indexed(
+    bindings: &GlCustomDrawBindings,
+    index_count: u32,
+    instance_count: u32,
+    first_index: u32,
+    base_vertex: i32,
+    first_instance: u32,
+) -> bool {
+    let (Some(pipeline), Some((index_buffer, format, offset))) =
+        (&bindings.pipeline, &bindings.index_buffer)
+    else {
+        return false;
+    };
+    if index_count == 0 || instance_count == 0 {
+        return true;
+    }
+    let index_size = get_index_format_size(*format);
+    let Some(last_instance) = first_instance.checked_add(instance_count - 1) else {
+        return false;
+    };
+    let byte_start = offset + first_index as u64 * index_size;
+    let byte_end = byte_start + index_count as u64 * index_size;
+    if byte_end > index_buffer.object.size
+        || byte_end > i32::MAX as u64
+        || instance_count > i32::MAX as u32
+    {
+        return false;
+    }
+    let Some(shadow) = &index_buffer.object.shadow else {
+        return false;
+    };
+    let (low, high) = {
+        let bytes = shadow.borrow();
+        let mut low = i64::MAX;
+        let mut high = i64::MIN;
+        for chunk in bytes[byte_start as usize..byte_end as usize].chunks_exact(index_size as usize)
+        {
+            let index = match format {
+                GlCustomIndexFormat::Uint16 => u16::from_ne_bytes([chunk[0], chunk[1]]) as i64,
+                GlCustomIndexFormat::Uint32 => {
+                    u32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as i64
+                }
+            };
+            let vertex = index + base_vertex as i64;
+            low = low.min(vertex);
+            high = high.max(vertex);
+        }
+        (low, high)
+    };
+    if low < 0 || high > u32::MAX as i64 {
+        return false;
+    }
+    return are_vertex_reads_in_range(
+        bindings,
+        pipeline,
+        Some((low as u32, high as u32)),
+        (first_instance, last_instance),
+    );
+}
+
+// Whether a scissor rectangle from the target's top-left corner lies inside the target.
+pub(crate) fn can_set_gl_custom_scissor_rect(
+    limits: &GlCustomDrawLimits,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+) -> bool {
+    let Some((target_width, target_height)) = limits.target_size else {
+        return false;
+    };
+    return x
+        .checked_add(width)
+        .is_some_and(|right| right <= target_width)
+        && y.checked_add(height)
+            .is_some_and(|bottom| bottom <= target_height);
+}
+
+// Whether a viewport has a finite positive size and a depth range inside 0..=1.
+pub(crate) fn can_set_gl_custom_viewport(
+    limits: &GlCustomDrawLimits,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    min_depth: f32,
+    max_depth: f32,
+) -> bool {
+    return limits.target_size.is_some()
+        && [x, y, width, height, min_depth, max_depth]
+            .iter()
+            .all(|value| value.is_finite())
+        && width > 0.0
+        && height > 0.0
+        && (0.0..=1.0).contains(&min_depth)
+        && (0.0..=1.0).contains(&max_depth)
+        && min_depth <= max_depth;
+}
+
 /// Releases the caller's hold on a buffer; GL deletes it once no draw still binds it.
 pub fn destroy_gl_custom_buffer(buffer: GlCustomBuffer) {
     drop(buffer);
@@ -946,28 +1137,20 @@ pub fn draw_gl_custom(
     first_vertex: u32,
     first_instance: u32,
 ) -> bool {
+    if !can_draw_gl_custom(
+        &draw.bindings,
+        vertex_count,
+        instance_count,
+        first_vertex,
+        first_instance,
+    ) {
+        return false;
+    }
     let Some(pipeline) = draw.bindings.pipeline.clone() else {
         return false;
     };
     if vertex_count == 0 || instance_count == 0 {
         return true;
-    }
-    let (Some(last_vertex), Some(last_instance)) = (
-        first_vertex.checked_add(vertex_count - 1),
-        first_instance.checked_add(instance_count - 1),
-    ) else {
-        return false;
-    };
-    if !are_vertex_reads_in_range(
-        &draw.bindings,
-        &pipeline,
-        Some((first_vertex, last_vertex)),
-        (first_instance, last_instance),
-    ) || first_vertex > i32::MAX as u32
-        || vertex_count > i32::MAX as u32
-        || instance_count > i32::MAX as u32
-    {
-        return false;
     }
     if !bind_gl_custom_vertex_input(draw, &pipeline, 0, first_instance) {
         return false;
@@ -998,6 +1181,16 @@ pub fn draw_gl_custom_indexed(
     base_vertex: i32,
     first_instance: u32,
 ) -> bool {
+    if !can_draw_gl_custom_indexed(
+        &draw.bindings,
+        index_count,
+        instance_count,
+        first_index,
+        base_vertex,
+        first_instance,
+    ) {
+        return false;
+    }
     let (Some(pipeline), Some((index_buffer, format, offset))) = (
         draw.bindings.pipeline.clone(),
         draw.bindings.index_buffer.clone(),
@@ -1007,54 +1200,10 @@ pub fn draw_gl_custom_indexed(
     if index_count == 0 || instance_count == 0 {
         return true;
     }
-    let index_size = get_index_format_size(format);
-    let Some(last_instance) = first_instance.checked_add(instance_count - 1) else {
-        return false;
-    };
-    let byte_start = offset + first_index as u64 * index_size;
-    let byte_end = byte_start + index_count as u64 * index_size;
-    if byte_end > index_buffer.object.size
-        || byte_end > i32::MAX as u64
-        || instance_count > i32::MAX as u32
-    {
-        return false;
-    }
-    let Some(shadow) = &index_buffer.object.shadow else {
-        return false;
-    };
-    let range = {
-        let bytes = shadow.borrow();
-        let mut low = i64::MAX;
-        let mut high = i64::MIN;
-        for chunk in bytes[byte_start as usize..byte_end as usize].chunks_exact(index_size as usize)
-        {
-            let index = match format {
-                GlCustomIndexFormat::Uint16 => u16::from_ne_bytes([chunk[0], chunk[1]]) as i64,
-                GlCustomIndexFormat::Uint32 => {
-                    u32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as i64
-                }
-            };
-            let vertex = index + base_vertex as i64;
-            low = low.min(vertex);
-            high = high.max(vertex);
-        }
-        (low, high)
-    };
-    if range.0 < 0 || range.1 > u32::MAX as i64 {
-        return false;
-    }
-    let vertex_range = (range.0 as u32, range.1 as u32);
-    if !are_vertex_reads_in_range(
-        &draw.bindings,
-        &pipeline,
-        Some(vertex_range),
-        (first_instance, last_instance),
-    ) {
-        return false;
-    }
     if !bind_gl_custom_vertex_input(draw, &pipeline, base_vertex, first_instance) {
         return false;
     }
+    let byte_start = offset + first_index as u64 * get_index_format_size(format);
     let gl = &get_gl_custom_draw_render_state(draw).gl;
     let mode = get_topology_value(pipeline.object.descriptor.topology);
     let element_type = match format {
@@ -1210,11 +1359,31 @@ fn get_filter_value(filter: GlCustomFilterMode) -> u32 {
     };
 }
 
-fn get_gl_custom_draw_target_size(draw: &GlCustomDraw<'_>) -> Option<(u32, u32)> {
+pub(crate) fn get_gl_custom_draw_limits(draw: &GlCustomDraw<'_>) -> GlCustomDrawLimits {
     let state = get_gl_custom_draw_render_state(draw);
-    let runtime = state.gl_runtime.borrow();
-    let target = runtime.current_target.as_ref()?;
-    return Some((target.width, target.height));
+    let gl = &state.gl;
+    let target_size = state
+        .gl_runtime
+        .borrow()
+        .current_target
+        .as_ref()
+        .map(|target| (target.width, target.height));
+    // SAFETY: limit queries run on the draw's owning thread.
+    unsafe {
+        return GlCustomDrawLimits {
+            max_texture_units: gl
+                .get_parameter_i32(glow::MAX_COMBINED_TEXTURE_IMAGE_UNITS)
+                .max(0) as u32,
+            max_uniform_bindings: gl
+                .get_parameter_i32(glow::MAX_UNIFORM_BUFFER_BINDINGS)
+                .max(0) as u32,
+            max_vertex_attributes: gl.get_parameter_i32(glow::MAX_VERTEX_ATTRIBS).max(0) as u32,
+            target_size,
+            uniform_offset_alignment: gl
+                .get_parameter_i32(glow::UNIFORM_BUFFER_OFFSET_ALIGNMENT)
+                .max(1) as u64,
+        };
+    }
 }
 
 /// The descriptor a texture was created with.
@@ -1389,10 +1558,7 @@ pub fn set_gl_custom_draw_index_buffer(
     format: GlCustomIndexFormat,
     offset: u64,
 ) -> bool {
-    if buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_INDEX == 0
-        || !offset.is_multiple_of(get_index_format_size(format))
-        || offset >= buffer.object.size
-    {
+    if !can_bind_gl_custom_index_buffer(buffer, format, offset) {
         return false;
     }
     draw.bindings.index_buffer = Some((buffer.clone(), format, offset));
@@ -1472,14 +1638,11 @@ pub fn set_gl_custom_draw_scissor_rect(
     width: u32,
     height: u32,
 ) -> bool {
-    let Some((target_width, target_height)) = get_gl_custom_draw_target_size(draw) else {
+    let limits = get_gl_custom_draw_limits(draw);
+    let Some((_, target_height)) = limits.target_size else {
         return false;
     };
-    if x.checked_add(width)
-        .is_none_or(|right| right > target_width)
-        || y.checked_add(height)
-            .is_none_or(|bottom| bottom > target_height)
-    {
+    if !can_set_gl_custom_scissor_rect(&limits, x, y, width, height) {
         return false;
     }
     let gl = &get_gl_custom_draw_render_state(draw).gl;
@@ -1503,15 +1666,10 @@ pub fn set_gl_custom_draw_texture(
     view: &GlCustomTextureView,
     sampler: &GlCustomSampler,
 ) -> bool {
-    let gl = get_gl_custom_draw_render_state(draw).gl.clone();
-    // SAFETY: limit query on the owning thread.
-    let max_units = unsafe {
-        gl.get_parameter_i32(glow::MAX_COMBINED_TEXTURE_IMAGE_UNITS)
-            .max(0) as u32
-    };
-    if unit >= max_units {
+    if !can_bind_gl_custom_texture(&get_gl_custom_draw_limits(draw), unit) {
         return false;
     }
+    let gl = get_gl_custom_draw_render_state(draw).gl.clone();
     let dimension = view.texture.descriptor.dimension;
     let target = get_texture_target(dimension);
     let bindings = &mut draw.bindings;
@@ -1561,26 +1719,16 @@ pub fn set_gl_custom_draw_uniform_buffer(
     offset: u64,
     size: u64,
 ) -> bool {
-    let gl = get_gl_custom_draw_render_state(draw).gl.clone();
-    // SAFETY: limit queries run on the owning thread.
-    let (max_bindings, alignment) = unsafe {
-        (
-            gl.get_parameter_i32(glow::MAX_UNIFORM_BUFFER_BINDINGS)
-                .max(0) as u64,
-            gl.get_parameter_i32(glow::UNIFORM_BUFFER_OFFSET_ALIGNMENT)
-                .max(1) as u64,
-        )
-    };
-    if buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_UNIFORM == 0
-        || binding as u64 >= max_bindings
-        || size == 0
-        || !offset.is_multiple_of(alignment)
-        || offset
-            .checked_add(size)
-            .is_none_or(|end| end > buffer.object.size)
-    {
+    if !can_bind_gl_custom_uniform_buffer(
+        &get_gl_custom_draw_limits(draw),
+        binding,
+        buffer,
+        offset,
+        size,
+    ) {
         return false;
     }
+    let gl = get_gl_custom_draw_render_state(draw).gl.clone();
     // SAFETY: the buffer belongs to this context and the range was checked above.
     unsafe {
         gl.bind_buffer_range(
@@ -1612,14 +1760,7 @@ pub fn set_gl_custom_draw_vertex_buffer(
     buffer: &GlCustomBuffer,
     offset: u64,
 ) -> bool {
-    let gl = &get_gl_custom_draw_render_state(draw).gl;
-    // SAFETY: limit query on the owning thread.
-    let max_slots = unsafe { gl.get_parameter_i32(glow::MAX_VERTEX_ATTRIBS).max(0) as u32 };
-    if buffer.object.usage & GL_CUSTOM_BUFFER_USAGE_VERTEX == 0
-        || slot >= max_slots
-        || !offset.is_multiple_of(4)
-        || offset >= buffer.object.size
-    {
+    if !can_bind_gl_custom_vertex_buffer(&get_gl_custom_draw_limits(draw), slot, buffer, offset) {
         return false;
     }
     let slots = &mut draw.bindings.vertex_buffers;
@@ -1641,18 +1782,11 @@ pub fn set_gl_custom_draw_viewport(
     min_depth: f32,
     max_depth: f32,
 ) -> bool {
-    let Some((_, target_height)) = get_gl_custom_draw_target_size(draw) else {
+    let limits = get_gl_custom_draw_limits(draw);
+    let Some((_, target_height)) = limits.target_size else {
         return false;
     };
-    if ![x, y, width, height, min_depth, max_depth]
-        .iter()
-        .all(|value| value.is_finite())
-        || width <= 0.0
-        || height <= 0.0
-        || !(0.0..=1.0).contains(&min_depth)
-        || !(0.0..=1.0).contains(&max_depth)
-        || min_depth > max_depth
-    {
+    if !can_set_gl_custom_viewport(&limits, x, y, width, height, min_depth, max_depth) {
         return false;
     }
     let gl = &get_gl_custom_draw_render_state(draw).gl;

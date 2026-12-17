@@ -683,6 +683,8 @@ pub struct GlContextRuntime {
     /// geometry upload cache derived states share); render-gl only retains it.
     pub scene3d_context_runtime: Option<Box<dyn std::any::Any>>,
     pub(crate) pass_handle_pool: Vec<GlRenderPass>,
+    // Counts every pass handle acquired, so a pooled handle reused for a new pass is told apart.
+    pub(crate) pass_serial: u64,
     pub(crate) pass_stack: Vec<GlPassStackEntry>,
     pub(crate) custom_draw_active: bool,
     pub state_runtimes: HashMap<u64, Weak<RefCell<GlRenderStateRuntime>>>,
@@ -946,6 +948,8 @@ pub struct GlRenderPass(pub Rc<RefCell<GlRenderPassHandle>>);
 
 pub struct GlRenderPassHandle {
     pub(crate) runtime: EntityRuntimeSlot,
+    // The pass this handle names; a pooled handle takes a new serial each time it is acquired.
+    pub(crate) serial: u64,
     pub gl: Rc<glow::Context>,
     pub owner_id: u64,
     pub target: GlRenderTargetSnapshot,
