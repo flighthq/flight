@@ -101,6 +101,17 @@ describe('glMeshShapeRenderer', () => {
     expect(typeof glMeshShapeRenderer.destroyData).toBe('function');
   });
 
+  it('reports no miss for a shape with nothing to draw', () => {
+    const { state } = createGlState();
+    enableRenderRegistriesGuards(state, null);
+    const regionless = createShape();
+    appendShapeBeginFill(regionless, 0x00cc00ff);
+    appendShapeEndFill(regionless);
+    glMeshShapeRenderer.submit!(state, makeShapeNode({ commands: [], version: 1 }));
+    glMeshShapeRenderer.submit!(state, makeShapeNode({ commands: regionless.data.commands, version: 1 }));
+    expect(explainRenderRegistriesMisses(state).misses).toEqual([]);
+  });
+
   it('never rasterizes, even with a rasterizer registered and a fill that cannot tessellate', () => {
     // The whole point of pinning this strategy: a registered rasterizer is not consulted, so an app can
     // choose the GPU path and know the canvas replay is dead weight it did not ship.

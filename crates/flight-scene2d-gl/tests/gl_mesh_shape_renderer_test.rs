@@ -114,6 +114,25 @@ mod gl_mesh_shape_renderer {
     }
 
     #[test]
+    fn reports_no_miss_for_a_shape_with_nothing_to_draw() {
+        let mut state = create_gl_state();
+        enable_render_registries_guards(&mut state, None);
+        let regionless = create_shape();
+        append_shape_begin_fill(&regionless, 0x00cc00ff, None);
+        append_shape_end_fill(&regionless);
+        for shape in [create_shape(), regionless] {
+            let proxy = make_shape_node(&mut state, shape, true);
+            (GL_MESH_SHAPE_RENDERER.submit)(&mut state, &proxy);
+        }
+        assert!(
+            !explain_render_registries_misses(&state)
+                .misses
+                .iter()
+                .any(|miss| miss.registry == RenderRegistryTable::ShapeRasterizer)
+        );
+    }
+
+    #[test]
     fn reports_a_shape_rasterizer_miss_rather_than_silently_dropping_an_untessellatable_fill() {
         let mut state = create_gl_state();
         enable_render_registries_guards(&mut state, None);

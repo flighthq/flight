@@ -117,6 +117,22 @@ pub fn draw_gl_mesh_shape(
     return true;
 }
 
+// True when the shape has something to draw: a fill or stroke region, tessellatable or not. An empty
+// shape, or one whose commands resolve to no region, draws nothing by design and is not a miss.
+fn has_gl_mesh_shape_content(
+    state: &GlRenderState,
+    render_proxy: &RenderProxy2D<GlRenderState>,
+) -> bool {
+    let source = render_proxy.source.read().unwrap();
+    let Some(commands) = get_gl_shape_commands(&*source) else {
+        return false;
+    };
+    let stroke_path_tessellator_enabled = state.registries.stroke_tessellator.is_some();
+    return !commands.is_empty()
+        && resolve_gl_shape_mesh_regions(commands, stroke_path_tessellator_enabled)
+            .is_none_or(|regions| !regions.is_empty());
+}
+
 // Resolves every solid fill and solid stroke into one fill-before-stroke source list. The default
 // lane uses compact fillable open-stroke outlines; the opt-in ring lane retains styled centerlines
 // for the heavier direct stroke tessellator.
@@ -136,15 +152,11 @@ fn resolve_gl_shape_mesh_regions(
         let stroke_regions = get_shape_stroke_outline_regions(commands)?;
         regions.extend(stroke_regions.into_iter().map(GlShapeMeshRegion::Fill));
     }
-    return if regions.is_empty() {
-        None
-    } else {
-        Some(regions)
-    };
+    return Some(regions);
 }
 
 fn submit_gl_mesh_shape(state: &mut GlRenderState, render_proxy: &RenderProxy2D<GlRenderState>) {
-    if draw_gl_mesh_shape(state, render_proxy) {
+    if draw_gl_mesh_shape(state, render_proxy) || !has_gl_mesh_shape_content(state, render_proxy) {
         return;
     }
     emit_render_registry_miss(

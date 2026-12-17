@@ -137,6 +137,22 @@ pub(crate) fn get_wgpu_shape_commands(source: &dyn Node) -> Option<&[ShapeComman
     return None;
 }
 
+// True when the shape has something to draw: a fill or stroke region, tessellatable or not. An empty
+// shape, or one whose commands resolve to no region, draws nothing by design and is not a miss.
+fn has_wgpu_mesh_shape_content(
+    state: &WgpuRenderState,
+    render_proxy: &RenderProxy2D<WgpuRenderState>,
+) -> bool {
+    let source = render_proxy.source.read().unwrap();
+    let Some(commands) = get_wgpu_shape_commands(&*source) else {
+        return false;
+    };
+    let stroke_path_tessellator_enabled = state.render_registries().stroke_tessellator.is_some();
+    return !commands.is_empty()
+        && resolve_wgpu_shape_mesh_regions(commands, stroke_path_tessellator_enabled)
+            .is_none_or(|regions| !regions.is_empty());
+}
+
 // Resolves every solid fill and solid stroke into one fill-before-stroke source list. The default
 // lane uses compact fillable open-stroke outlines; the opt-in ring lane retains styled centerlines
 // for the heavier direct stroke tessellator.
@@ -164,7 +180,9 @@ fn submit_wgpu_mesh_shape(
     state: &mut WgpuRenderState,
     render_proxy: &RenderProxy2D<WgpuRenderState>,
 ) {
-    if draw_wgpu_mesh_shape(state, render_proxy) {
+    if draw_wgpu_mesh_shape(state, render_proxy)
+        || !has_wgpu_mesh_shape_content(state, render_proxy)
+    {
         return;
     }
     emit_render_registry_miss(

@@ -164,6 +164,21 @@ describe('wgpuMeshShapeRenderer', () => {
     expect(typeof wgpuMeshShapeRenderer.destroyData).toBe('function');
   });
 
+  it('reports no miss for a shape with nothing to draw', async () => {
+    const state = await createWgpuRenderStateForTest();
+    beginWgpuScreenRenderPassForTest(state);
+    getWgpuRenderStateRuntime(state).renderPass = makeMeshPassSpy();
+    enableRenderRegistriesGuards(state, null);
+    const regionless = createShape();
+    appendShapeBeginFill(regionless, 0x00cc00ff);
+    appendShapeEndFill(regionless);
+
+    wgpuMeshShapeRenderer.submit!(state, makeShapeProxy({ commands: [], version: 1 }));
+    wgpuMeshShapeRenderer.submit!(state, makeShapeProxy({ commands: regionless.data.commands, version: 1 }));
+
+    expect(explainRenderRegistriesMisses(state).misses).toEqual([]);
+  });
+
   it('never rasterizes, even with a rasterizer registered and a fill that cannot tessellate', async () => {
     const state = await createWgpuRenderStateForTest();
     beginWgpuScreenRenderPassForTest(state);

@@ -106,6 +106,28 @@ mod wgpu_mesh_shape_renderer {
     }
 
     #[test]
+    fn reports_no_miss_for_a_shape_with_nothing_to_draw() {
+        let mut state = create_test_state_in_pass();
+        enable_render_registries_guards(&mut state, None);
+        let regionless = create_test_shape();
+        flight_shape::append_shape_begin_fill(&regionless, 0x00cc00ff, None);
+        flight_shape::append_shape_end_fill(&regionless);
+        for shape in [create_test_shape(), regionless] {
+            let node: NodeRef = shape;
+            let proxy = create_test_shape_proxy(&mut state, &node);
+            (WGPU_MESH_SHAPE_RENDERER.submit)(&mut state, &proxy);
+        }
+
+        assert!(
+            !explain_render_registries_misses(&state)
+                .misses
+                .iter()
+                .any(|miss| miss.registry == RenderRegistryTable::ShapeRasterizer)
+        );
+        submit_wgpu_frame(&mut state);
+    }
+
+    #[test]
     fn reports_a_shape_rasterizer_miss_rather_than_silently_dropping_an_untessellatable_fill() {
         let mut state = create_test_state_in_pass();
         enable_render_registries_guards(&mut state, None);

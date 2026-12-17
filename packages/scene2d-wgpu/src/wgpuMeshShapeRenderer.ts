@@ -80,7 +80,7 @@ export const wgpuMeshShapeRenderer: Scene2DRenderer = {
   createData: createWgpuShapeData,
   destroyData: destroyWgpuShapeData,
   submit(state: WgpuRenderState, renderProxy: RenderProxy2D): void {
-    if (drawWgpuMeshShape(state, renderProxy)) return;
+    if (drawWgpuMeshShape(state, renderProxy) || !hasWgpuMeshShapeContent(state, renderProxy)) return;
     getWgpuRenderStateRuntime(state).registryMiss?.(RenderRegistryTable.ShapeRasterizer, ShapeKind);
   },
 };
@@ -98,8 +98,19 @@ function resolveWgpuShapeMeshRegions(
     ? getShapeStrokeRegions(commands)
     : getShapeStrokeOutlineRegions(commands);
   if (strokeRegions === null) return null;
-  const regions: (ShapeFillRegion | ShapeStrokeRegion)[] = [...fillRegions, ...strokeRegions];
-  return regions.length > 0 ? regions : null;
+  return [...fillRegions, ...strokeRegions];
+}
+
+// True when the shape has something to draw: a fill or stroke region, tessellatable or not. An empty
+// shape, or one whose commands resolve to no region, draws nothing by design and is not a miss.
+function hasWgpuMeshShapeContent(state: WgpuRenderState, renderProxy: RenderProxy2D): boolean {
+  const { commands } = (renderProxy.source as Shape).data;
+  if (commands.length === 0) return false;
+  const regions = resolveWgpuShapeMeshRegions(
+    commands,
+    (getWgpuRenderStateRuntime(state).registries.strokeTessellator ?? null) !== null,
+  );
+  return regions === null || regions.length > 0;
 }
 
 function isShapeStrokeRegion(region: ShapeFillRegion | ShapeStrokeRegion): region is ShapeStrokeRegion {

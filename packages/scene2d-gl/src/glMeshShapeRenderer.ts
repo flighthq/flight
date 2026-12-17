@@ -73,7 +73,7 @@ export const glMeshShapeRenderer: Scene2DRenderer = {
   createData: createGlShapeData,
   destroyData: destroyGlShapeData,
   submit(state: GlRenderState, renderProxy: RenderProxy2D): void {
-    if (drawGlMeshShape(state, renderProxy)) return;
+    if (drawGlMeshShape(state, renderProxy) || !hasGlMeshShapeContent(state, renderProxy)) return;
     getGlRenderStateRuntime(state).registryMiss?.(RenderRegistryTable.ShapeRasterizer, ShapeKind);
   },
 };
@@ -91,8 +91,19 @@ function resolveGlShapeMeshRegions(
     ? getShapeStrokeRegions(commands)
     : getShapeStrokeOutlineRegions(commands);
   if (strokeRegions === null) return null;
-  const regions: (ShapeFillRegion | ShapeStrokeRegion)[] = [...fillRegions, ...strokeRegions];
-  return regions.length > 0 ? regions : null;
+  return [...fillRegions, ...strokeRegions];
+}
+
+// True when the shape has something to draw: a fill or stroke region, tessellatable or not. An empty
+// shape, or one whose commands resolve to no region, draws nothing by design and is not a miss.
+function hasGlMeshShapeContent(state: GlRenderState, renderProxy: RenderProxy2D): boolean {
+  const { commands } = (renderProxy.source as Shape).data;
+  if (commands.length === 0) return false;
+  const regions = resolveGlShapeMeshRegions(
+    commands,
+    (getGlRenderStateRuntime(state).registries.strokeTessellator ?? null) !== null,
+  );
+  return regions === null || regions.length > 0;
 }
 
 function isShapeStrokeRegion(region: ShapeFillRegion | ShapeStrokeRegion): region is ShapeStrokeRegion {
