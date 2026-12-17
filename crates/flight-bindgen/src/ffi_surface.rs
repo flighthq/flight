@@ -653,12 +653,16 @@ pub type CallbackSignatures = BTreeMap<(String, usize), FfiSignature>;
 
 pub fn callback_signatures(header: &str) -> CallbackSignatures {
     let mut signatures = CallbackSignatures::new();
-    for line in header.lines().filter(|line| line.contains("(*arg")) {
-        let Some((name, _)) = parse_ffi_declaration(line) else { continue };
+    for line in header.lines().filter(|line| line.contains("(*")) {
+        let Some((name, signature)) = parse_ffi_declaration(line) else { continue };
         let clean = strip_c_comments(line);
         let params = clean.split_once('(').unwrap().1.trim().strip_suffix(");").unwrap();
         for (i, param) in split_top_level(params).iter().enumerate() {
-            let Some((ret, tail)) = param.split_once("(*arg") else { continue };
+            if signature.params[i] != "fn *" {
+                continue;
+            }
+            let (ret, tail) = param.split_once("(*").unwrap();
+            assert!(tail.contains(")("), "{name} argument {i}: unknown callback {param}");
             let args = tail.split_once(")(").unwrap().1.strip_suffix(')').unwrap();
             let signature = FfiSignature {
                 ret: normalize_c_type(ret),

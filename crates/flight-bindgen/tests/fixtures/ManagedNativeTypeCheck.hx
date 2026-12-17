@@ -2,11 +2,59 @@ import flight.nativeapi.NativeBegin;
 import flight.nativeapi.NativeEnd;
 import flight.nativeapi.NativeVec;
 
+import flight.nativeapi.Handles.CallbackCreateTextMeasureFunctionArg0;
+import flight.nativeapi.Handles.CallbackCreateTextMeasureFunctionArg2;
+import flight.nativeapi.NativeBuild;
+import flight.nativeapi.NativeCompute;
+import flight.nativeapi.NativeCreate;
+import flight.nativeapi.NativeFree;
+import flight.nativeapi.NativeGet;
+import flight.nativeapi.NativeSet;
+
+#if hl
+private extern class Probe {
+	@:hlNative("flight", "test_measure_address") public static function measure():hl.Bytes;
+	@:hlNative("flight", "test_release_address") public static function release():hl.Bytes;
+	@:hlNative("flight", "test_measure_calls") public static function calls():Int;
+	@:hlNative("flight", "test_measure_releases") public static function releases():Int;
+}
+#end
+
 #if cpp
+@:cppFileCode('#include "@MEASURE_HEADER@"')
 @:buildXml("<files id='haxe'><compilerflag value='-I@FLIGHT_FFI_INCLUDE@'/><compilerflag value='-include'/><compilerflag value='@FLIGHT_FFI_HEADER@'/></files><target id='haxe'><lib name='-L@FLIGHT_FFI_LIBRARY@'/><lib name='-lflight_ffi'/><flag value='-Wl,-rpath,@FLIGHT_FFI_LIBRARY@'/></target>")
 #end
 class ManagedNativeTypeCheck {
+	static function checkMeasure():Void {
+		#if cpp
+		var measure = new CallbackCreateTextMeasureFunctionArg0(untyped __cpp__("&flight_test_measure"));
+		var release = new CallbackCreateTextMeasureFunctionArg2(untyped __cpp__("&flight_test_release"));
+		var calls = () -> (untyped __cpp__("flight_measure_calls") : Int);
+		var releases = () -> (untyped __cpp__("flight_measure_releases") : Int);
+		#else
+		var measure = new CallbackCreateTextMeasureFunctionArg0(Probe.measure());
+		var release = new CallbackCreateTextMeasureFunctionArg2(Probe.release());
+		var calls = () -> Probe.calls();
+		var releases = () -> Probe.releases();
+		#end
+		var callback = NativeCreate.createTextMeasureFunction(measure, null, release);
+		if (callback == null) throw "callback refused";
+		var rich = NativeCreate.createRichText(null);
+		NativeSet.setRichTextString(rich, "hello");
+		var params = NativeBuild.buildRichTextLayoutParams(rich, callback);
+		NativeFree.freeTextMeasureFunction(callback);
+		if (params == null || releases() != 0) throw "lost retained callback";
+		var result = NativeCreate.createTextLayoutResult();
+		NativeCompute.computeTextLayout(result, params);
+		if (calls() < 1 || NativeGet.getTextLayoutResultTextWidth(result) <= 0) throw "no measurement";
+		NativeFree.freeTextLayoutParams(params);
+		NativeFree.freeTextLayoutResultRef(result);
+		NativeFree.freeNode(rich);
+		if (releases() != 1) throw "incorrect release count";
+	}
+
 	static function main():Void {
+		checkMeasure();
 		var commands = NativeVec.vecShapeCommandTokenCreate();
 		var arrays = [commands];
 		var byName = ["commands" => arrays[0]];

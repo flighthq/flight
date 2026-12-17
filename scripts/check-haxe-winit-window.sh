@@ -68,6 +68,7 @@ node - "$REPO_DIR/crates/flight-bindgen/tests/fixtures/${fixture}.hx" \
 const fs = require("fs");
 const [source, destination, includeDir, libraryDir] = process.argv.slice(2);
 const rendered = fs.readFileSync(source, "utf8")
+  .replaceAll("@MEASURE_HEADER@", require("path").join(require("path").dirname(source), "managed_measure.h"))
   .replaceAll("@FLIGHT_FFI_INCLUDE@", includeDir)
   .replaceAll("@FLIGHT_FFI_HEADER@", includeDir + "/flight_ffi.h")
   .replaceAll("@FLIGHT_FFI_LIBRARY@", libraryDir);
@@ -80,8 +81,9 @@ if [[ "$fixture" == ManagedNativeTypeCheck ]]; then
     echo "==> Linking the generated HashLink/C application against the stock shim..."
     "$HAXE_BIN" -cp "$WORK_DIR/generated" -cp "$WORK_DIR/source" \
         -main "$fixture" -D no-compilation --hl "$WORK_DIR/hlc/main.c"
-    cc -std=c11 -I"$WORK_DIR/hlc" -I"$HASHLINK_DIR/src" -I"$FFI_BUILD_DIR" \
-        "$WORK_DIR/hlc/main.c" "$FFI_BUILD_DIR/flight_hl.c" \
+    cp "$REPO_DIR/crates/flight-bindgen/tests/fixtures/managed_measure.h" "$WORK_DIR/measure.c"
+    cc -std=c11 -DFLIGHT_MEASURE_HLC -I"$WORK_DIR/hlc" -I"$HASHLINK_DIR/src" -I"$FFI_BUILD_DIR" \
+        "$WORK_DIR/hlc/main.c" "$FFI_BUILD_DIR/flight_hl.c" "$WORK_DIR/measure.c" \
         -L"$HASHLINK_DIR" -L"$FFI_LIBRARY_DIR" -lhl -lflight_ffi -lm \
         -Wl,-rpath,"$HASHLINK_DIR" -Wl,-rpath,"$FFI_LIBRARY_DIR" -o "$WORK_DIR/managed-hlc"
     "$WORK_DIR/managed-hlc"
