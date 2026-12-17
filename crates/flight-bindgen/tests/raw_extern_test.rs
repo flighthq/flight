@@ -425,7 +425,8 @@ fn managed_facades_share_one_signature_and_box_handles_on_both_targets() {
     let surface = fixture_surface();
     let out = temp_out("managed");
     let rust = crate::record_list::parse_emitted_rust_functions(
-        r#"pub unsafe extern "C" fn flight_create_capsule(a: f64, b: f64) -> *mut flight_sdk::Capsule {
+        r#"pub unsafe extern "C" fn flight_get_audio_bus_gain(bus: *const flight_sdk::Ref<flight_sdk::AudioBus>) -> f32 {
+pub unsafe extern "C" fn flight_create_capsule(a: f64, b: f64) -> *mut flight_sdk::Capsule {
 pub unsafe extern "C" fn flight_free_audio_bus(
     bus: *mut flight_sdk::AudioBus,
 ) {"#,
@@ -441,6 +442,9 @@ pub unsafe extern "C" fn flight_free_audio_bus(
     assert!(free.contains("freeAudioBus(a0:flight.nativeapi.Handles.HandleAudioBus)"));
     let types = fs::read_to_string(dir.join("Handles.hx")).unwrap();
     assert!(types.contains("class HandleCapsule {"));
+    assert!(types.contains("class HandleRefOfAudioBus {"));
+    assert!(types.contains("class HandleAudioBus {"));
+    assert!(types.contains("function readUtf8():String"));
     assert!(types.contains("raw:hl.Bytes"));
     assert!(types.contains("raw:cpp.Star<cpp.Void>"));
     fs::remove_dir_all(out).unwrap();

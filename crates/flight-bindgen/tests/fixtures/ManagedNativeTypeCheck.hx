@@ -71,10 +71,17 @@ class ManagedNativeTypeCheck {
 		if (NativeGet.getShapeCommandTokenBoolean(borrowed, flag) || !flag.value)
 			throw "wrong variant changed output";
 		NativeVec.vecShapeCommandTokenFree(commands);
+		var textToken = NativeCreate.createShapeCommandTokenFromString("Flight ✈");
+		var text = NativeGet.getShapeCommandTokenString(textToken);
+		if (text == null || text.readUtf8() != "Flight ✈") throw "UTF-8 did not round trip";
+		NativeFree.freeString(text);
+		NativeFree.freeShapeCommandToken(textToken);
 		var pass = NativeBegin.beginWgpuRenderPass(null, null, null);
 		if (pass != null) throw "invalid pass accepted";
 		var draw = NativeBegin.beginWgpuCustomDraw(pass);
-		if (draw != null || NativeEnd.endWgpuCustomDraw(draw)) throw "invalid draw accepted";
+		if (draw != null || NativeSet.setWgpuCustomDrawScissorRect(draw, 0, 0, 1, 1)
+			|| NativeEnd.endWgpuCustomDraw(draw) || NativeEnd.endWgpuRenderPass(pass))
+			throw "invalid draw accepted";
 		Sys.println("MANAGED_NATIVE_RUNTIME_OK");
 	}
 }

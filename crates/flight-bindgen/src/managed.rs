@@ -36,7 +36,6 @@ fn handle_name(c: &str, rust: Option<&str>) -> String {
             let ty = compact.strip_prefix("*mut").or_else(|| compact.strip_prefix("*const"));
             if let Some(ty) = ty {
                 let ty = ty.replace("flight_sdk::", "").replace("std::ffi::", "");
-                let ty = ty.strip_prefix("Ref<").and_then(|s| s.strip_suffix('>')).unwrap_or(&ty);
                 if ty != "c_void" && ty.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'<' | b'>' | b':')) {
                     return format!("Handle{}", ty.replace("::", "_").replace('<', "Of").replace('>', ""));
                 }
@@ -180,7 +179,22 @@ pub fn generate(out: &Path, surface: &FfiSurface, rust: &EmittedRustFunctions, c
         for (guard, ty) in [("#if hl", hl), ("#else", cpp)] {
             writeln!(types, "\t{guard}\n\t@:noCompletion public final raw:{ty};\n\t@:noCompletion public inline function new(raw:{ty}) this.raw = raw;").unwrap();
         }
-        types.push_str("\t#end\n}\n");
+        types.push_str("\t#end\n");
+        if name == "HandleChar" {
+            types.push_str(
+                r#"	/** Copy the UTF-8 text. The original pointer keeps its C ownership contract. */
+	public inline function readUtf8():String {
+		#if hl
+		return @:privateAccess String.fromUTF8(raw);
+		#else
+		var text:cpp.ConstCharStar = untyped __cpp__("{0}", raw);
+		return text;
+		#end
+	}
+"#,
+            );
+        }
+        types.push_str("}\n");
     }
     types.push_str("#end\n");
     write_if_changed(&dir.join("Handles.hx"), &types);
