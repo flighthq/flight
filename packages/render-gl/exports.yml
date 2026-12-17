@@ -18,6 +18,18 @@ protected:
   - endGlCustomDraw
   - ensureGlTrianglesResources
   - getGlCustomDrawContext
+  - drawGlCustom
+  - drawGlCustomIndexed
+  - getGlCustomDrawBindings
+  - getGlCustomDrawRenderState
+  - restoreGlCustomDrawBindings
+  - setGlCustomDrawIndexBuffer
+  - setGlCustomDrawPipeline
+  - setGlCustomDrawScissorRect
+  - setGlCustomDrawTexture
+  - setGlCustomDrawUniformBuffer
+  - setGlCustomDrawVertexBuffer
+  - setGlCustomDrawViewport
   - registerGlCustomNodeRenderer
   - applyGlBlendMode
   - bindGlImageResourceTexture
