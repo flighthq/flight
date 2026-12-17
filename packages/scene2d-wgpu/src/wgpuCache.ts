@@ -10,6 +10,7 @@ import {
   drawWgpuTextureRenderTargetResult,
   endWgpuRenderPass,
   resizeWgpuTextureRenderTarget,
+  retireWgpuTexture,
   getWgpuRenderStateRuntime,
   registerWgpuRenderStateTeardown,
   withWgpuFrameBorrow,
@@ -189,7 +190,12 @@ export function releaseWgpuRenderCache(state: WgpuRenderState, cache: RenderCach
   if (targets === undefined) return;
   const target = targets.get(cache);
   if (target === undefined) return;
-  // A WgpuTextureRenderTarget owns GPU textures; GC will not free them.
-  destroyWgpuTextureRenderTarget(target);
   targets.delete(cache);
+  // A failed bake can leave both attachments referenced by the current encoder.
+  if (getWgpuRenderStateRuntime(state).commandEncoder !== null) {
+    retireWgpuTexture(state, target.texture);
+    retireWgpuTexture(state, target.depthStencilTexture);
+  } else {
+    destroyWgpuTextureRenderTarget(target);
+  }
 }

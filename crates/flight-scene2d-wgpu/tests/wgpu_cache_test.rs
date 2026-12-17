@@ -489,6 +489,29 @@ mod release_wgpu_render_cache {
     use super::*;
 
     #[test]
+    fn removes_the_cache_but_keeps_both_attachments_alive_until_submission() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let native = get_wgpu_render_state_native_device(&state);
+        let cache = create_render_cache();
+        begin_wgpu_frame(&mut state);
+        let target = ensure_wgpu_render_cache_target(&mut state, &cache, 8.0, 8.0);
+        release_wgpu_render_cache(&mut state, &cache);
+        assert!(get_wgpu_render_cache_target(&state, &cache).is_none());
+        let target = target.read().unwrap();
+        assert!(!is_test_texture_destroyed(&native, &target.texture));
+        assert!(!is_test_texture_destroyed(
+            &native,
+            &target.depth_stencil_texture
+        ));
+        submit_wgpu_frame(&mut state);
+        assert!(is_test_texture_destroyed(&native, &target.texture));
+        assert!(is_test_texture_destroyed(
+            &native,
+            &target.depth_stencil_texture
+        ));
+    }
+
+    #[test]
     fn destroys_and_drops_the_target_for_the_cache() {
         let mut state = create_wgpu_render_state_for_test(None);
         let native = get_wgpu_render_state_native_device(&state);

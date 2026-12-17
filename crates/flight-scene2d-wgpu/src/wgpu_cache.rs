@@ -25,7 +25,8 @@ use flight_render_wgpu::{
     destroy_wgpu_render_state, destroy_wgpu_texture_render_target,
     draw_wgpu_texture_render_target_result, end_wgpu_render_pass,
     get_wgpu_render_proxy_color_scale_bias, get_wgpu_render_state_runtime,
-    register_wgpu_render_state_teardown, resize_wgpu_texture_render_target, with_wgpu_frame_borrow,
+    register_wgpu_render_state_teardown, resize_wgpu_texture_render_target, retire_wgpu_texture,
+    with_wgpu_frame_borrow,
 };
 
 use crate::scene2d_wgpu_runtime::{
@@ -312,8 +313,8 @@ pub fn refresh_wgpu_render_cache(
     });
 }
 
-/// Destroys the target `state` holds for `cache` (TS `releaseWgpuRenderCache`): a texture target
-/// owns GPU textures that dropping alone does not free promptly.
+/// Removes the cache immediately. An active encoder may still reference both
+/// attachments, so keep them alive until the frame is submitted.
 pub fn release_wgpu_render_cache(state: &mut WgpuRenderState, cache: &RenderCache) {
     let key = get_entity_id(cache);
     let Some(targets) = get_scene2d_wgpu_runtime_mut(state)
@@ -325,5 +326,14 @@ pub fn release_wgpu_render_cache(state: &mut WgpuRenderState, cache: &RenderCach
         return;
     };
     let entry = targets.remove(index);
-    destroy_wgpu_texture_render_target(&entry.target.read().unwrap());
+    let target = entry.target.read().unwrap();
+    if get_wgpu_render_state_runtime(state)
+        .command_encoder
+        .is_some()
+    {
+        retire_wgpu_texture(state, target.texture.clone());
+        retire_wgpu_texture(state, target.depth_stencil_texture.clone());
+    } else {
+        destroy_wgpu_texture_render_target(&target);
+    }
 }

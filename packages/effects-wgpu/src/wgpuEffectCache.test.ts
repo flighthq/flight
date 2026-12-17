@@ -15,7 +15,44 @@ import { bakeWgpuEffectCache, invalidateWgpuEffectCache } from './wgpuEffectCach
 import { registerWgpuEffect } from './wgpuEffectRegistry.ts';
 
 beforeAll(() => installWgpuMock());
+afterEach(() => vi.restoreAllMocks());
+
 describe('bakeWgpuEffectCache', () => {
+  it.each([true, false])(
+    'keeps failed bake attachments alive through submission (standalone %s)',
+    async (standalone) => {
+      const state = await createWgpuRenderStateForTest();
+      const other = createWgpuCacheState(state, state.deviceState);
+      const source = createDisplayObject();
+      const pool = createWgpuRenderTexturePool();
+      const effect = createBlurEffect();
+      const events: string[] = [];
+      const queue = state.device.queue;
+      const submit = queue.submit.bind(queue);
+      vi.spyOn(queue, 'submit').mockImplementation((commands) => {
+        events.push('submit');
+        submit(commands);
+      });
+      registerWgpuEffect(state, effect.kind, (ctx) => {
+        vi.spyOn(ctx.source.texture, 'destroy').mockImplementation(() => {
+          events.push('color');
+        });
+        vi.spyOn(ctx.source.depthStencilTexture, 'destroy').mockImplementation(() => {
+          events.push('depth');
+        });
+        throw new Error('failed bake');
+      });
+      if (!standalone) beginWgpuFrame(state);
+      expect(() => bakeWgpuEffectCache(state, other, pool, source, [effect])).toThrow('failed bake');
+      if (!standalone) {
+        expect(events).toEqual([]);
+        submitWgpuFrame(state);
+      }
+      expect(events).toEqual(['submit', 'color', 'depth']);
+      expect(getRenderProxyCache(state, source)).toBeNull();
+    },
+  );
+
   it('runs the explicit passes on padded targets without attaching a cache', async () => {
     const state = await createWgpuRenderStateForTest();
     const other = createWgpuCacheState(state, state.deviceState);
