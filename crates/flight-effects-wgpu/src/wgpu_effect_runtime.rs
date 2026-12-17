@@ -40,7 +40,7 @@ pub(crate) struct WgpuEffectRuntime {
     pub(crate) bound_steps: HashMap<String, wgpu::TextureView>,
     pub(crate) pass_state: Option<WgpuEffectPassState>,
     pub(crate) custom_shader_pipelines:
-        HashMap<(String, wgpu::TextureFormat), WgpuCustomShaderEffectPipeline>,
+        HashMap<(String, wgpu::TextureFormat, String), WgpuCustomShaderEffectPipeline>,
     // getWgpuEffectPipeline's per-state Map<string, WgpuEffectPipeline>.
     pub(crate) program_pipelines: HashMap<String, Ref<WgpuEffectPipeline>>,
     // The per-module WeakMap<WgpuRenderState, WgpuEffectPipeline> caches, keyed by module role.

@@ -873,6 +873,9 @@ int main(int argc, char **argv) {
   flight_begin_wgpu_frame(state);
   CHECK(flight_apply_wgpu_effects_to_render_texture(
       state, effect_texture_pool, effect_source, effect_dest, effect_scratch, custom_effects, 1));
+  CHECK(flight_set_custom_shader_effect_input_sampling(custom_shader, "mask", "nearest",
+                                                         "mirror-repeat"));
+  CHECK(flight_set_custom_shader_effect_blend(custom_shader, "add"));
   flight_set_effect_step_name(blur_effect, "early");
   const void *chain[] = {blur_effect, blur_effect, custom_shader_effect};
   flight_set_custom_shader_effect_chain_input(custom_shader, "mask", "");

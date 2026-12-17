@@ -149,6 +149,94 @@ mod register_wgpu_custom_shader_source {
         assert_eq!(pixel, [204, 51, 255, 255]);
     }
 
+    #[test]
+    fn repeated_mask_erases_opaque_pixels_and_switches_back_to_replace() {
+        use flight_effects::{
+            set_custom_shader_effect_blend, set_custom_shader_effect_input_sampling,
+        };
+        let Some(host) = create_test_headless_host("repeated_mask_erases_opaque_pixels") else {
+            return;
+        };
+        let mut state =
+            create_wgpu_render_state(get_headless_host_wgpu_device(&host).unwrap(), None);
+        let native = get_wgpu_render_state_native_device(&state);
+        register_wgpu_custom_shader_effect(&mut state);
+        let bindings = create_wgpu_custom_shader_effect_bindings(0);
+        register_wgpu_custom_shader_source(
+            &mut state,
+            "mask",
+            r#"
+            @fragment fn mask(@location(0) uv:vec2f)->@location(0) vec4f{
+                return vec4f(select(0.,1.,abs(uv.x-0.5)<0.26));
+            }"#,
+            &bindings,
+        )
+        .unwrap();
+        register_wgpu_custom_shader_source(
+            &mut state,
+            "sample",
+            r#"
+            @group(1) @binding(0) var scene:texture_2d<f32>;
+            @group(1) @binding(1) var s:sampler;
+            @fragment fn sample_mask(@location(0) uv:vec2f)->@location(0) vec4f{
+                return textureSample(scene,s,vec2f(1.5,0.5));
+            }"#,
+            &bindings,
+        )
+        .unwrap();
+        let target = |state: &WgpuRenderState| {
+            Arc::new(RwLock::new(create_wgpu_texture_render_target(
+                state,
+                4.,
+                4.,
+                Some(wgpu::TextureFormat::Rgba8Unorm),
+                None,
+                None,
+            )))
+        };
+        let mask = target(&state);
+        let output = target(&state);
+        let effect = create_custom_shader_effect();
+        let runner = get_wgpu_effect_runner(&state, "CustomShaderEffect").unwrap();
+        let mut pool = create_wgpu_render_target_pool();
+        let mut draw = |state: &mut WgpuRenderState, source: &_, dest: &_| {
+            runner(
+                &mut WgpuEffectContext {
+                    state,
+                    source: Arc::clone(source),
+                    dest: Arc::clone(dest),
+                    pool: &mut pool,
+                    scene_depth_texture: None,
+                    scene_velocity_texture: None,
+                },
+                &*effect.read().unwrap(),
+            );
+        };
+        begin_wgpu_frame(&mut state);
+        effect.write().unwrap().shader_key = "mask".into();
+        draw(&mut state, &output, &mask);
+        effect.write().unwrap().shader_key = "sample".into();
+        assert!(set_custom_shader_effect_input_sampling(
+            &effect, "", "nearest", "repeat"
+        ));
+        draw(&mut state, &mask, &output);
+        submit_wgpu_frame(&mut state);
+        assert_eq!(
+            read_back_first_pixel(&native, &output.read().unwrap().texture),
+            [255; 4]
+        );
+        for (preset, expected) in [("erase", 0), ("replace", 255)] {
+            begin_wgpu_frame(&mut state);
+            assert!(set_custom_shader_effect_blend(&effect, preset));
+            draw(&mut state, &mask, &output);
+            submit_wgpu_frame(&mut state);
+            assert_eq!(
+                read_back_first_pixel(&native, &output.read().unwrap().texture),
+                [expected; 4]
+            );
+        }
+    }
+
     // Three draws in one frame write 0.2, 0.5 and 0.8 into their own targets. Sharing one uniform
     // span would leave every target at the last value, 0.8 (red 204).
     #[test]

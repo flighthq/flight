@@ -1,5 +1,5 @@
 import type { CustomShaderEffect } from '@flighthq/effects/contract';
-import { WgpuShaderStage, bindWgpuBitmapTexture } from '@flighthq/render-wgpu/contract';
+import { getWgpuSampler, WgpuShaderStage, bindWgpuBitmapTexture } from '@flighthq/render-wgpu/contract';
 import type {
   WgpuBindGroupEntry,
   WgpuBindGroupLayoutEntry,
@@ -39,17 +39,24 @@ function compileShader(state: WgpuRenderState, code: string, bindings: WgpuCusto
   const layout = device.createPipelineLayout({ bindGroupLayouts: [uniformLayout, textureLayout] });
   const vertex = { module: device.createShaderModule({ code: EFFECT_VERTEX_WGSL }), entryPoint: 'vs_main' };
   const module = device.createShaderModule({ code });
-  const pipelines = new Map<WgpuTextureFormat, WgpuRenderPipeline>();
-  function pipeline(format: WgpuTextureFormat) {
-    let result = pipelines.get(format);
+  const pipelines = new Map<string, WgpuRenderPipeline>();
+  function pipeline(format: WgpuTextureFormat, preset: CustomShaderEffect['blendPreset'] = 'replace') {
+    const key = format + ':' + preset;
+    let result = pipelines.get(key);
     if (!result) {
+      const component = {
+        srcFactor: preset === 'erase' ? 'zero' : 'one',
+        dstFactor: preset === 'add' ? 'one' : 'one-minus-src-alpha',
+        operation: 'add',
+      } as const;
+      const blend = preset === 'replace' ? undefined : { alpha: component, color: component };
       result = device.createRenderPipeline({
         layout,
         vertex,
-        fragment: { module, targets: [{ format }] },
+        fragment: { module, targets: [{ format, blend }] },
         primitive: { topology: 'triangle-list' },
       });
-      pipelines.set(format, result);
+      pipelines.set(key, result);
     }
     return result;
   }
@@ -134,9 +141,16 @@ const runCustomShader: WgpuEffectRunner = (ctx, intent) => {
   }
   const ring = getWgpuEffectPassState(state);
   const entries: WgpuBindGroupEntry[] = [];
-  views.forEach((view, index) =>
-    entries.push({ binding: index * 2, resource: view }, { binding: index * 2 + 1, resource: ring.sampler }),
-  );
+  views.forEach((view, index) => {
+    const name = index === 0 ? '' : bindings.bitmapInputs[index - 1];
+    const filter = effect.inputFilters?.[name] ?? 'linear';
+    const wrap = effect.inputAddressModes?.[name] ?? 'clamp-to-edge';
+    const sampler =
+      filter === 'linear' && wrap === 'clamp-to-edge'
+        ? ring.sampler
+        : getWgpuSampler(state, filter, filter, wrap, wrap);
+    entries.push({ binding: index * 2, resource: view }, { binding: index * 2 + 1, resource: sampler });
+  });
   const group = state.device.createBindGroup({ layout: textureLayout, entries });
   const offsets: number[] = [];
   if (bindings.uniformByteSize) {
@@ -152,7 +166,7 @@ const runCustomShader: WgpuEffectRunner = (ctx, intent) => {
     state.device.queue.writeBuffer(ring.uniformBuffer, offset, data.buffer);
     offsets.push(offset);
   }
-  const pipeline = shader.pipeline(dest.format);
+  const pipeline = shader.pipeline(dest.format, effect.blendPreset);
   const pass = ring.beginPass(dest, 'load');
   pass.setPipeline(pipeline);
   pass.setBindGroup(0, uniformGroup, offsets);

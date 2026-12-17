@@ -30,6 +30,7 @@ export function applyCustomShaderEffectToGl(
   }
 
   const program = getGlEffectProgram(state, 'custom.' + effect.shaderKey, fragmentSource);
+  const names = [''];
   const inputs: WebGLTexture[] = [source.texture];
   const bitmapUniforms: { location: WebGLUniformLocation; unit: number }[] = [];
   const bitmapInputs = effect.bitmapInputs;
@@ -38,6 +39,7 @@ export function applyCustomShaderEffectToGl(
       const location = getGlEffectUniformLocation(state, program, name);
       if (location === null) continue;
       const unit = inputs.length;
+      names.push(name);
       inputs.push(bindGlBitmapTexture(state, bitmapInputs[name]));
       bitmapUniforms.push({ location, unit });
     }
@@ -46,43 +48,74 @@ export function applyCustomShaderEffectToGl(
     const location = getGlEffectUniformLocation(state, program, name);
     if (location === null) continue;
     bitmapUniforms.push({ location, unit: inputs.length });
+    names.push(name);
     inputs.push(chainInputs!.get(step)!.texture);
   }
   const uniforms = effect.uniforms;
-  drawGlFullscreenPass(state, program, inputs, dest, (gl, p) => {
-    if (uniforms !== undefined) {
-      for (const name of Object.keys(uniforms)) {
-        const location = getGlEffectUniformLocation(state, p, name);
-        if (location === null) continue;
-        const value = uniforms[name];
-        if (typeof value === 'number') {
-          gl.uniform1f(location, value);
-          continue;
-        }
-        // Vector uniforms by component count; any other length uploads as a float array (float[]).
-        // Matrix uniforms are intentionally out of scope for this dynamic path — a mat3/mat4 needs a
-        // uniformMatrix upload, so author a dedicated effect for those rather than passing 9/16 floats.
-        switch (value.length) {
-          case 1:
-            gl.uniform1f(location, value[0]);
-            break;
-          case 2:
-            gl.uniform2fv(location, value);
-            break;
-          case 3:
-            gl.uniform3fv(location, value);
-            break;
-          case 4:
-            gl.uniform4fv(location, value);
-            break;
-          default:
-            gl.uniform1fv(location, value);
-            break;
+  const overrides: { unit: number; previous: WebGLSampler | null; sampler: WebGLSampler }[] = [];
+  try {
+    drawGlFullscreenPass(state, program, inputs, dest, (gl, p) => {
+      if (effect.blendPreset === 'replace') gl.blendFunc(gl.ONE, gl.ZERO);
+      if (effect.blendPreset === 'add') gl.blendFunc(gl.ONE, gl.ONE);
+      if (effect.blendPreset === 'erase') gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+      if (effect.blendPreset === 'premul') gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      names.forEach((name, unit) => {
+        const mode = effect.inputAddressModes?.[name];
+        const filter = effect.inputFilters?.[name];
+        if (!mode && !filter) return;
+        const sampler = gl.createSampler();
+        if (!sampler) throw new Error('Unable to allocate effect sampler');
+        const wrap = mode === 'repeat' ? gl.REPEAT : mode === 'mirror-repeat' ? gl.MIRRORED_REPEAT : gl.CLAMP_TO_EDGE;
+        const value = filter === 'nearest' ? gl.NEAREST : gl.LINEAR;
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        const previous = gl.getParameter(0x8919 /* SAMPLER_BINDING */) as WebGLSampler | null;
+        gl.activeTexture(gl.TEXTURE0);
+        overrides.push({ unit, previous, sampler });
+        gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_S, wrap);
+        gl.samplerParameteri(sampler, gl.TEXTURE_WRAP_T, wrap);
+        gl.samplerParameteri(sampler, gl.TEXTURE_MIN_FILTER, value);
+        gl.samplerParameteri(sampler, gl.TEXTURE_MAG_FILTER, value);
+        gl.bindSampler(unit, sampler);
+      });
+      if (uniforms !== undefined) {
+        for (const name of Object.keys(uniforms)) {
+          const location = getGlEffectUniformLocation(state, p, name);
+          if (location === null) continue;
+          const value = uniforms[name];
+          if (typeof value === 'number') {
+            gl.uniform1f(location, value);
+            continue;
+          }
+          // Vector uniforms by component count; any other length uploads as a float array (float[]).
+          // Matrix uniforms are intentionally out of scope for this dynamic path — a mat3/mat4 needs a
+          // uniformMatrix upload, so author a dedicated effect for those rather than passing 9/16 floats.
+          switch (value.length) {
+            case 1:
+              gl.uniform1f(location, value[0]);
+              break;
+            case 2:
+              gl.uniform2fv(location, value);
+              break;
+            case 3:
+              gl.uniform3fv(location, value);
+              break;
+            case 4:
+              gl.uniform4fv(location, value);
+              break;
+            default:
+              gl.uniform1fv(location, value);
+              break;
+          }
         }
       }
+      for (const { location, unit } of bitmapUniforms) gl.uniform1i(location, unit);
+    });
+  } finally {
+    for (const { unit, previous, sampler } of overrides) {
+      state.gl.bindSampler(unit, previous);
+      state.gl.deleteSampler(sampler);
     }
-    for (const { location, unit } of bitmapUniforms) gl.uniform1i(location, unit);
-  });
+  }
 }
 
 // Returns the fragment source registered under `shaderKey` for this state, or null when none is

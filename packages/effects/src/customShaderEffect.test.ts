@@ -4,7 +4,9 @@ import {
   createCustomShaderEffect,
   initializeCustomShaderEffect,
   setCustomShaderEffectBitmapInput,
+  setCustomShaderEffectBlend,
   setCustomShaderEffectChainInput,
+  setCustomShaderEffectInputSampling,
 } from './customShaderEffect.ts';
 
 describe('createCustomShaderEffect', () => {
@@ -48,6 +50,19 @@ describe('setCustomShaderEffectBitmapInput', () => {
   });
 });
 
+describe('setCustomShaderEffectBlend', () => {
+  it('preserves valid settings on failure and restores defaults', () => {
+    const effect = createCustomShaderEffect({ shaderKey: 'a' });
+    for (const preset of ['replace', 'erase', 'add', 'premul']) {
+      expect(setCustomShaderEffectBlend(effect, preset)).toBe(true);
+      expect(setCustomShaderEffectBlend(effect, 'bad')).toBe(false);
+      expect(effect.blendPreset).toBe(preset);
+    }
+    expect(setCustomShaderEffectBlend(effect, '')).toBe(true);
+    expect(effect.blendPreset).toBeUndefined();
+  });
+});
+
 describe('setCustomShaderEffectChainInput', () => {
   it('replaces a named bitmap or source without duplicate samplers', () => {
     const bitmap = createBitmap(1, 1, 0xffffffff);
@@ -58,5 +73,15 @@ describe('setCustomShaderEffectChainInput', () => {
     expect(effect.bitmapInputs).toEqual({});
     setCustomShaderEffectBitmapInput(effect, 'mask', bitmap);
     expect(effect.chainInputs).toEqual({});
+  });
+});
+describe('setCustomShaderEffectInputSampling', () => {
+  it('configures independent slots atomically', () => {
+    const effect = createCustomShaderEffect({ shaderKey: 'a' });
+    expect(setCustomShaderEffectInputSampling(effect, '', 'linear', 'clamp-to-edge')).toBe(true);
+    expect(setCustomShaderEffectInputSampling(effect, 'mask', 'nearest', 'repeat')).toBe(true);
+    expect(setCustomShaderEffectInputSampling(effect, 'mask', 'linear', 'invalid')).toBe(false);
+    expect(effect.inputFilters).toEqual({ '': 'linear', mask: 'nearest' });
+    expect(effect.inputAddressModes).toEqual({ '': 'clamp-to-edge', mask: 'repeat' });
   });
 });

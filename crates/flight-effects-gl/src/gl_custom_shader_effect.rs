@@ -15,6 +15,7 @@ use flight_render_gl::{
     GlRenderState, GlTextureRenderTarget, bind_gl_bitmap_texture, draw_gl_fullscreen_pass,
 };
 use flight_texture::TextureColorSpace;
+use glow::HasContext;
 
 use crate::contract::{
     GlCustomShaderSourceGuard, GlEffectContext, get_gl_effect_program,
@@ -30,6 +31,13 @@ use crate::gl_effect_support::{
 pub(crate) struct GlChainInputs {
     step_views: std::collections::HashMap<String, glow::NativeTexture>,
     retained: Vec<GlTextureRenderTarget>,
+}
+
+struct GlInputSampler {
+    gl: std::rc::Rc<glow::Context>,
+    unit: u32,
+    previous: Option<glow::NativeSampler>,
+    sampler: glow::NativeSampler,
 }
 
 const PASSTHROUGH_FRAGMENT_SRC: &str = r#"#version 300 es
@@ -90,6 +98,7 @@ pub fn apply_custom_shader_effect_to_gl(
         &format!("custom.{}", effect.shader_key),
         &fragment_source,
     )?;
+    let mut names = vec![""];
     let mut inputs = vec![source.texture];
     let mut bitmap_uploads = Vec::new();
     if let Some(bitmap_inputs) = &effect.bitmap_inputs {
@@ -106,6 +115,7 @@ pub fn apply_custom_shader_effect_to_gl(
                 TextureColorSpace::Linear,
             )?;
             let unit = inputs.len() as i32;
+            names.push(name.as_str());
             inputs.push(texture);
             bitmap_uploads.push((location, unit));
         }
@@ -113,6 +123,7 @@ pub fn apply_custom_shader_effect_to_gl(
     for (name, texture) in chain {
         if let Some(location) = get_gl_effect_uniform_location(state, &program, name) {
             bitmap_uploads.push((location, inputs.len() as i32));
+            names.push(name.as_str());
             inputs.push(texture);
         }
     }
@@ -132,7 +143,48 @@ pub fn apply_custom_shader_effect_to_gl(
             uploads.push((location, uniforms[name].clone()));
         }
     }
+    // Separate sampler objects let two inputs read the same texture with different policies.
+    let mut overrides = Vec::new();
+    for (index, name) in names.iter().enumerate() {
+        let filter = effect
+            .input_filters
+            .iter()
+            .flatten()
+            .find(|(key, _)| key == name);
+        let mode = effect
+            .input_address_modes
+            .iter()
+            .flatten()
+            .find(|(key, _)| key == name);
+        if filter.is_none() && mode.is_none() {
+            continue;
+        }
+        let filter = if filter.is_some_and(|(_, v)| v == "nearest") {
+            glow::NEAREST
+        } else {
+            glow::LINEAR
+        };
+        let wrap = match mode.map(|(_, v)| v.as_str()) {
+            Some("repeat") => glow::REPEAT,
+            Some("mirror-repeat") => glow::MIRRORED_REPEAT,
+            _ => glow::CLAMP_TO_EDGE,
+        };
+        overrides.push(GlInputSampler::bind(
+            state.gl.clone(),
+            index as u32,
+            filter,
+            wrap,
+        )?);
+    }
     return draw_gl_fullscreen_pass(state, &program, &inputs, Some(dest), |gl, _p| {
+        let blend = crate::gl_effect_support::set_blend_func;
+        match effect.blend_preset.as_deref() {
+            Some("replace") => blend(gl, glow::ONE, glow::ZERO),
+            Some("premul") => blend(gl, glow::ONE, glow::ONE_MINUS_SRC_ALPHA),
+            Some("add") => blend(gl, glow::ONE, glow::ONE),
+            Some("erase") => blend(gl, glow::ZERO, glow::ONE_MINUS_SRC_ALPHA),
+            _ => {}
+        }
         for (location, value) in &uploads {
             match value {
                 CustomShaderUniformValue::Number(value) => {
@@ -284,5 +336,46 @@ impl GlChainInputs {
             )?;
         }
         Ok(())
+    }
+}
+
+// flight-lint: allow(sugar-delegates) Native sampler scope restores GL state even if a draw fails.
+impl GlInputSampler {
+    fn bind(
+        gl: std::rc::Rc<glow::Context>,
+        unit: u32,
+        filter: u32,
+        wrap: u32,
+    ) -> Result<Self, String> {
+        // SAFETY: the current render context owns the sampler and all units in this pass.
+        unsafe {
+            let sampler = gl.create_sampler()?;
+            gl.sampler_parameter_i32(sampler, glow::TEXTURE_MIN_FILTER, filter as i32);
+            gl.sampler_parameter_i32(sampler, glow::TEXTURE_MAG_FILTER, filter as i32);
+            gl.sampler_parameter_i32(sampler, glow::TEXTURE_WRAP_S, wrap as i32);
+            gl.sampler_parameter_i32(sampler, glow::TEXTURE_WRAP_T, wrap as i32);
+            let active = gl.get_parameter_i32(glow::ACTIVE_TEXTURE);
+            gl.active_texture(glow::TEXTURE0 + unit);
+            let previous = gl.get_parameter_sampler(glow::SAMPLER_BINDING);
+            gl.active_texture(active as u32);
+            gl.bind_sampler(unit, Some(sampler));
+            Ok(Self {
+                gl,
+                unit,
+                previous,
+                sampler,
+            })
+        }
+    }
+}
+
+impl Drop for GlInputSampler {
+    // flight-lint: allow(sugar-delegates) Drop restores the GL unit and deletes this draw-local sampler.
+    fn drop(&mut self) {
+        // SAFETY: this draw-local guard drops on the same thread with the same context current.
+        unsafe {
+            self.gl.bind_sampler(self.unit, self.previous);
+            self.gl.delete_sampler(self.sampler);
+        }
     }
 }

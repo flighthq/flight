@@ -74,8 +74,13 @@ fn apply_custom_shader_effect_to_wgpu(
 ) {
     if let Some(registered) = get_custom_shader_source(state, &effect.shader_key)
         && let Some(views) = get_custom_shader_views(state, effect, &registered.bindings)
-        && let Ok(pipeline) =
-            get_custom_shader_pipeline(state, &effect.shader_key, registered, dest.format)
+        && let Ok(pipeline) = get_custom_shader_pipeline(
+            state,
+            &effect.shader_key,
+            registered,
+            dest.format,
+            effect.blend_preset.as_deref().unwrap_or("replace"),
+        )
     {
         draw_custom_shader_effect(state, source, dest, effect, &pipeline, &views);
         return;
@@ -95,6 +100,7 @@ fn compile_custom_shader_pipeline(
     uniform_ring: &wgpu::Buffer,
     source: Arc<WgpuCustomShaderEffectSource>,
     format: wgpu::TextureFormat,
+    blend: &str,
 ) -> Result<WgpuCustomShaderEffectPipeline, String> {
     let scope = native
         .device
@@ -164,7 +170,22 @@ fn compile_custom_shader_pipeline(
         &fragment,
         None,
         format,
-        get_wgpu_effect_blend_state(WgpuEffectBlendMode::Replace),
+        match blend {
+            "premul" => get_wgpu_effect_blend_state(WgpuEffectBlendMode::Premul),
+            "erase" => get_wgpu_effect_blend_state(WgpuEffectBlendMode::Erase),
+            "add" => {
+                let component = wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::One,
+                    dst_factor: wgpu::BlendFactor::One,
+                    operation: wgpu::BlendOperation::Add,
+                };
+                wgpu::BlendState {
+                    color: component,
+                    alpha: component,
+                }
+            }
+            _ => get_wgpu_effect_blend_state(WgpuEffectBlendMode::Replace),
+        },
     );
     if let Some(error) = pollster::block_on(scope.pop()) {
         return Err(error.to_string());
@@ -189,6 +210,44 @@ fn draw_custom_shader_effect(
     let sampler = get_wgpu_effect_pass_state(state).sampler;
     let mut views = vec![source.view.clone()];
     views.extend_from_slice(extra_views);
+    let samplers: Vec<_> = std::iter::once("")
+        .chain(
+            pipeline
+                .source
+                .bindings
+                .bitmap_inputs
+                .iter()
+                .map(String::as_str),
+        )
+        .map(|name| {
+            let filter = effect
+                .input_filters
+                .iter()
+                .flatten()
+                .find(|(key, _)| key == name);
+            let address = effect
+                .input_address_modes
+                .iter()
+                .flatten()
+                .find(|(key, _)| key == name);
+            if filter.is_none() && address.is_none() {
+                return sampler.clone();
+            }
+            let filter = if filter.is_some_and(|(_, v)| v == "nearest") {
+                wgpu::FilterMode::Nearest
+            } else {
+                wgpu::FilterMode::Linear
+            };
+            let wrap = match address.map(|(_, v)| v.as_str()) {
+                Some("repeat") => flight_texture::TextureWrap::Repeat,
+                Some("mirror-repeat") => flight_texture::TextureWrap::MirrorRepeat,
+                _ => flight_texture::TextureWrap::ClampToEdge,
+            };
+            flight_render_wgpu::contract::get_wgpu_sampler(
+                state, filter, filter, wrap, wrap, None, None,
+            )
+        })
+        .collect();
     let mut texture_entries = Vec::with_capacity(views.len() * 2);
     for (index, view) in views.iter().enumerate() {
         texture_entries.push(wgpu::BindGroupEntry {
@@ -197,7 +256,7 @@ fn draw_custom_shader_effect(
         });
         texture_entries.push(wgpu::BindGroupEntry {
             binding: 2 * index as u32 + 1,
-            resource: wgpu::BindingResource::Sampler(&sampler),
+            resource: wgpu::BindingResource::Sampler(&samplers[index]),
         });
     }
     let textures = native.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -240,8 +299,9 @@ fn get_custom_shader_pipeline(
     shader_key: &str,
     source: Arc<WgpuCustomShaderEffectSource>,
     format: wgpu::TextureFormat,
+    blend: &str,
 ) -> Result<WgpuCustomShaderEffectPipeline, String> {
-    let key = (shader_key.to_string(), format);
+    let key = (shader_key.to_string(), format, blend.to_string());
     if let Some(cached) = get_wgpu_effect_runtime(state)
         .custom_shader_pipelines
         .get(&key)
@@ -251,7 +311,7 @@ fn get_custom_shader_pipeline(
     }
     let native = get_wgpu_render_state_native_device(state);
     let uniform_ring = get_effect_pass_state(state).uniform_buffer.clone();
-    let pipeline = compile_custom_shader_pipeline(&native, &uniform_ring, source, format)?;
+    let pipeline = compile_custom_shader_pipeline(&native, &uniform_ring, source, format, blend)?;
     get_wgpu_effect_runtime(state)
         .custom_shader_pipelines
         .insert(key, pipeline.clone());
@@ -378,8 +438,13 @@ pub fn register_wgpu_custom_shader_source(
     });
     let format = state.format;
     let uniform_ring = get_effect_pass_state(state).uniform_buffer.clone();
-    let pipeline =
-        compile_custom_shader_pipeline(&native, &uniform_ring, Arc::clone(&source), format)?;
+    let pipeline = compile_custom_shader_pipeline(
+        &native,
+        &uniform_ring,
+        Arc::clone(&source),
+        format,
+        "replace",
+    )?;
     let registries = &mut get_wgpu_render_state_runtime_mut(state).registries;
     let sources = registries.custom_effect_shaders.get_or_insert_with(|| {
         Arc::new(KindMap {
@@ -389,8 +454,8 @@ pub fn register_wgpu_custom_shader_source(
     });
     *sources = Arc::new(with_kind_map_entry(sources, shader_key.to_string(), source));
     let pipelines = &mut get_wgpu_effect_runtime(state).custom_shader_pipelines;
-    pipelines.retain(|(key, _), _| key != shader_key);
-    pipelines.insert((shader_key.to_string(), format), pipeline);
+    pipelines.retain(|(key, _, _), _| key != shader_key);
+    pipelines.insert((shader_key.to_string(), format, "replace".into()), pipeline);
     return Ok(());
 }
 pub(crate) fn release_wgpu_chain_inputs(

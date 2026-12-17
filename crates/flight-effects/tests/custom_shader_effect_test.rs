@@ -76,6 +76,21 @@ mod set_custom_shader_effect_bitmap_input {
     }
 }
 
+mod set_custom_shader_effect_blend {
+    use super::*;
+    #[test]
+    fn preserves_the_preset_on_invalid_input_and_resets_to_default() {
+        let effect = create_custom_shader_effect();
+        for preset in ["replace", "erase", "premul", "add"] {
+            assert!(set_custom_shader_effect_blend(&effect, preset));
+            assert!(!set_custom_shader_effect_blend(&effect, "other"));
+            assert_eq!(effect.read().unwrap().blend_preset.as_deref(), Some(preset));
+        }
+        assert!(set_custom_shader_effect_blend(&effect, ""));
+        assert!(effect.read().unwrap().blend_preset.is_none());
+    }
+}
+
 mod set_custom_shader_effect_chain_input {
     use super::*;
 
@@ -103,6 +118,32 @@ mod set_custom_shader_effect_chain_input {
                 .as_ref()
                 .unwrap()
                 .is_empty()
+        );
+    }
+}
+
+mod set_custom_shader_effect_input_sampling {
+    use super::*;
+    #[test]
+    fn configures_independent_slots_atomically() {
+        let effect = create_custom_shader_effect();
+        assert!(set_custom_shader_effect_input_sampling(
+            &effect,
+            "",
+            "linear",
+            "clamp-to-edge"
+        ));
+        assert!(set_custom_shader_effect_input_sampling(
+            &effect, "mask", "nearest", "repeat"
+        ));
+        assert!(!set_custom_shader_effect_input_sampling(
+            &effect, "mask", "linear", "invalid"
+        ));
+        let effect = effect.read().unwrap();
+        assert_eq!(effect.input_filters.as_ref().unwrap()[1].1, "nearest");
+        assert_eq!(
+            effect.input_address_modes.as_ref().unwrap()[0].1,
+            "clamp-to-edge"
         );
     }
 }

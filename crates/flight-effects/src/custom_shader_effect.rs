@@ -9,6 +9,9 @@ use std::sync::{Arc, RwLock};
 #[derive(Clone, Debug, Default)]
 pub struct CustomShaderEffect {
     fields: crate::contract::EffectFields,
+    pub blend_preset: Option<String>,
+    pub input_filters: Option<Vec<(String, String)>>,
+    pub input_address_modes: Option<Vec<(String, String)>>,
     pub bitmap_inputs: Option<Vec<(String, Ref<Bitmap>)>>,
     /// Sampler name to prior step name. The empty step names the chain's original source.
     pub chain_inputs: Option<Vec<(String, String)>>,
@@ -19,6 +22,9 @@ pub struct CustomShaderEffect {
 crate::impl_effect!(
     CustomShaderEffect,
     "bitmapInputs" => bitmap_inputs,
+    "blendPreset" => blend_preset,
+    "inputFilters" => input_filters,
+    "inputAddressModes" => input_address_modes,
     "chainInputs" => chain_inputs,
     "shaderKey" => shader_key,
     "uniforms" => uniforms,
@@ -55,6 +61,15 @@ pub fn set_custom_shader_effect_bitmap_input(
     inputs.push((name.to_string(), Arc::clone(bitmap)));
 }
 
+/// Selects replace, premul, add or erase. Empty restores the backend default.
+pub fn set_custom_shader_effect_blend(out: &Ref<CustomShaderEffect>, preset: &str) -> bool {
+    if !matches!(preset, "" | "replace" | "premul" | "add" | "erase") {
+        return false;
+    }
+    out.write().unwrap().blend_preset = (!preset.is_empty()).then(|| preset.to_string());
+    true
+}
+
 /// Binds a sampler to the original chain source (empty step) or a named earlier output.
 /// Replaces a bitmap or chain binding of the same name.
 pub fn set_custom_shader_effect_chain_input(out: &Ref<CustomShaderEffect>, name: &str, step: &str) {
@@ -65,6 +80,34 @@ pub fn set_custom_shader_effect_chain_input(out: &Ref<CustomShaderEffect>, name:
     let inputs = out.chain_inputs.get_or_insert_default();
     inputs.retain(|(key, _)| key != name);
     inputs.push((name.to_string(), step.to_string()));
+}
+
+/// Overrides the primary input (empty name) or a named sampler. Empty values restore defaults.
+pub fn set_custom_shader_effect_input_sampling(
+    out: &Ref<CustomShaderEffect>,
+    name: &str,
+    filter: &str,
+    address_mode: &str,
+) -> bool {
+    if !matches!(filter, "" | "linear" | "nearest")
+        || !matches!(
+            address_mode,
+            "" | "clamp-to-edge" | "repeat" | "mirror-repeat"
+        )
+    {
+        return false;
+    }
+    let mut out = out.write().unwrap();
+    let update = |list: &mut Option<Vec<(String, String)>>, value: &str| {
+        let entries = list.get_or_insert_default();
+        entries.retain(|(key, _)| key != name);
+        if !value.is_empty() {
+            entries.push((name.to_string(), value.to_string()));
+        }
+    };
+    update(&mut out.input_filters, filter);
+    update(&mut out.input_address_modes, address_mode);
+    true
 }
 
 /// Sets a named scalar uniform shared by the GL and WGPU effect runners.

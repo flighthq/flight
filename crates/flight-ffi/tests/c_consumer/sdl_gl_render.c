@@ -985,6 +985,24 @@ static int verify_gl_effect_runner_dispatch(void *state) {
         custom_shader_center[2] > 240 && custom_shader_center[3] > 240 &&
         custom_shader_corner[3] < 10);
 
+  /* The mask is white in the middle and transparent at the edge. Repeating the shifted UV
+   * samples its centre. Erasing with that alpha must remove the opaque destination. */
+  flight_register_gl_custom_shader_source(
+      state, "flight.ffi.repeat", "#version 300 es\nprecision highp float;"
+      "in vec2 v_texCoord; uniform sampler2D u_texture0; out vec4 o_color;"
+      "void main(){o_color=texture(u_texture0,v_texCoord + vec2(1.0,0.0));}");
+  CHECK(flight_set_custom_shader_effect_shader_key(custom_shader, "flight.ffi.repeat"));
+  CHECK(flight_set_custom_shader_effect_input_sampling(custom_shader, "", "nearest", "repeat"));
+  CHECK(!flight_set_custom_shader_effect_input_sampling(custom_shader, "", "bad", "clamp-to-edge"));
+  CHECK(flight_set_custom_shader_effect_blend(custom_shader, "erase"));
+  CHECK(!flight_set_custom_shader_effect_blend(custom_shader, "unknown"));
+  CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.CustomShaderMask", destination,
+                                           source, custom_shader_effect));
+  uint8_t erased[4] = {0};
+  CHECK(read_gl_effect_pixel(state, source, 4, 4, erased));
+  CHECK(erased[3] == 0);
+  CHECK(clear_gl_effect_target(source, 1.0f, 1.0f, 1.0f, 1.0f));
+
   void *drop_shadow = flight_create_drop_shadow_effect();
   void *drop_shadow_effect = flight_upcast_drop_shadow_effect(drop_shadow);
   const FlightBuiltinGlEffectRunner *drop_shadow_runner =

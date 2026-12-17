@@ -3,6 +3,9 @@ import type { Bitmap } from '@flighthq/bitmap/contract';
 import type { Effect } from './Effect.ts';
 export interface CustomShaderEffect extends Effect {
   bitmapInputs?: Readonly<Record<string, Bitmap>>;
+  blendPreset?: 'replace' | 'premul' | 'add' | 'erase';
+  inputFilters?: Readonly<Record<string, 'linear' | 'nearest'>>;
+  inputAddressModes?: Readonly<Record<string, 'clamp-to-edge' | 'repeat' | 'mirror-repeat'>>;
   chainInputs?: Readonly<Record<string, string>>;
   kind: 'CustomShaderEffect';
   shaderKey: string;
