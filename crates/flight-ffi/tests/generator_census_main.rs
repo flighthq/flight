@@ -88,6 +88,9 @@ fn enabled_features() -> Vec<&'static str> {
     if cfg!(feature = "gl") {
         features.push("gl");
     }
+    if cfg!(feature = "glsl-to-wgsl") {
+        features.push("glsl-to-wgsl");
+    }
     if cfg!(feature = "native-loop") {
         features.push("native-loop");
     }

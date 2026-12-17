@@ -1197,6 +1197,7 @@ dependencies = [
  "flight-host-ipc-unix",
  "flight-host-media-foundation-codecs",
  "flight-host-mediacodec-codecs",
+ "flight-host-native-codecs",
  "flight-host-native-loop",
  "flight-host-net",
  "flight-host-platform-native",
@@ -1548,6 +1549,16 @@ dependencies = [
  "flight-stream",
  "flight-video-codec",
  "libloading",
+]
+
+[[package]]
+name = "flight-host-native-codecs"
+version = "0.8.0"
+dependencies = [
+ "flight-host-audiotoolbox-codecs",
+ "flight-host-media-foundation-codecs",
+ "flight-host-mediacodec-codecs",
+ "flight-host-videotoolbox-codecs",
 ]
 
 [[package]]

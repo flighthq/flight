@@ -26,7 +26,7 @@ name = "flight-offsets"
 path = "src/bin/offsets.rs"
 
 [features]
-glsl-to-wgsl = ["flight-sdk/glsl-to-wgsl"]
+glsl-to-wgsl = ["flight-sdk/glsl-to-wgsl", "wgpu/glsl"]
 # Presents through a WGPU surface created from a caller-owned native window. The caller owns the
 # platform window and its event loop, and drives both Flight's task poll and every frame.
 caller-wgpu = [
@@ -68,12 +68,12 @@ host-openal = ["dep:flight-media-openal"]
 # Links and scans flight-host-media-foundation-codecs: Windows Media Foundation, loaded at run time,
 # in the header's FLIGHT_HOST_MEDIA_FOUNDATION section: its availability and codec queries, an AAC
 # decode host lending the audio decode group and codec capability, and an H.264/H.265 stream codec
-# registration the GL and WGPU video owners take. Default-off and outside `native`; off Windows
+# registration the GL and WGPU video owners take. Bundled on Windows. When explicitly enabled elsewhere,
 # every creator returns NULL.
 host-media-foundation = ["dep:flight-host-media-foundation-codecs", "dep:flight-video-codec"]
 # Links and scans flight-host-audiotoolbox-codecs: Apple's AudioToolbox, loaded at run time, in the
 # header's FLIGHT_HOST_AUDIOTOOLBOX section: its availability query and an AAC decode host lending
-# the audio decode group and codec capability. Default-off and outside `native`; off macOS and iOS
+# the audio decode group and codec capability. Bundled on macOS and iOS. When explicitly enabled elsewhere,
 # the creator returns NULL.
 host-audiotoolbox = ["dep:flight-host-audiotoolbox-codecs"]
 # Links and scans flight-host-gstreamer-codecs: an installed GStreamer, loaded at run time, in the
@@ -84,13 +84,13 @@ host-gstreamer = ["dep:flight-host-gstreamer-codecs", "dep:flight-video-codec"]
 # Links and scans flight-host-mediacodec-codecs: Android's NDK MediaCodec, loaded at run time, in
 # the header's FLIGHT_HOST_MEDIACODEC section: its availability queries, an AAC decode host lending
 # the audio decode group and codec capability, and an H.264/H.265 stream codec registration the GL
-# and WGPU video owners take. Default-off and outside `native`; off Android every creator returns
+# and WGPU video owners take. Bundled on Android. When explicitly enabled elsewhere, every creator returns
 # NULL.
 host-mediacodec = ["dep:flight-host-mediacodec-codecs", "dep:flight-video-codec"]
 # Links and scans flight-host-videotoolbox-codecs: Apple's VideoToolbox, loaded at run time, in the
 # header's FLIGHT_HOST_VIDEOTOOLBOX section: its availability query and an H.264/H.265 stream codec
-# registration the GL and WGPU video owners take. Default-off and outside `native`; off macOS and
-# iOS the creator returns NULL.
+# registration the GL and WGPU video owners take. Bundled on macOS and iOS. When explicitly enabled elsewhere,
+# the creator returns NULL.
 host-videotoolbox = ["dep:flight-host-videotoolbox-codecs", "dep:flight-video-codec"]
 host-headless = ["dep:flight-host-headless"]
 # Links and scans flight-host-image-codecs: an opaque native PNG and JPEG codec host and the decode
@@ -108,15 +108,23 @@ host-video-gl = ["dep:flight-host-video-gl", "dep:flight-video-codec"]
 # Links and scans flight-host-video-wgpu: an opaque bounded native video playback owner and the video
 # capability it lends, in the header's FLIGHT_HOST_VIDEO_WGPU section.
 host-video-wgpu = ["dep:flight-host-video-wgpu", "dep:flight-video-codec"]
-# The bundled native build C and Haxe consumers link: the SDL host with its native services and the
-# role hosts (net, platform identity, shell processes, image codecs, WGPU image, GL video, WGPU
-# video, audio codecs, text) in one library and one header. On Unix this also includes the
-# connected-stream IPC host.
+# One C library and matching header with every built-in capability for the target.
+# Excluded: host-openal and host-gstreamer need separately installed runtime packages.
+# stand-in-wgpu-host is a test fixture. No host is enabled by default.
+# flight-host-native-codecs selects host-media-foundation on Windows, host-audiotoolbox
+# and host-videotoolbox on macOS/iOS, and host-mediacodec on Android. Individual
+# decoder features remain available for explicit off-platform availability probes.
 native = [
+    "dep:flight-host-native-codecs",
+    "caller-wgpu",
+    "gl",
+    "glsl-to-wgsl",
+    "native-loop",
     "host-audio-codecs",
     "host-canvas",
     "host-canvas-gl",
     "host-canvas-wgpu",
+    "host-headless",
     "host-image-codecs",
     "host-image-wgpu",
     "host-ipc-unix",
@@ -128,6 +136,7 @@ native = [
     "host-text",
     "host-video-gl",
     "host-video-wgpu",
+    "host-winit",
 ]
 # Links and scans flight-host-net: an opaque native HTTP host and the HTTP capability it lends to
 # every net consumer, in the header's FLIGHT_HOST_NET section.
@@ -153,6 +162,7 @@ host-text = ["dep:flight-host-text"]
 host-winit = ["dep:flight-host-winit", "flight-host-native-loop/winit", "native-loop"]
 
 [dependencies]
+flight-host-native-codecs = { path = "../flight-host-native-codecs", version = "0.8.0", optional = true }
 flight-host-audio-codecs = { path = "../flight-host-audio-codecs", version = "0.8.0", optional = true }
 flight-media-mixer = { path = "../flight-media-mixer", version = "0.8.0", optional = true }
 flight-media-openal = { path = "../flight-media-openal", version = "0.8.0", optional = true }

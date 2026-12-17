@@ -60,10 +60,7 @@ const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_im
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_net.tsv");
 // The bundled native library: the SDL host with its native services and the net, image codec, audio
 // codec and text hosts in one build.
-#[cfg(all(
-    feature = "native",
-    not(any(feature = "host-headless", feature = "host-winit"))
-))]
+#[cfg(feature = "native")]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_native.tsv");
 // The SDL host's GL backend scan adds its own carriers and reachable wrappers.
 #[cfg(all(
@@ -76,7 +73,12 @@ const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_native.
 ))]
 const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_sdl.tsv");
 #[cfg(any(feature = "host-headless", feature = "host-winit"))]
-const COMMITTED_BASELINE: &str = include_str!("ffi_reachability_baseline_host_headless.tsv");
+const HEADLESS_BASELINE: &str = include_str!("ffi_reachability_baseline_host_headless.tsv");
+#[cfg(all(
+    any(feature = "host-headless", feature = "host-winit"),
+    not(feature = "native")
+))]
+const COMMITTED_BASELINE: &str = HEADLESS_BASELINE;
 // The SDL ceiling is also the existing committed source of GL scan rows. A standalone `gl` build
 // composes only those GL-named rows and carriers over its otherwise selected ceiling; it does not
 // inherit the SDL host's unrelated allowances.
@@ -85,7 +87,7 @@ const GL_SCAN_BASELINE: &str = include_str!("ffi_reachability_baseline_host_sdl.
 // delta: the hosted summary line, then the rows it removes. Winit's carriers change the headless
 // baseline; the SDL native services host supplies the file system, preferences, clipboard, audio
 // and dialog capabilities, so their consumers stop being policy-exempt in the default baseline.
-#[cfg(feature = "host-winit")]
+#[cfg(all(feature = "host-winit", not(feature = "native")))]
 const HOST_BASELINE_DELTA: Option<&str> =
     Some(include_str!("ffi_reachability_baseline_host_winit.delta"));
 #[cfg(all(
@@ -104,7 +106,7 @@ const HOST_BASELINE_DELTA: Option<&str> = Some(include_str!(
     "ffi_reachability_baseline_host_sdl_services.delta"
 ));
 #[cfg(not(any(
-    feature = "host-winit",
+    all(feature = "host-winit", not(feature = "native")),
     all(
         feature = "host-sdl-services",
         not(any(
@@ -2084,7 +2086,7 @@ fn headless_host_feature_produces_the_provisional_wgpu_host_carriers() {
             .collect();
     };
     let default_unreachable = rows(DEFAULT_BASELINE, "unreachable|");
-    let hosted_unreachable = rows(COMMITTED_BASELINE, "unreachable|");
+    let hosted_unreachable = rows(HEADLESS_BASELINE, "unreachable|");
     let added: Vec<_> = hosted_unreachable
         .difference(&default_unreachable)
         .collect();
@@ -2094,7 +2096,7 @@ fn headless_host_feature_produces_the_provisional_wgpu_host_carriers() {
     );
     let assumed = provisional(DEFAULT_BASELINE);
     assert!(
-        provisional(COMMITTED_BASELINE).is_empty(),
+        provisional(HEADLESS_BASELINE).is_empty(),
         "a function still relies on the provisional host policy"
     );
     let reachable: BTreeSet<String> = generated_graph()
@@ -2105,7 +2107,7 @@ fn headless_host_feature_produces_the_provisional_wgpu_host_carriers() {
         .collect();
     // The surface verbs also take the resize and display capabilities, which only a windowed host
     // fills; with the surface produced they stay exempt under that policy alone.
-    let host_capability: BTreeSet<String> = COMMITTED_BASELINE
+    let host_capability: BTreeSet<String> = HEADLESS_BASELINE
         .lines()
         .filter_map(|line| line.strip_prefix("exempt|"))
         .filter(|row| row.contains("|host_capability|"))

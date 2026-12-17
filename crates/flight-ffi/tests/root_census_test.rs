@@ -77,7 +77,7 @@ const RESTORED_CARRIER_GAPS: &[(&str, &str)] = &[
 // input attach and detach rows; the SDL host's GL backend scan reaches the GL crates' rows; the
 // native image and audio codec hosts' decode capabilities reach the image decoders and audio
 // loaders.
-#[cfg(feature = "host-winit")]
+#[cfg(all(feature = "host-winit", not(feature = "native")))]
 const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
     include_str!("ffi_root_census_residual_host_winit.delta"),
     "crates/flight-ffi/tests/ffi_root_census_residual_host_winit.delta",
@@ -101,14 +101,14 @@ const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = Some((
 // The bundled native build is the headline census: it scans every host and GL crate, so its
 // residual is committed in full rather than as a delta of the default one, and nothing in it is
 // unscanned.
-#[cfg(all(feature = "native", not(feature = "host-winit")))]
+#[cfg(feature = "native")]
 const HOST_RESIDUAL_DELTA: Option<(&str, &str)> = None;
-#[cfg(all(feature = "native", not(feature = "host-winit")))]
+#[cfg(feature = "native")]
 const NATIVE_RESIDUAL: Option<(&str, &str)> = Some((
     include_str!("ffi_root_census_residual_native.tsv"),
     "crates/flight-ffi/tests/ffi_root_census_residual_native.tsv",
 ));
-#[cfg(not(all(feature = "native", not(feature = "host-winit"))))]
+#[cfg(not(feature = "native"))]
 const NATIVE_RESIDUAL: Option<(&str, &str)> = None;
 // Before the native residual was committed in full, a native build derived its ceiling from the
 // default residual less this delta. The shrink check still reads it on a base that predates the

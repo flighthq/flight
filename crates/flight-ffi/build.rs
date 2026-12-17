@@ -9709,12 +9709,28 @@ fn generate_host_sections(
     crates_dir: &Path,
 ) -> Vec<(&'static host_seam::HostFeature, host_seam::HostSection)> {
     let mut out = Vec::new();
+    // Cargo may cross-compile. The standalone generator targets its own OS.
+    let config = GENERATE_CONFIG.get().unwrap();
+    let os = if config.cargo_directives {
+        env::var("CARGO_CFG_TARGET_OS").expect("Cargo supplies the compilation target OS")
+    } else {
+        env::consts::OS.to_string()
+    };
+    let native_codecs: &[&str] = match os.as_str() {
+        "windows" => &["host-media-foundation"],
+        "macos" | "ios" => &["host-audiotoolbox", "host-videotoolbox"],
+        "android" => &["host-mediacodec"],
+        _ => &[],
+    };
     for feature in host_seam::HOST_FEATURES {
-        if !is_cargo_feature_enabled(feature.feature_env) {
+        let explicit = is_cargo_feature_enabled(feature.feature_env);
+        if !(explicit
+            || (is_cargo_feature_enabled("CARGO_FEATURE_NATIVE")
+                && native_codecs.contains(&feature.feature)))
+        {
             continue;
         }
         if feature.feature == "host-ipc-unix" {
-            let config = GENERATE_CONFIG.get().unwrap();
             let unix_target = if config.cargo_directives {
                 env::var("CARGO_CFG_TARGET_FAMILY")
                     .is_ok_and(|families| families.split(',').any(|family| family == "unix"))
@@ -9737,6 +9753,13 @@ fn generate_host_sections(
                 .unwrap_or_else(|error| panic!("{error}"));
         }
         let mut section = host_seam::generate_host_section(feature);
+        if !explicit {
+            // Explicit switches link their own crates, including off-platform stubs.
+            let name = feature.crate_dir.replace('-', "_");
+            section
+                .output
+                .insert_str(0, &format!("use flight_host_native_codecs::{name};\n"));
+        }
         if feature.feature == "host-canvas" && is_cargo_feature_enabled("CARGO_FEATURE_HOST_TEXT") {
             host_seam::append_canvas_text_host_glue(&mut section);
         }

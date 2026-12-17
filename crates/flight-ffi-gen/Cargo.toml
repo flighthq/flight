@@ -14,6 +14,7 @@ autotests = false
 default = []
 caller-wgpu = []
 gl = []
+glsl-to-wgsl = []
 native-loop = []
 host-audio-codecs = []
 host-canvas = []
@@ -39,10 +40,15 @@ host-video-wgpu = []
 host-videotoolbox = []
 host-winit = ["native-loop"]
 native = [
+    "caller-wgpu",
+    "gl",
+    "glsl-to-wgsl",
+    "native-loop",
     "host-audio-codecs",
     "host-canvas",
     "host-canvas-gl",
     "host-canvas-wgpu",
+    "host-headless",
     "host-image-codecs",
     "host-image-wgpu",
     "host-ipc-unix",
@@ -54,6 +60,7 @@ native = [
     "host-text",
     "host-video-gl",
     "host-video-wgpu",
+    "host-winit",
 ]
 stand-in-wgpu-host = []
 

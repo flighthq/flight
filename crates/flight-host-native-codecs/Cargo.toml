@@ -1,0 +1,23 @@
+[package]
+name = "flight-host-native-codecs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Target-selected native system codecs for Flight hosts"
+publish = false
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+flight-host-audiotoolbox-codecs = { path = "../flight-host-audiotoolbox-codecs", version = "0.8.0" }
+flight-host-videotoolbox-codecs = { path = "../flight-host-videotoolbox-codecs", version = "0.8.0" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+flight-host-mediacodec-codecs = { path = "../flight-host-mediacodec-codecs", version = "0.8.0" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+flight-host-media-foundation-codecs = { path = "../flight-host-media-foundation-codecs", version = "0.8.0" }
+
+[lints]
+workspace = true
