@@ -665,7 +665,8 @@ fn main() {
             "haxe" => &["_hl", "_cpp"],
             _ => &[],
         };
-        let header = std::fs::read_to_string(ffi_dir.as_ref().unwrap().join("flight_ffi.h")).unwrap();
+        let header =
+            std::fs::read_to_string(ffi_dir.as_ref().unwrap().join("flight_ffi.h")).unwrap();
         let callbacks = ffi_surface::callback_signatures(&header);
         for backend in backends {
             generate_raw_externs(&out_dir, surface, backend, &callbacks);
@@ -949,7 +950,12 @@ fn main() {
 // Completes native coverage after the typed externs: every C function without one gets a raw extern
 // derived from its native carriers, unless a reviewed exclusion lists it. A residual refuses
 // generation.
-fn generate_raw_externs(out_dir: &Path, surface: &ffi_surface::FfiSurface, backend: &str, callbacks: &ffi_surface::CallbackSignatures) {
+fn generate_raw_externs(
+    out_dir: &Path,
+    surface: &ffi_surface::FfiSurface,
+    backend: &str,
+    callbacks: &ffi_surface::CallbackSignatures,
+) {
     let plan = raw_extern::generate_raw_externs(
         out_dir,
         surface,

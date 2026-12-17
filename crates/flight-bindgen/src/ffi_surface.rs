@@ -401,11 +401,15 @@ fn haxe_type_to_c_class(ty: &str) -> Option<String> {
         "cpp.RawPointer<cpp.UInt16>" => "u16 *",
         "cpp.RawPointer<cpp.Int32>" | "cpp.RawPointer<cpp.UInt32>" => "int *",
         "cpp.Star<cpp.Void>" => "ptr",
-        other if other.starts_with("cpp.Function<")
-            || other.starts_with("cpp.Star<flight._cpp.raw.types.")
-            || other.starts_with("cpp.ConstStar<flight._cpp.raw.types.")
-            || other.starts_with("cpp.RawConstPointer<")
-            || other.starts_with("cpp.RawPointer<") => "ptr",
+        other
+            if other.starts_with("cpp.Function<")
+                || other.starts_with("cpp.Star<flight._cpp.raw.types.")
+                || other.starts_with("cpp.ConstStar<flight._cpp.raw.types.")
+                || other.starts_with("cpp.RawConstPointer<")
+                || other.starts_with("cpp.RawPointer<") =>
+        {
+            "ptr"
+        }
         other if other.starts_with("flight._cpp.") => "ptr",
         _ => return None,
     };
@@ -654,19 +658,33 @@ pub type CallbackSignatures = BTreeMap<(String, usize), FfiSignature>;
 pub fn callback_signatures(header: &str) -> CallbackSignatures {
     let mut signatures = CallbackSignatures::new();
     for line in header.lines().filter(|line| line.contains("(*")) {
-        let Some((name, signature)) = parse_ffi_declaration(line) else { continue };
+        let Some((name, signature)) = parse_ffi_declaration(line) else {
+            continue;
+        };
         let clean = strip_c_comments(line);
-        let params = clean.split_once('(').unwrap().1.trim().strip_suffix(");").unwrap();
+        let params = clean
+            .split_once('(')
+            .unwrap()
+            .1
+            .trim()
+            .strip_suffix(");")
+            .unwrap();
         for (i, param) in split_top_level(params).iter().enumerate() {
             if signature.params[i] != "fn *" {
                 continue;
             }
             let (ret, tail) = param.split_once("(*").unwrap();
-            assert!(tail.contains(")("), "{name} argument {i}: unknown callback {param}");
+            assert!(
+                tail.contains(")("),
+                "{name} argument {i}: unknown callback {param}"
+            );
             let args = tail.split_once(")(").unwrap().1.strip_suffix(')').unwrap();
             let signature = FfiSignature {
                 ret: normalize_c_type(ret),
-                params: split_top_level(args).iter().map(|ty| normalize_c_type(ty)).collect(),
+                params: split_top_level(args)
+                    .iter()
+                    .map(|ty| normalize_c_type(ty))
+                    .collect(),
             };
             signatures.insert((name.clone(), i), signature);
         }

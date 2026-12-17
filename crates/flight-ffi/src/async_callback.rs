@@ -938,7 +938,8 @@ impl<T> DialogRequest<T> {
     pub(crate) fn poll(&mut self) -> i32 {
         if let Self::Pending(future) = self {
             let mut context = Context::from_waker(Waker::noop());
-            let error = match catch_unwind(AssertUnwindSafe(|| future.as_mut().poll(&mut context))) {
+            let error = match catch_unwind(AssertUnwindSafe(|| future.as_mut().poll(&mut context)))
+            {
                 Ok(Poll::Pending) => return 0,
                 Ok(Poll::Ready(Ok(value))) => {
                     *self = Self::Ready(value);

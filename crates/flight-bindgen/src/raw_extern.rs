@@ -3,8 +3,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::ffi_surface::{
-    CallbackSignatures, FfiSignature, FfiSurface, NativeNodeCarrier, hl_param_c_positions, native_node_carrier,
-    parse_native_extern_symbols,
+    CallbackSignatures, FfiSignature, FfiSurface, NativeNodeCarrier, hl_param_c_positions,
+    native_node_carrier, parse_native_extern_symbols,
 };
 
 // Raw externs complete native coverage. The typed HashLink/hxcpp externs are derived from
@@ -154,19 +154,28 @@ fn cpp_pointer_type(c_ty: &str) -> Option<String> {
         }
         _ => return None,
     };
-    let pointer = if constant { "RawConstPointer" } else { "RawPointer" };
+    let pointer = if constant {
+        "RawConstPointer"
+    } else {
+        "RawPointer"
+    };
     return Some(format!("cpp.{pointer}<{primitive}>"));
 }
 
 fn is_flight_struct(name: &str) -> bool {
     return name.starts_with("Flight")
-        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
 }
 
 fn write_cpp_pointees(raw_dir: &Path, surface: &FfiSurface, callbacks: &CallbackSignatures) {
     let dir = raw_dir.join("types");
     fs::create_dir_all(&dir).unwrap();
-    let names: BTreeSet<_> = surface.c.values().chain(callbacks.values())
+    let names: BTreeSet<_> = surface
+        .c
+        .values()
+        .chain(callbacks.values())
         .flat_map(|sig| sig.params.iter().chain(std::iter::once(&sig.ret)))
         .filter_map(|ty| ty.split_once(" *"))
         .map(|(ty, _)| ty.strip_prefix("const ").unwrap_or(ty))
@@ -218,7 +227,13 @@ fn callback_lane(ty: &str) -> Option<String> {
         "uint32_t" => "cpp.UInt32",
         "int64_t" => "cpp.Int64",
         "uint64_t" => "cpp.UInt64",
-        _ => return cpp_pointer_type(ty).map(|value| value.replace("cpp.Star<", "cpp.RawPointer<").replace("cpp.ConstStar<", "cpp.RawConstPointer<")),
+        _ => {
+            return cpp_pointer_type(ty).map(|value| {
+                value
+                    .replace("cpp.Star<", "cpp.RawPointer<")
+                    .replace("cpp.ConstStar<", "cpp.RawConstPointer<")
+            });
+        }
     };
     return Some(lane.to_string());
 }
@@ -226,11 +241,20 @@ fn callback_lane(ty: &str) -> Option<String> {
 pub fn bind_cpp_callbacks(plan: &mut RawExternPlan, callbacks: &CallbackSignatures) {
     for ext in &mut plan.externs {
         for (i, param) in ext.params.iter_mut().enumerate() {
-            let Some(callback) = callbacks.get(&(ext.symbol.clone(), i)) else { continue };
-            let lanes = callback.params.iter().chain(std::iter::once(&callback.ret))
-                .map(|ty| callback_lane(ty)).collect::<Option<Vec<_>>>();
+            let Some(callback) = callbacks.get(&(ext.symbol.clone(), i)) else {
+                continue;
+            };
+            let lanes = callback
+                .params
+                .iter()
+                .chain(std::iter::once(&callback.ret))
+                .map(|ty| callback_lane(ty))
+                .collect::<Option<Vec<_>>>();
             let Some(mut lanes) = lanes else {
-                plan.errors.push(format!("{} argument {i}: unsupported callback {callback:?}", ext.symbol));
+                plan.errors.push(format!(
+                    "{} argument {i}: unsupported callback {callback:?}",
+                    ext.symbol
+                ));
                 continue;
             };
             if lanes.len() == 1 {

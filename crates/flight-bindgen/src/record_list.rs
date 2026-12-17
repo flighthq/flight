@@ -104,7 +104,11 @@ fn parse_emitted_function(line: &str) -> Option<(String, Vec<String>, String)> {
         .collect::<Option<Vec<_>>>()?;
     let rest = body[close + 1..].trim();
     let ret = rest.split_once('{')?.0.trim();
-    let ret = if ret.is_empty() { "()" } else { ret.strip_prefix("->")?.trim() };
+    let ret = if ret.is_empty() {
+        "()"
+    } else {
+        ret.strip_prefix("->")?.trim()
+    };
     Some((name.to_string(), params, normalize_rust_type(ret)))
 }
 

@@ -15405,16 +15405,23 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
 
 // Polling uses the same argument conversion and capability validation as the callback form.
 // Emit companions where the native file and directory picker capabilities are available.
-fn dialog_request_helpers(
-    name: &str,
-    params: &[String],
-    preamble: &str,
-    call: &str,
-) -> String {
+fn dialog_request_helpers(name: &str, params: &[String], preamble: &str, call: &str) -> String {
     let (stem, result, free) = match name {
-        "show_open_file_dialog" => ("open_file_dialog", "FileOpenDialogResult", "file_open_dialog_result"),
-        "show_save_file_dialog" => ("save_file_dialog", "FileSaveDialogResult", "file_save_dialog_result"),
-        "show_open_directory_dialog" => ("open_directory_dialog", "DirectoryOpenDialogResult", "directory_open_dialog_result"),
+        "show_open_file_dialog" => (
+            "open_file_dialog",
+            "FileOpenDialogResult",
+            "file_open_dialog_result",
+        ),
+        "show_save_file_dialog" => (
+            "save_file_dialog",
+            "FileSaveDialogResult",
+            "file_save_dialog_result",
+        ),
+        "show_open_directory_dialog" => (
+            "open_directory_dialog",
+            "DirectoryOpenDialogResult",
+            "directory_open_dialog_result",
+        ),
         _ => return String::new(),
     };
     if !is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL_SERVICES") {

@@ -13,7 +13,10 @@ fn scalar_shape_command_payloads_are_typed_outputs() {
     for (variant, c, hl) in [("number", "double", "_F64"), ("boolean", "bool", "_BOOL")] {
         let name = format!("flight_get_shape_command_token_{variant}");
         assert_line(&header, &format!("bool {name}(void * arg0, {c} * arg1);"));
-        assert_line(&shim, &format!("DEFINE_PRIM(_BOOL, {name}, _BYTES _REF({hl}));"));
+        assert_line(
+            &shim,
+            &format!("DEFINE_PRIM(_BOOL, {name}, _BYTES _REF({hl}));"),
+        );
     }
 }
 
@@ -22,7 +25,10 @@ fn hashlink_c_exports_the_same_physical_abi_as_the_primitive_table() {
     let (_, shim) = generated();
     let mut direct = std::collections::BTreeMap::new();
     let mut lookup = std::collections::BTreeMap::new();
-    for line in shim.lines().filter_map(|line| line.strip_prefix("HL_PRIM ")) {
+    for line in shim
+        .lines()
+        .filter_map(|line| line.strip_prefix("HL_PRIM "))
+    {
         let (ret, tail, indirect) = if let Some((ret, tail)) = line.split_once(" HL_NAME(") {
             (ret, tail, true)
         } else if let Some((ret, tail)) = line.split_once(" flight_flight_") {
