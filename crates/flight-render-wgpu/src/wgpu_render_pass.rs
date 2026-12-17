@@ -561,6 +561,23 @@ fn resume_wgpu_render_pass_at(state: &mut WgpuRenderState, index: usize) {
     }
 }
 
+// Ends the caller pass, finishes its encoder and submits it under a validation scope.
+fn submit_wgpu_custom_caller_pass(
+    native: &WgpuNativeDevice,
+    caller: &mut WgpuCustomCallerPass,
+) -> bool {
+    drop(caller.pass.take());
+    let Some(encoder) = caller.encoder.take() else {
+        return false;
+    };
+    let device = &native.device;
+    let queue = &native.queue;
+    return crate::wgpu_custom_draw_resources::validate_wgpu_device_call(device, || {
+        queue.submit([encoder.finish()]);
+    })
+    .is_some();
+}
+
 /// Ends the pass's encoder while leaving the pass open, so a caller can record its own passes into
 /// the same frame (TS `suspendWgpuRenderPass`). Pair with `resume_wgpu_render_pass`.
 pub fn suspend_wgpu_render_pass(pass: &mut WgpuRenderPass<'_>) {
@@ -597,21 +614,4 @@ impl Drop for WgpuCustomDraw<'_> {
         pass.set_blend_constant(wgpu::Color::TRANSPARENT);
         pass.set_scissor_rect(x, y, scissor_width, scissor_height);
     }
-}
-
-// Ends the caller pass, finishes its encoder and submits it under a validation scope.
-fn submit_wgpu_custom_caller_pass(
-    native: &WgpuNativeDevice,
-    caller: &mut WgpuCustomCallerPass,
-) -> bool {
-    drop(caller.pass.take());
-    let Some(encoder) = caller.encoder.take() else {
-        return false;
-    };
-    let device = &native.device;
-    let queue = &native.queue;
-    return crate::wgpu_custom_draw_resources::validate_wgpu_device_call(device, || {
-        queue.submit([encoder.finish()]);
-    })
-    .is_some();
 }

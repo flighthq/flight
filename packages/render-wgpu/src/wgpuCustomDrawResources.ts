@@ -21,6 +21,7 @@ import type {
   WgpuCustomPipelineShape,
   WgpuCustomRenderPipeline,
   WgpuCustomRenderPipelineDescriptor,
+  WgpuCustomRenderTarget,
   WgpuCustomTextureDescriptor,
   WgpuIndexFormat,
   WgpuRenderPassEncoder,
@@ -154,6 +155,30 @@ export function appendWgpuRenderPipelineVertexBuffer(
 // Every binding of the descriptor's layout must be supplied once with a matching kind of resource: a
 // buffer created for that binding's use whose bound range fits it, a texture view, a sampler. The device
 // refuses (asynchronously) a view or sampler the layout does not accept.
+// A texture a caller-owned target attaches: width by height, one layer and one mip level, in a color or
+// depth-stencil format, with sampleCount 1 or 4. A single-sample texture can also be sampled, and a
+// single-sample color one copied from; a multisampled one is only attached. A zero or over-limit extent,
+// a compressed format or another sample count returns null. The browser validates whether the device can
+// render or multisample the format asynchronously, through the device's error scopes.
+export function createWgpuAttachmentTexture(
+  state: WgpuRenderState,
+  width: number,
+  height: number,
+  format: WgpuTextureFormat,
+  sampleCount: number,
+): WgpuTexture | null {
+  const max = state.device.limits.maxTextureDimension2D;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) return null;
+  if (width > max || height > max || isCompressedFormat(format)) return null;
+  if (sampleCount !== 1 && sampleCount !== 4) return null;
+  let usage = WgpuTextureUsage.RENDER_ATTACHMENT;
+  if (sampleCount === 1) {
+    usage |= WgpuTextureUsage.TEXTURE_BINDING;
+    if (!isDepthStencilFormat(format)) usage |= WgpuTextureUsage.COPY_SRC;
+  }
+  return state.device.createTexture({ dimension: '2d', format, sampleCount, size: [width, height, 1], usage });
+}
+
 export function createWgpuBindGroup(
   state: WgpuRenderState,
   descriptor: Readonly<WgpuCustomBindGroupDescriptor>,
@@ -313,6 +338,57 @@ export function createWgpuCustomDrawRenderPipeline(
     }),
   };
   return { device, native, shape };
+}
+
+// Describes caller-owned attachments for beginWgpuCustomRenderTargetDraw: mip 0, layer 0 of each texture.
+// color and depthStencil are render attachments of one 2D extent and sample count, in a color format and a
+// depth or depth-stencil format; a multisampled color needs resolve, a single-sample render attachment of
+// its format and extent, and a single-sample one takes none. Anything else returns null.
+export function createWgpuCustomRenderTarget(
+  state: WgpuRenderState,
+  color: Readonly<WgpuTexture>,
+  depthStencil: Readonly<WgpuTexture>,
+  resolve: Readonly<WgpuTexture> | null,
+): WgpuCustomRenderTarget | null {
+  const attachable = (texture: Readonly<WgpuTexture>): boolean =>
+    texture.dimension === '2d' &&
+    (texture.usage & WgpuTextureUsage.RENDER_ATTACHMENT) !== 0 &&
+    texture.width === color.width &&
+    texture.height === color.height;
+  const format = color.format;
+  const samples = color.sampleCount;
+  const resolves =
+    resolve === null
+      ? samples === 1
+      : samples > 1 && attachable(resolve) && resolve.sampleCount === 1 && resolve.format === format;
+  if (
+    !attachable(color) ||
+    !attachable(depthStencil) ||
+    isDepthStencilFormat(format) ||
+    isCompressedFormat(format) ||
+    !isDepthStencilFormat(depthStencil.format) ||
+    depthStencil.sampleCount !== samples ||
+    !resolves
+  ) {
+    return null;
+  }
+  const view = (texture: Readonly<WgpuTexture>): WgpuTextureView =>
+    texture.createView({ dimension: '2d', mipLevelCount: 1, arrayLayerCount: 1 });
+  return {
+    colorView: view(color),
+    depthStencilView: view(depthStencil),
+    device: state.device,
+    resolveView: resolve === null ? null : view(resolve),
+    target: {
+      callerOwned: true,
+      colorFormat: format,
+      depthStencilFormat: depthStencil.format,
+      height: color.height,
+      sampleCount: samples,
+      stencilReference: 0,
+      width: color.width,
+    },
+  };
 }
 
 export function createWgpuRenderPipelineDescriptor(
@@ -760,7 +836,7 @@ function getClipStencilFace(clipped: boolean): { compare: WgpuCompareFunction } 
 }
 
 function getEncoder(draw: WgpuCustomDraw): WgpuRenderPassEncoder {
-  return getWgpuRenderStateRuntime(draw.state).renderPass!;
+  return draw.encoder ?? getWgpuRenderStateRuntime(draw.state).renderPass!;
 }
 
 // The draw's recorder, created on first use; null for an ended draw.
@@ -978,6 +1054,14 @@ export function writeWgpuTexture(
 
 // The bytes one texel of an uncompressed color format occupies; null for depth, stencil and
 // block-compressed formats.
+function isCompressedFormat(format: WgpuTextureFormat): boolean {
+  return /^(bc|etc2|eac|astc)/.test(format);
+}
+
+function isDepthStencilFormat(format: WgpuTextureFormat): boolean {
+  return format.startsWith('depth') || format === 'stencil8';
+}
+
 function getTexelByteSize(format: WgpuTextureFormat): number | null {
   for (const [prefix, size] of TEXEL_BYTE_SIZES) if (format.startsWith(prefix)) return size;
   return null;

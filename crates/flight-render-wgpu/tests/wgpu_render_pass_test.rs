@@ -323,6 +323,34 @@ mod begin_wgpu_render_pass {
     }
 }
 
+mod end_wgpu_custom_render_target_draw {
+    use super::*;
+
+    #[test]
+    fn submits_a_caller_target_draw_and_refuses_a_flight_draw() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let color =
+            create_wgpu_attachment_texture(&state, 8, 4, wgpu::TextureFormat::Rgba8Unorm, 1)
+                .unwrap();
+        let depth = create_wgpu_attachment_texture(
+            &state,
+            8,
+            4,
+            wgpu::TextureFormat::Depth24PlusStencil8,
+            1,
+        )
+        .unwrap();
+        let caller = create_wgpu_custom_render_target(&state, &color, &depth, None).unwrap();
+        let draw = begin_wgpu_custom_render_target_draw(&mut state, &caller, None).unwrap();
+        assert!(end_wgpu_custom_render_target_draw(draw));
+        let target = texture_target_for_test(&state, 32.0, 16.0, None, None);
+        let pass = begin_wgpu_render_pass(&mut state, &target, None);
+        let draw = begin_wgpu_custom_draw(pass.state).unwrap();
+        assert!(!end_wgpu_custom_render_target_draw(draw));
+        end_wgpu_render_pass(pass);
+    }
+}
+
 mod end_wgpu_render_pass {
     use super::*;
 

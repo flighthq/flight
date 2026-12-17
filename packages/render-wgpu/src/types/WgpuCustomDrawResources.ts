@@ -130,6 +130,18 @@ export interface WgpuCustomRenderPipeline {
   readonly shape: WgpuCustomPipelineShape;
 }
 
+// Caller-owned attachments a custom draw renders into in a pass of its own, outside Flight's: a color
+// view, a depth-stencil view of the same extent and sample count, and, when multisampled, the
+// single-sample view the color resolves into. The caller keeps the textures; Flight neither samples,
+// composites nor destroys them.
+export interface WgpuCustomRenderTarget {
+  readonly colorView: WgpuTextureView;
+  readonly depthStencilView: WgpuTextureView;
+  readonly device: WgpuDevice;
+  readonly resolveView: WgpuTextureView | null;
+  readonly target: Readonly<WgpuCustomDrawTarget>;
+}
+
 // The validated command state of one custom draw: what is bound so far, so each command is checked
 // before it reaches Flight's shared pass.
 export interface WgpuCustomDrawRecorder {

@@ -18,6 +18,64 @@ use crate::types::*;
 use crate::wgpu_render_pass::{WgpuCustomDraw, get_wgpu_custom_draw_target};
 use crate::wgpu_render_state::get_wgpu_render_state_native_device;
 
+/// Creates a texture a caller-owned target attaches (TS `createWgpuAttachmentTexture`): `width` by
+/// `height`, one layer and one mip level, in a color or depth-stencil `format`, with `sample_count`
+/// 1 or 4. A single-sample texture can also be sampled, and a single-sample color one copied from;
+/// a multisampled one is only attached. A zero or over-limit extent, a compressed format, a format
+/// this device cannot render or multisample, another sample count, a device validation error or a
+/// contained panic returns `None`.
+pub fn create_wgpu_attachment_texture(
+    state: &WgpuRenderState,
+    width: u32,
+    height: u32,
+    format: wgpu::TextureFormat,
+    sample_count: u32,
+) -> Option<wgpu::Texture> {
+    let native = get_wgpu_render_state_native_device(state);
+    let max = native.device.limits().max_texture_dimension_2d;
+    if width == 0 || height == 0 || width > max || height > max || format.is_compressed() {
+        return None;
+    }
+    let features = format.guaranteed_format_features(native.device.features());
+    let samples_supported = match sample_count {
+        1 => true,
+        4 => features
+            .flags
+            .contains(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_X4),
+        _ => false,
+    };
+    if !samples_supported
+        || !features
+            .allowed_usages
+            .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
+    {
+        return None;
+    }
+    let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
+    if sample_count == 1 {
+        usage |= wgpu::TextureUsages::TEXTURE_BINDING;
+        if !format.is_depth_stencil_format() {
+            usage |= wgpu::TextureUsages::COPY_SRC;
+        }
+    }
+    return validate_wgpu_device_call(&native.device, || {
+        return native.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage,
+            view_formats: &[],
+        });
+    });
+}
+
 /// Creates a bind group from `descriptor` on the state's device (TS `createWgpuBindGroup`). Every
 /// binding of the descriptor's layout must be supplied once with a matching kind of resource: a
 /// buffer created for that binding's use whose bound range fits it, a texture view, a sampler.
@@ -380,64 +438,6 @@ pub fn create_wgpu_custom_draw_recorder_render_pipeline(
         device: recorder.device_identity.clone(),
         native: pipeline,
         shape: Arc::new(shape),
-    });
-}
-
-/// Creates a texture a caller-owned target attaches (TS `createWgpuAttachmentTexture`): `width` by
-/// `height`, one layer and one mip level, in a color or depth-stencil `format`, with `sample_count`
-/// 1 or 4. A single-sample texture can also be sampled, and a single-sample color one copied from;
-/// a multisampled one is only attached. A zero or over-limit extent, a compressed format, a format
-/// this device cannot render or multisample, another sample count, a device validation error or a
-/// contained panic returns `None`.
-pub fn create_wgpu_attachment_texture(
-    state: &WgpuRenderState,
-    width: u32,
-    height: u32,
-    format: wgpu::TextureFormat,
-    sample_count: u32,
-) -> Option<wgpu::Texture> {
-    let native = get_wgpu_render_state_native_device(state);
-    let max = native.device.limits().max_texture_dimension_2d;
-    if width == 0 || height == 0 || width > max || height > max || format.is_compressed() {
-        return None;
-    }
-    let features = format.guaranteed_format_features(native.device.features());
-    let samples_supported = match sample_count {
-        1 => true,
-        4 => features
-            .flags
-            .contains(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_X4),
-        _ => false,
-    };
-    if !samples_supported
-        || !features
-            .allowed_usages
-            .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
-    {
-        return None;
-    }
-    let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
-    if sample_count == 1 {
-        usage |= wgpu::TextureUsages::TEXTURE_BINDING;
-        if !format.is_depth_stencil_format() {
-            usage |= wgpu::TextureUsages::COPY_SRC;
-        }
-    }
-    return validate_wgpu_device_call(&native.device, || {
-        return native.device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage,
-            view_formats: &[],
-        });
     });
 }
 

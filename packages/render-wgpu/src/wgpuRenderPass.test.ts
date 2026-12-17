@@ -3,11 +3,15 @@ import { getOrCreateRenderProxy2D } from '@flighthq/render/contract';
 import { createDisplayObject } from '@flighthq/scene2d/contract';
 
 import type { WgpuColorDict } from './contract.render-wgpu-types.ts';
+import type { WgpuCustomRenderTarget, WgpuRenderState } from './contract.render-wgpu-types.ts';
+import { createWgpuAttachmentTexture, createWgpuCustomRenderTarget } from './wgpuCustomDrawResources.ts';
 import { beginWgpuFrame, submitWgpuFrame } from './wgpuFrame.ts';
 import {
   beginWgpuCustomDraw,
+  beginWgpuCustomRenderTargetDraw,
   beginWgpuRenderPass,
   endWgpuCustomDraw,
+  endWgpuCustomRenderTargetDraw,
   endWgpuRenderPass,
   getWgpuActiveRenderPass,
   getWgpuCustomDrawPass,
@@ -58,6 +62,37 @@ describe('beginWgpuCustomDraw', () => {
     expect(getWgpuCustomDrawPass(draw)).toBeNull();
     expect(() => borrowed.draw(3)).toThrow(/custom draw has ended/);
     endWgpuRenderPass(pass);
+  });
+});
+
+describe('beginWgpuCustomRenderTargetDraw', () => {
+  it('opens its own pass on the caller attachments with the caller clear values', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const encoder = state.device.createCommandEncoder();
+    vi.spyOn(state.device, 'createCommandEncoder').mockReturnValue(encoder);
+    const begin = vi.spyOn(encoder, 'beginRenderPass');
+    const target = callerTarget(state, 4);
+    const draw = beginWgpuCustomRenderTargetDraw(state, target, { color: [0, 0, 0, 1], depth: 0.5, stencil: 3 })!;
+    const descriptor = begin.mock.lastCall![0];
+    expect(descriptor.colorAttachments[0]!.resolveTarget).toBe(target.resolveView);
+    expect(descriptor.colorAttachments[0]!.loadOp).toBe('clear');
+    expect(descriptor.depthStencilAttachment).toMatchObject({
+      depthClearValue: 0.5,
+      depthLoadOp: 'clear',
+      depthStoreOp: 'store',
+      stencilClearValue: 3,
+      stencilLoadOp: 'clear',
+      stencilStoreOp: 'store',
+    });
+    expect(getWgpuCustomDrawTarget(draw)).toEqual(target.target);
+    expect(beginWgpuCustomDraw(state)).toBeNull();
+    expect(endWgpuCustomRenderTargetDraw(draw)).toBe(true);
+  });
+
+  it('refuses a target made on another device', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const other = await createWgpuRenderStateForTest();
+    expect(beginWgpuCustomRenderTargetDraw(state, callerTarget(other, 1))).toBeNull();
   });
 });
 
@@ -154,6 +189,26 @@ describe('endWgpuCustomDraw', () => {
 
     expect(saved).toEqual([4, 6, 20, 8]);
     expect(scissor.mock.calls.at(-1)).toEqual(saved);
+    endWgpuRenderPass(pass);
+  });
+});
+
+describe('endWgpuCustomRenderTargetDraw', () => {
+  it('submits the caller pass, leaves Flight state untouched and refuses a Flight or ended draw', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const submit = vi.spyOn(state.device.queue, 'submit');
+    const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 16));
+    const flightEncoder = pass.encoder!;
+    const draw = beginWgpuCustomRenderTargetDraw(state, callerTarget(state, 1))!;
+    expect(draw.encoder).not.toBeNull();
+    expect(draw.encoder).not.toBe(flightEncoder);
+    expect(endWgpuCustomRenderTargetDraw(draw)).toBe(true);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(endWgpuCustomRenderTargetDraw(draw)).toBe(false);
+    expect(getWgpuRenderStateRuntime(state).renderPass).toBe(flightEncoder);
+    const flight = beginWgpuCustomDraw(state)!;
+    expect(endWgpuCustomRenderTargetDraw(flight)).toBe(false);
+    expect(getWgpuCustomDrawTarget(flight)).toBeNull();
     endWgpuRenderPass(pass);
   });
 });
@@ -265,6 +320,7 @@ describe('getWgpuCustomDrawTarget', () => {
       // A supersampled target renders at twice the extent.
       const scale = sampleCount > 1 ? 2 : 1;
       expect(getWgpuCustomDrawTarget(draw)).toEqual({
+        callerOwned: false,
         colorFormat: target.format,
         depthStencilFormat: 'depth24plus-stencil8',
         height: 16 * scale,
@@ -413,3 +469,10 @@ describe('suspendWgpuRenderPass', () => {
     endWgpuRenderPass(pass);
   });
 });
+
+function callerTarget(state: WgpuRenderState, samples: number): WgpuCustomRenderTarget {
+  const color = createWgpuAttachmentTexture(state, 8, 4, 'rgba8unorm', samples)!;
+  const depth = createWgpuAttachmentTexture(state, 8, 4, 'depth24plus-stencil8', samples)!;
+  const resolve = samples > 1 ? createWgpuAttachmentTexture(state, 8, 4, 'rgba8unorm', 1)! : null;
+  return createWgpuCustomRenderTarget(state, color, depth, resolve)!;
+}

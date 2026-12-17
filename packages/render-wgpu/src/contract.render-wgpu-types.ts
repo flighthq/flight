@@ -17,6 +17,7 @@ export type {
   WgpuCustomPipelineShape,
   WgpuCustomRenderPipeline,
   WgpuCustomRenderPipelineDescriptor,
+  WgpuCustomRenderTarget,
   WgpuCustomTextureDescriptor,
   WgpuCustomVertexBufferLayout,
 } from './types/WgpuCustomDrawResources.ts';

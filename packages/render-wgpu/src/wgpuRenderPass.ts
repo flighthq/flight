@@ -5,8 +5,10 @@ import type { RenderProxy, RenderTargetClear } from '@flighthq/render/contract';
 
 import type {
   WgpuColor,
+  WgpuCommandEncoder,
   WgpuCustomDrawRecorder,
   WgpuCustomDrawTarget,
+  WgpuCustomRenderTarget,
   WgpuRenderPass,
   WgpuRenderPassEncoder,
   WgpuRenderPassViewport,
@@ -22,9 +24,14 @@ import { getWgpuRenderStateRuntime } from './wgpuRenderState.ts';
 import { getWgpuRenderTargetSupersampleScale } from './wgpuRenderTarget.ts';
 import { bindWgpuScreenRenderTarget, isWgpuScreenRenderTarget } from './wgpuScreenRenderTarget.ts';
 
-// A custom draw lends Flight's open pass. `recorder` is what its validated commands have bound, created
-// on first use; raw calls through getWgpuCustomDrawPass bypass it.
-export type WgpuCustomDraw = { readonly state: WgpuRenderState; recorder: WgpuCustomDrawRecorder | null };
+// A custom draw lends Flight's open pass, or records into a caller-owned target's own pass. `recorder` is
+// what its validated commands have bound, created on first use; raw calls through getWgpuCustomDrawPass
+// bypass it. `encoder` is the caller target's pass encoder, and null for a draw lent from Flight's pass.
+export type WgpuCustomDraw = {
+  readonly encoder: WgpuRenderPassEncoder | null;
+  readonly state: WgpuRenderState;
+  recorder: WgpuCustomDrawRecorder | null;
+};
 
 // Flushes queued draws before borrowing the active encoder. The pass stays open throughout the
 // custom draw. Encoder commands are available through getWgpuCustomDrawPass until end.
@@ -33,8 +40,59 @@ export function beginWgpuCustomDraw(state: WgpuRenderState): WgpuCustomDraw | nu
   if (runtime.renderPass === null || runtime.passStack.length === 0 || _customDraws.has(state)) return null;
   runtime.flushPendingDraws?.(state);
   if (runtime.renderPass === null || runtime.passStack.length === 0) return null;
-  const draw: WgpuCustomDraw = { state, recorder: null };
+  const draw: WgpuCustomDraw = { encoder: null, state, recorder: null };
   _customDraws.set(state, draw);
+  return draw;
+}
+
+// Opens a custom draw into a caller-owned target, in a pass and command encoder of its own. Aspects named
+// in `clear` are overwritten and omitted ones load; every aspect is stored. It runs inside or outside
+// Flight's passes without touching them, and endWgpuCustomRenderTargetDraw submits its commands on the
+// device queue, ahead of Flight's open frame. A target made on another device, or a state that already
+// has a custom draw open, returns null.
+export function beginWgpuCustomRenderTargetDraw(
+  state: WgpuRenderState,
+  target: Readonly<WgpuCustomRenderTarget>,
+  clear?: Readonly<RenderTargetClear>,
+): WgpuCustomDraw | null {
+  if (target.device !== state.device || _customDraws.has(state)) return null;
+  const format = target.target.depthStencilFormat;
+  const hasDepth = format.startsWith('depth');
+  const hasStencil = format.includes('stencil');
+  const hasColor = clear !== undefined && (clear.color !== undefined || clear.colors !== undefined);
+  const encoder = state.device.createCommandEncoder();
+  const pass = encoder.beginRenderPass({
+    colorAttachments: [
+      {
+        view: target.colorView,
+        ...(target.resolveView === null ? {} : { resolveTarget: target.resolveView }),
+        clearValue: resolveWgpuClearColor(clear),
+        loadOp: hasColor ? 'clear' : 'load',
+        storeOp: 'store',
+      },
+    ],
+    depthStencilAttachment: {
+      view: target.depthStencilView,
+      ...(hasDepth
+        ? {
+            depthClearValue: clear?.depth ?? 1.0,
+            depthLoadOp: clear?.depth !== undefined ? 'clear' : 'load',
+            depthStoreOp: 'store',
+          }
+        : {}),
+      ...(hasStencil
+        ? {
+            // WebGPU's stencilClearValue is an unsigned 32-bit integer, so negatives clamp to 0.
+            stencilClearValue: Math.max(0, clear?.stencil ?? 0),
+            stencilLoadOp: clear?.stencil !== undefined ? 'clear' : 'load',
+            stencilStoreOp: 'store',
+          }
+        : {}),
+    },
+  });
+  const draw: WgpuCustomDraw = { encoder: pass, state, recorder: null };
+  _customDraws.set(state, draw);
+  _callerPasses.set(draw, { encoder, target: target.target });
   return draw;
 }
 
@@ -116,6 +174,13 @@ export function endWgpuCustomDraw(draw: WgpuCustomDraw): void {
   const { state } = draw;
   if (_customDraws.get(state) !== draw) return;
   _customDraws.delete(state);
+  const caller = _callerPasses.get(draw);
+  if (caller !== undefined) {
+    _callerPasses.delete(draw);
+    draw.encoder!.end();
+    state.device.queue.submit([caller.encoder.finish()]);
+    return;
+  }
   const runtime = getWgpuRenderStateRuntime(state);
   const pass = runtime.renderPass!;
   const record = runtime.passStack.at(-1)!;
@@ -124,6 +189,16 @@ export function endWgpuCustomDraw(draw: WgpuCustomDraw): void {
   pass.setStencilReference(runtime.currentMaskDepth);
   pass.setBlendConstant?.([0, 0, 0, 0]);
   pass.setScissorRect(...record.physicalScissor);
+}
+
+// Ends a caller-owned target draw's pass and submits its commands on the device queue. Returns false for
+// an ended draw, and for a draw lent from Flight's pass, which is ended as endWgpuCustomDraw ends it.
+// The browser validates the submission asynchronously, so a device error, such as an attachment from
+// another device, is reported through the device's error scopes and uncaptured errors, not here.
+export function endWgpuCustomRenderTargetDraw(draw: WgpuCustomDraw): boolean {
+  const live = _customDraws.get(draw.state) === draw && _callerPasses.has(draw);
+  endWgpuCustomDraw(draw);
+  return live;
 }
 
 // Ends the pass: closes its encoder, restores the enclosing pass state, and resumes the enclosing pass
@@ -185,7 +260,7 @@ export function getWgpuCustomDrawPass(draw: WgpuCustomDraw): Omit<WgpuRenderPass
   }
   function pass(): WgpuRenderPassEncoder {
     if (_customDraws.get(draw.state) !== draw) throw new Error('The custom draw has ended');
-    return getWgpuRenderStateRuntime(draw.state).renderPass!;
+    return draw.encoder ?? getWgpuRenderStateRuntime(draw.state).renderPass!;
   }
   return {
     draw: (...args) => pass().draw(...args),
@@ -205,11 +280,14 @@ export function getWgpuCustomDrawPass(draw: WgpuCustomDraw): Omit<WgpuRenderPass
 // ended draw.
 export function getWgpuCustomDrawTarget(draw: WgpuCustomDraw): WgpuCustomDrawTarget | null {
   if (_customDraws.get(draw.state) !== draw) return null;
+  const caller = _callerPasses.get(draw);
+  if (caller !== undefined) return { ...caller.target };
   const runtime = getWgpuRenderStateRuntime(draw.state);
   const pass = runtime.passStack[runtime.passStack.length - 1];
   // Attachments in one pass share a sample count, so the depth-stencil texture reports the pass's.
   const depthStencil = pass.target.depthStencilTexture;
   return {
+    callerOwned: false,
     colorFormat: pass.target.format,
     depthStencilFormat: depthStencil.format,
     height: depthStencil.height,
@@ -272,6 +350,12 @@ export function suspendWgpuRenderPass(pass: WgpuRenderPass): void {
   pass.encoder = null;
   getWgpuRenderStateRuntime(pass.state).renderPass = null;
 }
+
+// The pass and encoder of each open caller-owned target draw.
+const _callerPasses = new WeakMap<
+  WgpuCustomDraw,
+  { readonly encoder: WgpuCommandEncoder; readonly target: WgpuCustomDrawTarget }
+>();
 
 const _customDraws = new WeakMap<WgpuRenderState, WgpuCustomDraw>();
 

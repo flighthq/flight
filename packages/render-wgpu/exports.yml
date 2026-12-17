@@ -10,6 +10,7 @@ public:
 
 protected:
   - beginWgpuCustomDraw
+  - beginWgpuCustomRenderTargetDraw
   - createWgpuCustomDrawRenderPipeline
   - drawWgpuCustom
   - drawWgpuCustomIndexed
@@ -26,6 +27,7 @@ protected:
   - disposeWgpuTrianglesBuffers
   - drawWgpuTriangles
   - endWgpuCustomDraw
+  - endWgpuCustomRenderTargetDraw
   - ensureWgpuTrianglesResources
   - getWgpuCustomDrawPass
   - getWgpuCustomDrawTarget

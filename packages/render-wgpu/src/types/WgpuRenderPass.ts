@@ -7,10 +7,12 @@ import type { WgpuTextureFormat } from './WgpuTextureFormat.ts';
 import type { WgpuTextureView } from './WgpuTextureView.ts';
 
 // What a custom draw must match: the active pass's color and depth-stencil attachment formats, their
-// sample count, their extent in physical pixels (the bounds of any viewport or scissor rectangle), and
-// the stencil reference of the clip the draw sits inside. Read from the live attachments, so a pipeline
-// built from it is compatible with the pass.
+// sample count, their extent in physical pixels (the bounds of any viewport or scissor rectangle), the
+// stencil reference of the clip the draw sits inside, and whether the attachments are a caller-owned
+// target rather than Flight's pass. Read from the live attachments, so a pipeline built from it is
+// compatible with the pass.
 export interface WgpuCustomDrawTarget {
+  callerOwned: boolean;
   colorFormat: WgpuTextureFormat;
   depthStencilFormat: WgpuTextureFormat;
   height: number;

@@ -6,6 +6,7 @@ import type {
   WgpuCustomRenderPipelineDescriptor,
   WgpuRenderState,
   WgpuTexture,
+  WgpuTextureFormat,
 } from './contract.render-wgpu-types.ts';
 import {
   WgpuColorWrite,
@@ -23,12 +24,14 @@ import {
   appendWgpuRenderPipelineBindGroupLayout,
   appendWgpuRenderPipelineVertexAttribute,
   appendWgpuRenderPipelineVertexBuffer,
+  createWgpuAttachmentTexture,
   createWgpuBindGroup,
   createWgpuBindGroupDescriptor,
   createWgpuBindGroupLayout,
   createWgpuBindGroupLayoutDescriptor,
   createWgpuBuffer,
   createWgpuCustomDrawRenderPipeline,
+  createWgpuCustomRenderTarget,
   createWgpuRenderPipelineDescriptor,
   createWgpuSampler,
   createWgpuShaderModule,
@@ -230,6 +233,28 @@ describe('appendWgpuRenderPipelineVertexBuffer', () => {
   });
 });
 
+describe('createWgpuAttachmentTexture', () => {
+  it('creates single and multisampled color and depth-stencil attachments', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const color = createWgpuAttachmentTexture(state, 8, 4, 'rgba8unorm', 1)!;
+    expect([color.width, color.height, color.sampleCount]).toEqual([8, 4, 1]);
+    expect(color.usage).toBe(
+      WgpuTextureUsage.RENDER_ATTACHMENT | WgpuTextureUsage.TEXTURE_BINDING | WgpuTextureUsage.COPY_SRC,
+    );
+    expect(createWgpuAttachmentTexture(state, 8, 4, 'rgba8unorm', 4)!.usage).toBe(WgpuTextureUsage.RENDER_ATTACHMENT);
+    const depth = createWgpuAttachmentTexture(state, 8, 4, 'depth24plus-stencil8', 1)!;
+    expect(depth.usage).toBe(WgpuTextureUsage.RENDER_ATTACHMENT | WgpuTextureUsage.TEXTURE_BINDING);
+  });
+
+  it('refuses extents, sample counts and formats it cannot attach', async () => {
+    const state = await createWgpuRenderStateForTest();
+    expect(createWgpuAttachmentTexture(state, 0, 4, 'rgba8unorm', 1)).toBeNull();
+    expect(createWgpuAttachmentTexture(state, 2 ** 20, 4, 'rgba8unorm', 1)).toBeNull();
+    expect(createWgpuAttachmentTexture(state, 8, 4, 'rgba8unorm', 2)).toBeNull();
+    expect(createWgpuAttachmentTexture(state, 8, 4, 'bc1-rgba-unorm', 1)).toBeNull();
+  });
+});
+
 describe('createWgpuBindGroup', () => {
   it('needs every binding once with a buffer of the binding use and a range inside it', async () => {
     const state = await createWgpuRenderStateForTest();
@@ -328,6 +353,48 @@ describe('createWgpuCustomDrawRenderPipeline', () => {
     endWgpuCustomDraw(draw);
     expect(createWgpuCustomDrawRenderPipeline(draw, quadDescriptor(state, uniformLayout(state)))).toBeNull();
     endWgpuRenderPass(pass);
+  });
+});
+
+describe('createWgpuCustomRenderTarget', () => {
+  it('describes matching attachments', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const color = createWgpuAttachmentTexture(state, 8, 4, 'rgba8unorm', 4)!;
+    const depth = createWgpuAttachmentTexture(state, 8, 4, 'depth24plus-stencil8', 4)!;
+    const resolve = createWgpuAttachmentTexture(state, 8, 4, 'rgba8unorm', 1)!;
+    const target = createWgpuCustomRenderTarget(state, color, depth, resolve)!;
+    expect(target.resolveView).not.toBeNull();
+    expect(target.target).toEqual({
+      callerOwned: true,
+      colorFormat: 'rgba8unorm',
+      depthStencilFormat: 'depth24plus-stencil8',
+      height: 4,
+      sampleCount: 4,
+      stencilReference: 0,
+      width: 8,
+    });
+  });
+
+  it('refuses mismatched attachments', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const make = (format: WgpuTextureFormat, width: number, samples: number) =>
+      createWgpuAttachmentTexture(state, width, 4, format, samples)!;
+    const color = make('rgba8unorm', 8, 1);
+    const color4 = make('rgba8unorm', 8, 4);
+    const depth1 = make('depth24plus-stencil8', 8, 1);
+    const depth4 = make('depth24plus-stencil8', 8, 4);
+    for (const [c, d, r] of [
+      [color, depth4, null],
+      [color, make('depth24plus-stencil8', 16, 1), null],
+      [depth1, color, null],
+      [color, make('rgba8unorm', 8, 1), null],
+      [color4, depth4, null],
+      [color4, depth4, make('bgra8unorm', 8, 1)],
+      [color4, depth4, color4],
+      [color, depth1, make('rgba8unorm', 8, 1)],
+    ] as const) {
+      expect(createWgpuCustomRenderTarget(state, c, d, r)).toBeNull();
+    }
   });
 });
 
