@@ -401,7 +401,8 @@ fn haxe_type_to_c_class(ty: &str) -> Option<String> {
         "cpp.RawPointer<cpp.UInt16>" => "u16 *",
         "cpp.RawPointer<cpp.Int32>" | "cpp.RawPointer<cpp.UInt32>" => "int *",
         "cpp.Star<cpp.Void>" => "ptr",
-        other if other.starts_with("cpp.Star<flight._cpp.raw.types.")
+        other if other.starts_with("cpp.Function<")
+            || other.starts_with("cpp.Star<flight._cpp.raw.types.")
             || other.starts_with("cpp.ConstStar<flight._cpp.raw.types.")
             || other.starts_with("cpp.RawConstPointer<")
             || other.starts_with("cpp.RawPointer<") => "ptr",
@@ -644,6 +645,29 @@ fn parse_ffi_declaration(line: &str) -> Option<(String, FfiSignature)> {
         .map(|param| c_param_type(&param))
         .collect();
     Some((name, FfiSignature { ret, params }))
+}
+
+// Retain callback prototypes separately from the "fn *" carrier used by policy checks.
+// Each key is the physical C slot, including any earlier context or release arguments.
+pub type CallbackSignatures = BTreeMap<(String, usize), FfiSignature>;
+
+pub fn callback_signatures(header: &str) -> CallbackSignatures {
+    let mut signatures = CallbackSignatures::new();
+    for line in header.lines().filter(|line| line.contains("(*arg")) {
+        let Some((name, _)) = parse_ffi_declaration(line) else { continue };
+        let clean = strip_c_comments(line);
+        let params = clean.split_once('(').unwrap().1.trim().strip_suffix(");").unwrap();
+        for (i, param) in split_top_level(params).iter().enumerate() {
+            let Some((ret, tail)) = param.split_once("(*arg") else { continue };
+            let args = tail.split_once(")(").unwrap().1.strip_suffix(')').unwrap();
+            let signature = FfiSignature {
+                ret: normalize_c_type(ret),
+                params: split_top_level(args).iter().map(|ty| normalize_c_type(ty)).collect(),
+            };
+            signatures.insert((name.clone(), i), signature);
+        }
+    }
+    return signatures;
 }
 
 pub fn parse_ffi_header(text: &str) -> BTreeMap<String, FfiSignature> {
@@ -953,6 +977,7 @@ fn split_top_level(list: &str) -> Vec<String> {
     for c in list.chars() {
         match c {
             '(' | '<' => depth += 1,
+            '>' if current.ends_with('-') => {}
             ')' | '>' => depth -= 1,
             ',' if depth == 0 => {
                 parts.push(std::mem::take(&mut current));

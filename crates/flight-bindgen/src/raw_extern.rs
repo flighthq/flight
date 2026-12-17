@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::ffi_surface::{
-    FfiSignature, FfiSurface, NativeNodeCarrier, hl_param_c_positions, native_node_carrier,
+    CallbackSignatures, FfiSignature, FfiSurface, NativeNodeCarrier, hl_param_c_positions, native_node_carrier,
     parse_native_extern_symbols,
 };
 
@@ -163,10 +163,10 @@ fn is_flight_struct(name: &str) -> bool {
         && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
 }
 
-fn write_cpp_pointees(raw_dir: &Path, surface: &FfiSurface) {
+fn write_cpp_pointees(raw_dir: &Path, surface: &FfiSurface, callbacks: &CallbackSignatures) {
     let dir = raw_dir.join("types");
     fs::create_dir_all(&dir).unwrap();
-    let names: BTreeSet<_> = surface.c.values()
+    let names: BTreeSet<_> = surface.c.values().chain(callbacks.values())
         .flat_map(|sig| sig.params.iter().chain(std::iter::once(&sig.ret)))
         .filter_map(|ty| ty.split_once(" *"))
         .map(|(ty, _)| ty.strip_prefix("const ").unwrap_or(ty))
@@ -201,6 +201,46 @@ pub fn declared_native_symbols(backend_dir: &Path, backend: &str) -> BTreeSet<St
     return out;
 }
 
+// Callback arguments cross a real function pointer, so the C++ compiler cannot
+// perform the integer widening permitted for a normal extern call.
+fn callback_lane(ty: &str) -> Option<String> {
+    let lane = match ty {
+        "void" => "Void",
+        "bool" => "Bool",
+        "float" => "cpp.Float32",
+        "double" => "cpp.Float64",
+        "size_t" => "cpp.SizeT",
+        "int8_t" => "cpp.Int8",
+        "uint8_t" => "cpp.UInt8",
+        "int16_t" => "cpp.Int16",
+        "uint16_t" => "cpp.UInt16",
+        "int32_t" => "cpp.Int32",
+        "uint32_t" => "cpp.UInt32",
+        "int64_t" => "cpp.Int64",
+        "uint64_t" => "cpp.UInt64",
+        _ => return cpp_pointer_type(ty).map(|value| value.replace("cpp.Star<", "cpp.RawPointer<").replace("cpp.ConstStar<", "cpp.RawConstPointer<")),
+    };
+    return Some(lane.to_string());
+}
+
+pub fn bind_cpp_callbacks(plan: &mut RawExternPlan, callbacks: &CallbackSignatures) {
+    for ext in &mut plan.externs {
+        for (i, param) in ext.params.iter_mut().enumerate() {
+            let Some(callback) = callbacks.get(&(ext.symbol.clone(), i)) else { continue };
+            let lanes = callback.params.iter().chain(std::iter::once(&callback.ret))
+                .map(|ty| callback_lane(ty)).collect::<Option<Vec<_>>>();
+            let Some(mut lanes) = lanes else {
+                plan.errors.push(format!("{} argument {i}: unsupported callback {callback:?}", ext.symbol));
+                continue;
+            };
+            if lanes.len() == 1 {
+                lanes.insert(0, "Void".into());
+            }
+            *param = format!("cpp.Function<{}, cpp.abi.Abi>", lanes.join("->"));
+        }
+    }
+}
+
 /// Runs the raw pass for `backend` over a typed output already written to `out_dir`: plans the raw
 /// externs, writes them under `flight.<backend>.raw`, and returns the plan. The caller refuses
 /// generation when `errors` is non-empty.
@@ -209,6 +249,7 @@ pub fn generate_raw_externs(
     surface: &FfiSurface,
     backend: &str,
     exclusions: &[RawExternExclusion],
+    callbacks: &CallbackSignatures,
 ) -> RawExternPlan {
     let backend_dir = out_dir.join("flight").join(backend);
     let raw_dir = raw_extern_dir(out_dir, backend);
@@ -221,11 +262,14 @@ pub fn generate_raw_externs(
     } else {
         BTreeMap::new()
     };
-    let plan = plan_raw_externs(surface, backend, &declared, exclusions, &carriers);
+    let mut plan = plan_raw_externs(surface, backend, &declared, exclusions, &carriers);
+    if backend == "_cpp" {
+        bind_cpp_callbacks(&mut plan, callbacks);
+    }
     if plan.errors.is_empty() {
         fs::create_dir_all(&raw_dir).unwrap();
         if backend == "_cpp" {
-            write_cpp_pointees(&raw_dir, surface);
+            write_cpp_pointees(&raw_dir, surface, callbacks);
         }
         for (class_name, content) in render_raw_extern_classes(&plan.externs, backend) {
             fs::write(raw_dir.join(format!("{class_name}.hx")), content).unwrap();

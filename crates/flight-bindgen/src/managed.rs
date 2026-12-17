@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::path::Path;
 
-use crate::ffi_surface::{FfiSignature, FfiSurface, hl_param_c_positions};
+use crate::ffi_surface::{CallbackSignatures, FfiSignature, FfiSurface, hl_param_c_positions};
 use crate::haxe_common::write_if_changed;
 use crate::parse::to_pascal_case;
 use crate::raw_extern::{RawExtern, plan_raw_externs};
@@ -108,7 +108,13 @@ fn emit_method(
             cpp_args.push(format!("(cast {arg} : cpp.ConstCharStar)"));
             "String".to_string()
         } else if ty.ends_with('*') {
-            let name = handle(handles, ty, emitted.map(|f| f.params[i].as_str()), ht, ct);
+            let name = if ty == "fn *" {
+                let name = format!("Callback{}Arg{i}", to_pascal_case(&cpp.name));
+                handles.insert(name.clone(), (ht.clone(), ct.clone()));
+                format!("flight.nativeapi.Handles.{name}")
+            } else {
+                handle(handles, ty, emitted.map(|f| f.params[i].as_str()), ht, ct)
+            };
             let raw = format!("({arg} == null ? null : {arg}.raw)");
             hl_args.push(raw.clone());
             cpp_args.push(raw);
@@ -148,10 +154,11 @@ fn emit_method(
     return out;
 }
 
-pub fn generate(out: &Path, surface: &FfiSurface, rust: &EmittedRustFunctions) {
+pub fn generate(out: &Path, surface: &FfiSurface, rust: &EmittedRustFunctions, callbacks: &CallbackSignatures) {
     let plan = |backend| plan_raw_externs(surface, backend, &BTreeSet::new(), &[], &BTreeMap::new());
     let hl = plan("_hl");
-    let cpp = plan("_cpp");
+    let mut cpp = plan("_cpp");
+    crate::raw_extern::bind_cpp_callbacks(&mut cpp, callbacks);
     assert!(hl.errors.is_empty(), "{:?}", hl.errors);
     assert!(cpp.errors.is_empty(), "{:?}", cpp.errors);
     assert_eq!(cpp.externs.len(), surface.c.len());

@@ -199,7 +199,7 @@ mod generate_raw_externs {
         let out = temp_out("generate");
         for backend in ["_hl", "_cpp"] {
             fs::create_dir_all(out.join("flight").join(backend)).unwrap();
-            let plan = generate_raw_externs(&out, &surface, backend, &[]);
+            let plan = generate_raw_externs(&out, &surface, backend, &[], &callback_signatures(HEADER));
             assert!(plan.errors.is_empty(), "{backend}: {:?}", plan.errors);
             assert!(raw_extern_dir(&out, backend).join("RawG.hx").is_file());
         }
@@ -430,7 +430,7 @@ pub unsafe extern "C" fn flight_free_audio_bus(
     bus: *mut flight_sdk::AudioBus,
 ) {"#,
     );
-    crate::managed::generate(&out, &surface, &rust);
+    crate::managed::generate(&out, &surface, &rust, &callback_signatures(HEADER));
     let dir = out.join("flight/nativeapi");
     let create = fs::read_to_string(dir.join("NativeCreate.hx")).unwrap();
     assert!(create.contains("createCapsule(a0:Float, a1:Float):flight.nativeapi.Handles.HandleCapsule"));
@@ -444,4 +444,18 @@ pub unsafe extern "C" fn flight_free_audio_bus(
     assert!(types.contains("raw:hl.Bytes"));
     assert!(types.contains("raw:cpp.Star<cpp.Void>"));
     fs::remove_dir_all(out).unwrap();
+}
+
+#[test]
+fn raw_callbacks_keep_the_native_text_measure_and_release_prototypes() {
+    let header = "void * flight_create_text_measure_function(float (*arg0)(void *, const char *, size_t, void *), void * arg1, void (*arg2)(void *));";
+    let surface = FfiSurface { c: parse_ffi_header(header), ..FfiSurface::default() };
+    let mut plan = plan_raw_externs(&surface, "_cpp", &BTreeSet::new(), &[], &BTreeMap::new());
+    bind_cpp_callbacks(&mut plan, &callback_signatures(header));
+    assert!(plan.errors.is_empty());
+    assert_eq!(plan.externs[0].params, [
+        "cpp.Function<cpp.RawPointer<cpp.Void>->cpp.RawConstPointer<cpp.Char>->cpp.SizeT->cpp.RawPointer<cpp.Void>->cpp.Float32, cpp.abi.Abi>",
+        "cpp.Star<cpp.Void>",
+        "cpp.Function<cpp.RawPointer<cpp.Void>->Void, cpp.abi.Abi>",
+    ]);
 }
