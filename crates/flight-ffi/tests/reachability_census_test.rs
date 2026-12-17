@@ -626,6 +626,32 @@ fn json_preferences_reach_the_sdl_service_capability() {
 }
 
 #[test]
+fn wgpu_device_snapshots_are_read_only_and_reachable_with_a_device_provider() {
+    let functions = function_rows();
+    let hosted = cfg!(any(
+        feature = "host-headless",
+        feature = "host-sdl",
+        feature = "host-winit",
+        feature = "caller-wgpu"
+    ));
+    for record in ["wgpu_device_limits", "wgpu_device_downlevel_flags"] {
+        let query = format!("flight_get_{record}");
+        let setter = format!("flight_set_{record}_");
+        assert!(!functions.keys().any(|name| name.starts_with(&setter)));
+        assert_eq!(functions.contains_key(query.as_str()), hosted, "{record}");
+        let readers = functions
+            .iter()
+            .filter(|(name, _)| name.starts_with(&query));
+        let mut count = 0;
+        for (name, row) in readers {
+            assert_eq!(row.classification, "reachable", "{name}");
+            count += 1;
+        }
+        assert_eq!(count > 1, hosted, "{record} readers");
+    }
+}
+
+#[test]
 fn native_window_hosts_lend_app_locale_and_path_capabilities() {
     let functions = function_rows();
     let hosted = cfg!(any(feature = "host-sdl", feature = "host-winit"));

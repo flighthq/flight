@@ -1818,6 +1818,8 @@ const READ_ONLY_RECORDS: &[&str] = &[
     "TcpSocketListener",
     "UdpDatagram",
     "UdpSocket",
+    "WgpuDeviceDownlevelFlags",
+    "WgpuDeviceLimits",
 ];
 
 // Whether `name` would write a field of a READ_ONLY_RECORDS record: anything but a `get`, `has` or
@@ -7203,6 +7205,19 @@ fn emit_cargo_directive(directive: &str) {
     }
 }
 
+// A device snapshot has no producer in a profile without a host that lends a device.
+// Keep its query and record readers together, including the caller-owned window profile.
+fn has_wgpu_device_provider() -> bool {
+    [
+        "CARGO_FEATURE_HOST_HEADLESS",
+        "CARGO_FEATURE_HOST_SDL",
+        "CARGO_FEATURE_HOST_WINIT",
+        "CARGO_FEATURE_CALLER_WGPU",
+    ]
+    .into_iter()
+    .any(is_cargo_feature_enabled)
+}
+
 // Whether this run has the flight-ffi feature behind `feature_env` (for example,
 // `CARGO_FEATURE_GL`).
 fn is_cargo_feature_enabled(feature_env: &str) -> bool {
@@ -7622,7 +7637,9 @@ fn collect_ts_exports(src_dir: &Path) -> TsExportPerimeter {
             "register_wgpu_custom_shader_glsl_source",
             "translate_glsl_to_wgsl",
         ],
-        "render-wgpu" => &["get_wgpu_device_downlevel_flags", "get_wgpu_device_limits"],
+        "render-wgpu" if has_wgpu_device_provider() => {
+            &["get_wgpu_device_downlevel_flags", "get_wgpu_device_limits"]
+        }
         _ => &[],
     };
     perimeter.public.extend(
@@ -11579,6 +11596,11 @@ fn generate_field_accessors(
     fields: &[StructField],
     seen_names: &mut BTreeSet<String>,
 ) -> String {
+    if matches!(struct_name, "WgpuDeviceDownlevelFlags" | "WgpuDeviceLimits")
+        && !has_wgpu_device_provider()
+    {
+        return String::new();
+    }
     if PACKAGE_PRIVATE_RUNTIME_STATE.contains(&struct_name) {
         return String::new();
     }
