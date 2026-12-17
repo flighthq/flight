@@ -2073,6 +2073,26 @@ fn wgpu_device_reads_before_render_state_creation_from_c() {
     }
 }
 
+// Each N2 caller-drawing state is drawn from strict C through caller resources on the headless
+// host and checked at pixels only that state decides: every 8- and 16-bit vertex family decodes
+// into one quad's colour.
+#[cfg(feature = "host-headless")]
+#[test]
+fn wgpu_custom_draw_state_draws_each_caller_state_from_c() {
+    if let Some(output) = z_compile_link_and_run_against(
+        Library::HostHeadless,
+        "wgpu_custom_draw_state.c",
+        "wgpu_custom_draw_state",
+        true,
+        false,
+    ) {
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "flight-ffi WGPU custom draw state: ok"
+        );
+    }
+}
+
 // A TriangleBatch with a CustomShaderMaterial C built and published draws through the composed WGPU
 // batch program on the headless host: its named stream and uniform reach the hook, the vertex hook
 // cannot move the quad, and a key with no registered source draws nothing.

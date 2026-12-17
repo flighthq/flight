@@ -753,7 +753,8 @@ pub fn append_wgpu_render_pipeline_bind_group_layout(
 
 /// Appends an attribute at `offset` bytes and `shader_location` to the last vertex buffer layout of
 /// a render pipeline descriptor and returns true (TS `appendWgpuRenderPipelineVertexAttribute`).
-/// No vertex buffer layout yet, or an attribute past the stride of a strided buffer, returns false.
+/// An offset is a multiple of the smaller of 4 and the format's size. No vertex buffer layout yet,
+/// a misaligned offset, or an attribute past the stride of a strided buffer returns false.
 pub fn append_wgpu_render_pipeline_vertex_attribute(
     descriptor: &mut WgpuCustomRenderPipelineDescriptor,
     format: wgpu::VertexFormat,
@@ -763,6 +764,9 @@ pub fn append_wgpu_render_pipeline_vertex_attribute(
     let Some(layout) = descriptor.vertex_buffers.last_mut() else {
         return false;
     };
+    if !offset.is_multiple_of(format.size().min(4)) {
+        return false;
+    }
     let ends_inside = offset
         .checked_add(format.size())
         .is_some_and(|end| end <= layout.stride);

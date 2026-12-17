@@ -120,8 +120,9 @@ export function appendWgpuRenderPipelineBindGroupLayout(
   return true;
 }
 
-// Appends to the last vertex buffer layout. No layout yet, or an attribute past the stride of a strided
-// buffer, returns false.
+// Appends to the last vertex buffer layout. An offset is a multiple of the smaller of 4 and the format's
+// size. No layout yet, a misaligned offset, or an attribute past the stride of a strided buffer returns
+// false.
 export function appendWgpuRenderPipelineVertexAttribute(
   descriptor: WgpuCustomRenderPipelineDescriptor,
   format: WgpuVertexFormat,
@@ -130,7 +131,9 @@ export function appendWgpuRenderPipelineVertexAttribute(
 ): boolean {
   const layout = descriptor.vertexBuffers.at(-1);
   if (layout === undefined) return false;
-  if (layout.stride !== 0 && offset + _vertexFormatSizes[format] > layout.stride) return false;
+  const size = _vertexFormatSizes[format];
+  if (offset % Math.min(4, size) !== 0) return false;
+  if (layout.stride !== 0 && offset + size > layout.stride) return false;
   layout.attributes.push({ format, offset, shaderLocation });
   return true;
 }

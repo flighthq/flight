@@ -384,6 +384,40 @@ mod append_wgpu_render_pipeline_vertex_attribute {
         assert_eq!(descriptor.vertex_buffers[0].attributes.len(), 1);
         assert_eq!(descriptor.vertex_buffers[1].attributes.len(), 1);
     }
+
+    #[test]
+    fn refuses_an_offset_off_the_smaller_of_4_and_the_format_size() {
+        use wgpu::VertexFormat as V;
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        assert!(append_wgpu_render_pipeline_vertex_buffer(
+            &mut descriptor,
+            20,
+            wgpu::VertexStepMode::Vertex,
+        ));
+        let cases = [
+            (V::Sint8, 7, true),
+            (V::Unorm8x2, 4, true),
+            (V::Sint16, 1, false),
+            (V::Uint16x2, 2, false),
+            (V::Float16x4, 6, false),
+            (V::Float16x4, 12, true),
+        ];
+        for (format, offset, accepted) in cases {
+            assert_eq!(
+                append_wgpu_render_pipeline_vertex_attribute(&mut descriptor, format, offset, 0),
+                accepted,
+                "{format:?} at {offset}"
+            );
+        }
+        let formats: Vec<_> = descriptor.vertex_buffers[0]
+            .attributes
+            .iter()
+            .map(|attribute| attribute.format)
+            .collect();
+        assert_eq!(formats, [V::Sint8, V::Unorm8x2, V::Float16x4]);
+    }
 }
 
 mod append_wgpu_render_pipeline_vertex_buffer {

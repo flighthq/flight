@@ -194,6 +194,23 @@ describe('appendWgpuRenderPipelineVertexAttribute', () => {
     appendWgpuRenderPipelineVertexBuffer(descriptor, 0, 'instance');
     expect(appendWgpuRenderPipelineVertexAttribute(descriptor, 'float32x2', 64, 1)).toBe(true);
   });
+
+  it('refuses an offset off the smaller of 4 and the format size', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+    appendWgpuRenderPipelineVertexBuffer(descriptor, 20, 'vertex');
+    expect(appendWgpuRenderPipelineVertexAttribute(descriptor, 'sint8', 7, 0)).toBe(true);
+    expect(appendWgpuRenderPipelineVertexAttribute(descriptor, 'unorm8x2', 4, 1)).toBe(true);
+    expect(appendWgpuRenderPipelineVertexAttribute(descriptor, 'sint16', 1, 2)).toBe(false);
+    expect(appendWgpuRenderPipelineVertexAttribute(descriptor, 'uint16x2', 2, 2)).toBe(false);
+    expect(appendWgpuRenderPipelineVertexAttribute(descriptor, 'float16x4', 6, 2)).toBe(false);
+    expect(appendWgpuRenderPipelineVertexAttribute(descriptor, 'float16x4', 12, 2)).toBe(true);
+    expect(descriptor.vertexBuffers[0].attributes.map((attribute) => attribute.format)).toEqual([
+      'sint8',
+      'unorm8x2',
+      'float16x4',
+    ]);
+  });
 });
 
 describe('appendWgpuRenderPipelineVertexBuffer', () => {
