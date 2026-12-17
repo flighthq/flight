@@ -440,11 +440,12 @@ fn create_gpu_resources(
     native: NativeGpu,
     state: Weak<ProviderState>,
 ) -> (GpuResources, Arc<wgpu::Surface<'static>>) {
-    let native_device = create_wgpu_native_device(
+    let mut native_device = create_wgpu_native_device(
         native.device,
         native.queue,
         create_host_spawn(provider.clone()),
     );
+    native_device.downlevel = Some(native.adapter.get_downlevel_capabilities());
     let device = WgpuDevice {
         provider: provider.clone(),
         handle: Arc::new(native_device.clone()),

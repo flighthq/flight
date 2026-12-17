@@ -65,6 +65,7 @@ pub fn create_wgpu_native_device_with_loss_hook(
         })),
     };
     let native = WgpuNativeDevice {
+        downlevel: None,
         device,
         queue,
         lost: create_shared_future(lost.boxed()),

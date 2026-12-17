@@ -46,11 +46,12 @@ pub fn create_headless_host(options: Option<&HeadlessHostOptions>) -> Option<Hea
     let defaults = create_headless_host_options();
     let opened = request_headless_device(options.unwrap_or(&defaults)).ok()?;
     let provider: ProviderRef = Arc::new("flight-host-headless");
-    let native = create_wgpu_native_device(
+    let mut native = create_wgpu_native_device(
         opened.device,
         opened.queue,
         create_headless_host_spawn_capability(&provider),
     );
+    native.downlevel = Some(opened.downlevel);
     let device = WgpuDevice {
         provider: provider.clone(),
         handle: Arc::new(native),

@@ -103,6 +103,8 @@ pub const WGPU_TEXTURE_USAGE: &[(&str, u32)] = &[
 /// and every clone of the payload shares it.
 #[derive(Clone)]
 pub struct WgpuNativeDevice {
+    /// Captured by the opening host. A device supplied without its adapter has no flag snapshot.
+    pub downlevel: Option<wgpu::DownlevelCapabilities>,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub(crate) lost: SharedFuture<WgpuDeviceLostInfo>,

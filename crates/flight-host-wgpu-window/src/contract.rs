@@ -315,8 +315,9 @@ pub unsafe fn create_wgpu_window_host(
     let surface_identity: std::sync::Arc<dyn std::any::Any + Send + Sync> =
         std::sync::Arc::new(WindowSurfaceIdentity);
     let tasks = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let native =
+    let mut native =
         create_wgpu_native_device(device, queue, host_spawn(provider.clone(), tasks.clone()));
+    native.downlevel = Some(adapter.get_downlevel_capabilities());
     let wgpu_device = WgpuDevice {
         provider: provider.clone(),
         handle: std::sync::Arc::new(native.clone()),

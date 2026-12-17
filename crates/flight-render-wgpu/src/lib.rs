@@ -17,6 +17,7 @@ mod wgpu_canvas_context;
 mod wgpu_command_observer;
 mod wgpu_compressed_texture;
 mod wgpu_custom_draw_resources;
+mod wgpu_device_capabilities;
 mod wgpu_device_loss;
 mod wgpu_draw;
 mod wgpu_external_image_source;

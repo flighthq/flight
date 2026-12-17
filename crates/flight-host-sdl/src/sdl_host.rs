@@ -757,7 +757,8 @@ fn create_gpu_resources(
         frame_lease: Arc::new(AtomicUsize::new(0)),
     });
     let configuration = Arc::new(Mutex::new(configuration));
-    let native = create_wgpu_native_device(device, queue, create_host_spawn(provider.clone()));
+    let mut native = create_wgpu_native_device(device, queue, create_host_spawn(provider.clone()));
+    native.downlevel = Some(adapter.get_downlevel_capabilities());
     let device = WgpuDevice {
         provider: provider.clone(),
         handle: Arc::new(native.clone()),

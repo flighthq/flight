@@ -9,6 +9,7 @@ pub(crate) struct HeadlessDevice {
     pub(crate) adapter_backend: String,
     pub(crate) adapter_name: String,
     pub(crate) device: wgpu::Device,
+    pub(crate) downlevel: wgpu::DownlevelCapabilities,
     pub(crate) queue: wgpu::Queue,
     pub(crate) software_adapter: bool,
 }
@@ -115,6 +116,7 @@ pub(crate) fn request_headless_device(
             adapter_backend: info.backend.to_string(),
             adapter_name: info.name.clone(),
             device,
+            downlevel: adapter.get_downlevel_capabilities(),
             queue,
             software_adapter: info.device_type == wgpu::DeviceType::Cpu,
         }),
