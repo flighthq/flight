@@ -18,9 +18,9 @@ use flight_input::{attach_pointer_input, create_input_manager, detach_pointer_in
 use flight_render::RenderProxies2D;
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrameError, WgpuRenderState,
-    WgpuRenderTarget, WgpuScreenRenderTarget, begin_wgpu_render_pass, bind_wgpu_screen_render_target,
-    create_bitmap_from_wgpu_screen_render_target, create_wgpu_acquisition,
-    create_wgpu_render_state, enable_wgpu_screen_render_target_capture,
+    WgpuRenderTarget, WgpuScreenRenderTarget, begin_wgpu_render_pass,
+    bind_wgpu_screen_render_target, create_bitmap_from_wgpu_screen_render_target,
+    create_wgpu_acquisition, create_wgpu_render_state, enable_wgpu_screen_render_target_capture,
     end_wgpu_render_pass, end_wgpu_screen_render_target_frame, get_wgpu_render_state_native_device,
     register_wgpu_bitmap_texture_resolver, upload_wgpu_compressed_texture_container,
 };
