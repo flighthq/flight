@@ -717,6 +717,9 @@ mod draw_gl_custom {
             assert!(set_gl_custom_draw_vertex_buffer(draw, 0, &vertices, 0));
             assert!(set_gl_custom_draw_uniform_buffer(draw, 2, &uniforms, 0, 64));
             assert!(set_gl_custom_draw_texture(draw, 3, &view, &sampler));
+            assert!(set_gl_custom_draw_viewport(
+                draw, 0.0, 0.0, 4.0, 4.0, 0.25, 0.75
+            ));
             assert!(draw_gl_custom(draw, 3, 1, 0, 0));
         });
         assert_eq!(last_call("bind_sampler").integers, vec![3, 0]);
@@ -728,6 +731,20 @@ mod draw_gl_custom {
         clear_calls();
         flush_gl_delete_queue(&state.context_state);
         assert_eq!(calls_named("delete_vertex_arrays"), 1);
+    }
+
+    #[test]
+    fn leaves_the_depth_range_alone_when_the_draw_did_not_set_one() {
+        let mut state = make_state();
+        let pipeline = make_pipeline(&state, 8);
+        let vertices = make_vertex_buffer(&state, 24);
+        clear_calls();
+        with_draw(&mut state, |draw| {
+            assert!(set_gl_custom_draw_pipeline(draw, &pipeline));
+            assert!(set_gl_custom_draw_vertex_buffer(draw, 0, &vertices, 0));
+            assert!(draw_gl_custom(draw, 3, 1, 0, 0));
+        });
+        assert_eq!(calls_named("depth_range_f"), 0);
     }
 }
 

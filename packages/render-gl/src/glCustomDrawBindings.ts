@@ -11,6 +11,7 @@ export function getGlCustomDrawBindings(draw: GlCustomDraw): GlCustomDrawBinding
       pipeline: null,
       savedArrayBuffer: undefined,
       savedTextureBindings: [],
+      touchedDepthRange: false,
       touchedSamplerUnits: [],
       touchedUniformBindings: [],
       vertexArray: null,
@@ -41,7 +42,7 @@ export function restoreGlCustomDrawBindings(draw: GlCustomDraw): void {
     gl.activeTexture(active);
   }
   if (bindings.savedArrayBuffer !== undefined) gl.bindBuffer(gl.ARRAY_BUFFER, bindings.savedArrayBuffer);
-  gl.depthRange(0, 1);
+  if (bindings.touchedDepthRange) gl.depthRange(0, 1);
   if (bindings.vertexArray !== null) gl.deleteVertexArray(bindings.vertexArray);
 }
 

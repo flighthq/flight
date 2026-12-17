@@ -316,6 +316,7 @@ pub struct GlCustomDrawBindings {
     saved_array_buffer: Option<Option<NativeBuffer>>,
     touched_uniform_bindings: Vec<u32>,
     touched_sampler_units: Vec<u32>,
+    touched_depth_range: bool,
     vertex_array: Option<glow::NativeVertexArray>,
 }
 
@@ -1516,8 +1517,8 @@ fn is_blend_component_valid(component: GlCustomBlendComponent) -> bool {
 }
 
 /// Restores the bindings a custom draw's commands made outside Flight's tracked bracket: sampler
-/// objects, uniform buffer bindings, non-2D texture targets and the array buffer, and deletes the
-/// draw's vertex array. Runs before the bracket restores Flight's tracked state.
+/// objects, uniform buffer bindings, non-2D texture targets, the array buffer and a set depth range,
+/// and deletes the draw's vertex array. Runs before the bracket restores Flight's tracked state.
 pub(crate) fn restore_gl_custom_draw_bindings(
     gl: &glow::Context,
     bindings: &mut GlCustomDrawBindings,
@@ -1542,7 +1543,9 @@ pub(crate) fn restore_gl_custom_draw_bindings(
         if let Some(buffer) = bindings.saved_array_buffer.take() {
             gl.bind_buffer(glow::ARRAY_BUFFER, buffer);
         }
-        gl.depth_range_f32(0.0, 1.0);
+        if bindings.touched_depth_range {
+            gl.depth_range_f32(0.0, 1.0);
+        }
     }
     if let Some(vertex_array) = bindings.vertex_array.take() {
         enqueue_gl_custom_deletion(delete_queue, GlDeletion::VertexArray(vertex_array));
@@ -1791,8 +1794,8 @@ pub fn set_gl_custom_draw_viewport(
     }
     let gl = &get_gl_custom_draw_render_state(draw).gl;
     let bottom = target_height as f32 - y - height;
-    // SAFETY: viewport state is restored by the custom draw's bracket; the depth range is reset
-    // to Flight's 0..1 when the draw ends.
+    // SAFETY: viewport state is restored by the custom draw's bracket; a depth range set here is
+    // reset to Flight's 0..1 when the draw ends.
     unsafe {
         gl.viewport(
             x.round() as i32,
@@ -1802,6 +1805,7 @@ pub fn set_gl_custom_draw_viewport(
         );
         gl.depth_range_f32(min_depth, max_depth);
     }
+    draw.bindings.touched_depth_range = true;
     return true;
 }
 

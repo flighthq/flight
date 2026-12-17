@@ -647,10 +647,10 @@ export function setGlCustomDrawViewport(
   if (size === null || ![x, y, width, height, minDepth, maxDepth].every(Number.isFinite)) return false;
   if (width <= 0 || height <= 0 || minDepth < 0 || maxDepth > 1 || minDepth > maxDepth) return false;
   const gl = draw.gl;
-  // Registering the draw's bindings is what makes its end reset the depth range to Flight's 0..1.
-  getGlCustomDrawBindings(draw);
   gl.viewport(Math.round(x), Math.round(size[1] - y - height), Math.round(width), Math.round(height));
   gl.depthRange(minDepth, maxDepth);
+  // The draw's end resets a depth range set here to Flight's 0..1.
+  getGlCustomDrawBindings(draw).touchedDepthRange = true;
   return true;
 }
 
