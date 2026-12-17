@@ -1,5 +1,7 @@
 //! The SDL GL C consumer needs its own X11 server and a software GL driver.
 
+#[cfg(all(target_os = "linux", feature = "host-headless"))]
+use super::z_compile_link_and_run_with_args;
 #[cfg(target_os = "linux")]
 use super::{Library, run, z_compile_and_link};
 #[cfg(target_os = "linux")]
@@ -618,6 +620,152 @@ fn gl_custom_draw_records_and_replays_caller_objects_through_strict_c() {
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).lines().last(),
         Some("flight-ffi sdl gl custom draw: ok")
+    );
+}
+
+// One strict C scene drawn by the caller on GL and on wgpu: Flight content before and after the
+// caller draw, the caller's buffers, texture, sampler, uniform and scissor in between. Each build
+// checks its own frame at known pixels; the two frames must then agree pixel for pixel within the
+// parity tolerance. The wgpu build includes the header's headless section, so the test needs a build
+// that generates both hosts.
+#[cfg(all(target_os = "linux", feature = "host-headless"))]
+#[test]
+fn custom_draw_matches_on_gl_and_wgpu_through_strict_c() {
+    const WIDTH: usize = 48;
+    const HEIGHT: usize = 32;
+    const TOLERANCE: u8 = 2;
+    for tool in ["xvfb-run", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP custom draw parity C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    let work_dir = Path::new(env!("OUT_DIR")).join("flight-ffi-c-custom-draw-parity");
+    std::fs::create_dir_all(&work_dir).unwrap();
+    let wgpu_frame = work_dir.join("wgpu.rgba");
+    let gl_frame = work_dir.join("gl.rgba");
+    let _ = std::fs::remove_file(&wgpu_frame);
+    let _ = std::fs::remove_file(&gl_frame);
+
+    let Some(output) = z_compile_link_and_run_with_args(
+        Library::HostHeadless,
+        "custom_draw_parity.c",
+        "custom_draw_parity_wgpu",
+        false,
+        false,
+        &[&wgpu_frame],
+    ) else {
+        return;
+    };
+    assert!(
+        output.status.success(),
+        "wgpu custom draw parity C consumer failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi custom draw parity: ok"
+    );
+
+    #[cfg(feature = "native")]
+    let library = Library::Native;
+    #[cfg(not(feature = "native"))]
+    let library = Library::HostSdl;
+    let Some(consumer) = z_compile_and_link(
+        library,
+        "custom_draw_parity.c",
+        "custom_draw_parity_gl",
+        false,
+        false,
+        |_| {
+            return vec![
+                "-DFLIGHT_HOST_SDL=1".to_string(),
+                "-DFLIGHT_PARITY_GL=1".to_string(),
+            ];
+        },
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable.parent().unwrap().join(format!(
+        "custom-draw-parity-x11-{}-{timestamp}",
+        std::process::id()
+    ));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let output = Command::new("timeout")
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-s",
+            "-screen 0 1280x720x24 -nolisten tcp",
+        ])
+        .arg(&executable)
+        .arg(&gl_frame)
+        .current_dir(&display_dir)
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env("TMPDIR", &display_dir)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output();
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    let output = output.expect("start private X11 and strict C consumer");
+    assert!(
+        output.status.success(),
+        "GL custom draw parity C consumer failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    // A private X11 server with Mesa's software driver always offers a GL window, so a skip is a
+    // failure of the environment pin, never a pass.
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi custom draw parity: ok")
+    );
+
+    let gl = std::fs::read(&gl_frame).unwrap();
+    let wgpu = std::fs::read(&wgpu_frame).unwrap();
+    assert_eq!(
+        (gl.len(), wgpu.len()),
+        (WIDTH * HEIGHT * 4, WIDTH * HEIGHT * 4)
+    );
+    let mismatches = (0..WIDTH * HEIGHT)
+        .filter(|&index| {
+            let (a, b) = (
+                &gl[index * 4..index * 4 + 3],
+                &wgpu[index * 4..index * 4 + 3],
+            );
+            return a.iter().zip(b).any(|(a, b)| a.abs_diff(*b) > TOLERANCE);
+        })
+        .map(|index| {
+            return format!(
+                "({}, {}) gl {:?} wgpu {:?}",
+                index % WIDTH,
+                index / WIDTH,
+                &gl[index * 4..index * 4 + 3],
+                &wgpu[index * 4..index * 4 + 3]
+            );
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        mismatches.is_empty(),
+        "{} pixels differ beyond {TOLERANCE}: {:?}",
+        mismatches.len(),
+        &mismatches[..mismatches.len().min(12)]
     );
 }
 
