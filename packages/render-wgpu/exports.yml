@@ -15,6 +15,7 @@ protected:
   - drawWgpuCustomIndexed
   - drawWgpuCustomTriangles
   - setWgpuCustomDrawBindGroup
+  - setWgpuCustomDrawBlendConstant
   - setWgpuCustomDrawImmediates
   - setWgpuCustomDrawIndexBuffer
   - setWgpuCustomDrawPipeline

@@ -39,10 +39,12 @@ import {
   setWgpuCustomDrawImmediates,
   setWgpuCustomDrawIndexBuffer,
   setWgpuCustomDrawPipeline,
+  setWgpuCustomDrawBlendConstant,
   setWgpuCustomDrawScissorRect,
   setWgpuCustomDrawVertexBuffer,
   setWgpuCustomDrawViewport,
   setWgpuRenderPipelineBlend,
+  setWgpuRenderPipelineBlendComponents,
   setWgpuRenderPipelineDepth,
   setWgpuRenderPipelineImmediateSize,
   setWgpuRenderPipelinePrimitive,
@@ -524,6 +526,19 @@ describe('setWgpuCustomDrawBindGroup', () => {
   });
 });
 
+describe('setWgpuCustomDrawBlendConstant', () => {
+  it('sets a finite constant on the pass and refuses a non-finite channel', async () => {
+    await withDraw((draw, state) => {
+      const pass = getWgpuRenderStateRuntime(state).renderPass!;
+      const setBlendConstant = vi.spyOn(pass, 'setBlendConstant');
+      expect(setWgpuCustomDrawBlendConstant(draw, 0.25, 0.5, 0.75, 1)).toBe(true);
+      expect(setWgpuCustomDrawBlendConstant(draw, Number.NaN, 0, 0, 1)).toBe(false);
+      expect(setWgpuCustomDrawBlendConstant(draw, 0, Number.POSITIVE_INFINITY, 0, 1)).toBe(false);
+      expect(setBlendConstant.mock.calls).toEqual([[[0.25, 0.5, 0.75, 1]]]);
+    });
+  });
+});
+
 describe('setWgpuCustomDrawImmediates', () => {
   it('resets the range on bind and passes only aligned writes inside it', async () => {
     await withDraw((draw, state) => {
@@ -631,6 +646,42 @@ describe('setWgpuRenderPipelineBlend', () => {
     expect(descriptor.blend!.color.srcFactor).toBe('one');
     setWgpuRenderPipelineBlend(descriptor, 'replace');
     expect(descriptor.blend).toBeNull();
+  });
+});
+
+describe('setWgpuRenderPipelineBlendComponents', () => {
+  it('sets separate color and alpha components', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+    expect(
+      setWgpuRenderPipelineBlendComponents(
+        descriptor,
+        'constant',
+        'one-minus-src',
+        'reverse-subtract',
+        'one',
+        'one',
+        'max',
+      ),
+    ).toBe(true);
+    expect(descriptor.blend).toEqual({
+      color: { srcFactor: 'constant', dstFactor: 'one-minus-src', operation: 'reverse-subtract' },
+      alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'max' },
+    });
+  });
+
+  it('refuses factors on min or max and dual-source factors without changing the descriptor', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+    setWgpuRenderPipelineBlend(descriptor, 'straight-alpha');
+    const before = descriptor.blend;
+    expect(setWgpuRenderPipelineBlendComponents(descriptor, 'src', 'one', 'min', 'one', 'one', 'add')).toBe(false);
+    expect(setWgpuRenderPipelineBlendComponents(descriptor, 'one', 'one', 'add', 'one', 'zero', 'max')).toBe(false);
+    expect(setWgpuRenderPipelineBlendComponents(descriptor, 'src1', 'zero', 'add', 'one', 'zero', 'add')).toBe(false);
+    expect(
+      setWgpuRenderPipelineBlendComponents(descriptor, 'one', 'one-minus-src1-alpha', 'add', 'one', 'zero', 'add'),
+    ).toBe(false);
+    expect(descriptor.blend).toBe(before);
   });
 });
 

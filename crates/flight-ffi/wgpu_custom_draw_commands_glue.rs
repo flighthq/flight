@@ -109,6 +109,12 @@ pub unsafe extern "C" fn flight_set_wgpu_custom_draw_pipeline(draw: *mut WgpuCus
     .unwrap_or(false);
 }
 
+#[doc = "flight-ffi contract|Records the blend constant that blend factors 11 (constant) and 12 (one minus constant) read for later draws of a custom draw token and returns true. Flight restores its own blend constant when the draw ends. A NULL, forged, expired, wrong-thread or ended token or a non-finite channel returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_wgpu_custom_draw_blend_constant(draw: *mut WgpuCustomDrawToken, red: f64, green: f64, blue: f64, alpha: f64) -> bool {
+    return ffi_with_wgpu_custom_draw_recorder(draw.addr(), |recorder, _| flight_sdk::set_wgpu_custom_draw_recorder_blend_constant(recorder, red, green, blue, alpha)).unwrap_or(false);
+}
+
 #[doc = "flight-ffi contract|Records a scissor rectangle in physical pixels for later draws of a custom draw token and returns true. It must lie inside the draw's target extent and replaces the scissor of the clip the draw sits inside; the clip's stencil test still applies. Flight restores its own scissor when the draw ends. A NULL, forged, expired, wrong-thread or ended token or a rectangle outside the extent returns false and records nothing."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_set_wgpu_custom_draw_scissor_rect(draw: *mut WgpuCustomDrawToken, x: u32, y: u32, width: u32, height: u32) -> bool {

@@ -2075,7 +2075,7 @@ fn wgpu_device_reads_before_render_state_creation_from_c() {
 
 // Each N2 caller-drawing state is drawn from strict C through caller resources on the headless
 // host and checked at pixels only that state decides: every 8- and 16-bit vertex family decodes
-// into one quad's colour.
+// into one quad's colour, and separate color and alpha blending reads the draw's blend constant.
 #[cfg(feature = "host-headless")]
 #[test]
 fn wgpu_custom_draw_state_draws_each_caller_state_from_c() {

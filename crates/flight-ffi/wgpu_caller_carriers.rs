@@ -96,6 +96,31 @@ const NATIVE_TEXTURE: (&str, &str, &str) = (
 /// table refuses the call.
 const ENUMS: &[(&str, &str, &[&str])] = &[
     (
+        "wgpu::BlendFactor",
+        "ffi_wgpu_blend_factor",
+        // The C codes agreed with the GL twin; the dual-source factors have none.
+        &[
+            "Zero",
+            "One",
+            "Src",
+            "OneMinusSrc",
+            "SrcAlpha",
+            "OneMinusSrcAlpha",
+            "Dst",
+            "OneMinusDst",
+            "DstAlpha",
+            "OneMinusDstAlpha",
+            "SrcAlphaSaturated",
+            "Constant",
+            "OneMinusConstant",
+        ],
+    ),
+    (
+        "wgpu::BlendOperation",
+        "ffi_wgpu_blend_operation",
+        &["Add", "Subtract", "ReverseSubtract", "Min", "Max"],
+    ),
+    (
         "wgpu::AddressMode",
         "ffi_wgpu_address_mode",
         &["ClampToEdge", "Repeat", "MirrorRepeat"],

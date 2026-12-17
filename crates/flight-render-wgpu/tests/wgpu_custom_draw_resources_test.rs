@@ -1036,6 +1036,35 @@ mod set_wgpu_custom_draw_bind_group {
     }
 }
 
+mod set_wgpu_custom_draw_blend_constant {
+    use super::*;
+
+    #[test]
+    fn refuses_a_non_finite_channel() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let clean = with_draw(&mut state, |draw| {
+            assert!(set_wgpu_custom_draw_blend_constant(
+                draw, 0.25, 0.5, 0.75, 1.0
+            ));
+            assert!(!set_wgpu_custom_draw_blend_constant(
+                draw,
+                f64::NAN,
+                0.0,
+                0.0,
+                1.0
+            ));
+            assert!(!set_wgpu_custom_draw_blend_constant(
+                draw,
+                0.0,
+                0.0,
+                f64::INFINITY,
+                1.0
+            ));
+        });
+        assert!(clean);
+    }
+}
+
 mod set_wgpu_custom_draw_immediates {
     use super::*;
 
@@ -1123,6 +1152,27 @@ mod set_wgpu_custom_draw_recorder_bind_group {
                 0,
                 &group,
                 &[0]
+            ));
+        });
+    }
+}
+
+mod set_wgpu_custom_draw_recorder_blend_constant {
+    use super::*;
+
+    #[test]
+    fn refuses_a_non_finite_channel() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_recorder(&mut state, |recorder, _| {
+            assert!(set_wgpu_custom_draw_recorder_blend_constant(
+                recorder, 0.0, 0.5, 1.0, 1.0
+            ));
+            assert!(!set_wgpu_custom_draw_recorder_blend_constant(
+                recorder,
+                0.0,
+                0.0,
+                0.0,
+                f64::NEG_INFINITY
             ));
         });
     }
@@ -1362,6 +1412,76 @@ mod set_wgpu_render_pipeline_blend {
             WgpuCustomBlendPreset::Replace
         ));
         assert_eq!(descriptor.blend, None);
+    }
+}
+
+mod set_wgpu_render_pipeline_blend_components {
+    use super::*;
+    use wgpu::BlendFactor as F;
+    use wgpu::BlendOperation as O;
+
+    #[test]
+    fn sets_separate_color_and_alpha_components() {
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        assert!(set_wgpu_render_pipeline_blend_components(
+            &mut descriptor,
+            F::Constant,
+            F::OneMinusSrc,
+            O::ReverseSubtract,
+            F::One,
+            F::One,
+            O::Max,
+        ));
+        assert_eq!(
+            descriptor.blend,
+            Some(wgpu::BlendState {
+                color: wgpu::BlendComponent {
+                    src_factor: F::Constant,
+                    dst_factor: F::OneMinusSrc,
+                    operation: O::ReverseSubtract,
+                },
+                alpha: wgpu::BlendComponent {
+                    src_factor: F::One,
+                    dst_factor: F::One,
+                    operation: O::Max,
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn refuses_factors_on_min_or_max_and_dual_source_factors_without_change() {
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        set_wgpu_render_pipeline_blend(&mut descriptor, WgpuCustomBlendPreset::StraightAlpha);
+        let refused = [
+            (F::Src, F::One, O::Min, F::One, F::One, O::Add),
+            (F::One, F::One, O::Add, F::One, F::Zero, O::Max),
+            (F::Src1, F::Zero, O::Add, F::One, F::Zero, O::Add),
+            (
+                F::One,
+                F::OneMinusSrc1Alpha,
+                O::Add,
+                F::One,
+                F::Zero,
+                O::Add,
+            ),
+        ];
+        for (cs, cd, co, a_s, ad, ao) in refused {
+            assert!(!set_wgpu_render_pipeline_blend_components(
+                &mut descriptor,
+                cs,
+                cd,
+                co,
+                a_s,
+                ad,
+                ao
+            ));
+        }
+        assert_eq!(descriptor.blend, Some(wgpu::BlendState::ALPHA_BLENDING));
     }
 }
 

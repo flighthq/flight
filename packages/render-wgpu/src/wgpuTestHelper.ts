@@ -82,6 +82,7 @@ function makeRenderPassEncoder(): WgpuRenderPassEncoder {
     drawIndexed: () => {},
     end: () => {},
     setBindGroup: () => {},
+    setBlendConstant: () => {},
     setIndexBuffer: () => {},
     setPipeline: () => {},
     setScissorRect: () => {},

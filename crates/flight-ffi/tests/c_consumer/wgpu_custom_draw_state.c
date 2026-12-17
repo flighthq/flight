@@ -3,6 +3,7 @@
  * the frame back and compares pixels the state under test decides. Prints a skip line when no
  * adapter exists. */
 
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -162,6 +163,55 @@ static int verify_vertex_formats(void *state, void *target) {
   return 0;
 }
 
+static const char BLEND_WGSL[] =
+    "@vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {\n"
+    "  let x = select(-0.75, 0.25, i == 1u || i == 2u || i == 4u);\n"
+    "  let y = select(0.75, -0.25, i == 2u || i == 4u || i == 5u);\n"
+    "  return vec4f(x, y, 0.5, 1.0);\n"
+    "}\n"
+    "@fragment fn fs() -> @location(0) vec4f { return vec4f(0.8, 0.6, 0.2, 0.25); }\n";
+
+/* Separate color and alpha blending over a known destination. Color is reverse-subtract with the
+ * blend constant as source factor and one as destination factor: destination minus source times
+ * constant. Alpha is max with both factors one. Destination #336699 alpha 0x80, source (0.8, 0.6,
+ * 0.2, 0.25), constant (0.0625, 0.25, 1, 1): color 0.2 - 0.05, 0.4 - 0.15, 0.6 - 0.2 and alpha
+ * max(0.5, 0.25). Add instead of reverse-subtract, a zero constant, or alpha blended by the color
+ * component each change the pixel. */
+static int verify_blend(void *state, void *target) {
+  FlightWgpuShaderModule *module = flight_create_wgpu_shader_module(state, BLEND_WGSL);
+  CHECK(module != NULL);
+  FlightWgpuRenderPipelineDescriptor *descriptor =
+      flight_create_wgpu_render_pipeline_descriptor(module, "vs", "fs");
+  CHECK(descriptor != NULL);
+  /* Min and max take no factors, and codes outside the tables are refused. */
+  CHECK(!flight_set_wgpu_render_pipeline_blend_components(descriptor, 2, 1, 3, 1, 1, 0));
+  CHECK(!flight_set_wgpu_render_pipeline_blend_components(descriptor, 1, 1, 0, 1, 0, 4));
+  CHECK(!flight_set_wgpu_render_pipeline_blend_components(descriptor, 13, 1, 0, 1, 1, 0));
+  CHECK(!flight_set_wgpu_render_pipeline_blend_components(descriptor, 1, 1, 5, 1, 1, 0));
+  CHECK(!flight_set_wgpu_render_pipeline_blend_components(descriptor, -1, 1, 0, 1, 1, 0));
+  CHECK(flight_set_wgpu_render_pipeline_blend_components(descriptor, 11, 1, 2, 1, 1, 4));
+
+  FlightWgpuRenderPassHandle *pass = NULL;
+  FlightWgpuCustomDrawHandle *draw = begin_draw(state, target, UINT32_C(0x33669980), &pass);
+  CHECK(draw != NULL);
+  FlightWgpuRenderPipeline *pipeline = flight_create_wgpu_custom_draw_render_pipeline(draw, descriptor);
+  flight_free_wgpu_render_pipeline_descriptor(descriptor);
+  CHECK(pipeline != NULL);
+  CHECK(!flight_set_wgpu_custom_draw_blend_constant(draw, 0.0625, 0.25, NAN, 1.0));
+  CHECK(flight_set_wgpu_custom_draw_blend_constant(draw, 0.0625, 0.25, 1.0, 1.0));
+  CHECK(flight_set_wgpu_custom_draw_pipeline(draw, pipeline));
+  CHECK(flight_draw_wgpu_custom(draw, 6, 1, 0, 0));
+  void *bitmap = end_draw(state, target, draw, pass);
+  CHECK(bitmap != NULL);
+  CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 12, 12), UINT32_C(0x26406680)));
+  CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 26, 26), UINT32_C(0x33669980)));
+  flight_free_bitmap_ref(bitmap);
+
+  flight_free_wgpu_render_pipeline(pipeline);
+  flight_free_wgpu_shader_module(module);
+  return 0;
+}
+
 int main(void) {
   FlightHeadlessHost *host = flight_create_headless_host(NULL);
   if (host == NULL) {
@@ -179,6 +229,9 @@ int main(void) {
   CHECK(state != NULL);
 
   int failed = verify_vertex_formats(state, target);
+  if (!failed) {
+    failed = verify_blend(state, target);
+  }
 
   flight_destroy_headless_host(host);
   flight_free_wgpu_render_state(state);

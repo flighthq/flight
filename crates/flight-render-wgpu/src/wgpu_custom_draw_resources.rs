@@ -1050,6 +1050,7 @@ fn encode_commands(
             WgpuCustomDrawCommand::DrawIndexed(indices, base_vertex, instances) => {
                 pass.draw_indexed(indices.clone(), *base_vertex, instances.clone());
             }
+            WgpuCustomDrawCommand::SetBlendConstant(color) => pass.set_blend_constant(*color),
             WgpuCustomDrawCommand::SetBindGroup(index, group, offsets) => {
                 pass.set_bind_group(*index, group, offsets);
             }
@@ -1180,6 +1181,26 @@ fn immediate_data_support(device: &wgpu::Device, size: u32) -> &'static str {
     return "available";
 }
 
+// A component wgpu accepts without an optional feature: no dual-source factor, and min and max
+// with both factors one.
+fn is_wgpu_custom_blend_component_valid(component: &wgpu::BlendComponent) -> bool {
+    use wgpu::BlendFactor as F;
+    let factors = [component.src_factor, component.dst_factor];
+    if factors.iter().any(|factor| {
+        matches!(
+            factor,
+            F::Src1 | F::OneMinusSrc1 | F::Src1Alpha | F::OneMinusSrc1Alpha
+        )
+    }) {
+        return false;
+    }
+    let factorless = matches!(
+        component.operation,
+        wgpu::BlendOperation::Min | wgpu::BlendOperation::Max
+    );
+    return !factorless || factors == [F::One, F::One];
+}
+
 /// Records `group` at bind group `index` with its dynamic offsets, one per dynamic buffer binding in
 /// binding order, and returns true (TS `setWgpuCustomDrawBindGroup`). See
 /// `set_wgpu_custom_draw_recorder_bind_group`.
@@ -1194,6 +1215,27 @@ pub fn set_wgpu_custom_draw_bind_group(
         index,
         group,
         offsets,
+    );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
+/// Records the blend constant the constant blend factors read for later draws and returns true (TS
+/// `setWgpuCustomDrawBlendConstant`). Flight restores its own when the draw ends. See
+/// `set_wgpu_custom_draw_recorder_blend_constant`.
+// flight-lint: allow(f64) the blend constant is a wgpu::Color, whose channels are f64
+pub fn set_wgpu_custom_draw_blend_constant(
+    draw: &mut WgpuCustomDraw<'_>,
+    red: f64,
+    green: f64,
+    blue: f64,
+    alpha: f64,
+) -> bool {
+    let recorded = set_wgpu_custom_draw_recorder_blend_constant(
+        get_wgpu_custom_draw_recorder(draw),
+        red,
+        green,
+        blue,
+        alpha,
     );
     return recorded && flush_wgpu_custom_draw_recorder(draw);
 }
@@ -1272,6 +1314,34 @@ pub fn set_wgpu_custom_draw_recorder_bind_group(
         group.native.clone(),
         offsets.to_vec(),
     ));
+    return true;
+}
+
+/// Records the blend constant for a recorder's later draws and returns true. A non-finite channel
+/// returns false and records nothing.
+// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_blend_constant the C bridge records through
+// flight-lint: allow(f64) the blend constant is a wgpu::Color, whose channels are f64
+pub fn set_wgpu_custom_draw_recorder_blend_constant(
+    recorder: &mut WgpuCustomDrawRecorder,
+    red: f64,
+    green: f64,
+    blue: f64,
+    alpha: f64,
+) -> bool {
+    if ![red, green, blue, alpha]
+        .iter()
+        .all(|channel| channel.is_finite())
+    {
+        return false;
+    }
+    recorder
+        .commands
+        .push(WgpuCustomDrawCommand::SetBlendConstant(wgpu::Color {
+            r: red,
+            g: green,
+            b: blue,
+            a: alpha,
+        }));
     return true;
 }
 
@@ -1517,6 +1587,39 @@ pub fn set_wgpu_render_pipeline_blend(
         }
         WgpuCustomBlendPreset::StraightAlpha => Some(wgpu::BlendState::ALPHA_BLENDING),
     };
+    return true;
+}
+
+/// Sets a render pipeline descriptor's color blending from separate color and alpha components
+/// and returns true (TS `setWgpuRenderPipelineBlendComponents`). The constant factors read the
+/// custom draw's blend constant. Min and max take no factors, so both factors of such a component
+/// must be one. A dual-source factor (it needs a device feature Flight does not request) or a min
+/// or max component with another factor returns false and leaves `descriptor` unchanged.
+pub fn set_wgpu_render_pipeline_blend_components(
+    descriptor: &mut WgpuCustomRenderPipelineDescriptor,
+    color_src_factor: wgpu::BlendFactor,
+    color_dst_factor: wgpu::BlendFactor,
+    color_operation: wgpu::BlendOperation,
+    alpha_src_factor: wgpu::BlendFactor,
+    alpha_dst_factor: wgpu::BlendFactor,
+    alpha_operation: wgpu::BlendOperation,
+) -> bool {
+    let color = wgpu::BlendComponent {
+        src_factor: color_src_factor,
+        dst_factor: color_dst_factor,
+        operation: color_operation,
+    };
+    let alpha = wgpu::BlendComponent {
+        src_factor: alpha_src_factor,
+        dst_factor: alpha_dst_factor,
+        operation: alpha_operation,
+    };
+    if !is_wgpu_custom_blend_component_valid(&color)
+        || !is_wgpu_custom_blend_component_valid(&alpha)
+    {
+        return false;
+    }
+    descriptor.blend = Some(wgpu::BlendState { color, alpha });
     return true;
 }
 

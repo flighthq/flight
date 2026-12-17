@@ -49,6 +49,7 @@ export {
   explainWgpuImmediateData,
   generateWgpuTextureMipmaps,
   setWgpuRenderPipelineBlend,
+  setWgpuRenderPipelineBlendComponents,
   setWgpuRenderPipelineDepth,
   setWgpuRenderPipelineImmediateSize,
   setWgpuRenderPipelinePrimitive,

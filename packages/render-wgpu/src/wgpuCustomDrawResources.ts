@@ -33,6 +33,9 @@ import type {
   WgpuTextureViewDimension,
   WgpuAddressMode,
   WgpuBindGroupLayoutEntry,
+  WgpuBlendComponent,
+  WgpuBlendFactor,
+  WgpuBlendOperation,
   WgpuCompareFunction,
   WgpuCullMode,
   WgpuFilterMode,
@@ -549,6 +552,21 @@ export function setWgpuCustomDrawBindGroup(
   return true;
 }
 
+// The constant blend factors read this color for later draws; Flight restores its own at the end. A
+// non-finite channel returns false and records nothing.
+export function setWgpuCustomDrawBlendConstant(
+  draw: WgpuCustomDraw,
+  red: number,
+  green: number,
+  blue: number,
+  alpha: number,
+): boolean {
+  if (getRecorder(draw) === null) return false;
+  if (![red, green, blue, alpha].every(Number.isFinite)) return false;
+  getEncoder(draw).setBlendConstant?.([red, green, blue, alpha]);
+  return true;
+}
+
 // Writes aligned bytes for subsequent draws. Binding a pipeline resets its range to zero.
 export function setWgpuCustomDrawImmediates(draw: WgpuCustomDraw, offset: number, data: Uint8Array): boolean {
   const shape = getRecorder(draw)?.pipeline;
@@ -709,6 +727,26 @@ export function setWgpuRenderPipelineBlend(
   return true;
 }
 
+// The constant factors read the custom draw's blend constant. Min and max take no factors, so both
+// factors of such a component must be one. A dual-source factor (it needs a device feature Flight does
+// not request) or a min or max component with another factor returns false and leaves the descriptor
+// unchanged.
+export function setWgpuRenderPipelineBlendComponents(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  colorSrcFactor: WgpuBlendFactor,
+  colorDstFactor: WgpuBlendFactor,
+  colorOperation: WgpuBlendOperation,
+  alphaSrcFactor: WgpuBlendFactor,
+  alphaDstFactor: WgpuBlendFactor,
+  alphaOperation: WgpuBlendOperation,
+): boolean {
+  const color = { srcFactor: colorSrcFactor, dstFactor: colorDstFactor, operation: colorOperation };
+  const alpha = { srcFactor: alphaSrcFactor, dstFactor: alphaDstFactor, operation: alphaOperation };
+  if (!isBlendComponentValid(color) || !isBlendComponentValid(alpha)) return false;
+  descriptor.blend = { color, alpha };
+  return true;
+}
+
 function getClipStencilFace(clipped: boolean): { compare: WgpuCompareFunction } {
   return { compare: clipped ? 'equal' : 'always' };
 }
@@ -735,6 +773,15 @@ function getRecorder(draw: WgpuCustomDraw): WgpuCustomDrawRecorder | null {
     };
   }
   return draw.recorder;
+}
+
+// A component the device accepts without an optional feature: no dual-source factor, and min and max with
+// both factors one.
+function isBlendComponentValid(component: Readonly<WgpuBlendComponent>): boolean {
+  const factors = [component.srcFactor, component.dstFactor];
+  if (factors.some((factor) => factor.includes('src1'))) return false;
+  const factorless = component.operation === 'min' || component.operation === 'max';
+  return !factorless || (factors[0] === 'one' && factors[1] === 'one');
 }
 
 const _vertexFormatSizes: Readonly<Record<WgpuVertexFormat, number>> = {

@@ -1057,6 +1057,7 @@ pub(crate) enum WgpuCustomDrawCommand {
     Draw(std::ops::Range<u32>, std::ops::Range<u32>),
     DrawIndexed(std::ops::Range<u32>, i32, std::ops::Range<u32>),
     SetBindGroup(u32, wgpu::BindGroup, Vec<u32>),
+    SetBlendConstant(wgpu::Color),
     SetImmediates(u32, Vec<u8>),
     SetIndexBuffer(wgpu::Buffer, wgpu::IndexFormat, u64),
     SetPipeline(wgpu::RenderPipeline),
