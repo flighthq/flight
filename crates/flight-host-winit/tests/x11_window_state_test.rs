@@ -148,7 +148,11 @@ fn main() {
             continue;
         }
         match action {
-            "expose" => connection.clear_area(true, id, 0, 0, 32, 32).unwrap().check().unwrap(),
+            "expose" => connection
+                .clear_area(true, id, 0, 0, 32, 32)
+                .unwrap()
+                .check()
+                .unwrap(),
             "maximize" => (state.maximize)(&window),
             "normalize" => (state.restore)(&window),
             "hide" => (visibility.hide)(&window),
@@ -167,7 +171,10 @@ fn main() {
         let events = std::mem::take(&mut *changes.lock().unwrap());
         let minimized = flight_app::get_window_minimized_state(&state, &window);
         eprintln!("{action}: state={reported:?}, events={events:?}, query={minimized:?}");
-        let expected: Vec<_> = expected_state.into_iter().map(|min| (min, action == "maximize")).collect();
+        let expected: Vec<_> = expected_state
+            .into_iter()
+            .map(|min| (min, action == "maximize"))
+            .collect();
         let ordered = if matches!(action, "expose" | "maximize" | "normalize") {
             (action != "expose" || !events.is_empty()) && events.iter().all(|e| *e == "expose")
         } else if visible {
@@ -186,14 +193,27 @@ fn main() {
             // parenting. Otherwise the WM can reclaim the client from our test parent.
             connection.unmap_window(id).unwrap().check().unwrap();
             settle(&mut host, "withdraw", false, false);
-            assert_eq!(connection.query_tree(id).unwrap().reply().unwrap().parent, root);
+            assert_eq!(
+                connection.query_tree(id).unwrap().reply().unwrap().parent,
+                root
+            );
             managed.set(false);
             connection
-                .change_window_attributes(id, &ChangeWindowAttributesAux::new().override_redirect(1))
-                .unwrap().check().unwrap();
+                .change_window_attributes(
+                    id,
+                    &ChangeWindowAttributesAux::new().override_redirect(1),
+                )
+                .unwrap()
+                .check()
+                .unwrap();
             connection
-                .configure_window(id, &ConfigureWindowAux::new().x(0).y(0).width(320).height(200))
-                .unwrap().check().unwrap();
+                .configure_window(
+                    id,
+                    &ConfigureWindowAux::new().x(0).y(0).width(320).height(200),
+                )
+                .unwrap()
+                .check()
+                .unwrap();
             connection.map_window(id).unwrap().check().unwrap();
             settle(&mut host, "override-redirect client", true, false);
             changes.lock().unwrap().clear();
@@ -248,7 +268,9 @@ fn main() {
                 );
                 let events = std::mem::take(&mut *changes.lock().unwrap());
                 eprintln!("reparent x={x}: {events:?}");
-                if events.iter().any(|event| *event != "expose") || !states.lock().unwrap().is_empty() {
+                if events.iter().any(|event| *event != "expose")
+                    || !states.lock().unwrap().is_empty()
+                {
                     failures.push("reparent");
                 }
             }
