@@ -29,6 +29,17 @@ pub struct WgpuCustomDraw<'a> {
     state: &'a mut WgpuRenderState,
     // What the draw's validated commands have bound, created on first use.
     recorder: Option<WgpuCustomDrawRecorder>,
+    // A draw into a caller-owned target records into a pass and encoder of its own, submitted when
+    // the draw ends; `None` for a draw lent from Flight's pass.
+    caller: Option<WgpuCustomCallerPass>,
+}
+
+// The pass a caller-owned target draw records into. The pass is ended before its encoder finishes;
+// both are `None` once submitted.
+struct WgpuCustomCallerPass {
+    encoder: Option<wgpu::CommandEncoder>,
+    pass: Option<wgpu::RenderPass<'static>>,
+    target: WgpuCustomDrawTarget,
 }
 
 /// A retained inline renderer receives a scoped encoder loan and its prepared node.
@@ -50,7 +61,85 @@ pub fn begin_wgpu_custom_draw(state: &mut WgpuRenderState) -> Option<WgpuCustomD
     Some(WgpuCustomDraw {
         state,
         recorder: None,
+        caller: None,
     })
+}
+
+/// Opens a custom draw into a caller-owned target, in a pass and command encoder of its own (TS
+/// `beginWgpuCustomRenderTargetDraw`). Aspects named in `clear` are overwritten and omitted ones
+/// load; every aspect is stored. It runs inside or outside Flight's passes without touching them,
+/// and its commands are submitted on the state's queue by `end_wgpu_custom_render_target_draw`,
+/// ahead of Flight's open frame. A target made on another device or a contained panic returns
+/// `None`.
+pub fn begin_wgpu_custom_render_target_draw<'a>(
+    state: &'a mut WgpuRenderState,
+    target: &WgpuCustomRenderTarget,
+    clear: Option<&RenderTargetClear>,
+) -> Option<WgpuCustomDraw<'a>> {
+    if !Arc::ptr_eq(&target.device_identity, &state.device.handle) {
+        return None;
+    }
+    let device = get_wgpu_render_state_native_device(state).device;
+    let has_color = clear.is_some_and(|clear| clear.color.is_some() || clear.colors.is_some());
+    let color_load = if has_color {
+        wgpu::LoadOp::Clear(resolve_wgpu_clear_color(clear))
+    } else {
+        wgpu::LoadOp::Load
+    };
+    let format = target.target.depth_stencil_format;
+    let depth_ops = format.has_depth_aspect().then(|| wgpu::Operations {
+        load: match clear.and_then(|clear| clear.depth) {
+            Some(depth) => wgpu::LoadOp::Clear(depth),
+            None => wgpu::LoadOp::Load,
+        },
+        store: wgpu::StoreOp::Store,
+    });
+    // TS `number`: WebGPU's stencilClearValue is an unsigned 32-bit integer, so negatives clamp to 0.
+    let stencil_ops = format.has_stencil_aspect().then(|| wgpu::Operations {
+        load: match clear.and_then(|clear| clear.stencil) {
+            Some(stencil) => wgpu::LoadOp::Clear(stencil.max(0) as u32),
+            None => wgpu::LoadOp::Load,
+        },
+        store: wgpu::StoreOp::Store,
+    });
+    let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut encoder =
+            device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        let pass = encoder
+            .begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: None,
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target.color_view,
+                    depth_slice: None,
+                    resolve_target: target.resolve_view.as_ref(),
+                    ops: wgpu::Operations {
+                        load: color_load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &target.depth_stencil_view,
+                    depth_ops,
+                    stencil_ops,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            })
+            .forget_lifetime();
+        return (encoder, pass);
+    }))
+    .ok()?;
+    let (encoder, pass) = opened;
+    return Some(WgpuCustomDraw {
+        state,
+        recorder: None,
+        caller: Some(WgpuCustomCallerPass {
+            encoder: Some(encoder),
+            pass: Some(pass),
+            target: target.target,
+        }),
+    });
 }
 
 /// Opens a render pass into `target` and returns the handle to draw through (TS
@@ -143,6 +232,18 @@ pub fn end_wgpu_custom_draw(draw: WgpuCustomDraw<'_>) {
     drop(draw);
 }
 
+/// Ends a caller-owned target draw's pass and submits its commands on the state's queue (TS
+/// `endWgpuCustomRenderTargetDraw`). Returns false when the device reports a validation error for
+/// them, such as an attachment from another device, or a panic is contained; a draw lent from
+/// Flight's pass is ended as `end_wgpu_custom_draw` ends it and returns false.
+pub fn end_wgpu_custom_render_target_draw(mut draw: WgpuCustomDraw<'_>) -> bool {
+    let device = get_wgpu_render_state_native_device(draw.state);
+    let Some(caller) = draw.caller.as_mut() else {
+        return false;
+    };
+    return submit_wgpu_custom_caller_pass(&device, caller);
+}
+
 /// Ends the pass (TS `endWgpuRenderPass`): closes its encoder, restores the enclosing pass state,
 /// resumes the enclosing pass with load, and submits the frame when this pass opened it. The
 /// handle is consumed, so ending twice or out of order cannot be written; a stack the borrow did not
@@ -198,6 +299,12 @@ pub fn get_wgpu_active_render_pass_handle(
 pub(crate) unsafe fn get_wgpu_custom_draw_encoder<'scope>(
     draw: &'scope mut WgpuCustomDraw<'_>,
 ) -> &'scope mut wgpu::RenderPass<'static> {
+    if let Some(caller) = draw.caller.as_mut() {
+        return caller
+            .pass
+            .as_mut()
+            .expect("an open caller target draw has its pass");
+    }
     return draw
         .state
         .runtime
@@ -233,6 +340,13 @@ pub fn get_wgpu_custom_draw_pipeline_target(
     draw: &WgpuCustomDraw<'_>,
 ) -> (wgpu::Device, wgpu::TextureFormat, u32) {
     let state = &*draw.state;
+    if let Some(caller) = draw.caller.as_ref() {
+        return (
+            get_wgpu_render_state_native_device(state).device,
+            caller.target.color_format,
+            caller.target.stencil_reference,
+        );
+    }
     let target = &state
         .runtime
         .pass_stack
@@ -261,6 +375,9 @@ pub(crate) fn get_wgpu_custom_draw_state<'scope>(
 /// The formats, sample count, physical extent and stencil reference a custom draw must match (TS
 /// `getWgpuCustomDrawTarget`).
 pub fn get_wgpu_custom_draw_target(draw: &WgpuCustomDraw<'_>) -> WgpuCustomDrawTarget {
+    if let Some(caller) = draw.caller.as_ref() {
+        return caller.target;
+    }
     let state = &*draw.state;
     let target = &state
         .runtime
@@ -272,6 +389,7 @@ pub fn get_wgpu_custom_draw_target(draw: &WgpuCustomDraw<'_>) -> WgpuCustomDrawT
     let depth_stencil = get_wgpu_render_target_depth_stencil_view(target);
     let depth_stencil = depth_stencil.texture();
     return WgpuCustomDrawTarget {
+        caller_owned: false,
         color_format: get_wgpu_render_target_format(target),
         depth_stencil_format: depth_stencil.format(),
         height: depth_stencil.height(),
@@ -456,6 +574,12 @@ pub fn suspend_wgpu_render_pass(pass: &mut WgpuRenderPass<'_>) {
 
 impl Drop for WgpuCustomDraw<'_> {
     fn drop(&mut self) {
+        // A caller target draw dropped without its end still submits; only the end reports errors.
+        if let Some(caller) = self.caller.as_mut() {
+            let device = get_wgpu_render_state_native_device(self.state);
+            submit_wgpu_custom_caller_pass(&device, caller);
+            return;
+        }
         let runtime = &mut self.state.runtime;
         let record = runtime
             .pass_stack
@@ -473,4 +597,21 @@ impl Drop for WgpuCustomDraw<'_> {
         pass.set_blend_constant(wgpu::Color::TRANSPARENT);
         pass.set_scissor_rect(x, y, scissor_width, scissor_height);
     }
+}
+
+// Ends the caller pass, finishes its encoder and submits it under a validation scope.
+fn submit_wgpu_custom_caller_pass(
+    native: &WgpuNativeDevice,
+    caller: &mut WgpuCustomCallerPass,
+) -> bool {
+    drop(caller.pass.take());
+    let Some(encoder) = caller.encoder.take() else {
+        return false;
+    };
+    let device = &native.device;
+    let queue = &native.queue;
+    return crate::wgpu_custom_draw_resources::validate_wgpu_device_call(device, || {
+        queue.submit([encoder.finish()]);
+    })
+    .is_some();
 }

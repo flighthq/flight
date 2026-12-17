@@ -383,6 +383,64 @@ pub fn create_wgpu_custom_draw_recorder_render_pipeline(
     });
 }
 
+/// Creates a texture a caller-owned target attaches (TS `createWgpuAttachmentTexture`): `width` by
+/// `height`, one layer and one mip level, in a color or depth-stencil `format`, with `sample_count`
+/// 1 or 4. A single-sample texture can also be sampled, and a single-sample color one copied from;
+/// a multisampled one is only attached. A zero or over-limit extent, a compressed format, a format
+/// this device cannot render or multisample, another sample count, a device validation error or a
+/// contained panic returns `None`.
+pub fn create_wgpu_attachment_texture(
+    state: &WgpuRenderState,
+    width: u32,
+    height: u32,
+    format: wgpu::TextureFormat,
+    sample_count: u32,
+) -> Option<wgpu::Texture> {
+    let native = get_wgpu_render_state_native_device(state);
+    let max = native.device.limits().max_texture_dimension_2d;
+    if width == 0 || height == 0 || width > max || height > max || format.is_compressed() {
+        return None;
+    }
+    let features = format.guaranteed_format_features(native.device.features());
+    let samples_supported = match sample_count {
+        1 => true,
+        4 => features
+            .flags
+            .contains(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_X4),
+        _ => false,
+    };
+    if !samples_supported
+        || !features
+            .allowed_usages
+            .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
+    {
+        return None;
+    }
+    let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
+    if sample_count == 1 {
+        usage |= wgpu::TextureUsages::TEXTURE_BINDING;
+        if !format.is_depth_stencil_format() {
+            usage |= wgpu::TextureUsages::COPY_SRC;
+        }
+    }
+    return validate_wgpu_device_call(&native.device, || {
+        return native.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage,
+            view_formats: &[],
+        });
+    });
+}
+
 /// Creates a render pipeline from `descriptor` for the draw's target (TS
 /// `createWgpuCustomDrawRenderPipeline`). See `create_wgpu_custom_draw_recorder_render_pipeline`.
 pub fn create_wgpu_custom_draw_render_pipeline(
@@ -393,6 +451,77 @@ pub fn create_wgpu_custom_draw_render_pipeline(
         get_wgpu_custom_draw_recorder(draw),
         descriptor,
     );
+}
+
+/// Describes caller-owned attachments for `begin_wgpu_custom_render_target_draw` (TS
+/// `createWgpuCustomRenderTarget`): mip 0, layer 0 of each texture. `color` and `depth_stencil` are
+/// render attachments of one 2D extent and sample count, in a color format and a depth or
+/// depth-stencil format; a multisampled `color` needs `resolve`, a single-sample render attachment
+/// of its format and extent, and a single-sample one takes none. Anything else, a device validation
+/// error or a contained panic returns `None`.
+pub fn create_wgpu_custom_render_target(
+    state: &WgpuRenderState,
+    color: &wgpu::Texture,
+    depth_stencil: &wgpu::Texture,
+    resolve: Option<&wgpu::Texture>,
+) -> Option<WgpuCustomRenderTarget> {
+    let attachable = |texture: &wgpu::Texture| {
+        return texture.dimension() == wgpu::TextureDimension::D2
+            && texture
+                .usage()
+                .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
+            && texture.width() == color.width()
+            && texture.height() == color.height();
+    };
+    let format = color.format();
+    let samples = color.sample_count();
+    let resolves = match resolve {
+        Some(resolve) => {
+            samples > 1
+                && attachable(resolve)
+                && resolve.sample_count() == 1
+                && resolve.format() == format
+        }
+        None => samples == 1,
+    };
+    if !attachable(color)
+        || !attachable(depth_stencil)
+        || format.is_depth_stencil_format()
+        || format.is_compressed()
+        || !depth_stencil.format().is_depth_stencil_format()
+        || depth_stencil.sample_count() != samples
+        || !resolves
+    {
+        return None;
+    }
+    let native = get_wgpu_render_state_native_device(state);
+    let view = |texture: &wgpu::Texture| {
+        return texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2),
+            mip_level_count: Some(1),
+            array_layer_count: Some(1),
+            ..wgpu::TextureViewDescriptor::default()
+        });
+    };
+    let (color_view, depth_stencil_view, resolve_view) =
+        validate_wgpu_device_call(&native.device, || {
+            return (view(color), view(depth_stencil), resolve.map(view));
+        })?;
+    return Some(WgpuCustomRenderTarget {
+        color_view,
+        depth_stencil_view,
+        device_identity: state.device.handle.clone(),
+        resolve_view,
+        target: WgpuCustomDrawTarget {
+            caller_owned: true,
+            color_format: format,
+            depth_stencil_format: depth_stencil.format(),
+            height: color.height(),
+            sample_count: samples,
+            stencil_reference: 0,
+            width: color.width(),
+        },
+    });
 }
 
 /// Creates a render pipeline descriptor that runs `vertex_entry` and `fragment_entry` of `module`

@@ -84,6 +84,72 @@ mod begin_wgpu_custom_draw {
     }
 }
 
+mod begin_wgpu_custom_render_target_draw {
+    use super::*;
+
+    fn caller_target(state: &WgpuRenderState, samples: u32) -> WgpuCustomRenderTarget {
+        let color =
+            create_wgpu_attachment_texture(state, 8, 4, wgpu::TextureFormat::Rgba8Unorm, samples)
+                .unwrap();
+        let depth = create_wgpu_attachment_texture(
+            state,
+            8,
+            4,
+            wgpu::TextureFormat::Depth24PlusStencil8,
+            samples,
+        )
+        .unwrap();
+        let resolve = (samples > 1).then(|| {
+            create_wgpu_attachment_texture(state, 8, 4, wgpu::TextureFormat::Rgba8Unorm, 1).unwrap()
+        });
+        return create_wgpu_custom_render_target(state, &color, &depth, resolve.as_ref()).unwrap();
+    }
+
+    #[test]
+    fn draws_into_the_caller_target_inside_or_outside_a_flight_pass() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let caller = caller_target(&state, 4);
+        let clear = RenderTargetClear {
+            color: Some([0.0, 0.0, 0.0, 1.0]),
+            colors: None,
+            depth: Some(1.0),
+            stencil: Some(0),
+        };
+        let draw = begin_wgpu_custom_render_target_draw(&mut state, &caller, Some(&clear)).unwrap();
+        assert_eq!(
+            get_wgpu_custom_draw_target(&draw),
+            WgpuCustomDrawTarget {
+                caller_owned: true,
+                color_format: wgpu::TextureFormat::Rgba8Unorm,
+                depth_stencil_format: wgpu::TextureFormat::Depth24PlusStencil8,
+                height: 4,
+                sample_count: 4,
+                stencil_reference: 0,
+                width: 8,
+            }
+        );
+        assert!(end_wgpu_custom_render_target_draw(draw));
+
+        let target = texture_target_for_test(&state, 32.0, 16.0, None, None);
+        let pass = begin_wgpu_render_pass(&mut state, &target, None);
+        let draw = begin_wgpu_custom_render_target_draw(pass.state, &caller, None).unwrap();
+        assert!(end_wgpu_custom_render_target_draw(draw));
+        // Flight's pass is untouched and still lends its own encoder.
+        let draw = begin_wgpu_custom_draw(pass.state).unwrap();
+        assert!(!get_wgpu_custom_draw_target(&draw).caller_owned);
+        assert!(!end_wgpu_custom_render_target_draw(draw));
+        end_wgpu_render_pass(pass);
+    }
+
+    #[test]
+    fn refuses_a_target_made_for_another_state() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let other = create_wgpu_render_state_for_test(None);
+        let caller = caller_target(&other, 1);
+        assert!(begin_wgpu_custom_render_target_draw(&mut state, &caller, None).is_none());
+    }
+}
+
 mod begin_wgpu_render_pass {
     use super::*;
 
@@ -525,6 +591,7 @@ mod get_wgpu_custom_draw_target {
             assert_eq!(
                 get_wgpu_custom_draw_target(&draw),
                 WgpuCustomDrawTarget {
+                    caller_owned: false,
                     color_format: format,
                     depth_stencil_format: wgpu::TextureFormat::Depth24PlusStencil8,
                     height: 16 * scale,

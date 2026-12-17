@@ -901,10 +901,12 @@ pub enum WgpuClipForm {
 
 /// What a custom draw must match (TS `WgpuCustomDrawTarget`): the active pass's color and
 /// depth-stencil attachment formats, their sample count, their extent in physical pixels (the bounds
-/// of any viewport or scissor rectangle), and the stencil reference of the clip the draw sits inside.
-/// Read from the live attachments, so a pipeline built from it is compatible with the pass.
+/// of any viewport or scissor rectangle), the stencil reference of the clip the draw sits inside,
+/// and whether the attachments are a caller-owned target rather than Flight's pass. Read from the
+/// live attachments, so a pipeline built from it is compatible with the pass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WgpuCustomDrawTarget {
+    pub caller_owned: bool,
     pub color_format: wgpu::TextureFormat,
     pub depth_stencil_format: wgpu::TextureFormat,
     pub height: u32,
@@ -1083,6 +1085,19 @@ pub struct WgpuCustomDrawRecorder {
     pub(crate) pipeline: Option<Arc<WgpuCustomPipelineShape>>,
     pub(crate) target: WgpuCustomDrawTarget,
     pub(crate) vertex_buffers: std::collections::BTreeMap<u32, u64>,
+}
+
+/// Caller-owned attachments a custom draw renders into in a pass of its own, outside Flight's (TS
+/// `WgpuCustomRenderTarget`): a color view, a depth-stencil view of the same extent and sample count,
+/// and, when multisampled, the single-sample view the color resolves into. The caller keeps the
+/// textures; Flight neither samples, composites nor destroys them.
+#[derive(Clone)]
+pub struct WgpuCustomRenderTarget {
+    pub color_view: wgpu::TextureView,
+    pub depth_stencil_view: wgpu::TextureView,
+    pub device_identity: Arc<dyn std::any::Any + Send + Sync>,
+    pub resolve_view: Option<wgpu::TextureView>,
+    pub target: WgpuCustomDrawTarget,
 }
 
 /// The caller-owned description of one native texture (TS `WgpuCustomTextureDescriptor`). Plain

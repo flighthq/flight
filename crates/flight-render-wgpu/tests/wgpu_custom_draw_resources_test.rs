@@ -444,6 +444,45 @@ mod append_wgpu_render_pipeline_vertex_buffer {
     }
 }
 
+mod create_wgpu_attachment_texture {
+    use super::*;
+
+    #[test]
+    fn creates_single_and_multisampled_color_and_depth_stencil_attachments() {
+        let state = create_wgpu_render_state_for_test(None);
+        let rgba = wgpu::TextureFormat::Rgba8Unorm;
+        let depth = wgpu::TextureFormat::Depth24PlusStencil8;
+        let color = create_wgpu_attachment_texture(&state, 8, 4, rgba, 1).unwrap();
+        assert_eq!(
+            (color.width(), color.height(), color.sample_count()),
+            (8, 4, 1)
+        );
+        assert!(color.usage().contains(
+            wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+        ));
+        let multisampled = create_wgpu_attachment_texture(&state, 8, 4, rgba, 4).unwrap();
+        assert_eq!(multisampled.usage(), wgpu::TextureUsages::RENDER_ATTACHMENT);
+        let stencil = create_wgpu_attachment_texture(&state, 8, 4, depth, 4).unwrap();
+        assert_eq!((stencil.format(), stencil.sample_count()), (depth, 4));
+    }
+
+    #[test]
+    fn refuses_extents_sample_counts_and_formats_it_cannot_attach() {
+        let state = create_wgpu_render_state_for_test(None);
+        let rgba = wgpu::TextureFormat::Rgba8Unorm;
+        assert!(create_wgpu_attachment_texture(&state, 0, 4, rgba, 1).is_none());
+        assert!(create_wgpu_attachment_texture(&state, 1 << 20, 4, rgba, 1).is_none());
+        assert!(create_wgpu_attachment_texture(&state, 8, 4, rgba, 2).is_none());
+        let compressed = wgpu::TextureFormat::Bc1RgbaUnorm;
+        assert!(create_wgpu_attachment_texture(&state, 8, 4, compressed, 1).is_none());
+        // Rgba32Float has no guaranteed 4x multisampling.
+        let wide = wgpu::TextureFormat::Rgba32Float;
+        assert!(create_wgpu_attachment_texture(&state, 8, 4, wide, 4).is_none());
+    }
+}
+
 mod create_wgpu_bind_group {
     use super::*;
 
@@ -647,6 +686,101 @@ mod create_wgpu_custom_draw_render_pipeline {
         with_draw(&mut state, |draw| {
             assert!(create_wgpu_custom_draw_render_pipeline(draw, &descriptor).is_none());
         });
+    }
+}
+
+mod create_wgpu_custom_render_target {
+    use super::*;
+
+    fn attachment(
+        state: &WgpuRenderState,
+        format: wgpu::TextureFormat,
+        width: u32,
+        samples: u32,
+    ) -> wgpu::Texture {
+        return create_wgpu_attachment_texture(state, width, 4, format, samples).unwrap();
+    }
+
+    #[test]
+    fn describes_matching_attachments() {
+        let state = create_wgpu_render_state_for_test(None);
+        let rgba = wgpu::TextureFormat::Rgba8Unorm;
+        let depth = wgpu::TextureFormat::Depth24PlusStencil8;
+        let single = create_wgpu_custom_render_target(
+            &state,
+            &attachment(&state, rgba, 8, 1),
+            &attachment(&state, depth, 8, 1),
+            None,
+        )
+        .unwrap();
+        assert!(single.resolve_view.is_none());
+        assert_eq!(
+            single.target,
+            WgpuCustomDrawTarget {
+                caller_owned: true,
+                color_format: rgba,
+                depth_stencil_format: depth,
+                height: 4,
+                sample_count: 1,
+                stencil_reference: 0,
+                width: 8,
+            }
+        );
+        let resolve = attachment(&state, rgba, 8, 1);
+        let multisampled = create_wgpu_custom_render_target(
+            &state,
+            &attachment(&state, rgba, 8, 4),
+            &attachment(&state, depth, 8, 4),
+            Some(&resolve),
+        )
+        .unwrap();
+        assert!(multisampled.resolve_view.is_some());
+        assert_eq!(multisampled.target.sample_count, 4);
+    }
+
+    #[test]
+    fn refuses_mismatched_attachments() {
+        let state = create_wgpu_render_state_for_test(None);
+        let rgba = wgpu::TextureFormat::Rgba8Unorm;
+        let bgra = wgpu::TextureFormat::Bgra8Unorm;
+        let depth = wgpu::TextureFormat::Depth24PlusStencil8;
+        let color = attachment(&state, rgba, 8, 1);
+        let color4 = attachment(&state, rgba, 8, 4);
+        let depth1 = attachment(&state, depth, 8, 1);
+        let depth4 = attachment(&state, depth, 8, 4);
+        let target =
+            |color: &wgpu::Texture, depth: &wgpu::Texture, resolve: Option<&wgpu::Texture>| {
+                return create_wgpu_custom_render_target(&state, color, depth, resolve).is_none();
+            };
+        // Sample counts differ, an extent differs, or color and depth-stencil swap roles.
+        assert!(target(&color, &depth4, None));
+        assert!(target(&color, &attachment(&state, depth, 16, 1), None));
+        assert!(target(&depth1, &color, None));
+        assert!(target(&color, &attachment(&state, rgba, 8, 1), None));
+        // Multisampled color needs a single-sample resolve of its format; single-sample takes none.
+        assert!(target(&color4, &depth4, None));
+        assert!(target(
+            &color4,
+            &depth4,
+            Some(&attachment(&state, bgra, 8, 1))
+        ));
+        assert!(target(&color4, &depth4, Some(&color4)));
+        assert!(target(
+            &color,
+            &depth1,
+            Some(&attachment(&state, rgba, 8, 1))
+        ));
+        // A volume texture is not a 2D render attachment.
+        let descriptor = WgpuCustomTextureDescriptor {
+            depth_or_array_layers: 2,
+            dimension: wgpu::TextureViewDimension::D3,
+            format: Some(rgba),
+            height: 4,
+            mip_level_count: 1,
+            width: 8,
+        };
+        let volume = create_wgpu_texture(&state, &descriptor).unwrap();
+        assert!(target(&volume, &depth1, None));
     }
 }
 
