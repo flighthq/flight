@@ -439,17 +439,17 @@ static int verify_wgpu_texture_descriptors(void *state) {
   CHECK(!flight_set_wgpu_texture_descriptor_format(descriptor, 8));
   CHECK(!flight_set_wgpu_texture_descriptor_depth_or_array_layers(descriptor, 0));
   /* A cube needs exactly 6 layers. */
-  CHECK(flight_create_wgpu_texture_handle_from_descriptor(state, descriptor) == NULL);
+  CHECK(flight_create_wgpu_texture(state, descriptor) == NULL);
   CHECK(flight_set_wgpu_texture_descriptor_depth_or_array_layers(descriptor, 6));
-  void *cube = flight_create_wgpu_texture_handle_from_descriptor(state, descriptor);
+  void *cube = flight_create_wgpu_texture(state, descriptor);
   CHECK(cube != NULL);
-  CHECK(flight_create_wgpu_texture_handle_from_descriptor(NULL, descriptor) == NULL);
-  CHECK(flight_create_wgpu_texture_handle_from_descriptor(state, NULL) == NULL);
+  CHECK(flight_create_wgpu_texture(NULL, descriptor) == NULL);
+  CHECK(flight_create_wgpu_texture(state, NULL) == NULL);
   /* 8x8 has a 4-level chain. */
   CHECK(flight_set_wgpu_texture_descriptor_mip_level_count(descriptor, 5));
-  CHECK(flight_create_wgpu_texture_handle_from_descriptor(state, descriptor) == NULL);
+  CHECK(flight_create_wgpu_texture(state, descriptor) == NULL);
   CHECK(flight_set_wgpu_texture_descriptor_mip_level_count(descriptor, 2));
-  void *partial = flight_create_wgpu_texture_handle_from_descriptor(state, descriptor);
+  void *partial = flight_create_wgpu_texture(state, descriptor);
   CHECK(partial != NULL);
   flight_free_wgpu_texture_descriptor(descriptor);
   flight_free_wgpu_texture_descriptor(NULL);
@@ -462,30 +462,29 @@ static int verify_wgpu_texture_descriptors(void *state) {
     face[i + 3] = 255;
   }
   const size_t n = sizeof face;
-  CHECK(flight_write_wgpu_texture_handle(state, cube, 1, 0, 0, 3, 4, 4, 1, face, n, 16, 4));
-  CHECK(!flight_write_wgpu_texture_handle(state, cube, 1, 1, 0, 3, 4, 4, 1, face, n, 16, 4));
-  CHECK(!flight_write_wgpu_texture_handle(state, cube, 0, 0, 0, 5, 4, 4, 2, face, n, 16, 4));
-  CHECK(!flight_write_wgpu_texture_handle(state, cube, 4, 0, 0, 0, 1, 1, 1, face, n, 4, 1));
-  CHECK(!flight_write_wgpu_texture_handle(state, cube, 1, 0, 0, 3, 4, 4, 1, face, n - 1, 16, 4));
-  CHECK(!flight_write_wgpu_texture_handle(state, cube, 1, 0, 0, 3, 4, 4, 1, NULL, n, 16, 4));
-  CHECK(flight_generate_wgpu_texture_handle_mipmaps(state, cube));
-  CHECK(!flight_generate_wgpu_texture_handle_mipmaps(state, partial));
-  CHECK(!flight_generate_wgpu_texture_handle_mipmaps(NULL, cube));
+  CHECK(flight_write_wgpu_texture(state, cube, 1, 0, 0, 3, 4, 4, 1, face, n, 16, 4));
+  CHECK(!flight_write_wgpu_texture(state, cube, 1, 1, 0, 3, 4, 4, 1, face, n, 16, 4));
+  CHECK(!flight_write_wgpu_texture(state, cube, 0, 0, 0, 5, 4, 4, 2, face, n, 16, 4));
+  CHECK(!flight_write_wgpu_texture(state, cube, 4, 0, 0, 0, 1, 1, 1, face, n, 4, 1));
+  CHECK(!flight_write_wgpu_texture(state, cube, 1, 0, 0, 3, 4, 4, 1, face, n - 1, 16, 4));
+  CHECK(!flight_write_wgpu_texture(state, cube, 1, 0, 0, 3, 4, 4, 1, NULL, n, 16, 4));
+  CHECK(flight_generate_wgpu_texture_mipmaps(state, cube));
+  CHECK(!flight_generate_wgpu_texture_mipmaps(state, partial));
+  CHECK(!flight_generate_wgpu_texture_mipmaps(NULL, cube));
 
   FlightHeadlessHost *foreign_host = flight_create_headless_host(NULL);
   CHECK(foreign_host != NULL);
   void *foreign_state =
       flight_create_wgpu_render_state(flight_get_headless_host_wgpu_device(foreign_host), NULL);
   CHECK(foreign_state != NULL);
-  CHECK(!flight_write_wgpu_texture_handle(foreign_state, cube, 1, 0, 0, 3, 4, 4, 1, face, n, 16,
-                                          4));
-  CHECK(!flight_generate_wgpu_texture_handle_mipmaps(foreign_state, cube));
+  CHECK(!flight_write_wgpu_texture(foreign_state, cube, 1, 0, 0, 3, 4, 4, 1, face, n, 16, 4));
+  CHECK(!flight_generate_wgpu_texture_mipmaps(foreign_state, cube));
   flight_free_wgpu_render_state(foreign_state);
   flight_destroy_headless_host(foreign_host);
 
   flight_free_wgpu_texture_handle(partial);
   flight_free_wgpu_texture_handle(cube);
-  CHECK(!flight_generate_wgpu_texture_handle_mipmaps(state, cube));
+  CHECK(!flight_generate_wgpu_texture_mipmaps(state, cube));
   return 0;
 }
 
@@ -546,22 +545,24 @@ static int verify_wgpu_custom_draw_resources(void *state, void *target) {
   CHECK(flight_set_wgpu_texture_descriptor_depth_or_array_layers(texture_descriptor, 2));
   CHECK(flight_set_wgpu_texture_descriptor_mip_level_count(texture_descriptor, 0));
   CHECK(flight_set_wgpu_texture_descriptor_format(texture_descriptor, 0));
-  void *texture = flight_create_wgpu_texture_handle_from_descriptor(state, texture_descriptor);
+  void *texture = flight_create_wgpu_texture(state, texture_descriptor);
   flight_free_wgpu_texture_descriptor(texture_descriptor);
   CHECK(texture != NULL);
   unsigned char texels[4 * 4 * 4];
   fill_texels(texels, 16, UINT32_C(0xff0000ff));
-  CHECK(flight_write_wgpu_texture_handle(state, texture, 0, 0, 0, 0, 4, 4, 1, texels, 64, 16, 4));
+  CHECK(flight_write_wgpu_texture(state, texture, 0, 0, 0, 0, 4, 4, 1, texels, 64, 16, 4));
   fill_texels(texels, 16, UINT32_C(0x0000ffff));
-  CHECK(flight_write_wgpu_texture_handle(state, texture, 0, 0, 0, 1, 4, 4, 1, texels, 64, 16, 4));
-  CHECK(flight_generate_wgpu_texture_handle_mipmaps(state, texture));
+  CHECK(flight_write_wgpu_texture(state, texture, 0, 0, 0, 1, 4, 4, 1, texels, 64, 16, 4));
+  CHECK(flight_generate_wgpu_texture_mipmaps(state, texture));
   fill_texels(texels, 1, UINT32_C(0xffff00ff));
-  CHECK(flight_write_wgpu_texture_handle(state, texture, 2, 0, 0, 1, 1, 1, 1, texels, 4, 4, 1));
+  CHECK(flight_write_wgpu_texture(state, texture, 2, 0, 0, 1, 1, 1, 1, texels, 4, 4, 1));
 
-  FlightWgpuTextureView *view = flight_create_wgpu_texture_view(state, texture, -1, 0, 0, 0, 0);
+  /* 1 is a 2D-array view; a 2D view of 2 layers, code -1 and a missing level are refused. */
+  FlightWgpuTextureView *view = flight_create_wgpu_texture_view(state, texture, 1, 0, 0, 0, 0);
   CHECK(view != NULL);
   CHECK(flight_create_wgpu_texture_view(state, texture, 0, 0, 0, 0, 0) == NULL);
-  CHECK(flight_create_wgpu_texture_view(state, texture, -1, 3, 1, 0, 0) == NULL);
+  CHECK(flight_create_wgpu_texture_view(state, texture, -1, 0, 0, 0, 0) == NULL);
+  CHECK(flight_create_wgpu_texture_view(state, texture, 1, 3, 1, 0, 0) == NULL);
   FlightWgpuSampler *sampler = flight_create_wgpu_sampler(state, 0, 0, 0);
   CHECK(sampler != NULL);
   CHECK(flight_create_wgpu_sampler(state, 2, 0, 0) == NULL);

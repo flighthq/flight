@@ -75,7 +75,22 @@ pub const CARRIERS: &[(&str, &str, &str, &str)] = &[
         "flight_free_wgpu_render_pipeline_descriptor",
         "render pipeline descriptor",
     ),
+    (
+        "WgpuCustomTextureDescriptor",
+        "FfiWgpuTextureDescriptor",
+        "flight_free_wgpu_texture_descriptor",
+        "texture descriptor",
+    ),
 ];
+
+/// Native textures cross as the texture handle family every other texture consumer already
+/// accepts (`FfiWgpuTextureHandle`, defined with its registry beside the render-target glue), not as
+/// a caller-value token: (Rust type, C handle type, C free function).
+const NATIVE_TEXTURE: (&str, &str, &str) = (
+    "wgpu::Texture",
+    "FfiWgpuTextureHandle",
+    "flight_free_wgpu_texture_handle",
+);
 
 /// (wgpu enum type as the signature spells it, converter, codes in order). A code outside the
 /// table refuses the call.
@@ -127,6 +142,20 @@ const ENUMS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "wgpu::TextureFormat",
+        "ffi_wgpu_caller_texture_format",
+        &[
+            "Rgba8Unorm",
+            "Rgba8UnormSrgb",
+            "Bgra8Unorm",
+            "Bgra8UnormSrgb",
+            "Rgba16Float",
+            "Rgba32Float",
+            "R8Unorm",
+            "Rg8Unorm",
+        ],
+    ),
+    (
         "wgpu::TextureViewDimension",
         "ffi_wgpu_texture_view_dimension",
         &["D2", "D2Array", "Cube", "CubeArray", "D3"],
@@ -152,6 +181,9 @@ const ENUMS: &[(&str, &str, &[&str])] = &[
 
 /// The C handle type of a carrier, by its Rust spelling.
 pub fn get_marker(rust: &str) -> Option<&'static str> {
+    if rust == NATIVE_TEXTURE.0 {
+        return Some(NATIVE_TEXTURE.1);
+    }
     return CARRIERS
         .iter()
         .find(|(ty, ..)| *ty == rust)
@@ -171,6 +203,7 @@ const TOKEN_ONLY_TYPES: &[&str] = &[
     "WgpuCustomDrawRecorder",
     "WgpuCustomRenderPipeline",
     "WgpuCustomRenderPipelineDescriptor",
+    "WgpuCustomTextureDescriptor",
     "WgpuCustomVertexBufferLayout",
 ];
 
@@ -230,6 +263,9 @@ fn names_token_only_type(signature: &str) -> bool {
 
 /// The C free function of a carrier's handle type.
 pub fn get_free(marker: &str) -> Option<&'static str> {
+    if marker == NATIVE_TEXTURE.1 {
+        return Some(NATIVE_TEXTURE.2);
+    }
     return CARRIERS
         .iter()
         .find(|(_, handle, ..)| *handle == marker)
@@ -268,6 +304,15 @@ pub fn map_param(
     if let Some(inner) = ty.strip_prefix('&') {
         let inner = inner.trim();
         let marker = get_marker(inner)?;
+        if marker == NATIVE_TEXTURE.1 {
+            return Some((
+                vec![(name.to_string(), format!("*const {marker}"))],
+                vec![format!(
+                    "    let Some(ffi_value_{clean}) = ffi_resolve_wgpu_texture_handle({name}).filter(|entry| {TEXTURE_DEVICE_CHECK}).map(|entry| entry.texture) else {{ {invalid} }};"
+                )],
+                format!("&ffi_value_{clean}"),
+            ));
+        }
         let rust = get_rust_path(inner);
         return Some((
             vec![(name.to_string(), format!("*const {marker}"))],
@@ -295,6 +340,21 @@ pub fn map_param(
             format!("ffi_face_{clean}"),
         ));
     }
+    if let Some(inner) = ty
+        .strip_prefix("Option<")
+        .and_then(|rest| rest.strip_suffix('>'))
+    {
+        let (_, converter, _) = ENUMS
+            .iter()
+            .find(|(enum_ty, ..)| *enum_ty == inner.trim())?;
+        return Some((
+            vec![(name.to_string(), "i32".to_string())],
+            vec![format!(
+                "    let ffi_code_{clean} = if {name} == -1 {{ None }} else {{ let Some(code) = {converter}({name}) else {{ {invalid} }}; Some(code) }};"
+            )],
+            format!("ffi_code_{clean}"),
+        ));
+    }
     let (_, converter, _) = ENUMS.iter().find(|(enum_ty, ..)| *enum_ty == ty)?;
     return Some((
         vec![(name.to_string(), "i32".to_string())],
@@ -303,6 +363,49 @@ pub fn map_param(
         )],
         format!("ffi_code_{clean}"),
     ));
+}
+
+/// Adds, to a wrapper that takes a WGPU caller value, a refusal of every NULL slice that claims a
+/// length: these wrappers return their failure value for a missing argument rather than abort, as
+/// the hand-written glue they replace did.
+pub fn refuse_null_slices(ffi_params: &[String], bindings: &mut Vec<String>, invalid: &str) {
+    let takes_caller_value = bindings.iter().any(|binding| {
+        return binding.contains("ffi_resolve_wgpu_")
+            || binding.contains("ffi_take_wgpu_caller_value");
+    });
+    if !takes_caller_value {
+        return;
+    }
+    let names: Vec<&str> = ffi_params
+        .iter()
+        .filter_map(|param| param.split(':').next())
+        .map(str::trim)
+        .collect();
+    for pointer in &names {
+        let Some(base) = pointer.strip_suffix("_ptr") else {
+            continue;
+        };
+        let length = format!("{base}_len");
+        if names.contains(&length.as_str()) {
+            bindings.push(format!(
+                "    if {pointer}.is_null() && {length} != 0 {{ {invalid} }}"
+            ));
+        }
+    }
+}
+
+/// Where a texture parameter's binding checks the texture's device; see `bind_texture_device`.
+const TEXTURE_DEVICE_CHECK: &str = "FFI_WGPU_TEXTURE_DEVICE_CHECK";
+
+/// Fills the device check of a texture parameter's binding: a texture passed beside a render state
+/// must have been created on that state's device, so a foreign texture is refused before any call;
+/// without a state any live texture is accepted.
+pub fn bind_texture_device(binding: &str, state: Option<&str>) -> String {
+    let check = match state {
+        Some(state) => format!("ffi_is_wgpu_texture_on_state(entry, unsafe {{ &*{state} }})"),
+        None => "true".to_string(),
+    };
+    return binding.replace(TEXTURE_DEVICE_CHECK, &check);
 }
 
 /// The carrier a return type issues as a token, and whether it is optional.
@@ -319,8 +422,17 @@ pub fn map_return(ty: &str) -> Option<(&'static str, bool)> {
 
 /// The body that issues a returned carrier as a token: NULL for `None` or an exhausted token
 /// sequence.
-pub fn emit_return(preamble: &str, call: &str, optional: bool, device: Option<&str>) -> String {
+pub fn emit_return(
+    preamble: &str,
+    call: &str,
+    marker: &str,
+    optional: bool,
+    device: Option<&str>,
+) -> String {
     let issue = match device {
+        Some(device) if marker == NATIVE_TEXTURE.1 => {
+            format!("ffi_issue_wgpu_texture_handle(v, {device})")
+        }
         Some(device) => format!("ffi_issue_wgpu_caller_value_on(v, {device})"),
         None => "ffi_issue_wgpu_caller_value(v)".to_string(),
     };
@@ -332,7 +444,7 @@ pub fn emit_return(preamble: &str, call: &str, optional: bool, device: Option<&s
     return format!("{preamble}    let v = {call};\n    return {issue}.cast();");
 }
 
-/// The handle types, registry, resolvers, frees, texture view creator and enum converters, emitted
+/// The handle types, registry, resolvers, frees and enum converters, emitted
 /// once. Render pipelines are produced only by the custom-draw bridge a WGPU host section brings, so
 /// their free exists only beside it.
 pub fn source(has_wgpu_host: bool) -> String {
@@ -353,7 +465,6 @@ pub struct {marker} {{\n    _token_only: [u8; 0],\n}}\n"
 pub unsafe extern \"C\" fn {free}(handle: *mut {marker}) {{\n    ffi_release_wgpu_caller_value::<{path}>(handle.addr());\n}}\n"
         ));
     }
-    out.push_str(TEXTURE_VIEW_SOURCE);
     for (ty, converter, variants) in ENUMS {
         out.push_str(&format!("#[allow(dead_code)]\nfn {converter}(code: i32) -> Option<{ty}> {{\n    return Some(match code {{\n"));
         for (code, variant) in variants.iter().enumerate() {
@@ -364,35 +475,12 @@ pub unsafe extern \"C\" fn {free}(handle: *mut {marker}) {{\n    ffi_release_wgp
     return out;
 }
 
-// Views of a texture handle: texture handles exist in every build, so views do too.
-const TEXTURE_VIEW_SOURCE: &str = r#"#[doc = "flight-ffi contract|Creates a view of texture on state's device and returns an owned registry token. dimension -1 uses the dimension the texture was created with; otherwise 0 2D, 1 2D array, 2 cube, 3 cube array or 4 3D, which must be compatible with the texture and its layer range. The view covers mip_level_count levels from base_mip_level and array_layer_count layers from base_array_layer; a count of 0 covers the rest. A refused state, a NULL, freed or foreign texture, an out-of-range level or layer, an incompatible dimension, a device validation error or a contained panic returns NULL."]
-#[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_texture_view|FfiWgpuTextureView"]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_create_wgpu_texture_view(state: *const flight_sdk::WgpuRenderState, texture: *const FfiWgpuTextureHandle, dimension: i32, base_mip_level: u32, mip_level_count: u32, base_array_layer: u32, array_layer_count: u32) -> *mut FfiWgpuTextureView {
-    let Some(_state_claim) = ffi_claim_wgpu_render_state(state, false) else {
-        return std::ptr::null_mut();
-    };
-    let (Some(state), Some(entry)) = (unsafe { state.as_ref() }, ffi_resolve_wgpu_texture_handle(texture)) else {
-        return std::ptr::null_mut();
-    };
-    if !ffi_is_wgpu_texture_on_state(&entry, state) {
-        return std::ptr::null_mut();
-    }
-    let Some(dimension) = (if dimension == -1 { Some(entry.view_dimension) } else { ffi_wgpu_texture_view_dimension(dimension) }) else {
-        return std::ptr::null_mut();
-    };
-    let view = flight_sdk::create_wgpu_texture_view(state, &entry.texture, dimension, base_mip_level, mip_level_count, base_array_layer, array_layer_count);
-    return view.map_or(std::ptr::null_mut(), |view| ffi_issue_wgpu_caller_value_on(view, state.device.handle.clone()).cast());
-}
-"#;
-
 /// Every C symbol `source` defines.
 pub fn symbols(has_wgpu_host: bool) -> Vec<&'static str> {
     return CARRIERS
         .iter()
         .filter(|(_, marker, ..)| has_wgpu_host || !HOST_PRODUCED.contains(marker))
         .map(|(_, _, free, _)| *free)
-        .chain(["flight_create_wgpu_texture_view"])
         .collect();
 }
 

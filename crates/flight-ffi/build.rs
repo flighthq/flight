@@ -6232,11 +6232,7 @@ pub fn generate(config: GenerateConfig) {
         seen_names.insert("flight_clear_wgpu_render_texture".to_string()),
         "flight_clear_wgpu_render_texture collides with an existing FFI symbol"
     );
-    let mut render_target_clear_support = format!(
-        "{}{}",
-        generate_render_target_clear_support(),
-        include_str!("wgpu_texture_handle_glue.rs")
-    );
+    let mut render_target_clear_support = generate_render_target_clear_support().to_string();
     if !host_sections.is_empty() {
         let features: Vec<_> = host_sections.iter().map(|(feature, _)| *feature).collect();
         let (guarded, names) = host_seam::guard_lent_carrier_consumers(
@@ -13424,10 +13420,6 @@ struct FfiWgpuTextureEntry {
     // across instances, so only this shared handle tells two processes-wide devices apart.
     device: std::sync::Arc<dyn std::any::Any + Send + Sync>,
     texture: wgpu::Texture,
-    // The view a whole-texture binding sees: a cube texture is stored as 6 D2 layers. Only the
-    // host-gated texture views read it.
-    #[allow(dead_code)]
-    view_dimension: wgpu::TextureViewDimension,
 }
 
 fn ffi_is_wgpu_texture_on_state(entry: &FfiWgpuTextureEntry, state: &flight_sdk::WgpuRenderState) -> bool {
@@ -13439,6 +13431,16 @@ static FFI_WGPU_NATIVE_TEXTURES: std::sync::Mutex<std::collections::BTreeMap<usi
 
 fn ffi_wgpu_native_textures() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<usize, FfiWgpuTextureEntry>> {
     return FFI_WGPU_NATIVE_TEXTURES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+}
+
+// Issues a fresh texture handle for a texture created on `device`; NULL when the token sequence is
+// exhausted.
+fn ffi_issue_wgpu_texture_handle(texture: wgpu::Texture, device: std::sync::Arc<dyn std::any::Any + Send + Sync>) -> *mut FfiWgpuTextureHandle {
+    let Some(token) = ffi_mint_registry_token(FFI_WGPU_NATIVE_TEXTURE_TOKEN_TAG) else {
+        return std::ptr::null_mut();
+    };
+    ffi_wgpu_native_textures().insert(token, FfiWgpuTextureEntry { device, texture });
+    return std::ptr::without_provenance_mut(token);
 }
 
 fn ffi_resolve_wgpu_texture_handle(handle: *const FfiWgpuTextureHandle) -> Option<FfiWgpuTextureEntry> {
@@ -13641,22 +13643,21 @@ fn ffi_render_target_color_space(value: i32) -> Option<Option<flight_sdk::Render
     });
 }
 
-#[doc = "flight-ffi contract|Allocates an owned native WGPU texture on state's device and returns a non-dereferenced registry token. width and height must be nonzero. format -1 uses state's format; 0 Rgba8Unorm, 1 Rgba8UnormSrgb, 2 Bgra8Unorm, 3 Bgra8UnormSrgb, 4 Rgba16Float and 5 Rgba32Float. The texture supports sampling, render attachment and copies; this is flight_create_wgpu_texture_handle_from_descriptor with a one-level 2D descriptor. Refused state, invalid format, allocation failure or a contained panic returns NULL."]
+#[doc = "flight-ffi contract|Allocates an owned native WGPU texture on state's device and returns a non-dereferenced registry token. width and height must be nonzero. format -1 uses state's format; 0 Rgba8Unorm, 1 Rgba8UnormSrgb, 2 Bgra8Unorm, 3 Bgra8UnormSrgb, 4 Rgba16Float and 5 Rgba32Float. The texture supports sampling, render attachment and copies; this is flight_create_wgpu_texture with a one-level 2D descriptor. Refused state, invalid format, allocation failure or a contained panic returns NULL."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_texture_handle|FfiWgpuTextureHandle"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_wgpu_texture_handle(state: *const flight_sdk::WgpuRenderState, width: u32, height: u32, format: i32) -> *mut FfiWgpuTextureHandle {
     let Some(format) = ffi_wgpu_texture_format(format) else {
         return std::ptr::null_mut();
     };
-    let descriptor = FfiWgpuTextureDescriptor {
-        width,
-        height,
-        depth_or_array_layers: 1,
-        mip_level_count: 1,
-        dimension: FfiWgpuTextureDescriptorDimension::D2,
-        format,
+    let Some(_state_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return std::ptr::null_mut();
     };
-    return unsafe { ffi_create_wgpu_texture_handle_from_descriptor(state, &descriptor) };
+    let (Some(state), Some(mut descriptor)) = (unsafe { state.as_ref() }, flight_sdk::create_wgpu_texture_descriptor(width, height)) else {
+        return std::ptr::null_mut();
+    };
+    flight_sdk::set_wgpu_texture_descriptor_format(&mut descriptor, format);
+    return flight_sdk::create_wgpu_texture(state, &descriptor).map_or(std::ptr::null_mut(), |texture| ffi_issue_wgpu_texture_handle(texture, state.device.handle.clone()));
 }
 
 #[doc = "flight-ffi contract|Releases one owned native WGPU texture token. Textures already cloned into Flight state or effect storage retain their own WGPU reference. NULL, forged, stale and wrong-family handles are ignored."]
@@ -15053,6 +15054,19 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
         },
         other => other,
     };
+    // A texture beside a render state must belong to that state's device.
+    let render_state = func
+        .params
+        .iter()
+        .find(|param| {
+            let ty = strip_lifetimes(param.ty.trim());
+            return ty == "&WgpuRenderState" || ty == "&mut WgpuRenderState";
+        })
+        .map(|param| param.name.clone());
+    for binding in &mut guard_bindings {
+        *binding = wgpu_caller_carriers::bind_texture_device(binding, render_state.as_deref());
+    }
+    wgpu_caller_carriers::refuse_null_slices(&ffi_params, &mut guard_bindings, INVALID_NODE_RETURN);
     let invalid_return = get_invalid_return(func.ret.as_deref(), &call_wrap);
     hoist_owned_takes(&mut guard_bindings);
     for binding in &mut guard_bindings {
@@ -16412,10 +16426,18 @@ fn generate_async_callback_body(spec: &AsyncCallbackSpec, call: &str, preamble: 
 
 fn generate_return_body(call_wrap: &FfiReturn, call: &str, preamble: &str) -> String {
     if let FfiReturn::WgpuCallerToken {
-        optional, device, ..
+        marker,
+        optional,
+        device,
     } = call_wrap
     {
-        return wgpu_caller_carriers::emit_return(preamble, call, *optional, device.as_deref());
+        return wgpu_caller_carriers::emit_return(
+            preamble,
+            call,
+            marker,
+            *optional,
+            device.as_deref(),
+        );
     }
     match call_wrap {
         FfiReturn::WgpuCallerToken { .. } => unreachable!("handled above"),

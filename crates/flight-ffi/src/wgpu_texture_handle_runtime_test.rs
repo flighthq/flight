@@ -7,45 +7,7 @@ use flight_sdk::render_wgpu::contract::{
 
 use crate::*;
 
-mod flight_create_wgpu_texture_descriptor {
-    use super::*;
-
-    #[test]
-    fn refuses_an_empty_extent() {
-        assert!(unsafe { flight_create_wgpu_texture_descriptor(0, 4) }.is_null());
-        assert!(unsafe { flight_create_wgpu_texture_descriptor(4, 0) }.is_null());
-        let descriptor = unsafe { flight_create_wgpu_texture_descriptor(4, 4) };
-        assert!(!descriptor.is_null());
-        unsafe { flight_free_wgpu_texture_descriptor(descriptor) };
-    }
-}
-
-mod flight_create_wgpu_texture_handle {
-    use super::*;
-
-    #[test]
-    fn forwards_to_a_one_level_2d_descriptor_texture() {
-        let state = create_state();
-        let handle = unsafe { flight_create_wgpu_texture_handle(state, 3, 5, 0) };
-        let entry = ffi_resolve_wgpu_texture_handle(handle).expect("a texture");
-        assert_eq!(
-            (
-                entry.texture.width(),
-                entry.texture.height(),
-                entry.texture.depth_or_array_layers(),
-                entry.texture.mip_level_count(),
-                entry.texture.format(),
-            ),
-            (3, 5, 1, 1, wgpu::TextureFormat::Rgba8Unorm)
-        );
-        assert!(unsafe { flight_create_wgpu_texture_handle(state, 3, 5, 6) }.is_null());
-        assert!(unsafe { flight_create_wgpu_texture_handle(state, 0, 5, 0) }.is_null());
-        unsafe { flight_free_wgpu_texture_handle(handle) };
-        free_state(state);
-    }
-}
-
-mod flight_create_wgpu_texture_handle_from_descriptor {
+mod flight_create_wgpu_texture {
     use super::*;
 
     #[test]
@@ -98,15 +60,48 @@ mod flight_create_wgpu_texture_handle_from_descriptor {
             .limits()
             .max_texture_dimension_2d;
         assert!(create_texture(state, limit + 1, 1, 0, 1, 1, -1).is_null());
-        assert!(
-            unsafe { flight_create_wgpu_texture_handle_from_descriptor(state, null()) }.is_null()
-        );
+        assert!(unsafe { flight_create_wgpu_texture(state, null()) }.is_null());
         let descriptor = unsafe { flight_create_wgpu_texture_descriptor(4, 4) };
-        assert!(
-            unsafe { flight_create_wgpu_texture_handle_from_descriptor(null(), descriptor) }
-                .is_null()
-        );
+        assert!(unsafe { flight_create_wgpu_texture(null(), descriptor) }.is_null());
         unsafe { flight_free_wgpu_texture_descriptor(descriptor) };
+        free_state(state);
+    }
+}
+
+mod flight_create_wgpu_texture_descriptor {
+    use super::*;
+
+    #[test]
+    fn refuses_an_empty_extent() {
+        assert!(unsafe { flight_create_wgpu_texture_descriptor(0, 4) }.is_null());
+        assert!(unsafe { flight_create_wgpu_texture_descriptor(4, 0) }.is_null());
+        let descriptor = unsafe { flight_create_wgpu_texture_descriptor(4, 4) };
+        assert!(!descriptor.is_null());
+        unsafe { flight_free_wgpu_texture_descriptor(descriptor) };
+    }
+}
+
+mod flight_create_wgpu_texture_handle {
+    use super::*;
+
+    #[test]
+    fn forwards_to_a_one_level_2d_descriptor_texture() {
+        let state = create_state();
+        let handle = unsafe { flight_create_wgpu_texture_handle(state, 3, 5, 0) };
+        let entry = ffi_resolve_wgpu_texture_handle(handle).expect("a texture");
+        assert_eq!(
+            (
+                entry.texture.width(),
+                entry.texture.height(),
+                entry.texture.depth_or_array_layers(),
+                entry.texture.mip_level_count(),
+                entry.texture.format(),
+            ),
+            (3, 5, 1, 1, wgpu::TextureFormat::Rgba8Unorm)
+        );
+        assert!(unsafe { flight_create_wgpu_texture_handle(state, 3, 5, 6) }.is_null());
+        assert!(unsafe { flight_create_wgpu_texture_handle(state, 0, 5, 0) }.is_null());
+        unsafe { flight_free_wgpu_texture_handle(handle) };
         free_state(state);
     }
 }
@@ -120,7 +115,7 @@ mod flight_free_wgpu_texture_descriptor {
     }
 }
 
-mod flight_generate_wgpu_texture_handle_mipmaps {
+mod flight_generate_wgpu_texture_mipmaps {
     use super::*;
 
     #[test]
@@ -132,7 +127,7 @@ mod flight_generate_wgpu_texture_handle_mipmaps {
         assert!(write(state, texture, 0, 2, 2, 0, 2, 2, 1, &green, 8, 2));
         let red = [255u8, 0, 0, 255].repeat(16);
         assert!(write(state, texture, 0, 0, 0, 1, 4, 4, 1, &red, 16, 4));
-        assert!(unsafe { flight_generate_wgpu_texture_handle_mipmaps(state, texture) });
+        assert!(unsafe { flight_generate_wgpu_texture_mipmaps(state, texture) });
         let level1 = read_texel_rows(state, texture, 1, 0);
         assert_eq!(&level1[12..16], &[0, 255, 0, 255]);
         assert_eq!(&level1[0..4], &[0, 0, 0, 0]);
@@ -158,12 +153,12 @@ mod flight_generate_wgpu_texture_handle_mipmaps {
         let foreign = create_texture(other, 4, 4, 0, 1, 0, 0);
         for texture in [partial, volume, float, foreign] {
             assert!(!texture.is_null());
-            assert!(!unsafe { flight_generate_wgpu_texture_handle_mipmaps(state, texture) });
+            assert!(!unsafe { flight_generate_wgpu_texture_mipmaps(state, texture) });
         }
         let single = create_texture(state, 1, 1, 0, 1, 1, 0);
-        assert!(unsafe { flight_generate_wgpu_texture_handle_mipmaps(state, single) });
+        assert!(unsafe { flight_generate_wgpu_texture_mipmaps(state, single) });
         unsafe { flight_free_wgpu_texture_handle(single) };
-        assert!(!unsafe { flight_generate_wgpu_texture_handle_mipmaps(state, single) });
+        assert!(!unsafe { flight_generate_wgpu_texture_mipmaps(state, single) });
         for texture in [partial, volume, float, foreign] {
             unsafe { flight_free_wgpu_texture_handle(texture) };
         }
@@ -228,7 +223,7 @@ mod flight_set_wgpu_texture_descriptor_mip_level_count {
     }
 }
 
-mod flight_write_wgpu_texture_handle {
+mod flight_write_wgpu_texture {
     use super::*;
 
     #[test]
@@ -246,7 +241,7 @@ mod flight_write_wgpu_texture_handle {
                 .iter()
                 .all(|byte| *byte == 0)
         );
-        assert!(!unsafe { flight_generate_wgpu_texture_handle_mipmaps(other, texture) });
+        assert!(!unsafe { flight_generate_wgpu_texture_mipmaps(other, texture) });
         unsafe { flight_free_wgpu_texture_handle(bystander) };
         unsafe { flight_free_wgpu_texture_handle(texture) };
         free_state(other);
@@ -333,7 +328,7 @@ mod flight_write_wgpu_texture_handle {
         ));
         assert!(!write(state, texture, 0, 0, 0, 0, 0, 2, 1, &bytes, 8, 2));
         assert!(!unsafe {
-            flight_write_wgpu_texture_handle(state, texture, 0, 0, 0, 0, 1, 1, 1, null(), 4, 4, 1)
+            flight_write_wgpu_texture(state, texture, 0, 0, 0, 0, 1, 1, 1, null(), 4, 4, 1)
         });
         let other = create_state();
         assert!(!write(other, texture, 0, 0, 0, 0, 1, 1, 1, &bytes, 4, 1));
@@ -362,7 +357,7 @@ fn create_texture(
     mips: u32,
     format: i32,
 ) -> *mut FfiWgpuTextureHandle {
-    let descriptor = unsafe { flight_create_wgpu_texture_descriptor(width.max(1), height) };
+    let descriptor = unsafe { flight_create_wgpu_texture_descriptor(width, height) };
     unsafe {
         assert!(flight_set_wgpu_texture_descriptor_dimension(
             descriptor, dimension
@@ -376,10 +371,8 @@ fn create_texture(
         assert!(flight_set_wgpu_texture_descriptor_format(
             descriptor, format
         ));
-        // An oversized width is set past the constructor to reach the device limit check.
-        (*descriptor).width = width;
     }
-    let texture = unsafe { flight_create_wgpu_texture_handle_from_descriptor(state, descriptor) };
+    let texture = unsafe { flight_create_wgpu_texture(state, descriptor) };
     unsafe { flight_free_wgpu_texture_descriptor(descriptor) };
     return texture;
 }
@@ -466,7 +459,7 @@ fn write(
     rows_per_image: u32,
 ) -> bool {
     return unsafe {
-        flight_write_wgpu_texture_handle(
+        flight_write_wgpu_texture(
             state,
             texture,
             level,
