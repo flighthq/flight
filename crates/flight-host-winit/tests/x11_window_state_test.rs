@@ -13,7 +13,10 @@ fn main() {
     use flight_host_winit::*;
     use winit::raw_window_handle::RawWindowHandle;
     use x11rb::connection::Connection;
-    use x11rb::protocol::xproto::{ConnectionExt, CreateWindowAux, MapState, WindowClass};
+    use x11rb::protocol::xproto::{
+        ChangeWindowAttributesAux, ConfigureWindowAux, ConnectionExt, CreateWindowAux, MapState,
+        WindowClass,
+    };
 
     let bare = std::env::var("FLIGHT_X11_WM_TEST").as_deref() == Ok("bare");
     if !bare && std::env::var("FLIGHT_X11_WM_TEST").as_deref() != Ok("1") {
@@ -78,6 +81,7 @@ fn main() {
         let state = property.value32().and_then(|mut values| values.next());
         return (map, state);
     };
+    let managed = std::cell::Cell::new(!bare);
     let settle = |host: &mut WinitHost, action: &str, visible: bool, iconic: bool| {
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut stable = None;
@@ -86,7 +90,7 @@ fn main() {
             let (map, state) = inspect();
             // ICCCM NormalState = 1, IconicState = 3. A withdrawn window may lack WM_STATE.
             if (map == MapState::VIEWABLE) == visible
-                && (bare || !visible || state == Some(1))
+                && (!managed.get() || !visible || state == Some(1))
                 && (state == Some(3)) == iconic
             {
                 if stable.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(250) {
@@ -175,10 +179,26 @@ fn main() {
             failures.push(action);
         }
     }
-    if bare {
-        // ReparentWindow implicitly unmaps and remaps a mapped child. Check both directions
-        // without a window manager that might reclaim the child during the test.
+    {
         let root = connection.query_tree(id).unwrap().reply().unwrap().root;
+        if !bare {
+            // After exercising the managed window, withdraw it before taking control of
+            // parenting. Otherwise the WM can reclaim the client from our test parent.
+            connection.unmap_window(id).unwrap().check().unwrap();
+            settle(&mut host, "withdraw", false, false);
+            assert_eq!(connection.query_tree(id).unwrap().reply().unwrap().parent, root);
+            managed.set(false);
+            connection
+                .change_window_attributes(id, &ChangeWindowAttributesAux::new().override_redirect(1))
+                .unwrap().check().unwrap();
+            connection
+                .configure_window(id, &ConfigureWindowAux::new().x(0).y(0).width(320).height(200))
+                .unwrap().check().unwrap();
+            connection.map_window(id).unwrap().check().unwrap();
+            settle(&mut host, "override-redirect client", true, false);
+            changes.lock().unwrap().clear();
+            states.lock().unwrap().clear();
+        }
         // Exercise both an adjacent parent and a covering parent mapped immediately
         // before reparenting. No Flight pump separates the latter two X requests.
         for x in [360, 0] {
@@ -195,7 +215,7 @@ fn main() {
                     0,
                     WindowClass::INPUT_OUTPUT,
                     x11rb::COPY_FROM_PARENT,
-                    &CreateWindowAux::new(),
+                    &CreateWindowAux::new().override_redirect(1),
                 )
                 .unwrap()
                 .check()
