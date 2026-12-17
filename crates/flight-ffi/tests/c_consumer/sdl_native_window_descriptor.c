@@ -53,6 +53,16 @@ static bool lent_window_geometry(const FlightNativeWindowDescriptor *descriptor,
 int main(void) {
   FlightNativeEventLoop *event_loop = flight_create_sdl_native_event_loop();
   CHECK(event_loop != NULL);
+  CHECK(flight_get_native_window_creation_failure_stage(event_loop) == NULL);
+  char *diagnostic = NULL;
+  CHECK(flight_create_sdl_native_wgpu_window(event_loop, NULL, 0, HEIGHT, true, &diagnostic) == NULL);
+  CHECK(diagnostic != NULL && strstr(diagnostic, "dimensions") != NULL);
+  flight_free_string(diagnostic);
+  char *stage = flight_get_native_window_creation_failure_stage(event_loop);
+  char *message = flight_get_native_window_creation_failure_platform_message(event_loop);
+  CHECK(stage != NULL && strcmp(stage, "options") == 0);
+  CHECK(message != NULL && *message == 0);
+  flight_free_string(message);
   void *options =
       flight_create_sdl_host_options("flight-ffi sdl native window descriptor", WIDTH, HEIGHT, true);
   CHECK(options != NULL);
@@ -64,6 +74,10 @@ int main(void) {
   }
   flight_free_string(error);
   CHECK(window != NULL);
+  CHECK(flight_get_native_window_creation_failure_stage(event_loop) == NULL);
+  CHECK(flight_get_native_window_creation_failure_platform_message(event_loop) == NULL);
+  CHECK(strcmp(stage, "options") == 0);
+  flight_free_string(stage);
   CHECK(flight_pump_native_event_loop(event_loop, NULL) == 0u);
 
   FlightNativeWindowDescriptor lent;

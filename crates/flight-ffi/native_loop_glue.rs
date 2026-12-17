@@ -15,6 +15,7 @@ const FFI_NATIVE_WINDOW_MAGIC: u64 = 0x464C_4E57_494E_3031;
 const FFI_NATIVE_CARRIER_MAGIC: u64 = 0x464C_4E43_4152_3031;
 
 use flight_host_native_loop as native_loop;
+use native_loop::NativeWindowCreationFailure as FfiWindowFailure;
 use native_loop::NativeBackendKind as FfiNativeBackendKind;
 
 #[repr(C, align(256))]
@@ -22,6 +23,7 @@ struct FfiNativeEventLoopOwner {
     magic: std::cell::Cell<u64>,
     created_thread: std::thread::ThreadId,
     event_loop: native_loop::NativeEventLoop,
+    failure: std::cell::RefCell<Option<FfiWindowFailure>>,
 }
 
 #[repr(C, align(256))]
@@ -79,6 +81,7 @@ fn ffi_create_native_event_loop(backend: FfiNativeBackendKind) -> *mut FfiNative
         magic: std::cell::Cell::new(FFI_NATIVE_EVENT_LOOP_MAGIC),
         created_thread: std::thread::current().id(),
         event_loop: native_loop::create_native_event_loop(backend),
+        failure: std::cell::RefCell::new(None),
     }));
     let Some(token) = ffi_tag_direct_handle(pointer, FFI_NATIVE_EVENT_LOOP_TOKEN_TAG) else {
         unsafe { drop(Box::from_raw(pointer)) };
@@ -293,16 +296,24 @@ fn ffi_native_window_error(message: &str) -> *mut std::ffi::c_char {
         .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw);
 }
 
-unsafe fn ffi_write_native_window_error(out_error: *mut *mut std::ffi::c_char, message: &str) {
+unsafe fn ffi_finish_window_creation(
+    event_loop: *mut FfiNativeEventLoopHandle,
+    out_error: *mut *mut std::ffi::c_char,
+    result: std::thread::Result<Result<*mut FfiNativeWindowHandle, FfiWindowFailure>>,
+    panic_message: &'static str,
+) -> *mut FfiNativeWindowHandle {
+    let (window, failure) = match result {
+        Ok(Ok(window)) => (window, None),
+        Ok(Err(failure)) => (std::ptr::null_mut(), Some(failure)),
+        Err(_) => (std::ptr::null_mut(), Some(FfiWindowFailure::local("panic", panic_message))),
+    };
     if !out_error.is_null() {
-        unsafe { out_error.write(ffi_native_window_error(message)) };
+        unsafe { out_error.write(failure.as_ref().map_or(std::ptr::null_mut(), |f| ffi_native_window_error(&f.diagnostic))) };
     }
-}
-
-unsafe fn ffi_clear_native_window_error(out_error: *mut *mut std::ffi::c_char) {
-    if !out_error.is_null() {
-        unsafe { out_error.write(std::ptr::null_mut()) };
+    if let Some(owner) = ffi_native_event_loop_pointer(event_loop) {
+        unsafe { &*owner }.failure.replace(failure);
     }
+    window
 }
 
 #[cfg(feature = "host-sdl")]
@@ -683,4 +694,28 @@ pub unsafe extern "C" fn flight_is_native_window_open(
             .is_some_and(|owner| native_loop::is_native_window_open(&owner.window));
     }))
     .unwrap_or(false);
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Returns the owned stage identifier (options, event-loop, sdl, video, event-pump, gamepad, thread, window, gl-context, raw-handle, surface, adapter, device, run-loop, carriers or panic) for the most recent native window creation attempt on this loop. NULL before an attempt, after success or for an invalid or wrong-thread loop. Free with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_native_window_creation_failure_stage(
+    event_loop: *const FfiNativeEventLoopHandle,
+) -> *mut std::ffi::c_char {
+    let Some(owner) = ffi_native_event_loop_pointer(event_loop) else { return std::ptr::null_mut() };
+    let failure = unsafe { &*owner }.failure.borrow();
+    failure.as_ref().map_or(std::ptr::null_mut(), |f| ffi_native_window_error(f.stage))
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Returns the owned backend message without the diagnostic prefix, empty for local validation failures for the most recent native window creation attempt on this loop. NULL before an attempt, after success or for an invalid or wrong-thread loop. Free with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_native_window_creation_failure_platform_message(
+    event_loop: *const FfiNativeEventLoopHandle,
+) -> *mut std::ffi::c_char {
+    let Some(owner) = ffi_native_event_loop_pointer(event_loop) else { return std::ptr::null_mut() };
+    let failure = unsafe { &*owner }.failure.borrow();
+    failure.as_ref().map_or(std::ptr::null_mut(), |f| ffi_native_window_error(&f.platform_message))
 }

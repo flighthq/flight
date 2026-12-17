@@ -110,7 +110,21 @@ static bool send_close_request(const char *title) {
 int main(void) {
   FlightNativeEventLoop *event_loop = flight_create_winit_native_event_loop();
   CHECK(event_loop != NULL);
+  CHECK(flight_get_native_window_creation_failure_stage(event_loop) == NULL);
+  char *diagnostic = NULL;
+  CHECK(flight_create_winit_native_window(event_loop, FIRST, 0u, 48u, true, 0u, &diagnostic) == NULL);
+  CHECK(diagnostic != NULL && strstr(diagnostic, "dimensions") != NULL);
+  flight_free_string(diagnostic);
+  char *stage = flight_get_native_window_creation_failure_stage(event_loop);
+  char *message = flight_get_native_window_creation_failure_platform_message(event_loop);
+  CHECK(stage != NULL && strcmp(stage, "options") == 0);
+  CHECK(message != NULL && *message == 0);
+  flight_free_string(message);
   FlightNativeWindow *first = open_window(event_loop, FIRST);
+  CHECK(flight_get_native_window_creation_failure_stage(event_loop) == NULL);
+  CHECK(flight_get_native_window_creation_failure_platform_message(event_loop) == NULL);
+  CHECK(strcmp(stage, "options") == 0);
+  flight_free_string(stage);
   FlightNativeWindow *second = open_window(event_loop, SECOND);
   CHECK(first != NULL && second != NULL && first != second);
   /* The private-loop single-call host cannot claim winit while the shared loop holds it. */

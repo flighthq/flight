@@ -626,37 +626,37 @@ pub unsafe extern "C" fn flight_create_sdl_native_event_loop() -> *mut FfiNative
 fn ffi_create_sdl_event_loop_host(
     event_loop: *mut FfiNativeEventLoopHandle,
     options: &flight_host_sdl::SdlHostOptions,
-) -> Result<native_loop::NativeWindow, String> {
+) -> Result<native_loop::NativeWindow, FfiWindowFailure> {
     let owner = ffi_native_event_loop_pointer(event_loop)
         .and_then(|pointer| unsafe { pointer.as_ref() })
-        .ok_or_else(|| "the SDL native event loop is invalid, busy or wrong-thread".to_string())?;
-    return native_loop::create_sdl_native_window(&owner.event_loop, options);
+        .ok_or_else(|| FfiWindowFailure::local("event-loop", "the SDL native event loop is invalid, busy or wrong-thread"))?;
+    return native_loop::create_sdl_native_window_detailed(&owner.event_loop, options);
 }
 
 fn ffi_create_sdl_native_window_from_options(
     event_loop: *mut FfiNativeEventLoopHandle,
     options: &flight_host_sdl::SdlHostOptions,
-) -> Result<*mut FfiNativeWindowHandle, String> {
+) -> Result<*mut FfiNativeWindowHandle, FfiWindowFailure> {
     if !ffi_native_event_loop_accepts(event_loop, FfiNativeBackendKind::Sdl) {
-        return Err("the SDL native event loop is invalid, busy or wrong-thread".to_string());
+        return Err(FfiWindowFailure::local("event-loop", "the SDL native event loop is invalid, busy or wrong-thread"));
     }
     if !options.width.is_finite()
         || !options.height.is_finite()
         || options.width <= 0.0
         || options.height <= 0.0
     {
-        return Err("SDL native-window dimensions must be finite and positive".to_string());
+        return Err(FfiWindowFailure::local("options", "SDL native-window dimensions must be finite and positive"));
     }
     let host = ffi_create_sdl_event_loop_host(event_loop, options)?;
     let pointer = ffi_create_native_window(host)
-    .ok_or_else(|| "the SDL native event loop is invalid, busy or wrong-thread".to_string())?;
+    .ok_or_else(|| FfiWindowFailure::local("event-loop", "the SDL native event loop is invalid, busy or wrong-thread"))?;
     if ffi_populate_sdl_native_window(pointer).is_none() {
         let handle = ffi_native_window_handle(pointer).unwrap_or(std::ptr::null_mut());
         let _ = unsafe { flight_destroy_native_window(handle) };
-        return Err("could not expose the SDL native window carriers".to_string());
+        return Err(FfiWindowFailure::local("carriers", "could not expose the SDL native window carriers"));
     }
     return ffi_native_window_handle(pointer)
-        .ok_or_else(|| "the SDL native window alignment could not be tagged".to_string());
+        .ok_or_else(|| FfiWindowFailure::local("carriers", "the SDL native window alignment could not be tagged"));
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
@@ -669,29 +669,16 @@ pub unsafe extern "C" fn flight_create_sdl_native_gl_window(
     options: *const flight_host_sdl::SdlHostOptions,
     out_error: *mut *mut std::ffi::c_char,
 ) -> *mut FfiNativeWindowHandle {
-    unsafe { ffi_clear_native_window_error(out_error) };
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let options = unsafe { options.as_ref() }.cloned().unwrap_or_else(|| {
             flight_host_sdl::create_default_sdl_host_options()
         });
         if options.render_backend != flight_host_sdl::SdlHostRenderBackend::Gl {
-            return Err("SDL native GL window creation requires GL host options".to_string());
+            return Err(FfiWindowFailure::local("options", "SDL native GL window creation requires GL host options"));
         }
         return ffi_create_sdl_native_window_from_options(event_loop, &options);
     }));
-    return match result {
-        Ok(Ok(window)) => window,
-        Ok(Err(message)) => {
-            unsafe { ffi_write_native_window_error(out_error, &message) };
-            std::ptr::null_mut()
-        }
-        Err(_) => {
-            unsafe {
-                ffi_write_native_window_error(out_error, "SDL native GL window creation panicked")
-            };
-            std::ptr::null_mut()
-        }
-    };
+    unsafe { ffi_finish_window_creation(event_loop, out_error, result, "SDL native GL window creation panicked") }
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
@@ -707,7 +694,6 @@ pub unsafe extern "C" fn flight_create_sdl_native_wgpu_window(
     visible: bool,
     out_error: *mut *mut std::ffi::c_char,
 ) -> *mut FfiNativeWindowHandle {
-    unsafe { ffi_clear_native_window_error(out_error) };
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let title = unsafe { ffi_c_str(title) }.unwrap_or("");
         let options = flight_host_sdl::create_sdl_host_options(
@@ -719,19 +705,7 @@ pub unsafe extern "C" fn flight_create_sdl_native_wgpu_window(
         );
         return ffi_create_sdl_native_window_from_options(event_loop, &options);
     }));
-    return match result {
-        Ok(Ok(window)) => window,
-        Ok(Err(message)) => {
-            unsafe { ffi_write_native_window_error(out_error, &message) };
-            std::ptr::null_mut()
-        }
-        Err(_) => {
-            unsafe {
-                ffi_write_native_window_error(out_error, "SDL native window creation panicked")
-            };
-            std::ptr::null_mut()
-        }
-    };
+    unsafe { ffi_finish_window_creation(event_loop, out_error, result, "SDL native window creation panicked") }
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]

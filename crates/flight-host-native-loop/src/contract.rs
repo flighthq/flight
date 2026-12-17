@@ -286,23 +286,100 @@ pub fn destroy_native_event_loop(owner: &NativeEventLoop) -> bool {
     return true;
 }
 
+/// Structured failure of one window creation attempt. The diagnostic preserves the
+/// original human-readable error, while stage and platform_message can be read independently.
+#[derive(Debug)]
+pub struct NativeWindowCreationFailure {
+    pub stage: &'static str,
+    pub platform_message: String,
+    pub diagnostic: String,
+}
+
+impl NativeWindowCreationFailure {
+    pub fn local(stage: &'static str, diagnostic: impl Into<String>) -> Self {
+        Self {
+            stage,
+            platform_message: String::new(),
+            diagnostic: diagnostic.into(),
+        }
+    }
+}
+
+#[cfg(feature = "sdl")]
+impl From<flight_host_sdl::SdlHostFailure> for NativeWindowCreationFailure {
+    fn from(failure: flight_host_sdl::SdlHostFailure) -> Self {
+        use flight_host_sdl::{SdlHostFailureKind as Kind, explain_sdl_host_failure};
+        let stage = match failure.kind {
+            Kind::Adapter => "adapter",
+            Kind::Device => "device",
+            Kind::EventPump => "event-pump",
+            Kind::Gamepad => "gamepad",
+            Kind::GlContext => "gl-context",
+            Kind::RawHandle => "raw-handle",
+            Kind::RunLoop => "run-loop",
+            Kind::Sdl => "sdl",
+            Kind::Surface => "surface",
+            Kind::Thread => "thread",
+            Kind::Video => "video",
+            Kind::Window => "window",
+        };
+        Self {
+            stage,
+            diagnostic: explain_sdl_host_failure(&failure),
+            platform_message: failure.message,
+        }
+    }
+}
+
+#[cfg(feature = "winit")]
+impl From<flight_host_winit::WinitHostFailure> for NativeWindowCreationFailure {
+    fn from(failure: flight_host_winit::WinitHostFailure) -> Self {
+        use flight_host_winit::{WinitHostFailureKind as Kind, explain_winit_host_failure};
+        let stage = match failure.kind {
+            Kind::Adapter => "adapter",
+            Kind::Device => "device",
+            Kind::EventLoop => "event-loop",
+            Kind::RunLoop => "run-loop",
+            Kind::Surface => "surface",
+            Kind::Thread => "thread",
+            Kind::Window => "window",
+        };
+        Self {
+            stage,
+            diagnostic: explain_winit_host_failure(&failure),
+            platform_message: failure.message,
+        }
+    }
+}
+
 #[cfg(feature = "sdl")]
 pub fn create_sdl_native_window(
     owner: &NativeEventLoop,
     options: &flight_host_sdl::SdlHostOptions,
 ) -> Result<NativeWindow, String> {
+    create_sdl_native_window_detailed(owner, options).map_err(|failure| failure.diagnostic)
+}
+
+#[cfg(feature = "sdl")]
+pub fn create_sdl_native_window_detailed(
+    owner: &NativeEventLoop,
+    options: &flight_host_sdl::SdlHostOptions,
+) -> Result<NativeWindow, NativeWindowCreationFailure> {
     use flight_host_sdl::*;
     if !accepts_native_window(owner, NativeBackendKind::Sdl) {
-        return Err("the sdl native event loop is unavailable".to_string());
+        return Err(NativeWindowCreationFailure::local(
+            "event-loop",
+            "the sdl native event loop is unavailable",
+        ));
     }
-    let _claim = claim_native_dispatch(owner).ok_or("the native event loop is busy")?;
+    let _claim = claim_native_dispatch(owner).ok_or_else(|| {
+        NativeWindowCreationFailure::local("event-loop", "the native event loop is busy")
+    })?;
     let mut shared = owner.0.sdl.borrow_mut();
     if shared.is_none() {
-        *shared =
-            Some(create_sdl_event_loop().map_err(|failure| explain_sdl_host_failure(&failure))?);
+        *shared = Some(create_sdl_event_loop()?);
     }
-    let host = create_sdl_event_loop_host(shared.as_ref().unwrap(), options)
-        .map_err(|failure| explain_sdl_host_failure(&failure))?;
+    let host = create_sdl_event_loop_host(shared.as_ref().unwrap(), options)?;
     return Ok(register(owner, Backend::Sdl(Box::new(host))));
 }
 
@@ -335,19 +412,29 @@ pub fn create_winit_native_window(
     owner: &NativeEventLoop,
     options: &flight_host_winit::WinitHostOptions,
 ) -> Result<NativeWindow, String> {
+    create_winit_native_window_detailed(owner, options).map_err(|failure| failure.diagnostic)
+}
+
+#[cfg(feature = "winit")]
+pub fn create_winit_native_window_detailed(
+    owner: &NativeEventLoop,
+    options: &flight_host_winit::WinitHostOptions,
+) -> Result<NativeWindow, NativeWindowCreationFailure> {
     use flight_host_winit::*;
     if !accepts_native_window(owner, NativeBackendKind::Winit) {
-        return Err("the winit native event loop is unavailable".to_string());
+        return Err(NativeWindowCreationFailure::local(
+            "event-loop",
+            "the winit native event loop is unavailable",
+        ));
     }
-    let _claim = claim_native_dispatch(owner).ok_or("the native event loop is busy")?;
+    let _claim = claim_native_dispatch(owner).ok_or_else(|| {
+        NativeWindowCreationFailure::local("event-loop", "the native event loop is busy")
+    })?;
     let mut shared = owner.0.winit.borrow_mut();
     if shared.is_none() {
-        *shared = Some(
-            create_winit_event_loop().map_err(|failure| explain_winit_host_failure(&failure))?,
-        );
+        *shared = Some(create_winit_event_loop()?);
     }
-    let host = create_winit_event_loop_host(shared.as_ref().unwrap(), options)
-        .map_err(|failure| explain_winit_host_failure(&failure))?;
+    let host = create_winit_event_loop_host(shared.as_ref().unwrap(), options)?;
     return Ok(register(owner, Backend::Winit(Box::new(host))));
 }
 

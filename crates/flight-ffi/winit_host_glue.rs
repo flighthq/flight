@@ -324,11 +324,11 @@ pub unsafe extern "C" fn flight_create_winit_native_event_loop(
 fn ffi_create_winit_event_loop_host(
     event_loop: *mut FfiNativeEventLoopHandle,
     options: &flight_host_winit::WinitHostOptions,
-) -> Result<native_loop::NativeWindow, String> {
+) -> Result<native_loop::NativeWindow, FfiWindowFailure> {
     let owner = ffi_native_event_loop_pointer(event_loop)
         .and_then(|pointer| unsafe { pointer.as_ref() })
-        .ok_or_else(|| "the winit native event loop is invalid, busy or wrong-thread".to_string())?;
-    return native_loop::create_winit_native_window(&owner.event_loop, options);
+        .ok_or_else(|| FfiWindowFailure::local("event-loop", "the winit native event loop is invalid, busy or wrong-thread"))?;
+    return native_loop::create_winit_native_window_detailed(&owner.event_loop, options);
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
@@ -345,26 +345,25 @@ pub unsafe extern "C" fn flight_create_winit_native_window(
     power_preference: u32,
     out_error: *mut *mut std::ffi::c_char,
 ) -> *mut FfiNativeWindowHandle {
-    unsafe { ffi_clear_native_window_error(out_error) };
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if !ffi_native_event_loop_accepts(event_loop, FfiNativeBackendKind::Winit) {
-            return Err("the winit native event loop is invalid, busy or wrong-thread".to_string());
+            return Err(FfiWindowFailure::local("event-loop", "the winit native event loop is invalid, busy or wrong-thread"));
         }
         let preference = match power_preference {
             0 => flight_host_winit::WinitHostPowerPreference::None,
             1 => flight_host_winit::WinitHostPowerPreference::LowPower,
             2 => flight_host_winit::WinitHostPowerPreference::HighPerformance,
-            _ => return Err(format!("unknown winit power preference {power_preference}")),
+            _ => return Err(FfiWindowFailure::local("options", format!("unknown winit power preference {power_preference}"))),
         };
         if width == 0 || height == 0 {
-            return Err("winit native-window dimensions must be nonzero".to_string());
+            return Err(FfiWindowFailure::local("options", "winit native-window dimensions must be nonzero"));
         }
         let title = if title.is_null() {
             None
         } else {
             Some(unsafe { std::ffi::CStr::from_ptr(title) }
                 .to_str()
-                .map_err(|_| "winit native-window title is not UTF-8".to_string())?)
+                .map_err(|_| FfiWindowFailure::local("options", "winit native-window title is not UTF-8"))?)
         };
         let options = flight_host_winit::WinitHostOptions {
             power_preference: preference,
@@ -377,26 +376,16 @@ pub unsafe extern "C" fn flight_create_winit_native_window(
         };
         let host = ffi_create_winit_event_loop_host(event_loop, &options)?;
         let pointer = ffi_create_native_window(host)
-        .ok_or_else(|| "the winit native event loop is invalid, busy or wrong-thread".to_string())?;
+        .ok_or_else(|| FfiWindowFailure::local("event-loop", "the winit native event loop is invalid, busy or wrong-thread"))?;
         if ffi_populate_winit_native_window(pointer).is_none() {
             let handle = ffi_native_window_handle(pointer).unwrap_or(std::ptr::null_mut());
             let _ = unsafe { flight_destroy_native_window(handle) };
-            return Err("could not expose the winit native window carriers".to_string());
+            return Err(FfiWindowFailure::local("carriers", "could not expose the winit native window carriers"));
         }
         return ffi_native_window_handle(pointer)
-            .ok_or_else(|| "the winit native window alignment could not be tagged".to_string());
+            .ok_or_else(|| FfiWindowFailure::local("carriers", "the winit native window alignment could not be tagged"));
     }));
-    return match result {
-        Ok(Ok(window)) => window,
-        Ok(Err(message)) => {
-            unsafe { ffi_write_native_window_error(out_error, &message) };
-            std::ptr::null_mut()
-        }
-        Err(_) => {
-            unsafe { ffi_write_native_window_error(out_error, "winit native window creation panicked") };
-            std::ptr::null_mut()
-        }
-    };
+    unsafe { ffi_finish_window_creation(event_loop, out_error, result, "winit native window creation panicked") }
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]

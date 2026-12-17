@@ -196,6 +196,8 @@ const NATIVE_LOOP_SURFACE: &[&str] = &[
     "flight_get_native_window_input_source",
     "flight_request_native_window_pointer_lock",
     "flight_poll_native_window_pointer_lock",
+    "flight_get_native_window_creation_failure_stage",
+    "flight_get_native_window_creation_failure_platform_message",
     "flight_get_native_window_pointer_lock_status",
     "flight_get_native_window_gl_capability",
     "flight_get_native_window_wgpu_capability",
