@@ -109,22 +109,75 @@ pub fn cpp_raw_type(
         "int64_t" | "uint64_t" => "haxe.Int64",
         "const char *" => "cpp.ConstCharStar",
         "char *" => "cpp.RawPointer<cpp.Char>",
-        "float *" => "cpp.RawPointer<cpp.Float32>",
-        "double *" => "cpp.RawPointer<cpp.Float64>",
-        "bool *" => "cpp.RawPointer<Bool>",
-        "uint8_t *" => "cpp.RawPointer<cpp.UInt8>",
-        "uint16_t *" => "cpp.RawPointer<cpp.UInt16>",
-        "int32_t *" => "cpp.RawPointer<cpp.Int32>",
-        "uint32_t *" => "cpp.RawPointer<cpp.UInt32>",
-        other if other == "fn *" || other.ends_with('*') => {
-            return Some(
-                struct_carrier_type(other, position, carriers)
-                    .unwrap_or_else(|| "cpp.Star<cpp.Void>".to_string()),
-            );
+        "fn *" | "void *" => "cpp.Star<cpp.Void>",
+        other if other.ends_with('*') => {
+            return struct_carrier_type(other, position, carriers)
+                .or_else(|| cpp_pointer_type(other));
         }
         _ => return None,
     };
     return Some(ty.to_string());
+}
+
+// Hxcpp emits a direct C++ call. In particular a void pointer cannot stand in for a
+// pointer to a named incomplete type, even if both have the same size.
+fn cpp_pointer_type(c_ty: &str) -> Option<String> {
+    let pointee = c_ty.strip_suffix(" *")?;
+    if let Some(inner) = pointee.strip_suffix(" const") {
+        return Some(format!("cpp.RawConstPointer<{}>", cpp_pointer_type(inner)?));
+    }
+    if pointee.ends_with('*') {
+        return Some(format!("cpp.RawPointer<{}>", cpp_pointer_type(pointee)?));
+    }
+    let (name, constant) = match pointee.strip_prefix("const ") {
+        Some(name) => (name, true),
+        None => (pointee, false),
+    };
+    let primitive = match name {
+        "char" => "cpp.Char",
+        "float" => "cpp.Float32",
+        "double" => "cpp.Float64",
+        "bool" => "Bool",
+        "int8_t" => "cpp.Int8",
+        "uint8_t" => "cpp.UInt8",
+        "int16_t" => "cpp.Int16",
+        "uint16_t" => "cpp.UInt16",
+        "int" | "int32_t" => "cpp.Int32",
+        "uint32_t" => "cpp.UInt32",
+        "int64_t" => "cpp.Int64",
+        "uint64_t" => "cpp.UInt64",
+        "size_t" => "cpp.SizeT",
+        "void" => "cpp.Void",
+        _ if is_flight_struct(name) => {
+            let star = if constant { "ConstStar" } else { "Star" };
+            return Some(format!("cpp.{star}<flight._cpp.raw.types.{name}>"));
+        }
+        _ => return None,
+    };
+    let pointer = if constant { "RawConstPointer" } else { "RawPointer" };
+    return Some(format!("cpp.{pointer}<{primitive}>"));
+}
+
+fn is_flight_struct(name: &str) -> bool {
+    return name.starts_with("Flight")
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+}
+
+fn write_cpp_pointees(raw_dir: &Path, surface: &FfiSurface) {
+    let dir = raw_dir.join("types");
+    fs::create_dir_all(&dir).unwrap();
+    let names: BTreeSet<_> = surface.c.values()
+        .flat_map(|sig| sig.params.iter().chain(std::iter::once(&sig.ret)))
+        .filter_map(|ty| ty.split_once(" *"))
+        .map(|(ty, _)| ty.strip_prefix("const ").unwrap_or(ty))
+        .filter(|name| is_flight_struct(name))
+        .collect();
+    for name in names {
+        let source = format!(
+            "package flight._cpp.raw.types;\n\n@:unreflective\n@:native(\"{name}\")\nextern class {name} {{}}\n"
+        );
+        fs::write(dir.join(format!("{name}.hx")), source).unwrap();
+    }
 }
 
 /// The declared native symbols of every generated Haxe file under `backend_dir`, recursively.
@@ -171,6 +224,9 @@ pub fn generate_raw_externs(
     let plan = plan_raw_externs(surface, backend, &declared, exclusions, &carriers);
     if plan.errors.is_empty() {
         fs::create_dir_all(&raw_dir).unwrap();
+        if backend == "_cpp" {
+            write_cpp_pointees(&raw_dir, surface);
+        }
         for (class_name, content) in render_raw_extern_classes(&plan.externs, backend) {
             fs::write(raw_dir.join(format!("{class_name}.hx")), content).unwrap();
         }

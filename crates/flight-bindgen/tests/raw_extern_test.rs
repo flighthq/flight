@@ -122,7 +122,15 @@ mod cpp_raw_type {
             Some("cpp.RawPointer<cpp.UInt16>")
         );
         assert_eq!(param("fn *").as_deref(), Some("cpp.Star<cpp.Void>"));
-        assert_eq!(param("size_t *").as_deref(), Some("cpp.Star<cpp.Void>"));
+        assert_eq!(
+            param("const char * const *").as_deref(),
+            Some("cpp.RawConstPointer<cpp.RawConstPointer<cpp.Char>>")
+        );
+        assert_eq!(
+            param("void * *").as_deref(),
+            Some("cpp.RawPointer<cpp.RawPointer<cpp.Void>>")
+        );
+        assert_eq!(param("size_t *").as_deref(), Some("cpp.RawPointer<cpp.SizeT>"));
         assert_eq!(
             param("const FlightNode *").as_deref(),
             Some("flight._cpp.FlightNode")
@@ -156,7 +164,7 @@ mod cpp_raw_type {
         );
         assert_eq!(
             ty("FlightRenderer *", CPosition::Param).as_deref(),
-            Some("cpp.Star<cpp.Void>")
+            Some("cpp.Star<flight._cpp.raw.types.FlightRenderer>")
         );
     }
 }
@@ -195,6 +203,10 @@ mod generate_raw_externs {
             assert!(plan.errors.is_empty(), "{backend}: {:?}", plan.errors);
             assert!(raw_extern_dir(&out, backend).join("RawG.hx").is_file());
         }
+        let native = raw_extern_dir(&out, "_cpp").join("types/FlightTextHost.hx");
+        assert!(fs::read_to_string(native).unwrap().contains("@:native(\"FlightTextHost\")"));
+        let dispose = fs::read_to_string(raw_extern_dir(&out, "_cpp").join("RawD.hx")).unwrap();
+        assert!(dispose.contains("arg0:cpp.Star<flight._cpp.raw.types.FlightTextHost>"));
         let verification = verify_generated_externs(&out, &surface);
         assert!(
             verification.mismatches.is_empty(),
@@ -274,7 +286,7 @@ mod plan_raw_externs {
                 .all(|ext| ext.symbol != "flight_get_audio_bus_gain")
         );
         let pixel = find(&plan, "flight_get_pixel_alpha");
-        assert_eq!(pixel.params, ["cpp.Star<cpp.Void>", "Int"]);
+        assert_eq!(pixel.params, ["cpp.RawConstPointer<cpp.UInt8>", "Int"]);
         assert_eq!(pixel.ret, "Int");
         let packed = find(&plan, PACKED_NODE);
         assert_eq!(packed.params, ["flight._cpp.FlightNode", "Float", "Float"]);

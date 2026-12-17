@@ -401,6 +401,10 @@ fn haxe_type_to_c_class(ty: &str) -> Option<String> {
         "cpp.RawPointer<cpp.UInt16>" => "u16 *",
         "cpp.RawPointer<cpp.Int32>" | "cpp.RawPointer<cpp.UInt32>" => "int *",
         "cpp.Star<cpp.Void>" => "ptr",
+        other if other.starts_with("cpp.Star<flight._cpp.raw.types.")
+            || other.starts_with("cpp.ConstStar<flight._cpp.raw.types.")
+            || other.starts_with("cpp.RawConstPointer<")
+            || other.starts_with("cpp.RawPointer<") => "ptr",
         other if other.starts_with("flight._cpp.") => "ptr",
         _ => return None,
     };
