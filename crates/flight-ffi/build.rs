@@ -15417,16 +15417,21 @@ fn dialog_request_helpers(
         "show_open_directory_dialog" => ("open_directory_dialog", "DirectoryOpenDialogResult", "directory_open_dialog_result"),
         _ => return String::new(),
     };
-    if std::env::var_os("CARGO_FEATURE_HOST_SDL_SERVICES").is_none() {
+    if !is_cargo_feature_enabled("CARGO_FEATURE_HOST_SDL_SERVICES") {
         return String::new();
     }
-    let inputs = params[..params.len() - 2].join(", ");
+    let [inputs @ .., complete, context] = params else {
+        panic!("missing completion parameters on {name}");
+    };
+    assert!(complete.starts_with("complete_fn:") && context.starts_with("complete_ctx:"));
+    let inputs = inputs.join(", ");
     let request = format!("Ffi{result}Request");
     format!(
         r#"
 pub struct {request}(crate::async_callback::DialogRequest<flight_sdk::{result}>);
 
 #[doc = "flight-ffi contract|Start a picker. NULL means refused. Pump the host while polling. Free the live request once with flight_free_{stem}_request, even if abandoned."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_{stem}_request|{request}"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_request_{stem}({inputs}) -> *mut {request} {{
     let future = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {{
@@ -15443,12 +15448,14 @@ pub unsafe extern "C" fn flight_poll_{stem}(request: *mut {request}) -> i32 {{
 }}
 
 #[doc = "flight-ffi contract|Take a ready result once, otherwise NULL. Release with flight_free_{free}."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_{free}|flight_sdk::{result}"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_take_{stem}_result(request: *mut {request}) -> *mut flight_sdk::{result} {{
     unsafe {{ request.as_mut() }}.map_or(std::ptr::null_mut(), |request| request.0.take_result())
 }}
 
 #[doc = "flight-ffi contract|Take a ready error once, otherwise NULL. Release with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_take_{stem}_error(request: *mut {request}) -> *mut std::ffi::c_char {{
     unsafe {{ request.as_mut() }}.map_or(std::ptr::null_mut(), |request| request.0.take_error())
