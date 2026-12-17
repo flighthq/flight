@@ -553,11 +553,85 @@ In this order:
 Defaults applied only at the C boundary (a default window size, a default title) move to the Rust
 constructors, so both languages get the same defaults.
 
+## P. API shape for managed callers, effects chains and bitmap defects (approved 2026-12-17)
+
+The adapter has begun replacing its native code with Haxe over Flight's C functions. Its measurements
+show a managed caller coordinating Flight's bulk work is as fast as native code, and that what stops
+the rest is the shape of the API, not speed. Each item is stated in general terms; none is specific to
+the adapter's framework.
+
+### P1. Defects
+
+1. **A shape fill the mesh path cannot express draws nothing, silently**, when no rasteriser is
+   registered. Add the `explain*` query for that miss, and a guard-layer warning.
+2. **The wgpu custom shader effect allocates a uniform buffer and bind group on every draw.** Use the
+   uniform ring the other wgpu effect passes use.
+3. **Bitmap CPU operations ignore the bitmap's declared pixel format**: pixel reads and writes, region
+   copies, filters and copies index the data as one byte order whatever `format` says. Honour the
+   format in every CPU operation, or refuse with an explanation; do not read it wrong.
+4. **Bitmap transforms map the pixel index, not the pixel centre**, so a 2x nearest upscale changes
+   source column one destination pixel early; and Rust and TypeScript round a tie at minus one half
+   differently. Map pixel centres and make the two languages agree. Test the 2x nearest case.
+5. **X11 window state under winit, third pass.** With no window manager, the adapter's probe still
+   differs on unmap, map and reparent. Reproduce without a window manager as well as with two. An
+   unmap that is not an iconify still reports hide only.
+
+### P2. Bindings a managed caller can use (the generator, in this repo)
+
+1. **Typed Haxe facades identical on HashLink and hxcpp** for every function, including the
+   caller-drawing objects, render pass and custom draw brackets and commands, and shape command
+   tokens, which today exist only as raw externs whose parameter types differ per target. One source
+   must compile for both. On hxcpp the raw externs must be callable as generated: typed pointers, not
+   untyped ones the C++ compiler will not convert, and a handle type that can live in arrays, maps and
+   objects.
+2. **HashLink/C export names.** Export prims under the names HashLink's own C output calls, beside the
+   lookup table, so an application compiled through HashLink/C links against the stock library with no
+   symbol renaming.
+3. **Callbacks a managed caller cannot pass.** Bridge the text measure function to native Haxe the way
+   the mixer processors are bridged, and apply the same treatment to every remaining callback-taking
+   function in the generated surface; list in status any that cannot be bridged. Where a result is a
+   one-shot answer (the file and directory dialogs), also offer a request-and-poll form.
+
+### P3. Bulk and value forms
+
+1. **A scale-9 mapper built from values** (grid rectangle, target bounds, axis scales, the standard
+   nine-slice rule) beside the callback form. Rust, TypeScript and C.
+2. **A whole shape command list read and written as one flat buffer** (tags plus a packed number
+   area) beside the per-token calls. Rust, TypeScript and C.
+3. **Recording many custom draws in one call**, validated once per batch where the bound state does
+   not change: per draw, the index range, base vertex, first instance and dynamic offsets.
+4. **Per-glyph access on a shaped run**: read and write the advances and offsets of glyph *i*.
+5. **Small reads:** a texture's source size from C; wgpu device limits and downlevel flags a caller
+   needs to choose a path, without building a throwaway pipeline; preferred locales and user folders
+   with no window open; a window-creation failure as a stage and a platform message in separate
+   fields, on SDL and winit; pointer-lock state readable immediately after a request, as pending.
+
+### P4. Effect chains
+
+On GL and wgpu, for custom shader effects, in Rust, TypeScript and C:
+
+1. An effect input that names the chain's original source, and optionally a named earlier step's
+   output.
+2. An optional blend preset per effect pass.
+3. Filter and address mode per input.
+4. **An explicit bake-and-cache function, not a node property.** A named function the caller invokes
+   that renders a node into a padded target, runs an effect chain over it, and returns a cache the
+   caller owns, holds, redraws in place of the node, and invalidates. It does not attach a filter list
+   to a node and nothing is applied on the next frame without a call. See
+   [anti-goals](anti-goals.md): the auto-applying filter property stays out.
+
+### P5. Recorded, not started
+
+- Immediate per-draw data for custom draws: the reported cost was measured on a software GPU only.
+  Revisit with a hardware measurement.
+- A CPU vector rasteriser that runs on every target including a document-less JavaScript runtime.
+
 ## Order
 
-A to M are closed except M1 items 14 to 16, which go first. Then N: N0 before N2, N4 beside them, N1 as
-its own track, N3 small and early. O runs beside N: O1 first, and O2 before the GL work of N1 builds on
-it. Nothing is held.
+Defects first wherever they sit: the open M1 items, then P1. Then N (N0 before N2, N4 beside them, N1 as
+its own track, N3 early) with O beside it (O1 first, O2 ahead of N1's GL objects). P2 runs with N0,
+since the facades are generated from the same Rust; P3 and P4 follow as builders free up. Nothing is
+held except P5.
 
 ## Acceptance
 
