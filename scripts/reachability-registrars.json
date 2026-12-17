@@ -487,6 +487,14 @@
     },
     {
       "packageName": "effects-wgpu",
+      "registrar": "registerWgpuCustomShaderEffect"
+    },
+    {
+      "packageName": "effects-wgpu",
+      "registrar": "registerWgpuCustomShaderSource"
+    },
+    {
+      "packageName": "effects-wgpu",
       "registrar": "registerWgpuDirectionalBlurEffect"
     },
     {

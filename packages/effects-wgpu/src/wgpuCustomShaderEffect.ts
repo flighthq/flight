@@ -69,7 +69,7 @@ export function createWgpuCustomShaderEffectBindings(uniformByteSize: number): W
 }
 
 export function registerWgpuCustomShaderEffect(state: WgpuRenderState): void {
-  registerWgpuEffect(state, 'CustomShaderEffect', runCustomShader, (state, intent) => {
+  registerWgpuEffect(state, 'CustomShaderEffect', wgpuCustomShaderEffectRunner, (state, intent) => {
     const effect = intent as CustomShaderEffect;
     const shader = shaders.get(state)?.get(effect.shaderKey);
     return (
@@ -120,7 +120,7 @@ export function registerWgpuCustomShaderSource(
   registry.set(shaderKey, shader);
 }
 
-const runCustomShader: WgpuEffectRunner = (ctx, intent) => {
+const wgpuCustomShaderEffectRunner: WgpuEffectRunner = (ctx, intent) => {
   const effect = intent as CustomShaderEffect;
   const { state, source, dest } = ctx;
   const shader = shaders.get(state)?.get(effect.shaderKey);

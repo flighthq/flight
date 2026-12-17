@@ -861,6 +861,12 @@
     },
     {
       "packageName": "effects-wgpu",
+      "symbol": "registerWgpuCustomShaderEffect",
+      "dot": true,
+      "contract": true
+    },
+    {
+      "packageName": "effects-wgpu",
       "symbol": "registerWgpuDirectionalBlurEffect",
       "dot": true,
       "contract": true
@@ -1134,6 +1140,12 @@
       "symbol": "wgpuCrtEffectRunner",
       "dot": true,
       "contract": true
+    },
+    {
+      "packageName": "effects-wgpu",
+      "symbol": "wgpuCustomShaderEffectRunner",
+      "dot": false,
+      "contract": false
     },
     {
       "packageName": "effects-wgpu",
