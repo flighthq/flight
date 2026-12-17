@@ -1437,11 +1437,14 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
         + INTERACTION_SIGNAL_GENERATED_SOURCES
         + BACKEND_SCAN_GENERATED_SOURCES
         + ROOT_DISCOVERY_GENERATED_SOURCES;
-    // The GL scan without SDL also sees the borrowed WGPU immediate command and its
-    // detached recorder form. Only count these while the draw-token bridge owns them.
-    let immediate_skips = if cfg!(feature = "gl") && !cfg!(feature = "host-sdl") {
+    // The GL scan without SDL also sees the borrowed WGPU blend constant and immediate
+    // commands and their detached recorder forms. Only count these while the draw-token
+    // bridge owns them.
+    let bridged_command_skips = if cfg!(feature = "gl") && !cfg!(feature = "host-sdl") {
         [
+            "no_ts_public_export(set_wgpu_custom_draw_blend_constant)",
             "no_ts_public_export(set_wgpu_custom_draw_immediates)",
+            "no_ts_public_export(set_wgpu_custom_draw_recorder_blend_constant)",
             "no_ts_public_export(set_wgpu_custom_draw_recorder_immediates)",
         ]
         .iter()
@@ -1462,7 +1465,7 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
         + INTERACTION_SIGNAL_SKIPPED_SOURCES
         + BACKEND_SCAN_SKIPPED_SOURCES
         + WGPU_CUSTOM_DRAW_BRIDGED_SKIPPED_SOURCES
-        + immediate_skips
+        + bridged_command_skips
         + ROOT_DISCOVERY_SKIPPED_SOURCES
         + gl_device_snapshot_skip_delta(stats);
     // The ledger is a floor on generated sources and wrappers and a ceiling on skips: later work
