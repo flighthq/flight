@@ -12,8 +12,8 @@ use flight_render_wgpu::{
     WgpuCommandRecord, WgpuNativeDevice, WgpuRenderState, create_wgpu_bind_group_layout_recorded,
     create_wgpu_bind_group_recorded, create_wgpu_buffer_recorded,
     create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline,
-    create_wgpu_shader_module_recorded, create_wgpu_texture, get_wgpu_render_state_native_device,
-    record_wgpu_command, write_wgpu_buffer_recorded,
+    create_wgpu_shader_module_recorded, create_wgpu_texture_recorded,
+    get_wgpu_render_state_native_device, record_wgpu_command, write_wgpu_buffer_recorded,
 };
 
 use crate::types::{WgpuBakePrograms, WgpuScene3DIbl};
@@ -45,7 +45,7 @@ const CUBE_FACE_BASIS: [[f32; 9]; 6] = [
 
 // A bake-output cube (rgba16float, `mips` levels) with the full mip chain declared up front.
 fn create_wgpu_bake_cube(native: &WgpuNativeDevice, size: u32, mips: u32) -> wgpu::Texture {
-    return create_wgpu_texture(
+    return create_wgpu_texture_recorded(
         native,
         &wgpu::TextureDescriptor {
             label: None,
@@ -108,7 +108,7 @@ fn create_wgpu_cube_view(texture: &wgpu::Texture) -> wgpu::TextureView {
 }
 
 fn bake_wgpu_brdf_lut(native: &WgpuNativeDevice, programs: &WgpuBakePrograms) -> wgpu::Texture {
-    let texture = create_wgpu_texture(
+    let texture = create_wgpu_texture_recorded(
         native,
         &wgpu::TextureDescriptor {
             label: None,

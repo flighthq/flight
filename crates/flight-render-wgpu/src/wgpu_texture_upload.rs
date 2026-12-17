@@ -8,7 +8,7 @@ use flight_host::HostImageSource;
 use flight_image::ImageResource;
 
 use crate::types::WgpuNativeDevice;
-use crate::wgpu_command_observer::write_wgpu_texture;
+use crate::wgpu_command_observer::write_wgpu_texture_recorded;
 use crate::wgpu_external_image_source::{
     narrow_wgpu_external_image_source, try_copy_wgpu_external_image_to_texture,
 };
@@ -23,7 +23,7 @@ pub fn upload_wgpu_texture_data(
     height: u32,
     data: &[u8],
 ) {
-    write_wgpu_texture(
+    write_wgpu_texture_recorded(
         device,
         wgpu::TexelCopyTextureInfo {
             texture,

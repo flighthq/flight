@@ -132,7 +132,7 @@ mod make_wgpu_scene3d_state {
         }));
         assert_eq!(test.count("writeTexture"), 0);
 
-        write_wgpu_texture(
+        write_wgpu_texture_recorded(
             &test.native,
             texture.as_image_copy(),
             &[0; 16],

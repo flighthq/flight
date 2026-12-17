@@ -21,7 +21,7 @@ use flight_render::Scene3DRenderProxy;
 use flight_render_wgpu::{
     WgpuCommandRecord, WgpuDepthRenderPassBeginRecord, WgpuRenderState,
     create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline,
-    create_wgpu_shader_module_recorded, create_wgpu_texture, draw_wgpu_render_pass,
+    create_wgpu_shader_module_recorded, create_wgpu_texture_recorded, draw_wgpu_render_pass,
     draw_wgpu_render_pass_indexed, get_wgpu_render_state_native_device,
     get_wgpu_render_state_runtime_mut, record_wgpu_command, set_wgpu_render_pass_bind_group,
     set_wgpu_render_pass_index_buffer, set_wgpu_render_pass_pipeline,
@@ -285,7 +285,7 @@ pub fn render_wgpu_scene3d_shadow_map(
     };
     let native = get_wgpu_render_state_native_device(state);
     if get_wgpu_scene3d_runtime(state).shadow.is_none() {
-        let depth_texture = create_wgpu_texture(
+        let depth_texture = create_wgpu_texture_recorded(
             &native,
             &wgpu::TextureDescriptor {
                 label: None,

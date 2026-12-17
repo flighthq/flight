@@ -27,14 +27,14 @@ use flight_render_wgpu::{
     WgpuColorAdjustmentMaterialFeature, WgpuNativeDevice, WgpuRenderState, WgpuSkinningAdapter,
     create_wgpu_bind_group_layout_recorded, create_wgpu_bind_group_recorded,
     create_wgpu_buffer_recorded, create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline,
-    create_wgpu_texture, draw_wgpu_render_pass, draw_wgpu_render_pass_indexed,
+    create_wgpu_texture_recorded, draw_wgpu_render_pass, draw_wgpu_render_pass_indexed,
     get_wgpu_blend_realization_key, get_wgpu_render_state_device_resources,
     get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
     get_wgpu_render_state_runtime_mut, get_wgpu_sampler, record_wgpu_command,
     resolve_wgpu_blend_realization, resolve_wgpu_texture, set_wgpu_render_pass_bind_group,
     set_wgpu_render_pass_index_buffer, set_wgpu_render_pass_pipeline,
     set_wgpu_render_pass_vertex_buffer, to_wgpu_blend_state, write_wgpu_buffer_recorded,
-    write_wgpu_texture,
+    write_wgpu_texture_recorded,
 };
 use flight_texture::{
     Texture, TextureFilter, get_texture_uv_matrix, has_texture_source, has_texture_uv_transform,
@@ -612,7 +612,7 @@ fn ensure_wgpu_ibl_sample_resources(state: &mut WgpuRenderState, native: &WgpuNa
         scene.ibl_sampler = Some(sampler);
     }
     if scene.ibl_dummy_cube_view.is_none() {
-        let cube = create_wgpu_texture(
+        let cube = create_wgpu_texture_recorded(
             native,
             &wgpu::TextureDescriptor {
                 label: None,
@@ -634,7 +634,7 @@ fn ensure_wgpu_ibl_sample_resources(state: &mut WgpuRenderState, native: &WgpuNa
             ..wgpu::TextureViewDescriptor::default()
         }));
         scene.ibl_dummy_cube_texture = Some(cube);
-        let lut = create_wgpu_texture(
+        let lut = create_wgpu_texture_recorded(
             native,
             &wgpu::TextureDescriptor {
                 label: None,
@@ -927,7 +927,7 @@ pub fn ensure_wgpu_placeholder_texture_view(state: &mut WgpuRenderState) -> wgpu
     if let Some(view) = &scene.placeholder_view {
         return view.clone();
     }
-    let texture = create_wgpu_texture(
+    let texture = create_wgpu_texture_recorded(
         &native,
         &wgpu::TextureDescriptor {
             label: None,
@@ -944,7 +944,7 @@ pub fn ensure_wgpu_placeholder_texture_view(state: &mut WgpuRenderState) -> wgpu
             view_formats: &[],
         },
     );
-    write_wgpu_texture(
+    write_wgpu_texture_recorded(
         &native,
         wgpu::TexelCopyTextureInfo {
             texture: &texture,
@@ -1125,7 +1125,7 @@ fn ensure_wgpu_shadow_sample_resources(state: &mut WgpuRenderState, native: &Wgp
         scene.shadow_comparison_sampler = Some(sampler);
     }
     if scene.shadow_dummy_view.is_none() {
-        let texture = create_wgpu_texture(
+        let texture = create_wgpu_texture_recorded(
             native,
             &wgpu::TextureDescriptor {
                 label: None,

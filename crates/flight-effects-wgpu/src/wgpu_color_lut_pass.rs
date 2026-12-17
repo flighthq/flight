@@ -13,7 +13,7 @@
 use flight_adjustments::ColorLut;
 use flight_render_wgpu::{
     WgpuRenderState, WgpuTextureRenderTarget, get_wgpu_render_state_native_device,
-    write_wgpu_texture,
+    write_wgpu_texture_recorded,
 };
 
 use crate::types::*;
@@ -234,7 +234,7 @@ fn upload_lut_texture(
         j += 3;
         o += 4;
     }
-    write_wgpu_texture(
+    write_wgpu_texture_recorded(
         &native,
         wgpu::TexelCopyTextureInfo {
             texture: &texture,

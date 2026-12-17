@@ -21,7 +21,7 @@ use flight_texture::{
 };
 
 use crate::types::*;
-use crate::wgpu_command_observer::write_wgpu_texture;
+use crate::wgpu_command_observer::write_wgpu_texture_recorded;
 use crate::wgpu_external_image_source::{
     is_wgpu_external_image_source_ready, narrow_wgpu_external_image_source,
     try_copy_wgpu_external_image_to_texture,
@@ -895,7 +895,7 @@ fn upload_wgpu_bitmap_entry(
     } else {
         &bitmap.data
     };
-    write_wgpu_texture(
+    write_wgpu_texture_recorded(
         &native,
         wgpu::TexelCopyTextureInfo {
             texture: &texture,

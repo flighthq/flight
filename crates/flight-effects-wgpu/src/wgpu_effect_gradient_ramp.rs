@@ -5,7 +5,7 @@
 //! `wgpuEffectGradientRamp.ts`).
 
 use flight_render_wgpu::{
-    WgpuRenderState, get_wgpu_render_state_native_device, write_wgpu_texture,
+    WgpuRenderState, get_wgpu_render_state_native_device, write_wgpu_texture_recorded,
 };
 
 use crate::wgpu_effect_runtime::get_wgpu_effect_runtime;
@@ -34,7 +34,7 @@ fn create_wgpu_effect_gradient_ramp_texture(
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    write_wgpu_texture(
+    write_wgpu_texture_recorded(
         &native,
         wgpu::TexelCopyTextureInfo {
             texture: &texture,

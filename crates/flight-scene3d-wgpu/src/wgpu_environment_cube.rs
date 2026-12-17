@@ -11,8 +11,9 @@ use flight_bitmap::{BITMAP_TEXTURE_SOURCE_KIND, Bitmap};
 use flight_image::{IMAGE_TEXTURE_SOURCE_KIND, ImageResource};
 use flight_lighting::Environment;
 use flight_render_wgpu::{
-    WgpuNativeDevice, WgpuRenderState, create_wgpu_texture, get_wgpu_render_state_native_device,
-    upload_wgpu_texture_data, upload_wgpu_texture_image_resource,
+    WgpuNativeDevice, WgpuRenderState, create_wgpu_texture_recorded,
+    get_wgpu_render_state_native_device, upload_wgpu_texture_data,
+    upload_wgpu_texture_image_resource,
 };
 use flight_texture::{Texture, TextureColorSpace, TextureSource, TextureUvTransform};
 
@@ -54,7 +55,7 @@ pub fn ensure_wgpu_environment_source_cube(
     } else {
         wgpu::TextureFormat::Rgba8Unorm
     };
-    let texture = create_wgpu_texture(
+    let texture = create_wgpu_texture_recorded(
         &native,
         &wgpu::TextureDescriptor {
             label: None,

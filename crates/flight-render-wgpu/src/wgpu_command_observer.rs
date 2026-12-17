@@ -466,7 +466,7 @@ pub fn create_wgpu_shader_module_recorded(
 
 /// Creates a texture and records its descriptor.
 // flight-lint: allow(conform-extra) Principal cafc5d6b (item D): the recorded device call backend packages layered on render-wgpu share
-pub fn create_wgpu_texture(
+pub fn create_wgpu_texture_recorded(
     device: &WgpuNativeDevice,
     descriptor: &wgpu::TextureDescriptor<'_>,
 ) -> wgpu::Texture {
@@ -657,7 +657,7 @@ pub fn write_wgpu_buffer_recorded(
 
 /// Writes texels through the queue and records the exact call.
 // flight-lint: allow(conform-extra) Principal cafc5d6b (item D): the recorded queue write backend packages layered on render-wgpu share
-pub fn write_wgpu_texture(
+pub fn write_wgpu_texture_recorded(
     device: &WgpuNativeDevice,
     destination: wgpu::TexelCopyTextureInfo<'_>,
     data: &[u8],

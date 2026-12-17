@@ -228,14 +228,14 @@ mod create_wgpu_shader_module_recorded {
     }
 }
 
-mod create_wgpu_texture {
+mod create_wgpu_texture_recorded {
     use super::*;
 
     #[test]
     fn creates_the_texture_and_records_its_descriptor() {
         let native = create_test_native_device();
         let records = record_test_commands(&native);
-        let texture = create_wgpu_texture(
+        let texture = create_wgpu_texture_recorded(
             &native,
             &wgpu::TextureDescriptor {
                 label: None,
@@ -507,7 +507,7 @@ mod write_wgpu_buffer_recorded {
     }
 }
 
-mod write_wgpu_texture {
+mod write_wgpu_texture_recorded {
     use super::*;
 
     #[test]
@@ -528,7 +528,7 @@ mod write_wgpu_texture {
             usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
-        write_wgpu_texture(
+        write_wgpu_texture_recorded(
             &native,
             wgpu::TexelCopyTextureInfo {
                 texture: &texture,

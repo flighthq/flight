@@ -16,9 +16,9 @@ use flight_meshgeometry::{
 };
 use flight_render_wgpu::{
     WgpuRenderState, WgpuSkinningAdapter, create_wgpu_bind_group_layout_recorded,
-    create_wgpu_bind_group_recorded, create_wgpu_texture, get_wgpu_render_state_native_device,
-    get_wgpu_render_state_runtime, get_wgpu_render_state_runtime_mut, retire_wgpu_texture,
-    write_wgpu_texture,
+    create_wgpu_bind_group_recorded, create_wgpu_texture_recorded,
+    get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
+    get_wgpu_render_state_runtime_mut, retire_wgpu_texture, write_wgpu_texture_recorded,
 };
 use flight_scene3d::Mesh;
 
@@ -88,7 +88,7 @@ pub static WGPU_SKINNING_ADAPTER: WgpuSkinningAdapter = WgpuSkinningAdapter {
 
 fn create_wgpu_skin_arena_texture(state: &WgpuRenderState, rows: u32) -> wgpu::Texture {
     let native = get_wgpu_render_state_native_device(state);
-    return create_wgpu_texture(
+    return create_wgpu_texture_recorded(
         &native,
         &wgpu::TextureDescriptor {
             label: None,
@@ -637,7 +637,7 @@ fn write_wgpu_skin_arena_region(
     let data: &[u8] = bytemuck::cast_slice(palette);
     if full_rows > 0 {
         let byte_count = (full_rows * WGPU_SKIN_ARENA_WIDTH * 16) as usize;
-        write_wgpu_texture(
+        write_wgpu_texture_recorded(
             &native,
             wgpu::TexelCopyTextureInfo {
                 texture,
@@ -664,7 +664,7 @@ fn write_wgpu_skin_arena_region(
     }
     if remainder > 0 {
         let offset = (full_rows * WGPU_SKIN_ARENA_WIDTH * 16) as usize;
-        write_wgpu_texture(
+        write_wgpu_texture_recorded(
             &native,
             wgpu::TexelCopyTextureInfo {
                 texture,

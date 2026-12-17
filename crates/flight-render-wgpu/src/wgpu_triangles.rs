@@ -22,7 +22,7 @@ use crate::wgpu_command_observer::{
     WgpuCommandRecord, WgpuRenderPipelineRecord, draw_wgpu_render_pass_indexed,
     record_wgpu_command, set_wgpu_render_pass_bind_group, set_wgpu_render_pass_index_buffer,
     set_wgpu_render_pass_pipeline, set_wgpu_render_pass_vertex_buffer, write_wgpu_buffer_recorded,
-    write_wgpu_texture,
+    write_wgpu_texture_recorded,
 };
 use crate::wgpu_frame::retire_wgpu_buffer;
 use crate::wgpu_render_state::{
@@ -290,7 +290,7 @@ pub fn ensure_wgpu_triangles_resources(state: &WgpuRenderState) -> WgpuTriangles
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    write_wgpu_texture(
+    write_wgpu_texture_recorded(
         &native,
         white_texture.as_image_copy(),
         &[255, 255, 255, 255],

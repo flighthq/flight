@@ -20,13 +20,13 @@ use flight_render_wgpu::{
     WgpuRenderState, WgpuScene3DPass, create_wgpu_bind_group_layout_recorded,
     create_wgpu_bind_group_recorded, create_wgpu_buffer_recorded,
     create_wgpu_pipeline_layout_recorded, create_wgpu_render_pipeline,
-    create_wgpu_shader_module_recorded, create_wgpu_texture, draw_wgpu_render_pass_indexed,
-    get_wgpu_blend_state, get_wgpu_render_state_device_resources,
+    create_wgpu_shader_module_recorded, create_wgpu_texture_recorded,
+    draw_wgpu_render_pass_indexed, get_wgpu_blend_state, get_wgpu_render_state_device_resources,
     get_wgpu_render_state_native_device, get_wgpu_render_state_runtime,
     get_wgpu_render_state_runtime_mut, get_wgpu_sampler, resolve_wgpu_texture,
     set_wgpu_render_pass_bind_group, set_wgpu_render_pass_index_buffer,
     set_wgpu_render_pass_pipeline, set_wgpu_render_pass_vertex_buffer, write_wgpu_buffer_recorded,
-    write_wgpu_texture,
+    write_wgpu_texture_recorded,
 };
 use flight_texture::{
     TextureFilter, TextureUvTransform, get_texture_height, get_texture_width, has_texture_source,
@@ -412,7 +412,7 @@ fn ensure_dummy_texture_view(state: &mut WgpuRenderState) -> wgpu::TextureView {
         return view.clone();
     }
     let native = get_wgpu_render_state_native_device(state);
-    let texture = create_wgpu_texture(
+    let texture = create_wgpu_texture_recorded(
         &native,
         &wgpu::TextureDescriptor {
             label: None,
@@ -429,7 +429,7 @@ fn ensure_dummy_texture_view(state: &mut WgpuRenderState) -> wgpu::TextureView {
             view_formats: &[],
         },
     );
-    write_wgpu_texture(
+    write_wgpu_texture_recorded(
         &native,
         texture.as_image_copy(),
         &WHITE_PIXEL,

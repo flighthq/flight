@@ -23,7 +23,7 @@ use flight_render_wgpu::contract::{
     draw_wgpu_render_pass_indexed, resolve_wgpu_texture_sampler_bind_group,
     set_wgpu_render_pass_bind_group, set_wgpu_render_pass_index_buffer,
     set_wgpu_render_pass_pipeline, set_wgpu_render_pass_vertex_buffer, write_wgpu_buffer_recorded,
-    write_wgpu_texture,
+    write_wgpu_texture_recorded,
 };
 use flight_render_wgpu::{
     WgpuCustomBatchProgram, WgpuCustomBatchResources, WgpuCustomBatchShaderSource, WgpuRenderState,
@@ -708,7 +708,7 @@ fn get_wgpu_custom_batch_resources(state: &WgpuRenderState) -> WgpuCustomBatchRe
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    write_wgpu_texture(
+    write_wgpu_texture_recorded(
         &native,
         white_texture.as_image_copy(),
         &[255, 255, 255, 255],

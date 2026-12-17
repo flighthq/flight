@@ -15,7 +15,7 @@ use flight_texture_formats::{
 };
 
 use crate::types::*;
-use crate::wgpu_command_observer::write_wgpu_texture;
+use crate::wgpu_command_observer::write_wgpu_texture_recorded;
 use crate::wgpu_render_state::{
     get_wgpu_render_state_device_resources, get_wgpu_render_state_native_device,
 };
@@ -365,7 +365,7 @@ pub fn upload_wgpu_compressed_texture_container(
             // mip's block-rounded physical size, so the extent is rounded up like the row layout.
             let block_columns = level.width.div_ceil(info.block_width as usize) as u32;
             let block_rows = level.height.div_ceil(info.block_height as usize) as u32;
-            write_wgpu_texture(
+            write_wgpu_texture_recorded(
                 &native,
                 wgpu::TexelCopyTextureInfo {
                     texture: &texture,
@@ -430,7 +430,7 @@ pub fn upload_wgpu_compressed_texture_container(
         view_formats: &[],
     });
     for (mip_level, level) in container.levels.iter().enumerate() {
-        write_wgpu_texture(
+        write_wgpu_texture_recorded(
             &native,
             wgpu::TexelCopyTextureInfo {
                 texture: &texture,
