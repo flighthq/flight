@@ -28,7 +28,7 @@ case "${1:-winit}" in
     shell) features=host-shell; fixture=NativeShellSpawnRuntime ;;
     audio) features=host-sdl-services; fixture=NativeSdlAudioRuntime
         export SDL_AUDIO_DRIVER=dummy SDL_AUDIODRIVER=dummy SDL_VIDEO_DRIVER=dummy SDL_VIDEODRIVER=dummy ;;
-    managed) features=""; fixture=ManagedNativeTypeCheck ;;
+    managed) features=host-headless; fixture=ManagedNativeTypeCheck ;;
     window-rumble) features=host-sdl; fixture=NativeSdlWindowRumbleRuntime ;;
     gamepad) features=host-sdl-services; fixture=NativeSdlGamepadRuntime ;;
     *) echo "usage: $0 [winit|shell|gamepad|window-rumble|managed|audio|glsl]" >&2; exit 2 ;;
@@ -77,7 +77,7 @@ NODE
 
 extra_flags=()
 if [[ "$fixture" == ManagedNativeTypeCheck ]]; then
-    extra_flags=(-dce full)
+    extra_flags=(-dce full -D flight_custom_draw)
     : "${HASHLINK_DIR:?Set HASHLINK_DIR to the directory containing src/hl.h and libhl.so}"
     mkdir -p "$WORK_DIR/hlc"
     echo "==> Linking the generated HashLink/C application against the stock shim..."

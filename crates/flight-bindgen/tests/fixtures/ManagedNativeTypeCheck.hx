@@ -78,10 +78,13 @@ class ManagedNativeTypeCheck {
 		NativeFree.freeShapeCommandToken(textToken);
 		var pass = NativeBegin.beginWgpuRenderPass(null, null, null);
 		if (pass != null) throw "invalid pass accepted";
+		#if flight_custom_draw
 		var draw = NativeBegin.beginWgpuCustomDraw(pass);
 		if (draw != null || NativeSet.setWgpuCustomDrawScissorRect(draw, 0, 0, 1, 1)
-			|| NativeEnd.endWgpuCustomDraw(draw) || NativeEnd.endWgpuRenderPass(pass))
+			|| NativeEnd.endWgpuCustomDraw(draw))
 			throw "invalid draw accepted";
+		#end
+		if (NativeEnd.endWgpuRenderPass(pass)) throw "invalid pass ended";
 		Sys.println("MANAGED_NATIVE_RUNTIME_OK");
 	}
 }
