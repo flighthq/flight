@@ -9,6 +9,11 @@ export interface WgpuCommandEncoder {
     destination: Readonly<WgpuTexelCopyBufferInfo>,
     copySize: WgpuExtent3D,
   ): void;
+  copyTextureToTexture(
+    source: Readonly<WgpuTexelCopyTextureInfo>,
+    destination: Readonly<WgpuTexelCopyTextureInfo>,
+    copySize: WgpuExtent3D,
+  ): void;
   finish(descriptor?: Readonly<WgpuCommandBufferDescriptor>): WgpuCommandBuffer;
 }
 
