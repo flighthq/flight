@@ -1358,7 +1358,9 @@ fn run_strict_c_sdl_consumer_under_xvfb(name: &str, expected: &str) {
             "xvfb-run",
             "-a",
             "-s",
-            "-screen 0 1280x720x24 -nolisten tcp",
+            // A consumer can close its last SDL connection and immediately open another.
+            // Keep Xvfb from resetting the display between those two host lifetimes.
+            "-screen 0 1280x720x24 -nolisten tcp -noreset",
         ])
         .arg(&executable)
         .current_dir(&display_dir)

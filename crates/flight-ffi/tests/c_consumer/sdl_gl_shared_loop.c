@@ -160,7 +160,13 @@ int main(void) {
   CHECK(flight_destroy_native_event_loop(event_loop));
 
   FlightSdlGlHost *single = flight_create_sdl_host(NULL);
-  CHECK(single != NULL);
+  if (single == NULL) {
+    char *reason = flight_explain_sdl_host_failure();
+    fprintf(stderr, "failed to create SDL host after shared loop teardown: %s\n",
+            reason != NULL ? reason : "unknown error");
+    flight_free_string(reason);
+    return 1;
+  }
   CHECK(flight_get_sdl_host_gamepad_rumble_capability(NULL) == NULL);
   void *rumble = flight_get_sdl_host_gamepad_rumble_capability(single);
   CHECK(rumble != NULL && rumble != first_rumble);
