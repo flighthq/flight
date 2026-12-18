@@ -36,6 +36,7 @@ import {
   createWgpuCustomDrawRenderPipeline,
   createWgpuRenderPipelineDescriptor,
   createWgpuSampler,
+  createWgpuSamplerDescriptor,
   createWgpuShaderModule,
   createWgpuTexture,
   createWgpuTextureDescriptor,
@@ -153,7 +154,7 @@ expectRefused('a write past level 0', writeWgpuTexture(state, texture, 0, 1, 0, 
 expectAccepted('level 0 texels', writeWgpuTexture(state, texture, 0, 0, 0, 0, 2, 2, 1, yellowTexels, 8, 2));
 expectAccepted('mip generation', generateWgpuTextureMipmaps(state, texture));
 const view = createWgpuTextureView(state, texture, '2d', 1, 1, 0, 0)!;
-const sampler = createWgpuSampler(state, 'nearest', 'nearest', 'clamp-to-edge');
+const sampler = createWgpuSampler(state, createWgpuSamplerDescriptor('nearest', 'clamp-to-edge'))!;
 
 const layoutDescriptor = createWgpuBindGroupLayoutDescriptor();
 appendWgpuBindGroupLayoutBuffer(layoutDescriptor, 0, WgpuShaderStage.VERTEX, false, true);

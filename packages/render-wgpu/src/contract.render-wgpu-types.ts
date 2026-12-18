@@ -18,6 +18,7 @@ export type {
   WgpuCustomRenderPipeline,
   WgpuCustomRenderPipelineDescriptor,
   WgpuCustomRenderTarget,
+  WgpuCustomSamplerDescriptor,
   WgpuCustomStencilFace,
   WgpuCustomTextureDescriptor,
   WgpuCustomVertexBufferLayout,

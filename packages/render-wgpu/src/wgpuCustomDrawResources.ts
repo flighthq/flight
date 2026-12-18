@@ -22,6 +22,7 @@ import type {
   WgpuCustomRenderPipeline,
   WgpuCustomRenderPipelineDescriptor,
   WgpuCustomRenderTarget,
+  WgpuCustomSamplerDescriptor,
   WgpuCustomStencilFace,
   WgpuCustomTextureDescriptor,
   WgpuIndexFormat,
@@ -422,21 +423,35 @@ export function createWgpuRenderPipelineDescriptor(
   };
 }
 
-// `addressMode` applies to every axis. A sampler with a linear filter binds only to filtering bindings.
+// A sampler with a linear filter binds only to filtering bindings. An anisotropy above 1 with any filter
+// not linear returns null.
 export function createWgpuSampler(
   state: WgpuRenderState,
+  descriptor: Readonly<WgpuCustomSamplerDescriptor>,
+): WgpuSampler | null {
+  const linear =
+    descriptor.magFilter === 'linear' && descriptor.minFilter === 'linear' && descriptor.mipmapFilter === 'linear';
+  if (descriptor.maxAnisotropy > 1 && !linear) return null;
+  return state.device.createSampler({ ...descriptor });
+}
+
+// Filters with `filter` at every stage and addresses every axis with `addressMode`, without anisotropy and
+// with mip levels 0 to 32 reachable.
+export function createWgpuSamplerDescriptor(
   filter: WgpuFilterMode,
-  mipmapFilter: WgpuMipmapFilterMode,
   addressMode: WgpuAddressMode,
-): WgpuSampler {
-  return state.device.createSampler({
+): WgpuCustomSamplerDescriptor {
+  return {
     addressModeU: addressMode,
     addressModeV: addressMode,
     addressModeW: addressMode,
+    lodMaxClamp: 32,
+    lodMinClamp: 0,
     magFilter: filter,
+    maxAnisotropy: 1,
     minFilter: filter,
-    mipmapFilter,
-  });
+    mipmapFilter: filter,
+  };
 }
 
 // The device reports invalid WGSL asynchronously; see the note at the top of this file.
@@ -610,6 +625,13 @@ export function explainWgpuImmediateData(state: WgpuRenderState, size: number): 
 // Renders every layer's levels 1 and up and submits them on the state's queue. The texture must be a 2D,
 // 2D-array or cube texture created with its full mip chain and render attachment use, in a filterable,
 // renderable format (rgba32float is neither). A single-level texture returns true without work.
+// "available" for zero, "unsupported" for any other finite bias, since WebGPU samplers have no LOD bias
+// (shift the LOD clamps, or sample with an explicit bias in WGSL), and "invalid" for a non-finite one.
+export function explainWgpuSamplerLodBias(bias: number): string {
+  if (!Number.isFinite(bias)) return 'invalid';
+  return bias === 0 ? 'available' : 'unsupported';
+}
+
 export function generateWgpuTextureMipmaps(state: WgpuRenderState, texture: WgpuTexture): boolean {
   const { format, height, width } = texture;
   if (
@@ -1017,6 +1039,60 @@ export function setWgpuRenderPipelineStencilMasks(
   const stencil = (descriptor.stencil ??= createCallerStencilStart());
   stencil.readMask = readMask;
   stencil.writeMask = writeMask;
+  return true;
+}
+
+export function setWgpuSamplerDescriptorAddressModes(
+  descriptor: WgpuCustomSamplerDescriptor,
+  u: WgpuAddressMode,
+  v: WgpuAddressMode,
+  w: WgpuAddressMode,
+): boolean {
+  descriptor.addressModeU = u;
+  descriptor.addressModeV = v;
+  descriptor.addressModeW = w;
+  return true;
+}
+
+export function setWgpuSamplerDescriptorFilters(
+  descriptor: WgpuCustomSamplerDescriptor,
+  magFilter: WgpuFilterMode,
+  minFilter: WgpuFilterMode,
+  mipmapFilter: WgpuMipmapFilterMode,
+): boolean {
+  descriptor.magFilter = magFilter;
+  descriptor.minFilter = minFilter;
+  descriptor.mipmapFilter = mipmapFilter;
+  return true;
+}
+
+// Accepts only a zero bias, which leaves the descriptor as it is: WebGPU samplers have no LOD bias.
+// explainWgpuSamplerLodBias says why another value is refused.
+export function setWgpuSamplerDescriptorLodBias(_descriptor: WgpuCustomSamplerDescriptor, bias: number): boolean {
+  return bias === 0;
+}
+
+// A negative or non-finite minimum, or a maximum that is NaN or below the minimum, returns false without a
+// change; an infinite maximum is allowed.
+export function setWgpuSamplerDescriptorLodClamps(
+  descriptor: WgpuCustomSamplerDescriptor,
+  min: number,
+  max: number,
+): boolean {
+  if (!Number.isFinite(min) || min < 0 || Number.isNaN(max) || max < min) return false;
+  descriptor.lodMinClamp = min;
+  descriptor.lodMaxClamp = max;
+  return true;
+}
+
+// 1 to 16; above 1 the sampler needs every filter linear when it is created. Any other value returns false
+// without a change.
+export function setWgpuSamplerDescriptorMaxAnisotropy(
+  descriptor: WgpuCustomSamplerDescriptor,
+  maxAnisotropy: number,
+): boolean {
+  if (!Number.isInteger(maxAnisotropy) || maxAnisotropy < 1 || maxAnisotropy > 16) return false;
+  descriptor.maxAnisotropy = maxAnisotropy;
   return true;
 }
 

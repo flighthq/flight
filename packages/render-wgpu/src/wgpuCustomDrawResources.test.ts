@@ -35,6 +35,7 @@ import {
   createWgpuCustomRenderTarget,
   createWgpuRenderPipelineDescriptor,
   createWgpuSampler,
+  createWgpuSamplerDescriptor,
   createWgpuShaderModule,
   createWgpuTexture,
   createWgpuTextureDescriptor,
@@ -43,6 +44,7 @@ import {
   drawWgpuCustomIndexed,
   drawWgpuCustomTriangles,
   explainWgpuImmediateData,
+  explainWgpuSamplerLodBias,
   generateWgpuTextureMipmaps,
   setWgpuCustomDrawBindGroup,
   setWgpuCustomDrawImmediates,
@@ -61,6 +63,11 @@ import {
   setWgpuRenderPipelinePrimitive,
   setWgpuRenderPipelineStencilFace,
   setWgpuRenderPipelineStencilMasks,
+  setWgpuSamplerDescriptorAddressModes,
+  setWgpuSamplerDescriptorFilters,
+  setWgpuSamplerDescriptorLodBias,
+  setWgpuSamplerDescriptorLodClamps,
+  setWgpuSamplerDescriptorMaxAnisotropy,
   setWgpuTextureDescriptorDepthOrArrayLayers,
   setWgpuTextureDescriptorDimension,
   setWgpuTextureDescriptorFormat,
@@ -428,17 +435,37 @@ describe('createWgpuRenderPipelineDescriptor', () => {
 });
 
 describe('createWgpuSampler', () => {
-  it('applies the address mode to every axis', async () => {
+  it('passes every field of the descriptor to the device', async () => {
     const state = await createWgpuRenderStateForTest();
     const create = vi.spyOn(state.device, 'createSampler');
-    createWgpuSampler(state, 'linear', 'nearest', 'mirror-repeat');
-    expect(create).toHaveBeenLastCalledWith({
-      addressModeU: 'mirror-repeat',
-      addressModeV: 'mirror-repeat',
-      addressModeW: 'mirror-repeat',
+    const descriptor = createWgpuSamplerDescriptor('linear', 'mirror-repeat');
+    setWgpuSamplerDescriptorAddressModes(descriptor, 'clamp-to-edge', 'repeat', 'mirror-repeat');
+    setWgpuSamplerDescriptorMaxAnisotropy(descriptor, 8);
+    expect(createWgpuSampler(state, descriptor)).not.toBeNull();
+    expect(create).toHaveBeenLastCalledWith({ ...descriptor });
+  });
+
+  it('refuses anisotropy without every filter linear', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuSamplerDescriptor('linear', 'repeat');
+    setWgpuSamplerDescriptorMaxAnisotropy(descriptor, 4);
+    setWgpuSamplerDescriptorFilters(descriptor, 'linear', 'linear', 'nearest');
+    expect(createWgpuSampler(state, descriptor)).toBeNull();
+  });
+});
+
+describe('createWgpuSamplerDescriptor', () => {
+  it('filters every stage and addresses every axis alike', () => {
+    expect(createWgpuSamplerDescriptor('linear', 'repeat')).toEqual({
+      addressModeU: 'repeat',
+      addressModeV: 'repeat',
+      addressModeW: 'repeat',
+      lodMaxClamp: 32,
+      lodMinClamp: 0,
       magFilter: 'linear',
+      maxAnisotropy: 1,
       minFilter: 'linear',
-      mipmapFilter: 'nearest',
+      mipmapFilter: 'linear',
     });
   });
 });
@@ -569,6 +596,14 @@ describe('explainWgpuImmediateData', () => {
       expect(setWgpuRenderPipelineImmediateSize(descriptor, 4)).toBe(true);
       expect(createWgpuCustomDrawRenderPipeline(draw, descriptor)).toBeNull();
     });
+  });
+});
+
+describe('explainWgpuSamplerLodBias', () => {
+  it('explains that WebGPU samplers take no bias', () => {
+    expect(explainWgpuSamplerLodBias(0)).toBe('available');
+    expect(explainWgpuSamplerLodBias(-0.5)).toBe('unsupported');
+    expect(explainWgpuSamplerLodBias(Number.NaN)).toBe('invalid');
   });
 });
 
@@ -877,6 +912,67 @@ describe('setWgpuRenderPipelineStencilMasks', () => {
     expect(setWgpuRenderPipelineStencilMasks(descriptor, -1, 0)).toBe(false);
     expect(setWgpuRenderPipelineStencilMasks(descriptor, 0, 1.5)).toBe(false);
     expect(descriptor.stencil!.writeMask).toBe(0xf0);
+  });
+});
+
+describe('setWgpuSamplerDescriptorAddressModes', () => {
+  it('sets each axis', () => {
+    const descriptor = createWgpuSamplerDescriptor('nearest', 'repeat');
+    expect(setWgpuSamplerDescriptorAddressModes(descriptor, 'clamp-to-edge', 'mirror-repeat', 'clamp-to-edge')).toBe(
+      true,
+    );
+    expect([descriptor.addressModeU, descriptor.addressModeV, descriptor.addressModeW]).toEqual([
+      'clamp-to-edge',
+      'mirror-repeat',
+      'clamp-to-edge',
+    ]);
+  });
+});
+
+describe('setWgpuSamplerDescriptorFilters', () => {
+  it('sets each stage', () => {
+    const descriptor = createWgpuSamplerDescriptor('nearest', 'repeat');
+    expect(setWgpuSamplerDescriptorFilters(descriptor, 'linear', 'nearest', 'linear')).toBe(true);
+    expect([descriptor.magFilter, descriptor.minFilter, descriptor.mipmapFilter]).toEqual([
+      'linear',
+      'nearest',
+      'linear',
+    ]);
+  });
+});
+
+describe('setWgpuSamplerDescriptorLodBias', () => {
+  it('accepts only zero', () => {
+    const descriptor = createWgpuSamplerDescriptor('nearest', 'repeat');
+    const before = { ...descriptor };
+    expect(setWgpuSamplerDescriptorLodBias(descriptor, 0)).toBe(true);
+    expect(setWgpuSamplerDescriptorLodBias(descriptor, 1)).toBe(false);
+    expect(descriptor).toEqual(before);
+  });
+});
+
+describe('setWgpuSamplerDescriptorLodClamps', () => {
+  it('sets the range and refuses an invalid one without a change', () => {
+    const descriptor = createWgpuSamplerDescriptor('nearest', 'repeat');
+    expect(setWgpuSamplerDescriptorLodClamps(descriptor, 1, Infinity)).toBe(true);
+    for (const [min, max] of [
+      [-1, 2],
+      [Number.NaN, 2],
+      [2, 1],
+      [0, Number.NaN],
+    ]) {
+      expect(setWgpuSamplerDescriptorLodClamps(descriptor, min, max)).toBe(false);
+    }
+    expect([descriptor.lodMinClamp, descriptor.lodMaxClamp]).toEqual([1, Infinity]);
+  });
+});
+
+describe('setWgpuSamplerDescriptorMaxAnisotropy', () => {
+  it('accepts 1 to 16', () => {
+    const descriptor = createWgpuSamplerDescriptor('linear', 'repeat');
+    expect(setWgpuSamplerDescriptorMaxAnisotropy(descriptor, 8)).toBe(true);
+    for (const value of [0, 17, 2.5]) expect(setWgpuSamplerDescriptorMaxAnisotropy(descriptor, value)).toBe(false);
+    expect(descriptor.maxAnisotropy).toBe(8);
   });
 });
 

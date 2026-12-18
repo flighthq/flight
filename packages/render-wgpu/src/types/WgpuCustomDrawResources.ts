@@ -14,7 +14,13 @@ import type {
   WgpuVertexAttribute,
   WgpuVertexStepMode,
 } from './WgpuRenderPipeline.ts';
-import type { WgpuCompareFunction, WgpuSampler } from './WgpuSampler.ts';
+import type {
+  WgpuAddressMode,
+  WgpuCompareFunction,
+  WgpuFilterMode,
+  WgpuMipmapFilterMode,
+  WgpuSampler,
+} from './WgpuSampler.ts';
 import type { WgpuShaderModule } from './WgpuShaderModule.ts';
 import type { WgpuTextureFormat } from './WgpuTextureFormat.ts';
 import type { WgpuTextureView, WgpuTextureViewDimension } from './WgpuTextureView.ts';
@@ -161,6 +167,21 @@ export interface WgpuCustomDrawRecorder {
   pipeline: WgpuCustomPipelineShape | null;
   readonly target: Readonly<WgpuCustomDrawTarget>;
   vertexBuffers: Map<number, number>;
+}
+
+// The caller-owned description of one sampler: an address mode per axis, the magnification, minification
+// and mipmap filters, the maximum anisotropy (1 to 16; above 1 needs every filter linear) and the clamps on
+// the mip level sampled. WebGPU has no LOD bias; see explainWgpuSamplerLodBias.
+export interface WgpuCustomSamplerDescriptor {
+  addressModeU: WgpuAddressMode;
+  addressModeV: WgpuAddressMode;
+  addressModeW: WgpuAddressMode;
+  lodMaxClamp: number;
+  lodMinClamp: number;
+  magFilter: WgpuFilterMode;
+  maxAnisotropy: number;
+  minFilter: WgpuFilterMode;
+  mipmapFilter: WgpuMipmapFilterMode;
 }
 
 // The caller-owned description of one native texture. Plain data: nothing is allocated on a device until
