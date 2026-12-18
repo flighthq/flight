@@ -70,6 +70,12 @@ pub const CARRIERS: &[(&str, &str, &str, &str)] = &[
         "bind group descriptor",
     ),
     (
+        "WgpuCustomRenderTarget",
+        "FfiWgpuCustomRenderTarget",
+        "flight_free_wgpu_custom_render_target",
+        "set of caller-owned attachments a custom draw renders into",
+    ),
+    (
         "WgpuCustomRenderPipelineDescriptor",
         "FfiWgpuRenderPipelineDescriptor",
         "flight_free_wgpu_render_pipeline_descriptor",
@@ -169,6 +175,9 @@ const ENUMS: &[(&str, &str, &[&str])] = &[
     (
         "wgpu::TextureFormat",
         "ffi_wgpu_caller_texture_format",
+        // The C codes agreed with the GL twin: the eight color formats (0 to 7), the WebGPU
+        // block-compressed set in WebGPU order (BC 8 to 21, ETC2 and EAC 22 to 31, ASTC 32 to 59),
+        // then the depth and stencil formats a caller-owned target attaches (60 to 65).
         &[
             "Rgba8Unorm",
             "Rgba8UnormSrgb",
@@ -178,6 +187,64 @@ const ENUMS: &[(&str, &str, &[&str])] = &[
             "Rgba32Float",
             "R8Unorm",
             "Rg8Unorm",
+            "Bc1RgbaUnorm",
+            "Bc1RgbaUnormSrgb",
+            "Bc2RgbaUnorm",
+            "Bc2RgbaUnormSrgb",
+            "Bc3RgbaUnorm",
+            "Bc3RgbaUnormSrgb",
+            "Bc4RUnorm",
+            "Bc4RSnorm",
+            "Bc5RgUnorm",
+            "Bc5RgSnorm",
+            "Bc6hRgbUfloat",
+            "Bc6hRgbFloat",
+            "Bc7RgbaUnorm",
+            "Bc7RgbaUnormSrgb",
+            "Etc2Rgb8Unorm",
+            "Etc2Rgb8UnormSrgb",
+            "Etc2Rgb8A1Unorm",
+            "Etc2Rgb8A1UnormSrgb",
+            "Etc2Rgba8Unorm",
+            "Etc2Rgba8UnormSrgb",
+            "EacR11Unorm",
+            "EacR11Snorm",
+            "EacRg11Unorm",
+            "EacRg11Snorm",
+            "Astc { block: wgpu::AstcBlock::B4x4, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B4x4, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B5x4, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B5x4, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B5x5, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B5x5, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B6x5, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B6x5, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B6x6, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B6x6, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B8x5, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B8x5, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B8x6, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B8x6, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B8x8, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B8x8, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B10x5, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B10x5, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B10x6, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B10x6, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B10x8, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B10x8, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B10x10, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B10x10, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B12x10, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B12x10, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Astc { block: wgpu::AstcBlock::B12x12, channel: wgpu::AstcChannel::Unorm }",
+            "Astc { block: wgpu::AstcBlock::B12x12, channel: wgpu::AstcChannel::UnormSrgb }",
+            "Depth16Unorm",
+            "Depth24Plus",
+            "Depth24PlusStencil8",
+            "Depth32Float",
+            "Depth32FloatStencil8",
+            "Stencil8",
         ],
     ),
     (
@@ -380,6 +447,16 @@ pub fn map_param(
                 "    let Some(ffi_value_{clean}) = ffi_resolve_wgpu_caller_value::<{rust}>({name}.addr()) else {{ {invalid} }};"
             )],
             format!("&ffi_value_{clean}"),
+        ));
+    }
+    if ty == "Option<&wgpu::Texture>" {
+        // NULL is `None`; any other handle must resolve, or the call is refused.
+        return Some((
+            vec![(name.to_string(), format!("*const {}", NATIVE_TEXTURE.1))],
+            vec![format!(
+                "    let ffi_value_{clean} = if {name}.is_null() {{ None }} else {{ let Some(texture) = ffi_resolve_wgpu_texture_handle({name}).filter(|entry| {TEXTURE_DEVICE_CHECK}).map(|entry| entry.texture) else {{ {invalid} }}; Some(texture) }};"
+            )],
+            format!("ffi_value_{clean}.as_ref()"),
         ));
     }
     if ty == "wgpu::ShaderStages" {

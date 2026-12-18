@@ -524,6 +524,32 @@ pub fn create_wgpu_custom_render_target(
     });
 }
 
+/// Creates a detached recorder for draws into `target`, encoded when a caller-owned target draw
+/// ends. A target made on another device returns `None`.
+// flight-lint: allow(conform-extra) the C bridge records caller target draws before their pass opens
+pub fn create_wgpu_custom_render_target_recorder(
+    state: &WgpuRenderState,
+    target: &WgpuCustomRenderTarget,
+) -> Option<WgpuCustomDrawRecorder> {
+    if !Arc::ptr_eq(&target.device_identity, &state.device.handle) {
+        return None;
+    }
+    let native = get_wgpu_render_state_native_device(state);
+    let limits = native.device.limits();
+    return Some(WgpuCustomDrawRecorder {
+        bind_groups: std::collections::BTreeMap::new(),
+        commands: Vec::new(),
+        device: native.device.clone(),
+        device_identity: state.device.handle.clone(),
+        index_buffer: None,
+        max_bind_groups: limits.max_bind_groups,
+        max_vertex_buffers: limits.max_vertex_buffers,
+        pipeline: None,
+        target: target.target,
+        vertex_buffers: std::collections::BTreeMap::new(),
+    });
+}
+
 /// Creates a render pipeline descriptor that runs `vertex_entry` and `fragment_entry` of `module`
 /// (TS `createWgpuRenderPipelineDescriptor`), with no vertex buffers or bind groups, a triangle
 /// list, no culling, counter-clockwise front faces, no depth write, an always-passing depth test,

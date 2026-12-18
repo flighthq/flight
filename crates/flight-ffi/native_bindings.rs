@@ -1915,6 +1915,10 @@ const WGPU_CUSTOM_DRAW_RESOURCE_C_HANDLES: &[(&str, &str)] = &[
         "FlightWgpuBindGroupLayoutDescriptor",
     ),
     ("FfiWgpuBuffer", "FlightWgpuBuffer"),
+    (
+        "FfiWgpuCustomRenderTarget",
+        "FlightWgpuCustomRenderTarget",
+    ),
     ("FfiWgpuRenderPipeline", "FlightWgpuRenderPipeline"),
     (
         "FfiWgpuRenderPipelineDescriptor",

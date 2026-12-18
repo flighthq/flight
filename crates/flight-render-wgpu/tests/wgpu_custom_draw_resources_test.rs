@@ -784,6 +784,30 @@ mod create_wgpu_custom_render_target {
     }
 }
 
+mod create_wgpu_custom_render_target_recorder {
+    use super::*;
+
+    #[test]
+    fn records_for_the_target_and_refuses_another_device() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let other = create_wgpu_render_state_for_test(None);
+        let rgba = wgpu::TextureFormat::Rgba8Unorm;
+        let depth = wgpu::TextureFormat::Depth24PlusStencil8;
+        let color = create_wgpu_attachment_texture(&state, 8, 4, rgba, 1).unwrap();
+        let stencil = create_wgpu_attachment_texture(&state, 8, 4, depth, 1).unwrap();
+        let target = create_wgpu_custom_render_target(&state, &color, &stencil, None).unwrap();
+        let mut recorder = create_wgpu_custom_render_target_recorder(&state, &target).unwrap();
+        assert!(create_wgpu_custom_render_target_recorder(&other, &target).is_none());
+        // The recorder matches the caller draw it is encoded into, and no Flight pass.
+        let mut draw = begin_wgpu_custom_render_target_draw(&mut state, &target, None).unwrap();
+        assert!(encode_wgpu_custom_draw_recorder(&mut draw, &mut recorder));
+        assert!(end_wgpu_custom_render_target_draw(draw));
+        assert!(with_draw(&mut state, |draw| {
+            assert!(!encode_wgpu_custom_draw_recorder(draw, &mut recorder));
+        }));
+    }
+}
+
 mod create_wgpu_render_pipeline_descriptor {
     use super::*;
 

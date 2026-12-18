@@ -31,6 +31,78 @@ fn ffi_resolve_wgpu_caller_value_on<T: std::any::Any + Send + Clone>(token: usiz
     return owner.is_none_or(|owner| std::sync::Arc::ptr_eq(&owner, device)).then_some(value);
 }
 
+#[doc = "flight-ffi contract|Opens a custom draw into a caller-owned target and returns an owned draw token; release it with flight_free_wgpu_custom_draw. The token records commands from any thread through the custom draw command functions, checked against target's formats, extent and sample count; flight_end_wgpu_custom_render_target_draw opens the target's own pass with clear's values, encodes them and submits them. The draw holds no Flight pass and no state claim between calls. NULL state or target, a target made for another state's device, another call holding state, an open render pass on state, a call from inside a custom draw callback, and a contained Rust panic return NULL. clear may be NULL to load every aspect."]
+#[doc = "flight-ffi nullable|clear"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_custom_draw|WgpuCustomDrawToken"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_begin_wgpu_custom_render_target_draw(state: *mut flight_sdk::WgpuRenderState, target: *const FfiWgpuCustomRenderTarget, clear: *const flight_sdk::RenderTargetClear) -> *mut WgpuCustomDrawToken {
+    let Some(_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return std::ptr::null_mut();
+    };
+    let Some(target) = ffi_resolve_wgpu_caller_value::<flight_sdk::WgpuCustomRenderTarget>(target.addr()) else {
+        return std::ptr::null_mut();
+    };
+    let clear = if clear.is_null() { None } else { Some(unsafe { &*clear }.clone()) };
+    let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let state = unsafe { &*state };
+        let recorder = flight_sdk::create_wgpu_custom_render_target_recorder(state, &target)?;
+        return Some((state.device.handle.clone(), recorder));
+    }));
+    let Ok(Some((device, recorder))) = opened else {
+        return std::ptr::null_mut();
+    };
+    let Some(token) = ffi_mint_registry_token(FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG) else {
+        return std::ptr::null_mut();
+    };
+    ffi_wgpu_custom_draws().insert(token, FfiWgpuCustomDrawEntry {
+        scope: FfiWgpuCustomDrawScope::Target(state.addr()),
+        phase: FfiWgpuCustomDrawPhase::Open,
+        device,
+        recorder: Some(recorder),
+        caller: Some((target, clear)),
+    });
+    return std::ptr::without_provenance_mut(token);
+}
+
+#[doc = "flight-ffi contract|Opens a caller-owned target draw's pass on state with its clear values, encodes the recorded commands, submits them on state's queue ahead of Flight's open frame, and returns true. The token becomes an ended tombstone that still needs exactly one flight_free_wgpu_custom_draw. Returns false and keeps the token open, its commands kept, when state is NULL, is not the state the draw was opened on, another call holds it, or a render pass is open on it, so the end can be retried. Returns false and makes the token stale when the device reports a validation error for the submission or a Rust panic is contained. NULL, a token opened on a render pass or lent to a callback, and an unknown, freed, ended or stale token return false."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_end_wgpu_custom_render_target_draw(state: *mut flight_sdk::WgpuRenderState, draw: *mut WgpuCustomDrawToken) -> bool {
+    let token = draw.addr();
+    if !ffi_is_registry_token(token, FFI_WGPU_CUSTOM_DRAW_TOKEN_TAG) {
+        return false;
+    }
+    let Some(_claim) = ffi_claim_wgpu_render_state(state, true) else {
+        return false;
+    };
+    let (mut recorder, target, clear) = {
+        let mut draws = ffi_wgpu_custom_draws();
+        let Some(entry) = draws.get_mut(&token) else {
+            return false;
+        };
+        if entry.scope != FfiWgpuCustomDrawScope::Target(state.addr()) || entry.phase != FfiWgpuCustomDrawPhase::Open {
+            return false;
+        }
+        let (Some(recorder), Some((target, clear))) = (entry.recorder.take(), entry.caller.clone()) else {
+            return false;
+        };
+        entry.phase = FfiWgpuCustomDrawPhase::Busy;
+        (recorder, target, clear)
+    };
+    let submitted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut draw = flight_sdk::begin_wgpu_custom_render_target_draw(unsafe { &mut *state }, &target, clear.as_ref())?;
+        if !flight_sdk::encode_wgpu_custom_draw_recorder(&mut draw, &mut recorder) {
+            return None;
+        }
+        return flight_sdk::end_wgpu_custom_render_target_draw(draw).then_some(());
+    }));
+    let ended = matches!(submitted, Ok(Some(())));
+    if let Some(entry) = ffi_wgpu_custom_draws().get_mut(&token) {
+        entry.phase = if ended { FfiWgpuCustomDrawPhase::Ended } else { FfiWgpuCustomDrawPhase::Stale };
+        entry.caller = None;
+    }
+    return ended;
+}
+
 #[doc = "flight-ffi contract|Creates a render pipeline from descriptor for draw's target and returns an owned registry token. The pipeline matches draw's color and depth-stencil formats and sample count, and tests the stencil against the clip draw sits inside when it is clipped; it can be set on any custom draw whose target and clip state match. The module, layouts and draw must share one device; entry points must exist. draw may be a callback token on its thread or an open explicit token. NULL, forged, expired, wrong-thread or ended draw, NULL descriptor, a freed or foreign module or layout, invalid entry points or vertex layout, a device validation error or a contained panic returns NULL."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_wgpu_render_pipeline|FfiWgpuRenderPipeline"]
 #[unsafe(no_mangle)]

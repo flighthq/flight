@@ -961,8 +961,10 @@ pub unsafe extern "C" fn {ffi_free}(pass: *mut {handle}) {
 
 pub const CUSTOM_DRAW_SYMBOLS: &[&str] = &[
     "flight_begin_wgpu_custom_draw",
+    "flight_begin_wgpu_custom_render_target_draw",
     "flight_draw_wgpu_custom_triangles",
     "flight_end_wgpu_custom_draw",
+    "flight_end_wgpu_custom_render_target_draw",
     "flight_free_wgpu_custom_draw",
     "flight_register_wgpu_custom_node_renderer",
     "flight_create_wgpu_custom_draw_render_pipeline",
@@ -1008,6 +1010,9 @@ enum FfiWgpuCustomDrawScope {
     // Opened by flight_begin_wgpu_custom_draw on this render pass token, which it holds until it is
     // ended or freed.
     Explicit(usize),
+    // Opened by flight_begin_wgpu_custom_render_target_draw on the render state at this address; it
+    // holds no pass, and its own pass opens and submits when the draw ends.
+    Target(usize),
 }
 
 struct FfiWgpuCustomDrawEntry {
@@ -1017,6 +1022,8 @@ struct FfiWgpuCustomDrawEntry {
     device: std::sync::Arc<dyn std::any::Any + Send + Sync>,
     // The draw's validated recording; out of the entry while a command runs on it.
     recorder: Option<flight_sdk::WgpuCustomDrawRecorder>,
+    // A caller-owned target draw's attachments and clear values.
+    caller: Option<(flight_sdk::WgpuCustomRenderTarget, Option<flight_sdk::RenderTargetClear>)>,
 }
 
 // Every live draw token. A critical section only inserts, removes or assigns plain values; pipelines
@@ -1061,7 +1068,7 @@ fn ffi_can_record_wgpu_custom_draw(entry: &FfiWgpuCustomDrawEntry) -> bool {
     }
     return match entry.scope {
         FfiWgpuCustomDrawScope::Callback(thread) => thread == std::thread::current().id(),
-        FfiWgpuCustomDrawScope::Explicit(_) => true,
+        FfiWgpuCustomDrawScope::Explicit(_) | FfiWgpuCustomDrawScope::Target(_) => true,
     };
 }
 
@@ -1106,6 +1113,7 @@ impl FfiWgpuCustomRenderer {
             phase: FfiWgpuCustomDrawPhase::Open,
             device: self.device_handle.clone(),
             recorder: Some(flight_sdk::create_wgpu_custom_draw_recorder(draw)),
+            caller: None,
         });
         scope.token = token;
         (self.callback)(self.ctx as *mut std::ffi::c_void, std::ptr::without_provenance_mut(token));
@@ -1199,6 +1207,7 @@ pub unsafe extern "C" fn flight_begin_wgpu_custom_draw(pass: *mut FfiWgpuRenderP
         phase: FfiWgpuCustomDrawPhase::Open,
         device: handle,
         recorder: Some(recorder),
+        caller: None,
     });
     drop(call);
     return std::ptr::without_provenance_mut(token);
@@ -1296,7 +1305,7 @@ pub unsafe extern "C" fn flight_free_wgpu_custom_draw(draw: *mut WgpuCustomDrawT
     }
     let mut draws = ffi_wgpu_custom_draws();
     let releasable = draws.get(&token).is_some_and(|entry| {
-        matches!(entry.scope, FfiWgpuCustomDrawScope::Explicit(_))
+        matches!(entry.scope, FfiWgpuCustomDrawScope::Explicit(_) | FfiWgpuCustomDrawScope::Target(_))
             && entry.phase != FfiWgpuCustomDrawPhase::Busy
     });
     if releasable {

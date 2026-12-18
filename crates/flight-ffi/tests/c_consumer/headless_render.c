@@ -436,7 +436,9 @@ static int verify_wgpu_texture_descriptors(void *state) {
   CHECK(flight_set_wgpu_texture_descriptor_format(descriptor, 0));
   CHECK(flight_set_wgpu_texture_descriptor_mip_level_count(descriptor, 0));
   CHECK(!flight_set_wgpu_texture_descriptor_dimension(descriptor, 5));
-  CHECK(!flight_set_wgpu_texture_descriptor_format(descriptor, 8));
+  /* 66 is past the code table; 62, depth24plus-stencil8, only attaches to a caller target. */
+  CHECK(!flight_set_wgpu_texture_descriptor_format(descriptor, 66));
+  CHECK(!flight_set_wgpu_texture_descriptor_format(descriptor, 62));
   CHECK(!flight_set_wgpu_texture_descriptor_depth_or_array_layers(descriptor, 0));
   /* A cube needs exactly 6 layers. */
   CHECK(flight_create_wgpu_texture(state, descriptor) == NULL);
