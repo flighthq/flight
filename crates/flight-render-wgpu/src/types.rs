@@ -1131,6 +1131,48 @@ pub struct WgpuCustomSamplerDescriptor {
     pub mipmap_filter: wgpu::MipmapFilterMode,
 }
 
+/// The block compression family a texture format needs and the device feature that enables it
+/// (TS `WgpuCustomTextureCompression`): BC (BC1 to BC7), ETC2 (ETC2 and EAC) and ASTC.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum WgpuCustomTextureCompression {
+    None,
+    Bc,
+    Etc2,
+    Astc,
+}
+
+/// Why `explain_wgpu_texture` accepts or refuses a texture descriptor (TS
+/// `WgpuCustomTextureExplanation`). `missing_compression` names the family a `MissingCompression`
+/// status needs and is `None` otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WgpuCustomTextureExplanation {
+    pub missing_compression: WgpuCustomTextureCompression,
+    pub status: WgpuCustomTextureStatus,
+}
+
+/// Whether a texture descriptor can be created on a device, or the first reason it cannot (TS
+/// `WgpuCustomTextureStatus`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum WgpuCustomTextureStatus {
+    Creatable,
+    /// The layer count does not suit the dimension, a cube is not square, or the dimension is 1D.
+    InvalidShape,
+    /// A side or the layer count is zero or larger than the device's limit.
+    InvalidExtent,
+    /// The mip count is longer than the full chain of the largest side.
+    InvalidMipLevelCount,
+    /// A block-compressed format on a 3D texture.
+    CompressedDimension,
+    /// A block-compressed format whose width or height is not a whole number of blocks.
+    UnalignedCompressedExtent,
+    /// A block-compressed format whose compression family the device does not enable.
+    MissingCompression,
+    /// A depth or stencil format, which only `create_wgpu_attachment_texture` takes.
+    AttachmentOnlyFormat,
+}
+
 /// The caller-owned description of one native texture (TS `WgpuCustomTextureDescriptor`). Plain
 /// data: nothing is allocated on a device until `create_wgpu_texture`. A cube is 6 square layers and
 /// a cube array a multiple of 6; `dimension` is checked against the layer count and shape when a

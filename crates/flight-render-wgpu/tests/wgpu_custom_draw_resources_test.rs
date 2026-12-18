@@ -117,6 +117,21 @@ fn caller_target(
     return create_wgpu_custom_render_target(state, &color, &depth, None).unwrap();
 }
 
+// A render state on a noop device enabling exactly the compression `features` asked for.
+fn state_with_compression(features: wgpu::Features) -> WgpuRenderState {
+    let native = if features.is_empty() {
+        create_test_native_device_without_features()
+    } else {
+        create_test_native_device_with_features(features)
+    };
+    assert_eq!(
+        native.device.features() & features,
+        features,
+        "the noop adapter offers them"
+    );
+    return create_wgpu_render_state(&create_test_wgpu_device(native), Some(&test_default()));
+}
+
 // The detached recorder forms share the draw forms' checks; these cases run each one alone, without
 // a draw, against the target the recorder was created for.
 fn with_recorder(
@@ -2048,6 +2063,106 @@ mod explain_wgpu_sampler_lod_bias {
     }
 }
 
+mod explain_wgpu_texture {
+    use super::*;
+
+    fn explain(
+        state: &WgpuRenderState,
+        width: u32,
+        dimension: wgpu::TextureViewDimension,
+        layers: u32,
+        levels: u32,
+        format: wgpu::TextureFormat,
+    ) -> WgpuCustomTextureExplanation {
+        let descriptor = WgpuCustomTextureDescriptor {
+            depth_or_array_layers: layers,
+            dimension,
+            format: Some(format),
+            height: width,
+            mip_level_count: levels,
+            width,
+        };
+        return explain_wgpu_texture(state, &descriptor);
+    }
+
+    fn status(explanation: WgpuCustomTextureExplanation) -> WgpuCustomTextureStatus {
+        return explanation.status;
+    }
+
+    #[test]
+    fn names_the_first_rule_a_descriptor_breaks() {
+        let state = state_with_compression(wgpu::Features::TEXTURE_COMPRESSION_BC);
+        let d2 = wgpu::TextureViewDimension::D2;
+        let rgba = wgpu::TextureFormat::Rgba8Unorm;
+        let bc1 = wgpu::TextureFormat::Bc1RgbaUnorm;
+        use WgpuCustomTextureStatus as S;
+        assert_eq!(status(explain(&state, 8, d2, 1, 0, rgba)), S::Creatable);
+        assert_eq!(status(explain(&state, 8, d2, 2, 1, rgba)), S::InvalidShape);
+        assert_eq!(
+            status(explain(
+                &state,
+                8,
+                wgpu::TextureViewDimension::D1,
+                1,
+                1,
+                rgba
+            )),
+            S::InvalidShape
+        );
+        assert_eq!(status(explain(&state, 0, d2, 1, 1, rgba)), S::InvalidExtent);
+        assert_eq!(
+            status(explain(&state, 1 << 20, d2, 1, 1, rgba)),
+            S::InvalidExtent
+        );
+        assert_eq!(
+            status(explain(&state, 8, d2, 1, 5, rgba)),
+            S::InvalidMipLevelCount
+        );
+        let depth = wgpu::TextureFormat::Depth32Float;
+        assert_eq!(
+            status(explain(&state, 8, d2, 1, 1, depth)),
+            S::AttachmentOnlyFormat
+        );
+        assert_eq!(status(explain(&state, 8, d2, 1, 4, bc1)), S::Creatable);
+        let d3 = wgpu::TextureViewDimension::D3;
+        assert_eq!(
+            status(explain(&state, 8, d3, 4, 1, bc1)),
+            S::CompressedDimension
+        );
+        assert_eq!(
+            status(explain(&state, 6, d2, 1, 1, bc1)),
+            S::UnalignedCompressedExtent
+        );
+    }
+
+    #[test]
+    fn names_the_compression_family_the_device_lacks() {
+        let state = state_with_compression(wgpu::Features::TEXTURE_COMPRESSION_BC);
+        let d2 = wgpu::TextureViewDimension::D2;
+        let etc2 = explain(&state, 8, d2, 1, 1, wgpu::TextureFormat::Etc2Rgb8Unorm);
+        assert_eq!(
+            etc2,
+            WgpuCustomTextureExplanation {
+                missing_compression: WgpuCustomTextureCompression::Etc2,
+                status: WgpuCustomTextureStatus::MissingCompression,
+            }
+        );
+        let astc = wgpu::TextureFormat::Astc {
+            block: wgpu::AstcBlock::B4x4,
+            channel: wgpu::AstcChannel::Unorm,
+        };
+        let astc = explain(&state, 8, d2, 1, 1, astc);
+        assert_eq!(astc.missing_compression, WgpuCustomTextureCompression::Astc);
+        let bare = state_with_compression(wgpu::Features::empty());
+        let bc = explain(&bare, 8, d2, 1, 1, wgpu::TextureFormat::Bc7RgbaUnorm);
+        assert_eq!(bc.missing_compression, WgpuCustomTextureCompression::Bc);
+        assert_eq!(
+            explain(&state, 8, d2, 1, 1, wgpu::TextureFormat::Rgba8Unorm).missing_compression,
+            WgpuCustomTextureCompression::None
+        );
+    }
+}
+
 mod generate_wgpu_texture_mipmaps {
     use super::*;
 
@@ -2319,21 +2434,19 @@ mod set_wgpu_texture_descriptor_format {
     use super::*;
 
     #[test]
-    fn refuses_depth_and_compressed_formats_without_a_change() {
+    fn sets_any_format_and_leaves_creation_to_explain() {
         let mut descriptor = create_wgpu_texture_descriptor(8, 8).unwrap();
-        assert!(set_wgpu_texture_descriptor_format(
-            &mut descriptor,
-            Some(wgpu::TextureFormat::Rg8Unorm)
-        ));
-        assert!(!set_wgpu_texture_descriptor_format(
-            &mut descriptor,
-            Some(wgpu::TextureFormat::Depth32Float)
-        ));
-        assert!(!set_wgpu_texture_descriptor_format(
-            &mut descriptor,
-            Some(wgpu::TextureFormat::Bc1RgbaUnorm)
-        ));
-        assert_eq!(descriptor.format, Some(wgpu::TextureFormat::Rg8Unorm));
+        for format in [
+            wgpu::TextureFormat::Rg8Unorm,
+            wgpu::TextureFormat::Depth32Float,
+            wgpu::TextureFormat::Bc1RgbaUnorm,
+        ] {
+            assert!(set_wgpu_texture_descriptor_format(
+                &mut descriptor,
+                Some(format)
+            ));
+            assert_eq!(descriptor.format, Some(format));
+        }
         assert!(set_wgpu_texture_descriptor_format(&mut descriptor, None));
         assert_eq!(descriptor.format, None);
     }
@@ -2401,6 +2514,57 @@ mod write_wgpu_texture {
         ));
         assert!(write_wgpu_texture(
             &other, &foreign, 0, 0, 0, 0, 8, 8, 1, &texels, 32, 8
+        ));
+    }
+
+    #[test]
+    fn writes_whole_blocks_of_a_compressed_texture() {
+        let state = state_with_compression(wgpu::Features::TEXTURE_COMPRESSION_BC);
+        let descriptor = WgpuCustomTextureDescriptor {
+            depth_or_array_layers: 1,
+            dimension: wgpu::TextureViewDimension::D2,
+            format: Some(wgpu::TextureFormat::Bc1RgbaUnorm),
+            height: 8,
+            mip_level_count: 1,
+            width: 8,
+        };
+        let texture = create_wgpu_texture(&state, &descriptor).unwrap();
+        assert!(
+            !texture
+                .usage()
+                .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
+        );
+        // 2x2 blocks of 8 bytes: rows of 16 bytes, 2 block rows.
+        let blocks = [0u8; 32];
+        assert!(write_wgpu_texture(
+            &state, &texture, 0, 0, 0, 0, 8, 8, 1, &blocks, 16, 2
+        ));
+        assert!(write_wgpu_texture(
+            &state, &texture, 0, 4, 4, 0, 4, 4, 1, &blocks, 8, 1
+        ));
+        // Off a block boundary, a partial block inside the level, or too few block rows.
+        assert!(!write_wgpu_texture(
+            &state, &texture, 0, 2, 0, 0, 4, 4, 1, &blocks, 8, 1
+        ));
+        assert!(!write_wgpu_texture(
+            &state, &texture, 0, 0, 0, 0, 6, 4, 1, &blocks, 16, 1
+        ));
+        assert!(!write_wgpu_texture(
+            &state, &texture, 0, 0, 0, 0, 8, 8, 1, &blocks, 16, 1
+        ));
+        assert!(!write_wgpu_texture(
+            &state,
+            &texture,
+            0,
+            0,
+            0,
+            0,
+            8,
+            8,
+            1,
+            &blocks[..24],
+            16,
+            2
         ));
     }
 }

@@ -657,62 +657,35 @@ pub fn create_wgpu_shader_module(
 }
 
 /// Creates a native texture on the state's device from `descriptor` (TS `createWgpuTexture`). 2D,
-/// 2D-array and cube textures support sampling, render attachment and copies; a volume (3D) texture
-/// supports sampling and copies. A 2D texture has exactly 1 layer, a cube exactly 6 square layers and
-/// a cube array a positive multiple of 6 square layers. The mip level count may not exceed the full
-/// chain, and every extent must fit the device's limits. An inconsistent descriptor, a 1D dimension,
-/// a device validation error or a contained panic returns `None`.
+/// 2D-array and cube textures in a color format support sampling, render attachment and copies; a
+/// volume (3D) texture, or one in a block-compressed format, supports sampling and copies. A
+/// descriptor `explain_wgpu_texture` does not find creatable, a device validation error or a
+/// contained panic returns `None`.
 pub fn create_wgpu_texture(
     state: &WgpuRenderState,
     descriptor: &WgpuCustomTextureDescriptor,
 ) -> Option<wgpu::Texture> {
+    if explain_wgpu_texture(state, descriptor).status != WgpuCustomTextureStatus::Creatable {
+        return None;
+    }
     let WgpuCustomTextureDescriptor {
         depth_or_array_layers: layers,
         dimension,
         format,
         height,
-        mip_level_count,
         width,
+        ..
     } = *descriptor;
-    let square = width == height;
-    let consistent = match dimension {
-        wgpu::TextureViewDimension::D2 => layers == 1,
-        wgpu::TextureViewDimension::D2Array | wgpu::TextureViewDimension::D3 => true,
-        wgpu::TextureViewDimension::Cube => square && layers == 6,
-        wgpu::TextureViewDimension::CubeArray => square && layers % 6 == 0,
-        wgpu::TextureViewDimension::D1 => false,
-    };
+    let format = format.unwrap_or(state.format);
     let volume = dimension == wgpu::TextureViewDimension::D3;
-    let full_chain = if volume {
-        32 - width.max(height).max(layers).leading_zeros()
-    } else {
-        crate::get_wgpu_mip_level_count(width, height)
-    };
-    let mip_level_count = if mip_level_count == 0 {
-        full_chain
-    } else {
-        mip_level_count
-    };
-    if width == 0 || height == 0 || layers == 0 || !consistent || mip_level_count > full_chain {
-        return None;
-    }
-    let native = get_wgpu_render_state_native_device(state);
-    let limits = native.device.limits();
-    let within_limits = if volume {
-        width.max(height).max(layers) <= limits.max_texture_dimension_3d
-    } else {
-        width.max(height) <= limits.max_texture_dimension_2d
-            && layers <= limits.max_texture_array_layers
-    };
-    if !within_limits {
-        return None;
-    }
+    let mip_level_count = get_wgpu_texture_descriptor_mip_level_count(descriptor);
     let mut usage = wgpu::TextureUsages::COPY_SRC
         | wgpu::TextureUsages::COPY_DST
         | wgpu::TextureUsages::TEXTURE_BINDING;
-    if !volume {
+    if !volume && !format.is_compressed() {
         usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
     }
+    let native = get_wgpu_render_state_native_device(state);
     return validate_wgpu_device_call(&native.device, || {
         return native.device.create_texture(&wgpu::TextureDescriptor {
             label: None,
@@ -728,7 +701,7 @@ pub fn create_wgpu_texture(
             } else {
                 wgpu::TextureDimension::D2
             },
-            format: format.unwrap_or(state.format),
+            format,
             usage,
             view_formats: &[],
         });
@@ -1412,6 +1385,87 @@ pub fn explain_wgpu_sampler_lod_bias(bias: f32) -> String {
     return explanation.to_owned();
 }
 
+/// Explains whether `create_wgpu_texture` would create `descriptor` on the state's device (TS
+/// `explainWgpuTexture`): the first rule it breaks, in the order of `WgpuCustomTextureStatus`, and
+/// the compression family a block-compressed format the device does not enable needs.
+pub fn explain_wgpu_texture(
+    state: &WgpuRenderState,
+    descriptor: &WgpuCustomTextureDescriptor,
+) -> WgpuCustomTextureExplanation {
+    let explain = |status| WgpuCustomTextureExplanation {
+        missing_compression: WgpuCustomTextureCompression::None,
+        status,
+    };
+    let WgpuCustomTextureDescriptor {
+        depth_or_array_layers: layers,
+        dimension,
+        format,
+        height,
+        mip_level_count,
+        width,
+    } = *descriptor;
+    let square = width == height;
+    let shaped = match dimension {
+        wgpu::TextureViewDimension::D2 => layers == 1,
+        wgpu::TextureViewDimension::D2Array | wgpu::TextureViewDimension::D3 => layers >= 1,
+        wgpu::TextureViewDimension::Cube => square && layers == 6,
+        wgpu::TextureViewDimension::CubeArray => square && layers >= 6 && layers % 6 == 0,
+        wgpu::TextureViewDimension::D1 => false,
+    };
+    if !shaped {
+        return explain(WgpuCustomTextureStatus::InvalidShape);
+    }
+    let native = get_wgpu_render_state_native_device(state);
+    let limits = native.device.limits();
+    let volume = dimension == wgpu::TextureViewDimension::D3;
+    let within_limits = if volume {
+        width.max(height).max(layers) <= limits.max_texture_dimension_3d
+    } else {
+        width.max(height) <= limits.max_texture_dimension_2d
+            && layers <= limits.max_texture_array_layers
+    };
+    if width == 0 || height == 0 || !within_limits {
+        return explain(WgpuCustomTextureStatus::InvalidExtent);
+    }
+    let full_chain = if volume {
+        32 - width.max(height).max(layers).leading_zeros()
+    } else {
+        crate::get_wgpu_mip_level_count(width, height)
+    };
+    if mip_level_count > full_chain {
+        return explain(WgpuCustomTextureStatus::InvalidMipLevelCount);
+    }
+    let format = format.unwrap_or(state.format);
+    if format.is_depth_stencil_format() {
+        return explain(WgpuCustomTextureStatus::AttachmentOnlyFormat);
+    }
+    if !format.is_compressed() {
+        return explain(WgpuCustomTextureStatus::Creatable);
+    }
+    if volume {
+        return explain(WgpuCustomTextureStatus::CompressedDimension);
+    }
+    let (block_width, block_height) = format.block_dimensions();
+    if width % block_width != 0 || height % block_height != 0 {
+        return explain(WgpuCustomTextureStatus::UnalignedCompressedExtent);
+    }
+    let needed = format.required_features();
+    if !native.device.features().contains(needed) {
+        let family = if needed.contains(wgpu::Features::TEXTURE_COMPRESSION_BC) {
+            WgpuCustomTextureCompression::Bc
+        } else if needed.contains(wgpu::Features::TEXTURE_COMPRESSION_ETC2) {
+            WgpuCustomTextureCompression::Etc2
+        } else {
+            WgpuCustomTextureCompression::Astc
+        };
+        return WgpuCustomTextureExplanation {
+            missing_compression: family,
+            status: WgpuCustomTextureStatus::MissingCompression,
+        };
+    }
+    return explain(WgpuCustomTextureStatus::Creatable);
+}
+
 // Encodes the draw's own recorded commands at once; always true, so a draw call can return its
 // recording result through it.
 fn flush_wgpu_custom_draw_recorder(draw: &mut WgpuCustomDraw<'_>) -> bool {
@@ -1478,6 +1532,23 @@ pub fn get_wgpu_custom_draw_recorder<'scope>(
     return crate::wgpu_render_pass::get_wgpu_custom_draw_recorder_slot(draw)
         .as_mut()
         .expect("the recorder was just created");
+}
+
+// The descriptor's mip level count, 0 resolved to the full chain of its largest side.
+fn get_wgpu_texture_descriptor_mip_level_count(descriptor: &WgpuCustomTextureDescriptor) -> u32 {
+    if descriptor.mip_level_count != 0 {
+        return descriptor.mip_level_count;
+    }
+    let WgpuCustomTextureDescriptor {
+        depth_or_array_layers: layers,
+        width,
+        height,
+        ..
+    } = *descriptor;
+    if descriptor.dimension == wgpu::TextureViewDimension::D3 {
+        return 32 - width.max(height).max(layers).leading_zeros();
+    }
+    return crate::get_wgpu_mip_level_count(width, height);
 }
 
 fn immediate_data_support(device: &wgpu::Device, size: u32) -> &'static str {
@@ -2296,15 +2367,13 @@ pub fn set_wgpu_texture_descriptor_dimension(
 }
 
 /// Sets the descriptor's texel format, `None` for the render state's own, and returns true (TS
-/// `setWgpuTextureDescriptorFormat`). A depth, stencil or block-compressed format returns false
-/// without a change: such textures cannot be written as texel rows or render their own mip chains.
+/// `setWgpuTextureDescriptorFormat`). `explain_wgpu_texture` says whether a texture in it can be
+/// created: a depth or stencil format only attaches to a caller-owned target, and a block-compressed
+/// one needs its family on the device.
 pub fn set_wgpu_texture_descriptor_format(
     descriptor: &mut WgpuCustomTextureDescriptor,
     format: Option<wgpu::TextureFormat>,
 ) -> bool {
-    if format.is_some_and(|format| format.is_depth_stencil_format() || format.is_compressed()) {
-        return false;
-    }
     descriptor.format = format;
     return true;
 }
@@ -2364,7 +2433,9 @@ pub fn write_wgpu_buffer(
 /// Copies texel rows from `bytes` into one region of one mip level of `texture` through the state's
 /// queue and returns true (TS `writeWgpuTexture`). The region starts at `x`, `y` and layer or depth
 /// slice `z` and spans `width` by `height` texels over `depth_or_layers` slices; `bytes_per_row` and
-/// `rows_per_image` give the source layout, and `bytes` must reach the last texel. The upload is
+/// `rows_per_image` give the source layout, and `bytes` must reach the last texel. A
+/// block-compressed format is written in whole blocks: the region starts on a block boundary and
+/// covers whole blocks unless it reaches the level's edge, and rows count rows of blocks. The upload is
 /// ordered before the state's next submission. An empty or out-of-bounds region, a missing mip level,
 /// a short layout or byte length, a texture from another device, a device validation error or a
 /// contained panic returns false and writes nothing.
@@ -2385,7 +2456,8 @@ pub fn write_wgpu_texture(
     if mip_level >= texture.mip_level_count() || width == 0 || height == 0 || depth_or_layers == 0 {
         return false;
     }
-    let Some(texel_size) = texture.format().block_copy_size(None) else {
+    let format = texture.format();
+    let Some(block_size) = format.block_copy_size(None) else {
         return false;
     };
     if !is_wgpu_texture_region_inside(
@@ -2396,12 +2468,24 @@ pub fn write_wgpu_texture(
     ) {
         return false;
     }
-    let row_length = u64::from(width) * u64::from(texel_size);
-    if u64::from(bytes_per_row) < row_length || rows_per_image < height {
+    // Compressed data is laid out in blocks: the region starts on a block and covers whole blocks,
+    // except where it reaches the level's edge; rows and images count rows of blocks.
+    let (block_width, block_height) = format.block_dimensions();
+    let level_width = (texture.width() >> mip_level).max(1);
+    let level_height = (texture.height() >> mip_level).max(1);
+    let whole = |origin: u32, extent: u32, block: u32, limit: u32| {
+        return origin % block == 0 && (extent % block == 0 || origin + extent == limit);
+    };
+    if !whole(x, width, block_width, level_width) || !whole(y, height, block_height, level_height) {
+        return false;
+    }
+    let block_rows = height.div_ceil(block_height);
+    let row_length = u64::from(width.div_ceil(block_width)) * u64::from(block_size);
+    if u64::from(bytes_per_row) < row_length || rows_per_image < block_rows {
         return false;
     }
     let required = u64::from(bytes_per_row)
-        * (u64::from(rows_per_image) * u64::from(depth_or_layers - 1) + u64::from(height - 1))
+        * (u64::from(rows_per_image) * u64::from(depth_or_layers - 1) + u64::from(block_rows - 1))
         + row_length;
     if (bytes.len() as u64) < required {
         return false;
