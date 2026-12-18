@@ -269,13 +269,9 @@ mod append_wgpu_bind_group_sampler {
     fn appends_a_sampler() {
         let state = create_wgpu_render_state_for_test(None);
         let layout = uniform_layout(&state, false);
-        let sampler = create_wgpu_sampler(
-            &state,
-            wgpu::FilterMode::Nearest,
-            wgpu::MipmapFilterMode::Nearest,
-            wgpu::AddressMode::Repeat,
-        )
-        .unwrap();
+        let sampler_descriptor =
+            create_wgpu_sampler_descriptor(wgpu::FilterMode::Nearest, wgpu::AddressMode::Repeat);
+        let sampler = create_wgpu_sampler(&state, &sampler_descriptor).unwrap();
         let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
         assert!(append_wgpu_bind_group_sampler(&mut descriptor, 1, &sampler));
         assert!(matches!(
@@ -559,13 +555,11 @@ mod create_wgpu_bind_group {
         );
         let layout = create_wgpu_bind_group_layout(&state, &layout_descriptor).unwrap();
         // A linear sampler cannot bind to a non-filtering binding; only the device knows the filter.
-        let sampler = create_wgpu_sampler(
-            &state,
+        let sampler_descriptor = create_wgpu_sampler_descriptor(
             wgpu::FilterMode::Linear,
-            wgpu::MipmapFilterMode::Nearest,
             wgpu::AddressMode::ClampToEdge,
-        )
-        .unwrap();
+        );
+        let sampler = create_wgpu_sampler(&state, &sampler_descriptor).unwrap();
         let mut descriptor = create_wgpu_bind_group_descriptor(&layout);
         append_wgpu_bind_group_sampler(&mut descriptor, 0, &sampler);
         assert!(create_wgpu_bind_group(&state, &descriptor).is_none());
@@ -849,14 +843,64 @@ mod create_wgpu_sampler {
     #[test]
     fn creates_a_sampler_on_the_state_device() {
         let state = create_wgpu_render_state_for_test(None);
-        assert!(
-            create_wgpu_sampler(
-                &state,
-                wgpu::FilterMode::Nearest,
-                wgpu::MipmapFilterMode::Linear,
-                wgpu::AddressMode::MirrorRepeat,
-            )
-            .is_some()
+        let mut descriptor = create_wgpu_sampler_descriptor(
+            wgpu::FilterMode::Nearest,
+            wgpu::AddressMode::MirrorRepeat,
+        );
+        assert!(create_wgpu_sampler(&state, &descriptor).is_some());
+        let linear = wgpu::FilterMode::Linear;
+        assert!(set_wgpu_sampler_descriptor_filters(
+            &mut descriptor,
+            linear,
+            linear,
+            wgpu::MipmapFilterMode::Linear
+        ));
+        assert!(set_wgpu_sampler_descriptor_max_anisotropy(
+            &mut descriptor,
+            16
+        ));
+        assert!(create_wgpu_sampler(&state, &descriptor).is_some());
+    }
+
+    #[test]
+    fn refuses_anisotropy_without_every_filter_linear() {
+        let state = create_wgpu_render_state_for_test(None);
+        let mut descriptor =
+            create_wgpu_sampler_descriptor(wgpu::FilterMode::Linear, wgpu::AddressMode::Repeat);
+        assert!(set_wgpu_sampler_descriptor_max_anisotropy(
+            &mut descriptor,
+            4
+        ));
+        assert!(set_wgpu_sampler_descriptor_filters(
+            &mut descriptor,
+            wgpu::FilterMode::Linear,
+            wgpu::FilterMode::Linear,
+            wgpu::MipmapFilterMode::Nearest
+        ));
+        assert!(create_wgpu_sampler(&state, &descriptor).is_none());
+    }
+}
+
+mod create_wgpu_sampler_descriptor {
+    use super::*;
+
+    #[test]
+    fn filters_every_stage_and_addresses_every_axis_alike() {
+        let descriptor =
+            create_wgpu_sampler_descriptor(wgpu::FilterMode::Linear, wgpu::AddressMode::Repeat);
+        assert_eq!(
+            descriptor,
+            WgpuCustomSamplerDescriptor {
+                address_mode_u: wgpu::AddressMode::Repeat,
+                address_mode_v: wgpu::AddressMode::Repeat,
+                address_mode_w: wgpu::AddressMode::Repeat,
+                lod_max_clamp: 32.0,
+                lod_min_clamp: 0.0,
+                mag_filter: wgpu::FilterMode::Linear,
+                max_anisotropy: 1,
+                min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            }
         );
     }
 }
@@ -1896,6 +1940,17 @@ mod explain_wgpu_immediate_data {
     }
 }
 
+mod explain_wgpu_sampler_lod_bias {
+    use super::*;
+
+    #[test]
+    fn explains_that_webgpu_samplers_take_no_bias() {
+        assert_eq!(explain_wgpu_sampler_lod_bias(0.0), "available");
+        assert_eq!(explain_wgpu_sampler_lod_bias(-0.5), "unsupported");
+        assert_eq!(explain_wgpu_sampler_lod_bias(f32::NAN), "invalid");
+    }
+}
+
 mod generate_wgpu_texture_mipmaps {
     use super::*;
 
@@ -2005,6 +2060,125 @@ mod set_wgpu_render_pipeline_stencil_masks {
         let stencil = descriptor.stencil.unwrap();
         assert_eq!((stencil.read_mask, stencil.write_mask), (0x0f, 0xf0));
         assert_eq!(stencil.front, wgpu::StencilFaceState::IGNORE);
+    }
+}
+
+mod set_wgpu_sampler_descriptor_address_modes {
+    use super::*;
+
+    #[test]
+    fn sets_each_axis() {
+        let mut descriptor =
+            create_wgpu_sampler_descriptor(wgpu::FilterMode::Nearest, wgpu::AddressMode::Repeat);
+        let (clamp, mirror) = (
+            wgpu::AddressMode::ClampToEdge,
+            wgpu::AddressMode::MirrorRepeat,
+        );
+        assert!(set_wgpu_sampler_descriptor_address_modes(
+            &mut descriptor,
+            clamp,
+            mirror,
+            clamp
+        ));
+        assert_eq!(
+            (
+                descriptor.address_mode_u,
+                descriptor.address_mode_v,
+                descriptor.address_mode_w
+            ),
+            (clamp, mirror, clamp)
+        );
+    }
+}
+
+mod set_wgpu_sampler_descriptor_filters {
+    use super::*;
+
+    #[test]
+    fn sets_each_stage() {
+        let mut descriptor =
+            create_wgpu_sampler_descriptor(wgpu::FilterMode::Nearest, wgpu::AddressMode::Repeat);
+        assert!(set_wgpu_sampler_descriptor_filters(
+            &mut descriptor,
+            wgpu::FilterMode::Linear,
+            wgpu::FilterMode::Nearest,
+            wgpu::MipmapFilterMode::Linear
+        ));
+        assert_eq!(
+            (
+                descriptor.mag_filter,
+                descriptor.min_filter,
+                descriptor.mipmap_filter
+            ),
+            (
+                wgpu::FilterMode::Linear,
+                wgpu::FilterMode::Nearest,
+                wgpu::MipmapFilterMode::Linear
+            )
+        );
+    }
+}
+
+mod set_wgpu_sampler_descriptor_lod_bias {
+    use super::*;
+
+    #[test]
+    fn accepts_only_zero() {
+        let mut descriptor =
+            create_wgpu_sampler_descriptor(wgpu::FilterMode::Nearest, wgpu::AddressMode::Repeat);
+        let before = descriptor.clone();
+        assert!(set_wgpu_sampler_descriptor_lod_bias(&mut descriptor, 0.0));
+        assert!(!set_wgpu_sampler_descriptor_lod_bias(&mut descriptor, 1.0));
+        assert_eq!(descriptor, before);
+    }
+}
+
+mod set_wgpu_sampler_descriptor_lod_clamps {
+    use super::*;
+
+    #[test]
+    fn sets_the_range_and_refuses_an_invalid_one_without_a_change() {
+        let mut descriptor =
+            create_wgpu_sampler_descriptor(wgpu::FilterMode::Nearest, wgpu::AddressMode::Repeat);
+        assert!(set_wgpu_sampler_descriptor_lod_clamps(
+            &mut descriptor,
+            1.0,
+            f32::INFINITY
+        ));
+        for (min, max) in [(-1.0, 2.0), (f32::NAN, 2.0), (2.0, 1.0), (0.0, f32::NAN)] {
+            assert!(!set_wgpu_sampler_descriptor_lod_clamps(
+                &mut descriptor,
+                min,
+                max
+            ));
+        }
+        assert_eq!(
+            (descriptor.lod_min_clamp, descriptor.lod_max_clamp),
+            (1.0, f32::INFINITY)
+        );
+    }
+}
+
+mod set_wgpu_sampler_descriptor_max_anisotropy {
+    use super::*;
+
+    #[test]
+    fn accepts_1_to_16() {
+        let mut descriptor =
+            create_wgpu_sampler_descriptor(wgpu::FilterMode::Linear, wgpu::AddressMode::Repeat);
+        assert!(set_wgpu_sampler_descriptor_max_anisotropy(
+            &mut descriptor,
+            8
+        ));
+        assert!(!set_wgpu_sampler_descriptor_max_anisotropy(
+            &mut descriptor,
+            0
+        ));
+        assert!(!set_wgpu_sampler_descriptor_max_anisotropy(
+            &mut descriptor,
+            17
+        ));
+        assert_eq!(descriptor.max_anisotropy, 8);
     }
 }
 

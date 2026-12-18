@@ -1114,6 +1114,23 @@ pub struct WgpuCustomRenderTarget {
     pub target: WgpuCustomDrawTarget,
 }
 
+/// The caller-owned description of one sampler (TS `WgpuCustomSamplerDescriptor`): an address mode
+/// per axis, the magnification, minification and mipmap filters, the maximum anisotropy (1 to 16;
+/// above 1 needs every filter linear) and the clamps on the mip level sampled. WebGPU has no LOD
+/// bias; see `explain_wgpu_sampler_lod_bias`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WgpuCustomSamplerDescriptor {
+    pub address_mode_u: wgpu::AddressMode,
+    pub address_mode_v: wgpu::AddressMode,
+    pub address_mode_w: wgpu::AddressMode,
+    pub lod_max_clamp: f32,
+    pub lod_min_clamp: f32,
+    pub mag_filter: wgpu::FilterMode,
+    pub max_anisotropy: u16,
+    pub min_filter: wgpu::FilterMode,
+    pub mipmap_filter: wgpu::MipmapFilterMode,
+}
+
 /// The caller-owned description of one native texture (TS `WgpuCustomTextureDescriptor`). Plain
 /// data: nothing is allocated on a device until `create_wgpu_texture`. A cube is 6 square layers and
 /// a cube array a multiple of 6; `dimension` is checked against the layer count and shape when a

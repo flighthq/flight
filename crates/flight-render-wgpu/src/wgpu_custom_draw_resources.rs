@@ -586,27 +586,57 @@ pub fn create_wgpu_render_pipeline_descriptor(
     };
 }
 
-/// Creates a sampler on the state's device (TS `createWgpuSampler`); `address_mode` applies to every
-/// axis. A sampler with a linear filter binds only to filtering sampler bindings. A device
-/// validation error or a contained panic returns `None`.
+/// Creates a sampler from `descriptor` on the state's device (TS `createWgpuSampler`). A sampler with
+/// a linear filter binds only to filtering sampler bindings. An anisotropy above 1 with any filter
+/// not linear, a device validation error or a contained panic returns `None`.
 pub fn create_wgpu_sampler(
     state: &WgpuRenderState,
-    filter: wgpu::FilterMode,
-    mipmap_filter: wgpu::MipmapFilterMode,
-    address_mode: wgpu::AddressMode,
+    descriptor: &WgpuCustomSamplerDescriptor,
 ) -> Option<wgpu::Sampler> {
+    let linear = descriptor.mag_filter == wgpu::FilterMode::Linear
+        && descriptor.min_filter == wgpu::FilterMode::Linear
+        && descriptor.mipmap_filter == wgpu::MipmapFilterMode::Linear;
+    if descriptor.max_anisotropy > 1 && !linear {
+        return None;
+    }
     let native = get_wgpu_render_state_native_device(state);
     return validate_wgpu_device_call(&native.device, || {
         return native.device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: address_mode,
-            address_mode_v: address_mode,
-            address_mode_w: address_mode,
-            mag_filter: filter,
-            min_filter: filter,
-            mipmap_filter,
+            address_mode_u: descriptor.address_mode_u,
+            address_mode_v: descriptor.address_mode_v,
+            address_mode_w: descriptor.address_mode_w,
+            mag_filter: descriptor.mag_filter,
+            min_filter: descriptor.min_filter,
+            mipmap_filter: descriptor.mipmap_filter,
+            lod_min_clamp: descriptor.lod_min_clamp,
+            lod_max_clamp: descriptor.lod_max_clamp,
+            anisotropy_clamp: descriptor.max_anisotropy,
             ..wgpu::SamplerDescriptor::default()
         });
     });
+}
+
+/// Creates a sampler descriptor (TS `createWgpuSamplerDescriptor`) filtering with `filter` at every
+/// stage and addressing every axis with `address_mode`, without anisotropy and with mip levels 0 to
+/// 32 reachable.
+pub fn create_wgpu_sampler_descriptor(
+    filter: wgpu::FilterMode,
+    address_mode: wgpu::AddressMode,
+) -> WgpuCustomSamplerDescriptor {
+    return WgpuCustomSamplerDescriptor {
+        address_mode_u: address_mode,
+        address_mode_v: address_mode,
+        address_mode_w: address_mode,
+        lod_max_clamp: 32.0,
+        lod_min_clamp: 0.0,
+        mag_filter: filter,
+        max_anisotropy: 1,
+        min_filter: filter,
+        mipmap_filter: match filter {
+            wgpu::FilterMode::Nearest => wgpu::MipmapFilterMode::Nearest,
+            wgpu::FilterMode::Linear => wgpu::MipmapFilterMode::Linear,
+        },
+    };
 }
 
 /// Compiles WGSL on the state's device (TS `createWgpuShaderModule`). A WGSL error, a device
@@ -1273,6 +1303,20 @@ pub fn explain_wgpu_immediate_data(state: &WgpuRenderState, size: u32) -> String
         .to_owned();
 }
 
+/// Explains whether a sampler accepts `bias` (TS `explainWgpuSamplerLodBias`): "available" for zero,
+/// "unsupported" for any other finite value, since WebGPU samplers have no LOD bias (shift the LOD
+/// clamps, or sample with an explicit bias in WGSL), and "invalid" for a non-finite one.
+pub fn explain_wgpu_sampler_lod_bias(bias: f32) -> String {
+    let explanation = if !bias.is_finite() {
+        "invalid"
+    } else if bias == 0.0 {
+        "available"
+    } else {
+        "unsupported"
+    };
+    return explanation.to_owned();
+}
+
 // Encodes the draw's own recorded commands at once; always true, so a draw call can return its
 // recording result through it.
 fn flush_wgpu_custom_draw_recorder(draw: &mut WgpuCustomDraw<'_>) -> bool {
@@ -1920,6 +1964,73 @@ pub fn set_wgpu_render_pipeline_stencil_masks(
     let stencil = descriptor.stencil.get_or_insert(CALLER_STENCIL_START);
     stencil.read_mask = read_mask;
     stencil.write_mask = write_mask;
+    return true;
+}
+
+/// Sets the address mode of each axis and returns true (TS `setWgpuSamplerDescriptorAddressModes`).
+pub fn set_wgpu_sampler_descriptor_address_modes(
+    descriptor: &mut WgpuCustomSamplerDescriptor,
+    u: wgpu::AddressMode,
+    v: wgpu::AddressMode,
+    w: wgpu::AddressMode,
+) -> bool {
+    descriptor.address_mode_u = u;
+    descriptor.address_mode_v = v;
+    descriptor.address_mode_w = w;
+    return true;
+}
+
+/// Sets the magnification, minification and mipmap filters and returns true (TS
+/// `setWgpuSamplerDescriptorFilters`).
+pub fn set_wgpu_sampler_descriptor_filters(
+    descriptor: &mut WgpuCustomSamplerDescriptor,
+    mag_filter: wgpu::FilterMode,
+    min_filter: wgpu::FilterMode,
+    mipmap_filter: wgpu::MipmapFilterMode,
+) -> bool {
+    descriptor.mag_filter = mag_filter;
+    descriptor.min_filter = min_filter;
+    descriptor.mipmap_filter = mipmap_filter;
+    return true;
+}
+
+/// Accepts only a zero LOD bias, which leaves the descriptor as it is (TS
+/// `setWgpuSamplerDescriptorLodBias`). WebGPU samplers have no LOD bias, so any other value returns
+/// false; `explain_wgpu_sampler_lod_bias` says why.
+pub fn set_wgpu_sampler_descriptor_lod_bias(
+    _descriptor: &mut WgpuCustomSamplerDescriptor,
+    bias: f32,
+) -> bool {
+    return bias == 0.0;
+}
+
+/// Sets the lowest and highest mip level the sampler reaches and returns true (TS
+/// `setWgpuSamplerDescriptorLodClamps`). A negative or non-finite minimum, or a maximum that is NaN
+/// or below the minimum, returns false without a change; an infinite maximum is allowed.
+pub fn set_wgpu_sampler_descriptor_lod_clamps(
+    descriptor: &mut WgpuCustomSamplerDescriptor,
+    min: f32,
+    max: f32,
+) -> bool {
+    if !min.is_finite() || min < 0.0 || max.is_nan() || max < min {
+        return false;
+    }
+    descriptor.lod_min_clamp = min;
+    descriptor.lod_max_clamp = max;
+    return true;
+}
+
+/// Sets the maximum anisotropy, 1 to 16, and returns true (TS
+/// `setWgpuSamplerDescriptorMaxAnisotropy`); above 1 the sampler needs every filter linear when it
+/// is created. Any other value returns false without a change.
+pub fn set_wgpu_sampler_descriptor_max_anisotropy(
+    descriptor: &mut WgpuCustomSamplerDescriptor,
+    max_anisotropy: u16,
+) -> bool {
+    if !(1..=16).contains(&max_anisotropy) {
+        return false;
+    }
+    descriptor.max_anisotropy = max_anisotropy;
     return true;
 }
 
