@@ -52,10 +52,15 @@ function makeBindGroupLayout(): WgpuBindGroupLayout {
   return {} as WgpuBindGroupLayout;
 }
 
+// Maps at once to zeroed contents; a test that needs mapped bytes replaces getMappedRange.
 function makeBuffer(descriptor: WgpuBufferDescriptor): WgpuBuffer {
+  const contents = new ArrayBuffer(descriptor.size);
   return {
     destroy: () => {},
+    getMappedRange: () => contents,
+    mapAsync: () => Promise.resolve(),
     size: descriptor.size,
+    unmap: () => {},
     usage: descriptor.usage,
   } as unknown as WgpuBuffer;
 }

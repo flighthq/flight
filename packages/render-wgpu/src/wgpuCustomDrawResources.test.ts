@@ -25,6 +25,7 @@ import {
   appendWgpuRenderPipelineBindGroupLayout,
   appendWgpuRenderPipelineVertexAttribute,
   appendWgpuRenderPipelineVertexBuffer,
+  copyWgpuTextureToTexture,
   createWgpuAttachmentTexture,
   createWgpuBindGroup,
   createWgpuBindGroupDescriptor,
@@ -46,6 +47,7 @@ import {
   explainWgpuImmediateData,
   explainWgpuSamplerLodBias,
   generateWgpuTextureMipmaps,
+  readWgpuTexture,
   setWgpuCustomDrawBindGroup,
   setWgpuCustomDrawImmediates,
   setWgpuCustomDrawIndexBuffer,
@@ -243,6 +245,38 @@ describe('appendWgpuRenderPipelineVertexBuffer', () => {
     const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
     expect(appendWgpuRenderPipelineVertexBuffer(descriptor, 12, 'instance')).toBe(true);
     expect(descriptor.vertexBuffers).toEqual([{ attributes: [], stepMode: 'instance', stride: 12 }]);
+  });
+});
+
+describe('copyWgpuTextureToTexture', () => {
+  it('copies a region into another texture level and submits it', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const source = rgbaTexture(state, 1);
+    const destination = rgbaTexture(state, 2);
+    const encoder = state.device.createCommandEncoder();
+    vi.spyOn(state.device, 'createCommandEncoder').mockReturnValue(encoder);
+    const copy = vi.spyOn(encoder, 'copyTextureToTexture');
+    const submit = vi.spyOn(state.device.queue, 'submit');
+    expect(copyWgpuTextureToTexture(state, source, 0, 2, 3, 0, destination, 1, 1, 1, 0, 3, 2, 1)).toBe(true);
+    expect(copy.mock.lastCall).toEqual([
+      { mipLevel: 0, origin: { x: 2, y: 3, z: 0 }, texture: source },
+      { mipLevel: 1, origin: { x: 1, y: 1, z: 0 }, texture: destination },
+      { depthOrArrayLayers: 1, height: 2, width: 3 },
+    ]);
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses mismatched, out-of-level and overlapping copies', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const source = rgbaTexture(state, 1);
+    const destination = rgbaTexture(state, 2);
+    const copy = (from: WgpuTexture, to: WgpuTexture, mip: number, x: number, width: number): boolean =>
+      copyWgpuTextureToTexture(state, from, 0, 0, 0, 0, to, mip, x, 0, 0, width, 4, 1);
+    expect(copy(source, destination, 1, 1, 4)).toBe(false);
+    expect(copy(source, destination, 0, 0, 0)).toBe(false);
+    expect(copy(source, source, 0, 2, 4)).toBe(false);
+    const other = createWgpuAttachmentTexture(state, 8, 8, 'rg8unorm', 1)!;
+    expect(copy(source, other, 0, 0, 4)).toBe(false);
   });
 });
 
@@ -621,6 +655,39 @@ describe('generateWgpuTextureMipmaps', () => {
     const volume = createWgpuTexture(state, textureDescriptor('3d', 8, 0, null))!;
     expect(generateWgpuTextureMipmaps(state, volume)).toBe(false);
     expect(submit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('readWgpuTexture', () => {
+  it('packs the padded staging rows tightly into out', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const texture = rgbaTexture(state, 1);
+    const create = vi.spyOn(state.device, 'createBuffer');
+    const out = new Uint8Array(24);
+    const read = readWgpuTexture(state, texture, 0, 5, 6, 0, 3, 2, 1, out);
+    // Two 12-byte rows, each padded to 256 in the staging buffer.
+    const staging = create.mock.results.at(-1)!.value as WgpuBuffer;
+    expect(staging.size).toBe(512);
+    const padded = new Uint8Array(512);
+    padded.set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 0);
+    padded.set([13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24], 256);
+    vi.spyOn(staging, 'getMappedRange').mockReturnValue(padded.buffer);
+    expect(await read).toBe(true);
+    expect([...out]).toEqual(Array.from({ length: 24 }, (_, index) => index + 1));
+  });
+
+  it('refuses regions, formats and buffers it cannot read without touching out', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const texture = rgbaTexture(state, 1);
+    const out = new Uint8Array(64).fill(7);
+    expect(await readWgpuTexture(state, texture, 0, 6, 0, 0, 4, 4, 1, out)).toBe(false);
+    expect(await readWgpuTexture(state, texture, 1, 0, 0, 0, 1, 1, 1, out)).toBe(false);
+    expect(await readWgpuTexture(state, texture, 0, 0, 0, 0, 4, 4, 1, out.subarray(0, 63))).toBe(false);
+    const depth = createWgpuAttachmentTexture(state, 8, 8, 'depth24plus-stencil8', 1)!;
+    expect(await readWgpuTexture(state, depth, 0, 0, 0, 0, 4, 4, 1, out)).toBe(false);
+    const multisampled = createWgpuAttachmentTexture(state, 8, 8, 'rgba8unorm', 4)!;
+    expect(await readWgpuTexture(state, multisampled, 0, 0, 0, 0, 4, 4, 1, out)).toBe(false);
+    expect(out.every((byte) => byte === 7)).toBe(true);
   });
 });
 
@@ -1069,4 +1136,12 @@ function stencilTarget(state: WgpuRenderState): WgpuCustomRenderTarget {
   const color = createWgpuAttachmentTexture(state, 32, 16, state.format, 1)!;
   const depth = createWgpuAttachmentTexture(state, 32, 16, 'depth24plus-stencil8', 1)!;
   return createWgpuCustomRenderTarget(state, color, depth, null)!;
+}
+
+// An 8x8 rgba8unorm texture with `levels` mip levels.
+function rgbaTexture(state: WgpuRenderState, levels: number): WgpuTexture {
+  const descriptor = createWgpuTextureDescriptor(8, 8)!;
+  setWgpuTextureDescriptorFormat(descriptor, 'rgba8unorm');
+  setWgpuTextureDescriptorMipLevelCount(descriptor, levels);
+  return createWgpuTexture(state, descriptor)!;
 }

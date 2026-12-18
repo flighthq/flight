@@ -54,6 +54,7 @@ import {
   WgpuBufferUsage,
   WgpuColorWrite,
   WgpuCustomBufferUsage,
+  WgpuMapMode,
   WgpuShaderStage,
   WgpuTextureUsage,
 } from './contract.render-wgpu-types.ts';
@@ -164,6 +165,65 @@ export function appendWgpuRenderPipelineVertexBuffer(
 // single-sample color one copied from; a multisampled one is only attached. A zero or over-limit extent,
 // a compressed format or another sample count returns null. The browser validates whether the device can
 // render or multisample the format asynchronously, through the device's error scopes.
+// Copies a width by height by depthOrLayers region between two textures and submits the copy on the device
+// queue, ahead of Flight's open frame. Both textures share one format and are single-sample; the source can be
+// copied from and the destination copied to; both regions lie inside their levels, on block boundaries for a
+// compressed format; and a copy within one texture does not overlap itself. A depth or stencil format or
+// anything else returns false and copies nothing.
+export function copyWgpuTextureToTexture(
+  state: WgpuRenderState,
+  source: WgpuTexture,
+  sourceMip: number,
+  sourceX: number,
+  sourceY: number,
+  sourceZ: number,
+  destination: WgpuTexture,
+  destinationMip: number,
+  destinationX: number,
+  destinationY: number,
+  destinationZ: number,
+  width: number,
+  height: number,
+  depthOrLayers: number,
+): boolean {
+  const format = source.format;
+  const extent = [width, height, depthOrLayers] as const;
+  const [blockWidth, blockHeight] = getBlockDimensions(format);
+  const onBlocks = (x: number, y: number): boolean =>
+    x % blockWidth === 0 && y % blockHeight === 0 && width % blockWidth === 0 && height % blockHeight === 0;
+  const overlaps =
+    source === destination &&
+    sourceMip === destinationMip &&
+    sourceZ < destinationZ + depthOrLayers &&
+    destinationZ < sourceZ + depthOrLayers;
+  if (
+    width <= 0 ||
+    height <= 0 ||
+    depthOrLayers <= 0 ||
+    destination.format !== format ||
+    isDepthStencilFormat(format) ||
+    source.sampleCount !== 1 ||
+    destination.sampleCount !== 1 ||
+    (source.usage & WgpuTextureUsage.COPY_SRC) === 0 ||
+    (destination.usage & WgpuTextureUsage.COPY_DST) === 0 ||
+    !isTextureRegionInside(source, sourceMip, [sourceX, sourceY, sourceZ], extent) ||
+    !isTextureRegionInside(destination, destinationMip, [destinationX, destinationY, destinationZ], extent) ||
+    !onBlocks(sourceX, sourceY) ||
+    !onBlocks(destinationX, destinationY) ||
+    overlaps
+  ) {
+    return false;
+  }
+  const encoder = state.device.createCommandEncoder();
+  encoder.copyTextureToTexture(
+    { mipLevel: sourceMip, origin: { x: sourceX, y: sourceY, z: sourceZ }, texture: source },
+    { mipLevel: destinationMip, origin: { x: destinationX, y: destinationY, z: destinationZ }, texture: destination },
+    { depthOrArrayLayers: depthOrLayers, height, width },
+  );
+  state.device.queue.submit([encoder.finish()]);
+  return true;
+}
+
 export function createWgpuAttachmentTexture(
   state: WgpuRenderState,
   width: number,
@@ -648,6 +708,67 @@ export function generateWgpuTextureMipmaps(state: WgpuRenderState, texture: Wgpu
 
 // `offsets` gives one offset per dynamic buffer binding in binding order, each aligned and keeping its
 // range inside its buffer.
+// Reads a width by height by depthOrLayers region of a texture level into `out` as tightly packed rows, layer
+// after layer, exactly as writeWgpuTexture takes them, so a write then a read round-trips. Resolves once the
+// device has finished the work the queue already has; Flight's open frame is not yet submitted, so its draws
+// are not seen. The texture is single-sample, can be copied from, and has an uncompressed color format (read
+// a multisampled target through its resolve). A region outside the level, `out` shorter than the region or
+// anything else resolves false and leaves `out` as it was.
+export async function readWgpuTexture(
+  state: WgpuRenderState,
+  texture: WgpuTexture,
+  mipLevel: number,
+  x: number,
+  y: number,
+  z: number,
+  width: number,
+  height: number,
+  depthOrLayers: number,
+  out: Uint8Array,
+): Promise<boolean> {
+  const texelSize = getTexelByteSize(texture.format);
+  if (
+    texelSize === null ||
+    width <= 0 ||
+    height <= 0 ||
+    depthOrLayers <= 0 ||
+    texture.sampleCount !== 1 ||
+    (texture.usage & WgpuTextureUsage.COPY_SRC) === 0 ||
+    !isTextureRegionInside(texture, mipLevel, [x, y, z], [width, height, depthOrLayers])
+  ) {
+    return false;
+  }
+  const rowLength = width * texelSize;
+  const rows = height * depthOrLayers;
+  if (out.byteLength < rowLength * rows) return false;
+  const paddedRow = Math.ceil(rowLength / 256) * 256;
+  const { device } = state;
+  const staging = device.createBuffer({
+    size: paddedRow * rows,
+    usage: WgpuBufferUsage.COPY_DST | WgpuBufferUsage.MAP_READ,
+  });
+  const encoder = device.createCommandEncoder();
+  encoder.copyTextureToBuffer(
+    { mipLevel, origin: { x, y, z }, texture },
+    { buffer: staging, bytesPerRow: paddedRow, rowsPerImage: height },
+    { depthOrArrayLayers: depthOrLayers, height, width },
+  );
+  device.queue.submit([encoder.finish()]);
+  try {
+    await staging.mapAsync(WgpuMapMode.READ);
+  } catch {
+    staging.destroy();
+    return false;
+  }
+  const view = new Uint8Array(staging.getMappedRange());
+  for (let row = 0; row < rows; row++) {
+    out.set(view.subarray(row * paddedRow, row * paddedRow + rowLength), row * rowLength);
+  }
+  staging.unmap();
+  staging.destroy();
+  return true;
+}
+
 export function setWgpuCustomDrawBindGroup(
   draw: WgpuCustomDraw,
   index: number,
@@ -1170,14 +1291,7 @@ export function writeWgpuTexture(
   if (mipLevel >= texture.mipLevelCount || width <= 0 || height <= 0 || depthOrLayers <= 0) return false;
   const texelSize = getTexelByteSize(texture.format);
   if (texelSize === null) return false;
-  const levelWidth = Math.max(1, texture.width >> mipLevel);
-  const levelHeight = Math.max(1, texture.height >> mipLevel);
-  const levelDepth =
-    texture.dimension === '3d' ? Math.max(1, texture.depthOrArrayLayers >> mipLevel) : texture.depthOrArrayLayers;
-  const fits = (origin: number, extent: number, limit: number): boolean => origin >= 0 && origin + extent <= limit;
-  if (!fits(x, width, levelWidth) || !fits(y, height, levelHeight) || !fits(z, depthOrLayers, levelDepth)) {
-    return false;
-  }
+  if (!isTextureRegionInside(texture, mipLevel, [x, y, z], [width, height, depthOrLayers])) return false;
   const rowLength = width * texelSize;
   if (bytesPerRow < rowLength || rowsPerImage < height) return false;
   const required = bytesPerRow * (rowsPerImage * (depthOrLayers - 1) + (height - 1)) + rowLength;
@@ -1191,8 +1305,20 @@ export function writeWgpuTexture(
   return true;
 }
 
+// The texel block a format copies in: 4x4 for BC, ETC2 and EAC, the spelled size for ASTC, 1x1 otherwise.
+function getBlockDimensions(format: WgpuTextureFormat): readonly [width: number, height: number] {
+  const astc = /^astc-(\d+)x(\d+)/.exec(format);
+  if (astc !== null) return [Number(astc[1]), Number(astc[2])];
+  return isCompressedFormat(format) ? [4, 4] : [1, 1];
+}
+
 // The bytes one texel of an uncompressed color format occupies; null for depth, stencil and
 // block-compressed formats.
+function getTexelByteSize(format: WgpuTextureFormat): number | null {
+  for (const [prefix, size] of TEXEL_BYTE_SIZES) if (format.startsWith(prefix)) return size;
+  return null;
+}
+
 function isCompressedFormat(format: WgpuTextureFormat): boolean {
   return /^(bc|etc2|eac|astc)/.test(format);
 }
@@ -1201,9 +1327,25 @@ function isDepthStencilFormat(format: WgpuTextureFormat): boolean {
   return format.startsWith('depth') || format === 'stencil8';
 }
 
-function getTexelByteSize(format: WgpuTextureFormat): number | null {
-  for (const [prefix, size] of TEXEL_BYTE_SIZES) if (format.startsWith(prefix)) return size;
-  return null;
+// Whether the region at `origin` of `extent` lies inside `mipLevel` of `texture`; a volume's depth shrinks
+// with the level, an array's layer count does not.
+function isTextureRegionInside(
+  texture: Readonly<WgpuTexture>,
+  mipLevel: number,
+  origin: readonly [number, number, number],
+  extent: readonly [number, number, number],
+): boolean {
+  if (!Number.isInteger(mipLevel) || mipLevel < 0 || mipLevel >= texture.mipLevelCount) return false;
+  const levelDepth =
+    texture.dimension === '3d' ? Math.max(1, texture.depthOrArrayLayers >> mipLevel) : texture.depthOrArrayLayers;
+  const limits = [Math.max(1, texture.width >> mipLevel), Math.max(1, texture.height >> mipLevel), levelDepth];
+  return [0, 1, 2].every(
+    (axis) =>
+      Number.isInteger(origin[axis]) &&
+      Number.isInteger(extent[axis]) &&
+      origin[axis] >= 0 &&
+      origin[axis] + extent[axis] <= limits[axis],
+  );
 }
 
 // Uncompressed color formats by spelling prefix, longest-first where prefixes overlap.
