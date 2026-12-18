@@ -25,6 +25,19 @@ fn ffi_with_wgpu_custom_draw_recorder<R>(token: usize, command: impl FnOnce(&mut
     return result.ok();
 }
 
+// Borrows `len` u32 values from C, or an empty slice for a NULL pointer with length 0; a NULL pointer
+// with a non-zero length is refused.
+unsafe fn ffi_wgpu_custom_u32_slice<'a>(values: *const u32, len: usize) -> Option<&'a [u32]> {
+    if len == 0 {
+        return Some(&[]);
+    }
+    if values.is_null() || len > isize::MAX as usize / 4 {
+        return None;
+    }
+    // SAFETY: C passes `len` readable, aligned u32 values that outlive this call.
+    return Some(unsafe { std::slice::from_raw_parts(values, len) });
+}
+
 // The value a caller-resource token names, unless it was issued on another device's state.
 fn ffi_resolve_wgpu_caller_value_on<T: std::any::Any + Send + Clone>(token: usize, device: &std::sync::Arc<dyn std::any::Any + Send + Sync>) -> Option<T> {
     let (owner, value) = ffi_resolve_wgpu_caller_owned::<T>(token)?;
@@ -120,10 +133,42 @@ pub unsafe extern "C" fn flight_draw_wgpu_custom(draw: *mut WgpuCustomDrawToken,
     return ffi_with_wgpu_custom_draw_recorder(draw.addr(), |recorder, _| flight_sdk::draw_wgpu_custom_draw_recorder(recorder, vertex_count, instance_count, first_vertex, first_instance)).unwrap_or(false);
 }
 
+#[doc = "flight-ffi contract|Records a batch of range_count non-indexed draws into a custom draw token and returns true. ranges holds four uint32 values per draw: vertex_count, instance_count, first_vertex, first_instance. The bound state is checked once and every draw as flight_draw_wgpu_custom checks it; one refused draw refuses the whole batch. dynamic_offsets is NULL with offset_count 0, or holds for every draw one offset per dynamic binding of the bound bind groups, in group then binding order: before each draw those groups are rebound at its offsets, each aligned and keeping its binding inside its buffer, and they stay at the last draw's offsets. An empty batch returns true. A NULL, forged, expired, wrong-thread or ended token, a NULL array with a non-zero count, or a batch those checks refuse, returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_draw_wgpu_custom_batch(draw: *mut WgpuCustomDrawToken, ranges: *const u32, range_count: usize, dynamic_offsets: *const u32, offset_count: usize) -> bool {
+    let Some(values) = range_count.checked_mul(4).and_then(|len| unsafe { ffi_wgpu_custom_u32_slice(ranges, len) }) else {
+        return false;
+    };
+    let Some(offsets) = (unsafe { ffi_wgpu_custom_u32_slice(dynamic_offsets, offset_count) }) else {
+        return false;
+    };
+    let draws: Vec<flight_sdk::WgpuCustomDrawRange> = values
+        .chunks_exact(4)
+        .map(|value| flight_sdk::WgpuCustomDrawRange { vertex_count: value[0], instance_count: value[1], first_vertex: value[2], first_instance: value[3] })
+        .collect();
+    return ffi_with_wgpu_custom_draw_recorder(draw.addr(), |recorder, _| flight_sdk::draw_wgpu_custom_draw_recorder_batch(recorder, &draws, offsets)).unwrap_or(false);
+}
+
 #[doc = "flight-ffi contract|Records an indexed draw of index_count indices from first_index, offset by base_vertex, and instance_count instances from first_instance into a custom draw token and returns true. Besides the pipeline, bind group and vertex buffer checks of flight_draw_wgpu_custom, an index buffer must be bound that holds every index read. A NULL, forged, expired, wrong-thread or ended token, or a draw those checks refuse, returns false and records nothing."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_draw_wgpu_custom_indexed(draw: *mut WgpuCustomDrawToken, index_count: u32, instance_count: u32, first_index: u32, base_vertex: i32, first_instance: u32) -> bool {
     return ffi_with_wgpu_custom_draw_recorder(draw.addr(), |recorder, _| flight_sdk::draw_wgpu_custom_draw_recorder_indexed(recorder, index_count, instance_count, first_index, base_vertex, first_instance)).unwrap_or(false);
+}
+
+#[doc = "flight-ffi contract|Records a batch of range_count indexed draws into a custom draw token and returns true. ranges holds five uint32 values per draw: index_count, instance_count, first_index, base_vertex (the bits of an int32), first_instance. The bound state is checked once and every draw as flight_draw_wgpu_custom_indexed checks it: the index range against the bound index buffer's size, since its contents are not known, so base_vertex passes through. One refused draw refuses the whole batch. dynamic_offsets follows flight_draw_wgpu_custom_batch. An empty batch returns true. A NULL, forged, expired, wrong-thread or ended token, a NULL array with a non-zero count, or a batch those checks refuse, returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_draw_wgpu_custom_indexed_batch(draw: *mut WgpuCustomDrawToken, ranges: *const u32, range_count: usize, dynamic_offsets: *const u32, offset_count: usize) -> bool {
+    let Some(values) = range_count.checked_mul(5).and_then(|len| unsafe { ffi_wgpu_custom_u32_slice(ranges, len) }) else {
+        return false;
+    };
+    let Some(offsets) = (unsafe { ffi_wgpu_custom_u32_slice(dynamic_offsets, offset_count) }) else {
+        return false;
+    };
+    let draws: Vec<flight_sdk::WgpuCustomIndexedDrawRange> = values
+        .chunks_exact(5)
+        .map(|value| flight_sdk::WgpuCustomIndexedDrawRange { index_count: value[0], instance_count: value[1], first_index: value[2], base_vertex: value[3] as i32, first_instance: value[4] })
+        .collect();
+    return ffi_with_wgpu_custom_draw_recorder(draw.addr(), |recorder, _| flight_sdk::draw_wgpu_custom_draw_recorder_indexed_batch(recorder, &draws, offsets)).unwrap_or(false);
 }
 
 #[doc = "flight-ffi contract|Records group at index with its dynamic offsets into a custom draw token and returns true. group must come from the draw's device; offsets holds one aligned offset per dynamic binding, in binding order, that keeps each binding inside its buffer. Its layout is matched against the pipeline at draw time. A NULL, forged, expired, wrong-thread or ended token, a NULL, freed or foreign group, a wrong offset count, an unaligned or out-of-range offset, or an index past the device's bind group limit returns false and records nothing."]

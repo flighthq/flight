@@ -686,6 +686,106 @@ static int verify_compressed(void *state, void *target) {
   return 0;
 }
 
+/* Each draw reads its quad's left edge and color from the uniform at its dynamic offset. */
+static const char BATCH_WGSL[] =
+    "struct U { left : f32, color : vec4f };\n"
+    "@group(0) @binding(0) var<uniform> u : U;\n"
+    "@vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {\n"
+    "  let x = select(u.left, u.left + 0.5, i == 1u || i == 2u || i == 4u);\n"
+    "  let y = select(1.0, -1.0, i == 2u || i == 4u || i == 5u);\n"
+    "  return vec4f(x, y, 0.5, 1.0);\n"
+    "}\n"
+    "@fragment fn fs() -> @location(0) vec4f { return u.color; }\n";
+
+/* Batched draws on a 16x4 caller target. A uniform buffer holds three slots 256 bytes apart (left
+ * edge -1, -0.5, 0; red, green, blue). One non-indexed batch draws two quads at offsets 0 and 256 and
+ * one indexed batch the third at 512, so the first three quarters read red, green and blue and the
+ * last keeps the clear. A wrong offset count, a misaligned offset, an overrunning range or a NULL
+ * array with a non-zero count refuses the whole batch. */
+static int verify_batch(void *state) {
+  const uint32_t width = 16;
+  void *color = flight_create_wgpu_attachment_texture(state, width, 4, 0, 1);
+  void *depth = flight_create_wgpu_attachment_texture(state, width, 4, 62, 1);
+  CHECK(color != NULL && depth != NULL);
+  FlightWgpuCustomRenderTarget *caller = flight_create_wgpu_custom_render_target(state, color, depth, NULL);
+  CHECK(caller != NULL);
+  FlightWgpuBuffer *uniform = flight_create_wgpu_buffer(state, 768, 4);
+  FlightWgpuBuffer *indices = flight_create_wgpu_buffer(state, 24, 2);
+  CHECK(uniform != NULL && indices != NULL);
+  static const float SLOTS[3][8] = {
+      {-1.0f, 0, 0, 0, 1, 0, 0, 1}, {-0.5f, 0, 0, 0, 0, 1, 0, 1}, {0.0f, 0, 0, 0, 0, 0, 1, 1}};
+  for (int slot = 0; slot < 3; slot++) {
+    CHECK(flight_write_wgpu_buffer(state, uniform, (uint64_t)slot * 256, (void *)SLOTS[slot], sizeof SLOTS[slot]));
+  }
+  static const uint32_t INDICES[6] = {0, 1, 2, 3, 4, 5};
+  CHECK(flight_write_wgpu_buffer(state, indices, 0, (void *)INDICES, sizeof INDICES));
+
+  FlightWgpuBindGroupLayoutDescriptor *layout_descriptor = flight_create_wgpu_bind_group_layout_descriptor();
+  CHECK(layout_descriptor != NULL && flight_append_wgpu_bind_group_layout_buffer(layout_descriptor, 0, 1 | 2, false, true));
+  FlightWgpuBindGroupLayout *layout = flight_create_wgpu_bind_group_layout(state, layout_descriptor);
+  flight_free_wgpu_bind_group_layout_descriptor(layout_descriptor);
+  CHECK(layout != NULL);
+  FlightWgpuBindGroupDescriptor *group_descriptor = flight_create_wgpu_bind_group_descriptor(layout);
+  CHECK(group_descriptor != NULL && flight_append_wgpu_bind_group_buffer(group_descriptor, 0, uniform, 0, 32));
+  FlightWgpuBindGroup *group = flight_create_wgpu_bind_group(state, group_descriptor);
+  flight_free_wgpu_bind_group_descriptor(group_descriptor);
+  CHECK(group != NULL);
+  FlightWgpuShaderModule *module = flight_create_wgpu_shader_module(state, BATCH_WGSL);
+  CHECK(module != NULL);
+  FlightWgpuRenderPipelineDescriptor *descriptor = flight_create_wgpu_render_pipeline_descriptor(module, "vs", "fs");
+  CHECK(descriptor != NULL && flight_append_wgpu_render_pipeline_bind_group_layout(descriptor, layout));
+
+  void *clear = flight_create_render_target_clear_color(0.0f, 0.0f, 0.0f, 1.0f);
+  CHECK(clear != NULL);
+  FlightWgpuCustomDrawHandle *draw = flight_begin_wgpu_custom_render_target_draw(state, caller, clear);
+  flight_free_render_target_clear(clear);
+  CHECK(draw != NULL);
+  FlightWgpuRenderPipeline *pipeline = flight_create_wgpu_custom_draw_render_pipeline(draw, descriptor);
+  flight_free_wgpu_render_pipeline_descriptor(descriptor);
+  CHECK(pipeline != NULL && flight_set_wgpu_custom_draw_pipeline(draw, pipeline));
+  uint32_t first_offset = 0;
+  CHECK(flight_set_wgpu_custom_draw_bind_group(draw, 0, group, &first_offset, 1));
+  CHECK(flight_set_wgpu_custom_draw_index_buffer(draw, indices, 1, 0));
+
+  uint32_t ranges[8] = {6, 1, 0, 0, 6, 1, 0, 0};
+  uint32_t offsets[2] = {0, 256};
+  CHECK(!flight_draw_wgpu_custom_batch(draw, ranges, 2, offsets, 1));
+  uint32_t misaligned[2] = {0, 4};
+  CHECK(!flight_draw_wgpu_custom_batch(draw, ranges, 2, misaligned, 2));
+  uint32_t overrun[5] = {7, 1, 0, 0, 0};
+  CHECK(!flight_draw_wgpu_custom_indexed_batch(draw, overrun, 1, NULL, 0));
+  CHECK(!flight_draw_wgpu_custom_batch(draw, NULL, 2, NULL, 0));
+  CHECK(flight_draw_wgpu_custom_batch(draw, NULL, 0, NULL, 0));
+  CHECK(flight_draw_wgpu_custom_batch(draw, ranges, 2, offsets, 2));
+  uint32_t indexed[5] = {6, 1, 0, 0, 0};
+  uint32_t third = 512;
+  CHECK(flight_draw_wgpu_custom_indexed_batch(draw, indexed, 1, &third, 1));
+  CHECK(flight_end_wgpu_custom_render_target_draw(state, draw));
+  flight_free_wgpu_custom_draw(draw);
+
+  uint8_t row[64] = {0};
+  CHECK(flight_read_wgpu_texture(state, color, 0, 0, 0, 0, width, 1, 1, row, sizeof row));
+  static const uint8_t EXPECTED[4][4] = {{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}, {0, 0, 0, 255}};
+  for (int quarter = 0; quarter < 4; quarter++) {
+    const uint8_t *pixel = row + (quarter * 4 + 2) * 4;
+    if (memcmp(pixel, EXPECTED[quarter], 4) != 0) {
+      fprintf(stderr, "quarter %d: %u %u %u %u\n", quarter, pixel[0], pixel[1], pixel[2], pixel[3]);
+      return 1;
+    }
+  }
+
+  flight_free_wgpu_render_pipeline(pipeline);
+  flight_free_wgpu_shader_module(module);
+  flight_free_wgpu_bind_group(group);
+  flight_free_wgpu_bind_group_layout(layout);
+  flight_free_wgpu_buffer(indices);
+  flight_free_wgpu_buffer(uniform);
+  flight_free_wgpu_custom_render_target(caller);
+  flight_free_wgpu_texture_handle(depth);
+  flight_free_wgpu_texture_handle(color);
+  return 0;
+}
+
 int main(void) {
   FlightHeadlessHost *host = flight_create_headless_host(NULL);
   if (host == NULL) {
@@ -723,6 +823,9 @@ int main(void) {
   }
   if (!failed) {
     failed = verify_compressed(state, target);
+  }
+  if (!failed) {
+    failed = verify_batch(state);
   }
 
   flight_destroy_headless_host(host);
