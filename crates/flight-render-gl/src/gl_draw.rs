@@ -119,34 +119,8 @@ pub fn apply_gl_sampler_state(
             gl_texture_wrap_value(sampler.wrap_v) as i32,
         );
 
-        let anisotropy_supported = {
-            let mut context = state.context_state.runtime_state.borrow_mut();
-            match context.anisotropy_extension {
-                Some(value) => value,
-                None => {
-                    let value = state
-                        .gl
-                        .supported_extensions()
-                        .contains("GL_EXT_texture_filter_anisotropic")
-                        || state
-                            .gl
-                            .supported_extensions()
-                            .contains("EXT_texture_filter_anisotropic");
-                    context.anisotropy_extension = Some(value);
-                    if value {
-                        const MAX_TEXTURE_MAX_ANISOTROPY_EXT: u32 = 0x84ff;
-                        context.max_anisotropy = state
-                            .gl
-                            .get_parameter_f32(MAX_TEXTURE_MAX_ANISOTROPY_EXT)
-                            .max(1.0);
-                    }
-                    value
-                }
-            }
-        };
-        if anisotropy_supported {
+        if let Some(maximum) = resolve_gl_max_anisotropy(state) {
             const TEXTURE_MAX_ANISOTROPY_EXT: u32 = 0x84fe;
-            let maximum = state.context_state.runtime_state.borrow().max_anisotropy;
             state.gl.tex_parameter_f32(
                 glow::TEXTURE_2D,
                 TEXTURE_MAX_ANISOTROPY_EXT,
@@ -776,6 +750,33 @@ pub fn register_gl_blend_mode(
         blend_mode,
         realization,
     ));
+}
+
+// The context's largest texture anisotropy when it reports anisotropic filtering, detected once and
+// kept on the context's runtime state; None without the extension.
+pub(crate) fn resolve_gl_max_anisotropy(state: &GlRenderState) -> Option<f32> {
+    let mut context = state.context_state.runtime_state.borrow_mut();
+    let supported = match context.anisotropy_extension {
+        Some(value) => value,
+        None => {
+            let extensions = state.gl.supported_extensions();
+            let value = extensions.contains("GL_EXT_texture_filter_anisotropic")
+                || extensions.contains("EXT_texture_filter_anisotropic");
+            context.anisotropy_extension = Some(value);
+            if value {
+                const MAX_TEXTURE_MAX_ANISOTROPY_EXT: u32 = 0x84ff;
+                // SAFETY: a limit query on the context's owning thread.
+                context.max_anisotropy = unsafe {
+                    state
+                        .gl
+                        .get_parameter_f32(MAX_TEXTURE_MAX_ANISOTROPY_EXT)
+                        .max(1.0)
+                };
+            }
+            value
+        }
+    };
+    return supported.then_some(context.max_anisotropy);
 }
 
 #[allow(clippy::too_many_arguments)]

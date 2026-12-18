@@ -433,15 +433,21 @@ export function createGlCustomRenderTarget(
   return target;
 }
 
-// Creates a sampler. A maximum anisotropy above 1 needs EXT_texture_filter_anisotropic and is clamped
-// to the context's limit. WebGL 2 has no LOD bias, so a non-zero bias is refused, as are an anisotropy
-// below 1, a negative minimum LOD and a maximum below the minimum. An infinite maximum LOD is allowed.
+// Creates a sampler. A maximum anisotropy above 1 needs every filter linear and
+// EXT_texture_filter_anisotropic, and is clamped to the context's limit. An anisotropy outside 1 to 16, a
+// negative or non-finite minimum LOD or a maximum below the minimum is refused; an infinite maximum LOD
+// is allowed. Samplers have no LOD bias: sample with an explicit bias in the shader (see
+// explainGlCustomSamplerLodBias).
 export function createGlCustomSampler(
   state: GlRenderState,
   descriptor: Readonly<GlCustomSamplerDescriptor>,
 ): GlCustomSampler | null {
-  if (descriptor.lodBias !== 0 || !(descriptor.maxAnisotropy >= 1)) return null;
-  if (!(descriptor.lodMinClamp >= 0) || !(descriptor.lodMaxClamp >= descriptor.lodMinClamp)) return null;
+  const anisotropy = descriptor.maxAnisotropy;
+  if (!Number.isInteger(anisotropy) || anisotropy < 1 || anisotropy > 16) return null;
+  const linear =
+    descriptor.magFilter === 'linear' && descriptor.minFilter === 'linear' && descriptor.mipmapFilter === 'linear';
+  if (anisotropy > 1 && !linear) return null;
+  if (!canSetGlCustomSamplerLodClamps(descriptor.lodMinClamp, descriptor.lodMaxClamp)) return null;
   const gl = state.gl;
   let maxAnisotropy = 1;
   if (descriptor.maxAnisotropy > 1) {
@@ -471,7 +477,7 @@ export function createGlCustomSampler(
 }
 
 // Creates a sampler descriptor filtering with `filter` at every stage and addressing every axis with
-// `addressMode`, without anisotropy or LOD bias and with every mip level reachable.
+// `addressMode`, without anisotropy and with mip levels 0 to 32 reachable.
 export function createGlCustomSamplerDescriptor(
   filter: GlCustomFilterMode,
   addressMode: GlCustomAddressMode,
@@ -480,8 +486,7 @@ export function createGlCustomSamplerDescriptor(
     addressModeU: addressMode,
     addressModeV: addressMode,
     addressModeW: addressMode,
-    lodBias: 0,
-    lodMaxClamp: Infinity,
+    lodMaxClamp: 32,
     lodMinClamp: 0,
     magFilter: filter,
     maxAnisotropy: 1,
@@ -684,6 +689,14 @@ export function drawGlCustomIndexed(
     instanceCount,
   );
   return true;
+}
+
+// Explains whether a sampler accepts `bias`: 'available' for zero, 'unsupported' for any other finite
+// value, since samplers have no LOD bias on WebGL 2 or WebGPU (shift the LOD clamps, or sample with an
+// explicit bias in the shader), and 'invalid' for a non-finite one.
+export function explainGlCustomSamplerLodBias(bias: number): string {
+  if (!Number.isFinite(bias)) return 'invalid';
+  return bias === 0 ? 'available' : 'unsupported';
 }
 
 // Why createGlCustomShaderProgram refuses these sources: the compile or link log, or null when they
@@ -1117,6 +1130,63 @@ export function setGlCustomRenderPipelineStencilMasks(
   return true;
 }
 
+// Sets the address mode of each axis.
+export function setGlCustomSamplerDescriptorAddressModes(
+  descriptor: GlCustomSamplerDescriptor,
+  u: GlCustomAddressMode,
+  v: GlCustomAddressMode,
+  w: GlCustomAddressMode,
+): boolean {
+  descriptor.addressModeU = u;
+  descriptor.addressModeV = v;
+  descriptor.addressModeW = w;
+  return true;
+}
+
+// Sets the magnification, minification and mipmap filters.
+export function setGlCustomSamplerDescriptorFilters(
+  descriptor: GlCustomSamplerDescriptor,
+  magFilter: GlCustomFilterMode,
+  minFilter: GlCustomFilterMode,
+  mipmapFilter: GlCustomFilterMode,
+): boolean {
+  descriptor.magFilter = magFilter;
+  descriptor.minFilter = minFilter;
+  descriptor.mipmapFilter = mipmapFilter;
+  return true;
+}
+
+// Accepts only a zero LOD bias, which leaves the descriptor as it is. Samplers have no LOD bias on WebGL
+// 2 or WebGPU, so any other value returns false; explainGlCustomSamplerLodBias says why.
+export function setGlCustomSamplerDescriptorLodBias(_descriptor: GlCustomSamplerDescriptor, bias: number): boolean {
+  return bias === 0;
+}
+
+// Sets the lowest and highest mip level the sampler reaches. A negative or non-finite minimum, or a
+// maximum that is NaN or below the minimum, returns false without a change; an infinite maximum is
+// allowed.
+export function setGlCustomSamplerDescriptorLodClamps(
+  descriptor: GlCustomSamplerDescriptor,
+  min: number,
+  max: number,
+): boolean {
+  if (!canSetGlCustomSamplerLodClamps(min, max)) return false;
+  descriptor.lodMinClamp = min;
+  descriptor.lodMaxClamp = max;
+  return true;
+}
+
+// Sets the maximum anisotropy, 1 to 16; above 1 the sampler needs every filter linear when it is
+// created. Any other value returns false without a change.
+export function setGlCustomSamplerDescriptorMaxAnisotropy(
+  descriptor: GlCustomSamplerDescriptor,
+  maxAnisotropy: number,
+): boolean {
+  if (!Number.isInteger(maxAnisotropy) || maxAnisotropy < 1 || maxAnisotropy > 16) return false;
+  descriptor.maxAnisotropy = maxAnisotropy;
+  return true;
+}
+
 // Copies `bytes` into `buffer` at `offset`. `offset` and the byte length are multiples of 4 and stay
 // inside the buffer; an empty write is refused.
 export function writeGlCustomBuffer(
@@ -1326,6 +1396,12 @@ function bindGlCustomVertexInput(
     }
   }
   return true;
+}
+
+// Whether a sampler's LOD clamps are valid: a finite, non-negative minimum and a maximum no lower than
+// it, which may be infinite.
+function canSetGlCustomSamplerLodClamps(min: number, max: number): boolean {
+  return Number.isFinite(min) && min >= 0 && !Number.isNaN(max) && max >= min;
 }
 
 function cloneGlCustomRenderPipelineDescriptor(

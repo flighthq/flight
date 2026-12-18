@@ -252,11 +252,11 @@ export interface GlCustomSamplerDescriptor {
   addressModeU: GlCustomAddressMode;
   addressModeV: GlCustomAddressMode;
   addressModeW: GlCustomAddressMode;
-  lodBias: number;
   lodMaxClamp: number;
   lodMinClamp: number;
   magFilter: GlCustomFilterMode;
-  // 1 samples without anisotropy; larger values need the anisotropic filtering extension.
+  // 1 to 16; 1 samples without anisotropy. Above 1 the sampler needs every filter linear and the
+  // anisotropic filtering extension, and is clamped to the context's limit.
   maxAnisotropy: number;
   minFilter: GlCustomFilterMode;
   mipmapFilter: GlCustomFilterMode;

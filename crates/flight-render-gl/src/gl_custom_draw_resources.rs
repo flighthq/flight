@@ -25,6 +25,7 @@ use glow::{
 use flight_texture_formats::TextureContainerFormat;
 
 use crate::gl_compressed_texture::get_gl_astc_srgb_format;
+use crate::gl_draw::resolve_gl_max_anisotropy;
 use crate::{
     GlCustomDraw, GlDeleteQueue, GlDeletion, GlRenderState, GlTextureRenderTarget,
     create_gl_program, get_gl_compressed_texture_format, get_gl_custom_draw_render_state,
@@ -238,11 +239,11 @@ pub struct GlCustomSamplerDescriptor {
     pub address_mode_u: GlCustomAddressMode,
     pub address_mode_v: GlCustomAddressMode,
     pub address_mode_w: GlCustomAddressMode,
-    /// 1 samples without anisotropy; larger values need the anisotropic filtering extension.
-    pub max_anisotropy: f32,
+    /// 1 to 16; 1 samples without anisotropy. Above 1 the sampler needs every filter linear and
+    /// the anisotropic filtering extension, and is clamped to the context's limit.
+    pub max_anisotropy: u16,
     pub lod_min_clamp: f32,
     pub lod_max_clamp: f32,
-    pub lod_bias: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -913,33 +914,29 @@ pub fn create_gl_custom_render_target(
     });
 }
 
-/// Creates a sampler. A maximum anisotropy above 1 needs the anisotropic filtering extension and
-/// is clamped to the context's limit. A non-finite LOD bias, an anisotropy below 1, a negative
-/// minimum LOD or a maximum below the minimum is refused. An infinite maximum LOD is allowed.
+/// Creates a sampler (TS `createGlCustomSampler`). A maximum anisotropy above 1 needs every filter
+/// linear and the anisotropic filtering extension, and is clamped to the context's limit. An
+/// anisotropy outside 1 to 16, a negative or non-finite minimum LOD or a maximum below the minimum
+/// is refused; an infinite maximum LOD is allowed. Samplers have no LOD bias: sample with an
+/// explicit bias in the shader (see `explain_gl_custom_sampler_lod_bias`).
 pub fn create_gl_custom_sampler(
     state: &GlRenderState,
     descriptor: &GlCustomSamplerDescriptor,
 ) -> Option<GlCustomSampler> {
-    if !descriptor.lod_bias.is_finite()
-        || descriptor
-            .max_anisotropy
-            .partial_cmp(&1.0)
-            .is_none_or(|order| order.is_lt())
-        || descriptor
-            .lod_min_clamp
-            .partial_cmp(&0.0)
-            .is_none_or(|order| order.is_lt())
-        || descriptor
-            .lod_max_clamp
-            .partial_cmp(&descriptor.lod_min_clamp)
-            .is_none_or(|order| order.is_lt())
+    let linear = descriptor.mag_filter == GlCustomFilterMode::Linear
+        && descriptor.min_filter == GlCustomFilterMode::Linear
+        && descriptor.mipmap_filter == GlCustomFilterMode::Linear;
+    if !(1..=16).contains(&descriptor.max_anisotropy)
+        || (descriptor.max_anisotropy > 1 && !linear)
+        || !can_set_gl_custom_sampler_lod_clamps(descriptor.lod_min_clamp, descriptor.lod_max_clamp)
     {
         return None;
     }
-    let max_anisotropy = state.context_state.runtime_state.borrow().max_anisotropy;
-    if descriptor.max_anisotropy > 1.0 && max_anisotropy <= 1.0 {
-        return None;
-    }
+    let max_anisotropy = if descriptor.max_anisotropy > 1 {
+        resolve_gl_max_anisotropy(state)?
+    } else {
+        1.0
+    };
     let gl = &state.gl;
     let min_filter = match (descriptor.min_filter, descriptor.mipmap_filter) {
         (GlCustomFilterMode::Nearest, GlCustomFilterMode::Nearest) => glow::NEAREST_MIPMAP_NEAREST,
@@ -971,18 +968,15 @@ pub fn create_gl_custom_sampler(
             glow::TEXTURE_WRAP_R,
             get_address_mode_value(descriptor.address_mode_w) as i32,
         );
-        if descriptor.max_anisotropy > 1.0 {
+        if descriptor.max_anisotropy > 1 {
             gl.sampler_parameter_f32(
                 sampler,
                 glow::TEXTURE_MAX_ANISOTROPY_EXT,
-                descriptor.max_anisotropy.min(max_anisotropy),
+                f32::from(descriptor.max_anisotropy).min(max_anisotropy),
             );
         }
         gl.sampler_parameter_f32(sampler, glow::TEXTURE_MIN_LOD, descriptor.lod_min_clamp);
         gl.sampler_parameter_f32(sampler, glow::TEXTURE_MAX_LOD, descriptor.lod_max_clamp);
-        if descriptor.lod_bias != 0.0 {
-            gl.sampler_parameter_f32(sampler, glow::TEXTURE_LOD_BIAS, descriptor.lod_bias);
-        }
         sampler
     };
     return Some(GlCustomSampler {
@@ -994,8 +988,8 @@ pub fn create_gl_custom_sampler(
 }
 
 /// Creates a sampler descriptor (TS `createGlCustomSamplerDescriptor`) filtering with `filter` at
-/// every stage and addressing every axis with `address_mode`, without anisotropy or LOD bias and
-/// with every mip level reachable.
+/// every stage and addressing every axis with `address_mode`, without anisotropy and with mip
+/// levels 0 to 32 reachable.
 pub fn create_gl_custom_sampler_descriptor(
     filter: GlCustomFilterMode,
     address_mode: GlCustomAddressMode,
@@ -1004,11 +998,10 @@ pub fn create_gl_custom_sampler_descriptor(
         address_mode_u: address_mode,
         address_mode_v: address_mode,
         address_mode_w: address_mode,
-        lod_bias: 0.0,
-        lod_max_clamp: f32::INFINITY,
+        lod_max_clamp: 32.0,
         lod_min_clamp: 0.0,
         mag_filter: filter,
-        max_anisotropy: 1.0,
+        max_anisotropy: 1,
         min_filter: filter,
         mipmap_filter: filter,
     };
@@ -1551,6 +1544,12 @@ pub(crate) fn can_set_gl_custom_pipeline(
     return limits.caller_stencil || !uses_gl_custom_stencil(&pipeline.object.descriptor);
 }
 
+// Whether a sampler's LOD clamps are valid: a finite, non-negative minimum and a maximum no lower
+// than it, which may be infinite.
+fn can_set_gl_custom_sampler_lod_clamps(min: f32, max: f32) -> bool {
+    return min.is_finite() && min >= 0.0 && !max.is_nan() && max >= min;
+}
+
 // Whether a scissor rectangle from the target's top-left corner lies inside the target.
 pub(crate) fn can_set_gl_custom_scissor_rect(
     limits: &GlCustomDrawLimits,
@@ -1873,6 +1872,21 @@ fn enqueue_gl_custom_deletion(delete_queue: &GlDeleteQueue, deletion: GlDeletion
     if delete_queue.1.load(std::sync::atomic::Ordering::Acquire) {
         delete_queue.0.lock().unwrap().push(deletion);
     }
+}
+
+/// Explains whether a sampler accepts `bias` (TS `explainGlCustomSamplerLodBias`): "available" for
+/// zero, "unsupported" for any other finite value, since samplers have no LOD bias on WebGL 2 or
+/// WebGPU (shift the LOD clamps, or sample with an explicit bias in the shader), and "invalid" for a
+/// non-finite one.
+pub fn explain_gl_custom_sampler_lod_bias(bias: f32) -> String {
+    let explanation = if !bias.is_finite() {
+        "invalid"
+    } else if bias == 0.0 {
+        "available"
+    } else {
+        "unsupported"
+    };
+    return explanation.to_owned();
 }
 
 pub fn explain_gl_custom_shader_program(
@@ -3088,6 +3102,74 @@ pub fn set_gl_custom_render_pipeline_stencil_masks(
     }
     descriptor.stencil_read_mask = read_mask;
     descriptor.stencil_write_mask = write_mask;
+    return true;
+}
+
+/// Sets the address mode of each axis and returns true (TS
+/// `setGlCustomSamplerDescriptorAddressModes`).
+pub fn set_gl_custom_sampler_descriptor_address_modes(
+    descriptor: &mut GlCustomSamplerDescriptor,
+    u: GlCustomAddressMode,
+    v: GlCustomAddressMode,
+    w: GlCustomAddressMode,
+) -> bool {
+    descriptor.address_mode_u = u;
+    descriptor.address_mode_v = v;
+    descriptor.address_mode_w = w;
+    return true;
+}
+
+/// Sets the magnification, minification and mipmap filters and returns true (TS
+/// `setGlCustomSamplerDescriptorFilters`).
+pub fn set_gl_custom_sampler_descriptor_filters(
+    descriptor: &mut GlCustomSamplerDescriptor,
+    mag_filter: GlCustomFilterMode,
+    min_filter: GlCustomFilterMode,
+    mipmap_filter: GlCustomFilterMode,
+) -> bool {
+    descriptor.mag_filter = mag_filter;
+    descriptor.min_filter = min_filter;
+    descriptor.mipmap_filter = mipmap_filter;
+    return true;
+}
+
+/// Accepts only a zero LOD bias, which leaves the descriptor as it is (TS
+/// `setGlCustomSamplerDescriptorLodBias`). Samplers have no LOD bias on WebGL 2 or WebGPU, so any
+/// other value returns false; `explain_gl_custom_sampler_lod_bias` says why.
+pub fn set_gl_custom_sampler_descriptor_lod_bias(
+    _descriptor: &mut GlCustomSamplerDescriptor,
+    bias: f32,
+) -> bool {
+    return bias == 0.0;
+}
+
+/// Sets the lowest and highest mip level the sampler reaches and returns true (TS
+/// `setGlCustomSamplerDescriptorLodClamps`). A negative or non-finite minimum, or a maximum that is
+/// NaN or below the minimum, returns false without a change; an infinite maximum is allowed.
+pub fn set_gl_custom_sampler_descriptor_lod_clamps(
+    descriptor: &mut GlCustomSamplerDescriptor,
+    min: f32,
+    max: f32,
+) -> bool {
+    if !can_set_gl_custom_sampler_lod_clamps(min, max) {
+        return false;
+    }
+    descriptor.lod_min_clamp = min;
+    descriptor.lod_max_clamp = max;
+    return true;
+}
+
+/// Sets the maximum anisotropy, 1 to 16, and returns true (TS
+/// `setGlCustomSamplerDescriptorMaxAnisotropy`); above 1 the sampler needs every filter linear when
+/// it is created. Any other value returns false without a change.
+pub fn set_gl_custom_sampler_descriptor_max_anisotropy(
+    descriptor: &mut GlCustomSamplerDescriptor,
+    max_anisotropy: u16,
+) -> bool {
+    if !(1..=16).contains(&max_anisotropy) {
+        return false;
+    }
+    descriptor.max_anisotropy = max_anisotropy;
     return true;
 }
 

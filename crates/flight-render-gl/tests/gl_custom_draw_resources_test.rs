@@ -21,16 +21,20 @@ use flight_render_gl::{
     destroy_gl_custom_render_pipeline, destroy_gl_custom_sampler, destroy_gl_custom_shader_program,
     destroy_gl_custom_texture, destroy_gl_custom_texture_view, destroy_gl_texture_render_target,
     draw_gl_custom, draw_gl_custom_indexed, end_gl_custom_draw, end_gl_render_pass,
-    explain_gl_custom_shader_program, explain_gl_custom_texture, flush_gl_delete_queue,
-    generate_gl_custom_texture_mipmaps, get_gl_custom_texture_descriptor,
-    get_gl_custom_texture_sample_count, read_gl_custom_texture, set_gl_custom_draw_blend_constant,
-    set_gl_custom_draw_index_buffer, set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect,
+    explain_gl_custom_sampler_lod_bias, explain_gl_custom_shader_program,
+    explain_gl_custom_texture, flush_gl_delete_queue, generate_gl_custom_texture_mipmaps,
+    get_gl_custom_texture_descriptor, get_gl_custom_texture_sample_count, read_gl_custom_texture,
+    set_gl_custom_draw_blend_constant, set_gl_custom_draw_index_buffer,
+    set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect,
     set_gl_custom_draw_stencil_reference, set_gl_custom_draw_texture,
     set_gl_custom_draw_uniform_buffer, set_gl_custom_draw_vertex_buffer,
     set_gl_custom_draw_viewport, set_gl_custom_render_pipeline_blend,
     set_gl_custom_render_pipeline_color_write_mask, set_gl_custom_render_pipeline_depth,
     set_gl_custom_render_pipeline_primitive, set_gl_custom_render_pipeline_stencil_face,
-    set_gl_custom_render_pipeline_stencil_masks, write_gl_custom_buffer, write_gl_custom_texture,
+    set_gl_custom_render_pipeline_stencil_masks, set_gl_custom_sampler_descriptor_address_modes,
+    set_gl_custom_sampler_descriptor_filters, set_gl_custom_sampler_descriptor_lod_bias,
+    set_gl_custom_sampler_descriptor_lod_clamps, set_gl_custom_sampler_descriptor_max_anisotropy,
+    write_gl_custom_buffer, write_gl_custom_texture,
 };
 
 use crate::gl_test_helper::{
@@ -97,10 +101,9 @@ fn make_sampler(state: &GlRenderState) -> GlCustomSampler {
             address_mode_u: GlCustomAddressMode::Repeat,
             address_mode_v: GlCustomAddressMode::ClampToEdge,
             address_mode_w: GlCustomAddressMode::MirrorRepeat,
-            max_anisotropy: 1.0,
+            max_anisotropy: 1,
             lod_min_clamp: 0.0,
             lod_max_clamp: 1000.0,
-            lod_bias: 0.0,
         },
     )
     .unwrap();
@@ -760,44 +763,50 @@ mod create_gl_custom_sampler {
             address_mode_u: GlCustomAddressMode::Repeat,
             address_mode_v: GlCustomAddressMode::Repeat,
             address_mode_w: GlCustomAddressMode::Repeat,
-            max_anisotropy: 4.0,
+            max_anisotropy: 4,
             lod_min_clamp: 0.0,
             lod_max_clamp: 1000.0,
-            lod_bias: 0.5,
         };
+        // The mock context reports no anisotropic filtering.
         assert!(create_gl_custom_sampler(&state, &anisotropic).is_none());
-        let biased = create_gl_custom_sampler(
-            &state,
-            &GlCustomSamplerDescriptor {
-                max_anisotropy: 1.0,
-                ..anisotropic
-            },
-        );
-        assert!(biased.is_some());
-        assert_eq!(last_call("sampler_parameter_f").floats, vec![0.5]);
+        let refused = |descriptor: GlCustomSamplerDescriptor| {
+            return create_gl_custom_sampler(&state, &descriptor).is_none();
+        };
+        assert!(refused(GlCustomSamplerDescriptor {
+            max_anisotropy: 0,
+            ..anisotropic
+        }));
+        assert!(refused(GlCustomSamplerDescriptor {
+            max_anisotropy: 17,
+            ..anisotropic
+        }));
+        assert!(refused(GlCustomSamplerDescriptor {
+            mipmap_filter: GlCustomFilterMode::Nearest,
+            ..anisotropic
+        }));
+        assert!(refused(GlCustomSamplerDescriptor {
+            lod_min_clamp: 2.0,
+            lod_max_clamp: 1.0,
+            max_anisotropy: 1,
+            ..anisotropic
+        }));
+        assert!(refused(GlCustomSamplerDescriptor {
+            lod_min_clamp: f32::NAN,
+            max_anisotropy: 1,
+            ..anisotropic
+        }));
+        clear_calls();
         assert!(
             create_gl_custom_sampler(
                 &state,
                 &GlCustomSamplerDescriptor {
-                    lod_min_clamp: 2.0,
-                    lod_max_clamp: 1.0,
-                    max_anisotropy: 1.0,
+                    max_anisotropy: 1,
                     ..anisotropic
                 }
             )
-            .is_none()
+            .is_some()
         );
-        assert!(
-            create_gl_custom_sampler(
-                &state,
-                &GlCustomSamplerDescriptor {
-                    lod_bias: f32::NAN,
-                    max_anisotropy: 1.0,
-                    ..anisotropic
-                }
-            )
-            .is_none()
-        );
+        assert_eq!(calls_named("sampler_parameter_f"), 2);
     }
 }
 
@@ -817,10 +826,9 @@ mod create_gl_custom_sampler_descriptor {
         assert_eq!(descriptor.address_mode_u, GlCustomAddressMode::MirrorRepeat);
         assert_eq!(descriptor.address_mode_v, GlCustomAddressMode::MirrorRepeat);
         assert_eq!(descriptor.address_mode_w, GlCustomAddressMode::MirrorRepeat);
-        assert_eq!(descriptor.max_anisotropy, 1.0);
+        assert_eq!(descriptor.max_anisotropy, 1);
         assert_eq!(descriptor.lod_min_clamp, 0.0);
-        assert_eq!(descriptor.lod_max_clamp, f32::INFINITY);
-        assert_eq!(descriptor.lod_bias, 0.0);
+        assert_eq!(descriptor.lod_max_clamp, 32.0);
         assert!(create_gl_custom_sampler(&state, &descriptor).is_some());
     }
 }
@@ -1165,6 +1173,18 @@ mod draw_gl_custom_indexed {
             ));
             assert!(!draw_gl_custom_indexed(draw, 3, 1, 0, 0, 0));
         });
+    }
+}
+
+mod explain_gl_custom_sampler_lod_bias {
+    use super::*;
+
+    #[test]
+    fn reports_zero_available_another_finite_bias_unsupported_and_nan_invalid() {
+        assert_eq!(explain_gl_custom_sampler_lod_bias(0.0), "available");
+        assert_eq!(explain_gl_custom_sampler_lod_bias(-0.5), "unsupported");
+        assert_eq!(explain_gl_custom_sampler_lod_bias(f32::NAN), "invalid");
+        assert_eq!(explain_gl_custom_sampler_lod_bias(f32::INFINITY), "invalid");
     }
 }
 
@@ -1919,6 +1939,129 @@ mod set_gl_custom_render_pipeline_stencil_masks {
             (descriptor.stencil_read_mask, descriptor.stencil_write_mask),
             (0x0f, 0xf0)
         );
+    }
+}
+
+mod set_gl_custom_sampler_descriptor_address_modes {
+    use super::*;
+
+    #[test]
+    fn sets_each_axis() {
+        let mut descriptor = create_gl_custom_sampler_descriptor(
+            GlCustomFilterMode::Linear,
+            GlCustomAddressMode::Repeat,
+        );
+        assert!(set_gl_custom_sampler_descriptor_address_modes(
+            &mut descriptor,
+            GlCustomAddressMode::ClampToEdge,
+            GlCustomAddressMode::MirrorRepeat,
+            GlCustomAddressMode::Repeat
+        ));
+        assert_eq!(descriptor.address_mode_u, GlCustomAddressMode::ClampToEdge);
+        assert_eq!(descriptor.address_mode_v, GlCustomAddressMode::MirrorRepeat);
+        assert_eq!(descriptor.address_mode_w, GlCustomAddressMode::Repeat);
+    }
+}
+
+mod set_gl_custom_sampler_descriptor_filters {
+    use super::*;
+
+    #[test]
+    fn sets_each_filter() {
+        let mut descriptor = create_gl_custom_sampler_descriptor(
+            GlCustomFilterMode::Linear,
+            GlCustomAddressMode::Repeat,
+        );
+        assert!(set_gl_custom_sampler_descriptor_filters(
+            &mut descriptor,
+            GlCustomFilterMode::Nearest,
+            GlCustomFilterMode::Linear,
+            GlCustomFilterMode::Nearest
+        ));
+        assert_eq!(descriptor.mag_filter, GlCustomFilterMode::Nearest);
+        assert_eq!(descriptor.min_filter, GlCustomFilterMode::Linear);
+        assert_eq!(descriptor.mipmap_filter, GlCustomFilterMode::Nearest);
+    }
+}
+
+mod set_gl_custom_sampler_descriptor_lod_bias {
+    use super::*;
+
+    #[test]
+    fn accepts_only_zero() {
+        let mut descriptor = create_gl_custom_sampler_descriptor(
+            GlCustomFilterMode::Linear,
+            GlCustomAddressMode::Repeat,
+        );
+        let before = descriptor;
+        assert!(set_gl_custom_sampler_descriptor_lod_bias(
+            &mut descriptor,
+            0.0
+        ));
+        assert!(!set_gl_custom_sampler_descriptor_lod_bias(
+            &mut descriptor,
+            0.5
+        ));
+        assert_eq!(descriptor, before);
+    }
+}
+
+mod set_gl_custom_sampler_descriptor_lod_clamps {
+    use super::*;
+
+    #[test]
+    fn sets_a_valid_range_and_refuses_an_invalid_one() {
+        let mut descriptor = create_gl_custom_sampler_descriptor(
+            GlCustomFilterMode::Linear,
+            GlCustomAddressMode::Repeat,
+        );
+        assert!(set_gl_custom_sampler_descriptor_lod_clamps(
+            &mut descriptor,
+            1.0,
+            f32::INFINITY
+        ));
+        assert!(!set_gl_custom_sampler_descriptor_lod_clamps(
+            &mut descriptor,
+            -1.0,
+            2.0
+        ));
+        assert!(!set_gl_custom_sampler_descriptor_lod_clamps(
+            &mut descriptor,
+            2.0,
+            1.0
+        ));
+        assert!(!set_gl_custom_sampler_descriptor_lod_clamps(
+            &mut descriptor,
+            0.0,
+            f32::NAN
+        ));
+        assert_eq!(descriptor.lod_min_clamp, 1.0);
+        assert_eq!(descriptor.lod_max_clamp, f32::INFINITY);
+    }
+}
+
+mod set_gl_custom_sampler_descriptor_max_anisotropy {
+    use super::*;
+
+    #[test]
+    fn sets_one_to_sixteen() {
+        let mut descriptor = create_gl_custom_sampler_descriptor(
+            GlCustomFilterMode::Linear,
+            GlCustomAddressMode::Repeat,
+        );
+        assert!(set_gl_custom_sampler_descriptor_max_anisotropy(
+            &mut descriptor,
+            16
+        ));
+        assert!(!set_gl_custom_sampler_descriptor_max_anisotropy(
+            &mut descriptor,
+            0
+        ));
+        assert!(!set_gl_custom_sampler_descriptor_max_anisotropy(
+            &mut descriptor,
+            17
+        ));
+        assert_eq!(descriptor.max_anisotropy, 16);
     }
 }
 

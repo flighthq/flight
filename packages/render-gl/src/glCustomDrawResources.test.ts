@@ -34,6 +34,7 @@ import {
   destroyGlCustomTextureView,
   drawGlCustom,
   drawGlCustomIndexed,
+  explainGlCustomSamplerLodBias,
   explainGlCustomShaderProgram,
   explainGlCustomTexture,
   generateGlCustomTextureMipmaps,
@@ -55,6 +56,11 @@ import {
   setGlCustomRenderPipelinePrimitive,
   setGlCustomRenderPipelineStencilFace,
   setGlCustomRenderPipelineStencilMasks,
+  setGlCustomSamplerDescriptorAddressModes,
+  setGlCustomSamplerDescriptorFilters,
+  setGlCustomSamplerDescriptorLodBias,
+  setGlCustomSamplerDescriptorLodClamps,
+  setGlCustomSamplerDescriptorMaxAnisotropy,
   writeGlCustomBuffer,
   writeGlCustomTexture,
 } from './glCustomDrawResources.ts';
@@ -452,15 +458,19 @@ describe('createGlCustomSampler', () => {
     expect(gl.samplerParameterf).toHaveBeenCalledWith(sampler.native, gl.TEXTURE_MAX_LOD, 4);
   });
 
-  it('refuses a LOD bias, a bad LOD range and anisotropy without the extension', () => {
+  it('refuses a bad LOD range, anisotropy outside 1 to 16 or with a nearest filter, and anisotropy without the extension', () => {
     const { gl, state } = makeState();
-    const descriptor = createGlCustomSamplerDescriptor('nearest', 'clamp-to-edge');
-    expect(createGlCustomSampler(state, { ...descriptor, lodBias: 0.5 })).toBeNull();
-    expect(createGlCustomSampler(state, { ...descriptor, lodMinClamp: -1 })).toBeNull();
-    expect(createGlCustomSampler(state, { ...descriptor, lodMaxClamp: -1 })).toBeNull();
-    expect(createGlCustomSampler(state, { ...descriptor, maxAnisotropy: 0.5 })).toBeNull();
+    const nearest = createGlCustomSamplerDescriptor('nearest', 'clamp-to-edge');
+    const linear = createGlCustomSamplerDescriptor('linear', 'clamp-to-edge');
+    expect(createGlCustomSampler(state, { ...nearest, lodMinClamp: -1 })).toBeNull();
+    expect(createGlCustomSampler(state, { ...nearest, lodMinClamp: Number.NaN })).toBeNull();
+    expect(createGlCustomSampler(state, { ...nearest, lodMaxClamp: -1 })).toBeNull();
+    expect(createGlCustomSampler(state, { ...linear, maxAnisotropy: 0 })).toBeNull();
+    expect(createGlCustomSampler(state, { ...linear, maxAnisotropy: 17 })).toBeNull();
+    expect(createGlCustomSampler(state, { ...linear, maxAnisotropy: 2.5 })).toBeNull();
+    expect(createGlCustomSampler(state, { ...nearest, maxAnisotropy: 4 })).toBeNull();
     vi.mocked(gl.getExtension).mockReturnValue(null);
-    expect(createGlCustomSampler(state, { ...descriptor, maxAnisotropy: 4 })).toBeNull();
+    expect(createGlCustomSampler(state, { ...linear, maxAnisotropy: 4 })).toBeNull();
   });
 });
 
@@ -470,8 +480,7 @@ describe('createGlCustomSamplerDescriptor', () => {
       addressModeU: 'mirror-repeat',
       addressModeV: 'mirror-repeat',
       addressModeW: 'mirror-repeat',
-      lodBias: 0,
-      lodMaxClamp: Infinity,
+      lodMaxClamp: 32,
       lodMinClamp: 0,
       magFilter: 'linear',
       maxAnisotropy: 1,
@@ -666,6 +675,15 @@ describe('drawGlCustomIndexed', () => {
     });
     expect(gl.drawElementsInstanced).toHaveBeenCalledTimes(2);
     expect(gl.drawElementsInstanced).toHaveBeenLastCalledWith(gl.TRIANGLES, 3, gl.UNSIGNED_SHORT, 2, 1);
+  });
+});
+
+describe('explainGlCustomSamplerLodBias', () => {
+  it('reports zero available, another finite bias unsupported and a non-finite one invalid', () => {
+    expect(explainGlCustomSamplerLodBias(0)).toBe('available');
+    expect(explainGlCustomSamplerLodBias(-0.5)).toBe('unsupported');
+    expect(explainGlCustomSamplerLodBias(Number.NaN)).toBe('invalid');
+    expect(explainGlCustomSamplerLodBias(Infinity)).toBe('invalid');
   });
 });
 
@@ -1041,6 +1059,62 @@ describe('setGlCustomRenderPipelineStencilMasks', () => {
     expect(setGlCustomRenderPipelineStencilMasks(descriptor, 0x0f, 0xf0)).toBe(true);
     expect(setGlCustomRenderPipelineStencilMasks(descriptor, 0x100, 0)).toBe(false);
     expect([descriptor.stencilReadMask, descriptor.stencilWriteMask]).toEqual([0x0f, 0xf0]);
+  });
+});
+
+describe('setGlCustomSamplerDescriptorAddressModes', () => {
+  it('sets each axis', () => {
+    const descriptor = createGlCustomSamplerDescriptor('linear', 'repeat');
+    expect(setGlCustomSamplerDescriptorAddressModes(descriptor, 'clamp-to-edge', 'mirror-repeat', 'repeat')).toBe(true);
+    expect([descriptor.addressModeU, descriptor.addressModeV, descriptor.addressModeW]).toEqual([
+      'clamp-to-edge',
+      'mirror-repeat',
+      'repeat',
+    ]);
+  });
+});
+
+describe('setGlCustomSamplerDescriptorFilters', () => {
+  it('sets each filter', () => {
+    const descriptor = createGlCustomSamplerDescriptor('linear', 'repeat');
+    expect(setGlCustomSamplerDescriptorFilters(descriptor, 'nearest', 'linear', 'nearest')).toBe(true);
+    expect([descriptor.magFilter, descriptor.minFilter, descriptor.mipmapFilter]).toEqual([
+      'nearest',
+      'linear',
+      'nearest',
+    ]);
+  });
+});
+
+describe('setGlCustomSamplerDescriptorLodBias', () => {
+  it('accepts only zero', () => {
+    const descriptor = createGlCustomSamplerDescriptor('linear', 'repeat');
+    const before = { ...descriptor };
+    expect(setGlCustomSamplerDescriptorLodBias(descriptor, 0)).toBe(true);
+    expect(setGlCustomSamplerDescriptorLodBias(descriptor, 0.5)).toBe(false);
+    expect(descriptor).toEqual(before);
+  });
+});
+
+describe('setGlCustomSamplerDescriptorLodClamps', () => {
+  it('sets a valid range and refuses an invalid one', () => {
+    const descriptor = createGlCustomSamplerDescriptor('linear', 'repeat');
+    expect(setGlCustomSamplerDescriptorLodClamps(descriptor, 1, Infinity)).toBe(true);
+    expect(setGlCustomSamplerDescriptorLodClamps(descriptor, -1, 2)).toBe(false);
+    expect(setGlCustomSamplerDescriptorLodClamps(descriptor, 2, 1)).toBe(false);
+    expect(setGlCustomSamplerDescriptorLodClamps(descriptor, 0, Number.NaN)).toBe(false);
+    expect([descriptor.lodMinClamp, descriptor.lodMaxClamp]).toEqual([1, Infinity]);
+  });
+});
+
+describe('setGlCustomSamplerDescriptorMaxAnisotropy', () => {
+  it('sets one to sixteen', () => {
+    const descriptor = createGlCustomSamplerDescriptor('linear', 'repeat');
+    expect(setGlCustomSamplerDescriptorMaxAnisotropy(descriptor, 16)).toBe(true);
+    expect(setGlCustomSamplerDescriptorMaxAnisotropy(descriptor, 0)).toBe(false);
+    expect(setGlCustomSamplerDescriptorMaxAnisotropy(descriptor, 17)).toBe(false);
+    expect(setGlCustomSamplerDescriptorMaxAnisotropy(descriptor, 1.5)).toBe(false);
+    expect(descriptor.maxAnisotropy).toBe(16);
   });
 });
 
