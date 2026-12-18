@@ -1053,6 +1053,8 @@ mod headless_build_section {
                 "flight_create_wgpu_device_state",
                 "flight_create_wgpu_render_state",
                 "flight_create_wgpu_screen_render_target",
+                "flight_get_wgpu_device_downlevel_flags",
+                "flight_get_wgpu_device_limits",
                 "flight_release_wgpu_acquisition",
                 "flight_resize_surface",
                 "flight_set_canvas_text_raster",
