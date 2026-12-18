@@ -1454,6 +1454,8 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
             "no_ts_public_export(set_wgpu_custom_draw_immediates)",
             "no_ts_public_export(set_wgpu_custom_draw_recorder_blend_constant)",
             "no_ts_public_export(set_wgpu_custom_draw_recorder_immediates)",
+            "no_ts_public_export(set_wgpu_custom_draw_recorder_stencil_reference)",
+            "no_ts_public_export(set_wgpu_custom_draw_stencil_reference)",
         ]
         .iter()
         .filter(|reason| {

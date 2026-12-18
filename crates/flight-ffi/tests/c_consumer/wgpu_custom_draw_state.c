@@ -273,6 +273,69 @@ static const char SAMPLE_WGSL[] =
     "}\n"
     "@fragment fn fs(in : Out) -> @location(0) vec4f { return textureSample(tex, smp, in.uv); }\n";
 
+/* Samples texture onto target's frame in a Flight pass and reads the frame back, or NULL. A non-NULL
+ * refused pipeline must be refused by that pass's draw. */
+static void *composite_texture(void *state, void *target, void *texture,
+                               FlightWgpuRenderPipeline *refused) {
+  void *bitmap = NULL;
+  FlightWgpuTextureView *view = flight_create_wgpu_texture_view(state, texture, 0, 0, 0, 0, 0);
+  FlightWgpuSampler *sampler = flight_create_wgpu_sampler(state, 0, 0, 0);
+  FlightWgpuShaderModule *sample = flight_create_wgpu_shader_module(state, SAMPLE_WGSL);
+  FlightWgpuBindGroupLayoutDescriptor *layout_descriptor =
+      flight_create_wgpu_bind_group_layout_descriptor();
+  FlightWgpuBindGroupLayout *layout = NULL;
+  FlightWgpuBindGroup *group = NULL;
+  FlightWgpuRenderPipeline *composite = NULL;
+  if (view == NULL || sampler == NULL || sample == NULL || layout_descriptor == NULL ||
+      !flight_append_wgpu_bind_group_layout_texture(layout_descriptor, 0, 2, 0) ||
+      !flight_append_wgpu_bind_group_layout_sampler(layout_descriptor, 1, 2, true)) {
+    goto done;
+  }
+  layout = flight_create_wgpu_bind_group_layout(state, layout_descriptor);
+  FlightWgpuBindGroupDescriptor *group_descriptor =
+      layout == NULL ? NULL : flight_create_wgpu_bind_group_descriptor(layout);
+  if (group_descriptor != NULL && flight_append_wgpu_bind_group_texture_view(group_descriptor, 0, view) &&
+      flight_append_wgpu_bind_group_sampler(group_descriptor, 1, sampler)) {
+    group = flight_create_wgpu_bind_group(state, group_descriptor);
+  }
+  flight_free_wgpu_bind_group_descriptor(group_descriptor);
+  if (group == NULL) {
+    goto done;
+  }
+  FlightWgpuRenderPassHandle *pass = NULL;
+  FlightWgpuCustomDrawHandle *flight = begin_draw(state, target, UINT32_C(0x000000ff), &pass);
+  if (flight == NULL) {
+    goto done;
+  }
+  FlightWgpuRenderPipelineDescriptor *descriptor =
+      flight_create_wgpu_render_pipeline_descriptor(sample, "vs", "fs");
+  if (descriptor != NULL && flight_append_wgpu_render_pipeline_bind_group_layout(descriptor, layout)) {
+    composite = flight_create_wgpu_custom_draw_render_pipeline(flight, descriptor);
+  }
+  flight_free_wgpu_render_pipeline_descriptor(descriptor);
+  bool drawn = composite != NULL && (refused == NULL || !flight_set_wgpu_custom_draw_pipeline(flight, refused)) &&
+               flight_set_wgpu_custom_draw_pipeline(flight, composite) &&
+               flight_set_wgpu_custom_draw_bind_group(flight, 0, group, NULL, 0) &&
+               flight_draw_wgpu_custom(flight, 6, 1, 0, 0);
+  bitmap = end_draw(state, target, flight, pass);
+  if (!drawn && bitmap != NULL) {
+    flight_free_bitmap_ref(bitmap);
+    bitmap = NULL;
+  }
+done:
+  if (bitmap == NULL) {
+    fprintf(stderr, "composite_texture failed\n");
+  }
+  flight_free_wgpu_render_pipeline(composite);
+  flight_free_wgpu_bind_group(group);
+  flight_free_wgpu_bind_group_layout(layout);
+  flight_free_wgpu_bind_group_layout_descriptor(layout_descriptor);
+  flight_free_wgpu_shader_module(sample);
+  flight_free_wgpu_sampler(sampler);
+  flight_free_wgpu_texture_view(view);
+  return bitmap;
+}
+
 /* A 4x multisampled caller target with its own depth-stencil, cleared to #336699 and depth 0.25 and
  * resolved into a single-sample texture, which a Flight pass then samples onto the frame. The left
  * quad (depth 0.5) fails the caller depth test and leaves the clear; the right one (0.125) passes.
@@ -313,55 +376,103 @@ static int verify_caller_target(void *state, void *target) {
   CHECK(flight_end_wgpu_custom_render_target_draw(state, draw));
   CHECK(!flight_end_wgpu_custom_render_target_draw(state, draw));
   flight_free_wgpu_custom_draw(draw);
-  FlightWgpuTextureView *view = flight_create_wgpu_texture_view(state, resolve, 0, 0, 0, 0, 0);
-  FlightWgpuSampler *sampler = flight_create_wgpu_sampler(state, 0, 0, 0);
-  FlightWgpuShaderModule *sample = flight_create_wgpu_shader_module(state, SAMPLE_WGSL);
-  CHECK(view != NULL && sampler != NULL && sample != NULL);
-  FlightWgpuBindGroupLayoutDescriptor *layout_descriptor =
-      flight_create_wgpu_bind_group_layout_descriptor();
-  CHECK(layout_descriptor != NULL);
-  CHECK(flight_append_wgpu_bind_group_layout_texture(layout_descriptor, 0, 2, 0));
-  CHECK(flight_append_wgpu_bind_group_layout_sampler(layout_descriptor, 1, 2, true));
-  FlightWgpuBindGroupLayout *layout = flight_create_wgpu_bind_group_layout(state, layout_descriptor);
-  flight_free_wgpu_bind_group_layout_descriptor(layout_descriptor);
-  CHECK(layout != NULL);
-  FlightWgpuBindGroupDescriptor *group_descriptor = flight_create_wgpu_bind_group_descriptor(layout);
-  CHECK(group_descriptor != NULL);
-  CHECK(flight_append_wgpu_bind_group_texture_view(group_descriptor, 0, view));
-  CHECK(flight_append_wgpu_bind_group_sampler(group_descriptor, 1, sampler));
-  FlightWgpuBindGroup *group = flight_create_wgpu_bind_group(state, group_descriptor);
-  flight_free_wgpu_bind_group_descriptor(group_descriptor);
-  CHECK(group != NULL);
   /* A pipeline built for the 4x caller target does not fit Flight's single-sample pass. */
-  FlightWgpuRenderPassHandle *pass = NULL;
-  FlightWgpuCustomDrawHandle *flight = begin_draw(state, target, UINT32_C(0x000000ff), &pass);
-  CHECK(flight != NULL);
-  CHECK(!flight_set_wgpu_custom_draw_pipeline(flight, pipeline));
-
-  descriptor = flight_create_wgpu_render_pipeline_descriptor(sample, "vs", "fs");
-  CHECK(descriptor != NULL && flight_append_wgpu_render_pipeline_bind_group_layout(descriptor, layout));
-  FlightWgpuRenderPipeline *composite = flight_create_wgpu_custom_draw_render_pipeline(flight, descriptor);
-  flight_free_wgpu_render_pipeline_descriptor(descriptor);
-  CHECK(composite != NULL);
-  CHECK(flight_set_wgpu_custom_draw_pipeline(flight, composite));
-  CHECK(flight_set_wgpu_custom_draw_bind_group(flight, 0, group, NULL, 0));
-  CHECK(flight_draw_wgpu_custom(flight, 6, 1, 0, 0));
-  void *bitmap = end_draw(state, target, flight, pass);
+  void *bitmap = composite_texture(state, target, resolve, pipeline);
   CHECK(bitmap != NULL);
   CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 8, 16), UINT32_C(0x336699ff)));
   CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 24, 16), UINT32_C(0x00ff00ff)));
   flight_free_bitmap_ref(bitmap);
 
-  flight_free_wgpu_render_pipeline(composite);
-  flight_free_wgpu_bind_group(group);
-  flight_free_wgpu_bind_group_layout(layout);
-  flight_free_wgpu_shader_module(sample);
-  flight_free_wgpu_sampler(sampler);
-  flight_free_wgpu_texture_view(view);
   flight_free_wgpu_render_pipeline(pipeline);
   flight_free_wgpu_shader_module(module);
   flight_free_wgpu_custom_render_target(caller);
   flight_free_wgpu_texture_handle(resolve);
+  flight_free_wgpu_texture_handle(depth);
+  flight_free_wgpu_texture_handle(color);
+  return 0;
+}
+
+/* vs_left covers the left half, vs_full the whole target; fs is green. */
+static const char STENCIL_WGSL[] =
+    "fn corner(i : u32, left : f32, right : f32) -> vec4f {\n"
+    "  let x = select(left, right, i == 1u || i == 2u || i == 4u);\n"
+    "  let y = select(1.0, -1.0, i == 2u || i == 4u || i == 5u);\n"
+    "  return vec4f(x, y, 0.5, 1.0);\n"
+    "}\n"
+    "@vertex fn vs_left(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {\n"
+    "  return corner(i, -1.0, 0.0);\n"
+    "}\n"
+    "@vertex fn vs_full(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {\n"
+    "  return corner(i, -1.0, 1.0);\n"
+    "}\n"
+    "@fragment fn fs() -> @location(0) vec4f { return vec4f(0.0, 1.0, 0.0, 1.0); }\n";
+
+/* A caller stencil test on a caller-owned target cleared to black and stencil 0. The left half writes
+ * reference 1 with replace and no color; a full quad then draws green only where the stencil equals
+ * the reference, so the left half is green and the right keeps the clear. The reference set before
+ * either pipeline holds through both. Not-equal instead of equal, or a zero write mask, changes the
+ * frame. Flight's own pass refuses a caller stencil pipeline and reference: its stencil is the clip's. */
+static int verify_stencil(void *state, void *target) {
+  void *color = flight_create_wgpu_attachment_texture(state, SIZE, SIZE, 0, 1);
+  void *depth = flight_create_wgpu_attachment_texture(state, SIZE, SIZE, 62, 1);
+  CHECK(color != NULL && depth != NULL);
+  FlightWgpuCustomRenderTarget *caller = flight_create_wgpu_custom_render_target(state, color, depth, NULL);
+  CHECK(caller != NULL);
+  FlightWgpuShaderModule *module = flight_create_wgpu_shader_module(state, STENCIL_WGSL);
+  CHECK(module != NULL);
+  FlightWgpuRenderPipelineDescriptor *mark =
+      flight_create_wgpu_render_pipeline_descriptor(module, "vs_left", "fs");
+  FlightWgpuRenderPipelineDescriptor *fill =
+      flight_create_wgpu_render_pipeline_descriptor(module, "vs_full", "fs");
+  CHECK(mark != NULL && fill != NULL);
+  /* Face 3, compare 8 and operation 8 are past their tables. */
+  CHECK(!flight_set_wgpu_render_pipeline_stencil_face(mark, 3, 0, 0, 0, 2));
+  CHECK(!flight_set_wgpu_render_pipeline_stencil_face(mark, 2, 8, 0, 0, 2));
+  CHECK(!flight_set_wgpu_render_pipeline_stencil_face(mark, 2, 0, 0, 0, 8));
+  CHECK(flight_set_wgpu_render_pipeline_stencil_face(mark, 2, 0, 0, 0, 2));
+  CHECK(flight_set_wgpu_render_pipeline_stencil_masks(mark, 0xff, 0xff));
+  CHECK(flight_set_wgpu_render_pipeline_color_write_mask(mark, 0));
+  CHECK(flight_set_wgpu_render_pipeline_stencil_face(fill, 2, 5, 0, 0, 0));
+
+  /* Flight's pass keeps its stencil for the clip. */
+  FlightWgpuRenderPassHandle *pass = NULL;
+  FlightWgpuCustomDrawHandle *flight = begin_draw(state, target, UINT32_C(0x000000ff), &pass);
+  CHECK(flight != NULL);
+  CHECK(flight_create_wgpu_custom_draw_render_pipeline(flight, fill) == NULL);
+  CHECK(!flight_set_wgpu_custom_draw_stencil_reference(flight, 1));
+  void *unused = end_draw(state, target, flight, pass);
+  CHECK(unused != NULL);
+  flight_free_bitmap_ref(unused);
+
+  void *clear = flight_create_render_target_clear_color(0.0f, 0.0f, 0.0f, 1.0f);
+  CHECK(clear != NULL && flight_set_render_target_clear_depth(clear, 1.0f) &&
+        flight_set_render_target_clear_stencil(clear, 0));
+  FlightWgpuCustomDrawHandle *draw = flight_begin_wgpu_custom_render_target_draw(state, caller, clear);
+  flight_free_render_target_clear(clear);
+  CHECK(draw != NULL);
+  FlightWgpuRenderPipeline *marking = flight_create_wgpu_custom_draw_render_pipeline(draw, mark);
+  FlightWgpuRenderPipeline *filling = flight_create_wgpu_custom_draw_render_pipeline(draw, fill);
+  flight_free_wgpu_render_pipeline_descriptor(mark);
+  flight_free_wgpu_render_pipeline_descriptor(fill);
+  CHECK(marking != NULL && filling != NULL);
+  CHECK(flight_set_wgpu_custom_draw_stencil_reference(draw, 1));
+  CHECK(flight_set_wgpu_custom_draw_pipeline(draw, marking));
+  CHECK(flight_draw_wgpu_custom(draw, 6, 1, 0, 0));
+  CHECK(flight_set_wgpu_custom_draw_pipeline(draw, filling));
+  CHECK(flight_draw_wgpu_custom(draw, 6, 1, 0, 0));
+  CHECK(flight_end_wgpu_custom_render_target_draw(state, draw));
+  flight_free_wgpu_custom_draw(draw);
+
+  void *bitmap = composite_texture(state, target, color, NULL);
+  CHECK(bitmap != NULL);
+  CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 8, 16), UINT32_C(0x00ff00ff)));
+  CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 24, 16), UINT32_C(0x000000ff)));
+  flight_free_bitmap_ref(bitmap);
+
+  flight_free_wgpu_render_pipeline(filling);
+  flight_free_wgpu_render_pipeline(marking);
+  flight_free_wgpu_shader_module(module);
+  flight_free_wgpu_custom_render_target(caller);
   flight_free_wgpu_texture_handle(depth);
   flight_free_wgpu_texture_handle(color);
   return 0;
@@ -392,6 +503,9 @@ int main(void) {
   }
   if (!failed) {
     failed = verify_caller_target(state, target);
+  }
+  if (!failed) {
+    failed = verify_stencil(state, target);
   }
 
   flight_destroy_headless_host(host);

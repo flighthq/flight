@@ -976,6 +976,7 @@ pub const CUSTOM_DRAW_SYMBOLS: &[&str] = &[
     "flight_set_wgpu_custom_draw_index_buffer",
     "flight_set_wgpu_custom_draw_pipeline",
     "flight_set_wgpu_custom_draw_scissor_rect",
+    "flight_set_wgpu_custom_draw_stencil_reference",
     "flight_set_wgpu_custom_draw_vertex_buffer",
     "flight_set_wgpu_custom_draw_viewport",
 ];

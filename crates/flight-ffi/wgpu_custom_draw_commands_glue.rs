@@ -193,6 +193,12 @@ pub unsafe extern "C" fn flight_set_wgpu_custom_draw_scissor_rect(draw: *mut Wgp
     return ffi_with_wgpu_custom_draw_recorder(draw.addr(), |recorder, _| flight_sdk::set_wgpu_custom_draw_recorder_scissor_rect(recorder, x, y, width, height)).unwrap_or(false);
 }
 
+#[doc = "flight-ffi contract|Records the stencil reference a caller stencil test compares and replaces with for the draw's later draws and returns true. Only a caller-owned target owns its stencil reference; inside Flight's pass the reference is the clip's. A NULL, forged, expired, wrong-thread or ended token, or a draw inside Flight's pass, returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_wgpu_custom_draw_stencil_reference(draw: *mut WgpuCustomDrawToken, reference: u32) -> bool {
+    return ffi_with_wgpu_custom_draw_recorder(draw.addr(), |recorder, _| flight_sdk::set_wgpu_custom_draw_recorder_stencil_reference(recorder, reference)).unwrap_or(false);
+}
+
 #[doc = "flight-ffi contract|Records buffer from offset at vertex buffer slot into a custom draw token and returns true. buffer must come from the draw's device with vertex usage, offset must be a multiple of 4 inside the buffer, and slot must be under the device's vertex buffer limit. A NULL, forged, expired, wrong-thread or ended token or a NULL, freed, foreign or non-vertex buffer, a bad offset or slot returns false and records nothing."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_set_wgpu_custom_draw_vertex_buffer(draw: *mut WgpuCustomDrawToken, slot: u32, buffer: *const FfiWgpuBuffer, offset: u64) -> bool {

@@ -248,6 +248,27 @@ const ENUMS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "wgpu::StencilOperation",
+        "ffi_wgpu_stencil_operation",
+        // The C codes agreed with the GL twin.
+        &[
+            "Keep",
+            "Zero",
+            "Replace",
+            "Invert",
+            "IncrementClamp",
+            "DecrementClamp",
+            "IncrementWrap",
+            "DecrementWrap",
+        ],
+    ),
+    (
+        "WgpuCustomStencilFace",
+        "ffi_wgpu_custom_stencil_face",
+        // The C codes agreed with the GL twin.
+        &["Front", "Back", "Both"],
+    ),
+    (
         "wgpu::TextureViewDimension",
         "ffi_wgpu_texture_view_dimension",
         &["D2", "D2Array", "Cube", "CubeArray", "D3"],
@@ -603,6 +624,12 @@ pub unsafe extern \"C\" fn {free}(handle: *mut {marker}) {{\n    ffi_release_wgp
         ));
     }
     for (ty, converter, variants) in ENUMS {
+        // Flight's own enums are named through the SDK crate; wgpu's are in scope.
+        let ty = if ty.starts_with("wgpu::") {
+            ty.to_string()
+        } else {
+            format!("flight_sdk::{ty}")
+        };
         out.push_str(&format!("#[allow(dead_code)]\nfn {converter}(code: i32) -> Option<{ty}> {{\n    return Some(match code {{\n"));
         for (code, variant) in variants.iter().enumerate() {
             out.push_str(&format!("        {code} => {ty}::{variant},\n"));
