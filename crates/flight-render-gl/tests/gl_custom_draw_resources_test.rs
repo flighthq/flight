@@ -13,17 +13,17 @@ use flight_render_gl::{
     append_gl_custom_render_pipeline_texture_unit, append_gl_custom_render_pipeline_uniform_block,
     append_gl_custom_render_pipeline_vertex_attribute,
     append_gl_custom_render_pipeline_vertex_buffer, begin_gl_custom_draw, begin_gl_render_pass,
-    create_gl_attachment_texture, create_gl_custom_buffer, create_gl_custom_render_pipeline,
-    create_gl_custom_render_pipeline_descriptor, create_gl_custom_render_target,
-    create_gl_custom_sampler, create_gl_custom_sampler_descriptor, create_gl_custom_shader_program,
-    create_gl_custom_texture, create_gl_custom_texture_descriptor, create_gl_custom_texture_view,
-    create_gl_screen_render_target, destroy_gl_custom_buffer, destroy_gl_custom_render_pipeline,
-    destroy_gl_custom_sampler, destroy_gl_custom_shader_program, destroy_gl_custom_texture,
-    destroy_gl_custom_texture_view, destroy_gl_texture_render_target, draw_gl_custom,
-    draw_gl_custom_indexed, end_gl_custom_draw, end_gl_render_pass,
+    copy_gl_custom_texture_to_texture, create_gl_attachment_texture, create_gl_custom_buffer,
+    create_gl_custom_render_pipeline, create_gl_custom_render_pipeline_descriptor,
+    create_gl_custom_render_target, create_gl_custom_sampler, create_gl_custom_sampler_descriptor,
+    create_gl_custom_shader_program, create_gl_custom_texture, create_gl_custom_texture_descriptor,
+    create_gl_custom_texture_view, create_gl_screen_render_target, destroy_gl_custom_buffer,
+    destroy_gl_custom_render_pipeline, destroy_gl_custom_sampler, destroy_gl_custom_shader_program,
+    destroy_gl_custom_texture, destroy_gl_custom_texture_view, destroy_gl_texture_render_target,
+    draw_gl_custom, draw_gl_custom_indexed, end_gl_custom_draw, end_gl_render_pass,
     explain_gl_custom_shader_program, explain_gl_custom_texture, flush_gl_delete_queue,
     generate_gl_custom_texture_mipmaps, get_gl_custom_texture_descriptor,
-    get_gl_custom_texture_sample_count, set_gl_custom_draw_blend_constant,
+    get_gl_custom_texture_sample_count, read_gl_custom_texture, set_gl_custom_draw_blend_constant,
     set_gl_custom_draw_index_buffer, set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect,
     set_gl_custom_draw_stencil_reference, set_gl_custom_draw_texture,
     set_gl_custom_draw_uniform_buffer, set_gl_custom_draw_vertex_buffer,
@@ -345,6 +345,103 @@ mod append_gl_custom_render_pipeline_vertex_buffer {
         assert!(descriptor.vertex_buffers[0].attributes.is_empty());
         assert_eq!(descriptor.vertex_buffers[1].stride, 16);
         assert_eq!(descriptor.vertex_buffers[1].attributes.len(), 1);
+    }
+}
+
+mod copy_gl_custom_texture_to_texture {
+    use super::*;
+
+    #[test]
+    fn blits_each_layer_between_matching_regions_and_restores_the_scissor() {
+        let state = make_state();
+        let array = |layers| {
+            create_gl_custom_texture(
+                &state,
+                &make_descriptor(
+                    GlCustomTextureDimension::D2Array,
+                    GlCustomTextureFormat::Rgba8Unorm,
+                    8,
+                    8,
+                    layers,
+                    1,
+                ),
+            )
+            .unwrap()
+        };
+        let source = array(3);
+        let destination = array(2);
+        // SAFETY: test-only GL state on the mock context.
+        unsafe { glow::HasContext::enable(&*state.gl, glow::SCISSOR_TEST) };
+        clear_calls();
+        assert!(copy_gl_custom_texture_to_texture(
+            &state,
+            &source,
+            0,
+            1,
+            2,
+            1,
+            &destination,
+            0,
+            4,
+            0,
+            0,
+            3,
+            4,
+            2
+        ));
+        let layers: Vec<i64> = calls_with("framebuffer_texture_layer")
+            .iter()
+            .map(|call| call.integers[4])
+            .collect();
+        assert_eq!(layers, vec![1, 0, 2, 1]);
+        assert_eq!(
+            last_call("blit_framebuffer").integers[..8],
+            [1, 2, 4, 6, 4, 0, 7, 4]
+        );
+        assert_eq!(calls_named("blit_framebuffer"), 2);
+        assert!(
+            calls_with("enable")
+                .iter()
+                .any(|call| call.integers[0] == i64::from(glow::SCISSOR_TEST))
+        );
+        assert_eq!(calls_named("delete_framebuffers"), 2);
+    }
+
+    #[test]
+    fn refuses_mismatched_formats_regions_outside_a_level_and_unreadable_textures() {
+        let state = make_state();
+        let make =
+            |format, width| create_gl_attachment_texture(&state, width, 4, format, 1).unwrap();
+        let color = make(GlCustomTextureFormat::Rgba8Unorm, 8);
+        let other = make(GlCustomTextureFormat::R8Unorm, 8);
+        let depth = make(GlCustomTextureFormat::Depth24Plus, 8);
+        let multisampled =
+            create_gl_attachment_texture(&state, 8, 4, GlCustomTextureFormat::Rgba8Unorm, 4)
+                .unwrap();
+        let copy = |source, destination, x, width| {
+            copy_gl_custom_texture_to_texture(
+                &state,
+                source,
+                0,
+                x,
+                0,
+                0,
+                destination,
+                0,
+                0,
+                0,
+                0,
+                width,
+                4,
+                1,
+            )
+        };
+        assert!(copy(&color, &color, 0, 8));
+        assert!(!copy(&color, &other, 0, 8));
+        assert!(!copy(&color, &color, 1, 8));
+        assert!(!copy(&color, &color, 0, 0));
+        assert!(!copy(&depth, &depth, 0, 8));
+        assert!(!copy(&multisampled, &color, 0, 8));
     }
 }
 
@@ -1254,6 +1351,108 @@ mod get_gl_custom_texture_sample_count {
         let state = make_state();
         let texture = make_texture(&state, GlCustomTextureDimension::D2, 1, 1).unwrap();
         assert_eq!(get_gl_custom_texture_sample_count(&texture), 1);
+    }
+}
+
+mod read_gl_custom_texture {
+    use super::*;
+
+    #[test]
+    fn reads_each_layer_through_rgba_and_packs_narrow_formats() {
+        let state = make_state();
+        let cube = create_gl_custom_texture(
+            &state,
+            &make_descriptor(
+                GlCustomTextureDimension::Cube,
+                GlCustomTextureFormat::Rg8Unorm,
+                8,
+                8,
+                6,
+                2,
+            ),
+        )
+        .unwrap();
+        clear_calls();
+        let mut bytes = vec![9u8; 4 * 2 * 2 * 2];
+        assert!(read_gl_custom_texture(
+            &state, &cube, 1, 0, 2, 3, 4, 2, 2, &mut bytes
+        ));
+        assert!(bytes.iter().all(|byte| *byte == 0));
+        let faces: Vec<i64> = calls_with("framebuffer_texture_2d")
+            .iter()
+            .map(|call| call.integers[2])
+            .collect();
+        assert_eq!(
+            faces,
+            vec![
+                i64::from(glow::TEXTURE_CUBE_MAP_POSITIVE_X + 3),
+                i64::from(glow::TEXTURE_CUBE_MAP_POSITIVE_X + 4)
+            ]
+        );
+        assert_eq!(
+            last_call("read_pixels").integers[..6],
+            [
+                0,
+                2,
+                4,
+                2,
+                i64::from(glow::RGBA),
+                i64::from(glow::UNSIGNED_BYTE)
+            ]
+        );
+        let half =
+            create_gl_attachment_texture(&state, 4, 4, GlCustomTextureFormat::Rgba16Float, 1)
+                .unwrap();
+        let mut half_bytes = vec![0u8; 4 * 4 * 8];
+        assert!(read_gl_custom_texture(
+            &state,
+            &half,
+            0,
+            0,
+            0,
+            0,
+            4,
+            4,
+            1,
+            &mut half_bytes
+        ));
+        assert_eq!(last_call("read_pixels").integers[5], i64::from(glow::FLOAT));
+    }
+
+    #[test]
+    fn refuses_unreadable_textures_regions_outside_the_level_and_short_buffers() {
+        let state = make_bptc_state();
+        let color =
+            create_gl_attachment_texture(&state, 8, 4, GlCustomTextureFormat::Rgba8Unorm, 1)
+                .unwrap();
+        let depth =
+            create_gl_attachment_texture(&state, 8, 4, GlCustomTextureFormat::Depth24Plus, 1)
+                .unwrap();
+        let multisampled =
+            create_gl_attachment_texture(&state, 8, 4, GlCustomTextureFormat::Rgba8Unorm, 4)
+                .unwrap();
+        let compressed = create_gl_custom_texture(
+            &state,
+            &make_descriptor(
+                GlCustomTextureDimension::D2,
+                GlCustomTextureFormat::Bc7RgbaUnorm,
+                8,
+                4,
+                1,
+                1,
+            ),
+        )
+        .unwrap();
+        let mut bytes = vec![0u8; 128];
+        let read = |texture, width, bytes: &mut [u8]| {
+            read_gl_custom_texture(&state, texture, 0, 0, 0, 0, width, 4, 1, bytes)
+        };
+        assert!(read(&color, 8, &mut bytes));
+        assert!(!read(&color, 9, &mut bytes));
+        assert!(!read(&color, 8, &mut bytes[..127]));
+        assert!(!read(&depth, 8, &mut bytes));
+        assert!(!read(&multisampled, 8, &mut bytes));
+        assert!(!read(&compressed, 8, &mut bytes));
     }
 }
 

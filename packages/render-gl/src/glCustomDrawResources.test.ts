@@ -14,6 +14,7 @@ import {
   appendGlCustomRenderPipelineUniformBlock,
   appendGlCustomRenderPipelineVertexAttribute,
   appendGlCustomRenderPipelineVertexBuffer,
+  copyGlCustomTextureToTexture,
   createGlAttachmentTexture,
   createGlCustomBuffer,
   createGlCustomRenderPipeline,
@@ -38,6 +39,7 @@ import {
   generateGlCustomTextureMipmaps,
   getGlCustomTextureDescriptor,
   getGlCustomTextureSampleCount,
+  readGlCustomTexture,
   setGlCustomDrawBlendConstant,
   setGlCustomDrawIndexBuffer,
   setGlCustomDrawPipeline,
@@ -110,6 +112,8 @@ function makeAttachmentState(): { gl: WebGL2RenderingContext; state: GlRenderSta
     parameter === made.gl.MAX_SAMPLES ? 4 : base(parameter),
   );
   vi.mocked(made.gl.checkFramebufferStatus).mockReturnValue(made.gl.FRAMEBUFFER_COMPLETE);
+  // The shared WebGL fake has no blit or layer attachment; the copies here only record them.
+  Object.assign(made.gl, { blitFramebuffer: vi.fn(), framebufferTextureLayer: vi.fn() });
   return made;
 }
 
@@ -222,6 +226,39 @@ describe('appendGlCustomRenderPipelineVertexBuffer', () => {
       stride: 16,
     });
     expect(appendGlCustomRenderPipelineVertexBuffer(descriptor, -4, 'vertex')).toBe(false);
+  });
+});
+
+describe('copyGlCustomTextureToTexture', () => {
+  it('blits each layer between matching regions and restores the scissor', () => {
+    const { gl, state } = makeAttachmentState();
+    const array = (layers: number) =>
+      createGlCustomTexture(state, createGlCustomTextureDescriptor('2d-array', 'rgba8unorm', 8, 8, layers, 1))!;
+    const source = array(3);
+    const destination = array(2);
+    gl.enable(gl.SCISSOR_TEST);
+    expect(copyGlCustomTextureToTexture(state, source, 0, 1, 2, 1, destination, 0, 4, 0, 0, 3, 4, 2)).toBe(true);
+    expect(vi.mocked(gl.framebufferTextureLayer).mock.calls.map((call) => call[4])).toEqual([1, 0, 2, 1]);
+    expect(gl.blitFramebuffer).toHaveBeenLastCalledWith(1, 2, 4, 6, 4, 0, 7, 4, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    expect(gl.blitFramebuffer).toHaveBeenCalledTimes(2);
+    expect(gl.isEnabled(gl.SCISSOR_TEST)).toBe(true);
+    expect(gl.deleteFramebuffer).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses mismatched formats, regions outside a level and unreadable textures', () => {
+    const { state } = makeAttachmentState();
+    const color = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 1)!;
+    const other = createGlAttachmentTexture(state, 8, 4, 'r8unorm', 1)!;
+    const depth = createGlAttachmentTexture(state, 8, 4, 'depth24plus', 1)!;
+    const multisampled = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 4)!;
+    const copy = (source: GlCustomTexture, destination: GlCustomTexture, x: number, width: number) =>
+      copyGlCustomTextureToTexture(state, source, 0, x, 0, 0, destination, 0, 0, 0, 0, width, 4, 1);
+    expect(copy(color, color, 0, 8)).toBe(true);
+    expect(copy(color, other, 0, 8)).toBe(false);
+    expect(copy(color, color, 1, 8)).toBe(false);
+    expect(copy(color, color, 0, 0)).toBe(false);
+    expect(copy(depth, depth, 0, 8)).toBe(false);
+    expect(copy(multisampled, color, 0, 8)).toBe(false);
   });
 });
 
@@ -707,6 +744,61 @@ describe('getGlCustomTextureSampleCount', () => {
     const { state } = makeAttachmentState();
     expect(getGlCustomTextureSampleCount(makeTexture(state, '2d', 1, 1)!)).toBe(1);
     expect(getGlCustomTextureSampleCount(createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 4)!)).toBe(4);
+  });
+});
+
+describe('readGlCustomTexture', () => {
+  it('reads each cube face through rgba and packs a narrow format', () => {
+    const { gl, state } = makeAttachmentState();
+    const cube = createGlCustomTexture(state, createGlCustomTextureDescriptor('cube', 'r8unorm', 8, 8, 6, 2))!;
+    vi.mocked(gl.readPixels).mockImplementation(((...args: unknown[]) => {
+      const pixels = args[6] as Uint8Array;
+      for (let index = 0; index < pixels.length; index++) pixels[index] = index;
+    }) as WebGL2RenderingContext['readPixels']);
+    const out = new Uint8Array(4 * 2 * 2);
+    expect(readGlCustomTexture(state, cube, 1, 0, 2, 3, 4, 2, 2, out)).toBe(true);
+    expect(Array.from(out)).toEqual([0, 4, 8, 12, 16, 20, 24, 28, 0, 4, 8, 12, 16, 20, 24, 28]);
+    expect(
+      vi
+        .mocked(gl.framebufferTexture2D)
+        .mock.calls.slice(-2)
+        .map((call) => call[2]),
+    ).toEqual([gl.TEXTURE_CUBE_MAP_POSITIVE_X + 3, gl.TEXTURE_CUBE_MAP_POSITIVE_X + 4]);
+    expect(gl.readPixels).toHaveBeenLastCalledWith(0, 2, 4, 2, gl.RGBA, gl.UNSIGNED_BYTE, expect.anything());
+  });
+
+  it('reads a half-float texture as floats and rounds each channel to half precision', () => {
+    const { gl, state } = makeAttachmentState();
+    const half = createGlAttachmentTexture(state, 1, 2, 'rgba16float', 1)!;
+    const floats = [1, 0.5, -2, 65504, 1e-5, 1e6, 0, -0];
+    vi.mocked(gl.readPixels).mockImplementation(((...args: unknown[]) => {
+      (args[6] as Float32Array).set(floats);
+    }) as WebGL2RenderingContext['readPixels']);
+    const out = new Uint8Array(16);
+    expect(readGlCustomTexture(state, half, 0, 0, 0, 0, 1, 2, 1, out)).toBe(true);
+    expect(gl.readPixels).toHaveBeenLastCalledWith(0, 0, 1, 2, gl.RGBA, gl.FLOAT, expect.any(Float32Array));
+    expect(Array.from(new Uint16Array(out.buffer))).toEqual([
+      0x3c00, 0x3800, 0xc000, 0x7bff, 0x00a8, 0x7c00, 0x0000, 0x8000,
+    ]);
+  });
+
+  it('refuses unreadable textures, regions outside the level and short buffers', () => {
+    const { state } = makeBptcState();
+    const color = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 1)!;
+    const depth = createGlAttachmentTexture(state, 8, 4, 'depth24plus', 1)!;
+    const multisampled = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 4);
+    const compressed = createGlCustomTexture(
+      state,
+      createGlCustomTextureDescriptor('2d', 'bc7-rgba-unorm', 8, 4, 1, 1),
+    )!;
+    const read = (texture: GlCustomTexture, width: number, out: Uint8Array) =>
+      readGlCustomTexture(state, texture, 0, 0, 0, 0, width, 4, 1, out);
+    expect(read(color, 8, new Uint8Array(128))).toBe(true);
+    expect(read(color, 9, new Uint8Array(256))).toBe(false);
+    expect(read(color, 8, new Uint8Array(127))).toBe(false);
+    expect(read(depth, 8, new Uint8Array(128))).toBe(false);
+    if (multisampled !== null) expect(read(multisampled, 8, new Uint8Array(128))).toBe(false);
+    expect(read(compressed, 8, new Uint8Array(128))).toBe(false);
   });
 });
 

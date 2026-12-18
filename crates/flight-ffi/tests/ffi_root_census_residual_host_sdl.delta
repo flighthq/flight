@@ -82,6 +82,7 @@ render-gl	appendGlCustomRenderPipelineTextureUnit	unscanned_crate
 render-gl	appendGlCustomRenderPipelineUniformBlock	unscanned_crate
 render-gl	appendGlCustomRenderPipelineVertexAttribute	unscanned_crate
 render-gl	appendGlCustomRenderPipelineVertexBuffer	unscanned_crate
+render-gl	copyGlCustomTextureToTexture	unscanned_crate
 render-gl	beginGlRenderPass	unscanned_crate
 render-gl	buildGlRenderRegistries	unscanned_crate
 render-gl	clearGlRenderTarget	unscanned_crate
@@ -131,6 +132,7 @@ render-gl	generateGlCustomTextureMipmaps	unscanned_crate
 render-gl	getGlCurrentRenderPass	unscanned_crate
 render-gl	getGlCustomTextureDescriptor	unscanned_crate
 render-gl	getGlCustomTextureSampleCount	unscanned_crate
+render-gl	readGlCustomTexture	unscanned_crate
 render-gl	getGlQuadMaterialRenderer	unscanned_crate
 render-gl	isGlRenderTargetFormatSupported	unscanned_crate
 render-gl	popGlRenderState	unscanned_crate

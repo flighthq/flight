@@ -6,6 +6,7 @@ render-gl	appendGlCustomRenderPipelineTextureUnit	unscanned_crate
 render-gl	appendGlCustomRenderPipelineUniformBlock	unscanned_crate
 render-gl	appendGlCustomRenderPipelineVertexAttribute	unscanned_crate
 render-gl	appendGlCustomRenderPipelineVertexBuffer	unscanned_crate
+render-gl	copyGlCustomTextureToTexture	unscanned_crate
 render-gl	createGlAttachmentTexture	unscanned_crate
 render-gl	createGlCustomBuffer	unscanned_crate
 render-gl	createGlCustomRenderPipeline	unscanned_crate
@@ -28,6 +29,7 @@ render-gl	explainGlCustomTexture	unscanned_crate
 render-gl	generateGlCustomTextureMipmaps	unscanned_crate
 render-gl	getGlCustomTextureDescriptor	unscanned_crate
 render-gl	getGlCustomTextureSampleCount	unscanned_crate
+render-gl	readGlCustomTexture	unscanned_crate
 render-gl	setGlCustomRenderPipelineBlend	unscanned_crate
 render-gl	setGlCustomRenderPipelineColorWriteMask	unscanned_crate
 render-gl	setGlCustomRenderPipelineDepth	unscanned_crate

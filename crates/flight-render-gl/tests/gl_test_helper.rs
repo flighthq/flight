@@ -447,6 +447,7 @@ fn load(name: &str) -> *const c_void {
         "glRenderbufferStorageMultisample" => gl_renderbuffer_storage_multisample as *const (),
         "glDrawBuffers" => gl_draw_buffers as *const (),
         "glBlitFramebuffer" => gl_blit_framebuffer as *const (),
+        "glFramebufferTextureLayer" => gl_framebuffer_texture_layer as *const (),
         "glClearBufferfv" => gl_clear_buffer_fv as *const (),
         "glClearBufferiv" => gl_clear_buffer_iv as *const (),
         "glClearBufferfi" => gl_clear_buffer_fi as *const (),
@@ -1410,6 +1411,28 @@ unsafe extern "system" fn gl_framebuffer_texture_2d(
         String::new(),
     );
 }
+unsafe extern "system" fn gl_framebuffer_texture_layer(
+    target: u32,
+    attachment: u32,
+    texture: u32,
+    level: i32,
+    layer: i32,
+) {
+    record_call(
+        "framebuffer_texture_layer",
+        &[
+            target.into(),
+            attachment.into(),
+            texture.into(),
+            level.into(),
+            layer.into(),
+        ],
+        &[],
+        Vec::new(),
+        String::new(),
+    );
+}
+
 unsafe extern "system" fn gl_framebuffer_renderbuffer(
     target: u32,
     attachment: u32,

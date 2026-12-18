@@ -1275,6 +1275,45 @@ fn are_vertex_reads_in_range(
     return true;
 }
 
+// Attaches one mip level of one layer, cube face or depth slice of a texture as colour attachment 0
+// of the framebuffer bound at `target`.
+fn attach_gl_custom_texture_layer(
+    gl: &glow::Context,
+    target: u32,
+    texture: NativeTexture,
+    descriptor: &GlCustomTextureDescriptor,
+    mip_level: u32,
+    layer: u32,
+) {
+    // SAFETY: the caller binds a framebuffer it owns at `target` on the owning thread.
+    unsafe {
+        match descriptor.dimension {
+            GlCustomTextureDimension::D2 => gl.framebuffer_texture_2d(
+                target,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(texture),
+                mip_level as i32,
+            ),
+            GlCustomTextureDimension::Cube => gl.framebuffer_texture_2d(
+                target,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_CUBE_MAP_POSITIVE_X + layer,
+                Some(texture),
+                mip_level as i32,
+            ),
+            GlCustomTextureDimension::D2Array | GlCustomTextureDimension::D3 => gl
+                .framebuffer_texture_layer(
+                    target,
+                    glow::COLOR_ATTACHMENT0,
+                    Some(texture),
+                    mip_level as i32,
+                    layer as i32,
+                ),
+        }
+    }
+}
+
 // The bound vertex buffers are attached to the draw's own vertex array; `base_vertex` and
 // `first_instance` are folded into the attribute offsets, since GL ES 3.0 has neither.
 fn bind_gl_custom_vertex_input(
@@ -1557,6 +1596,148 @@ pub(crate) fn can_set_gl_custom_viewport(
         && (0.0..=1.0).contains(&min_depth)
         && (0.0..=1.0).contains(&max_depth)
         && min_depth <= max_depth;
+}
+
+// The IEEE half-precision bits nearest a float, ties to even; out-of-range values become infinity.
+fn convert_f32_to_f16_bits(value: f32) -> u16 {
+    let bits = value.to_bits();
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exponent = ((bits >> 23) & 0xff) as i32;
+    let mantissa = bits & 0x7f_ffff;
+    if exponent == 0xff {
+        return sign | 0x7c00 | if mantissa != 0 { 0x200 } else { 0 };
+    }
+    let half_exponent = exponent - 112;
+    if half_exponent >= 0x1f {
+        return sign | 0x7c00;
+    }
+    let (half, remainder, halfway) = if half_exponent <= 0 {
+        if half_exponent < -10 {
+            return sign;
+        }
+        let shift = (14 - half_exponent) as u32;
+        let significand = mantissa | 0x80_0000;
+        (
+            significand >> shift,
+            significand & ((1 << shift) - 1),
+            1 << (shift - 1),
+        )
+    } else {
+        (
+            ((half_exponent as u32) << 10) | (mantissa >> 13),
+            mantissa & 0x1fff,
+            0x1000,
+        )
+    };
+    let round_up = remainder > halfway || (remainder == halfway && half & 1 == 1);
+    return sign | (half + u32::from(round_up)) as u16;
+}
+
+/// Copies a `width` x `height` x `depth_or_layers` region from `source` at (`source_x`,
+/// `source_y`, `source_z`) of `source_mip` to `destination` at (`destination_x`, `destination_y`,
+/// `destination_z`) of `destination_mip`, and returns true (TS `copyGlCustomTextureToTexture`).
+/// Both textures are single-sampled colour textures of the same uncompressed format and both
+/// regions lie inside their levels; `z` is the layer, cube face or depth slice. GL has no general
+/// copy of compressed blocks, so a compressed texture is refused, as are a depth or stencil
+/// texture and an empty region. The framebuffer bindings and scissor test it changes are restored,
+/// so it may run between draws or inside a pass.
+pub fn copy_gl_custom_texture_to_texture(
+    state: &GlRenderState,
+    source: &GlCustomTexture,
+    source_mip: u32,
+    source_x: u32,
+    source_y: u32,
+    source_z: u32,
+    destination: &GlCustomTexture,
+    destination_mip: u32,
+    destination_x: u32,
+    destination_y: u32,
+    destination_z: u32,
+    width: u32,
+    height: u32,
+    depth_or_layers: u32,
+) -> bool {
+    let extent = [width, height, depth_or_layers];
+    let source_descriptor = source.object.descriptor;
+    let (Some(source_name), Some(destination_name)) = (
+        get_texture_object_name(&source.object),
+        get_texture_object_name(&destination.object),
+    ) else {
+        return false;
+    };
+    if source_descriptor.format != destination.object.descriptor.format
+        || get_texture_format_values(source_descriptor.format).is_none()
+        || !is_gl_custom_texture_region_inside(
+            &source.object,
+            source_mip,
+            [source_x, source_y, source_z],
+            extent,
+        )
+        || !is_gl_custom_texture_region_inside(
+            &destination.object,
+            destination_mip,
+            [destination_x, destination_y, destination_z],
+            extent,
+        )
+    {
+        return false;
+    }
+    let gl = &state.gl;
+    // SAFETY: both framebuffers are created, used and deleted here on the owning thread; the
+    // framebuffer bindings and the scissor test are restored.
+    unsafe {
+        let Ok(read) = gl.create_framebuffer() else {
+            return false;
+        };
+        let Ok(draw) = gl.create_framebuffer() else {
+            gl.delete_framebuffer(read);
+            return false;
+        };
+        let previous_read = gl.get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING);
+        let previous_draw = gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING);
+        let scissor = gl.is_enabled(glow::SCISSOR_TEST);
+        gl.disable(glow::SCISSOR_TEST);
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(read));
+        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(draw));
+        for layer in 0..depth_or_layers {
+            attach_gl_custom_texture_layer(
+                gl,
+                glow::READ_FRAMEBUFFER,
+                source_name,
+                &source.object.descriptor,
+                source_mip,
+                source_z + layer,
+            );
+            attach_gl_custom_texture_layer(
+                gl,
+                glow::DRAW_FRAMEBUFFER,
+                destination_name,
+                &destination.object.descriptor,
+                destination_mip,
+                destination_z + layer,
+            );
+            gl.blit_framebuffer(
+                source_x as i32,
+                source_y as i32,
+                (source_x + width) as i32,
+                (source_y + height) as i32,
+                destination_x as i32,
+                destination_y as i32,
+                (destination_x + width) as i32,
+                (destination_y + height) as i32,
+                glow::COLOR_BUFFER_BIT,
+                glow::NEAREST,
+            );
+        }
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, previous_read);
+        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, previous_draw);
+        if scissor {
+            gl.enable(glow::SCISSOR_TEST);
+        }
+        gl.delete_framebuffer(read);
+        gl.delete_framebuffer(draw);
+    }
+    return true;
 }
 
 /// Releases the caller's hold on a buffer; GL deletes it once no draw still binds it.
@@ -1949,6 +2130,21 @@ pub fn get_gl_custom_texture_descriptor(texture: &GlCustomTexture) -> GlCustomTe
     return texture.object.descriptor;
 }
 
+// The extent of a texture's mip level: width, height, and layers or (for 3D) depth.
+fn get_gl_custom_texture_level_extent(
+    descriptor: &GlCustomTextureDescriptor,
+    mip_level: u32,
+) -> [u32; 3] {
+    return [
+        (descriptor.width >> mip_level).max(1),
+        (descriptor.height >> mip_level).max(1),
+        match descriptor.dimension {
+            GlCustomTextureDimension::D3 => (descriptor.depth_or_array_layers >> mip_level).max(1),
+            _ => descriptor.depth_or_array_layers,
+        },
+    ];
+}
+
 /// The sample count a texture was created with: 1, or 4 for a multisampled attachment texture.
 pub fn get_gl_custom_texture_sample_count(texture: &GlCustomTexture) -> u32 {
     return texture.object.sample_count;
@@ -2298,6 +2494,139 @@ fn is_blend_component_valid(component: GlCustomBlendComponent) -> bool {
         GlCustomBlendOperation::Min | GlCustomBlendOperation::Max
     ) || (component.src_factor == GlCustomBlendFactor::One
         && component.dst_factor == GlCustomBlendFactor::One);
+}
+
+// Whether a non-empty region lies inside a texture's mip level.
+fn is_gl_custom_texture_region_inside(
+    object: &GlCustomTextureObject,
+    mip_level: u32,
+    origin: [u32; 3],
+    extent: [u32; 3],
+) -> bool {
+    if mip_level >= object.descriptor.mip_level_count || extent.contains(&0) {
+        return false;
+    }
+    let level = get_gl_custom_texture_level_extent(&object.descriptor, mip_level);
+    return (0..3).all(|axis| {
+        origin[axis]
+            .checked_add(extent[axis])
+            .is_some_and(|end| end <= level[axis])
+    });
+}
+
+// Packs texels read as RGBA bytes or RGBA floats into a format's own texel layout.
+fn pack_gl_custom_texels(format: GlCustomTextureFormat, read: &[u8], out: &mut [u8]) {
+    match format {
+        GlCustomTextureFormat::R8Unorm | GlCustomTextureFormat::Rg8Unorm => {
+            let channels = if format == GlCustomTextureFormat::R8Unorm {
+                1
+            } else {
+                2
+            };
+            for (texel, chunk) in out.chunks_exact_mut(channels).zip(read.chunks_exact(4)) {
+                texel.copy_from_slice(&chunk[..channels]);
+            }
+        }
+        GlCustomTextureFormat::Rgba16Float => {
+            for (half, float) in out.chunks_exact_mut(2).zip(read.chunks_exact(4)) {
+                let value = f32::from_ne_bytes([float[0], float[1], float[2], float[3]]);
+                half.copy_from_slice(&convert_f32_to_f16_bits(value).to_ne_bytes());
+            }
+        }
+        _ => out.copy_from_slice(&read[..out.len()]),
+    }
+}
+
+/// Reads a `width` x `height` x `depth_or_layers` region at (`x`, `y`, `z`) of mip level
+/// `mip_level` into `out`, and returns true (TS `readGlCustomTexture`). Rows are tightly packed in
+/// the texture's format exactly as `write_gl_custom_texture` takes them, so a write and a read of
+/// the same region round-trip; `z` is the layer, cube face or depth slice. The texture is a
+/// single-sampled colour texture of an uncompressed format (read a multisampled render target
+/// through its resolve texture); the region lies inside the level and `out` holds at least the
+/// region. The read framebuffer binding and pack alignment it changes are restored.
+// flight-lint: allow(conform-array) D17 a borrowed byte slice is the native zero-copy analogue of the source Uint8Array texel bytes
+pub fn read_gl_custom_texture(
+    state: &GlRenderState,
+    texture: &GlCustomTexture,
+    mip_level: u32,
+    x: u32,
+    y: u32,
+    z: u32,
+    width: u32,
+    height: u32,
+    depth_or_layers: u32,
+    out: &mut [u8],
+) -> bool {
+    let descriptor = texture.object.descriptor;
+    let Some(name) = get_texture_object_name(&texture.object) else {
+        return false;
+    };
+    let texel_size = get_texture_format_texel_size(descriptor.format);
+    let layer_size = width as u64 * height as u64 * texel_size;
+    if get_texture_format_values(descriptor.format).is_none()
+        || !is_gl_custom_texture_region_inside(
+            &texture.object,
+            mip_level,
+            [x, y, z],
+            [width, height, depth_or_layers],
+        )
+        || (out.len() as u64) < layer_size * depth_or_layers as u64
+    {
+        return false;
+    }
+    // RGBA with unsigned out or floats is the read every GL and WebGL 2 context takes; narrower
+    // formats are read through it and packed.
+    let float = matches!(
+        descriptor.format,
+        GlCustomTextureFormat::Rgba16Float | GlCustomTextureFormat::Rgba32Float
+    );
+    let read_texel_size: u64 = if float { 16 } else { 4 };
+    let mut scratch = vec![0u8; (width as u64 * height as u64 * read_texel_size) as usize];
+    let gl = &state.gl;
+    // SAFETY: the framebuffer is created, used and deleted here on the owning thread; the read
+    // framebuffer binding and pack alignment are restored, and the region was checked above.
+    unsafe {
+        let Ok(framebuffer) = gl.create_framebuffer() else {
+            return false;
+        };
+        let previous = gl.get_parameter_framebuffer(glow::READ_FRAMEBUFFER_BINDING);
+        let alignment = gl.get_parameter_i32(glow::PACK_ALIGNMENT);
+        gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(framebuffer));
+        for layer in 0..depth_or_layers {
+            attach_gl_custom_texture_layer(
+                gl,
+                glow::READ_FRAMEBUFFER,
+                name,
+                &descriptor,
+                mip_level,
+                z + layer,
+            );
+            gl.read_pixels(
+                x as i32,
+                y as i32,
+                width as i32,
+                height as i32,
+                glow::RGBA,
+                if float {
+                    glow::FLOAT
+                } else {
+                    glow::UNSIGNED_BYTE
+                },
+                glow::PixelPackData::Slice(Some(&mut scratch)),
+            );
+            let start = (layer as u64 * layer_size) as usize;
+            pack_gl_custom_texels(
+                descriptor.format,
+                &scratch,
+                &mut out[start..start + layer_size as usize],
+            );
+        }
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, previous);
+        gl.pixel_store_i32(glow::PACK_ALIGNMENT, alignment);
+        gl.delete_framebuffer(framebuffer);
+    }
+    return true;
 }
 
 /// Restores the bindings a custom draw's commands made outside Flight's tracked bracket: sampler

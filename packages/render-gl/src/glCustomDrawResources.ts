@@ -109,6 +109,80 @@ export function appendGlCustomRenderPipelineVertexBuffer(
   return true;
 }
 
+// Copies a `width` x `height` x `depthOrLayers` region from `source` at (`sourceX`, `sourceY`, `sourceZ`)
+// of `sourceMip` to `destination` at (`destinationX`, `destinationY`, `destinationZ`) of `destinationMip`.
+// Both textures are single-sampled colour textures of the same uncompressed format and both regions lie
+// inside their levels; `z` is the layer, cube face or depth slice. GL has no general copy of compressed
+// blocks, so a compressed texture is refused, as are a depth or stencil texture and an empty region. The
+// framebuffer bindings and scissor test it changes are restored, so it may run between draws or inside
+// a pass.
+export function copyGlCustomTextureToTexture(
+  state: GlRenderState,
+  source: GlCustomTexture,
+  sourceMip: number,
+  sourceX: number,
+  sourceY: number,
+  sourceZ: number,
+  destination: GlCustomTexture,
+  destinationMip: number,
+  destinationX: number,
+  destinationY: number,
+  destinationZ: number,
+  width: number,
+  height: number,
+  depthOrLayers: number,
+): boolean {
+  const gl = state.gl;
+  const sourceNative = source.native;
+  const destinationNative = destination.native;
+  if (source.gl !== gl || destination.gl !== gl || sourceNative === null || destinationNative === null) return false;
+  if (source.descriptor.format !== destination.descriptor.format) return false;
+  if (getTextureFormatValues(gl, source.descriptor.format) === null) return false;
+  const extent = [width, height, depthOrLayers] as const;
+  if (!isGlCustomTextureRegionInside(source, sourceMip, [sourceX, sourceY, sourceZ], extent)) return false;
+  if (!isGlCustomTextureRegionInside(destination, destinationMip, [destinationX, destinationY, destinationZ], extent)) {
+    return false;
+  }
+  const read = gl.createFramebuffer();
+  const draw = gl.createFramebuffer();
+  if (read === null || draw === null) return false;
+  const previousRead = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+  const previousDraw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+  const scissor = gl.isEnabled(gl.SCISSOR_TEST);
+  gl.disable(gl.SCISSOR_TEST);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, draw);
+  for (let layer = 0; layer < depthOrLayers; layer++) {
+    attachGlCustomTextureLayer(gl, gl.READ_FRAMEBUFFER, sourceNative, source.descriptor, sourceMip, sourceZ + layer);
+    attachGlCustomTextureLayer(
+      gl,
+      gl.DRAW_FRAMEBUFFER,
+      destinationNative,
+      destination.descriptor,
+      destinationMip,
+      destinationZ + layer,
+    );
+    gl.blitFramebuffer(
+      sourceX,
+      sourceY,
+      sourceX + width,
+      sourceY + height,
+      destinationX,
+      destinationY,
+      destinationX + width,
+      destinationY + height,
+      gl.COLOR_BUFFER_BIT,
+      gl.NEAREST,
+    );
+  }
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, previousRead);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, previousDraw);
+  if (scissor) gl.enable(gl.SCISSOR_TEST);
+  gl.deleteFramebuffer(read);
+  gl.deleteFramebuffer(draw);
+  return true;
+}
+
 // Creates a 2D texture for one attachment of a caller-owned render target: a renderable colour format, or
 // a depth or stencil format, with one mip level and a sample count of 1 or 4. A single-sampled colour or
 // depth texture can also be viewed and sampled; a multisampled one, or stencil8, is stored as a
@@ -701,6 +775,53 @@ export function getGlCustomTextureSampleCount(texture: GlCustomTexture): number 
   return texture.sampleCount;
 }
 
+// Reads a `width` x `height` x `depthOrLayers` region at (`x`, `y`, `z`) of mip level `mipLevel` into
+// `out`. Rows are tightly packed in the texture's format exactly as writeGlCustomTexture takes them, so a
+// write and a read of the same region round-trip; `z` is the layer, cube face or depth slice. The texture
+// is a single-sampled colour texture of an uncompressed format (read a multisampled render target through
+// its resolve texture); the region lies inside the level and `out` holds at least the region. The read
+// framebuffer binding and pack alignment it changes are restored.
+export function readGlCustomTexture(
+  state: GlRenderState,
+  texture: GlCustomTexture,
+  mipLevel: number,
+  x: number,
+  y: number,
+  z: number,
+  width: number,
+  height: number,
+  depthOrLayers: number,
+  out: Uint8Array,
+): boolean {
+  const gl = state.gl;
+  const native = texture.native;
+  const format = texture.descriptor.format;
+  const values = getTextureFormatValues(gl, format);
+  if (texture.gl !== gl || native === null || values === null) return false;
+  if (!isGlCustomTextureRegionInside(texture, mipLevel, [x, y, z], [width, height, depthOrLayers])) return false;
+  const layerSize = width * height * values[3];
+  if (out.length < layerSize * depthOrLayers) return false;
+  // RGBA with unsigned bytes or floats is the read every WebGL 2 context takes; narrower formats are read
+  // through it and packed.
+  const float = format === 'rgba16float' || format === 'rgba32float';
+  const scratch = float ? new Float32Array(width * height * 4) : new Uint8Array(width * height * 4);
+  const framebuffer = gl.createFramebuffer();
+  if (framebuffer === null) return false;
+  const previous = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+  const alignment = gl.getParameter(gl.PACK_ALIGNMENT) as number;
+  gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
+  for (let layer = 0; layer < depthOrLayers; layer++) {
+    attachGlCustomTextureLayer(gl, gl.READ_FRAMEBUFFER, native, texture.descriptor, mipLevel, z + layer);
+    gl.readPixels(x, y, width, height, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, scratch);
+    packGlCustomTexels(format, scratch, out.subarray(layer * layerSize, (layer + 1) * layerSize));
+  }
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, previous);
+  gl.pixelStorei(gl.PACK_ALIGNMENT, alignment);
+  gl.deleteFramebuffer(framebuffer);
+  return true;
+}
+
 // Sets the colour the constant blend factors read for later draws. Flight sets no blend constant of its
 // own, so the draw's end resets it to GL's initial zero. A non-finite channel returns false and sets
 // nothing.
@@ -1148,6 +1269,25 @@ function areVertexReadsInRange(
   return true;
 }
 
+// Attaches one mip level of one layer, cube face or depth slice of a texture as colour attachment 0 of
+// the framebuffer bound at `target`.
+function attachGlCustomTextureLayer(
+  gl: GlContext,
+  target: number,
+  texture: WebGLTexture,
+  descriptor: Readonly<GlCustomTextureDescriptor>,
+  mipLevel: number,
+  layer: number,
+): void {
+  if (descriptor.dimension === '2d') {
+    gl.framebufferTexture2D(target, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, mipLevel);
+  } else if (descriptor.dimension === 'cube') {
+    gl.framebufferTexture2D(target, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + layer, texture, mipLevel);
+  } else {
+    gl.framebufferTextureLayer(target, gl.COLOR_ATTACHMENT0, texture, mipLevel, layer);
+  }
+}
+
 // The bound vertex buffers are attached to the draw's own vertex array; `baseVertex` and
 // `firstInstance` are folded into the attribute offsets, since WebGL 2 has neither.
 function bindGlCustomVertexInput(
@@ -1204,6 +1344,35 @@ function cloneGlCustomRenderPipelineDescriptor(
       attributes: layout.attributes.map((attribute) => ({ ...attribute })),
     })),
   };
+}
+
+// The IEEE half-precision bits nearest a float, ties to even; out-of-range values become infinity.
+function convertFloat32ToFloat16Bits(value: number): number {
+  _float32[0] = value;
+  const bits = _uint32[0];
+  const sign = (bits >>> 16) & 0x8000;
+  const exponent = (bits >>> 23) & 0xff;
+  const mantissa = bits & 0x7fffff;
+  if (exponent === 0xff) return sign | 0x7c00 | (mantissa !== 0 ? 0x200 : 0);
+  const halfExponent = exponent - 112;
+  if (halfExponent >= 0x1f) return sign | 0x7c00;
+  let half: number;
+  let remainder: number;
+  let halfway: number;
+  if (halfExponent <= 0) {
+    if (halfExponent < -10) return sign;
+    const shift = 14 - halfExponent;
+    const significand = mantissa | 0x800000;
+    half = significand >>> shift;
+    remainder = significand & ((1 << shift) - 1);
+    halfway = 1 << (shift - 1);
+  } else {
+    half = (halfExponent << 10) | (mantissa >>> 13);
+    remainder = mantissa & 0x1fff;
+    halfway = 0x1000;
+  }
+  const roundUp = remainder > halfway || (remainder === halfway && (half & 1) === 1);
+  return sign | (half + (roundUp ? 1 : 0));
 }
 
 function getAddressModeValue(gl: GlContext, mode: GlCustomAddressMode): number {
@@ -1479,8 +1648,43 @@ function isGlCustomDrawCallerStencil(draw: GlCustomDraw): boolean {
   return depth === 'stencil8' || depth === 'depth24plus-stencil8' || depth === 'depth32float-stencil8';
 }
 
+// Whether a non-empty region lies inside a texture's mip level.
+function isGlCustomTextureRegionInside(
+  texture: GlCustomTexture,
+  mipLevel: number,
+  origin: readonly [number, number, number],
+  extent: readonly [number, number, number],
+): boolean {
+  const descriptor = texture.descriptor;
+  if (!isUnsigned(mipLevel) || mipLevel >= descriptor.mipLevelCount) return false;
+  if (!origin.every(isUnsigned) || !extent.every(isUnsigned) || extent.includes(0)) return false;
+  const level = [
+    Math.max(1, descriptor.width >> mipLevel),
+    Math.max(1, descriptor.height >> mipLevel),
+    descriptor.dimension === '3d'
+      ? Math.max(1, descriptor.depthOrArrayLayers >> mipLevel)
+      : descriptor.depthOrArrayLayers,
+  ];
+  return origin.every((start, axis) => start + extent[axis] <= level[axis]);
+}
+
 function isUnsigned(value: number): boolean {
   return Number.isInteger(value) && value >= 0 && value <= MAX_U32;
+}
+
+// Packs texels read as RGBA bytes or RGBA floats into a format's own texel layout.
+function packGlCustomTexels(format: GlCustomTextureFormat, read: Uint8Array | Float32Array, out: Uint8Array): void {
+  if (format === 'r8unorm' || format === 'rg8unorm') {
+    const channels = format === 'r8unorm' ? 1 : 2;
+    for (let texel = 0; texel * channels < out.length; texel++) {
+      for (let channel = 0; channel < channels; channel++) out[texel * channels + channel] = read[texel * 4 + channel];
+    }
+  } else if (format === 'rgba16float') {
+    const halves = new Uint16Array(out.buffer, out.byteOffset, out.length / 2);
+    for (let index = 0; index < halves.length; index++) halves[index] = convertFloat32ToFloat16Bits(read[index]);
+  } else {
+    out.set(new Uint8Array(read.buffer, read.byteOffset, out.length));
+  }
 }
 
 // Releases one hold and reports whether it was the last, so the caller deletes the GL name.
@@ -1862,3 +2066,7 @@ const _unusedStencilFace: Readonly<GlCustomStencilFaceState> = {
   failOperation: 'keep',
   passOperation: 'keep',
 };
+
+// Scratch views for reading a float's bits.
+const _float32 = new Float32Array(1);
+const _uint32 = new Uint32Array(_float32.buffer);
