@@ -260,6 +260,7 @@ pub fn begin_gl_cube_render_face(
         let mut runtime = state.gl_runtime.borrow_mut();
         runtime.current_framebuffer = Some(target.framebuffer);
         runtime.current_target = Some(GlRenderTargetSnapshot {
+            caller_stencil: false,
             color_attachments: 1,
             color_textures: vec![target.texture],
             framebuffer: Some(target.framebuffer),

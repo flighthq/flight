@@ -5,8 +5,12 @@
  * depth 0.5 and a blue quad over all of it at depth 0.75 with a less-than depth test, so the left
  * half stays red and the right half turns blue. Target B is multisampled 4x with a single-sampled
  * resolve texture: its pass clears yellow and the caller draws a magenta quad over the right half;
- * ending the pass resolves it. A Flight pass on the window then samples A's colour texture into the
- * left half and B's resolve texture into the right half, and the frame is read back.
+ * ending the pass resolves it. Target C holds stencil: its pass clears black with stencil 0, the
+ * caller writes reference 1 over its left half with a replace operation, then draws blue over all
+ * of it with an equal test, so only the left half turns blue. A Flight pass on the window then
+ * samples A, B's resolve texture and C into three columns, and the frame is read back. In that
+ * Flight pass a stencil pipeline and a stencil reference are refused: there the stencil is the
+ * clip's.
  *
  * Refusals: a depth format is attachment-only for a sampled texture, a colour texture cannot be the
  * depth attachment, and a multisampled target needs its resolve texture.
@@ -21,7 +25,7 @@
 #include "flight_ffi.h"
 
 #define TARGET_SIZE 16
-#define WIDTH 32
+#define WIDTH 48
 #define HEIGHT 16
 #define TOLERANCE 3
 
@@ -42,7 +46,15 @@ enum {
   STEP_VERTEX = 0,
   FORMAT_FLOAT32X2 = 1,
   FORMAT_FLOAT32X3 = 2,
+  COMPARE_ALWAYS = 0,
   COMPARE_LESS = 1,
+  COMPARE_EQUAL = 5,
+  STENCIL_KEEP = 0,
+  STENCIL_REPLACE = 2,
+  FACE_BOTH = 2,
+  STENCIL_NONE = 0,
+  STENCIL_WRITE = 1,
+  STENCIL_TEST = 2,
   FILTER_NEAREST = 0,
   ADDRESS_CLAMP = 0,
   USAGE_VERTEX = 1,
@@ -106,7 +118,7 @@ static bool pixel_is(const unsigned char *frame, int x, int y_from_top, int r, i
 
 static void *create_pipeline(void *state, const char *vertex, const char *fragment, uint64_t stride,
                              uint32_t position_format, uint32_t second_format,
-                             uint64_t second_offset, bool sampled, bool depth_test) {
+                             uint64_t second_offset, bool sampled, bool depth_test, int stencil) {
   void *program = flight_create_gl_custom_shader_program(state, vertex, fragment);
   if (program == NULL) return NULL;
   void *descriptor = flight_create_gl_custom_render_pipeline_descriptor(program);
@@ -120,6 +132,16 @@ static void *create_pipeline(void *state, const char *vertex, const char *fragme
     ok = flight_append_gl_custom_render_pipeline_texture_unit(descriptor, "u_image", IMAGE_UNIT);
   }
   if (ok && depth_test) ok = flight_set_gl_custom_render_pipeline_depth(descriptor, true, COMPARE_LESS);
+  if (ok && stencil == STENCIL_WRITE) {
+    ok = flight_set_gl_custom_render_pipeline_stencil_face(descriptor, FACE_BOTH, COMPARE_ALWAYS,
+                                                           STENCIL_KEEP, STENCIL_KEEP,
+                                                           STENCIL_REPLACE) &&
+         flight_set_gl_custom_render_pipeline_stencil_masks(descriptor, 0xff, 0xff);
+  }
+  if (ok && stencil == STENCIL_TEST) {
+    ok = flight_set_gl_custom_render_pipeline_stencil_face(descriptor, FACE_BOTH, COMPARE_EQUAL,
+                                                           STENCIL_KEEP, STENCIL_KEEP, STENCIL_KEEP);
+  }
   void *pipeline = ok ? flight_create_gl_custom_render_pipeline(state, descriptor) : NULL;
   flight_free_gl_custom_render_pipeline_descriptor(descriptor);
   return pipeline;
@@ -138,6 +160,31 @@ static int draw_into(void *state, void *target, float r, float g, float b, void 
   CHECK(flight_set_gl_custom_draw_pipeline(draw, pipeline));
   CHECK(flight_set_gl_custom_draw_vertex_buffer(draw, 0, vertex_buffer, 0));
   CHECK(flight_draw_gl_custom(draw, count, 1, first, 0));
+  CHECK(flight_end_gl_custom_draw(draw));
+  flight_free_gl_custom_draw(draw);
+  CHECK(flight_end_gl_render_pass(state, pass));
+  flight_free_gl_render_pass(pass);
+  return 0;
+}
+
+/* Clears target C black with stencil 0, writes reference 1 over the left half, then draws blue over
+ * all of it where the stencil equals 1. */
+static int draw_stencil(void *state, void *target, void *write_pipeline, void *test_pipeline,
+                        void *vertex_buffer) {
+  void *clear = flight_create_render_target_clear_color(0.0f, 0.0f, 0.0f, 1.0f);
+  CHECK(clear != NULL && flight_set_render_target_clear_stencil(clear, 0));
+  void *pass = flight_begin_gl_render_pass(state, target, clear);
+  flight_free_render_target_clear(clear);
+  CHECK(pass != NULL);
+  void *draw = flight_begin_gl_custom_draw(state);
+  CHECK(draw != NULL);
+  CHECK(!flight_set_gl_custom_draw_stencil_reference(draw, 256));
+  CHECK(flight_set_gl_custom_draw_stencil_reference(draw, 1));
+  CHECK(flight_set_gl_custom_draw_pipeline(draw, write_pipeline));
+  CHECK(flight_set_gl_custom_draw_vertex_buffer(draw, 0, vertex_buffer, 0));
+  CHECK(flight_draw_gl_custom(draw, 6, 1, 0, 0));
+  CHECK(flight_set_gl_custom_draw_pipeline(draw, test_pipeline));
+  CHECK(flight_draw_gl_custom(draw, 6, 1, 6, 0));
   CHECK(flight_end_gl_custom_draw(draw));
   flight_free_gl_custom_draw(draw);
   CHECK(flight_end_gl_render_pass(state, pass));
@@ -180,6 +227,11 @@ int main(void) {
                                                       FORMAT_DEPTH24PLUS, 4);
   void *resolve_b = flight_create_gl_attachment_texture(state, TARGET_SIZE, TARGET_SIZE,
                                                         FORMAT_RGBA8UNORM, 1);
+  void *color_c = flight_create_gl_attachment_texture(state, TARGET_SIZE, TARGET_SIZE,
+                                                      FORMAT_RGBA8UNORM, 1);
+  void *depth_c = flight_create_gl_attachment_texture(state, TARGET_SIZE, TARGET_SIZE,
+                                                      FORMAT_DEPTH24PLUS_STENCIL8, 1);
+  CHECK(color_c != NULL && depth_c != NULL);
   CHECK(color_a != NULL && depth_a != NULL && color_b != NULL && depth_b != NULL &&
         resolve_b != NULL);
   CHECK(flight_get_gl_custom_texture_sample_count(color_b) == 4);
@@ -188,13 +240,22 @@ int main(void) {
   CHECK(flight_create_gl_custom_render_target(state, color_b, depth_b, NULL) == NULL);
   void *target_a = flight_create_gl_custom_render_target(state, color_a, depth_a, NULL);
   void *target_b = flight_create_gl_custom_render_target(state, color_b, depth_b, resolve_b);
-  CHECK(target_a != NULL && target_b != NULL);
+  void *target_c = flight_create_gl_custom_render_target(state, color_c, depth_c, NULL);
+  CHECK(target_a != NULL && target_b != NULL && target_c != NULL);
 
   void *color_pipeline = create_pipeline(state, COLOR_VERTEX, COLOR_FRAGMENT, 24, FORMAT_FLOAT32X3,
-                                         FORMAT_FLOAT32X3, 12, false, true);
+                                         FORMAT_FLOAT32X3, 12, false, true, STENCIL_NONE);
   void *sample_pipeline = create_pipeline(state, SAMPLE_VERTEX, SAMPLE_FRAGMENT, 16,
-                                          FORMAT_FLOAT32X2, FORMAT_FLOAT32X2, 8, true, false);
-  CHECK(color_pipeline != NULL && sample_pipeline != NULL);
+                                          FORMAT_FLOAT32X2, FORMAT_FLOAT32X2, 8, true, false,
+                                          STENCIL_NONE);
+  void *stencil_write_pipeline = create_pipeline(state, COLOR_VERTEX, COLOR_FRAGMENT, 24,
+                                                 FORMAT_FLOAT32X3, FORMAT_FLOAT32X3, 12, false,
+                                                 false, STENCIL_WRITE);
+  void *stencil_test_pipeline = create_pipeline(state, COLOR_VERTEX, COLOR_FRAGMENT, 24,
+                                                FORMAT_FLOAT32X3, FORMAT_FLOAT32X3, 12, false,
+                                                false, STENCIL_TEST);
+  CHECK(color_pipeline != NULL && sample_pipeline != NULL && stencil_write_pipeline != NULL &&
+        stencil_test_pipeline != NULL);
 
   /* A: red left half at depth 0.5, then blue everywhere at depth 0.75. B: magenta right half. */
   float quads[18 * 6];
@@ -206,19 +267,30 @@ int main(void) {
   CHECK(flight_write_gl_custom_buffer(state, quad_buffer, 0, (void *)quads, sizeof quads));
   CHECK(draw_into(state, target_a, 0.0f, 1.0f, 0.0f, color_pipeline, quad_buffer, 0, 12) == 0);
   CHECK(draw_into(state, target_b, 1.0f, 1.0f, 0.0f, color_pipeline, quad_buffer, 12, 6) == 0);
+  /* C: the red left-half quad writes the stencil, then the full blue quad tests it. */
+  CHECK(draw_stencil(state, target_c, stencil_write_pipeline, stencil_test_pipeline, quad_buffer) == 0);
 
-  /* The window: A's colour texture on the left half, B's resolve texture on the right half. */
-  const float samples[] = {
-      -1.0f, -1.0f, 0.0f, 0.0f, 0.0f, -1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f,
-      -1.0f, -1.0f, 0.0f, 0.0f, 0.0f, 1.0f,  1.0f, 1.0f, -1.0f, 1.0f, 0.0f, 1.0f,
-      0.0f,  -1.0f, 0.0f, 0.0f, 1.0f, -1.0f, 1.0f, 0.0f, 1.0f, 1.0f,  1.0f, 1.0f,
-      0.0f,  -1.0f, 0.0f, 0.0f, 1.0f, 1.0f,  1.0f, 1.0f, 0.0f, 1.0f,  0.0f, 1.0f};
+  /* The window: A's colour texture, B's resolve texture and C's colour texture in three columns. */
+  float samples[3 * 6 * 4];
+  for (int column = 0; column < 3; column++) {
+    const float x0 = -1.0f + (float)column * (2.0f / 3.0f);
+    const float x1 = x0 + 2.0f / 3.0f;
+    const float corners[6][4] = {{x0, -1.0f, 0.0f, 0.0f}, {x1, -1.0f, 1.0f, 0.0f},
+                                 {x1, 1.0f, 1.0f, 1.0f},  {x0, -1.0f, 0.0f, 0.0f},
+                                 {x1, 1.0f, 1.0f, 1.0f},  {x0, 1.0f, 0.0f, 1.0f}};
+    for (int vertex = 0; vertex < 6; vertex++) {
+      for (int component = 0; component < 4; component++) {
+        samples[(column * 6 + vertex) * 4 + component] = corners[vertex][component];
+      }
+    }
+  }
   void *sample_buffer = flight_create_gl_custom_buffer(state, sizeof samples, USAGE_VERTEX);
   CHECK(sample_buffer != NULL);
   CHECK(flight_write_gl_custom_buffer(state, sample_buffer, 0, (void *)samples, sizeof samples));
   void *view_a = flight_create_gl_custom_texture_view(color_a, 0, 1);
   void *view_b = flight_create_gl_custom_texture_view(resolve_b, 0, 1);
-  CHECK(view_a != NULL && view_b != NULL);
+  void *view_c = flight_create_gl_custom_texture_view(color_c, 0, 1);
+  CHECK(view_a != NULL && view_b != NULL && view_c != NULL);
   CHECK(flight_create_gl_custom_texture_view(color_b, 0, 1) == NULL);
   void *sampler_descriptor = flight_create_gl_custom_sampler_descriptor(FILTER_NEAREST, ADDRESS_CLAMP);
   void *sampler = flight_create_gl_custom_sampler(state, sampler_descriptor);
@@ -239,6 +311,11 @@ int main(void) {
   CHECK(flight_draw_gl_custom(draw, 6, 1, 0, 0));
   CHECK(flight_set_gl_custom_draw_texture(draw, IMAGE_UNIT, view_b, sampler));
   CHECK(flight_draw_gl_custom(draw, 6, 1, 6, 0));
+  CHECK(flight_set_gl_custom_draw_texture(draw, IMAGE_UNIT, view_c, sampler));
+  CHECK(flight_draw_gl_custom(draw, 6, 1, 12, 0));
+  /* In Flight's pass the stencil is the clip's: no stencil pipeline, no reference. */
+  CHECK(!flight_set_gl_custom_draw_pipeline(draw, stencil_test_pipeline));
+  CHECK(!flight_set_gl_custom_draw_stencil_reference(draw, 1));
   CHECK(flight_end_gl_custom_draw(draw));
   flight_free_gl_custom_draw(draw);
   CHECK(flight_end_gl_render_pass(state, pass));
@@ -251,18 +328,26 @@ int main(void) {
     CHECK(pixel_is(frame, 12, y, 0, 0, 255));
     CHECK(pixel_is(frame, 19, y, 255, 255, 0));
     CHECK(pixel_is(frame, 28, y, 255, 0, 255));
+    CHECK(pixel_is(frame, 35, y, 0, 0, 255));
+    CHECK(pixel_is(frame, 44, y, 0, 0, 0));
   }
 
   /* The targets own only their framebuffers; the caller's textures outlive them. */
+  flight_free_gl_texture_render_target(target_c);
   flight_free_gl_texture_render_target(target_a);
   flight_free_gl_texture_render_target(target_b);
   flight_free_gl_custom_sampler(sampler);
+  flight_free_gl_custom_texture_view(view_c);
   flight_free_gl_custom_texture_view(view_b);
   flight_free_gl_custom_texture_view(view_a);
   flight_free_gl_custom_buffer(sample_buffer);
   flight_free_gl_custom_buffer(quad_buffer);
+  flight_free_gl_custom_render_pipeline(stencil_test_pipeline);
+  flight_free_gl_custom_render_pipeline(stencil_write_pipeline);
   flight_free_gl_custom_render_pipeline(sample_pipeline);
   flight_free_gl_custom_render_pipeline(color_pipeline);
+  flight_free_gl_custom_texture(depth_c);
+  flight_free_gl_custom_texture(color_c);
   flight_free_gl_custom_texture(resolve_b);
   flight_free_gl_custom_texture(depth_b);
   flight_free_gl_custom_texture(color_b);

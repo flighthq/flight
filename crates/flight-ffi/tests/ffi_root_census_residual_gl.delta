@@ -32,5 +32,7 @@ render-gl	setGlCustomRenderPipelineBlend	unscanned_crate
 render-gl	setGlCustomRenderPipelineColorWriteMask	unscanned_crate
 render-gl	setGlCustomRenderPipelineDepth	unscanned_crate
 render-gl	setGlCustomRenderPipelinePrimitive	unscanned_crate
+render-gl	setGlCustomRenderPipelineStencilFace	unscanned_crate
+render-gl	setGlCustomRenderPipelineStencilMasks	unscanned_crate
 render-gl	writeGlCustomBuffer	unscanned_crate
 render-gl	writeGlCustomTexture	unscanned_crate

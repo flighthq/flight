@@ -16,12 +16,14 @@ use crate::{
     GlCustomRenderPipeline, GlCustomSampler, GlCustomTextureView, GlRenderPass,
     can_bind_gl_custom_index_buffer, can_bind_gl_custom_texture, can_bind_gl_custom_uniform_buffer,
     can_bind_gl_custom_vertex_buffer, can_draw_gl_custom, can_draw_gl_custom_indexed,
-    can_set_gl_custom_blend_constant, can_set_gl_custom_scissor_rect, can_set_gl_custom_viewport,
-    draw_gl_custom, draw_gl_custom_indexed, get_gl_current_render_pass, get_gl_custom_draw_limits,
+    can_set_gl_custom_blend_constant, can_set_gl_custom_pipeline, can_set_gl_custom_scissor_rect,
+    can_set_gl_custom_stencil_reference, can_set_gl_custom_viewport, draw_gl_custom,
+    draw_gl_custom_indexed, get_gl_current_render_pass, get_gl_custom_draw_limits,
     get_gl_custom_draw_render_state, set_gl_custom_draw_blend_constant,
     set_gl_custom_draw_index_buffer, set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect,
-    set_gl_custom_draw_texture, set_gl_custom_draw_uniform_buffer,
-    set_gl_custom_draw_vertex_buffer, set_gl_custom_draw_viewport,
+    set_gl_custom_draw_stencil_reference, set_gl_custom_draw_texture,
+    set_gl_custom_draw_uniform_buffer, set_gl_custom_draw_vertex_buffer,
+    set_gl_custom_draw_viewport,
 };
 
 /// Custom draw commands recorded for one pass, checked as they were recorded.
@@ -39,6 +41,7 @@ enum GlCustomDrawCommand {
     IndexBuffer(GlCustomBuffer, GlCustomIndexFormat, u64),
     Pipeline(GlCustomRenderPipeline),
     ScissorRect(u32, u32, u32, u32),
+    StencilReference(u32),
     Texture(u32, GlCustomTextureView, GlCustomSampler),
     UniformBuffer(u32, GlCustomBuffer, u64, u64),
     VertexBuffer(u32, GlCustomBuffer, u64),
@@ -158,6 +161,9 @@ pub fn encode_gl_custom_draw_recorder(
             GlCustomDrawCommand::ScissorRect(x, y, width, height) => {
                 set_gl_custom_draw_scissor_rect(draw, x, y, width, height)
             }
+            GlCustomDrawCommand::StencilReference(reference) => {
+                set_gl_custom_draw_stencil_reference(draw, reference)
+            }
             GlCustomDrawCommand::Texture(unit, view, sampler) => {
                 set_gl_custom_draw_texture(draw, unit, &view, &sampler)
             }
@@ -222,6 +228,9 @@ pub fn set_gl_custom_draw_recorder_pipeline(
     recorder: &mut GlCustomDrawRecorder,
     pipeline: &GlCustomRenderPipeline,
 ) -> bool {
+    if !can_set_gl_custom_pipeline(&recorder.limits, pipeline) {
+        return false;
+    }
     recorder.bindings.pipeline = Some(pipeline.clone());
     recorder
         .commands
@@ -245,6 +254,22 @@ pub fn set_gl_custom_draw_recorder_scissor_rect(
     recorder
         .commands
         .push(GlCustomDrawCommand::ScissorRect(x, y, width, height));
+    return true;
+}
+
+/// Records the stencil reference of later draws; see
+/// [`crate::set_gl_custom_draw_stencil_reference`].
+// flight-lint: allow(conform-extra) the detached form of set_gl_custom_draw_stencil_reference the C bridge records through
+pub fn set_gl_custom_draw_recorder_stencil_reference(
+    recorder: &mut GlCustomDrawRecorder,
+    reference: u32,
+) -> bool {
+    if !can_set_gl_custom_stencil_reference(&recorder.limits, reference) {
+        return false;
+    }
+    recorder
+        .commands
+        .push(GlCustomDrawCommand::StencilReference(reference));
     return true;
 }
 

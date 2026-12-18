@@ -304,6 +304,7 @@ mod explain_gl_pbr_extensions {
                 width: 32,
             });
         state.gl_runtime.borrow_mut().current_target = Some(GlRenderTargetSnapshot {
+            caller_stencil: false,
             color_attachments: 1,
             color_textures: vec![scene_color_texture],
             framebuffer: None,
@@ -345,6 +346,7 @@ mod explain_gl_pbr_extensions {
                 width: 32,
             });
         state.gl_runtime.borrow_mut().current_target = Some(GlRenderTargetSnapshot {
+            caller_stencil: false,
             color_attachments: 2,
             color_textures: vec![primary_texture, scene_color_texture],
             framebuffer: None,

@@ -65,6 +65,7 @@ fn bind_gl_render_target(state: &GlRenderState, target: Option<&dyn GlRenderTarg
         y: 0,
     });
     runtime.current_target = target.map(|target| GlRenderTargetSnapshot {
+        caller_stencil: target.caller_stencil(),
         color_attachments: target.color_attachments(),
         color_textures: target.color_textures(),
         framebuffer,

@@ -41,6 +41,8 @@ export {
   setGlCustomRenderPipelineColorWriteMask,
   setGlCustomRenderPipelineDepth,
   setGlCustomRenderPipelinePrimitive,
+  setGlCustomRenderPipelineStencilFace,
+  setGlCustomRenderPipelineStencilMasks,
   writeGlCustomBuffer,
   writeGlCustomTexture,
 } from './glCustomDrawResources.ts';

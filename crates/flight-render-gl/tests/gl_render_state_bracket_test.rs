@@ -125,6 +125,7 @@ mod pop_gl_render_state {
             (framebuffer, program, texture, vertex_array)
         };
         let target = GlRenderTargetSnapshot {
+            caller_stencil: false,
             color_attachments: 1,
             color_textures: Vec::new(),
             framebuffer: Some(framebuffer),

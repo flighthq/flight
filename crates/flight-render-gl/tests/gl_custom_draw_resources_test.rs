@@ -6,11 +6,11 @@ use flight_render_gl::{
     GlCustomCompareFunction, GlCustomCullMode, GlCustomFilterMode, GlCustomFrontFace,
     GlCustomIndexFormat, GlCustomPrimitiveTopology, GlCustomRenderPipeline,
     GlCustomRenderPipelineDescriptor, GlCustomSampler, GlCustomSamplerDescriptor,
-    GlCustomShaderProgram, GlCustomTexture, GlCustomTextureCompression, GlCustomTextureDescriptor,
-    GlCustomTextureDimension, GlCustomTextureFormat, GlCustomTextureStatus,
-    GlCustomVertexAttribute, GlCustomVertexBufferLayout, GlCustomVertexFormat,
-    GlCustomVertexStepMode, GlRenderState, append_gl_custom_render_pipeline_texture_unit,
-    append_gl_custom_render_pipeline_uniform_block,
+    GlCustomShaderProgram, GlCustomStencilFace, GlCustomStencilOperation, GlCustomTexture,
+    GlCustomTextureCompression, GlCustomTextureDescriptor, GlCustomTextureDimension,
+    GlCustomTextureFormat, GlCustomTextureStatus, GlCustomVertexAttribute,
+    GlCustomVertexBufferLayout, GlCustomVertexFormat, GlCustomVertexStepMode, GlRenderState,
+    append_gl_custom_render_pipeline_texture_unit, append_gl_custom_render_pipeline_uniform_block,
     append_gl_custom_render_pipeline_vertex_attribute,
     append_gl_custom_render_pipeline_vertex_buffer, begin_gl_custom_draw, begin_gl_render_pass,
     create_gl_attachment_texture, create_gl_custom_buffer, create_gl_custom_render_pipeline,
@@ -25,11 +25,12 @@ use flight_render_gl::{
     generate_gl_custom_texture_mipmaps, get_gl_custom_texture_descriptor,
     get_gl_custom_texture_sample_count, set_gl_custom_draw_blend_constant,
     set_gl_custom_draw_index_buffer, set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect,
-    set_gl_custom_draw_texture, set_gl_custom_draw_uniform_buffer,
-    set_gl_custom_draw_vertex_buffer, set_gl_custom_draw_viewport,
-    set_gl_custom_render_pipeline_blend, set_gl_custom_render_pipeline_color_write_mask,
-    set_gl_custom_render_pipeline_depth, set_gl_custom_render_pipeline_primitive,
-    write_gl_custom_buffer, write_gl_custom_texture,
+    set_gl_custom_draw_stencil_reference, set_gl_custom_draw_texture,
+    set_gl_custom_draw_uniform_buffer, set_gl_custom_draw_vertex_buffer,
+    set_gl_custom_draw_viewport, set_gl_custom_render_pipeline_blend,
+    set_gl_custom_render_pipeline_color_write_mask, set_gl_custom_render_pipeline_depth,
+    set_gl_custom_render_pipeline_primitive, set_gl_custom_render_pipeline_stencil_face,
+    set_gl_custom_render_pipeline_stencil_masks, write_gl_custom_buffer, write_gl_custom_texture,
 };
 
 use crate::gl_test_helper::{
@@ -78,6 +79,7 @@ fn make_pipeline_descriptor(
         depth_compare: GlCustomCompareFunction::Always,
         blend: None,
         color_write_mask: code(GL_CUSTOM_COLOR_WRITE, "ALL"),
+        ..create_gl_custom_render_pipeline_descriptor(&make_program(state))
     };
 }
 
@@ -151,6 +153,42 @@ fn make_texture(
 
 fn make_vertex_buffer(state: &GlRenderState, size: u64) -> GlCustomBuffer {
     return create_gl_custom_buffer(state, size, code(GL_CUSTOM_BUFFER_USAGE, "VERTEX")).unwrap();
+}
+
+// A pipeline whose stencil test replaces the stored value with the reference.
+fn make_stencil_pipeline(state: &GlRenderState) -> GlCustomRenderPipeline {
+    let mut descriptor = make_pipeline_descriptor(state, 8);
+    assert!(set_gl_custom_render_pipeline_stencil_face(
+        &mut descriptor,
+        GlCustomStencilFace::Both,
+        GlCustomCompareFunction::Always,
+        GlCustomStencilOperation::Keep,
+        GlCustomStencilOperation::Keep,
+        GlCustomStencilOperation::Replace,
+    ));
+    assert!(set_gl_custom_render_pipeline_stencil_masks(
+        &mut descriptor,
+        0xff,
+        0xff
+    ));
+    return create_gl_custom_render_pipeline(state, &descriptor).unwrap();
+}
+
+// Runs a custom draw on a caller-owned target whose depth attachment has `depth_format`.
+fn with_caller_target_draw(
+    state: &mut GlRenderState,
+    depth_format: GlCustomTextureFormat,
+    run: impl FnOnce(&mut flight_render_gl::GlCustomDraw<'_>),
+) {
+    let color =
+        create_gl_attachment_texture(state, 16, 12, GlCustomTextureFormat::Rgba8Unorm, 1).unwrap();
+    let depth = create_gl_attachment_texture(state, 16, 12, depth_format, 1).unwrap();
+    let target = create_gl_custom_render_target(state, &color, &depth, None).unwrap();
+    let pass = begin_gl_render_pass(state, &target, None, None).unwrap();
+    let mut draw = begin_gl_custom_draw(state).unwrap();
+    run(&mut draw);
+    end_gl_custom_draw(draw);
+    end_gl_render_pass(state, &pass).unwrap();
 }
 
 fn with_draw(state: &mut GlRenderState, run: impl FnOnce(&mut flight_render_gl::GlCustomDraw<'_>)) {
@@ -1331,6 +1369,42 @@ mod set_gl_custom_draw_pipeline {
             assert_eq!(last_call("uniform_block_binding").integers[2], 3);
         });
     }
+
+    #[test]
+    fn sets_a_stencil_pipeline_only_on_a_caller_stencil_target() {
+        let mut state = make_state();
+        let stencil = make_stencil_pipeline(&state);
+        let plain = make_pipeline(&state, 8);
+        with_draw(&mut state, |draw| {
+            assert!(!set_gl_custom_draw_pipeline(draw, &stencil));
+        });
+        with_caller_target_draw(&mut state, GlCustomTextureFormat::Depth24Plus, |draw| {
+            assert!(!set_gl_custom_draw_pipeline(draw, &stencil));
+        });
+        with_caller_target_draw(
+            &mut state,
+            GlCustomTextureFormat::Depth24PlusStencil8,
+            |draw| {
+                clear_calls();
+                assert!(set_gl_custom_draw_pipeline(draw, &stencil));
+                let funcs = calls_with("stencil_func_separate");
+                assert_eq!(funcs.len(), 2);
+                assert_eq!(funcs[0].integers[1], i64::from(glow::ALWAYS));
+                assert_eq!(
+                    last_call("stencil_op_separate").integers[3],
+                    i64::from(glow::REPLACE)
+                );
+                assert_eq!(last_call("stencil_mask_separate").integers[1], 0xff);
+                clear_calls();
+                assert!(set_gl_custom_draw_pipeline(draw, &plain));
+                assert!(
+                    calls_with("disable")
+                        .iter()
+                        .any(|call| call.integers[0] == i64::from(glow::STENCIL_TEST))
+                );
+            },
+        );
+    }
 }
 
 mod set_gl_custom_draw_scissor_rect {
@@ -1346,6 +1420,30 @@ mod set_gl_custom_draw_scissor_rect {
             assert!(!set_gl_custom_draw_scissor_rect(draw, 14, 0, 4, 1));
             assert!(!set_gl_custom_draw_scissor_rect(draw, 0, 10, 1, 4));
         });
+    }
+}
+
+mod set_gl_custom_draw_stencil_reference {
+    use super::*;
+
+    #[test]
+    fn sets_a_reference_only_on_a_caller_stencil_target() {
+        let mut state = make_state();
+        let stencil = make_stencil_pipeline(&state);
+        with_draw(&mut state, |draw| {
+            assert!(!set_gl_custom_draw_stencil_reference(draw, 1));
+        });
+        with_caller_target_draw(
+            &mut state,
+            GlCustomTextureFormat::Depth24PlusStencil8,
+            |draw| {
+                assert!(set_gl_custom_draw_pipeline(draw, &stencil));
+                clear_calls();
+                assert!(set_gl_custom_draw_stencil_reference(draw, 7));
+                assert_eq!(last_call("stencil_func_separate").integers[2], 7);
+                assert!(!set_gl_custom_draw_stencil_reference(draw, 256));
+            },
+        );
     }
 }
 
@@ -1557,6 +1655,71 @@ mod set_gl_custom_render_pipeline_primitive {
         assert_eq!(descriptor.topology, GlCustomPrimitiveTopology::LineStrip);
         assert_eq!(descriptor.cull_mode, GlCustomCullMode::Back);
         assert_eq!(descriptor.front_face, GlCustomFrontFace::Cw);
+    }
+}
+
+mod set_gl_custom_render_pipeline_stencil_face {
+    use super::*;
+
+    #[test]
+    fn sets_the_front_back_or_both_faces() {
+        let state = make_state();
+        let mut descriptor = make_pipeline_descriptor(&state, 8);
+        assert!(set_gl_custom_render_pipeline_stencil_face(
+            &mut descriptor,
+            GlCustomStencilFace::Back,
+            GlCustomCompareFunction::Equal,
+            GlCustomStencilOperation::Zero,
+            GlCustomStencilOperation::Invert,
+            GlCustomStencilOperation::IncrementWrap,
+        ));
+        assert_eq!(
+            descriptor.stencil_front.compare,
+            GlCustomCompareFunction::Always
+        );
+        assert_eq!(
+            descriptor.stencil_back.compare,
+            GlCustomCompareFunction::Equal
+        );
+        assert_eq!(
+            descriptor.stencil_back.pass_operation,
+            GlCustomStencilOperation::IncrementWrap
+        );
+        assert!(set_gl_custom_render_pipeline_stencil_face(
+            &mut descriptor,
+            GlCustomStencilFace::Both,
+            GlCustomCompareFunction::Less,
+            GlCustomStencilOperation::Keep,
+            GlCustomStencilOperation::Keep,
+            GlCustomStencilOperation::Keep,
+        ));
+        assert_eq!(descriptor.stencil_front, descriptor.stencil_back);
+    }
+}
+
+mod set_gl_custom_render_pipeline_stencil_masks {
+    use super::*;
+
+    #[test]
+    fn sets_eight_bit_masks_and_refuses_wider_ones() {
+        let state = make_state();
+        let mut descriptor = make_pipeline_descriptor(&state, 8);
+        assert_eq!(descriptor.stencil_read_mask, 0xff);
+        assert_eq!(descriptor.stencil_write_mask, 0);
+        assert!(set_gl_custom_render_pipeline_stencil_masks(
+            &mut descriptor,
+            0x0f,
+            0xf0
+        ));
+        assert!(!set_gl_custom_render_pipeline_stencil_masks(
+            &mut descriptor,
+            0x100,
+            0
+        ));
+        assert_eq!(
+            (descriptor.stencil_read_mask, descriptor.stencil_write_mask),
+            (0x0f, 0xf0)
+        );
     }
 }
 

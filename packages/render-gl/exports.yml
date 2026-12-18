@@ -27,6 +27,7 @@ protected:
   - setGlCustomDrawIndexBuffer
   - setGlCustomDrawPipeline
   - setGlCustomDrawScissorRect
+  - setGlCustomDrawStencilReference
   - setGlCustomDrawTexture
   - setGlCustomDrawUniformBuffer
   - setGlCustomDrawVertexBuffer

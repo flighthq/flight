@@ -173,6 +173,7 @@ mod resolve_gl_pass_viewport {
 
     fn target() -> GlRenderTargetSnapshot {
         return GlRenderTargetSnapshot {
+            caller_stencil: false,
             color_attachments: 1,
             color_textures: Vec::new(),
             framebuffer: None,

@@ -418,6 +418,8 @@ const GL_PROFILE_ROWS: &[(&str, &str)] = &[
     ("render-gl", "setGlCustomRenderPipelineColorWriteMask"),
     ("render-gl", "setGlCustomRenderPipelineDepth"),
     ("render-gl", "setGlCustomRenderPipelinePrimitive"),
+    ("render-gl", "setGlCustomRenderPipelineStencilFace"),
+    ("render-gl", "setGlCustomRenderPipelineStencilMasks"),
     ("render-gl", "writeGlCustomBuffer"),
     ("render-gl", "writeGlCustomTexture"),
     ("scene2d-gl", "areGlCustomShaderBatchGuardsEnabled"),

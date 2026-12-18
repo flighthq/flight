@@ -2142,13 +2142,14 @@ pub const SDL_GL_TOKEN_CARRIERS: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
-/// Caller GL records that cross only inside an SDL GL token: a pipeline descriptor and the layouts
-/// and blend components it holds. Their fields stay Rust-side, built through the descriptor's
+/// Caller GL records that cross only inside an SDL GL token: a pipeline descriptor and the layouts,
+/// blend components and stencil faces it holds. Their fields stay Rust-side, built through the descriptor's
 /// append and set calls, so no field accessor ever reads a token as a pointer.
 pub const SDL_GL_TOKEN_ONLY_RECORDS: &[&str] = &[
     "GlCustomBlendComponent",
     "GlCustomBlendState",
     "GlCustomRenderPipelineDescriptor",
+    "GlCustomStencilFaceState",
     "GlCustomVertexAttribute",
     "GlCustomVertexBufferLayout",
 ];
@@ -4452,6 +4453,15 @@ pub unsafe extern "C" fn flight_set_gl_custom_draw_pipeline(draw: *mut FfiGlCust
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_set_gl_custom_draw_scissor_rect(draw: *mut FfiGlCustomDraw, x: u32, y: u32, width: u32, height: u32) -> bool {
     return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::set_gl_custom_draw_recorder_scissor_rect(recorder, x, y, width, height)).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_set_gl_custom_draw_stencil_reference",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records the stencil reference later draws compare against and replace with, and returns true. Only a draw on a caller-owned target with a stencil attachment and no active clip takes one; in Flight's own pass the reference is the clip's. A NULL, forged, stale, other-thread or ended token, a draw that takes no reference, or a reference above 255 returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_gl_custom_draw_stencil_reference(draw: *mut FfiGlCustomDraw, reference: u32) -> bool {
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::set_gl_custom_draw_recorder_stencil_reference(recorder, reference)).unwrap_or(false);
 }"#,
     },
     HostWrapper {

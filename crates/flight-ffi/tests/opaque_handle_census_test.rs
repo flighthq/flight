@@ -1437,9 +1437,10 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
         + INTERACTION_SIGNAL_GENERATED_SOURCES
         + BACKEND_SCAN_GENERATED_SOURCES
         + ROOT_DISCOVERY_GENERATED_SOURCES;
-    // The GL scan without SDL also sees the borrowed GL and WGPU blend constant and WGPU
-    // immediate commands and their detached recorder forms, and the WGPU caller-owned target
-    // draw bracket and its recorder. Only count these while the draw-token bridges own them.
+    // The GL scan without SDL also sees the borrowed GL and WGPU blend constant, GL stencil
+    // reference and WGPU immediate commands and their detached recorder forms, and the WGPU
+    // caller-owned target draw bracket and its recorder. Only count these while the draw-token
+    // bridges own them.
     let bridged_command_skips = if cfg!(feature = "gl") && !cfg!(feature = "host-sdl") {
         [
             "no_ts_public_export(begin_wgpu_custom_render_target_draw)",
@@ -1447,6 +1448,8 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
             "no_ts_public_export(end_wgpu_custom_render_target_draw)",
             "no_ts_public_export(set_gl_custom_draw_blend_constant)",
             "no_ts_public_export(set_gl_custom_draw_recorder_blend_constant)",
+            "no_ts_public_export(set_gl_custom_draw_recorder_stencil_reference)",
+            "no_ts_public_export(set_gl_custom_draw_stencil_reference)",
             "no_ts_public_export(set_wgpu_custom_draw_blend_constant)",
             "no_ts_public_export(set_wgpu_custom_draw_immediates)",
             "no_ts_public_export(set_wgpu_custom_draw_recorder_blend_constant)",

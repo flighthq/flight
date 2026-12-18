@@ -42,6 +42,7 @@ import {
   setGlCustomDrawIndexBuffer,
   setGlCustomDrawPipeline,
   setGlCustomDrawScissorRect,
+  setGlCustomDrawStencilReference,
   setGlCustomDrawTexture,
   setGlCustomDrawUniformBuffer,
   setGlCustomDrawVertexBuffer,
@@ -50,6 +51,8 @@ import {
   setGlCustomRenderPipelineColorWriteMask,
   setGlCustomRenderPipelineDepth,
   setGlCustomRenderPipelinePrimitive,
+  setGlCustomRenderPipelineStencilFace,
+  setGlCustomRenderPipelineStencilMasks,
   writeGlCustomBuffer,
   writeGlCustomTexture,
 } from './glCustomDrawResources.ts';
@@ -126,6 +129,30 @@ function makeTexture(
   mips: number,
 ): GlCustomTexture | null {
   return createGlCustomTexture(state, createGlCustomTextureDescriptor(dimension, 'rgba8unorm', 8, 8, layers, mips));
+}
+
+// A pipeline whose stencil test replaces the stored value with the reference.
+function makeStencilPipeline(state: GlRenderState): GlCustomRenderPipeline {
+  const descriptor = makeDescriptor(state, 8);
+  setGlCustomRenderPipelineStencilFace(descriptor, 'both', 'always', 'keep', 'keep', 'replace');
+  setGlCustomRenderPipelineStencilMasks(descriptor, 0xff, 0xff);
+  return createGlCustomRenderPipeline(state, descriptor)!;
+}
+
+// Runs a custom draw on a caller-owned target whose depth attachment has `depthFormat`.
+function withCallerTargetDraw(
+  state: GlRenderState,
+  depthFormat: GlCustomTextureFormat,
+  run: (draw: GlCustomDraw) => void,
+): void {
+  const color = createGlAttachmentTexture(state, 16, 12, 'rgba8unorm', 1)!;
+  const depth = createGlAttachmentTexture(state, 16, 12, depthFormat, 1)!;
+  const target = createGlCustomRenderTarget(state, color, depth, null)!;
+  const pass = beginGlRenderPass(state, target);
+  const draw = beginGlCustomDraw(state)!;
+  run(draw);
+  endGlCustomDraw(draw);
+  endGlRenderPass(pass);
 }
 
 function withDraw(state: GlRenderState, run: (draw: GlCustomDraw) => void): void {
@@ -735,6 +762,23 @@ describe('setGlCustomDrawPipeline', () => {
       expect(gl.colorMask).toHaveBeenLastCalledWith(true, false, false, true);
     });
   });
+
+  it('sets a stencil pipeline only on a caller stencil target', () => {
+    const { gl, state } = makeAttachmentState();
+    const stencil = makeStencilPipeline(state);
+    const plain = makePipeline(state);
+    withDraw(state, (draw) => expect(setGlCustomDrawPipeline(draw, stencil)).toBe(false));
+    withCallerTargetDraw(state, 'depth24plus', (draw) => expect(setGlCustomDrawPipeline(draw, stencil)).toBe(false));
+    withCallerTargetDraw(state, 'depth24plus-stencil8', (draw) => {
+      vi.mocked(gl.stencilFuncSeparate).mockClear();
+      expect(setGlCustomDrawPipeline(draw, stencil)).toBe(true);
+      expect(gl.stencilFuncSeparate).toHaveBeenCalledWith(gl.FRONT, gl.ALWAYS, 0, 0xff);
+      expect(gl.stencilOpSeparate).toHaveBeenLastCalledWith(gl.BACK, gl.KEEP, gl.KEEP, gl.REPLACE);
+      expect(gl.stencilMaskSeparate).toHaveBeenLastCalledWith(gl.BACK, 0xff);
+      expect(setGlCustomDrawPipeline(draw, plain)).toBe(true);
+      expect(gl.isEnabled(gl.STENCIL_TEST)).toBe(false);
+    });
+  });
 });
 
 describe('setGlCustomDrawScissorRect', () => {
@@ -745,6 +789,20 @@ describe('setGlCustomDrawScissorRect', () => {
       expect(gl.scissor).toHaveBeenLastCalledWith(2, 92, 4, 5);
       expect(setGlCustomDrawScissorRect(draw, 198, 0, 4, 4)).toBe(false);
       expect(setGlCustomDrawScissorRect(draw, 0, 98, 4, 4)).toBe(false);
+    });
+  });
+});
+
+describe('setGlCustomDrawStencilReference', () => {
+  it('sets a reference only on a caller stencil target', () => {
+    const { gl, state } = makeAttachmentState();
+    const stencil = makeStencilPipeline(state);
+    withDraw(state, (draw) => expect(setGlCustomDrawStencilReference(draw, 1)).toBe(false));
+    withCallerTargetDraw(state, 'depth24plus-stencil8', (draw) => {
+      expect(setGlCustomDrawPipeline(draw, stencil)).toBe(true);
+      expect(setGlCustomDrawStencilReference(draw, 7)).toBe(true);
+      expect(gl.stencilFuncSeparate).toHaveBeenLastCalledWith(gl.BACK, gl.ALWAYS, 7, 0xff);
+      expect(setGlCustomDrawStencilReference(draw, 256)).toBe(false);
     });
   });
 });
@@ -861,6 +919,36 @@ describe('setGlCustomRenderPipelinePrimitive', () => {
     const descriptor = createGlCustomRenderPipelineDescriptor(makeProgram(state));
     expect(setGlCustomRenderPipelinePrimitive(descriptor, 'line-strip', 'back', 'cw')).toBe(true);
     expect(descriptor).toMatchObject({ cullMode: 'back', frontFace: 'cw', topology: 'line-strip' });
+  });
+});
+
+describe('setGlCustomRenderPipelineStencilFace', () => {
+  it('sets the front, back or both faces', () => {
+    const { state } = makeState();
+    const descriptor = makeDescriptor(state, 8);
+    expect(setGlCustomRenderPipelineStencilFace(descriptor, 'back', 'equal', 'zero', 'invert', 'increment-wrap')).toBe(
+      true,
+    );
+    expect(descriptor.stencilFront.compare).toBe('always');
+    expect(descriptor.stencilBack).toEqual({
+      compare: 'equal',
+      depthFailOperation: 'invert',
+      failOperation: 'zero',
+      passOperation: 'increment-wrap',
+    });
+    expect(setGlCustomRenderPipelineStencilFace(descriptor, 'both', 'less', 'keep', 'keep', 'keep')).toBe(true);
+    expect(descriptor.stencilFront).toEqual(descriptor.stencilBack);
+  });
+});
+
+describe('setGlCustomRenderPipelineStencilMasks', () => {
+  it('sets eight-bit masks and refuses wider ones', () => {
+    const { state } = makeState();
+    const descriptor = makeDescriptor(state, 8);
+    expect([descriptor.stencilReadMask, descriptor.stencilWriteMask]).toEqual([0xff, 0]);
+    expect(setGlCustomRenderPipelineStencilMasks(descriptor, 0x0f, 0xf0)).toBe(true);
+    expect(setGlCustomRenderPipelineStencilMasks(descriptor, 0x100, 0)).toBe(false);
+    expect([descriptor.stencilReadMask, descriptor.stencilWriteMask]).toEqual([0x0f, 0xf0]);
   });
 });
 

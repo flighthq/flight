@@ -11,6 +11,7 @@ describe('getGlCustomDrawBindings', () => {
       pipeline: null,
       savedArrayBuffer: undefined,
       savedTextureBindings: [],
+      stencilReference: 0,
       touchedBlendConstant: false,
       touchedDepthRange: false,
       touchedSamplerUnits: [],

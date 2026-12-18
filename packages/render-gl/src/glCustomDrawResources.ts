@@ -27,6 +27,9 @@ import type {
   GlCustomSampler,
   GlCustomSamplerDescriptor,
   GlCustomShaderProgram,
+  GlCustomStencilFace,
+  GlCustomStencilFaceState,
+  GlCustomStencilOperation,
   GlCustomTexture,
   GlCustomTextureCompression,
   GlCustomTextureDescriptor,
@@ -239,6 +242,10 @@ export function createGlCustomRenderPipelineDescriptor(
     depthWrite: false,
     frontFace: 'ccw',
     program,
+    stencilBack: { ..._unusedStencilFace },
+    stencilFront: { ..._unusedStencilFace },
+    stencilReadMask: 0xff,
+    stencilWriteMask: 0,
     textureUnits: [],
     topology: 'triangle-list',
     uniformBlocks: [],
@@ -732,6 +739,9 @@ export function setGlCustomDrawPipeline(draw: GlCustomDraw, pipeline: GlCustomRe
   const gl = draw.gl;
   const descriptor = pipeline.descriptor;
   if (getGlCustomDrawRenderState(draw) === null || descriptor.program.gl !== gl) return false;
+  const callerStencil = isGlCustomDrawCallerStencil(draw);
+  const stencil = usesGlCustomStencil(descriptor);
+  if (stencil && !callerStencil) return false;
   const program = descriptor.program.native;
   gl.useProgram(program);
   for (const [index, binding] of pipeline.uniformBlockIndices) gl.uniformBlockBinding(program, index, binding);
@@ -765,7 +775,12 @@ export function setGlCustomDrawPipeline(draw: GlCustomDraw, pipeline: GlCustomRe
   }
   const mask = descriptor.colorWriteMask;
   gl.colorMask((mask & 1) !== 0, (mask & 2) !== 0, (mask & 4) !== 0, (mask & 8) !== 0);
-  getGlCustomDrawBindings(draw).pipeline = pipeline;
+  const bindings = getGlCustomDrawBindings(draw);
+  // In Flight's pass the stencil holds the clip and is left alone; on a caller stencil target a pipeline
+  // without a stencil test turns the previous one off.
+  if (stencil) applyGlCustomStencil(gl, descriptor, bindings.stencilReference);
+  else if (callerStencil) gl.disable(gl.STENCIL_TEST);
+  bindings.pipeline = pipeline;
   return true;
 }
 
@@ -784,6 +799,21 @@ export function setGlCustomDrawScissorRect(
   const gl = draw.gl;
   gl.enable(gl.SCISSOR_TEST);
   gl.scissor(x, size[1] - y - height, width, height);
+  return true;
+}
+
+// Sets the stencil reference later draws compare against and replace with. Only a draw on a caller-owned
+// target with a stencil attachment and no active clip takes one; in Flight's own pass the reference is
+// the clip's. A reference above 0xff, or a draw that takes none, returns false and sets nothing.
+export function setGlCustomDrawStencilReference(draw: GlCustomDraw, reference: number): boolean {
+  if (getGlCustomDrawRenderState(draw) === null || !isGlCustomDrawCallerStencil(draw)) return false;
+  if (!isUnsigned(reference) || reference > 0xff) return false;
+  const bindings = getGlCustomDrawBindings(draw);
+  bindings.stencilReference = reference;
+  const pipeline = bindings.pipeline;
+  if (pipeline !== null && usesGlCustomStencil(pipeline.descriptor)) {
+    applyGlCustomStencil(draw.gl, pipeline.descriptor, reference);
+  }
   return true;
 }
 
@@ -937,6 +967,35 @@ export function setGlCustomRenderPipelinePrimitive(
   return true;
 }
 
+// Sets the stencil test of a pipeline descriptor's `face`. A pipeline with a stencil test draws only on a
+// caller-owned target with a stencil attachment and no active clip; in Flight's own pass the stencil
+// holds the clip, and setting such a pipeline is refused.
+export function setGlCustomRenderPipelineStencilFace(
+  descriptor: GlCustomRenderPipelineDescriptor,
+  face: GlCustomStencilFace,
+  compare: GlCustomCompareFunction,
+  failOperation: GlCustomStencilOperation,
+  depthFailOperation: GlCustomStencilOperation,
+  passOperation: GlCustomStencilOperation,
+): boolean {
+  if (face !== 'back') descriptor.stencilFront = { compare, depthFailOperation, failOperation, passOperation };
+  if (face !== 'front') descriptor.stencilBack = { compare, depthFailOperation, failOperation, passOperation };
+  return true;
+}
+
+// Sets the bits of the stored stencil value a pipeline descriptor's test reads and its operations write.
+// A mask above 0xff returns false and leaves the descriptor as it was.
+export function setGlCustomRenderPipelineStencilMasks(
+  descriptor: GlCustomRenderPipelineDescriptor,
+  readMask: number,
+  writeMask: number,
+): boolean {
+  if (!isUnsigned(readMask) || !isUnsigned(writeMask) || readMask > 0xff || writeMask > 0xff) return false;
+  descriptor.stencilReadMask = readMask;
+  descriptor.stencilWriteMask = writeMask;
+  return true;
+}
+
 // Copies `bytes` into `buffer` at `offset`. `offset` and the byte length are multiples of 4 and stay
 // inside the buffer; an empty write is refused.
 export function writeGlCustomBuffer(
@@ -1044,6 +1103,29 @@ export function writeGlCustomTexture(
   return true;
 }
 
+// Applies a pipeline descriptor's stencil test with `reference`. The custom draw bracket restores Flight's
+// stencil state when the draw ends.
+function applyGlCustomStencil(
+  gl: GlContext,
+  descriptor: Readonly<GlCustomRenderPipelineDescriptor>,
+  reference: number,
+): void {
+  gl.enable(gl.STENCIL_TEST);
+  for (const [face, state] of [
+    [gl.FRONT, descriptor.stencilFront],
+    [gl.BACK, descriptor.stencilBack],
+  ] as const) {
+    gl.stencilFuncSeparate(face, getCompareValue(gl, state.compare), reference, descriptor.stencilReadMask);
+    gl.stencilOpSeparate(
+      face,
+      getStencilOperationValue(gl, state.failOperation),
+      getStencilOperationValue(gl, state.depthFailOperation),
+      getStencilOperationValue(gl, state.passOperation),
+    );
+    gl.stencilMaskSeparate(face, descriptor.stencilWriteMask);
+  }
+}
+
 function areVertexReadsInRange(
   bindings: Readonly<GlCustomDrawBindings>,
   pipeline: GlCustomRenderPipeline,
@@ -1113,6 +1195,8 @@ function cloneGlCustomRenderPipelineDescriptor(
     ...descriptor,
     blend:
       descriptor.blend === null ? null : { alpha: { ...descriptor.blend.alpha }, color: { ...descriptor.blend.color } },
+    stencilBack: { ...descriptor.stencilBack },
+    stencilFront: { ...descriptor.stencilFront },
     textureUnits: descriptor.textureUnits.map(([name, unit]) => [name, unit]),
     uniformBlocks: descriptor.uniformBlocks.map(([name, binding]) => [name, binding]),
     vertexBuffers: descriptor.vertexBuffers.map((layout) => ({
@@ -1215,6 +1299,27 @@ function getGlCustomDrawTargetSize(draw: GlCustomDraw): [width: number, height: 
 function getMinFilterValue(gl: GlContext, filter: GlCustomFilterMode, mipmapFilter: GlCustomFilterMode): number {
   if (filter === 'nearest') return mipmapFilter === 'nearest' ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST_MIPMAP_LINEAR;
   return mipmapFilter === 'nearest' ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR;
+}
+
+function getStencilOperationValue(gl: GlContext, operation: GlCustomStencilOperation): number {
+  switch (operation) {
+    case 'keep':
+      return gl.KEEP;
+    case 'zero':
+      return gl.ZERO;
+    case 'replace':
+      return gl.REPLACE;
+    case 'invert':
+      return gl.INVERT;
+    case 'increment-clamp':
+      return gl.INCR;
+    case 'decrement-clamp':
+      return gl.DECR;
+    case 'increment-wrap':
+      return gl.INCR_WRAP;
+    case 'decrement-wrap':
+      return gl.DECR_WRAP;
+  }
 }
 
 // WebGL 2 takes half-float texels as 16-bit words and float texels as 32-bit floats.
@@ -1363,6 +1468,17 @@ function isBlendComponentValid(component: Readonly<GlCustomBlendComponent>): boo
   return component.srcFactor === 'one' && component.dstFactor === 'one';
 }
 
+// Whether the draw's target takes a caller stencil test: caller-owned, holding stencil, and under no clip.
+function isGlCustomDrawCallerStencil(draw: GlCustomDraw): boolean {
+  const state = getGlCustomDrawRenderState(draw);
+  if (state === null) return false;
+  const runtime = getGlRenderStateRuntime(state);
+  const target = runtime.currentRenderTarget as Partial<GlTextureRenderTarget> | null | undefined;
+  if (target?.callerOwned !== true || (runtime.currentMaskDepth ?? 0) !== 0) return false;
+  const depth = target.callerAttachments?.[1]?.descriptor.format;
+  return depth === 'stencil8' || depth === 'depth24plus-stencil8' || depth === 'depth32float-stencil8';
+}
+
 function isUnsigned(value: number): boolean {
   return Number.isInteger(value) && value >= 0 && value <= MAX_U32;
 }
@@ -1428,6 +1544,16 @@ const VERTEX_FORMATS: Record<
   unorm8x2: [2, 'ubyte', true, false],
   unorm8x4: [4, 'ubyte', true, false],
 };
+
+// Whether a pipeline descriptor sets a stencil test, rather than the default that uses no stencil.
+function usesGlCustomStencil(descriptor: Readonly<GlCustomRenderPipelineDescriptor>): boolean {
+  const unused = (state: Readonly<GlCustomStencilFaceState>): boolean =>
+    state.compare === 'always' &&
+    state.failOperation === 'keep' &&
+    state.depthFailOperation === 'keep' &&
+    state.passOperation === 'keep';
+  return !unused(descriptor.stencilFront) || !unused(descriptor.stencilBack) || descriptor.stencilWriteMask !== 0;
+}
 
 // Writes whole blocks of a block-compressed texture; see writeGlCustomTexture.
 function writeGlCustomCompressedTexture(
@@ -1728,3 +1854,11 @@ const _depthStencilFormats: ReadonlyMap<GlCustomTextureFormat, (gl: GlContext) =
   ['depth32float-stencil8', (gl) => gl.DEPTH32F_STENCIL8],
   ['stencil8', (gl) => gl.STENCIL_INDEX8],
 ]);
+
+// The stencil face state of a pipeline that uses no stencil.
+const _unusedStencilFace: Readonly<GlCustomStencilFaceState> = {
+  compare: 'always',
+  depthFailOperation: 'keep',
+  failOperation: 'keep',
+  passOperation: 'keep',
+};

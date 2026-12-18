@@ -813,6 +813,10 @@ pub trait GlRenderTarget: Entity {
     fn color_textures(&self) -> Vec<NativeTexture> {
         return Vec::new();
     }
+    /// Whether a caller's stencil test may draw into the target; see `GlRenderTargetSnapshot`.
+    fn caller_stencil(&self) -> bool {
+        return false;
+    }
 }
 
 pub struct GlScreenRenderTarget {
@@ -936,6 +940,9 @@ pub struct RenderTargetExplanation {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GlRenderTargetSnapshot {
+    /// Whether a caller's stencil test may draw into the target: a caller-owned target whose depth
+    /// attachment holds stencil (see `create_gl_custom_render_target`).
+    pub caller_stencil: bool,
     pub color_attachments: u32,
     /// Every color texture the target draws into (TS `textures`), so a sampler can detect framebuffer
     /// feedback against any active draw attachment; empty for the screen.
@@ -1253,6 +1260,13 @@ impl GlRenderTarget for GlScreenRenderTarget {
 }
 
 impl GlRenderTarget for GlTextureRenderTarget {
+    fn caller_stencil(&self) -> bool {
+        return self.caller_owned
+            && self
+                .caller_attachments
+                .get(1)
+                .is_some_and(crate::gl_custom_draw_resources::has_gl_custom_texture_stencil);
+    }
     fn color_attachments(&self) -> u32 {
         return self.axes.color_attachments;
     }

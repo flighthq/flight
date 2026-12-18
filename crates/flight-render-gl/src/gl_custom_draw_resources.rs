@@ -389,6 +389,39 @@ pub struct GlCustomBlendState {
     pub alpha: GlCustomBlendComponent,
 }
 
+/// What a stencil test does to the stored value (TS `GlCustomStencilOperation`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum GlCustomStencilOperation {
+    Keep,
+    Zero,
+    Replace,
+    Invert,
+    IncrementClamp,
+    DecrementClamp,
+    IncrementWrap,
+    DecrementWrap,
+}
+
+/// Which polygon faces a stencil setting applies to (TS `GlCustomStencilFace`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum GlCustomStencilFace {
+    Front,
+    Back,
+    Both,
+}
+
+/// The stencil test of one polygon face: the comparison against the reference, and the operation
+/// when it fails, when it passes but the depth test fails, and when both pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlCustomStencilFaceState {
+    pub compare: GlCustomCompareFunction,
+    pub fail_operation: GlCustomStencilOperation,
+    pub depth_fail_operation: GlCustomStencilOperation,
+    pub pass_operation: GlCustomStencilOperation,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum GlCustomIndexFormat {
@@ -412,6 +445,12 @@ pub struct GlCustomRenderPipelineDescriptor {
     pub blend: Option<GlCustomBlendState>,
     /// Bits 1 red, 2 green, 4 blue, 8 alpha.
     pub color_write_mask: u32,
+    /// The caller's stencil test. The default, compare always and keep on both faces with a write
+    /// mask of 0, uses no stencil.
+    pub stencil_front: GlCustomStencilFaceState,
+    pub stencil_back: GlCustomStencilFaceState,
+    pub stencil_read_mask: u32,
+    pub stencil_write_mask: u32,
 }
 
 /// What a custom draw's commands bound, so the draw can check each draw call and restore the
@@ -427,6 +466,7 @@ pub struct GlCustomDrawBindings {
     saved_array_buffer: Option<Option<NativeBuffer>>,
     touched_uniform_bindings: Vec<u32>,
     touched_sampler_units: Vec<u32>,
+    pub(crate) stencil_reference: u32,
     touched_blend_constant: bool,
     touched_depth_range: bool,
     vertex_array: Option<glow::NativeVertexArray>,
@@ -436,6 +476,9 @@ pub struct GlCustomDrawBindings {
 // draw's context so a recorder can check commands after the draw has ended.
 #[derive(Clone, Copy)]
 pub(crate) struct GlCustomDrawLimits {
+    // Whether the draw's target takes a caller stencil test: caller-owned, holding stencil, and
+    // under no clip.
+    pub(crate) caller_stencil: bool,
     pub(crate) max_texture_units: u32,
     pub(crate) max_uniform_bindings: u32,
     pub(crate) max_vertex_attributes: u32,
@@ -699,6 +742,10 @@ pub fn create_gl_custom_render_pipeline_descriptor(
         depth_write: false,
         front_face: GlCustomFrontFace::Ccw,
         program: program.clone(),
+        stencil_back: GL_CUSTOM_STENCIL_FACE_UNUSED,
+        stencil_front: GL_CUSTOM_STENCIL_FACE_UNUSED,
+        stencil_read_mask: 0xff,
+        stencil_write_mask: 0,
         texture_units: Vec::new(),
         topology: GlCustomPrimitiveTopology::TriangleList,
         uniform_blocks: Vec::new(),
@@ -1166,6 +1213,37 @@ pub fn append_gl_custom_render_pipeline_vertex_buffer(
     return true;
 }
 
+// Applies a pipeline descriptor's stencil test with `reference`. The custom draw bracket restores
+// Flight's stencil state when the draw ends.
+fn apply_gl_custom_stencil(
+    gl: &glow::Context,
+    descriptor: &GlCustomRenderPipelineDescriptor,
+    reference: u32,
+) {
+    // SAFETY: stencil state is restored by the custom draw's bracket.
+    unsafe {
+        gl.enable(glow::STENCIL_TEST);
+        for (face, state) in [
+            (glow::FRONT, descriptor.stencil_front),
+            (glow::BACK, descriptor.stencil_back),
+        ] {
+            gl.stencil_func_separate(
+                face,
+                get_compare_value(state.compare),
+                reference as i32,
+                descriptor.stencil_read_mask,
+            );
+            gl.stencil_op_separate(
+                face,
+                get_stencil_operation_value(state.fail_operation),
+                get_stencil_operation_value(state.depth_fail_operation),
+                get_stencil_operation_value(state.pass_operation),
+            );
+            gl.stencil_mask_separate(face, descriptor.stencil_write_mask);
+        }
+    }
+}
+
 fn are_vertex_reads_in_range(
     bindings: &GlCustomDrawBindings,
     pipeline: &GlCustomRenderPipeline,
@@ -1426,6 +1504,14 @@ pub(crate) fn can_set_gl_custom_blend_constant(
         .all(|channel| channel.is_finite());
 }
 
+// Whether a pipeline may be set: one with a stencil test needs a caller stencil target.
+pub(crate) fn can_set_gl_custom_pipeline(
+    limits: &GlCustomDrawLimits,
+    pipeline: &GlCustomRenderPipeline,
+) -> bool {
+    return limits.caller_stencil || !uses_gl_custom_stencil(&pipeline.object.descriptor);
+}
+
 // Whether a scissor rectangle from the target's top-left corner lies inside the target.
 pub(crate) fn can_set_gl_custom_scissor_rect(
     limits: &GlCustomDrawLimits,
@@ -1442,6 +1528,14 @@ pub(crate) fn can_set_gl_custom_scissor_rect(
         .is_some_and(|right| right <= target_width)
         && y.checked_add(height)
             .is_some_and(|bottom| bottom <= target_height);
+}
+
+// Whether a stencil reference may be set: only on a caller stencil target, and within 8 bits.
+pub(crate) fn can_set_gl_custom_stencil_reference(
+    limits: &GlCustomDrawLimits,
+    reference: u32,
+) -> bool {
+    return limits.caller_stencil && reference <= 0xff;
 }
 
 // Whether a viewport has a finite positive size and a depth range inside 0..=1.
@@ -1821,15 +1915,20 @@ fn get_filter_value(filter: GlCustomFilterMode) -> u32 {
 pub(crate) fn get_gl_custom_draw_limits(draw: &GlCustomDraw<'_>) -> GlCustomDrawLimits {
     let state = get_gl_custom_draw_render_state(draw);
     let gl = &state.gl;
-    let target_size = state
-        .gl_runtime
-        .borrow()
+    let runtime = state.gl_runtime.borrow();
+    let target_size = runtime
         .current_target
         .as_ref()
         .map(|target| (target.width, target.height));
+    let caller_stencil = runtime
+        .current_target
+        .as_ref()
+        .is_some_and(|target| target.caller_stencil)
+        && runtime.current_mask_depth == 0;
     // SAFETY: limit queries run on the draw's owning thread.
     unsafe {
         return GlCustomDrawLimits {
+            caller_stencil,
             max_texture_units: gl
                 .get_parameter_i32(glow::MAX_COMBINED_TEXTURE_IMAGE_UNITS)
                 .max(0) as u32,
@@ -1859,6 +1958,19 @@ fn get_index_format_size(format: GlCustomIndexFormat) -> u64 {
     return match format {
         GlCustomIndexFormat::Uint16 => 2,
         GlCustomIndexFormat::Uint32 => 4,
+    };
+}
+
+fn get_stencil_operation_value(operation: GlCustomStencilOperation) -> u32 {
+    return match operation {
+        GlCustomStencilOperation::Keep => glow::KEEP,
+        GlCustomStencilOperation::Zero => glow::ZERO,
+        GlCustomStencilOperation::Replace => glow::REPLACE,
+        GlCustomStencilOperation::Invert => glow::INVERT,
+        GlCustomStencilOperation::IncrementClamp => glow::INCR,
+        GlCustomStencilOperation::DecrementClamp => glow::DECR,
+        GlCustomStencilOperation::IncrementWrap => glow::INCR_WRAP,
+        GlCustomStencilOperation::DecrementWrap => glow::DECR_WRAP,
     };
 }
 
@@ -2172,6 +2284,12 @@ fn get_vertex_format_values(format: GlCustomVertexFormat) -> (i32, u32, bool, bo
     };
 }
 
+// Whether a texture's format holds stencil.
+pub(crate) fn has_gl_custom_texture_stencil(texture: &GlCustomTexture) -> bool {
+    return get_depth_stencil_format_values(texture.object.descriptor.format)
+        .is_some_and(|(_, stencil)| stencil);
+}
+
 // GL ignores the factors of a min or max operation and WebGPU requires them to be one, so any
 // other factor is refused to keep both backends identical.
 fn is_blend_component_valid(component: GlCustomBlendComponent) -> bool {
@@ -2264,6 +2382,10 @@ pub fn set_gl_custom_draw_pipeline(
     draw: &mut GlCustomDraw<'_>,
     pipeline: &GlCustomRenderPipeline,
 ) -> bool {
+    let limits = get_gl_custom_draw_limits(draw);
+    if !can_set_gl_custom_pipeline(&limits, pipeline) {
+        return false;
+    }
     let gl = get_gl_custom_draw_render_state(draw).gl.clone();
     let object = &pipeline.object;
     let descriptor = &object.descriptor;
@@ -2318,6 +2440,13 @@ pub fn set_gl_custom_draw_pipeline(
         }
         let mask = descriptor.color_write_mask;
         gl.color_mask(mask & 1 != 0, mask & 2 != 0, mask & 4 != 0, mask & 8 != 0);
+        // In Flight's pass the stencil holds the clip and is left alone; on a caller stencil
+        // target a pipeline without a stencil test turns the previous one off.
+        if uses_gl_custom_stencil(descriptor) {
+            apply_gl_custom_stencil(&gl, descriptor, draw.bindings.stencil_reference);
+        } else if limits.caller_stencil {
+            gl.disable(glow::STENCIL_TEST);
+        }
     }
     draw.bindings.pipeline = Some(pipeline.clone());
     return true;
@@ -2349,6 +2478,25 @@ pub fn set_gl_custom_draw_scissor_rect(
             width as i32,
             height as i32,
         );
+    }
+    return true;
+}
+
+/// Sets the stencil reference later draws compare against and replace with, and returns true (TS
+/// `setGlCustomDrawStencilReference`). Only a draw on a caller-owned target with a stencil
+/// attachment and no active clip takes one; in Flight's own pass the reference is the clip's. A
+/// reference above 0xff, or a draw that takes none, returns false and sets nothing.
+pub fn set_gl_custom_draw_stencil_reference(draw: &mut GlCustomDraw<'_>, reference: u32) -> bool {
+    if !can_set_gl_custom_stencil_reference(&get_gl_custom_draw_limits(draw), reference) {
+        return false;
+    }
+    draw.bindings.stencil_reference = reference;
+    if let Some(pipeline) = draw.bindings.pipeline.clone() {
+        let descriptor = &pipeline.object.descriptor;
+        if uses_gl_custom_stencil(descriptor) {
+            let gl = get_gl_custom_draw_render_state(draw).gl.clone();
+            apply_gl_custom_stencil(&gl, descriptor, reference);
+        }
     }
     return true;
 }
@@ -2569,6 +2717,56 @@ pub fn set_gl_custom_render_pipeline_primitive(
     descriptor.front_face = front_face;
     descriptor.topology = topology;
     return true;
+}
+
+/// Sets the stencil test of a pipeline descriptor's `face` and returns true (TS
+/// `setGlCustomRenderPipelineStencilFace`). A pipeline with a stencil test draws only on a
+/// caller-owned target with a stencil attachment and no active clip; in Flight's own pass the
+/// stencil holds the clip, and setting such a pipeline is refused.
+pub fn set_gl_custom_render_pipeline_stencil_face(
+    descriptor: &mut GlCustomRenderPipelineDescriptor,
+    face: GlCustomStencilFace,
+    compare: GlCustomCompareFunction,
+    fail_operation: GlCustomStencilOperation,
+    depth_fail_operation: GlCustomStencilOperation,
+    pass_operation: GlCustomStencilOperation,
+) -> bool {
+    let state = GlCustomStencilFaceState {
+        compare,
+        depth_fail_operation,
+        fail_operation,
+        pass_operation,
+    };
+    if face != GlCustomStencilFace::Back {
+        descriptor.stencil_front = state;
+    }
+    if face != GlCustomStencilFace::Front {
+        descriptor.stencil_back = state;
+    }
+    return true;
+}
+
+/// Sets the bits of the stored stencil value a pipeline descriptor's test reads and its operations
+/// write, and returns true (TS `setGlCustomRenderPipelineStencilMasks`). A mask above 0xff returns
+/// false and leaves the descriptor as it was.
+pub fn set_gl_custom_render_pipeline_stencil_masks(
+    descriptor: &mut GlCustomRenderPipelineDescriptor,
+    read_mask: u32,
+    write_mask: u32,
+) -> bool {
+    if read_mask > 0xff || write_mask > 0xff {
+        return false;
+    }
+    descriptor.stencil_read_mask = read_mask;
+    descriptor.stencil_write_mask = write_mask;
+    return true;
+}
+
+// Whether a pipeline descriptor sets a stencil test, rather than the default that uses no stencil.
+fn uses_gl_custom_stencil(descriptor: &GlCustomRenderPipelineDescriptor) -> bool {
+    return descriptor.stencil_front != GL_CUSTOM_STENCIL_FACE_UNUSED
+        || descriptor.stencil_back != GL_CUSTOM_STENCIL_FACE_UNUSED
+        || descriptor.stencil_write_mask != 0;
 }
 
 /// Copies `bytes` into `buffer` at `offset`. `offset` and the byte length are multiples of 4 and
@@ -2851,6 +3049,13 @@ impl Drop for GlCustomTextureObject {
 }
 
 const COLOR_WRITE_ALL: u32 = 15;
+// The stencil face state of a pipeline that uses no stencil.
+const GL_CUSTOM_STENCIL_FACE_UNUSED: GlCustomStencilFaceState = GlCustomStencilFaceState {
+    compare: GlCustomCompareFunction::Always,
+    depth_fail_operation: GlCustomStencilOperation::Keep,
+    fail_operation: GlCustomStencilOperation::Keep,
+    pass_operation: GlCustomStencilOperation::Keep,
+};
 const USAGE_INDEX: u32 = 2;
 const USAGE_UNIFORM: u32 = 4;
 const USAGE_VERTEX: u32 = 1;

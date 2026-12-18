@@ -463,6 +463,7 @@ fn restore_gl_stencil(gl: &glow::Context, saved: Option<SavedGlStencil>) {
 
 fn snapshot_gl_render_target(target: &dyn GlRenderTarget) -> GlRenderTargetSnapshot {
     return GlRenderTargetSnapshot {
+        caller_stencil: target.caller_stencil(),
         color_attachments: target.color_attachments(),
         color_textures: target.color_textures(),
         framebuffer: target.framebuffer(),

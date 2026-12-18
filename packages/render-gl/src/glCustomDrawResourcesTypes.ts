@@ -289,6 +289,29 @@ export interface GlCustomBlendState {
 
 // The description of one caller pipeline. Uniform blocks and sampler uniforms are named as the GLSL
 // declares them and bound to the binding or texture unit the draw supplies.
+// What a stencil test does to the stored value.
+export type GlCustomStencilOperation =
+  | 'decrement-clamp'
+  | 'decrement-wrap'
+  | 'increment-clamp'
+  | 'increment-wrap'
+  | 'invert'
+  | 'keep'
+  | 'replace'
+  | 'zero';
+
+// Which polygon faces a stencil setting applies to.
+export type GlCustomStencilFace = 'back' | 'both' | 'front';
+
+// The stencil test of one polygon face: the comparison against the reference, and the operation when it
+// fails, when it passes but the depth test fails, and when both pass.
+export interface GlCustomStencilFaceState {
+  compare: GlCustomCompareFunction;
+  depthFailOperation: GlCustomStencilOperation;
+  failOperation: GlCustomStencilOperation;
+  passOperation: GlCustomStencilOperation;
+}
+
 export interface GlCustomRenderPipelineDescriptor {
   blend: GlCustomBlendState | null;
   // GlCustomColorWrite bits.
@@ -298,6 +321,12 @@ export interface GlCustomRenderPipelineDescriptor {
   depthWrite: boolean;
   frontFace: GlCustomFrontFace;
   program: GlCustomShaderProgram;
+  // The caller's stencil test. The default, compare 'always' and 'keep' on both faces with a write mask
+  // of 0, uses no stencil.
+  stencilBack: GlCustomStencilFaceState;
+  stencilFront: GlCustomStencilFaceState;
+  stencilReadMask: number;
+  stencilWriteMask: number;
   textureUnits: [name: string, unit: number][];
   topology: GlCustomPrimitiveTopology;
   uniformBlocks: [name: string, binding: number][];
@@ -319,6 +348,7 @@ export interface GlCustomDrawBindings {
   pipeline: GlCustomRenderPipeline | null;
   savedArrayBuffer: WebGLBuffer | null | undefined;
   savedTextureBindings: [unit: number, target: number, texture: WebGLTexture | null][];
+  stencilReference: number;
   touchedBlendConstant: boolean;
   touchedDepthRange: boolean;
   touchedSamplerUnits: number[];

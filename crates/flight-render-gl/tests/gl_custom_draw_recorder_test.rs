@@ -14,9 +14,10 @@ use flight_render_gl::{
     draw_gl_custom_draw_recorder_indexed, encode_gl_custom_draw_recorder, end_gl_custom_draw,
     end_gl_render_pass, set_gl_custom_draw_recorder_blend_constant,
     set_gl_custom_draw_recorder_index_buffer, set_gl_custom_draw_recorder_pipeline,
-    set_gl_custom_draw_recorder_scissor_rect, set_gl_custom_draw_recorder_texture,
-    set_gl_custom_draw_recorder_uniform_buffer, set_gl_custom_draw_recorder_vertex_buffer,
-    set_gl_custom_draw_recorder_viewport, write_gl_custom_buffer,
+    set_gl_custom_draw_recorder_scissor_rect, set_gl_custom_draw_recorder_stencil_reference,
+    set_gl_custom_draw_recorder_texture, set_gl_custom_draw_recorder_uniform_buffer,
+    set_gl_custom_draw_recorder_vertex_buffer, set_gl_custom_draw_recorder_viewport,
+    set_gl_custom_render_pipeline_stencil_masks, write_gl_custom_buffer,
 };
 
 use crate::gl_test_helper::{calls_named, calls_with, clear_calls, make_state};
@@ -322,6 +323,28 @@ mod set_gl_custom_draw_recorder_scissor_rect {
         assert!(encoded);
         let scissor = calls_with("scissor");
         assert_eq!(scissor[0].integers, vec![2, 4, 4, 5]);
+    }
+}
+
+mod set_gl_custom_draw_recorder_stencil_reference {
+    use super::*;
+
+    #[test]
+    fn refuses_a_stencil_reference_and_pipeline_in_flights_pass() {
+        let mut state = make_state();
+        let program = create_gl_custom_shader_program(&state, VERTEX, FRAGMENT).unwrap();
+        let mut descriptor = create_gl_custom_render_pipeline_descriptor(&program);
+        assert!(set_gl_custom_render_pipeline_stencil_masks(
+            &mut descriptor,
+            0xff,
+            0xff
+        ));
+        let stencil = create_gl_custom_render_pipeline(&state, &descriptor).unwrap();
+        let encoded = record_and_encode(&mut state, |recorder| {
+            assert!(!set_gl_custom_draw_recorder_stencil_reference(recorder, 1));
+            assert!(!set_gl_custom_draw_recorder_pipeline(recorder, &stencil));
+        });
+        assert!(encoded);
     }
 }
 
