@@ -6,10 +6,11 @@ use flight_render_gl::{
     GlCustomCompareFunction, GlCustomCullMode, GlCustomFilterMode, GlCustomFrontFace,
     GlCustomIndexFormat, GlCustomPrimitiveTopology, GlCustomRenderPipeline,
     GlCustomRenderPipelineDescriptor, GlCustomSampler, GlCustomSamplerDescriptor,
-    GlCustomShaderProgram, GlCustomTexture, GlCustomTextureDescriptor, GlCustomTextureDimension,
-    GlCustomTextureFormat, GlCustomVertexAttribute, GlCustomVertexBufferLayout,
-    GlCustomVertexFormat, GlCustomVertexStepMode, GlRenderState,
-    append_gl_custom_render_pipeline_texture_unit, append_gl_custom_render_pipeline_uniform_block,
+    GlCustomShaderProgram, GlCustomTexture, GlCustomTextureCompression, GlCustomTextureDescriptor,
+    GlCustomTextureDimension, GlCustomTextureFormat, GlCustomTextureStatus,
+    GlCustomVertexAttribute, GlCustomVertexBufferLayout, GlCustomVertexFormat,
+    GlCustomVertexStepMode, GlRenderState, append_gl_custom_render_pipeline_texture_unit,
+    append_gl_custom_render_pipeline_uniform_block,
     append_gl_custom_render_pipeline_vertex_attribute,
     append_gl_custom_render_pipeline_vertex_buffer, begin_gl_custom_draw, begin_gl_render_pass,
     create_gl_custom_buffer, create_gl_custom_render_pipeline,
@@ -19,8 +20,8 @@ use flight_render_gl::{
     create_gl_screen_render_target, destroy_gl_custom_buffer, destroy_gl_custom_render_pipeline,
     destroy_gl_custom_sampler, destroy_gl_custom_shader_program, destroy_gl_custom_texture,
     destroy_gl_custom_texture_view, draw_gl_custom, draw_gl_custom_indexed, end_gl_custom_draw,
-    end_gl_render_pass, explain_gl_custom_shader_program, flush_gl_delete_queue,
-    generate_gl_custom_texture_mipmaps, get_gl_custom_texture_descriptor,
+    end_gl_render_pass, explain_gl_custom_shader_program, explain_gl_custom_texture,
+    flush_gl_delete_queue, generate_gl_custom_texture_mipmaps, get_gl_custom_texture_descriptor,
     set_gl_custom_draw_blend_constant, set_gl_custom_draw_index_buffer,
     set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect, set_gl_custom_draw_texture,
     set_gl_custom_draw_uniform_buffer, set_gl_custom_draw_vertex_buffer,
@@ -30,7 +31,8 @@ use flight_render_gl::{
 };
 
 use crate::gl_test_helper::{
-    calls_named, calls_with, clear_calls, last_call, make_state, set_integer, set_shader_compile,
+    calls_named, calls_with, clear_calls, last_call, make_state, set_extensions, set_integer,
+    set_shader_compile,
 };
 
 // A code of one of Flight's custom-draw code tables by name.
@@ -98,6 +100,32 @@ fn make_sampler(state: &GlRenderState) -> GlCustomSampler {
         },
     )
     .unwrap();
+}
+
+// A state whose context reports BPTC (BC6H, BC7) compression and no other family.
+fn make_bptc_state() -> GlRenderState {
+    set_extensions(&["GL_ARB_texture_compression_bptc"]);
+    let state = make_state();
+    set_extensions(&[]);
+    return state;
+}
+
+fn make_descriptor(
+    dimension: GlCustomTextureDimension,
+    format: GlCustomTextureFormat,
+    width: u32,
+    height: u32,
+    layers: u32,
+    mips: u32,
+) -> GlCustomTextureDescriptor {
+    return GlCustomTextureDescriptor {
+        dimension,
+        format,
+        width,
+        height,
+        depth_or_array_layers: layers,
+        mip_level_count: mips,
+    };
 }
 
 fn make_texture(
@@ -531,6 +559,35 @@ mod create_gl_custom_texture {
         assert_eq!(last_call("tex_storage_3d").integers[5], 3);
         assert!(make_texture(&state, GlCustomTextureDimension::D2, 1, 0).is_none());
     }
+
+    #[test]
+    fn allocates_a_compressed_format_only_when_the_context_reports_its_family() {
+        let bc7 = make_descriptor(
+            GlCustomTextureDimension::D2Array,
+            GlCustomTextureFormat::Bc7RgbaUnorm,
+            8,
+            8,
+            2,
+            1,
+        );
+        assert!(create_gl_custom_texture(&make_state(), &bc7).is_none());
+        let state = make_bptc_state();
+        clear_calls();
+        assert!(create_gl_custom_texture(&state, &bc7).is_some());
+        assert_eq!(
+            last_call("tex_storage_3d").integers[2],
+            i64::from(glow::COMPRESSED_RGBA_BPTC_UNORM)
+        );
+        let bc1 = make_descriptor(
+            GlCustomTextureDimension::D2,
+            GlCustomTextureFormat::Bc1RgbaUnorm,
+            8,
+            8,
+            1,
+            1,
+        );
+        assert!(create_gl_custom_texture(&state, &bc1).is_none());
+    }
 }
 
 mod create_gl_custom_texture_descriptor {
@@ -827,6 +884,112 @@ mod explain_gl_custom_shader_program {
     }
 }
 
+mod explain_gl_custom_texture {
+    use super::*;
+
+    fn status(
+        state: &GlRenderState,
+        descriptor: GlCustomTextureDescriptor,
+    ) -> GlCustomTextureStatus {
+        return explain_gl_custom_texture(state, &descriptor).status;
+    }
+
+    #[test]
+    fn reports_the_first_rule_a_descriptor_breaks() {
+        let state = make_state();
+        let d2 = GlCustomTextureDimension::D2;
+        let rgba = GlCustomTextureFormat::Rgba8Unorm;
+        let bc1 = GlCustomTextureFormat::Bc1RgbaUnorm;
+        assert_eq!(
+            status(&state, make_descriptor(d2, rgba, 8, 8, 1, 4)),
+            GlCustomTextureStatus::Creatable
+        );
+        assert_eq!(
+            status(&state, make_descriptor(d2, rgba, 8, 8, 2, 1)),
+            GlCustomTextureStatus::InvalidShape
+        );
+        assert_eq!(
+            status(
+                &state,
+                make_descriptor(GlCustomTextureDimension::Cube, rgba, 8, 4, 6, 1)
+            ),
+            GlCustomTextureStatus::InvalidShape
+        );
+        assert_eq!(
+            status(&state, make_descriptor(d2, rgba, 0, 8, 1, 1)),
+            GlCustomTextureStatus::InvalidExtent
+        );
+        assert_eq!(
+            status(&state, make_descriptor(d2, rgba, 8, 8, 1, 5)),
+            GlCustomTextureStatus::InvalidMipLevelCount
+        );
+        assert_eq!(
+            status(
+                &state,
+                make_descriptor(GlCustomTextureDimension::D3, bc1, 8, 8, 2, 1)
+            ),
+            GlCustomTextureStatus::CompressedDimension
+        );
+        assert_eq!(
+            status(&state, make_descriptor(d2, bc1, 6, 8, 1, 1)),
+            GlCustomTextureStatus::UnalignedCompressedExtent
+        );
+        assert_eq!(
+            status(
+                &state,
+                make_descriptor(d2, GlCustomTextureFormat::Astc5x4Unorm, 10, 8, 1, 1)
+            ),
+            GlCustomTextureStatus::MissingCompression
+        );
+        assert_eq!(
+            status(
+                &state,
+                make_descriptor(d2, GlCustomTextureFormat::Astc5x4Unorm, 8, 8, 1, 1)
+            ),
+            GlCustomTextureStatus::UnalignedCompressedExtent
+        );
+    }
+
+    #[test]
+    fn names_the_compression_family_a_missing_format_needs() {
+        let state = make_bptc_state();
+        let d2 = GlCustomTextureDimension::D2;
+        let explain =
+            |format| explain_gl_custom_texture(&state, &make_descriptor(d2, format, 8, 8, 1, 1));
+        for (format, family) in [
+            (
+                GlCustomTextureFormat::Bc1RgbaUnormSrgb,
+                GlCustomTextureCompression::S3tc,
+            ),
+            (
+                GlCustomTextureFormat::Bc5RgSnorm,
+                GlCustomTextureCompression::Rgtc,
+            ),
+            (
+                GlCustomTextureFormat::EacR11Unorm,
+                GlCustomTextureCompression::Etc,
+            ),
+            (
+                GlCustomTextureFormat::Astc8x8UnormSrgb,
+                GlCustomTextureCompression::Astc,
+            ),
+        ] {
+            let explanation = explain(format);
+            assert_eq!(
+                explanation.status,
+                GlCustomTextureStatus::MissingCompression
+            );
+            assert_eq!(explanation.missing_compression, family);
+        }
+        let creatable = explain(GlCustomTextureFormat::Bc6hRgbUfloat);
+        assert_eq!(creatable.status, GlCustomTextureStatus::Creatable);
+        assert_eq!(
+            creatable.missing_compression,
+            GlCustomTextureCompression::None
+        );
+    }
+}
+
 mod generate_gl_custom_texture_mipmaps {
     use super::*;
 
@@ -841,6 +1004,23 @@ mod generate_gl_custom_texture_mipmaps {
         assert!(!generate_gl_custom_texture_mipmaps(&state, &partial));
         let single = make_texture(&state, GlCustomTextureDimension::D2, 1, 1).unwrap();
         assert!(generate_gl_custom_texture_mipmaps(&state, &single));
+    }
+
+    #[test]
+    fn refuses_a_compressed_format() {
+        let state = make_bptc_state();
+        let descriptor = make_descriptor(
+            GlCustomTextureDimension::D2,
+            GlCustomTextureFormat::Bc7RgbaUnorm,
+            8,
+            8,
+            1,
+            4,
+        );
+        let texture = create_gl_custom_texture(&state, &descriptor).unwrap();
+        clear_calls();
+        assert!(!generate_gl_custom_texture_mipmaps(&state, &texture));
+        assert_eq!(calls_named("generate_mipmap"), 0);
     }
 }
 
@@ -1276,5 +1456,89 @@ mod write_gl_custom_texture {
                 i64::from(glow::TEXTURE_CUBE_MAP_POSITIVE_X + 3)
             ]
         );
+    }
+
+    #[test]
+    fn writes_whole_blocks_of_a_compressed_format() {
+        let state = make_bptc_state();
+        let descriptor = make_descriptor(
+            GlCustomTextureDimension::D2,
+            GlCustomTextureFormat::Bc7RgbaUnorm,
+            12,
+            12,
+            1,
+            2,
+        );
+        let texture = create_gl_custom_texture(&state, &descriptor).unwrap();
+        clear_calls();
+        assert!(write_gl_custom_texture(
+            &state,
+            &texture,
+            0,
+            [4, 0, 0],
+            [8, 4, 1],
+            &[7; 32]
+        ));
+        let upload = last_call("compressed_tex_sub_image_2d");
+        assert_eq!(
+            upload.integers,
+            vec![
+                i64::from(glow::TEXTURE_2D),
+                0,
+                4,
+                0,
+                8,
+                4,
+                i64::from(glow::COMPRESSED_RGBA_BPTC_UNORM),
+                32
+            ]
+        );
+        // Level 1 is 6 x 6, two blocks a side; GL takes the size clipped to the level.
+        assert!(write_gl_custom_texture(
+            &state,
+            &texture,
+            1,
+            [0, 0, 0],
+            [8, 8, 1],
+            &[0; 64]
+        ));
+        assert_eq!(
+            last_call("compressed_tex_sub_image_2d").integers[4..6],
+            [6, 6]
+        );
+        clear_calls();
+        assert!(!write_gl_custom_texture(
+            &state,
+            &texture,
+            0,
+            [2, 0, 0],
+            [8, 4, 1],
+            &[0; 32]
+        ));
+        assert!(!write_gl_custom_texture(
+            &state,
+            &texture,
+            0,
+            [0, 0, 0],
+            [6, 4, 1],
+            &[0; 32]
+        ));
+        assert!(!write_gl_custom_texture(
+            &state,
+            &texture,
+            0,
+            [0, 0, 0],
+            [8, 4, 1],
+            &[0; 16]
+        ));
+        assert!(!write_gl_custom_texture(
+            &state,
+            &texture,
+            0,
+            [8, 0, 0],
+            [8, 4, 1],
+            &[0; 32]
+        ));
+        assert_eq!(calls_named("compressed_tex_sub_image_2d"), 0);
     }
 }

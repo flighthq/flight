@@ -1,3 +1,5 @@
+import type { TextureContainerFormat } from '@flighthq/texture-formats/contract';
+
 // Caller-owned GL objects and the draw commands that use them inside a custom draw: buffers, GLSL
 // programs, samplers, textures and their views, and render pipelines. Every command is validated on
 // the CPU before it reaches GL, so a refused command changes no GL state, and the custom draw restores
@@ -23,14 +25,18 @@ import type {
   GlCustomSamplerDescriptor,
   GlCustomShaderProgram,
   GlCustomTexture,
+  GlCustomTextureCompression,
   GlCustomTextureDescriptor,
   GlCustomTextureDimension,
+  GlCustomTextureExplanation,
   GlCustomTextureFormat,
+  GlCustomTextureStatus,
   GlCustomTextureView,
   GlCustomVertexFormat,
   GlCustomVertexStepMode,
   GlRenderState,
 } from './contract.render-gl-types.ts';
+import { getGlCompressedTextureFormat } from './glCompressedTexture.ts';
 import { getGlCustomDrawBindings } from './glCustomDrawBindings.ts';
 import { GlCustomBufferUsage, GlCustomColorWrite } from './glCustomDrawResourcesTypes.ts';
 import { createGlProgram } from './glProgram.ts';
@@ -262,26 +268,22 @@ export function createGlCustomShaderProgram(
 }
 
 // Creates a texture with immutable storage for every mip level. A 2D texture has one layer and a cube
-// exactly six square ones; the mip count is between 1 and the full chain of the largest extent.
+// exactly six square ones; the mip count is between 1 and the full chain of the largest extent. A
+// block-compressed format needs its compression family on the context, a 2D, 2D array or cube dimension
+// and a whole number of blocks on each side; explainGlCustomTexture says which rule a refused
+// descriptor breaks.
 export function createGlCustomTexture(
   state: GlRenderState,
   descriptor: Readonly<GlCustomTextureDescriptor>,
 ): GlCustomTexture | null {
+  if (explainGlCustomTexture(state, descriptor).status !== 'creatable') return null;
   const gl = state.gl;
-  const maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
   const { depthOrArrayLayers: layers, dimension, height, mipLevelCount, width } = descriptor;
-  if (!isUnsigned(width) || !isUnsigned(height) || !isUnsigned(layers) || !isUnsigned(mipLevelCount)) return null;
-  const validShape =
-    dimension === '2d' ? layers === 1 : dimension === 'cube' ? layers === 6 && width === height : layers >= 1;
-  const largest = dimension === '3d' ? Math.max(width, height, layers) : Math.max(width, height);
-  const fullChain = largest > 0 ? Math.floor(Math.log2(largest)) + 1 : 0;
-  if (!validShape || width === 0 || height === 0 || width > maxSize || height > maxSize || layers > MAX_I32)
-    return null;
-  if (mipLevelCount === 0 || mipLevelCount > fullChain) return null;
+  const internalFormat = getTextureInternalFormat(gl, descriptor.format);
+  if (internalFormat === -1) return null;
   const native = gl.createTexture();
   if (native === null) return null;
   const target = getTextureTarget(gl, dimension);
-  const [internalFormat] = getTextureFormatValues(gl, descriptor.format);
   const previous = gl.getParameter(getTextureBindingQuery(gl, dimension)) as WebGLTexture | null;
   gl.bindTexture(target, native);
   if (dimension === '2d' || dimension === 'cube') {
@@ -455,6 +457,41 @@ export function explainGlCustomShaderProgram(
   }
 }
 
+// Explains whether createGlCustomTexture would create `descriptor` on `state`'s context: the first rule
+// it breaks, and the compression family a missing compressed format needs.
+export function explainGlCustomTexture(
+  state: GlRenderState,
+  descriptor: Readonly<GlCustomTextureDescriptor>,
+): GlCustomTextureExplanation {
+  const explain = (status: GlCustomTextureStatus): GlCustomTextureExplanation => ({
+    missingCompression: 'none',
+    status,
+  });
+  const gl = state.gl;
+  const maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+  const { depthOrArrayLayers: layers, dimension, height, mipLevelCount, width } = descriptor;
+  const validShape =
+    dimension === '2d' ? layers === 1 : dimension === 'cube' ? layers === 6 && width === height : layers >= 1;
+  if (!isUnsigned(layers) || !validShape || layers > MAX_I32) return explain('invalid-shape');
+  if (!isUnsigned(width) || !isUnsigned(height) || width === 0 || height === 0) return explain('invalid-extent');
+  if (width > maxSize || height > maxSize) return explain('invalid-extent');
+  const largest = dimension === '3d' ? Math.max(width, height, layers) : Math.max(width, height);
+  const fullChain = Math.floor(Math.log2(largest)) + 1;
+  if (!isUnsigned(mipLevelCount) || mipLevelCount === 0 || mipLevelCount > fullChain) {
+    return explain('invalid-mip-level-count');
+  }
+  const compressed = _compressedTextureFormats.get(descriptor.format);
+  if (compressed === undefined) return explain('creatable');
+  if (dimension === '3d') return explain('compressed-dimension');
+  if (width % compressed.blockWidth !== 0 || height % compressed.blockHeight !== 0) {
+    return explain('unaligned-compressed-extent');
+  }
+  if (getTextureInternalFormat(gl, descriptor.format) === -1) {
+    return { missingCompression: compressed.compression, status: 'missing-compression' };
+  }
+  return explain('creatable');
+}
+
 // Renders mip levels 1 and up of every layer from level 0. The texture must have its full chain and a
 // filterable, renderable format (rgba32float is neither).
 export function generateGlCustomTextureMipmaps(state: GlRenderState, texture: GlCustomTexture): boolean {
@@ -464,7 +501,11 @@ export function generateGlCustomTextureMipmaps(state: GlRenderState, texture: Gl
     descriptor.dimension === '3d'
       ? Math.max(descriptor.width, descriptor.height, descriptor.depthOrArrayLayers)
       : Math.max(descriptor.width, descriptor.height);
-  if (descriptor.mipLevelCount !== Math.floor(Math.log2(largest)) + 1 || descriptor.format === 'rgba32float') {
+  if (
+    descriptor.mipLevelCount !== Math.floor(Math.log2(largest)) + 1 ||
+    descriptor.format === 'rgba32float' ||
+    _compressedTextureFormats.has(descriptor.format)
+  ) {
     return false;
   }
   const gl = state.gl;
@@ -747,7 +788,9 @@ export function writeGlCustomBuffer(
 
 // Writes a `width` x `height` x `depthOrLayers` region at (`x`, `y`, `z`) of mip level `mipLevel`. Rows
 // are tightly packed in the texture's format; `z` is the layer, cube face or depth slice. The region
-// must lie inside the level and `bytes` must hold it exactly.
+// must lie inside the level and `bytes` must hold it exactly. A block-compressed texture is written in
+// whole blocks: `x`, `y`, `width` and `height` are multiples of the block size, a level whose side is not
+// is rounded up to whole blocks, and `bytes` holds the region's blocks row by row.
 export function writeGlCustomTexture(
   state: GlRenderState,
   texture: GlCustomTexture,
@@ -767,8 +810,23 @@ export function writeGlCustomTexture(
       : descriptor.depthOrArrayLayers;
   const [x, y, z] = origin;
   const [width, height, depth] = extent;
+  const compressed = _compressedTextureFormats.get(descriptor.format);
+  if (compressed !== undefined) {
+    return writeGlCustomCompressedTexture(
+      state,
+      texture,
+      mipLevel,
+      origin,
+      extent,
+      [levelWidth, levelHeight, levelDepth],
+      compressed,
+      bytes,
+    );
+  }
   if (x + width > levelWidth || y + height > levelHeight || z + depth > levelDepth) return false;
-  const [, format, type, texelSize] = getTextureFormatValues(state.gl, descriptor.format);
+  const values = getTextureFormatValues(state.gl, descriptor.format);
+  if (values === null) return false;
+  const [, format, type, texelSize] = values;
   const layerSize = width * height * texelSize;
   if (bytes.length !== layerSize * depth) return false;
   const gl = state.gl;
@@ -1004,7 +1062,7 @@ function getTextureBindingQuery(gl: GlContext, dimension: GlCustomTextureDimensi
 function getTextureFormatValues(
   gl: GlContext,
   format: GlCustomTextureFormat,
-): [internalFormat: number, format: number, type: number, texelSize: number] {
+): [internalFormat: number, format: number, type: number, texelSize: number] | null {
   switch (format) {
     case 'rgba8unorm':
       return [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 4];
@@ -1018,7 +1076,22 @@ function getTextureFormatValues(
       return [gl.R8, gl.RED, gl.UNSIGNED_BYTE, 1];
     case 'rg8unorm':
       return [gl.RG8, gl.RG, gl.UNSIGNED_BYTE, 2];
+    default:
+      return null;
   }
+}
+
+// The GL internal format of a texture format, or -1 for a block-compressed format whose family the
+// context does not report. Reading a compressed format enables its extension.
+function getTextureInternalFormat(gl: GlContext, format: GlCustomTextureFormat): number {
+  const compressed = _compressedTextureFormats.get(format);
+  if (compressed === undefined) return getTextureFormatValues(gl, format)?.[0] ?? -1;
+  if (!compressed.astcSrgb) return getGlCompressedTextureFormat(gl, compressed.container);
+  // The container formats do not distinguish the sRGB form of an ASTC block, so read it off the
+  // extension by the block's dimensions.
+  const astc = gl.getExtension('WEBGL_compressed_texture_astc') as Record<string, number> | null;
+  const value = astc?.[`COMPRESSED_SRGB8_ALPHA8_ASTC_${compressed.blockWidth}x${compressed.blockHeight}_KHR`];
+  return typeof value === 'number' ? value : -1;
 }
 
 function getTextureTarget(gl: GlContext, dimension: GlCustomTextureDimension): number {
@@ -1176,6 +1249,290 @@ const VERTEX_FORMATS: Record<
   unorm8x2: [2, 'ubyte', true, false],
   unorm8x4: [4, 'ubyte', true, false],
 };
+
+// Writes whole blocks of a block-compressed texture; see writeGlCustomTexture.
+function writeGlCustomCompressedTexture(
+  state: GlRenderState,
+  texture: GlCustomTexture,
+  mipLevel: number,
+  origin: Readonly<[x: number, y: number, z: number]>,
+  extent: Readonly<[width: number, height: number, depthOrLayers: number]>,
+  level: Readonly<[width: number, height: number, depth: number]>,
+  compressed: Readonly<GlCustomCompressedTextureFormat>,
+  bytes: Readonly<Uint8Array>,
+): boolean {
+  const descriptor = texture.descriptor;
+  const { blockHeight, blockSize, blockWidth } = compressed;
+  const [levelWidth, levelHeight, levelDepth] = level;
+  const [x, y, z] = origin;
+  const [width, height, depth] = extent;
+  const paddedWidth = Math.ceil(levelWidth / blockWidth) * blockWidth;
+  const paddedHeight = Math.ceil(levelHeight / blockHeight) * blockHeight;
+  if (x % blockWidth !== 0 || width % blockWidth !== 0 || y % blockHeight !== 0 || height % blockHeight !== 0) {
+    return false;
+  }
+  if (x + width > paddedWidth || y + height > paddedHeight || z + depth > levelDepth) return false;
+  const layerSize = (width / blockWidth) * (height / blockHeight) * blockSize;
+  if (bytes.length !== layerSize * depth) return false;
+  const gl = state.gl;
+  const internalFormat = getTextureInternalFormat(gl, descriptor.format);
+  if (internalFormat === -1) return false;
+  const target = getTextureTarget(gl, descriptor.dimension);
+  // GL takes the written size clipped to the level, so a region ending in a partial block names the
+  // level's edge.
+  const glWidth = Math.min(width, levelWidth - x);
+  const glHeight = Math.min(height, levelHeight - y);
+  const previous = gl.getParameter(getTextureBindingQuery(gl, descriptor.dimension)) as WebGLTexture | null;
+  gl.bindTexture(target, texture.native);
+  const blocks = bytes as Uint8Array;
+  if (descriptor.dimension === '2d') {
+    gl.compressedTexSubImage2D(target, mipLevel, x, y, glWidth, glHeight, internalFormat, blocks);
+  } else if (descriptor.dimension === 'cube') {
+    for (let face = 0; face < depth; face++) {
+      gl.compressedTexSubImage2D(
+        gl.TEXTURE_CUBE_MAP_POSITIVE_X + z + face,
+        mipLevel,
+        x,
+        y,
+        glWidth,
+        glHeight,
+        internalFormat,
+        blocks.subarray(face * layerSize, (face + 1) * layerSize),
+      );
+    }
+  } else {
+    gl.compressedTexSubImage3D(target, mipLevel, x, y, z, glWidth, glHeight, depth, internalFormat, blocks);
+  }
+  gl.bindTexture(target, previous);
+  return true;
+}
+
 const _destroyedPipelines = new WeakSet<GlCustomRenderPipeline>();
 const _destroyedViews = new WeakSet<GlCustomTextureView>();
 const _holds = new WeakMap<object, number>();
+
+// A block-compressed texture format: the texture container format it uploads as (and whether it is the
+// sRGB form of an ASTC block, which container formats do not distinguish), its block size in texels and
+// bytes, and the compression family it needs.
+interface GlCustomCompressedTextureFormat {
+  readonly astcSrgb: boolean;
+  readonly blockHeight: number;
+  readonly blockSize: number;
+  readonly blockWidth: number;
+  readonly compression: GlCustomTextureCompression;
+  readonly container: TextureContainerFormat;
+}
+
+const _compressedTextureFormats: ReadonlyMap<GlCustomTextureFormat, GlCustomCompressedTextureFormat> = new Map<
+  GlCustomTextureFormat,
+  GlCustomCompressedTextureFormat
+>([
+  [
+    'bc1-rgba-unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 8, blockWidth: 4, compression: 's3tc', container: 'bc1' },
+  ],
+  [
+    'bc1-rgba-unorm-srgb',
+    { astcSrgb: false, blockHeight: 4, blockSize: 8, blockWidth: 4, compression: 's3tc', container: 'bc1Srgb' },
+  ],
+  [
+    'bc2-rgba-unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 's3tc', container: 'bc2' },
+  ],
+  [
+    'bc2-rgba-unorm-srgb',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 's3tc', container: 'bc2Srgb' },
+  ],
+  [
+    'bc3-rgba-unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 's3tc', container: 'bc3' },
+  ],
+  [
+    'bc3-rgba-unorm-srgb',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 's3tc', container: 'bc3Srgb' },
+  ],
+  [
+    'bc4-r-unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 8, blockWidth: 4, compression: 'rgtc', container: 'bc4' },
+  ],
+  [
+    'bc4-r-snorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 8, blockWidth: 4, compression: 'rgtc', container: 'bc4Snorm' },
+  ],
+  [
+    'bc5-rg-unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 'rgtc', container: 'bc5' },
+  ],
+  [
+    'bc5-rg-snorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 'rgtc', container: 'bc5Snorm' },
+  ],
+  [
+    'bc6h-rgb-ufloat',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 'bptc', container: 'bc6hUfloat' },
+  ],
+  [
+    'bc6h-rgb-float',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 'bptc', container: 'bc6hSfloat' },
+  ],
+  [
+    'bc7-rgba-unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 'bptc', container: 'bc7' },
+  ],
+  [
+    'bc7-rgba-unorm-srgb',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 'bptc', container: 'bc7Srgb' },
+  ],
+  [
+    'etc2-rgb8unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 8, blockWidth: 4, compression: 'etc', container: 'etc2Rgb' },
+  ],
+  [
+    'etc2-rgb8unorm-srgb',
+    { astcSrgb: false, blockHeight: 4, blockSize: 8, blockWidth: 4, compression: 'etc', container: 'etc2RgbSrgb' },
+  ],
+  [
+    'etc2-rgb8a1unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 8, blockWidth: 4, compression: 'etc', container: 'etc2RgbA1' },
+  ],
+  [
+    'etc2-rgb8a1unorm-srgb',
+    { astcSrgb: false, blockHeight: 4, blockSize: 8, blockWidth: 4, compression: 'etc', container: 'etc2RgbA1Srgb' },
+  ],
+  [
+    'etc2-rgba8unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 'etc', container: 'etc2Rgba' },
+  ],
+  [
+    'etc2-rgba8unorm-srgb',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 'etc', container: 'etc2RgbaSrgb' },
+  ],
+  [
+    'eac-r11unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 8, blockWidth: 4, compression: 'etc', container: 'eacR11' },
+  ],
+  [
+    'eac-r11snorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 8, blockWidth: 4, compression: 'etc', container: 'eacR11Snorm' },
+  ],
+  [
+    'eac-rg11unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 'etc', container: 'eacRg11' },
+  ],
+  [
+    'eac-rg11snorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 'etc', container: 'eacRg11Snorm' },
+  ],
+  [
+    'astc-4x4-unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 'astc', container: 'astc4x4' },
+  ],
+  [
+    'astc-4x4-unorm-srgb',
+    { astcSrgb: true, blockHeight: 4, blockSize: 16, blockWidth: 4, compression: 'astc', container: 'astc4x4' },
+  ],
+  [
+    'astc-5x4-unorm',
+    { astcSrgb: false, blockHeight: 4, blockSize: 16, blockWidth: 5, compression: 'astc', container: 'astc5x4' },
+  ],
+  [
+    'astc-5x4-unorm-srgb',
+    { astcSrgb: true, blockHeight: 4, blockSize: 16, blockWidth: 5, compression: 'astc', container: 'astc5x4' },
+  ],
+  [
+    'astc-5x5-unorm',
+    { astcSrgb: false, blockHeight: 5, blockSize: 16, blockWidth: 5, compression: 'astc', container: 'astc5x5' },
+  ],
+  [
+    'astc-5x5-unorm-srgb',
+    { astcSrgb: true, blockHeight: 5, blockSize: 16, blockWidth: 5, compression: 'astc', container: 'astc5x5' },
+  ],
+  [
+    'astc-6x5-unorm',
+    { astcSrgb: false, blockHeight: 5, blockSize: 16, blockWidth: 6, compression: 'astc', container: 'astc6x5' },
+  ],
+  [
+    'astc-6x5-unorm-srgb',
+    { astcSrgb: true, blockHeight: 5, blockSize: 16, blockWidth: 6, compression: 'astc', container: 'astc6x5' },
+  ],
+  [
+    'astc-6x6-unorm',
+    { astcSrgb: false, blockHeight: 6, blockSize: 16, blockWidth: 6, compression: 'astc', container: 'astc6x6' },
+  ],
+  [
+    'astc-6x6-unorm-srgb',
+    { astcSrgb: true, blockHeight: 6, blockSize: 16, blockWidth: 6, compression: 'astc', container: 'astc6x6' },
+  ],
+  [
+    'astc-8x5-unorm',
+    { astcSrgb: false, blockHeight: 5, blockSize: 16, blockWidth: 8, compression: 'astc', container: 'astc8x5' },
+  ],
+  [
+    'astc-8x5-unorm-srgb',
+    { astcSrgb: true, blockHeight: 5, blockSize: 16, blockWidth: 8, compression: 'astc', container: 'astc8x5' },
+  ],
+  [
+    'astc-8x6-unorm',
+    { astcSrgb: false, blockHeight: 6, blockSize: 16, blockWidth: 8, compression: 'astc', container: 'astc8x6' },
+  ],
+  [
+    'astc-8x6-unorm-srgb',
+    { astcSrgb: true, blockHeight: 6, blockSize: 16, blockWidth: 8, compression: 'astc', container: 'astc8x6' },
+  ],
+  [
+    'astc-8x8-unorm',
+    { astcSrgb: false, blockHeight: 8, blockSize: 16, blockWidth: 8, compression: 'astc', container: 'astc8x8' },
+  ],
+  [
+    'astc-8x8-unorm-srgb',
+    { astcSrgb: true, blockHeight: 8, blockSize: 16, blockWidth: 8, compression: 'astc', container: 'astc8x8' },
+  ],
+  [
+    'astc-10x5-unorm',
+    { astcSrgb: false, blockHeight: 5, blockSize: 16, blockWidth: 10, compression: 'astc', container: 'astc10x5' },
+  ],
+  [
+    'astc-10x5-unorm-srgb',
+    { astcSrgb: true, blockHeight: 5, blockSize: 16, blockWidth: 10, compression: 'astc', container: 'astc10x5' },
+  ],
+  [
+    'astc-10x6-unorm',
+    { astcSrgb: false, blockHeight: 6, blockSize: 16, blockWidth: 10, compression: 'astc', container: 'astc10x6' },
+  ],
+  [
+    'astc-10x6-unorm-srgb',
+    { astcSrgb: true, blockHeight: 6, blockSize: 16, blockWidth: 10, compression: 'astc', container: 'astc10x6' },
+  ],
+  [
+    'astc-10x8-unorm',
+    { astcSrgb: false, blockHeight: 8, blockSize: 16, blockWidth: 10, compression: 'astc', container: 'astc10x8' },
+  ],
+  [
+    'astc-10x8-unorm-srgb',
+    { astcSrgb: true, blockHeight: 8, blockSize: 16, blockWidth: 10, compression: 'astc', container: 'astc10x8' },
+  ],
+  [
+    'astc-10x10-unorm',
+    { astcSrgb: false, blockHeight: 10, blockSize: 16, blockWidth: 10, compression: 'astc', container: 'astc10x10' },
+  ],
+  [
+    'astc-10x10-unorm-srgb',
+    { astcSrgb: true, blockHeight: 10, blockSize: 16, blockWidth: 10, compression: 'astc', container: 'astc10x10' },
+  ],
+  [
+    'astc-12x10-unorm',
+    { astcSrgb: false, blockHeight: 10, blockSize: 16, blockWidth: 12, compression: 'astc', container: 'astc12x10' },
+  ],
+  [
+    'astc-12x10-unorm-srgb',
+    { astcSrgb: true, blockHeight: 10, blockSize: 16, blockWidth: 12, compression: 'astc', container: 'astc12x10' },
+  ],
+  [
+    'astc-12x12-unorm',
+    { astcSrgb: false, blockHeight: 12, blockSize: 16, blockWidth: 12, compression: 'astc', container: 'astc12x12' },
+  ],
+  [
+    'astc-12x12-unorm-srgb',
+    { astcSrgb: true, blockHeight: 12, blockSize: 16, blockWidth: 12, compression: 'astc', container: 'astc12x12' },
+  ],
+]);

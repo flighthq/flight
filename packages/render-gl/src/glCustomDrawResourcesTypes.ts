@@ -58,13 +58,92 @@ export type GlCustomPrimitiveTopology = 'line-list' | 'line-strip' | 'point-list
 
 export type GlCustomTextureDimension = '2d' | '2d-array' | '3d' | 'cube';
 
+// The block-compressed formats need their compression family on the context; see
+// explainGlCustomTexture.
 export type GlCustomTextureFormat =
   | 'r8unorm'
   | 'rg8unorm'
   | 'rgba16float'
   | 'rgba32float'
   | 'rgba8unorm'
-  | 'rgba8unorm-srgb';
+  | 'rgba8unorm-srgb'
+  | 'bc1-rgba-unorm'
+  | 'bc1-rgba-unorm-srgb'
+  | 'bc2-rgba-unorm'
+  | 'bc2-rgba-unorm-srgb'
+  | 'bc3-rgba-unorm'
+  | 'bc3-rgba-unorm-srgb'
+  | 'bc4-r-unorm'
+  | 'bc4-r-snorm'
+  | 'bc5-rg-unorm'
+  | 'bc5-rg-snorm'
+  | 'bc6h-rgb-ufloat'
+  | 'bc6h-rgb-float'
+  | 'bc7-rgba-unorm'
+  | 'bc7-rgba-unorm-srgb'
+  | 'etc2-rgb8unorm'
+  | 'etc2-rgb8unorm-srgb'
+  | 'etc2-rgb8a1unorm'
+  | 'etc2-rgb8a1unorm-srgb'
+  | 'etc2-rgba8unorm'
+  | 'etc2-rgba8unorm-srgb'
+  | 'eac-r11unorm'
+  | 'eac-r11snorm'
+  | 'eac-rg11unorm'
+  | 'eac-rg11snorm'
+  | 'astc-4x4-unorm'
+  | 'astc-4x4-unorm-srgb'
+  | 'astc-5x4-unorm'
+  | 'astc-5x4-unorm-srgb'
+  | 'astc-5x5-unorm'
+  | 'astc-5x5-unorm-srgb'
+  | 'astc-6x5-unorm'
+  | 'astc-6x5-unorm-srgb'
+  | 'astc-6x6-unorm'
+  | 'astc-6x6-unorm-srgb'
+  | 'astc-8x5-unorm'
+  | 'astc-8x5-unorm-srgb'
+  | 'astc-8x6-unorm'
+  | 'astc-8x6-unorm-srgb'
+  | 'astc-8x8-unorm'
+  | 'astc-8x8-unorm-srgb'
+  | 'astc-10x5-unorm'
+  | 'astc-10x5-unorm-srgb'
+  | 'astc-10x6-unorm'
+  | 'astc-10x6-unorm-srgb'
+  | 'astc-10x8-unorm'
+  | 'astc-10x8-unorm-srgb'
+  | 'astc-10x10-unorm'
+  | 'astc-10x10-unorm-srgb'
+  | 'astc-12x10-unorm'
+  | 'astc-12x10-unorm-srgb'
+  | 'astc-12x12-unorm'
+  | 'astc-12x12-unorm-srgb';
+
+// The block compression family a texture format needs: S3TC (BC1 to BC3), RGTC (BC4, BC5), BPTC (BC6H,
+// BC7), ETC (ETC2 and EAC) and ASTC.
+export type GlCustomTextureCompression = 'astc' | 'bptc' | 'etc' | 'none' | 'rgtc' | 's3tc';
+
+// Whether a texture descriptor can be created on a context, or the first reason it cannot:
+// 'invalid-shape' (the layer count does not suit the dimension, or a cube is not square),
+// 'invalid-extent' (a side is zero or over the size limit), 'invalid-mip-level-count',
+// 'compressed-dimension' (a block-compressed 3D texture), 'unaligned-compressed-extent' (a side that is
+// not a whole number of blocks) or 'missing-compression' (the context lacks the format's family).
+export type GlCustomTextureStatus =
+  | 'compressed-dimension'
+  | 'creatable'
+  | 'invalid-extent'
+  | 'invalid-mip-level-count'
+  | 'invalid-shape'
+  | 'missing-compression'
+  | 'unaligned-compressed-extent';
+
+// Why createGlCustomTexture would refuse a descriptor. `missingCompression` names the family a
+// 'missing-compression' status needs and is 'none' otherwise.
+export interface GlCustomTextureExplanation {
+  readonly missingCompression: GlCustomTextureCompression;
+  readonly status: GlCustomTextureStatus;
+}
 
 export type GlCustomVertexFormat =
   | 'float16'

@@ -62,7 +62,7 @@ pub fn detect_gl_compressed_texture_support(gl: &glow::Context) -> GlCompressedT
     };
 }
 
-fn get_gl_astc_srgb_format(gl: &glow::Context, format: TextureContainerFormat) -> i32 {
+pub(crate) fn get_gl_astc_srgb_format(gl: &glow::Context, format: TextureContainerFormat) -> i32 {
     if !detect_gl_compressed_texture_support(gl).astc {
         return -1;
     }

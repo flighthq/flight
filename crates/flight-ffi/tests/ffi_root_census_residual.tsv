@@ -245,6 +245,7 @@ render-gl	enableGlTextureResolverGuards	unscanned_crate
 render-gl	endGlCubeRenderFace	unscanned_crate
 render-gl	endGlRenderPass	unscanned_crate
 render-gl	explainGlCustomShaderProgram	unscanned_crate
+render-gl	explainGlCustomTexture	unscanned_crate
 render-gl	explainGlRenderTexture	unscanned_crate
 render-gl	explainGlTextureRenderTarget	unscanned_crate
 render-gl	explainGlTextureResolution	unscanned_crate

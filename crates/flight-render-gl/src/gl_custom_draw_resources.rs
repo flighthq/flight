@@ -15,9 +15,12 @@ use std::rc::Rc;
 
 use glow::{HasContext, NativeBuffer, NativeProgram, NativeSampler, NativeTexture};
 
+use flight_texture_formats::TextureContainerFormat;
+
+use crate::gl_compressed_texture::get_gl_astc_srgb_format;
 use crate::{
     GlCustomDraw, GlDeleteQueue, GlDeletion, GlRenderState, create_gl_program,
-    get_gl_custom_draw_render_state,
+    get_gl_compressed_texture_format, get_gl_custom_draw_render_state,
 };
 
 /// The uses a caller buffer is read as (TS `GlCustomBufferUsage`), combined with `|`. An index
@@ -91,6 +94,58 @@ pub enum GlCustomTextureFormat {
     Rgba32Float,
     R8Unorm,
     Rg8Unorm,
+    Bc1RgbaUnorm,
+    Bc1RgbaUnormSrgb,
+    Bc2RgbaUnorm,
+    Bc2RgbaUnormSrgb,
+    Bc3RgbaUnorm,
+    Bc3RgbaUnormSrgb,
+    Bc4RUnorm,
+    Bc4RSnorm,
+    Bc5RgUnorm,
+    Bc5RgSnorm,
+    Bc6hRgbUfloat,
+    Bc6hRgbFloat,
+    Bc7RgbaUnorm,
+    Bc7RgbaUnormSrgb,
+    Etc2Rgb8Unorm,
+    Etc2Rgb8UnormSrgb,
+    Etc2Rgb8A1Unorm,
+    Etc2Rgb8A1UnormSrgb,
+    Etc2Rgba8Unorm,
+    Etc2Rgba8UnormSrgb,
+    EacR11Unorm,
+    EacR11Snorm,
+    EacRg11Unorm,
+    EacRg11Snorm,
+    Astc4x4Unorm,
+    Astc4x4UnormSrgb,
+    Astc5x4Unorm,
+    Astc5x4UnormSrgb,
+    Astc5x5Unorm,
+    Astc5x5UnormSrgb,
+    Astc6x5Unorm,
+    Astc6x5UnormSrgb,
+    Astc6x6Unorm,
+    Astc6x6UnormSrgb,
+    Astc8x5Unorm,
+    Astc8x5UnormSrgb,
+    Astc8x6Unorm,
+    Astc8x6UnormSrgb,
+    Astc8x8Unorm,
+    Astc8x8UnormSrgb,
+    Astc10x5Unorm,
+    Astc10x5UnormSrgb,
+    Astc10x6Unorm,
+    Astc10x6UnormSrgb,
+    Astc10x8Unorm,
+    Astc10x8UnormSrgb,
+    Astc10x10Unorm,
+    Astc10x10UnormSrgb,
+    Astc12x10Unorm,
+    Astc12x10UnormSrgb,
+    Astc12x12Unorm,
+    Astc12x12UnormSrgb,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +157,47 @@ pub struct GlCustomTextureDescriptor {
     /// Array layers of a 2D array, depth of a 3D texture, 6 for a cube, 1 for a 2D texture.
     pub depth_or_array_layers: u32,
     pub mip_level_count: u32,
+}
+
+/// The block compression family a texture format needs, and the context extensions that report
+/// it: S3TC (BC1 to BC3), RGTC (BC4, BC5), BPTC (BC6H, BC7), ETC (ETC2 and EAC) and ASTC.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum GlCustomTextureCompression {
+    None,
+    S3tc,
+    Rgtc,
+    Bptc,
+    Etc,
+    Astc,
+}
+
+/// Whether a texture descriptor can be created on a context, or the first reason it cannot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum GlCustomTextureStatus {
+    Creatable,
+    /// The layer count does not suit the dimension, or a cube is not square.
+    InvalidShape,
+    /// A side is zero or larger than the context's texture size limit.
+    InvalidExtent,
+    /// The mip count is zero or longer than the full chain of the largest side.
+    InvalidMipLevelCount,
+    /// A block-compressed format on a 3D texture.
+    CompressedDimension,
+    /// A block-compressed format whose width or height is not a whole number of blocks.
+    UnalignedCompressedExtent,
+    /// A block-compressed format whose compression family the context does not report.
+    MissingCompression,
+}
+
+/// Why `create_gl_custom_texture` would refuse a descriptor (TS `GlCustomTextureExplanation`).
+/// `missing_compression` names the family a `MissingCompression` status needs and is `None`
+/// otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlCustomTextureExplanation {
+    pub missing_compression: GlCustomTextureCompression,
+    pub status: GlCustomTextureStatus,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -624,39 +720,24 @@ pub fn create_gl_custom_shader_program(
 }
 
 /// Creates a texture with immutable storage for every mip level. A 2D texture has one layer and
-/// a cube exactly six; the mip count is between 1 and the full chain of the largest extent.
+/// a cube exactly six; the mip count is between 1 and the full chain of the largest extent. A
+/// block-compressed format needs its compression family on the context, a 2D, 2D array or cube
+/// dimension and a whole number of blocks on each side; `explain_gl_custom_texture` says which
+/// rule a refused descriptor breaks.
 pub fn create_gl_custom_texture(
     state: &GlRenderState,
     descriptor: &GlCustomTextureDescriptor,
 ) -> Option<GlCustomTexture> {
-    // SAFETY: limit query on the owning thread.
-    let max_size = unsafe { state.gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE).max(0) as u32 };
-    let layers = descriptor.depth_or_array_layers;
-    let valid_shape = match descriptor.dimension {
-        GlCustomTextureDimension::D2 => layers == 1,
-        GlCustomTextureDimension::D2Array => layers >= 1,
-        GlCustomTextureDimension::Cube => layers == 6 && descriptor.width == descriptor.height,
-        GlCustomTextureDimension::D3 => layers >= 1,
-    };
-    let largest = match descriptor.dimension {
-        GlCustomTextureDimension::D3 => descriptor.width.max(descriptor.height).max(layers),
-        _ => descriptor.width.max(descriptor.height),
-    };
-    let full_chain = 32 - largest.leading_zeros();
-    if !valid_shape
-        || descriptor.width == 0
-        || descriptor.height == 0
-        || descriptor.width > max_size
-        || descriptor.height > max_size
-        || layers > i32::MAX as u32
-        || descriptor.mip_level_count == 0
-        || descriptor.mip_level_count > full_chain
-    {
+    if explain_gl_custom_texture(state, descriptor).status != GlCustomTextureStatus::Creatable {
         return None;
     }
+    let layers = descriptor.depth_or_array_layers;
     let gl = &state.gl;
     let target = get_texture_target(descriptor.dimension);
-    let (internal_format, _, _) = get_texture_format_values(descriptor.format);
+    let internal_format = match get_texture_format_values(descriptor.format) {
+        Some((internal_format, _, _)) => internal_format,
+        None => get_compressed_texture_internal_format(gl, descriptor.format)?,
+    };
     // SAFETY: the texture is created and allocated on the owning thread; the previous binding of
     // its target on the active unit is restored.
     let texture = unsafe {
@@ -1246,8 +1327,6 @@ fn enqueue_gl_custom_deletion(delete_queue: &GlDeleteQueue, deletion: GlDeletion
     }
 }
 
-/// Why [`create_gl_custom_shader_program`] refuses these sources: the compile or link log, or
-/// `None` when they build.
 pub fn explain_gl_custom_shader_program(
     state: &GlRenderState,
     vertex_source: &str,
@@ -1266,6 +1345,64 @@ pub fn explain_gl_custom_shader_program(
         }
         Err(error) => Some(error),
     };
+}
+
+/// Why [`create_gl_custom_shader_program`] refuses these sources: the compile or link log, or
+/// `None` when they build.
+/// Explains whether `create_gl_custom_texture` would create `descriptor` on `state`'s context
+/// (TS `explainGlCustomTexture`): the first rule it breaks, and the compression family a missing
+/// compressed format needs.
+pub fn explain_gl_custom_texture(
+    state: &GlRenderState,
+    descriptor: &GlCustomTextureDescriptor,
+) -> GlCustomTextureExplanation {
+    let explain = |status| GlCustomTextureExplanation {
+        missing_compression: GlCustomTextureCompression::None,
+        status,
+    };
+    // SAFETY: limit query on the owning thread.
+    let max_size = unsafe { state.gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE).max(0) as u32 };
+    let layers = descriptor.depth_or_array_layers;
+    let valid_shape = match descriptor.dimension {
+        GlCustomTextureDimension::D2 => layers == 1,
+        GlCustomTextureDimension::D2Array => layers >= 1,
+        GlCustomTextureDimension::Cube => layers == 6 && descriptor.width == descriptor.height,
+        GlCustomTextureDimension::D3 => layers >= 1,
+    };
+    if !valid_shape || layers > i32::MAX as u32 {
+        return explain(GlCustomTextureStatus::InvalidShape);
+    }
+    if descriptor.width == 0
+        || descriptor.height == 0
+        || descriptor.width > max_size
+        || descriptor.height > max_size
+    {
+        return explain(GlCustomTextureStatus::InvalidExtent);
+    }
+    let largest = match descriptor.dimension {
+        GlCustomTextureDimension::D3 => descriptor.width.max(descriptor.height).max(layers),
+        _ => descriptor.width.max(descriptor.height),
+    };
+    if descriptor.mip_level_count == 0 || descriptor.mip_level_count > 32 - largest.leading_zeros()
+    {
+        return explain(GlCustomTextureStatus::InvalidMipLevelCount);
+    }
+    let Some((block_width, block_height, _)) = get_texture_format_block(descriptor.format) else {
+        return explain(GlCustomTextureStatus::Creatable);
+    };
+    if descriptor.dimension == GlCustomTextureDimension::D3 {
+        return explain(GlCustomTextureStatus::CompressedDimension);
+    }
+    if descriptor.width % block_width != 0 || descriptor.height % block_height != 0 {
+        return explain(GlCustomTextureStatus::UnalignedCompressedExtent);
+    }
+    if get_compressed_texture_internal_format(&state.gl, descriptor.format).is_none() {
+        return GlCustomTextureExplanation {
+            missing_compression: get_texture_format_compression(descriptor.format),
+            status: GlCustomTextureStatus::MissingCompression,
+        };
+    }
+    return explain(GlCustomTextureStatus::Creatable);
 }
 
 /// Renders mip levels 1 and up of every layer from level 0. The texture must have its full chain
@@ -1287,6 +1424,7 @@ pub fn generate_gl_custom_texture_mipmaps(
     }
     if descriptor.mip_level_count != 32 - largest.leading_zeros()
         || descriptor.format == GlCustomTextureFormat::Rgba32Float
+        || get_texture_format_block(descriptor.format).is_some()
     {
         return false;
     }
@@ -1357,6 +1495,21 @@ fn get_compare_value(compare: GlCustomCompareFunction) -> u32 {
     };
 }
 
+// The GL internal format of a block-compressed texture format when the context reports its
+// compression family; None for an uncompressed format or a missing family.
+fn get_compressed_texture_internal_format(
+    gl: &glow::Context,
+    format: GlCustomTextureFormat,
+) -> Option<u32> {
+    let (container, astc_srgb) = get_texture_container_format(format)?;
+    let value = if astc_srgb {
+        get_gl_astc_srgb_format(gl, container)
+    } else {
+        get_gl_compressed_texture_format(gl, container)
+    };
+    return u32::try_from(value).ok();
+}
+
 fn get_delete_queue(state: &GlRenderState) -> GlDeleteQueue {
     return state
         .context_state
@@ -1421,6 +1574,197 @@ fn get_texture_binding_query(dimension: GlCustomTextureDimension) -> u32 {
     };
 }
 
+// The texture container format a block-compressed format uploads as, and whether it is the sRGB
+// form of an ASTC block, which the container formats do not distinguish.
+fn get_texture_container_format(
+    format: GlCustomTextureFormat,
+) -> Option<(TextureContainerFormat, bool)> {
+    return match format {
+        GlCustomTextureFormat::Bc1RgbaUnorm => Some((TextureContainerFormat::Bc1, false)),
+        GlCustomTextureFormat::Bc1RgbaUnormSrgb => Some((TextureContainerFormat::Bc1Srgb, false)),
+        GlCustomTextureFormat::Bc2RgbaUnorm => Some((TextureContainerFormat::Bc2, false)),
+        GlCustomTextureFormat::Bc2RgbaUnormSrgb => Some((TextureContainerFormat::Bc2Srgb, false)),
+        GlCustomTextureFormat::Bc3RgbaUnorm => Some((TextureContainerFormat::Bc3, false)),
+        GlCustomTextureFormat::Bc3RgbaUnormSrgb => Some((TextureContainerFormat::Bc3Srgb, false)),
+        GlCustomTextureFormat::Bc4RUnorm => Some((TextureContainerFormat::Bc4, false)),
+        GlCustomTextureFormat::Bc4RSnorm => Some((TextureContainerFormat::Bc4Snorm, false)),
+        GlCustomTextureFormat::Bc5RgUnorm => Some((TextureContainerFormat::Bc5, false)),
+        GlCustomTextureFormat::Bc5RgSnorm => Some((TextureContainerFormat::Bc5Snorm, false)),
+        GlCustomTextureFormat::Bc6hRgbUfloat => Some((TextureContainerFormat::Bc6hUfloat, false)),
+        GlCustomTextureFormat::Bc6hRgbFloat => Some((TextureContainerFormat::Bc6hSfloat, false)),
+        GlCustomTextureFormat::Bc7RgbaUnorm => Some((TextureContainerFormat::Bc7, false)),
+        GlCustomTextureFormat::Bc7RgbaUnormSrgb => Some((TextureContainerFormat::Bc7Srgb, false)),
+        GlCustomTextureFormat::Etc2Rgb8Unorm => Some((TextureContainerFormat::Etc2Rgb, false)),
+        GlCustomTextureFormat::Etc2Rgb8UnormSrgb => {
+            Some((TextureContainerFormat::Etc2RgbSrgb, false))
+        }
+        GlCustomTextureFormat::Etc2Rgb8A1Unorm => Some((TextureContainerFormat::Etc2RgbA1, false)),
+        GlCustomTextureFormat::Etc2Rgb8A1UnormSrgb => {
+            Some((TextureContainerFormat::Etc2RgbA1Srgb, false))
+        }
+        GlCustomTextureFormat::Etc2Rgba8Unorm => Some((TextureContainerFormat::Etc2Rgba, false)),
+        GlCustomTextureFormat::Etc2Rgba8UnormSrgb => {
+            Some((TextureContainerFormat::Etc2RgbaSrgb, false))
+        }
+        GlCustomTextureFormat::EacR11Unorm => Some((TextureContainerFormat::EacR11, false)),
+        GlCustomTextureFormat::EacR11Snorm => Some((TextureContainerFormat::EacR11Snorm, false)),
+        GlCustomTextureFormat::EacRg11Unorm => Some((TextureContainerFormat::EacRg11, false)),
+        GlCustomTextureFormat::EacRg11Snorm => Some((TextureContainerFormat::EacRg11Snorm, false)),
+        GlCustomTextureFormat::Astc4x4Unorm => Some((TextureContainerFormat::Astc4x4, false)),
+        GlCustomTextureFormat::Astc4x4UnormSrgb => Some((TextureContainerFormat::Astc4x4, true)),
+        GlCustomTextureFormat::Astc5x4Unorm => Some((TextureContainerFormat::Astc5x4, false)),
+        GlCustomTextureFormat::Astc5x4UnormSrgb => Some((TextureContainerFormat::Astc5x4, true)),
+        GlCustomTextureFormat::Astc5x5Unorm => Some((TextureContainerFormat::Astc5x5, false)),
+        GlCustomTextureFormat::Astc5x5UnormSrgb => Some((TextureContainerFormat::Astc5x5, true)),
+        GlCustomTextureFormat::Astc6x5Unorm => Some((TextureContainerFormat::Astc6x5, false)),
+        GlCustomTextureFormat::Astc6x5UnormSrgb => Some((TextureContainerFormat::Astc6x5, true)),
+        GlCustomTextureFormat::Astc6x6Unorm => Some((TextureContainerFormat::Astc6x6, false)),
+        GlCustomTextureFormat::Astc6x6UnormSrgb => Some((TextureContainerFormat::Astc6x6, true)),
+        GlCustomTextureFormat::Astc8x5Unorm => Some((TextureContainerFormat::Astc8x5, false)),
+        GlCustomTextureFormat::Astc8x5UnormSrgb => Some((TextureContainerFormat::Astc8x5, true)),
+        GlCustomTextureFormat::Astc8x6Unorm => Some((TextureContainerFormat::Astc8x6, false)),
+        GlCustomTextureFormat::Astc8x6UnormSrgb => Some((TextureContainerFormat::Astc8x6, true)),
+        GlCustomTextureFormat::Astc8x8Unorm => Some((TextureContainerFormat::Astc8x8, false)),
+        GlCustomTextureFormat::Astc8x8UnormSrgb => Some((TextureContainerFormat::Astc8x8, true)),
+        GlCustomTextureFormat::Astc10x5Unorm => Some((TextureContainerFormat::Astc10x5, false)),
+        GlCustomTextureFormat::Astc10x5UnormSrgb => Some((TextureContainerFormat::Astc10x5, true)),
+        GlCustomTextureFormat::Astc10x6Unorm => Some((TextureContainerFormat::Astc10x6, false)),
+        GlCustomTextureFormat::Astc10x6UnormSrgb => Some((TextureContainerFormat::Astc10x6, true)),
+        GlCustomTextureFormat::Astc10x8Unorm => Some((TextureContainerFormat::Astc10x8, false)),
+        GlCustomTextureFormat::Astc10x8UnormSrgb => Some((TextureContainerFormat::Astc10x8, true)),
+        GlCustomTextureFormat::Astc10x10Unorm => Some((TextureContainerFormat::Astc10x10, false)),
+        GlCustomTextureFormat::Astc10x10UnormSrgb => {
+            Some((TextureContainerFormat::Astc10x10, true))
+        }
+        GlCustomTextureFormat::Astc12x10Unorm => Some((TextureContainerFormat::Astc12x10, false)),
+        GlCustomTextureFormat::Astc12x10UnormSrgb => {
+            Some((TextureContainerFormat::Astc12x10, true))
+        }
+        GlCustomTextureFormat::Astc12x12Unorm => Some((TextureContainerFormat::Astc12x12, false)),
+        GlCustomTextureFormat::Astc12x12UnormSrgb => {
+            Some((TextureContainerFormat::Astc12x12, true))
+        }
+        _ => None,
+    };
+}
+
+// The block width, height and byte size of a block-compressed format; None for an uncompressed one.
+fn get_texture_format_block(format: GlCustomTextureFormat) -> Option<(u32, u32, u64)> {
+    return match format {
+        GlCustomTextureFormat::Bc1RgbaUnorm => Some((4, 4, 8)),
+        GlCustomTextureFormat::Bc1RgbaUnormSrgb => Some((4, 4, 8)),
+        GlCustomTextureFormat::Bc2RgbaUnorm => Some((4, 4, 16)),
+        GlCustomTextureFormat::Bc2RgbaUnormSrgb => Some((4, 4, 16)),
+        GlCustomTextureFormat::Bc3RgbaUnorm => Some((4, 4, 16)),
+        GlCustomTextureFormat::Bc3RgbaUnormSrgb => Some((4, 4, 16)),
+        GlCustomTextureFormat::Bc4RUnorm => Some((4, 4, 8)),
+        GlCustomTextureFormat::Bc4RSnorm => Some((4, 4, 8)),
+        GlCustomTextureFormat::Bc5RgUnorm => Some((4, 4, 16)),
+        GlCustomTextureFormat::Bc5RgSnorm => Some((4, 4, 16)),
+        GlCustomTextureFormat::Bc6hRgbUfloat => Some((4, 4, 16)),
+        GlCustomTextureFormat::Bc6hRgbFloat => Some((4, 4, 16)),
+        GlCustomTextureFormat::Bc7RgbaUnorm => Some((4, 4, 16)),
+        GlCustomTextureFormat::Bc7RgbaUnormSrgb => Some((4, 4, 16)),
+        GlCustomTextureFormat::Etc2Rgb8Unorm => Some((4, 4, 8)),
+        GlCustomTextureFormat::Etc2Rgb8UnormSrgb => Some((4, 4, 8)),
+        GlCustomTextureFormat::Etc2Rgb8A1Unorm => Some((4, 4, 8)),
+        GlCustomTextureFormat::Etc2Rgb8A1UnormSrgb => Some((4, 4, 8)),
+        GlCustomTextureFormat::Etc2Rgba8Unorm => Some((4, 4, 16)),
+        GlCustomTextureFormat::Etc2Rgba8UnormSrgb => Some((4, 4, 16)),
+        GlCustomTextureFormat::EacR11Unorm => Some((4, 4, 8)),
+        GlCustomTextureFormat::EacR11Snorm => Some((4, 4, 8)),
+        GlCustomTextureFormat::EacRg11Unorm => Some((4, 4, 16)),
+        GlCustomTextureFormat::EacRg11Snorm => Some((4, 4, 16)),
+        GlCustomTextureFormat::Astc4x4Unorm => Some((4, 4, 16)),
+        GlCustomTextureFormat::Astc4x4UnormSrgb => Some((4, 4, 16)),
+        GlCustomTextureFormat::Astc5x4Unorm => Some((5, 4, 16)),
+        GlCustomTextureFormat::Astc5x4UnormSrgb => Some((5, 4, 16)),
+        GlCustomTextureFormat::Astc5x5Unorm => Some((5, 5, 16)),
+        GlCustomTextureFormat::Astc5x5UnormSrgb => Some((5, 5, 16)),
+        GlCustomTextureFormat::Astc6x5Unorm => Some((6, 5, 16)),
+        GlCustomTextureFormat::Astc6x5UnormSrgb => Some((6, 5, 16)),
+        GlCustomTextureFormat::Astc6x6Unorm => Some((6, 6, 16)),
+        GlCustomTextureFormat::Astc6x6UnormSrgb => Some((6, 6, 16)),
+        GlCustomTextureFormat::Astc8x5Unorm => Some((8, 5, 16)),
+        GlCustomTextureFormat::Astc8x5UnormSrgb => Some((8, 5, 16)),
+        GlCustomTextureFormat::Astc8x6Unorm => Some((8, 6, 16)),
+        GlCustomTextureFormat::Astc8x6UnormSrgb => Some((8, 6, 16)),
+        GlCustomTextureFormat::Astc8x8Unorm => Some((8, 8, 16)),
+        GlCustomTextureFormat::Astc8x8UnormSrgb => Some((8, 8, 16)),
+        GlCustomTextureFormat::Astc10x5Unorm => Some((10, 5, 16)),
+        GlCustomTextureFormat::Astc10x5UnormSrgb => Some((10, 5, 16)),
+        GlCustomTextureFormat::Astc10x6Unorm => Some((10, 6, 16)),
+        GlCustomTextureFormat::Astc10x6UnormSrgb => Some((10, 6, 16)),
+        GlCustomTextureFormat::Astc10x8Unorm => Some((10, 8, 16)),
+        GlCustomTextureFormat::Astc10x8UnormSrgb => Some((10, 8, 16)),
+        GlCustomTextureFormat::Astc10x10Unorm => Some((10, 10, 16)),
+        GlCustomTextureFormat::Astc10x10UnormSrgb => Some((10, 10, 16)),
+        GlCustomTextureFormat::Astc12x10Unorm => Some((12, 10, 16)),
+        GlCustomTextureFormat::Astc12x10UnormSrgb => Some((12, 10, 16)),
+        GlCustomTextureFormat::Astc12x12Unorm => Some((12, 12, 16)),
+        GlCustomTextureFormat::Astc12x12UnormSrgb => Some((12, 12, 16)),
+        _ => None,
+    };
+}
+
+fn get_texture_format_compression(format: GlCustomTextureFormat) -> GlCustomTextureCompression {
+    return match format {
+        GlCustomTextureFormat::Bc1RgbaUnorm => GlCustomTextureCompression::S3tc,
+        GlCustomTextureFormat::Bc1RgbaUnormSrgb => GlCustomTextureCompression::S3tc,
+        GlCustomTextureFormat::Bc2RgbaUnorm => GlCustomTextureCompression::S3tc,
+        GlCustomTextureFormat::Bc2RgbaUnormSrgb => GlCustomTextureCompression::S3tc,
+        GlCustomTextureFormat::Bc3RgbaUnorm => GlCustomTextureCompression::S3tc,
+        GlCustomTextureFormat::Bc3RgbaUnormSrgb => GlCustomTextureCompression::S3tc,
+        GlCustomTextureFormat::Bc4RUnorm => GlCustomTextureCompression::Rgtc,
+        GlCustomTextureFormat::Bc4RSnorm => GlCustomTextureCompression::Rgtc,
+        GlCustomTextureFormat::Bc5RgUnorm => GlCustomTextureCompression::Rgtc,
+        GlCustomTextureFormat::Bc5RgSnorm => GlCustomTextureCompression::Rgtc,
+        GlCustomTextureFormat::Bc6hRgbUfloat => GlCustomTextureCompression::Bptc,
+        GlCustomTextureFormat::Bc6hRgbFloat => GlCustomTextureCompression::Bptc,
+        GlCustomTextureFormat::Bc7RgbaUnorm => GlCustomTextureCompression::Bptc,
+        GlCustomTextureFormat::Bc7RgbaUnormSrgb => GlCustomTextureCompression::Bptc,
+        GlCustomTextureFormat::Etc2Rgb8Unorm => GlCustomTextureCompression::Etc,
+        GlCustomTextureFormat::Etc2Rgb8UnormSrgb => GlCustomTextureCompression::Etc,
+        GlCustomTextureFormat::Etc2Rgb8A1Unorm => GlCustomTextureCompression::Etc,
+        GlCustomTextureFormat::Etc2Rgb8A1UnormSrgb => GlCustomTextureCompression::Etc,
+        GlCustomTextureFormat::Etc2Rgba8Unorm => GlCustomTextureCompression::Etc,
+        GlCustomTextureFormat::Etc2Rgba8UnormSrgb => GlCustomTextureCompression::Etc,
+        GlCustomTextureFormat::EacR11Unorm => GlCustomTextureCompression::Etc,
+        GlCustomTextureFormat::EacR11Snorm => GlCustomTextureCompression::Etc,
+        GlCustomTextureFormat::EacRg11Unorm => GlCustomTextureCompression::Etc,
+        GlCustomTextureFormat::EacRg11Snorm => GlCustomTextureCompression::Etc,
+        GlCustomTextureFormat::Astc4x4Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc4x4UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc5x4Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc5x4UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc5x5Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc5x5UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc6x5Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc6x5UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc6x6Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc6x6UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc8x5Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc8x5UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc8x6Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc8x6UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc8x8Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc8x8UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc10x5Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc10x5UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc10x6Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc10x6UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc10x8Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc10x8UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc10x10Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc10x10UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc12x10Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc12x10UnormSrgb => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc12x12Unorm => GlCustomTextureCompression::Astc,
+        GlCustomTextureFormat::Astc12x12UnormSrgb => GlCustomTextureCompression::Astc,
+        _ => GlCustomTextureCompression::None,
+    };
+}
+
 fn get_texture_format_texel_size(format: GlCustomTextureFormat) -> u64 {
     return match format {
         GlCustomTextureFormat::Rgba8Unorm | GlCustomTextureFormat::Rgba8UnormSrgb => 4,
@@ -1428,20 +1772,23 @@ fn get_texture_format_texel_size(format: GlCustomTextureFormat) -> u64 {
         GlCustomTextureFormat::Rgba32Float => 16,
         GlCustomTextureFormat::R8Unorm => 1,
         GlCustomTextureFormat::Rg8Unorm => 2,
+        _ => 0,
     };
 }
 
-// (internal format, pixel format, pixel type)
-fn get_texture_format_values(format: GlCustomTextureFormat) -> (u32, u32, u32) {
+// (internal format, pixel format, pixel type) of an uncompressed format; None for a
+// block-compressed one.
+fn get_texture_format_values(format: GlCustomTextureFormat) -> Option<(u32, u32, u32)> {
     return match format {
-        GlCustomTextureFormat::Rgba8Unorm => (glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
+        GlCustomTextureFormat::Rgba8Unorm => Some((glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE)),
         GlCustomTextureFormat::Rgba8UnormSrgb => {
-            (glow::SRGB8_ALPHA8, glow::RGBA, glow::UNSIGNED_BYTE)
+            Some((glow::SRGB8_ALPHA8, glow::RGBA, glow::UNSIGNED_BYTE))
         }
-        GlCustomTextureFormat::Rgba16Float => (glow::RGBA16F, glow::RGBA, glow::HALF_FLOAT),
-        GlCustomTextureFormat::Rgba32Float => (glow::RGBA32F, glow::RGBA, glow::FLOAT),
-        GlCustomTextureFormat::R8Unorm => (glow::R8, glow::RED, glow::UNSIGNED_BYTE),
-        GlCustomTextureFormat::Rg8Unorm => (glow::RG8, glow::RG, glow::UNSIGNED_BYTE),
+        GlCustomTextureFormat::Rgba16Float => Some((glow::RGBA16F, glow::RGBA, glow::HALF_FLOAT)),
+        GlCustomTextureFormat::Rgba32Float => Some((glow::RGBA32F, glow::RGBA, glow::FLOAT)),
+        GlCustomTextureFormat::R8Unorm => Some((glow::R8, glow::RED, glow::UNSIGNED_BYTE)),
+        GlCustomTextureFormat::Rg8Unorm => Some((glow::RG8, glow::RG, glow::UNSIGNED_BYTE)),
+        _ => None,
     };
 }
 
@@ -1952,9 +2299,104 @@ pub fn write_gl_custom_buffer(
     return true;
 }
 
+// Writes whole blocks of a block-compressed texture; see write_gl_custom_texture.
+fn write_gl_custom_compressed_texture(
+    state: &GlRenderState,
+    texture: &GlCustomTexture,
+    mip_level: u32,
+    origin: [u32; 3],
+    extent: [u32; 3],
+    level: (u32, u32, u32),
+    block: (u32, u32, u64),
+    bytes: &[u8],
+) -> bool {
+    let descriptor = texture.object.descriptor;
+    let (block_width, block_height, block_size) = block;
+    let (level_width, level_height, level_depth) = level;
+    let [x, y, z] = origin;
+    let [width, height, depth] = extent;
+    let padded_width = level_width.div_ceil(block_width) * block_width;
+    let padded_height = level_height.div_ceil(block_height) * block_height;
+    if [x, width].iter().any(|value| value % block_width != 0)
+        || [y, height].iter().any(|value| value % block_height != 0)
+        || x.checked_add(width).is_none_or(|end| end > padded_width)
+        || y.checked_add(height).is_none_or(|end| end > padded_height)
+        || z.checked_add(depth).is_none_or(|end| end > level_depth)
+    {
+        return false;
+    }
+    let layer_size = (width / block_width) as u64 * (height / block_height) as u64 * block_size;
+    if bytes.len() as u64 != layer_size * depth as u64 {
+        return false;
+    }
+    let gl = &state.gl;
+    let Some(internal_format) = get_compressed_texture_internal_format(gl, descriptor.format)
+    else {
+        return false;
+    };
+    let target = get_texture_target(descriptor.dimension);
+    // GL takes the written size clipped to the level, so a region ending in a partial block names
+    // the level's edge.
+    let gl_width = width.min(level_width - x) as i32;
+    let gl_height = height.min(level_height - y) as i32;
+    // SAFETY: the texture belongs to this context; the target binding is restored, and the region
+    // was checked against the level above.
+    unsafe {
+        let previous = gl.get_parameter_texture(get_texture_binding_query(descriptor.dimension));
+        gl.bind_texture(target, Some(texture.object.texture));
+        match descriptor.dimension {
+            GlCustomTextureDimension::D2 => gl.compressed_tex_sub_image_2d(
+                target,
+                mip_level as i32,
+                x as i32,
+                y as i32,
+                gl_width,
+                gl_height,
+                internal_format,
+                glow::CompressedPixelUnpackData::Slice(bytes),
+            ),
+            GlCustomTextureDimension::Cube => {
+                for face in 0..depth {
+                    let start = (face as u64 * layer_size) as usize;
+                    gl.compressed_tex_sub_image_2d(
+                        glow::TEXTURE_CUBE_MAP_POSITIVE_X + z + face,
+                        mip_level as i32,
+                        x as i32,
+                        y as i32,
+                        gl_width,
+                        gl_height,
+                        internal_format,
+                        glow::CompressedPixelUnpackData::Slice(
+                            &bytes[start..start + layer_size as usize],
+                        ),
+                    );
+                }
+            }
+            GlCustomTextureDimension::D2Array | GlCustomTextureDimension::D3 => gl
+                .compressed_tex_sub_image_3d(
+                    target,
+                    mip_level as i32,
+                    x as i32,
+                    y as i32,
+                    z as i32,
+                    gl_width,
+                    gl_height,
+                    depth as i32,
+                    internal_format,
+                    glow::CompressedPixelUnpackData::Slice(bytes),
+                ),
+        }
+        gl.bind_texture(target, previous);
+    }
+    return true;
+}
+
 /// Writes a `width` x `height` x `depth_or_layers` region at (`x`, `y`, `z`) of mip level
 /// `mip_level`. Rows are tightly packed in the texture's format; `z` is the layer, cube face or
-/// depth slice. The region must lie inside the level and `bytes` must hold it exactly.
+/// depth slice. The region must lie inside the level and `bytes` must hold it exactly. A
+/// block-compressed texture is written in whole blocks: `x`, `y`, `width` and `height` are
+/// multiples of the block size, a level whose side is not is rounded up to whole blocks, and
+/// `bytes` holds the region's blocks row by row.
 // flight-lint: allow(conform-array) D17 a borrowed byte slice is the native zero-copy analogue of the source Uint8Array texel bytes
 pub fn write_gl_custom_texture(
     state: &GlRenderState,
@@ -1976,13 +2418,27 @@ pub fn write_gl_custom_texture(
     };
     let [x, y, z] = origin;
     let [width, height, depth] = extent;
+    if let Some(block) = get_texture_format_block(descriptor.format) {
+        return write_gl_custom_compressed_texture(
+            state,
+            texture,
+            mip_level,
+            origin,
+            extent,
+            (level_width, level_height, level_depth),
+            block,
+            bytes,
+        );
+    }
     if x.checked_add(width).is_none_or(|end| end > level_width)
         || y.checked_add(height).is_none_or(|end| end > level_height)
         || z.checked_add(depth).is_none_or(|end| end > level_depth)
     {
         return false;
     }
-    let (_, format, ty) = get_texture_format_values(descriptor.format);
+    let Some((_, format, ty)) = get_texture_format_values(descriptor.format) else {
+        return false;
+    };
     let texel_size = get_texture_format_texel_size(descriptor.format);
     let layer_size = width as u64 * height as u64 * texel_size;
     if bytes.len() as u64 != layer_size * depth as u64 {

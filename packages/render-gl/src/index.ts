@@ -31,6 +31,7 @@ export {
   destroyGlCustomTexture,
   destroyGlCustomTextureView,
   explainGlCustomShaderProgram,
+  explainGlCustomTexture,
   generateGlCustomTextureMipmaps,
   getGlCustomTextureDescriptor,
   setGlCustomRenderPipelineBlend,

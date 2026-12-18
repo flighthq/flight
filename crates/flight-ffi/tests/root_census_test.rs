@@ -408,6 +408,7 @@ const GL_PROFILE_ROWS: &[(&str, &str)] = &[
     ("render-gl", "destroyGlCustomTexture"),
     ("render-gl", "destroyGlCustomTextureView"),
     ("render-gl", "explainGlCustomShaderProgram"),
+    ("render-gl", "explainGlCustomTexture"),
     ("render-gl", "generateGlCustomTextureMipmaps"),
     ("render-gl", "getGlCustomTextureDescriptor"),
     ("render-gl", "setGlCustomRenderPipelineBlend"),

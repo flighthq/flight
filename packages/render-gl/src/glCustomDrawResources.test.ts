@@ -6,6 +6,7 @@ import type {
   GlCustomShaderProgram,
   GlCustomTexture,
   GlCustomTextureDimension,
+  GlCustomTextureFormat,
   GlRenderState,
 } from './contract.render-gl-types.ts';
 import {
@@ -31,6 +32,7 @@ import {
   drawGlCustom,
   drawGlCustomIndexed,
   explainGlCustomShaderProgram,
+  explainGlCustomTexture,
   generateGlCustomTextureMipmaps,
   getGlCustomTextureDescriptor,
   setGlCustomDrawBlendConstant,
@@ -92,6 +94,15 @@ function makeState(): { gl: WebGL2RenderingContext; state: GlRenderState } {
   vi.mocked(gl.getUniformBlockIndex).mockImplementation((_, name) => (name === 'Globals' ? 0 : gl.INVALID_INDEX));
   vi.mocked(gl.getUniformLocation).mockImplementation((_, name) => (name === 'missing' ? null : {}));
   return { gl, state };
+}
+
+// A render state whose context reports BPTC (BC6H, BC7) compression and no other family.
+function makeBptcState(): { gl: WebGL2RenderingContext; state: GlRenderState } {
+  const made = makeState();
+  const bptc = { COMPRESSED_RGBA_BPTC_UNORM_EXT: 0x8e8c, COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT_EXT: 0x8e8f };
+  vi.mocked(made.gl.getExtension).mockImplementation(((name: string) =>
+    name === 'EXT_texture_compression_bptc' ? bptc : null) as WebGL2RenderingContext['getExtension']);
+  return made;
 }
 
 function makeTexture(
@@ -326,6 +337,17 @@ describe('createGlCustomTexture', () => {
     expect(makeTexture(state, '2d', 1, 5)).toBeNull();
     expect(makeTexture(state, '2d', 1, 0)).toBeNull();
   });
+
+  it('allocates a compressed format only when the context reports its family', () => {
+    const bc7 = createGlCustomTextureDescriptor('2d-array', 'bc7-rgba-unorm', 8, 8, 2, 1);
+    expect(createGlCustomTexture(makeState().state, bc7)).toBeNull();
+    const { gl, state } = makeBptcState();
+    expect(createGlCustomTexture(state, bc7)).not.toBeNull();
+    expect(gl.texStorage3D).toHaveBeenLastCalledWith(gl.TEXTURE_2D_ARRAY, 1, 0x8e8c, 8, 8, 2);
+    expect(
+      createGlCustomTexture(state, createGlCustomTextureDescriptor('2d', 'bc1-rgba-unorm', 8, 8, 1, 1)),
+    ).toBeNull();
+  });
 });
 
 describe('createGlCustomTextureDescriptor', () => {
@@ -491,6 +513,34 @@ describe('explainGlCustomShaderProgram', () => {
   });
 });
 
+describe('explainGlCustomTexture', () => {
+  it('reports the first rule a descriptor breaks', () => {
+    const { state } = makeState();
+    const status = (...args: Parameters<typeof createGlCustomTextureDescriptor>): string =>
+      explainGlCustomTexture(state, createGlCustomTextureDescriptor(...args)).status;
+    expect(status('2d', 'rgba8unorm', 8, 8, 1, 4)).toBe('creatable');
+    expect(status('2d', 'rgba8unorm', 8, 8, 2, 1)).toBe('invalid-shape');
+    expect(status('cube', 'rgba8unorm', 8, 4, 6, 1)).toBe('invalid-shape');
+    expect(status('2d', 'rgba8unorm', 0, 8, 1, 1)).toBe('invalid-extent');
+    expect(status('2d', 'rgba8unorm', 8, 8, 1, 5)).toBe('invalid-mip-level-count');
+    expect(status('3d', 'bc1-rgba-unorm', 8, 8, 2, 1)).toBe('compressed-dimension');
+    expect(status('2d', 'bc1-rgba-unorm', 6, 8, 1, 1)).toBe('unaligned-compressed-extent');
+    expect(status('2d', 'astc-5x4-unorm', 10, 8, 1, 1)).toBe('missing-compression');
+    expect(status('2d', 'astc-5x4-unorm', 8, 8, 1, 1)).toBe('unaligned-compressed-extent');
+  });
+
+  it('names the compression family a missing format needs', () => {
+    const { state } = makeBptcState();
+    const explain = (format: GlCustomTextureFormat) =>
+      explainGlCustomTexture(state, createGlCustomTextureDescriptor('2d', format, 8, 8, 1, 1));
+    expect(explain('bc1-rgba-unorm-srgb')).toEqual({ missingCompression: 's3tc', status: 'missing-compression' });
+    expect(explain('bc5-rg-snorm')).toEqual({ missingCompression: 'rgtc', status: 'missing-compression' });
+    expect(explain('eac-r11unorm')).toEqual({ missingCompression: 'etc', status: 'missing-compression' });
+    expect(explain('astc-8x8-unorm-srgb')).toEqual({ missingCompression: 'astc', status: 'missing-compression' });
+    expect(explain('bc6h-rgb-ufloat')).toEqual({ missingCompression: 'none', status: 'creatable' });
+  });
+});
+
 describe('generateGlCustomTextureMipmaps', () => {
   it('generates a full chain and refuses partial chains and float textures', () => {
     const { gl, state } = makeState();
@@ -501,6 +551,13 @@ describe('generateGlCustomTextureMipmaps', () => {
     expect(generateGlCustomTextureMipmaps(state, float)).toBe(false);
     expect(generateGlCustomTextureMipmaps(state, makeTexture(state, '2d', 1, 1)!)).toBe(true);
     expect(gl.generateMipmap).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a compressed format', () => {
+    const { gl, state } = makeBptcState();
+    const texture = createGlCustomTexture(state, createGlCustomTextureDescriptor('2d', 'bc7-rgba-unorm', 8, 8, 1, 4))!;
+    expect(generateGlCustomTextureMipmaps(state, texture)).toBe(false);
+    expect(gl.generateMipmap).not.toHaveBeenCalled();
   });
 });
 
@@ -736,5 +793,25 @@ describe('writeGlCustomTexture', () => {
       gl.TEXTURE_CUBE_MAP_POSITIVE_X + 2,
       gl.TEXTURE_CUBE_MAP_POSITIVE_X + 3,
     ]);
+  });
+
+  it('writes whole blocks of a compressed format', () => {
+    const { gl, state } = makeBptcState();
+    const texture = createGlCustomTexture(
+      state,
+      createGlCustomTextureDescriptor('2d', 'bc7-rgba-unorm', 12, 12, 1, 2),
+    )!;
+    const blocks = new Uint8Array(32).fill(7);
+    expect(writeGlCustomTexture(state, texture, 0, [4, 0, 0], [8, 4, 1], blocks)).toBe(true);
+    expect(gl.compressedTexSubImage2D).toHaveBeenLastCalledWith(gl.TEXTURE_2D, 0, 4, 0, 8, 4, 0x8e8c, blocks);
+    // Level 1 is 6 x 6, two blocks a side; GL takes the size clipped to the level.
+    expect(writeGlCustomTexture(state, texture, 1, [0, 0, 0], [8, 8, 1], new Uint8Array(64))).toBe(true);
+    expect(vi.mocked(gl.compressedTexSubImage2D).mock.lastCall?.slice(4, 6)).toEqual([6, 6]);
+    vi.mocked(gl.compressedTexSubImage2D).mockClear();
+    expect(writeGlCustomTexture(state, texture, 0, [2, 0, 0], [8, 4, 1], new Uint8Array(32))).toBe(false);
+    expect(writeGlCustomTexture(state, texture, 0, [0, 0, 0], [6, 4, 1], new Uint8Array(32))).toBe(false);
+    expect(writeGlCustomTexture(state, texture, 0, [0, 0, 0], [8, 4, 1], new Uint8Array(16))).toBe(false);
+    expect(writeGlCustomTexture(state, texture, 0, [8, 0, 0], [8, 4, 1], new Uint8Array(32))).toBe(false);
+    expect(gl.compressedTexSubImage2D).not.toHaveBeenCalled();
   });
 });

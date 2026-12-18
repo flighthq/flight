@@ -209,6 +209,7 @@ type GlContextMember =
   | 'colorMask'
   | 'compileShader'
   | 'compressedTexImage2D'
+  | 'compressedTexSubImage2D'
   | 'compressedTexSubImage3D'
   | 'createBuffer'
   | 'createFramebuffer'

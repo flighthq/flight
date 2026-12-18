@@ -106,6 +106,8 @@ impl Default for MockGlState {
 
 thread_local! {
     static MOCK: RefCell<MockGlState> = RefCell::new(MockGlState::default());
+    // The extensions a context made on this thread reports, as NUL-terminated names.
+    static EXTENSIONS: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
 }
 
 fn record(call: impl Into<String>) {
@@ -228,6 +230,16 @@ pub fn last_call(name: &str) -> MockGlCall {
 pub fn set_integer(parameter: u32, value: i32) {
     MOCK.with(|state| {
         state.borrow_mut().integers.insert(parameter, value);
+    });
+}
+
+/// Sets the extensions contexts made on this thread report; glow reads them when a context is made.
+pub fn set_extensions(names: &[&str]) {
+    EXTENSIONS.with(|extensions| {
+        *extensions.borrow_mut() = names
+            .iter()
+            .map(|name| [name.as_bytes(), b"\0"].concat())
+            .collect();
     });
 }
 
@@ -424,6 +436,7 @@ fn load(name: &str) -> *const c_void {
         "glTexSubImage3D" => gl_tex_sub_image_3d as *const (),
         "glTexStorage3D" => gl_tex_storage_3d as *const (),
         "glCompressedTexImage2D" => gl_compressed_tex_image_2d as *const (),
+        "glCompressedTexSubImage2D" => gl_compressed_tex_sub_image_2d as *const (),
         "glCompressedTexSubImage3D" => gl_compressed_tex_sub_image_3d as *const (),
         "glTexParameteri" => gl_tex_parameter_i as *const (),
         "glTexParameterf" => gl_tex_parameter_f as *const (),
@@ -514,15 +527,22 @@ unsafe extern "system" fn gl_get_string(_name: u32) -> *const u8 {
     return VERSION.as_ptr();
 }
 
-unsafe extern "system" fn gl_get_string_i(_name: u32, _index: u32) -> *const u8 {
-    return std::ptr::null();
+unsafe extern "system" fn gl_get_string_i(_name: u32, index: u32) -> *const u8 {
+    return EXTENSIONS.with(|extensions| {
+        extensions
+            .borrow()
+            .get(index as usize)
+            .map_or(std::ptr::null(), |name| name.as_ptr())
+    });
 }
 
 unsafe extern "system" fn gl_get_integer_v(parameter: u32, output: *mut i32) {
     let values = MOCK.with(|state| {
         let state = state.borrow();
         match parameter {
-            glow::NUM_EXTENSIONS => vec![0],
+            glow::NUM_EXTENSIONS => {
+                vec![EXTENSIONS.with(|extensions| extensions.borrow().len() as i32)]
+            }
             glow::ACTIVE_TEXTURE => vec![state.active_texture as i32],
             glow::CURRENT_PROGRAM => vec![state.current_program],
             glow::FRAMEBUFFER_BINDING => vec![state.framebuffer],
@@ -1278,6 +1298,36 @@ unsafe extern "system" fn gl_compressed_tex_image_2d(
         String::new(),
     );
 }
+unsafe extern "system" fn gl_compressed_tex_sub_image_2d(
+    target: u32,
+    level: i32,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    format: u32,
+    size: i32,
+    data: *const c_void,
+) {
+    record_call(
+        "compressed_tex_sub_image_2d",
+        &[
+            target.into(),
+            level.into(),
+            x.into(),
+            y.into(),
+            width.into(),
+            height.into(),
+            format.into(),
+            size.into(),
+        ],
+        &[],
+        // SAFETY: the mock observes the exact client buffer for the declared compressed size.
+        unsafe { copy_bytes(data, size.max(0) as usize) },
+        String::new(),
+    );
+}
+
 unsafe extern "system" fn gl_compressed_tex_sub_image_3d(
     target: u32,
     level: i32,
