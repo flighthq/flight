@@ -24,7 +24,10 @@ import type {
   WgpuCustomRenderTarget,
   WgpuCustomSamplerDescriptor,
   WgpuCustomStencilFace,
+  WgpuCustomTextureCompression,
   WgpuCustomTextureDescriptor,
+  WgpuCustomTextureExplanation,
+  WgpuCustomTextureStatus,
   WgpuIndexFormat,
   WgpuRenderPassEncoder,
   WgpuRenderState,
@@ -523,37 +526,23 @@ export function createWgpuShaderModule(state: WgpuRenderState, wgsl: string): Wg
 // 6 square layers; the mip level count may not exceed the full chain, and every extent must fit the
 // device's limits. 2D, 2D-array and cube textures support sampling, render attachment and copies; a volume
 // texture supports sampling and copies. Otherwise null.
+// 2D, 2D-array and cube textures in a color format support sampling, render attachment and copies; a volume
+// texture, or one in a block-compressed format, supports sampling and copies. A descriptor explainWgpuTexture
+// does not find creatable returns null.
 export function createWgpuTexture(
   state: WgpuRenderState,
   descriptor: Readonly<WgpuCustomTextureDescriptor>,
 ): WgpuTexture | null {
+  if (explainWgpuTexture(state, descriptor).status !== 'creatable') return null;
   const { depthOrArrayLayers: layers, dimension, height, width } = descriptor;
-  const square = width === height;
-  const consistent =
-    dimension === '2d'
-      ? layers === 1
-      : dimension === 'cube'
-        ? square && layers === 6
-        : dimension === 'cube-array'
-          ? square && layers % 6 === 0
-          : dimension === '2d-array' || dimension === '3d';
+  const format = descriptor.format ?? state.format;
   const volume = dimension === '3d';
-  const fullChain = volume
-    ? 1 + Math.floor(Math.log2(Math.max(1, width, height, layers)))
-    : getWgpuMipLevelCount(width, height);
-  const mipLevelCount = descriptor.mipLevelCount === 0 ? fullChain : descriptor.mipLevelCount;
-  if (width <= 0 || height <= 0 || layers <= 0 || !consistent || mipLevelCount > fullChain) return null;
-  const limits = state.device.limits;
-  const withinLimits = volume
-    ? Math.max(width, height, layers) <= limits.maxTextureDimension3D
-    : Math.max(width, height) <= limits.maxTextureDimension2D && layers <= limits.maxTextureArrayLayers;
-  if (!withinLimits) return null;
   let usage = WgpuTextureUsage.COPY_SRC | WgpuTextureUsage.COPY_DST | WgpuTextureUsage.TEXTURE_BINDING;
-  if (!volume) usage |= WgpuTextureUsage.RENDER_ATTACHMENT;
+  if (!volume && !isCompressedFormat(format)) usage |= WgpuTextureUsage.RENDER_ATTACHMENT;
   return state.device.createTexture({
     dimension: volume ? '3d' : '2d',
-    format: descriptor.format ?? state.format,
-    mipLevelCount,
+    format,
+    mipLevelCount: getTextureDescriptorMipLevelCount(descriptor),
     size: [width, height, layers],
     textureBindingViewDimension: dimension,
     usage,
@@ -690,6 +679,63 @@ export function explainWgpuImmediateData(state: WgpuRenderState, size: number): 
 export function explainWgpuSamplerLodBias(bias: number): string {
   if (!Number.isFinite(bias)) return 'invalid';
   return bias === 0 ? 'available' : 'unsupported';
+}
+
+// The descriptor's mip level count, 0 resolved to the full chain of its largest side.
+function getTextureDescriptorMipLevelCount(descriptor: Readonly<WgpuCustomTextureDescriptor>): number {
+  if (descriptor.mipLevelCount !== 0) return descriptor.mipLevelCount;
+  const { depthOrArrayLayers: layers, height, width } = descriptor;
+  return descriptor.dimension === '3d'
+    ? 1 + Math.floor(Math.log2(Math.max(1, width, height, layers)))
+    : getWgpuMipLevelCount(width, height);
+}
+
+// The first rule `descriptor` breaks on this device, in the order of WgpuCustomTextureStatus, and the
+// compression family a block-compressed format the device does not enable needs.
+export function explainWgpuTexture(
+  state: WgpuRenderState,
+  descriptor: Readonly<WgpuCustomTextureDescriptor>,
+): WgpuCustomTextureExplanation {
+  const explain = (status: WgpuCustomTextureStatus): WgpuCustomTextureExplanation => ({
+    missingCompression: 'none',
+    status,
+  });
+  const { depthOrArrayLayers: layers, dimension, height, mipLevelCount, width } = descriptor;
+  const square = width === height;
+  const shaped =
+    dimension === '2d'
+      ? layers === 1
+      : dimension === 'cube'
+        ? square && layers === 6
+        : dimension === 'cube-array'
+          ? square && layers >= 6 && layers % 6 === 0
+          : (dimension === '2d-array' || dimension === '3d') && layers >= 1;
+  if (!shaped) return explain('invalid-shape');
+  const limits = state.device.limits;
+  const volume = dimension === '3d';
+  const withinLimits = volume
+    ? Math.max(width, height, layers) <= limits.maxTextureDimension3D
+    : Math.max(width, height) <= limits.maxTextureDimension2D && layers <= limits.maxTextureArrayLayers;
+  if (width <= 0 || height <= 0 || !withinLimits) return explain('invalid-extent');
+  const fullChain = volume
+    ? 1 + Math.floor(Math.log2(Math.max(1, width, height, layers)))
+    : getWgpuMipLevelCount(width, height);
+  if (mipLevelCount > fullChain) return explain('invalid-mip-level-count');
+  const format = descriptor.format ?? state.format;
+  if (isDepthStencilFormat(format)) return explain('attachment-only-format');
+  if (!isCompressedFormat(format)) return explain('creatable');
+  if (volume) return explain('compressed-dimension');
+  const [blockWidth, blockHeight] = getBlockDimensions(format);
+  if (width % blockWidth !== 0 || height % blockHeight !== 0) return explain('unaligned-compressed-extent');
+  const family: WgpuCustomTextureCompression = format.startsWith('bc')
+    ? 'bc'
+    : format.startsWith('astc')
+      ? 'astc'
+      : 'etc2';
+  if (!state.device.features.has(`texture-compression-${family}`)) {
+    return { missingCompression: family, status: 'missing-compression' };
+  }
+  return explain('creatable');
 }
 
 export function generateWgpuTextureMipmaps(state: WgpuRenderState, texture: WgpuTexture): boolean {
@@ -1236,13 +1282,13 @@ export function setWgpuTextureDescriptorDimension(
   return true;
 }
 
-// Null uses the render state's format. A depth, stencil or block-compressed format returns false without a
-// change: such textures cannot be written as texel rows or render their own mip chains.
+// Null uses the render state's format. explainWgpuTexture says whether a texture in it can be created: a
+// depth or stencil format only attaches to a caller-owned target, and a block-compressed one needs its family
+// on the device.
 export function setWgpuTextureDescriptorFormat(
   descriptor: WgpuCustomTextureDescriptor,
   format: WgpuTextureFormat | null,
 ): boolean {
-  if (format !== null && getTexelByteSize(format) === null) return false;
   descriptor.format = format;
   return true;
 }
@@ -1289,12 +1335,21 @@ export function writeWgpuTexture(
   rowsPerImage: number,
 ): boolean {
   if (mipLevel >= texture.mipLevelCount || width <= 0 || height <= 0 || depthOrLayers <= 0) return false;
-  const texelSize = getTexelByteSize(texture.format);
-  if (texelSize === null) return false;
+  const blockSize = getTexelByteSize(texture.format) ?? getCompressedBlockByteSize(texture.format);
+  if (blockSize === null) return false;
   if (!isTextureRegionInside(texture, mipLevel, [x, y, z], [width, height, depthOrLayers])) return false;
-  const rowLength = width * texelSize;
-  if (bytesPerRow < rowLength || rowsPerImage < height) return false;
-  const required = bytesPerRow * (rowsPerImage * (depthOrLayers - 1) + (height - 1)) + rowLength;
+  // Compressed data is laid out in blocks: the region starts on a block and covers whole blocks, except where
+  // it reaches the level's edge; rows and images count rows of blocks.
+  const [blockWidth, blockHeight] = getBlockDimensions(texture.format);
+  const levelWidth = Math.max(1, texture.width >> mipLevel);
+  const levelHeight = Math.max(1, texture.height >> mipLevel);
+  const whole = (origin: number, extent: number, block: number, limit: number): boolean =>
+    origin % block === 0 && (extent % block === 0 || origin + extent === limit);
+  if (!whole(x, width, blockWidth, levelWidth) || !whole(y, height, blockHeight, levelHeight)) return false;
+  const blockRows = Math.ceil(height / blockHeight);
+  const rowLength = Math.ceil(width / blockWidth) * blockSize;
+  if (bytesPerRow < rowLength || rowsPerImage < blockRows) return false;
+  const required = bytesPerRow * (rowsPerImage * (depthOrLayers - 1) + (blockRows - 1)) + rowLength;
   if (bytes.byteLength < required) return false;
   state.device.queue.writeTexture(
     { mipLevel, origin: { x, y, z }, texture },
@@ -1310,6 +1365,13 @@ function getBlockDimensions(format: WgpuTextureFormat): readonly [width: number,
   const astc = /^astc-(\d+)x(\d+)/.exec(format);
   if (astc !== null) return [Number(astc[1]), Number(astc[2])];
   return isCompressedFormat(format) ? [4, 4] : [1, 1];
+}
+
+// The bytes one block of a block-compressed format occupies: 8 for BC1, BC4, ETC2 RGB8, ETC2 RGB8A1 and EAC
+// R11; 16 for every other BC, ETC2, EAC and ASTC format; null for an uncompressed one.
+function getCompressedBlockByteSize(format: WgpuTextureFormat): number | null {
+  if (!isCompressedFormat(format)) return null;
+  return /^(bc1-|bc4-|etc2-rgb8unorm|etc2-rgb8a1unorm|eac-r11)/.test(format) ? 8 : 16;
 }
 
 // The bytes one texel of an uncompressed color format occupies; null for depth, stencil and

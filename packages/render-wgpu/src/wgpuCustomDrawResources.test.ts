@@ -8,6 +8,7 @@ import type {
   WgpuRenderState,
   WgpuTexture,
   WgpuTextureFormat,
+  WgpuTextureViewDimension,
 } from './contract.render-wgpu-types.ts';
 import {
   WgpuColorWrite,
@@ -46,6 +47,7 @@ import {
   drawWgpuCustomTriangles,
   explainWgpuImmediateData,
   explainWgpuSamplerLodBias,
+  explainWgpuTexture,
   generateWgpuTextureMipmaps,
   readWgpuTexture,
   setWgpuCustomDrawBindGroup,
@@ -641,6 +643,51 @@ describe('explainWgpuSamplerLodBias', () => {
   });
 });
 
+describe('explainWgpuTexture', () => {
+  it('names the first rule a descriptor breaks', async () => {
+    const state = await stateWithCompression('bc');
+    const explain = (
+      width: number,
+      dimension: WgpuTextureViewDimension,
+      layers: number,
+      levels: number,
+      format: WgpuTextureFormat,
+    ): string =>
+      explainWgpuTexture(state, {
+        depthOrArrayLayers: layers,
+        dimension,
+        format,
+        height: width,
+        mipLevelCount: levels,
+        width,
+      }).status;
+    expect(explain(8, '2d', 1, 0, 'rgba8unorm')).toBe('creatable');
+    expect(explain(8, '2d', 2, 1, 'rgba8unorm')).toBe('invalid-shape');
+    expect(explain(0, '2d', 1, 1, 'rgba8unorm')).toBe('invalid-extent');
+    expect(explain(2 ** 20, '2d', 1, 1, 'rgba8unorm')).toBe('invalid-extent');
+    expect(explain(8, '2d', 1, 5, 'rgba8unorm')).toBe('invalid-mip-level-count');
+    expect(explain(8, '2d', 1, 1, 'depth32float')).toBe('attachment-only-format');
+    expect(explain(8, '2d', 1, 4, 'bc1-rgba-unorm')).toBe('creatable');
+    expect(explain(8, '3d', 4, 1, 'bc1-rgba-unorm')).toBe('compressed-dimension');
+    expect(explain(6, '2d', 1, 1, 'bc1-rgba-unorm')).toBe('unaligned-compressed-extent');
+  });
+
+  it('names the compression family the device lacks', async () => {
+    const state = await stateWithCompression('bc');
+    const descriptor = createWgpuTextureDescriptor(8, 8)!;
+    setWgpuTextureDescriptorFormat(descriptor, 'etc2-rgb8unorm');
+    expect(explainWgpuTexture(state, descriptor)).toEqual({
+      missingCompression: 'etc2',
+      status: 'missing-compression',
+    });
+    setWgpuTextureDescriptorFormat(descriptor, 'astc-4x4-unorm');
+    expect(explainWgpuTexture(state, descriptor).missingCompression).toBe('astc');
+    setWgpuTextureDescriptorFormat(descriptor, 'bc7-rgba-unorm');
+    expect(explainWgpuTexture(await createWgpuRenderStateForTest(), descriptor).missingCompression).toBe('bc');
+    expect(createWgpuTexture(await createWgpuRenderStateForTest(), descriptor)).toBeNull();
+  });
+});
+
 describe('generateWgpuTextureMipmaps', () => {
   it('renders a full chain and refuses a partial one or an unfilterable format', async () => {
     const state = await createWgpuRenderStateForTest();
@@ -1062,12 +1109,12 @@ describe('setWgpuTextureDescriptorDimension', () => {
 });
 
 describe('setWgpuTextureDescriptorFormat', () => {
-  it('refuses depth and compressed formats without a change', () => {
+  it('sets any format and leaves creation to explainWgpuTexture', () => {
     const descriptor = createWgpuTextureDescriptor(8, 8)!;
-    expect(setWgpuTextureDescriptorFormat(descriptor, 'rg8unorm')).toBe(true);
-    expect(setWgpuTextureDescriptorFormat(descriptor, 'depth32float')).toBe(false);
-    expect(setWgpuTextureDescriptorFormat(descriptor, 'bc1-rgba-unorm')).toBe(false);
-    expect(descriptor.format).toBe('rg8unorm');
+    for (const format of ['rg8unorm', 'depth32float', 'bc1-rgba-unorm'] as const) {
+      expect(setWgpuTextureDescriptorFormat(descriptor, format)).toBe(true);
+      expect(descriptor.format).toBe(format);
+    }
     expect(setWgpuTextureDescriptorFormat(descriptor, null)).toBe(true);
     expect(descriptor.format).toBeNull();
   });
@@ -1114,6 +1161,22 @@ describe('writeWgpuTexture', () => {
     expect(writeWgpuTexture(state, cube, 1, 0, 0, 3, 4, 4, 1, face.subarray(1), 16, 4)).toBe(false);
     expect(write).toHaveBeenCalledTimes(1);
   });
+
+  it('writes whole blocks of a compressed texture', async () => {
+    const state = await stateWithCompression('bc');
+    const descriptor = createWgpuTextureDescriptor(8, 8)!;
+    setWgpuTextureDescriptorFormat(descriptor, 'bc1-rgba-unorm');
+    const texture = createWgpuTexture(state, descriptor)!;
+    expect(texture.usage & WgpuTextureUsage.RENDER_ATTACHMENT).toBe(0);
+    // 2x2 blocks of 8 bytes: rows of 16 bytes, 2 block rows.
+    const blocks = new Uint8Array(32);
+    expect(writeWgpuTexture(state, texture, 0, 0, 0, 0, 8, 8, 1, blocks, 16, 2)).toBe(true);
+    expect(writeWgpuTexture(state, texture, 0, 4, 4, 0, 4, 4, 1, blocks, 8, 1)).toBe(true);
+    expect(writeWgpuTexture(state, texture, 0, 2, 0, 0, 4, 4, 1, blocks, 8, 1)).toBe(false);
+    expect(writeWgpuTexture(state, texture, 0, 0, 0, 0, 6, 4, 1, blocks, 16, 1)).toBe(false);
+    expect(writeWgpuTexture(state, texture, 0, 0, 0, 0, 8, 8, 1, blocks, 16, 1)).toBe(false);
+    expect(writeWgpuTexture(state, texture, 0, 0, 0, 0, 8, 8, 1, blocks.subarray(0, 24), 16, 2)).toBe(false);
+  });
 });
 
 function textureDescriptor(
@@ -1144,4 +1207,11 @@ function rgbaTexture(state: WgpuRenderState, levels: number): WgpuTexture {
   setWgpuTextureDescriptorFormat(descriptor, 'rgba8unorm');
   setWgpuTextureDescriptorMipLevelCount(descriptor, levels);
   return createWgpuTexture(state, descriptor)!;
+}
+
+// A render state whose mock device enables the `family` block-compression feature.
+async function stateWithCompression(family: string): Promise<WgpuRenderState> {
+  const state = await createWgpuRenderStateForTest();
+  (state.device.features as Set<string>).add(`texture-compression-${family}`);
+  return state;
 }

@@ -184,6 +184,33 @@ export interface WgpuCustomSamplerDescriptor {
   mipmapFilter: WgpuMipmapFilterMode;
 }
 
+// The block compression family a texture format needs and the device feature that enables it: BC (BC1 to
+// BC7), ETC2 (ETC2 and EAC) and ASTC.
+export type WgpuCustomTextureCompression = 'astc' | 'bc' | 'etc2' | 'none';
+
+// Why createWgpuTexture would refuse a descriptor. `missingCompression` names the family a
+// 'missing-compression' status needs and is 'none' otherwise.
+export interface WgpuCustomTextureExplanation {
+  readonly missingCompression: WgpuCustomTextureCompression;
+  readonly status: WgpuCustomTextureStatus;
+}
+
+// Whether a texture descriptor can be created on a device, or the first reason it cannot: 'invalid-shape'
+// (the layer count does not suit the dimension, a cube is not square, or the dimension is 1D),
+// 'invalid-extent' (a side or the layer count is zero or over the device's limit), 'invalid-mip-level-count',
+// 'attachment-only-format' (a depth or stencil format, which only createWgpuAttachmentTexture takes),
+// 'compressed-dimension' (a block-compressed 3D texture), 'unaligned-compressed-extent' (a side that is not a
+// whole number of blocks) or 'missing-compression' (the device lacks the format's family).
+export type WgpuCustomTextureStatus =
+  | 'attachment-only-format'
+  | 'compressed-dimension'
+  | 'creatable'
+  | 'invalid-extent'
+  | 'invalid-mip-level-count'
+  | 'invalid-shape'
+  | 'missing-compression'
+  | 'unaligned-compressed-extent';
+
 // The caller-owned description of one native texture. Plain data: nothing is allocated on a device until
 // createWgpuTexture. A cube is 6 square layers and a cube array a multiple of 6; the dimension is checked
 // against the layer count and shape when a texture is created. A mipLevelCount of 0 requests the full

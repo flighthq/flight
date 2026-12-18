@@ -53,6 +53,7 @@ export {
   readWgpuTexture,
   explainWgpuImmediateData,
   explainWgpuSamplerLodBias,
+  explainWgpuTexture,
   generateWgpuTextureMipmaps,
   setWgpuRenderPipelineBlend,
   setWgpuRenderPipelineBlendComponents,

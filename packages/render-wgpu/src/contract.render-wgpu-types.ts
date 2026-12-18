@@ -20,7 +20,10 @@ export type {
   WgpuCustomRenderTarget,
   WgpuCustomSamplerDescriptor,
   WgpuCustomStencilFace,
+  WgpuCustomTextureCompression,
   WgpuCustomTextureDescriptor,
+  WgpuCustomTextureExplanation,
+  WgpuCustomTextureStatus,
   WgpuCustomVertexBufferLayout,
 } from './types/WgpuCustomDrawResources.ts';
 export { WgpuCustomBufferUsage } from './types/WgpuCustomDrawResources.ts';
