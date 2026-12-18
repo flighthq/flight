@@ -1025,6 +1025,101 @@ fn can_draw(recorder: &WgpuCustomDrawRecorder, vertex_end: Option<u32>, instance
     return true;
 }
 
+/// Copies a `width` by `height` by `depth_or_layers` region from `source_mip` of `source` at
+/// (`source_x`, `source_y`, `source_z`) to `destination_mip` of `destination` at (`destination_x`,
+/// `destination_y`, `destination_z`), submits the copy on the state's queue and returns true (TS
+/// `copyWgpuTextureToTexture`). The copy is ordered after work the queue already has and ahead of
+/// Flight's open frame. Both textures share one format and are single-sample; the source can be
+/// copied from and the destination copied to; both regions lie inside their levels, on block
+/// boundaries for a compressed format; and a copy within one texture does not overlap itself. A
+/// depth or stencil format, anything else, a device validation error or a contained panic returns
+/// false and copies nothing.
+pub fn copy_wgpu_texture_to_texture(
+    state: &WgpuRenderState,
+    source: &wgpu::Texture,
+    source_mip: u32,
+    source_x: u32,
+    source_y: u32,
+    source_z: u32,
+    destination: &wgpu::Texture,
+    destination_mip: u32,
+    destination_x: u32,
+    destination_y: u32,
+    destination_z: u32,
+    width: u32,
+    height: u32,
+    depth_or_layers: u32,
+) -> bool {
+    let format = source.format();
+    let extent = [width, height, depth_or_layers];
+    let source_origin = [source_x, source_y, source_z];
+    let destination_origin = [destination_x, destination_y, destination_z];
+    let (block_width, block_height) = format.block_dimensions();
+    let on_blocks = |origin: [u32; 3]| {
+        return origin[0] % block_width == 0
+            && origin[1] % block_height == 0
+            && width % block_width == 0
+            && height % block_height == 0;
+    };
+    let same_layers = source == destination;
+    let overlaps = same_layers
+        && source_mip == destination_mip
+        && source_z < destination_z + depth_or_layers
+        && destination_z < source_z + depth_or_layers;
+    if width == 0
+        || height == 0
+        || depth_or_layers == 0
+        || destination.format() != format
+        || format.is_depth_stencil_format()
+        || source.sample_count() != 1
+        || destination.sample_count() != 1
+        || !source.usage().contains(wgpu::TextureUsages::COPY_SRC)
+        || !destination.usage().contains(wgpu::TextureUsages::COPY_DST)
+        || !is_wgpu_texture_region_inside(source, source_mip, source_origin, extent)
+        || !is_wgpu_texture_region_inside(destination, destination_mip, destination_origin, extent)
+        || !on_blocks(source_origin)
+        || !on_blocks(destination_origin)
+        || overlaps
+    {
+        return false;
+    }
+    let native = get_wgpu_render_state_native_device(state);
+    return validate_wgpu_device_call(&native.device, || {
+        let mut encoder = native
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        encoder.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: source,
+                mip_level: source_mip,
+                origin: wgpu::Origin3d {
+                    x: source_x,
+                    y: source_y,
+                    z: source_z,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyTextureInfo {
+                texture: destination,
+                mip_level: destination_mip,
+                origin: wgpu::Origin3d {
+                    x: destination_x,
+                    y: destination_y,
+                    z: destination_z,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: depth_or_layers,
+            },
+        );
+        native.queue.submit([encoder.finish()]);
+    })
+    .is_some();
+}
+
 /// Records a non-indexed draw of `vertex_count` vertices from `first_vertex` and `instance_count`
 /// instances from `first_instance` and returns true (TS `drawWgpuCustom`). See
 /// `draw_wgpu_custom_draw_recorder`.
@@ -1416,6 +1511,145 @@ fn is_wgpu_custom_blend_component_valid(component: &wgpu::BlendComponent) -> boo
         wgpu::BlendOperation::Min | wgpu::BlendOperation::Max
     );
     return !factorless || factors == [F::One, F::One];
+}
+
+// Whether the region at `origin` of `extent` lies inside `mip_level` of `texture`; a volume's depth
+// shrinks with the level, an array's layer count does not.
+fn is_wgpu_texture_region_inside(
+    texture: &wgpu::Texture,
+    mip_level: u32,
+    origin: [u32; 3],
+    extent: [u32; 3],
+) -> bool {
+    if mip_level >= texture.mip_level_count() {
+        return false;
+    }
+    let level_depth = if texture.dimension() == wgpu::TextureDimension::D3 {
+        (texture.depth_or_array_layers() >> mip_level).max(1)
+    } else {
+        texture.depth_or_array_layers()
+    };
+    let limits = [
+        (texture.width() >> mip_level).max(1),
+        (texture.height() >> mip_level).max(1),
+        level_depth,
+    ];
+    return (0..3).all(|axis| {
+        return origin[axis]
+            .checked_add(extent[axis])
+            .is_some_and(|end| end <= limits[axis]);
+    });
+}
+
+/// Reads a `width` by `height` by `depth_or_layers` region of `mip_level` of `texture` at (`x`, `y`,
+/// `z`) into `out` as tightly packed rows, layer after layer, exactly as `write_wgpu_texture` takes
+/// them with `bytes_per_row` of `width` texels and `rows_per_image` of `height`, so a write then a
+/// read round-trips (TS `readWgpuTexture`, which resolves asynchronously). Blocks until the device
+/// has finished the work the queue already has; Flight's open frame is not yet submitted, so its
+/// draws are not seen. The texture is single-sample, can be copied from, and has an uncompressed
+/// color format (read a multisampled target through its resolve). A region outside the level,
+/// `out` shorter than the region, anything else, a device validation error or a contained panic
+/// returns false; `out` is then left as it was.
+pub fn read_wgpu_texture(
+    state: &WgpuRenderState,
+    texture: &wgpu::Texture,
+    mip_level: u32,
+    x: u32,
+    y: u32,
+    z: u32,
+    width: u32,
+    height: u32,
+    depth_or_layers: u32,
+    out: &mut Uint8Array,
+) -> bool {
+    let format = texture.format();
+    let Some(texel_size) = format.block_copy_size(None) else {
+        return false;
+    };
+    let extent = [width, height, depth_or_layers];
+    if width == 0
+        || height == 0
+        || depth_or_layers == 0
+        || format.is_compressed()
+        || format.is_depth_stencil_format()
+        || texture.sample_count() != 1
+        || !texture.usage().contains(wgpu::TextureUsages::COPY_SRC)
+        || !is_wgpu_texture_region_inside(texture, mip_level, [x, y, z], extent)
+    {
+        return false;
+    }
+    let row_length = u64::from(width) * u64::from(texel_size);
+    let rows = u64::from(height) * u64::from(depth_or_layers);
+    if (out.len() as u64) < row_length * rows {
+        return false;
+    }
+    let alignment = u64::from(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let padded_row = row_length.div_ceil(alignment) * alignment;
+    let native = get_wgpu_render_state_native_device(state);
+    let device = &native.device;
+    let staging = validate_wgpu_device_call(device, || {
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: padded_row * rows,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder =
+            device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level,
+                origin: wgpu::Origin3d { x, y, z },
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_row as u32),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: depth_or_layers,
+            },
+        );
+        native.queue.submit([encoder.finish()]);
+        return buffer;
+    });
+    let Some(staging) = staging else {
+        return false;
+    };
+    let mapped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let signal = mapped.clone();
+    staging
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, move |result| {
+            signal.store(result.is_ok(), std::sync::atomic::Ordering::Release);
+        });
+    if device.poll(wgpu::PollType::wait_indefinitely()).is_err()
+        || !mapped.load(std::sync::atomic::Ordering::Acquire)
+    {
+        return false;
+    }
+    let copied = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Ok(view) = staging.slice(..).get_mapped_range() else {
+            return false;
+        };
+        for row in 0..rows as usize {
+            let from = row * padded_row as usize;
+            let to = row * row_length as usize;
+            out[to..to + row_length as usize]
+                .copy_from_slice(&view[from..from + row_length as usize]);
+        }
+        return true;
+    }))
+    .unwrap_or(false);
+    staging.unmap();
+    return copied;
 }
 
 /// Records `group` at bind group `index` with its dynamic offsets, one per dynamic buffer binding in
@@ -2154,20 +2388,12 @@ pub fn write_wgpu_texture(
     let Some(texel_size) = texture.format().block_copy_size(None) else {
         return false;
     };
-    let level_width = (texture.width() >> mip_level).max(1);
-    let level_height = (texture.height() >> mip_level).max(1);
-    let level_depth = if texture.dimension() == wgpu::TextureDimension::D3 {
-        (texture.depth_or_array_layers() >> mip_level).max(1)
-    } else {
-        texture.depth_or_array_layers()
-    };
-    let fits = |origin: u32, extent: u32, limit: u32| {
-        return origin.checked_add(extent).is_some_and(|end| end <= limit);
-    };
-    if !fits(x, width, level_width)
-        || !fits(y, height, level_height)
-        || !fits(z, depth_or_layers, level_depth)
-    {
+    if !is_wgpu_texture_region_inside(
+        texture,
+        mip_level,
+        [x, y, z],
+        [width, height, depth_or_layers],
+    ) {
         return false;
     }
     let row_length = u64::from(width) * u64::from(texel_size);

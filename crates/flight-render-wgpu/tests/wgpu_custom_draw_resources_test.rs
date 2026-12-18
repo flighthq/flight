@@ -451,6 +451,42 @@ mod append_wgpu_render_pipeline_vertex_buffer {
     }
 }
 
+mod copy_wgpu_texture_to_texture {
+    use super::*;
+
+    #[test]
+    fn refuses_mismatched_out_of_level_and_overlapping_copies() {
+        let state = create_wgpu_render_state_for_test(None);
+        let rgba = Some(wgpu::TextureFormat::Rgba8Unorm);
+        let d2 = wgpu::TextureViewDimension::D2;
+        let source = descriptor_texture(&state, d2, 1, 1, rgba).unwrap();
+        let destination = descriptor_texture(&state, d2, 1, 2, rgba).unwrap();
+        let other =
+            descriptor_texture(&state, d2, 1, 1, Some(wgpu::TextureFormat::Rg8Unorm)).unwrap();
+        let copy = |from: &wgpu::Texture, to: &wgpu::Texture, mip: u32, x: u32, width: u32| {
+            return copy_wgpu_texture_to_texture(
+                &state, from, 0, 0, 0, 0, to, mip, x, 0, 0, width, 4, 1,
+            );
+        };
+        assert!(copy(&source, &destination, 0, 4, 4));
+        assert!(copy(&source, &destination, 1, 0, 4));
+        // Outside the 4x4 level 1, another format, an empty region, and onto its own region.
+        assert!(!copy(&source, &destination, 1, 1, 4));
+        assert!(!copy(&source, &other, 0, 0, 4));
+        assert!(!copy(&source, &destination, 0, 0, 0));
+        assert!(!copy(&source, &source, 0, 2, 4));
+        // An attachment is never a copy destination, nor multisampled one a source.
+        let attachment =
+            create_wgpu_attachment_texture(&state, 8, 8, wgpu::TextureFormat::Rgba8Unorm, 1)
+                .unwrap();
+        assert!(!copy(&source, &attachment, 0, 0, 4));
+        let multisampled =
+            create_wgpu_attachment_texture(&state, 8, 8, wgpu::TextureFormat::Rgba8Unorm, 4)
+                .unwrap();
+        assert!(!copy(&multisampled, &destination, 0, 0, 4));
+    }
+}
+
 mod create_wgpu_attachment_texture {
     use super::*;
 
@@ -1217,6 +1253,67 @@ mod get_wgpu_custom_draw_recorder {
                 target.height,
             ));
         });
+    }
+}
+
+mod read_wgpu_texture {
+    use super::*;
+
+    #[test]
+    fn refuses_regions_formats_and_buffers_it_cannot_read() {
+        let state = create_wgpu_render_state_for_test(None);
+        let d2 = wgpu::TextureViewDimension::D2;
+        let texture =
+            descriptor_texture(&state, d2, 1, 1, Some(wgpu::TextureFormat::Rgba8Unorm)).unwrap();
+        let mut out = vec![7u8; 64];
+        assert!(!read_wgpu_texture(
+            &state, &texture, 0, 6, 0, 0, 4, 4, 1, &mut out
+        ));
+        assert!(!read_wgpu_texture(
+            &state, &texture, 1, 0, 0, 0, 1, 1, 1, &mut out
+        ));
+        assert!(!read_wgpu_texture(
+            &state,
+            &texture,
+            0,
+            0,
+            0,
+            0,
+            4,
+            4,
+            1,
+            &mut out[..63]
+        ));
+        assert!(!read_wgpu_texture(
+            &state, &texture, 0, 0, 0, 0, 0, 4, 1, &mut out
+        ));
+        let depth = create_wgpu_attachment_texture(
+            &state,
+            8,
+            8,
+            wgpu::TextureFormat::Depth24PlusStencil8,
+            1,
+        )
+        .unwrap();
+        assert!(!read_wgpu_texture(
+            &state, &depth, 0, 0, 0, 0, 4, 4, 1, &mut out
+        ));
+        let multisampled =
+            create_wgpu_attachment_texture(&state, 8, 8, wgpu::TextureFormat::Rgba8Unorm, 4)
+                .unwrap();
+        assert!(!read_wgpu_texture(
+            &state,
+            &multisampled,
+            0,
+            0,
+            0,
+            0,
+            4,
+            4,
+            1,
+            &mut out
+        ));
+        assert_eq!(out, vec![7u8; 64]);
     }
 }
 
