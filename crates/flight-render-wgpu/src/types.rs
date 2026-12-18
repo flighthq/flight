@@ -915,6 +915,15 @@ pub struct WgpuCustomDrawTarget {
     pub width: u32,
 }
 
+/// Which faces a caller stencil test setter configures (TS `WgpuCustomStencilFace`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum WgpuCustomStencilFace {
+    Front,
+    Back,
+    Both,
+}
+
 /// The color blending a custom render pipeline descriptor starts from (TS
 /// `WgpuCustomBlendPreset`): replace, Flight's premultiplied-alpha blend, or straight-alpha blend.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1026,6 +1035,9 @@ pub struct WgpuCustomRenderPipelineDescriptor {
     pub front_face: wgpu::FrontFace,
     pub immediate_size: u32,
     pub module: wgpu::ShaderModule,
+    // The caller's own stencil test, run only on a caller-owned target; `None` leaves the stencil to
+    // the clip the draw sits inside.
+    pub stencil: Option<wgpu::StencilState>,
     pub topology: wgpu::PrimitiveTopology,
     pub vertex_buffers: Vec<WgpuCustomVertexBufferLayout>,
     pub vertex_entry: String,
@@ -1036,6 +1048,7 @@ pub struct WgpuCustomRenderPipelineDescriptor {
 #[derive(Clone, Debug)]
 pub(crate) struct WgpuCustomPipelineShape {
     pub(crate) bind_group_layouts: Vec<Arc<()>>,
+    pub(crate) caller_stencil: bool,
     pub(crate) clipped: bool,
     pub(crate) color_format: wgpu::TextureFormat,
     pub(crate) depth_stencil_format: wgpu::TextureFormat,
@@ -1065,6 +1078,7 @@ pub(crate) enum WgpuCustomDrawCommand {
     SetIndexBuffer(wgpu::Buffer, wgpu::IndexFormat, u64),
     SetPipeline(wgpu::RenderPipeline),
     SetScissorRect([u32; 4]),
+    SetStencilReference(u32),
     SetVertexBuffer(u32, wgpu::Buffer, u64),
     SetViewport([f32; 6]),
 }

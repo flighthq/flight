@@ -342,6 +342,19 @@ pub fn create_wgpu_custom_draw_recorder_render_pipeline(
     }
     let clipped = target.stencil_reference != 0;
     let stencil = get_clip_stencil_face(clipped);
+    // Flight's pass keeps its stencil for the clip; a caller's own test needs a caller-owned target
+    // whose depth-stencil format has a stencil aspect.
+    let caller_stencil = descriptor.stencil.is_some();
+    if caller_stencil && !(target.caller_owned && target.depth_stencil_format.has_stencil_aspect())
+    {
+        return None;
+    }
+    let stencil_state = descriptor.stencil.clone().unwrap_or(wgpu::StencilState {
+        front: stencil,
+        back: stencil,
+        read_mask: 0xff,
+        write_mask: 0,
+    });
     let pipeline = validate_wgpu_device_call(device, || {
         let layout_refs: Vec<Option<&wgpu::BindGroupLayout>> = descriptor
             .bind_group_layouts
@@ -393,12 +406,7 @@ pub fn create_wgpu_custom_draw_recorder_render_pipeline(
                 format: target.depth_stencil_format,
                 depth_write_enabled: Some(descriptor.depth_write),
                 depth_compare: Some(descriptor.depth_compare),
-                stencil: wgpu::StencilState {
-                    front: stencil,
-                    back: stencil,
-                    read_mask: 0xff,
-                    write_mask: 0,
-                },
+                stencil: stencil_state,
                 bias: wgpu::DepthBiasState::default(),
             }),
             multisample: wgpu::MultisampleState {
@@ -415,6 +423,7 @@ pub fn create_wgpu_custom_draw_recorder_render_pipeline(
             .iter()
             .map(|layout| layout.identity.clone())
             .collect(),
+        caller_stencil,
         clipped,
         color_format: target.color_format,
         depth_stencil_format: target.depth_stencil_format,
@@ -570,6 +579,7 @@ pub fn create_wgpu_render_pipeline_descriptor(
         front_face: wgpu::FrontFace::Ccw,
         immediate_size: 0,
         module: module.clone(),
+        stencil: None,
         topology: wgpu::PrimitiveTopology::TriangleList,
         vertex_buffers: Vec::new(),
         vertex_entry: vertex_entry.to_owned(),
@@ -1221,6 +1231,9 @@ fn encode_commands(
             WgpuCustomDrawCommand::SetScissorRect([x, y, width, height]) => {
                 pass.set_scissor_rect(*x, *y, *width, *height);
             }
+            WgpuCustomDrawCommand::SetStencilReference(reference) => {
+                pass.set_stencil_reference(*reference);
+            }
             WgpuCustomDrawCommand::SetVertexBuffer(slot, buffer, offset) => {
                 pass.set_vertex_buffer(*slot, buffer.slice(*offset..));
             }
@@ -1569,7 +1582,8 @@ pub fn set_wgpu_custom_draw_recorder_pipeline(
         && shape.color_format == target.color_format
         && shape.depth_stencil_format == target.depth_stencil_format
         && shape.sample_count == target.sample_count
-        && shape.clipped == (target.stencil_reference != 0);
+        && shape.clipped == (target.stencil_reference != 0)
+        && (!shape.caller_stencil || target.caller_owned);
     if !matches {
         return false;
     }
@@ -1607,6 +1621,23 @@ pub fn set_wgpu_custom_draw_recorder_scissor_rect(
     recorder
         .commands
         .push(WgpuCustomDrawCommand::SetScissorRect([x, y, width, height]));
+    return true;
+}
+
+/// Records the stencil reference for a recorder's later draws and returns true. Only a caller-owned
+/// target owns its stencil reference; inside Flight's pass the reference is the clip's, so a recorder
+/// for Flight's pass returns false and records nothing.
+// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_stencil_reference the C bridge records through
+pub fn set_wgpu_custom_draw_recorder_stencil_reference(
+    recorder: &mut WgpuCustomDrawRecorder,
+    reference: u32,
+) -> bool {
+    if !recorder.target.caller_owned {
+        return false;
+    }
+    recorder
+        .commands
+        .push(WgpuCustomDrawCommand::SetStencilReference(reference));
     return true;
 }
 
@@ -1686,6 +1717,20 @@ pub fn set_wgpu_custom_draw_scissor_rect(
         y,
         width,
         height,
+    );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
+/// Records the reference a caller stencil test compares and replaces with for the draw's later
+/// draws (TS `setWgpuCustomDrawStencilReference`). See
+/// `set_wgpu_custom_draw_recorder_stencil_reference`.
+pub fn set_wgpu_custom_draw_stencil_reference(
+    draw: &mut WgpuCustomDraw<'_>,
+    reference: u32,
+) -> bool {
+    let recorded = set_wgpu_custom_draw_recorder_stencil_reference(
+        get_wgpu_custom_draw_recorder(draw),
+        reference,
     );
     return recorded && flush_wgpu_custom_draw_recorder(draw);
 }
@@ -1829,6 +1874,48 @@ pub fn set_wgpu_render_pipeline_primitive(
     descriptor.topology = topology;
     descriptor.cull_mode = cull_mode;
     descriptor.front_face = front_face;
+    return true;
+}
+
+/// Sets the compare function and the operations on stencil failure, depth failure and pass for
+/// `face` of the descriptor's own stencil test, and returns true (TS
+/// `setWgpuRenderPipelineStencilFace`). See `set_wgpu_render_pipeline_stencil_masks`.
+pub fn set_wgpu_render_pipeline_stencil_face(
+    descriptor: &mut WgpuCustomRenderPipelineDescriptor,
+    face: WgpuCustomStencilFace,
+    compare: wgpu::CompareFunction,
+    fail_operation: wgpu::StencilOperation,
+    depth_fail_operation: wgpu::StencilOperation,
+    pass_operation: wgpu::StencilOperation,
+) -> bool {
+    let state = wgpu::StencilFaceState {
+        compare,
+        fail_op: fail_operation,
+        depth_fail_op: depth_fail_operation,
+        pass_op: pass_operation,
+    };
+    let stencil = descriptor.stencil.get_or_insert(CALLER_STENCIL_START);
+    if face != WgpuCustomStencilFace::Back {
+        stencil.front = state;
+    }
+    if face != WgpuCustomStencilFace::Front {
+        stencil.back = state;
+    }
+    return true;
+}
+
+/// Sets the read and write masks of the descriptor's own stencil test and returns true (TS
+/// `setWgpuRenderPipelineStencilMasks`). The first stencil setter gives the descriptor a stencil test
+/// of its own, which runs only on a caller-owned target, starting from an always-passing test that
+/// keeps every value, both masks 0xff.
+pub fn set_wgpu_render_pipeline_stencil_masks(
+    descriptor: &mut WgpuCustomRenderPipelineDescriptor,
+    read_mask: u32,
+    write_mask: u32,
+) -> bool {
+    let stencil = descriptor.stencil.get_or_insert(CALLER_STENCIL_START);
+    stencil.read_mask = read_mask;
+    stencil.write_mask = write_mask;
     return true;
 }
 
@@ -2002,3 +2089,12 @@ pub fn write_wgpu_texture(
     })
     .is_some();
 }
+
+// The stencil test a descriptor's first stencil setter starts from: always passing, keeping every
+// value, both masks 0xff.
+const CALLER_STENCIL_START: wgpu::StencilState = wgpu::StencilState {
+    front: wgpu::StencilFaceState::IGNORE,
+    back: wgpu::StencilFaceState::IGNORE,
+    read_mask: 0xff,
+    write_mask: 0xff,
+};

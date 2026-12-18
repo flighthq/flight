@@ -106,6 +106,17 @@ fn with_draw(state: &mut WgpuRenderState, check: impl FnOnce(&mut WgpuCustomDraw
     return block_on(scope.pop()).is_none();
 }
 
+// A single-sample caller target 32x16 in the state's format, as Flight's texture target is, over a
+// `depth_stencil` attachment.
+fn caller_target(
+    state: &WgpuRenderState,
+    depth_stencil: wgpu::TextureFormat,
+) -> WgpuCustomRenderTarget {
+    let color = create_wgpu_attachment_texture(state, 32, 16, state.format, 1).unwrap();
+    let depth = create_wgpu_attachment_texture(state, 32, 16, depth_stencil, 1).unwrap();
+    return create_wgpu_custom_render_target(state, &color, &depth, None).unwrap();
+}
+
 // The detached recorder forms share the draw forms' checks; these cases run each one alone, without
 // a draw, against the target the recorder was created for.
 fn with_recorder(
@@ -1445,6 +1456,26 @@ mod set_wgpu_custom_draw_recorder_scissor_rect {
     }
 }
 
+mod set_wgpu_custom_draw_recorder_stencil_reference {
+    use super::*;
+
+    #[test]
+    fn records_only_for_a_caller_owned_target() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let target = caller_target(&state, wgpu::TextureFormat::Depth24PlusStencil8);
+        let mut recorder = create_wgpu_custom_render_target_recorder(&state, &target).unwrap();
+        assert!(set_wgpu_custom_draw_recorder_stencil_reference(
+            &mut recorder,
+            3
+        ));
+        with_recorder(&mut state, |recorder, _| {
+            assert!(!set_wgpu_custom_draw_recorder_stencil_reference(
+                recorder, 3
+            ));
+        });
+    }
+}
+
 mod set_wgpu_custom_draw_recorder_vertex_buffer {
     use super::*;
 
@@ -1492,6 +1523,22 @@ mod set_wgpu_custom_draw_scissor_rect {
             assert!(!set_wgpu_custom_draw_scissor_rect(draw, 0, u32::MAX, 1, 1));
         });
         assert!(clean);
+    }
+}
+
+mod set_wgpu_custom_draw_stencil_reference {
+    use super::*;
+
+    #[test]
+    fn sets_the_caller_target_reference_and_refuses_flight_s_clip_reference() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let target = caller_target(&state, wgpu::TextureFormat::Depth24PlusStencil8);
+        let mut draw = begin_wgpu_custom_render_target_draw(&mut state, &target, None).unwrap();
+        assert!(set_wgpu_custom_draw_stencil_reference(&mut draw, 1));
+        assert!(end_wgpu_custom_render_target_draw(draw));
+        assert!(with_draw(&mut state, |draw| {
+            assert!(!set_wgpu_custom_draw_stencil_reference(draw, 1));
+        }));
     }
 }
 
@@ -1871,6 +1918,93 @@ mod generate_wgpu_texture_mipmaps {
         let single =
             descriptor_texture(&state, wgpu::TextureViewDimension::D2, 1, 1, None).unwrap();
         assert!(!generate_wgpu_texture_mipmaps(&mut state, &single));
+    }
+}
+
+mod set_wgpu_render_pipeline_stencil_face {
+    use super::*;
+
+    #[test]
+    fn sets_one_or_both_faces_from_the_always_keep_start() {
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        assert!(descriptor.stencil.is_none());
+        let replace = wgpu::StencilOperation::Replace;
+        let keep = wgpu::StencilOperation::Keep;
+        assert!(set_wgpu_render_pipeline_stencil_face(
+            &mut descriptor,
+            WgpuCustomStencilFace::Front,
+            wgpu::CompareFunction::Equal,
+            keep,
+            keep,
+            replace,
+        ));
+        let stencil = descriptor.stencil.clone().unwrap();
+        assert_eq!(stencil.front.compare, wgpu::CompareFunction::Equal);
+        assert_eq!(stencil.front.pass_op, replace);
+        assert_eq!(stencil.back, wgpu::StencilFaceState::IGNORE);
+        assert_eq!((stencil.read_mask, stencil.write_mask), (0xff, 0xff));
+        assert!(set_wgpu_render_pipeline_stencil_face(
+            &mut descriptor,
+            WgpuCustomStencilFace::Both,
+            wgpu::CompareFunction::Less,
+            replace,
+            keep,
+            keep,
+        ));
+        let stencil = descriptor.stencil.unwrap();
+        assert_eq!(stencil.front, stencil.back);
+        assert_eq!(stencil.back.fail_op, replace);
+    }
+
+    #[test]
+    fn creates_on_a_caller_stencil_target_only() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let mut descriptor = quad_descriptor(&state, &layout);
+        let keep = wgpu::StencilOperation::Keep;
+        let face = WgpuCustomStencilFace::Both;
+        let equal = wgpu::CompareFunction::Equal;
+        assert!(set_wgpu_render_pipeline_stencil_face(
+            &mut descriptor,
+            face,
+            equal,
+            keep,
+            keep,
+            keep
+        ));
+        let stencil = caller_target(&state, wgpu::TextureFormat::Depth24PlusStencil8);
+        let recorder = create_wgpu_custom_render_target_recorder(&state, &stencil).unwrap();
+        let pipeline =
+            create_wgpu_custom_draw_recorder_render_pipeline(&recorder, &descriptor).unwrap();
+        let depth_only = caller_target(&state, wgpu::TextureFormat::Depth32Float);
+        let recorder = create_wgpu_custom_render_target_recorder(&state, &depth_only).unwrap();
+        assert!(create_wgpu_custom_draw_recorder_render_pipeline(&recorder, &descriptor).is_none());
+        // Flight's pass keeps its stencil for the clip: neither built there nor set there.
+        assert!(with_draw(&mut state, |draw| {
+            assert!(create_wgpu_custom_draw_render_pipeline(draw, &descriptor).is_none());
+            assert!(!set_wgpu_custom_draw_pipeline(draw, &pipeline));
+        }));
+    }
+}
+
+mod set_wgpu_render_pipeline_stencil_masks {
+    use super::*;
+
+    #[test]
+    fn sets_both_masks_of_the_caller_stencil_test() {
+        let state = create_wgpu_render_state_for_test(None);
+        let module = create_wgpu_shader_module(&state, QUAD_WGSL).unwrap();
+        let mut descriptor = create_wgpu_render_pipeline_descriptor(&module, "vs", "fs");
+        assert!(set_wgpu_render_pipeline_stencil_masks(
+            &mut descriptor,
+            0x0f,
+            0xf0
+        ));
+        let stencil = descriptor.stencil.unwrap();
+        assert_eq!((stencil.read_mask, stencil.write_mask), (0x0f, 0xf0));
+        assert_eq!(stencil.front, wgpu::StencilFaceState::IGNORE);
     }
 }
 
