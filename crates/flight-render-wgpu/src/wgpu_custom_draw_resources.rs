@@ -1207,7 +1207,11 @@ fn encode_commands(
     }
     // SAFETY: every command records into this pass and leaves its encoder in the owning slot.
     let pass = unsafe { crate::wgpu_render_pass::get_wgpu_custom_draw_encoder(draw) };
-    pass.set_stencil_reference(target.stencil_reference);
+    // Inside Flight's pass the reference is the clip's. A caller-owned target's pass starts at 0 and
+    // keeps the reference its own commands set, across the draw's encodes.
+    if !target.caller_owned {
+        pass.set_stencil_reference(target.stencil_reference);
+    }
     for command in commands {
         match command {
             WgpuCustomDrawCommand::Draw(vertices, instances) => {

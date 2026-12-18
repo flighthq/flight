@@ -14,6 +14,8 @@ mod flight_host_headless_headless_surface_test;
 mod flight_host_headless_wgpu_convolution_effect_large_kernel_test;
 #[path = "wgpu_convolution_preserve_alpha_test.rs"]
 mod flight_host_headless_wgpu_convolution_preserve_alpha_test;
+#[path = "wgpu_custom_render_target_stencil_test.rs"]
+mod flight_host_headless_wgpu_custom_render_target_stencil_test;
 #[path = "wgpu_custom_shader_effect_uniform_ring_test.rs"]
 mod flight_host_headless_wgpu_custom_shader_effect_uniform_ring_test;
 #[path = "wgpu_mipmap_layers_test.rs"]
