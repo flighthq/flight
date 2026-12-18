@@ -549,6 +549,80 @@ static int verify_sampler(void *state, void *target) {
   return 0;
 }
 
+/* An 8x8 rgba8unorm texture with `levels` mip levels, or NULL. */
+static void *rgba_texture(void *state, uint32_t levels) {
+  void *descriptor = flight_create_wgpu_texture_descriptor(8, 8);
+  if (descriptor == NULL || !flight_set_wgpu_texture_descriptor_format(descriptor, 0) ||
+      !flight_set_wgpu_texture_descriptor_mip_level_count(descriptor, levels)) {
+    flight_free_wgpu_texture_descriptor(descriptor);
+    return NULL;
+  }
+  void *texture = flight_create_wgpu_texture(state, descriptor);
+  flight_free_wgpu_texture_descriptor(descriptor);
+  return texture;
+}
+
+/* Read-back and copies. A 3x2 region written at (5, 6) reads back byte for byte as tightly packed
+ * rows; copied to (1, 1) of another texture's level 1, it reads back the same there; and a caller
+ * target cleared to #336699 reads back its clear. Reads and copies outside a level, from a depth
+ * attachment, onto an overlapping region, into a short buffer, or while a render pass is open are
+ * refused. */
+static int verify_read_copy(void *state, void *target) {
+  uint8_t region[24];
+  for (int index = 0; index < 24; index++) {
+    region[index] = (uint8_t)(index * 10 + 1);
+  }
+  void *source = rgba_texture(state, 1);
+  void *destination = rgba_texture(state, 2);
+  CHECK(source != NULL && destination != NULL);
+  CHECK(flight_write_wgpu_texture(state, source, 0, 5, 6, 0, 3, 2, 1, region, sizeof region, 12, 2));
+  uint8_t out[24] = {0};
+  CHECK(flight_read_wgpu_texture(state, source, 0, 5, 6, 0, 3, 2, 1, out, sizeof out));
+  CHECK(memcmp(out, region, sizeof region) == 0);
+  CHECK(flight_copy_wgpu_texture_to_texture(state, source, 0, 5, 6, 0, destination, 1, 1, 1, 0, 3, 2, 1));
+  memset(out, 0, sizeof out);
+  CHECK(flight_read_wgpu_texture(state, destination, 1, 1, 1, 0, 3, 2, 1, out, sizeof out));
+  CHECK(memcmp(out, region, sizeof region) == 0);
+
+  CHECK(!flight_read_wgpu_texture(state, source, 0, 6, 6, 0, 3, 2, 1, out, sizeof out));
+  CHECK(!flight_read_wgpu_texture(state, source, 0, 5, 6, 0, 3, 2, 1, out, sizeof out - 1));
+  CHECK(!flight_copy_wgpu_texture_to_texture(state, destination, 1, 0, 0, 0, destination, 1, 1, 1, 0, 3, 2, 1));
+  CHECK(!flight_copy_wgpu_texture_to_texture(state, source, 0, 0, 0, 0, destination, 1, 2, 0, 0, 3, 2, 1));
+  void *depth = flight_create_wgpu_attachment_texture(state, 8, 8, 62, 1);
+  CHECK(depth != NULL);
+  CHECK(!flight_read_wgpu_texture(state, depth, 0, 0, 0, 0, 1, 1, 1, out, sizeof out));
+
+  void *color = flight_create_wgpu_attachment_texture(state, 8, 8, 0, 1);
+  CHECK(color != NULL);
+  FlightWgpuCustomRenderTarget *caller = flight_create_wgpu_custom_render_target(state, color, depth, NULL);
+  CHECK(caller != NULL);
+  void *clear = flight_create_render_target_clear_color(0.2f, 0.4f, 0.6f, 1.0f);
+  CHECK(clear != NULL);
+  FlightWgpuCustomDrawHandle *draw = flight_begin_wgpu_custom_render_target_draw(state, caller, clear);
+  flight_free_render_target_clear(clear);
+  CHECK(draw != NULL && flight_end_wgpu_custom_render_target_draw(state, draw));
+  flight_free_wgpu_custom_draw(draw);
+  uint8_t texel[4] = {0};
+  CHECK(flight_read_wgpu_texture(state, color, 0, 7, 7, 0, 1, 1, 1, texel, sizeof texel));
+  CHECK(texel[0] == 0x33 && texel[1] == 0x66 && texel[2] == 0x99 && texel[3] == 0xff);
+
+  /* A render pass open on the state holds it: no read until the pass ends. */
+  FlightWgpuRenderPassHandle *pass = NULL;
+  FlightWgpuCustomDrawHandle *flight = begin_draw(state, target, UINT32_C(0x000000ff), &pass);
+  CHECK(flight != NULL);
+  CHECK(!flight_read_wgpu_texture(state, source, 0, 5, 6, 0, 3, 2, 1, out, sizeof out));
+  void *bitmap = end_draw(state, target, flight, pass);
+  CHECK(bitmap != NULL);
+  flight_free_bitmap_ref(bitmap);
+
+  flight_free_wgpu_custom_render_target(caller);
+  flight_free_wgpu_texture_handle(color);
+  flight_free_wgpu_texture_handle(depth);
+  flight_free_wgpu_texture_handle(destination);
+  flight_free_wgpu_texture_handle(source);
+  return 0;
+}
+
 int main(void) {
   FlightHeadlessHost *host = flight_create_headless_host(NULL);
   if (host == NULL) {
@@ -580,6 +654,9 @@ int main(void) {
   }
   if (!failed) {
     failed = verify_sampler(state, target);
+  }
+  if (!failed) {
+    failed = verify_read_copy(state, target);
   }
 
   flight_destroy_headless_host(host);
