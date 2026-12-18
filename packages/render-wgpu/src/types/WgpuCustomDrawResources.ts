@@ -88,6 +88,23 @@ export interface WgpuCustomBindGroup {
   readonly native: WgpuBindGroup;
 }
 
+// One non-indexed draw of a batch; see drawWgpuCustomBatch.
+export interface WgpuCustomDrawRange {
+  readonly firstInstance: number;
+  readonly firstVertex: number;
+  readonly instanceCount: number;
+  readonly vertexCount: number;
+}
+
+// One indexed draw of a batch; see drawWgpuCustomIndexedBatch.
+export interface WgpuCustomIndexedDrawRange {
+  readonly baseVertex: number;
+  readonly firstIndex: number;
+  readonly firstInstance: number;
+  readonly indexCount: number;
+  readonly instanceCount: number;
+}
+
 // Which faces a caller stencil test setter configures.
 export type WgpuCustomStencilFace = 'back' | 'both' | 'front';
 
@@ -161,6 +178,8 @@ export interface WgpuCustomRenderTarget {
 export interface WgpuCustomDrawRecorder {
   bindGroups: Map<number, WgpuCustomBindGroupLayout>;
   readonly device: WgpuDevice;
+  // Each bound group with dynamic bindings, by index: what a batch rebinds with each draw's offsets.
+  dynamicGroups: Map<number, WgpuCustomBindGroup>;
   indexBuffer: { readonly format: WgpuIndexFormat; readonly available: number } | null;
   readonly maxBindGroups: number;
   readonly maxVertexBuffers: number;

@@ -3,6 +3,8 @@ import type {
   WgpuBuffer,
   WgpuCustomBindGroup,
   WgpuCustomBindGroupLayout,
+  WgpuCustomDrawRange,
+  WgpuCustomIndexedDrawRange,
   WgpuCustomRenderPipelineDescriptor,
   WgpuCustomRenderTarget,
   WgpuRenderState,
@@ -43,8 +45,12 @@ import {
   createWgpuTextureDescriptor,
   createWgpuTextureView,
   drawWgpuCustom,
+  drawWgpuCustomBatch,
   drawWgpuCustomIndexed,
+  drawWgpuCustomIndexedBatch,
   drawWgpuCustomTriangles,
+  explainWgpuCustomDrawBatch,
+  explainWgpuCustomIndexedDrawBatch,
   explainWgpuImmediateData,
   explainWgpuSamplerLodBias,
   explainWgpuTexture,
@@ -595,6 +601,43 @@ describe('drawWgpuCustom', () => {
   });
 });
 
+describe('drawWgpuCustomBatch', () => {
+  it("draws every range, rebinding the dynamic group at each range's offsets", async () => {
+    await withDraw((draw, state) => {
+      bindDynamicQuad(draw, state);
+      const pass = getWgpuRenderStateRuntime(state).renderPass!;
+      const encode = vi.spyOn(pass, 'draw');
+      const rebind = vi.spyOn(pass, 'setBindGroup');
+      expect(drawWgpuCustomBatch(draw, drawRanges([6, 3, 6]), new Uint32Array([0, 256, 512]))).toBe(true);
+      expect(encode.mock.calls).toEqual([
+        [6, 1, 0, 0],
+        [3, 1, 0, 0],
+        [6, 1, 0, 0],
+      ]);
+      expect(rebind.mock.calls.map((call) => [call[0], [...(call[2] as Uint32Array)]])).toEqual([
+        [0, [0]],
+        [0, [256]],
+        [0, [512]],
+      ]);
+      expect(drawWgpuCustomBatch(draw, [], new Uint32Array())).toBe(true);
+      expect(drawWgpuCustomBatch(draw, drawRanges([6, 6]), new Uint32Array())).toBe(true);
+    });
+  });
+
+  it('refuses the whole batch for any refused range or offset', async () => {
+    await withDraw((draw, state) => {
+      expect(drawWgpuCustomBatch(draw, drawRanges([3]), new Uint32Array())).toBe(false);
+      bindDynamicQuad(draw, state);
+      const encode = vi.spyOn(getWgpuRenderStateRuntime(state).renderPass!, 'draw');
+      expect(drawWgpuCustomBatch(draw, drawRanges([6, 7]), new Uint32Array([0, 0]))).toBe(false);
+      expect(drawWgpuCustomBatch(draw, drawRanges([6, 3]), new Uint32Array([0]))).toBe(false);
+      expect(drawWgpuCustomBatch(draw, drawRanges([6, 3]), new Uint32Array([0, 4]))).toBe(false);
+      expect(drawWgpuCustomBatch(draw, drawRanges([6, 3]), new Uint32Array([0, 768]))).toBe(false);
+      expect(encode).not.toHaveBeenCalled();
+    });
+  });
+});
+
 describe('drawWgpuCustomIndexed', () => {
   it('needs an index buffer that holds every index read', async () => {
     await withDraw((draw, state) => {
@@ -609,6 +652,24 @@ describe('drawWgpuCustomIndexed', () => {
   });
 });
 
+describe('drawWgpuCustomIndexedBatch', () => {
+  it('checks each index range against the bound index buffer', async () => {
+    await withDraw((draw, state) => {
+      bindDynamicQuad(draw, state);
+      const ranges = indexedRanges([3, 3]);
+      expect(drawWgpuCustomIndexedBatch(draw, ranges, new Uint32Array())).toBe(false);
+      const indices = createWgpuBuffer(state, 12, WgpuCustomBufferUsage.INDEX)!;
+      expect(setWgpuCustomDrawIndexBuffer(draw, indices, 'uint32', 0)).toBe(true);
+      const encode = vi.spyOn(getWgpuRenderStateRuntime(state).renderPass!, 'drawIndexed');
+      expect(drawWgpuCustomIndexedBatch(draw, ranges, new Uint32Array([0, 256]))).toBe(true);
+      expect(encode).toHaveBeenCalledTimes(2);
+      // A negative base vertex passes through: the index contents are not known here.
+      expect(drawWgpuCustomIndexedBatch(draw, [{ ...ranges[0], baseVertex: -2 }], new Uint32Array())).toBe(true);
+      expect(drawWgpuCustomIndexedBatch(draw, indexedRanges([3, 4]), new Uint32Array([0, 256]))).toBe(false);
+    });
+  });
+});
+
 describe('drawWgpuCustomTriangles', () => {
   it('draws a multiple of three vertices and replaces the bound pipeline', async () => {
     await withDraw((draw, state) => {
@@ -618,6 +679,35 @@ describe('drawWgpuCustomTriangles', () => {
       expect(drawWgpuCustomTriangles(draw, '', 3)).toBe(true);
       expect(encode).toHaveBeenLastCalledWith(3, 1, 0, 0);
       expect(drawWgpuCustom(draw, 6, 1, 0, 0)).toBe(false);
+    });
+  });
+});
+
+describe('explainWgpuCustomDrawBatch', () => {
+  it('names the first refused range, range 0 for the whole batch, and -1 when it draws', async () => {
+    await withDraw((draw, state) => {
+      expect(explainWgpuCustomDrawBatch(draw, drawRanges([3]), new Uint32Array())).toBe(0);
+      bindDynamicQuad(draw, state);
+      const ranges = drawRanges([6, 6, 7]);
+      expect(explainWgpuCustomDrawBatch(draw, ranges, new Uint32Array())).toBe(2);
+      expect(explainWgpuCustomDrawBatch(draw, ranges.slice(0, 2), new Uint32Array([0, 4]))).toBe(1);
+      expect(explainWgpuCustomDrawBatch(draw, ranges.slice(0, 2), new Uint32Array([0]))).toBe(0);
+      expect(explainWgpuCustomDrawBatch(draw, ranges.slice(0, 2), new Uint32Array([0, 256]))).toBe(-1);
+      expect(explainWgpuCustomDrawBatch(draw, [], new Uint32Array())).toBe(-1);
+    });
+  });
+});
+
+describe('explainWgpuCustomIndexedDrawBatch', () => {
+  it('names range 0 without an index buffer and then the first refused range', async () => {
+    await withDraw((draw, state) => {
+      bindQuad(draw, state);
+      const ranges = indexedRanges([3, 3, 4]);
+      expect(explainWgpuCustomIndexedDrawBatch(draw, ranges, new Uint32Array())).toBe(0);
+      const indices = createWgpuBuffer(state, 12, WgpuCustomBufferUsage.INDEX)!;
+      expect(setWgpuCustomDrawIndexBuffer(draw, indices, 'uint32', 0)).toBe(true);
+      expect(explainWgpuCustomIndexedDrawBatch(draw, ranges, new Uint32Array())).toBe(2);
+      expect(explainWgpuCustomIndexedDrawBatch(draw, ranges.slice(0, 2), new Uint32Array())).toBe(-1);
     });
   });
 });
@@ -1214,4 +1304,24 @@ async function stateWithCompression(family: string): Promise<WgpuRenderState> {
   const state = await createWgpuRenderStateForTest();
   (state.device.features as Set<string>).add(`texture-compression-${family}`);
   return state;
+}
+
+// Binds a quad like bindQuad but with a dynamic 16-byte uniform binding over a 768-byte buffer, so each draw
+// can read the uniform at offset 0, 256 or 512.
+function bindDynamicQuad(draw: WgpuCustomDraw, state: WgpuRenderState): void {
+  const layout = uniformLayout(state, true);
+  const uniform = createWgpuBuffer(state, 768, WgpuCustomBufferUsage.UNIFORM)!;
+  const vertices = createWgpuBuffer(state, 48, WgpuCustomBufferUsage.VERTEX)!;
+  const pipeline = createWgpuCustomDrawRenderPipeline(draw, quadDescriptor(state, layout))!;
+  expect(setWgpuCustomDrawPipeline(draw, pipeline)).toBe(true);
+  expect(setWgpuCustomDrawBindGroup(draw, 0, uniformGroup(state, layout, uniform), new Uint32Array([0]))).toBe(true);
+  expect(setWgpuCustomDrawVertexBuffer(draw, 0, vertices, 0)).toBe(true);
+}
+
+function drawRanges(counts: readonly number[]): WgpuCustomDrawRange[] {
+  return counts.map((vertexCount) => ({ firstInstance: 0, firstVertex: 0, instanceCount: 1, vertexCount }));
+}
+
+function indexedRanges(counts: readonly number[]): WgpuCustomIndexedDrawRange[] {
+  return counts.map((indexCount) => ({ baseVertex: 0, firstIndex: 0, firstInstance: 0, indexCount, instanceCount: 1 }));
 }

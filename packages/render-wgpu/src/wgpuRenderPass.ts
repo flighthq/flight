@@ -255,6 +255,7 @@ export function getWgpuCustomDrawPass(draw: WgpuCustomDraw): Omit<WgpuRenderPass
   if (recorder !== null) {
     recorder.pipeline = null;
     recorder.bindGroups.clear();
+    recorder.dynamicGroups.clear();
     recorder.vertexBuffers.clear();
     recorder.indexBuffer = null;
   }

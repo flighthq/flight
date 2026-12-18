@@ -16,8 +16,10 @@ import type {
   WgpuCustomBindGroupLayoutDescriptor,
   WgpuCustomBindingKind,
   WgpuCustomBlendPreset,
+  WgpuCustomDrawRange,
   WgpuCustomDrawRecorder,
   WgpuCustomDynamicBinding,
+  WgpuCustomIndexedDrawRange,
   WgpuCustomPipelineShape,
   WgpuCustomRenderPipeline,
   WgpuCustomRenderPipelineDescriptor,
@@ -605,8 +607,35 @@ export function drawWgpuCustom(
   firstInstance: number,
 ): boolean {
   const recorder = getRecorder(draw);
-  if (recorder === null || !canDraw(recorder, firstVertex + vertexCount, firstInstance + instanceCount)) return false;
+  if (recorder === null || !canDrawRange(recorder, { firstInstance, firstVertex, instanceCount, vertexCount })) {
+    return false;
+  }
   getEncoder(draw).draw(vertexCount, instanceCount, firstVertex, firstInstance);
+  return true;
+}
+
+// Draws every range with the bound state. The bound state is checked once for the batch and each range
+// exactly as drawWgpuCustom checks it; any refused range refuses the whole batch, which then draws nothing.
+// `dynamicOffsets` is empty, or holds for every range one offset per dynamic binding of the bound bind
+// groups, in group then binding order: before range i draws, each of those groups is rebound at range i's
+// offsets, each aligned and keeping its binding inside its buffer. After the batch those groups stay bound at
+// the last range's offsets. An empty batch draws nothing and returns true; explainWgpuCustomDrawBatch names the
+// first refused range.
+export function drawWgpuCustomBatch(
+  draw: WgpuCustomDraw,
+  ranges: readonly Readonly<WgpuCustomDrawRange>[],
+  dynamicOffsets: Readonly<Uint32Array>,
+): boolean {
+  const recorder = getRecorder(draw);
+  if (recorder === null) return false;
+  if (findRefusedDraw(recorder, ranges.length, dynamicOffsets, (i) => !canDrawRange(recorder, ranges[i])) !== -1) {
+    return false;
+  }
+  const encoder = getEncoder(draw);
+  ranges.forEach((range, i) => {
+    bindDynamicOffsets(encoder, recorder, dynamicOffsets, i);
+    encoder.draw(range.vertexCount, range.instanceCount, range.firstVertex, range.firstInstance);
+  });
   return true;
 }
 
@@ -620,11 +649,34 @@ export function drawWgpuCustomIndexed(
   firstInstance: number,
 ): boolean {
   const recorder = getRecorder(draw);
-  if (recorder === null || recorder.indexBuffer === null) return false;
-  const indexSize = recorder.indexBuffer.format === 'uint16' ? 2 : 4;
-  if ((firstIndex + indexCount) * indexSize > recorder.indexBuffer.available) return false;
-  if (!canDraw(recorder, null, firstInstance + instanceCount)) return false;
+  const range = { baseVertex, firstIndex, firstInstance, indexCount, instanceCount };
+  if (recorder === null || !canDrawIndexedRange(recorder, range)) return false;
   getEncoder(draw).drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+  return true;
+}
+
+// Draws every indexed range with the bound state. The bound state is checked once for the batch and each range
+// exactly as drawWgpuCustomIndexed checks it: the index range against the bound index buffer's size, since its
+// contents are not known here, so baseVertex passes through. Any refused range refuses the whole batch.
+// `dynamicOffsets` follows drawWgpuCustomBatch. An empty batch draws nothing and returns true;
+// explainWgpuCustomIndexedDrawBatch names the first refused range.
+export function drawWgpuCustomIndexedBatch(
+  draw: WgpuCustomDraw,
+  ranges: readonly Readonly<WgpuCustomIndexedDrawRange>[],
+  dynamicOffsets: Readonly<Uint32Array>,
+): boolean {
+  const recorder = getRecorder(draw);
+  if (recorder === null) return false;
+  if (
+    findRefusedDraw(recorder, ranges.length, dynamicOffsets, (i) => !canDrawIndexedRange(recorder, ranges[i])) !== -1
+  ) {
+    return false;
+  }
+  const encoder = getEncoder(draw);
+  ranges.forEach((range, i) => {
+    bindDynamicOffsets(encoder, recorder, dynamicOffsets, i);
+    encoder.drawIndexed(range.indexCount, range.instanceCount, range.firstIndex, range.baseVertex, range.firstInstance);
+  });
   return true;
 }
 
@@ -660,6 +712,30 @@ export function drawWgpuCustomTriangles(draw: WgpuCustomDraw, wgsl: string, vert
   encoder.setPipeline(pipeline);
   encoder.draw(vertexCount, 1, 0, 0);
   return true;
+}
+
+// The index of the first range drawWgpuCustomBatch refuses, or -1 when the batch draws. A refusal of the whole
+// batch (no pipeline, or a dynamic offset count that does not match) names range 0.
+export function explainWgpuCustomDrawBatch(
+  draw: WgpuCustomDraw,
+  ranges: readonly Readonly<WgpuCustomDrawRange>[],
+  dynamicOffsets: Readonly<Uint32Array>,
+): number {
+  const recorder = getRecorder(draw);
+  if (recorder === null) return ranges.length === 0 ? -1 : 0;
+  return findRefusedDraw(recorder, ranges.length, dynamicOffsets, (i) => !canDrawRange(recorder, ranges[i]));
+}
+
+// The index of the first range drawWgpuCustomIndexedBatch refuses, or -1 when the batch draws. A refusal of the
+// whole batch, including a missing index buffer, names range 0.
+export function explainWgpuCustomIndexedDrawBatch(
+  draw: WgpuCustomDraw,
+  ranges: readonly Readonly<WgpuCustomIndexedDrawRange>[],
+  dynamicOffsets: Readonly<Uint32Array>,
+): number {
+  const recorder = getRecorder(draw);
+  if (recorder === null) return ranges.length === 0 ? -1 : 0;
+  return findRefusedDraw(recorder, ranges.length, dynamicOffsets, (i) => !canDrawIndexedRange(recorder, ranges[i]));
 }
 
 export function explainWgpuImmediateData(state: WgpuRenderState, size: number): string {
@@ -823,13 +899,10 @@ export function setWgpuCustomDrawBindGroup(
 ): boolean {
   const recorder = getRecorder(draw);
   if (recorder === null || group.device !== recorder.device || index >= recorder.maxBindGroups) return false;
-  if (offsets.length !== group.dynamicBindings.length) return false;
-  for (let i = 0; i < offsets.length; i++) {
-    const binding = group.dynamicBindings[i];
-    const offset = offsets[i];
-    if (offset % binding.alignment !== 0 || binding.offset + offset + binding.size > binding.bufferSize) return false;
-  }
+  if (!areDynamicOffsetsValid(group.dynamicBindings, offsets)) return false;
   recorder.bindGroups.set(index, group.layout);
+  if (group.dynamicBindings.length === 0) recorder.dynamicGroups.delete(index);
+  else recorder.dynamicGroups.set(index, group);
   getEncoder(draw).setBindGroup(index, group.native, offsets as Uint32Array);
   return true;
 }
@@ -986,6 +1059,38 @@ function appendLayoutEntry(
   return true;
 }
 
+// Whether `offsets`, from `start`, holds one offset per dynamic binding, each aligned and keeping its binding
+// inside its buffer; with no `start`, `offsets` must hold exactly one per binding.
+function areDynamicOffsetsValid(
+  bindings: readonly WgpuCustomDynamicBinding[],
+  offsets: Readonly<Uint32Array>,
+  start: number | null = null,
+): boolean {
+  if (start === null && offsets.length !== bindings.length) return false;
+  const from = start ?? 0;
+  return bindings.every((binding, i) => {
+    const offset = offsets[from + i];
+    return offset % binding.alignment === 0 && binding.offset + offset + binding.size <= binding.bufferSize;
+  });
+}
+
+// Before range `index` of a batch, rebinds each bound group with dynamic bindings at that range's offsets;
+// nothing when the batch keeps the bound offsets.
+function bindDynamicOffsets(
+  encoder: WgpuRenderPassEncoder,
+  recorder: Readonly<WgpuCustomDrawRecorder>,
+  dynamicOffsets: Readonly<Uint32Array>,
+  index: number,
+): void {
+  if (dynamicOffsets.length === 0) return;
+  let at = index * getDynamicOffsetCount(recorder);
+  for (const [group, bound] of getSortedDynamicGroups(recorder)) {
+    const count = bound.dynamicBindings.length;
+    encoder.setBindGroup(group, bound.native, dynamicOffsets.subarray(at, at + count) as Uint32Array);
+    at += count;
+  }
+}
+
 function canDraw(recorder: Readonly<WgpuCustomDrawRecorder>, vertexEnd: number | null, instanceEnd: number): boolean {
   const pipeline = recorder.pipeline;
   if (pipeline === null) return false;
@@ -1049,6 +1154,50 @@ function createCallerStencilStart(): WgpuStencilState {
   return { back: { ...ignore }, front: { ...ignore }, readMask: 0xff, writeMask: 0xff };
 }
 
+// Whether the recorder accepts an indexed draw of `range`: its index range fits the bound index buffer and its
+// instances the bound vertex buffers. The index contents are not known, so baseVertex is not checked.
+function canDrawIndexedRange(
+  recorder: Readonly<WgpuCustomDrawRecorder>,
+  range: Readonly<WgpuCustomIndexedDrawRange>,
+): boolean {
+  if (recorder.indexBuffer === null) return false;
+  const indexSize = recorder.indexBuffer.format === 'uint16' ? 2 : 4;
+  if ((range.firstIndex + range.indexCount) * indexSize > recorder.indexBuffer.available) return false;
+  return canDraw(recorder, null, range.firstInstance + range.instanceCount);
+}
+
+// Whether the recorder accepts a non-indexed draw of `range` under the bound pipeline, groups and buffers.
+function canDrawRange(recorder: Readonly<WgpuCustomDrawRecorder>, range: Readonly<WgpuCustomDrawRange>): boolean {
+  return canDraw(recorder, range.firstVertex + range.vertexCount, range.firstInstance + range.instanceCount);
+}
+
+// The first range of a batch `refuses`, or whose dynamic offsets the bound groups refuse; a refusal of the whole
+// batch (no pipeline, or a dynamic offset count that does not match) names range 0. -1 when every range passes,
+// an empty batch included.
+function findRefusedDraw(
+  recorder: Readonly<WgpuCustomDrawRecorder>,
+  count: number,
+  dynamicOffsets: Readonly<Uint32Array>,
+  refuses: (index: number) => boolean,
+): number {
+  if (count === 0) return -1;
+  const perDraw = getDynamicOffsetCount(recorder);
+  if (recorder.pipeline === null || (dynamicOffsets.length !== 0 && dynamicOffsets.length !== perDraw * count)) {
+    return 0;
+  }
+  const groups = getSortedDynamicGroups(recorder);
+  for (let index = 0; index < count; index++) {
+    if (refuses(index)) return index;
+    if (dynamicOffsets.length === 0) continue;
+    let at = index * perDraw;
+    for (const [, bound] of groups) {
+      if (!areDynamicOffsetsValid(bound.dynamicBindings, dynamicOffsets, at)) return index;
+      at += bound.dynamicBindings.length;
+    }
+  }
+  return -1;
+}
+
 function getClipStencilFace(clipped: boolean): { compare: WgpuCompareFunction } {
   return { compare: clipped ? 'equal' : 'always' };
 }
@@ -1058,6 +1207,13 @@ function getEncoder(draw: WgpuCustomDraw): WgpuRenderPassEncoder {
 }
 
 // The draw's recorder, created on first use; null for an ended draw.
+// The number of dynamic offsets one draw of a batch takes: every dynamic binding of the bound groups.
+function getDynamicOffsetCount(recorder: Readonly<WgpuCustomDrawRecorder>): number {
+  let count = 0;
+  for (const group of recorder.dynamicGroups.values()) count += group.dynamicBindings.length;
+  return count;
+}
+
 function getRecorder(draw: WgpuCustomDraw): WgpuCustomDrawRecorder | null {
   const target = getWgpuCustomDrawTarget(draw);
   if (target === null) return null;
@@ -1066,6 +1222,7 @@ function getRecorder(draw: WgpuCustomDraw): WgpuCustomDrawRecorder | null {
     draw.recorder = {
       bindGroups: new Map(),
       device: draw.state.device,
+      dynamicGroups: new Map(),
       indexBuffer: null,
       maxBindGroups: limits.maxBindGroups,
       maxVertexBuffers: limits.maxVertexBuffers,
@@ -1376,6 +1533,13 @@ function getCompressedBlockByteSize(format: WgpuTextureFormat): number | null {
 
 // The bytes one texel of an uncompressed color format occupies; null for depth, stencil and
 // block-compressed formats.
+// The bound groups with dynamic bindings in group order.
+function getSortedDynamicGroups(
+  recorder: Readonly<WgpuCustomDrawRecorder>,
+): readonly (readonly [number, WgpuCustomBindGroup])[] {
+  return [...recorder.dynamicGroups].sort(([a], [b]) => a - b);
+}
+
 function getTexelByteSize(format: WgpuTextureFormat): number | null {
   for (const [prefix, size] of TEXEL_BYTE_SIZES) if (format.startsWith(prefix)) return size;
   return null;
