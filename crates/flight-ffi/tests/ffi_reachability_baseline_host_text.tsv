@@ -1108,6 +1108,7 @@ exempt|flight_cancel_device_vibration|host_capability|*const flight_sdk::HostHap
 exempt|flight_cancel_resource_load|host_capability|transitive
 exempt|flight_center_window|host_capability|*const flight_sdk::HostWindowGeometryCapability
 exempt|flight_check_for_app_update|host_capability|Box<flight_sdk::Ref<flight_sdk::HostUpdaterCommandCapability>>
+exempt|flight_copy_wgpu_texture_to_texture|provisional_wgpu_host|transitive
 exempt|flight_create_wgpu_attachment_texture|provisional_wgpu_host|transitive
 exempt|flight_create_wgpu_bind_group|provisional_wgpu_host|transitive
 exempt|flight_create_wgpu_bind_group_descriptor|provisional_wgpu_host|transitive
@@ -1502,6 +1503,7 @@ exempt|flight_read_directory|host_capability|*const flight_sdk::HostFileSystemCa
 exempt|flight_read_directory_recursive|host_capability|*const flight_sdk::HostFileSystemCapability
 exempt|flight_read_shell_shortcut_link|host_capability|*const flight_sdk::HostShellShortcutLinkCapability
 exempt|flight_read_text_file|host_capability|*const flight_sdk::HostFileSystemCapability
+exempt|flight_read_wgpu_texture|provisional_wgpu_host|transitive
 exempt|flight_refresh_device_info|host_capability|*const flight_sdk::HostDeviceCapability
 exempt|flight_register_asset_descriptor|host_capability|transitive
 exempt|flight_register_asset_manifest|host_capability|transitive
