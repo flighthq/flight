@@ -128,6 +128,14 @@ export interface WgpuStencilFaceState {
   passOp?: WgpuStencilOperation;
 }
 
+// A whole stencil test: each face's compare and operations, and the read and write masks.
+export interface WgpuStencilState {
+  back: WgpuStencilFaceState;
+  front: WgpuStencilFaceState;
+  readMask: number;
+  writeMask: number;
+}
+
 export type WgpuStencilOperation =
   | 'decrement-clamp'
   | 'decrement-wrap'

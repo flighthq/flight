@@ -22,6 +22,7 @@ import type {
   WgpuCustomRenderPipeline,
   WgpuCustomRenderPipelineDescriptor,
   WgpuCustomRenderTarget,
+  WgpuCustomStencilFace,
   WgpuCustomTextureDescriptor,
   WgpuIndexFormat,
   WgpuRenderPassEncoder,
@@ -43,6 +44,8 @@ import type {
   WgpuFrontFace,
   WgpuMipmapFilterMode,
   WgpuPrimitiveTopology,
+  WgpuStencilOperation,
+  WgpuStencilState,
   WgpuVertexFormat,
   WgpuVertexStepMode,
 } from './contract.render-wgpu-types.ts';
@@ -284,6 +287,10 @@ export function createWgpuCustomDrawRenderPipeline(
   const target = recorder.target;
   const clipped = target.stencilReference !== 0;
   const stencil = getClipStencilFace(clipped);
+  // Flight's pass keeps its stencil for the clip; a caller's own test needs a caller-owned target whose
+  // depth-stencil format has a stencil aspect.
+  const own = descriptor.stencil;
+  if (own !== null && !(target.callerOwned && target.depthStencilFormat.includes('stencil'))) return null;
   const layout = device.createPipelineLayout({
     ...(immediateSize === 0 ? {} : { immediateSize }),
     bindGroupLayouts: descriptor.bindGroupLayouts.map((bindGroupLayout) => bindGroupLayout.native),
@@ -315,16 +322,17 @@ export function createWgpuCustomDrawRenderPipeline(
       format: target.depthStencilFormat,
       depthWriteEnabled: descriptor.depthWrite,
       depthCompare: descriptor.depthCompare,
-      stencilFront: stencil,
-      stencilBack: stencil,
-      stencilReadMask: 0xff,
-      stencilWriteMask: 0,
+      stencilFront: own?.front ?? stencil,
+      stencilBack: own?.back ?? stencil,
+      stencilReadMask: own?.readMask ?? 0xff,
+      stencilWriteMask: own?.writeMask ?? 0,
     },
     multisample: { count: target.sampleCount },
   });
   const shape: WgpuCustomPipelineShape = {
     bindGroupLayouts: [...descriptor.bindGroupLayouts],
     immediateSize,
+    callerStencil: own !== null,
     clipped,
     colorFormat: target.colorFormat,
     depthStencilFormat: target.depthStencilFormat,
@@ -407,6 +415,7 @@ export function createWgpuRenderPipelineDescriptor(
     immediateSize: 0,
     frontFace: 'ccw',
     module,
+    stencil: null,
     topology: 'triangle-list',
     vertexBuffers: [],
     vertexEntry,
@@ -698,12 +707,14 @@ export function setWgpuCustomDrawPipeline(draw: WgpuCustomDraw, pipeline: WgpuCu
     shape.colorFormat === target.colorFormat &&
     shape.depthStencilFormat === target.depthStencilFormat &&
     shape.sampleCount === target.sampleCount &&
-    shape.clipped === (target.stencilReference !== 0);
+    shape.clipped === (target.stencilReference !== 0) &&
+    (!shape.callerStencil || target.callerOwned);
   if (!matches) return false;
   const encoder = getEncoder(draw);
   if (shape.immediateSize !== 0 && !encoder.setImmediates) return false;
   recorder.pipeline = shape;
-  encoder.setStencilReference(target.stencilReference);
+  // Inside Flight's pass the reference is the clip's; a caller-owned target keeps the one it set.
+  if (!target.callerOwned) encoder.setStencilReference(target.stencilReference);
   encoder.setPipeline(pipeline.native);
   if (shape.immediateSize !== 0) encoder.setImmediates!(0, new Uint8Array(shape.immediateSize));
   return true;
@@ -727,6 +738,17 @@ export function setWgpuCustomDrawScissorRect(
 
 // The buffer must be a vertex buffer, `slot` under the device's vertex buffer limit, and `offset` a
 // multiple of 4 before its end.
+// Sets the reference a caller stencil test compares and replaces with. Only a caller-owned target owns its
+// stencil reference; inside Flight's pass the reference is the clip's, so a draw lent from Flight's pass, an
+// ended draw, or a reference outside 0 to 2^32 - 1 returns false.
+export function setWgpuCustomDrawStencilReference(draw: WgpuCustomDraw, reference: number): boolean {
+  const recorder = getRecorder(draw);
+  if (recorder === null || !recorder.target.callerOwned) return false;
+  if (!Number.isInteger(reference) || reference < 0 || reference > 0xffffffff) return false;
+  getEncoder(draw).setStencilReference(reference);
+  return true;
+}
+
 export function setWgpuCustomDrawVertexBuffer(
   draw: WgpuCustomDraw,
   slot: number,
@@ -829,6 +851,13 @@ export function setWgpuRenderPipelineBlendComponents(
   if (!isBlendComponentValid(color) || !isBlendComponentValid(alpha)) return false;
   descriptor.blend = { color, alpha };
   return true;
+}
+
+// The stencil test a descriptor's first stencil setter starts from: always passing, keeping every value,
+// both masks 0xff.
+function createCallerStencilStart(): WgpuStencilState {
+  const ignore = { compare: 'always', failOp: 'keep', depthFailOp: 'keep', passOp: 'keep' } as const;
+  return { back: { ...ignore }, front: { ...ignore }, readMask: 0xff, writeMask: 0xff };
 }
 
 function getClipStencilFace(clipped: boolean): { compare: WgpuCompareFunction } {
@@ -957,6 +986,40 @@ export function setWgpuRenderPipelinePrimitive(
 }
 
 // Zero returns false without a change.
+// Sets the compare function and the operations on stencil failure, depth failure and pass for `face` of the
+// descriptor's own stencil test. The first stencil setter gives the descriptor a stencil test of its own,
+// which runs only on a caller-owned target, starting from an always-passing test that keeps every value,
+// both masks 0xff.
+export function setWgpuRenderPipelineStencilFace(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  face: WgpuCustomStencilFace,
+  compare: WgpuCompareFunction,
+  failOperation: WgpuStencilOperation,
+  depthFailOperation: WgpuStencilOperation,
+  passOperation: WgpuStencilOperation,
+): boolean {
+  const stencil = (descriptor.stencil ??= createCallerStencilStart());
+  const state = { compare, failOp: failOperation, depthFailOp: depthFailOperation, passOp: passOperation };
+  if (face !== 'back') stencil.front = { ...state };
+  if (face !== 'front') stencil.back = { ...state };
+  return true;
+}
+
+// Sets the read and write masks of the descriptor's own stencil test; see setWgpuRenderPipelineStencilFace.
+// A mask outside 0 to 2^32 - 1 returns false without a change.
+export function setWgpuRenderPipelineStencilMasks(
+  descriptor: WgpuCustomRenderPipelineDescriptor,
+  readMask: number,
+  writeMask: number,
+): boolean {
+  const valid = (mask: number) => Number.isInteger(mask) && mask >= 0 && mask <= 0xffffffff;
+  if (!valid(readMask) || !valid(writeMask)) return false;
+  const stencil = (descriptor.stencil ??= createCallerStencilStart());
+  stencil.readMask = readMask;
+  stencil.writeMask = writeMask;
+  return true;
+}
+
 export function setWgpuTextureDescriptorDepthOrArrayLayers(
   descriptor: WgpuCustomTextureDescriptor,
   depthOrArrayLayers: number,

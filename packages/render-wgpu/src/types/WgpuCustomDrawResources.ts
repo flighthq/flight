@@ -10,6 +10,7 @@ import type {
   WgpuIndexFormat,
   WgpuPrimitiveTopology,
   WgpuRenderPipeline,
+  WgpuStencilState,
   WgpuVertexAttribute,
   WgpuVertexStepMode,
 } from './WgpuRenderPipeline.ts';
@@ -81,6 +82,9 @@ export interface WgpuCustomBindGroup {
   readonly native: WgpuBindGroup;
 }
 
+// Which faces a caller stencil test setter configures.
+export type WgpuCustomStencilFace = 'back' | 'both' | 'front';
+
 // The color blending a custom render pipeline descriptor starts from: replace, Flight's
 // premultiplied-alpha blend, or straight-alpha blend.
 export type WgpuCustomBlendPreset = 'premultiplied-alpha' | 'replace' | 'straight-alpha';
@@ -106,6 +110,9 @@ export interface WgpuCustomRenderPipelineDescriptor {
   immediateSize?: number;
   frontFace: WgpuFrontFace;
   module: WgpuShaderModule;
+  // The caller's own stencil test, run only on a caller-owned target; null leaves the stencil to the clip
+  // the draw sits inside.
+  stencil: WgpuStencilState | null;
   topology: WgpuPrimitiveTopology;
   vertexBuffers: WgpuCustomVertexBufferLayout[];
   vertexEntry: string;
@@ -115,6 +122,7 @@ export interface WgpuCustomRenderPipelineDescriptor {
 // layouts, and per vertex buffer slot the stride, step mode and the end of its last attribute.
 export interface WgpuCustomPipelineShape {
   readonly bindGroupLayouts: readonly WgpuCustomBindGroupLayout[];
+  readonly callerStencil: boolean;
   readonly clipped: boolean;
   readonly colorFormat: string;
   readonly depthStencilFormat: string;

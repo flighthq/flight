@@ -4,6 +4,7 @@ import type {
   WgpuCustomBindGroup,
   WgpuCustomBindGroupLayout,
   WgpuCustomRenderPipelineDescriptor,
+  WgpuCustomRenderTarget,
   WgpuRenderState,
   WgpuTexture,
   WgpuTextureFormat,
@@ -49,6 +50,7 @@ import {
   setWgpuCustomDrawPipeline,
   setWgpuCustomDrawBlendConstant,
   setWgpuCustomDrawScissorRect,
+  setWgpuCustomDrawStencilReference,
   setWgpuCustomDrawVertexBuffer,
   setWgpuCustomDrawViewport,
   setWgpuRenderPipelineBlend,
@@ -57,6 +59,8 @@ import {
   setWgpuRenderPipelineDepth,
   setWgpuRenderPipelineImmediateSize,
   setWgpuRenderPipelinePrimitive,
+  setWgpuRenderPipelineStencilFace,
+  setWgpuRenderPipelineStencilMasks,
   setWgpuTextureDescriptorDepthOrArrayLayers,
   setWgpuTextureDescriptorDimension,
   setWgpuTextureDescriptorFormat,
@@ -67,8 +71,10 @@ import {
 import type { WgpuCustomDraw } from './wgpuRenderPass.ts';
 import {
   beginWgpuCustomDraw,
+  beginWgpuCustomRenderTargetDraw,
   beginWgpuRenderPass,
   endWgpuCustomDraw,
+  endWgpuCustomRenderTargetDraw,
   endWgpuRenderPass,
   getWgpuCustomDrawPass,
 } from './wgpuRenderPass.ts';
@@ -413,6 +419,7 @@ describe('createWgpuRenderPipelineDescriptor', () => {
       frontFace: 'ccw',
       immediateSize: 0,
       module,
+      stencil: null,
       topology: 'triangle-list',
       vertexBuffers: [],
       vertexEntry: 'vs',
@@ -684,6 +691,22 @@ describe('setWgpuCustomDrawScissorRect', () => {
   });
 });
 
+describe('setWgpuCustomDrawStencilReference', () => {
+  it("sets the caller target reference and refuses Flight's clip reference", async () => {
+    const state = await createWgpuRenderStateForTest();
+    const draw = beginWgpuCustomRenderTargetDraw(state, stencilTarget(state))!;
+    const set = vi.spyOn(draw.encoder!, 'setStencilReference');
+    expect(setWgpuCustomDrawStencilReference(draw, 3)).toBe(true);
+    expect(setWgpuCustomDrawStencilReference(draw, -1)).toBe(false);
+    expect(setWgpuCustomDrawStencilReference(draw, 2 ** 32)).toBe(false);
+    expect(set.mock.calls).toEqual([[3]]);
+    endWgpuCustomRenderTargetDraw(draw);
+    await withDraw((flight) => {
+      expect(setWgpuCustomDrawStencilReference(flight, 1)).toBe(false);
+    });
+  });
+});
+
 describe('setWgpuCustomDrawVertexBuffer', () => {
   it('needs an aligned offset inside a vertex buffer', async () => {
     await withDraw((draw, state) => {
@@ -810,6 +833,53 @@ describe('setWgpuRenderPipelinePrimitive', () => {
   });
 });
 
+describe('setWgpuRenderPipelineStencilFace', () => {
+  it('sets one or both faces from the always-keep start', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+    expect(setWgpuRenderPipelineStencilFace(descriptor, 'front', 'equal', 'keep', 'keep', 'replace')).toBe(true);
+    expect(descriptor.stencil).toEqual({
+      back: { compare: 'always', failOp: 'keep', depthFailOp: 'keep', passOp: 'keep' },
+      front: { compare: 'equal', failOp: 'keep', depthFailOp: 'keep', passOp: 'replace' },
+      readMask: 0xff,
+      writeMask: 0xff,
+    });
+    expect(setWgpuRenderPipelineStencilFace(descriptor, 'both', 'less', 'replace', 'keep', 'keep')).toBe(true);
+    expect(descriptor.stencil!.front).toEqual(descriptor.stencil!.back);
+  });
+
+  it("builds on a caller stencil target only and is not set in Flight's pass", async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = quadDescriptor(state, uniformLayout(state));
+    setWgpuRenderPipelineStencilFace(descriptor, 'both', 'equal', 'keep', 'keep', 'keep');
+    const draw = beginWgpuCustomRenderTargetDraw(state, stencilTarget(state))!;
+    const create = vi.spyOn(state.device, 'createRenderPipeline');
+    const pipeline = createWgpuCustomDrawRenderPipeline(draw, descriptor)!;
+    expect(create.mock.lastCall![0].depthStencil!.stencilFront).toEqual(descriptor.stencil!.front);
+    expect(create.mock.lastCall![0].depthStencil!.stencilWriteMask).toBe(0xff);
+    endWgpuCustomRenderTargetDraw(draw);
+    // The same device and attachment shape, in Flight's pass.
+    const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 16));
+    const flight = beginWgpuCustomDraw(state)!;
+    expect(createWgpuCustomDrawRenderPipeline(flight, descriptor)).toBeNull();
+    expect(setWgpuCustomDrawPipeline(flight, pipeline)).toBe(false);
+    endWgpuCustomDraw(flight);
+    endWgpuRenderPass(pass);
+  });
+});
+
+describe('setWgpuRenderPipelineStencilMasks', () => {
+  it('sets both masks and refuses one outside 32 bits', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const descriptor = createWgpuRenderPipelineDescriptor(createWgpuShaderModule(state, ''), 'vs', 'fs');
+    expect(setWgpuRenderPipelineStencilMasks(descriptor, 0x0f, 0xf0)).toBe(true);
+    expect([descriptor.stencil!.readMask, descriptor.stencil!.writeMask]).toEqual([0x0f, 0xf0]);
+    expect(setWgpuRenderPipelineStencilMasks(descriptor, -1, 0)).toBe(false);
+    expect(setWgpuRenderPipelineStencilMasks(descriptor, 0, 1.5)).toBe(false);
+    expect(descriptor.stencil!.writeMask).toBe(0xf0);
+  });
+});
+
 describe('setWgpuTextureDescriptorDepthOrArrayLayers', () => {
   it('refuses zero without a change', () => {
     const descriptor = createWgpuTextureDescriptor(8, 8)!;
@@ -895,4 +965,12 @@ function textureDescriptor(
   setWgpuTextureDescriptorMipLevelCount(descriptor, levels);
   setWgpuTextureDescriptorFormat(descriptor, format);
   return descriptor;
+}
+
+// A single-sample caller target 32x16 in the state's format, as Flight's texture target is, over a
+// depth24plus-stencil8 attachment.
+function stencilTarget(state: WgpuRenderState): WgpuCustomRenderTarget {
+  const color = createWgpuAttachmentTexture(state, 32, 16, state.format, 1)!;
+  const depth = createWgpuAttachmentTexture(state, 32, 16, 'depth24plus-stencil8', 1)!;
+  return createWgpuCustomRenderTarget(state, color, depth, null)!;
 }

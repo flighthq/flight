@@ -18,6 +18,7 @@ export type {
   WgpuCustomRenderPipeline,
   WgpuCustomRenderPipelineDescriptor,
   WgpuCustomRenderTarget,
+  WgpuCustomStencilFace,
   WgpuCustomTextureDescriptor,
   WgpuCustomVertexBufferLayout,
 } from './types/WgpuCustomDrawResources.ts';
@@ -187,6 +188,7 @@ export type {
   WgpuRenderPipelineDescriptor,
   WgpuStencilFaceState,
   WgpuStencilOperation,
+  WgpuStencilState,
   WgpuVertexAttribute,
   WgpuVertexBufferLayout,
   WgpuVertexFormat,

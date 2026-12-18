@@ -56,6 +56,8 @@ export {
   setWgpuRenderPipelineDepth,
   setWgpuRenderPipelineImmediateSize,
   setWgpuRenderPipelinePrimitive,
+  setWgpuRenderPipelineStencilFace,
+  setWgpuRenderPipelineStencilMasks,
   setWgpuTextureDescriptorDepthOrArrayLayers,
   setWgpuTextureDescriptorDimension,
   setWgpuTextureDescriptorFormat,
