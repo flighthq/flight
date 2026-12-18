@@ -16,6 +16,7 @@ describe('getGlCustomDrawBindings', () => {
       touchedDepthRange: false,
       touchedSamplerUnits: [],
       touchedUniformBindings: [],
+      uniformBuffers: [],
       vertexArray: null,
       vertexBuffers: [],
     });

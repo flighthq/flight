@@ -1,17 +1,18 @@
 //! flight-compiler: target-native
 
 use flight_render_gl::{
-    GL_CUSTOM_BUFFER_USAGE, GlCustomAddressMode, GlCustomBuffer, GlCustomDrawRecorder,
-    GlCustomFilterMode, GlCustomIndexFormat, GlCustomRenderPipeline, GlCustomTextureDimension,
-    GlCustomTextureFormat, GlCustomVertexFormat, GlCustomVertexStepMode, GlRenderState,
-    append_gl_custom_render_pipeline_vertex_attribute,
+    GL_CUSTOM_BUFFER_USAGE, GlCustomAddressMode, GlCustomBuffer, GlCustomDrawRange,
+    GlCustomDrawRecorder, GlCustomFilterMode, GlCustomIndexFormat, GlCustomIndexedDrawRange,
+    GlCustomRenderPipeline, GlCustomTextureDimension, GlCustomTextureFormat, GlCustomVertexFormat,
+    GlCustomVertexStepMode, GlRenderState, append_gl_custom_render_pipeline_vertex_attribute,
     append_gl_custom_render_pipeline_vertex_buffer, begin_gl_custom_draw, begin_gl_render_pass,
     create_gl_custom_buffer, create_gl_custom_draw_recorder, create_gl_custom_render_pipeline,
     create_gl_custom_render_pipeline_descriptor, create_gl_custom_sampler,
     create_gl_custom_sampler_descriptor, create_gl_custom_shader_program, create_gl_custom_texture,
     create_gl_custom_texture_descriptor, create_gl_custom_texture_view,
     create_gl_screen_render_target, draw_gl_custom_draw_recorder,
-    draw_gl_custom_draw_recorder_indexed, encode_gl_custom_draw_recorder, end_gl_custom_draw,
+    draw_gl_custom_draw_recorder_batch, draw_gl_custom_draw_recorder_indexed,
+    draw_gl_custom_draw_recorder_indexed_batch, encode_gl_custom_draw_recorder, end_gl_custom_draw,
     end_gl_render_pass, set_gl_custom_draw_recorder_blend_constant,
     set_gl_custom_draw_recorder_index_buffer, set_gl_custom_draw_recorder_pipeline,
     set_gl_custom_draw_recorder_scissor_rect, set_gl_custom_draw_recorder_stencil_reference,
@@ -118,6 +119,40 @@ mod draw_gl_custom_draw_recorder {
     }
 }
 
+mod draw_gl_custom_draw_recorder_batch {
+    use super::*;
+
+    #[test]
+    fn records_a_batch_the_bound_state_covers_and_draws_it_when_replayed() {
+        let mut state = make_state();
+        let pipeline = make_pipeline(&state);
+        let vertices = make_vertex_buffer(&state, 24);
+        let ranges = [
+            GlCustomDrawRange {
+                first_instance: 0,
+                first_vertex: 0,
+                instance_count: 1,
+                vertex_count: 3,
+            },
+            GlCustomDrawRange {
+                first_instance: 0,
+                first_vertex: 1,
+                instance_count: 1,
+                vertex_count: 2,
+            },
+        ];
+        let encoded = record_and_encode(&mut state, |recorder| {
+            assert!(!draw_gl_custom_draw_recorder_batch(recorder, &ranges, &[]));
+            set_gl_custom_draw_recorder_pipeline(recorder, &pipeline);
+            set_gl_custom_draw_recorder_vertex_buffer(recorder, 0, &vertices, 0);
+            assert!(!draw_gl_custom_draw_recorder_batch(recorder, &ranges, &[0]));
+            assert!(draw_gl_custom_draw_recorder_batch(recorder, &ranges, &[]));
+        });
+        assert!(encoded);
+        assert_eq!(calls_named("draw_arrays_instanced"), 2);
+    }
+}
+
 mod draw_gl_custom_draw_recorder_indexed {
     use super::*;
 
@@ -186,6 +221,53 @@ mod draw_gl_custom_draw_recorder_indexed {
         end_gl_custom_draw(draw);
         assert_eq!(calls_named("draw_elements_instanced"), 0);
         end_gl_render_pass(&mut state, &pass).unwrap();
+    }
+}
+
+mod draw_gl_custom_draw_recorder_indexed_batch {
+    use super::*;
+
+    #[test]
+    fn records_an_indexed_batch_and_draws_it_when_replayed() {
+        let mut state = make_state();
+        let pipeline = make_pipeline(&state);
+        let vertices = make_vertex_buffer(&state, 32);
+        let indices =
+            create_gl_custom_buffer(&state, 8, code(GL_CUSTOM_BUFFER_USAGE, "INDEX")).unwrap();
+        let bytes: Vec<u8> = [0u16, 1, 2, 3]
+            .iter()
+            .flat_map(|index| index.to_ne_bytes())
+            .collect();
+        assert!(write_gl_custom_buffer(&state, &indices, 0, &bytes));
+        let range = |first_index, base_vertex| GlCustomIndexedDrawRange {
+            base_vertex,
+            first_index,
+            first_instance: 0,
+            index_count: 3,
+            instance_count: 1,
+        };
+        let encoded = record_and_encode(&mut state, |recorder| {
+            set_gl_custom_draw_recorder_pipeline(recorder, &pipeline);
+            set_gl_custom_draw_recorder_vertex_buffer(recorder, 0, &vertices, 0);
+            set_gl_custom_draw_recorder_index_buffer(
+                recorder,
+                &indices,
+                GlCustomIndexFormat::Uint16,
+                0,
+            );
+            assert!(!draw_gl_custom_draw_recorder_indexed_batch(
+                recorder,
+                &[range(0, 0), range(1, 1)],
+                &[]
+            ));
+            assert!(draw_gl_custom_draw_recorder_indexed_batch(
+                recorder,
+                &[range(0, 0), range(1, 0)],
+                &[]
+            ));
+        });
+        assert!(encoded);
+        assert_eq!(calls_named("draw_elements_instanced"), 2);
     }
 }
 

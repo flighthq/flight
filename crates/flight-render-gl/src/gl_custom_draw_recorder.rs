@@ -11,14 +11,19 @@
 
 use std::rc::Rc;
 
+use crate::gl_custom_draw_resources::{
+    find_refused_gl_custom_draw, find_refused_gl_custom_indexed_draw,
+    record_gl_custom_uniform_buffer,
+};
 use crate::{
-    GlCustomBuffer, GlCustomDraw, GlCustomDrawBindings, GlCustomDrawLimits, GlCustomIndexFormat,
-    GlCustomRenderPipeline, GlCustomSampler, GlCustomTextureView, GlRenderPass,
-    can_bind_gl_custom_index_buffer, can_bind_gl_custom_texture, can_bind_gl_custom_uniform_buffer,
-    can_bind_gl_custom_vertex_buffer, can_draw_gl_custom, can_draw_gl_custom_indexed,
-    can_set_gl_custom_blend_constant, can_set_gl_custom_pipeline, can_set_gl_custom_scissor_rect,
-    can_set_gl_custom_stencil_reference, can_set_gl_custom_viewport, draw_gl_custom,
-    draw_gl_custom_indexed, get_gl_current_render_pass, get_gl_custom_draw_limits,
+    GlCustomBuffer, GlCustomDraw, GlCustomDrawBindings, GlCustomDrawLimits, GlCustomDrawRange,
+    GlCustomIndexFormat, GlCustomIndexedDrawRange, GlCustomRenderPipeline, GlCustomSampler,
+    GlCustomTextureView, GlRenderPass, can_bind_gl_custom_index_buffer, can_bind_gl_custom_texture,
+    can_bind_gl_custom_uniform_buffer, can_bind_gl_custom_vertex_buffer, can_draw_gl_custom,
+    can_draw_gl_custom_indexed, can_set_gl_custom_blend_constant, can_set_gl_custom_pipeline,
+    can_set_gl_custom_scissor_rect, can_set_gl_custom_stencil_reference,
+    can_set_gl_custom_viewport, draw_gl_custom, draw_gl_custom_batch, draw_gl_custom_indexed,
+    draw_gl_custom_indexed_batch, get_gl_current_render_pass, get_gl_custom_draw_limits,
     get_gl_custom_draw_render_state, set_gl_custom_draw_blend_constant,
     set_gl_custom_draw_index_buffer, set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect,
     set_gl_custom_draw_stencil_reference, set_gl_custom_draw_texture,
@@ -37,7 +42,9 @@ pub struct GlCustomDrawRecorder {
 enum GlCustomDrawCommand {
     BlendConstant(f32, f32, f32, f32),
     Draw(u32, u32, u32, u32),
+    DrawBatch(Vec<GlCustomDrawRange>, Vec<u32>),
     DrawIndexed(u32, u32, u32, i32, u32),
+    DrawIndexedBatch(Vec<GlCustomIndexedDrawRange>, Vec<u32>),
     IndexBuffer(GlCustomBuffer, GlCustomIndexFormat, u64),
     Pipeline(GlCustomRenderPipeline),
     ScissorRect(u32, u32, u32, u32),
@@ -91,6 +98,33 @@ pub fn draw_gl_custom_draw_recorder(
     return true;
 }
 
+/// Records a batch of non-indexed draws and returns true when [`crate::draw_gl_custom_batch`]
+/// would accept it against the commands recorded so far; otherwise records nothing and returns
+/// false. Replay checks the batch again.
+// flight-lint: allow(conform-extra) the detached form of draw_gl_custom_batch the C bridge records through
+// flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the C range and offset arrays
+pub fn draw_gl_custom_draw_recorder_batch(
+    recorder: &mut GlCustomDrawRecorder,
+    ranges: &[GlCustomDrawRange],
+    dynamic_offsets: &[u32],
+) -> bool {
+    if find_refused_gl_custom_draw(
+        &recorder.bindings,
+        &recorder.limits,
+        ranges,
+        dynamic_offsets,
+    )
+    .is_some()
+    {
+        return false;
+    }
+    recorder.commands.push(GlCustomDrawCommand::DrawBatch(
+        ranges.to_vec(),
+        dynamic_offsets.to_vec(),
+    ));
+    return true;
+}
+
 /// Records an indexed draw and returns true when [`crate::draw_gl_custom_indexed`] would accept
 /// it against the commands recorded so far and the index buffer's current contents; otherwise
 /// records nothing and returns false.
@@ -123,6 +157,36 @@ pub fn draw_gl_custom_draw_recorder_indexed(
     return true;
 }
 
+/// Records a batch of indexed draws and returns true when
+/// [`crate::draw_gl_custom_indexed_batch`] would accept it against the commands recorded so far and
+/// the index buffer's current contents; otherwise records nothing and returns false. Replay checks
+/// the batch again.
+// flight-lint: allow(conform-extra) the detached form of draw_gl_custom_indexed_batch the C bridge records through
+// flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the C range and offset arrays
+pub fn draw_gl_custom_draw_recorder_indexed_batch(
+    recorder: &mut GlCustomDrawRecorder,
+    ranges: &[GlCustomIndexedDrawRange],
+    dynamic_offsets: &[u32],
+) -> bool {
+    if find_refused_gl_custom_indexed_draw(
+        &recorder.bindings,
+        &recorder.limits,
+        ranges,
+        dynamic_offsets,
+    )
+    .is_some()
+    {
+        return false;
+    }
+    recorder
+        .commands
+        .push(GlCustomDrawCommand::DrawIndexedBatch(
+            ranges.to_vec(),
+            dynamic_offsets.to_vec(),
+        ));
+    return true;
+}
+
 /// Replays the recording into `draw` in order and empties it. `draw` must be open on the pass
 /// the recorder was created for; otherwise nothing is replayed. Returns whether every command was
 /// replayed; one the immediate command now refuses, such as an indexed draw whose index buffer
@@ -150,6 +214,12 @@ pub fn encode_gl_custom_draw_recorder(
             }
             GlCustomDrawCommand::Draw(vertices, instances, first_vertex, first_instance) => {
                 draw_gl_custom(draw, vertices, instances, first_vertex, first_instance)
+            }
+            GlCustomDrawCommand::DrawBatch(ranges, offsets) => {
+                draw_gl_custom_batch(draw, &ranges, &offsets)
+            }
+            GlCustomDrawCommand::DrawIndexedBatch(ranges, offsets) => {
+                draw_gl_custom_indexed_batch(draw, &ranges, &offsets)
             }
             GlCustomDrawCommand::DrawIndexed(indices, instances, first, base, first_instance) => {
                 draw_gl_custom_indexed(draw, indices, instances, first, base, first_instance)
@@ -306,6 +376,7 @@ pub fn set_gl_custom_draw_recorder_uniform_buffer(
     if !can_bind_gl_custom_uniform_buffer(&recorder.limits, binding, buffer, offset, size) {
         return false;
     }
+    record_gl_custom_uniform_buffer(&mut recorder.bindings, binding, buffer, offset, size);
     recorder.commands.push(GlCustomDrawCommand::UniformBuffer(
         binding,
         buffer.clone(),

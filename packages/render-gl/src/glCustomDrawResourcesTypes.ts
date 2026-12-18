@@ -312,6 +312,23 @@ export interface GlCustomStencilFaceState {
   passOperation: GlCustomStencilOperation;
 }
 
+// One non-indexed draw of a batch; see drawGlCustomBatch.
+export interface GlCustomDrawRange {
+  firstInstance: number;
+  firstVertex: number;
+  instanceCount: number;
+  vertexCount: number;
+}
+
+// One indexed draw of a batch; see drawGlCustomIndexedBatch.
+export interface GlCustomIndexedDrawRange {
+  baseVertex: number;
+  firstIndex: number;
+  firstInstance: number;
+  indexCount: number;
+  instanceCount: number;
+}
+
 export interface GlCustomRenderPipelineDescriptor {
   blend: GlCustomBlendState | null;
   // GlCustomColorWrite bits.
@@ -353,6 +370,8 @@ export interface GlCustomDrawBindings {
   touchedDepthRange: boolean;
   touchedSamplerUnits: number[];
   touchedUniformBindings: number[];
+  // The uniform buffers bound by binding, which a batch's dynamic offsets apply to.
+  uniformBuffers: { binding: number; buffer: GlCustomBuffer; offset: number; size: number }[];
   vertexArray: WebGLVertexArrayObject | null;
   vertexBuffers: ({ buffer: GlCustomBuffer; offset: number } | null)[];
 }

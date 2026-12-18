@@ -3,13 +3,14 @@
 use flight_render_gl::{
     GL_CUSTOM_BUFFER_USAGE, GL_CUSTOM_COLOR_WRITE, GlCustomAddressMode, GlCustomBlendComponent,
     GlCustomBlendFactor, GlCustomBlendOperation, GlCustomBlendState, GlCustomBuffer,
-    GlCustomCompareFunction, GlCustomCullMode, GlCustomFilterMode, GlCustomFrontFace,
-    GlCustomIndexFormat, GlCustomPrimitiveTopology, GlCustomRenderPipeline,
-    GlCustomRenderPipelineDescriptor, GlCustomSampler, GlCustomSamplerDescriptor,
-    GlCustomShaderProgram, GlCustomStencilFace, GlCustomStencilOperation, GlCustomTexture,
-    GlCustomTextureCompression, GlCustomTextureDescriptor, GlCustomTextureDimension,
-    GlCustomTextureFormat, GlCustomTextureStatus, GlCustomVertexAttribute,
-    GlCustomVertexBufferLayout, GlCustomVertexFormat, GlCustomVertexStepMode, GlRenderState,
+    GlCustomCompareFunction, GlCustomCullMode, GlCustomDrawRange, GlCustomFilterMode,
+    GlCustomFrontFace, GlCustomIndexFormat, GlCustomIndexedDrawRange, GlCustomPrimitiveTopology,
+    GlCustomRenderPipeline, GlCustomRenderPipelineDescriptor, GlCustomSampler,
+    GlCustomSamplerDescriptor, GlCustomShaderProgram, GlCustomStencilFace,
+    GlCustomStencilOperation, GlCustomTexture, GlCustomTextureCompression,
+    GlCustomTextureDescriptor, GlCustomTextureDimension, GlCustomTextureFormat,
+    GlCustomTextureStatus, GlCustomVertexAttribute, GlCustomVertexBufferLayout,
+    GlCustomVertexFormat, GlCustomVertexStepMode, GlRenderState,
     append_gl_custom_render_pipeline_texture_unit, append_gl_custom_render_pipeline_uniform_block,
     append_gl_custom_render_pipeline_vertex_attribute,
     append_gl_custom_render_pipeline_vertex_buffer, begin_gl_custom_draw, begin_gl_render_pass,
@@ -20,12 +21,13 @@ use flight_render_gl::{
     create_gl_custom_texture_view, create_gl_screen_render_target, destroy_gl_custom_buffer,
     destroy_gl_custom_render_pipeline, destroy_gl_custom_sampler, destroy_gl_custom_shader_program,
     destroy_gl_custom_texture, destroy_gl_custom_texture_view, destroy_gl_texture_render_target,
-    draw_gl_custom, draw_gl_custom_indexed, end_gl_custom_draw, end_gl_render_pass,
-    explain_gl_custom_sampler_lod_bias, explain_gl_custom_shader_program,
-    explain_gl_custom_texture, flush_gl_delete_queue, generate_gl_custom_texture_mipmaps,
-    get_gl_custom_texture_descriptor, get_gl_custom_texture_sample_count, read_gl_custom_texture,
-    set_gl_custom_draw_blend_constant, set_gl_custom_draw_index_buffer,
-    set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect,
+    draw_gl_custom, draw_gl_custom_batch, draw_gl_custom_indexed, draw_gl_custom_indexed_batch,
+    end_gl_custom_draw, end_gl_render_pass, explain_gl_custom_draw_batch,
+    explain_gl_custom_indexed_draw_batch, explain_gl_custom_sampler_lod_bias,
+    explain_gl_custom_shader_program, explain_gl_custom_texture, flush_gl_delete_queue,
+    generate_gl_custom_texture_mipmaps, get_gl_custom_texture_descriptor,
+    get_gl_custom_texture_sample_count, read_gl_custom_texture, set_gl_custom_draw_blend_constant,
+    set_gl_custom_draw_index_buffer, set_gl_custom_draw_pipeline, set_gl_custom_draw_scissor_rect,
     set_gl_custom_draw_stencil_reference, set_gl_custom_draw_texture,
     set_gl_custom_draw_uniform_buffer, set_gl_custom_draw_vertex_buffer,
     set_gl_custom_draw_viewport, set_gl_custom_render_pipeline_blend,
@@ -156,6 +158,36 @@ fn make_texture(
 
 fn make_vertex_buffer(state: &GlRenderState, size: u64) -> GlCustomBuffer {
     return create_gl_custom_buffer(state, size, code(GL_CUSTOM_BUFFER_USAGE, "VERTEX")).unwrap();
+}
+
+// Index buffer holding [0, 1, 2, 0] as Uint16.
+fn make_index_buffer(state: &GlRenderState) -> GlCustomBuffer {
+    let indices = create_gl_custom_buffer(state, 8, code(GL_CUSTOM_BUFFER_USAGE, "INDEX")).unwrap();
+    let bytes: Vec<u8> = [0u16, 1, 2, 0]
+        .iter()
+        .flat_map(|index| index.to_ne_bytes())
+        .collect();
+    assert!(write_gl_custom_buffer(state, &indices, 0, &bytes));
+    return indices;
+}
+
+fn range(vertex_count: u32, first_vertex: u32) -> GlCustomDrawRange {
+    return GlCustomDrawRange {
+        first_instance: 0,
+        first_vertex,
+        instance_count: 1,
+        vertex_count,
+    };
+}
+
+fn indexed_range(index_count: u32, first_index: u32, base_vertex: i32) -> GlCustomIndexedDrawRange {
+    return GlCustomIndexedDrawRange {
+        base_vertex,
+        first_index,
+        first_instance: 0,
+        index_count,
+        instance_count: 1,
+    };
 }
 
 // A pipeline whose stencil test replaces the stored value with the reference.
@@ -1117,6 +1149,76 @@ mod draw_gl_custom {
     }
 }
 
+mod draw_gl_custom_batch {
+    use super::*;
+
+    #[test]
+    fn draws_every_range_or_none_when_one_is_refused() {
+        let mut state = make_state();
+        let pipeline = make_pipeline(&state, 8);
+        let vertices = make_vertex_buffer(&state, 24);
+        with_draw(&mut state, |draw| {
+            assert!(!draw_gl_custom_batch(draw, &[range(3, 0)], &[]));
+            assert!(set_gl_custom_draw_pipeline(draw, &pipeline));
+            assert!(set_gl_custom_draw_vertex_buffer(draw, 0, &vertices, 0));
+            clear_calls();
+            assert!(draw_gl_custom_batch(draw, &[range(3, 0), range(2, 1)], &[]));
+            let draws: Vec<Vec<i64>> = calls_with("draw_arrays_instanced")
+                .iter()
+                .map(|call| call.integers.clone())
+                .collect();
+            assert_eq!(
+                draws,
+                vec![
+                    vec![i64::from(glow::TRIANGLES), 0, 3, 1],
+                    vec![i64::from(glow::TRIANGLES), 1, 2, 1]
+                ]
+            );
+            clear_calls();
+            assert!(!draw_gl_custom_batch(
+                draw,
+                &[range(3, 0), range(3, 1)],
+                &[]
+            ));
+            assert_eq!(calls_named("draw_arrays_instanced"), 0);
+            assert!(draw_gl_custom_batch(draw, &[], &[]));
+            assert_eq!(calls_named("draw_arrays_instanced"), 0);
+        });
+    }
+
+    #[test]
+    fn rebinds_each_uniform_buffer_at_each_ranges_dynamic_offset() {
+        let mut state = make_state();
+        set_integer(glow::UNIFORM_BUFFER_OFFSET_ALIGNMENT, 256);
+        let pipeline = make_pipeline(&state, 8);
+        let vertices = make_vertex_buffer(&state, 24);
+        let uniforms =
+            create_gl_custom_buffer(&state, 1024, code(GL_CUSTOM_BUFFER_USAGE, "UNIFORM")).unwrap();
+        with_draw(&mut state, |draw| {
+            assert!(set_gl_custom_draw_pipeline(draw, &pipeline));
+            assert!(set_gl_custom_draw_vertex_buffer(draw, 0, &vertices, 0));
+            assert!(set_gl_custom_draw_uniform_buffer(
+                draw, 3, &uniforms, 256, 64
+            ));
+            assert!(set_gl_custom_draw_uniform_buffer(draw, 1, &uniforms, 0, 64));
+            let ranges = [range(3, 0), range(3, 0)];
+            clear_calls();
+            // Offsets follow ascending binding order: binding 1, then binding 3, per range.
+            assert!(draw_gl_custom_batch(draw, &ranges, &[0, 0, 256, 512]));
+            let rebinds: Vec<(i64, i64)> = calls_with("bind_buffer_range")
+                .iter()
+                .map(|call| (call.integers[1], call.integers[3]))
+                .collect();
+            assert_eq!(rebinds, vec![(1, 0), (3, 256), (1, 256), (3, 768)]);
+            clear_calls();
+            assert!(!draw_gl_custom_batch(draw, &ranges, &[0, 0, 100, 0]));
+            assert!(!draw_gl_custom_batch(draw, &ranges, &[0, 0, 0, 768]));
+            assert!(!draw_gl_custom_batch(draw, &ranges, &[0, 0]));
+            assert_eq!(calls_named("draw_arrays_instanced"), 0);
+        });
+    }
+}
+
 mod draw_gl_custom_indexed {
     use super::*;
 
@@ -1172,6 +1274,112 @@ mod draw_gl_custom_indexed {
                 0
             ));
             assert!(!draw_gl_custom_indexed(draw, 3, 1, 0, 0, 0));
+        });
+    }
+}
+
+mod draw_gl_custom_indexed_batch {
+    use super::*;
+
+    #[test]
+    fn checks_each_ranges_indices_and_needs_an_index_buffer() {
+        let mut state = make_state();
+        let pipeline = make_pipeline(&state, 8);
+        let vertices = make_vertex_buffer(&state, 24);
+        let indices = make_index_buffer(&state);
+        with_draw(&mut state, |draw| {
+            assert!(set_gl_custom_draw_pipeline(draw, &pipeline));
+            assert!(set_gl_custom_draw_vertex_buffer(draw, 0, &vertices, 0));
+            assert!(!draw_gl_custom_indexed_batch(
+                draw,
+                &[indexed_range(3, 0, 0)],
+                &[]
+            ));
+            assert!(set_gl_custom_draw_index_buffer(
+                draw,
+                &indices,
+                GlCustomIndexFormat::Uint16,
+                0
+            ));
+            clear_calls();
+            assert!(draw_gl_custom_indexed_batch(
+                draw,
+                &[indexed_range(3, 0, 0), indexed_range(3, 1, 0)],
+                &[]
+            ));
+            assert_eq!(calls_named("draw_elements_instanced"), 2);
+            clear_calls();
+            // Base vertex 1 makes index 2 read vertex 3, past the 3-vertex buffer.
+            assert!(!draw_gl_custom_indexed_batch(
+                draw,
+                &[indexed_range(3, 0, 0), indexed_range(3, 0, 1)],
+                &[]
+            ));
+            assert_eq!(calls_named("draw_elements_instanced"), 0);
+        });
+    }
+}
+
+mod explain_gl_custom_draw_batch {
+    use super::*;
+
+    #[test]
+    fn names_the_first_refused_range_or_range_zero_for_the_whole_batch() {
+        let mut state = make_state();
+        let pipeline = make_pipeline(&state, 8);
+        let vertices = make_vertex_buffer(&state, 24);
+        with_draw(&mut state, |draw| {
+            assert_eq!(explain_gl_custom_draw_batch(draw, &[range(3, 0)], &[]), 0);
+            assert!(set_gl_custom_draw_pipeline(draw, &pipeline));
+            assert!(set_gl_custom_draw_vertex_buffer(draw, 0, &vertices, 0));
+            assert_eq!(explain_gl_custom_draw_batch(draw, &[], &[]), -1);
+            assert_eq!(
+                explain_gl_custom_draw_batch(draw, &[range(3, 0), range(1, 2)], &[]),
+                -1
+            );
+            assert_eq!(
+                explain_gl_custom_draw_batch(draw, &[range(3, 0), range(1, 2), range(2, 2)], &[]),
+                2
+            );
+            assert_eq!(explain_gl_custom_draw_batch(draw, &[range(3, 0)], &[0]), 0);
+        });
+    }
+}
+
+mod explain_gl_custom_indexed_draw_batch {
+    use super::*;
+
+    #[test]
+    fn names_the_first_range_whose_indices_read_out_of_range() {
+        let mut state = make_state();
+        let pipeline = make_pipeline(&state, 8);
+        let vertices = make_vertex_buffer(&state, 24);
+        let indices = make_index_buffer(&state);
+        with_draw(&mut state, |draw| {
+            assert!(set_gl_custom_draw_pipeline(draw, &pipeline));
+            assert!(set_gl_custom_draw_vertex_buffer(draw, 0, &vertices, 0));
+            assert_eq!(
+                explain_gl_custom_indexed_draw_batch(draw, &[indexed_range(3, 0, 0)], &[]),
+                0
+            );
+            assert!(set_gl_custom_draw_index_buffer(
+                draw,
+                &indices,
+                GlCustomIndexFormat::Uint16,
+                0
+            ));
+            assert_eq!(
+                explain_gl_custom_indexed_draw_batch(
+                    draw,
+                    &[
+                        indexed_range(3, 0, 0),
+                        indexed_range(2, 2, 0),
+                        indexed_range(3, 1, 1)
+                    ],
+                    &[]
+                ),
+                2
+            );
         });
     }
 }

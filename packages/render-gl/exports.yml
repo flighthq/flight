@@ -19,7 +19,11 @@ protected:
   - ensureGlTrianglesResources
   - getGlCustomDrawContext
   - drawGlCustom
+  - drawGlCustomBatch
   - drawGlCustomIndexed
+  - drawGlCustomIndexedBatch
+  - explainGlCustomDrawBatch
+  - explainGlCustomIndexedDrawBatch
   - getGlCustomDrawBindings
   - getGlCustomDrawRenderState
   - restoreGlCustomDrawBindings

@@ -625,6 +625,77 @@ fn gl_compressed_texture_is_explained_written_and_sampled_through_strict_c() {
 }
 
 #[test]
+fn gl_custom_draw_batch_draws_every_range_with_its_dynamic_offset_through_strict_c() {
+    for tool in ["xvfb-run", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP SDL GL custom draw batch C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    #[cfg(feature = "native")]
+    let library = Library::Native;
+    #[cfg(not(feature = "native"))]
+    let library = Library::HostSdl;
+    let Some(consumer) = z_compile_and_link(
+        library,
+        "sdl_gl_custom_draw_batch.c",
+        "sdl_gl_custom_draw_batch",
+        false,
+        false,
+        |_| return vec!["-DFLIGHT_HOST_SDL=1".to_string()],
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable.parent().unwrap().join(format!(
+        "custom-draw-batch-x11-{}-{timestamp}",
+        std::process::id()
+    ));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let output = Command::new("timeout")
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-s",
+            "-screen 0 1280x720x24 -nolisten tcp",
+        ])
+        .arg(&executable)
+        .current_dir(&display_dir)
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env("TMPDIR", &display_dir)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output();
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    let output = output.expect("start private X11 and strict C consumer");
+    assert!(
+        output.status.success(),
+        "SDL GL custom draw batch C consumer failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    // A private X11 server with Mesa's software driver always offers a GL window, so a skip is a
+    // failure of the environment pin, never a pass.
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi sdl gl custom draw batch: ok")
+    );
+}
+
+#[test]
 fn gl_custom_draw_records_and_replays_caller_objects_through_strict_c() {
     for tool in ["xvfb-run", "timeout"] {
         if Command::new(tool).arg("--help").output().is_err() {

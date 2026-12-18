@@ -18,9 +18,11 @@ import type {
   GlCustomCompareFunction,
   GlCustomCullMode,
   GlCustomDrawBindings,
+  GlCustomDrawRange,
   GlCustomFilterMode,
   GlCustomFrontFace,
   GlCustomIndexFormat,
+  GlCustomIndexedDrawRange,
   GlCustomPrimitiveTopology,
   GlCustomRenderPipeline,
   GlCustomRenderPipelineDescriptor,
@@ -617,24 +619,28 @@ export function drawGlCustom(
   firstInstance: number,
 ): boolean {
   if (getGlCustomDrawRenderState(draw) === null) return false;
+  const range: GlCustomDrawRange = { firstInstance, firstVertex, instanceCount, vertexCount };
   const bindings = getGlCustomDrawBindings(draw);
-  const pipeline = bindings.pipeline;
-  if (pipeline === null) return false;
-  if (!isUnsigned(vertexCount) || !isUnsigned(instanceCount) || !isUnsigned(firstVertex)) return false;
-  if (!isUnsigned(firstInstance)) return false;
-  if (vertexCount === 0 || instanceCount === 0) return true;
-  const lastVertex = firstVertex + vertexCount - 1;
-  const lastInstance = firstInstance + instanceCount - 1;
-  if (lastVertex > MAX_U32 || lastInstance > MAX_U32 || firstVertex > MAX_I32) return false;
-  if (vertexCount > MAX_I32 || instanceCount > MAX_I32) return false;
-  if (!areVertexReadsInRange(bindings, pipeline, [firstVertex, lastVertex], lastInstance)) return false;
-  if (!bindGlCustomVertexInput(draw.gl, bindings, pipeline, 0, firstInstance)) return false;
-  draw.gl.drawArraysInstanced(
-    getTopologyValue(draw.gl, pipeline.descriptor.topology),
-    firstVertex,
-    vertexCount,
-    instanceCount,
-  );
+  return canDrawGlCustomRange(bindings, range) && issueGlCustomDraw(draw, range);
+}
+
+// Draws every range of `ranges` with the bound state. The bound state is checked once for the batch and
+// each range exactly as drawGlCustom checks it; any refused range refuses the whole batch, which then
+// draws nothing. `dynamicOffsets` is empty, or holds one offset per bound uniform buffer (in ascending
+// binding order) for every range: before range i draws, each uniform buffer is rebound at its own offset
+// plus that range's dynamic offset, which keeps the offset alignment and the range inside the buffer.
+// After the batch the uniform buffers stay bound at the last range's offsets. An empty batch draws
+// nothing and returns true; explainGlCustomDrawBatch names the first refused range.
+export function drawGlCustomBatch(
+  draw: GlCustomDraw,
+  ranges: readonly Readonly<GlCustomDrawRange>[],
+  dynamicOffsets: Readonly<ArrayLike<number>>,
+): boolean {
+  if (explainGlCustomDrawBatch(draw, ranges, dynamicOffsets) !== -1) return false;
+  for (let index = 0; index < ranges.length; index++) {
+    bindGlCustomDynamicOffsets(draw, dynamicOffsets, index);
+    issueGlCustomDraw(draw, ranges[index]);
+  }
   return true;
 }
 
@@ -650,45 +656,56 @@ export function drawGlCustomIndexed(
   firstInstance: number,
 ): boolean {
   if (getGlCustomDrawRenderState(draw) === null) return false;
+  const range: GlCustomIndexedDrawRange = { baseVertex, firstIndex, firstInstance, indexCount, instanceCount };
   const bindings = getGlCustomDrawBindings(draw);
-  const pipeline = bindings.pipeline;
-  const index = bindings.indexBuffer;
-  if (pipeline === null || index === null) return false;
-  if (!isUnsigned(indexCount) || !isUnsigned(instanceCount) || !isUnsigned(firstIndex)) return false;
-  if (!isUnsigned(firstInstance) || !Number.isInteger(baseVertex) || Math.abs(baseVertex) > MAX_I32) return false;
-  if (indexCount === 0 || instanceCount === 0) return true;
-  const lastInstance = firstInstance + instanceCount - 1;
-  const indexSize = index.format === 'uint16' ? 2 : 4;
-  const byteStart = index.offset + firstIndex * indexSize;
-  const byteEnd = byteStart + indexCount * indexSize;
-  if (lastInstance > MAX_U32 || byteEnd > index.buffer.size || byteEnd > MAX_I32 || instanceCount > MAX_I32) {
-    return false;
+  return canDrawGlCustomIndexedRange(bindings, range) && issueGlCustomIndexedDraw(draw, range);
+}
+
+// Draws every indexed range of `ranges` with the bound state. The bound state is checked once for the
+// batch and each range exactly as drawGlCustomIndexed checks it, including the vertices its indices read;
+// any refused range refuses the whole batch, which then draws nothing. `dynamicOffsets` follows
+// drawGlCustomBatch. An empty batch draws nothing and returns true; explainGlCustomIndexedDrawBatch names
+// the first refused range.
+export function drawGlCustomIndexedBatch(
+  draw: GlCustomDraw,
+  ranges: readonly Readonly<GlCustomIndexedDrawRange>[],
+  dynamicOffsets: Readonly<ArrayLike<number>>,
+): boolean {
+  if (explainGlCustomIndexedDrawBatch(draw, ranges, dynamicOffsets) !== -1) return false;
+  for (let index = 0; index < ranges.length; index++) {
+    bindGlCustomDynamicOffsets(draw, dynamicOffsets, index);
+    issueGlCustomIndexedDraw(draw, ranges[index]);
   }
-  const shadow = index.buffer.shadow;
-  if (shadow === null) return false;
-  const view = new DataView(shadow.buffer, shadow.byteOffset, shadow.byteLength);
-  let low = Infinity;
-  let high = -Infinity;
-  for (let byte = byteStart; byte < byteEnd; byte += indexSize) {
-    const value = index.format === 'uint16' ? view.getUint16(byte, true) : view.getUint32(byte, true);
-    const vertex = value + baseVertex;
-    low = Math.min(low, vertex);
-    high = Math.max(high, vertex);
-  }
-  if (low < 0 || high > MAX_U32) return false;
-  if (!areVertexReadsInRange(bindings, pipeline, [low, high], lastInstance)) return false;
-  const gl = draw.gl;
-  if (!bindGlCustomVertexInput(gl, bindings, pipeline, baseVertex, firstInstance)) return false;
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index.buffer.native);
-  const elementType = index.format === 'uint16' ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
-  gl.drawElementsInstanced(
-    getTopologyValue(gl, pipeline.descriptor.topology),
-    indexCount,
-    elementType,
-    byteStart,
-    instanceCount,
-  );
   return true;
+}
+
+// Explains a batch drawGlCustomBatch would refuse: the index of the first refused range, or -1 when the
+// batch draws. A refusal of the whole batch (no pipeline, a vertex buffer the pipeline reads left
+// unbound, or a dynamic offset count that does not match) names range 0.
+export function explainGlCustomDrawBatch(
+  draw: GlCustomDraw,
+  ranges: readonly Readonly<GlCustomDrawRange>[],
+  dynamicOffsets: Readonly<ArrayLike<number>>,
+): number {
+  if (ranges.length > 0 && getGlCustomDrawRenderState(draw) === null) return 0;
+  const bindings = getGlCustomDrawBindings(draw);
+  return findRefusedGlCustomDrawRange(draw, ranges.length, dynamicOffsets, false, (index) =>
+    canDrawGlCustomRange(bindings, ranges[index]),
+  );
+}
+
+// Explains a batch drawGlCustomIndexedBatch would refuse: the index of the first refused range, or -1
+// when the batch draws. A refusal of the whole batch, including a missing index buffer, names range 0.
+export function explainGlCustomIndexedDrawBatch(
+  draw: GlCustomDraw,
+  ranges: readonly Readonly<GlCustomIndexedDrawRange>[],
+  dynamicOffsets: Readonly<ArrayLike<number>>,
+): number {
+  if (ranges.length > 0 && getGlCustomDrawRenderState(draw) === null) return 0;
+  const bindings = getGlCustomDrawBindings(draw);
+  return findRefusedGlCustomDrawRange(draw, ranges.length, dynamicOffsets, true, (index) =>
+    canDrawGlCustomIndexedRange(bindings, ranges[index]),
+  );
 }
 
 // Explains whether a sampler accepts `bias`: 'available' for zero, 'unsupported' for any other finite
@@ -1001,6 +1018,8 @@ export function setGlCustomDrawUniformBuffer(
   if (offset + size > buffer.size) return false;
   gl.bindBufferRange(gl.UNIFORM_BUFFER, binding, buffer.native, offset, size);
   const bindings = getGlCustomDrawBindings(draw);
+  bindings.uniformBuffers = bindings.uniformBuffers.filter((known) => known.binding !== binding);
+  bindings.uniformBuffers.push({ binding, buffer, offset, size });
   if (!bindings.touchedUniformBindings.includes(binding)) bindings.touchedUniformBindings.push(binding);
   return true;
 }
@@ -1358,6 +1377,22 @@ function attachGlCustomTextureLayer(
   }
 }
 
+// Rebinds each uniform buffer, in ascending binding order, at its own offset plus range `index`'s
+// dynamic offsets. Nothing changes when the batch has no dynamic offsets.
+function bindGlCustomDynamicOffsets(
+  draw: GlCustomDraw,
+  dynamicOffsets: Readonly<ArrayLike<number>>,
+  index: number,
+): void {
+  if (dynamicOffsets.length === 0) return;
+  const uniforms = getSortedGlCustomUniformBuffers(getGlCustomDrawBindings(draw));
+  const gl = draw.gl;
+  uniforms.forEach((uniform, slot) => {
+    const offset = uniform.offset + dynamicOffsets[index * uniforms.length + slot];
+    gl.bindBufferRange(gl.UNIFORM_BUFFER, uniform.binding, uniform.buffer.native, offset, uniform.size);
+  });
+}
+
 // The bound vertex buffers are attached to the draw's own vertex array; `baseVertex` and
 // `firstInstance` are folded into the attribute offsets, since WebGL 2 has neither.
 function bindGlCustomVertexInput(
@@ -1402,6 +1437,56 @@ function bindGlCustomVertexInput(
 // it, which may be infinite.
 function canSetGlCustomSamplerLodClamps(min: number, max: number): boolean {
   return Number.isFinite(min) && min >= 0 && !Number.isNaN(max) && max >= min;
+}
+
+// Whether a non-indexed range may draw with the bound state, exactly as drawGlCustom checks it.
+function canDrawGlCustomRange(bindings: Readonly<GlCustomDrawBindings>, range: Readonly<GlCustomDrawRange>): boolean {
+  const { firstInstance, firstVertex, instanceCount, vertexCount } = range;
+  const pipeline = bindings.pipeline;
+  if (pipeline === null) return false;
+  if (!isUnsigned(vertexCount) || !isUnsigned(instanceCount) || !isUnsigned(firstVertex)) return false;
+  if (!isUnsigned(firstInstance)) return false;
+  if (vertexCount === 0 || instanceCount === 0) return true;
+  const lastVertex = firstVertex + vertexCount - 1;
+  const lastInstance = firstInstance + instanceCount - 1;
+  if (lastVertex > MAX_U32 || lastInstance > MAX_U32 || firstVertex > MAX_I32) return false;
+  if (vertexCount > MAX_I32 || instanceCount > MAX_I32) return false;
+  return areVertexReadsInRange(bindings, pipeline, [firstVertex, lastVertex], lastInstance);
+}
+
+// Whether an indexed range may draw with the bound state, exactly as drawGlCustomIndexed checks it,
+// including every vertex its indices select.
+function canDrawGlCustomIndexedRange(
+  bindings: Readonly<GlCustomDrawBindings>,
+  range: Readonly<GlCustomIndexedDrawRange>,
+): boolean {
+  const { baseVertex, firstIndex, firstInstance, indexCount, instanceCount } = range;
+  const pipeline = bindings.pipeline;
+  const index = bindings.indexBuffer;
+  if (pipeline === null || index === null) return false;
+  if (!isUnsigned(indexCount) || !isUnsigned(instanceCount) || !isUnsigned(firstIndex)) return false;
+  if (!isUnsigned(firstInstance) || !Number.isInteger(baseVertex) || Math.abs(baseVertex) > MAX_I32) return false;
+  if (indexCount === 0 || instanceCount === 0) return true;
+  const lastInstance = firstInstance + instanceCount - 1;
+  const indexSize = index.format === 'uint16' ? 2 : 4;
+  const byteStart = index.offset + firstIndex * indexSize;
+  const byteEnd = byteStart + indexCount * indexSize;
+  if (lastInstance > MAX_U32 || byteEnd > index.buffer.size || byteEnd > MAX_I32 || instanceCount > MAX_I32) {
+    return false;
+  }
+  const shadow = index.buffer.shadow;
+  if (shadow === null) return false;
+  const view = new DataView(shadow.buffer, shadow.byteOffset, shadow.byteLength);
+  let low = Infinity;
+  let high = -Infinity;
+  for (let byte = byteStart; byte < byteEnd; byte += indexSize) {
+    const value = index.format === 'uint16' ? view.getUint16(byte, true) : view.getUint32(byte, true);
+    const vertex = value + baseVertex;
+    low = Math.min(low, vertex);
+    high = Math.max(high, vertex);
+  }
+  if (low < 0 || high > MAX_U32) return false;
+  return areVertexReadsInRange(bindings, pipeline, [low, high], lastInstance);
 }
 
 function cloneGlCustomRenderPipelineDescriptor(
@@ -1449,6 +1534,44 @@ function convertFloat32ToFloat16Bits(value: number): number {
   }
   const roundUp = remainder > halfway || (remainder === halfway && (half & 1) === 1);
   return sign | (half + (roundUp ? 1 : 0));
+}
+
+// Checks a batch: the bound state once, then each range's dynamic offsets and `canDraw` in order.
+// Returns the first refused range, range 0 for a refusal of the whole batch, or -1 when it draws.
+function findRefusedGlCustomDrawRange(
+  draw: GlCustomDraw,
+  count: number,
+  dynamicOffsets: Readonly<ArrayLike<number>>,
+  indexed: boolean,
+  canDraw: (index: number) => boolean,
+): number {
+  if (count === 0) return -1;
+  const gl = draw.gl;
+  const bindings = getGlCustomDrawBindings(draw);
+  const uniforms = getSortedGlCustomUniformBuffers(bindings);
+  const pipeline = bindings.pipeline;
+  const stateBound =
+    pipeline !== null &&
+    pipeline.descriptor.vertexBuffers.every((_, slot) => (bindings.vertexBuffers[slot] ?? null) !== null) &&
+    (!indexed || bindings.indexBuffer !== null);
+  if (!stateBound || (dynamicOffsets.length !== 0 && dynamicOffsets.length !== count * uniforms.length)) return 0;
+  const alignment = Math.max(1, gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number);
+  for (let index = 0; index < count; index++) {
+    const offsetsFit =
+      dynamicOffsets.length === 0 ||
+      uniforms.every((uniform, slot) => {
+        const dynamic = dynamicOffsets[index * uniforms.length + slot];
+        const offset = uniform.offset + dynamic;
+        return (
+          isUnsigned(dynamic) &&
+          offset % alignment === 0 &&
+          offset <= MAX_I32 &&
+          offset + uniform.size <= uniform.buffer.size
+        );
+      });
+    if (!offsetsFit || !canDraw(index)) return index;
+  }
+  return -1;
 }
 
 function getAddressModeValue(gl: GlContext, mode: GlCustomAddressMode): number {
@@ -1544,6 +1667,13 @@ function getGlCustomDrawTargetSize(draw: GlCustomDraw): [width: number, height: 
 function getMinFilterValue(gl: GlContext, filter: GlCustomFilterMode, mipmapFilter: GlCustomFilterMode): number {
   if (filter === 'nearest') return mipmapFilter === 'nearest' ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST_MIPMAP_LINEAR;
   return mipmapFilter === 'nearest' ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR_MIPMAP_LINEAR;
+}
+
+// The bound uniform buffers in ascending binding order, the order dynamic offsets follow.
+function getSortedGlCustomUniformBuffers(
+  bindings: Readonly<GlCustomDrawBindings>,
+): GlCustomDrawBindings['uniformBuffers'] {
+  return [...bindings.uniformBuffers].sort((left, right) => left.binding - right.binding);
 }
 
 function getStencilOperationValue(gl: GlContext, operation: GlCustomStencilOperation): number {
@@ -1742,6 +1872,43 @@ function isGlCustomTextureRegionInside(
       : descriptor.depthOrArrayLayers,
   ];
   return origin.every((start, axis) => start + extent[axis] <= level[axis]);
+}
+
+// Issues one checked non-indexed draw with the bound state.
+function issueGlCustomDraw(draw: GlCustomDraw, range: Readonly<GlCustomDrawRange>): boolean {
+  const bindings = getGlCustomDrawBindings(draw);
+  const pipeline = bindings.pipeline;
+  if (pipeline === null) return false;
+  if (range.vertexCount === 0 || range.instanceCount === 0) return true;
+  if (!bindGlCustomVertexInput(draw.gl, bindings, pipeline, 0, range.firstInstance)) return false;
+  draw.gl.drawArraysInstanced(
+    getTopologyValue(draw.gl, pipeline.descriptor.topology),
+    range.firstVertex,
+    range.vertexCount,
+    range.instanceCount,
+  );
+  return true;
+}
+
+// Issues one checked indexed draw with the bound state.
+function issueGlCustomIndexedDraw(draw: GlCustomDraw, range: Readonly<GlCustomIndexedDrawRange>): boolean {
+  const bindings = getGlCustomDrawBindings(draw);
+  const pipeline = bindings.pipeline;
+  const index = bindings.indexBuffer;
+  if (pipeline === null || index === null) return false;
+  if (range.indexCount === 0 || range.instanceCount === 0) return true;
+  const gl = draw.gl;
+  if (!bindGlCustomVertexInput(gl, bindings, pipeline, range.baseVertex, range.firstInstance)) return false;
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index.buffer.native);
+  const indexSize = index.format === 'uint16' ? 2 : 4;
+  gl.drawElementsInstanced(
+    getTopologyValue(gl, pipeline.descriptor.topology),
+    range.indexCount,
+    index.format === 'uint16' ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT,
+    index.offset + range.firstIndex * indexSize,
+    range.instanceCount,
+  );
+  return true;
 }
 
 function isUnsigned(value: number): boolean {

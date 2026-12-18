@@ -1,6 +1,8 @@
 import { vi } from 'vitest';
 
 import type {
+  GlCustomDrawRange,
+  GlCustomIndexedDrawRange,
   GlCustomRenderPipeline,
   GlCustomRenderPipelineDescriptor,
   GlCustomShaderProgram,
@@ -32,8 +34,12 @@ import {
   destroyGlCustomShaderProgram,
   destroyGlCustomTexture,
   destroyGlCustomTextureView,
+  explainGlCustomDrawBatch,
+  explainGlCustomIndexedDrawBatch,
   drawGlCustom,
+  drawGlCustomBatch,
   drawGlCustomIndexed,
+  drawGlCustomIndexedBatch,
   explainGlCustomSamplerLodBias,
   explainGlCustomShaderProgram,
   explainGlCustomTexture,
@@ -150,6 +156,14 @@ function makeStencilPipeline(state: GlRenderState): GlCustomRenderPipeline {
 }
 
 // Runs a custom draw on a caller-owned target whose depth attachment has `depthFormat`.
+function range(vertexCount: number, firstVertex: number): GlCustomDrawRange {
+  return { firstInstance: 0, firstVertex, instanceCount: 1, vertexCount };
+}
+
+function indexedRange(indexCount: number, firstIndex: number, baseVertex: number): GlCustomIndexedDrawRange {
+  return { baseVertex, firstIndex, firstInstance: 0, indexCount, instanceCount: 1 };
+}
+
 function withCallerTargetDraw(
   state: GlRenderState,
   depthFormat: GlCustomTextureFormat,
@@ -653,6 +667,56 @@ describe('drawGlCustom', () => {
   });
 });
 
+describe('drawGlCustomBatch', () => {
+  it('draws every range or none when one is refused', () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    const vertices = createGlCustomBuffer(state, 24, GlCustomBufferUsage.VERTEX)!;
+    withDraw(state, (draw) => {
+      expect(drawGlCustomBatch(draw, [range(3, 0)], [])).toBe(false);
+      setGlCustomDrawPipeline(draw, pipeline);
+      setGlCustomDrawVertexBuffer(draw, 0, vertices, 0);
+      expect(drawGlCustomBatch(draw, [range(3, 0), range(2, 1)], [])).toBe(true);
+      expect(vi.mocked(gl.drawArraysInstanced).mock.calls).toEqual([
+        [gl.TRIANGLES, 0, 3, 1],
+        [gl.TRIANGLES, 1, 2, 1],
+      ]);
+      vi.mocked(gl.drawArraysInstanced).mockClear();
+      expect(drawGlCustomBatch(draw, [range(3, 0), range(3, 1)], [])).toBe(false);
+      expect(drawGlCustomBatch(draw, [], [])).toBe(true);
+      expect(gl.drawArraysInstanced).not.toHaveBeenCalled();
+    });
+  });
+
+  it("rebinds each uniform buffer at each range's dynamic offset", () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    const vertices = createGlCustomBuffer(state, 24, GlCustomBufferUsage.VERTEX)!;
+    const uniforms = createGlCustomBuffer(state, 1024, GlCustomBufferUsage.UNIFORM)!;
+    withDraw(state, (draw) => {
+      setGlCustomDrawPipeline(draw, pipeline);
+      setGlCustomDrawVertexBuffer(draw, 0, vertices, 0);
+      expect(setGlCustomDrawUniformBuffer(draw, 3, uniforms, 256, 64)).toBe(true);
+      expect(setGlCustomDrawUniformBuffer(draw, 1, uniforms, 0, 64)).toBe(true);
+      const ranges = [range(3, 0), range(3, 0)];
+      vi.mocked(gl.bindBufferRange).mockClear();
+      // Offsets follow ascending binding order: binding 1, then binding 3, per range.
+      expect(drawGlCustomBatch(draw, ranges, new Uint32Array([0, 0, 256, 512]))).toBe(true);
+      expect(vi.mocked(gl.bindBufferRange).mock.calls.map((call) => [call[1], call[3]])).toEqual([
+        [1, 0],
+        [3, 256],
+        [1, 256],
+        [3, 768],
+      ]);
+      vi.mocked(gl.drawArraysInstanced).mockClear();
+      expect(drawGlCustomBatch(draw, ranges, new Uint32Array([0, 0, 100, 0]))).toBe(false);
+      expect(drawGlCustomBatch(draw, ranges, new Uint32Array([0, 0, 0, 768]))).toBe(false);
+      expect(drawGlCustomBatch(draw, ranges, new Uint32Array([0, 0]))).toBe(false);
+      expect(gl.drawArraysInstanced).not.toHaveBeenCalled();
+    });
+  });
+});
+
 describe('drawGlCustomIndexed', () => {
   it('checks every index against the vertex buffers before drawing', () => {
     const { gl, state } = makeState();
@@ -675,6 +739,67 @@ describe('drawGlCustomIndexed', () => {
     });
     expect(gl.drawElementsInstanced).toHaveBeenCalledTimes(2);
     expect(gl.drawElementsInstanced).toHaveBeenLastCalledWith(gl.TRIANGLES, 3, gl.UNSIGNED_SHORT, 2, 1);
+  });
+});
+
+describe('drawGlCustomIndexedBatch', () => {
+  it("checks each range's indices and needs an index buffer", () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    const vertices = createGlCustomBuffer(state, 24, GlCustomBufferUsage.VERTEX)!;
+    const indices = createGlCustomBuffer(state, 8, GlCustomBufferUsage.INDEX)!;
+    writeGlCustomBuffer(state, indices, 0, new Uint8Array(new Uint16Array([0, 1, 2, 0]).buffer));
+    withDraw(state, (draw) => {
+      setGlCustomDrawPipeline(draw, pipeline);
+      setGlCustomDrawVertexBuffer(draw, 0, vertices, 0);
+      expect(drawGlCustomIndexedBatch(draw, [indexedRange(3, 0, 0)], [])).toBe(false);
+      setGlCustomDrawIndexBuffer(draw, indices, 'uint16', 0);
+      expect(drawGlCustomIndexedBatch(draw, [indexedRange(3, 0, 0), indexedRange(3, 1, 0)], [])).toBe(true);
+      expect(gl.drawElementsInstanced).toHaveBeenCalledTimes(2);
+      // Base vertex 1 makes index 2 read vertex 3, past the 3-vertex buffer.
+      expect(drawGlCustomIndexedBatch(draw, [indexedRange(3, 0, 0), indexedRange(3, 0, 1)], [])).toBe(false);
+      expect(gl.drawElementsInstanced).toHaveBeenCalledTimes(2);
+    });
+  });
+});
+
+describe('explainGlCustomDrawBatch', () => {
+  it('names the first refused range or range zero for the whole batch', () => {
+    const { state } = makeState();
+    const pipeline = makePipeline(state);
+    const vertices = createGlCustomBuffer(state, 24, GlCustomBufferUsage.VERTEX)!;
+    withDraw(state, (draw) => {
+      expect(explainGlCustomDrawBatch(draw, [range(3, 0)], [])).toBe(0);
+      setGlCustomDrawPipeline(draw, pipeline);
+      setGlCustomDrawVertexBuffer(draw, 0, vertices, 0);
+      expect(explainGlCustomDrawBatch(draw, [], [])).toBe(-1);
+      expect(explainGlCustomDrawBatch(draw, [range(3, 0), range(1, 2)], [])).toBe(-1);
+      expect(explainGlCustomDrawBatch(draw, [range(3, 0), range(1, 2), range(2, 2)], [])).toBe(2);
+      expect(explainGlCustomDrawBatch(draw, [range(3, 0)], [0])).toBe(0);
+    });
+  });
+});
+
+describe('explainGlCustomIndexedDrawBatch', () => {
+  it('names the first range whose indices read out of range', () => {
+    const { state } = makeState();
+    const pipeline = makePipeline(state);
+    const vertices = createGlCustomBuffer(state, 24, GlCustomBufferUsage.VERTEX)!;
+    const indices = createGlCustomBuffer(state, 8, GlCustomBufferUsage.INDEX)!;
+    writeGlCustomBuffer(state, indices, 0, new Uint8Array(new Uint16Array([0, 1, 2, 0]).buffer));
+    withDraw(state, (draw) => {
+      setGlCustomDrawPipeline(draw, pipeline);
+      setGlCustomDrawVertexBuffer(draw, 0, vertices, 0);
+      expect(explainGlCustomIndexedDrawBatch(draw, [indexedRange(3, 0, 0)], [])).toBe(0);
+      setGlCustomDrawIndexBuffer(draw, indices, 'uint16', 0);
+      expect(
+        explainGlCustomIndexedDrawBatch(
+          draw,
+          [indexedRange(3, 0, 0), indexedRange(2, 2, 0), indexedRange(3, 1, 1)],
+          [],
+        ),
+      ).toBe(2);
+    });
   });
 });
 

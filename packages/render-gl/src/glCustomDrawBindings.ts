@@ -16,6 +16,7 @@ export function getGlCustomDrawBindings(draw: GlCustomDraw): GlCustomDrawBinding
       touchedDepthRange: false,
       touchedSamplerUnits: [],
       touchedUniformBindings: [],
+      uniformBuffers: [],
       vertexArray: null,
       vertexBuffers: [],
     };

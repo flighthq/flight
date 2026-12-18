@@ -423,6 +423,25 @@ pub struct GlCustomStencilFaceState {
     pub pass_operation: GlCustomStencilOperation,
 }
 
+/// One non-indexed draw of a batch (TS `GlCustomDrawRange`); see `draw_gl_custom_batch`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlCustomDrawRange {
+    pub vertex_count: u32,
+    pub instance_count: u32,
+    pub first_vertex: u32,
+    pub first_instance: u32,
+}
+
+/// One indexed draw of a batch (TS `GlCustomIndexedDrawRange`); see `draw_gl_custom_indexed_batch`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GlCustomIndexedDrawRange {
+    pub index_count: u32,
+    pub instance_count: u32,
+    pub first_index: u32,
+    pub base_vertex: i32,
+    pub first_instance: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum GlCustomIndexFormat {
@@ -1307,6 +1326,30 @@ fn attach_gl_custom_texture_layer(
     }
 }
 
+// Rebinds each uniform buffer, in ascending binding order, at its own offset plus range `index`'s
+// dynamic offsets. Nothing changes when the batch has no dynamic offsets.
+fn bind_gl_custom_dynamic_offsets(draw: &GlCustomDraw<'_>, dynamic_offsets: &[u32], index: usize) {
+    if dynamic_offsets.is_empty() {
+        return;
+    }
+    let uniforms = get_sorted_gl_custom_uniform_buffers(&draw.bindings);
+    let gl = &get_gl_custom_draw_render_state(draw).gl;
+    for (slot, (binding, buffer, offset, size)) in uniforms.iter().enumerate() {
+        let offset = offset + dynamic_offsets[index * uniforms.len() + slot] as u64;
+        // SAFETY: the buffer belongs to this context and the offset range was checked with the
+        // batch; the uniform bindings are restored when the draw ends.
+        unsafe {
+            gl.bind_buffer_range(
+                glow::UNIFORM_BUFFER,
+                *binding,
+                Some(buffer.object.buffer),
+                offset as i32,
+                *size as i32,
+            );
+        }
+    }
+}
+
 // The bound vertex buffers are attached to the draw's own vertex array; `base_vertex` and
 // `first_instance` are folded into the attribute offsets, since GL ES 3.0 has neither.
 fn bind_gl_custom_vertex_input(
@@ -1788,26 +1831,38 @@ pub fn draw_gl_custom(
     ) {
         return false;
     }
-    let Some(pipeline) = draw.bindings.pipeline.clone() else {
+    return issue_gl_custom_draw(
+        draw,
+        GlCustomDrawRange {
+            first_instance,
+            first_vertex,
+            instance_count,
+            vertex_count,
+        },
+    );
+}
+
+/// Draws every range of `ranges` with the bound state and returns true (TS `drawGlCustomBatch`).
+/// The bound state is checked once for the batch and each range exactly as `draw_gl_custom` checks
+/// it; any refused range refuses the whole batch, which then draws nothing. `dynamic_offsets` is
+/// empty, or holds one offset per bound uniform buffer (in ascending binding order) for every
+/// range: before range i draws, each uniform buffer is rebound at its own offset plus that range's
+/// dynamic offset, which keeps the offset alignment and the range inside the buffer. After the
+/// batch the uniform buffers stay bound at the last range's offsets. An empty batch draws nothing
+/// and returns true; `explain_gl_custom_draw_batch` names the first refused range.
+// flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the source range array and Uint32Array offsets
+pub fn draw_gl_custom_batch(
+    draw: &mut GlCustomDraw<'_>,
+    ranges: &[GlCustomDrawRange],
+    dynamic_offsets: &[u32],
+) -> bool {
+    let limits = get_gl_custom_draw_limits(draw);
+    if find_refused_gl_custom_draw(&draw.bindings, &limits, ranges, dynamic_offsets).is_some() {
         return false;
-    };
-    if vertex_count == 0 || instance_count == 0 {
-        return true;
     }
-    if !bind_gl_custom_vertex_input(draw, &pipeline, 0, first_instance) {
-        return false;
-    }
-    let mode = get_topology_value(pipeline.object.descriptor.topology);
-    // SAFETY: every attribute read was checked against its buffer above.
-    unsafe {
-        get_gl_custom_draw_render_state(draw)
-            .gl
-            .draw_arrays_instanced(
-                mode,
-                first_vertex as i32,
-                vertex_count as i32,
-                instance_count as i32,
-            );
+    for (index, range) in ranges.iter().enumerate() {
+        bind_gl_custom_dynamic_offsets(draw, dynamic_offsets, index);
+        issue_gl_custom_draw(draw, *range);
     }
     return true;
 }
@@ -1833,36 +1888,39 @@ pub fn draw_gl_custom_indexed(
     ) {
         return false;
     }
-    let (Some(pipeline), Some((index_buffer, format, offset))) = (
-        draw.bindings.pipeline.clone(),
-        draw.bindings.index_buffer.clone(),
-    ) else {
+    return issue_gl_custom_indexed_draw(
+        draw,
+        GlCustomIndexedDrawRange {
+            base_vertex,
+            first_index,
+            first_instance,
+            index_count,
+            instance_count,
+        },
+    );
+}
+
+/// Draws every indexed range of `ranges` with the bound state and returns true (TS
+/// `drawGlCustomIndexedBatch`). The bound state is checked once for the batch and each range
+/// exactly as `draw_gl_custom_indexed` checks it, including the vertices its indices read; any
+/// refused range refuses the whole batch, which then draws nothing. `dynamic_offsets` follows
+/// `draw_gl_custom_batch`. An empty batch draws nothing and returns true;
+/// `explain_gl_custom_indexed_draw_batch` names the first refused range.
+// flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the source range array and Uint32Array offsets
+pub fn draw_gl_custom_indexed_batch(
+    draw: &mut GlCustomDraw<'_>,
+    ranges: &[GlCustomIndexedDrawRange],
+    dynamic_offsets: &[u32],
+) -> bool {
+    let limits = get_gl_custom_draw_limits(draw);
+    if find_refused_gl_custom_indexed_draw(&draw.bindings, &limits, ranges, dynamic_offsets)
+        .is_some()
+    {
         return false;
-    };
-    if index_count == 0 || instance_count == 0 {
-        return true;
     }
-    if !bind_gl_custom_vertex_input(draw, &pipeline, base_vertex, first_instance) {
-        return false;
-    }
-    let byte_start = offset + first_index as u64 * get_index_format_size(format);
-    let gl = &get_gl_custom_draw_render_state(draw).gl;
-    let mode = get_topology_value(pipeline.object.descriptor.topology);
-    let element_type = match format {
-        GlCustomIndexFormat::Uint16 => glow::UNSIGNED_SHORT,
-        GlCustomIndexFormat::Uint32 => glow::UNSIGNED_INT,
-    };
-    // SAFETY: the element buffer is bound into the draw's own vertex array, and every index and
-    // the vertex it selects were checked above.
-    unsafe {
-        gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(index_buffer.object.buffer));
-        gl.draw_elements_instanced(
-            mode,
-            index_count as i32,
-            element_type,
-            byte_start as i32,
-            instance_count as i32,
-        );
+    for (index, range) in ranges.iter().enumerate() {
+        bind_gl_custom_dynamic_offsets(draw, dynamic_offsets, index);
+        issue_gl_custom_indexed_draw(draw, *range);
     }
     return true;
 }
@@ -1872,6 +1930,35 @@ fn enqueue_gl_custom_deletion(delete_queue: &GlDeleteQueue, deletion: GlDeletion
     if delete_queue.1.load(std::sync::atomic::Ordering::Acquire) {
         delete_queue.0.lock().unwrap().push(deletion);
     }
+}
+
+/// Explains a batch `draw_gl_custom_batch` would refuse (TS `explainGlCustomDrawBatch`): the index
+/// of the first refused range, or -1 when the batch draws. A refusal of the whole batch (no
+/// pipeline, a vertex buffer the pipeline reads left unbound, or a dynamic offset count that does
+/// not match) names range 0.
+// flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the source range array and Uint32Array offsets
+pub fn explain_gl_custom_draw_batch(
+    draw: &GlCustomDraw<'_>,
+    ranges: &[GlCustomDrawRange],
+    dynamic_offsets: &[u32],
+) -> i64 {
+    let limits = get_gl_custom_draw_limits(draw);
+    return find_refused_gl_custom_draw(&draw.bindings, &limits, ranges, dynamic_offsets)
+        .map_or(-1, |index| index as i64);
+}
+
+/// Explains a batch `draw_gl_custom_indexed_batch` would refuse (TS
+/// `explainGlCustomIndexedDrawBatch`): the index of the first refused range, or -1 when the batch
+/// draws. A refusal of the whole batch, including a missing index buffer, names range 0.
+// flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the source range array and Uint32Array offsets
+pub fn explain_gl_custom_indexed_draw_batch(
+    draw: &GlCustomDraw<'_>,
+    ranges: &[GlCustomIndexedDrawRange],
+    dynamic_offsets: &[u32],
+) -> i64 {
+    let limits = get_gl_custom_draw_limits(draw);
+    return find_refused_gl_custom_indexed_draw(&draw.bindings, &limits, ranges, dynamic_offsets)
+        .map_or(-1, |index| index as i64);
 }
 
 /// Explains whether a sampler accepts `bias` (TS `explainGlCustomSamplerLodBias`): "available" for
@@ -1968,6 +2055,99 @@ pub fn explain_gl_custom_texture(
         };
     }
     return explain(GlCustomTextureStatus::Creatable);
+}
+
+// The first refused range of a non-indexed batch, or None when it draws.
+pub(crate) fn find_refused_gl_custom_draw(
+    bindings: &GlCustomDrawBindings,
+    limits: &GlCustomDrawLimits,
+    ranges: &[GlCustomDrawRange],
+    dynamic_offsets: &[u32],
+) -> Option<usize> {
+    return find_refused_gl_custom_draw_range(
+        bindings,
+        limits,
+        ranges.len(),
+        dynamic_offsets,
+        false,
+        |index| {
+            let range = ranges[index];
+            return can_draw_gl_custom(
+                bindings,
+                range.vertex_count,
+                range.instance_count,
+                range.first_vertex,
+                range.first_instance,
+            );
+        },
+    );
+}
+
+// Checks a batch: the bound state once, then each range's dynamic offsets and `can_draw` in order.
+// A refusal of the whole batch names range 0.
+fn find_refused_gl_custom_draw_range(
+    bindings: &GlCustomDrawBindings,
+    limits: &GlCustomDrawLimits,
+    count: usize,
+    dynamic_offsets: &[u32],
+    indexed: bool,
+    can_draw: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    let uniforms = get_sorted_gl_custom_uniform_buffers(bindings);
+    let state_bound = bindings.pipeline.as_ref().is_some_and(|pipeline| {
+        (0..pipeline.object.descriptor.vertex_buffers.len())
+            .all(|slot| matches!(bindings.vertex_buffers.get(slot), Some(Some(_))))
+    }) && (!indexed || bindings.index_buffer.is_some());
+    if !state_bound
+        || (!dynamic_offsets.is_empty() && dynamic_offsets.len() != count * uniforms.len())
+    {
+        return Some(0);
+    }
+    return (0..count).find(|index| {
+        let offsets_fit = dynamic_offsets.is_empty()
+            || uniforms
+                .iter()
+                .enumerate()
+                .all(|(slot, (_, buffer, offset, size))| {
+                    let offset = offset + dynamic_offsets[index * uniforms.len() + slot] as u64;
+                    return offset.is_multiple_of(limits.uniform_offset_alignment)
+                        && offset <= i32::MAX as u64
+                        && offset
+                            .checked_add(*size)
+                            .is_some_and(|end| end <= buffer.object.size);
+                });
+        return !offsets_fit || !can_draw(*index);
+    });
+}
+
+// The first refused range of an indexed batch, or None when it draws.
+pub(crate) fn find_refused_gl_custom_indexed_draw(
+    bindings: &GlCustomDrawBindings,
+    limits: &GlCustomDrawLimits,
+    ranges: &[GlCustomIndexedDrawRange],
+    dynamic_offsets: &[u32],
+) -> Option<usize> {
+    return find_refused_gl_custom_draw_range(
+        bindings,
+        limits,
+        ranges.len(),
+        dynamic_offsets,
+        true,
+        |index| {
+            let range = ranges[index];
+            return can_draw_gl_custom_indexed(
+                bindings,
+                range.index_count,
+                range.instance_count,
+                range.first_index,
+                range.base_vertex,
+                range.first_instance,
+            );
+        },
+    );
 }
 
 /// Renders mip levels 1 and up of every layer from level 0. The texture must have its full chain
@@ -2169,6 +2349,15 @@ fn get_index_format_size(format: GlCustomIndexFormat) -> u64 {
         GlCustomIndexFormat::Uint16 => 2,
         GlCustomIndexFormat::Uint32 => 4,
     };
+}
+
+// The bound uniform buffers in ascending binding order, the order dynamic offsets follow.
+fn get_sorted_gl_custom_uniform_buffers(
+    bindings: &GlCustomDrawBindings,
+) -> Vec<(u32, GlCustomBuffer, u64, u64)> {
+    let mut uniforms = bindings.uniform_buffers.clone();
+    uniforms.sort_by_key(|(binding, _, _, _)| *binding);
+    return uniforms;
 }
 
 fn get_stencil_operation_value(operation: GlCustomStencilOperation) -> u32 {
@@ -2528,6 +2717,84 @@ fn is_gl_custom_texture_region_inside(
     });
 }
 
+// Issues one checked non-indexed draw with the bound state.
+fn issue_gl_custom_draw(draw: &mut GlCustomDraw<'_>, range: GlCustomDrawRange) -> bool {
+    let GlCustomDrawRange {
+        vertex_count,
+        instance_count,
+        first_vertex,
+        first_instance,
+    } = range;
+    let Some(pipeline) = draw.bindings.pipeline.clone() else {
+        return false;
+    };
+    if vertex_count == 0 || instance_count == 0 {
+        return true;
+    }
+    if !bind_gl_custom_vertex_input(draw, &pipeline, 0, first_instance) {
+        return false;
+    }
+    let mode = get_topology_value(pipeline.object.descriptor.topology);
+    // SAFETY: every attribute read was checked against its buffer above.
+    unsafe {
+        get_gl_custom_draw_render_state(draw)
+            .gl
+            .draw_arrays_instanced(
+                mode,
+                first_vertex as i32,
+                vertex_count as i32,
+                instance_count as i32,
+            );
+    }
+    return true;
+}
+
+// Issues one checked indexed draw with the bound state.
+fn issue_gl_custom_indexed_draw(
+    draw: &mut GlCustomDraw<'_>,
+    range: GlCustomIndexedDrawRange,
+) -> bool {
+    let GlCustomIndexedDrawRange {
+        index_count,
+        instance_count,
+        first_index,
+        base_vertex,
+        first_instance,
+    } = range;
+    let (Some(pipeline), Some((index_buffer, format, offset))) = (
+        draw.bindings.pipeline.clone(),
+        draw.bindings.index_buffer.clone(),
+    ) else {
+        return false;
+    };
+    if index_count == 0 || instance_count == 0 {
+        return true;
+    }
+    if !bind_gl_custom_vertex_input(draw, &pipeline, base_vertex, first_instance) {
+        return false;
+    }
+    let byte_start = offset + first_index as u64 * get_index_format_size(format);
+    let gl = &get_gl_custom_draw_render_state(draw).gl;
+    let mode = get_topology_value(pipeline.object.descriptor.topology);
+    let element_type = match format {
+        GlCustomIndexFormat::Uint16 => glow::UNSIGNED_SHORT,
+        GlCustomIndexFormat::Uint32 => glow::UNSIGNED_INT,
+    };
+    // SAFETY: the element buffer is bound into the draw's own vertex array, and every index and
+    // the vertex it selects were checked above.
+    unsafe {
+        gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(index_buffer.object.buffer));
+        gl.draw_elements_instanced(
+            mode,
+            index_count as i32,
+            element_type,
+            byte_start as i32,
+            instance_count as i32,
+        );
+    }
+    return true;
+}
+
 // Packs texels read as RGBA bytes or RGBA floats into a format's own texel layout.
 fn pack_gl_custom_texels(format: GlCustomTextureFormat, read: &[u8], out: &mut [u8]) {
     match format {
@@ -2641,6 +2908,23 @@ pub fn read_gl_custom_texture(
         gl.delete_framebuffer(framebuffer);
     }
     return true;
+}
+
+// Records a uniform buffer binding in a draw's or recorder's bindings, replacing the binding's
+// previous buffer, so a batch knows the uniform buffers its dynamic offsets apply to.
+pub(crate) fn record_gl_custom_uniform_buffer(
+    bindings: &mut GlCustomDrawBindings,
+    binding: u32,
+    buffer: &GlCustomBuffer,
+    offset: u64,
+    size: u64,
+) {
+    bindings
+        .uniform_buffers
+        .retain(|(known, _, _, _)| *known != binding);
+    bindings
+        .uniform_buffers
+        .push((binding, buffer.clone(), offset, size));
 }
 
 /// Restores the bindings a custom draw's commands made outside Flight's tracked bracket: sampler
@@ -2924,13 +3208,8 @@ pub fn set_gl_custom_draw_uniform_buffer(
             size as i32,
         );
     }
+    record_gl_custom_uniform_buffer(&mut draw.bindings, binding, buffer, offset, size);
     let bindings = &mut draw.bindings;
-    bindings
-        .uniform_buffers
-        .retain(|(known, _, _, _)| *known != binding);
-    bindings
-        .uniform_buffers
-        .push((binding, buffer.clone(), offset, size));
     if !bindings.touched_uniform_bindings.contains(&binding) {
         bindings.touched_uniform_bindings.push(binding);
     }

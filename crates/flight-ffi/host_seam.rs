@@ -2148,6 +2148,8 @@ pub const SDL_GL_TOKEN_CARRIERS: &[(&str, &str, &str, &str)] = &[
 pub const SDL_GL_TOKEN_ONLY_RECORDS: &[&str] = &[
     "GlCustomBlendComponent",
     "GlCustomBlendState",
+    "GlCustomDrawRange",
+    "GlCustomIndexedDrawRange",
     "GlCustomRenderPipelineDescriptor",
     "GlCustomStencilFaceState",
     "GlCustomVertexAttribute",
@@ -4363,12 +4365,63 @@ pub unsafe extern "C" fn flight_draw_gl_custom(draw: *mut FfiGlCustomDraw, verte
 }"#,
     },
     HostWrapper {
+        name: "flight_draw_gl_custom_batch",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records a batch of range_count non-indexed draws and returns true. ranges holds four uint32 values per draw: vertex_count, instance_count, first_vertex, first_instance. The bound state is checked once and every draw as flight_draw_gl_custom checks it; one refused draw refuses the whole batch. dynamic_offsets is NULL with offset_count 0, or holds one offset per recorded uniform buffer (ascending binding order) for every draw, added to that buffer's offset before the draw, which keeps it aligned and inside the buffer. An empty batch returns true. A NULL, forged, stale, other-thread or ended token, a NULL array with a non-zero count, or a batch those checks refuse, returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_draw_gl_custom_batch(draw: *mut FfiGlCustomDraw, ranges: *const u32, range_count: usize, dynamic_offsets: *const u32, offset_count: usize) -> bool {
+    let Some(values) = range_count.checked_mul(4).and_then(|len| unsafe { ffi_gl_custom_u32_slice(ranges, len) }) else {
+        return false;
+    };
+    let Some(offsets) = (unsafe { ffi_gl_custom_u32_slice(dynamic_offsets, offset_count) }) else {
+        return false;
+    };
+    let draws: Vec<flight_sdk::GlCustomDrawRange> = values
+        .chunks_exact(4)
+        .map(|value| flight_sdk::GlCustomDrawRange { vertex_count: value[0], instance_count: value[1], first_vertex: value[2], first_instance: value[3] })
+        .collect();
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::draw_gl_custom_draw_recorder_batch(recorder, &draws, offsets)).unwrap_or(false);
+}
+
+/// Borrows `len` u32 values from C, or an empty slice for a NULL pointer with length 0; a NULL
+/// pointer with a non-zero length is refused.
+unsafe fn ffi_gl_custom_u32_slice<'a>(values: *const u32, len: usize) -> Option<&'a [u32]> {
+    if len == 0 {
+        return Some(&[]);
+    }
+    if values.is_null() || len > isize::MAX as usize / 4 {
+        return None;
+    }
+    // SAFETY: C passes `len` readable, aligned u32 values that outlive this call.
+    return Some(unsafe { std::slice::from_raw_parts(values, len) });
+}"#,
+    },
+    HostWrapper {
         name: "flight_draw_gl_custom_indexed",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Records an indexed draw of index_count indices from first_index, each offset by base_vertex, and instance_count instances from first_instance and returns true. Besides the checks of flight_draw_gl_custom, an index buffer must be recorded that holds every index read, and every vertex an index selects must lie inside the vertex buffers; the indices are checked again against the buffer's contents when the draw ends. A NULL, forged, stale, other-thread or ended token, or a draw those checks refuse, returns false and records nothing."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_draw_gl_custom_indexed(draw: *mut FfiGlCustomDraw, index_count: u32, instance_count: u32, first_index: u32, base_vertex: i32, first_instance: u32) -> bool {
     return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::draw_gl_custom_draw_recorder_indexed(recorder, index_count, instance_count, first_index, base_vertex, first_instance)).unwrap_or(false);
+}"#,
+    },
+    HostWrapper {
+        name: "flight_draw_gl_custom_indexed_batch",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Records a batch of range_count indexed draws and returns true. ranges holds five uint32 values per draw: index_count, instance_count, first_index, base_vertex (the bits of an int32), first_instance. The bound state is checked once and every draw as flight_draw_gl_custom_indexed checks it, including the vertices its indices select; one refused draw refuses the whole batch, and the indices are checked again when the draw ends. dynamic_offsets follows flight_draw_gl_custom_batch. An empty batch returns true. A NULL, forged, stale, other-thread or ended token, a NULL array with a non-zero count, or a batch those checks refuse, returns false and records nothing."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_draw_gl_custom_indexed_batch(draw: *mut FfiGlCustomDraw, ranges: *const u32, range_count: usize, dynamic_offsets: *const u32, offset_count: usize) -> bool {
+    let Some(values) = range_count.checked_mul(5).and_then(|len| unsafe { ffi_gl_custom_u32_slice(ranges, len) }) else {
+        return false;
+    };
+    let Some(offsets) = (unsafe { ffi_gl_custom_u32_slice(dynamic_offsets, offset_count) }) else {
+        return false;
+    };
+    let draws: Vec<flight_sdk::GlCustomIndexedDrawRange> = values
+        .chunks_exact(5)
+        .map(|value| flight_sdk::GlCustomIndexedDrawRange { index_count: value[0], instance_count: value[1], first_index: value[2], base_vertex: value[3] as i32, first_instance: value[4] })
+        .collect();
+    return ffi_with_gl_custom_draw_recorder(draw, |recorder| flight_sdk::draw_gl_custom_draw_recorder_indexed_batch(recorder, &draws, offsets)).unwrap_or(false);
 }"#,
     },
     HostWrapper {
