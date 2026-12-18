@@ -14,9 +14,11 @@ import {
   appendGlCustomRenderPipelineUniformBlock,
   appendGlCustomRenderPipelineVertexAttribute,
   appendGlCustomRenderPipelineVertexBuffer,
+  createGlAttachmentTexture,
   createGlCustomBuffer,
   createGlCustomRenderPipeline,
   createGlCustomRenderPipelineDescriptor,
+  createGlCustomRenderTarget,
   createGlCustomSampler,
   createGlCustomSamplerDescriptor,
   createGlCustomShaderProgram,
@@ -35,6 +37,7 @@ import {
   explainGlCustomTexture,
   generateGlCustomTextureMipmaps,
   getGlCustomTextureDescriptor,
+  getGlCustomTextureSampleCount,
   setGlCustomDrawBlendConstant,
   setGlCustomDrawIndexBuffer,
   setGlCustomDrawPipeline,
@@ -94,6 +97,17 @@ function makeState(): { gl: WebGL2RenderingContext; state: GlRenderState } {
   vi.mocked(gl.getUniformBlockIndex).mockImplementation((_, name) => (name === 'Globals' ? 0 : gl.INVALID_INDEX));
   vi.mocked(gl.getUniformLocation).mockImplementation((_, name) => (name === 'missing' ? null : {}));
   return { gl, state };
+}
+
+// A render state whose context stores 4 samples and completes every framebuffer.
+function makeAttachmentState(): { gl: WebGL2RenderingContext; state: GlRenderState } {
+  const made = makeState();
+  const base = vi.mocked(made.gl.getParameter).getMockImplementation()!;
+  vi.mocked(made.gl.getParameter).mockImplementation((parameter: number) =>
+    parameter === made.gl.MAX_SAMPLES ? 4 : base(parameter),
+  );
+  vi.mocked(made.gl.checkFramebufferStatus).mockReturnValue(made.gl.FRAMEBUFFER_COMPLETE);
+  return made;
 }
 
 // A render state whose context reports BPTC (BC6H, BC7) compression and no other family.
@@ -184,6 +198,42 @@ describe('appendGlCustomRenderPipelineVertexBuffer', () => {
   });
 });
 
+describe('createGlAttachmentTexture', () => {
+  it('stores a sampleable texture or a renderbuffer by format and sample count', () => {
+    const { gl, state } = makeAttachmentState();
+    const color = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 1)!;
+    expect(gl.texStorage2D).toHaveBeenLastCalledWith(gl.TEXTURE_2D, 1, gl.RGBA8, 8, 4);
+    expect(createGlCustomTextureView(color, 0, 1)).not.toBeNull();
+    const depth = createGlAttachmentTexture(state, 8, 4, 'depth24plus', 1)!;
+    expect(gl.texStorage2D).toHaveBeenLastCalledWith(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 8, 4);
+    expect(createGlCustomTextureView(depth, 0, 1)).not.toBeNull();
+    const stencil = createGlAttachmentTexture(state, 8, 4, 'stencil8', 1)!;
+    expect(gl.renderbufferStorageMultisample).toHaveBeenLastCalledWith(gl.RENDERBUFFER, 0, gl.STENCIL_INDEX8, 8, 4);
+    expect(createGlCustomTextureView(stencil, 0, 1)).toBeNull();
+    const multisampled = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 4)!;
+    expect(gl.renderbufferStorageMultisample).toHaveBeenLastCalledWith(gl.RENDERBUFFER, 4, gl.RGBA8, 8, 4);
+    expect(multisampled.sampleCount).toBe(4);
+    expect(multisampled.native).toBeNull();
+    expect(createGlCustomTextureView(multisampled, 0, 1)).toBeNull();
+    expect(writeGlCustomTexture(state, multisampled, 0, [0, 0, 0], [8, 4, 1], new Uint8Array(128))).toBe(false);
+    destroyGlCustomTexture(multisampled);
+    expect(gl.deleteRenderbuffer).toHaveBeenCalledWith(multisampled.renderbuffer);
+  });
+
+  it('refuses a compressed format, an unsupported sample count or an empty extent', () => {
+    const { state } = makeAttachmentState();
+    expect(createGlAttachmentTexture(state, 8, 4, 'bc1-rgba-unorm', 1)).toBeNull();
+    expect(createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 2)).toBeNull();
+    expect(createGlAttachmentTexture(state, 0, 4, 'rgba8unorm', 1)).toBeNull();
+    const { gl, state: oneSample } = makeState();
+    const base = vi.mocked(gl.getParameter).getMockImplementation()!;
+    vi.mocked(gl.getParameter).mockImplementation((parameter: number) =>
+      parameter === gl.MAX_SAMPLES ? 1 : base(parameter),
+    );
+    expect(createGlAttachmentTexture(oneSample, 8, 4, 'rgba8unorm', 4)).toBeNull();
+  });
+});
+
 describe('createGlCustomBuffer', () => {
   it('allocates through the copy-write target and refuses bad sizes and usages', () => {
     const { gl, state } = makeState();
@@ -269,6 +319,58 @@ describe('createGlCustomRenderPipelineDescriptor', () => {
       expect(drawGlCustom(draw, 3, 1, 0, 0)).toBe(true);
     });
     expect(gl.drawArraysInstanced).toHaveBeenCalledWith(gl.TRIANGLES, 0, 3, 1);
+  });
+});
+
+describe('createGlCustomRenderTarget', () => {
+  it('attaches single-sampled caller textures and samples the colour', () => {
+    const { gl, state } = makeAttachmentState();
+    const color = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 1)!;
+    const depth = createGlAttachmentTexture(state, 8, 4, 'depth24plus-stencil8', 1)!;
+    vi.mocked(gl.framebufferTexture2D).mockClear();
+    const target = createGlCustomRenderTarget(state, color, depth, null)!;
+    expect(vi.mocked(gl.framebufferTexture2D).mock.calls.map((call) => call[1])).toEqual([
+      gl.COLOR_ATTACHMENT0,
+      gl.DEPTH_STENCIL_ATTACHMENT,
+    ]);
+    expect(target.callerOwned).toBe(true);
+    expect(target.texture).toBe(color.native);
+    expect(target.depthTexture).toBe(depth.native);
+    expect(target.resolveFramebuffer).toBeNull();
+  });
+
+  it('resolves a multisampled target into its resolve texture', () => {
+    const { gl, state } = makeAttachmentState();
+    const color = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 4)!;
+    const depth = createGlAttachmentTexture(state, 8, 4, 'depth24plus-stencil8', 4)!;
+    const resolve = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 1)!;
+    const target = createGlCustomRenderTarget(state, color, depth, resolve)!;
+    expect(gl.framebufferRenderbuffer).toHaveBeenCalledTimes(2);
+    expect(target.texture).toBe(resolve.native);
+    expect(target.colorRenderbuffers).toEqual([color.renderbuffer]);
+    expect(target.resolveFramebuffer).not.toBeNull();
+    expect(target.sampleCount).toBe(4);
+  });
+
+  it('refuses mismatched attachments and an incomplete framebuffer', () => {
+    const { gl, state } = makeAttachmentState();
+    const color = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 1)!;
+    const depth = createGlAttachmentTexture(state, 8, 4, 'depth24plus', 1)!;
+    const wide = createGlAttachmentTexture(state, 16, 4, 'depth24plus', 1)!;
+    const color4 = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 4)!;
+    const depth4 = createGlAttachmentTexture(state, 8, 4, 'depth24plus', 4)!;
+    const resolveR8 = createGlAttachmentTexture(state, 8, 4, 'r8unorm', 1)!;
+    expect(createGlCustomRenderTarget(state, depth, depth, null)).toBeNull();
+    expect(createGlCustomRenderTarget(state, color, color, null)).toBeNull();
+    expect(createGlCustomRenderTarget(state, color, wide, null)).toBeNull();
+    expect(createGlCustomRenderTarget(state, color, depth4, null)).toBeNull();
+    expect(createGlCustomRenderTarget(state, color4, depth4, null)).toBeNull();
+    expect(createGlCustomRenderTarget(state, color, depth, color)).toBeNull();
+    expect(createGlCustomRenderTarget(state, color4, depth4, resolveR8)).toBeNull();
+    vi.mocked(gl.checkFramebufferStatus).mockReturnValue(0);
+    vi.mocked(gl.deleteFramebuffer).mockClear();
+    expect(createGlCustomRenderTarget(state, color, depth, null)).toBeNull();
+    expect(gl.deleteFramebuffer).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -527,6 +629,7 @@ describe('explainGlCustomTexture', () => {
     expect(status('2d', 'bc1-rgba-unorm', 6, 8, 1, 1)).toBe('unaligned-compressed-extent');
     expect(status('2d', 'astc-5x4-unorm', 10, 8, 1, 1)).toBe('missing-compression');
     expect(status('2d', 'astc-5x4-unorm', 8, 8, 1, 1)).toBe('unaligned-compressed-extent');
+    expect(status('2d', 'depth24plus', 8, 8, 1, 1)).toBe('attachment-only-format');
   });
 
   it('names the compression family a missing format needs', () => {
@@ -569,6 +672,14 @@ describe('getGlCustomTextureDescriptor', () => {
     expect(descriptor).toEqual(createGlCustomTextureDescriptor('cube', 'rgba8unorm', 8, 8, 6, 2));
     descriptor.width = 1;
     expect(texture.descriptor.width).toBe(8);
+  });
+});
+
+describe('getGlCustomTextureSampleCount', () => {
+  it('reports one for a sampled texture and four for a multisampled attachment', () => {
+    const { state } = makeAttachmentState();
+    expect(getGlCustomTextureSampleCount(makeTexture(state, '2d', 1, 1)!)).toBe(1);
+    expect(getGlCustomTextureSampleCount(createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 4)!)).toBe(4);
   });
 });
 

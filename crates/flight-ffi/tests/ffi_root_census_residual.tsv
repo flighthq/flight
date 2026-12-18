@@ -210,9 +210,11 @@ render-gl	clearGlRenderTargetAttachments	unscanned_crate
 render-gl	clearGlRenderTexture	unscanned_crate
 render-gl	createExternalGlTexture	unscanned_crate
 render-gl	createGlCubeRenderTarget	unscanned_crate
+render-gl	createGlAttachmentTexture	unscanned_crate
 render-gl	createGlCustomBuffer	unscanned_crate
 render-gl	createGlCustomRenderPipeline	unscanned_crate
 render-gl	createGlCustomRenderPipelineDescriptor	unscanned_crate
+render-gl	createGlCustomRenderTarget	unscanned_crate
 render-gl	createGlCustomSampler	unscanned_crate
 render-gl	createGlCustomSamplerDescriptor	unscanned_crate
 render-gl	createGlCustomShaderProgram	unscanned_crate
@@ -252,6 +254,7 @@ render-gl	explainGlTextureResolution	unscanned_crate
 render-gl	generateGlCustomTextureMipmaps	unscanned_crate
 render-gl	getGlCurrentRenderPass	unscanned_crate
 render-gl	getGlCustomTextureDescriptor	unscanned_crate
+render-gl	getGlCustomTextureSampleCount	unscanned_crate
 render-gl	getGlQuadMaterialRenderer	unscanned_crate
 render-gl	isGlRenderTargetFormatSupported	unscanned_crate
 render-gl	popGlRenderState	unscanned_crate

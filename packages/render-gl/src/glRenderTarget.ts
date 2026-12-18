@@ -20,6 +20,7 @@ import type {
   GlScreenRenderTarget,
   GlTextureRenderTarget,
 } from './contract.render-gl-types.ts';
+import { destroyGlCustomTexture } from './glCustomDrawResources.ts';
 import { bindGlTextureRealization, drawGlQuad, useGlProgram } from './glDraw.ts';
 import { getGlRenderStateRuntime } from './glRenderState.ts';
 import { setGlAttributes, setGlBaseUniforms, setGlMatrixFromTransform } from './glShader.ts';
@@ -130,6 +131,11 @@ export function destroyGlTextureRenderTarget(target: GlTextureRenderTarget): voi
   const gl = target.gl;
   gl.deleteFramebuffer(target.framebuffer);
   if (target.resolveFramebuffer) gl.deleteFramebuffer(target.resolveFramebuffer);
+  if (target.callerOwned) {
+    for (const texture of target.callerAttachments) destroyGlCustomTexture(texture);
+    target.callerAttachments = [];
+    return;
+  }
   for (const texture of target.textures) gl.deleteTexture(texture);
   for (const rb of target.colorRenderbuffers) gl.deleteRenderbuffer(rb);
   if (target.depthTexture) gl.deleteTexture(target.depthTexture);
@@ -211,6 +217,8 @@ export function initializeGlTextureRenderTarget(
   target.depthTexture = storage.depthTexture;
   target.colorRenderbuffers = storage.colorRenderbuffers;
   target.depthStencilRenderbuffer = storage.depthStencilRenderbuffer;
+  target.callerOwned = false;
+  target.callerAttachments = [];
 }
 
 export function isGlRenderTargetFormatSupported(state: GlRenderState, format: RenderTargetFormat): boolean {
@@ -224,6 +232,9 @@ export function resizeGlTextureRenderTarget(
   width: number,
   height: number,
 ): void {
+  if (target.callerOwned) {
+    throw new Error("resizeGlTextureRenderTarget: a caller-owned target keeps its caller textures' extent");
+  }
   const requested = resolveRenderTargetDescriptor({
     ...target.requestedAxes,
     width,

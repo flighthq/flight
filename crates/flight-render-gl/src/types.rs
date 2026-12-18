@@ -837,6 +837,11 @@ pub struct GlTextureRenderTarget {
     pub depth_stencil_renderbuffer: Option<NativeRenderbuffer>,
     pub delete_queue: GlDeleteQueue,
     pub destroyed: bool,
+    /// Whether the attachments are caller textures (`create_gl_custom_render_target`): the target
+    /// then owns only its framebuffers, holds the caller textures until it is dropped, and cannot
+    /// be resized.
+    pub caller_owned: bool,
+    pub(crate) caller_attachments: Vec<crate::GlCustomTexture>,
 }
 
 pub struct GlTextureRenderTargetStorage {
@@ -1333,6 +1338,9 @@ impl Drop for GlTextureRenderTarget {
         queue.push(GlDeletion::Framebuffer(self.framebuffer));
         if let Some(framebuffer) = self.resolve_framebuffer {
             queue.push(GlDeletion::Framebuffer(framebuffer));
+        }
+        if self.caller_owned {
+            return;
         }
         queue.extend(self.textures.iter().copied().map(GlDeletion::Texture));
         if let Some(texture) = self.depth_texture {

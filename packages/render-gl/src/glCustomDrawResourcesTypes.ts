@@ -118,7 +118,13 @@ export type GlCustomTextureFormat =
   | 'astc-12x10-unorm'
   | 'astc-12x10-unorm-srgb'
   | 'astc-12x12-unorm'
-  | 'astc-12x12-unorm-srgb';
+  | 'astc-12x12-unorm-srgb'
+  | 'depth16unorm'
+  | 'depth24plus'
+  | 'depth24plus-stencil8'
+  | 'depth32float'
+  | 'depth32float-stencil8'
+  | 'stencil8';
 
 // The block compression family a texture format needs: S3TC (BC1 to BC3), RGTC (BC4, BC5), BPTC (BC6H,
 // BC7), ETC (ETC2 and EAC) and ASTC.
@@ -128,8 +134,10 @@ export type GlCustomTextureCompression = 'astc' | 'bptc' | 'etc' | 'none' | 'rgt
 // 'invalid-shape' (the layer count does not suit the dimension, or a cube is not square),
 // 'invalid-extent' (a side is zero or over the size limit), 'invalid-mip-level-count',
 // 'compressed-dimension' (a block-compressed 3D texture), 'unaligned-compressed-extent' (a side that is
-// not a whole number of blocks) or 'missing-compression' (the context lacks the format's family).
+// not a whole number of blocks), 'missing-compression' (the context lacks the format's family) or
+// 'attachment-only-format' (a depth or stencil format, which only createGlAttachmentTexture takes).
 export type GlCustomTextureStatus =
+  | 'attachment-only-format'
   | 'compressed-dimension'
   | 'creatable'
   | 'invalid-extent'
@@ -220,11 +228,15 @@ export interface GlCustomTextureDescriptor {
   width: number;
 }
 
-// A caller-owned GL texture with immutable storage.
+// A caller-owned GL texture with immutable storage. An attachment texture no shader samples (a
+// multisampled one, or stencil8, which WebGL 2 cannot store as a texture) is a renderbuffer instead:
+// `native` is then null and `renderbuffer` holds it.
 export interface GlCustomTexture {
   readonly descriptor: Readonly<GlCustomTextureDescriptor>;
   readonly gl: GlContext;
-  readonly native: WebGLTexture;
+  readonly native: WebGLTexture | null;
+  readonly renderbuffer: WebGLRenderbuffer | null;
+  readonly sampleCount: number;
 }
 
 // A range of mip levels of a caller texture, sampled with the texture's own dimension. WebGL 2 has no

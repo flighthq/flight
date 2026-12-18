@@ -12,15 +12,22 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
-use glow::{HasContext, NativeBuffer, NativeProgram, NativeSampler, NativeTexture};
+use flight_entity::EntityRuntimeSlot;
+use flight_render::{RenderTargetAxes, RenderTargetDepth, RenderTargetFormat};
+use flight_texture::RenderTargetColorSpace;
+
+use glow::{
+    HasContext, NativeBuffer, NativeProgram, NativeRenderbuffer, NativeSampler, NativeTexture,
+};
 
 use flight_texture_formats::TextureContainerFormat;
 
 use crate::gl_compressed_texture::get_gl_astc_srgb_format;
 use crate::{
-    GlCustomDraw, GlDeleteQueue, GlDeletion, GlRenderState, create_gl_program,
-    get_gl_compressed_texture_format, get_gl_custom_draw_render_state,
+    GlCustomDraw, GlDeleteQueue, GlDeletion, GlRenderState, GlTextureRenderTarget,
+    create_gl_program, get_gl_compressed_texture_format, get_gl_custom_draw_render_state,
 };
 
 /// The uses a caller buffer is read as (TS `GlCustomBufferUsage`), combined with `|`. An index
@@ -146,6 +153,12 @@ pub enum GlCustomTextureFormat {
     Astc12x10UnormSrgb,
     Astc12x12Unorm,
     Astc12x12UnormSrgb,
+    Depth16Unorm,
+    Depth24Plus,
+    Depth24PlusStencil8,
+    Depth32Float,
+    Depth32FloatStencil8,
+    Stencil8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,6 +202,8 @@ pub enum GlCustomTextureStatus {
     UnalignedCompressedExtent,
     /// A block-compressed format whose compression family the context does not report.
     MissingCompression,
+    /// A depth or stencil format, which only `create_gl_attachment_texture` takes.
+    AttachmentOnlyFormat,
 }
 
 /// Why `create_gl_custom_texture` would refuse a descriptor (TS `GlCustomTextureExplanation`).
@@ -449,13 +464,109 @@ struct GlCustomSamplerObject {
 struct GlCustomTextureObject {
     delete_queue: GlDeleteQueue,
     descriptor: GlCustomTextureDescriptor,
-    texture: NativeTexture,
+    sample_count: u32,
+    storage: GlCustomTextureStorage,
+}
+
+// A sampleable texture, or a renderbuffer for an attachment no shader samples: a multisampled one,
+// or stencil8, which WebGL 2 cannot store as a texture.
+#[derive(Clone, Copy)]
+enum GlCustomTextureStorage {
+    Renderbuffer(NativeRenderbuffer),
+    Texture(NativeTexture),
 }
 
 struct GlCustomPipelineObject {
     descriptor: GlCustomRenderPipelineDescriptor,
     sampler_locations: Vec<(glow::NativeUniformLocation, u32)>,
     uniform_block_indices: Vec<(u32, u32)>,
+}
+
+/// Creates a 2D texture for one attachment of a caller-owned render target (TS
+/// `createGlAttachmentTexture`): a renderable colour format, or a depth or stencil format, with one
+/// mip level and a sample count of 1 or 4. A single-sampled colour or depth texture can also be
+/// viewed and sampled; a multisampled one, or stencil8, is stored as a renderbuffer that only a
+/// render target uses. A block-compressed format, another sample count, an empty or oversized
+/// extent, or a sample count the context cannot store returns None.
+pub fn create_gl_attachment_texture(
+    state: &GlRenderState,
+    width: u32,
+    height: u32,
+    format: GlCustomTextureFormat,
+    sample_count: u32,
+) -> Option<GlCustomTexture> {
+    let internal_format = match get_depth_stencil_format_values(format) {
+        Some((internal_format, _)) => internal_format,
+        None => get_texture_format_values(format)?.0,
+    };
+    let gl = &state.gl;
+    // SAFETY: limit queries on the owning thread.
+    let (max_size, max_samples) = unsafe {
+        (
+            gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE).max(0) as u32,
+            gl.get_parameter_i32(glow::MAX_SAMPLES).max(0) as u32,
+        )
+    };
+    if width == 0
+        || height == 0
+        || width > max_size
+        || height > max_size
+        || !(sample_count == 1 || sample_count == 4)
+        || sample_count > max_samples.max(1)
+    {
+        return None;
+    }
+    let renderbuffer = sample_count > 1 || format == GlCustomTextureFormat::Stencil8;
+    // SAFETY: the storage is created and allocated on the owning thread; the previous binding of
+    // its target is restored.
+    let storage = unsafe {
+        if renderbuffer {
+            let renderbuffer = gl.create_renderbuffer().ok()?;
+            let previous = gl.get_parameter_renderbuffer(glow::RENDERBUFFER_BINDING);
+            gl.bind_renderbuffer(glow::RENDERBUFFER, Some(renderbuffer));
+            gl.renderbuffer_storage_multisample(
+                glow::RENDERBUFFER,
+                if sample_count > 1 {
+                    sample_count as i32
+                } else {
+                    0
+                },
+                internal_format,
+                width as i32,
+                height as i32,
+            );
+            gl.bind_renderbuffer(glow::RENDERBUFFER, previous);
+            GlCustomTextureStorage::Renderbuffer(renderbuffer)
+        } else {
+            let texture = gl.create_texture().ok()?;
+            let previous = gl.get_parameter_texture(glow::TEXTURE_BINDING_2D);
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            gl.tex_storage_2d(
+                glow::TEXTURE_2D,
+                1,
+                internal_format,
+                width as i32,
+                height as i32,
+            );
+            gl.bind_texture(glow::TEXTURE_2D, previous);
+            GlCustomTextureStorage::Texture(texture)
+        }
+    };
+    return Some(GlCustomTexture {
+        object: Rc::new(GlCustomTextureObject {
+            delete_queue: get_delete_queue(state),
+            descriptor: GlCustomTextureDescriptor {
+                depth_or_array_layers: 1,
+                dimension: GlCustomTextureDimension::D2,
+                format,
+                height,
+                mip_level_count: 1,
+                width,
+            },
+            sample_count,
+            storage,
+        }),
+    });
 }
 
 /// Creates a zero-initialized buffer of `size` bytes. `usage` is a non-empty set of the
@@ -593,6 +704,166 @@ pub fn create_gl_custom_render_pipeline_descriptor(
         uniform_blocks: Vec::new(),
         vertex_buffers: Vec::new(),
     };
+}
+
+/// Creates a render target whose attachments are caller textures (TS `createGlCustomRenderTarget`),
+/// so a pass begun on it draws into them with its own clear values and the caller samples the
+/// result or composites it with `draw_gl_texture_render_target_result`. `color` is a renderable
+/// colour texture, `depth_stencil` a depth or stencil texture, both 2D with one layer, one mip level,
+/// the same extent and the same sample count. A multisampled target needs `resolve`, a
+/// single-sampled colour texture of the same format and extent that the target resolves into and
+/// samples from; a single-sampled one takes none. The target holds the textures until it is
+/// dropped and never deletes them. A texture from another context, a mismatch, or a framebuffer the
+/// context cannot complete returns None.
+pub fn create_gl_custom_render_target(
+    state: &GlRenderState,
+    color: &GlCustomTexture,
+    depth_stencil: &GlCustomTexture,
+    resolve: Option<&GlCustomTexture>,
+) -> Option<GlTextureRenderTarget> {
+    let queue = get_delete_queue(state);
+    let attachments: Vec<&GlCustomTexture> = [Some(color), Some(depth_stencil), resolve]
+        .into_iter()
+        .flatten()
+        .collect();
+    let single_level_2d = |texture: &GlCustomTexture| {
+        let descriptor = texture.object.descriptor;
+        return Arc::ptr_eq(&texture.object.delete_queue.0, &queue.0)
+            && descriptor.dimension == GlCustomTextureDimension::D2
+            && descriptor.depth_or_array_layers == 1
+            && descriptor.mip_level_count == 1;
+    };
+    let color_descriptor = color.object.descriptor;
+    let depth_descriptor = depth_stencil.object.descriptor;
+    let sample_count = color.object.sample_count;
+    let (_, has_stencil) = get_depth_stencil_format_values(depth_descriptor.format)?;
+    get_texture_format_values(color_descriptor.format)?;
+    if !attachments.iter().all(|texture| single_level_2d(texture))
+        || depth_descriptor.width != color_descriptor.width
+        || depth_descriptor.height != color_descriptor.height
+        || depth_stencil.object.sample_count != sample_count
+    {
+        return None;
+    }
+    let resolve_texture = match resolve {
+        None if sample_count == 1 => None,
+        Some(resolve) if sample_count > 1 => {
+            let descriptor = resolve.object.descriptor;
+            if resolve.object.sample_count != 1
+                || descriptor.format != color_descriptor.format
+                || descriptor.width != color_descriptor.width
+                || descriptor.height != color_descriptor.height
+            {
+                return None;
+            }
+            Some(get_texture_object_name(&resolve.object)?)
+        }
+        _ => return None,
+    };
+    let depth_attachment = match (depth_descriptor.format, has_stencil) {
+        (GlCustomTextureFormat::Stencil8, _) => glow::STENCIL_ATTACHMENT,
+        (_, true) => glow::DEPTH_STENCIL_ATTACHMENT,
+        (_, false) => glow::DEPTH_ATTACHMENT,
+    };
+    let gl = &state.gl;
+    let current_framebuffer = state.gl_runtime.borrow().current_framebuffer;
+    // SAFETY: the framebuffers are created on the owning thread from this context's textures; the
+    // tracked framebuffer binding is restored, and a framebuffer that does not complete is deleted.
+    let framebuffers = unsafe {
+        let attach = |attachment: u32, storage: GlCustomTextureStorage| match storage {
+            GlCustomTextureStorage::Renderbuffer(renderbuffer) => gl.framebuffer_renderbuffer(
+                glow::FRAMEBUFFER,
+                attachment,
+                glow::RENDERBUFFER,
+                Some(renderbuffer),
+            ),
+            GlCustomTextureStorage::Texture(texture) => gl.framebuffer_texture_2d(
+                glow::FRAMEBUFFER,
+                attachment,
+                glow::TEXTURE_2D,
+                Some(texture),
+                0,
+            ),
+        };
+        let framebuffer = gl.create_framebuffer().ok()?;
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+        attach(glow::COLOR_ATTACHMENT0, color.object.storage);
+        attach(depth_attachment, depth_stencil.object.storage);
+        let mut complete =
+            gl.check_framebuffer_status(glow::FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE;
+        let mut resolve_framebuffer = None;
+        if let (true, Some(texture)) = (complete, resolve_texture) {
+            let framebuffer = gl.create_framebuffer().ok();
+            if let Some(framebuffer) = framebuffer {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+                attach(
+                    glow::COLOR_ATTACHMENT0,
+                    GlCustomTextureStorage::Texture(texture),
+                );
+                complete =
+                    gl.check_framebuffer_status(glow::FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE;
+            }
+            complete &= framebuffer.is_some();
+            resolve_framebuffer = framebuffer;
+        }
+        gl.bind_framebuffer(glow::FRAMEBUFFER, current_framebuffer);
+        if !complete {
+            gl.delete_framebuffer(framebuffer);
+            if let Some(resolve_framebuffer) = resolve_framebuffer {
+                gl.delete_framebuffer(resolve_framebuffer);
+            }
+            return None;
+        }
+        (framebuffer, resolve_framebuffer)
+    };
+    let (framebuffer, resolve_framebuffer) = framebuffers;
+    let format = match color_descriptor.format {
+        GlCustomTextureFormat::Rgba16Float => RenderTargetFormat::Rgba16F,
+        GlCustomTextureFormat::Rgba32Float => RenderTargetFormat::Rgba32F,
+        _ => RenderTargetFormat::Rgba8,
+    };
+    let (texture, color_renderbuffers) = match (color.object.storage, resolve_texture) {
+        (GlCustomTextureStorage::Renderbuffer(renderbuffer), Some(texture)) => {
+            (texture, vec![renderbuffer])
+        }
+        (GlCustomTextureStorage::Texture(texture), None) => (texture, Vec::new()),
+        _ => return None,
+    };
+    let (depth_texture, depth_stencil_renderbuffer) = match depth_stencil.object.storage {
+        GlCustomTextureStorage::Renderbuffer(renderbuffer) => (None, Some(renderbuffer)),
+        GlCustomTextureStorage::Texture(texture) => (Some(texture), None),
+    };
+    let axes = RenderTargetAxes {
+        color_attachments: 1,
+        color_formats: vec![format],
+        color_space: RenderTargetColorSpace::Srgb,
+        depth: if depth_texture.is_some() {
+            RenderTargetDepth::DepthStencilSampled
+        } else {
+            RenderTargetDepth::DepthStencil
+        },
+        format,
+        height: color_descriptor.height,
+        sample_count,
+        width: color_descriptor.width,
+    };
+    return Some(GlTextureRenderTarget {
+        runtime: EntityRuntimeSlot::default(),
+        gl: Rc::clone(&state.gl),
+        requested_axes: axes.clone(),
+        axes,
+        framebuffer,
+        resolve_framebuffer,
+        textures: vec![texture],
+        texture,
+        depth_texture,
+        color_renderbuffers,
+        depth_stencil_renderbuffer,
+        delete_queue: queue,
+        destroyed: false,
+        caller_owned: true,
+        caller_attachments: attachments.into_iter().cloned().collect(),
+    });
 }
 
 /// Creates a sampler. A maximum anisotropy above 1 needs the anisotropic filtering extension and
@@ -768,7 +1039,8 @@ pub fn create_gl_custom_texture(
         object: Rc::new(GlCustomTextureObject {
             delete_queue: get_delete_queue(state),
             descriptor: *descriptor,
-            texture,
+            sample_count: 1,
+            storage: GlCustomTextureStorage::Texture(texture),
         }),
     });
 }
@@ -800,6 +1072,7 @@ pub fn create_gl_custom_texture_view(
     mip_level_count: u32,
 ) -> Option<GlCustomTextureView> {
     let levels = texture.object.descriptor.mip_level_count;
+    get_texture_object_name(&texture.object)?;
     if mip_level_count == 0 || base_mip_level.checked_add(mip_level_count)? > levels {
         return None;
     }
@@ -1387,6 +1660,9 @@ pub fn explain_gl_custom_texture(
     {
         return explain(GlCustomTextureStatus::InvalidMipLevelCount);
     }
+    if get_depth_stencil_format_values(descriptor.format).is_some() {
+        return explain(GlCustomTextureStatus::AttachmentOnlyFormat);
+    }
     let Some((block_width, block_height, _)) = get_texture_format_block(descriptor.format) else {
         return explain(GlCustomTextureStatus::Creatable);
     };
@@ -1412,6 +1688,9 @@ pub fn generate_gl_custom_texture_mipmaps(
     texture: &GlCustomTexture,
 ) -> bool {
     let descriptor = texture.object.descriptor;
+    let Some(name) = get_texture_object_name(&texture.object) else {
+        return false;
+    };
     let largest = match descriptor.dimension {
         GlCustomTextureDimension::D3 => descriptor
             .width
@@ -1433,7 +1712,7 @@ pub fn generate_gl_custom_texture_mipmaps(
     // SAFETY: the texture belongs to this context; the target's previous binding is restored.
     unsafe {
         let previous = gl.get_parameter_texture(get_texture_binding_query(descriptor.dimension));
-        gl.bind_texture(target, Some(texture.object.texture));
+        gl.bind_texture(target, Some(name));
         gl.tex_parameter_i32(target, glow::TEXTURE_BASE_LEVEL, 0);
         gl.tex_parameter_i32(
             target,
@@ -1519,6 +1798,19 @@ fn get_delete_queue(state: &GlRenderState) -> GlDeleteQueue {
         .clone();
 }
 
+// (internal format, whether it holds stencil) of a depth or stencil format; None for a colour one.
+fn get_depth_stencil_format_values(format: GlCustomTextureFormat) -> Option<(u32, bool)> {
+    return match format {
+        GlCustomTextureFormat::Depth16Unorm => Some((glow::DEPTH_COMPONENT16, false)),
+        GlCustomTextureFormat::Depth24Plus => Some((glow::DEPTH_COMPONENT24, false)),
+        GlCustomTextureFormat::Depth24PlusStencil8 => Some((glow::DEPTH24_STENCIL8, true)),
+        GlCustomTextureFormat::Depth32Float => Some((glow::DEPTH_COMPONENT32F, false)),
+        GlCustomTextureFormat::Depth32FloatStencil8 => Some((glow::DEPTH32F_STENCIL8, true)),
+        GlCustomTextureFormat::Stencil8 => Some((glow::STENCIL_INDEX8, true)),
+        _ => None,
+    };
+}
+
 fn get_filter_value(filter: GlCustomFilterMode) -> u32 {
     return match filter {
         GlCustomFilterMode::Nearest => glow::NEAREST,
@@ -1556,6 +1848,11 @@ pub(crate) fn get_gl_custom_draw_limits(draw: &GlCustomDraw<'_>) -> GlCustomDraw
 /// The descriptor a texture was created with.
 pub fn get_gl_custom_texture_descriptor(texture: &GlCustomTexture) -> GlCustomTextureDescriptor {
     return texture.object.descriptor;
+}
+
+/// The sample count a texture was created with: 1, or 4 for a multisampled attachment texture.
+pub fn get_gl_custom_texture_sample_count(texture: &GlCustomTexture) -> u32 {
+    return texture.object.sample_count;
 }
 
 fn get_index_format_size(format: GlCustomIndexFormat) -> u64 {
@@ -1789,6 +2086,15 @@ fn get_texture_format_values(format: GlCustomTextureFormat) -> Option<(u32, u32,
         GlCustomTextureFormat::R8Unorm => Some((glow::R8, glow::RED, glow::UNSIGNED_BYTE)),
         GlCustomTextureFormat::Rg8Unorm => Some((glow::RG8, glow::RG, glow::UNSIGNED_BYTE)),
         _ => None,
+    };
+}
+
+// The GL texture of a texture object; None for one stored as a renderbuffer, which no shader samples
+// and no texture command writes.
+fn get_texture_object_name(object: &GlCustomTextureObject) -> Option<NativeTexture> {
+    return match object.storage {
+        GlCustomTextureStorage::Renderbuffer(_) => None,
+        GlCustomTextureStorage::Texture(texture) => Some(texture),
     };
 }
 
@@ -2077,7 +2383,7 @@ pub fn set_gl_custom_draw_texture(
                 .saved_texture_bindings
                 .push((unit, target, previous));
         }
-        gl.bind_texture(target, Some(view.texture.texture));
+        gl.bind_texture(target, get_texture_object_name(&view.texture));
         gl.tex_parameter_i32(target, glow::TEXTURE_BASE_LEVEL, view.base_mip_level as i32);
         gl.tex_parameter_i32(
             target,
@@ -2311,6 +2617,9 @@ fn write_gl_custom_compressed_texture(
     bytes: &[u8],
 ) -> bool {
     let descriptor = texture.object.descriptor;
+    let Some(name) = get_texture_object_name(&texture.object) else {
+        return false;
+    };
     let (block_width, block_height, block_size) = block;
     let (level_width, level_height, level_depth) = level;
     let [x, y, z] = origin;
@@ -2343,7 +2652,7 @@ fn write_gl_custom_compressed_texture(
     // was checked against the level above.
     unsafe {
         let previous = gl.get_parameter_texture(get_texture_binding_query(descriptor.dimension));
-        gl.bind_texture(target, Some(texture.object.texture));
+        gl.bind_texture(target, Some(name));
         match descriptor.dimension {
             GlCustomTextureDimension::D2 => gl.compressed_tex_sub_image_2d(
                 target,
@@ -2407,6 +2716,9 @@ pub fn write_gl_custom_texture(
     bytes: &[u8],
 ) -> bool {
     let descriptor = texture.object.descriptor;
+    let Some(name) = get_texture_object_name(&texture.object) else {
+        return false;
+    };
     if mip_level >= descriptor.mip_level_count || extent.contains(&0) {
         return false;
     }
@@ -2452,7 +2764,7 @@ pub fn write_gl_custom_texture(
         let previous = gl.get_parameter_texture(get_texture_binding_query(descriptor.dimension));
         let alignment = gl.get_parameter_i32(glow::UNPACK_ALIGNMENT);
         gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
-        gl.bind_texture(target, Some(texture.object.texture));
+        gl.bind_texture(target, Some(name));
         match descriptor.dimension {
             GlCustomTextureDimension::D2 => gl.tex_sub_image_2d(
                 target,
@@ -2528,7 +2840,13 @@ impl Drop for GlCustomSamplerObject {
 // flight-lint: allow(sugar-delegates) D17 a dropped GL name is queued for deletion on the GL thread, like the crate's render targets
 impl Drop for GlCustomTextureObject {
     fn drop(&mut self) {
-        enqueue_gl_custom_deletion(&self.delete_queue, GlDeletion::Texture(self.texture));
+        let deletion = match self.storage {
+            GlCustomTextureStorage::Renderbuffer(renderbuffer) => {
+                GlDeletion::Renderbuffer(renderbuffer)
+            }
+            GlCustomTextureStorage::Texture(texture) => GlDeletion::Texture(texture),
+        };
+        enqueue_gl_custom_deletion(&self.delete_queue, deletion);
     }
 }
 

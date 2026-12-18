@@ -116,6 +116,8 @@ pub fn initialize_gl_texture_render_target(
         depth_stencil_renderbuffer: storage.depth_stencil_renderbuffer,
         delete_queue,
         destroyed: false,
+        caller_owned: false,
+        caller_attachments: Vec::new(),
     });
 }
 
@@ -389,6 +391,11 @@ pub fn destroy_gl_texture_render_target(target: &mut GlTextureRenderTarget) {
         if let Some(framebuffer) = target.resolve_framebuffer {
             target.gl.delete_framebuffer(framebuffer);
         }
+        if target.caller_owned {
+            target.caller_attachments.clear();
+            target.destroyed = true;
+            return;
+        }
         for texture in &target.textures {
             target.gl.delete_texture(*texture);
         }
@@ -539,6 +546,12 @@ pub fn resize_gl_texture_render_target(
     width: f64,
     height: f64,
 ) -> Result<(), String> {
+    if target.caller_owned {
+        return Err(
+            "resizeGlTextureRenderTarget: a caller-owned target keeps its caller textures' extent"
+                .to_string(),
+        );
+    }
     let descriptor = RenderTargetDescriptor {
         width,
         height,

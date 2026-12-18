@@ -3,6 +3,11 @@ import { createMatrix } from '@flighthq/geometry/contract';
 import { getOrCreateRenderProxy2D } from '@flighthq/render/contract';
 import { createDisplayObject } from '@flighthq/scene2d/contract';
 
+import {
+  createGlAttachmentTexture,
+  createGlCustomRenderTarget,
+  destroyGlCustomTexture,
+} from './glCustomDrawResources.ts';
 import { beginGlRenderPass, endGlRenderPass } from './glRenderPass.ts';
 import { getGlRenderStateRuntime } from './glRenderState.ts';
 import {
@@ -253,6 +258,23 @@ describe('destroyGlTextureRenderTarget', () => {
     expect(vi.mocked(gl.deleteFramebuffer)).toHaveBeenCalledWith(framebuffer);
     expect(vi.mocked(gl.deleteTexture)).toHaveBeenCalledWith(texture);
   });
+
+  it('releases the caller textures of a caller-owned target instead of deleting them', () => {
+    const { state, gl } = makeState();
+    vi.mocked(gl.checkFramebufferStatus).mockReturnValue(gl.FRAMEBUFFER_COMPLETE);
+    // This file's fake hands out one shared texture; the attachments need distinct names.
+    vi.mocked(gl.createTexture).mockImplementation(() => ({}) as WebGLTexture);
+    const color = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 1)!;
+    const depth = createGlAttachmentTexture(state, 8, 4, 'depth24plus', 1)!;
+    const target = createGlCustomRenderTarget(state, color, depth, null)!;
+    destroyGlCustomTexture(color);
+    destroyGlTextureRenderTarget(target);
+    expect(vi.mocked(gl.deleteFramebuffer)).toHaveBeenCalledWith(target.framebuffer);
+    // Mock textures are equal empty objects, so compare the deleted names by identity.
+    const deleted = vi.mocked(gl.deleteTexture).mock.calls.map(([texture]) => texture);
+    expect(deleted.includes(color.native)).toBe(true);
+    expect(deleted.includes(depth.native)).toBe(false);
+  });
 });
 
 describe('drawGlTextureRenderTargetResult', () => {
@@ -373,6 +395,15 @@ describe('isGlRenderTargetFormatSupported', () => {
 });
 
 describe('resizeGlTextureRenderTarget', () => {
+  it('refuses a caller-owned target', () => {
+    const { state, gl } = makeState();
+    vi.mocked(gl.checkFramebufferStatus).mockReturnValue(gl.FRAMEBUFFER_COMPLETE);
+    const color = createGlAttachmentTexture(state, 8, 4, 'rgba8unorm', 1)!;
+    const depth = createGlAttachmentTexture(state, 8, 4, 'depth24plus', 1)!;
+    const target = createGlCustomRenderTarget(state, color, depth, null)!;
+    expect(() => resizeGlTextureRenderTarget(state, target, 16, 16)).toThrow('caller-owned');
+  });
+
   it('updates the target dimensions', () => {
     const { state } = makeState();
     const target = createGlTextureRenderTarget(state, { width: 64, height: 64 });

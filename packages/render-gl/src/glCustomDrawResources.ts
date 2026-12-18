@@ -1,3 +1,6 @@
+import { allocateEntity } from '@flighthq/entity/contract';
+import { resolveRenderTargetDescriptor } from '@flighthq/render/contract';
+import type { RenderTargetDepth, RenderTargetFormat } from '@flighthq/render/contract';
 import type { TextureContainerFormat } from '@flighthq/texture-formats/contract';
 
 // Caller-owned GL objects and the draw commands that use them inside a custom draw: buffers, GLSL
@@ -35,6 +38,7 @@ import type {
   GlCustomVertexFormat,
   GlCustomVertexStepMode,
   GlRenderState,
+  GlTextureRenderTarget,
 } from './contract.render-gl-types.ts';
 import { getGlCompressedTextureFormat } from './glCompressedTexture.ts';
 import { getGlCustomDrawBindings } from './glCustomDrawBindings.ts';
@@ -43,6 +47,7 @@ import { createGlProgram } from './glProgram.ts';
 import type { GlCustomDraw } from './glRenderPass.ts';
 import { getGlCustomDrawRenderState } from './glRenderPass.ts';
 import { getGlRenderStateRuntime } from './glRenderState.ts';
+import { initializeGlTextureRenderTarget } from './glRenderTarget.ts';
 import type { GlContext } from './types.ts';
 
 // Binds the sampler uniform `name` of a pipeline descriptor's program to texture `unit`. An empty name,
@@ -99,6 +104,55 @@ export function appendGlCustomRenderPipelineVertexBuffer(
   if (!isUnsigned(stride)) return false;
   descriptor.vertexBuffers.push({ attributes: [], stepMode, stride });
   return true;
+}
+
+// Creates a 2D texture for one attachment of a caller-owned render target: a renderable colour format, or
+// a depth or stencil format, with one mip level and a sample count of 1 or 4. A single-sampled colour or
+// depth texture can also be viewed and sampled; a multisampled one, or stencil8, is stored as a
+// renderbuffer that only a render target uses. A block-compressed format, another sample count, an empty
+// or oversized extent, or a sample count the context cannot store returns null.
+export function createGlAttachmentTexture(
+  state: GlRenderState,
+  width: number,
+  height: number,
+  format: GlCustomTextureFormat,
+  sampleCount: number,
+): GlCustomTexture | null {
+  const gl = state.gl;
+  const internalFormat = getAttachmentInternalFormat(gl, format);
+  if (internalFormat === -1) return null;
+  const maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+  const maxSamples = Math.max(1, gl.getParameter(gl.MAX_SAMPLES) as number);
+  if (!isUnsigned(width) || !isUnsigned(height) || width === 0 || height === 0) return null;
+  if (width > maxSize || height > maxSize) return null;
+  if ((sampleCount !== 1 && sampleCount !== 4) || sampleCount > maxSamples) return null;
+  const descriptor = createGlCustomTextureDescriptor('2d', format, width, height, 1, 1);
+  let texture: GlCustomTexture;
+  if (sampleCount > 1 || format === 'stencil8') {
+    const renderbuffer = gl.createRenderbuffer();
+    if (renderbuffer === null) return null;
+    const previous = gl.getParameter(gl.RENDERBUFFER_BINDING) as WebGLRenderbuffer | null;
+    gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer);
+    gl.renderbufferStorageMultisample(
+      gl.RENDERBUFFER,
+      sampleCount > 1 ? sampleCount : 0,
+      internalFormat,
+      width,
+      height,
+    );
+    gl.bindRenderbuffer(gl.RENDERBUFFER, previous);
+    texture = { descriptor, gl, native: null, renderbuffer, sampleCount };
+  } else {
+    const native = gl.createTexture();
+    if (native === null) return null;
+    const previous = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
+    gl.bindTexture(gl.TEXTURE_2D, native);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, internalFormat, width, height);
+    gl.bindTexture(gl.TEXTURE_2D, previous);
+    texture = { descriptor, gl, native, renderbuffer: null, sampleCount };
+  }
+  _holds.set(texture, 1);
+  return texture;
 }
 
 // Creates a zero-initialized buffer of `size` bytes. `usage` is a non-empty set of GlCustomBufferUsage
@@ -190,6 +244,112 @@ export function createGlCustomRenderPipelineDescriptor(
     uniformBlocks: [],
     vertexBuffers: [],
   };
+}
+
+// Creates a render target whose attachments are caller textures, so a pass begun on it draws into them
+// with its own clear values and the caller samples the result or composites it with
+// drawGlTextureRenderTargetResult. `color` is a renderable colour texture, `depthStencil` a depth or
+// stencil texture, both 2D with one layer, one mip level, the same extent and the same sample count. A
+// multisampled target needs `resolve`, a single-sampled colour texture of the same format and extent that
+// the target resolves into and samples from; a single-sampled one takes null. The target holds the
+// textures until it is destroyed and never deletes them. A texture from another context, a mismatch, or a
+// framebuffer the context cannot complete returns null.
+export function createGlCustomRenderTarget(
+  state: GlRenderState,
+  color: GlCustomTexture,
+  depthStencil: GlCustomTexture,
+  resolve: GlCustomTexture | null,
+): GlTextureRenderTarget | null {
+  const gl = state.gl;
+  const attachments = resolve === null ? [color, depthStencil] : [color, depthStencil, resolve];
+  const singleLevel2d = (texture: GlCustomTexture): boolean =>
+    texture.gl === gl &&
+    texture.descriptor.dimension === '2d' &&
+    texture.descriptor.depthOrArrayLayers === 1 &&
+    texture.descriptor.mipLevelCount === 1;
+  const { format, height, width } = color.descriptor;
+  const depthFormat = depthStencil.descriptor.format;
+  if (!_depthStencilFormats.has(depthFormat) || getTextureFormatValues(gl, format) === null) return null;
+  if (!attachments.every(singleLevel2d) || depthStencil.sampleCount !== color.sampleCount) return null;
+  if (depthStencil.descriptor.width !== width || depthStencil.descriptor.height !== height) return null;
+  const multisampled = color.sampleCount > 1;
+  if (multisampled !== (resolve !== null)) return null;
+  if (resolve !== null) {
+    const descriptor = resolve.descriptor;
+    if (resolve.sampleCount !== 1 || resolve.native === null || descriptor.format !== format) return null;
+    if (descriptor.width !== width || descriptor.height !== height) return null;
+  }
+  const depthAttachment =
+    depthFormat === 'stencil8'
+      ? gl.STENCIL_ATTACHMENT
+      : depthFormat === 'depth24plus-stencil8' || depthFormat === 'depth32float-stencil8'
+        ? gl.DEPTH_STENCIL_ATTACHMENT
+        : gl.DEPTH_ATTACHMENT;
+  const attach = (attachment: number, texture: GlCustomTexture): void => {
+    if (texture.native !== null) {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, attachment, gl.TEXTURE_2D, texture.native, 0);
+    } else {
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, texture.renderbuffer);
+    }
+  };
+  const runtime = getGlRenderStateRuntime(state);
+  const framebuffer = gl.createFramebuffer();
+  if (framebuffer === null) return null;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  attach(gl.COLOR_ATTACHMENT0, color);
+  attach(depthAttachment, depthStencil);
+  let complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  let resolveFramebuffer: WebGLFramebuffer | null = null;
+  if (complete && resolve !== null) {
+    resolveFramebuffer = gl.createFramebuffer();
+    if (resolveFramebuffer !== null) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, resolveFramebuffer);
+      attach(gl.COLOR_ATTACHMENT0, resolve);
+      complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    }
+    complete &&= resolveFramebuffer !== null;
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, runtime.currentFramebuffer);
+  if (!complete) {
+    gl.deleteFramebuffer(framebuffer);
+    if (resolveFramebuffer !== null) gl.deleteFramebuffer(resolveFramebuffer);
+    return null;
+  }
+  const sampled = (resolve ?? color).native!;
+  const renderTargetFormat: RenderTargetFormat =
+    format === 'rgba16float' ? 'rgba16f' : format === 'rgba32float' ? 'rgba32f' : 'rgba8';
+  const depth: RenderTargetDepth = depthStencil.native !== null ? 'depth-stencil-sampled' : 'depth-stencil';
+  const requested = resolveRenderTargetDescriptor({
+    colorSpace: 'srgb',
+    depth,
+    format: renderTargetFormat,
+    height,
+    sampleCount: color.sampleCount,
+    width,
+  });
+  const storage = {
+    colorAttachments: 1,
+    colorFormats: [renderTargetFormat],
+    colorRenderbuffers: multisampled && color.renderbuffer !== null ? [color.renderbuffer] : [],
+    colorSpace: 'srgb' as const,
+    depth,
+    depthStencilRenderbuffer: depthStencil.renderbuffer,
+    depthTexture: depthStencil.native,
+    format: renderTargetFormat,
+    framebuffer,
+    height,
+    resolveFramebuffer,
+    sampleCount: color.sampleCount,
+    textures: [sampled],
+    width,
+  };
+  const target = allocateEntity<GlTextureRenderTarget>();
+  (target as unknown as { gl: GlContext }).gl = gl;
+  initializeGlTextureRenderTarget(target, requested, storage, sampled);
+  target.callerOwned = true;
+  for (const texture of attachments) holdGlCustomObject(texture);
+  target.callerAttachments = attachments;
+  return target;
 }
 
 // Creates a sampler. A maximum anisotropy above 1 needs EXT_texture_filter_anisotropic and is clamped
@@ -292,7 +452,7 @@ export function createGlCustomTexture(
     gl.texStorage3D(target, mipLevelCount, internalFormat, width, height, layers);
   }
   gl.bindTexture(target, previous);
-  const texture: GlCustomTexture = { descriptor: { ...descriptor }, gl, native };
+  const texture: GlCustomTexture = { descriptor: { ...descriptor }, gl, native, renderbuffer: null, sampleCount: 1 };
   _holds.set(texture, 1);
   return texture;
 }
@@ -317,6 +477,7 @@ export function createGlCustomTextureView(
   baseMipLevel: number,
   mipLevelCount: number,
 ): GlCustomTextureView | null {
+  if (texture.native === null) return null;
   if (!isUnsigned(baseMipLevel) || !isUnsigned(mipLevelCount) || mipLevelCount === 0) return null;
   if (baseMipLevel + mipLevelCount > texture.descriptor.mipLevelCount) return null;
   holdGlCustomObject(texture);
@@ -347,7 +508,9 @@ export function destroyGlCustomShaderProgram(program: GlCustomShaderProgram): vo
 
 // Releases one hold on a texture; GL deletes it once no view still holds it.
 export function destroyGlCustomTexture(texture: GlCustomTexture): void {
-  if (releaseGlCustomObject(texture)) texture.gl.deleteTexture(texture.native);
+  if (!releaseGlCustomObject(texture)) return;
+  if (texture.native !== null) texture.gl.deleteTexture(texture.native);
+  if (texture.renderbuffer !== null) texture.gl.deleteRenderbuffer(texture.renderbuffer);
 }
 
 // Releases a view's hold on its texture.
@@ -480,6 +643,7 @@ export function explainGlCustomTexture(
   if (!isUnsigned(mipLevelCount) || mipLevelCount === 0 || mipLevelCount > fullChain) {
     return explain('invalid-mip-level-count');
   }
+  if (_depthStencilFormats.has(descriptor.format)) return explain('attachment-only-format');
   const compressed = _compressedTextureFormats.get(descriptor.format);
   if (compressed === undefined) return explain('creatable');
   if (dimension === '3d') return explain('compressed-dimension');
@@ -496,6 +660,7 @@ export function explainGlCustomTexture(
 // filterable, renderable format (rgba32float is neither).
 export function generateGlCustomTextureMipmaps(state: GlRenderState, texture: GlCustomTexture): boolean {
   const descriptor = texture.descriptor;
+  if (texture.native === null) return false;
   if (descriptor.mipLevelCount === 1) return true;
   const largest =
     descriptor.dimension === '3d'
@@ -522,6 +687,11 @@ export function generateGlCustomTextureMipmaps(state: GlRenderState, texture: Gl
 // The descriptor a texture was created with.
 export function getGlCustomTextureDescriptor(texture: GlCustomTexture): GlCustomTextureDescriptor {
   return { ...texture.descriptor };
+}
+
+// The sample count a texture was created with: 1, or 4 for a multisampled attachment texture.
+export function getGlCustomTextureSampleCount(texture: GlCustomTexture): number {
+  return texture.sampleCount;
 }
 
 // Sets the colour the constant blend factors read for later draws. Flight sets no blend constant of its
@@ -800,7 +970,8 @@ export function writeGlCustomTexture(
   bytes: Readonly<Uint8Array>,
 ): boolean {
   const descriptor = texture.descriptor;
-  if (texture.gl !== state.gl || !isUnsigned(mipLevel) || mipLevel >= descriptor.mipLevelCount) return false;
+  if (texture.gl !== state.gl || texture.native === null) return false;
+  if (!isUnsigned(mipLevel) || mipLevel >= descriptor.mipLevelCount) return false;
   if (!origin.every(isUnsigned) || !extent.every(isUnsigned) || extent.includes(0)) return false;
   const levelWidth = Math.max(1, descriptor.width >> mipLevel);
   const levelHeight = Math.max(1, descriptor.height >> mipLevel);
@@ -953,6 +1124,14 @@ function cloneGlCustomRenderPipelineDescriptor(
 
 function getAddressModeValue(gl: GlContext, mode: GlCustomAddressMode): number {
   return mode === 'repeat' ? gl.REPEAT : mode === 'mirror-repeat' ? gl.MIRRORED_REPEAT : gl.CLAMP_TO_EDGE;
+}
+
+// The GL internal format an attachment texture stores: a renderable colour format, or a depth or stencil
+// format; -1 for a block-compressed format.
+function getAttachmentInternalFormat(gl: GlContext, format: GlCustomTextureFormat): number {
+  const depthStencil = _depthStencilFormats.get(format);
+  if (depthStencil !== undefined) return depthStencil(gl);
+  return getTextureFormatValues(gl, format)?.[0] ?? -1;
 }
 
 function getBlendFactorValue(gl: GlContext, factor: GlCustomBlendFactor): number {
@@ -1535,4 +1714,17 @@ const _compressedTextureFormats: ReadonlyMap<GlCustomTextureFormat, GlCustomComp
     'astc-12x12-unorm-srgb',
     { astcSrgb: true, blockHeight: 12, blockSize: 16, blockWidth: 12, compression: 'astc', container: 'astc12x12' },
   ],
+]);
+
+// The depth and stencil formats, which only attachment textures take, and their GL internal formats.
+const _depthStencilFormats: ReadonlyMap<GlCustomTextureFormat, (gl: GlContext) => number> = new Map<
+  GlCustomTextureFormat,
+  (gl: GlContext) => number
+>([
+  ['depth16unorm', (gl) => gl.DEPTH_COMPONENT16],
+  ['depth24plus', (gl) => gl.DEPTH_COMPONENT24],
+  ['depth24plus-stencil8', (gl) => gl.DEPTH24_STENCIL8],
+  ['depth32float', (gl) => gl.DEPTH_COMPONENT32F],
+  ['depth32float-stencil8', (gl) => gl.DEPTH32F_STENCIL8],
+  ['stencil8', (gl) => gl.STENCIL_INDEX8],
 ]);

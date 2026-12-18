@@ -8,6 +8,7 @@ import type {
   RenderTargetFormat,
 } from '@flighthq/render/contract';
 
+import type { GlCustomTexture } from './glCustomDrawResourcesTypes.ts';
 import type { GlContext } from './types.ts';
 
 // Base type for all GL render targets — what pass functions need (bind + clear + viewport).
@@ -56,6 +57,10 @@ export interface GlTextureRenderTarget extends GlRenderTarget {
   depthTexture: WebGLTexture | null;
   colorRenderbuffers: WebGLRenderbuffer[];
   depthStencilRenderbuffer: WebGLRenderbuffer | null;
+  // Whether the attachments are caller textures (createGlCustomRenderTarget): the target then owns only
+  // its framebuffers, holds the caller textures until it is destroyed, and cannot be resized.
+  callerOwned: boolean;
+  callerAttachments: GlCustomTexture[];
 }
 
 // A free-list of reusable texture targets. The effect pipeline owns one and lends intermediate
