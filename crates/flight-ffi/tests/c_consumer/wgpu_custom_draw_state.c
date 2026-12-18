@@ -623,6 +623,69 @@ static int verify_read_copy(void *state, void *target) {
   return 0;
 }
 
+/* explain_wgpu_texture's status and missing family for a width x width 2D texture in format. */
+static bool explain_texture(void *state, uint32_t width, int32_t format, uint32_t *status, uint32_t *missing) {
+  void *descriptor = flight_create_wgpu_texture_descriptor(width, width);
+  if (descriptor == NULL || !flight_set_wgpu_texture_descriptor_format(descriptor, format)) {
+    flight_free_wgpu_texture_descriptor(descriptor);
+    return false;
+  }
+  void *explanation = flight_explain_wgpu_texture(state, descriptor);
+  flight_free_wgpu_texture_descriptor(descriptor);
+  if (explanation == NULL) {
+    return false;
+  }
+  *status = flight_get_wgpu_custom_texture_explanation_status(explanation);
+  *missing = flight_get_wgpu_custom_texture_explanation_missing_compression(explanation);
+  flight_free_wgpu_custom_texture_explanation(explanation);
+  return true;
+}
+
+/* Block-compressed textures. Status codes: 0 creatable, 5 unaligned compressed extent, 6 missing
+ * compression, 7 attachment-only format; family codes 0 none, 1 BC. A depth format is
+ * attachment-only and a 6x6 BC1 texture is not whole blocks. On a device with BC, an 8x8 BC1 texture
+ * of four solid blocks (red top-left, blue elsewhere) written in whole blocks samples onto the
+ * frame block for block; without BC the explain names BC as missing. */
+static int verify_compressed(void *state, void *target) {
+  uint32_t status = 99;
+  uint32_t missing = 99;
+  CHECK(explain_texture(state, 8, 62, &status, &missing) && status == 7 && missing == 0);
+  CHECK(explain_texture(state, 6, 8, &status, &missing) && status == 5);
+  CHECK(explain_texture(state, 8, 8, &status, &missing));
+  if (status == 6) {
+    CHECK(missing == 1);
+    return 0;
+  }
+  CHECK(status == 0 && missing == 0);
+  void *descriptor = flight_create_wgpu_texture_descriptor(8, 8);
+  CHECK(descriptor != NULL && flight_set_wgpu_texture_descriptor_format(descriptor, 8) &&
+        flight_set_wgpu_texture_descriptor_mip_level_count(descriptor, 1));
+  void *texture = flight_create_wgpu_texture(state, descriptor);
+  flight_free_wgpu_texture_descriptor(descriptor);
+  CHECK(texture != NULL);
+  /* BC1 blocks: two RGB565 endpoints then 2-bit indices; index 0 everywhere takes endpoint 0. */
+  static const uint8_t RED[8] = {0x00, 0xf8, 0x00, 0xf8, 0, 0, 0, 0};
+  static const uint8_t BLUE[8] = {0x1f, 0x00, 0x1f, 0x00, 0, 0, 0, 0};
+  uint8_t blocks[32];
+  memcpy(blocks, RED, 8);
+  memcpy(blocks + 8, BLUE, 8);
+  memcpy(blocks + 16, BLUE, 8);
+  memcpy(blocks + 24, BLUE, 8);
+  /* Off a block boundary, or too few block rows, is refused. */
+  CHECK(!flight_write_wgpu_texture(state, texture, 0, 2, 0, 0, 4, 4, 1, blocks, sizeof blocks, 8, 1));
+  CHECK(!flight_write_wgpu_texture(state, texture, 0, 0, 0, 0, 8, 8, 1, blocks, sizeof blocks, 16, 1));
+  CHECK(flight_write_wgpu_texture(state, texture, 0, 0, 0, 0, 8, 8, 1, blocks, sizeof blocks, 16, 2));
+
+  void *bitmap = composite_texture(state, target, texture, NULL);
+  CHECK(bitmap != NULL);
+  CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 8, 8), UINT32_C(0xff0000ff)));
+  CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 24, 8), UINT32_C(0x0000ffff)));
+  CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 24, 24), UINT32_C(0x0000ffff)));
+  flight_free_bitmap_ref(bitmap);
+  flight_free_wgpu_texture_handle(texture);
+  return 0;
+}
+
 int main(void) {
   FlightHeadlessHost *host = flight_create_headless_host(NULL);
   if (host == NULL) {
@@ -657,6 +720,9 @@ int main(void) {
   }
   if (!failed) {
     failed = verify_read_copy(state, target);
+  }
+  if (!failed) {
+    failed = verify_compressed(state, target);
   }
 
   flight_destroy_headless_host(host);
