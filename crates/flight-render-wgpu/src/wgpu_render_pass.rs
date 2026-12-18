@@ -327,6 +327,7 @@ pub unsafe fn get_wgpu_custom_draw_pass<'scope>(
     if let Some(recorder) = draw.recorder.as_mut() {
         recorder.pipeline = None;
         recorder.bind_groups.clear();
+        recorder.dynamic_groups.clear();
         recorder.vertex_buffers.clear();
         recorder.index_buffer = None;
     }

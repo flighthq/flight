@@ -132,6 +132,52 @@ fn state_with_compression(features: wgpu::Features) -> WgpuRenderState {
     return create_wgpu_render_state(&create_test_wgpu_device(native), Some(&test_default()));
 }
 
+// A recorder bound like `bind_recorder_quad` but with a dynamic 16-byte uniform binding over a
+// 768-byte buffer, so each draw can read the uniform at offset 0, 256 or 512.
+fn bind_recorder_dynamic_quad(recorder: &mut WgpuCustomDrawRecorder, state: &WgpuRenderState) {
+    let layout = uniform_layout(state, true);
+    let uniform = create_wgpu_buffer(state, 768, usage("UNIFORM")).unwrap();
+    let group = uniform_group(state, &layout, &uniform);
+    let vertices = create_wgpu_buffer(state, 48, usage("VERTEX")).unwrap();
+    let descriptor = quad_descriptor(state, &layout);
+    let pipeline = create_wgpu_custom_draw_recorder_render_pipeline(recorder, &descriptor).unwrap();
+    assert!(set_wgpu_custom_draw_recorder_pipeline(recorder, &pipeline));
+    assert!(set_wgpu_custom_draw_recorder_bind_group(
+        recorder,
+        0,
+        &group,
+        &[0]
+    ));
+    assert!(set_wgpu_custom_draw_recorder_vertex_buffer(
+        recorder, 0, &vertices, 0
+    ));
+}
+
+fn draw_ranges(counts: &[u32]) -> Vec<WgpuCustomDrawRange> {
+    return counts
+        .iter()
+        .map(|count| WgpuCustomDrawRange {
+            vertex_count: *count,
+            instance_count: 1,
+            first_vertex: 0,
+            first_instance: 0,
+        })
+        .collect();
+}
+
+fn indexed_ranges(counts: &[u32]) -> Vec<WgpuCustomIndexedDrawRange> {
+    return counts
+        .iter()
+        .map(|count| WgpuCustomIndexedDrawRange {
+            index_count: *count,
+            instance_count: 1,
+            first_index: 0,
+            base_vertex: 0,
+            first_instance: 0,
+        })
+        .collect();
+}
+
 // The detached recorder forms share the draw forms' checks; these cases run each one alone, without
 // a draw, against the target the recorder was created for.
 fn with_recorder(
@@ -1059,6 +1105,38 @@ mod draw_wgpu_custom {
     }
 }
 
+mod draw_wgpu_custom_batch {
+    use super::*;
+
+    #[test]
+    fn records_every_range_at_its_offsets_on_the_open_draw() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, true);
+        let uniform = create_wgpu_buffer(&state, 768, usage("UNIFORM")).unwrap();
+        let group = uniform_group(&state, &layout, &uniform);
+        let vertices = create_wgpu_buffer(&state, 48, usage("VERTEX")).unwrap();
+        let descriptor = quad_descriptor(&state, &layout);
+        assert!(with_draw(&mut state, |draw| {
+            let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
+            assert!(set_wgpu_custom_draw_pipeline(draw, &pipeline));
+            assert!(set_wgpu_custom_draw_bind_group(draw, 0, &group, &[0]));
+            assert!(set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 0));
+            assert!(draw_wgpu_custom_batch(
+                draw,
+                &draw_ranges(&[6, 3, 6]),
+                &[0, 256, 512]
+            ));
+            assert!(draw_wgpu_custom_batch(draw, &draw_ranges(&[6, 6]), &[]));
+            assert!(draw_wgpu_custom_batch(draw, &[], &[]));
+            assert!(!draw_wgpu_custom_batch(
+                draw,
+                &draw_ranges(&[6, 7]),
+                &[0, 256]
+            ));
+        }));
+    }
+}
+
 mod draw_wgpu_custom_draw_recorder {
     use super::*;
 
@@ -1069,6 +1147,64 @@ mod draw_wgpu_custom_draw_recorder {
             bind_recorder_quad(recorder, state);
             assert!(!draw_wgpu_custom_draw_recorder(recorder, 7, 1, 0, 0));
             assert!(draw_wgpu_custom_draw_recorder(recorder, 6, 1, 0, 0));
+        });
+    }
+}
+
+mod draw_wgpu_custom_draw_recorder_batch {
+    use super::*;
+
+    #[test]
+    fn refuses_the_whole_batch_for_any_refused_range_or_offset() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_recorder(&mut state, |recorder, state| {
+            // Without a pipeline nothing draws, though an empty batch still passes.
+            assert!(!draw_wgpu_custom_draw_recorder_batch(
+                recorder,
+                &draw_ranges(&[3]),
+                &[]
+            ));
+            assert!(draw_wgpu_custom_draw_recorder_batch(recorder, &[], &[]));
+            bind_recorder_dynamic_quad(recorder, state);
+            let ranges = draw_ranges(&[6, 3]);
+            assert!(draw_wgpu_custom_draw_recorder_batch(
+                recorder,
+                &ranges,
+                &[0, 512]
+            ));
+            assert!(draw_wgpu_custom_draw_recorder_batch(recorder, &ranges, &[]));
+            // Seven vertices overrun the 48-byte buffer; offsets are one per range here.
+            assert!(!draw_wgpu_custom_draw_recorder_batch(
+                recorder,
+                &draw_ranges(&[6, 7]),
+                &[0, 0]
+            ));
+            assert!(!draw_wgpu_custom_draw_recorder_batch(
+                recorder,
+                &ranges,
+                &[0]
+            ));
+            assert!(!draw_wgpu_custom_draw_recorder_batch(
+                recorder,
+                &ranges,
+                &[0, 4]
+            ));
+            assert!(!draw_wgpu_custom_draw_recorder_batch(
+                recorder,
+                &ranges,
+                &[0, 768]
+            ));
+            let overflow = [WgpuCustomDrawRange {
+                vertex_count: 2,
+                instance_count: 1,
+                first_vertex: u32::MAX,
+                first_instance: 0,
+            }];
+            assert!(!draw_wgpu_custom_draw_recorder_batch(
+                recorder,
+                &overflow,
+                &[]
+            ));
         });
     }
 }
@@ -1094,6 +1230,53 @@ mod draw_wgpu_custom_draw_recorder_indexed {
             ));
             assert!(draw_wgpu_custom_draw_recorder_indexed(
                 recorder, 3, 1, 0, 0, 0
+            ));
+        });
+    }
+}
+
+mod draw_wgpu_custom_draw_recorder_indexed_batch {
+    use super::*;
+
+    #[test]
+    fn checks_each_index_range_against_the_bound_index_buffer() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        with_recorder(&mut state, |recorder, state| {
+            bind_recorder_dynamic_quad(recorder, state);
+            let ranges = indexed_ranges(&[3, 3]);
+            assert!(!draw_wgpu_custom_draw_recorder_indexed_batch(
+                recorder,
+                &ranges,
+                &[]
+            ));
+            let indices = create_wgpu_buffer(state, 12, usage("INDEX")).unwrap();
+            let uint32 = wgpu::IndexFormat::Uint32;
+            assert!(set_wgpu_custom_draw_recorder_index_buffer(
+                recorder, &indices, uint32, 0
+            ));
+            assert!(draw_wgpu_custom_draw_recorder_indexed_batch(
+                recorder,
+                &ranges,
+                &[0, 256]
+            ));
+            // Negative base vertices pass through: index contents are not known here.
+            let mut based = indexed_ranges(&[3]);
+            based[0].base_vertex = -2;
+            assert!(draw_wgpu_custom_draw_recorder_indexed_batch(
+                recorder,
+                &based,
+                &[]
+            ));
+            let over = indexed_ranges(&[3, 4]);
+            assert!(!draw_wgpu_custom_draw_recorder_indexed_batch(
+                recorder,
+                &over,
+                &[0, 256]
+            ));
+            assert!(!draw_wgpu_custom_draw_recorder_indexed_batch(
+                recorder,
+                &ranges,
+                &[0, 1]
             ));
         });
     }
@@ -1161,6 +1344,45 @@ mod draw_wgpu_custom_indexed {
             assert!(draw_wgpu_custom_indexed(draw, 6, 1, 0, 0, 0));
         });
         assert!(clean);
+    }
+}
+
+mod draw_wgpu_custom_indexed_batch {
+    use super::*;
+
+    #[test]
+    fn records_every_indexed_range_on_the_open_draw() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let uniform = create_wgpu_buffer(&state, 16, usage("UNIFORM")).unwrap();
+        let group = uniform_group(&state, &layout, &uniform);
+        let vertices = create_wgpu_buffer(&state, 48, usage("VERTEX")).unwrap();
+        let indices = create_wgpu_buffer(&state, 12, usage("INDEX")).unwrap();
+        let descriptor = quad_descriptor(&state, &layout);
+        assert!(with_draw(&mut state, |draw| {
+            let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
+            assert!(set_wgpu_custom_draw_pipeline(draw, &pipeline));
+            assert!(set_wgpu_custom_draw_bind_group(draw, 0, &group, &[]));
+            assert!(set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 0));
+            let uint32 = wgpu::IndexFormat::Uint32;
+            assert!(set_wgpu_custom_draw_index_buffer(draw, &indices, uint32, 0));
+            assert!(draw_wgpu_custom_indexed_batch(
+                draw,
+                &indexed_ranges(&[3, 2]),
+                &[]
+            ));
+            assert!(!draw_wgpu_custom_indexed_batch(
+                draw,
+                &indexed_ranges(&[3, 4]),
+                &[]
+            ));
+            // This group has no dynamic bindings, so any offset is one too many.
+            assert!(!draw_wgpu_custom_indexed_batch(
+                draw,
+                &indexed_ranges(&[3]),
+                &[0]
+            ));
+        }));
     }
 }
 
@@ -2034,6 +2256,78 @@ mod create_wgpu_texture_descriptor {
         );
         assert!(create_wgpu_texture_descriptor(0, 4).is_none());
         assert!(create_wgpu_texture_descriptor(8, 0).is_none());
+    }
+}
+
+mod explain_wgpu_custom_draw_batch {
+    use super::*;
+
+    #[test]
+    fn names_the_first_refused_range() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, true);
+        let uniform = create_wgpu_buffer(&state, 768, usage("UNIFORM")).unwrap();
+        let group = uniform_group(&state, &layout, &uniform);
+        let vertices = create_wgpu_buffer(&state, 48, usage("VERTEX")).unwrap();
+        let descriptor = quad_descriptor(&state, &layout);
+        assert!(with_draw(&mut state, |draw| {
+            assert_eq!(
+                explain_wgpu_custom_draw_batch(draw, &draw_ranges(&[3]), &[]),
+                0
+            );
+            let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
+            assert!(set_wgpu_custom_draw_pipeline(draw, &pipeline));
+            assert!(set_wgpu_custom_draw_bind_group(draw, 0, &group, &[0]));
+            assert!(set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 0));
+            let ranges = draw_ranges(&[6, 6, 7]);
+            assert_eq!(explain_wgpu_custom_draw_batch(draw, &ranges, &[]), 2);
+            assert_eq!(
+                explain_wgpu_custom_draw_batch(draw, &ranges[..2], &[0, 4]),
+                1
+            );
+            assert_eq!(explain_wgpu_custom_draw_batch(draw, &ranges[..2], &[0]), 0);
+            assert_eq!(
+                explain_wgpu_custom_draw_batch(draw, &ranges[..2], &[0, 256]),
+                -1
+            );
+            assert_eq!(explain_wgpu_custom_draw_batch(draw, &[], &[]), -1);
+        }));
+    }
+}
+
+mod explain_wgpu_custom_indexed_draw_batch {
+    use super::*;
+
+    #[test]
+    fn names_the_first_refused_range_and_range_0_without_an_index_buffer() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        let layout = uniform_layout(&state, false);
+        let uniform = create_wgpu_buffer(&state, 16, usage("UNIFORM")).unwrap();
+        let group = uniform_group(&state, &layout, &uniform);
+        let vertices = create_wgpu_buffer(&state, 48, usage("VERTEX")).unwrap();
+        let indices = create_wgpu_buffer(&state, 12, usage("INDEX")).unwrap();
+        let descriptor = quad_descriptor(&state, &layout);
+        assert!(with_draw(&mut state, |draw| {
+            let pipeline = create_wgpu_custom_draw_render_pipeline(draw, &descriptor).unwrap();
+            assert!(set_wgpu_custom_draw_pipeline(draw, &pipeline));
+            assert!(set_wgpu_custom_draw_bind_group(draw, 0, &group, &[]));
+            assert!(set_wgpu_custom_draw_vertex_buffer(draw, 0, &vertices, 0));
+            let ranges = indexed_ranges(&[3, 3, 4]);
+            assert_eq!(
+                explain_wgpu_custom_indexed_draw_batch(draw, &ranges, &[]),
+                0
+            );
+            let uint32 = wgpu::IndexFormat::Uint32;
+            assert!(set_wgpu_custom_draw_index_buffer(draw, &indices, uint32, 0));
+            assert_eq!(
+                explain_wgpu_custom_indexed_draw_batch(draw, &ranges, &[]),
+                2
+            );
+            assert_eq!(
+                explain_wgpu_custom_indexed_draw_batch(draw, &ranges[..2], &[]),
+                -1
+            );
+        }));
     }
 }
 

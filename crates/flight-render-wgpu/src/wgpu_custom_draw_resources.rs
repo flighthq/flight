@@ -309,6 +309,7 @@ pub fn create_wgpu_custom_draw_recorder(draw: &WgpuCustomDraw<'_>) -> WgpuCustom
         commands: Vec::new(),
         device: native.device.clone(),
         device_identity: state.device.handle.clone(),
+        dynamic_groups: std::collections::BTreeMap::new(),
         index_buffer: None,
         max_bind_groups: limits.max_bind_groups,
         max_vertex_buffers: limits.max_vertex_buffers,
@@ -550,6 +551,7 @@ pub fn create_wgpu_custom_render_target_recorder(
         commands: Vec::new(),
         device: native.device.clone(),
         device_identity: state.device.handle.clone(),
+        dynamic_groups: std::collections::BTreeMap::new(),
         index_buffer: None,
         max_bind_groups: limits.max_bind_groups,
         max_vertex_buffers: limits.max_vertex_buffers,
@@ -970,6 +972,23 @@ pub fn append_wgpu_render_pipeline_vertex_buffer(
 // Whether the bound pipeline, bind groups and vertex buffers cover a draw whose per-vertex buffers
 // are read up to `vertex_end` (unchecked for indexed draws) and per-instance buffers up to
 // `instance_end`.
+// Whether `offsets` holds one offset per dynamic binding, each aligned and keeping its binding inside
+// its buffer.
+fn are_wgpu_dynamic_offsets_valid(bindings: &[WgpuCustomDynamicBinding], offsets: &[u32]) -> bool {
+    if offsets.len() != bindings.len() {
+        return false;
+    }
+    return offsets.iter().zip(bindings).all(|(offset, binding)| {
+        let offset = u64::from(*offset);
+        let in_range = binding
+            .offset
+            .checked_add(offset)
+            .and_then(|start| start.checked_add(binding.size))
+            .is_some_and(|end| end <= binding.buffer_size);
+        return offset % binding.alignment == 0 && in_range;
+    });
+}
+
 fn can_draw(recorder: &WgpuCustomDrawRecorder, vertex_end: Option<u32>, instance_end: u32) -> bool {
     let Some(pipeline) = &recorder.pipeline else {
         return false;
@@ -996,6 +1015,45 @@ fn can_draw(recorder: &WgpuCustomDrawRecorder, vertex_end: Option<u32>, instance
         }
     }
     return true;
+}
+
+// Whether the recorder accepts a non-indexed draw of `range`: its vertices and instances fit the
+// bound vertex buffers under the bound pipeline and bind groups.
+fn can_record_wgpu_custom_draw(
+    recorder: &WgpuCustomDrawRecorder,
+    range: &WgpuCustomDrawRange,
+) -> bool {
+    let (Some(vertices), Some(instances)) = (
+        get_draw_range(range.first_vertex, range.vertex_count),
+        get_draw_range(range.first_instance, range.instance_count),
+    ) else {
+        return false;
+    };
+    return can_draw(recorder, Some(vertices.end), instances.end);
+}
+
+// Whether the recorder accepts an indexed draw of `range`: its index range fits the bound index
+// buffer and its instances the bound vertex buffers. The index contents are not known, so
+// `base_vertex` and the vertices the indices select are not checked.
+fn can_record_wgpu_custom_indexed_draw(
+    recorder: &WgpuCustomDrawRecorder,
+    range: &WgpuCustomIndexedDrawRange,
+) -> bool {
+    let (Some(indices), Some(instances)) = (
+        get_draw_range(range.first_index, range.index_count),
+        get_draw_range(range.first_instance, range.instance_count),
+    ) else {
+        return false;
+    };
+    let Some((format, available)) = recorder.index_buffer else {
+        return false;
+    };
+    let index_size = match format {
+        wgpu::IndexFormat::Uint16 => 2,
+        wgpu::IndexFormat::Uint32 => 4,
+    };
+    return u64::from(indices.end) * index_size <= available
+        && can_draw(recorder, None, instances.end);
 }
 
 /// Copies a `width` by `height` by `depth_or_layers` region from `source_mip` of `source` at
@@ -1113,6 +1171,28 @@ pub fn draw_wgpu_custom(
     return recorded && flush_wgpu_custom_draw_recorder(draw);
 }
 
+/// Records every draw of `ranges` with the bound state and returns true (TS
+/// `drawWgpuCustomBatch`). The bound state is checked once for the batch and each range exactly as
+/// `draw_wgpu_custom` checks it; any refused range refuses the whole batch, which then records
+/// nothing. `dynamic_offsets` is empty, or holds for every range one offset per dynamic binding of
+/// the bound bind groups, in group then binding order: before range i draws, each of those groups is
+/// rebound at range i's offsets, each aligned and keeping its binding inside its buffer. After the
+/// batch those groups stay bound at the last range's offsets. An empty batch records nothing and
+/// returns true; `explain_wgpu_custom_draw_batch` names the first refused range.
+// flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the source range array and Uint32Array offsets
+pub fn draw_wgpu_custom_batch(
+    draw: &mut WgpuCustomDraw<'_>,
+    ranges: &[WgpuCustomDrawRange],
+    dynamic_offsets: &Uint32Array,
+) -> bool {
+    let recorded = draw_wgpu_custom_draw_recorder_batch(
+        get_wgpu_custom_draw_recorder(draw),
+        ranges,
+        dynamic_offsets,
+    );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
 /// Records a non-indexed draw into a recorder and returns true. A pipeline must be set, a bind
 /// group of the matching layout set at every index the pipeline's layout uses, and a vertex buffer
 /// bound at every slot it reads, large enough for the vertices or instances it steps through.
@@ -1125,18 +1205,38 @@ pub fn draw_wgpu_custom_draw_recorder(
     first_vertex: u32,
     first_instance: u32,
 ) -> bool {
-    let (Some(vertices), Some(instances)) = (
-        get_draw_range(first_vertex, vertex_count),
-        get_draw_range(first_instance, instance_count),
-    ) else {
-        return false;
+    let range = WgpuCustomDrawRange {
+        vertex_count,
+        instance_count,
+        first_vertex,
+        first_instance,
     };
-    if !can_draw(recorder, Some(vertices.end), instances.end) {
+    if !can_record_wgpu_custom_draw(recorder, &range) {
         return false;
     }
-    recorder
-        .commands
-        .push(WgpuCustomDrawCommand::Draw(vertices, instances));
+    push_wgpu_custom_draw(recorder, &range);
+    return true;
+}
+
+/// Records a batch of non-indexed draws for `draw_wgpu_custom_batch` and returns true; a batch it
+/// refuses records nothing and returns false.
+// flight-lint: allow(conform-extra) the detached form of draw_wgpu_custom_batch the C bridge records through
+// flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the C range and offset arrays
+pub fn draw_wgpu_custom_draw_recorder_batch(
+    recorder: &mut WgpuCustomDrawRecorder,
+    ranges: &[WgpuCustomDrawRange],
+    dynamic_offsets: &Uint32Array,
+) -> bool {
+    let refused = find_refused_wgpu_custom_draw(recorder, ranges.len(), dynamic_offsets, |draw| {
+        return !can_record_wgpu_custom_draw(recorder, &ranges[draw]);
+    });
+    if refused.is_some() {
+        return false;
+    }
+    for (draw, range) in ranges.iter().enumerate() {
+        record_wgpu_custom_dynamic_offsets(recorder, dynamic_offsets, draw);
+        push_wgpu_custom_draw(recorder, range);
+    }
     return true;
 }
 
@@ -1153,27 +1253,39 @@ pub fn draw_wgpu_custom_draw_recorder_indexed(
     base_vertex: i32,
     first_instance: u32,
 ) -> bool {
-    let (Some(indices), Some(instances)) = (
-        get_draw_range(first_index, index_count),
-        get_draw_range(first_instance, instance_count),
-    ) else {
-        return false;
+    let range = WgpuCustomIndexedDrawRange {
+        index_count,
+        instance_count,
+        first_index,
+        base_vertex,
+        first_instance,
     };
-    let Some((format, available)) = recorder.index_buffer else {
-        return false;
-    };
-    let index_size = match format {
-        wgpu::IndexFormat::Uint16 => 2,
-        wgpu::IndexFormat::Uint32 => 4,
-    };
-    if u64::from(indices.end) * index_size > available || !can_draw(recorder, None, instances.end) {
+    if !can_record_wgpu_custom_indexed_draw(recorder, &range) {
         return false;
     }
-    recorder.commands.push(WgpuCustomDrawCommand::DrawIndexed(
-        indices,
-        base_vertex,
-        instances,
-    ));
+    push_wgpu_custom_indexed_draw(recorder, &range);
+    return true;
+}
+
+/// Records a batch of indexed draws for `draw_wgpu_custom_indexed_batch` and returns true; a batch it
+/// refuses records nothing and returns false.
+// flight-lint: allow(conform-extra) the detached form of draw_wgpu_custom_indexed_batch the C bridge records through
+// flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the C range and offset arrays
+pub fn draw_wgpu_custom_draw_recorder_indexed_batch(
+    recorder: &mut WgpuCustomDrawRecorder,
+    ranges: &[WgpuCustomIndexedDrawRange],
+    dynamic_offsets: &Uint32Array,
+) -> bool {
+    let refused = find_refused_wgpu_custom_draw(recorder, ranges.len(), dynamic_offsets, |draw| {
+        return !can_record_wgpu_custom_indexed_draw(recorder, &ranges[draw]);
+    });
+    if refused.is_some() {
+        return false;
+    }
+    for (draw, range) in ranges.iter().enumerate() {
+        record_wgpu_custom_dynamic_offsets(recorder, dynamic_offsets, draw);
+        push_wgpu_custom_indexed_draw(recorder, range);
+    }
     return true;
 }
 
@@ -1279,6 +1391,27 @@ pub fn draw_wgpu_custom_indexed(
     return recorded && flush_wgpu_custom_draw_recorder(draw);
 }
 
+/// Records every indexed draw of `ranges` with the bound state and returns true (TS
+/// `drawWgpuCustomIndexedBatch`). The bound state is checked once for the batch and each range
+/// exactly as `draw_wgpu_custom_indexed` checks it: the index range against the bound index buffer's
+/// size, since its contents are not known here, so `base_vertex` passes through. Any refused range
+/// refuses the whole batch. `dynamic_offsets` follows `draw_wgpu_custom_batch`. An empty batch
+/// records nothing and returns true; `explain_wgpu_custom_indexed_draw_batch` names the first
+/// refused range.
+// flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the source range array and Uint32Array offsets
+pub fn draw_wgpu_custom_indexed_batch(
+    draw: &mut WgpuCustomDraw<'_>,
+    ranges: &[WgpuCustomIndexedDrawRange],
+    dynamic_offsets: &Uint32Array,
+) -> bool {
+    let recorded = draw_wgpu_custom_draw_recorder_indexed_batch(
+        get_wgpu_custom_draw_recorder(draw),
+        ranges,
+        dynamic_offsets,
+    );
+    return recorded && flush_wgpu_custom_draw_recorder(draw);
+}
+
 /// Records a triangle-list draw of `vertex_count` vertices with no bindings or vertex buffers (TS
 /// `drawWgpuCustomTriangles`). See `draw_wgpu_custom_draw_recorder_triangles`.
 pub fn draw_wgpu_custom_triangles(
@@ -1363,6 +1496,38 @@ pub fn encode_wgpu_custom_draw_recorder(
     let commands = std::mem::take(&mut recorder.commands);
     encode_commands(draw, &recorder.target, &commands);
     return true;
+}
+
+/// Explains a batch `draw_wgpu_custom_batch` would refuse (TS `explainWgpuCustomDrawBatch`): the
+/// index of the first refused range, or -1 when the batch records. A refusal of the whole batch (no
+/// pipeline, or a dynamic offset count that does not match) names range 0.
+// flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the source range array and Uint32Array offsets
+pub fn explain_wgpu_custom_draw_batch(
+    draw: &mut WgpuCustomDraw<'_>,
+    ranges: &[WgpuCustomDrawRange],
+    dynamic_offsets: &Uint32Array,
+) -> i64 {
+    let recorder = get_wgpu_custom_draw_recorder(draw);
+    let refused = find_refused_wgpu_custom_draw(recorder, ranges.len(), dynamic_offsets, |draw| {
+        return !can_record_wgpu_custom_draw(recorder, &ranges[draw]);
+    });
+    return refused.map_or(-1, |index| index as i64);
+}
+
+/// Explains a batch `draw_wgpu_custom_indexed_batch` would refuse (TS
+/// `explainWgpuCustomIndexedDrawBatch`): the index of the first refused range, or -1 when the batch
+/// records. A refusal of the whole batch, including a missing index buffer, names range 0.
+// flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the source range array and Uint32Array offsets
+pub fn explain_wgpu_custom_indexed_draw_batch(
+    draw: &mut WgpuCustomDraw<'_>,
+    ranges: &[WgpuCustomIndexedDrawRange],
+    dynamic_offsets: &Uint32Array,
+) -> i64 {
+    let recorder = get_wgpu_custom_draw_recorder(draw);
+    let refused = find_refused_wgpu_custom_draw(recorder, ranges.len(), dynamic_offsets, |draw| {
+        return !can_record_wgpu_custom_indexed_draw(recorder, &ranges[draw]);
+    });
+    return refused.map_or(-1, |index| index as i64);
 }
 
 /// Explains whether this device accepts the requested byte range. Zero needs no feature.
@@ -1464,6 +1629,46 @@ pub fn explain_wgpu_texture(
         };
     }
     return explain(WgpuCustomTextureStatus::Creatable);
+}
+
+// The first draw of a batch the recorder refuses, checking each with `refuses` and its dynamic
+// offsets against the bound groups; a refusal of the whole batch (no pipeline, or a dynamic offset
+// count that does not match) names draw 0. `None` when every draw passes, an empty batch included.
+fn find_refused_wgpu_custom_draw(
+    recorder: &WgpuCustomDrawRecorder,
+    draw_count: usize,
+    dynamic_offsets: &[u32],
+    refuses: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    if draw_count == 0 {
+        return None;
+    }
+    let per_draw: usize = recorder
+        .dynamic_groups
+        .values()
+        .map(|(_, bindings)| bindings.len())
+        .sum();
+    let counted = dynamic_offsets.is_empty()
+        || per_draw
+            .checked_mul(draw_count)
+            .is_some_and(|count| count == dynamic_offsets.len());
+    if recorder.pipeline.is_none() || !counted {
+        return Some(0);
+    }
+    return (0..draw_count).find(|&draw| {
+        if refuses(draw) {
+            return true;
+        }
+        if dynamic_offsets.is_empty() {
+            return false;
+        }
+        let mut at = draw * per_draw;
+        return recorder.dynamic_groups.values().any(|(_, bindings)| {
+            let offsets = &dynamic_offsets[at..at + bindings.len()];
+            at += bindings.len();
+            return !are_wgpu_dynamic_offsets_valid(bindings, offsets);
+        });
+    });
 }
 
 // Encodes the draw's own recorded commands at once; always true, so a draw call can return its
@@ -1612,6 +1817,29 @@ fn is_wgpu_texture_region_inside(
     });
 }
 
+// Records a non-indexed draw of `range`, already checked.
+fn push_wgpu_custom_draw(recorder: &mut WgpuCustomDrawRecorder, range: &WgpuCustomDrawRange) {
+    let vertices = range.first_vertex..range.first_vertex + range.vertex_count;
+    let instances = range.first_instance..range.first_instance + range.instance_count;
+    recorder
+        .commands
+        .push(WgpuCustomDrawCommand::Draw(vertices, instances));
+}
+
+// Records an indexed draw of `range`, already checked.
+fn push_wgpu_custom_indexed_draw(
+    recorder: &mut WgpuCustomDrawRecorder,
+    range: &WgpuCustomIndexedDrawRange,
+) {
+    let indices = range.first_index..range.first_index + range.index_count;
+    let instances = range.first_instance..range.first_instance + range.instance_count;
+    recorder.commands.push(WgpuCustomDrawCommand::DrawIndexed(
+        indices,
+        range.base_vertex,
+        instances,
+    ));
+}
+
 /// Reads a `width` by `height` by `depth_or_layers` region of `mip_level` of `texture` at (`x`, `y`,
 /// `z`) into `out` as tightly packed rows, layer after layer, exactly as `write_wgpu_texture` takes
 /// them with `bytes_per_row` of `width` texels and `rows_per_image` of `height`, so a write then a
@@ -1723,6 +1951,33 @@ pub fn read_wgpu_texture(
     return copied;
 }
 
+// Records, ahead of draw `draw` of a batch, a rebinding of each bound group with dynamic bindings
+// at that draw's offsets; nothing when the batch keeps the bound offsets.
+fn record_wgpu_custom_dynamic_offsets(
+    recorder: &mut WgpuCustomDrawRecorder,
+    dynamic_offsets: &[u32],
+    draw: usize,
+) {
+    if dynamic_offsets.is_empty() {
+        return;
+    }
+    let per_draw: usize = recorder
+        .dynamic_groups
+        .values()
+        .map(|(_, bindings)| bindings.len())
+        .sum();
+    let mut at = draw * per_draw;
+    for (index, (group, bindings)) in &recorder.dynamic_groups {
+        let offsets = dynamic_offsets[at..at + bindings.len()].to_vec();
+        at += bindings.len();
+        recorder.commands.push(WgpuCustomDrawCommand::SetBindGroup(
+            *index,
+            group.clone(),
+            offsets,
+        ));
+    }
+}
+
 /// Records `group` at bind group `index` with its dynamic offsets, one per dynamic buffer binding in
 /// binding order, and returns true (TS `setWgpuCustomDrawBindGroup`). See
 /// `set_wgpu_custom_draw_recorder_bind_group`.
@@ -1815,22 +2070,19 @@ pub fn set_wgpu_custom_draw_recorder_bind_group(
 ) -> bool {
     if !Arc::ptr_eq(&group.device, &recorder.device_identity)
         || index >= recorder.max_bind_groups
-        || offsets.len() != group.dynamic_bindings.len()
+        || !are_wgpu_dynamic_offsets_valid(&group.dynamic_bindings, offsets)
     {
         return false;
     }
-    for (offset, binding) in offsets.iter().zip(&group.dynamic_bindings) {
-        let offset = u64::from(*offset);
-        let in_range = binding
-            .offset
-            .checked_add(offset)
-            .and_then(|start| start.checked_add(binding.size))
-            .is_some_and(|end| end <= binding.buffer_size);
-        if offset % binding.alignment != 0 || !in_range {
-            return false;
-        }
-    }
     recorder.bind_groups.insert(index, group.layout.clone());
+    if group.dynamic_bindings.is_empty() {
+        recorder.dynamic_groups.remove(&index);
+    } else {
+        recorder.dynamic_groups.insert(
+            index,
+            (group.native.clone(), group.dynamic_bindings.clone()),
+        );
+    }
     recorder.commands.push(WgpuCustomDrawCommand::SetBindGroup(
         index,
         group.native.clone(),

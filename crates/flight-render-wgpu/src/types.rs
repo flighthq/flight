@@ -1000,6 +1000,26 @@ pub(crate) struct WgpuCustomDynamicBinding {
     pub(crate) size: u64,
 }
 
+/// One non-indexed draw of a batch (TS `WgpuCustomDrawRange`); see `draw_wgpu_custom_batch`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WgpuCustomDrawRange {
+    pub vertex_count: u32,
+    pub instance_count: u32,
+    pub first_vertex: u32,
+    pub first_instance: u32,
+}
+
+/// One indexed draw of a batch (TS `WgpuCustomIndexedDrawRange`); see
+/// `draw_wgpu_custom_indexed_batch`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WgpuCustomIndexedDrawRange {
+    pub index_count: u32,
+    pub instance_count: u32,
+    pub first_index: u32,
+    pub base_vertex: i32,
+    pub first_instance: u32,
+}
+
 /// A caller bind group (TS `WgpuCustomBindGroup`): the native group, the layout it was built for and
 /// the bounds of its dynamic buffer bindings, in binding order.
 #[derive(Clone)]
@@ -1093,6 +1113,10 @@ pub struct WgpuCustomDrawRecorder {
     pub(crate) commands: Vec<WgpuCustomDrawCommand>,
     pub(crate) device: wgpu::Device,
     pub(crate) device_identity: Arc<dyn std::any::Any + Send + Sync>,
+    // Each bound group with dynamic bindings, by index: the native group a batch rebinds with each
+    // draw's offsets, and the bounds those offsets are checked against.
+    pub(crate) dynamic_groups:
+        std::collections::BTreeMap<u32, (wgpu::BindGroup, Vec<WgpuCustomDynamicBinding>)>,
     pub(crate) index_buffer: Option<(wgpu::IndexFormat, u64)>,
     pub(crate) max_bind_groups: u32,
     pub(crate) max_vertex_buffers: u32,
