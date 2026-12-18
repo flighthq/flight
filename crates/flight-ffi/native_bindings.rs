@@ -1922,6 +1922,7 @@ const WGPU_CUSTOM_DRAW_RESOURCE_C_HANDLES: &[(&str, &str)] = &[
         "FlightWgpuRenderPipelineDescriptor",
     ),
     ("FfiWgpuSampler", "FlightWgpuSampler"),
+    ("FfiWgpuSamplerDescriptor", "FlightWgpuSamplerDescriptor"),
     ("FfiWgpuShaderModule", "FlightWgpuShaderModule"),
     ("FfiWgpuTextureView", "FlightWgpuTextureView"),
 ];

@@ -565,9 +565,12 @@ static int verify_wgpu_custom_draw_resources(void *state, void *target) {
   CHECK(flight_create_wgpu_texture_view(state, texture, 0, 0, 0, 0, 0) == NULL);
   CHECK(flight_create_wgpu_texture_view(state, texture, -1, 0, 0, 0, 0) == NULL);
   CHECK(flight_create_wgpu_texture_view(state, texture, 1, 3, 1, 0, 0) == NULL);
-  FlightWgpuSampler *sampler = flight_create_wgpu_sampler(state, 0, 0, 0);
+  FlightWgpuSamplerDescriptor *sampler_descriptor = flight_create_wgpu_sampler_descriptor(0, 0);
+  CHECK(sampler_descriptor != NULL);
+  FlightWgpuSampler *sampler = flight_create_wgpu_sampler(state, sampler_descriptor);
+  flight_free_wgpu_sampler_descriptor(sampler_descriptor);
   CHECK(sampler != NULL);
-  CHECK(flight_create_wgpu_sampler(state, 2, 0, 0) == NULL);
+  CHECK(flight_create_wgpu_sampler_descriptor(2, 0) == NULL);
   FlightWgpuShaderModule *module = flight_create_wgpu_shader_module(state, CUSTOM_RESOURCE_WGSL);
   CHECK(module != NULL);
   CHECK(flight_create_wgpu_shader_module(state, "fn broken(") == NULL);

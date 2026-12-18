@@ -316,8 +316,10 @@ static int draw_scene(const char *path) {
   CHECK(flight_write_wgpu_texture(state, texture, 0, 0, 0, 0, 2, 1, 1, (void *)TEXELS,
                                   sizeof TEXELS, 8, 1));
   FlightWgpuTextureView *view = flight_create_wgpu_texture_view(state, texture, VIEW_D2, 0, 0, 0, 0);
-  FlightWgpuSampler *sampler =
-      flight_create_wgpu_sampler(state, FILTER_NEAREST, FILTER_NEAREST, ADDRESS_CLAMP);
+  FlightWgpuSamplerDescriptor *sampler_descriptor =
+      flight_create_wgpu_sampler_descriptor(FILTER_NEAREST, ADDRESS_CLAMP);
+  FlightWgpuSampler *sampler = flight_create_wgpu_sampler(state, sampler_descriptor);
+  flight_free_wgpu_sampler_descriptor(sampler_descriptor);
   CHECK(view != NULL && sampler != NULL);
 
   FlightWgpuBindGroupLayoutDescriptor *layout_descriptor =

@@ -82,6 +82,12 @@ pub const CARRIERS: &[(&str, &str, &str, &str)] = &[
         "render pipeline descriptor",
     ),
     (
+        "WgpuCustomSamplerDescriptor",
+        "FfiWgpuSamplerDescriptor",
+        "flight_free_wgpu_sampler_descriptor",
+        "sampler descriptor",
+    ),
+    (
         "WgpuCustomTextureDescriptor",
         "FfiWgpuTextureDescriptor",
         "flight_free_wgpu_texture_descriptor",
@@ -351,6 +357,7 @@ const TOKEN_ONLY_TYPES: &[&str] = &[
     "WgpuCustomDrawRecorder",
     "WgpuCustomRenderPipeline",
     "WgpuCustomRenderPipelineDescriptor",
+    "WgpuCustomSamplerDescriptor",
     "WgpuCustomTextureDescriptor",
     "WgpuCustomVertexBufferLayout",
 ];

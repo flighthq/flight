@@ -273,14 +273,29 @@ static const char SAMPLE_WGSL[] =
     "}\n"
     "@fragment fn fs(in : Out) -> @location(0) vec4f { return textureSample(tex, smp, in.uv); }\n";
 
+static void *composite_texture_with(void *state, void *target, void *texture,
+                                    FlightWgpuSamplerDescriptor *sampler_descriptor, const char *wgsl,
+                                    FlightWgpuRenderPipeline *refused);
+
 /* Samples texture onto target's frame in a Flight pass and reads the frame back, or NULL. A non-NULL
  * refused pipeline must be refused by that pass's draw. */
 static void *composite_texture(void *state, void *target, void *texture,
                                FlightWgpuRenderPipeline *refused) {
+  return composite_texture_with(state, target, texture, NULL, SAMPLE_WGSL, refused);
+}
+
+/* composite_texture through sampler_descriptor (NULL for nearest, clamped) and the sampling wgsl. */
+static void *composite_texture_with(void *state, void *target, void *texture,
+                                    FlightWgpuSamplerDescriptor *sampler_descriptor, const char *wgsl,
+                                    FlightWgpuRenderPipeline *refused) {
   void *bitmap = NULL;
   FlightWgpuTextureView *view = flight_create_wgpu_texture_view(state, texture, 0, 0, 0, 0, 0);
-  FlightWgpuSampler *sampler = flight_create_wgpu_sampler(state, 0, 0, 0);
-  FlightWgpuShaderModule *sample = flight_create_wgpu_shader_module(state, SAMPLE_WGSL);
+  FlightWgpuSamplerDescriptor *nearest =
+      sampler_descriptor == NULL ? flight_create_wgpu_sampler_descriptor(0, 0) : NULL;
+  FlightWgpuSampler *sampler =
+      flight_create_wgpu_sampler(state, sampler_descriptor == NULL ? nearest : sampler_descriptor);
+  flight_free_wgpu_sampler_descriptor(nearest);
+  FlightWgpuShaderModule *sample = flight_create_wgpu_shader_module(state, wgsl);
   FlightWgpuBindGroupLayoutDescriptor *layout_descriptor =
       flight_create_wgpu_bind_group_layout_descriptor();
   FlightWgpuBindGroupLayout *layout = NULL;
@@ -478,6 +493,62 @@ static int verify_stencil(void *state, void *target) {
   return 0;
 }
 
+/* A full-frame quad that samples a texture twice over in each axis: uv runs from 0 to 2. */
+static const char SAMPLE_TWICE_WGSL[] =
+    "@group(0) @binding(0) var tex : texture_2d<f32>;\n"
+    "@group(0) @binding(1) var smp : sampler;\n"
+    "struct Out { @builtin(position) position : vec4f, @location(0) uv : vec2f };\n"
+    "@vertex fn vs(@builtin(vertex_index) i : u32) -> Out {\n"
+    "  let x = select(-1.0, 1.0, i == 1u || i == 2u || i == 4u);\n"
+    "  let y = select(1.0, -1.0, i == 2u || i == 4u || i == 5u);\n"
+    "  var out : Out;\n"
+    "  out.position = vec4f(x, y, 0.5, 1.0);\n"
+    "  out.uv = vec2f(x + 1.0, 1.0 - y);\n"
+    "  return out;\n"
+    "}\n"
+    "@fragment fn fs(in : Out) -> @location(0) vec4f { return textureSample(tex, smp, in.uv); }\n";
+
+/* Per-axis addressing: a 2x2 texture (red, green / blue, white) sampled at uv 0 to 2. Pixel (20, 20)
+ * samples near uv (1.28, 1.28); clamping u and repeating v reads the top-right texel, green. Repeating u
+ * or clamping v reads another texel, and the clamp at both reads white. Anisotropy with a nearest filter,
+ * a nonzero LOD bias and an inverted LOD range are refused. */
+static int verify_sampler(void *state, void *target) {
+  void *texture_descriptor = flight_create_wgpu_texture_descriptor(2, 2);
+  CHECK(texture_descriptor != NULL && flight_set_wgpu_texture_descriptor_format(texture_descriptor, 0) &&
+        flight_set_wgpu_texture_descriptor_mip_level_count(texture_descriptor, 1));
+  void *texture = flight_create_wgpu_texture(state, texture_descriptor);
+  flight_free_wgpu_texture_descriptor(texture_descriptor);
+  CHECK(texture != NULL);
+  static const uint8_t TEXELS[] = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255};
+  CHECK(flight_write_wgpu_texture(state, texture, 0, 0, 0, 0, 2, 2, 1, (void *)TEXELS, sizeof TEXELS, 8, 2));
+
+  FlightWgpuSamplerDescriptor *descriptor = flight_create_wgpu_sampler_descriptor(0, 0);
+  CHECK(descriptor != NULL);
+  /* Address code 3 is past its table. */
+  CHECK(!flight_set_wgpu_sampler_descriptor_address_modes(descriptor, 3, 1, 0));
+  CHECK(flight_set_wgpu_sampler_descriptor_address_modes(descriptor, 0, 1, 0));
+  CHECK(!flight_set_wgpu_sampler_descriptor_lod_bias(descriptor, 0.5f));
+  char *bias = flight_explain_wgpu_sampler_lod_bias(0.5f);
+  CHECK(bias != NULL && strcmp(bias, "unsupported") == 0);
+  flight_free_string(bias);
+  CHECK(flight_set_wgpu_sampler_descriptor_lod_bias(descriptor, 0.0f));
+  CHECK(!flight_set_wgpu_sampler_descriptor_lod_clamps(descriptor, 2.0f, 1.0f));
+  CHECK(!flight_set_wgpu_sampler_descriptor_max_anisotropy(descriptor, 17));
+  /* Anisotropy needs every filter linear. */
+  CHECK(flight_set_wgpu_sampler_descriptor_max_anisotropy(descriptor, 4));
+  CHECK(flight_create_wgpu_sampler(state, descriptor) == NULL);
+  CHECK(flight_set_wgpu_sampler_descriptor_max_anisotropy(descriptor, 1));
+
+  void *bitmap = composite_texture_with(state, target, texture, descriptor, SAMPLE_TWICE_WGSL, NULL);
+  flight_free_wgpu_sampler_descriptor(descriptor);
+  CHECK(bitmap != NULL);
+  CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 4, 4), UINT32_C(0xff0000ff)));
+  CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 20, 20), UINT32_C(0x00ff00ff)));
+  flight_free_bitmap_ref(bitmap);
+  flight_free_wgpu_texture_handle(texture);
+  return 0;
+}
+
 int main(void) {
   FlightHeadlessHost *host = flight_create_headless_host(NULL);
   if (host == NULL) {
@@ -506,6 +577,9 @@ int main(void) {
   }
   if (!failed) {
     failed = verify_stencil(state, target);
+  }
+  if (!failed) {
+    failed = verify_sampler(state, target);
   }
 
   flight_destroy_headless_host(host);
