@@ -25,6 +25,7 @@ mod preferences_json_seam;
 mod public_perimeter;
 mod reachability;
 mod record_carriers;
+mod owned_carrier;
 mod registry_carrier;
 mod registry_tokens;
 mod render_pass_bracket;
@@ -6989,6 +6990,7 @@ pub fn generate(config: GenerateConfig) {
         writeln!(stats_file, "FFI record list: {line}").unwrap();
     }
     all_output = apply_dispose_on_free(&all_output);
+    all_output = owned_carrier::guard(&all_output);
     fs::write(out_dir.join("ffi_generated.rs"), &all_output).unwrap();
     let mixed =
         root_census::find_mixed_canonical_representations(&all_output, CANONICAL_REF_CARRIERS);

@@ -579,6 +579,7 @@ fn gl_shape_rasterizer_crosses_as_a_typed_shared_handle() {
             .split_once("\n}\n")
             .unwrap()
             .0;
+        assert!(!gl_hosts.contains("owned_carrier::accepts(canvas_host, false)"));
         assert!(gl_hosts.contains("ffi_resolve_sdl_window_carrier(canvas_host)"));
         assert!(gl_hosts.contains("ffi_resolve_wgpu_image_lent_capability(image_host)"));
     }

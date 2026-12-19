@@ -6,6 +6,7 @@ mod async_callback;
 #[macro_use]
 mod enum_conversion;
 mod import_diagnostic_list;
+mod owned_carrier;
 #[cfg(feature = "stand-in-wgpu-host")]
 mod stand_in_wgpu_host;
 #[cfg(all(test, feature = "stand-in-wgpu-host"))]

@@ -1252,7 +1252,7 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
 }
 
 /// The header contract every SDK wrapper that consumes a host-lent carrier carries.
-pub const LENT_CARRIER_CONTRACT: &str = "With a host section built in, a registry token must name a carrier of the expected kind lent by a live host. A stale token, a token of another kind or a token used outside its host's thread contract returns the failure value before the carrier is read. WGPU devices and host-only capabilities require live host tokens. Canvas capabilities also support SDK-owned values. Use flight_explain_wgpu_device_handle to check a device. Other pointer arguments keep their carrier's contract.";
+pub const LENT_CARRIER_CONTRACT: &str = "With a host section built in, a registry token must name a carrier of the expected kind lent by a live host. A stale token, a token of another kind or a token used outside its host's thread contract returns the failure value before the carrier is read. WGPU devices and host-only capabilities require live host tokens. Canvas capabilities also support SDK-owned values. Use flight_explain_wgpu_device_handle to check a device. Mixed raw and lent inputs reject known live Flight boxes of another type before access. Unregistered SDK pointers still require the declared type and lifetime.";
 
 /// The carrier types a headless host lends and the resolver that turns a lent handle back into the
 /// carrier its live host holds.
@@ -1340,6 +1340,27 @@ pub unsafe extern "C" fn flight_explain_wgpu_device_handle(device: *const flight
     );
 }
 
+pub fn carrier_failure(signature: &str, returns: &str, wrapper: &str, param: &str) -> String {
+    return match returns.strip_prefix("-> ").map(str::trim) {
+        // An async wrapper completes exactly once: a refused lent argument completes the
+        // callback with the refusal instead of returning silently.
+        None if signature.contains("complete_fn: Option<extern \"C\" fn(") => {
+            format!(
+                "if let Some(complete_fn) = complete_fn {{ complete_fn(complete_ctx, {}, crate::async_callback::get_ffi_async_refusal_string()); }} return;",
+                async_completion_empty_value(signature)
+            )
+        }
+        None => "return;".to_string(),
+        Some("bool") => "return false;".to_string(),
+        Some(ty) if ty.starts_with("*mut ") => "return std::ptr::null_mut();".to_string(),
+        Some(ty) if ty.starts_with("*const ") => "return std::ptr::null();".to_string(),
+        // A value return refuses a dead token as the wrapper refuses NULL for that argument, so
+        // an enum with a declared default answers a stale token with that default too.
+        Some(_) => get_null_refusal(wrapper, param)
+            .unwrap_or_else(|| "return Default::default();".to_string()),
+    };
+}
+
 pub fn guard_lent_carrier_consumers(
     generated: &str,
     features: &[&HostFeature],
@@ -1387,24 +1408,7 @@ pub fn guard_lent_carrier_consumers(
             continue;
         }
         let returns = signature[close + 1..].trim().trim_end_matches('{').trim();
-        let failure = match returns.strip_prefix("-> ").map(str::trim) {
-            // An async wrapper completes exactly once: a refused lent argument completes the
-            // callback with the refusal instead of returning silently.
-            None if signature.contains("complete_fn: Option<extern \"C\" fn(") => {
-                format!(
-                    "if let Some(complete_fn) = complete_fn {{ complete_fn(complete_ctx, {}, crate::async_callback::get_ffi_async_refusal_string()); }} return;",
-                    async_completion_empty_value(signature)
-                )
-            }
-            None => "return;".to_string(),
-            Some("bool") => "return false;".to_string(),
-            Some(ty) if ty.starts_with("*mut ") => "return std::ptr::null_mut();".to_string(),
-            Some(ty) if ty.starts_with("*const ") => "return std::ptr::null();".to_string(),
-            // A value return refuses a dead token as the wrapper refuses NULL for that argument, so
-            // an enum with a declared default answers a stale token with that default too.
-            Some(_) => get_null_refusal(wrapper, lent[0].0)
-                .unwrap_or_else(|| "return Default::default();".to_string()),
-        };
+        let failure = carrier_failure(signature, returns, wrapper, lent[0].0);
         let mut lines: Vec<String> = wrapper.lines().map(str::to_string).collect();
         let mut insert_at = 1;
         while lines.get(insert_at).is_some_and(|line| {
