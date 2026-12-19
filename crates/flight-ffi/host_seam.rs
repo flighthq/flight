@@ -1252,7 +1252,7 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
 }
 
 /// The header contract every SDK wrapper that consumes a host-lent carrier carries.
-pub const LENT_CARRIER_CONTRACT: &str = "With a host section built in, a registry token must name a carrier of the expected kind lent by a live host. A stale token, a token of another kind or a token used outside its host's thread contract returns the failure value before the carrier is read. Pointer arguments keep their carrier's contract.";
+pub const LENT_CARRIER_CONTRACT: &str = "With a host section built in, a registry token must name a carrier of the expected kind lent by a live host. A stale token, a token of another kind or a token used outside its host's thread contract returns the failure value before the carrier is read. WGPU devices and WGPU host capabilities require live host tokens. Use flight_explain_wgpu_device_handle to check a device. Other pointer arguments keep their carrier's contract.";
 
 /// The carrier types a headless host lends and the resolver that turns a lent handle back into the
 /// carrier its live host holds.
@@ -1286,6 +1286,44 @@ fn get_null_refusal(wrapper: &str, param: &str) -> Option<String> {
     let start = wrapper.find(&check)? + check.len();
     let length = wrapper[start..].find(" }")?;
     return Some(wrapper[start..start + length].to_string());
+}
+
+// A WGPU device and its host capability are issued only as host loans. Aligned
+// SDK pointers (including render states) must never enter their raw borrow path.
+const DEVICE: &str = "*const flight_sdk::WgpuDevice";
+const WGPU_HOST: &str = "*const flight_sdk::HostWgpuCapability";
+
+pub fn device_handle_explanation(features: &[&HostFeature]) -> String {
+    let mut resolvers = features
+        .iter()
+        .flat_map(|f| f.lent_carriers)
+        .filter_map(|&(ty, resolver)| (ty == DEVICE).then_some(resolver));
+    let Some(first) = resolvers.next() else {
+        return String::new();
+    };
+    let mut resolve = format!("{first}(device)");
+    for resolver in resolvers {
+        resolve.push_str(&format!(".or_else(|| {resolver}(device))"));
+    }
+    return format!(
+        r#"
+#[doc = "flight-ffi contract|Checks a borrowed device without dereferencing a caller pointer. Returns available, null-device, expected-host-device or invalid-device-loan (wrong kind, expired or wrong thread)."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_explain_wgpu_device_handle(device: *const flight_sdk::WgpuDevice) -> *mut std::ffi::c_char {{
+    let status = if device.is_null() {{
+        "null-device"
+    }} else if !ffi_is_registry_token_shaped(device.addr()) {{
+        "expected-host-device"
+    }} else if {resolve}.is_none() {{
+        "invalid-device-loan"
+    }} else {{
+        "available"
+    }};
+    std::ffi::CString::new(status).unwrap().into_raw()
+}}
+"#
+    );
 }
 
 pub fn guard_lent_carrier_consumers(
@@ -1325,9 +1363,14 @@ pub fn guard_lent_carrier_consumers(
                     Some(inner) => (format!("*const {inner}"), true),
                     None => (ty.to_string(), false),
                 };
-                return resolvers
-                    .get(lookup.as_str())
-                    .map(|resolvers| (param, resolvers, consumed));
+                return resolvers.get(lookup.as_str()).map(|resolvers| {
+                    (
+                        param,
+                        resolvers,
+                        consumed,
+                        matches!(lookup.as_str(), DEVICE | WGPU_HOST),
+                    )
+                });
             })
             .collect();
         if lent.is_empty() || name.contains("headless") {
@@ -1363,7 +1406,7 @@ pub fn guard_lent_carrier_consumers(
             insert_at += 1;
         }
         let mut body = lines.split_off(insert_at).join("\n");
-        for (param, resolvers, consumed) in lent {
+        for (param, resolvers, consumed, loan_only) in lent {
             let (first, rest) = resolvers.split_first().expect("a carrier has a resolver");
             let arg = if consumed {
                 format!("{param}.cast_const()")
@@ -1373,6 +1416,20 @@ pub fn guard_lent_carrier_consumers(
             let mut resolve = format!("{first}({arg})");
             for resolver in rest {
                 resolve.push_str(&format!(".or_else(|| {resolver}({arg}))"));
+            }
+            if loan_only {
+                assert!(!consumed, "{name}: host devices cannot transfer ownership");
+                let borrow = format!("unsafe {{ &*{param} }}");
+                assert_eq!(
+                    body.matches(&borrow).count(),
+                    1,
+                    "{name}: expected one borrow of {param}"
+                );
+                body = body.replace(&borrow, &format!("&lent_{param}"));
+                lines.push(format!(
+                    "    if !ffi_is_registry_token_shaped({param}.addr()) {{ {failure} }}\n    let Some(lent_{param}) = {resolve} else {{ {failure} }};"
+                ));
+                continue;
             }
             if consumed {
                 let take = format!("*unsafe {{ Box::from_raw({param}) }}");

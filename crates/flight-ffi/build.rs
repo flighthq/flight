@@ -5585,6 +5585,7 @@ pub fn generate(config: GenerateConfig) {
         let features: Vec<_> = host_sections.iter().map(|(feature, _)| *feature).collect();
         let (guarded, names) = host_seam::guard_lent_carrier_consumers(&all_output, &features);
         all_output = guarded;
+        all_output.push_str(&host_seam::device_handle_explanation(&features));
         lent_carrier_consumers.extend(names);
     }
     // A host whose objects cross as its own tokens rewrites their consumers itself.

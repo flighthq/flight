@@ -626,6 +626,51 @@ fn json_preferences_reach_the_sdl_service_capability() {
 }
 
 #[test]
+fn device_providers_guard_every_borrow_before_reading_the_handle() {
+    if !cfg!(any(
+        feature = "host-headless",
+        feature = "host-sdl",
+        feature = "host-winit",
+        feature = "caller-wgpu"
+    )) {
+        return;
+    }
+    let generated = crate::generated("ffi_generated.rs");
+    let mut consumers = 0;
+    for wrapper in generated.split("pub unsafe extern \"C\" fn ").skip(1) {
+        let signature = wrapper.lines().next().unwrap();
+        let body = wrapper.split_once("\n}").unwrap().0;
+        for input in signature
+            .split_once('(')
+            .unwrap()
+            .1
+            .split(')')
+            .next()
+            .unwrap()
+            .split(", ")
+        {
+            let Some((name, ty)) = input.split_once(": ") else {
+                continue;
+            };
+            if !matches!(
+                ty,
+                "*const flight_sdk::WgpuDevice" | "*const flight_sdk::HostWgpuCapability"
+            ) {
+                continue;
+            }
+            assert!(
+                body.contains(&format!("ffi_is_registry_token_shaped({name}.addr())")),
+                "{signature}"
+            );
+            assert!(!body.contains(&format!("&*{name} ")), "{signature}");
+            assert!(body.contains("ffi_resolve_"), "{signature}");
+            consumers += 1;
+        }
+    }
+    assert!(consumers >= 6);
+}
+
+#[test]
 fn wgpu_device_snapshots_are_read_only_and_reachable_with_a_device_provider() {
     let functions = function_rows();
     let hosted = cfg!(any(

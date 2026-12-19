@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "flight_ffi.h"
 
@@ -13,19 +14,47 @@
     }                                                                            \
   } while (0)
 
+static bool device_status(void *handle, const char *expected) {
+  char *message = flight_explain_wgpu_device_handle(handle);
+  if (!message) return false;
+  bool matches = strcmp(message, expected) == 0;
+  flight_free_string(message);
+  return matches;
+}
+
 int main(void) {
+  CHECK(device_status(NULL, "null-device"));
   CHECK(!flight_get_wgpu_device_limits(NULL));
   CHECK(!flight_get_wgpu_device_downlevel_flags(NULL));
   FlightHeadlessHost *host = flight_create_headless_host(NULL);
   CHECK(host);
   void *device = flight_get_headless_host_wgpu_device(host);
   CHECK(device);
+  CHECK(device_status(device, "available"));
+  CHECK(device_status(host, "invalid-device-loan"));
   CHECK(!flight_get_wgpu_device_limits(host));
   CHECK(!flight_get_wgpu_device_downlevel_flags(host));
+  /* A render state is an owned, aligned pointer, not a host device loan. */
+  void *state = flight_create_wgpu_render_state(device, NULL);
+  CHECK(state);
+  CHECK(device_status(state, "expected-host-device"));
+  CHECK(!flight_get_wgpu_device_limits(state));
+  CHECK(!flight_get_wgpu_device_downlevel_flags(state));
+  CHECK(!flight_create_wgpu_device_state(state));
+  CHECK(!flight_create_wgpu_render_state(state, NULL));
+  void *surface = flight_create_headless_host_surface(host, 8, 8);
+  void *capability = flight_get_headless_host_wgpu_capability(host);
+  CHECK(surface && capability);
+  CHECK(!flight_create_wgpu_screen_render_target(capability, state, surface, NULL));
+  CHECK(!flight_create_wgpu_screen_render_target(state, device, surface, NULL));
+  CHECK(!flight_clear_wgpu_render_texture(state, state, NULL, NULL));
+  CHECK(device_status(device, "available"));
+  flight_free_wgpu_render_state(state);
   void *limits = flight_get_wgpu_device_limits(device);
   void *flags = flight_get_wgpu_device_downlevel_flags(device);
   CHECK(limits && flags);
   flight_destroy_headless_host(host);
+  CHECK(device_status(device, "invalid-device-loan"));
   CHECK(!flight_get_wgpu_device_limits(device));
   CHECK(!flight_get_wgpu_device_downlevel_flags(device));
 

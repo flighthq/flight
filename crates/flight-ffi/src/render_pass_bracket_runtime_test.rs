@@ -415,7 +415,18 @@ mod flight_with_wgpu_render_textures {
             )
         });
         assert_eq!(context.calls, 1);
-        assert!(context.cleared);
+        // This fixture borrows a Rust field directly. A host-backed ABI only accepts the
+        // device token, exercised by the strict C headless render test.
+        assert_eq!(
+            context.cleared,
+            !cfg!(any(
+                feature = "host-headless",
+                feature = "host-sdl",
+                feature = "host-winit",
+                feature = "caller-wgpu",
+                feature = "native-loop"
+            ))
+        );
         assert!(context.nested_refused);
         assert!(context.teardown_refused);
         assert!(context.other_thread_refused);
