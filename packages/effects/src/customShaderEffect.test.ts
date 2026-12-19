@@ -37,6 +37,14 @@ describe('initializeCustomShaderEffect', () => {
   });
 });
 
+describe('resolveCustomShaderEffectBitmapInput', () => {
+  it('uses the source directly unless the sampler requests a flip', () => {
+    const bitmap = createBitmap(1, 1, 0xff0000ff);
+    const effect = createCustomShaderEffect({ shaderKey: 'plain', bitmapInputs: { mask: bitmap } });
+    expect(resolveCustomShaderEffectBitmapInput(effect, 'mask', bitmap)).toBe(bitmap);
+  });
+});
+
 describe('setCustomShaderEffectBitmapInput', () => {
   it('adds and replaces named inputs without dropping the other names', () => {
     const effect = createCustomShaderEffect({ shaderKey: 'myEffect' });
@@ -70,7 +78,6 @@ describe('setCustomShaderEffectBitmapInputFlipY', () => {
     expect(bitmap.data[0]).toBe(255);
   });
 });
-
 describe('setCustomShaderEffectBlend', () => {
   it('preserves valid settings on failure and restores defaults', () => {
     const effect = createCustomShaderEffect({ shaderKey: 'a' });
@@ -96,6 +103,7 @@ describe('setCustomShaderEffectBlend', () => {
     expect(effect.blendPreset).toBeUndefined();
   });
 });
+
 describe('setCustomShaderEffectChainInput', () => {
   it('replaces a named bitmap or source without duplicate samplers', () => {
     const bitmap = createBitmap(1, 1, 0xffffffff);

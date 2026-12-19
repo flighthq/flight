@@ -8,6 +8,7 @@ import {
   createGlEffectState,
   destroyGlEffectState,
   endGlEffectPass,
+  endGlEffectPassToTarget,
   setGlEffectStateSkipGuard,
   setGlEffectVelocityTexture,
 } from './glEffectState.ts';
@@ -49,6 +50,22 @@ describe('endGlEffectPass', () => {
   });
 });
 
+describe('endGlEffectPassToTarget', () => {
+  it('presents into the supplied texture and leaves it outside the pipeline pool', async () => {
+    const render = await import('@flighthq/render-gl/contract');
+    const present = vi.spyOn(render, 'presentGlRenderTarget');
+    const state = createGlRenderState(createWebGlContext(document.createElement('canvas')));
+    const pipeline = createGlEffectState(state);
+    const target = render.createGlTextureRenderTarget(state, { width: 4, height: 4 });
+    try {
+      endGlEffectPassToTarget(beginGlEffectPass(state, pipeline), pipeline, [], target);
+      expect(present).toHaveBeenCalledWith(state, pipeline.sceneTarget, target);
+      expect(pipeline.pool.free).not.toContain(target);
+    } finally {
+      present.mockRestore();
+    }
+  });
+});
 describe('setGlEffectStateSkipGuard', () => {
   it('reports every effect kind the pass drops, and goes silent again when cleared', () => {
     const state = createGlRenderState(createWebGlContext(document.createElement('canvas')));
@@ -77,6 +94,7 @@ describe('setGlEffectStateSkipGuard', () => {
     expect(dropped).toEqual(['test.pipeline-skip-seam']);
   });
 });
+
 describe('setGlEffectVelocityTexture', () => {
   it('is a function', () => {
     expect(typeof setGlEffectVelocityTexture).toBe('function');

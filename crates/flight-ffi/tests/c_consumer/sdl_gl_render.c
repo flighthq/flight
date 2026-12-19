@@ -2286,6 +2286,13 @@ int main(void) {
   uint8_t effect_pixel[4];
   CHECK(read_gl_effect_pixel(state, effect_output, 1, 1, effect_pixel));
   CHECK(effect_pixel[0] == 0 && effect_pixel[1] == 255 && effect_pixel[2] == 0);
+  effect_clear = flight_create_render_target_clear_color(0.0f, 0.0f, 0.0f, 0.0f);
+  effect_pass = flight_begin_gl_effect_pass(state, effect_state, effect_clear, -1);
+  flight_free_render_target_clear(effect_clear);
+  CHECK(flight_end_gl_effect_pass_to_target(state, effect_pass, effect_state, NULL, NULL, 0, effect_output));
+  flight_free_gl_render_pass(effect_pass);
+  CHECK(read_gl_effect_pixel(state, effect_output, 1, 1, effect_pixel));
+  CHECK(effect_pixel[1] == 0 && effect_pixel[3] == 0);
   flight_destroy_gl_texture_render_target(effect_output);
   flight_free_gl_texture_render_target(effect_output);
   flight_destroy_gl_effect_state(state, effect_state);

@@ -298,6 +298,16 @@ pub fn end_gl_effect_pass_to_target(
             lut_texture,
         )?;
         let final_source = resolve_gl_effect_stage(source, scene, &scratch_a, &scratch_b);
+        // GL presentation uses source-over. Reused caller targets must receive transparent pixels too.
+        if let Some(output) = target {
+            clear_gl_render_target(
+                output,
+                &RenderTargetClear {
+                    color: Some([0.; 4]),
+                    ..Default::default()
+                },
+            );
+        }
         return present_gl_render_target(
             state,
             final_source,

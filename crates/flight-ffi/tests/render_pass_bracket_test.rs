@@ -595,6 +595,7 @@ mod generated_bracket {
             "flight_begin_wgpu_custom_draw",
             "flight_begin_wgpu_effect_pass",
             "flight_end_wgpu_effect_pass",
+            "flight_end_wgpu_effect_pass_to_target",
             "flight_render_into_wgpu_render_texture",
         ]);
         expected.sort();
@@ -765,6 +766,7 @@ mod header {
             "bool flight_render_into_wgpu_render_texture(void * arg0, void * arg1, void (*arg2)(void *, FlightWgpuRenderPassHandle *), void * arg3, void * arg4);",
             "FlightWgpuRenderPassHandle * flight_begin_wgpu_effect_pass(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, int32_t arg3);",
             "bool flight_end_wgpu_effect_pass(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, const void * const * arg3, size_t arg4);",
+            "bool flight_end_wgpu_effect_pass_to_target(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, const void * const * arg3, size_t arg4, void * arg5);",
             "FlightWgpuCustomDrawHandle * flight_begin_wgpu_custom_draw(FlightWgpuRenderPassHandle * arg0);",
         ] {
             assert_eq!(HEADER.matches(prototype).count(), 1, "{prototype}");
@@ -773,7 +775,7 @@ mod header {
             .lines()
             .filter(|line| line.contains("FlightWgpuRenderPassHandle *"))
             .collect();
-        assert_eq!(typed.len(), 10, "{typed:?}");
+        assert_eq!(typed.len(), 11, "{typed:?}");
         assert!(!HEADER.contains("wgpu::"));
     }
 
@@ -928,6 +930,7 @@ mod reachability {
             "flight_begin_wgpu_custom_draw",
             "flight_begin_wgpu_effect_pass",
             "flight_end_wgpu_effect_pass",
+            "flight_end_wgpu_effect_pass_to_target",
         ]);
         expected.sort();
         assert_eq!(consumers, expected);

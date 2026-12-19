@@ -20,6 +20,7 @@ import {
   createWgpuEffectState,
   destroyWgpuEffectState,
   endWgpuEffectPass,
+  endWgpuEffectPassToTarget,
   setWgpuEffectStateSampleCountGuard,
   setWgpuEffectStateSkipGuard,
   setWgpuEffectVelocityTexture,
@@ -306,6 +307,20 @@ describe('endWgpuEffectPass', () => {
   });
 });
 
+describe('endWgpuEffectPassToTarget', () => {
+  it('uses the supplied texture view and keeps it outside the scratch pool', async () => {
+    const render = await import('@flighthq/render-wgpu/contract');
+    const state = await createWgpuRenderStateForTest();
+    const pipeline = createWgpuEffectState(state);
+    const target = render.createWgpuTextureRenderTarget(state, 4, 4);
+    const parent = beginWgpuScreenRenderPassForTest(state);
+    const begin = vi.spyOn(render.getWgpuRenderStateRuntime(state).commandEncoder!, 'beginRenderPass');
+    endWgpuEffectPassToTarget(beginWgpuEffectPass(parent, pipeline), pipeline, [], target);
+    expect(begin.mock.calls.some(([pass]) => Array.from(pass.colorAttachments)[0]?.view === target.view)).toBe(true);
+    expect(pipeline.pool.free).not.toContain(target);
+    endWgpuRenderPass(parent);
+  });
+});
 describe('setWgpuEffectStateSkipGuard', () => {
   it('reports every effect kind the pass drops, and goes silent again when cleared', async () => {
     const state = await createWgpuRenderStateForTest();
@@ -336,6 +351,7 @@ describe('setWgpuEffectStateSkipGuard', () => {
     expect(dropped).toEqual(['test.wgpu-pipeline-skip-seam']);
   });
 });
+
 describe('setWgpuEffectVelocityTexture', () => {
   it('sets the velocity texture on the pipeline', () => {
     const pipeline = {

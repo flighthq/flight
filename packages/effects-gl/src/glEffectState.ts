@@ -186,6 +186,8 @@ export function endGlEffectPassToTarget(
     }
     flushAdjustments();
 
+    // GL presentation uses source-over. Reused caller targets must receive transparent pixels too.
+    if (target !== null) clearGlRenderTarget(target, { color: [0, 0, 0, 0] });
     presentGlRenderTarget(state, source, target);
   } finally {
     chain.release();

@@ -107,6 +107,10 @@ fn backend_policy_partition_is_named_reasoned_and_closed() {
             "flight_end_wgpu_effect_pass",
             "flight-effects-wgpu\tendWgpuEffectPass\t",
         ),
+        (
+            "flight_end_wgpu_effect_pass_to_target",
+            "flight-effects-wgpu\tendWgpuEffectPassToTarget\t",
+        ),
     ] {
         assert_eq!(GENERATED.matches(&format!("fn {symbol}(")).count(), 1);
         assert_eq!(HEADER.matches(&format!(" {symbol}(")).count(), 1);

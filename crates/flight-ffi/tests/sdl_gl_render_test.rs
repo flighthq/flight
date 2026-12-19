@@ -118,6 +118,7 @@ fn sdl_gl_host_section_makes_the_render_sequence_reachable() {
         "flight_end_gl_cube_render_face",
         "flight_begin_gl_effect_pass",
         "flight_end_gl_effect_pass",
+        "flight_end_gl_effect_pass_to_target",
         "flight_get_gl_environment_capture_texture",
         "flight_resolve_gl_texture",
         "flight_create_external_gl_texture",
