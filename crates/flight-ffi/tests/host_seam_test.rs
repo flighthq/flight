@@ -1046,13 +1046,23 @@ mod headless_build_section {
         assert_eq!(
             consumers,
             [
+                #[cfg(feature = "gl")]
+                "flight_attach_window_render_context",
                 "flight_attach_window_render_state",
                 "flight_begin_wgpu_render_pass",
                 "flight_clear_wgpu_render_texture",
+                #[cfg(feature = "gl")]
+                "flight_create_gl_surface_from_native_handle",
                 "flight_create_wgpu_acquisition",
                 "flight_create_wgpu_device_state",
                 "flight_create_wgpu_render_state",
                 "flight_create_wgpu_screen_render_target",
+                #[cfg(feature = "host-sdl")]
+                "flight_create_wgpu_surface",
+                #[cfg(any(feature = "host-sdl", feature = "host-winit"))]
+                "flight_create_wgpu_surface_from_native_handle",
+                #[cfg(any(feature = "host-sdl", feature = "host-winit"))]
+                "flight_destroy_wgpu_surface",
                 "flight_get_wgpu_device_downlevel_flags",
                 "flight_get_wgpu_device_limits",
                 "flight_release_wgpu_acquisition",

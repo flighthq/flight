@@ -176,7 +176,7 @@ fn crosses_prepare_scene_3d_render_as_an_owned_read_only_snapshot() {
     assert!(!header.contains("flight_set_scene3_drender_list_"));
     let wrappers = generated("ffi_generated.rs");
     assert!(wrappers.contains(
-        "    let Some(_bracket_state_claim) = ffi_claim_wgpu_render_state(state, true) else { return std::ptr::null_mut(); };\n    if state.is_null() { return std::ptr::null_mut(); }\n    let Some(ffi_node_scene)"
+        "    let Some(_bracket_state_claim) = ffi_claim_wgpu_render_state(state, true) else { return std::ptr::null_mut(); };\n    if !crate::owned_carrier::accepts(state, false) { return std::ptr::null_mut(); }\n    if state.is_null() { return std::ptr::null_mut(); }\n    let Some(ffi_node_scene)"
     ));
     assert!(wrappers.contains(
         "    return ffi_snapshot_prepare_scene_3d_render::<flight_sdk::WgpuRenderState>(unsafe { &mut *state },"

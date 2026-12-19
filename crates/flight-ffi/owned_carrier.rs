@@ -98,8 +98,16 @@ pub fn guard(generated: &str) -> String {
         out.push_str(marker);
         out.push_str(signature);
         out.push_str(" {\n");
+        // The bracket must claim the address before any other work. Its
+        // optional scope check and claim only inspect the address. A refusal
+        // below still drops the claim before any SDK pointer is read.
+        let claim_end = body
+            .find("    let Some(_bracket_state_claim) = ")
+            .map_or(0, |start| start + body[start..].find('\n').unwrap() + 1);
+        let (claim, remaining) = body.split_at(claim_end);
+        out.push_str(claim);
         out.push_str(&checks);
-        out.push_str(&body);
+        out.push_str(remaining);
     }
     return out;
 }
