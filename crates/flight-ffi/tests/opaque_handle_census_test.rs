@@ -1481,6 +1481,25 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
     } else {
         0
     };
+    // The GL scan without SDL also sees the contract-only wgpu device request helpers a native host
+    // calls with its adapter before any device exists; TypeScript keeps them off the public lane.
+    let device_request_skips = if cfg!(feature = "gl") && !cfg!(feature = "host-sdl") {
+        [
+            "no_ts_public_export(get_wgpu_requested_features)",
+            "no_ts_public_export(get_wgpu_requested_limits)",
+        ]
+        .iter()
+        .filter(|reason| {
+            stats.lines().any(|line| {
+                line.strip_prefix("  skip:")
+                    .and_then(|row| row.strip_suffix(**reason))
+                    .is_some_and(|count| count.trim() == "1")
+            })
+        })
+        .count()
+    } else {
+        0
+    };
     let expected_skipped = PRE_OPAQUE_HANDLE_SKIPPED_SOURCES - generated_additions
         + generated_removals
         - RESIDUAL_SKIP_GENERATED_SOURCES
@@ -1488,6 +1507,7 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
         + BACKEND_SCAN_SKIPPED_SOURCES
         + WGPU_CUSTOM_DRAW_BRIDGED_SKIPPED_SOURCES
         + bridged_command_skips
+        + device_request_skips
         + ROOT_DISCOVERY_SKIPPED_SOURCES
         + gl_device_snapshot_skip_delta(stats);
     // The ledger is a floor on generated sources and wrappers and a ceiling on skips: later work
