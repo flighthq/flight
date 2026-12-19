@@ -90,6 +90,16 @@ function initializeBitmap(out: EntityConstruction<Bitmap>, width: number, height
   out.width = width;
 }
 
+/** Returns the bitmap height in pixels. */
+export function getBitmapHeight(source: Readonly<Bitmap>): number {
+  return source.height;
+}
+
+/** Returns the bitmap width in pixels. */
+export function getBitmapWidth(source: Readonly<Bitmap>): number {
+  return source.width;
+}
+
 export function invalidateBitmap(bitmap: Bitmap): void {
   bitmap.version = (bitmap.version + 1) >>> 0;
 }

@@ -170,3 +170,13 @@ impl Bitmap {
         return invalidate_bitmap(self);
     }
 }
+
+/// Returns the bitmap height in pixels.
+pub fn get_bitmap_height(source: &Bitmap) -> u32 {
+    return source.height;
+}
+
+/// Returns the bitmap width in pixels.
+pub fn get_bitmap_width(source: &Bitmap) -> u32 {
+    return source.width;
+}

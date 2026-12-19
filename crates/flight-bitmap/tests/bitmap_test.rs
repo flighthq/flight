@@ -203,3 +203,21 @@ mod share_bitmap {
         assert_eq!(get_bitmap_pixel(&shared.read().unwrap(), 0, 0), 0xff0000ff);
     }
 }
+
+mod get_bitmap_width {
+    use super::*;
+
+    #[test]
+    fn reads_columns() {
+        assert_eq!(get_bitmap_width(&create_bitmap(7, 3, None)), 7);
+    }
+}
+
+mod get_bitmap_height {
+    use super::*;
+
+    #[test]
+    fn reads_rows() {
+        assert_eq!(get_bitmap_height(&create_bitmap(7, 3, None)), 3);
+    }
+}

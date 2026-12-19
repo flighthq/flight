@@ -24,6 +24,15 @@ int main(void) {
 
   flight_fill_bitmap_rectangle(left, 0x112233ff);
   flight_fill_bitmap_rectangle(right, 0xaabbccff);
+  ok &= check(flight_get_bitmap_width(shared) == 2 && flight_get_bitmap_height(shared) == 1,
+              "bitmap dimensions");
+  void *histogram = flight_get_bitmap_histogram(left);
+  ok &= check(histogram != NULL &&
+                  flight_get_bitmap_histogram_bin(histogram, flight_get_image_channel_red(), 17) == 1 &&
+                  flight_get_bitmap_histogram_bin(histogram, flight_get_image_channel_alpha(), 255) == 1 &&
+                  flight_get_bitmap_histogram_bin(histogram, flight_get_image_channel_green(), 256) == 0,
+              "histogram channel bins and bounds");
+  flight_free_bitmap_histogram(histogram);
   flight_copy_bitmap_channel(left, flight_get_image_channel_red(), right,
                              flight_get_image_channel_green());
   ok &= check(flight_get_bitmap_pixel_channel(shared, 0, 0,

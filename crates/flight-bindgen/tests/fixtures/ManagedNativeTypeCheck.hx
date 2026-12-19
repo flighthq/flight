@@ -55,7 +55,22 @@ class ManagedNativeTypeCheck {
 		if (releases() != 1) throw "incorrect release count";
 	}
 
+	static function checkBitmapReads():Void {
+		var bitmap = NativeCreate.createBitmap(3, 2, haxe.Int64.ofInt(0x11223344));
+		var region = NativeCreate.createBitmapRegion(bitmap, 1, 0, 2, 2);
+		var histogram = NativeGet.getBitmapHistogram(region);
+		if (NativeGet.getBitmapWidth(bitmap) != 3 || NativeGet.getBitmapHeight(bitmap) != 2)
+			throw "bitmap dimensions";
+		if (NativeGet.getBitmapHistogramBin(histogram, NativeGet.getImageChannelRed(), 17) != 4 ||
+			NativeGet.getBitmapHistogramBin(histogram, NativeGet.getImageChannelAlpha(), 68) != 4)
+			throw "bitmap histogram";
+		NativeFree.freeBitmapHistogram(histogram);
+		NativeFree.freeBitmapRegion(region);
+		NativeFree.freeBitmapRef(bitmap);
+	}
+
 	static function main():Void {
+		checkBitmapReads();
 		checkMeasure();
 		var commands = NativeVec.vecShapeCommandTokenCreate();
 		var arrays = [commands];

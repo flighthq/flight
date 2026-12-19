@@ -1,5 +1,6 @@
 import { createBitmap } from './bitmap.ts';
-import { equalizeBitmapHistogram, getBitmapHistogram } from './bitmapHistogram.ts';
+import { equalizeBitmapHistogram, getBitmapHistogram, getBitmapHistogramBin } from './bitmapHistogram.ts';
+import { ImageChannel } from './bitmapImageChannel.ts';
 import { setBitmapPixel } from './bitmapPixel.ts';
 
 function region(bitmap: ReturnType<typeof createBitmap>, x = 0, y = 0, width = bitmap.width, height = bitmap.height) {
@@ -60,5 +61,18 @@ describe('getBitmapHistogram', () => {
     const histogram = getBitmapHistogram(region(bitmap, 1, 0, 1, 1));
     expect(histogram.red[0x20]).toBe(1);
     expect(histogram.red[0x10]).toBe(0);
+  });
+});
+
+describe('getBitmapHistogramBin', () => {
+  it('reads logical channels and returns zero outside the bins', () => {
+    const source = createBitmap(2, 1);
+    source.data.set([1, 2, 3, 4, 1, 8, 9, 255]);
+    const histogram = getBitmapHistogram(region(source));
+    expect(getBitmapHistogramBin(histogram, ImageChannel.Red, 1)).toBe(2);
+    expect(getBitmapHistogramBin(histogram, ImageChannel.Green, 8)).toBe(1);
+    expect(getBitmapHistogramBin(histogram, ImageChannel.Blue, 9)).toBe(1);
+    expect(getBitmapHistogramBin(histogram, ImageChannel.Alpha, 255)).toBe(1);
+    expect(getBitmapHistogramBin(histogram, ImageChannel.Alpha, 256)).toBe(0);
   });
 });

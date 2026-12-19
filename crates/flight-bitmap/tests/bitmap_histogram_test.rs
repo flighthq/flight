@@ -107,3 +107,34 @@ mod get_bitmap_histogram {
         assert_eq!(hist.red[0x10], 0);
     }
 }
+
+mod get_bitmap_histogram_bin {
+    use super::*;
+
+    #[test]
+    fn reads_logical_channels_and_bounds() {
+        let mut bitmap = create_bitmap(2, 1, None);
+        bitmap.data.copy_from_slice(&[1, 2, 3, 4, 1, 8, 9, 255]);
+        let histogram = get_bitmap_histogram(&region(bitmap));
+        assert_eq!(
+            get_bitmap_histogram_bin(&histogram, ImageChannel::Red, 1),
+            2
+        );
+        assert_eq!(
+            get_bitmap_histogram_bin(&histogram, ImageChannel::Green, 8),
+            1
+        );
+        assert_eq!(
+            get_bitmap_histogram_bin(&histogram, ImageChannel::Blue, 9),
+            1
+        );
+        assert_eq!(
+            get_bitmap_histogram_bin(&histogram, ImageChannel::Alpha, 255),
+            1
+        );
+        assert_eq!(
+            get_bitmap_histogram_bin(&histogram, ImageChannel::Alpha, 256),
+            0
+        );
+    }
+}

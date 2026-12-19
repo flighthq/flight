@@ -1,4 +1,12 @@
-import { cloneBitmap, convertBitmapAlphaType, createBitmap, invalidateBitmap, shareBitmap } from './bitmap.ts';
+import {
+  cloneBitmap,
+  convertBitmapAlphaType,
+  createBitmap,
+  getBitmapWidth,
+  getBitmapHeight,
+  invalidateBitmap,
+  shareBitmap,
+} from './bitmap.ts';
 import { fillBitmapRectangle } from './bitmapFill.ts';
 import { createBitmapRegion } from './bitmapRegion.ts';
 
@@ -78,6 +86,14 @@ describe('createBitmap', () => {
     expect(img.data[2]).toBe(0x33);
     expect(img.data[3]).toBe(0xff);
   });
+});
+
+describe('getBitmapHeight', () => {
+  it('reads rows', () => expect(getBitmapHeight(createBitmap(7, 3))).toBe(3));
+});
+
+describe('getBitmapWidth', () => {
+  it('reads columns', () => expect(getBitmapWidth(createBitmap(7, 3))).toBe(7));
 });
 
 describe('invalidateBitmap', () => {

@@ -128,3 +128,21 @@ impl BitmapRegion {
         return get_bitmap_histogram(self);
     }
 }
+
+/// Reads one logical channel's bin. Missing bins and indices outside 0..=255 return zero.
+pub fn get_bitmap_histogram_bin(
+    histogram: &BitmapHistogram,
+    channel: ImageChannel,
+    index: u32,
+) -> u32 {
+    if index > 255 {
+        return 0;
+    }
+    let bins = match channel {
+        ImageChannel::Red => &histogram.red,
+        ImageChannel::Green => &histogram.green,
+        ImageChannel::Blue => &histogram.blue,
+        ImageChannel::Alpha => &histogram.alpha,
+    };
+    return bins.get(index as usize).copied().unwrap_or(0);
+}

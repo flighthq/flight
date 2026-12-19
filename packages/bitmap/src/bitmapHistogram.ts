@@ -1,4 +1,5 @@
 import { invalidateBitmap } from './bitmap.ts';
+import { ImageChannel } from './bitmapImageChannel.ts';
 import { applyBitmapPaletteMap } from './bitmapPaletteMap.ts';
 import { CHANNEL_OFFSETS } from './pixelStorage.ts';
 import type { BitmapHistogram, BitmapRegion } from './types.ts';
@@ -68,4 +69,25 @@ function buildEqualizeMap(bins: number[], total: number): number[] {
     map[i] = total === cdfMin ? i : Math.round(((cdf - cdfMin) / (total - cdfMin)) * 255);
   }
   return map;
+}
+
+/** Reads one logical channel's bin. Missing bins and indices outside 0..255 return zero. */
+export function getBitmapHistogramBin(
+  histogram: Readonly<BitmapHistogram>,
+  channel: ImageChannel,
+  index: number,
+): number {
+  if (!Number.isInteger(index) || index < 0 || index > 255) return 0;
+  switch (channel) {
+    case ImageChannel.Red:
+      return histogram.red[index] ?? 0;
+    case ImageChannel.Green:
+      return histogram.green[index] ?? 0;
+    case ImageChannel.Blue:
+      return histogram.blue[index] ?? 0;
+    case ImageChannel.Alpha:
+      return histogram.alpha[index] ?? 0;
+    default:
+      return 0;
+  }
 }
