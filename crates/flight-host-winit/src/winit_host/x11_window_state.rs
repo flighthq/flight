@@ -90,7 +90,8 @@ pub(super) fn observe_x11_window(window: &Window) -> Option<X11WindowState> {
 }
 
 pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderState) {
-    let mut changed = false;
+    let mut mapping_or_icon_changed = false;
+    let mut net_state_changed = false;
     let mut unmapping = false;
     let mut reparented = false;
     let mut synchronized = false;
@@ -98,9 +99,10 @@ pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderStat
     loop {
         let event = match observer.connection.poll_for_event() {
             Ok(Some(event)) => event,
-            Ok(None) if (unmapping || covered) && !synchronized => {
-                // ReparentWindow generates Unmap, Reparent, Map in one server request. If the
-                // socket split that sequence, drain through a reply before deciding it was a hide.
+            Ok(None) if (mapping_or_icon_changed || covered) && !synchronized => {
+                // Drain through a reply before publishing WM_STATE. Mapping notifications
+                // can trail a property change in the same WM operation, and ReparentWindow
+                // can split its implicit Unmap, Reparent, Map across socket reads.
                 synchronized = true;
                 if observer.connection.sync().is_ok() {
                     continue;
@@ -147,11 +149,11 @@ pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderStat
                 unmapping = true;
                 reparented = false;
                 synchronized = false;
-                changed = true;
+                mapping_or_icon_changed = true;
             }
             Event::MapNotify(_) => {
                 report_mapping(state, true);
-                changed = true;
+                mapping_or_icon_changed = true;
             }
             Event::Expose(expose)
                 if expose.count == 0 && state.visible_reported.load(Ordering::Acquire) =>
@@ -159,8 +161,8 @@ pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderStat
                 state.notify_expose();
             }
             Event::PropertyNotify(property) => {
-                changed |=
-                    property.atom == observer.wm_state || property.atom == observer.net_wm_state;
+                mapping_or_icon_changed |= property.atom == observer.wm_state;
+                net_state_changed |= property.atom == observer.net_wm_state;
             }
             _ => {}
         }
@@ -172,9 +174,17 @@ pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderStat
         report_occlusion(state, true);
     }
     observer.apply_pending_focus();
-    // A withdrawn window can still have NormalState. Never infer iconification from unmap.
-    if changed {
-        state.refresh_window_state();
+    // A manager can send _NET_WM_STATE before unmapping. Reading WM_STATE on
+    // that earlier notification can see a later value ahead of its mapping events.
+    if mapping_or_icon_changed || net_state_changed {
+        let minimized = if mapping_or_icon_changed {
+            observer
+                .is_iconic()
+                .unwrap_or_else(|| state.minimized.load(Ordering::Acquire))
+        } else {
+            state.minimized.load(Ordering::Acquire)
+        };
+        state.report_window_state(minimized);
     }
 }
 
@@ -189,6 +199,20 @@ fn report_mapping(state: &ProviderState, shown: bool) {
 }
 
 impl X11WindowState {
+    // ICCCM WM_STATE is a pair: the state followed by an icon window ID.
+    // A missing property means withdrawn or unmanaged. The EWMH hidden hint
+    // alone does not establish that the manager iconified this window.
+    pub(super) fn is_iconic(&self) -> Option<bool> {
+        const ICONIC_STATE: u32 = 3;
+        let reply = self
+            .connection
+            .get_property(false, self.id, self.wm_state, self.wm_state, 0, 1)
+            .ok()?
+            .reply()
+            .ok()?;
+        return Some(reply.value32().and_then(|mut values| values.next()) == Some(ICONIC_STATE));
+    }
+
     pub(super) fn request_focus(&self) {
         self.focus_pending.store(true, Ordering::Release);
         self.apply_pending_focus();

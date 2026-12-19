@@ -115,18 +115,25 @@ fn main() {
     let visibility = get_winit_host_window_visibility_capability(&host)
         .unwrap()
         .clone();
+    let transitions = Arc::new(Mutex::new(Vec::new()));
+    let sequence = transitions.clone();
     let states = Arc::new(Mutex::new(Vec::new()));
     let seen = states.clone();
     let release_state = (state.subscribe_state.as_ref().unwrap())(Arc::new(move |min, max| {
+        sequence
+            .lock()
+            .unwrap()
+            .push(if min { "minimize" } else { "restore" });
         seen.lock().unwrap().push((min, max));
     }));
     let changes = Arc::new(Mutex::new(Vec::new()));
     let seen = changes.clone();
+    let sequence = transitions.clone();
     let release_visibility =
         (visibility.subscribe_visibility.as_ref().unwrap())(Arc::new(move |visible| {
-            seen.lock()
-                .unwrap()
-                .push(if visible { "show" } else { "hide" });
+            let event = if visible { "show" } else { "hide" };
+            sequence.lock().unwrap().push(event);
+            seen.lock().unwrap().push(event);
         }));
     let seen = changes.clone();
     let release_expose = (visibility.subscribe_expose.as_ref().unwrap())(Arc::new(move || {
@@ -136,9 +143,13 @@ fn main() {
     for (action, visible, iconic, expected_state) in [
         ("windowunmap", false, false, None),
         ("windowmap", true, false, None),
+        ("windowunmap", false, false, None),
+        ("windowmap", true, false, None),
         ("expose", true, false, None),
         ("maximize", true, false, Some(false)),
         ("normalize", true, false, Some(false)),
+        ("windowminimize", false, true, Some(true)),
+        ("windowactivate", true, false, Some(false)),
         ("windowminimize", false, true, Some(true)),
         ("windowactivate", true, false, Some(false)),
         ("hide", false, false, None),
@@ -167,6 +178,12 @@ fn main() {
             ),
         }
         settle(&mut host, action, visible, iconic);
+        let sequence = std::mem::take(&mut *transitions.lock().unwrap());
+        if action == "windowminimize" {
+            assert_eq!(sequence, ["hide", "minimize"]);
+        }
+        // A WM may keep its frame fully obscured after remapping the client.
+        // Test exact restore order below on an unobscured, unmanaged window.
         let reported = std::mem::take(&mut *states.lock().unwrap());
         let events = std::mem::take(&mut *changes.lock().unwrap());
         let minimized = flight_app::get_window_minimized_state(&state, &window);
@@ -182,7 +199,7 @@ fn main() {
         } else {
             events == ["hide"]
         };
-        if reported != expected || !ordered {
+        if minimized != Some(iconic) || reported != expected || !ordered {
             failures.push(action);
         }
     }
@@ -259,6 +276,61 @@ fn main() {
                 .unwrap();
             connection.map_window(id).unwrap().check().unwrap();
             settle(&mut host, "override-redirect client", true, false);
+            changes.lock().unwrap().clear();
+            states.lock().unwrap().clear();
+        }
+        // Emulate an ICCCM-only manager on the unmanaged client. A withdrawn window
+        // is hidden first. Iconification and restoration can arrive in later pumps
+        // without a matching EWMH hidden hint or a second map change.
+        use x11rb::protocol::xproto::PropMode;
+        use x11rb::wrapper::ConnectionExt as _;
+        for _ in 0..2 {
+            connection.unmap_window(id).unwrap().check().unwrap();
+            settle(&mut host, "plain unmap", false, false);
+            assert_eq!(std::mem::take(&mut *changes.lock().unwrap()), ["hide"]);
+            assert!(states.lock().unwrap().is_empty());
+            for (value, iconic) in [(3, true), (1, false)] {
+                connection
+                    .change_property32(PropMode::REPLACE, id, atom, atom, &[value, 0])
+                    .unwrap()
+                    .check()
+                    .unwrap();
+                settle(&mut host, "WM_STATE only", false, iconic);
+                assert_eq!(
+                    flight_app::get_window_minimized_state(&state, &window),
+                    Some(iconic)
+                );
+                assert_eq!(
+                    std::mem::take(&mut *states.lock().unwrap()),
+                    [(iconic, false)]
+                );
+                assert!(changes.lock().unwrap().is_empty());
+            }
+            connection.map_window(id).unwrap().check().unwrap();
+            settle(&mut host, "plain remap", true, false);
+            assert!(std::mem::take(&mut *changes.lock().unwrap()).starts_with(&["show", "expose"]));
+            assert!(states.lock().unwrap().is_empty());
+        }
+        for _ in 0..2 {
+            transitions.lock().unwrap().clear();
+            connection.unmap_window(id).unwrap().check().unwrap();
+            connection
+                .change_property32(PropMode::REPLACE, id, atom, atom, &[3, 0])
+                .unwrap()
+                .check()
+                .unwrap();
+            settle(&mut host, "iconify", false, true);
+            connection.map_window(id).unwrap().check().unwrap();
+            connection
+                .change_property32(PropMode::REPLACE, id, atom, atom, &[1, 0])
+                .unwrap()
+                .check()
+                .unwrap();
+            settle(&mut host, "restore", true, false);
+            assert_eq!(
+                *transitions.lock().unwrap(),
+                ["hide", "minimize", "show", "restore"]
+            );
             changes.lock().unwrap().clear();
             states.lock().unwrap().clear();
         }

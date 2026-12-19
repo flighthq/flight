@@ -1139,7 +1139,7 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
     let window_state = HostWindowStateCapability {
         is_minimized: Some(Arc::new({
             let state = state.clone();
-            move |_win| state.window()?.is_minimized()
+            move |_win| state.window_minimized(state.window()?.as_ref())
         })),
         is_maximized: Some(Arc::new({
             let state = state.clone();
@@ -2581,11 +2581,30 @@ impl ProviderState {
         }
     }
 
+    fn window_minimized(&self, window: &Window) -> Option<bool> {
+        #[cfg(target_os = "linux")]
+        if let Some(observer) = &self.x11 {
+            return observer.is_iconic();
+        }
+        return window.is_minimized();
+    }
+
     fn refresh_window_state(&self) {
+        // Focus and resize arrive on winit's connection. Let the X11 observer drain
+        // mapping events before it publishes the corresponding WM_STATE changes.
+        #[cfg(target_os = "linux")]
+        if self.x11.is_some() {
+            return;
+        }
+        if let Some(window) = self.window() {
+            self.report_window_state(window.is_minimized().unwrap_or(false));
+        }
+    }
+
+    fn report_window_state(&self, minimized: bool) {
         let Some(window) = self.window() else {
             return;
         };
-        let minimized = window.is_minimized().unwrap_or(false);
         let maximized = window.is_maximized();
         let was_minimized = self.minimized.swap(minimized, Ordering::AcqRel);
         let was_maximized = self.maximized.swap(maximized, Ordering::AcqRel);
