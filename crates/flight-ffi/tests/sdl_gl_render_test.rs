@@ -1125,6 +1125,105 @@ fn custom_draw_matches_on_gl_and_wgpu_through_strict_c() {
     );
 }
 
+// One GLSL ES 3.00 custom effect source registered unchanged on GL and on wgpu from strict C, with
+// wgpu reflecting its uniform and bitmap layout from the source. The GL build checks every pixel of
+// its result against the expected values; the wgpu build checks the reflected layout through the
+// bindings accessors and that the same source and uniforms apply and publish a result. Strict C
+// cannot read a wgpu effect render texture back, so the real-adapter headless test
+// `wgpu_custom_shader_gl_source_test.rs` holds the wgpu pixels to the same expected values. Both
+// builds link the native library: the SDL GL host, the headless host and the translator.
+#[cfg(all(target_os = "linux", feature = "native"))]
+#[test]
+fn custom_shader_gl_source_runs_on_gl_and_wgpu_through_strict_c() {
+    for tool in ["xvfb-run", "timeout"] {
+        if Command::new(tool).arg("--help").output().is_err() {
+            eprintln!("SKIP custom shader GL source parity C consumer: {tool} is unavailable");
+            return;
+        }
+    }
+    let Some(output) = z_compile_link_and_run_with_args(
+        Library::Native,
+        "custom_shader_gl_source_parity.c",
+        "custom_shader_gl_source_parity_wgpu",
+        false,
+        false,
+        &[],
+    ) else {
+        return;
+    };
+    assert!(
+        output.status.success(),
+        "wgpu custom shader GL source parity C consumer failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi custom shader gl source parity: ok"
+    );
+
+    let Some(consumer) = z_compile_and_link(
+        Library::Native,
+        "custom_shader_gl_source_parity.c",
+        "custom_shader_gl_source_parity_gl",
+        false,
+        false,
+        |_| {
+            return vec!["-DFLIGHT_PARITY_GL=1".to_string()];
+        },
+    ) else {
+        return;
+    };
+    let executable = consumer.executable.canonicalize().unwrap();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let display_dir = executable.parent().unwrap().join(format!(
+        "custom-shader-gl-source-parity-x11-{}-{timestamp}",
+        std::process::id()
+    ));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&display_dir)
+        .unwrap();
+    let output = Command::new("timeout")
+        .args([
+            "-k",
+            "5s",
+            "60s",
+            "xvfb-run",
+            "-a",
+            "-s",
+            "-screen 0 1280x720x24 -nolisten tcp",
+        ])
+        .arg(&executable)
+        .current_dir(&display_dir)
+        .env("LIBGL_ALWAYS_SOFTWARE", "1")
+        .env("SDL_VIDEO_DRIVER", "x11")
+        .env("TMPDIR", &display_dir)
+        .env("XDG_RUNTIME_DIR", &display_dir)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .output();
+    std::fs::remove_dir_all(&display_dir).unwrap();
+    let output = output.expect("start private X11 and strict C consumer");
+    assert!(
+        output.status.success(),
+        "GL custom shader GL source parity C consumer failed ({}):\n{}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    // A private X11 server with Mesa's software driver always offers a GL window, so a skip is a
+    // failure of the environment pin, never a pass.
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().last(),
+        Some("flight-ffi custom shader gl source parity: ok")
+    );
+}
+
 // A gradient fill with no shape rasterizer registered draws nothing; a strict C caller can explain it
 // from the command stream beforehand and read the recorded miss and its one Warn entry afterwards.
 #[test]

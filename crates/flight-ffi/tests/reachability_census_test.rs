@@ -284,7 +284,10 @@ const WGPU_CUSTOM_EFFECT_HOST_FUNCTIONS: &[&str] = &[
     "flight_register_wgpu_custom_shader_effect",
     "flight_register_wgpu_custom_shader_source",
 ];
-const WGPU_GLSL_EFFECT_HOST_FUNCTION: &str = "flight_register_wgpu_custom_shader_glsl_source";
+const WGPU_GLSL_EFFECT_HOST_FUNCTIONS: &[&str] = &[
+    "flight_register_wgpu_custom_shader_gl_source",
+    "flight_register_wgpu_custom_shader_glsl_source",
+];
 
 // The SDL renderer host and the optional SDL service host do not supply app-update, global-
 // shortcut or shell capabilities. These outcome readers therefore stop at the same documented
@@ -332,7 +335,7 @@ fn is_proven_host_dependent_exemption(function: &str, class: &str, generated: &s
     }
     if (WGPU_BLEND_FUNCTIONS.contains(&function)
         || WGPU_CUSTOM_EFFECT_HOST_FUNCTIONS.contains(&function)
-        || function == WGPU_GLSL_EFFECT_HOST_FUNCTION)
+        || WGPU_GLSL_EFFECT_HOST_FUNCTIONS.contains(&function))
         && !cfg!(any(feature = "host-headless", feature = "host-winit"))
     {
         let row = format!("exempt|{function}|provisional_wgpu_host|transitive");
@@ -1204,9 +1207,10 @@ fn wgpu_blend_registry_reaches_the_native_host_and_projects_blend_components() {
 #[test]
 fn wgpu_custom_effect_registration_reaches_the_native_host() {
     let functions = function_rows();
-    let glsl = functions
-        .contains_key(WGPU_GLSL_EFFECT_HOST_FUNCTION)
-        .then_some(WGPU_GLSL_EFFECT_HOST_FUNCTION);
+    let glsl = WGPU_GLSL_EFFECT_HOST_FUNCTIONS
+        .iter()
+        .copied()
+        .filter(|function| functions.contains_key(function));
     for function in WGPU_CUSTOM_EFFECT_HOST_FUNCTIONS
         .iter()
         .copied()
