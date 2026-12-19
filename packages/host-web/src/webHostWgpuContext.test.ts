@@ -4,6 +4,7 @@ import { webHostWgpuContext } from './webHostWgpuContext.ts';
 import { createWebSurfaceFromElement } from './webSurfaceHandle.ts';
 
 const adapterFeatures = new Set<WgpuFeatureName>();
+const adapterLimits: Record<string, number> = { maxBindGroups: 8 };
 const requestDevice = vi.fn(() =>
   Promise.resolve({
     destroy: vi.fn(),
@@ -22,7 +23,7 @@ function installMinimalWgpuMock(): void {
       requestAdapter: () =>
         Promise.resolve({
           features: adapterFeatures,
-          limits: { maxBindGroups: 8 },
+          limits: adapterLimits,
           requestDevice,
         }),
     } as unknown as WgpuGpu,
@@ -72,6 +73,24 @@ describe('webHostWgpuContext', () => {
       webHostWgpuContext.release(acquisition);
     } finally {
       adapterFeatures.clear();
+    }
+  });
+
+  it('requests immediates with the adapter immediate size when the adapter offers them', async () => {
+    adapterFeatures.add('immediates');
+    adapterLimits.maxImmediateSize = 64;
+    try {
+      const target = createWebSurfaceFromElement(document.createElement('canvas'));
+      const acquisition = await webHostWgpuContext.acquire(target, {});
+
+      expect(requestDevice).toHaveBeenLastCalledWith({
+        requiredFeatures: ['immediates'],
+        requiredLimits: { maxBindGroups: 5, maxImmediateSize: 64 },
+      });
+      webHostWgpuContext.release(acquisition);
+    } finally {
+      adapterFeatures.clear();
+      delete adapterLimits.maxImmediateSize;
     }
   });
 

@@ -359,6 +359,37 @@ mod get_headless_host_wgpu_device {
         assert!(device.handle.downcast_ref::<WgpuNativeDevice>().is_some());
         destroy_headless_host(&mut host);
     }
+
+    #[test]
+    fn requests_every_optional_feature_the_adapter_offers() {
+        let Some(mut host) =
+            create_test_headless_host("requests_every_optional_feature_the_adapter_offers")
+        else {
+            return;
+        };
+        let native = get_headless_host_wgpu_device(&host)
+            .unwrap()
+            .handle
+            .downcast_ref::<WgpuNativeDevice>()
+            .unwrap()
+            .clone();
+        let name = get_headless_host_adapter_name(&host).to_string();
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+        let adapter = adapters
+            .into_iter()
+            .find(|adapter| adapter.get_info().name == name)
+            .unwrap();
+        assert_eq!(
+            native.device.features() & WGPU_OPTIONAL_FEATURES,
+            get_wgpu_requested_features(&adapter)
+        );
+        assert_eq!(
+            native.device.limits().max_immediate_size,
+            get_wgpu_requested_limits(&adapter, test_default()).max_immediate_size
+        );
+        destroy_headless_host(&mut host);
+    }
 }
 
 mod is_headless_host_destroyed {

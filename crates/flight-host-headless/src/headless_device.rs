@@ -2,6 +2,8 @@
 //! Adapter choice and device request: the one implementation `create_headless_host` and
 //! `explain_headless_host` both run, so the explanation can never disagree with the outcome.
 
+use flight_render_wgpu::{get_wgpu_requested_features, get_wgpu_requested_limits};
+
 use crate::types::*;
 
 /// A device on the chosen adapter, or the explanation of why there is none.
@@ -103,12 +105,10 @@ pub(crate) fn request_headless_device(
         ));
     };
     let info = adapter.get_info();
-    let wanted = wgpu::Features::TEXTURE_COMPRESSION_BC
-        | wgpu::Features::TEXTURE_COMPRESSION_ETC2
-        | wgpu::Features::TEXTURE_COMPRESSION_ASTC;
     let requested = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("flight-host-headless"),
-        required_features: adapter.features() & wanted,
+        required_features: get_wgpu_requested_features(&adapter),
+        required_limits: get_wgpu_requested_limits(&adapter, wgpu::Limits::default()),
         ..wgpu::DeviceDescriptor::default()
     }));
     return match requested {

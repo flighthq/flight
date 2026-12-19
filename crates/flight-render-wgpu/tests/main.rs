@@ -24,6 +24,8 @@ mod flight_render_wgpu_wgpu_custom_draw_resources_test;
 mod flight_render_wgpu_wgpu_device_capabilities_test;
 #[path = "wgpu_device_loss_test.rs"]
 mod flight_render_wgpu_wgpu_device_loss_test;
+#[path = "wgpu_device_request_test.rs"]
+mod flight_render_wgpu_wgpu_device_request_test;
 #[path = "wgpu_draw_test.rs"]
 mod flight_render_wgpu_wgpu_draw_test;
 #[path = "wgpu_external_image_source_test.rs"]

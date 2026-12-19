@@ -36,6 +36,24 @@ fn main() {
     let device = get_sdl_host_wgpu_device(&host)
         .expect("selected wgpu device")
         .clone();
+    // The device carries every optional feature Flight gates on that the chosen adapter offers. The
+    // host exposes no adapter name, so one of the machine's adapters must account for the device.
+    let native = device
+        .handle
+        .downcast_ref::<flight_render_wgpu::WgpuNativeDevice>()
+        .unwrap();
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapters = futures::executor::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+    assert!(
+        adapters.iter().any(|adapter| {
+            let immediate = adapter.limits().max_immediate_size
+                * u32::from(adapter.features().contains(wgpu::Features::IMMEDIATES));
+            return native.device.features() & flight_render_wgpu::WGPU_OPTIONAL_FEATURES
+                == flight_render_wgpu::get_wgpu_requested_features(adapter)
+                && native.device.limits().max_immediate_size == immediate;
+        }),
+        "the SDL device lacks an optional feature its adapter offers"
+    );
     let surface = create_sdl_host_surface(&host);
     let acquisition =
         futures::executor::block_on(create_wgpu_acquisition(&host_wgpu, &surface, None))

@@ -12,6 +12,7 @@ pub use crate::wgpu_compressed_texture::*;
 pub use crate::wgpu_custom_draw_resources::*;
 pub use crate::wgpu_device_capabilities::*;
 pub use crate::wgpu_device_loss::*;
+pub use crate::wgpu_device_request::*;
 pub use crate::wgpu_draw::*;
 pub use crate::wgpu_external_image_source::*;
 pub use crate::wgpu_external_texture::*;

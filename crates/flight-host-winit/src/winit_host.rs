@@ -50,7 +50,8 @@ use flight_power::HostPowerCapabilities;
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrame, WgpuCanvasFrameError,
     WgpuNativeDevice, create_wgpu_native_device, create_wgpu_surface_context,
-    get_wgpu_texture_format, get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
+    get_wgpu_requested_features, get_wgpu_requested_limits, get_wgpu_texture_format,
+    get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
 };
 use flight_screen::{
     HostScreenCapabilities, HostScreenDisplayModeCapability, HostScreenQueryCapability, ScreenInfo,
@@ -674,13 +675,13 @@ fn create_native_gpu(
         ..wgpu::RequestAdapterOptions::default()
     }))
     .map_err(|error| failure(WinitHostFailureKind::Adapter, error))?;
-    let compression = wgpu::Features::TEXTURE_COMPRESSION_BC
-        | wgpu::Features::TEXTURE_COMPRESSION_ETC2
-        | wgpu::Features::TEXTURE_COMPRESSION_ASTC;
     let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("flight-host-winit-device"),
-        required_features: adapter.features() & compression,
-        required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+        required_features: get_wgpu_requested_features(&adapter),
+        required_limits: get_wgpu_requested_limits(
+            &adapter,
+            wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+        ),
         ..wgpu::DeviceDescriptor::default()
     }))
     .map_err(|error| failure(WinitHostFailureKind::Device, error))?;

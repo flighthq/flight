@@ -19,6 +19,7 @@ mod wgpu_compressed_texture;
 mod wgpu_custom_draw_resources;
 mod wgpu_device_capabilities;
 mod wgpu_device_loss;
+mod wgpu_device_request;
 mod wgpu_draw;
 mod wgpu_external_image_source;
 mod wgpu_external_texture;

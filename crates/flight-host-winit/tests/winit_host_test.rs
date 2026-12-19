@@ -1280,6 +1280,26 @@ mod get_winit_host_wgpu_device {
             provider,
             &get_winit_host_wgpu_device(host).provider
         ));
+        // The device carries every optional feature Flight gates on that the chosen adapter offers.
+        let native = get_winit_host_wgpu_device(host)
+            .handle
+            .downcast_ref::<flight_render_wgpu::WgpuNativeDevice>()
+            .unwrap();
+        let name = get_winit_host_adapter_name(host);
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let adapter = block_on(instance.enumerate_adapters(wgpu::Backends::all()))
+            .into_iter()
+            .find(|adapter| adapter.get_info().name == name)
+            .unwrap();
+        assert_eq!(
+            native.device.features() & flight_render_wgpu::WGPU_OPTIONAL_FEATURES,
+            flight_render_wgpu::get_wgpu_requested_features(&adapter)
+        );
+        assert_eq!(
+            native.device.limits().max_immediate_size,
+            adapter.limits().max_immediate_size
+                * u32::from(adapter.features().contains(wgpu::Features::IMMEDIATES))
+        );
     }
 
     #[test]

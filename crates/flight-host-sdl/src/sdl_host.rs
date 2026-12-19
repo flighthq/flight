@@ -51,7 +51,8 @@ use flight_render_gl::GlContextToken;
 use flight_render_wgpu::{
     WgpuCanvasConfiguration, WgpuCanvasContext, WgpuCanvasFrame, WgpuCanvasFrameError,
     WgpuNativeDevice, create_wgpu_native_device, create_wgpu_surface_context,
-    get_wgpu_texture_format, get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
+    get_wgpu_requested_features, get_wgpu_requested_limits, get_wgpu_texture_format,
+    get_wgpu_texture_format_name, present_wgpu_native_surface_frame,
 };
 use flight_screen::{
     HostScreenCapabilities, HostScreenDisplayModeCapability, HostScreenQueryCapability, ScreenInfo,
@@ -721,8 +722,11 @@ fn create_gpu_resources(
     .map_err(|error| failure(SdlHostFailureKind::Adapter, error))?;
     let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("flight-host-sdl-device"),
-        required_features: wgpu::Features::empty(),
-        required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+        required_features: get_wgpu_requested_features(&adapter),
+        required_limits: get_wgpu_requested_limits(
+            &adapter,
+            wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+        ),
         ..wgpu::DeviceDescriptor::default()
     }))
     .map_err(|error| failure(SdlHostFailureKind::Device, error))?;

@@ -6,12 +6,12 @@ import type {
   HostWgpuCapability,
   WgpuCanvasContext,
   WgpuDeviceDescriptor,
-  WgpuFeatureName,
   WgpuGpu,
   WgpuHostAcquisition,
   WgpuSurfaceAttachResult,
 } from './contract.render-wgpu-types.ts';
 import { WgpuTextureUsage } from './contract.render-wgpu-types.ts';
+import { getWgpuRequestedFeatures, getWgpuRequestedLimits } from './wgpuDeviceRequest.ts';
 
 // Builds a Surface around an existing canvas, the way a host's create lane would. Reads the runtime slot
 // directly rather than through @flighthq/surface so this test double adds no package dependency.
@@ -45,11 +45,10 @@ function initializeTestWgpuHost(): HostWgpuCapability {
       );
       if (adapter === null) throw new Error('Failed to get WebGPU adapter.');
 
-      const requiredLimits: Record<string, number> = {};
-      if (adapter.limits.maxBindGroups >= 5) requiredLimits.maxBindGroups = 5;
-      const requiredFeatures = (
-        ['texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc'] as WgpuFeatureName[]
-      ).filter((feature) => adapter.features.has(feature));
+      const baseLimits: Record<string, number> = {};
+      if (adapter.limits.maxBindGroups >= 5) baseLimits.maxBindGroups = 5;
+      const requiredLimits = getWgpuRequestedLimits(adapter, baseLimits);
+      const requiredFeatures = getWgpuRequestedFeatures(adapter);
       const descriptor: WgpuDeviceDescriptor = {};
       if (Object.keys(requiredLimits).length > 0) descriptor.requiredLimits = requiredLimits;
       if (requiredFeatures.length > 0) descriptor.requiredFeatures = requiredFeatures;
