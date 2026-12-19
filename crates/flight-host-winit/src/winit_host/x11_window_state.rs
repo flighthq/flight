@@ -1,13 +1,14 @@
 //! flight-compiler: rust-only
 
 use super::ProviderState;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
-    Atom, ChangeWindowAttributesAux, ConnectionExt, EventMask, Visibility,
+    Atom, AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConfigureWindowAux,
+    ConnectionExt, EventMask, InputFocus, MapState, StackMode, Visibility,
 };
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
@@ -17,6 +18,10 @@ use x11rb::wrapper::ConnectionExt as _;
 pub(super) struct X11WindowState {
     connection: RustConnection,
     id: u32,
+    root: u32,
+    active_window: Atom,
+    supported: Atom,
+    focus_pending: AtomicBool,
     opacity: Atom,
     wm_state: Atom,
     net_wm_state: Atom,
@@ -29,6 +34,19 @@ pub(super) fn observe_x11_window(window: &Window) -> Option<X11WindowState> {
         _ => return None,
     };
     let (connection, _) = x11rb::connect(None).ok()?;
+    let root = connection.query_tree(id).ok()?.reply().ok()?.root;
+    let active_window = connection
+        .intern_atom(false, b"_NET_ACTIVE_WINDOW")
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
+    let supported = connection
+        .intern_atom(false, b"_NET_SUPPORTED")
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
     let opacity = connection
         .intern_atom(false, b"_NET_WM_WINDOW_OPACITY")
         .ok()?
@@ -61,6 +79,10 @@ pub(super) fn observe_x11_window(window: &Window) -> Option<X11WindowState> {
     return Some(X11WindowState {
         connection,
         id,
+        root,
+        active_window,
+        supported,
+        focus_pending: AtomicBool::new(false),
         opacity,
         wm_state,
         net_wm_state,
@@ -149,6 +171,7 @@ pub(super) fn refresh_x11_window(observer: &X11WindowState, state: &ProviderStat
     if covered {
         report_occlusion(state, true);
     }
+    observer.apply_pending_focus();
     // A withdrawn window can still have NormalState. Never infer iconification from unmap.
     if changed {
         state.refresh_window_state();
@@ -166,8 +189,71 @@ fn report_mapping(state: &ProviderState, shown: bool) {
 }
 
 impl X11WindowState {
+    pub(super) fn request_focus(&self) {
+        self.focus_pending.store(true, Ordering::Release);
+        self.apply_pending_focus();
+    }
+
+    pub(super) fn cancel_focus(&self) {
+        self.focus_pending.store(false, Ordering::Release);
+    }
+
+    fn apply_pending_focus(&self) {
+        if !self.focus_pending.load(Ordering::Acquire) {
+            return;
+        }
+        let connection = &self.connection;
+        let Ok(cookie) = connection.get_window_attributes(self.id) else {
+            return;
+        };
+        if !matches!(cookie.reply(), Ok(reply) if reply.map_state == MapState::VIEWABLE)
+            || !self.focus_pending.swap(false, Ordering::AcqRel)
+        {
+            return;
+        }
+        // Visibility in winit can still be pending after the server maps the window.
+        // Only ask a WM for activation if it advertises that protocol on this screen.
+        let managed = connection
+            .get_property(
+                false,
+                self.root,
+                self.supported,
+                AtomEnum::ATOM,
+                0,
+                u32::MAX,
+            )
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .is_some_and(|reply| {
+                reply
+                    .value32()
+                    .is_some_and(|mut atoms| atoms.any(|atom| atom == self.active_window))
+            });
+        if managed {
+            let request = ClientMessageEvent::new(
+                32,
+                self.id,
+                self.active_window,
+                [1, x11rb::CURRENT_TIME, 0, 0, 0],
+            );
+            let _ = connection.send_event(
+                false,
+                self.root,
+                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                request,
+            );
+        } else {
+            let _ = connection.configure_window(
+                self.id,
+                &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE),
+            );
+            let _ = connection.set_input_focus(InputFocus::PARENT, self.id, x11rb::CURRENT_TIME);
+        }
+        let _ = connection.flush();
+    }
+
     pub(super) fn set_opacity(&self, opacity: f32) {
-        use x11rb::protocol::xproto::{AtomEnum, PropMode};
+        use x11rb::protocol::xproto::PropMode;
         let id = self.id;
         let value = (f64::from(opacity.clamp(0.0, 1.0)) * f64::from(u32::MAX)).round() as u32;
         if let Ok(cookie) = self.connection.change_property32(

@@ -186,8 +186,51 @@ fn main() {
             failures.push(action);
         }
     }
+    // Mapping alone may give focus under a WM. Observe the activation message too,
+    // so automatic focus cannot hide a dropped same-turn request.
+    let focus = get_winit_host_window_focus_capability(&host)
+        .unwrap()
+        .clone();
+    let root = connection.query_tree(id).unwrap().reply().unwrap().root;
+    let active = connection
+        .intern_atom(false, b"_NET_ACTIVE_WINDOW")
+        .unwrap()
+        .reply()
+        .unwrap()
+        .atom;
+    connection
+        .change_window_attributes(
+            root,
+            &ChangeWindowAttributesAux::new()
+                .event_mask(x11rb::protocol::xproto::EventMask::SUBSTRUCTURE_NOTIFY),
+        )
+        .unwrap()
+        .check()
+        .unwrap();
+    (visibility.hide)(&window);
+    settle(&mut host, "hide before focus", false, false);
+    while connection.poll_for_event().unwrap().is_some() {}
+    (visibility.show)(&window);
+    (focus.focus)(&window);
+    settle(&mut host, "show and focus", true, false);
+    let mut activations = 0;
+    while let Some(event) = connection.poll_for_event().unwrap() {
+        if let x11rb::protocol::Event::ClientMessage(message) = event
+            && message.window == id
+            && message.type_ == active
+        {
+            activations += 1;
+        }
+    }
+    assert_eq!(activations, usize::from(!bare), "WM activation requests");
+    assert_eq!((focus.is_focused.as_ref().unwrap())(&window), Some(true));
+    assert_eq!(
+        connection.get_input_focus().unwrap().reply().unwrap().focus,
+        id
+    );
+    states.lock().unwrap().clear();
+    changes.lock().unwrap().clear();
     {
-        let root = connection.query_tree(id).unwrap().reply().unwrap().root;
         if !bare {
             // After exercising the managed window, withdraw it before taking control of
             // parenting. Otherwise the WM can reclaim the client from our test parent.

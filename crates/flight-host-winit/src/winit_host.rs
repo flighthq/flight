@@ -940,14 +940,24 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
         set_title: Arc::new(move |_win, text| title(&|window| window.set_title(text))),
     };
 
-    let focus_window = with_window(state);
+    let focus_state = state.clone();
     let focus = HostWindowFocusCapability {
         is_focused: Some(Arc::new({
             let state = state.clone();
             move |_win| Some(state.window()?.has_focus())
         })),
         provider: provider.clone(),
-        focus: Arc::new(move |_win| focus_window(&|window| window.focus_window())),
+        focus: Arc::new(move |_win| {
+            let Some(window) = focus_state.window() else {
+                return;
+            };
+            #[cfg(target_os = "linux")]
+            if let Some(observer) = &focus_state.x11 {
+                observer.request_focus();
+                return;
+            }
+            window.focus_window();
+        }),
     };
 
     let fullscreen_state = state.clone();
@@ -2677,7 +2687,10 @@ impl ProviderState {
         // The WM can acknowledge a rapid hide/show in separate pumps. Publish the
         // actual mapping transitions once, without first echoing both requests.
         #[cfg(target_os = "linux")]
-        if self.x11.is_some() {
+        if let Some(observer) = &self.x11 {
+            if !shown {
+                observer.cancel_focus();
+            }
             return;
         }
         self.shown.store(shown, Ordering::Release);
