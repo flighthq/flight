@@ -10035,6 +10035,52 @@ fn host_value_enum(
     if rust_type_text(ty) != "u32" {
         return None;
     }
+    if let Some(param) = value_name {
+        // Table-backed decoders can identify their enum explicitly. A shared suffix
+        // such as "kind" gives no evidence about an integer parameter's type.
+        for doc in function.attrs.iter().filter_map(host_doc) {
+            if let Some((name, ty)) = doc
+                .strip_prefix("flight-ffi enum-param|")
+                .and_then(|v| v.split_once('|'))
+                && name == param
+            {
+                assert!(enums.contains_key(ty), "unknown host enum {ty}");
+                return Some(ty.to_string());
+            }
+        }
+        struct Decoder<'a> {
+            param: &'a str,
+            enums: &'a BTreeMap<String, HostSurfaceEnum>,
+            found: BTreeSet<String>,
+        }
+        impl<'ast> syn::visit::Visit<'ast> for Decoder<'_> {
+            fn visit_expr_match(&mut self, expr: &'ast syn::ExprMatch) {
+                if let syn::Expr::Path(input) = expr.expr.as_ref()
+                    && input
+                        .path
+                        .get_ident()
+                        .is_some_and(|id| get_binding_name(&id.to_string()) == self.param)
+                {
+                    for arm in &expr.arms {
+                        if let syn::Expr::Path(value) = arm.body.as_ref()
+                            && let Some(segment) = value.path.segments.iter().rev().nth(1)
+                            && self.enums.contains_key(&segment.ident.to_string())
+                        {
+                            self.found.insert(segment.ident.to_string());
+                        }
+                    }
+                }
+                syn::visit::visit_expr_match(self, expr);
+            }
+        }
+        let mut decoder = Decoder {
+            param,
+            enums,
+            found: BTreeSet::new(),
+        };
+        syn::visit::Visit::visit_block(&mut decoder, &function.block);
+        return (decoder.found.len() == 1).then(|| decoder.found.pop_first().unwrap());
+    }
     let symbol = function.sig.ident.to_string();
     let body = function.block.to_token_stream().to_string();
     let mut candidates: Vec<_> = enums
@@ -10042,21 +10088,6 @@ fn host_value_enum(
         .filter(|name| body.contains(name.as_str()) || host_symbol_contains_enum(&symbol, name))
         .cloned()
         .collect();
-    if candidates.is_empty()
-        && let Some(value_name) = value_name
-    {
-        candidates.extend(
-            enums
-                .keys()
-                .filter(|name| {
-                    return to_snake_case(name)
-                        .split('_')
-                        .next_back()
-                        .is_some_and(|suffix| suffix == value_name);
-                })
-                .cloned(),
-        );
-    }
     return (candidates.len() == 1).then(|| candidates.remove(0));
 }
 
@@ -27731,6 +27762,46 @@ mod constant_value_tests {
                 "flight_sdk::Lent".to_string(),
                 "flight_sdk::Element".to_string()
             ]
+        );
+    }
+}
+
+#[cfg(test)]
+mod host_enum_parameter_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_parameter_decoded_as_an_enum_gets_its_type() {
+        let enums = ["GamepadEventKind", "WindowPowerPreference"]
+            .into_iter()
+            .map(|name| {
+                (
+                    name.to_string(),
+                    HostSurfaceEnum {
+                        variants: Vec::new(),
+                    },
+                )
+            })
+            .collect();
+        let folder: syn::ItemFn = syn::parse_quote! {
+            fn get_user_folder(kind: u32) { lookup(kind); }
+        };
+        let window: syn::ItemFn = syn::parse_quote! {
+            fn create_window(width: u32, height: u32, preference: u32) {
+                let choice = match preference {
+                    0 => host::WindowPowerPreference::Low,
+                    _ => host::WindowPowerPreference::High,
+                };
+            }
+        };
+        let ty = syn::parse_quote!(u32);
+        assert_eq!(host_value_enum(&folder, Some("kind"), &ty, &enums), None);
+        for name in ["width", "height"] {
+            assert_eq!(host_value_enum(&window, Some(name), &ty, &enums), None);
+        }
+        assert_eq!(
+            host_value_enum(&window, Some("preference"), &ty, &enums).as_deref(),
+            Some("WindowPowerPreference")
         );
     }
 }

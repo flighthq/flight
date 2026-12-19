@@ -457,6 +457,7 @@ pub unsafe extern "C" fn flight_get_net_host_response_explanation_url(
 #[doc = "flight-ffi section|FLIGHT_HOST_NET"]
 #[doc = "flight-ffi contract|Returns an owned copy of the canonical status text a net host writes for reason (the discriminants flight_get_net_host_response_explanation_reason returns), or NULL for any other value."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[doc = "flight-ffi enum-param|reason|NetHostResponseExplanationReason"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_net_host_response_status_text(
     reason: u32,
