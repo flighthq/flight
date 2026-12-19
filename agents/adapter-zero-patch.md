@@ -648,12 +648,81 @@ its own list, misses capabilities that exist, and its consumers rewrite that lis
    proofs compile against that header. A new host feature that is not in the bundle or in the excluded
    list fails a check.
 
+## R. Third audit: defects, bitmap regions, effect chain targets (approved 2026-12-19)
+
+From the adapter's results on a recent base. Sections N to Q are landed; this is the next batch.
+
+### R1. Defects
+
+1. **Writing a block-compressed mip level smaller than one block is refused** on wgpu: a region reaching
+   the level's edge must be written at its physical, whole-block size. Test levels of 2x2 and 1x1.
+2. **The winit host configures a surface with an alpha mode the surface does not support.** Fall back to
+   a supported mode, and make the choice readable.
+3. **Window focus on winit under X11** is dropped when requested in the same turn the window is shown,
+   and does nothing without an EWMH window manager. Hold a request until the window maps; activate
+   through the window manager when it advertises support, otherwise raise the window and set input
+   focus directly. Test with no window manager and with two.
+4. **Hidden and minimized are two facts on X11, reported independently.** An unmap reports hide. It
+   also reports minimize only when the window manager has marked the window iconified; a map reports
+   the mirror. Never infer one from the other, and report the same sequence for the first transition
+   as for later identical ones (today the first unmap reports hide and a later one hide then
+   minimize). With no window manager an unmap is hide only.
+5. **The Haxe generator types the SDL service user-folder kind as the gamepad event kind** in the
+   top-level facade. Fix the cause (how an enum parameter is resolved), not the one function.
+6. **A wrong handle crashes.** Passing a render state where the device reads take the host's device
+   carrier crashed a managed caller. Every handle-taking C function refuses a handle of the wrong kind
+   with an explanation; check the generated lowering for the others of this shape.
+7. **Desktop hosts do not request optional device features Flight's own API gates on.** Neither host
+   requests immediate data, so it is unusable; the SDL host requests no texture compression features
+   while winit does. Each wgpu host requests, when the adapter offers them, every optional feature
+   that a public Flight function is gated on, from one shared list.
+8. **A canvas uploaded as a GL texture can miss draws issued just before it** in Chromium under load.
+   Reproduce; then add an explicit, opt-in commit-before-upload option on the web GL upload path (a
+   one-pixel read is the reported remedy and has a cost, so it is not the default), with the cost
+   stated in the option's documentation.
+9. **Verify the text measure callback is reachable from native Haxe** on HashLink and hxcpp with a test
+   that installs one and sees it called during layout. The adapter reports it is not; the bridging
+   work reported every callback covered.
+10. **SDL pointer lock** settles only at the next pump. Apply it synchronously on the creator thread
+    where SDL allows, or make the applied state readable immediately after the request.
+
+### R2. Bitmap
+
+1. Width, height and histogram bins readable from C and Haxe.
+2. Copy a region into a region converting premultiplied to straight alpha, straight to premultiplied,
+   or forcing opaque, in one call.
+3. Premultiplied source-over of a region, with an opaque-destination flag, beside the straight-alpha
+   rule the region composite already has.
+4. A bulk alpha-mask combine of two regions.
+
+Rust, TypeScript and C, with the out-aliasing tests the testing rules require.
+
+### R3. Effect chains
+
+1. The chain driver can write its result into a caller's target.
+2. A named step can be read in place, without a copy.
+3. An orientation flag on bitmap inputs.
+4. The full blend preset list on GL custom effect passes, matching wgpu.
+5. The wgpu custom shader effect accepts GLSL through the translator, with its uniform layout
+   reflected from the source, so one effect source serves both backends.
+
+### R4. Text
+
+A public function that lays out and draws one rich-text node into caller-owned pixels without a scene
+render pass, on the native canvas host. State what it shares with scene rendering so the two cannot
+drift.
+
+### R5. Report first
+
+What the nine-slice mapper does with fills. It maps geometry; say in status whether gradient, bitmap
+and textured-triangle paint is adjusted so it lands correctly in the stretched slices, on each
+backend, with a picture or pixel samples. Do not change it; the owner decides whether paint mapping is
+part of the feature.
+
 ## Order
 
-Defects first wherever they sit: the open M1 items, then P1. Then N (N0 before N2, N4 beside them, N1 as
-its own track, N3 early) with O beside it (O1 first, O2 ahead of N1's GL objects). P2 runs with N0,
-since the facades are generated from the same Rust; P3 and P4 follow as builders free up. Q is small and goes early, beside P1. Nothing is
-held except P5.
+A to Q are closed except P5's two open questions (a hardware measurement, and the document-less
+rasteriser, which waits on the owner). R: R1 first, then R2 to R4 in parallel, R5 as a status report.
 
 ## Acceptance
 
