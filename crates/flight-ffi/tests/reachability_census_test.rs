@@ -639,16 +639,11 @@ fn device_providers_guard_every_borrow_before_reading_the_handle() {
     let mut consumers = 0;
     for wrapper in generated.split("pub unsafe extern \"C\" fn ").skip(1) {
         let signature = wrapper.lines().next().unwrap();
-        let body = wrapper.split_once("\n}").unwrap().0;
-        for input in signature
-            .split_once('(')
-            .unwrap()
-            .1
-            .split(')')
-            .next()
-            .unwrap()
-            .split(", ")
-        {
+        let Some((_, params)) = signature.split_once('(') else {
+            continue;
+        };
+        let params = params.split(')').next().unwrap();
+        for input in params.split(", ") {
             let Some((name, ty)) = input.split_once(": ") else {
                 continue;
             };
@@ -658,6 +653,7 @@ fn device_providers_guard_every_borrow_before_reading_the_handle() {
             ) {
                 continue;
             }
+            let body = wrapper.split_once("\n}").unwrap().0;
             assert!(
                 body.contains(&format!("ffi_is_registry_token_shaped({name}.addr())")),
                 "{signature}"

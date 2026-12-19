@@ -1293,6 +1293,13 @@ fn get_null_refusal(wrapper: &str, param: &str) -> Option<String> {
 const DEVICE: &str = "*const flight_sdk::WgpuDevice";
 const WGPU_HOST: &str = "*const flight_sdk::HostWgpuCapability";
 
+pub fn is_device_snapshot(qualified: &str) -> bool {
+    matches!(
+        qualified,
+        "flight_sdk::WgpuDeviceLimits" | "flight_sdk::WgpuDeviceDownlevelFlags"
+    )
+}
+
 pub fn device_handle_explanation(features: &[&HostFeature]) -> String {
     let mut resolvers = features
         .iter()
@@ -1406,6 +1413,20 @@ pub fn guard_lent_carrier_consumers(
             insert_at += 1;
         }
         let mut body = lines.split_off(insert_at).join("\n");
+        // The snapshots share the typed WGPU registry with caller resources. Keep
+        // their C signatures stable while preventing reads and frees as another type.
+        if returns
+            .strip_prefix("-> *mut ")
+            .is_some_and(is_device_snapshot)
+        {
+            let issue = "Some(v) => Box::into_raw(Box::new(v))";
+            assert_eq!(
+                body.matches(issue).count(),
+                1,
+                "{name}: expected one device snapshot"
+            );
+            body = body.replace(issue, "Some(v) => ffi_issue_wgpu_caller_value(v).cast()");
+        }
         for (param, resolvers, consumed, loan_only) in lent {
             let (first, rest) = resolvers.split_first().expect("a carrier has a resolver");
             let arg = if consumed {

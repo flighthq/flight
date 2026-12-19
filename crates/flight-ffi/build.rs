@@ -6793,6 +6793,13 @@ pub fn generate(config: GenerateConfig) {
             .unwrap();
             continue;
         }
+        if host_seam::is_device_snapshot(&boxed_ty) {
+            writeln!(
+                all_output,
+                "#[doc = \"flight-ffi contract|Releases one live snapshot of this type. Null, stale and wrong-kind handles are ignored.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn flight_free_{snake}(ptr: *mut {boxed_ty}) {{\n    ffi_release_wgpu_caller_value::<{boxed_ty}>(ptr.addr());\n}}"
+            ).unwrap();
+            continue;
+        }
         if boxed_ty == "flight_sdk::WgpuRenderState" {
             writeln!(
                 all_output,
@@ -11888,7 +11895,13 @@ fn generate_field_accessors(
         let ffi_ty = &field.ty;
 
         if seen_names.insert(getter_name.clone()) {
-            if ref_only {
+            if host_seam::is_device_snapshot(&qualified) {
+                writeln!(
+                    output,
+                    "#[doc = \"flight-ffi contract|Reads a live {struct_name} snapshot. Null, stale and wrong-kind handles return zero or false.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter_name}(ptr: *const {qualified}) -> {ffi_ty} {{\n    ffi_resolve_wgpu_caller_value::<{qualified}>(ptr.addr()).map(|v| v.{}).unwrap_or_default()\n}}",
+                    field.name
+                ).unwrap();
+            } else if ref_only {
                 writeln!(
                     output,
                     "#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter_name}(ptr: *const std::ffi::c_void) -> {ffi_ty} {{\n    if ptr.is_null() {{ return Default::default(); }}\n    let value = unsafe {{ &*(ptr as *const flight_sdk::Ref<{qualified}>) }}.read().unwrap_or_else(std::sync::PoisonError::into_inner);\n    value.{}\n}}",

@@ -53,6 +53,11 @@ int main(void) {
   void *limits = flight_get_wgpu_device_limits(device);
   void *flags = flight_get_wgpu_device_downlevel_flags(device);
   CHECK(limits && flags);
+  CHECK(!flight_get_wgpu_device_limits_max_bind_groups(device));
+  CHECK(!flight_get_wgpu_device_downlevel_flags_shader_model(limits));
+  CHECK(!flight_get_wgpu_device_limits_max_bind_groups(flags));
+  flight_free_wgpu_device_limits(flags);
+  flight_free_wgpu_device_downlevel_flags(limits);
   flight_destroy_headless_host(host);
   CHECK(device_status(device, "invalid-device-loan"));
   CHECK(!flight_get_wgpu_device_limits(device));
@@ -70,6 +75,8 @@ int main(void) {
   CHECK(flight_get_wgpu_device_downlevel_flags_indirect_execution(flags));
   flight_free_wgpu_device_downlevel_flags(flags);
   flight_free_wgpu_device_limits(limits);
+  CHECK(!flight_get_wgpu_device_limits_max_bind_groups(limits));
+  CHECK(!flight_get_wgpu_device_downlevel_flags_shader_model(flags));
   puts("flight-ffi WGPU device reads: ok");
   return 0;
 }
