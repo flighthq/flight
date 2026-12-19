@@ -236,8 +236,9 @@ enum SdlWindowCommand {
         visible: bool,
     },
     Cursor(Option<String>),
-    // Element fullscreen and pointer lock report whether SDL applied the change on the next pump;
-    // a command dropped unapplied (host shut down) drops its sender, which reads as not applied.
+    // Element fullscreen and an off-thread pointer lock report whether SDL applied the change on the
+    // next pump; a command dropped unapplied (host shut down) drops its sender, which reads as not
+    // applied.
     ElementFullscreen(bool, oneshot::Sender<bool>),
     Focus,
     Fullscreen(bool),
@@ -997,6 +998,14 @@ fn create_pointer_lock_capability(
                     }
                 });
             }
+            if exit_state.is_alive_on_creator_thread() {
+                let reason = if sdl_apply_pointer_lock(exit_state.window_address, false) {
+                    InputPointerLockExitReason::Ok
+                } else {
+                    InputPointerLockExitReason::OperationFailed
+                };
+                return Box::pin(async move { InputPointerLockExitOutcome { reason } });
+            }
             let (sender, applied) = oneshot::channel();
             exit_state.enqueue(SdlWindowCommand::PointerLock(false, sender));
             return Box::pin(async move {
@@ -1023,6 +1032,14 @@ fn create_pointer_lock_capability(
                             reason: InputPointerLockRequestReason::ApiUnavailable,
                         }
                     });
+                }
+                if request_state.is_alive_on_creator_thread() {
+                    let reason = if sdl_apply_pointer_lock(request_state.window_address, true) {
+                        InputPointerLockRequestReason::Ok
+                    } else {
+                        InputPointerLockRequestReason::OperationFailed
+                    };
+                    return Box::pin(async move { InputPointerLockRequestOutcome { reason } });
                 }
                 let (sender, applied) = oneshot::channel();
                 request_state.enqueue(SdlWindowCommand::PointerLock(true, sender));
@@ -2433,8 +2450,9 @@ pub fn get_sdl_host_gamepad_rumble_capability(host: &SdlHost) -> &HostInputGamep
 }
 
 /// Borrows the pointer-lock capability, backed by SDL relative mouse mode on the host window. It
-/// accepts only the target from [`get_sdl_host_pointer_lock_target`] and settles once a pump has
-/// applied the change.
+/// accepts only the target from [`get_sdl_host_pointer_lock_target`]. Called on the creator thread
+/// the change is applied in the call and the returned future is already settled; from another
+/// thread it settles once a pump has applied the change.
 pub fn get_sdl_host_input_pointer_lock_capability(
     host: &SdlHost,
 ) -> &HostInputPointerLockCapability {
@@ -2966,6 +2984,17 @@ fn screens_from_displays(displays: &[Display], primary: Option<Display>) -> Vec<
             display_to_screen(&display, primary.as_ref() == Some(&display), index)
         })
         .collect();
+}
+
+// Sets SDL relative mouse mode on the host window and reports whether SDL now reads it as asked.
+// Called only on the creator thread while the window is live.
+fn sdl_apply_pointer_lock(window_address: usize, enabled: bool) -> bool {
+    let window = window_address as *mut sdl3::sys::video::SDL_Window;
+    // SAFETY: the callers hold the creator thread and a live host window at this address.
+    let set = unsafe { sdl3::sys::mouse::SDL_SetWindowRelativeMouseMode(window, enabled) };
+    // SAFETY: same live creator-thread window as above.
+    let locked = unsafe { sdl3::sys::mouse::SDL_GetWindowRelativeMouseMode(window) };
+    return set && locked == enabled;
 }
 
 fn sdl_gl_get_proc_address(name: &str) -> *const c_void {
@@ -3786,12 +3815,7 @@ impl SdlHost {
                 window.minimize();
             }
             SdlWindowCommand::PointerLock(enabled, applied) => {
-                let set = unsafe {
-                    sdl3::sys::mouse::SDL_SetWindowRelativeMouseMode(window.raw(), enabled)
-                };
-                let locked =
-                    unsafe { sdl3::sys::mouse::SDL_GetWindowRelativeMouseMode(window.raw()) };
-                let _ = applied.send(set && locked == enabled);
+                let _ = applied.send(sdl_apply_pointer_lock(window.raw() as usize, enabled));
             }
             SdlWindowCommand::Position(x, y) => {
                 window.set_position(WindowPos::Positioned(x), WindowPos::Positioned(y));

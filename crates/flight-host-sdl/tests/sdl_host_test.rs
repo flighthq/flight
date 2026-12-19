@@ -282,6 +282,51 @@ fn assert_common_capabilities(host: &SdlHost) {
     ));
 }
 
+// Pointer lock settles in the request on the creator thread: the future is ready before any pump,
+// and SDL's relative mouse mode already reads as the outcome says.
+fn assert_pointer_lock_settles_without_pump(host: &SdlHost) {
+    use flight_input::{InputPointerLockExitReason, InputPointerLockRequestReason};
+    use futures::FutureExt;
+    let capability = get_sdl_host_input_pointer_lock_capability(host).clone();
+    let relative = || unsafe {
+        sdl3::sys::mouse::SDL_GetWindowRelativeMouseMode(sdl3::sys::video::SDL_GetWindowFromID(
+            sdl3::sys::video::SDL_WindowID(only_sdl_window_id()),
+        ))
+    };
+    let request = {
+        let target = get_sdl_host_pointer_lock_target(host).read().unwrap();
+        (capability.request)(&target)
+    };
+    let requested = request
+        .now_or_never()
+        .expect("pointer lock request settles before a pump")
+        .reason;
+    assert_eq!(requested, InputPointerLockRequestReason::Ok);
+    assert!(relative());
+    let exited = (capability.exit)()
+        .now_or_never()
+        .expect("pointer lock exit settles before a pump")
+        .reason;
+    assert_eq!(exited, InputPointerLockExitReason::Ok);
+    assert!(!relative());
+}
+
+// From another thread the request is queued and settles on the next pump.
+fn assert_pointer_lock_settles_on_pump_off_thread(host: &mut SdlHost) {
+    use flight_input::InputPointerLockExitReason;
+    use futures::FutureExt;
+    let capability = get_sdl_host_input_pointer_lock_capability(host).clone();
+    let pending = std::thread::spawn(move || {
+        let mut exit = (capability.exit)();
+        assert!((&mut exit).now_or_never().is_none());
+        exit
+    })
+    .join()
+    .unwrap();
+    assert_eq!(pump_sdl_host(host).expect("pump"), SdlPumpStatus::Continue);
+    assert_eq!(block_on(pending).reason, InputPointerLockExitReason::Ok);
+}
+
 // The host attaches an app window only to its own native window, one app window at a time, and
 // a host-owned attachment survives the app window's close.
 fn assert_window_attachment(host: &mut SdlHost) {
@@ -1067,6 +1112,8 @@ fn main() {
     drop(synthetic_sdl);
 
     assert_window_attachment(&mut host);
+    assert_pointer_lock_settles_without_pump(&host);
+    assert_pointer_lock_settles_on_pump_off_thread(&mut host);
 
     let shell_external = get_sdl_host_shell_external_capability(&host).clone();
     assert_eq!(
