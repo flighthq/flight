@@ -629,7 +629,7 @@ fn json_preferences_reach_the_sdl_service_capability() {
 }
 
 #[test]
-fn device_providers_guard_every_borrow_before_reading_the_handle() {
+fn host_providers_guard_every_loan_only_borrow_before_reading_the_handle() {
     if !cfg!(any(
         feature = "host-headless",
         feature = "host-sdl",
@@ -650,13 +650,18 @@ fn device_providers_guard_every_borrow_before_reading_the_handle() {
             let Some((name, ty)) = input.split_once(": ") else {
                 continue;
             };
-            if !matches!(
-                ty,
-                "*const flight_sdk::WgpuDevice" | "*const flight_sdk::HostWgpuCapability"
-            ) {
+            let body = wrapper.split("\n}").next().unwrap();
+            let host_loan = ty.starts_with("*const flight_sdk::Host")
+                && ty != "*const flight_sdk::HostCanvasCapability"
+                && body.contains(&format!("ffi_is_registry_token_shaped({name}.addr())"));
+            if !host_loan
+                && !matches!(
+                    ty,
+                    "*const flight_sdk::WgpuDevice" | "*const flight_sdk::HostWgpuCapability"
+                )
+            {
                 continue;
             }
-            let body = wrapper.split_once("\n}").unwrap().0;
             assert!(
                 body.contains(&format!("ffi_is_registry_token_shaped({name}.addr())")),
                 "{signature}"

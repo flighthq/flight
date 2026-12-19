@@ -1252,7 +1252,7 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
 }
 
 /// The header contract every SDK wrapper that consumes a host-lent carrier carries.
-pub const LENT_CARRIER_CONTRACT: &str = "With a host section built in, a registry token must name a carrier of the expected kind lent by a live host. A stale token, a token of another kind or a token used outside its host's thread contract returns the failure value before the carrier is read. WGPU devices and WGPU host capabilities require live host tokens. Use flight_explain_wgpu_device_handle to check a device. Other pointer arguments keep their carrier's contract.";
+pub const LENT_CARRIER_CONTRACT: &str = "With a host section built in, a registry token must name a carrier of the expected kind lent by a live host. A stale token, a token of another kind or a token used outside its host's thread contract returns the failure value before the carrier is read. WGPU devices and host-only capabilities require live host tokens. Canvas capabilities also support SDK-owned values. Use flight_explain_wgpu_device_handle to check a device. Other pointer arguments keep their carrier's contract.";
 
 /// The carrier types a headless host lends and the resolver that turns a lent handle back into the
 /// carrier its live host holds.
@@ -1291,7 +1291,14 @@ fn get_null_refusal(wrapper: &str, param: &str) -> Option<String> {
 // A WGPU device and its host capability are issued only as host loans. Aligned
 // SDK pointers (including render states) must never enter their raw borrow path.
 const DEVICE: &str = "*const flight_sdk::WgpuDevice";
-const WGPU_HOST: &str = "*const flight_sdk::HostWgpuCapability";
+
+// Among lent host capabilities only canvas also has raw SDK producers
+// (flight_get_canvas_host and flight_get_canvas_host_surface).
+fn requires_host_loan(carrier: &str) -> bool {
+    carrier == DEVICE
+        || (carrier.starts_with("*const flight_sdk::Host")
+            && carrier != "*const flight_sdk::HostCanvasCapability")
+}
 
 pub fn is_device_snapshot(qualified: &str) -> bool {
     matches!(
@@ -1370,14 +1377,9 @@ pub fn guard_lent_carrier_consumers(
                     Some(inner) => (format!("*const {inner}"), true),
                     None => (ty.to_string(), false),
                 };
-                return resolvers.get(lookup.as_str()).map(|resolvers| {
-                    (
-                        param,
-                        resolvers,
-                        consumed,
-                        matches!(lookup.as_str(), DEVICE | WGPU_HOST),
-                    )
-                });
+                return resolvers
+                    .get(lookup.as_str())
+                    .map(|resolvers| (param, resolvers, consumed, requires_host_loan(&lookup)));
             })
             .collect();
         if lent.is_empty() || name.contains("headless") {
@@ -1439,16 +1441,17 @@ pub fn guard_lent_carrier_consumers(
                 resolve.push_str(&format!(".or_else(|| {resolver}({arg}))"));
             }
             if loan_only {
-                assert!(!consumed, "{name}: host devices cannot transfer ownership");
+                assert!(!consumed, "{name}: host loans cannot transfer ownership");
                 let borrow = format!("unsafe {{ &*{param} }}");
                 assert_eq!(
                     body.matches(&borrow).count(),
                     1,
                     "{name}: expected one borrow of {param}"
                 );
-                body = body.replace(&borrow, &format!("&lent_{param}"));
+                // Bind the reference so chained calls such as .clone() keep their receiver.
+                body = body.replace(&borrow, &format!("lent_{param}"));
                 lines.push(format!(
-                    "    if !ffi_is_registry_token_shaped({param}.addr()) {{ {failure} }}\n    let Some(lent_{param}) = {resolve} else {{ {failure} }};"
+                    "    if !ffi_is_registry_token_shaped({param}.addr()) {{ {failure} }}\n    let Some(lent_{param}) = {resolve} else {{ {failure} }};\n    let lent_{param} = &lent_{param};"
                 ));
                 continue;
             }

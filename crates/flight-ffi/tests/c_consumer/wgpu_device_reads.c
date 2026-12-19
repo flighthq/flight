@@ -37,6 +37,9 @@ int main(void) {
   /* A render state is an owned, aligned pointer, not a host device loan. */
   void *state = flight_create_wgpu_render_state(device, NULL);
   CHECK(state);
+#if defined(FLIGHT_HOST_SDL) || defined(FLIGHT_HOST_WINIT)
+  CHECK(!flight_get_app_locale(state));
+#endif
   CHECK(device_status(state, "expected-host-device"));
   CHECK(!flight_get_wgpu_device_limits(state));
   CHECK(!flight_get_wgpu_device_downlevel_flags(state));
