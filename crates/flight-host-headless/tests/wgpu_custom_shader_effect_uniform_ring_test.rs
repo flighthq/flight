@@ -183,6 +183,33 @@ mod register_wgpu_custom_shader_source {
         let result = get_wgpu_render_texture_target(&mut state, &dest.read().unwrap()).unwrap();
         let pixel = read_back_first_pixel(&native, &result.read().unwrap().texture);
         assert_eq!(pixel, [204, 51, 255, 255]);
+
+        // Run the same chain through the scene driver with a caller-owned destination.
+        let screen = create_headless_host_render_target(&host, SIZE, SIZE).unwrap();
+        let mut pipeline = create_wgpu_effect_state(&state, None);
+        let operations: Vec<_> = effects
+            .into_iter()
+            .map(WgpuEffectOperation::Effect)
+            .collect();
+        let clear = flight_render::RenderTargetClear {
+            color: Some([0.; 4]),
+            ..Default::default()
+        };
+        begin_wgpu_frame(&mut state);
+        let mut parent = begin_wgpu_render_pass(&mut state, &screen, None);
+        let pass = begin_wgpu_effect_pass(&mut parent, &mut pipeline, Some(&clear), None);
+        end_wgpu_effect_pass_to_target(
+            pass,
+            &mut pipeline,
+            &operations,
+            Some(&result.read().unwrap()),
+        );
+        end_wgpu_render_pass(parent);
+        submit_wgpu_frame(&mut state);
+        assert_eq!(
+            read_back_first_pixel(&native, &result.read().unwrap().texture),
+            pixel
+        );
     }
 
     #[test]

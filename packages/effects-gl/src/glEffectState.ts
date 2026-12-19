@@ -165,10 +165,10 @@ export function endGlEffectPassToTarget(
         continue;
       }
       flushAdjustments();
-      ensureScratch();
-      const dest = source === scratchA ? scratchB! : scratchA!;
-      clearGlRenderTarget(dest, { color: [0, 0, 0, 0] });
-      // Depth/velocity always come from the original scene target, not the ping-ponged `source`.
+      const name = (operation as Readonly<Effect>).stepName;
+      if (!name) ensureScratch();
+      const dest = name ? chain.acquire(scene) : source === scratchA ? scratchB! : scratchA!;
+      if (!name) clearGlRenderTarget(dest, { color: [0, 0, 0, 0] });
       runner(
         {
           state,
@@ -181,7 +181,7 @@ export function endGlEffectPassToTarget(
         },
         operation as Readonly<Effect>,
       );
-      chain.save((operation as Readonly<Effect>).stepName, dest);
+      chain.save(name, dest);
       source = dest;
     }
     flushAdjustments();

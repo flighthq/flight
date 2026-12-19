@@ -201,6 +201,7 @@ pub fn end_gl_effect_pass_to_target(
     let mut source = GlEffectStageTarget::Scene;
     let mut pending: Vec<Ref<dyn Adjustment>> = Vec::new();
 
+    let mut named = Vec::new();
     let mut chain = crate::gl_custom_shader_effect::create_gl_chain_inputs(scene.texture);
     let result = (|| -> Result<(), String> {
         for operation in operations {
@@ -234,6 +235,8 @@ pub fn end_gl_effect_pass_to_target(
                 report_gl_effect_state_skip(state, &effect.effect_fields().kind);
                 continue;
             };
+            // A named output becomes the stable input for the next ping-pong run.
+            let scene = named.last().unwrap_or(scene);
             source = flush_gl_effect_adjustments(
                 state,
                 &mut pending,
@@ -269,8 +272,19 @@ pub fn end_gl_effect_pass_to_target(
                 scene_velocity_texture,
             };
             chain.run(&mut context, &*effect, runner)?;
-            source = dest_slot;
+            if effect.effect_fields().step_name.is_some() {
+                let slot = if dest_slot == GlEffectStageTarget::ScratchA {
+                    &mut scratch_a
+                } else {
+                    &mut scratch_b
+                };
+                named.push(slot.take().expect("the runner wrote its destination"));
+                source = GlEffectStageTarget::Scene;
+            } else {
+                source = dest_slot;
+            }
         }
+        let scene = named.last().unwrap_or(scene);
         source = flush_gl_effect_adjustments(
             state,
             &mut pending,
@@ -291,7 +305,9 @@ pub fn end_gl_effect_pass_to_target(
         );
     })();
 
-    crate::gl_custom_shader_effect::release_gl_chain_inputs(chain, pool);
+    for target in named {
+        release_gl_texture_render_target(pool, target);
+    }
     if let Some(target) = scratch_a.take() {
         release_gl_texture_render_target(pool, target);
     }

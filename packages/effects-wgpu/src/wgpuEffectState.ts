@@ -173,8 +173,9 @@ export function endWgpuEffectPassToTarget(
         continue;
       }
       flushAdjustments();
-      ensureScratch();
-      const dest = source === scratchA ? scratchB! : scratchA!;
+      const name = (operation as Readonly<Effect>).stepName;
+      if (!name) ensureScratch();
+      const dest = name ? chain.acquire(scene) : source === scratchA ? scratchB! : scratchA!;
       runner(
         {
           state,
@@ -190,7 +191,7 @@ export function endWgpuEffectPassToTarget(
         },
         operation as Readonly<Effect>,
       );
-      chain.save((operation as Readonly<Effect>).stepName, dest);
+      chain.save(name, dest);
       source = dest;
     }
     flushAdjustments();

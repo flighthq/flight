@@ -16,7 +16,7 @@ use flight_scene2d_gl::contract::{
 };
 
 use crate::contract::{GlEffectContext, get_gl_effect_runner};
-use crate::gl_custom_shader_effect::{create_gl_chain_inputs, release_gl_chain_inputs};
+use crate::gl_custom_shader_effect::create_gl_chain_inputs;
 
 /// Capture once with a separate cache state. Enable cache rendering,
 /// promote with create_shared_render_cache, then call use_render_cache to
@@ -71,12 +71,14 @@ pub fn bake_gl_effect_cache(
             color: Some([0.; 4]),
             ..Default::default()
         };
-        let mut index = 0;
+        let mut slots = [0usize, 1];
+        let mut next = 0;
         for effect in effects {
             let effect = effect.read().unwrap();
             let Some(runner) = get_gl_effect_runner(state, &effect.effect_fields().kind) else {
                 continue;
             };
+            let index = slots[next];
             if scratch.len() <= index {
                 scratch.push(crate::gl_effect_support::acquire_gl_effect_target(
                     state, pool, &original,
@@ -97,7 +99,11 @@ pub fn bake_gl_effect_cache(
                 runner,
             )?;
             current = Some(index);
-            index ^= 1;
+            // Retire the written slot before another pass can overwrite its named texture.
+            if effect.effect_fields().step_name.is_some() {
+                slots[next] = slots[0].max(slots[1]) + 1;
+            }
+            next ^= 1;
         }
         if let Some(last) = current {
             flight_render_gl::clear_gl_render_target(&*original, &clear);
@@ -109,7 +115,6 @@ pub fn bake_gl_effect_cache(
         }
         Ok(())
     });
-    release_gl_chain_inputs(chain, pool);
     for item in scratch {
         flight_render_gl::release_gl_texture_render_target(pool, item);
     }

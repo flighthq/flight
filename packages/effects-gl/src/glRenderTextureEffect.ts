@@ -52,8 +52,7 @@ export function applyGlEffectsToRenderTexture(
       for (let index = 0; index < operations.length; index++) {
         const operation = operations[index];
         const remaining = operations.length - index;
-        const output = remaining % 2 === 1 ? dest : scratch;
-        writeGlRenderTextureTarget(state, output, (target) => {
+        const run = (target: typeof current) => {
           operation.runner(
             {
               state,
@@ -67,8 +66,16 @@ export function applyGlEffectsToRenderTexture(
             operation.effect,
           );
           chain.save(operation.effect.stepName, target);
-        });
-        current = getGlRenderTextureTarget(state, output)!;
+        };
+        if (remaining > 1 && operation.effect.stepName) {
+          const named = chain.acquire(current);
+          run(named);
+          current = named;
+        } else {
+          const output = remaining % 2 === 1 ? dest : scratch;
+          writeGlRenderTextureTarget(state, output, run);
+          current = getGlRenderTextureTarget(state, output)!;
+        }
       }
     } finally {
       chain.release();

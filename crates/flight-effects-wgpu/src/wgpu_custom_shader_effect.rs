@@ -565,6 +565,19 @@ fn wgpu_custom_shader_effect_runner(ctx: &mut WgpuEffectContext<'_>, effect: &dy
 
 impl WgpuChainInputs {
     // flight-lint: allow(f64) target descriptors widen physical dimensions to logical coordinates
+    pub(crate) fn acquire(
+        &mut self,
+        state: &mut WgpuRenderState,
+        pool: &mut flight_render_wgpu::WgpuRenderTargetPool,
+        descriptor: &flight_render_wgpu::WgpuTextureRenderTargetDescriptor,
+    ) -> flight_entity::Ref<WgpuTextureRenderTarget> {
+        let target =
+            flight_render_wgpu::acquire_wgpu_texture_render_target(state, pool, descriptor);
+        crate::wgpu_effect_pass::clear_wgpu_effect_target(state, &target.read().unwrap());
+        self.retained.push(target.clone());
+        target
+    }
+
     pub(crate) fn run(
         &mut self,
         ctx: &mut WgpuEffectContext<'_>,
@@ -587,34 +600,8 @@ impl WgpuChainInputs {
             runner(ctx, effect);
         }
         if let Some(name) = &effect.effect_fields().step_name {
-            let dest = ctx.dest.read().unwrap();
-            let target = flight_render_wgpu::acquire_wgpu_texture_render_target(
-                ctx.state,
-                ctx.pool,
-                &flight_render_wgpu::WgpuTextureRenderTargetDescriptor {
-                    width: f64::from(dest.width),
-                    height: f64::from(dest.height),
-                    format: Some(dest.format),
-                    color_space: Some(dest.color_space),
-                    sample_count: None,
-                },
-            );
-            let pass = get_wgpu_effect_pipeline(
-                ctx.state,
-                "custom.snapshot",
-                BLIT_WGSL,
-                Some(WgpuEffectBlendMode::Replace),
-            );
-            draw_wgpu_effect_pass(
-                ctx.state,
-                &dest,
-                Some(&target.read().unwrap()),
-                &mut pass.write().unwrap(),
-                &mut |_, _| {},
-            );
             self.step_views
-                .insert(name.clone(), target.read().unwrap().view.clone());
-            self.retained.push(target);
+                .insert(name.clone(), ctx.dest.read().unwrap().view.clone());
         }
     }
 }

@@ -75,8 +75,9 @@ pub fn apply_gl_effects_to_render_texture(
     let mut chain = crate::gl_custom_shader_effect::create_gl_chain_inputs(
         source_entry.borrow().target.texture,
     );
+    let mut named = Vec::new();
     let result = with_gl_render_state(state, |state| -> Result<bool, String> {
-        let mut current = source_entry;
+        let mut current = Some(source_entry);
         let count = operations.len();
         for (index, (effect, runner)) in operations.iter().enumerate() {
             let remaining = count - index;
@@ -85,27 +86,60 @@ pub fn apply_gl_effects_to_render_texture(
             } else {
                 &mut *scratch
             };
-            let current_entry = current.clone();
-            write_gl_render_texture_target(state, output, |state, target| {
-                let current_borrow = current_entry.borrow();
-                let effect = effect.read().unwrap_or_else(PoisonError::into_inner);
-                let mut context = GlEffectContext {
-                    state,
-                    source: &current_borrow.target,
-                    dest: target,
-                    pool: &mut *effect_targets,
-                    scene_depth_texture: None,
-                    scene_velocity_texture: None,
+            let effect = effect.read().unwrap_or_else(PoisonError::into_inner);
+            let entry = current.as_ref().map(|entry| entry.borrow());
+            let input = entry
+                .as_ref()
+                .map(|entry| &entry.target)
+                .unwrap_or_else(|| named.last().expect("named input"));
+            let mut run =
+                |state: &mut GlRenderState,
+                 target: &flight_render_gl::GlTextureRenderTarget,
+                 targets: &mut flight_render_gl::GlTextureRenderTargetPool| {
+                    let mut context = GlEffectContext {
+                        state,
+                        source: input,
+                        dest: target,
+                        pool: targets,
+                        scene_depth_texture: None,
+                        scene_velocity_texture: None,
+                    };
+                    chain.run(&mut context, &*effect, *runner)
                 };
-                return chain.run(&mut context, &*effect, *runner);
-            })?;
-            current = get_gl_render_texture_target(state, output).ok_or_else(|| {
-                return "applyGlEffectsToRenderTexture: written target is not ready".to_string();
-            })?;
+            if remaining > 1 && effect.effect_fields().step_name.is_some() {
+                let target = crate::gl_effect_support::acquire_gl_effect_target(
+                    state,
+                    effect_targets,
+                    input,
+                )?;
+                flight_render_gl::clear_gl_render_target(
+                    &target,
+                    &flight_render::RenderTargetClear {
+                        color: Some([0.; 4]),
+                        ..Default::default()
+                    },
+                );
+                let result = run(state, &target, effect_targets);
+                named.push(target);
+                result?;
+                drop(entry);
+                current = None;
+            } else {
+                write_gl_render_texture_target(state, output, |state, target| {
+                    run(state, target, effect_targets)
+                })?;
+                drop(entry);
+                current = Some(get_gl_render_texture_target(state, output).ok_or_else(|| {
+                    return "applyGlEffectsToRenderTexture: written target is not ready"
+                        .to_string();
+                })?);
+            }
         }
         return Ok(true);
     });
-    crate::gl_custom_shader_effect::release_gl_chain_inputs(chain, effect_targets);
+    for target in named {
+        flight_render_gl::release_gl_texture_render_target(effect_targets, target);
+    }
     result
 }
 

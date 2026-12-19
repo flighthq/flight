@@ -5,8 +5,6 @@ import {
 } from '@flighthq/render-gl/contract';
 import type { GlRenderState, GlTextureRenderTarget, GlTextureRenderTargetPool } from '@flighthq/render-gl/contract';
 
-import { applyGlEffectBlitPass } from './glEffectBlitShader.ts';
-
 // The source is already stable. Only named outputs need to survive ping-pong reuse.
 export const _createGlChainInputs = (
   state: GlRenderState,
@@ -17,14 +15,16 @@ export const _createGlChainInputs = (
   const retained: GlTextureRenderTarget[] = [];
   return {
     inputs,
-    save(name: string | undefined, target: GlTextureRenderTarget) {
-      if (!name) return;
+    // Write named intermediates directly to a lease that ping-pong passes cannot reuse.
+    acquire(target: Readonly<GlTextureRenderTarget>) {
       const { width, height, format, colorSpace } = target;
-      const copy = acquireGlTextureRenderTarget(state, pool, { width, height, format, colorSpace });
-      retained.push(copy);
-      clearGlRenderTarget(copy, { color: [0, 0, 0, 0] });
-      applyGlEffectBlitPass(state, target, copy);
-      inputs.set(name, copy);
+      const output = acquireGlTextureRenderTarget(state, pool, { width, height, format, colorSpace });
+      retained.push(output);
+      clearGlRenderTarget(output, { color: [0, 0, 0, 0] });
+      return output;
+    },
+    save(name: string | undefined, target: GlTextureRenderTarget) {
+      if (name) inputs.set(name, target);
     },
     release() {
       for (const target of retained) releaseGlTextureRenderTarget(pool, target);

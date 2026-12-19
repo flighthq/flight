@@ -53,13 +53,15 @@ export function bakeWgpuEffectCache(
         const runner = getWgpuEffectRunner(state, effect.kind);
         if (!runner) continue;
         const { width, height, format, colorSpace } = original;
-        const dest = (scratch[index] ??= acquireWgpuTextureRenderTarget(state, pool.effectTargets, {
-          width,
-          height,
-          format,
-          colorSpace,
-        }));
-        clearWgpuEffectTarget(state, dest);
+        const dest = effect.stepName
+          ? chain.acquire(original)
+          : (scratch[index] ??= acquireWgpuTextureRenderTarget(state, pool.effectTargets, {
+              width,
+              height,
+              format,
+              colorSpace,
+            }));
+        if (!effect.stepName) clearWgpuEffectTarget(state, dest);
         runner(
           {
             state,

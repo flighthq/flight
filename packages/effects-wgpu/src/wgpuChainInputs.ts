@@ -1,7 +1,6 @@
 import { acquireWgpuTextureRenderTarget, releaseWgpuTextureRenderTarget } from '@flighthq/render-wgpu/contract';
 import type { WgpuRenderState, WgpuTextureRenderTarget, WgpuRenderTargetPool } from '@flighthq/render-wgpu/contract';
 
-import { applyWgpuEffectBlitPass } from './wgpuEffectBlitShader.ts';
 import { clearWgpuEffectTarget } from './wgpuEffectPass.ts';
 
 // The source is already stable. Only named outputs need to survive ping-pong reuse.
@@ -14,14 +13,16 @@ export const _createWgpuChainInputs = (
   const retained: WgpuTextureRenderTarget[] = [];
   return {
     inputs,
-    save(name: string | undefined, target: WgpuTextureRenderTarget) {
-      if (!name) return;
+    // Write named intermediates directly to a lease that ping-pong passes cannot reuse.
+    acquire(target: Readonly<WgpuTextureRenderTarget>) {
       const { width, height, format, colorSpace } = target;
-      const copy = acquireWgpuTextureRenderTarget(state, pool, { width, height, format, colorSpace });
-      retained.push(copy);
-      clearWgpuEffectTarget(state, copy);
-      applyWgpuEffectBlitPass(state, target, copy);
-      inputs.set(name, copy);
+      const output = acquireWgpuTextureRenderTarget(state, pool, { width, height, format, colorSpace });
+      retained.push(output);
+      clearWgpuEffectTarget(state, output);
+      return output;
+    },
+    save(name: string | undefined, target: WgpuTextureRenderTarget) {
+      if (name) inputs.set(name, target);
     },
     release() {
       for (const target of retained) releaseWgpuTextureRenderTarget(pool, target);

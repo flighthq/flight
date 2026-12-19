@@ -46,13 +46,15 @@ export function bakeGlEffectCache(
           const runner = getGlEffectRunner(state, effect.kind);
           if (!runner) continue;
           const { width, height, format, colorSpace } = original;
-          const dest = (scratch[index] ??= acquireGlTextureRenderTarget(state, pool.effectTargets, {
-            width,
-            height,
-            format,
-            colorSpace,
-          }));
-          clearGlRenderTarget(dest, { color: [0, 0, 0, 0] });
+          const dest = effect.stepName
+            ? chain.acquire(original)
+            : (scratch[index] ??= acquireGlTextureRenderTarget(state, pool.effectTargets, {
+                width,
+                height,
+                format,
+                colorSpace,
+              }));
+          if (!effect.stepName) clearGlRenderTarget(dest, { color: [0, 0, 0, 0] });
           runner(
             {
               state,

@@ -75,12 +75,14 @@ pub fn bake_wgpu_effect_cache(
     let mut chain = create_wgpu_chain_inputs(target.read().unwrap().view.clone());
     let mut scratch = Vec::new();
     let mut current = target.clone();
-    let mut index = 0;
+    let mut slots = [0usize, 1];
+    let mut next = 0;
     for effect in effects {
         let effect = effect.read().unwrap();
         let Some(runner) = get_wgpu_effect_runner(state, &effect.effect_fields().kind) else {
             continue;
         };
+        let index = slots[next];
         if scratch.len() <= index {
             let original = target.read().unwrap();
             scratch.push(flight_render_wgpu::acquire_wgpu_texture_render_target(
@@ -110,7 +112,11 @@ pub fn bake_wgpu_effect_cache(
             runner,
         );
         current = dest.clone();
-        index ^= 1;
+        // Retire the written slot before another pass can overwrite its named texture.
+        if effect.effect_fields().step_name.is_some() {
+            slots[next] = slots[0].max(slots[1]) + 1;
+        }
+        next ^= 1;
     }
     if !scratch.is_empty() {
         let original = target.read().unwrap();

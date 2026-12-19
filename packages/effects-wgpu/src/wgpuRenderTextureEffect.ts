@@ -62,8 +62,7 @@ export function applyWgpuEffectsToRenderTexture(
     for (let index = 0; index < operations.length; index++) {
       const operation = operations[index];
       const remaining = operations.length - index;
-      const output = remaining % 2 === 1 ? dest : scratch;
-      writeWgpuRenderTextureTarget(state, output, (target) => {
+      const run = (target: typeof current) => {
         operation.runner(
           {
             state,
@@ -77,8 +76,16 @@ export function applyWgpuEffectsToRenderTexture(
           operation.effect,
         );
         chain.save(operation.effect.stepName, target);
-      });
-      current = getWgpuRenderTextureTarget(state, output)!;
+      };
+      if (remaining > 1 && operation.effect.stepName) {
+        const named = chain.acquire(current);
+        run(named);
+        current = named;
+      } else {
+        const output = remaining % 2 === 1 ? dest : scratch;
+        writeWgpuRenderTextureTarget(state, output, run);
+        current = getWgpuRenderTextureTarget(state, output)!;
+      }
     }
   } finally {
     chain.release();

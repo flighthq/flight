@@ -270,10 +270,14 @@ pub fn end_wgpu_effect_pass_to_target(
             continue;
         };
         flush_adjustments(state, pipeline, &mut run, &descriptor);
-        ensure_scratch(state, pipeline, &mut run, &descriptor);
-        let dest = next_destination(&run);
+        let effect = effect.read().unwrap();
+        let dest = if effect.effect_fields().step_name.is_some() {
+            chain.acquire(state, &mut pipeline.pool, &descriptor)
+        } else {
+            ensure_scratch(state, pipeline, &mut run, &descriptor);
+            next_destination(&run)
+        };
         {
-            let effect = effect.read().unwrap();
             let mut context = WgpuEffectContext {
                 state: &mut *state,
                 source: run.source.clone(),
@@ -290,8 +294,8 @@ pub fn end_wgpu_effect_pass_to_target(
     }
     flush_adjustments(state, pipeline, &mut run, &descriptor);
 
-    crate::wgpu_custom_shader_effect::release_wgpu_chain_inputs(chain, &mut pipeline.pool);
     present_wgpu_effect_result(state, &run.source.read().unwrap(), target);
+    crate::wgpu_custom_shader_effect::release_wgpu_chain_inputs(chain, &mut pipeline.pool);
     // The chain recorded its fullscreen passes beside the enclosing pass; hand that pass its encoder
     // back so the caller's own end closes a live bracket.
     if let Some(enclosing) = get_wgpu_active_render_pass(state)

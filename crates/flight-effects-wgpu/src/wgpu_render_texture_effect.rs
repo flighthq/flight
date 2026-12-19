@@ -91,20 +91,44 @@ pub fn apply_wgpu_effects_to_render_texture(
         };
         let input = current.clone();
         let effect_targets = &mut pool.effect_targets;
-        write_wgpu_render_texture_target(state, output, |state, target| {
-            let effect = effect.read().unwrap();
-            let mut context = WgpuEffectContext {
+        let effect = effect.read().unwrap();
+        let named = if remaining > 1 && effect.effect_fields().step_name.is_some() {
+            let src = input.read().unwrap();
+            Some(chain.acquire(
                 state,
-                source: input,
-                dest: target.clone(),
-                pool: effect_targets,
-                scene_depth_texture: None,
-                scene_velocity_texture: None,
+                effect_targets,
+                &flight_render_wgpu::WgpuTextureRenderTargetDescriptor {
+                    width: f64::from(src.width),
+                    height: f64::from(src.height),
+                    format: Some(src.format),
+                    color_space: Some(src.color_space),
+                    sample_count: None,
+                },
+            ))
+        } else {
+            None
+        };
+        let run =
+            |state: &mut WgpuRenderState,
+             target: &flight_entity::Ref<flight_render_wgpu::WgpuTextureRenderTarget>| {
+                let mut context = WgpuEffectContext {
+                    state,
+                    source: input,
+                    dest: target.clone(),
+                    pool: effect_targets,
+                    scene_depth_texture: None,
+                    scene_velocity_texture: None,
+                };
+                chain.run(&mut context, &*effect, *runner);
             };
-            chain.run(&mut context, &*effect, *runner);
-        });
-        current = get_wgpu_render_texture_target(state, output)
-            .expect("a written render texture is ready");
+        if let Some(target) = named {
+            run(state, &target);
+            current = target;
+        } else {
+            write_wgpu_render_texture_target(state, output, run);
+            current = get_wgpu_render_texture_target(state, output)
+                .expect("a written render texture is ready");
+        }
     }
     crate::wgpu_custom_shader_effect::release_wgpu_chain_inputs(chain, &mut pool.effect_targets);
     return true;
