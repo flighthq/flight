@@ -286,6 +286,23 @@ describe('copyWgpuTextureToTexture', () => {
     const other = createWgpuAttachmentTexture(state, 8, 8, 'rg8unorm', 1)!;
     expect(copy(source, other, 0, 0, 4)).toBe(false);
   });
+
+  it('copies a 2x2 and a 1x1 compressed level as one physical whole block', async () => {
+    const state = await stateWithCompression('bc');
+    const source = bc1Texture(state, 4);
+    const destination = bc1Texture(state, 4);
+    const encoder = state.device.createCommandEncoder();
+    vi.spyOn(state.device, 'createCommandEncoder').mockReturnValue(encoder);
+    const copy = vi.spyOn(encoder, 'copyTextureToTexture');
+    expect(copyWgpuTextureToTexture(state, source, 2, 0, 0, 0, destination, 2, 0, 0, 0, 2, 2, 1)).toBe(true);
+    expect(copy.mock.lastCall?.[2]).toEqual({ depthOrArrayLayers: 1, height: 4, width: 4 });
+    expect(copyWgpuTextureToTexture(state, source, 3, 0, 0, 0, destination, 3, 0, 0, 0, 1, 1, 1)).toBe(true);
+    expect(copy.mock.lastCall?.[2]).toEqual({ depthOrArrayLayers: 1, height: 4, width: 4 });
+    // Short of whole blocks inside a level of whole blocks, or at the edge on one side only, is refused.
+    expect(copyWgpuTextureToTexture(state, source, 1, 0, 0, 0, destination, 1, 0, 0, 0, 2, 2, 1)).toBe(false);
+    expect(copyWgpuTextureToTexture(state, source, 2, 0, 0, 0, destination, 1, 0, 0, 0, 2, 2, 1)).toBe(false);
+    expect(copy).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('createWgpuAttachmentTexture', () => {
@@ -1267,6 +1284,20 @@ describe('writeWgpuTexture', () => {
     expect(writeWgpuTexture(state, texture, 0, 0, 0, 0, 8, 8, 1, blocks, 16, 1)).toBe(false);
     expect(writeWgpuTexture(state, texture, 0, 0, 0, 0, 8, 8, 1, blocks.subarray(0, 24), 16, 2)).toBe(false);
   });
+
+  it('writes a 2x2 and a 1x1 compressed level as one physical whole block', async () => {
+    const state = await stateWithCompression('bc');
+    const texture = bc1Texture(state, 4);
+    const write = vi.spyOn(state.device.queue, 'writeTexture');
+    const block = new Uint8Array(8);
+    expect(writeWgpuTexture(state, texture, 2, 0, 0, 0, 2, 2, 1, block, 8, 1)).toBe(true);
+    expect(write.mock.lastCall?.[3]).toEqual({ depthOrArrayLayers: 1, height: 4, width: 4 });
+    expect(writeWgpuTexture(state, texture, 3, 0, 0, 0, 1, 1, 1, block, 8, 1)).toBe(true);
+    expect(write.mock.lastCall?.[3]).toEqual({ depthOrArrayLayers: 1, height: 4, width: 4 });
+    // A level of whole blocks still refuses a region that stops short of its edge.
+    expect(writeWgpuTexture(state, texture, 1, 0, 0, 0, 2, 2, 1, block, 8, 1)).toBe(false);
+    expect(write).toHaveBeenCalledTimes(2);
+  });
 });
 
 function textureDescriptor(
@@ -1295,6 +1326,14 @@ function stencilTarget(state: WgpuRenderState): WgpuCustomRenderTarget {
 function rgbaTexture(state: WgpuRenderState, levels: number): WgpuTexture {
   const descriptor = createWgpuTextureDescriptor(8, 8)!;
   setWgpuTextureDescriptorFormat(descriptor, 'rgba8unorm');
+  setWgpuTextureDescriptorMipLevelCount(descriptor, levels);
+  return createWgpuTexture(state, descriptor)!;
+}
+
+// An 8x8 BC1 texture with `levels` mip levels: levels 2 and 3 are 2x2 and 1x1 texels in one 4x4 block each.
+function bc1Texture(state: WgpuRenderState, levels: number): WgpuTexture {
+  const descriptor = createWgpuTextureDescriptor(8, 8)!;
+  setWgpuTextureDescriptorFormat(descriptor, 'bc1-rgba-unorm');
   setWgpuTextureDescriptorMipLevelCount(descriptor, levels);
   return createWgpuTexture(state, descriptor)!;
 }

@@ -1085,13 +1085,20 @@ pub fn copy_wgpu_texture_to_texture(
     let extent = [width, height, depth_or_layers];
     let source_origin = [source_x, source_y, source_z];
     let destination_origin = [destination_x, destination_y, destination_z];
-    let (block_width, block_height) = format.block_dimensions();
-    let on_blocks = |origin: [u32; 3]| {
-        return origin[0] % block_width == 0
-            && origin[1] % block_height == 0
-            && width % block_width == 0
-            && height % block_height == 0;
-    };
+    // Both regions move at the same physical, whole-block size, so a region short of whole blocks
+    // must reach the level's edge on both sides.
+    let source_physical = get_wgpu_texture_physical_region(
+        source,
+        source_mip,
+        [source_x, source_y],
+        [width, height],
+    );
+    let destination_physical = get_wgpu_texture_physical_region(
+        destination,
+        destination_mip,
+        [destination_x, destination_y],
+        [width, height],
+    );
     let same_layers = source == destination;
     let overlaps = same_layers
         && source_mip == destination_mip
@@ -1108,10 +1115,16 @@ pub fn copy_wgpu_texture_to_texture(
         || !destination.usage().contains(wgpu::TextureUsages::COPY_DST)
         || !is_wgpu_texture_region_inside(source, source_mip, source_origin, extent)
         || !is_wgpu_texture_region_inside(destination, destination_mip, destination_origin, extent)
-        || !on_blocks(source_origin)
-        || !on_blocks(destination_origin)
         || overlaps
     {
+        return false;
+    }
+    let (Some([physical_width, physical_height]), Some(destination_extent)) =
+        (source_physical, destination_physical)
+    else {
+        return false;
+    };
+    if destination_extent != [physical_width, physical_height] {
         return false;
     }
     let native = get_wgpu_render_state_native_device(state);
@@ -1141,8 +1154,8 @@ pub fn copy_wgpu_texture_to_texture(
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::Extent3d {
-                width,
-                height,
+                width: physical_width,
+                height: physical_height,
                 depth_or_array_layers: depth_or_layers,
             },
         );
@@ -1754,6 +1767,39 @@ fn get_wgpu_texture_descriptor_mip_level_count(descriptor: &WgpuCustomTextureDes
         return 32 - width.max(height).max(layers).leading_zeros();
     }
     return crate::get_wgpu_mip_level_count(width, height);
+}
+
+// The size a 2D region of a block-compressed level moves at: its own size when it covers whole
+// blocks, rounded up to whole blocks on an axis where it reaches the level's edge (a 2x2 or 1x1
+// level is one physical 4x4 block), or None when it starts off a block or stops short of one
+// elsewhere. Uncompressed formats have 1x1 blocks and always move at their own size.
+fn get_wgpu_texture_physical_region(
+    texture: &wgpu::Texture,
+    mip_level: u32,
+    origin: [u32; 2],
+    extent: [u32; 2],
+) -> Option<[u32; 2]> {
+    let (block_width, block_height) = texture.format().block_dimensions();
+    let blocks = [block_width, block_height];
+    let limits = [
+        (texture.width() >> mip_level).max(1),
+        (texture.height() >> mip_level).max(1),
+    ];
+    let mut physical = [0u32; 2];
+    for axis in 0..2 {
+        let block = blocks[axis];
+        if origin[axis] % block != 0 {
+            return None;
+        }
+        if extent[axis] % block == 0 {
+            physical[axis] = extent[axis];
+        } else if origin[axis] + extent[axis] == limits[axis] {
+            physical[axis] = extent[axis].div_ceil(block) * block;
+        } else {
+            return None;
+        }
+    }
+    return Some(physical);
 }
 
 fn immediate_data_support(device: &wgpu::Device, size: u32) -> &'static str {
@@ -2722,15 +2768,12 @@ pub fn write_wgpu_texture(
     }
     // Compressed data is laid out in blocks: the region starts on a block and covers whole blocks,
     // except where it reaches the level's edge; rows and images count rows of blocks.
-    let (block_width, block_height) = format.block_dimensions();
-    let level_width = (texture.width() >> mip_level).max(1);
-    let level_height = (texture.height() >> mip_level).max(1);
-    let whole = |origin: u32, extent: u32, block: u32, limit: u32| {
-        return origin % block == 0 && (extent % block == 0 || origin + extent == limit);
-    };
-    if !whole(x, width, block_width, level_width) || !whole(y, height, block_height, level_height) {
+    let Some([physical_width, physical_height]) =
+        get_wgpu_texture_physical_region(texture, mip_level, [x, y], [width, height])
+    else {
         return false;
-    }
+    };
+    let (block_width, block_height) = format.block_dimensions();
     let block_rows = height.div_ceil(block_height);
     let row_length = u64::from(width.div_ceil(block_width)) * u64::from(block_size);
     if u64::from(bytes_per_row) < row_length || rows_per_image < block_rows {
@@ -2758,8 +2801,8 @@ pub fn write_wgpu_texture(
                 rows_per_image: Some(rows_per_image),
             },
             wgpu::Extent3d {
-                width,
-                height,
+                width: physical_width,
+                height: physical_height,
                 depth_or_array_layers: depth_or_layers,
             },
         );

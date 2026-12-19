@@ -683,6 +683,25 @@ static int verify_compressed(void *state, void *target) {
   CHECK(near_rgba(flight_get_bitmap_pixel(bitmap, 24, 24), UINT32_C(0x0000ffff)));
   flight_free_bitmap_ref(bitmap);
   flight_free_wgpu_texture_handle(texture);
+
+  /* Levels 2 and 3 of an 8x8 BC1 texture are 2x2 and 1x1 texels in one physical block each: a region
+   * reaching the level's edge is written and copied as that whole block. */
+  void *levels[2];
+  for (int i = 0; i < 2; i++) {
+    void *mipped = flight_create_wgpu_texture_descriptor(8, 8);
+    CHECK(mipped != NULL && flight_set_wgpu_texture_descriptor_format(mipped, 8) &&
+          flight_set_wgpu_texture_descriptor_mip_level_count(mipped, 4));
+    levels[i] = flight_create_wgpu_texture(state, mipped);
+    flight_free_wgpu_texture_descriptor(mipped);
+    CHECK(levels[i] != NULL);
+  }
+  CHECK(flight_write_wgpu_texture(state, levels[0], 2, 0, 0, 0, 2, 2, 1, blocks, 8, 8, 1));
+  CHECK(flight_write_wgpu_texture(state, levels[0], 3, 0, 0, 0, 1, 1, 1, blocks + 8, 8, 8, 1));
+  CHECK(!flight_write_wgpu_texture(state, levels[0], 1, 0, 0, 0, 2, 2, 1, blocks, 8, 8, 1));
+  CHECK(flight_copy_wgpu_texture_to_texture(state, levels[0], 2, 0, 0, 0, levels[1], 2, 0, 0, 0, 2, 2, 1));
+  CHECK(flight_copy_wgpu_texture_to_texture(state, levels[0], 3, 0, 0, 0, levels[1], 3, 0, 0, 0, 1, 1, 1));
+  flight_free_wgpu_texture_handle(levels[0]);
+  flight_free_wgpu_texture_handle(levels[1]);
   return 0;
 }
 

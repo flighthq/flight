@@ -193,9 +193,17 @@ export function copyWgpuTextureToTexture(
 ): boolean {
   const format = source.format;
   const extent = [width, height, depthOrLayers] as const;
-  const [blockWidth, blockHeight] = getBlockDimensions(format);
-  const onBlocks = (x: number, y: number): boolean =>
-    x % blockWidth === 0 && y % blockHeight === 0 && width % blockWidth === 0 && height % blockHeight === 0;
+  // Both regions move at the same physical, whole-block size, so a region short of whole blocks must reach
+  // the level's edge on both sides.
+  const physical = getTexturePhysicalRegion(source, sourceMip, sourceX, sourceY, width, height);
+  const destinationPhysical = getTexturePhysicalRegion(
+    destination,
+    destinationMip,
+    destinationX,
+    destinationY,
+    width,
+    height,
+  );
   const overlaps =
     source === destination &&
     sourceMip === destinationMip &&
@@ -213,8 +221,10 @@ export function copyWgpuTextureToTexture(
     (destination.usage & WgpuTextureUsage.COPY_DST) === 0 ||
     !isTextureRegionInside(source, sourceMip, [sourceX, sourceY, sourceZ], extent) ||
     !isTextureRegionInside(destination, destinationMip, [destinationX, destinationY, destinationZ], extent) ||
-    !onBlocks(sourceX, sourceY) ||
-    !onBlocks(destinationX, destinationY) ||
+    physical === null ||
+    destinationPhysical === null ||
+    physical[0] !== destinationPhysical[0] ||
+    physical[1] !== destinationPhysical[1] ||
     overlaps
   ) {
     return false;
@@ -223,7 +233,7 @@ export function copyWgpuTextureToTexture(
   encoder.copyTextureToTexture(
     { mipLevel: sourceMip, origin: { x: sourceX, y: sourceY, z: sourceZ }, texture: source },
     { mipLevel: destinationMip, origin: { x: destinationX, y: destinationY, z: destinationZ }, texture: destination },
-    { depthOrArrayLayers: depthOrLayers, height, width },
+    { depthOrArrayLayers: depthOrLayers, height: physical[1], width: physical[0] },
   );
   state.device.queue.submit([encoder.finish()]);
   return true;
@@ -1497,12 +1507,9 @@ export function writeWgpuTexture(
   if (!isTextureRegionInside(texture, mipLevel, [x, y, z], [width, height, depthOrLayers])) return false;
   // Compressed data is laid out in blocks: the region starts on a block and covers whole blocks, except where
   // it reaches the level's edge; rows and images count rows of blocks.
+  const physical = getTexturePhysicalRegion(texture, mipLevel, x, y, width, height);
+  if (physical === null) return false;
   const [blockWidth, blockHeight] = getBlockDimensions(texture.format);
-  const levelWidth = Math.max(1, texture.width >> mipLevel);
-  const levelHeight = Math.max(1, texture.height >> mipLevel);
-  const whole = (origin: number, extent: number, block: number, limit: number): boolean =>
-    origin % block === 0 && (extent % block === 0 || origin + extent === limit);
-  if (!whole(x, width, blockWidth, levelWidth) || !whole(y, height, blockHeight, levelHeight)) return false;
   const blockRows = Math.ceil(height / blockHeight);
   const rowLength = Math.ceil(width / blockWidth) * blockSize;
   if (bytesPerRow < rowLength || rowsPerImage < blockRows) return false;
@@ -1512,7 +1519,7 @@ export function writeWgpuTexture(
     { mipLevel, origin: { x, y, z }, texture },
     bytes as Uint8Array<ArrayBuffer>,
     { bytesPerRow, offset: 0, rowsPerImage },
-    { depthOrArrayLayers: depthOrLayers, height, width },
+    { depthOrArrayLayers: depthOrLayers, height: physical[1], width: physical[0] },
   );
   return true;
 }
@@ -1543,6 +1550,29 @@ function getSortedDynamicGroups(
 function getTexelByteSize(format: WgpuTextureFormat): number | null {
   for (const [prefix, size] of TEXEL_BYTE_SIZES) if (format.startsWith(prefix)) return size;
   return null;
+}
+
+// The size a 2D region of a block-compressed level moves at: its own size when it covers whole blocks, rounded
+// up to whole blocks on an axis where it reaches the level's edge (a 2x2 or 1x1 level is one physical 4x4
+// block), or null when it starts off a block or stops short of one elsewhere. Uncompressed formats have 1x1
+// blocks and always move at their own size.
+function getTexturePhysicalRegion(
+  texture: Readonly<WgpuTexture>,
+  mipLevel: number,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): readonly [width: number, height: number] | null {
+  const [blockWidth, blockHeight] = getBlockDimensions(texture.format);
+  const physical = (origin: number, extent: number, block: number, limit: number): number | null => {
+    if (origin % block !== 0) return null;
+    if (extent % block === 0) return extent;
+    return origin + extent === limit ? Math.ceil(extent / block) * block : null;
+  };
+  const physicalWidth = physical(x, width, blockWidth, Math.max(1, texture.width >> mipLevel));
+  const physicalHeight = physical(y, height, blockHeight, Math.max(1, texture.height >> mipLevel));
+  return physicalWidth === null || physicalHeight === null ? null : [physicalWidth, physicalHeight];
 }
 
 function isCompressedFormat(format: WgpuTextureFormat): boolean {
