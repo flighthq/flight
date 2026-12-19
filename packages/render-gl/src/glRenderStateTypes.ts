@@ -164,6 +164,8 @@ export interface GlRenderStateRuntime extends RenderStateRuntime {
   modifierSnippetRevision: number;
   pbrExtensionRevision: number;
   teardowns: ((state: GlRenderState) => void)[];
+  // GlRenderOptions.commitCanvasBeforeUpload, read by every canvas upload this state makes.
+  commitCanvasBeforeUpload: boolean;
   // Opt-in dev guard: called where a draw path is about to TRUST a cached binding slot and skip the
   // rebind. Null in production, so the check costs nothing and the message lives in the guard module.
   bindingCacheGuard: ((state: GlRenderState, expectedProgram: WebGLProgram) => void) | null;

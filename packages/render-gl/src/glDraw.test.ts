@@ -379,6 +379,17 @@ describe('bindGlCompressedImageTexture', () => {
 });
 
 describe('bindGlImageResourceTexture', () => {
+  it('reads one canvas pixel before the upload only when the state commits canvases', () => {
+    for (const commit of [false, true]) {
+      const { state, gl } = createGlState();
+      getGlRenderStateRuntime(state).commitCanvasBeforeUpload = commit;
+      const { canvas, order } = createCommitOrderCanvas(gl);
+      const image = { source: canvas, width: 4, height: 4, kind: ImageTextureSourceKind, version: 1 };
+      bindGlImageResourceTexture(state, image as unknown as ImageResource);
+      expect(order).toEqual(commit ? ['commit', 'upload'] : ['upload']);
+    }
+  });
+
   it('uploads a host-backed image via the element path', () => {
     const { state, gl } = createGlState();
     const image = {
@@ -394,6 +405,16 @@ describe('bindGlImageResourceTexture', () => {
 });
 
 describe('bindGlTexture', () => {
+  it('reads one canvas pixel before the upload only when the state commits canvases', () => {
+    for (const commit of [false, true]) {
+      const { state, gl } = createGlState();
+      getGlRenderStateRuntime(state).commitCanvasBeforeUpload = commit;
+      const { canvas, order } = createCommitOrderCanvas(gl);
+      bindGlTexture(state, canvas);
+      expect(order).toEqual(commit ? ['commit', 'upload'] : ['upload']);
+    }
+  });
+
   it('creates a new texture for an uncached image source', () => {
     const { state, gl } = createGlState();
     const img = document.createElement('img');
@@ -973,6 +994,16 @@ describe('standardGlBlendRealizations', () => {
 });
 
 describe('updateGlTexture', () => {
+  it('reads one canvas pixel before the upload only when the state commits canvases', () => {
+    for (const commit of [false, true]) {
+      const { state, gl } = createGlState();
+      getGlRenderStateRuntime(state).commitCanvasBeforeUpload = commit;
+      const { canvas, order } = createCommitOrderCanvas(gl);
+      updateGlTexture(state, {} as WebGLTexture, canvas);
+      expect(order).toEqual(commit ? ['commit', 'upload'] : ['upload']);
+    }
+  });
+
   it('binds the texture when it is not the current one', () => {
     const { state, gl } = createGlState();
     const texture = {} as WebGLTexture;
@@ -1072,3 +1103,15 @@ describe('useGlProgram', () => {
     expect(runtime.context.currentShader?.program).toBe(shader.program);
   });
 });
+
+// A canvas whose 2D context records a one-pixel read as 'commit', beside the GL upload recorded as
+// 'upload', so a test can see whether and in what order the two ran.
+function createCommitOrderCanvas(gl: WebGL2RenderingContext): { canvas: HTMLCanvasElement; order: string[] } {
+  const order: string[] = [];
+  const context = { getImageData: vi.fn(() => order.push('commit')) };
+  const canvas = { width: 4, height: 4, getContext: vi.fn(() => context) } as unknown as HTMLCanvasElement;
+  vi.mocked(gl.texImage2D).mockImplementation(() => {
+    order.push('upload');
+  });
+  return { canvas, order };
+}

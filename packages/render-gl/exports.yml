@@ -56,6 +56,7 @@ protected:
   - bindGlCompressedImageTexture
   - bindGlTextureRealization
   - bindGlVideoTexture
+  - commitGlTextureElement
   - compileDefaultGlProgram
   - compileGlBitmapProgram
   - compileGlFullscreenProgram

@@ -434,6 +434,14 @@ describe('createGlRenderState (context sharing)', () => {
 });
 
 describe('createGlRenderStateRuntime', () => {
+  it('commits canvases before upload only when the option asks', () => {
+    const contextState = createGlContextState(makeGL());
+    expect(createGlRenderStateRuntime(contextState, {}).commitCanvasBeforeUpload).toBe(false);
+    expect(createGlRenderStateRuntime(contextState, { commitCanvasBeforeUpload: true }).commitCanvasBeforeUpload).toBe(
+      true,
+    );
+  });
+
   it('returns a runtime with the base binding slot and empty named registration tables', () => {
     const contextState = createGlContextState(makeGL());
     const runtime = createGlRenderStateRuntime(contextState, {});

@@ -79,6 +79,7 @@ export function createGlRenderStateRuntime(
   runtime.modifierSnippetRevision = 0;
   runtime.pbrExtensionRevision = 0;
   runtime.bindingCacheGuard = null;
+  runtime.commitCanvasBeforeUpload = options.commitCanvasBeforeUpload ?? false;
   runtime.teardowns = [];
   return runtime;
 }

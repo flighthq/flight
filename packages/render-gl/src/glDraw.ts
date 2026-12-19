@@ -22,7 +22,7 @@ import type {
 } from './contract.render-gl-types.ts';
 import { getGlRenderStateRuntime } from './glRenderState.ts';
 import { ensureDefaultGlBitmapShader, setGlAttributes, setGlMatrixFromValues } from './glShader.ts';
-import { uploadGlTextureData, uploadGlTextureElement } from './glTextureUpload.ts';
+import { commitGlTextureElement, uploadGlTextureData, uploadGlTextureElement } from './glTextureUpload.ts';
 import { uploadGlTextureVideoFrame } from './glTextureVideoUpload.ts';
 import type { GlContext } from './types.ts';
 
@@ -204,6 +204,7 @@ export function bindGlTexture(
     // straight-alpha texture under premultiplied blend blows RGB out to full, turning a 40%-white
     // shape opaque white.) Mirrors updateGlTexture, which already premultiplies canvas uploads.
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    if (runtime.commitCanvasBeforeUpload) commitGlTextureElement(imageSource as TexImageSource);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imageSource as TexImageSource);
     textureCache.set(imageSource, texture);
   } else {
@@ -418,6 +419,7 @@ export function updateGlTexture(state: GlRenderState, texture: WebGLTexture, can
   // Browsers pass canvas pixel data to Gl as straight (unmultiplied) alpha.
   // Premultiply on upload so the texture matches the (ONE, ONE_MINUS_SRC_ALPHA) blend mode.
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  if (runtime.commitCanvasBeforeUpload) commitGlTextureElement(canvas);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
   // Refresh the mip chain if this texture carries one (a canvas/video that opted into mipmaps); the
   // re-uploaded base level would otherwise leave stale lower mips. The 2D default has no chain, so
@@ -477,13 +479,10 @@ function uploadGlImageResource(
   // folded alpha into rgb (a native decode commonly has) must not be multiplied a second time. Unlike
   // the Bitmap path there is no CPU fallback here: an ImageResource is a borrowed host handle uploaded straight
   // through texImage2D, so this can only decline the multiply, never undo one.
+  const source = (image as Readonly<ImageResource>).source as TexImageSource;
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply && image.alphaType !== 'premultiplied');
-  uploadGlTextureElement(
-    gl,
-    gl.TEXTURE_2D,
-    (image as Readonly<ImageResource>).source as TexImageSource,
-    colorSpace === 'srgb' ? gl.SRGB8_ALPHA8 : gl.RGBA,
-  );
+  if (getGlRenderStateRuntime(state).commitCanvasBeforeUpload) commitGlTextureElement(source);
+  uploadGlTextureElement(gl, gl.TEXTURE_2D, source, colorSpace === 'srgb' ? gl.SRGB8_ALPHA8 : gl.RGBA);
 }
 
 // Converts an rgba8 buffer between straight and premultiplied alpha, in either direction. Allocates, but runs

@@ -1,6 +1,11 @@
 import type { ImageResource } from '@flighthq/image/contract';
 
-import { uploadGlTextureData, uploadGlTextureElement, uploadGlTextureImageResource } from './glTextureUpload.ts';
+import {
+  commitGlTextureElement,
+  uploadGlTextureData,
+  uploadGlTextureElement,
+  uploadGlTextureImageResource,
+} from './glTextureUpload.ts';
 
 // The GL enums the primitives read; texImage2D is a spy so a test can assert which overload was driven.
 function makeGl(): WebGL2RenderingContext {
@@ -11,6 +16,33 @@ function makeGl(): WebGL2RenderingContext {
     texImage2D: vi.fn(),
   } as unknown as WebGL2RenderingContext;
 }
+
+describe('commitGlTextureElement', () => {
+  it('reads one pixel from a canvas through its 2D context', () => {
+    const context = { getImageData: vi.fn() };
+    const canvas = { width: 8, height: 4, getContext: vi.fn(() => context) };
+    commitGlTextureElement(canvas as unknown as HTMLCanvasElement);
+    expect(canvas.getContext).toHaveBeenCalledWith('2d');
+    expect(context.getImageData).toHaveBeenCalledWith(0, 0, 1, 1);
+  });
+
+  it('leaves a source that is not a canvas alone', () => {
+    expect(() => commitGlTextureElement({ width: 4, height: 4 } as unknown as ImageBitmap)).not.toThrow();
+  });
+
+  it('reads nothing from a canvas without a 2D context', () => {
+    const canvas = { width: 4, height: 4, getContext: vi.fn(() => null) };
+    commitGlTextureElement(canvas as unknown as HTMLCanvasElement);
+    expect(canvas.getContext).toHaveBeenCalledWith('2d');
+  });
+
+  it('reads nothing from an empty canvas', () => {
+    const context = { getImageData: vi.fn() };
+    const canvas = { width: 0, height: 4, getContext: vi.fn(() => context) };
+    commitGlTextureElement(canvas as unknown as HTMLCanvasElement);
+    expect(context.getImageData).not.toHaveBeenCalled();
+  });
+});
 
 describe('uploadGlTextureData', () => {
   it('drives the raw-pixel overload with width/height/border and the data buffer', () => {

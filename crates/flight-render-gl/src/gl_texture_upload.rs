@@ -1,6 +1,7 @@
 //! flight-compiler: target-native
 
 // flight-lint: allow-file(contract-vocabulary) D17 upload helpers intentionally accept glow Context and native Result diagnostics
+// flight-lint: conform-skip(commitGlTextureElement) a native element token holds pixels the host already finished writing on the CPU, so no canvas draw can be pending behind an upload and there is nothing to commit
 
 use std::sync::Arc;
 
