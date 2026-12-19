@@ -4,6 +4,8 @@ import {
   createCustomShaderEffect,
   initializeCustomShaderEffect,
   setCustomShaderEffectBitmapInput,
+  setCustomShaderEffectBitmapInputFlipY,
+  resolveCustomShaderEffectBitmapInput,
   setCustomShaderEffectBlend,
   setCustomShaderEffectChainInput,
   setCustomShaderEffectInputSampling,
@@ -50,6 +52,25 @@ describe('setCustomShaderEffectBitmapInput', () => {
   });
 });
 
+describe('setCustomShaderEffectBitmapInputFlipY', () => {
+  it('keeps the source intact and refreshes the same inverted input when the source changes', () => {
+    const effect = createCustomShaderEffect({ shaderKey: 'rows' });
+    const bitmap = createBitmap(1, 2, 0xff0000ff);
+    bitmap.data.set([0, 0, 255, 255], 4);
+    setCustomShaderEffectBitmapInputFlipY(effect, 'mask', true);
+    const flipped = resolveCustomShaderEffectBitmapInput(effect, 'mask', bitmap);
+    expect([...flipped.data]).toEqual([0, 0, 255, 255, 255, 0, 0, 255]);
+    expect(resolveCustomShaderEffectBitmapInput(effect, 'other', bitmap)).toBe(bitmap);
+    bitmap.data.set([0, 255, 0, 255], 4);
+    bitmap.version++;
+    expect(resolveCustomShaderEffectBitmapInput(effect, 'mask', bitmap)).toBe(flipped);
+    expect([...flipped.data]).toEqual([0, 255, 0, 255, 255, 0, 0, 255]);
+    setCustomShaderEffectBitmapInputFlipY(effect, 'mask', false);
+    expect(resolveCustomShaderEffectBitmapInput(effect, 'mask', bitmap)).toBe(bitmap);
+    expect(bitmap.data[0]).toBe(255);
+  });
+});
+
 describe('setCustomShaderEffectBlend', () => {
   it('preserves valid settings on failure and restores defaults', () => {
     const effect = createCustomShaderEffect({ shaderKey: 'a' });
@@ -62,7 +83,6 @@ describe('setCustomShaderEffectBlend', () => {
     expect(effect.blendPreset).toBeUndefined();
   });
 });
-
 describe('setCustomShaderEffectChainInput', () => {
   it('replaces a named bitmap or source without duplicate samplers', () => {
     const bitmap = createBitmap(1, 1, 0xffffffff);
@@ -75,6 +95,7 @@ describe('setCustomShaderEffectChainInput', () => {
     expect(effect.chainInputs).toEqual({});
   });
 });
+
 describe('setCustomShaderEffectInputSampling', () => {
   it('configures independent slots atomically', () => {
     const effect = createCustomShaderEffect({ shaderKey: 'a' });

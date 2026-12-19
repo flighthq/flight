@@ -1,3 +1,4 @@
+import { cloneBitmap } from '@flighthq/bitmap/contract';
 import type { Bitmap } from '@flighthq/bitmap/contract';
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction, EntityWithoutRuntime } from '@flighthq/entity/contract';
@@ -19,6 +20,7 @@ export function initializeCustomShaderEffect(
 ): void {
   initializeEffect(out, 'CustomShaderEffect');
   out.bitmapInputs = options.bitmapInputs;
+  out.bitmapInputOrientations = options.bitmapInputOrientations;
   out.chainInputs = options.chainInputs;
   out.blendPreset = options.blendPreset;
   out.inputFilters = options.inputFilters;
@@ -26,6 +28,29 @@ export function initializeCustomShaderEffect(
   out.stepName = options.stepName;
   out.shaderKey = options.shaderKey;
   out.uniforms = options.uniforms;
+}
+
+export function resolveCustomShaderEffectBitmapInput(
+  effect: Readonly<CustomShaderEffect>,
+  name: string,
+  bitmap: Bitmap,
+): Bitmap {
+  if (effect.bitmapInputOrientations?.[name] !== 'flip-y') return bitmap;
+  let flipped = flippedInputs.get(bitmap);
+  if (flipped?.version === bitmap.version) return flipped;
+  if (!flipped || flipped.gamut !== bitmap.gamut || flipped.data.length !== bitmap.data.length)
+    flipped = cloneBitmap(bitmap);
+  flipped.width = bitmap.width;
+  flipped.height = bitmap.height;
+  flipped.alphaType = bitmap.alphaType;
+  flipped.format = bitmap.format;
+  const stride = bitmap.width * 4;
+  for (let y = 0; y < bitmap.height; y++) {
+    flipped.data.set(bitmap.data.subarray(y * stride, (y + 1) * stride), (bitmap.height - 1 - y) * stride);
+  }
+  flipped.version = bitmap.version;
+  flippedInputs.set(bitmap, flipped);
+  return flipped;
 }
 
 export function setCustomShaderEffectBitmapInput(out: CustomShaderEffect, name: string, bitmap: Bitmap): void {
@@ -37,6 +62,14 @@ export function setCustomShaderEffectBitmapInput(out: CustomShaderEffect, name: 
   out.bitmapInputs = { ...out.bitmapInputs, [name]: bitmap };
 }
 
+/** Reverse the rows of one bitmap sampler without changing the original or any chain input. */
+export function setCustomShaderEffectBitmapInputFlipY(out: CustomShaderEffect, name: string, flipY: boolean): void {
+  const orientations = { ...out.bitmapInputOrientations };
+  if (flipY) orientations[name] = 'flip-y';
+  else delete orientations[name];
+  out.bitmapInputOrientations = orientations;
+}
+
 /** Empty restores the backend default. */
 export function setCustomShaderEffectBlend(out: CustomShaderEffect, preset: string): boolean {
   if (preset === '') delete out.blendPreset;
@@ -45,6 +78,8 @@ export function setCustomShaderEffectBlend(out: CustomShaderEffect, preset: stri
   else return false;
   return true;
 }
+
+const flippedInputs = new WeakMap<Bitmap, Bitmap>();
 
 /** An empty step selects the original chain source. Otherwise use an earlier step name. */
 export function setCustomShaderEffectChainInput(out: CustomShaderEffect, name: string, step: string): void {

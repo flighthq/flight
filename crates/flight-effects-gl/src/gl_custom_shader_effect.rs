@@ -105,7 +105,7 @@ pub fn apply_custom_shader_effect_to_gl(
             };
             let texture = bind_gl_bitmap_texture(
                 state,
-                &bitmap.read().unwrap(),
+                &effect.oriented_bitmap_input(name, bitmap).read().unwrap(),
                 None,
                 None,
                 false,

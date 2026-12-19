@@ -1001,6 +1001,28 @@ static int verify_gl_effect_runner_dispatch(void *state) {
   uint8_t erased[4] = {0};
   CHECK(read_gl_effect_pixel(state, source, 4, 4, erased));
   CHECK(erased[3] == 0);
+
+  /* Sample row zero before and after flipping a two-row bitmap on this sampler alone. */
+  void *rows = flight_create_bitmap(1, 2, 0xff0000ff);
+  flight_set_bitmap_pixel(rows, 0, 1, 0x0000ffff);
+  void *shared_rows = flight_share_bitmap(rows);
+  flight_free_bitmap_ref(rows);
+  flight_set_custom_shader_effect_bitmap_input(custom_shader, "u_rows", shared_rows);
+  flight_free_bitmap_ref(shared_rows);
+  flight_register_gl_custom_shader_source(
+      state, "flight.ffi.rows", "#version 300 es\nprecision highp float;"
+      "in vec2 v_texCoord; uniform sampler2D u_rows; out vec4 o_color;"
+      "void main(){o_color=texelFetch(u_rows,ivec2(v_texCoord),0);}");
+  CHECK(flight_set_custom_shader_effect_shader_key(custom_shader, "flight.ffi.rows"));
+  CHECK(flight_set_custom_shader_effect_blend(custom_shader, "replace"));
+  for (int flip = 0; flip < 3; ++flip) {
+    flight_set_custom_shader_effect_bitmap_input_flip_y(custom_shader, "u_rows", flip == 1);
+    CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.CustomShaderMask", destination,
+                                             source, custom_shader_effect));
+    CHECK(read_gl_effect_pixel(state, source, 4, 4, erased));
+    CHECK(erased[0] == (flip == 1 ? 0 : 255) && erased[2] == (flip == 1 ? 255 : 0));
+  }
+
   CHECK(clear_gl_effect_target(source, 1.0f, 1.0f, 1.0f, 1.0f));
 
   void *drop_shadow = flight_create_drop_shadow_effect();

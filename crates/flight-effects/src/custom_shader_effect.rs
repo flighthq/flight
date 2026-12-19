@@ -12,6 +12,9 @@ pub struct CustomShaderEffect {
     pub blend_preset: Option<String>,
     pub input_filters: Option<Vec<(String, String)>>,
     pub input_address_modes: Option<Vec<(String, String)>>,
+    /// A sampler can request bottom-to-top rows independently of other uses of the same bitmap.
+    pub bitmap_input_orientations: Option<Vec<(String, String)>>,
+    flipped_inputs: Arc<RwLock<HashMap<String, (u64, Ref<Bitmap>)>>>,
     pub bitmap_inputs: Option<Vec<(String, Ref<Bitmap>)>>,
     /// Sampler name to prior step name. The empty step names the chain's original source.
     pub chain_inputs: Option<Vec<(String, String)>>,
@@ -21,6 +24,7 @@ pub struct CustomShaderEffect {
 
 crate::impl_effect!(
     CustomShaderEffect,
+    "bitmapInputOrientations" => bitmap_input_orientations,
     "bitmapInputs" => bitmap_inputs,
     "blendPreset" => blend_preset,
     "inputFilters" => input_filters,
@@ -61,6 +65,77 @@ pub fn set_custom_shader_effect_bitmap_input(
     inputs.push((name.to_string(), Arc::clone(bitmap)));
 }
 
+/// Select reversed rows for a bitmap sampler. This leaves chain inputs and the source bitmap intact.
+pub fn set_custom_shader_effect_bitmap_input_flip_y(
+    out: &Ref<CustomShaderEffect>,
+    name: &str,
+    flip_y: bool,
+) {
+    let mut effect = out.write().unwrap();
+    let entries = effect.bitmap_input_orientations.get_or_insert_default();
+    entries.retain(|(key, _)| key != name);
+    if flip_y {
+        entries.push((name.to_string(), "flip-y".to_string()));
+    } else {
+        effect.flipped_inputs.write().unwrap().remove(name);
+    }
+}
+
+impl CustomShaderEffect {
+    /// Reuse one mirrored bitmap per sampler and source. A version change refreshes the pixels.
+    pub fn oriented_bitmap_input(&self, name: &str, bitmap: &Ref<Bitmap>) -> Ref<Bitmap> {
+        if !self
+            .bitmap_input_orientations
+            .iter()
+            .flatten()
+            .any(|(key, value)| key == name && value == "flip-y")
+        {
+            return bitmap.clone();
+        }
+        let source = bitmap.read().unwrap();
+        let id = flight_entity::get_entity_id(&*source);
+        let mut cache = self.flipped_inputs.write().unwrap();
+        if let Some((previous, result)) = cache.get(name) {
+            if *previous == id && result.read().unwrap().version == source.version {
+                return result.clone();
+            }
+        }
+        let (previous, result) = cache.entry(name.to_string()).or_insert_with(|| {
+            (
+                id,
+                Arc::new(RwLock::new(flight_bitmap::clone_bitmap(&source))),
+            )
+        });
+        if *previous != id {
+            *previous = id;
+            *result = Arc::new(RwLock::new(flight_bitmap::clone_bitmap(&source)));
+        }
+        let result = result.clone();
+        let mut flipped = result.write().unwrap();
+        if flipped.data.len() != source.data.len() {
+            flipped.data = source.data.clone();
+        }
+        flipped.width = source.width;
+        flipped.height = source.height;
+        flipped.alpha_type = source.alpha_type;
+        flipped.format = source.format;
+        flipped.gamut = source.gamut;
+        let stride = source.width as usize * 4;
+        if stride != 0 {
+            for (dest, row) in flipped
+                .data
+                .chunks_exact_mut(stride)
+                .zip(source.data.chunks_exact(stride).rev())
+            {
+                dest.copy_from_slice(row);
+            }
+        }
+        flipped.version = source.version;
+        drop(flipped);
+        result
+    }
+}
+
 /// Selects replace, premul, add or erase. Empty restores the backend default.
 pub fn set_custom_shader_effect_blend(out: &Ref<CustomShaderEffect>, preset: &str) -> bool {
     if !matches!(preset, "" | "replace" | "premul" | "add" | "erase") {
@@ -77,6 +152,7 @@ pub fn set_custom_shader_effect_chain_input(out: &Ref<CustomShaderEffect>, name:
     if let Some(inputs) = &mut out.bitmap_inputs {
         inputs.retain(|(key, _)| key != name);
     }
+    out.flipped_inputs.write().unwrap().remove(name);
     let inputs = out.chain_inputs.get_or_insert_default();
     inputs.retain(|(key, _)| key != name);
     inputs.push((name.to_string(), step.to_string()));

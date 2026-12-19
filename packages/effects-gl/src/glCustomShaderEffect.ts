@@ -1,3 +1,4 @@
+import { resolveCustomShaderEffectBitmapInput } from '@flighthq/effects/contract';
 import type { CustomShaderEffect, Effect } from '@flighthq/effects/contract';
 import { withKindMapEntry } from '@flighthq/registry/contract';
 import { bindGlBitmapTexture, drawGlFullscreenPass, getGlRenderStateRuntime } from '@flighthq/render-gl/contract';
@@ -40,7 +41,7 @@ export function applyCustomShaderEffectToGl(
       if (location === null) continue;
       const unit = inputs.length;
       names.push(name);
-      inputs.push(bindGlBitmapTexture(state, bitmapInputs[name]));
+      inputs.push(bindGlBitmapTexture(state, resolveCustomShaderEffectBitmapInput(effect, name, bitmapInputs[name])));
       bitmapUniforms.push({ location, unit });
     }
   }

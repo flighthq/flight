@@ -165,6 +165,7 @@ export {
   registerEffectPaddingResolver,
   registerTiltShiftEffectPaddingResolver,
   setCustomShaderEffectBitmapInput,
+  setCustomShaderEffectBitmapInputFlipY,
   setCustomShaderEffectBlend,
   setCustomShaderEffectChainInput,
   setCustomShaderEffectInputSampling,

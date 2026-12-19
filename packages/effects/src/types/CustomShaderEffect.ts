@@ -2,6 +2,7 @@ import type { Bitmap } from '@flighthq/bitmap/contract';
 
 import type { Effect } from './Effect.ts';
 export interface CustomShaderEffect extends Effect {
+  bitmapInputOrientations?: Readonly<Record<string, 'flip-y'>>;
   bitmapInputs?: Readonly<Record<string, Bitmap>>;
   blendPreset?: 'replace' | 'premul' | 'add' | 'erase';
   inputFilters?: Readonly<Record<string, 'linear' | 'nearest'>>;

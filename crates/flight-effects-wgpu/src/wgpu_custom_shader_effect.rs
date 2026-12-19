@@ -377,8 +377,13 @@ fn get_custom_shader_views(
                 .iter()
                 .flatten()
                 .find(|(key, _)| key == name)?;
-            let texture =
-                bind_wgpu_bitmap_texture(state, &bitmap.read().unwrap(), None, None, None);
+            let texture = bind_wgpu_bitmap_texture(
+                state,
+                &effect.oriented_bitmap_input(name, bitmap).read().unwrap(),
+                None,
+                None,
+                None,
+            );
             Some(texture.read().unwrap().view.clone())
         })
         .collect()

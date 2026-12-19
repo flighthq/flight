@@ -1,3 +1,4 @@
+import { resolveCustomShaderEffectBitmapInput } from '@flighthq/effects/contract';
 import type { CustomShaderEffect } from '@flighthq/effects/contract';
 import { getWgpuSampler, WgpuShaderStage, bindWgpuBitmapTexture } from '@flighthq/render-wgpu/contract';
 import type {
@@ -134,7 +135,7 @@ const wgpuCustomShaderEffectRunner: WgpuEffectRunner = (ctx, intent) => {
       step !== undefined
         ? ctx.chainInputs?.get(step)?.view
         : bitmap
-          ? bindWgpuBitmapTexture(state, bitmap).view
+          ? bindWgpuBitmapTexture(state, resolveCustomShaderEffectBitmapInput(effect, name, bitmap)).view
           : undefined;
     if (!view) return applyWgpuEffectBlitPass(state, source, dest);
     views.push(view);

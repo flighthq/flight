@@ -75,6 +75,66 @@ mod register_wgpu_custom_shader_source {
     use super::*;
 
     #[test]
+    fn bitmap_flip_y_is_per_sampler_and_refreshes_on_invalidation() {
+        let Some(host) = create_test_headless_host("bitmap_flip_y") else {
+            return;
+        };
+        let mut state =
+            create_known_scene_render_state(get_headless_host_wgpu_device(&host).unwrap());
+        let native = get_wgpu_render_state_native_device(&state);
+        register_wgpu_custom_shader_effect(&mut state);
+        let mut bindings = create_wgpu_custom_shader_effect_bindings(0);
+        for key in ["plain", "flipped"] {
+            set_wgpu_custom_shader_effect_bitmap_binding(&mut bindings, key);
+        }
+        register_wgpu_custom_shader_source(
+            &mut state,
+            "rows",
+            r#"
+            @group(1) @binding(2) var plain: texture_2d<f32>;
+            @group(1) @binding(4) var flipped: texture_2d<f32>;
+            @fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f {
+                return vec4f(textureLoad(plain,vec2i(0),0).r,textureLoad(flipped,vec2i(0),0).gb,1.);
+            }
+        "#,
+            &bindings,
+        )
+        .unwrap();
+        let effect = create_custom_shader_effect();
+        effect.write().unwrap().shader_key = "rows".into();
+        let bitmap =
+            flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(1, 2, Some(0xff0000ff)));
+        for key in ["plain", "flipped"] {
+            flight_effects::set_custom_shader_effect_bitmap_input(&effect, key, &bitmap);
+        }
+        flight_effects::set_custom_shader_effect_bitmap_input_flip_y(&effect, "flipped", true);
+        let operations = [WgpuEffectOperation::Effect(effect)];
+        let screen = create_headless_host_render_target(&host, SIZE, SIZE).unwrap();
+        let target = create_wgpu_texture_render_target(
+            &state,
+            4.,
+            4.,
+            Some(wgpu::TextureFormat::Rgba8Unorm),
+            None,
+            None,
+        );
+        let mut pipeline = create_wgpu_effect_state(&state, None);
+        for (color, expected) in [
+            (0x0000ffff, [255, 0, 255, 255]),
+            (0x00ff00ff, [255, 255, 0, 255]),
+        ] {
+            flight_bitmap::set_bitmap_pixel(&mut bitmap.write().unwrap(), 0, 1, color);
+            begin_wgpu_frame(&mut state);
+            let mut parent = begin_wgpu_render_pass(&mut state, &screen, None);
+            let pass = begin_wgpu_effect_pass(&mut parent, &mut pipeline, None, None);
+            end_wgpu_effect_pass_to_target(pass, &mut pipeline, &operations, Some(&target));
+            end_wgpu_render_pass(parent);
+            submit_wgpu_frame(&mut state);
+            assert_eq!(read_back_first_pixel(&native, &target.texture), expected);
+        }
+    }
+
+    #[test]
     fn present_to_caller_texture_and_resume_parent() {
         let Some(host) = create_test_headless_host("present_to_caller_texture") else {
             return;
