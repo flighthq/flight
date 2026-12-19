@@ -25,6 +25,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_get_winit_host_adapter_backend",
         ),
         (
+            "get_winit_host_surface_alpha_mode",
+            "flight_get_winit_host_surface_alpha_mode",
+        ),
+        (
             "get_winit_host_adapter_name",
             "flight_get_winit_host_adapter_name",
         ),

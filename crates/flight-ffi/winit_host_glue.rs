@@ -970,6 +970,23 @@ pub unsafe extern "C" fn flight_get_winit_host_adapter_backend(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Returns an owned copy of the configured surface alpha mode (opaque, inherit, auto, premultiplied or postmultiplied), released with flight_free_string. Returns NULL for an invalid, stale or wrong-thread host."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_surface_alpha_mode(
+    host: *mut FfiWinitHostHandle,
+) -> *mut std::ffi::c_char {
+    return ffi_winit_operation(|| {
+        let entry = ffi_find_winit_host(host.addr())?;
+        return ffi_with_winit_host(entry, |host| {
+            let mode = flight_host_winit::get_winit_host_surface_alpha_mode(host);
+            std::ffi::CString::new(mode).ok()
+        });
+    })
+    .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw);
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
 #[doc = "flight-ffi contract|Returns an owned copy of the name the driver reports for the adapter the host chose, released with flight_free_string. Returns NULL for an invalid, stale or wrong-thread host."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
 #[unsafe(no_mangle)]

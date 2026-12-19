@@ -697,9 +697,13 @@ fn create_native_gpu(
     // configuration, so it has to keep the display sync the SDK's own attachment asks for.
     configuration.present_mode = wgpu::PresentMode::Fifo;
     let capabilities = surface.get_capabilities(&adapter);
-    if let Some(alpha_mode) = get_opaque_window_composite_alpha_mode(&capabilities.alpha_modes) {
-        configuration.alpha_mode = alpha_mode;
-    }
+    configuration.alpha_mode = get_opaque_window_composite_alpha_mode(&capabilities.alpha_modes)
+        .ok_or_else(|| {
+            failure(
+                WinitHostFailureKind::Surface,
+                "no supported surface alpha mode",
+            )
+        })?;
     if configuration.format.is_srgb()
         && let Some(format) = capabilities
             .formats
@@ -1778,6 +1782,26 @@ pub fn get_winit_host_screen_query_capability(
 /// Borrows the native external-URL capability.
 pub fn get_winit_host_shell_external_capability(host: &WinitHost) -> &HostShellExternalCapability {
     return &host.shell_external_capability;
+}
+
+/// Returns the surface's configured composite alpha mode, including any platform fallback.
+pub fn get_winit_host_surface_alpha_mode(host: &WinitHost) -> &str {
+    use wgpu::CompositeAlphaMode;
+    return match host
+        .application
+        .state
+        .gpu
+        .configuration
+        .lock()
+        .unwrap()
+        .alpha_mode
+    {
+        CompositeAlphaMode::Opaque => "opaque",
+        CompositeAlphaMode::Inherit => "inherit",
+        CompositeAlphaMode::PreMultiplied => "premultiplied",
+        CompositeAlphaMode::PostMultiplied => "postmultiplied",
+        CompositeAlphaMode::Auto => "auto",
+    };
 }
 
 /// Borrows logical/backing surface resize capabilities.

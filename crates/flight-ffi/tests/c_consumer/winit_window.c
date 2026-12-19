@@ -344,6 +344,12 @@ int main(void) {
   /* High performance is a hint: a machine with one adapter still opens it. */
   FlightWinitHost *host = flight_create_winit_host(TITLE, 64u, 48u, true, 2u);
   CHECK(host != NULL);
+  char *mode = flight_get_winit_host_surface_alpha_mode(host);
+  CHECK(mode != NULL);
+  CHECK(strcmp(mode, "opaque") == 0 || strcmp(mode, "inherit") == 0 ||
+        strcmp(mode, "auto") == 0 || strcmp(mode, "premultiplied") == 0 ||
+        strcmp(mode, "postmultiplied") == 0);
+  flight_free_string(mode);
   char *adapter_name = flight_get_winit_host_adapter_name(host);
   char *adapter_backend = flight_get_winit_host_adapter_backend(host);
   CHECK(adapter_name != NULL && adapter_name[0] != '\0');
@@ -540,6 +546,7 @@ int main(void) {
   CHECK(flight_get_winit_host_input_text_input_capability(host) == NULL);
   CHECK(flight_get_winit_host_input_cursor_position_capability(host) == NULL);
   CHECK(flight_get_winit_host_adapter_name(host) == NULL);
+  CHECK(flight_get_winit_host_surface_alpha_mode(host) == NULL);
   CHECK(flight_get_winit_host_adapter_backend(host) == NULL);
   CHECK(!flight_is_winit_host_software_adapter(host));
   CHECK(!flight_enable_winit_host_screen_copy(host));

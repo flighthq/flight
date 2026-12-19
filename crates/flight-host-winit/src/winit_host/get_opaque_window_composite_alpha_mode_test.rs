@@ -37,3 +37,15 @@ fn falls_back_to_the_window_then_the_platform_choice() {
     );
     assert_eq!(get_opaque_window_composite_alpha_mode(&[]), None);
 }
+
+#[test]
+fn uses_only_an_advertised_mode_even_without_opaque_or_auto() {
+    use wgpu::CompositeAlphaMode::*;
+    for supported in [
+        &[PreMultiplied][..],
+        &[PostMultiplied, PreMultiplied],
+        &[Inherit],
+    ] {
+        assert!(supported.contains(&get_opaque_window_composite_alpha_mode(supported).unwrap()));
+    }
+}

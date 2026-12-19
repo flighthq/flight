@@ -58,6 +58,7 @@ pub use contract::get_winit_host_screen_capabilities;
 pub use contract::get_winit_host_screen_display_mode_capability;
 pub use contract::get_winit_host_screen_query_capability;
 pub use contract::get_winit_host_shell_external_capability;
+pub use contract::get_winit_host_surface_alpha_mode;
 pub use contract::get_winit_host_surface_capabilities;
 pub use contract::get_winit_host_surface_display_capability;
 pub use contract::get_winit_host_surface_resize_capability;
