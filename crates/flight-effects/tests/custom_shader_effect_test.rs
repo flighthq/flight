@@ -81,7 +81,20 @@ mod set_custom_shader_effect_blend {
     #[test]
     fn preserves_the_preset_on_invalid_input_and_resets_to_default() {
         let effect = create_custom_shader_effect();
-        for preset in ["replace", "erase", "premul", "add"] {
+        for preset in [
+            "replace",
+            "premul",
+            "add",
+            "erase",
+            "straight-alpha",
+            "premultiplied-alpha",
+            "normal",
+            "multiply",
+            "screen",
+            "darken",
+            "lighten",
+            "subtract",
+        ] {
             assert!(set_custom_shader_effect_blend(&effect, preset));
             assert!(!set_custom_shader_effect_blend(&effect, "other"));
             assert_eq!(effect.read().unwrap().blend_preset.as_deref(), Some(preset));

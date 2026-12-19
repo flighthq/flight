@@ -136,9 +136,23 @@ impl CustomShaderEffect {
     }
 }
 
-/// Selects replace, premul, add or erase. Empty restores the backend default.
+/// Selects a fixed-function compositing preset. Empty restores the backend default.
 pub fn set_custom_shader_effect_blend(out: &Ref<CustomShaderEffect>, preset: &str) -> bool {
-    if !matches!(preset, "" | "replace" | "premul" | "add" | "erase") {
+    if !matches!(
+        preset,
+        "" | "replace"
+            | "premul"
+            | "add"
+            | "erase"
+            | "normal"
+            | "premultiplied-alpha"
+            | "straight-alpha"
+            | "multiply"
+            | "screen"
+            | "darken"
+            | "lighten"
+            | "subtract"
+    ) {
         return false;
     }
     out.write().unwrap().blend_preset = (!preset.is_empty()).then(|| preset.to_string());

@@ -177,7 +177,33 @@ pub fn apply_custom_shader_effect_to_gl(
         let blend = crate::gl_effect_support::set_blend_func;
         match effect.blend_preset.as_deref() {
             Some("replace") => blend(gl, glow::ONE, glow::ZERO),
-            Some("premul") => blend(gl, glow::ONE, glow::ONE_MINUS_SRC_ALPHA),
+            Some("straight-alpha") => {
+                // SAFETY: the fullscreen pass owns blend state and restores it after the draw.
+                unsafe {
+                    gl.blend_func_separate(
+                        glow::SRC_ALPHA,
+                        glow::ONE_MINUS_SRC_ALPHA,
+                        glow::ONE,
+                        glow::ONE_MINUS_SRC_ALPHA,
+                    );
+                }
+            }
+            Some("multiply") => blend(gl, glow::DST_COLOR, glow::ONE_MINUS_SRC_ALPHA),
+            Some("screen") => blend(gl, glow::ONE, glow::ONE_MINUS_SRC_COLOR),
+            Some(preset @ ("darken" | "lighten" | "subtract")) => {
+                blend(gl, glow::ONE, glow::ONE);
+                // SAFETY: the fullscreen pass owns blend state and restores it after the draw.
+                unsafe {
+                    gl.blend_equation(match preset {
+                        "darken" => glow::MIN,
+                        "lighten" => glow::MAX,
+                        _ => glow::FUNC_REVERSE_SUBTRACT,
+                    });
+                }
+            }
+            Some("normal" | "premul" | "premultiplied-alpha") => {
+                blend(gl, glow::ONE, glow::ONE_MINUS_SRC_ALPHA)
+            }
             Some("add") => blend(gl, glow::ONE, glow::ONE),
             Some("erase") => blend(gl, glow::ZERO, glow::ONE_MINUS_SRC_ALPHA),
             _ => {}

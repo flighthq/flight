@@ -1023,6 +1023,35 @@ static int verify_gl_effect_runner_dispatch(void *state) {
     CHECK(erased[0] == (flip == 1 ? 0 : 255) && erased[2] == (flip == 1 ? 255 : 0));
   }
 
+  /* The same source and opaque backdrop exercise the fixed-function presets on both backends. */
+  flight_register_gl_custom_shader_source(
+      state, "flight.ffi.blend", "#version 300 es\nprecision highp float;"
+      "in vec2 v_texCoord; out vec4 o_color;"
+      "void main(){o_color=vec4(0.25,v_texCoord.x,0.0,0.5);}");
+  CHECK(flight_set_custom_shader_effect_shader_key(custom_shader, "flight.ffi.blend"));
+  const struct { const char *preset; int red; int alpha; } blends[] = {
+      {"replace", 64, 128},
+      {"premul", 128, 255},
+      {"add", 191, 255},
+      {"erase", 64, 128},
+      {"straight-alpha", 96, 255},
+      {"premultiplied-alpha", 128, 255},
+      {"normal", 128, 255},
+      {"multiply", 96, 255},
+      {"screen", 159, 255},
+      {"darken", 64, 128},
+      {"lighten", 128, 255},
+      {"subtract", 64, 128},
+      {"replace", 64, 128},
+  };
+  for (size_t i = 0; i < sizeof blends / sizeof blends[0]; ++i) {
+    CHECK(clear_gl_effect_target(source, 0.5f, 0.0f, 0.0f, 1.0f));
+    CHECK(flight_set_custom_shader_effect_blend(custom_shader, blends[i].preset));
+    CHECK(flight_apply_registered_gl_effect(state, "flight.ffi.CustomShaderMask", destination,
+                                             source, custom_shader_effect));
+    CHECK(read_gl_effect_pixel(state, source, 4, 4, erased));
+    CHECK(abs(erased[0] - blends[i].red) <= 1 && abs(erased[3] - blends[i].alpha) <= 1);
+  }
   CHECK(clear_gl_effect_target(source, 1.0f, 1.0f, 1.0f, 1.0f));
 
   void *drop_shadow = flight_create_drop_shadow_effect();

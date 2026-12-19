@@ -1,6 +1,11 @@
 import { resolveCustomShaderEffectBitmapInput } from '@flighthq/effects/contract';
 import type { CustomShaderEffect } from '@flighthq/effects/contract';
-import { getWgpuSampler, WgpuShaderStage, bindWgpuBitmapTexture } from '@flighthq/render-wgpu/contract';
+import {
+  getDefaultWgpuBlendRealization,
+  getWgpuSampler,
+  WgpuShaderStage,
+  bindWgpuBitmapTexture,
+} from '@flighthq/render-wgpu/contract';
 import type {
   WgpuBindGroupEntry,
   WgpuBindGroupLayoutEntry,
@@ -45,12 +50,24 @@ function compileShader(state: WgpuRenderState, code: string, bindings: WgpuCusto
     const key = format + ':' + preset;
     let result = pipelines.get(key);
     if (!result) {
-      const component = {
-        srcFactor: preset === 'erase' ? 'zero' : 'one',
-        dstFactor: preset === 'add' ? 'one' : 'one-minus-src-alpha',
-        operation: 'add',
-      } as const;
-      const blend = preset === 'replace' ? undefined : { alpha: component, color: component };
+      const blend =
+        preset === 'replace'
+          ? undefined
+          : preset === 'erase'
+            ? ({
+                color: { srcFactor: 'zero', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+                alpha: { srcFactor: 'zero', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+              } as const)
+            : preset === 'straight-alpha'
+              ? ({
+                  color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+                  alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+                } as const)
+              : getDefaultWgpuBlendRealization(
+                  preset === 'premul' || preset === 'premultiplied-alpha'
+                    ? 'Normal'
+                    : preset[0].toUpperCase() + preset.slice(1),
+                );
       result = device.createRenderPipeline({
         layout,
         vertex,

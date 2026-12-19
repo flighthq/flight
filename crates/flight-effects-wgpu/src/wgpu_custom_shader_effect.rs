@@ -171,18 +171,18 @@ fn compile_custom_shader_pipeline(
         None,
         format,
         match blend {
-            "premul" => get_wgpu_effect_blend_state(WgpuEffectBlendMode::Premul),
+            "normal" | "premul" | "premultiplied-alpha" => {
+                get_wgpu_effect_blend_state(WgpuEffectBlendMode::Premul)
+            }
             "erase" => get_wgpu_effect_blend_state(WgpuEffectBlendMode::Erase),
-            "add" => {
-                let component = wgpu::BlendComponent {
-                    src_factor: wgpu::BlendFactor::One,
-                    dst_factor: wgpu::BlendFactor::One,
-                    operation: wgpu::BlendOperation::Add,
+            "straight-alpha" => wgpu::BlendState::ALPHA_BLENDING,
+            "add" | "subtract" | "multiply" | "screen" | "darken" | "lighten" => {
+                use flight_render_wgpu::contract::{
+                    get_default_wgpu_blend_realization, to_wgpu_blend_state,
                 };
-                wgpu::BlendState {
-                    color: component,
-                    alpha: component,
-                }
+                let mut mode = blend.to_owned();
+                mode[..1].make_ascii_uppercase();
+                to_wgpu_blend_state(&get_default_wgpu_blend_realization(Some(&mode)))
             }
             _ => get_wgpu_effect_blend_state(WgpuEffectBlendMode::Replace),
         },

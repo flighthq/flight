@@ -56,10 +56,43 @@ export function applyCustomShaderEffectToGl(
   const overrides: { unit: number; previous: WebGLSampler | null; sampler: WebGLSampler }[] = [];
   try {
     drawGlFullscreenPass(state, program, inputs, dest, (gl, p) => {
-      if (effect.blendPreset === 'replace') gl.blendFunc(gl.ONE, gl.ZERO);
-      if (effect.blendPreset === 'add') gl.blendFunc(gl.ONE, gl.ONE);
-      if (effect.blendPreset === 'erase') gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
-      if (effect.blendPreset === 'premul') gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      switch (effect.blendPreset) {
+        case 'replace':
+          gl.blendFunc(gl.ONE, gl.ZERO);
+          break;
+        case 'add':
+          gl.blendFunc(gl.ONE, gl.ONE);
+          break;
+        case 'erase':
+          gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+          break;
+        case 'normal':
+        case 'premultiplied-alpha':
+        case 'premul':
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+          break;
+        case 'straight-alpha':
+          gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+          break;
+        case 'multiply':
+          gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
+          break;
+        case 'screen':
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+          break;
+        case 'darken':
+        case 'lighten':
+        case 'subtract':
+          gl.blendFunc(gl.ONE, gl.ONE);
+          gl.blendEquation(
+            effect.blendPreset === 'darken'
+              ? gl.MIN
+              : effect.blendPreset === 'lighten'
+                ? gl.MAX
+                : gl.FUNC_REVERSE_SUBTRACT,
+          );
+          break;
+      }
       names.forEach((name, unit) => {
         const mode = effect.inputAddressModes?.[name];
         const filter = effect.inputFilters?.[name];

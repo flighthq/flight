@@ -74,7 +74,20 @@ describe('setCustomShaderEffectBitmapInputFlipY', () => {
 describe('setCustomShaderEffectBlend', () => {
   it('preserves valid settings on failure and restores defaults', () => {
     const effect = createCustomShaderEffect({ shaderKey: 'a' });
-    for (const preset of ['replace', 'erase', 'add', 'premul']) {
+    for (const preset of [
+      'replace',
+      'premul',
+      'add',
+      'erase',
+      'straight-alpha',
+      'premultiplied-alpha',
+      'normal',
+      'multiply',
+      'screen',
+      'darken',
+      'lighten',
+      'subtract',
+    ]) {
       expect(setCustomShaderEffectBlend(effect, preset)).toBe(true);
       expect(setCustomShaderEffectBlend(effect, 'bad')).toBe(false);
       expect(effect.blendPreset).toBe(preset);

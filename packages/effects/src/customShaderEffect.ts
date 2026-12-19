@@ -73,7 +73,20 @@ export function setCustomShaderEffectBitmapInputFlipY(out: CustomShaderEffect, n
 /** Empty restores the backend default. */
 export function setCustomShaderEffectBlend(out: CustomShaderEffect, preset: string): boolean {
   if (preset === '') delete out.blendPreset;
-  else if (preset === 'replace' || preset === 'premul' || preset === 'add' || preset === 'erase')
+  else if (
+    preset === 'replace' ||
+    preset === 'premul' ||
+    preset === 'add' ||
+    preset === 'erase' ||
+    preset === 'normal' ||
+    preset === 'premultiplied-alpha' ||
+    preset === 'straight-alpha' ||
+    preset === 'multiply' ||
+    preset === 'screen' ||
+    preset === 'darken' ||
+    preset === 'lighten' ||
+    preset === 'subtract'
+  )
     out.blendPreset = preset;
   else return false;
   return true;

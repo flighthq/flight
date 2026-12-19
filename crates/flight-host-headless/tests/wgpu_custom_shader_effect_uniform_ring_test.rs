@@ -360,6 +360,76 @@ mod register_wgpu_custom_shader_source {
         }
     }
 
+    #[test]
+    fn fixed_function_presets_match_gl_and_restore_replace() {
+        let Some(host) = create_test_headless_host("fixed_function_presets") else {
+            return;
+        };
+        let mut state =
+            create_known_scene_render_state(get_headless_host_wgpu_device(&host).unwrap());
+        let native = get_wgpu_render_state_native_device(&state);
+        register_wgpu_custom_shader_effect(&mut state);
+        let bindings = create_wgpu_custom_shader_effect_bindings(0);
+        for (key, value) in [("backdrop", "0.5,0.,0.,1."), ("blend", "0.25,uv.x,0.,0.5")] {
+            register_wgpu_custom_shader_source(&mut state,key,&format!("@fragment fn main(@location(0) uv: vec2f) -> @location(0) vec4f {{ return vec4f({value}); }}"),&bindings).unwrap();
+        }
+        let target = || {
+            Arc::new(RwLock::new(create_wgpu_texture_render_target(
+                &state,
+                4.,
+                4.,
+                Some(wgpu::TextureFormat::Rgba8Unorm),
+                None,
+                None,
+            )))
+        };
+        let source = target();
+        let dest = target();
+        let runner = get_wgpu_effect_runner(&state, "CustomShaderEffect").unwrap();
+        let mut pool = create_wgpu_render_target_pool();
+        let effect = create_custom_shader_effect();
+        for (preset, red, alpha) in [
+            ("replace", 64, 128),
+            ("premul", 128, 255),
+            ("add", 191, 255),
+            ("erase", 64, 128),
+            ("straight-alpha", 96, 255),
+            ("premultiplied-alpha", 128, 255),
+            ("normal", 128, 255),
+            ("multiply", 96, 255),
+            ("screen", 159, 255),
+            ("darken", 64, 128),
+            ("lighten", 128, 255),
+            ("subtract", 64, 128),
+            ("replace", 64, 128),
+        ] {
+            begin_wgpu_frame(&mut state);
+            for (key, blend) in [("backdrop", "replace"), ("blend", preset)] {
+                effect.write().unwrap().shader_key = key.into();
+                assert!(flight_effects::set_custom_shader_effect_blend(
+                    &effect, blend
+                ));
+                runner(
+                    &mut WgpuEffectContext {
+                        state: &mut state,
+                        source: source.clone(),
+                        dest: dest.clone(),
+                        pool: &mut pool,
+                        scene_depth_texture: None,
+                        scene_velocity_texture: None,
+                    },
+                    &*effect.read().unwrap(),
+                );
+            }
+            submit_wgpu_frame(&mut state);
+            let pixel = read_back_first_pixel(&native, &dest.read().unwrap().texture);
+            assert!(
+                pixel[0].abs_diff(red) <= 1 && pixel[3].abs_diff(alpha) <= 1,
+                "{preset}: {pixel:?}"
+            );
+        }
+    }
+
     // Three draws in one frame write 0.2, 0.5 and 0.8 into their own targets. Sharing one uniform
     // span would leave every target at the last value, 0.8 (red 204).
     #[test]
