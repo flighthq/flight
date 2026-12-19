@@ -2599,10 +2599,21 @@ fn host_capability_bundles_clone_borrowed_host_capabilities() {
         "    if spawn.is_null() { return std::ptr::null_mut(); }",
     );
     #[cfg(feature = "host-sdl-services")]
-    assert_line(
-        &wrappers,
-        "    let spawn: flight_sdk::HostSpawnCapability = match &lent_spawn { Some(lent) => lent, None => unsafe { &*spawn } }.clone();",
-    );
+    for (name, ty) in [
+        ("spawn", "HostSpawnCapability"),
+        ("timers", "HostTimerCapability"),
+    ] {
+        assert_line(
+            &wrappers,
+            &format!(
+                "    if !ffi_is_registry_token_shaped({name}.addr()) {{ return std::ptr::null_mut(); }}"
+            ),
+        );
+        assert_line(
+            &wrappers,
+            &format!("    let {name}: flight_sdk::{ty} = lent_{name}.clone();"),
+        );
+    }
     #[cfg(not(feature = "host-sdl-services"))]
     assert_line(
         &wrappers,

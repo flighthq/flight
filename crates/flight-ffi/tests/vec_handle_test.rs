@@ -32,11 +32,7 @@ const FAMILIES: [(&str, &str, bool); 21] = [
         "flight_sdk::Scene3DDocumentMaterial",
         false,
     ),
-    (
-        "shape_command_token",
-        "flight_sdk::ShapeCommandToken",
-        false,
-    ),
+    ("shape_command_token", "flight_sdk::ShapeCommandToken", true),
     ("shortcut_modifier", "flight_sdk::ShortcutModifier", true),
     ("text_format_range", "flight_sdk::TextFormatRange", true),
     (
@@ -100,6 +96,13 @@ mod vec_handle_family {
                     let copied = push
                         .find(").cloned() else")
                         .unwrap_or_else(|| panic!("{slug} push does not copy"));
+                    let checked = push
+                        .find(&format!("ffi_vec_{slug}_values_ref(handle)"))
+                        .unwrap_or_else(|| panic!("{slug} push skips the handle check"));
+                    assert!(
+                        checked < copied,
+                        "{slug} push reads the item before checking the handle"
+                    );
                     let mutable = push
                         .find(&format!("ffi_vec_{slug}_values(handle)"))
                         .unwrap();
