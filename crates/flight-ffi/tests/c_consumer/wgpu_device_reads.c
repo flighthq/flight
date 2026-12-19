@@ -55,6 +55,12 @@ int main(void) {
   void *device_state = flight_create_wgpu_device_state(device);
   void *target = flight_create_headless_host_render_target(host, 8, 8);
   CHECK(pool && device_state && target);
+  void *options = flight_create_wgpu_render_state_options();
+  CHECK(options);
+  CHECK(!flight_create_wgpu_render_state(device, state));
+  CHECK(!flight_create_wgpu_screen_render_target(capability, device, surface, options));
+  flight_free_wgpu_screen_render_target_options(options);
+  flight_free_wgpu_render_state_options(options);
   CHECK(!flight_create_wgpu_screen_render_target(capability, device, state, NULL));
   CHECK(!flight_begin_wgpu_render_pass(state, pool, NULL));
   CHECK(!flight_begin_wgpu_render_pass(device_state, target, NULL));
@@ -72,6 +78,17 @@ int main(void) {
   FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, NULL);
   CHECK(pass && flight_end_wgpu_render_pass(pass));
   flight_free_wgpu_render_pass_handle(pass);
+  /* A rejected transfer leaves the owned texture available for its real conversion. */
+  void *texture = flight_create_wgpu_texture_render_target(state, 4.0, 4.0, -1, -1, -1);
+  CHECK(texture);
+  CHECK(!flight_wgpu_screen_render_target_into_ref(texture));
+  CHECK(!flight_begin_wgpu_render_pass(state, texture, NULL));
+  void *texture_ref = flight_wgpu_texture_render_target_into_ref(texture);
+  CHECK(texture_ref);
+  CHECK(!flight_wgpu_texture_render_target_into_ref(texture_ref));
+  flight_free_wgpu_screen_render_target_ref(texture_ref);
+  flight_destroy_wgpu_texture_render_target_ref(texture_ref);
+  flight_free_wgpu_texture_render_target_ref(texture_ref);
   flight_free_wgpu_device_state(device_state);
   flight_free_wgpu_render_texture_pool(pool);
   CHECK(device_status(device, "available"));

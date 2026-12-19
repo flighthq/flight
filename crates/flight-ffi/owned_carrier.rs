@@ -1,9 +1,18 @@
 // These owned returns preserve their SDK addresses across C. The corresponding
-// frees and canvas transfers are the only places that reclaim their boxes.
+// frees, conversions and canvas transfers are the only places that reclaim their boxes.
 fn tracked(ty: &str) -> bool {
     matches!(
         ty,
-        "WgpuRenderState" | "WgpuDeviceState" | "WgpuRenderTexturePool" | "HostCanvasCapability"
+        "WgpuRenderState"
+            | "WgpuDeviceState"
+            | "WgpuRenderTexturePool"
+            | "HostCanvasCapability"
+            | "WgpuRenderStateOptions"
+            | "WgpuScreenRenderTargetOptions"
+            | "WgpuTextureRenderTarget"
+            | "WgpuScreenRenderTarget"
+            | "Ref<flight_sdk::WgpuTextureRenderTarget>"
+            | "Ref<flight_sdk::WgpuScreenRenderTarget>"
     )
 }
 
