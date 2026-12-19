@@ -32,6 +32,7 @@ export * from './bitmapPixelate.ts';
 export * from './bitmapQuery.ts';
 export * from './bitmapReadbackResolver.ts';
 export * from './bitmapRegion.ts';
+export * from './bitmapRegionAlpha.ts';
 export * from './bitmapResize.ts';
 export * from './bitmapRotate.ts';
 export * from './bitmapShadow.ts';

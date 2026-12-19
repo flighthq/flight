@@ -37,6 +37,7 @@ pub use super::bitmap_pixelate::*;
 pub use super::bitmap_query::*;
 pub use super::bitmap_readback_resolver::*;
 pub use super::bitmap_region::*;
+pub use super::bitmap_region_alpha::*;
 pub use super::bitmap_resize::*;
 pub use super::bitmap_rotate::*;
 pub use super::bitmap_shadow::*;

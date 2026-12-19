@@ -113,11 +113,53 @@ static bool check_regions(void *canvas) {
   return ok;
 }
 
+// AlphaType discriminants used by flight_convert_bitmap_alpha_type.
+#define ALPHA_OPAQUE 0u
+#define ALPHA_PREMULTIPLIED 1u
+#define ALPHA_STRAIGHT 2u
+
+static bool check_region_alpha(void *canvas) {
+  bool ok = true;
+  void *source = flight_create_bitmap_region(canvas, 0, 0, 2, 1);
+  void *shifted = flight_create_bitmap_region(canvas, 1, 0, 2, 1);
+  void *other = flight_create_bitmap(2, 1, 0x00004040);
+  void *dest = flight_create_bitmap_region(other, 0, 0, 2, 1);
+  uint8_t pixels[] = {255, 128, 64, 128, 0, 128, 0, 128};
+  flight_write_bitmap_pixels(source, pixels, sizeof pixels);
+  flight_copy_bitmap_region_with_alpha(dest, source, ALPHA_PREMULTIPLIED);
+  ok &= check(pixel_is(other, 0, 0, 128, 64, 32, 128), "premultiply to distinct output");
+  flight_copy_bitmap_region_with_alpha(dest, dest, ALPHA_STRAIGHT);
+  ok &= check(pixel_is(other, 0, 0, 255, 128, 64, 128), "unpremultiply in place");
+  flight_copy_bitmap_region_with_alpha(shifted, source, ALPHA_OPAQUE);
+  ok &= check(pixel_is(canvas, 2, 0, 0, 128, 0, 255), "opaque overlapping copy");
+  flight_fill_bitmap_rectangle(source, 0x80000080);
+  flight_fill_bitmap_rectangle(dest, 0x00004040);
+  flight_composite_premultiplied_bitmap_region(dest, source, false);
+  ok &= check(pixel_is(other, 0, 0, 128, 0, 32, 160), "premultiplied source over");
+  flight_composite_premultiplied_bitmap_region(source, source, true);
+  ok &= check(pixel_is(canvas, 0, 0, 192, 0, 0, 255), "opaque source over in place");
+  flight_write_bitmap_pixels(source, pixels, sizeof pixels);
+  flight_combine_bitmap_alpha_mask(dest, source, source);
+  ok &= check(pixel_is(other, 0, 0, 255, 128, 64, 64), "multiply source and mask alpha");
+  flight_combine_bitmap_alpha_mask(dest, source, dest);
+  ok &= check(pixel_is(other, 0, 0, 255, 128, 64, 32), "mask aliases output");
+  flight_combine_bitmap_alpha_mask(source, source, dest);
+  ok &= check(pixel_is(canvas, 0, 0, 255, 128, 64, 16), "source aliases output");
+  flight_combine_bitmap_alpha_mask(source, source, source);
+  ok &= check(pixel_is(canvas, 0, 0, 255, 128, 64, 1), "both inputs alias output");
+  flight_free_bitmap_region(dest);
+  flight_free_bitmap_ref(other);
+  flight_free_bitmap_region(shifted);
+  flight_free_bitmap_region(source);
+  return ok;
+}
+
 int main(void) {
   void *canvas = flight_create_bitmap(4, 4, 0);
   bool ok = check(canvas != NULL, "a 4x4 transparent bitmap");
   ok &= check_pixels(canvas);
   ok &= check_regions(canvas);
+  ok &= check_region_alpha(canvas);
   flight_free_bitmap_ref(canvas);
   if (!ok) {
     return 1;

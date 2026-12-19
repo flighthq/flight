@@ -62,6 +62,8 @@ mod flight_bitmap_bitmap_pixelate_test;
 mod flight_bitmap_bitmap_query_test;
 #[path = "bitmap_readback_resolver_test.rs"]
 mod flight_bitmap_bitmap_readback_resolver_test;
+#[path = "bitmap_region_alpha_test.rs"]
+mod flight_bitmap_bitmap_region_alpha_test;
 #[path = "bitmap_region_test.rs"]
 mod flight_bitmap_bitmap_region_test;
 #[path = "bitmap_resize_test.rs"]
