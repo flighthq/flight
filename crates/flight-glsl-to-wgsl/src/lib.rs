@@ -7,9 +7,16 @@
 //! A TypeScript translator is deferred to a separate Wasm package.
 
 mod translate_glsl_to_wgsl;
+#[cfg(feature = "wgpu-effects")]
+mod wgpu_custom_shader_gl_source;
 
 pub use translate_glsl_to_wgsl::GlslShaderStage;
 pub use translate_glsl_to_wgsl::explain_glsl_to_wgsl;
 #[cfg(feature = "wgpu-effects")]
 pub use translate_glsl_to_wgsl::register_wgpu_custom_shader_glsl_source;
 pub use translate_glsl_to_wgsl::translate_glsl_to_wgsl;
+#[cfg(feature = "wgpu-effects")]
+pub use wgpu_custom_shader_gl_source::{
+    explain_wgpu_custom_shader_gl_source, get_wgpu_custom_shader_gl_bindings,
+    register_wgpu_custom_shader_gl_source,
+};

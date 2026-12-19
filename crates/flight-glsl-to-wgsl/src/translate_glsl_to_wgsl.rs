@@ -14,12 +14,6 @@ pub enum GlslShaderStage {
     Vertex,
 }
 
-/// Returns the same diagnostic as a refused translation, or `None` for supported source.
-/// This runs the full translation, including validation of the generated WGSL.
-pub fn explain_glsl_to_wgsl(source: &str, stage: GlslShaderStage) -> Option<String> {
-    return translate_glsl_to_wgsl(source, stage).err();
-}
-
 // A uniform struct member that std140 lays out as an array of scalars or two-component vectors on a
 // 16-byte stride. WGSL cannot state an array stride, and its natural stride for these elements is
 // smaller, so the member is written as an array of `@size(16)` wrapper structs instead.
@@ -60,6 +54,12 @@ fn append_std140_element_reads(wgsl: &str, access: &str) -> String {
     }
     out.push_str(rest);
     return out;
+}
+
+/// Returns the same diagnostic as a refused translation, or `None` for supported source.
+/// This runs the full translation, including validation of the generated WGSL.
+pub fn explain_glsl_to_wgsl(source: &str, stage: GlslShaderStage) -> Option<String> {
+    return translate_glsl_to_wgsl(source, stage).err();
 }
 
 fn find_std140_padded_uniform_arrays(module: &naga::Module) -> Vec<Std140PaddedArray> {
@@ -174,6 +174,14 @@ fn rewrite_std140_padded_uniform_arrays(wgsl: &str, padded: &[Std140PaddedArray]
 
 /// Parses and validates one shader stage and returns WGSL or a diagnostic from the failing phase.
 pub fn translate_glsl_to_wgsl(source: &str, stage: GlslShaderStage) -> Result<String, String> {
+    return translate_glsl_to_wgsl_module(source, stage).map(|(wgsl, _)| wgsl);
+}
+
+// The translation and the parsed GLSL module whose uniform layout it verified.
+pub(crate) fn translate_glsl_to_wgsl_module(
+    source: &str,
+    stage: GlslShaderStage,
+) -> Result<(String, naga::Module), String> {
     let stage = match stage {
         GlslShaderStage::Compute => naga::ShaderStage::Compute,
         GlslShaderStage::Fragment => naga::ShaderStage::Fragment,
@@ -194,7 +202,7 @@ pub fn translate_glsl_to_wgsl(source: &str, stage: GlslShaderStage) -> Result<St
     let padded = find_std140_padded_uniform_arrays(&module);
     let wgsl = rewrite_std140_padded_uniform_arrays(&wgsl, &padded);
     verify_translated_wgsl(&module, &wgsl)?;
-    return Ok(wgsl);
+    return Ok((wgsl, module));
 }
 
 // Re-reads the WGSL the translation produced, refusing it unless it validates and every uniform

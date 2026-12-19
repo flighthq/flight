@@ -22,6 +22,8 @@ mod flight_host_headless_wgpu_custom_draw_batch_test;
 mod flight_host_headless_wgpu_custom_render_target_stencil_test;
 #[path = "wgpu_custom_shader_effect_uniform_ring_test.rs"]
 mod flight_host_headless_wgpu_custom_shader_effect_uniform_ring_test;
+#[path = "wgpu_custom_shader_gl_source_test.rs"]
+mod flight_host_headless_wgpu_custom_shader_gl_source_test;
 #[path = "wgpu_mipmap_layers_test.rs"]
 mod flight_host_headless_wgpu_mipmap_layers_test;
 #[path = "wgpu_skipped_screen_frame_test.rs"]
