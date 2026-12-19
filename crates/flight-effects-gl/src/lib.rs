@@ -96,6 +96,7 @@ pub use contract::destroy_gl_effect_state;
 pub use contract::disable_gl_effect_guards;
 pub use contract::enable_gl_effect_guards;
 pub use contract::end_gl_effect_pass;
+pub use contract::end_gl_effect_pass_to_target;
 pub use contract::explain_gl_effect_application;
 pub use contract::get_gl_custom_shader_source;
 pub use contract::get_gl_effect_application_status_string;

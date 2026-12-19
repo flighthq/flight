@@ -5048,6 +5048,24 @@ pub unsafe extern "C" fn flight_begin_gl_effect_pass(state: *mut flight_sdk::GlR
         source: r#"#[doc = "flight-ffi contract|Ends state's open effect child pass, applies its copied operation handles and presents the result. operation kind 0 names an AdjustmentRef and kind 1 an EffectRef; handles are borrowed and cloned. pipeline must be the exact live host token passed to begin. The ended pass remains an owned tombstone released with flight_free_gl_render_pass. Invalid arrays, wrong-kind, foreign, stale and contained-panic inputs return false."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_end_gl_effect_pass(state: *mut flight_sdk::GlRenderState, pass: *mut flight_sdk::GlRenderPass, pipeline: *mut flight_sdk::GlEffectState, operation_kinds: *const u32, operation_values: *const *const std::ffi::c_void, operation_count: usize) -> bool {
+    return unsafe { ffi_end_gl_effect_pass(state, pass, pipeline, operation_kinds, operation_values, operation_count, None) };
+}"#,
+    },
+    HostWrapper {
+        name: "flight_end_gl_effect_pass_to_target",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Ends the effect pass as flight_end_gl_effect_pass and presents to a borrowed live texture target from the same device. A NULL target returns false without ending the pass."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_end_gl_effect_pass_to_target(state: *mut flight_sdk::GlRenderState, pass: *mut flight_sdk::GlRenderPass, pipeline: *mut flight_sdk::GlEffectState, operation_kinds: *const u32, operation_values: *const *const std::ffi::c_void, operation_count: usize, target: *const flight_sdk::GlTextureRenderTarget) -> bool {
+    if ffi_get_sdl_gl_object_host(state.addr()) != ffi_get_sdl_gl_object_host(target.addr()) {
+        return false;
+    }
+    let Some(target) = ffi_resolve_sdl_gl_texture_render_target(target) else { return false; };
+    let Some(target) = (unsafe { target.as_ref() }) else { return false; };
+    return unsafe { ffi_end_gl_effect_pass(state, pass, pipeline, operation_kinds, operation_values, operation_count, Some(target)) };
+}
+
+unsafe fn ffi_end_gl_effect_pass(state: *mut flight_sdk::GlRenderState, pass: *mut flight_sdk::GlRenderPass, pipeline: *mut flight_sdk::GlEffectState, operation_kinds: *const u32, operation_values: *const *const std::ffi::c_void, operation_count: usize, target: Option<&flight_sdk::GlTextureRenderTarget>) -> bool {
     let (state_token, pass_token, pipeline_token) = (state.addr(), pass.addr(), pipeline.addr());
     let Some(values) = (unsafe { ffi_clone_effect_operation_values(operation_kinds, operation_values, operation_count) }) else {
         return false;
@@ -5070,11 +5088,12 @@ pub unsafe extern "C" fn flight_end_gl_effect_pass(state: *mut flight_sdk::GlRen
         return false;
     }
     let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        flight_sdk::end_gl_effect_pass(
+        flight_sdk::end_gl_effect_pass_to_target(
             unsafe { &mut *state },
             unsafe { &*pass },
             unsafe { &mut *pipeline },
             &operations,
+            target,
         )
     }));
     if !matches!(ended, Ok(Ok(()))) {

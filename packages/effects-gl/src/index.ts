@@ -54,6 +54,7 @@ export {
   createGlEffectState,
   destroyGlEffectState,
   endGlEffectPass,
+  endGlEffectPassToTarget,
   setGlEffectStateSkipGuard,
   setGlEffectVelocityTexture,
 } from './glEffectState.ts';

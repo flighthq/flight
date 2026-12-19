@@ -154,6 +154,19 @@ pub fn end_gl_effect_pass(
     pipeline: &mut GlEffectState,
     operations: &[EffectOperation],
 ) -> Result<(), String> {
+    return end_gl_effect_pass_to_target(state, pass, pipeline, operations, None);
+}
+
+/// Finish the chain and present into a borrowed texture, or the usual presentation surface for None.
+// flight-lint: allow(conform-params) Native GL pass handles require their owning render state.
+// flight-lint: allow(f64) Logical render-target dimensions widen pixel sizes exactly.
+pub fn end_gl_effect_pass_to_target(
+    state: &mut GlRenderState,
+    pass: &GlRenderPass,
+    pipeline: &mut GlEffectState,
+    operations: &[EffectOperation],
+    target: Option<&GlTextureRenderTarget>,
+) -> Result<(), String> {
     let GlEffectState {
         options,
         scene_target,
@@ -271,7 +284,11 @@ pub fn end_gl_effect_pass(
             lut_texture,
         )?;
         let final_source = resolve_gl_effect_stage(source, scene, &scratch_a, &scratch_b);
-        return present_gl_render_target(state, final_source, None);
+        return present_gl_render_target(
+            state,
+            final_source,
+            target.map(|t| t as &dyn flight_render_gl::GlRenderTarget),
+        );
     })();
 
     crate::gl_custom_shader_effect::release_gl_chain_inputs(chain, pool);

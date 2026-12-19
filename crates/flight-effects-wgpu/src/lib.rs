@@ -95,6 +95,7 @@ pub use contract::destroy_wgpu_effect_state;
 pub use contract::disable_wgpu_effect_guards;
 pub use contract::enable_wgpu_effect_guards;
 pub use contract::end_wgpu_effect_pass;
+pub use contract::end_wgpu_effect_pass_to_target;
 pub use contract::explain_wgpu_effect_application;
 pub use contract::get_wgpu_effect_application_status_string;
 pub use contract::get_wgpu_effect_blend_mode_string;

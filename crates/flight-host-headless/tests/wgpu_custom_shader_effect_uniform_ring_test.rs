@@ -75,6 +75,42 @@ mod register_wgpu_custom_shader_source {
     use super::*;
 
     #[test]
+    fn present_to_caller_texture_and_resume_parent() {
+        let Some(host) = create_test_headless_host("present_to_caller_texture") else {
+            return;
+        };
+        let mut state =
+            create_known_scene_render_state(get_headless_host_wgpu_device(&host).unwrap());
+        let native = get_wgpu_render_state_native_device(&state);
+        let screen = create_headless_host_render_target(&host, 8, 8).unwrap();
+        let target = create_wgpu_texture_render_target(
+            &state,
+            4.,
+            4.,
+            Some(wgpu::TextureFormat::Rgba8Unorm),
+            None,
+            None,
+        );
+        let mut pipeline = create_wgpu_effect_state(&state, None);
+        begin_wgpu_frame(&mut state);
+        let mut parent = begin_wgpu_render_pass(&mut state, &screen, None);
+        let clear = flight_render::RenderTargetClear {
+            color: Some([0., 1., 0., 1.]),
+            colors: None,
+            depth: None,
+            stencil: None,
+        };
+        let pass = begin_wgpu_effect_pass(&mut parent, &mut pipeline, Some(&clear), None);
+        end_wgpu_effect_pass_to_target(pass, &mut pipeline, &[], Some(&target));
+        end_wgpu_render_pass(parent);
+        submit_wgpu_frame(&mut state);
+        assert_eq!(
+            read_back_first_pixel(&native, &target.texture),
+            [0, 255, 0, 255]
+        );
+    }
+
+    #[test]
     fn original_and_named_step_survive_ping_pong_reuse() {
         use flight_effects::{
             EffectRef, set_custom_shader_effect_chain_input, set_effect_step_name,

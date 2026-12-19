@@ -204,6 +204,16 @@ pub fn end_wgpu_effect_pass(
     pipeline: &mut WgpuEffectState,
     operations: &[WgpuEffectOperation],
 ) {
+    return end_wgpu_effect_pass_to_target(scene_pass, pipeline, operations, None);
+}
+
+/// Finish the chain and present into a borrowed texture, or the usual presentation surface for None.
+pub fn end_wgpu_effect_pass_to_target(
+    scene_pass: WgpuRenderPass<'_>,
+    pipeline: &mut WgpuEffectState,
+    operations: &[WgpuEffectOperation],
+    target: Option<&WgpuTextureRenderTarget>,
+) {
     let index = scene_pass.index;
     let state = scene_pass.state;
     let Some(scene) = pipeline.scene_target.clone() else {
@@ -281,7 +291,7 @@ pub fn end_wgpu_effect_pass(
     flush_adjustments(state, pipeline, &mut run, &descriptor);
 
     crate::wgpu_custom_shader_effect::release_wgpu_chain_inputs(chain, &mut pipeline.pool);
-    present_wgpu_effect_result(state, &run.source.read().unwrap());
+    present_wgpu_effect_result(state, &run.source.read().unwrap(), target);
     // The chain recorded its fullscreen passes beside the enclosing pass; hand that pass its encoder
     // back so the caller's own end closes a live bracket.
     if let Some(enclosing) = get_wgpu_active_render_pass(state)
@@ -401,7 +411,11 @@ fn next_destination(run: &WgpuEffectChainRun) -> Ref<WgpuTextureRenderTarget> {
 // Presents the final result into the enclosing pass's attachment with REPLACE, not premultiplied
 // compositing: the scene target already holds the finished frame, so compositing it would let the
 // enclosing clear show through wherever the frame's own alpha is zero.
-fn present_wgpu_effect_result(state: &mut WgpuRenderState, source: &WgpuTextureRenderTarget) {
+fn present_wgpu_effect_result(
+    state: &mut WgpuRenderState,
+    source: &WgpuTextureRenderTarget,
+    target: Option<&WgpuTextureRenderTarget>,
+) {
     if get_wgpu_render_state_runtime(state)
         .command_encoder
         .is_none()
@@ -426,7 +440,7 @@ fn present_wgpu_effect_result(state: &mut WgpuRenderState, source: &WgpuTextureR
     draw_wgpu_effect_pass(
         state,
         source,
-        None,
+        target,
         &mut pipeline.write().unwrap(),
         &mut |_, _| {},
     );

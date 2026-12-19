@@ -1013,6 +1013,11 @@ const GL_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
         "the GL context section restores the effect child-pass bracket",
     ),
     (
+        "end_gl_effect_pass_to_target",
+        "host_seam_policy_skip",
+        "the GL context section restores the effect child-pass bracket",
+    ),
+    (
         "end_gl_render_pass",
         "bracket_policy_skip",
         "emitted by the GL context section's pass bracket",
@@ -1107,6 +1112,11 @@ const WGPU_BACKEND_POLICY_SKIP_FNS: &[(&str, &str, &str)] = &[
     ),
     (
         "end_wgpu_effect_pass",
+        "nested_bracket_policy_skip",
+        "nested effect pass consumes a caller-owned render-pass borrow",
+    ),
+    (
+        "end_wgpu_effect_pass_to_target",
         "nested_bracket_policy_skip",
         "nested effect pass consumes a caller-owned render-pass borrow",
     ),
@@ -6288,6 +6298,10 @@ pub fn generate(config: GenerateConfig) {
         (
             "flight-effects-wgpu|end_wgpu_effect_pass",
             "flight_end_wgpu_effect_pass",
+        ),
+        (
+            "flight-effects-wgpu|end_wgpu_effect_pass_to_target",
+            "flight_end_wgpu_effect_pass_to_target",
         ),
     ] {
         assert!(
@@ -14086,6 +14100,31 @@ pub unsafe extern "C" fn flight_end_wgpu_effect_pass(
     operation_values: *const *const std::ffi::c_void,
     operation_count: usize,
 ) -> bool {
+    return unsafe { ffi_end_wgpu_effect_pass(pass, pipeline, operation_kinds, operation_values, operation_count, None) };
+}
+
+#[doc = "flight-ffi contract|Ends the effect pass as flight_end_wgpu_effect_pass and presents to a borrowed live texture target from the same device. A NULL target returns false without ending the pass."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_end_wgpu_effect_pass_to_target(
+    pass: *mut FfiWgpuRenderPassHandle,
+    pipeline: *mut flight_sdk::WgpuEffectState,
+    operation_kinds: *const u32,
+    operation_values: *const *const std::ffi::c_void,
+    operation_count: usize,
+    target: *const flight_sdk::WgpuTextureRenderTarget,
+) -> bool {
+    let Some(target) = (unsafe { target.as_ref() }) else { return false; };
+    return unsafe { ffi_end_wgpu_effect_pass(pass, pipeline, operation_kinds, operation_values, operation_count, Some(target)) };
+}
+
+unsafe fn ffi_end_wgpu_effect_pass(
+    pass: *mut FfiWgpuRenderPassHandle,
+    pipeline: *mut flight_sdk::WgpuEffectState,
+    operation_kinds: *const u32,
+    operation_values: *const *const std::ffi::c_void,
+    operation_count: usize,
+    target: Option<&flight_sdk::WgpuTextureRenderTarget>,
+) -> bool {
     let Some(pipeline) = (unsafe { pipeline.as_mut() }) else {
         return false;
     };
@@ -14120,13 +14159,14 @@ pub unsafe extern "C" fn flight_end_wgpu_effect_pass(
     );
     call.settle = FfiWgpuRenderPassPhase::Stale;
     let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        flight_sdk::end_wgpu_effect_pass(
+        flight_sdk::end_wgpu_effect_pass_to_target(
             flight_sdk::WgpuRenderPass {
                 state: unsafe { &mut *state },
                 index: call.entry.index,
             },
             pipeline,
             &operations,
+            target,
         );
     }));
     if ended.is_err() {

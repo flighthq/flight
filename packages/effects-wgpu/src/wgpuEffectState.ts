@@ -110,6 +110,16 @@ export function endWgpuEffectPass(
   pipeline: WgpuEffectState,
   operations: ReadonlyArray<Effect | Adjustment>,
 ): void {
+  endWgpuEffectPassToTarget(scenePass, pipeline, operations, null);
+}
+
+// Present into a borrowed texture, or the usual presentation surface for null.
+export function endWgpuEffectPassToTarget(
+  scenePass: WgpuRenderPass,
+  pipeline: WgpuEffectState,
+  operations: ReadonlyArray<Effect | Adjustment>,
+  target: WgpuTextureRenderTarget | null,
+): void {
   const state = scenePass.state;
   const scene = pipeline.sceneTarget;
   if (scene === null) return;
@@ -185,7 +195,7 @@ export function endWgpuEffectPass(
     }
     flushAdjustments();
 
-    presentWgpuEffectResult(state, source);
+    presentWgpuEffectResult(state, source, target);
     // The effect chain recorded its fullscreen passes beside the enclosing pass; hand that pass its
     // encoder back so the caller's own end closes a live bracket.
     const enclosing = getWgpuActiveRenderPass(state);
@@ -231,7 +241,11 @@ export function setWgpuEffectVelocityTexture(pipeline: WgpuEffectState, texture:
 // computed back into the enclosing clear — tracking the clear colour exactly, 0x10 reading 16 and 0x40
 // reading 64, while WebGL wrote black. Canvas clears then draws 1:1 and Gl presents unblended; this is
 // the same contract.
-function presentWgpuEffectResult(state: WgpuRenderState, source: Readonly<WgpuTextureRenderTarget>): void {
+function presentWgpuEffectResult(
+  state: WgpuRenderState,
+  source: Readonly<WgpuTextureRenderTarget>,
+  target: WgpuTextureRenderTarget | null,
+): void {
   const runtime = getWgpuRenderStateRuntime(state);
   if (runtime.commandEncoder === null) return;
   const linear = source.colorSpace === 'linear';
@@ -241,7 +255,7 @@ function presentWgpuEffectResult(state: WgpuRenderState, source: Readonly<WgpuTe
     linear ? LINEAR_PRESENT_FRAGMENT_WGSL : PRESENT_FRAGMENT_WGSL,
     'replace',
   );
-  drawWgpuEffectPass(state, source as WgpuTextureRenderTarget, null, pipeline, () => {});
+  drawWgpuEffectPass(state, source as WgpuTextureRenderTarget, target, pipeline, () => {});
 }
 
 const PRESENT_FRAGMENT_WGSL = /* wgsl */ `

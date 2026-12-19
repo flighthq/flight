@@ -1048,6 +1048,8 @@ int main(int argc, char **argv) {
   void *proxies = flight_create_wgpu_scene_2d_render_proxies();
   CHECK(proxies != NULL);
   CHECK(flight_prepare_wgpu_scene_2d_render(state, proxies, root));
+  void *effect_output = flight_create_wgpu_texture_render_target(state, 4.0, 4.0, -1, -1, -1);
+  CHECK(effect_output != NULL);
   FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, NULL);
   CHECK(pass != NULL);
   FlightWgpuRenderPassHandle *effect_pass =
@@ -1058,11 +1060,19 @@ int main(int argc, char **argv) {
   CHECK(flight_render_wgpu_scene2d(effect_pass, proxies, root, NULL));
   CHECK(flight_end_wgpu_effect_pass(effect_pass, effect_state, NULL, NULL, 0));
   flight_free_wgpu_render_pass_handle(effect_pass);
+  effect_pass = flight_begin_wgpu_effect_pass(pass, effect_state, NULL, -1);
+  CHECK(effect_pass != NULL);
+  CHECK(!flight_end_wgpu_effect_pass_to_target(effect_pass, effect_state, NULL, NULL, 0, NULL));
+  CHECK(flight_end_wgpu_effect_pass_to_target(effect_pass, effect_state, NULL, NULL, 0, effect_output));
+  flight_free_wgpu_render_pass_handle(effect_pass);
+
   CHECK(flight_end_wgpu_render_pass(pass));
   flight_free_wgpu_render_pass_handle(pass);
   flight_destroy_wgpu_effect_state(state, effect_state);
   flight_free_wgpu_effect_state(effect_state);
   flight_submit_wgpu_frame(state);
+  flight_destroy_wgpu_texture_render_target(effect_output);
+  flight_free_wgpu_texture_render_target(effect_output);
   flight_invalidate_wgpu_effect_cache(state, root, plain_cache);
   flight_free_render_cache_ref(plain_cache);
   flight_invalidate_wgpu_effect_cache(state, root, render_cache);

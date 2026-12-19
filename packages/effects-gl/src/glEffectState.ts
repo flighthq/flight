@@ -97,6 +97,16 @@ export function endGlEffectPass(
   pipeline: GlEffectState,
   operations: ReadonlyArray<Effect | Adjustment>,
 ): void {
+  endGlEffectPassToTarget(pass, pipeline, operations, null);
+}
+
+// Present into a borrowed texture, or the usual presentation surface for null.
+export function endGlEffectPassToTarget(
+  pass: GlRenderPass,
+  pipeline: GlEffectState,
+  operations: ReadonlyArray<Effect | Adjustment>,
+  target: GlTextureRenderTarget | null,
+): void {
   const state = pass.state;
   const scene = pipeline.sceneTarget;
   if (scene === null) return;
@@ -176,7 +186,7 @@ export function endGlEffectPass(
     }
     flushAdjustments();
 
-    presentGlRenderTarget(state, source);
+    presentGlRenderTarget(state, source, target);
   } finally {
     chain.release();
   }

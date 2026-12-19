@@ -44,6 +44,7 @@ export {
   createWgpuEffectState,
   destroyWgpuEffectState,
   endWgpuEffectPass,
+  endWgpuEffectPassToTarget,
   setWgpuEffectStateSampleCountGuard,
   setWgpuEffectStateSkipGuard,
   setWgpuEffectVelocityTexture,
