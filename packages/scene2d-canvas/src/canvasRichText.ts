@@ -1,6 +1,8 @@
 ﻿import { computeRgbaCssString } from '@flighthq/color/contract';
 import { noopRendererData } from '@flighthq/render/contract';
 import type { Scene2DRenderer, RenderProxy2D } from '@flighthq/render/contract';
+import { setCanvasTextRaster } from '@flighthq/surface/contract';
+import type { CanvasTextRaster, HostCanvasCapability } from '@flighthq/surface/contract';
 import {
   computeRichTextContent,
   computeTextFormatFontKerningString,
@@ -42,6 +44,40 @@ export function drawCanvasRichText(state: CanvasRenderState, renderProxy: Render
   }
 }
 
+// Lays out `field` and draws it into `pixels`, straight-alpha RGBA rows of `width`x`height` the caller
+// owns, with no scene render pass. The field draws at the pixels' origin in its own local space at full
+// alpha (no node transform, alpha, blend mode or effects apply) and composites over what `pixels`
+// already holds. `canvas` lends one temporary surface for the draw, so the glyphs are the ones that host
+// rasterizes. Layout and painting are the scene renderer's own: both call one routine that measures
+// through the context, lays out, and paints the background, border, selection and formatted runs, so
+// the two cannot drift. Returns false, with `pixels` unchanged, when their length is not
+// `width * height * 4` or the host cannot create a surface of that extent.
+export function drawCanvasRichTextIntoPixels(
+  pixels: Uint8Array,
+  width: number,
+  height: number,
+  canvas: Readonly<HostCanvasCapability>,
+  field: Readonly<RichText>,
+): boolean {
+  if (width < 1 || height < 1 || !Number.isInteger(width) || !Number.isInteger(height)) return false;
+  if (pixels.length !== width * height * 4) return false;
+  const surface = canvas.createSurface(width, height);
+  if (surface === null) return false;
+  const context = surface.context;
+  const source = context.createImageData(width, height);
+  source.data.set(pixels);
+  context.putImageData(source, 0, 0);
+  context.save();
+  setCanvasTextRaster(canvas, surface, getCanvasRichTextRaster(field));
+  layoutAndPaintCanvasRichText(context, field, 1);
+  context.restore();
+  const drawn = context.getImageData(0, 0, width, height).data;
+  canvas.destroySurface(surface);
+  if (drawn.length !== pixels.length) return false;
+  pixels.set(drawn);
+  return true;
+}
+
 export function drawCanvasRichTextMask(state: CanvasRenderState, data: RenderProxy2D): void {
   drawCanvasScene2D(state, data);
 }
@@ -50,17 +86,22 @@ function drawCanvasRichTextField(state: CanvasRenderState, renderProxy: RenderPr
   drawCanvasScene2D(state, renderProxy);
 
   const source = renderProxy.source as RichText;
-  const data = source.data;
   const context = state.context;
   state.applyBlendMode?.(state, renderProxy.blendMode);
   context.globalAlpha = renderProxy.alpha;
   setCanvasTransform(state, context, renderProxy.transform2D);
-  applyCanvasTextRaster(state, {
-    antialiasing: data.antialiasing,
-    fractionalPositioning: data.fractionalPositioning,
-    hinting: data.hinting,
-  });
+  applyCanvasTextRaster(state, getCanvasRichTextRaster(source));
+  layoutAndPaintCanvasRichText(context, source, renderProxy.alpha);
+}
 
+// The one layout-and-paint step the scene renderer and the scene-free pixel draw share: measure through
+// `context`, lay the field out, and paint it in the context's current space.
+function layoutAndPaintCanvasRichText(
+  context: CanvasRenderingContext2D,
+  source: Readonly<RichText>,
+  alpha: number,
+): void {
+  const data = source.data;
   const richTextRuntime = getRichTextRuntime(source) as RichTextRuntime;
   const content = getRichTextContent(richTextRuntime);
   computeRichTextContent(content, data, getRichTextPasswordCharacter(source) ?? undefined);
@@ -120,11 +161,11 @@ function drawCanvasRichTextField(state: CanvasRenderState, renderProxy: RenderPr
       result,
     );
     context.fillStyle = SELECTION_COLOR;
-    context.globalAlpha = Math.min(1, renderProxy.alpha * SELECTION_ALPHA);
+    context.globalAlpha = Math.min(1, alpha * SELECTION_ALPHA);
     for (const rectangle of _richTextSelectionRectangles) {
       context.fillRect(rectangle.x - scrollXOffset, rectangle.y - scrollYOffset, rectangle.width, rectangle.height);
     }
-    context.globalAlpha = renderProxy.alpha;
+    context.globalAlpha = alpha;
   }
 
   context.textBaseline = 'alphabetic';
@@ -176,6 +217,14 @@ function drawCanvasRichTextField(state: CanvasRenderState, renderProxy: RenderPr
   }
 
   context.restore();
+}
+
+function getCanvasRichTextRaster(field: Readonly<RichText>): CanvasTextRaster {
+  return {
+    antialiasing: field.data.antialiasing,
+    fractionalPositioning: field.data.fractionalPositioning,
+    hinting: field.data.hinting,
+  };
 }
 
 export function registerCanvasTextInputOverlay(overlay: CanvasTextInputOverlay): void {

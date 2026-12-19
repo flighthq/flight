@@ -5,11 +5,13 @@
 // flight-lint: allow-file(contract-vocabulary) D17 canvas renderer dispatch over the host Canvas 2D context
 // flight-lint: allow-file(f64, f32) Canvas uses spatial f64 while text layout uses f32 metrics
 
+use std::sync::Arc;
+
 use flight_color::compute_rgba_css_string;
 use flight_host::Canvas2DContext;
 use flight_node::get_node_local_content_revision;
 use flight_render::{NodeRenderer, RenderProxy2D, noop_renderer_data};
-use flight_surface::CanvasTextRaster;
+use flight_surface::{CanvasTextRaster, HostCanvasCapability, SurfaceRef, set_canvas_text_raster};
 use flight_text::contract::{
     RichText, build_rich_text_layout_params, compute_text_format_font_string,
     compute_text_format_letter_spacing_string, get_rich_text_runtime,
@@ -88,19 +90,8 @@ pub fn draw_canvas_rich_text(
 
     let context = context.handle;
     context.save();
-    apply_canvas_text_raster(
-        state,
-        &CanvasTextRaster {
-            antialiasing: field.data.antialiasing,
-            fractional_positioning: field.data.fractional_positioning,
-            hinting: field.data.hinting,
-        },
-    );
-    let mut params = build_rich_text_layout_params(field, canvas_text_measure(context.clone()));
-    params.width = field.data.width as f32;
-    let mut layout = create_text_layout_result();
-    compute_text_layout(&mut layout, &params);
-    paint_canvas_rich_text(&*context, field, &params.text, &layout, alpha);
+    apply_canvas_text_raster(state, &get_canvas_rich_text_raster(field));
+    let layout = layout_and_paint_canvas_rich_text(&context, field, alpha);
     context.restore();
 
     let runtime = get_rich_text_runtime(field)
@@ -114,12 +105,76 @@ pub fn draw_canvas_rich_text(
     runtime.text_layout_using_text = Some(field.data.text.clone());
 }
 
+/// Lays out `field` and draws it into `pixels`, straight-alpha RGBA rows of `width`x`height` the
+/// caller owns, with no scene render pass. The field draws at the pixels' origin in its own local
+/// space at full alpha (no node transform, alpha, blend mode or effects apply) and composites over
+/// what `pixels` already holds. `canvas` lends one temporary surface for the draw, so the glyphs are
+/// the ones that host rasterizes. Layout and painting are the scene renderer's own: both call one
+/// routine that measures through the context, lays out, and paints the background, border,
+/// selection and formatted runs, so the two cannot drift. Returns `false`, with `pixels` unchanged,
+/// when their length is not `width * height * 4` or the host cannot create a surface of that extent.
+pub fn draw_canvas_rich_text_into_pixels(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    canvas: &HostCanvasCapability,
+    field: &RichText,
+) -> bool {
+    let length = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|count| count.checked_mul(4));
+    if width == 0 || height == 0 || length != Some(pixels.len()) {
+        return false;
+    }
+    let Some(surface) = (canvas.create_surface)(f64::from(width), f64::from(height)) else {
+        return false;
+    };
+    let context = surface.read().unwrap().context.handle.clone();
+    context.put_image_data(pixels, width, height, 0, 0);
+    let erased: SurfaceRef = surface.clone();
+    context.save();
+    set_canvas_text_raster(canvas, &erased, &get_canvas_rich_text_raster(field));
+    layout_and_paint_canvas_rich_text(&context, field, 1.0);
+    context.restore();
+    let mut drawn = Vec::with_capacity(pixels.len());
+    let read = context.get_image_data(&mut drawn, 0, 0, width, height);
+    (canvas.destroy_surface)(&surface);
+    if !read || drawn.len() != pixels.len() {
+        return false;
+    }
+    pixels.copy_from_slice(&drawn);
+    return true;
+}
+
 /// Rich text contributes no geometry to a Canvas shape mask.
 pub fn draw_canvas_rich_text_mask(
     state: &mut CanvasRenderState,
     proxy: &RenderProxy2D<CanvasRenderState>,
 ) {
     draw_canvas_scene2d(state, proxy);
+}
+
+fn get_canvas_rich_text_raster(field: &RichText) -> CanvasTextRaster {
+    return CanvasTextRaster {
+        antialiasing: field.data.antialiasing,
+        fractional_positioning: field.data.fractional_positioning,
+        hinting: field.data.hinting,
+    };
+}
+
+// The one layout-and-paint step the scene renderer and the scene-free pixel draw share: measure
+// through `context`, lay the field out at its own width, and paint it in the context's current space.
+fn layout_and_paint_canvas_rich_text(
+    context: &Arc<dyn Canvas2DContext>,
+    field: &RichText,
+    alpha: f32,
+) -> TextLayoutResult {
+    let mut params = build_rich_text_layout_params(field, canvas_text_measure(context.clone()));
+    params.width = field.data.width as f32;
+    let mut layout = create_text_layout_result();
+    compute_text_layout(&mut layout, &params);
+    paint_canvas_rich_text(&**context, field, &params.text, &layout, alpha);
+    return layout;
 }
 
 fn paint_canvas_rich_text(

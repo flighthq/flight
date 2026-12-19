@@ -108,6 +108,111 @@ mod draw_canvas_rich_text {
     }
 }
 
+mod draw_canvas_rich_text_into_pixels {
+    use super::*;
+    use flight_entity::Ref;
+    use flight_host_canvas::{
+        get_native_canvas_host_capability, read_native_canvas_surface_pixels,
+    };
+    use flight_scene2d_canvas::draw_canvas_rich_text_into_pixels;
+    use flight_surface::SurfaceRef;
+    use flight_text::RichText;
+
+    // A bordered field on a green background with tabbed, letter-spaced red glyphs: every paint step
+    // the scene renderer takes except selection.
+    fn create_field(background: bool) -> Ref<RichText> {
+        let field = create_rich_text(None);
+        {
+            let mut field = field.write().unwrap();
+            field.data.width = 70.0;
+            field.data.height = 28.0;
+            field.data.background = background;
+            field.data.background_color = 0x00ff00ff;
+            field.data.border = background;
+            field.data.border_color = 0x0000ffff;
+            let format = get_rich_text_default_text_format(&field);
+            let mut format = format.write().unwrap();
+            format.color = Some(0xff0000ff);
+            format.font = Some("square".into());
+            format.size = Some(20.0);
+            format.letter_spacing = Some(3.0);
+            format.tab_stops = Some(vec![40.0]);
+        }
+        set_rich_text_string(&field, "A\tAA");
+        return field;
+    }
+
+    #[test]
+    fn matches_the_scene_renderer_pixel_for_pixel() {
+        let (canvas, _text_host) = create_test_text_canvas(80.0, 34.0);
+        let mut state = create_test_scene_render_state(&canvas);
+        let root: NodeRef = create_field(true);
+        let (proxies, pass) = begin_test_proxy_pass(&canvas, &mut state, &root);
+        draw_canvas_rich_text(&mut state, proxies.entries.iter().flatten().next().unwrap());
+        end_canvas_render_pass(&mut state, pass);
+        let mut scene = Vec::new();
+        let erased: SurfaceRef = canvas.surface.clone();
+        read_native_canvas_surface_pixels(&mut scene, &canvas.host, &erased).unwrap();
+
+        let mut pixels = vec![0; 80 * 34 * 4];
+        let capability = get_native_canvas_host_capability(&canvas.host);
+        let field = create_field(true);
+        assert!(draw_canvas_rich_text_into_pixels(
+            &mut pixels,
+            80,
+            34,
+            capability,
+            &field.read().unwrap()
+        ));
+        assert!(scene.iter().any(|value| *value != 0));
+        assert_eq!(pixels, scene);
+    }
+
+    #[test]
+    fn composites_the_field_over_the_callers_pixels() {
+        let (canvas, _text_host) = create_test_text_canvas(1.0, 1.0);
+        let opaque_white: Vec<u8> = [255, 255, 255, 255].repeat(80 * 34);
+        let mut pixels = opaque_white.clone();
+        let capability = get_native_canvas_host_capability(&canvas.host);
+        let field = create_field(false);
+        assert!(draw_canvas_rich_text_into_pixels(
+            &mut pixels,
+            80,
+            34,
+            capability,
+            &field.read().unwrap()
+        ));
+        let at = |x: usize, y: usize| pixels[(y * 80 + x) * 4..(y * 80 + x) * 4 + 4].to_vec();
+        assert_eq!(at(4, 12), [255, 0, 0, 255]);
+        assert_eq!(at(25, 12), [255, 255, 255, 255]);
+        assert_eq!(at(78, 32), [255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn refuses_pixels_that_do_not_fill_the_extent() {
+        let (canvas, _text_host) = create_test_text_canvas(1.0, 1.0);
+        let capability = get_native_canvas_host_capability(&canvas.host);
+        let field = create_field(true);
+        let mut short = vec![7; 80 * 34 * 4 - 1];
+        assert!(!draw_canvas_rich_text_into_pixels(
+            &mut short,
+            80,
+            34,
+            capability,
+            &field.read().unwrap()
+        ));
+        assert!(short.iter().all(|value| *value == 7));
+        let mut empty: Vec<u8> = Vec::new();
+        assert!(!draw_canvas_rich_text_into_pixels(
+            &mut empty,
+            0,
+            0,
+            capability,
+            &field.read().unwrap()
+        ));
+    }
+}
+
 mod draw_canvas_rich_text_mask {
     use super::*;
     use flight_scene2d_canvas::draw_canvas_rich_text_mask;

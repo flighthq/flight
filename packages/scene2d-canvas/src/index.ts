@@ -47,7 +47,7 @@ export {
   withCanvasRenderTextures,
 } from './canvasRenderTexturePool.ts';
 export * from './canvasRenderTextureResolver.ts';
-export { canvasRichTextRenderer } from './canvasRichText.ts';
+export { canvasRichTextRenderer, drawCanvasRichTextIntoPixels } from './canvasRichText.ts';
 export { canvasScale9ShapeRenderer } from './canvasScale9Shape.ts';
 export { canvasScale9SpriteRenderer } from './canvasScale9Sprite.ts';
 export {

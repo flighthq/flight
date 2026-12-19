@@ -1,4 +1,5 @@
 ﻿import { getOrCreateRenderProxy2D } from '@flighthq/render/contract';
+import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/contract';
 import { createRichText, getRichTextRuntime, getTextLayoutResult } from '@flighthq/text/contract';
 import type { TextLabelRuntime } from '@flighthq/text/contract';
 import { createTextFormatRange } from '@flighthq/textformat/contract';
@@ -9,6 +10,7 @@ import { computeTextLayout } from '@flighthq/textlayout/contract';
 import {
   canvasRichTextRenderer,
   drawCanvasRichText,
+  drawCanvasRichTextIntoPixels,
   drawCanvasRichTextMask,
   registerCanvasTextInputOverlay,
 } from './canvasRichText.ts';
@@ -212,6 +214,54 @@ describe('drawCanvasRichText', () => {
   });
 });
 
+describe('drawCanvasRichTextIntoPixels', () => {
+  it('paints the same steps the scene renderer paints', () => {
+    const field = createPaintedField();
+    const state = makeState();
+    const sceneCalls = recordCanvasRichTextPaint(state.context);
+    drawCanvasRichText(state, getOrCreateRenderProxy2D(state, field));
+
+    const { canvas, context } = createPixelCanvasCapability(200, 200);
+    const pixelCalls = recordCanvasRichTextPaint(context);
+    expect(drawCanvasRichTextIntoPixels(new Uint8Array(200 * 200 * 4), 200, 200, canvas, field)).toBe(true);
+    expect(sceneCalls.length).toBeGreaterThan(3);
+    expect(pixelCalls).toEqual(sceneCalls);
+  });
+
+  it('draws over the caller pixels and returns the surface pixels, then destroys the surface', () => {
+    const { canvas, context } = createPixelCanvasCapability(2, 1);
+    const order: string[] = [];
+    const put = vi.spyOn(context, 'putImageData').mockImplementation(() => order.push('put'));
+    vi.spyOn(context, 'fillRect').mockImplementation(() => order.push('paint'));
+    const drawn = context.createImageData(2, 1);
+    drawn.data.set([1, 2, 3, 4, 5, 6, 7, 8]);
+    vi.spyOn(context, 'getImageData').mockImplementation(() => {
+      order.push('read');
+      return drawn;
+    });
+    const pixels = new Uint8Array([9, 9, 9, 9, 8, 8, 8, 8]);
+    const field = createRichText();
+    field.data.background = true;
+    expect(drawCanvasRichTextIntoPixels(pixels, 2, 1, canvas, field)).toBe(true);
+    expect(Array.from((put.mock.calls[0][0] as ImageData).data)).toEqual([9, 9, 9, 9, 8, 8, 8, 8]);
+    expect(order).toEqual(['put', 'paint', 'read']);
+    expect(Array.from(pixels)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(canvas.destroySurface).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses pixels that do not fill the extent, or a host with no surface', () => {
+    const { canvas } = createPixelCanvasCapability(2, 2);
+    const field = createRichText();
+    const short = new Uint8Array(15).fill(7);
+    expect(drawCanvasRichTextIntoPixels(short, 2, 2, canvas, field)).toBe(false);
+    expect(Array.from(short)).toEqual(new Array(15).fill(7));
+    expect(drawCanvasRichTextIntoPixels(new Uint8Array(0), 0, 0, canvas, field)).toBe(false);
+    expect(canvas.createSurface).not.toHaveBeenCalled();
+    vi.mocked(canvas.createSurface).mockReturnValue(null);
+    expect(drawCanvasRichTextIntoPixels(new Uint8Array(16), 2, 2, canvas, field)).toBe(false);
+  });
+});
+
 describe('drawCanvasRichTextMask', () => {
   // The mask path is a no-op stub on the Canvas backend — masking is handled uniformly
   // through pushCanvasClipContours (the clip hooks), not through per-kind draw-mask functions.
@@ -248,3 +298,52 @@ describe('registerCanvasTextInputOverlay', () => {
     expect(overlay).toHaveBeenCalled();
   });
 });
+
+// A bordered, backgrounded field with tabbed, letter-spaced text: the paint steps the renderer takes.
+function createPaintedField(): ReturnType<typeof createRichText> {
+  const field = createRichText();
+  field.data.text = 'ab\tcd';
+  field.data.width = 120;
+  field.data.height = 30;
+  field.data.background = true;
+  field.data.backgroundColor = 0x00ff00ff;
+  field.data.border = true;
+  field.data.borderColor = 0x0000ffff;
+  field.data.defaultTextFormat = { color: 0xff0000ff, letterSpacing: 2, size: 14, tabStops: [40] };
+  return field;
+}
+
+// A canvas host whose one offscreen surface draws on a fresh jsdom canvas of the given extent.
+function createPixelCanvasCapability(
+  width: number,
+  height: number,
+): { canvas: HostCanvasCapability; context: CanvasRenderingContext2D } {
+  const element = document.createElement('canvas');
+  element.width = width;
+  element.height = height;
+  const context = element.getContext('2d')!;
+  const surface = { context } as unknown as CanvasSurface;
+  const canvas = {
+    acquire: vi.fn(),
+    create: vi.fn(),
+    createSurface: vi.fn(() => surface),
+    destroySurface: vi.fn(),
+    release: vi.fn(),
+  } as unknown as HostCanvasCapability;
+  return { canvas, context };
+}
+
+// Records the paint calls a rich text draw makes on `context`, with their arguments and fill state.
+function recordCanvasRichTextPaint(context: CanvasRenderingContext2D): unknown[] {
+  const calls: unknown[] = [];
+  const target = context as unknown as Record<string, (...args: unknown[]) => unknown>;
+  for (const name of ['fillRect', 'strokeRect', 'fillText', 'rect', 'clip']) {
+    const original = target[name];
+    // An own property on this one context, so a second recorded context never wraps the first's.
+    target[name] = (...args: unknown[]) => {
+      calls.push([name, ...args, context.fillStyle, context.font]);
+      return original.apply(context, args);
+    };
+  }
+  return calls;
+}
