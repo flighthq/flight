@@ -45,8 +45,10 @@ class ManagedNativeTypeCheck {
 		NativeFree.freeTextMeasureFunction(callback);
 		if (params == null || releases() != 0) throw "lost retained callback";
 		var result = NativeCreate.createTextLayoutResult();
+		var beforeLayout = calls();
 		NativeCompute.computeTextLayout(result, params);
-		if (calls() < 1 || NativeGet.getTextLayoutResultTextWidth(result) <= 0) throw "no measurement";
+		if (calls() <= beforeLayout) throw "text layout did not invoke the measure callback";
+		if (NativeGet.getTextLayoutResultTextWidth(result) <= 0) throw "no measured width";
 		NativeFree.freeTextLayoutParams(params);
 		NativeFree.freeTextLayoutResultRef(result);
 		NativeFree.freeNode(rich);
