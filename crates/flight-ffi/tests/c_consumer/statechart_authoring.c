@@ -72,7 +72,7 @@ int main(void) {
   flight_advance_statechart_instance(instance, 16.0);
   ok &= check(flight_get_statechart_region_state(instance, 0) == 1,
               "the instance runs the chart after the caller released its handle");
-  flight_free_statechart_instance_raw_ref(instance);
+  flight_free_statechart_instance_ref(instance);
 
   if (ok) {
     printf("flight-ffi statechart authoring: ok\n");
