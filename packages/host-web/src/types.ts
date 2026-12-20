@@ -18,6 +18,7 @@ import type {
   HostShareCapabilities,
   HostSoftKeyboardCapabilities,
 } from '@flighthq/host/contract';
+import type { InputIngressSource } from '@flighthq/host/contract';
 import type { HostInputCapabilities } from '@flighthq/input/contract';
 import type { HostLifecycleCapabilities } from '@flighthq/lifecycle/contract';
 import type { HostAudioCapabilities } from '@flighthq/media/contract';
@@ -129,3 +130,13 @@ export type WebHost = Omit<
     Pick<HostWindowCapabilities, 'appearance' | 'attach' | 'focus' | 'fullscreen' | 'geometry' | 'lifecycle'>
   >;
 };
+
+/**
+ * A Web input source: the event target, plus the ratio a canvas target's backing store was sized with
+ * (backing pixels per logical unit). Pointer positions delivered for an element target are local to its
+ * content box; for a canvas they are in the canvas's logical units, the backing-store pixel under the
+ * pointer divided by `pixelRatio`.
+ */
+export interface WebInputIngressSource extends InputIngressSource {
+  readonly pixelRatio: number;
+}

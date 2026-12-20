@@ -50,14 +50,11 @@ const manager = createInteractionManager(root, {
   precise: true,
 });
 
-// Wire DOM pointer events into the interaction manager via an InputManager. The coordScale
-// bridges CSS pixels to the backing-store pixel space used by hit testing.
+// Wire DOM pointer events into the interaction manager via an InputManager. The source names the ratio
+// the canvas was sized with, so pointer positions arrive canvas-local in logical units wherever the canvas
+// sits on the page; coordScale then maps them into the root's device-pixel scale used by hit testing.
 const inputManager = createInputManager();
-// attachPointerInput forwards viewport coordinates, while interaction consumes canvas-local ones.
-// Pinning the canvas to the viewport origin removes the browser's default 8px body offset before
-// coordScale maps logical pointer positions into the high-DPI scene.
-document.body.style.margin = '0';
-attachPointerInput(webHostInputIngress, inputManager, createWebInputIngressSource(canvasElement));
+attachPointerInput(webHostInputIngress, inputManager, createWebInputIngressSource(canvasElement, scale));
 connectInputToInteraction(inputManager, manager, scale);
 
 // Shape definitions: six draggable colored shapes at different positions.

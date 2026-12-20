@@ -385,11 +385,11 @@ let mouseY = (HEIGHT * scale) / 2;
 const emitterSpring = createSpring2D(mouseX, mouseY);
 const emitterSpringConfig = createSpringConfig(7, 0.65);
 const inputManager = createInputManager();
-attachPointerInput(webHostInputIngress, inputManager, createWebInputIngressSource(canvas));
+// Pointer positions arrive canvas-local in logical units; the scene draws at the device-pixel scale.
+attachPointerInput(webHostInputIngress, inputManager, createWebInputIngressSource(canvas, scale));
 connectSignal(inputManager.onPointerMove, (pointer) => {
-  const rect = canvas.getBoundingClientRect();
-  mouseX = (pointer.x - rect.left) * (WIDTH / rect.width) * scale;
-  mouseY = (pointer.y - rect.top) * (HEIGHT / rect.height) * scale;
+  mouseX = pointer.x * scale;
+  mouseY = pointer.y * scale;
 });
 
 let lastTime = performance.now();

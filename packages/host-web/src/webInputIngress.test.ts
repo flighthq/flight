@@ -44,7 +44,12 @@ describe('createWebInputIngressSource', () => {
     const source = createWebInputIngressSource(target);
     expect(source.handle).toBe(target);
     expect(source.provider).toBe(webHostInputIngress.provider);
+    expect(source.pixelRatio).toBe(1);
     expect(createWebInputIngressSource(target)).not.toBe(source);
+  });
+
+  it('records the pixel ratio the canvas was sized with', () => {
+    expect(createWebInputIngressSource(new EventTarget(), 2).pixelRatio).toBe(2);
   });
 });
 
@@ -66,6 +71,17 @@ describe('getWebCoalescedPointerEvents', () => {
     const received: number[] = [];
     getWebCoalescedPointerEvents(event, (data) => received.push(data.x));
     expect(received).toEqual([1, 2]);
+  });
+
+  it('delivers positions local to the source target when given one', () => {
+    const canvas = createLetterboxedCanvas();
+    const source = createWebInputIngressSource(canvas, 2);
+    const coalesced = [createPointerEvent('pointermove', { clientX: 306, clientY: 191 })];
+    const event = createPointerEvent('pointermove', { clientX: 306, clientY: 191 });
+    Object.defineProperty(event, 'getCoalescedEvents', { value: () => coalesced });
+    const received: number[][] = [];
+    getWebCoalescedPointerEvents(event, (data) => received.push([data.x, data.y]), source);
+    expect(received).toEqual([[275, 200]]);
   });
 });
 
@@ -209,6 +225,44 @@ describe('web input ingress listeners', () => {
     expect(received[0]).toMatchObject({ pointerId: 4, x: 20, y: 30 });
     expect(received[1]).toMatchObject({ pressure: 0.5, tiltX: 10 });
     detachPointerInput(manager, createWebInputIngressSource(second));
+  });
+
+  it('delivers canvas pointer positions in logical units on an offset, CSS-scaled, letterboxed ratio-2 canvas', () => {
+    const manager = createInputManager();
+    const canvas = createLetterboxedCanvas();
+    const received: number[][] = [];
+    connectSignal(manager.onPointerDown, (data) => received.push([data.x, data.y]));
+    connectSignal(manager.onWheel, (data) => received.push([data.x, data.y]));
+    attachPointerInput(webHostInputIngress, manager, createWebInputIngressSource(canvas, 2));
+    attachWheelInput(webHostInputIngress, manager, createWebInputIngressSource(canvas, 2));
+
+    // The centre of the logical 550x400 surface, then its top-left corner, then a point in the left bar.
+    canvas.dispatchEvent(createPointerEvent('pointerdown', { clientX: 306, clientY: 191 }));
+    canvas.dispatchEvent(createPointerEvent('pointerdown', { clientX: 99.75, clientY: 41 }));
+    canvas.dispatchEvent(createWheelEvent({ clientX: 31, clientY: 191 }));
+    detachPointerInput(manager, createWebInputIngressSource(canvas));
+    detachWheelInput(manager, createWebInputIngressSource(canvas));
+    expect(received[0][0]).toBeCloseTo(275);
+    expect(received[0][1]).toBeCloseTo(200);
+    expect(received[1][0]).toBeCloseTo(0);
+    expect(received[1][1]).toBeCloseTo(0);
+    expect(received[2][0]).toBeLessThan(0);
+    expect(received[2][1]).toBeCloseTo(200);
+  });
+
+  it('delivers element pointer positions in CSS pixels of its content box', () => {
+    const manager = createInputManager();
+    const element = document.createElement('div');
+    element.style.paddingLeft = '6px';
+    element.style.paddingTop = '8px';
+    setWebElementLayout(element, { left: 100, top: 50, width: 216, height: 118, borderLeft: 2, borderTop: 2 });
+    const received: number[][] = [];
+    connectSignal(manager.onPointerMove, (data) => received.push([data.x, data.y]));
+    attachPointerInput(webHostInputIngress, manager, createWebInputIngressSource(element, 2));
+
+    element.dispatchEvent(createPointerEvent('pointermove', { clientX: 118, clientY: 70 }));
+    detachPointerInput(manager, createWebInputIngressSource(element));
+    expect(received).toEqual([[10, 10]]);
   });
 
   it('reports the pointer entering its target with an unreported device', () => {
@@ -517,6 +571,26 @@ function createGamepadEvent(type: string, gamepad: Gamepad): Event {
   return event;
 }
 
+// A ratio-2 canvas for a logical 550x400 surface (backing 1100x800), laid out as a 1100x600 CSS box with a
+// 2px border, shown with object-fit: contain, then halved by a CSS transform and placed at (30, 40). The
+// backing store is drawn 825x600 inside the box, centred with 137.5px bars at left and right.
+function createLetterboxedCanvas(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1100;
+  canvas.height = 800;
+  canvas.style.objectFit = 'contain';
+  setWebElementLayout(canvas, {
+    borderLeft: 2,
+    borderTop: 2,
+    height: 604,
+    left: 30,
+    scale: 0.5,
+    top: 40,
+    width: 1104,
+  });
+  return canvas;
+}
+
 function createKeyboardEvent(type: string, options: KeyboardEventInit = {}): KeyboardEvent {
   return new KeyboardEvent(type, {
     bubbles: true,
@@ -562,6 +636,33 @@ function createWheelEvent(options: WheelEventInit = {}): WheelEvent {
     deltaY: 0,
     ...options,
   });
+}
+
+// Gives a jsdom element the layout a browser would: `width` / `height` are its border-box layout size, the
+// borders are equal on both sides, and `scale` is a CSS transform applied to the bounding rect.
+function setWebElementLayout(
+  element: HTMLElement,
+  layout: Readonly<{
+    borderLeft: number;
+    borderTop: number;
+    height: number;
+    left: number;
+    scale?: number;
+    top: number;
+    width: number;
+  }>,
+): void {
+  const scale = layout.scale ?? 1;
+  Object.defineProperties(element, {
+    clientHeight: { value: layout.height - 2 * layout.borderTop },
+    clientLeft: { value: layout.borderLeft },
+    clientTop: { value: layout.borderTop },
+    clientWidth: { value: layout.width - 2 * layout.borderLeft },
+    offsetHeight: { value: layout.height },
+    offsetWidth: { value: layout.width },
+  });
+  element.getBoundingClientRect = () =>
+    new DOMRect(layout.left, layout.top, layout.width * scale, layout.height * scale);
 }
 
 function installManualAnimationFrames(): Readonly<{

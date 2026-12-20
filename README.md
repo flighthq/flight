@@ -197,8 +197,11 @@ registerDefaultHitTests();
 setNodeHitTestEnabled(ball, true);
 
 const input = createInputManager();
-attachPointerInput(webHostInputIngress, input, createWebInputIngressSource(canvas));
+// Pointer positions arrive local to the canvas in its logical units (550x400 here), wherever the page places or
+// scales it, once the source is told the ratio the canvas was created with.
+attachPointerInput(webHostInputIngress, input, createWebInputIngressSource(canvas, pixelRatio));
 
+// The root is drawn at pixelRatio, so hit testing runs in device pixels: scale the pointer to match.
 const interaction = createInteractionManager(root);
 connectInputToInteraction(input, interaction, pixelRatio);
 

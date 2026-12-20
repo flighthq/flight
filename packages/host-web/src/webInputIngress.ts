@@ -13,16 +13,26 @@ import type {
 import { KeyCode } from '@flighthq/input/contract';
 import { KeyModifier } from '@flighthq/input/contract';
 
+import type { WebInputIngressSource } from './types.ts';
+
 /**
  * Wraps a Web event target as a host-neutral input source. The source carries the provider token of
  * `webHostInputIngress`, and Input keys every attachment by the `handle` identity, so two sources wrapping the
- * same target attach as one. The source is a plain `{ provider, handle }` host-capability descriptor: it owns
- * no state and no identity of its own, so it stays outside the Entity population.
+ * same target attach as one. The source is a plain `{ provider, handle, pixelRatio }` host-capability
+ * descriptor: it owns no state and no identity of its own, so it stays outside the Entity population.
+ *
+ * Pointer and wheel positions are delivered local to the target, measured where each event is produced:
+ * the element's position on the page, CSS transforms, border and padding are removed, and for a canvas the
+ * `object-fit` / `object-position` placement (letterboxing) is undone and the position converted to the
+ * canvas's logical units, its backing-store pixel divided by `pixelRatio`. Pass the ratio the canvas was
+ * sized with (the `pixelRatio` given to `createCanvasElement`); it does not apply to other elements, whose
+ * positions are CSS pixels of their content box. A document or window target delivers viewport positions.
  */
 export function createWebInputIngressSource(
   target: EventTarget,
-): NonEntityCreateResult<InputIngressSource, 'descriptor'> {
-  return { provider: webHostInputIngress.provider, handle: target };
+  pixelRatio: number = 1,
+): NonEntityCreateResult<WebInputIngressSource, 'descriptor'> {
+  return { provider: webHostInputIngress.provider, handle: target, pixelRatio };
 }
 
 /**
@@ -33,19 +43,24 @@ export function createWebInputIngressSource(
  *
  * The callback receives each coalesced `InputPointerData` in order. The
  * payload object is reused across calls — do not retain a reference to it.
+ * With a `source`, positions are local to its target as `createWebInputIngressSource` describes;
+ * without one they are viewport positions.
  */
 export function getWebCoalescedPointerEvents(
   event: PointerEvent,
   callback: (data: Readonly<InputPointerData>) => void,
+  source: Readonly<InputIngressSource> | null = null,
 ): void {
   const coalesced = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : null;
   if (coalesced !== null && coalesced.length > 0) {
     for (const coalescedEvent of coalesced) {
       setWebInputPointerData(_pointerData, coalescedEvent, 0, 0);
+      if (source !== null) setWebInputPointerPosition(_pointerData, source, coalescedEvent);
       callback(_pointerData);
     }
   } else {
     setWebInputPointerData(_pointerData, event, 0, 0);
+    if (source !== null) setWebInputPointerPosition(_pointerData, source, event);
     callback(_pointerData);
   }
 }
@@ -204,12 +219,14 @@ export const webHostInputIngress: HostInputIngressCapability = {
       if (!sink.isEnabled()) return;
       if (preventDefault) event.preventDefault();
       setWebInputPointerData(_pointerData, event as PointerEvent, 0, 0);
+      setWebInputPointerPosition(_pointerData, source, event as PointerEvent);
       sink.pointerCancel(_pointerData);
     };
     const onPointerDown = (event: Event) => {
       if (!sink.isEnabled()) return;
       if (preventDefault) event.preventDefault();
       setWebInputPointerData(_pointerData, event as PointerEvent, 0, 0);
+      setWebInputPointerPosition(_pointerData, source, event as PointerEvent);
       sink.pointerDown(_pointerData);
     };
     // `pointerenter` and `pointerleave` do not bubble, so each fires once when the pointer crosses the
@@ -217,23 +234,27 @@ export const webHostInputIngress: HostInputIngressCapability = {
     const onPointerEnter = (event: Event) => {
       if (!sink.isEnabled()) return;
       setWebInputPointerData(_pointerData, event as PointerEvent, 0, 0);
+      setWebInputPointerPosition(_pointerData, source, event as PointerEvent);
       sink.pointerEnter(_pointerData);
     };
     const onPointerLeave = (event: Event) => {
       if (!sink.isEnabled()) return;
       setWebInputPointerData(_pointerData, event as PointerEvent, 0, 0);
+      setWebInputPointerPosition(_pointerData, source, event as PointerEvent);
       sink.pointerLeave(_pointerData);
     };
     const onPointerMove = (event: Event) => {
       if (!sink.isEnabled()) return;
       if (preventDefault) event.preventDefault();
       setWebInputPointerData(_pointerData, event as PointerEvent, 0, 0);
+      setWebInputPointerPosition(_pointerData, source, event as PointerEvent);
       sink.pointerMove(_pointerData);
     };
     const onPointerUp = (event: Event) => {
       if (!sink.isEnabled()) return;
       if (preventDefault) event.preventDefault();
       setWebInputPointerData(_pointerData, event as PointerEvent, 0, 0);
+      setWebInputPointerPosition(_pointerData, source, event as PointerEvent);
       sink.pointerUp(_pointerData);
     };
 
@@ -263,6 +284,7 @@ export const webHostInputIngress: HostInputIngressCapability = {
       const mouseEvent = event as MouseEvent;
       if (preventDefault) mouseEvent.preventDefault();
       setWebInputPointerData(_pointerData, mouseEvent, mouseEvent.movementX, mouseEvent.movementY);
+      setWebInputPointerPosition(_pointerData, source, mouseEvent);
       sink.pointerMoveRelative(_pointerData);
     };
 
@@ -302,6 +324,7 @@ export const webHostInputIngress: HostInputIngressCapability = {
       const wheelEvent = event as WheelEvent;
       if (preventDefault) wheelEvent.preventDefault();
       setWebInputPointerData(_pointerData, wheelEvent, wheelEvent.deltaX, wheelEvent.deltaY);
+      setWebInputPointerPosition(_pointerData, source, wheelEvent);
       _pointerData.wheelMode = getWebMouseWheelModeFromWheelEvent(wheelEvent);
       sink.wheel(_pointerData);
     };
@@ -482,6 +505,106 @@ function setWebInputPointerData(
   out.width = 'width' in event ? (event as PointerEvent).width : 1;
   out.x = event.clientX;
   out.y = event.clientY;
+}
+
+// Rewrites `out.x` / `out.y` from the event's viewport position to a position local to the source's
+// element target (see createWebInputIngressSource). Reads layout once per event, so the result follows
+// scroll, resize and CSS changes. A target that is not an element, or has no layout box, keeps the
+// viewport position less the element's corner.
+function setWebInputPointerPosition(
+  out: InputPointerData,
+  source: Readonly<InputIngressSource>,
+  event: Readonly<MouseEvent>,
+): void {
+  const element = source.handle as Partial<HTMLElement>;
+  if (typeof element.getBoundingClientRect !== 'function') return;
+  const rect = (element as HTMLElement).getBoundingClientRect();
+  const view = (element as HTMLElement).ownerDocument?.defaultView ?? null;
+  const style = view === null ? null : view.getComputedStyle(element as HTMLElement);
+  const paddingLeft = parseCssPixels(style?.paddingLeft);
+  const paddingTop = parseCssPixels(style?.paddingTop);
+  // Layout (untransformed) sizes; the bounding rect carries any CSS transform scale on top of them.
+  const layoutWidth = element.offsetWidth ?? 0;
+  const layoutHeight = element.offsetHeight ?? 0;
+  const contentWidth = (element.clientWidth ?? 0) - paddingLeft - parseCssPixels(style?.paddingRight);
+  const contentHeight = (element.clientHeight ?? 0) - paddingTop - parseCssPixels(style?.paddingBottom);
+  if (layoutWidth <= 0 || layoutHeight <= 0 || contentWidth <= 0 || contentHeight <= 0) {
+    out.x = event.clientX - rect.left;
+    out.y = event.clientY - rect.top;
+    return;
+  }
+  const transformX = rect.width / layoutWidth;
+  const transformY = rect.height / layoutHeight;
+  // The position in layout CSS pixels from the content box's corner.
+  const x = (event.clientX - rect.left) / transformX - (element.clientLeft ?? 0) - paddingLeft;
+  const y = (event.clientY - rect.top) / transformY - (element.clientTop ?? 0) - paddingTop;
+  if (!isWebCanvasElement(element)) {
+    out.x = x;
+    out.y = y;
+    return;
+  }
+  const backingWidth = element.width;
+  const backingHeight = element.height;
+  if (backingWidth <= 0 || backingHeight <= 0) {
+    out.x = x;
+    out.y = y;
+    return;
+  }
+  // Where object-fit places the backing store inside the content box, in layout CSS pixels.
+  const fit = style?.objectFit ?? 'fill';
+  let drawnWidth = contentWidth;
+  let drawnHeight = contentHeight;
+  if (fit !== 'fill' && fit !== '') {
+    const containScale = Math.min(contentWidth / backingWidth, contentHeight / backingHeight);
+    let scale = containScale;
+    if (fit === 'cover') scale = Math.max(contentWidth / backingWidth, contentHeight / backingHeight);
+    else if (fit === 'none') scale = 1;
+    else if (fit === 'scale-down') scale = Math.min(1, containScale);
+    drawnWidth = backingWidth * scale;
+    drawnHeight = backingHeight * scale;
+  }
+  const [positionX, positionY] = splitCssObjectPosition(style?.objectPosition);
+  const drawnLeft = resolveCssObjectPosition(positionX, contentWidth - drawnWidth);
+  const drawnTop = resolveCssObjectPosition(positionY, contentHeight - drawnHeight);
+  const pixelRatio = getWebInputSourcePixelRatio(source);
+  out.x = (((x - drawnLeft) / drawnWidth) * backingWidth) / pixelRatio;
+  out.y = (((y - drawnTop) / drawnHeight) * backingHeight) / pixelRatio;
+}
+
+function getWebInputSourcePixelRatio(source: Readonly<InputIngressSource>): number {
+  const pixelRatio = (source as Partial<WebInputIngressSource>).pixelRatio;
+  return typeof pixelRatio === 'number' && pixelRatio > 0 && Number.isFinite(pixelRatio) ? pixelRatio : 1;
+}
+
+function isWebCanvasElement(element: Partial<HTMLElement>): element is HTMLCanvasElement {
+  return typeof HTMLCanvasElement !== 'undefined' && element instanceof HTMLCanvasElement;
+}
+
+function parseCssPixels(value: string | undefined): number {
+  if (value === undefined) return 0;
+  const parsed = parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+// The free space along one axis is placed by one object-position component: a percentage of the free
+// space, or a pixel offset. Anything else (a calc expression) falls back to the centre.
+function resolveCssObjectPosition(component: string, freeSpace: number): number {
+  if (component.endsWith('%')) {
+    const percent = parseFloat(component);
+    return Number.isFinite(percent) ? (freeSpace * percent) / 100 : freeSpace / 2;
+  }
+  if (component.endsWith('px')) {
+    const pixels = parseFloat(component);
+    return Number.isFinite(pixels) ? pixels : freeSpace / 2;
+  }
+  if (component === 'left' || component === 'top') return 0;
+  if (component === 'right' || component === 'bottom') return freeSpace;
+  return freeSpace / 2;
+}
+
+function splitCssObjectPosition(value: string | undefined): [string, string] {
+  const parts = (value ?? '').trim().split(/\s+/);
+  return [parts[0] ?? '50%', parts[1] ?? '50%'];
 }
 
 // DOM KeyboardEvent.code → KeyCode. Exhaustive for all keys in the KeyCode enum
