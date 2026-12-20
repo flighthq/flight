@@ -18,15 +18,15 @@ mod create_swf_morph_shape {
         let shape = read_morph(build_morph(None, Some(400), Some(200)), None).unwrap();
 
         set_morph_shape_progress(&shape, 0.0);
-        assert_eq!(fill_of(&shape), (0xff0000ff, 1.0));
+        assert_eq!(fill_of(&shape), 0xff0000ff);
         assert_approx(width_of(&shape), 10.0);
 
         set_morph_shape_progress(&shape, 1.0);
-        assert_eq!(fill_of(&shape), (0x0000ffff, 0.0));
+        assert_eq!(fill_of(&shape), 0x0000ff00);
         assert_approx(width_of(&shape), 20.0);
 
         set_morph_shape_progress(&shape, 0.5);
-        assert_eq!(fill_of(&shape), (0x800080ff, 0.5));
+        assert_eq!(fill_of(&shape), 0x80008080);
         assert_approx(width_of(&shape), 15.0);
     }
 
@@ -48,7 +48,7 @@ mod create_swf_morph_shape {
         set_morph_shape_progress(&shape, 0.5);
         assert_eq!(
             fill_values(&shape),
-            vec![(0x800080ff, 1.0), (0x008000ff, 1.0)]
+            vec![0x800080ff, 0x008000ff]
         );
     }
 
@@ -207,11 +207,11 @@ fn command_index(commands: &[ShapeCommandToken], key: &str) -> usize {
         .unwrap();
 }
 
-fn fill_of(shape: &Arc<RwLock<MorphShape>>) -> (u32, f64) {
+fn fill_of(shape: &Arc<RwLock<MorphShape>>) -> u32 {
     return fill_values(shape)[0];
 }
 
-fn fill_values(shape: &Arc<RwLock<MorphShape>>) -> Vec<(u32, f64)> {
+fn fill_values(shape: &Arc<RwLock<MorphShape>>) -> Vec<u32> {
     let guard = shape.read().unwrap();
     let mut values = Vec::new();
     for index in 0..guard.data.commands.len() {
@@ -222,10 +222,7 @@ fn fill_values(shape: &Arc<RwLock<MorphShape>>) -> Vec<(u32, f64)> {
         let ShapeCommandToken::Number(color) = guard.data.commands[index + 2] else {
             panic!("beginFill color token");
         };
-        let ShapeCommandToken::Number(alpha) = guard.data.commands[index + 3] else {
-            panic!("beginFill alpha token");
-        };
-        values.push((color as u32, alpha));
+        values.push(color as u32);
     }
     return values;
 }

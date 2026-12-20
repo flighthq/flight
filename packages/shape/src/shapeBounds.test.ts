@@ -11,8 +11,10 @@ import {
   defaultShapeBoundsDrawPath,
   defaultShapeBoundsDrawRectangle,
   defaultShapeBoundsDrawRoundedRectangle,
+  defaultShapeBoundsEndStroke,
   defaultShapeBoundsExpandPointPairs,
   defaultShapeBoundsFlush,
+  defaultShapeBoundsLineGradientStyle,
   defaultShapeBoundsLineStyle,
   defaultShapeBoundsLineTo,
   defaultShapeBoundsMoveTo,
@@ -22,12 +24,14 @@ import {
   normalizeShapeStrokeWidth,
   setShapeBoundsGuard,
 } from './shapeBounds.ts';
-import { registerShapeBoundsCommand } from './shapeBoundsRegistry.ts';
+import { getShapeBoundsCommand, registerShapeBoundsCommand } from './shapeBoundsRegistry.ts';
 import {
   appendShapeBeginFill,
   appendShapeCubicCurveTo,
   appendShapeEllipse,
   appendShapeEllipticalArcTo,
+  appendShapeEndStroke,
+  appendShapeLineGradientStyle,
   appendShapeLineStyle,
   appendShapeLineTo,
   appendShapeMoveTo,
@@ -258,6 +262,20 @@ describe('defaultShapeBoundsDrawRoundedRectangle', () => {
   });
 });
 
+describe('defaultShapeBoundsEndStroke', () => {
+  it('keeps earlier ink but leaves later geometry unstroked', () => {
+    expect(getShapeBoundsCommand('endStroke')?.strokeBounds).toBe(defaultShapeBoundsEndStroke);
+    const shape = createShape();
+    appendShapeLineStyle(shape, 10, 0x112233ff);
+    appendShapeRectangle(shape, 0, 0, 20, 20);
+    appendShapeEndStroke(shape);
+    appendShapeRectangle(shape, 40, 0, 20, 20);
+    const ink = createRectangle();
+    expect(computeShapeBoundsRectangle(ink, shape, 'ink')).toBe(true);
+    expect(ink).toMatchObject({ x: -5, y: -5, width: 65, height: 30 });
+  });
+});
+
 describe('defaultShapeBoundsExpandPointPairs', () => {
   it('is available for paired command registration', () => {
     expect(defaultShapeBoundsExpandPointPairs).toBeTypeOf('function');
@@ -267,6 +285,18 @@ describe('defaultShapeBoundsExpandPointPairs', () => {
 describe('defaultShapeBoundsFlush', () => {
   it('is available for paired command registration', () => {
     expect(defaultShapeBoundsFlush).toBeTypeOf('function');
+  });
+});
+
+describe('defaultShapeBoundsLineGradientStyle', () => {
+  it('uses the gradient stroke width without a preceding solid style', () => {
+    expect(getShapeBoundsCommand('lineGradientStyle')?.strokeBounds).toBe(defaultShapeBoundsLineGradientStyle);
+    const shape = createShape();
+    appendShapeLineGradientStyle(shape, 6, 'linear', [0xff000080, 0x0000ffff], [0, 255]);
+    appendShapeRectangle(shape, 0, 0, 20, 20);
+    const ink = createRectangle();
+    expect(computeShapeBoundsRectangle(ink, shape, 'ink')).toBe(true);
+    expect(ink).toMatchObject({ x: -3, y: -3, width: 26, height: 26 });
   });
 });
 

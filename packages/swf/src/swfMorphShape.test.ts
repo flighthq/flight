@@ -15,15 +15,15 @@ describe('createSwfMorphShape', () => {
     // Progress 0 and 1 are the authored endpoints; the interesting assertion is the midpoint, where both
     // halves must move together — geometry from the edge sets, paint from the style pair.
     setMorphShapeProgress(shape!, 0);
-    expect(fillOf(shape!)).toEqual([0xff0000ff, 1]);
+    expect(fillOf(shape!)).toBe(0xff0000ff);
     expect(widthOf(shape!)).toBeCloseTo(10);
 
     setMorphShapeProgress(shape!, 1);
-    expect(fillOf(shape!)).toEqual([0x0000ffff, 0]);
+    expect(fillOf(shape!)).toBe(0x0000ff00);
     expect(widthOf(shape!)).toBeCloseTo(20);
 
     setMorphShapeProgress(shape!, 0.5);
-    expect(fillOf(shape!)).toEqual([0x800080ff, 0.5]);
+    expect(fillOf(shape!)).toBe(0x80008080);
     expect(widthOf(shape!)).toBeCloseTo(15);
   });
 
@@ -37,12 +37,9 @@ describe('createSwfMorphShape', () => {
 
     setMorphShapeProgress(shape, 0.5);
     const fills = shape.data.commands
-      .map((token, i) => (token === 'beginFill' ? [shape.data.commands[i + 2], shape.data.commands[i + 3]] : null))
+      .map((token, i) => (token === 'beginFill' ? shape.data.commands[i + 2] : null))
       .filter((entry) => entry !== null);
-    expect(fills).toEqual([
-      [0x800080ff, 1],
-      [0x008000ff, 1],
-    ]);
+    expect(fills).toEqual([0x800080ff, 0x008000ff]);
   });
 
   it('morphs a stroke’s thickness and colour', () => {
@@ -104,10 +101,10 @@ function readMorph(bytes: Uint8Array, version = 1, resolveBitmapFill?: () => Tex
   return createSwfMorphShape(new SwfReader(bytes, 0, bytes.length), version, resolveBitmapFill ?? null);
 }
 
-// The first `beginFill`'s sampled colour and alpha.
-function fillOf(shape: { data: { commands: unknown[] } }): [number, number] {
+// The first `beginFill`'s sampled RGBA colour.
+function fillOf(shape: { data: { commands: unknown[] } }): number {
   const index = shape.data.commands.indexOf('beginFill');
-  return [shape.data.commands[index + 2] as number, shape.data.commands[index + 3] as number];
+  return shape.data.commands[index + 2] as number;
 }
 
 // The sampled path's width, measured as its horizontal extent. Read rather than indexed, because

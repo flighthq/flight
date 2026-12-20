@@ -3352,32 +3352,32 @@ mod create_scene2d_from_swf {
             matches!(shape.data.commands[2], ShapeCommandToken::Number(value) if value == 0xff0000ff_u32 as f64)
         );
         assert!(
-            matches!(&shape.data.commands[4], ShapeCommandToken::String(value) if value == "moveTo")
+            matches!(&shape.data.commands[3], ShapeCommandToken::String(value) if value == "moveTo")
         );
         assert!(matches!(
-            shape.data.commands[5],
+            shape.data.commands[4],
             ShapeCommandToken::Number(2.0)
+        ));
+        assert!(matches!(
+            shape.data.commands[5],
+            ShapeCommandToken::Number(0.0)
         ));
         assert!(matches!(
             shape.data.commands[6],
             ShapeCommandToken::Number(0.0)
         ));
-        assert!(matches!(
-            shape.data.commands[7],
-            ShapeCommandToken::Number(0.0)
-        ));
         assert!(
-            matches!(&shape.data.commands[8], ShapeCommandToken::String(value) if value == "lineTo")
+            matches!(&shape.data.commands[7], ShapeCommandToken::String(value) if value == "lineTo")
         );
         assert!(matches!(
-            shape.data.commands[9],
+            shape.data.commands[8],
             ShapeCommandToken::Number(2.0)
         ));
         assert!(
-            matches!(shape.data.commands[10], ShapeCommandToken::Number(value) if (value - 25.6).abs() < 1e-6)
+            matches!(shape.data.commands[9], ShapeCommandToken::Number(value) if (value - 25.6).abs() < 1e-6)
         );
         assert!(matches!(
-            shape.data.commands[11],
+            shape.data.commands[10],
             ShapeCommandToken::Number(0.0)
         ));
     }
@@ -4398,13 +4398,12 @@ mod create_scene2d_from_swf {
         assert!(
             matches!(&shape.data.commands[0], ShapeCommandToken::String(value) if value == "beginFill")
         );
-        assert!(matches!(shape.data.commands[1], ShapeCommandToken::Number(value) if value == 2.0));
+        assert!(matches!(shape.data.commands[1], ShapeCommandToken::Number(value) if value == 1.0));
         assert!(
             matches!(shape.data.commands[2], ShapeCommandToken::Number(value) if value == 0x3366ccff_u32 as f64)
         );
-        assert!(matches!(shape.data.commands[3], ShapeCommandToken::Number(value) if value == 1.0));
         assert!(
-            matches!(&shape.data.commands[4], ShapeCommandToken::String(value) if value == "moveTo")
+            matches!(&shape.data.commands[3], ShapeCommandToken::String(value) if value == "moveTo")
         );
         drop(drawn);
         let matrix = get_node_local_matrix(&children[0]);

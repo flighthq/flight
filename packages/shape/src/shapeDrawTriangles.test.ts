@@ -69,7 +69,8 @@ describe('expandShapeDrawTriangles', () => {
 
   it('reads index triples and ignores a trailing partial triple', () => {
     const out: ShapeCommandToken[] = [];
-    expandShapeDrawTriangles(out, [...RED, ...triangles([0, 0, 10, 0, 10, 10, 0, 10], [0, 1, 2, 0, 2, 3, 1])], 6);
+    const stream = [...RED, ...triangles([0, 0, 10, 0, 10, 10, 0, 10], [0, 1, 2, 0, 2, 3, 1])];
+    expandShapeDrawTriangles(out, stream, RED.length + 2);
     expect(out).toEqual([...RED, ...path(0, 0, 10, 0, 10, 10), ...RED, ...path(0, 0, 10, 10, 0, 10), ...RED]);
   });
 

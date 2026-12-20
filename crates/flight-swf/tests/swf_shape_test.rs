@@ -26,12 +26,11 @@ mod create_swf_glyph_shape {
         let shape = create_swf_glyph_shape(&mut source).unwrap();
         let commands = &shape.read().unwrap().data.commands;
         assert_commands(
-            &commands[..12],
+            &commands[..11],
             &[
                 ExpectedCommand::String("beginFill"),
-                ExpectedCommand::Number(2.0),
-                ExpectedCommand::Number(0x000000ff as f64),
                 ExpectedCommand::Number(1.0),
+                ExpectedCommand::Number(0x000000ff as f64),
                 ExpectedCommand::String("moveTo"),
                 ExpectedCommand::Number(2.0),
                 ExpectedCommand::Number(0.0),
@@ -72,9 +71,8 @@ mod create_swf_shape {
             commands,
             &[
                 ExpectedCommand::String("beginFill"),
-                ExpectedCommand::Number(2.0),
-                ExpectedCommand::Number(0x0000ffff as f64),
                 ExpectedCommand::Number(1.0),
+                ExpectedCommand::Number(0x0000ffff as f64),
                 ExpectedCommand::String("moveTo"),
                 ExpectedCommand::Number(2.0),
                 ExpectedCommand::Number(1.0),
@@ -107,9 +105,8 @@ mod create_swf_shape {
             commands,
             &[
                 ExpectedCommand::String("beginFill"),
-                ExpectedCommand::Number(2.0),
-                ExpectedCommand::Number(0xff0000ff_u32 as f64),
                 ExpectedCommand::Number(1.0),
+                ExpectedCommand::Number(0xff0000ff_u32 as f64),
                 ExpectedCommand::String("moveTo"),
                 ExpectedCommand::Number(2.0),
                 ExpectedCommand::Number(0.0),
@@ -159,22 +156,18 @@ mod create_swf_shape {
             colors.values,
             vec![0xff0000ff_u32 as f64, 0x0000ffff_u32 as f64]
         );
-        let ShapeCommandToken::Numbers(alphas) = &commands[4] else {
-            panic!("expected alphas");
-        };
-        assert_eq!(alphas.values, vec![1.0, 1.0]);
-        let ShapeCommandToken::Numbers(ratios) = &commands[5] else {
+        let ShapeCommandToken::Numbers(ratios) = &commands[4] else {
             panic!("expected ratios");
         };
         assert_eq!(ratios.values, vec![0.0, 255.0]);
-        let ShapeCommandToken::Matrix(matrix) = &commands[6] else {
+        let ShapeCommandToken::Matrix(matrix) = &commands[5] else {
             panic!("expected matrix");
         };
         assert_eq!(
             (matrix.a, matrix.b, matrix.c, matrix.d, matrix.tx, matrix.ty),
             (1.0, 0.0, 0.0, 1.0, 20.0, 40.0),
         );
-        assert_string(&commands[7], "pad");
+        assert_string(&commands[6], "pad");
     }
 
     #[test]
@@ -196,10 +189,9 @@ mod create_swf_shape {
             commands,
             &[
                 ExpectedCommand::String("lineStyle"),
-                ExpectedCommand::Number(8.0),
+                ExpectedCommand::Number(7.0),
                 ExpectedCommand::Number(2.0),
                 ExpectedCommand::Number(0x102030ff as f64),
-                ExpectedCommand::Number(1.0),
                 ExpectedCommand::Boolean(false),
                 ExpectedCommand::String("normal"),
                 ExpectedCommand::String("round"),
@@ -320,7 +312,7 @@ mod create_swf_shape {
         let mut writer = ShapeWriter::new();
         writer.write_byte(1);
         writer.write_byte(0);
-        for byte in [0x11, 0x22, 0x33, 0xff] {
+        for byte in [0x11, 0x22, 0x33, 0x80] {
             writer.write_byte(byte);
         }
         writer.write_byte(0);
@@ -330,8 +322,9 @@ mod create_swf_shape {
         writer.write_end_shape();
         let shape = decode(writer, 3, None, None).unwrap();
         let commands = &shape.read().unwrap().data.commands;
-        assert_number(&commands[2], 0x112233ff as f64);
-        assert_number(&commands[3], 1.0);
+        assert_number(&commands[1], 1.0);
+        assert_number(&commands[2], 0x11223380 as f64);
+        assert_string(&commands[3], "moveTo");
     }
 
     #[test]
@@ -389,9 +382,8 @@ mod create_swf_shape {
             commands,
             &[
                 ExpectedCommand::String("beginFill"),
-                ExpectedCommand::Number(2.0),
-                ExpectedCommand::Number(0x00ff00ff as f64),
                 ExpectedCommand::Number(1.0),
+                ExpectedCommand::Number(0x00ff00ff as f64),
                 ExpectedCommand::String("moveTo"),
                 ExpectedCommand::Number(2.0),
                 ExpectedCommand::Number(100.0),
@@ -426,9 +418,8 @@ mod create_swf_shape {
             &shape.data.commands,
             &[
                 ExpectedCommand::String("beginFill"),
-                ExpectedCommand::Number(2.0),
-                ExpectedCommand::Number(0xffffffff_u32 as f64),
                 ExpectedCommand::Number(1.0),
+                ExpectedCommand::Number(0xffffffff_u32 as f64),
                 ExpectedCommand::String("moveTo"),
                 ExpectedCommand::Number(2.0),
                 ExpectedCommand::Number(100.0),

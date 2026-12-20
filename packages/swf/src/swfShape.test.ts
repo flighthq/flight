@@ -19,7 +19,7 @@ describe('createSwfGlyphShape', () => {
     const glyph = createSwfGlyphShape(writer.toReader());
 
     expect(glyph?.data.commands.slice(0, 3)).toEqual(['beginFill', 1, 0x000000ff]);
-    expect(glyph?.data.commands.slice(4, 12)).toEqual(['moveTo', 2, 0, 0, 'lineTo', 2, 51.2, 0]);
+    expect(glyph?.data.commands.slice(3, 11)).toEqual(['moveTo', 2, 0, 0, 'lineTo', 2, 51.2, 0]);
   });
 
   it('returns null for a glyph whose records run out', () => {
@@ -49,9 +49,8 @@ describe('createSwfShape', () => {
 
     expect(shape?.data.commands).toEqual([
       'beginFill',
-      2,
-      0xff0000ff,
       1,
+      0xff0000ff,
       'moveTo',
       2,
       0,
@@ -91,9 +90,8 @@ describe('createSwfShape', () => {
     // Control and anchor are absolute after the deltas accumulate: (20+200, 40+0) then (220+200, 40+100).
     expect(shape?.data.commands).toEqual([
       'beginFill',
-      2,
-      0x0000ffff,
       1,
+      0x0000ffff,
       'moveTo',
       2,
       1,
@@ -125,9 +123,8 @@ describe('createSwfShape', () => {
     // Read back from the far end: (100,50) to (100,0) to (0,0).
     expect(shape?.data.commands).toEqual([
       'beginFill',
-      2,
-      0x00ff00ff,
       1,
+      0x00ff00ff,
       'moveTo',
       2,
       100,
@@ -164,9 +161,8 @@ describe('createSwfShape', () => {
     expect(shape?.data.commands.filter((token) => token === 'moveTo')).toHaveLength(1);
     expect(shape?.data.commands).toEqual([
       'beginFill',
-      2,
-      0xffffffff,
       1,
+      0xffffffff,
       'moveTo',
       2,
       100,
@@ -195,7 +191,7 @@ describe('createSwfShape', () => {
     writer.writeByte(0x11);
     writer.writeByte(0x22);
     writer.writeByte(0x33);
-    writer.writeByte(0xff);
+    writer.writeByte(0x80);
     writer.writeLineStyleCount(0);
     writer.writeStyleBits(1, 0);
     writer.writeStyleChange({ fill1: 1, moveToX: 0, moveToY: 0 });
@@ -204,8 +200,7 @@ describe('createSwfShape', () => {
 
     const shape = createSwfShape(writer.toReader(), 3);
 
-    expect(shape?.data.commands[2]).toBe(0x112233ff);
-    expect(shape?.data.commands[3]).toBe(1);
+    expect(shape?.data.commands.slice(0, 4)).toEqual(['beginFill', 1, 0x11223380, 'moveTo']);
   });
 
   it('emits a stroke with its width in pixels and no fill', () => {
@@ -225,10 +220,9 @@ describe('createSwfShape', () => {
 
     expect(shape?.data.commands).toEqual([
       'lineStyle',
-      8,
+      7,
       2,
       0x102030ff,
-      1,
       false,
       'normal',
       'round',
@@ -265,10 +259,9 @@ describe('createSwfShape', () => {
     expect(shape?.data.commands[0]).toBe('beginGradientFill');
     expect(shape?.data.commands[2]).toBe('linear');
     expect(shape?.data.commands[3]).toEqual([0xff0000ff, 0x0000ffff]);
-    expect(shape?.data.commands[4]).toEqual([1, 1]);
-    expect(shape?.data.commands[5]).toEqual([0, 255]);
-    expect(shape?.data.commands[6]).toMatchObject({ a: 1, b: 0, c: 0, d: 1, tx: 20, ty: 40 });
-    expect(shape?.data.commands[7]).toBe('pad');
+    expect(shape?.data.commands[4]).toEqual([0, 255]);
+    expect(shape?.data.commands[5]).toMatchObject({ a: 1, b: 0, c: 0, d: 1, tx: 20, ty: 40 });
+    expect(shape?.data.commands[6]).toBe('pad');
   });
 
   // The fill matrix is file data, so a collapsed one is a plain thing to encounter. Validated where it

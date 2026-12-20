@@ -81,9 +81,11 @@ mod expand_shape_draw_triangles {
     fn opens_the_active_fill_for_each_triangle_then_once_more() {
         let mut vertices = CLOCKWISE.to_vec();
         vertices.extend([20.0, 0.0, 30.0, 0.0, 20.0, 10.0]);
-        let stream = join(&[red(), triangles(&vertices, None, None, "none")]);
+        let fill = red();
+        let arguments = fill.len() + 2;
+        let stream = join(&[fill, triangles(&vertices, None, None, "none")]);
         let mut out = Vec::new();
-        expand_shape_draw_triangles(&mut out, &stream, 6);
+        expand_shape_draw_triangles(&mut out, &stream, arguments);
         same(
             &out,
             &join(&[
