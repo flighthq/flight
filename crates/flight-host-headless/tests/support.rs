@@ -102,7 +102,7 @@ pub fn render_known_scene_with(
             let mut guard = sprite.write().unwrap();
             *guard.transform2d_mut().x = f64::from(x);
             *guard.transform2d_mut().y = f64::from(y);
-            guard.data.texture = Some(create_solid_texture(color, width, height));
+            guard.data.texture = Some(create_test_solid_texture(color, width, height));
         }
         let node: NodeRef = sprite;
         add_node_child(&root, &node);
@@ -137,7 +137,8 @@ pub fn render_known_scene_with(
     return screen;
 }
 
-fn create_solid_texture(color: u32, width: u32, height: u32) -> Ref<Texture> {
+/// A texture over a solid `width` x `height` bitmap of packed RGBA `color`.
+pub fn create_test_solid_texture(color: u32, width: u32, height: u32) -> Ref<Texture> {
     let bitmap = create_bitmap(width, height, Some(color));
     let source: TextureSourceRef = Arc::new(RwLock::new(bitmap));
     let mut texture = create_texture_2d();

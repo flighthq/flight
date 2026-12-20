@@ -26,6 +26,8 @@ mod flight_host_headless_wgpu_custom_shader_effect_uniform_ring_test;
 mod flight_host_headless_wgpu_custom_shader_gl_source_test;
 #[path = "wgpu_mipmap_layers_test.rs"]
 mod flight_host_headless_wgpu_mipmap_layers_test;
+#[path = "wgpu_render_texture_sprite_test.rs"]
+mod flight_host_headless_wgpu_render_texture_sprite_test;
 #[path = "wgpu_skipped_screen_frame_test.rs"]
 mod flight_host_headless_wgpu_skipped_screen_frame_test;
 #[path = "wgpu_texture_read_copy_test.rs"]

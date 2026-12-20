@@ -2,7 +2,7 @@
 
 // flight-lint: allow-file(contract-vocabulary) D17: render-wgpu contracts carry native wgpu values and Rust callback/trait-object forms of the TS GPU* and closure types
 //! Render textures realized on a WebGPU state (TS `wgpuRenderTexture.ts`): each public handle owns
-//! a hidden texture target in the device tier's cache, keyed by the handle's entity id (D12), with
+//! a hidden texture target in the device tier's cache, keyed by its source's entity id (D12), with
 //! an honest readiness status.
 
 use flight_render::RenderTargetClear;
@@ -183,8 +183,14 @@ fn explain_wgpu_render_texture_variant(
     };
 }
 
+// The cache key is the `RenderTarget` source's entity id, as on GL: a copy of the handle (a
+// generic `Texture` built for a sprite) is a new entity that shares this source, so it samples
+// the same content.
 fn get_render_texture_id(render_texture: &dyn TextureVariant) -> u64 {
-    return get_entity_id(render_texture.texture_fields());
+    return match get_texture_source(render_texture) {
+        Some(source) => get_entity_id(&*source.read().unwrap()),
+        None => get_entity_id(render_texture.texture_fields()),
+    };
 }
 
 fn get_wgpu_render_texture_entry(

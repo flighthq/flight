@@ -33,9 +33,9 @@ fn cached_target(
     state: &WgpuRenderState,
     render_texture: &RenderTexture,
 ) -> Arc<std::sync::RwLock<WgpuTextureRenderTarget>> {
-    let id = flight_entity::get_entity_id(flight_texture::TextureUvTransform::texture_fields(
-        render_texture,
-    ));
+    // The cache is keyed by the render texture's RenderTarget source.
+    let source = render_texture.source.as_ref().unwrap().clone();
+    let id = flight_entity::get_entity_id(&*source.read().unwrap());
     return get_wgpu_render_state_runtime(state)
         .context
         .read()
