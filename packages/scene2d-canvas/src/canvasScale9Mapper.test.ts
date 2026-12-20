@@ -1,4 +1,4 @@
-import { appendShapeRectangle, createShape } from '@flighthq/shape/contract';
+import { appendShapeDrawTriangles, appendShapeRectangle, createShape } from '@flighthq/shape/contract';
 
 import { buildScale9Mapper } from './canvasScale9Mapper.ts';
 
@@ -22,6 +22,31 @@ describe('buildScale9Mapper', () => {
   it('returns null when commands have no drawable points', () => {
     const shape = createShape();
     expect(buildScale9Mapper(shape.data.commands, makeGrid(10, 10, 80, 80), 2, 2)).toBeNull();
+  });
+
+  it('builds a mapper from drawTriangles vertices alone', () => {
+    const shape = createShape();
+    appendShapeDrawTriangles(shape, [0, 0, 100, 0, 100, 100, 0, 100], [0, 1, 2, 0, 2, 3]);
+    const mapper = buildScale9Mapper(shape.data.commands, makeGrid(10, 10, 80, 80), 2, 2);
+    expect(mapper).not.toBeNull();
+    // Same extent as the 100x100 rectangle: the end region moves out by the grown centre.
+    expect(mapper!.mapX(95)).toBeCloseTo(195);
+    expect(mapper!.mapY(50)).toBeCloseTo(100);
+  });
+
+  it('takes drawTriangles bounds from the vertices its indices name', () => {
+    const shape = createShape();
+    // Vertex 4 (at 300,300) is named by no index, and index 9 names no vertex; neither widens the bounds.
+    appendShapeDrawTriangles(shape, [0, 0, 100, 0, 100, 100, 0, 100, 300, 300], [0, 1, 2, 0, 2, 9]);
+    const mapper = buildScale9Mapper(shape.data.commands, makeGrid(10, 10, 80, 80), 2, 2)!;
+    expect(mapper.mapX(95)).toBeCloseTo(195);
+  });
+
+  it('takes every drawTriangles vertex when there are no indices', () => {
+    const shape = createShape();
+    appendShapeDrawTriangles(shape, [0, 0, 100, 0, 100, 100]);
+    const mapper = buildScale9Mapper(shape.data.commands, makeGrid(10, 10, 80, 80), 2, 2)!;
+    expect(mapper.mapY(95)).toBeCloseTo(195);
   });
 
   it('maps corner coordinates unchanged (start region)', () => {

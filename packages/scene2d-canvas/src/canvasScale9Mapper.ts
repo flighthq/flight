@@ -137,6 +137,22 @@ function computeCommandsBounds(commands: readonly unknown[]): { width: number; h
           (commands[i + 3] as number) + (commands[i + 5] as number),
         );
         break;
+      case 'drawTriangles': {
+        // Every vertex a triangle names (all of them when there are no indices). Culled and flat
+        // triangles still count, the same conservative over-estimate taken for curve control points.
+        const vertices = commands[i + 2] as readonly number[];
+        const indices = commands[i + 3] as readonly number[] | null;
+        const vertexCount = Math.floor(vertices.length / 2);
+        const count = indices === null ? vertexCount : indices.length;
+        for (let k = 0; k < count; k++) {
+          const v = indices === null ? k : indices[k];
+          if (!Number.isInteger(v) || v < 0 || v >= vertexCount) continue;
+          const x = vertices[v * 2];
+          const y = vertices[v * 2 + 1];
+          if (Number.isFinite(x) && Number.isFinite(y)) expand(x, y);
+        }
+        break;
+      }
       case 'drawPath': {
         const pathCmds = commands[i + 2] as number[];
         const data = commands[i + 3] as number[];
