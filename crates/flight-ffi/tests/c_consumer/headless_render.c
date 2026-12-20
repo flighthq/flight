@@ -648,8 +648,11 @@ static int verify_wgpu_custom_draw_resources(void *state, void *target) {
   CHECK(flight_append_wgpu_render_pipeline_vertex_attribute(pipeline_descriptor, 0, 24, 5));
   CHECK(flight_set_wgpu_render_pipeline_depth(pipeline_descriptor, true, 1));
   CHECK(flight_set_wgpu_render_pipeline_primitive(pipeline_descriptor, 0, 0, 0));
+  /* Hosts request immediate data whenever the adapter offers it, so either answer is the device's. */
   char *support = flight_explain_wgpu_immediate_data(state, 4);
-  CHECK(support != NULL && strcmp(support, "feature-unavailable") == 0);
+  CHECK(support != NULL);
+  bool immediates = strcmp(support, "available") == 0;
+  CHECK(immediates || strcmp(support, "feature-unavailable") == 0);
   flight_free_string(support);
   CHECK(!flight_set_wgpu_render_pipeline_immediate_size(pipeline_descriptor, 2));
   CHECK(flight_set_wgpu_render_pipeline_immediate_size(pipeline_descriptor, 4));
@@ -665,7 +668,10 @@ static int verify_wgpu_custom_draw_resources(void *state, void *target) {
   CHECK(pass != NULL);
   FlightWgpuCustomDrawHandle *draw = flight_begin_wgpu_custom_draw(pass);
   CHECK(draw != NULL);
-  CHECK(flight_create_wgpu_custom_draw_render_pipeline(draw, pipeline_descriptor) == NULL);
+  FlightWgpuRenderPipeline *sized =
+      flight_create_wgpu_custom_draw_render_pipeline(draw, pipeline_descriptor);
+  CHECK((sized != NULL) == immediates);
+  flight_free_wgpu_render_pipeline(sized);
   CHECK(flight_set_wgpu_render_pipeline_immediate_size(pipeline_descriptor, 0));
   FlightWgpuRenderPipeline *pipeline =
       flight_create_wgpu_custom_draw_render_pipeline(draw, pipeline_descriptor);
