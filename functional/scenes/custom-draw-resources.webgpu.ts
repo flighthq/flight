@@ -240,7 +240,7 @@ function expectRgb(label: string, actual: number, expected: number): void {
 function fillRectangle(rect: readonly [number, number, number, number], color: number): Node2D {
   const [x, y, width, height] = rect;
   const shape = createShape();
-  appendShapeBeginFill(shape, color, 1);
+  appendShapeBeginFill(shape, color);
   appendShapeRectangle(shape, 0, 0, width, height);
   appendShapeEndFill(shape);
   shape.x = x;

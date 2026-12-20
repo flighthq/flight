@@ -58,7 +58,7 @@ const target = await createFunctionalTarget({
 
 function whiteRect(x: number, y: number, size: number): Node2D {
   const shape = createShape();
-  appendShapeBeginFill(shape, 0xffffffff, 1);
+  appendShapeBeginFill(shape, 0xffffffff);
   appendShapeRectangle(shape, x, y, size, size);
   appendShapeEndFill(shape);
   return shape;

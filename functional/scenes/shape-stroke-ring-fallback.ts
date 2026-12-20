@@ -46,12 +46,12 @@ const { render, width } = await createFunctionalTarget({
 const root = createDisplayObject();
 
 const ring = createShape();
-appendShapeLineStyle(ring, STROKE, 0x00dd66ff, 1);
+appendShapeLineStyle(ring, STROKE, 0x00dd66ff);
 appendShapeRectangle(ring, RING_X, RING_Y, RING_W, RING_H);
 addNodeChild(root, ring);
 
 const pathological = createShape();
-appendShapeLineStyle(pathological, STROKE, 0xff3344ff, 1);
+appendShapeLineStyle(pathological, STROKE, 0xff3344ff);
 appendShapePath(
   pathological,
   [PathCommand.MOVE_TO, PathCommand.LINE_TO, PathCommand.LINE_TO, PathCommand.LINE_TO, PathCommand.CLOSE],

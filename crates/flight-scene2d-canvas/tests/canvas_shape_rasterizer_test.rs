@@ -14,7 +14,7 @@ mod create_canvas_shape_rasterizer {
         let rasterizer: ShapeRasterizer<BaseRenderState> =
             create_canvas_shape_rasterizer(canvas.resolvers.clone());
         let shape = create_test_shape();
-        append_shape_begin_fill(&shape, 0x00ff00ff, None);
+        append_shape_begin_fill(&shape, 0x00ff00ff);
         append_shape_rectangle(&shape, 0.0, 0.0, 3.0, 3.0);
         let commands = shape.read().unwrap().data.commands.clone();
         let context = canvas.surface.read().unwrap().context.clone();

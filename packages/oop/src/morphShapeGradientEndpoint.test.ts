@@ -15,17 +15,6 @@ describe('MorphShapeGradientEndpoint', () => {
     expect(MorphShapeGradientEndpoint.from(raw as never)).toBe(MorphShapeGradientEndpoint.from(raw as never));
   });
 
-  describe('alphas', () => {
-    it('reads raw.alphas', () => {
-      const value = { sentinel: 'alphas' };
-      const holder: Record<string, unknown> = {};
-      const raw = holder;
-      const object = new MorphShapeGradientEndpoint(raw as never);
-      holder.alphas = value;
-      expect(object.alphas).toBe(value);
-    });
-  });
-
   describe('colors', () => {
     it('reads raw.colors', () => {
       const value = { sentinel: 'colors' };

@@ -41,7 +41,7 @@ let bootTimer = 0;
 
 function createBackground(color: number, alpha: number): Node2D {
   const bg = createShape();
-  appendShapeBeginFill(bg, color, alpha);
+  appendShapeBeginFill(bg, (((color) & 0xffffff00) | Math.round(((color) & 255) * alpha)) >>> 0);
   appendShapeRectangle(bg, 0, 0, WIDTH, HEIGHT);
   return bg;
 }

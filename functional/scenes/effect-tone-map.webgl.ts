@@ -91,7 +91,7 @@ const logicalHeight = height / scale;
 const colors = [0xffffffff, 0xff0000ff, 0x00ff00ff, 0x0000ffff];
 for (let i = 0; i < colors.length; i++) {
   const shape = createShape();
-  appendShapeBeginFill(shape, colors[i], 1);
+  appendShapeBeginFill(shape, colors[i]);
   appendShapeRectangle(shape, -80, -80, 160, 160);
   appendShapeEndFill(shape);
   shape.x = logicalWidth * (0.3 + 0.4 * (i % 2));

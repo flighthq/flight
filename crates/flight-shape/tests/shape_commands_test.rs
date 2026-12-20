@@ -80,29 +80,27 @@ mod append_shape_begin_fill {
     #[test]
     fn pushes_a_begin_fill_command_with_color_and_alpha() {
         let shape = shape();
-        append_shape_begin_fill(&shape, 0xff0000ff, Some(0.5));
+        append_shape_begin_fill(&shape, 0xff000080);
         expect_commands(
             &shape,
             &[
                 string("beginFill"),
-                number(2.0),
-                number(0xff0000ffu32 as f64),
-                number(0.5),
+                number(1.0),
+                number(0xff000080u32 as f64),
             ],
         );
     }
 
     #[test]
-    fn defaults_alpha_to_1() {
+    fn preserves_opaque_low_byte() {
         let shape = shape();
-        append_shape_begin_fill(&shape, 0x000000ff, None);
+        append_shape_begin_fill(&shape, 0x000000ff);
         expect_commands(
             &shape,
             &[
                 string("beginFill"),
-                number(2.0),
-                number(0x000000ffu32 as f64),
                 number(1.0),
+                number(0x000000ffu32 as f64),
             ],
         );
     }
@@ -119,7 +117,6 @@ mod append_shape_begin_gradient_fill {
             &shape,
             GradientType::Linear,
             &[0xff0000ff, 0x0000ffff],
-            &[1.0, 1.0],
             &[0.0, 255.0],
             Some(&matrix),
             Some(SpreadMethod::Reflect),
@@ -130,10 +127,9 @@ mod append_shape_begin_gradient_fill {
             &shape,
             &[
                 string("beginGradientFill"),
-                number(8.0),
+                number(7.0),
                 string("linear"),
                 numbers(&[0xff0000ffu32 as f64, 0x0000ffffu32 as f64]),
-                numbers(&[1.0, 1.0]),
                 numbers(&[0.0, 255.0]),
                 ShapeCommandToken::Matrix(matrix),
                 string("reflect"),
@@ -146,25 +142,14 @@ mod append_shape_begin_gradient_fill {
     #[test]
     fn defaults_matrix_null_spread_pad_interpolation_rgb_and_focal_point_0() {
         let shape = shape();
-        append_shape_begin_gradient_fill(
-            &shape,
-            GradientType::Radial,
-            &[0xffffffff],
-            &[1.0],
-            &[0.0],
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_begin_gradient_fill(&shape, GradientType::Radial, &[0xffffffff], &[0.0], None, None, None, None);
         expect_commands(
             &shape,
             &[
                 string("beginGradientFill"),
-                number(8.0),
+                number(7.0),
                 string("radial"),
                 numbers(&[0xffffffffu32 as f64]),
-                numbers(&[1.0]),
                 numbers(&[0.0]),
                 ShapeCommandToken::Null,
                 string("pad"),
@@ -330,7 +315,7 @@ mod append_shape_draw_triangles {
     #[test]
     fn works_within_a_begin_fill_end_fill_cycle() {
         let shape = shape();
-        append_shape_begin_fill(&shape, 0xff0000ff, Some(1.0));
+        append_shape_begin_fill(&shape, 0xff0000ff);
         append_shape_draw_triangles(
             &shape,
             &[0.0, 0.0, 100.0, 0.0, 50.0, 80.0],
@@ -404,36 +389,42 @@ mod append_shape_end_fill {
     }
 }
 
+mod append_shape_end_stroke {
+    use super::*;
+
+    #[test]
+    fn records_an_explicit_stroke_boundary() {
+        let shape = shape();
+        append_shape_end_stroke(&shape);
+        expect_commands(&shape, &[string("endStroke"), number(0.0)]);
+    }
+}
+
 mod append_shape_line_gradient_style {
     use super::*;
 
     #[test]
     fn pushes_a_line_gradient_style_command_with_all_fields() {
         let shape = shape();
-        append_shape_line_gradient_style(
-            &shape,
-            GradientType::Linear,
-            &[0xff0000ff],
-            &[1.0],
-            &[0.0],
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_line_gradient_style(&shape, 1.0, GradientType::Linear, &[0xff0000ff], &[0.0], None, None, None, None, None);
         expect_commands(
             &shape,
             &[
                 string("lineGradientStyle"),
-                number(8.0),
+                number(13.0),
+                number(1.0),
                 string("linear"),
                 numbers(&[0xff0000ffu32 as f64]),
-                numbers(&[1.0]),
                 numbers(&[0.0]),
                 ShapeCommandToken::Null,
                 string("pad"),
                 string("rgb"),
                 number(0.0),
+                ShapeCommandToken::Boolean(false),
+                string("normal"),
+                string("none"),
+                string("round"),
+                number(3.0),
             ],
         );
     }
@@ -447,23 +438,23 @@ mod append_shape_line_style {
         let shape = shape();
         append_shape_line_style(
             &shape,
-            Some(2.0),
-            0x0000ffff,
-            Some(0.8),
-            Some(true),
-            Some(LineScaleMode::Horizontal),
-            Some(CapsStyle::Round),
-            Some(JointStyle::Bevel),
-            Some(5.0),
+            2.0,
+            0x0000ffcc,
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(true),
+                scale_mode: Some(LineScaleMode::Horizontal),
+                caps: Some(CapsStyle::Round),
+                joints: Some(JointStyle::Bevel),
+                miter_limit: Some(5.0),
+            }),
         );
         expect_commands(
             &shape,
             &[
                 string("lineStyle"),
-                number(8.0),
+                number(7.0),
                 number(2.0),
-                number(0x0000ffffu32 as f64),
-                number(0.8),
+                number(0x0000ffccu32 as f64),
                 ShapeCommandToken::Boolean(true),
                 string("horizontal"),
                 string("round"),
@@ -474,17 +465,16 @@ mod append_shape_line_style {
     }
 
     #[test]
-    fn defaults_thickness_alpha_hinting_scale_caps_joints_and_miter_limit() {
+    fn defaults_hinting_scale_caps_joints_and_miter_limit() {
         let shape = shape();
-        append_shape_line_style(&shape, None, 0x000000ff, None, None, None, None, None, None);
+        append_shape_line_style(&shape, 1.0, 0x000000ff, None);
         expect_commands(
             &shape,
             &[
                 string("lineStyle"),
-                number(8.0),
+                number(7.0),
                 number(1.0),
                 number(0x000000ffu32 as f64),
-                number(1.0),
                 ShapeCommandToken::Boolean(false),
                 string("normal"),
                 string("none"),
@@ -640,7 +630,7 @@ mod append_shape_path {
     #[test]
     fn works_within_a_begin_fill_end_fill_cycle() {
         let shape = shape();
-        append_shape_begin_fill(&shape, 0x00ff00ff, Some(1.0));
+        append_shape_begin_fill(&shape, 0x00ff00ff);
         append_shape_path(
             &shape,
             &[PathCommand::MOVE_TO as u8, PathCommand::LINE_TO as u8],

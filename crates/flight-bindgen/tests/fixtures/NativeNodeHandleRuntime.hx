@@ -40,6 +40,12 @@ class NativeNodeHandleRuntime {
 			'$target packed-node rounded rectangle extern did not append nine commands'
 		);
 
+		flight.Shape.appendShapeBeginFill(shape, 0x12345678);
+		flight.Shape.appendShapeLineStyle(shape, 3.0, 0x34567880, null);
+		flight.Shape.appendShapeEndFill(shape);
+		flight.Shape.appendShapeEndStroke(shape);
+		require(flight.Shape.getShapeCommandCount(shape) == 13, '$target lost packed shape styles');
+
 		require(!flight.FlightNode.same(null, null), '$target null identity did not use the C sentinel');
 		flight.FlightNode.freeNullable(null);
 		require(!sprite.equals(shape), '$target distinct nodes compared equal');

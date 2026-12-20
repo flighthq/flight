@@ -54,7 +54,7 @@ intersectPaths(result, martinezPathBooleanKernel, pathA, pathB);
 
 const root = createDisplayObject();
 const shape = createShape();
-appendShapeBeginFill(shape, 0xcc00ccff, 1);
+appendShapeBeginFill(shape, 0xcc00ccff);
 appendShapePath(shape, result.commands, result.data, result.winding);
 appendShapeEndFill(shape);
 invalidateNodeAppearance(shape);

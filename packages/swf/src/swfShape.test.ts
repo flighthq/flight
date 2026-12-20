@@ -18,7 +18,7 @@ describe('createSwfGlyphShape', () => {
 
     const glyph = createSwfGlyphShape(writer.toReader());
 
-    expect(glyph?.data.commands.slice(0, 4)).toEqual(['beginFill', 2, 0x000000ff, 1]);
+    expect(glyph?.data.commands.slice(0, 3)).toEqual(['beginFill', 1, 0x000000ff]);
     expect(glyph?.data.commands.slice(4, 12)).toEqual(['moveTo', 2, 0, 0, 'lineTo', 2, 51.2, 0]);
   });
 

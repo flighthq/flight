@@ -35,13 +35,11 @@ export function appendMorphShapeBeginFill(
   end: Readonly<MorphShapeColorEndpoint>,
 ): void {
   const commandIndex = shape.data.commands.length;
-  appendShapeBeginFill(shape, start.color, start.alpha ?? 1);
+  appendShapeBeginFill(shape, start.color);
   shape.data.paintBindings.push({
     commandIndex,
-    endAlpha: end.alpha ?? 1,
     endColor: end.color,
     kind: 'color',
-    startAlpha: start.alpha ?? 1,
     startColor: start.color,
   });
   sampleMorphShapePaintBinding(
@@ -113,24 +111,12 @@ export function appendMorphShapeLineStyle(
   miterLimit = 3,
 ): void {
   const commandIndex = shape.data.commands.length;
-  appendShapeLineStyle(
-    shape,
-    start.thickness,
-    start.color,
-    start.alpha ?? 1,
-    pixelHinting,
-    scaleMode,
-    caps,
-    joints,
-    miterLimit,
-  );
+  appendShapeLineStyle(shape, start.thickness, start.color, { pixelHinting, scaleMode, caps, joints, miterLimit });
   shape.data.paintBindings.push({
     commandIndex,
-    endAlpha: end.alpha ?? 1,
     endColor: end.color,
     endThickness: end.thickness,
     kind: 'line',
-    startAlpha: start.alpha ?? 1,
     startColor: start.color,
     startThickness: start.thickness,
   });
@@ -174,14 +160,12 @@ function appendMorphShapeGradientPaint(
   const endMatrix = hasMatrix ? cloneMatrix(endSource ?? identityMatrix) : null;
   const currentMatrix = createSampledMatrix(startMatrix, endMatrix);
   const colors = [...start.colors];
-  const alphas = [...start.alphas];
   const ratios = [...start.ratios];
   if (commandKey === 'beginGradientFill') {
     appendShapeBeginGradientFill(
       shape,
       gradientType,
       colors,
-      alphas,
       ratios,
       currentMatrix,
       spreadMethod,
@@ -191,9 +175,9 @@ function appendMorphShapeGradientPaint(
   } else {
     appendShapeLineGradientStyle(
       shape,
+      1,
       gradientType,
       colors,
-      alphas,
       ratios,
       currentMatrix,
       spreadMethod,
@@ -204,13 +188,11 @@ function appendMorphShapeGradientPaint(
   const binding: MorphShapeGradientPaintBinding = {
     commandIndex,
     commandKey,
-    endAlphas: [...end.alphas],
     endColors: [...end.colors],
     endFocalPointRatio: end.focalPointRatio ?? 0,
     endMatrix,
     endRatios: [...end.ratios],
     kind: 'gradient',
-    startAlphas: [...start.alphas],
     startColors: [...start.colors],
     startFocalPointRatio: start.focalPointRatio ?? 0,
     startMatrix,
@@ -254,14 +236,12 @@ function sampleMorphShapePaintBinding(
   if (binding.kind === 'color') {
     if (commands[i] !== 'beginFill') return;
     commands[i + 2] = interpolateRgba(binding.startColor, binding.endColor, progress);
-    commands[i + 3] = interpolateNumber(binding.startAlpha, binding.endAlpha, progress);
     return;
   }
   if (binding.kind === 'line') {
     if (commands[i] !== 'lineStyle') return;
     commands[i + 2] = interpolateNumber(binding.startThickness, binding.endThickness, progress);
     commands[i + 3] = interpolateRgba(binding.startColor, binding.endColor, progress);
-    commands[i + 4] = interpolateNumber(binding.startAlpha, binding.endAlpha, progress);
     return;
   }
   if (commands[i] !== binding.commandKey) return;
@@ -269,19 +249,18 @@ function sampleMorphShapePaintBinding(
     sampleMatrix(commands[i + 3] as Matrix, binding.startMatrix, binding.endMatrix, progress);
     return;
   }
-  const colors = commands[i + 3] as number[];
-  const alphas = commands[i + 4] as number[];
-  const ratios = commands[i + 5] as number[];
+  const base = binding.commandKey === 'lineGradientStyle' ? i + 1 : i;
+  const colors = commands[base + 3] as number[];
+  const ratios = commands[base + 4] as number[];
   for (let n = 0; n < binding.startColors.length; n++) {
     colors[n] = interpolateRgba(binding.startColors[n], binding.endColors[n], progress);
-    alphas[n] = interpolateNumber(binding.startAlphas[n], binding.endAlphas[n], progress);
     ratios[n] = interpolateNumber(binding.startRatios[n], binding.endRatios[n], progress);
   }
-  const matrix = commands[i + 6] as Matrix | null;
+  const matrix = commands[base + 5] as Matrix | null;
   if (matrix !== null && binding.startMatrix !== null && binding.endMatrix !== null) {
     sampleMatrix(matrix, binding.startMatrix, binding.endMatrix, progress);
   }
-  commands[i + 9] = interpolateNumber(binding.startFocalPointRatio, binding.endFocalPointRatio, progress);
+  commands[base + 8] = interpolateNumber(binding.startFocalPointRatio, binding.endFocalPointRatio, progress);
 }
 
 function createSampledMatrix(start: Readonly<Matrix> | null, end: Readonly<Matrix> | null): Matrix | null {

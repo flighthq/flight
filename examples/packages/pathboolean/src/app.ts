@@ -84,17 +84,17 @@ function buildSourcePaths(): { pathA: Path; pathB: Path } {
 }
 
 function drawOutlines(shape: Shape, pathA: Readonly<Path>, pathB: Readonly<Path>): void {
-  appendShapeLineStyle(shape, 2, OUTLINE_COLOR_A, 0.5);
+  appendShapeLineStyle(shape, 2, (((OUTLINE_COLOR_A) & 0xffffff00) | Math.round(((OUTLINE_COLOR_A) & 255) * 0.5)) >>> 0);
   appendShapePath(shape, pathA.commands, pathA.data, pathA.winding);
   appendShapeEndFill(shape);
 
-  appendShapeLineStyle(shape, 2, OUTLINE_COLOR_B, 0.5);
+  appendShapeLineStyle(shape, 2, (((OUTLINE_COLOR_B) & 0xffffff00) | Math.round(((OUTLINE_COLOR_B) & 255) * 0.5)) >>> 0);
   appendShapePath(shape, pathB.commands, pathB.data, pathB.winding);
   appendShapeEndFill(shape);
 }
 
 function drawBooleanResult(shape: Shape, resultPath: Readonly<Path>, color: number): void {
-  appendShapeBeginFill(shape, color, 0.7);
+  appendShapeBeginFill(shape, (((color) & 0xffffff00) | Math.round(((color) & 255) * 0.7)) >>> 0);
   appendShapePath(shape, resultPath.commands, resultPath.data, resultPath.winding);
   appendShapeEndFill(shape);
 }

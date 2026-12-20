@@ -245,7 +245,7 @@ describe('createScene2DFromSwf', () => {
     // against real output is a comment: it would keep passing while the importer moved to another kind,
     // and the manifest would then resolve a renderer for a kind no node carries.
     expect(SWF_TAG_NODE_KINDS.get(TAG_DEFINE_SHAPE)).toContain(drawn.kind);
-    expect(drawn.data.commands.slice(0, 8)).toEqual(['beginFill', 2, 0x3366ccff, 1, 'moveTo', 2, 0, 0]);
+    expect(drawn.data.commands.slice(0, 7)).toEqual(['beginFill', 1, 0x3366ccff, 'moveTo', 2, 0, 0]);
     expect(getNodeLocalMatrix(drawn)).toMatchObject({ tx: 3, ty: 4 });
     // The authored RECT still sizes the node, not the extent of its own commands.
     expect(getNodeLocalBoundsRectangle(drawn)).toMatchObject({ height: 50, width: 100, x: 0, y: 0 });

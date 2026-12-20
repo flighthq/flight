@@ -81,15 +81,17 @@ function matchesSnapshot<T>(shape: MorphShape, snapshot: MorphShapeBindingSnapsh
 function minimumArity(key: string): number {
   switch (key) {
     case 'beginFill':
+      return 1;
     case 'beginTextureFill':
     case 'lineTextureStyle':
       return 2;
     case 'drawPath':
-    case 'lineStyle':
       return 3;
+    case 'lineStyle':
     case 'beginGradientFill':
+      return 7;
     case 'lineGradientStyle':
-      return 8;
+      return 13;
     default:
       return 0;
   }

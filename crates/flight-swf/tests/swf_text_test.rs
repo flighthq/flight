@@ -29,13 +29,12 @@ mod create_swf_text_shape {
         let commands = &shape.read().unwrap().data.commands;
         assert_eq!(command_count(commands, "beginFill"), 2);
         assert_command(commands, 0, "beginFill");
-        assert_number(commands, 1, 2.0);
+        assert_number(commands, 1, 1.0);
         assert_number(commands, 2, 0x00ff00ff_u32 as f64);
-        assert_number(commands, 3, 1.0);
-        assert_command(commands, 4, "moveTo");
-        assert_number(commands, 5, 2.0);
+        assert_command(commands, 3, "moveTo");
+        assert_number(commands, 4, 2.0);
+        assert_number(commands, 5, 0.0);
         assert_number(commands, 6, 0.0);
-        assert_number(commands, 7, 0.0);
         let second_move = command_index_from(commands, "moveTo", 8);
         assert_number(commands, second_move + 1, 2.0);
         assert_number(commands, second_move + 2, 30.0);
@@ -52,14 +51,14 @@ mod create_swf_text_shape {
         let shape =
             create_swf_text_shape(&mut source, 1, &HashMap::from([(1, box_font(512))])).unwrap();
         let commands = &shape.read().unwrap().data.commands;
-        assert_command(commands, 4, "moveTo");
-        assert_number(commands, 5, 2.0);
+        assert_command(commands, 3, "moveTo");
+        assert_number(commands, 4, 2.0);
+        assert_number(commands, 5, 0.0);
         assert_number(commands, 6, 0.0);
-        assert_number(commands, 7, 0.0);
-        assert_command(commands, 8, "lineTo");
-        assert_number(commands, 9, 2.0);
-        assert_number(commands, 10, 12.8);
-        assert_number(commands, 11, 0.0);
+        assert_command(commands, 7, "lineTo");
+        assert_number(commands, 8, 2.0);
+        assert_number(commands, 9, 12.8);
+        assert_number(commands, 10, 0.0);
     }
 
     #[test]
@@ -73,7 +72,7 @@ mod create_swf_text_shape {
             format!("{legacy_commands:?}"),
             format!("{modern_commands:?}")
         );
-        assert_number(modern_commands, 10, 12.8);
+        assert_number(modern_commands, 9, 12.8);
     }
 
     #[test]
@@ -201,9 +200,8 @@ mod read_swf_font_glyphs {
         assert_eq!(glyphs.len(), 1);
         let commands = &glyphs[0].as_ref().unwrap().read().unwrap().data.commands;
         assert_command(commands, 0, "beginFill");
-        assert_number(commands, 1, 2.0);
+        assert_number(commands, 1, 1.0);
         assert_number(commands, 2, 0x000000ff_u32 as f64);
-        assert_number(commands, 3, 1.0);
     }
 
     #[test]
@@ -216,9 +214,8 @@ mod read_swf_font_glyphs {
         assert_eq!(glyphs.len(), 1);
         let commands = &glyphs[0].as_ref().unwrap().read().unwrap().data.commands;
         assert_command(commands, 0, "beginFill");
-        assert_number(commands, 1, 2.0);
+        assert_number(commands, 1, 1.0);
         assert_number(commands, 2, 0x000000ff_u32 as f64);
-        assert_number(commands, 3, 1.0);
     }
 
     #[test]

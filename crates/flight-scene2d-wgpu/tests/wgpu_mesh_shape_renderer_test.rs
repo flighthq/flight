@@ -110,7 +110,7 @@ mod wgpu_mesh_shape_renderer {
         let mut state = create_test_state_in_pass();
         enable_render_registries_guards(&mut state, None);
         let regionless = create_test_shape();
-        flight_shape::append_shape_begin_fill(&regionless, 0x00cc00ff, None);
+        flight_shape::append_shape_begin_fill(&regionless, 0x00cc00ff);
         flight_shape::append_shape_end_fill(&regionless);
         for shape in [create_test_shape(), regionless] {
             let node: NodeRef = shape;

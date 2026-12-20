@@ -108,7 +108,7 @@ const logicalWidth = width / scale;
 const logicalHeight = height / scale;
 
 const fill = createShape();
-appendShapeBeginFill(fill, 0xe8ecf4ff, 1);
+appendShapeBeginFill(fill, 0xe8ecf4ff);
 appendShapeRectangle(fill, 0, 0, logicalWidth, logicalHeight);
 appendShapeEndFill(fill);
 addNodeChild(root, fill);

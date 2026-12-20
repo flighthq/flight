@@ -35,7 +35,7 @@ describe('writeShapeGeometryCommandEnd', () => {
   it('returns false without changing the output for a non-geometry command', () => {
     const out = { x: 3, y: 4 };
 
-    expect(writeShapeGeometryCommandEnd(out, 0, 0, 'beginFill', ['beginFill', 2, 0, 1], 2)).toBe(false);
+    expect(writeShapeGeometryCommandEnd(out, 0, 0, 'beginFill', ['beginFill', 1, 0], 2)).toBe(false);
     expect(out).toEqual({ x: 3, y: 4 });
   });
 });

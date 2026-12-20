@@ -18,7 +18,7 @@ export function lottieSolidLayerHandler(context: LottieLayerContext): void {
 function appendLottieSolid(parent: DisplayObject, layer: Readonly<LottieLayer>): void {
   const shape = createShape();
   const color = parseHexColor(layer.sc ?? '#000000');
-  appendShapeBeginFill(shape, color, 1);
+  appendShapeBeginFill(shape, color);
   const path = createPath();
   appendPathRectangle(path, 0, 0, layer.sw ?? 0, layer.sh ?? 0);
   appendShapePath(shape, path.commands.slice(), path.data.slice(), path.winding);

@@ -70,7 +70,7 @@ invalidateNodeLocalTransform(inner);
 addNodeChild(outer, inner);
 
 const shape = createShape();
-appendShapeBeginFill(shape, FILL, 1);
+appendShapeBeginFill(shape, FILL);
 appendShapeRectangle(shape, 0, 0, SHAPE_SIZE, SHAPE_SIZE);
 appendShapeEndFill(shape);
 addNodeChild(inner, shape);

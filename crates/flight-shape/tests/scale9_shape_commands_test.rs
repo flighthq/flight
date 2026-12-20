@@ -163,12 +163,37 @@ mod scale9_commands_source_parity {
     }
 
     #[test]
+    fn preserves_packed_strokes_across_fills_until_end_stroke() {
+        let shape = shape();
+        append_shape_line_style(&shape, 3.0, 0xff000080, None);
+        append_shape_begin_fill(&shape, 0x12345678);
+        append_shape_rectangle(&shape, 1.0, 2.0, 3.0, 4.0);
+        append_shape_end_fill(&shape);
+        append_shape_rectangle(&shape, 10.0, 20.0, 30.0, 40.0);
+        append_shape_end_stroke(&shape);
+        append_shape_rectangle(&shape, 100.0, 200.0, 300.0, 400.0);
+        let source = tokens(&shape);
+        let size = write_shape_command_buffer(&mut [], &source, &[]);
+        let mut data = vec![0.0; size];
+        assert_eq!(write_shape_command_buffer(&mut data, &source, &[]), size);
+        let mut decoded = Vec::new();
+        assert!(read_shape_command_buffer(&mut decoded, &data, &[]));
+        assert_eq!(debug(&decoded), debug(&source));
+        let mapped = map(&decoded, &mapper(2.0, 2.0, 0.0, 0.0));
+        assert_eq!(mapped[11].as_number(), Some(0x12345678u32 as f64));
+        let regions = get_shape_stroke_regions(&mapped).unwrap();
+        assert_eq!(regions.len(), 1);
+        assert_eq!(regions[0].color, 0xff000080);
+        let path = regions[0].path.read().unwrap();
+        assert_eq!(path.data.iter().copied().fold(0.0, f64::max), 120.0);
+    }
+
+    #[test]
     fn passes_style_commands_through_unchanged() {
         let source = vec![
             string("beginFill"),
-            number(2.0),
-            number(0xff0000ffu32 as f64),
             number(1.0),
+            number(0xff0000ffu32 as f64),
         ];
         assert_eq!(
             debug(&map(&source, &mapper(1.0, 1.0, 0.0, 0.0))),

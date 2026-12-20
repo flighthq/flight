@@ -14,7 +14,7 @@ import { appendMorphShapeBeginFill } from './morphShapePaint.ts';
 describe('restoreMorphShapePaintBindings', () => {
   it('requires the same shape and layout and samples the saved endpoints at current progress', () => {
     const shape = createMorphShape(prepared());
-    appendMorphShapeBeginFill(shape, { color: 0, alpha: 0 }, { color: 0, alpha: 1 });
+    appendMorphShapeBeginFill(shape, { color: 0 }, { color: 255 });
     const saved = saveMorphShapePaintBindings(shape)!;
     shape.data.paintBindings.length = 0;
     setMorphShapeProgress(shape, 0.5);
@@ -25,7 +25,7 @@ describe('restoreMorphShapePaintBindings', () => {
     expect(shape.data.paintBindings).toHaveLength(0);
     shape.data.commands[0] = 'beginFill';
     expect(restoreMorphShapePaintBindings(shape, saved)).toBe(true);
-    expect(shape.data.commands[3]).toBe(0.5);
+    expect(shape.data.commands[2]).toBe(128);
     expect(getNodeLocalContentRevision(shape)).toBe(revision + 1);
   });
 });

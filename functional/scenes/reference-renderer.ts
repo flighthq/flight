@@ -71,7 +71,7 @@ assertBackendIdentity(target);
 const root = createShape();
 
 const filledRectangle = createShape();
-appendShapeBeginFill(filledRectangle, scene.filledRectangle.color, 1);
+appendShapeBeginFill(filledRectangle, scene.filledRectangle.color);
 appendShapeRectangle(
   filledRectangle,
   scene.filledRectangle.x,
@@ -84,7 +84,7 @@ addNodeChild(root, filledRectangle);
 
 const triangle = createShape();
 const triangleOffsetX = probe === 'triangle-shift-1' ? 1 : 0;
-appendShapeBeginFill(triangle, scene.filledTriangle.color, 1);
+appendShapeBeginFill(triangle, scene.filledTriangle.color);
 appendShapeMoveTo(triangle, scene.filledTriangle.points[0][0] + triangleOffsetX, scene.filledTriangle.points[0][1]);
 appendShapeLineTo(triangle, scene.filledTriangle.points[1][0] + triangleOffsetX, scene.filledTriangle.points[1][1]);
 appendShapeLineTo(triangle, scene.filledTriangle.points[2][0] + triangleOffsetX, scene.filledTriangle.points[2][1]);
@@ -93,7 +93,7 @@ appendShapeEndFill(triangle);
 addNodeChild(root, triangle);
 
 const strokedRectangle = createShape();
-appendShapeLineStyle(strokedRectangle, scene.strokedRectangle.thickness, scene.strokedRectangle.color, 1);
+appendShapeLineStyle(strokedRectangle, scene.strokedRectangle.thickness, scene.strokedRectangle.color);
 appendShapeRectangle(
   strokedRectangle,
   scene.strokedRectangle.x,
@@ -206,12 +206,12 @@ function createControl(color: number, marker: boolean) {
   const control = createShape();
   control.x = scene.interaction.x;
   control.y = scene.interaction.y;
-  appendShapeLineStyle(control, 4, scene.interaction.strokeColor, 1);
-  appendShapeBeginFill(control, color, 1);
+  appendShapeLineStyle(control, 4, scene.interaction.strokeColor);
+  appendShapeBeginFill(control, color);
   appendShapeRectangle(control, 0, 0, scene.interaction.width, scene.interaction.height);
   appendShapeEndFill(control);
   if (marker) {
-    appendShapeBeginFill(control, scene.interaction.markerColor, 1);
+    appendShapeBeginFill(control, scene.interaction.markerColor);
     appendShapeRectangle(
       control,
       scene.interaction.eventX - scene.interaction.x - scene.interaction.markerSize / 2,

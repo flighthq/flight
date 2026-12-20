@@ -115,14 +115,15 @@ pub fn lottie_stroke_shape_item_handler(context: &mut LottieShapeItemContext<'_,
     let painter: LottieShapePainter = Arc::new(move |shape, paths| {
         append_shape_line_style(
             shape,
-            Some(paint_width.read().unwrap()[0]),
-            lottie_rgba(&paint_color.read().unwrap()),
-            Some(paint_opacity.read().unwrap()[0]),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(caps),
-            Some(joints),
-            Some(paint_miter_limit.read().unwrap()[0]),
+            paint_width.read().unwrap()[0],
+            flight_color::set_color_alpha(lottie_rgba(&paint_color.read().unwrap()), (paint_opacity.read().unwrap()[0]) as f32),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(caps),
+                joints: Some(joints),
+                miter_limit: Some(paint_miter_limit.read().unwrap()[0]),
+            }),
         );
         append_lottie_dashed_shape_paths(paths, shape, None, &dash, dash_offset);
     });

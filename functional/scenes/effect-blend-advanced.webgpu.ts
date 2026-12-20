@@ -120,7 +120,7 @@ const logicalHeight = height / scale;
 
 function fillRectangle(color: number, x: number, y: number, width: number, height: number): Node2D {
   const shape = createShape();
-  appendShapeBeginFill(shape, color, 1);
+  appendShapeBeginFill(shape, color);
   appendShapeRectangle(shape, 0, 0, width, height);
   appendShapeEndFill(shape);
   shape.x = x;

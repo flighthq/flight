@@ -16,14 +16,12 @@ use crate::types::*;
 
 const CLOSE_EPSILON: f64 = 1e-6;
 
-// flight-lint: allow(f32) alpha is a normalized opacity factor, not spatial data
 fn flush_outline(
     regions: &mut Vec<ShapeFillRegion>,
     deferred: &mut bool,
     style: &mut Option<StrokeStyle>,
     centerline: &mut Option<Path>,
     color: u32,
-    alpha: f64,
 ) {
     let Some(current_style) = style.clone() else {
         return;
@@ -42,7 +40,6 @@ fn flush_outline(
     compact_stroke_path(&mut outline, &current, &current_style, None);
     if !outline.commands.is_empty() {
         regions.push(ShapeFillRegion {
-            alpha: alpha as f32,
             color,
             path: Arc::new(RwLock::new(outline)),
         });
@@ -61,7 +58,6 @@ pub fn get_shape_stroke_outline_regions(
     let mut centerline: Option<Path> = None;
     let mut style: Option<StrokeStyle> = None;
     let mut color: u32 = 0;
-    let mut alpha: f64 = 1.0;
     let mut pen_x: f64 = 0.0;
     let mut pen_y: f64 = 0.0;
     let mut deferred = false;
@@ -72,25 +68,27 @@ pub fn get_shape_stroke_outline_regions(
         let argument_count = commands[index + 1].as_number().unwrap_or(0.0) as usize;
         let argument_index = index + 2;
         index = argument_index + argument_count;
-        if name == "lineStyle" {
+        if name == "lineStyle" || name == "endStroke" {
             flush_outline(
                 &mut regions,
                 &mut deferred,
                 &mut style,
                 &mut centerline,
                 color,
-                alpha,
             );
-            let thickness = number_at(commands, argument_index);
+            let thickness = if name == "endStroke" {
+                0.0
+            } else {
+                crate::shape_bounds::normalize_shape_stroke_width(number_at(commands, argument_index))
+            };
             if thickness > 0.0 {
                 color = number_at(commands, argument_index + 1) as u32;
-                alpha = number_at(commands, argument_index + 2);
                 let caps = commands
-                    .get(argument_index + 5)
+                    .get(argument_index + 4)
                     .and_then(|token| token.as_str())
                     .unwrap_or("none");
                 let joints = commands
-                    .get(argument_index + 6)
+                    .get(argument_index + 5)
                     .and_then(|token| token.as_str())
                     .unwrap_or("round");
                 style = Some(StrokeStyle {
@@ -98,7 +96,7 @@ pub fn get_shape_stroke_outline_regions(
                     dash: Some(Vec::new()),
                     dash_offset: Some(0.0),
                     join: Some(stroke_join(joints)),
-                    miter_limit: Some(number_at(commands, argument_index + 7)),
+                    miter_limit: Some(number_at(commands, argument_index + 6)),
                     width: Some(thickness),
                 });
                 centerline = Some(flight_path::contract::create_path(Some(
@@ -136,7 +134,6 @@ pub fn get_shape_stroke_outline_regions(
         &mut style,
         &mut centerline,
         color,
-        alpha,
     );
     return if deferred { None } else { Some(regions) };
 }

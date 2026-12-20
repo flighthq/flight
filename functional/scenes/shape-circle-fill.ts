@@ -42,14 +42,14 @@ const { render, width } = await createFunctionalTarget({
 const root = createDisplayObject();
 
 const redCircle = createShape();
-appendShapeBeginFill(redCircle, 0xff0000ff, 1);
+appendShapeBeginFill(redCircle, 0xff0000ff);
 appendShapeCircle(redCircle, 150, 150, 80);
 appendShapeEndFill(redCircle);
 invalidateNodeAppearance(redCircle);
 addNodeChild(root, redCircle);
 
 const blueCircle = createShape();
-appendShapeBeginFill(blueCircle, 0x0000ffff, 1);
+appendShapeBeginFill(blueCircle, 0x0000ffff);
 appendShapeCircle(blueCircle, 350, 150, 60);
 appendShapeEndFill(blueCircle);
 invalidateNodeAppearance(blueCircle);

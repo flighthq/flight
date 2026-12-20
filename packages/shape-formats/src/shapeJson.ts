@@ -9,6 +9,7 @@ import {
   appendShapeDrawTriangles,
   appendShapeEllipse,
   appendShapeEndFill,
+  appendShapeEndStroke,
   appendShapeLineTextureStyle,
   appendShapeLineGradientStyle,
   appendShapeLineStyle,
@@ -248,9 +249,18 @@ const SHAPE_COMMAND_APPENDERS: Readonly<Record<string, ShapeCommandAppender>> = 
   drawRoundedRectangle: appendShapeRoundedRectangle,
   drawTriangles: appendShapeDrawTriangles,
   endFill: appendShapeEndFill,
+  endStroke: appendShapeEndStroke,
   lineTextureStyle: appendShapeLineTextureStyle,
-  lineGradientStyle: appendShapeLineGradientStyle,
-  lineStyle: appendShapeLineStyle,
+  lineGradientStyle: (shape, ...args) => {
+    const [width, type, colors, ratios, matrix, spread, interpolation, focal, pixelHinting, scaleMode, caps, joints, miterLimit] = args;
+    appendShapeLineGradientStyle(shape, width, type, colors, ratios, matrix, spread, interpolation, focal, {
+      pixelHinting, scaleMode, caps, joints, miterLimit,
+    });
+  },
+  lineStyle: (shape, ...args) => {
+    const [width, color, pixelHinting, scaleMode, caps, joints, miterLimit] = args;
+    appendShapeLineStyle(shape, width, color, { pixelHinting, scaleMode, caps, joints, miterLimit });
+  },
   lineTo: appendShapeLineTo,
   moveTo: appendShapeMoveTo,
 };

@@ -63,19 +63,19 @@ const root = createDisplayObject();
 addNodeChild(root, cameraRoot);
 
 const redCircle = createShape();
-appendShapeBeginFill(redCircle, 0xff0000ff, 1);
+appendShapeBeginFill(redCircle, 0xff0000ff);
 appendShapeCircle(redCircle, 200, 200, RADIUS);
 appendShapeEndFill(redCircle);
 addNodeChild(cameraRoot, redCircle);
 
 const blueCircle = createShape();
-appendShapeBeginFill(blueCircle, 0x0000ffff, 1);
+appendShapeBeginFill(blueCircle, 0x0000ffff);
 appendShapeCircle(blueCircle, 100, 100, RADIUS);
 appendShapeEndFill(blueCircle);
 addNodeChild(cameraRoot, blueCircle);
 
 const greenCircle = createShape();
-appendShapeBeginFill(greenCircle, 0x00ff00ff, 1);
+appendShapeBeginFill(greenCircle, 0x00ff00ff);
 appendShapeCircle(greenCircle, 300, 300, RADIUS);
 appendShapeEndFill(greenCircle);
 addNodeChild(cameraRoot, greenCircle);

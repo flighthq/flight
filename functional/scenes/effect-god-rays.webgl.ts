@@ -109,7 +109,7 @@ const logicalHeight = height / scale;
 
 // Bright core at the light center (centerX 0.5, centerY 0.4 in render.*.ts).
 const core = createShape();
-appendShapeBeginFill(core, 0xffffffff, 1);
+appendShapeBeginFill(core, 0xffffffff);
 appendShapeRectangle(core, -40, -40, 80, 80);
 appendShapeEndFill(core);
 core.x = logicalWidth * 0.5;
@@ -119,7 +119,7 @@ addNodeChild(root, core);
 const colors = [0xfff05cff, 0x5cffe0ff, 0xff5ce0ff, 0xffd45cff];
 for (let i = 0; i < colors.length; i++) {
   const shape = createShape();
-  appendShapeBeginFill(shape, colors[i], 1);
+  appendShapeBeginFill(shape, colors[i]);
   appendShapeRectangle(shape, -50, -50, 100, 100);
   appendShapeEndFill(shape);
   const angle = (i / colors.length) * Math.PI * 2;

@@ -99,7 +99,7 @@ const root = createDisplayObject();
 root.scaleX = scale;
 root.scaleY = scale;
 const square = createShape();
-appendShapeBeginFill(square, 0xffffffff, 1);
+appendShapeBeginFill(square, 0xffffffff);
 appendShapeRectangle(square, 0, 0, 200, 200);
 appendShapeEndFill(square);
 square.x = 300;

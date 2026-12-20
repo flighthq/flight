@@ -38,7 +38,7 @@ mod canvas_draw_triangles {
         let canvas = create_test_canvas(20.0, 20.0);
         let mut state = triangle_state();
         let shape = create_test_shape();
-        append_shape_begin_fill(&shape, 0xff0000ff, Some(0.5));
+        append_shape_begin_fill(&shape, 0xff000080);
         let mut both = CLOCKWISE.to_vec();
         both.extend(COUNTER_CLOCKWISE);
         append_shape_draw_triangles(&shape, &both, None, None, None);
@@ -55,7 +55,7 @@ mod canvas_draw_triangles {
         let canvas = create_test_canvas(20.0, 20.0);
         let mut state = triangle_state();
         let shape = create_test_shape();
-        append_shape_begin_fill(&shape, 0xff0000ff, Some(0.5));
+        append_shape_begin_fill(&shape, 0xff000080);
         let mut both = CLOCKWISE.to_vec();
         both.extend(COUNTER_CLOCKWISE);
         append_shape_draw_triangles(&shape, &both, None, None, Some(TriangleCulling::Positive));
@@ -68,7 +68,7 @@ mod canvas_draw_triangles {
         let canvas = create_test_canvas(20.0, 20.0);
         let mut state = triangle_state();
         let shape = create_test_shape();
-        append_shape_begin_fill(&shape, 0x00ff00ff, Some(0.5));
+        append_shape_begin_fill(&shape, 0x00ff0080);
         append_shape_draw_triangles(&shape, &[0.0, 0.0, 10.0, 0.0, 0.0, 10.0], None, None, None);
         // Overlaps the triangle: as a separate fill it composites over it rather than merging.
         append_shape_rectangle(&shape, 0.0, 0.0, 4.0, 4.0);
@@ -84,7 +84,7 @@ mod canvas_draw_triangles {
         let canvas = create_test_canvas(20.0, 20.0);
         let mut state = create_test_render_state();
         let shape = create_test_shape();
-        append_shape_begin_fill(&shape, 0xff0000ff, Some(1.0));
+        append_shape_begin_fill(&shape, 0xff0000ff);
         append_shape_draw_triangles(&shape, &CLOCKWISE, None, None, None);
         render_test_shape(&canvas, &mut state, &shape);
         assert_eq!(get_test_pixel(&canvas, 3, 3), [0, 0, 0, 0]);
@@ -145,7 +145,7 @@ mod canvas_draw_triangles {
         let canvas = create_test_canvas(16.0, 16.0);
         let mut state = triangle_state();
         let shape = create_test_shape();
-        append_shape_begin_fill(&shape, 0xffffffff, Some(1.0));
+        append_shape_begin_fill(&shape, 0xffffffff);
         let mut vertices = Vec::new();
         for y in 0..3 {
             for x in 0..3 {

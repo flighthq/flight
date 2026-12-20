@@ -46,7 +46,7 @@ const { render, width } = await createFunctionalTarget({
 const root = createDisplayObject();
 
 const arc = createShape();
-appendShapeBeginFill(arc, 0xff0000ff, 1);
+appendShapeBeginFill(arc, 0xff0000ff);
 appendShapeMoveTo(arc, CX, CY);
 appendShapeLineTo(arc, CX + RADIUS, CY);
 appendShapeArc(arc, CX, CY, RADIUS, 0, Math.PI / 2);

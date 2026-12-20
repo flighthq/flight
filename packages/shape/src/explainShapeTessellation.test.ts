@@ -16,7 +16,7 @@ describe('explainShapeTessellation', () => {
     // because a translucent shape that fails to draw invites blaming the alpha.
     for (const alpha of [1, 0.25, 0]) {
       const shape = createShape();
-      appendShapeBeginFill(shape, 0xff0000ff, alpha);
+      appendShapeBeginFill(shape, (((0xff0000ff) & 0xffffff00) | Math.round(((0xff0000ff) & 255) * alpha)) >>> 0);
       appendShapeRectangle(shape, 0, 0, 50, 50);
       appendShapeEndFill(shape);
 
@@ -35,7 +35,7 @@ describe('explainShapeTessellation', () => {
 
   it('names the closed stroke that the default lane declines, and clears it for the opt-in lane', () => {
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 1);
+    appendShapeBeginFill(shape, 0xff0000ff);
     appendShapeLineStyle(shape, 2, 0x000000ff);
     appendShapeRectangle(shape, 0, 0, 50, 50);
     appendShapeEndFill(shape);
@@ -52,7 +52,7 @@ describe('explainShapeTessellation', () => {
 
   it('names a non-solid fill, which no stroke lane setting can rescue', () => {
     const shape = createShape();
-    appendShapeBeginGradientFill(shape, 'linear', [0xff0000ff, 0x0000ffff], [1, 1], [0, 255]);
+    appendShapeBeginGradientFill(shape, 'linear', [0xff0000ff, 0x0000ffff], [0, 255]);
     appendShapeRectangle(shape, 0, 0, 50, 50);
     appendShapeEndFill(shape);
 

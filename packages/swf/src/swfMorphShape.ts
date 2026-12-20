@@ -110,8 +110,8 @@ function createSwfMorphShapeNode(
     if (line === undefined) continue;
     appendMorphShapeLineStyle(
       shape,
-      { alpha: line.startAlpha, color: line.startColor, thickness: line.startWidth / TWIPS_PER_PIXEL },
-      { alpha: line.endAlpha, color: line.endColor, thickness: line.endWidth / TWIPS_PER_PIXEL },
+      { color: line.startColor, thickness: line.startWidth / TWIPS_PER_PIXEL },
+      { color: line.endColor, thickness: line.endWidth / TWIPS_PER_PIXEL },
       line.pixelHinting,
       'normal',
       line.caps,
@@ -134,8 +134,8 @@ function appendSwfMorphFillStyle(shape: MorphShape, fill: Readonly<SwfMorphFill>
   if (fill.gradientType === null) {
     appendMorphShapeBeginFill(
       shape,
-      { alpha: fill.startAlpha, color: fill.startColor },
-      { alpha: fill.endAlpha, color: fill.endColor },
+      { color: fill.startColor },
+      { color: fill.endColor },
     );
     return true;
   }
@@ -154,13 +154,11 @@ function appendSwfMorphFillStyle(shape: MorphShape, fill: Readonly<SwfMorphFill>
 // One decoded MORPHFILLSTYLE. A solid fill uses the colour pair; a gradient uses the endpoint pair; a
 // bitmap fill shares one texture and interpolates only its matrix.
 interface SwfMorphFill {
-  endAlpha: number;
   endColor: number;
   endGradient: MorphShapeGradientEndpoint | null;
   endTextureMatrix: Matrix;
   gradientType: GradientType | null;
   spreadMethod: SpreadMethod;
-  startAlpha: number;
   startColor: number;
   startGradient: MorphShapeGradientEndpoint | null;
   startTextureMatrix: Matrix;
@@ -169,13 +167,11 @@ interface SwfMorphFill {
 
 interface SwfMorphLine {
   caps: CapsStyle;
-  endAlpha: number;
   endColor: number;
   endWidth: number;
   joints: JointStyle;
   miterLimit: number;
   pixelHinting: boolean;
-  startAlpha: number;
   startColor: number;
   startWidth: number;
 }
@@ -206,12 +202,12 @@ function compareSwfMorphIndex(a: number, b: number): number {
   return a - b;
 }
 
-function readSwfMorphColor(reader: SwfReader): { alpha: number; color: number } {
+function readSwfMorphColor(reader: SwfReader): { color: number } {
   const red = reader.readUint8();
   const green = reader.readUint8();
   const blue = reader.readUint8();
   const alpha = reader.readUint8();
-  return { alpha: alpha / 0xff, color: ((red << 24) | (green << 16) | (blue << 8) | 0xff) >>> 0 };
+  return { color: ((red << 24) | (green << 16) | (blue << 8) | alpha) >>> 0 };
 }
 
 function readSwfMorphFillStyles(
@@ -243,9 +239,7 @@ function readSwfMorphFillStyle(
     const end = readSwfMorphColor(reader);
     if (!reader.valid) return null;
     return createSwfMorphFill({
-      endAlpha: end.alpha,
       endColor: end.color,
-      startAlpha: start.alpha,
       startColor: start.color,
     });
   }
@@ -261,20 +255,16 @@ function readSwfMorphFillStyle(
     if (!reader.valid || stops === 0 || stops > MAX_GRADIENT_STOPS) return null;
 
     const startColors: number[] = [];
-    const startAlphas: number[] = [];
     const startRatios: number[] = [];
     const endColors: number[] = [];
-    const endAlphas: number[] = [];
     const endRatios: number[] = [];
     for (let i = 0; i < stops; i++) {
       startRatios.push(reader.readUint8() / 0xff);
       const start = readSwfMorphColor(reader);
       startColors.push(start.color);
-      startAlphas.push(start.alpha);
       endRatios.push(reader.readUint8() / 0xff);
       const end = readSwfMorphColor(reader);
       endColors.push(end.color);
-      endAlphas.push(end.alpha);
     }
     // A focal gradient carries its focus per endpoint, and only in the version 2 form.
     const startFocal = type === FILL_FOCAL_GRADIENT && version >= 2 ? readSwfMorphFixed8(reader) : 0;
@@ -283,7 +273,6 @@ function readSwfMorphFillStyle(
 
     return createSwfMorphFill({
       endGradient: {
-        alphas: endAlphas,
         colors: endColors,
         focalPointRatio: endFocal,
         matrix: endMatrix,
@@ -291,7 +280,6 @@ function readSwfMorphFillStyle(
       },
       gradientType: type === FILL_LINEAR_GRADIENT ? 'linear' : 'radial',
       startGradient: {
-        alphas: startAlphas,
         colors: startColors,
         focalPointRatio: startFocal,
         matrix: startMatrix,
@@ -353,13 +341,11 @@ function readSwfMorphLineStyle(
     if (!reader.valid) return null;
     return {
       caps: 'round',
-      endAlpha: end.alpha,
       endColor: end.color,
       endWidth,
       joints: 'round',
       miterLimit: 3,
       pixelHinting: false,
-      startAlpha: start.alpha,
       startColor: start.color,
       startWidth,
     };
@@ -383,13 +369,11 @@ function readSwfMorphLineStyle(
     if (fill === null) return null;
     return {
       caps: resolveSwfMorphCapsStyle(startCaps),
-      endAlpha: fill.endAlpha,
       endColor: fill.endColor,
       endWidth,
       joints: resolveSwfMorphJointStyle(joinStyle),
       miterLimit,
       pixelHinting,
-      startAlpha: fill.startAlpha,
       startColor: fill.startColor,
       startWidth,
     };
@@ -400,13 +384,11 @@ function readSwfMorphLineStyle(
   if (!reader.valid) return null;
   return {
     caps: resolveSwfMorphCapsStyle(startCaps),
-    endAlpha: end.alpha,
     endColor: end.color,
     endWidth,
     joints: resolveSwfMorphJointStyle(joinStyle),
     miterLimit,
     pixelHinting,
-    startAlpha: start.alpha,
     startColor: start.color,
     startWidth,
   };
@@ -414,13 +396,11 @@ function readSwfMorphLineStyle(
 
 function createSwfMorphFill(overrides: Partial<SwfMorphFill>): SwfMorphFill {
   return {
-    endAlpha: 1,
     endColor: 0,
     endGradient: null,
     endTextureMatrix: createMatrix(),
     gradientType: null,
     spreadMethod: 'pad',
-    startAlpha: 1,
     startColor: 0,
     startGradient: null,
     startTextureMatrix: createMatrix(),

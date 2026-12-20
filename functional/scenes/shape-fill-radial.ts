@@ -54,17 +54,7 @@ const root = createDisplayObject();
 function radialCircle(cx: number, cy: number, focalPointRatio: number): void {
   const shape = createShape();
   const matrix = createGradientTransformMatrix(2 * RADIUS, 2 * RADIUS, 0, cx - RADIUS, cy - RADIUS);
-  appendShapeBeginGradientFill(
-    shape,
-    'radial',
-    [0xffffffff, 0x000000ff],
-    [1, 1],
-    [0, 255],
-    matrix,
-    'pad',
-    'rgb',
-    focalPointRatio,
-  );
+  appendShapeBeginGradientFill(shape, 'radial', [0xffffffff, 0x000000ff], [0, 255], matrix, 'pad', 'rgb', focalPointRatio);
   appendShapeCircle(shape, cx, cy, RADIUS);
   appendShapeEndFill(shape);
   addNodeChild(root, shape);

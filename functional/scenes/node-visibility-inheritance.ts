@@ -64,7 +64,7 @@ const visibleContainer = createDisplayObject();
 addNodeChild(root, visibleContainer);
 
 const visibleChild = createShape();
-appendShapeBeginFill(visibleChild, VISIBLE_FILL, 1);
+appendShapeBeginFill(visibleChild, VISIBLE_FILL);
 appendShapeRectangle(visibleChild, VISIBLE_CHILD_X, VISIBLE_CHILD_Y, SHAPE_W, SHAPE_H);
 appendShapeEndFill(visibleChild);
 addNodeChild(visibleContainer, visibleChild);
@@ -77,7 +77,7 @@ invalidateNodeAppearance(hiddenContainer);
 addNodeChild(root, hiddenContainer);
 
 const hiddenChild = createShape();
-appendShapeBeginFill(hiddenChild, HIDDEN_FILL, 1);
+appendShapeBeginFill(hiddenChild, HIDDEN_FILL);
 appendShapeRectangle(hiddenChild, HIDDEN_CHILD_X, HIDDEN_CHILD_Y, SHAPE_W, SHAPE_H);
 appendShapeEndFill(hiddenChild);
 addNodeChild(hiddenContainer, hiddenChild);

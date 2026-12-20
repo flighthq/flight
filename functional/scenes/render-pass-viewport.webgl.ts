@@ -124,7 +124,7 @@ const root2D = createDisplayObject();
 root2D.scaleX = scale;
 root2D.scaleY = scale;
 const clippedShape = createShape();
-appendShapeBeginFill(clippedShape, 0xff8a24ff, 1);
+appendShapeBeginFill(clippedShape, 0xff8a24ff);
 appendShapeRectangle(clippedShape, 0, 0, 270, 220);
 appendShapeEndFill(clippedShape);
 setNode2DClip(clippedShape, createClipRegionFromRectangle({ height: 120, width: 160, x: 40, y: 40 }));

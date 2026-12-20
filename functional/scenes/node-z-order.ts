@@ -46,21 +46,21 @@ const { render, width } = await createFunctionalTarget({
 const root = createDisplayObject();
 
 const red = createShape();
-appendShapeBeginFill(red, 0xff0000ff, 1);
+appendShapeBeginFill(red, 0xff0000ff);
 appendShapeRectangle(red, 50, 50, SIZE, SIZE);
 appendShapeEndFill(red);
 invalidateNodeAppearance(red);
 addNodeChild(root, red);
 
 const green = createShape();
-appendShapeBeginFill(green, 0x00ff00ff, 1);
+appendShapeBeginFill(green, 0x00ff00ff);
 appendShapeRectangle(green, 90, 90, SIZE, SIZE);
 appendShapeEndFill(green);
 invalidateNodeAppearance(green);
 addNodeChild(root, green);
 
 const blue = createShape();
-appendShapeBeginFill(blue, 0x0000ffff, 1);
+appendShapeBeginFill(blue, 0x0000ffff);
 appendShapeRectangle(blue, 130, 130, SIZE, SIZE);
 appendShapeEndFill(blue);
 invalidateNodeAppearance(blue);

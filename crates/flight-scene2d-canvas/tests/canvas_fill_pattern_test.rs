@@ -20,7 +20,6 @@ fn render_gradient(gradient_type: GradientType, spread: SpreadMethod, width: f64
         &shape,
         gradient_type,
         &[0xff0000ff, 0x0000ffff],
-        &[1.0, 1.0],
         &[0.0, 255.0],
         Some(&matrix),
         Some(spread),
@@ -69,7 +68,6 @@ mod create_canvas_gradient_pattern {
         let canvas = create_test_canvas(20.0, 20.0);
         let context = get_test_context(&canvas);
         let stops = CanvasGradientStops {
-            alphas: &[1.0, 1.0],
             colors: &[4278190335.0, 65535.0],
             ratios: &[0.0, 255.0],
         };
@@ -139,7 +137,6 @@ mod create_canvas_gradient_pattern {
                 &shape,
                 GradientType::Linear,
                 &[0xff0000ff, 0x0000ffff],
-                &[1.0, 1.0],
                 &[0.0, 255.0],
                 Some(&matrix),
                 Some(spread),
@@ -182,13 +179,13 @@ mod get_canvas_shape_rgba_string {
     use super::*;
 
     #[test]
-    fn multiplies_the_packed_alpha_by_the_fill_alpha() {
+    fn reads_the_packed_alpha_byte() {
         assert_eq!(
-            get_canvas_shape_rgba_string(0xff8000ff, 0.5),
-            "rgba(255,128,0,0.5)"
+            get_canvas_shape_rgba_string(0xff800080),
+            "rgba(255,128,0,0.5019607843137255)"
         );
         assert_eq!(
-            get_canvas_shape_rgba_string(0x00000000, 1.0),
+            get_canvas_shape_rgba_string(0x00000000),
             "rgba(0,0,0,0)"
         );
     }

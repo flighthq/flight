@@ -20,7 +20,6 @@ fn create_default_shape_command_schemas() -> KindMap<ShapeCommandSchema> {
     let gradient_arguments = vec![
         argument("gradientType", ShapeCommandSchemaArgumentType::String),
         argument("colors", ShapeCommandSchemaArgumentType::Numbers),
-        argument("alphas", ShapeCommandSchemaArgumentType::Numbers),
         argument("ratios", ShapeCommandSchemaArgumentType::Numbers),
         argument("matrix", ShapeCommandSchemaArgumentType::MatrixOrNull),
         argument("spreadMethod", ShapeCommandSchemaArgumentType::String),
@@ -38,13 +37,12 @@ fn create_default_shape_command_schemas() -> KindMap<ShapeCommandSchema> {
         definition("beginTextureFill", 1, texture_arguments.clone()),
         definition(
             "beginFill",
-            0,
+            1,
             vec![
                 argument("color", ShapeCommandSchemaArgumentType::Number),
-                argument("alpha", ShapeCommandSchemaArgumentType::Number),
             ],
         ),
-        definition("beginGradientFill", 4, gradient_arguments.clone()),
+        definition("beginGradientFill", 3, gradient_arguments.clone()),
         definition(
             "cubicCurveTo",
             6,
@@ -128,14 +126,25 @@ fn create_default_shape_command_schemas() -> KindMap<ShapeCommandSchema> {
         ),
         definition("endFill", 0, Vec::new()),
         definition("lineTextureStyle", 1, texture_arguments),
-        definition("lineGradientStyle", 4, gradient_arguments),
+        definition("endStroke", 0, Vec::new()),
+        definition("lineGradientStyle", 4, {
+            let mut args = vec![argument("thickness", ShapeCommandSchemaArgumentType::Number)];
+            args.extend(gradient_arguments);
+            args.extend([
+                argument("pixelHinting", ShapeCommandSchemaArgumentType::Boolean),
+                argument("scaleMode", ShapeCommandSchemaArgumentType::String),
+                argument("caps", ShapeCommandSchemaArgumentType::String),
+                argument("joints", ShapeCommandSchemaArgumentType::String),
+                argument("miterLimit", ShapeCommandSchemaArgumentType::Number),
+            ]);
+            args
+        }),
         definition(
             "lineStyle",
-            0,
+            2,
             vec![
                 argument("thickness", ShapeCommandSchemaArgumentType::Number),
                 argument("color", ShapeCommandSchemaArgumentType::Number),
-                argument("alpha", ShapeCommandSchemaArgumentType::Number),
                 argument("pixelHinting", ShapeCommandSchemaArgumentType::Boolean),
                 argument("scaleMode", ShapeCommandSchemaArgumentType::String),
                 argument("caps", ShapeCommandSchemaArgumentType::String),

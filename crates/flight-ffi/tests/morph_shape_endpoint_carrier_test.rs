@@ -58,3 +58,20 @@ fn morph_shape_paint_endpoints_have_owned_carriers() {
         assert!(census.lines().any(|actual| actual == row), "missing {row}");
     }
 }
+
+#[test]
+fn packed_shape_paints_are_reachable_without_alpha_carriers() {
+    let header = generated("flight_ffi.h");
+    for name in [
+        "flight_append_shape_begin_fill",
+        "flight_append_shape_begin_gradient_fill",
+        "flight_append_shape_line_style",
+        "flight_append_shape_line_gradient_style",
+        "flight_append_shape_end_stroke",
+    ] {
+        let start = header.find(&format!("{name}(")).expect(name);
+        let declaration = header[start..].split(';').next().unwrap();
+        assert!(!declaration.contains("alpha"), "{declaration}");
+    }
+    assert!(!header.contains("flight_set_morph_shape_gradient_endpoint_alphas("));
+}

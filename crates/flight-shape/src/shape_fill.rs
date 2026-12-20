@@ -186,10 +186,8 @@ fn arg(commands: &[ShapeCommandToken], index: usize) -> f64 {
     return number(commands, index);
 }
 
-// flight-lint: allow(f32) alpha is a normalized opacity factor, not spatial data
-fn fill_region(path: Path, color: u32, alpha: f64) -> ShapeFillRegion {
+fn fill_region(path: Path, color: u32) -> ShapeFillRegion {
     return ShapeFillRegion {
-        alpha: alpha as f32,
         color,
         path: Arc::new(RwLock::new(path)),
     };
@@ -214,7 +212,6 @@ pub fn get_shape_fill_regions(commands: &[ShapeCommandToken]) -> Option<Vec<Shap
     let mut regions: Vec<ShapeFillRegion> = Vec::new();
     let mut path: Option<Path> = None;
     let mut color: u32 = 0;
-    let mut alpha: f64 = 1.0;
     let winding = PathWinding::NonZero;
     let mut index = 0;
     while index < commands.len() {
@@ -226,11 +223,10 @@ pub fn get_shape_fill_regions(commands: &[ShapeCommandToken]) -> Option<Vec<Shap
             "beginFill" => {
                 if let Some(current) = path.take() {
                     if !current.commands.is_empty() {
-                        regions.push(fill_region(current, color, alpha));
+                        regions.push(fill_region(current, color));
                     }
                 }
                 color = number(commands, a) as u32;
-                alpha = number(commands, a + 1);
                 let mut next = create_path(Some(flight_path::PathWinding::NonZero));
                 next.winding = winding;
                 path = Some(next);
@@ -238,7 +234,7 @@ pub fn get_shape_fill_regions(commands: &[ShapeCommandToken]) -> Option<Vec<Shap
             "endFill" => {
                 if let Some(current) = path.take() {
                     if !current.commands.is_empty() {
-                        regions.push(fill_region(current, color, alpha));
+                        regions.push(fill_region(current, color));
                     }
                 }
             }
@@ -251,7 +247,7 @@ pub fn get_shape_fill_regions(commands: &[ShapeCommandToken]) -> Option<Vec<Shap
     }
     if let Some(current) = path.take() {
         if !current.commands.is_empty() {
-            regions.push(fill_region(current, color, alpha));
+            regions.push(fill_region(current, color));
         }
     }
     return Some(regions);

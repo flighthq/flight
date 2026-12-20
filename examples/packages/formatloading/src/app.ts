@@ -161,7 +161,7 @@ if (geometry !== undefined) {
   }
 }
 if (projected.length === 3) {
-  appendShapeBeginFill(gltfShape, 0x3478c9ff, 0.75);
+  appendShapeBeginFill(gltfShape, 0x3478c9bf);
   appendShapeMoveTo(gltfShape, projected[0].x, projected[0].y);
   appendShapeLineTo(gltfShape, projected[1].x, projected[1].y);
   appendShapeLineTo(gltfShape, projected[2].x, projected[2].y);
@@ -196,7 +196,7 @@ appendShapeEndFill(atlasShape);
 const frameColors = [0xf08a5dff, 0xf9c74fff, 0x9b5de5ff];
 for (let i = 0; i < spritesheet.frames.length; i++) {
   const frame = spritesheet.frames[i];
-  appendShapeBeginFill(atlasShape, frameColors[i], 0.88);
+  appendShapeBeginFill(atlasShape, (((frameColors[i]) & 0xffffff00) | Math.round(((frameColors[i]) & 255) * 0.88)) >>> 0);
   appendShapeRectangle(
     atlasShape,
     atlasX + frame.x * atlasScale,
@@ -205,7 +205,7 @@ for (let i = 0; i < spritesheet.frames.length; i++) {
     frame.height * atlasScale,
   );
   appendShapeEndFill(atlasShape);
-  appendShapeLineStyle(atlasShape, 1, 0xffffffff, 0.55);
+  appendShapeLineStyle(atlasShape, 1, 0xffffff8c);
   appendShapeRectangle(
     atlasShape,
     atlasX + frame.x * atlasScale,

@@ -73,7 +73,7 @@ for (const [kind, renderer] of registries.nodeRenderers) {
 
 const root = createDisplayObject();
 const shape = createShape();
-appendShapeBeginFill(shape, 0xff4d67ff, 1);
+appendShapeBeginFill(shape, 0xff4d67ff);
 appendShapeRectangle(shape, 0, 0, 120, 90);
 appendShapeEndFill(shape);
 invalidateNodeAppearance(shape);

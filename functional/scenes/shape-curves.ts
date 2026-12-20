@@ -49,7 +49,7 @@ const { render, width } = await createFunctionalTarget({
 const root = createDisplayObject();
 
 const blob = createShape();
-appendShapeBeginFill(blob, FILL_COLOR, 1);
+appendShapeBeginFill(blob, FILL_COLOR);
 // Start at the right-most point and sweep clockwise with four cubic arcs back around to near the top,
 // then close the top with a quadratic curve through a control point pulled toward the center (a dimple).
 appendShapeMoveTo(blob, CX + R, CY);

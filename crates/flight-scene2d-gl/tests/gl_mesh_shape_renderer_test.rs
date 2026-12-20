@@ -20,7 +20,7 @@ use crate::gl_test_helper::{count_calls, create_gl_state, make_scene2d_proxy};
 
 fn solid_shape() -> Ref<Shape> {
     let shape = create_shape();
-    append_shape_begin_fill(&shape, 0x00cc00ff, None);
+    append_shape_begin_fill(&shape, 0x00cc00ff);
     append_shape_rectangle(&shape, 8.0, 8.0, 32.0, 24.0);
     append_shape_end_fill(&shape);
     return shape;
@@ -28,17 +28,7 @@ fn solid_shape() -> Ref<Shape> {
 
 fn gradient_shape() -> Ref<Shape> {
     let shape = create_shape();
-    append_shape_begin_gradient_fill(
-        &shape,
-        GradientType::Linear,
-        &[0xff0000ff, 0x0000ffff],
-        &[1.0, 1.0],
-        &[0.0, 255.0],
-        None,
-        None,
-        None,
-        None,
-    );
+    append_shape_begin_gradient_fill(&shape, GradientType::Linear, &[0xff0000ff, 0x0000ffff], &[0.0, 255.0], None, None, None, None);
     append_shape_rectangle(&shape, 8.0, 8.0, 32.0, 24.0);
     append_shape_end_fill(&shape);
     return shape;
@@ -118,7 +108,7 @@ mod gl_mesh_shape_renderer {
         let mut state = create_gl_state();
         enable_render_registries_guards(&mut state, None);
         let regionless = create_shape();
-        append_shape_begin_fill(&regionless, 0x00cc00ff, None);
+        append_shape_begin_fill(&regionless, 0x00cc00ff);
         append_shape_end_fill(&regionless);
         for shape in [create_shape(), regionless] {
             let proxy = make_shape_node(&mut state, shape, true);

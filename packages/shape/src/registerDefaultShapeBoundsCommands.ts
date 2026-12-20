@@ -6,6 +6,8 @@ import {
   defaultShapeBoundsDrawRectangle,
   defaultShapeBoundsDrawRoundedRectangle,
   defaultShapeBoundsFlush,
+  defaultShapeBoundsEndStroke,
+  defaultShapeBoundsLineGradientStyle,
   defaultShapeBoundsLineStyle,
   defaultShapeBoundsLineTo,
   defaultShapeBoundsMoveTo,
@@ -73,7 +75,8 @@ export function registerDefaultShapeBoundsCommands(): void {
     strokeBounds: defaultShapeBoundsFlush,
   });
   registerShapeBoundsCommand({ fillBounds: null, key: 'lineTextureStyle', strokeBounds: null });
-  registerShapeBoundsCommand({ fillBounds: null, key: 'lineGradientStyle', strokeBounds: null });
+  registerShapeBoundsCommand({ fillBounds: defaultShapeBoundsFlush, key: 'endStroke', strokeBounds: defaultShapeBoundsEndStroke });
+  registerShapeBoundsCommand({ fillBounds: defaultShapeBoundsFlush, key: 'lineGradientStyle', strokeBounds: defaultShapeBoundsLineGradientStyle });
   registerShapeBoundsCommand({
     fillBounds: defaultShapeBoundsFlush,
     key: 'lineStyle',

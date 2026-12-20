@@ -68,12 +68,12 @@ const root = createDisplayObject();
 
 const panel = createScale9Shape(GRID);
 // Outer frame fills the whole NATURAL box in the border color.
-appendShapeBeginFill(panel, BORDER_COLOR, 1);
+appendShapeBeginFill(panel, BORDER_COLOR);
 appendShapeRectangle(panel, 0, 0, NATURAL, NATURAL);
 appendShapeEndFill(panel);
 // Inner fill sits inside the frame, inset by BORDER on every side. Its rect lies on the scale9 center,
 // so it stretches with the panel; the surrounding BORDER ring is edge/corner slices that do not.
-appendShapeBeginFill(panel, FILL_COLOR, 1);
+appendShapeBeginFill(panel, FILL_COLOR);
 appendShapeRectangle(panel, BORDER, BORDER, NATURAL - BORDER * 2, NATURAL - BORDER * 2);
 appendShapeEndFill(panel);
 

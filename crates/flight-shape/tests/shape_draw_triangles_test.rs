@@ -12,9 +12,8 @@ const COUNTER_CLOCKWISE: [f64; 6] = [0.0, 0.0, 0.0, 10.0, 10.0, 0.0];
 fn red() -> Vec<ShapeCommandToken> {
     return vec![
         string("beginFill"),
-        number(2.0),
-        number(f64::from(0xff0000ffu32)),
-        number(0.5),
+        number(1.0),
+        number(f64::from(0xff000080u32)),
     ];
 }
 
@@ -311,7 +310,7 @@ mod expand_shape_draw_triangles_commands {
         assert!(get_shape_fill_regions(&condensed).is_none());
         let regions = get_shape_fill_regions(&expand(&condensed)).unwrap();
         assert_eq!(regions.len(), 2);
-        assert!(regions.iter().all(|region| region.alpha == 0.5));
+        assert!(regions.iter().all(|region| region.color == 0xff000080));
     }
 }
 
@@ -408,7 +407,7 @@ mod shape_draw_triangles_bounds_command {
         let state = shape.read().unwrap().data.bounds_state.clone();
         register_default_shape_bounds_commands(&state);
         register_shape_draw_triangles(&state);
-        append_shape_begin_fill(&shape, 0xff0000ff, Some(1.0));
+        append_shape_begin_fill(&shape, 0xff0000ff);
         append_shape_draw_triangles(
             &shape,
             &[

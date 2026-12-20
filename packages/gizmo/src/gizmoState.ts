@@ -384,7 +384,7 @@ function createGizmoHandles(handleRoot: Node2D): GizmoHandle[] {
 }
 
 function drawGizmoAxis(shape: Shape, color: number, endX: number, endY: number): void {
-  appendShapeLineStyle(shape, 2, color, 1, false, 'none');
+  appendShapeLineStyle(shape, 2, color, { pixelHinting: false, scaleMode: 'none' });
   appendShapeMoveTo(
     shape,
     endX === 0 ? 0 : Math.sign(endX) * handleCenterSize,
@@ -433,7 +433,7 @@ function drawGizmoHandle(shape: Shape, kind: GizmoHandleKind): void {
       );
       break;
     case 'translate-xy':
-      appendShapeBeginFill(shape, centerColor, 0.9);
+      appendShapeBeginFill(shape, (((centerColor) & 0xffffff00) | Math.round(((centerColor) & 255) * 0.9)) >>> 0);
       appendShapeRectangle(shape, -handleCenterSize, -handleCenterSize, handleCenterSize * 2, handleCenterSize * 2);
       appendShapeEndFill(shape);
       setNodeHitArea(
@@ -454,7 +454,7 @@ function drawGizmoHandle(shape: Shape, kind: GizmoHandleKind): void {
       setNodeHitArea(shape, createRectangle(-hitThickness, -hitThickness, hitThickness * 2, hitThickness * 2));
       break;
     case 'scale-xy':
-      appendShapeBeginFill(shape, centerColor, 0.9);
+      appendShapeBeginFill(shape, (((centerColor) & 0xffffff00) | Math.round(((centerColor) & 255) * 0.9)) >>> 0);
       appendShapeRectangle(shape, -scaleBoxSize / 2, -scaleBoxSize / 2, scaleBoxSize, scaleBoxSize);
       appendShapeEndFill(shape);
       setNodeHitArea(shape, createRectangle(-hitThickness, -hitThickness, hitThickness * 2, hitThickness * 2));
@@ -464,7 +464,7 @@ function drawGizmoHandle(shape: Shape, kind: GizmoHandleKind): void {
 
 function drawGizmoRotateHandle(shape: Shape, radius: number): void {
   clearShapeCommands(shape);
-  appendShapeLineStyle(shape, 3, rotateColor, 1, false, 'none');
+  appendShapeLineStyle(shape, 3, rotateColor, { pixelHinting: false, scaleMode: 'none' });
   appendShapeCircle(shape, 0, 0, radius);
   setNodeHitArea(shape, createRectangle(-radius - 6, -radius - 6, radius * 2 + 12, radius * 2 + 12));
 }
@@ -662,14 +662,7 @@ function updateGizmoOutline<NodeType extends NodeAny>(runtime: GizmoRuntime<Node
   points[6] = runtime.scratchPoint.x;
   points[7] = runtime.scratchPoint.y;
   clearShapeCommands(runtime.outline);
-  appendShapeLineStyle(
-    runtime.outline,
-    1,
-    (runtime.outlineColor >>> 8) & 0xffffff,
-    (runtime.outlineColor & 0xff) / 0xff,
-    false,
-    'none',
-  );
+  appendShapeLineStyle(runtime.outline, 1, runtime.outlineColor, { pixelHinting: false, scaleMode: 'none' });
   appendShapeMoveTo(runtime.outline, points[0], points[1]);
   appendShapeLineTo(runtime.outline, points[2], points[3]);
   appendShapeLineTo(runtime.outline, points[4], points[5]);

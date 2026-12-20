@@ -280,7 +280,7 @@ fn append_rive_dash_interval(
 
 fn append_rive_fill_style(shape: &Ref<Shape>, paint: &RivePaint) {
     let Some(gradient) = &paint.gradient else {
-        append_shape_begin_fill(shape, paint.color, Some(paint.alpha));
+        append_shape_begin_fill(shape, flight_color::set_color_alpha(paint.color, (paint.alpha) as f32));
         return;
     };
     let matrix = create_rive_gradient_matrix(gradient);
@@ -291,8 +291,11 @@ fn append_rive_fill_style(shape: &Ref<Shape>, paint: &RivePaint) {
         } else {
             GradientType::Linear
         },
-        &gradient.colors,
-        &gradient.alphas,
+        &gradient.colors
+            .iter()
+            .zip(gradient.alphas.iter())
+            .map(|(&color, &alpha)| flight_color::set_color_alpha(color, alpha as f32))
+            .collect::<Vec<_>>(),
         &gradient.ratios,
         Some(&matrix),
         None,
@@ -359,44 +362,46 @@ fn append_rive_stroke_style(shape: &Ref<Shape>, paint: &RivePaint) {
     if paint.gradient.is_none() {
         append_shape_line_style(
             shape,
-            Some(stroke.thickness),
-            paint.color,
-            Some(paint.alpha),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(stroke.caps),
-            Some(stroke.joints),
-            None,
+            stroke.thickness,
+            flight_color::set_color_alpha(paint.color, (paint.alpha) as f32),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(stroke.caps),
+                joints: Some(stroke.joints),
+                ..Default::default()
+            }),
         );
         return;
     }
-    append_shape_line_style(
-        shape,
-        Some(stroke.thickness),
-        0x000000ff,
-        Some(1.0),
-        Some(false),
-        Some(LineScaleMode::Normal),
-        Some(stroke.caps),
-        Some(stroke.joints),
-        None,
-    );
+
     let gradient = paint.gradient.as_ref().expect("gradient style");
     let matrix = create_rive_gradient_matrix(gradient);
     append_shape_line_gradient_style(
         shape,
+        stroke.thickness,
         if gradient.radial {
             GradientType::Radial
         } else {
             GradientType::Linear
         },
-        &gradient.colors,
-        &gradient.alphas,
+        &gradient.colors
+            .iter()
+            .zip(gradient.alphas.iter())
+            .map(|(&color, &alpha)| flight_color::set_color_alpha(color, alpha as f32))
+            .collect::<Vec<_>>(),
         &gradient.ratios,
         Some(&matrix),
         None,
         None,
         None,
+        Some(&flight_shape::ShapeLineOptions {
+            pixel_hinting: Some(false),
+            scale_mode: Some(LineScaleMode::Normal),
+            caps: Some(stroke.caps),
+            joints: Some(stroke.joints),
+            ..Default::default()
+        }),
     );
 }
 

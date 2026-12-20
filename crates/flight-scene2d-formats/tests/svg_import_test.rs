@@ -390,11 +390,9 @@ mod create_scene2d_from_svg_document {
         let shape = child(&root, 0);
         let commands = shape_commands(&shape);
         let fill = command_index(&commands, "beginFill");
-        assert_eq!(token_number(&commands[fill + 2]) as u32, 0x008000ff);
-        assert_eq!(token_number(&commands[fill + 3]), 0.5);
+        assert_eq!(token_number(&commands[fill + 2]) as u32, 0x00800080);
         let stroke = command_index(&commands, "lineStyle");
-        assert_eq!(token_number(&commands[stroke + 3]) as u32, 0x0000ffff);
-        assert_eq!(token_number(&commands[stroke + 4]), 0.25);
+        assert_eq!(token_number(&commands[stroke + 3]) as u32, 0x0000ff40);
     }
 
     #[test]
@@ -658,7 +656,7 @@ fn gradient_colors(node: &NodeRef) -> Vec<u32> {
 fn gradient_matrix(node: &NodeRef) -> Matrix {
     let commands = shape_commands(node);
     let index = command_index(&commands, "beginGradientFill");
-    return match &commands[index + 6] {
+    return match &commands[index + 5] {
         ShapeCommandToken::Matrix(value) => value.clone(),
         _ => panic!("missing gradient matrix"),
     };

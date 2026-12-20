@@ -57,7 +57,12 @@ const root = createDisplayObject();
 
 function segment(y: number, caps: CapsStyle): void {
   const shape = createShape();
-  appendShapeLineStyle(shape, THICKNESS, 0xffffffff, 1, false, 'normal', caps, 'round', 3);
+  appendShapeLineStyle(
+    shape,
+    THICKNESS,
+    0xffffffff,
+    { pixelHinting: false, scaleMode: 'normal', caps, joints: 'round', miterLimit: 3 },
+  );
   appendShapeMoveTo(shape, SEG_X0, y);
   appendShapeLineTo(shape, SEG_X1, y);
   addNodeChild(root, shape);

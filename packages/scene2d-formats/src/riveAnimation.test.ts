@@ -83,7 +83,7 @@ describe('applyAnimationClipToRiveDocument', () => {
 
     expect(shape[field]).toBeCloseTo(expected, 3);
     expect(pathPoints(shape)[0][0]).toBeCloseTo(30, 3);
-    expect(fillPaint(shape).color).toBe(0x304050ff);
+    expect(fillPaint(shape).color).toBe(0x30405080);
     expect(fillPaint(shape).alpha).toBeCloseTo(0x80 / 0xff, 6);
   });
 
@@ -120,7 +120,7 @@ describe('applyAnimationClipToRiveDocument', () => {
 
     applyAnimationClipToRiveDocument(result.artboards[0].animations[0].clip, 0.5);
 
-    expect(fillPaint(shape).color).toBe(0x304050ff);
+    expect(fillPaint(shape).color).toBe(0x30405080);
     expect(fillPaint(shape).alpha).toBeCloseTo(0x80 / 0xff, 6);
   });
 
@@ -877,7 +877,7 @@ function pathPoints(shape: Shape): number[][] {
 function fillPaint(shape: Shape): { alpha: number; color: number } {
   const tokens = shape.data.commands as unknown[];
   const at = tokens.indexOf('beginFill');
-  return { alpha: tokens[at + 3] as number, color: tokens[at + 2] as number };
+  return { alpha: ((tokens[at + 2] as number) & 255) / 255, color: tokens[at + 2] as number };
 }
 
 function riveWithComposedAnimation(propertyKey: number, from: number, to: number): Uint8Array {

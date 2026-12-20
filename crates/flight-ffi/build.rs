@@ -20729,7 +20729,7 @@ fn generate_morph_shape_endpoint_support() -> &'static str {
 #[doc = "flight-ffi ownership|owned-return|flight_free_morph_shape_color_endpoint|flight_sdk::MorphShapeColorEndpoint"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_empty_morph_shape_color_endpoint() -> *mut flight_sdk::MorphShapeColorEndpoint {
-    Box::into_raw(Box::new(flight_sdk::MorphShapeColorEndpoint { alpha: None, color: 0 }))
+    Box::into_raw(Box::new(flight_sdk::MorphShapeColorEndpoint { color: 0 }))
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_morph_shape_color_endpoint(endpoint: *mut flight_sdk::MorphShapeColorEndpoint) {
@@ -20740,7 +20740,7 @@ pub unsafe extern "C" fn flight_free_morph_shape_color_endpoint(endpoint: *mut f
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_empty_morph_shape_gradient_endpoint() -> *mut flight_sdk::MorphShapeGradientEndpoint {
     Box::into_raw(Box::new(flight_sdk::MorphShapeGradientEndpoint {
-        alphas: Vec::new(), colors: Vec::new(), focal_point_ratio: None, matrix: None, ratios: Vec::new(),
+        colors: Vec::new(), focal_point_ratio: None, matrix: None, ratios: Vec::new(),
     }))
 }
 #[unsafe(no_mangle)]
@@ -20751,7 +20751,7 @@ pub unsafe extern "C" fn flight_free_morph_shape_gradient_endpoint(endpoint: *mu
 #[doc = "flight-ffi ownership|owned-return|flight_free_morph_shape_line_endpoint|flight_sdk::MorphShapeLineEndpoint"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_empty_morph_shape_line_endpoint() -> *mut flight_sdk::MorphShapeLineEndpoint {
-    Box::into_raw(Box::new(flight_sdk::MorphShapeLineEndpoint { alpha: None, color: 0, thickness: 0.0 }))
+    Box::into_raw(Box::new(flight_sdk::MorphShapeLineEndpoint { color: 0, thickness: 0.0 }))
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_free_morph_shape_line_endpoint(endpoint: *mut flight_sdk::MorphShapeLineEndpoint) {

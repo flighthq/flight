@@ -264,7 +264,7 @@ mod draw_gl_scale9_shape {
     fn returns_early_when_renderer_data_is_null() {
         let (mut state, _hosts) = create_gl_state_with_hosts();
         let shape = create_scale9_shape(&grid());
-        append_shape_begin_fill(&shape, 0xff0000ff, None);
+        append_shape_begin_fill(&shape, 0xff0000ff);
         append_shape_rectangle(&shape, 0.0, 0.0, 100.0, 100.0);
         let node: NodeRef = shape;
 

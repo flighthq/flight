@@ -53,14 +53,15 @@ mod stroke_source_parity {
         let shape = registered_shape(None);
         append_shape_line_style(
             &shape,
-            Some(thickness),
-            0x112233ff,
-            Some(0.5),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::None),
-            Some(join),
-            Some(6.0),
+            thickness,
+            0x11223380,
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::None),
+                joints: Some(join),
+                miter_limit: Some(6.0),
+            }),
         );
         append_shape_move_to(&shape, 0.0, 0.0);
         append_shape_line_to(&shape, 100.0, 0.0);
@@ -72,8 +73,7 @@ mod stroke_source_parity {
     fn resolves_a_solid_stroke_span_into_one_styled_centerline_with_color_and_alpha() {
         let regions = stroked_corner(JointStyle::Miter, 20.0).expect("solid");
         assert_eq!(regions.len(), 1);
-        assert_eq!(regions[0].color, 0x112233ff);
-        assert_eq!(regions[0].alpha, 0.5);
+        assert_eq!(regions[0].color, 0x11223380);
         assert_eq!(regions[0].style.width, Some(20.0));
         assert_eq!(regions[0].style.join, Some(StrokeJoin::Miter));
         assert_eq!(regions[0].style.cap, Some(flight_path::StrokeCap::Butt));
@@ -85,17 +85,7 @@ mod stroke_source_parity {
     #[test]
     fn resolves_elliptical_and_tangent_arcs_into_the_stroked_centerline() {
         let shape = registered_shape(None);
-        append_shape_line_style(
-            &shape,
-            Some(8.0),
-            0x112233ff,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_line_style(&shape, 8.0, 0x112233ff, None);
         append_shape_move_to(&shape, 0.0, 0.0);
         append_shape_elliptical_arc_to(&shape, 50.0, 25.0, 0.0, false, true, 100.0, 0.0);
         append_shape_tangent_arc_to(&shape, 150.0, 0.0, 150.0, 50.0, 10.0);
@@ -118,17 +108,7 @@ mod stroke_source_parity {
         let shape = registered_shape(None);
         append_shape_move_to(&shape, 0.0, 0.0);
         append_shape_tangent_arc_to(&shape, 100.0, 0.0, 100.0, 100.0, 20.0);
-        append_shape_line_style(
-            &shape,
-            Some(8.0),
-            0x112233ff,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_line_style(&shape, 8.0, 0x112233ff, None);
         append_shape_line_to(&shape, 100.0, 50.0);
         let regions = get_shape_stroke_regions(&tokens(&shape)).expect("solid");
         let path = regions[0].path.read().unwrap();
@@ -161,17 +141,7 @@ mod stroke_source_parity {
     #[test]
     fn emits_no_region_for_a_cleared_stroke_and_for_a_stroke_free_shape() {
         let cleared = registered_shape(None);
-        append_shape_line_style(
-            &cleared,
-            Some(0.0),
-            0x000000ff,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        );
+        flight_shape::append_shape_end_stroke(&cleared);
         append_shape_move_to(&cleared, 0.0, 0.0);
         append_shape_line_to(&cleared, 50.0, 0.0);
         let regions = get_shape_stroke_regions(&tokens(&cleared)).expect("solid");
@@ -188,27 +158,29 @@ mod stroke_source_parity {
         let shape = registered_shape(None);
         append_shape_line_style(
             &shape,
-            Some(10.0),
+            10.0,
             0xff0000ff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::None),
-            Some(JointStyle::Miter),
-            Some(6.0),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::None),
+                joints: Some(JointStyle::Miter),
+                miter_limit: Some(6.0),
+            }),
         );
         append_shape_move_to(&shape, 0.0, 0.0);
         append_shape_line_to(&shape, 50.0, 0.0);
         append_shape_line_style(
             &shape,
-            Some(4.0),
+            4.0,
             0x00ff00ff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::Round),
-            Some(JointStyle::Round),
-            Some(6.0),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::Round),
+                joints: Some(JointStyle::Round),
+                miter_limit: Some(6.0),
+            }),
         );
         append_shape_move_to(&shape, 0.0, 20.0);
         append_shape_line_to(&shape, 50.0, 20.0);
@@ -231,14 +203,15 @@ mod stroke_source_parity {
         let shape = registered_shape(None);
         append_shape_line_style(
             &shape,
-            Some(8.0),
+            8.0,
             0xff0000ff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::None),
-            Some(JointStyle::Miter),
-            Some(4.0),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::None),
+                joints: Some(JointStyle::Miter),
+                miter_limit: Some(4.0),
+            }),
         );
         append_shape_rectangle(&shape, 10.0, 10.0, 100.0, 50.0);
         let region = get_shape_stroke_regions(&tokens(&shape)).expect("solid")[0].clone();
@@ -251,14 +224,15 @@ mod stroke_source_parity {
         let shape = registered_shape(None);
         append_shape_line_style(
             &shape,
-            Some(6.0),
+            6.0,
             0x0000ffff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::None),
-            Some(JointStyle::Miter),
-            Some(4.0),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::None),
+                joints: Some(JointStyle::Miter),
+                miter_limit: Some(4.0),
+            }),
         );
         append_shape_path(
             &shape,
@@ -281,14 +255,15 @@ mod stroke_source_parity {
         let shape = registered_shape(None);
         append_shape_line_style(
             &shape,
-            Some(6.0),
+            6.0,
             0x0000ffff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::None),
-            Some(JointStyle::Miter),
-            Some(4.0),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::None),
+                joints: Some(JointStyle::Miter),
+                miter_limit: Some(4.0),
+            }),
         );
         append_shape_polygon(&shape, &[0.0, 0.0, 50.0, 0.0, 25.0, 40.0]);
         let region = get_shape_stroke_regions(&tokens(&shape)).expect("solid")[0].clone();
@@ -301,14 +276,15 @@ mod stroke_source_parity {
         let shape = registered_shape(None);
         append_shape_line_style(
             &shape,
-            Some(6.0),
+            6.0,
             0x0000ffff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::None),
-            Some(JointStyle::Miter),
-            Some(4.0),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::None),
+                joints: Some(JointStyle::Miter),
+                miter_limit: Some(4.0),
+            }),
         );
         append_shape_path(
             &shape,
@@ -333,14 +309,15 @@ mod stroke_source_parity {
         append_shape_rectangle(&shape, 0.0, 0.0, 100.0, 50.0);
         append_shape_line_style(
             &shape,
-            Some(6.0),
+            6.0,
             0xff0000ff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::None),
-            Some(JointStyle::Miter),
-            Some(4.0),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::None),
+                joints: Some(JointStyle::Miter),
+                miter_limit: Some(4.0),
+            }),
         );
         append_shape_move_to(&shape, 10.0, 80.0);
         append_shape_line_to(&shape, 90.0, 80.0);
@@ -370,17 +347,7 @@ mod stroke_source_parity {
     #[test]
     fn non_solid_stroke_is_true_only_for_gradient_or_bitmap_strokes() {
         let solid = registered_shape(None);
-        append_shape_line_style(
-            &solid,
-            Some(3.0),
-            0x000000ff,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_line_style(&solid, 3.0, 0x000000ff, None);
         assert!(!has_non_solid_shape_stroke(&tokens(&solid)));
         assert!(has_non_solid_shape_stroke(&[
             string("lineGradientStyle"),

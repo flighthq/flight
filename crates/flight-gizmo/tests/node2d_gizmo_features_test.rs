@@ -37,7 +37,7 @@ mod create_node2d_gizmo_features {
             n2d.x = 8.0;
             n2d.y = 9.0;
         }
-        append_shape_begin_fill(&node, 0xffffff, None);
+        append_shape_begin_fill(&node, 0xffffff);
         append_shape_rectangle(&node, 0.0, 0.0, 10.0, 20.0);
         append_shape_end_fill(&node);
         let root_ref: NodeRef = scene.read().unwrap().root.clone();

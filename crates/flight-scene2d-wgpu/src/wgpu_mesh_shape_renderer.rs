@@ -92,17 +92,17 @@ pub fn draw_wgpu_mesh_shape(
                         None,
                     ),
                     region.color,
-                    region.alpha,
+                    1.0,
                 ),
                 WgpuShapeMeshRegion::Stroke(region) => (
                     Some(tessellate_path(&region.path.read().unwrap(), None)),
                     region.color,
-                    region.alpha,
+                    1.0,
                 ),
                 WgpuShapeMeshRegion::Fill(region) => (
                     Some(tessellate_path(&region.path.read().unwrap(), None)),
                     region.color,
-                    region.alpha,
+                    1.0,
                 ),
             };
             let Some(mesh) = mesh else {

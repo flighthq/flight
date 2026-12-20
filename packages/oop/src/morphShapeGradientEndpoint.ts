@@ -21,10 +21,6 @@ export class MorphShapeGradientEndpoint extends Entity {
     throw new TypeError('Cannot create MorphShapeGradientEndpoint: the entity already has a different wrapper');
   }
 
-  get alphas(): readonly number[] {
-    return this.raw.alphas;
-  }
-
   get colors(): readonly number[] {
     return this.raw.colors;
   }

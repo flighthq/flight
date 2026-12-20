@@ -91,7 +91,7 @@ registerWgpuFunctionalTarget(state, screen, scale);
 
 function fillRectangle(x: number, y: number, width: number, height: number): Node2D {
   const shape = createShape();
-  appendShapeBeginFill(shape, 0xffffffff, 1);
+  appendShapeBeginFill(shape, 0xffffffff);
   appendShapeRectangle(shape, 0, 0, width, height);
   appendShapeEndFill(shape);
   shape.x = x;

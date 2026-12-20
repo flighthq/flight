@@ -4,12 +4,10 @@ import { invalidateContent } from '@flighthq/node/contract';
 import type { PathWinding } from '@flighthq/path/contract';
 import type { Texture } from '@flighthq/texture/contract';
 
-import type { CapsStyle } from './contract.shape-types.ts';
 import type {
   GradientType,
   InterpolationMethod,
-  JointStyle,
-  LineScaleMode,
+  ShapeLineOptions,
   Shape,
   ShapeCommandToken,
   SpreadMethod,
@@ -47,16 +45,17 @@ export function appendShapeArc(
   invalidateContent(shape);
 }
 
-export function appendShapeBeginFill(shape: Shape, color: number, alpha = 1): void {
-  shape.data.commands.push('beginFill', 2, color, alpha);
+/** Begins a fill with packed 0xRRGGBBAA. The stroke persists across fills. */
+export function appendShapeBeginFill(shape: Shape, color: number): void {
+  shape.data.commands.push('beginFill', 1, color);
   invalidateContent(shape);
 }
 
+/** Begins a gradient fill with packed 0xRRGGBBAA stops. */
 export function appendShapeBeginGradientFill(
   shape: Shape,
   gradientType: GradientType,
   colors: number[],
-  alphas: number[],
   ratios: number[],
   matrix: Matrix | null = null,
   spreadMethod: SpreadMethod = 'pad',
@@ -65,10 +64,9 @@ export function appendShapeBeginGradientFill(
 ): void {
   shape.data.commands.push(
     'beginGradientFill',
-    8,
+    7,
     gradientType,
     colors,
-    alphas,
     ratios,
     matrix,
     spreadMethod,
@@ -233,44 +231,66 @@ export function appendShapeEndFill(shape: Shape): void {
   invalidateContent(shape);
 }
 
+/** Ends the current stroke without changing the fill. */
+export function appendShapeEndStroke(shape: Shape): void {
+  shape.data.commands.push('endStroke', 0);
+  invalidateContent(shape);
+}
+
+/** Sets a gradient stroke with packed 0xRRGGBBAA stops. It persists across fills until changed or ended. */
 export function appendShapeLineGradientStyle(
   shape: Shape,
+  thickness: number,
   gradientType: GradientType,
   colors: number[],
-  alphas: number[],
   ratios: number[],
   matrix: Matrix | null = null,
   spreadMethod: SpreadMethod = 'pad',
   interpolationMethod: InterpolationMethod = 'rgb',
   focalPointRatio = 0,
+  options?: Readonly<ShapeLineOptions>,
 ): void {
   shape.data.commands.push(
     'lineGradientStyle',
-    8,
+    13,
+    thickness,
     gradientType,
     colors,
-    alphas,
     ratios,
     matrix,
     spreadMethod,
     interpolationMethod,
     focalPointRatio,
+    options?.pixelHinting ?? false,
+    options?.scaleMode ?? 'normal',
+    options?.caps ?? 'none',
+    options?.joints ?? 'round',
+    options?.miterLimit ?? 3,
   );
   invalidateContent(shape);
 }
 
+/**
+ * Sets a stroke with packed 0xRRGGBBAA color. It persists across fills until
+ * changed or ended by appendShapeEndStroke. Nonpositive widths render at one unit.
+ */
 export function appendShapeLineStyle(
   shape: Shape,
-  thickness = 1,
+  thickness: number,
   color: number,
-  alpha = 1,
-  pixelHinting = false,
-  scaleMode: LineScaleMode = 'normal',
-  caps: CapsStyle = 'none',
-  joints: JointStyle = 'round',
-  miterLimit = 3,
+  options?: Readonly<ShapeLineOptions>,
 ): void {
-  shape.data.commands.push('lineStyle', 8, thickness, color, alpha, pixelHinting, scaleMode, caps, joints, miterLimit);
+  shape.data.commands.push(
+    'lineStyle',
+    7,
+    thickness,
+    color,
+    options?.pixelHinting ?? false,
+    options?.scaleMode ?? 'normal',
+    options?.caps ?? 'none',
+    options?.joints ?? 'round',
+    options?.miterLimit ?? 3,
+  );
   invalidateContent(shape);
 }
 

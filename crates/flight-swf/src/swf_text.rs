@@ -276,7 +276,7 @@ fn swf_text_append_glyph_outline(
     offset_x: f64,
     offset_y: f64,
 ) {
-    append_shape_begin_fill(target, color, Some(1.0));
+    append_shape_begin_fill(target, color);
     let mut data_index = 0;
     for command in &glyph.commands {
         if *command == PathCommand::MOVE_TO as u8 {

@@ -68,6 +68,7 @@ export {
   canvasDrawRectangle,
   canvasDrawRoundedRectangle,
   canvasEndFill,
+  canvasEndStroke,
   canvasLineGradientStyle,
   canvasLineStyle,
   canvasLineTo,

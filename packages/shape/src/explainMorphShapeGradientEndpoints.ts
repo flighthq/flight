@@ -31,10 +31,10 @@ export function getMorphShapeGradientEndpointIssue(
   const startCount = start.colors.length;
   const endCount = end.colors.length;
   if (startCount === 0 || endCount === 0) return GradientEndpointIssueEmpty;
-  if (start.alphas.length !== startCount || start.ratios.length !== startCount) {
+  if (start.ratios.length !== startCount) {
     return GradientEndpointIssueStartComponents;
   }
-  if (end.alphas.length !== endCount || end.ratios.length !== endCount) {
+  if (end.ratios.length !== endCount) {
     return GradientEndpointIssueEndComponents;
   }
   if (startCount !== endCount) return GradientEndpointIssueStopCount;

@@ -49,12 +49,11 @@ describe('Shape', () => {
   describe('appendBeginFill', () => {
     it('passes its inputs to appendShapeBeginFill', () => {
       const inputColor = { sentinel: 'color' };
-      const inputAlpha = { sentinel: 'alpha' };
       const spy = vi.spyOn(shapeContract, 'appendShapeBeginFill').mockImplementation(() => undefined as never);
       const raw = {};
       const object = new Shape(raw as never);
-      object.appendBeginFill(inputColor as never, inputAlpha as never);
-      expect(spy).toHaveBeenLastCalledWith(raw, inputColor, inputAlpha);
+      object.appendBeginFill(inputColor as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputColor);
     });
   });
 
@@ -62,7 +61,6 @@ describe('Shape', () => {
     it('passes its inputs to appendShapeBeginGradientFill', () => {
       const inputGradientType = { sentinel: 'gradientType' };
       const inputColors = { sentinel: 'colors' };
-      const inputAlphas = { sentinel: 'alphas' };
       const inputRatios = { sentinel: 'ratios' };
       const inputMatrix = { sentinel: 'matrix' };
       const inputSpreadMethod = { sentinel: 'spreadMethod' };
@@ -74,7 +72,6 @@ describe('Shape', () => {
       object.appendBeginGradientFill(
         inputGradientType as never,
         inputColors as never,
-        inputAlphas as never,
         inputRatios as never,
         inputMatrix as never,
         inputSpreadMethod as never,
@@ -85,7 +82,6 @@ describe('Shape', () => {
         raw,
         inputGradientType,
         inputColors,
-        inputAlphas,
         inputRatios,
         inputMatrix,
         inputSpreadMethod,
@@ -232,7 +228,6 @@ describe('Shape', () => {
     it('passes its inputs to appendShapeLineGradientStyle', () => {
       const inputGradientType = { sentinel: 'gradientType' };
       const inputColors = { sentinel: 'colors' };
-      const inputAlphas = { sentinel: 'alphas' };
       const inputRatios = { sentinel: 'ratios' };
       const inputMatrix = { sentinel: 'matrix' };
       const inputSpreadMethod = { sentinel: 'spreadMethod' };
@@ -242,9 +237,9 @@ describe('Shape', () => {
       const raw = {};
       const object = new Shape(raw as never);
       object.appendLineGradientStyle(
+        2,
         inputGradientType as never,
         inputColors as never,
-        inputAlphas as never,
         inputRatios as never,
         inputMatrix as never,
         inputSpreadMethod as never,
@@ -253,52 +248,27 @@ describe('Shape', () => {
       );
       expect(spy).toHaveBeenLastCalledWith(
         raw,
+        2,
         inputGradientType,
         inputColors,
-        inputAlphas,
         inputRatios,
         inputMatrix,
         inputSpreadMethod,
         inputInterpolationMethod,
         inputFocalPointRatio,
+        undefined,
       );
     });
   });
 
   describe('appendLineStyle', () => {
-    it('passes its inputs to appendShapeLineStyle', () => {
-      const inputThickness = { sentinel: 'thickness' };
-      const inputColor = { sentinel: 'color' };
-      const inputAlpha = { sentinel: 'alpha' };
-      const inputPixelHinting = { sentinel: 'pixelHinting' };
-      const inputScaleMode = { sentinel: 'scaleMode' };
-      const inputCaps = { sentinel: 'caps' };
-      const inputJoints = { sentinel: 'joints' };
-      const inputMiterLimit = { sentinel: 'miterLimit' };
+    it('passes the stroke settings through unchanged', () => {
       const spy = vi.spyOn(shapeContract, 'appendShapeLineStyle').mockImplementation(() => undefined as never);
       const raw = {};
       const object = new Shape(raw as never);
-      object.appendLineStyle(
-        inputThickness as never,
-        inputColor as never,
-        inputAlpha as never,
-        inputPixelHinting as never,
-        inputScaleMode as never,
-        inputCaps as never,
-        inputJoints as never,
-        inputMiterLimit as never,
-      );
-      expect(spy).toHaveBeenLastCalledWith(
-        raw,
-        inputThickness,
-        inputColor,
-        inputAlpha,
-        inputPixelHinting,
-        inputScaleMode,
-        inputCaps,
-        inputJoints,
-        inputMiterLimit,
-      );
+      const options = { miterLimit: 4 };
+      object.appendLineStyle(2, 0x12345678, options);
+      expect(spy).toHaveBeenLastCalledWith(raw, 2, 0x12345678, options);
     });
   });
 

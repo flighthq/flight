@@ -144,7 +144,12 @@ describe('computeShapeLocalBoundsRectangle', () => {
 
   it('includes a miter point beyond the half-width endpoint envelope', () => {
     const shape = createShape();
-    appendShapeLineStyle(shape, 30, 0xffffffff, 1, false, 'normal', 'none', 'miter', 6);
+    appendShapeLineStyle(
+      shape,
+      30,
+      0xffffffff,
+      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'miter', miterLimit: 6 },
+    );
     appendShapeMoveTo(shape, -110, -110);
     appendShapeLineTo(shape, 0, 0);
     appendShapeLineTo(shape, 110, -110);
@@ -157,7 +162,12 @@ describe('computeShapeLocalBoundsRectangle', () => {
 
   it('bounds a closed rectangle stroke without applying the miter limit to every axis', () => {
     const shape = createShape();
-    appendShapeLineStyle(shape, 30, 0xffffffff, 1, false, 'normal', 'none', 'miter', 6);
+    appendShapeLineStyle(
+      shape,
+      30,
+      0xffffffff,
+      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'miter', miterLimit: 6 },
+    );
     appendShapeRectangle(shape, 0, 0, 100, 100);
     const out = createRectangle();
 
@@ -204,14 +214,14 @@ describe('copyShapeCommands', () => {
     const target = createMorphShape(createPathMorph(path, path)!);
     appendMorphShapeBeginFill(target, { color: 0x000000ff }, { color: 0xffffffff });
     const source = ((created) => {
-      Object.assign(created.data, { commands: ['beginFill', 2, 0x123456ff, 1] });
+      Object.assign(created.data, { commands: ['beginFill', 1, 0x123456ff] });
       return created;
     })(createShape());
 
     copyShapeCommands(target, source);
     setMorphShapeProgress(target, 1);
 
-    expect(target.data.commands).toStrictEqual(['beginFill', 2, 0x123456ff, 1]);
+    expect(target.data.commands).toStrictEqual(['beginFill', 1, 0x123456ff]);
     expect(target.data.paintBindings).toStrictEqual([]);
   });
 
@@ -247,7 +257,7 @@ describe('copyShapeCommands', () => {
     const source = createShape();
     source.data.commands.push('endFill', 0);
     const target = createShape();
-    target.data.commands.push('beginFill', 2, 0, 1);
+    target.data.commands.push('beginFill', 1, 0);
     const content = getNodeLocalContentRevision(target);
     copyShapeCommands(target, source);
     expect(target.data.commands).toHaveLength(2);
@@ -349,7 +359,7 @@ describe('getShapeCommandCount', () => {
 
   it('counts each command entry (not each flat array element)', () => {
     const shape = createShape();
-    shape.data.commands.push('beginFill', 2, 0xff0000ff, 1);
+    shape.data.commands.push('beginFill', 1, 0xff0000ff);
     shape.data.commands.push('drawRectangle', 4, 0, 0, 100, 100);
     shape.data.commands.push('endFill', 0);
     expect(getShapeCommandCount(shape)).toBe(3);

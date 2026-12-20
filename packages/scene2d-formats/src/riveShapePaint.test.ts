@@ -77,8 +77,7 @@ describe('appendRiveShapePaint', () => {
     const tokens = shape.data.commands as unknown[];
     const at = tokens.indexOf('beginFill');
 
-    expect(tokens[at + 2]).toBe(0xff8040ff);
-    expect(tokens[at + 3]).toBeCloseTo(0x80 / 255, 6);
+    expect(tokens[at + 2]).toBe(0xff804080);
   });
 
   it('falls back to the colour the format states when a solid colour omits it', () => {
@@ -226,11 +225,8 @@ describe('appendRiveShapePaint', () => {
     const at = tokens.indexOf('beginGradientFill');
 
     expect(tokens[at + 2]).toBe('linear');
-    expect(tokens[at + 3]).toEqual([0xff0000ff, 0x0000ffff]);
-    // Stop alpha times the gradient's own opacity, and Flight states the ratio out of 255.
-    expect((tokens[at + 4] as number[])[0]).toBeCloseTo(0.5, 6);
-    expect((tokens[at + 4] as number[])[1]).toBeCloseTo((0x80 / 255) * 0.5, 6);
-    expect(tokens[at + 5]).toEqual([0, 255]);
+    expect(tokens[at + 3]).toEqual([0xff000080, 0x0000ff40]);
+    expect(tokens[at + 4]).toEqual([0, 255]);
   });
 
   it('marks a radial gradient as radial', () => {
@@ -401,9 +397,9 @@ describe('appendRiveShapePaint', () => {
     const at = tokens.indexOf('lineStyle');
 
     expect(tokens[at + 2]).toBe(7);
-    expect(tokens[at + 6]).toBe('normal');
-    expect(tokens[at + 7]).toBe('round');
-    expect(tokens[at + 8]).toBe('bevel');
+    expect(tokens[at + 5]).toBe('normal');
+    expect(tokens[at + 6]).toBe('round');
+    expect(tokens[at + 7]).toBe('bevel');
   });
 });
 
@@ -474,12 +470,12 @@ function strokeWith(properties: Readonly<Record<number, number>>) {
 
 function capOf(shape: { data: { commands: unknown[] } }): unknown {
   const tokens = shape.data.commands;
-  return tokens[tokens.indexOf('lineStyle') + 7];
+  return tokens[tokens.indexOf('lineStyle') + 6];
 }
 
 function joinOf(shape: { data: { commands: unknown[] } }): unknown {
   const tokens = shape.data.commands;
-  return tokens[tokens.indexOf('lineStyle') + 8];
+  return tokens[tokens.indexOf('lineStyle') + 7];
 }
 
 function paintTokens(shape: { data: { commands: unknown[] } }): string[] {

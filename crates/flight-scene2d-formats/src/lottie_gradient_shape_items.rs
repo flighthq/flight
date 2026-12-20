@@ -7,7 +7,7 @@ use flight_importdiagnostics::contract::ImportDiagnosticDetailValue;
 use flight_path::contract::PathWinding;
 use flight_shape::contract::{
     CapsStyle, GradientType, JointStyle, LineScaleMode, append_shape_begin_gradient_fill,
-    append_shape_end_fill, append_shape_line_gradient_style, append_shape_line_style,
+    append_shape_end_fill, append_shape_line_gradient_style,
 };
 use serde_json::Value;
 
@@ -45,7 +45,6 @@ fn gradient_fill_painter(state: Arc<GradientState>) -> LottieShapePainter {
             state.count,
             state.opacity.read().unwrap()[0] / 100.0,
         );
-        let alphas = gradient.alphas.iter().copied().collect::<Vec<_>>();
         let ratios = gradient
             .ratios
             .iter()
@@ -57,8 +56,11 @@ fn gradient_fill_painter(state: Arc<GradientState>) -> LottieShapePainter {
         append_shape_begin_gradient_fill(
             shape,
             state.gradient_type,
-            &gradient.colors,
-            &alphas,
+            &gradient.colors
+                .iter()
+                .zip(gradient.alphas.iter())
+                .map(|(&color, &alpha)| flight_color::set_color_alpha(color, alpha as f32))
+                .collect::<Vec<_>>(),
             &ratios,
             Some(&matrix),
             None,
@@ -78,7 +80,6 @@ fn gradient_stroke_painter(state: Arc<GradientState>) -> LottieShapePainter {
             state.count,
             state.opacity.read().unwrap()[0] / 100.0,
         );
-        let alphas = gradient.alphas.iter().copied().collect::<Vec<_>>();
         let ratios = gradient
             .ratios
             .iter()
@@ -87,27 +88,28 @@ fn gradient_stroke_painter(state: Arc<GradientState>) -> LottieShapePainter {
             .collect::<Vec<_>>();
         let matrix =
             create_lottie_gradient_matrix(&state.start.read().unwrap(), &state.end.read().unwrap());
-        append_shape_line_style(
-            shape,
-            Some(state.width.read().unwrap()[0]),
-            0x000000ff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(state.caps),
-            Some(state.joints),
-            Some(state.miter_limit.read().unwrap()[0]),
-        );
+
         append_shape_line_gradient_style(
             shape,
+            state.width.read().unwrap()[0],
             state.gradient_type,
-            &gradient.colors,
-            &alphas,
+            &gradient.colors
+                .iter()
+                .zip(gradient.alphas.iter())
+                .map(|(&color, &alpha)| flight_color::set_color_alpha(color, alpha as f32))
+                .collect::<Vec<_>>(),
             &ratios,
             Some(&matrix),
             None,
             None,
             None,
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(state.caps),
+                joints: Some(state.joints),
+                miter_limit: Some(state.miter_limit.read().unwrap()[0]),
+            }),
         );
         append_lottie_dashed_shape_paths(paths, shape, None, &state.dash, state.dash_offset);
     });

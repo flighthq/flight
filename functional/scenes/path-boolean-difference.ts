@@ -54,7 +54,7 @@ differencePaths(result, martinezPathBooleanKernel, pathA, pathB);
 
 const root = createDisplayObject();
 const shape = createShape();
-appendShapeBeginFill(shape, 0xcc6600ff, 1);
+appendShapeBeginFill(shape, 0xcc6600ff);
 appendShapePath(shape, result.commands, result.data, result.winding);
 appendShapeEndFill(shape);
 invalidateNodeAppearance(shape);

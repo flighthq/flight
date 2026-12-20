@@ -191,7 +191,7 @@ function appendSwfGlyphOutline(
   offsetX: number,
   offsetY: number,
 ): void {
-  appendShapeBeginFill(target, color, 1);
+  appendShapeBeginFill(target, color);
   let dataIndex = 0;
   for (const command of glyph.commands) {
     if (command === PathCommand.MOVE_TO) {

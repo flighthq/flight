@@ -24,7 +24,7 @@ describe('createSwfTextShape', () => {
 
     // Two glyphs, each its own fill span, the second offset by the first's 600-twip advance (30px).
     expect(shape?.data.commands.filter((token) => token === 'beginFill')).toHaveLength(2);
-    expect(shape?.data.commands.slice(0, 8)).toEqual(['beginFill', 2, 0x00ff00ff, 1, 'moveTo', 2, 0, 0]);
+    expect(shape?.data.commands.slice(0, 7)).toEqual(['beginFill', 1, 0x00ff00ff, 'moveTo', 2, 0, 0]);
     const secondMove = shape!.data.commands.indexOf('moveTo', 8);
     expect(shape?.data.commands.slice(secondMove, secondMove + 4)).toEqual(['moveTo', 2, 30, 0]);
   });
@@ -38,7 +38,7 @@ describe('createSwfTextShape', () => {
 
     const shape = createSwfTextShape(writer.toReader(), 1, new Map([[1, boxFont(512)]]));
 
-    expect(shape?.data.commands.slice(4, 12)).toEqual(['moveTo', 2, 0, 0, 'lineTo', 2, 12.8, 0]);
+    expect(shape?.data.commands.slice(3, 11)).toEqual(['moveTo', 2, 0, 0, 'lineTo', 2, 12.8, 0]);
   });
 
   it('draws a version 3 glyph at the size its version 1 twin draws, on the finer grid', () => {
@@ -61,7 +61,7 @@ describe('createSwfTextShape', () => {
     const legacy = createSwfTextShape(writeText(1), 1, fonts);
     const modern = createSwfTextShape(writeText(3), 1, fonts);
 
-    expect(modern?.data.commands.slice(4, 12)).toEqual(['moveTo', 2, 0, 0, 'lineTo', 2, 12.8, 0]);
+    expect(modern?.data.commands.slice(3, 11)).toEqual(['moveTo', 2, 0, 0, 'lineTo', 2, 12.8, 0]);
     expect(modern?.data.commands).toEqual(legacy?.data.commands);
   });
 
@@ -144,7 +144,7 @@ describe('readSwfFontGlyphs', () => {
     const glyphs = readSwfFontGlyphs(new SwfReader(bytes, 0, bytes.length), 1);
 
     expect(glyphs).toHaveLength(1);
-    expect(glyphs![0]?.data.commands.slice(0, 4)).toEqual(['beginFill', 2, 0x000000ff, 1]);
+    expect(glyphs![0]?.data.commands.slice(0, 3)).toEqual(['beginFill', 1, 0x000000ff]);
   });
 
   it('reads a version 2 font through its declared glyph count and code-table offset', () => {
@@ -157,7 +157,7 @@ describe('readSwfFontGlyphs', () => {
     const glyphs = readSwfFontGlyphs(new SwfReader(bytes, 0, bytes.length), 2);
 
     expect(glyphs).toHaveLength(1);
-    expect(glyphs![0]?.data.commands.slice(0, 4)).toEqual(['beginFill', 2, 0x000000ff, 1]);
+    expect(glyphs![0]?.data.commands.slice(0, 3)).toEqual(['beginFill', 1, 0x000000ff]);
   });
 
   it('returns null for a font whose offset table runs past its tag', () => {

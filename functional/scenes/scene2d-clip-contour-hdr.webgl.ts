@@ -101,7 +101,7 @@ const logicalHeight = height / scale;
 
 const HALF = 150;
 const shape = createShape();
-appendShapeBeginFill(shape, 0x88ddffff, 1);
+appendShapeBeginFill(shape, 0x88ddffff);
 appendShapeRectangle(shape, -HALF, -HALF, HALF * 2, HALF * 2);
 appendShapeEndFill(shape);
 shape.x = logicalWidth / 2;

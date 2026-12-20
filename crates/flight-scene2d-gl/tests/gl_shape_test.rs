@@ -35,17 +35,7 @@ fn stroke_path_tessellator(
 }
 
 fn line_style(shape: &Ref<Shape>, thickness: f64, color: u32) {
-    append_shape_line_style(
-        shape,
-        Some(thickness),
-        color,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-    );
+    append_shape_line_style(shape, thickness, color, None);
 }
 
 fn closed_stroke_shape() -> Ref<Shape> {
@@ -59,17 +49,7 @@ fn closed_stroke_shape() -> Ref<Shape> {
 // with the 64x48 stubbed bounds).
 fn raster_shape() -> Ref<Shape> {
     let shape = create_shape();
-    append_shape_begin_gradient_fill(
-        &shape,
-        GradientType::Linear,
-        &[0xff0000ff, 0x0000ffff],
-        &[1.0, 1.0],
-        &[0.0, 255.0],
-        None,
-        None,
-        None,
-        None,
-    );
+    append_shape_begin_gradient_fill(&shape, GradientType::Linear, &[0xff0000ff, 0x0000ffff], &[0.0, 255.0], None, None, None, None);
     append_shape_rectangle(&shape, 0.0, 0.0, 64.0, 48.0);
     append_shape_end_fill(&shape);
     return shape;
@@ -120,7 +100,7 @@ mod draw_gl_shape {
         );
         register_gl_standard_material(&mut state);
         let shape = create_shape();
-        append_shape_begin_fill(&shape, 0x00cc00ff, None);
+        append_shape_begin_fill(&shape, 0x00cc00ff);
         let mut vertices = Vec::new();
         for y in 0..3 {
             for x in 0..3 {
@@ -150,8 +130,8 @@ mod draw_gl_shape {
         let (mut state, _hosts) = create_gl_state_with_hosts();
         register_gl_shape_rasterizer(&mut state, Some(noop_rasterizer()));
         let shape = create_shape();
-        append_shape_begin_fill(&shape, 0x00cc00ff, None);
-        line_style(&shape, 0.0, 0x000000ff);
+        append_shape_begin_fill(&shape, 0x00cc00ff);
+        flight_shape::append_shape_end_stroke(&shape);
         append_shape_rectangle(&shape, 8.0, 8.0, 32.0, 24.0);
         append_shape_end_fill(&shape);
         line_style(&shape, 4.0, 0xff0000ff);

@@ -57,6 +57,7 @@ src/lib.rs: pub use contract::ShapeCommandArgumentCursor;
 src/lib.rs: pub use contract::ShapeCommandToken;
 src/lib.rs: pub use contract::ShapeData;
 src/lib.rs: pub use contract::ShapeFillRegion;
+src/lib.rs: pub use contract::ShapeLineOptions;
 src/lib.rs: pub use contract::ShapeNode;
 src/lib.rs: pub use contract::ShapeScale9Grid;
 src/lib.rs: pub use contract::ShapeScale9Mapper;
@@ -82,6 +83,7 @@ src/lib.rs: pub use contract::append_shape_draw_triangles;
 src/lib.rs: pub use contract::append_shape_ellipse;
 src/lib.rs: pub use contract::append_shape_elliptical_arc_to;
 src/lib.rs: pub use contract::append_shape_end_fill;
+src/lib.rs: pub use contract::append_shape_end_stroke;
 src/lib.rs: pub use contract::append_shape_line_gradient_style;
 src/lib.rs: pub use contract::append_shape_line_style;
 src/lib.rs: pub use contract::append_shape_line_texture_style;
@@ -229,8 +231,8 @@ src/shape_bounds_registry.rs: pub fn unregister_shape_bounds_command(state: &Sha
 src/shape_command_geometry.rs: #[derive(Clone, Copy, Debug, Default, PartialEq)] pub struct ShapeGeometryEnd { pub x: f64, pub y: f64, }
 src/shape_command_geometry.rs: pub fn write_shape_geometry_command_end(out: &mut ShapeGeometryEnd, current_x: f64, current_y: f64, name: &str, commands: &[ShapeCommandToken], argument_index: usize,) -> bool
 src/shape_commands.rs: pub fn append_shape_arc<T: ShapeNode + 'static>(shape: &Ref<T>, center_x: f64, center_y: f64, radius: f64, start_angle: f64, end_angle: f64, anticlockwise: Option<bool>,)
-src/shape_commands.rs: pub fn append_shape_begin_fill<T: ShapeNode + 'static>(shape: &Ref<T>, color: u32, alpha: Option<f64>,)
-src/shape_commands.rs: pub fn append_shape_begin_gradient_fill<T: ShapeNode + 'static>(shape: &Ref<T>, gradient_type: GradientType, colors: &[u32], alphas: &[f64], ratios: &[f64], matrix: Option<&Matrix>, spread_method: Option<SpreadMethod>, interpolation_method: Option<InterpolationMethod>, focal_point_ratio: Option<f64>,)
+src/shape_commands.rs: pub fn append_shape_begin_fill<T: ShapeNode + 'static>(shape: &Ref<T>, color: u32)
+src/shape_commands.rs: pub fn append_shape_begin_gradient_fill<T: ShapeNode + 'static>(shape: &Ref<T>, gradient_type: GradientType, colors: &[u32], ratios: &[f64], matrix: Option<&Matrix>, spread_method: Option<SpreadMethod>, interpolation_method: Option<InterpolationMethod>, focal_point_ratio: Option<f64>,)
 src/shape_commands.rs: pub fn append_shape_begin_texture_fill<T: ShapeNode + 'static>(shape: &Ref<T>, texture: &Ref<Texture>, matrix: Option<&Matrix>,)
 src/shape_commands.rs: pub fn append_shape_circle<T: ShapeNode + 'static>(shape: &Ref<T>, center_x: f64, center_y: f64, radius: f64,)
 src/shape_commands.rs: pub fn append_shape_cubic_curve_to<T: ShapeNode + 'static>(shape: &Ref<T>, control_x1: f64, control_y1: f64, control_x2: f64, control_y2: f64, x: f64, y: f64,)
@@ -238,8 +240,9 @@ src/shape_commands.rs: pub fn append_shape_draw_triangles<T: ShapeNode + 'static
 src/shape_commands.rs: pub fn append_shape_ellipse<T: ShapeNode + 'static>(shape: &Ref<T>, center_x: f64, center_y: f64, radius_x: f64, radius_y: f64,)
 src/shape_commands.rs: pub fn append_shape_elliptical_arc_to<T: ShapeNode + 'static>(shape: &Ref<T>, radius_x: f64, radius_y: f64, x_axis_rotation: f64, large_arc: bool, sweep: bool, x: f64, y: f64,)
 src/shape_commands.rs: pub fn append_shape_end_fill<T: ShapeNode + 'static>(shape: &Ref<T>)
-src/shape_commands.rs: pub fn append_shape_line_gradient_style<T: ShapeNode + 'static>(shape: &Ref<T>, gradient_type: GradientType, colors: &[u32], alphas: &[f64], ratios: &[f64], matrix: Option<&Matrix>, spread_method: Option<SpreadMethod>, interpolation_method: Option<InterpolationMethod>, focal_point_ratio: Option<f64>,)
-src/shape_commands.rs: pub fn append_shape_line_style<T: ShapeNode + 'static>(shape: &Ref<T>, thickness: Option<f64>, color: u32, alpha: Option<f64>, pixel_hinting: Option<bool>, scale_mode: Option<LineScaleMode>, caps: Option<CapsStyle>, joints: Option<JointStyle>, miter_limit: Option<f64>,)
+src/shape_commands.rs: pub fn append_shape_end_stroke<T: ShapeNode + 'static>(shape: &Ref<T>)
+src/shape_commands.rs: pub fn append_shape_line_gradient_style<T: ShapeNode + 'static>(shape: &Ref<T>, thickness: f64, gradient_type: GradientType, colors: &[u32], ratios: &[f64], matrix: Option<&Matrix>, spread_method: Option<SpreadMethod>, interpolation_method: Option<InterpolationMethod>, focal_point_ratio: Option<f64>, options: Option<&ShapeLineOptions>,)
+src/shape_commands.rs: pub fn append_shape_line_style<T: ShapeNode + 'static>(shape: &Ref<T>, thickness: f64, color: u32, options: Option<&ShapeLineOptions>,)
 src/shape_commands.rs: pub fn append_shape_line_texture_style<T: ShapeNode + 'static>(shape: &Ref<T>, texture: &Ref<Texture>, matrix: Option<&Matrix>,)
 src/shape_commands.rs: pub fn append_shape_line_to<T: ShapeNode + 'static>(shape: &Ref<T>, x: f64, y: f64)
 src/shape_commands.rs: pub fn append_shape_move_to<T: ShapeNode + 'static>(shape: &Ref<T>, x: f64, y: f64)
@@ -261,8 +264,8 @@ src/shape_stroke.rs: pub fn has_non_solid_shape_stroke(commands: &[ShapeCommandT
 src/shape_stroke_outline.rs: pub fn get_shape_stroke_outline_regions(commands: &[ShapeCommandToken],) -> Option<Vec<ShapeFillRegion>>
 src/types.rs: #[derive(Clone)] pub struct MorphShapePathBinding { pub command_index: usize, pub morph: Ref<PathMorph>, pub path: Ref<Path>, }
 src/types.rs: #[derive(Clone)] pub struct ShapeBoundsCommand { pub fill_bounds: Option<ShapeBoundsCommandHandler>, pub key: String, pub stroke_bounds: Option<ShapeBoundsCommandHandler>, }
-src/types.rs: #[derive(Clone)] pub struct ShapeFillRegion { pub alpha: f32, pub color: u32, pub path: Ref<Path>, }
-src/types.rs: #[derive(Clone)] pub struct ShapeStrokeRegion { pub alpha: f32, pub color: u32, pub path: Ref<Path>, pub style: flight_path::StrokeStyle, }
+src/types.rs: #[derive(Clone)] pub struct ShapeFillRegion { pub color: u32, pub path: Ref<Path>, }
+src/types.rs: #[derive(Clone)] pub struct ShapeStrokeRegion { pub color: u32, pub path: Ref<Path>, pub style: flight_path::StrokeStyle, }
 src/types.rs: #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum CapsStyle { None, Round, Square, }
 src/types.rs: #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum GradientType { Linear, Radial, }
 src/types.rs: #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum InterpolationMethod { LinearRgb, Rgb, }
@@ -274,17 +277,18 @@ src/types.rs: #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum ShapeTessell
 src/types.rs: #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum ShapeTessellationStatus { NeedsRasterizer, Tessellates, }
 src/types.rs: #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum SpreadMethod { Pad, Reflect, Repeat, }
 src/types.rs: #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum TriangleCulling { Negative, None, Positive, }
+src/types.rs: #[derive(Clone, Copy, Debug, Default, PartialEq)] pub struct ShapeLineOptions { pub pixel_hinting: Option<bool>, pub scale_mode: Option<LineScaleMode>, pub caps: Option<CapsStyle>, pub joints: Option<JointStyle>, pub miter_limit: Option<f64>, }
 src/types.rs: #[derive(Clone, Copy, Debug, Default, PartialEq)] pub struct ShapeScale9Grid { pub x: f64, pub y: f64, pub width: f64, pub height: f64, }
 src/types.rs: #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub struct MorphShapeGradientEndpointExplanation { pub end_stop_count: usize, pub reason: MorphShapeGradientEndpointReason, pub start_stop_count: usize, pub supported: bool, }
 src/types.rs: #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub struct ShapeTessellationExplanation { pub blocked_by: ShapeTessellationBlockedBy, pub status: ShapeTessellationStatus, }
 src/types.rs: #[derive(Clone, Debug)] pub enum ShapeCommandToken { Boolean(bool), Matrix(Matrix), Null, Number(f64), Numbers(ShapeCommandNumbers), String(String), Texture(Ref<Texture>), }
 src/types.rs: #[derive(Clone, Debug, PartialEq)] pub enum MorphShapePaintBinding { Color(MorphShapeColorPaintBinding), Gradient(MorphShapeGradientPaintBinding), Line(MorphShapeLinePaintBinding), Texture(MorphShapeTexturePaintBinding), }
-src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeColorEndpoint { pub alpha: Option<f32>, pub color: u32, }
-src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeColorPaintBinding { pub command_index: usize, pub end_alpha: f32, pub end_color: u32, pub start_alpha: f32, pub start_color: u32, }
-src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeGradientEndpoint { pub alphas: Vec<f64>, pub colors: Vec<u32>, pub focal_point_ratio: Option<f64>, pub matrix: Option<Matrix>, pub ratios: Vec<f64>, }
-src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeGradientPaintBinding { pub command_index: usize, pub command_key: String, pub end_alphas: Vec<f64>, pub end_colors: Vec<u32>, pub end_focal_point_ratio: f64, pub end_matrix: Option<Matrix>, pub end_ratios: Vec<f64>, pub start_alphas: Vec<f64>, pub start_colors: Vec<u32>, pub start_focal_point_ratio: f64, pub start_matrix: Option<Matrix>, pub start_ratios: Vec<f64>, }
-src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeLineEndpoint { pub alpha: Option<f32>, pub color: u32, pub thickness: f64, }
-src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeLinePaintBinding { pub command_index: usize, pub end_alpha: f32, pub end_color: u32, pub end_thickness: f64, pub start_alpha: f32, pub start_color: u32, pub start_thickness: f64, }
+src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeColorEndpoint { pub color: u32, }
+src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeColorPaintBinding { pub command_index: usize, pub end_color: u32, pub start_color: u32, }
+src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeGradientEndpoint { pub colors: Vec<u32>, pub focal_point_ratio: Option<f64>, pub matrix: Option<Matrix>, pub ratios: Vec<f64>, }
+src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeGradientPaintBinding { pub command_index: usize, pub command_key: String, pub end_colors: Vec<u32>, pub end_focal_point_ratio: f64, pub end_matrix: Option<Matrix>, pub end_ratios: Vec<f64>, pub start_colors: Vec<u32>, pub start_focal_point_ratio: f64, pub start_matrix: Option<Matrix>, pub start_ratios: Vec<f64>, }
+src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeLineEndpoint { pub color: u32, pub thickness: f64, }
+src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeLinePaintBinding { pub command_index: usize, pub end_color: u32, pub end_thickness: f64, pub start_color: u32, pub start_thickness: f64, }
 src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct MorphShapeTexturePaintBinding { pub command_index: usize, pub command_key: String, pub end_matrix: Matrix, pub start_matrix: Matrix, }
 src/types.rs: #[derive(Clone, Debug, PartialEq)] pub struct ShapeCommandNumbers { pub values: Vec<f64>, }
 src/types.rs: #[derive(Clone, Debug, PartialEq, Eq)] pub struct ShapeBoundsExplanation { pub complete: bool, pub missing_command_keys: Vec<String>, pub mode: ShapeBoundsMode, }

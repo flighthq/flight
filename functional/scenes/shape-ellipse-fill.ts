@@ -46,7 +46,7 @@ const { render, width } = await createFunctionalTarget({
 const root = createDisplayObject();
 
 const ellipse = createShape();
-appendShapeBeginFill(ellipse, 0xcccc00ff, 1);
+appendShapeBeginFill(ellipse, 0xcccc00ff);
 appendShapeEllipse(ellipse, CENTER_X, CENTER_Y, RADIUS_X, RADIUS_Y);
 appendShapeEndFill(ellipse);
 invalidateNodeAppearance(ellipse);

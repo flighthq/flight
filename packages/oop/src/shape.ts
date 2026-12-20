@@ -2,11 +2,9 @@ import type { Matrix as MatrixRaw, Rectangle as RectangleRaw } from '@flighthq/g
 import type { PathWinding } from '@flighthq/path/contract';
 import type { RasterScaleMode } from '@flighthq/scene2d/contract';
 import type {
-  CapsStyle,
   GradientType,
   InterpolationMethod,
-  JointStyle,
-  LineScaleMode,
+  ShapeLineOptions,
   Shape as ShapeRaw,
   ShapeBoundsExplanation,
   ShapeBoundsMode,
@@ -26,6 +24,7 @@ import {
   appendShapeEllipse,
   appendShapeEllipticalArcTo,
   appendShapeEndFill,
+  appendShapeEndStroke,
   appendShapeLineGradientStyle,
   appendShapeLineStyle,
   appendShapeLineTextureStyle,
@@ -121,14 +120,13 @@ export class Shape extends Node2D {
     appendShapeArc(this.raw, centerX, centerY, radius, startAngle, endAngle, anticlockwise);
   }
 
-  appendBeginFill(color: number, alpha?: number): void {
-    appendShapeBeginFill(this.raw, color, alpha);
+  appendBeginFill(color: number): void {
+    appendShapeBeginFill(this.raw, color);
   }
 
   appendBeginGradientFill(
     gradientType: GradientType,
     colors: number[],
-    alphas: number[],
     ratios: number[],
     matrix?: Matrix | MatrixRaw | null,
     spreadMethod?: SpreadMethod,
@@ -139,7 +137,6 @@ export class Shape extends Node2D {
       this.raw,
       gradientType,
       colors,
-      alphas,
       ratios,
       matrix instanceof Entity ? matrix.raw : matrix,
       spreadMethod,
@@ -196,40 +193,37 @@ export class Shape extends Node2D {
     appendShapeEndFill(this.raw);
   }
 
+  appendEndStroke(): void {
+    appendShapeEndStroke(this.raw);
+  }
+
   appendLineGradientStyle(
+    thickness: number,
     gradientType: GradientType,
     colors: number[],
-    alphas: number[],
     ratios: number[],
     matrix?: Matrix | MatrixRaw | null,
     spreadMethod?: SpreadMethod,
     interpolationMethod?: InterpolationMethod,
     focalPointRatio?: number,
+    options?: Readonly<ShapeLineOptions>,
   ): void {
     appendShapeLineGradientStyle(
       this.raw,
+      thickness,
       gradientType,
       colors,
-      alphas,
       ratios,
       matrix instanceof Entity ? matrix.raw : matrix,
       spreadMethod,
       interpolationMethod,
       focalPointRatio,
+      options,
     );
   }
 
-  appendLineStyle(
-    thickness: number | undefined,
-    color: number,
-    alpha?: number,
-    pixelHinting?: boolean,
-    scaleMode?: LineScaleMode,
-    caps?: CapsStyle,
-    joints?: JointStyle,
-    miterLimit?: number,
-  ): void {
-    appendShapeLineStyle(this.raw, thickness, color, alpha, pixelHinting, scaleMode, caps, joints, miterLimit);
+  appendLineStyle(thickness: number, color: number, options?: Readonly<ShapeLineOptions>): void {
+    appendShapeLineStyle(this.raw, thickness, color, options);
   }
 
   appendLineTextureStyle(texture: Texture, matrix?: Matrix | MatrixRaw | null): void {

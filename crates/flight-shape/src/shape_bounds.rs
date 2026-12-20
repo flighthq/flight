@@ -399,7 +399,12 @@ pub(crate) fn default_shape_bounds_commands() -> Vec<ShapeBoundsCommand> {
         ),
         flush_command("endFill"),
         null_command("lineTextureStyle"),
-        null_command("lineGradientStyle"),
+        split_command("endStroke", flush_handler, |context, _| {
+            context.set_stroke_style(0.0, CapsStyle::None, JointStyle::Round, 3.0);
+        }),
+        split_command("lineGradientStyle", flush_handler, |context, command| {
+            apply_line_bounds(context, command, 10);
+        }),
         split_command("lineStyle", flush_handler, default_shape_bounds_line_style),
         both_command("lineTo", default_shape_bounds_line_to),
         both_command("moveTo", default_shape_bounds_move_to),
@@ -558,9 +563,18 @@ pub fn default_shape_bounds_line_style(
     context: &mut dyn ShapeBoundsContext,
     command: &dyn ShapeCommandArgumentCursor,
 ) {
-    let caps = crate::shape_commands::parse_caps_style(string_at(command, 5));
-    let joints = crate::shape_commands::parse_joint_style(string_at(command, 6));
-    context.set_stroke_style(number_at(command, 0), caps, joints, number_at(command, 7));
+    apply_line_bounds(context, command, 4);
+}
+
+fn apply_line_bounds(context: &mut dyn ShapeBoundsContext, command: &dyn ShapeCommandArgumentCursor, offset: usize) {
+    let caps = crate::shape_commands::parse_caps_style(string_at(command, offset));
+    let joints = crate::shape_commands::parse_joint_style(string_at(command, offset + 1));
+    context.set_stroke_style(
+        normalize_shape_stroke_width(number_at(command, 0)),
+        caps,
+        joints,
+        number_at(command, offset + 2),
+    );
 }
 
 /// The default lineTo handler (TS `defaultShapeBoundsLineTo`).
@@ -1176,11 +1190,8 @@ pub fn normalize_shape_stroke_miter_limit(miter_limit: f64) -> f64 {
     };
 }
 
-/// Normalizes a stroke width; zero stays zero (TS `normalizeShapeStrokeWidth`).
+/// Nonpositive and nonfinite authored widths use the default width (TS `normalizeShapeStrokeWidth`).
 pub fn normalize_shape_stroke_width(width: f64) -> f64 {
-    if width == 0.0 {
-        return 0.0;
-    }
     return if width.is_finite() && width > 0.0 {
         width
     } else {
@@ -1339,7 +1350,7 @@ fn set_shape_bounds_stroke_style(
         return;
     }
     state.stroke_width = normalize_shape_stroke_width(width);
-    state.has_stroke = state.stroke_width > 0.0;
+    state.has_stroke = width != 0.0;
     state.stroke_cap = caps;
     state.stroke_join = joints;
     state.stroke_miter_limit = normalize_shape_stroke_miter_limit(miter_limit);

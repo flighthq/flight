@@ -57,13 +57,13 @@ const { render, width } = await createFunctionalTarget({
 const root = createDisplayObject();
 
 const visibleShape = createShape();
-appendShapeBeginFill(visibleShape, VISIBLE_FILL, 1);
+appendShapeBeginFill(visibleShape, VISIBLE_FILL);
 appendShapeRectangle(visibleShape, VISIBLE_X, VISIBLE_Y, VISIBLE_W, VISIBLE_H);
 appendShapeEndFill(visibleShape);
 addNodeChild(root, visibleShape);
 
 const hiddenShape = createShape();
-appendShapeBeginFill(hiddenShape, HIDDEN_FILL, 1);
+appendShapeBeginFill(hiddenShape, HIDDEN_FILL);
 appendShapeRectangle(hiddenShape, HIDDEN_X, HIDDEN_Y, HIDDEN_W, HIDDEN_H);
 appendShapeEndFill(hiddenShape);
 hiddenShape.visible = false; // gated out of the render walk

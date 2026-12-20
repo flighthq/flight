@@ -317,8 +317,11 @@ fn swf_shape_append_style_layer(shape: &Ref<Shape>, state: &mut SwfShapeState) {
             append_shape_begin_gradient_fill(
                 shape,
                 gradient_type,
-                &fill.colors,
-                &fill.alphas,
+                &fill.colors
+                    .iter()
+                    .zip(fill.alphas.iter())
+                    .map(|(&color, &alpha)| flight_color::set_color_alpha(color, alpha as f32))
+                    .collect::<Vec<_>>(),
                 &fill.ratios,
                 fill.matrix.as_ref(),
                 Some(fill.spread_method),
@@ -326,7 +329,7 @@ fn swf_shape_append_style_layer(shape: &Ref<Shape>, state: &mut SwfShapeState) {
                 Some(fill.focal_point),
             );
         } else {
-            append_shape_begin_fill(shape, fill.color, Some(fill.opacity));
+            append_shape_begin_fill(shape, flight_color::set_color_alpha(fill.color, (fill.opacity) as f32));
         }
         swf_shape_append_contours(shape, segments);
         append_shape_end_fill(shape);
@@ -343,14 +346,15 @@ fn swf_shape_append_style_layer(shape: &Ref<Shape>, state: &mut SwfShapeState) {
         };
         append_shape_line_style(
             shape,
-            Some(f64::from(line.width) / TWIPS_PER_PIXEL),
-            line.color,
-            Some(line.alpha),
-            Some(line.pixel_hinting),
-            Some(LineScaleMode::Normal),
-            Some(line.caps),
-            Some(line.joints),
-            Some(line.miter_limit),
+            f64::from(line.width) / TWIPS_PER_PIXEL,
+            flight_color::set_color_alpha(line.color, (line.alpha) as f32),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(line.pixel_hinting),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(line.caps),
+                joints: Some(line.joints),
+                miter_limit: Some(line.miter_limit),
+            }),
         );
         swf_shape_append_contours(shape, segments);
     }

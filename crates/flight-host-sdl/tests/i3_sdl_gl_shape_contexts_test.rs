@@ -150,7 +150,7 @@ fn run_child(profile: &str) -> ExitCode {
 
     let root: NodeRef = create_shape();
     let fill = create_shape();
-    append_shape_begin_fill(&fill, 0x2878e8ff, Some(1.0));
+    append_shape_begin_fill(&fill, 0x2878e8ff);
     append_shape_rectangle(&fill, 8.0, 8.0, 48.0, 48.0);
     append_shape_end_fill(&fill);
     let fill: NodeRef = fill;

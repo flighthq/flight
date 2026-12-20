@@ -123,7 +123,6 @@ export function getShapeFillRegions(commands: readonly ShapeCommandToken[]): Sha
   const regions: ShapeFillRegion[] = [];
   let path: Path | null = null;
   let color = 0;
-  let alpha = 1;
   const winding: PathWinding = 'nonZero';
 
   let i = 0;
@@ -135,9 +134,8 @@ export function getShapeFillRegions(commands: readonly ShapeCommandToken[]): Sha
 
     switch (name) {
       case 'beginFill': {
-        if (path !== null && path.commands.length > 0) regions.push({ path, color, alpha });
+        if (path !== null && path.commands.length > 0) regions.push({ path, color });
         color = commands[a] as number;
-        alpha = commands[a + 1] as number;
         path = (() => {
           const out = allocateEntity<Path>();
           initializePath(out, [] as number[], [] as number[], winding);
@@ -146,7 +144,7 @@ export function getShapeFillRegions(commands: readonly ShapeCommandToken[]): Sha
         break;
       }
       case 'endFill': {
-        if (path !== null && path.commands.length > 0) regions.push({ path, color, alpha });
+        if (path !== null && path.commands.length > 0) regions.push({ path, color });
         path = null;
         break;
       }
@@ -158,7 +156,7 @@ export function getShapeFillRegions(commands: readonly ShapeCommandToken[]): Sha
     }
   }
 
-  if (path !== null && path.commands.length > 0) regions.push({ path, color, alpha });
+  if (path !== null && path.commands.length > 0) regions.push({ path, color });
   return regions;
 }
 

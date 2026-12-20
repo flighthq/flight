@@ -1,3 +1,4 @@
+import { setColorAlpha } from '@flighthq/color/contract';
 import { appendShapeLineStyle } from '@flighthq/shape/contract';
 
 import type {
@@ -60,13 +61,8 @@ export function lottieStrokeShapeItemHandler(context: LottieShapeItemContext): v
     appendShapeLineStyle(
       shape,
       paint.width,
-      lottieRgba(paint.color),
-      paint.opacity,
-      false,
-      'normal',
-      paint.caps,
-      paint.joints,
-      paint.miterLimit,
+      setColorAlpha(lottieRgba(paint.color), paint.opacity),
+      { caps: paint.caps, joints: paint.joints, miterLimit: paint.miterLimit },
     );
     appendLottieDashedShapePaths(paths, shape, null, paint.dash, paint.dashOffset);
   });

@@ -6,7 +6,9 @@ import {
   registerScale9ShapeCommand,
   unregisterScale9ShapeCommand,
 } from './scale9ShapeCommands.ts';
-import { appendShapeBeginFill, appendShapeRectangle } from './shapeCommands.ts';
+import { readShapeCommandBuffer, writeShapeCommandBuffer } from './shapeCommandBuffer.ts';
+import { getShapeStrokeRegions } from './shapeStroke.ts';
+import { appendShapeBeginFill, appendShapeEndFill, appendShapeEndStroke, appendShapeLineStyle, appendShapeRectangle } from './shapeCommands.ts';
 
 const grid = { x: 10, y: 10, width: 80, height: 80 };
 
@@ -32,10 +34,34 @@ describe('createShapeScale9MapperFromGrid', () => {
 describe('mapScale9ShapeCommands', () => {
   const out: ShapeCommandToken[] = [];
 
+  it('preserves packed paint and stroke boundaries through the flat buffer and nine-slice mapping', () => {
+    const shape = createScale9Shape(grid);
+    appendShapeLineStyle(shape, 3, 0xff000080, { caps: 'round' });
+    appendShapeBeginFill(shape, 0x12345678);
+    appendShapeRectangle(shape, 1, 2, 3, 4);
+    appendShapeEndFill(shape);
+    appendShapeRectangle(shape, 10, 20, 30, 40);
+    appendShapeEndStroke(shape);
+    appendShapeRectangle(shape, 100, 200, 300, 400);
+    const source = shape.data.commands;
+    const data = new Float64Array(writeShapeCommandBuffer(new Float64Array(0), source));
+    expect(writeShapeCommandBuffer(data, source)).toBe(data.length);
+    const decoded: ShapeCommandToken[] = [];
+    expect(readShapeCommandBuffer(decoded, data)).toBe(true);
+    expect(decoded).toEqual(source);
+    mapScale9ShapeCommands(out, decoded, { mapX: x => x * 2, mapY: y => y * 2 });
+    expect(out.slice(9, 12)).toEqual(['beginFill', 1, 0x12345678]);
+    const regions = getShapeStrokeRegions(out)!;
+    expect(regions).toHaveLength(1);
+    expect(regions[0].color).toBe(0xff000080);
+    expect(regions[0].style.cap).toBe('round');
+    expect(Math.max(...regions[0].path.data)).toBe(120);
+  });
+
   it('passes style commands through unchanged', () => {
     const mapper = { mapX: (x: number) => x, mapY: (y: number) => y };
-    mapScale9ShapeCommands(out, ['beginFill', 2, 0xff0000ff, 1], mapper);
-    expect(out).toEqual(['beginFill', 2, 0xff0000ff, 1]);
+    mapScale9ShapeCommands(out, ['beginFill', 1, 0xff0000ff], mapper);
+    expect(out).toEqual(['beginFill', 1, 0xff0000ff]);
   });
 
   it('remaps moveTo coordinates', () => {

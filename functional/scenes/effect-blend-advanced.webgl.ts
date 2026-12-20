@@ -121,7 +121,7 @@ const logicalHeight = height / scale;
 
 function fillRectShape(color: number, x: number, y: number, w: number, h: number): Node2D {
   const shape = createShape();
-  appendShapeBeginFill(shape, color, 1);
+  appendShapeBeginFill(shape, color);
   appendShapeRectangle(shape, 0, 0, w, h);
   appendShapeEndFill(shape);
   shape.x = x;

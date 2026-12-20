@@ -79,7 +79,7 @@ int main(void) {
   ok &= check(shape_bounds != NULL, "effect capture shape bounds state");
   flight_register_default_shape_bounds_commands(shape_bounds);
   flight_free_shape_bounds_state_ref(shape_bounds);
-  flight_append_shape_begin_fill(capture_shape, 0xffffffffu, 1.0);
+  flight_append_shape_begin_fill(capture_shape, 0xffffffffu);
   flight_append_shape_rectangle(capture_shape, 0.0, 0.0, 10.0, 20.0);
   flight_append_shape_end_fill(capture_shape);
   ok &= check(capture != NULL && capture_shape != NULL, "effect capture output and shape");

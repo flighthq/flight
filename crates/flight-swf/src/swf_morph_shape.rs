@@ -27,13 +27,11 @@ pub type SwfMorphBitmapFillResolver =
     Arc<dyn Fn(u32, bool, bool) -> Option<Ref<Texture>> + Send + Sync>;
 
 struct SwfMorphFill {
-    end_alpha: f64,
     end_color: u32,
     end_gradient: Option<MorphShapeGradientEndpoint>,
     end_texture_matrix: Matrix,
     gradient_type: Option<GradientType>,
     spread_method: SpreadMethod,
-    start_alpha: f64,
     start_color: u32,
     start_gradient: Option<MorphShapeGradientEndpoint>,
     start_texture_matrix: Matrix,
@@ -42,13 +40,11 @@ struct SwfMorphFill {
 
 struct SwfMorphLine {
     caps: CapsStyle,
-    end_alpha: f64,
     end_color: u32,
     end_width: u32,
     joints: JointStyle,
     miter_limit: f64,
     pixel_hinting: bool,
-    start_alpha: f64,
     start_color: u32,
     start_width: u32,
 }
@@ -115,11 +111,9 @@ fn swf_morph_append_fill_style(shape: &Ref<MorphShape>, fill: &SwfMorphFill) -> 
         append_morph_shape_begin_fill(
             shape,
             &MorphShapeColorEndpoint {
-                alpha: Some(fill.start_alpha as f32),
                 color: fill.start_color,
             },
             &MorphShapeColorEndpoint {
-                alpha: Some(fill.end_alpha as f32),
                 color: fill.end_color,
             },
         );
@@ -137,13 +131,11 @@ fn swf_morph_append_fill_style(shape: &Ref<MorphShape>, fill: &SwfMorphFill) -> 
 
 fn swf_morph_create_fill() -> SwfMorphFill {
     return SwfMorphFill {
-        end_alpha: 1.0,
         end_color: 0,
         end_gradient: None,
         end_texture_matrix: create_matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0),
         gradient_type: None,
         spread_method: SpreadMethod::Pad,
-        start_alpha: 1.0,
         start_color: 0,
         start_gradient: None,
         start_texture_matrix: create_matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0),
@@ -187,12 +179,10 @@ fn swf_morph_create_node(
         append_morph_shape_line_style(
             &shape,
             &MorphShapeLineEndpoint {
-                alpha: Some(line.start_alpha as f32),
                 color: line.start_color,
                 thickness: f64::from(line.start_width) / TWIPS_PER_PIXEL,
             },
             &MorphShapeLineEndpoint {
-                alpha: Some(line.end_alpha as f32),
                 color: line.end_color,
                 thickness: f64::from(line.end_width) / TWIPS_PER_PIXEL,
             },
@@ -242,15 +232,12 @@ fn swf_morph_pair_paths(
     return pairs;
 }
 
-fn swf_morph_read_color(reader: &mut SwfReader) -> (u32, f64) {
+fn swf_morph_read_color(reader: &mut SwfReader) -> u32 {
     let red = reader.read_uint8();
     let green = reader.read_uint8();
     let blue = reader.read_uint8();
     let alpha = reader.read_uint8();
-    return (
-        u32::from(red) << 24 | u32::from(green) << 16 | u32::from(blue) << 8 | 0xff,
-        f64::from(alpha) / 0xff as f64,
-    );
+    u32::from_be_bytes([red, green, blue, alpha])
 }
 
 fn swf_morph_read_fill_style(
@@ -263,15 +250,13 @@ fn swf_morph_read_fill_style(
         return None;
     }
     if fill_type == FILL_SOLID {
-        let (start_color, start_alpha) = swf_morph_read_color(reader);
-        let (end_color, end_alpha) = swf_morph_read_color(reader);
+        let start_color = swf_morph_read_color(reader);
+        let end_color = swf_morph_read_color(reader);
         if !reader.valid {
             return None;
         }
         let mut fill = swf_morph_create_fill();
-        fill.end_alpha = end_alpha;
         fill.end_color = end_color;
-        fill.start_alpha = start_alpha;
         fill.start_color = start_color;
         return Some(fill);
     }
@@ -286,20 +271,16 @@ fn swf_morph_read_fill_style(
             return None;
         }
         let mut start_colors = Vec::new();
-        let mut start_alphas = Vec::new();
         let mut start_ratios = Vec::new();
         let mut end_colors = Vec::new();
-        let mut end_alphas = Vec::new();
         let mut end_ratios = Vec::new();
         for _ in 0..stops {
             start_ratios.push(f64::from(reader.read_uint8()) / 0xff as f64);
-            let (start_color, start_alpha) = swf_morph_read_color(reader);
+            let start_color = swf_morph_read_color(reader);
             start_colors.push(start_color);
-            start_alphas.push(f64::from(start_alpha));
             end_ratios.push(f64::from(reader.read_uint8()) / 0xff as f64);
-            let (end_color, end_alpha) = swf_morph_read_color(reader);
+            let end_color = swf_morph_read_color(reader);
             end_colors.push(end_color);
-            end_alphas.push(f64::from(end_alpha));
         }
         let start_focal = if fill_type == FILL_FOCAL_GRADIENT && version >= 2 {
             swf_morph_read_fixed8(reader)
@@ -316,7 +297,6 @@ fn swf_morph_read_fill_style(
         }
         let mut fill = swf_morph_create_fill();
         fill.end_gradient = Some(MorphShapeGradientEndpoint {
-            alphas: end_alphas,
             colors: end_colors,
             focal_point_ratio: Some(end_focal),
             matrix: Some(end_matrix),
@@ -328,7 +308,6 @@ fn swf_morph_read_fill_style(
             GradientType::Radial
         });
         fill.start_gradient = Some(MorphShapeGradientEndpoint {
-            alphas: start_alphas,
             colors: start_colors,
             focal_point_ratio: Some(start_focal),
             matrix: Some(start_matrix),
@@ -397,17 +376,15 @@ fn swf_morph_read_line_style(
         return None;
     }
     if version < 2 {
-        let (start_color, start_alpha) = swf_morph_read_color(reader);
-        let (end_color, end_alpha) = swf_morph_read_color(reader);
+        let start_color = swf_morph_read_color(reader);
+        let end_color = swf_morph_read_color(reader);
         return reader.valid.then_some(SwfMorphLine {
             caps: CapsStyle::Round,
-            end_alpha,
             end_color,
             end_width,
             joints: JointStyle::Round,
             miter_limit: 3.0,
             pixel_hinting: false,
-            start_alpha,
             start_color,
             start_width,
         });
@@ -432,28 +409,24 @@ fn swf_morph_read_line_style(
         let fill = swf_morph_read_fill_style(reader, version, resolve_bitmap_fill)?;
         return Some(SwfMorphLine {
             caps: swf_morph_resolve_caps_style(start_caps),
-            end_alpha: fill.end_alpha,
             end_color: fill.end_color,
             end_width,
             joints: swf_morph_resolve_joint_style(join_style),
             miter_limit,
             pixel_hinting,
-            start_alpha: fill.start_alpha,
             start_color: fill.start_color,
             start_width,
         });
     }
-    let (start_color, start_alpha) = swf_morph_read_color(reader);
-    let (end_color, end_alpha) = swf_morph_read_color(reader);
+    let start_color = swf_morph_read_color(reader);
+    let end_color = swf_morph_read_color(reader);
     return reader.valid.then_some(SwfMorphLine {
         caps: swf_morph_resolve_caps_style(start_caps),
-        end_alpha,
         end_color,
         end_width,
         joints: swf_morph_resolve_joint_style(join_style),
         miter_limit,
         pixel_hinting,
-        start_alpha,
         start_color,
         start_width,
     });

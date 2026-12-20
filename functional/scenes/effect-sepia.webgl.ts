@@ -90,7 +90,7 @@ for (let i = 0; i < colors.length; i++) {
   const col = i % cols;
   const row = Math.floor(i / cols);
   const shape = createShape();
-  appendShapeBeginFill(shape, colors[i], 1);
+  appendShapeBeginFill(shape, colors[i]);
   appendShapeRectangle(shape, 0, 0, cellWidth, cellHeight);
   appendShapeEndFill(shape);
   shape.x = col * cellWidth;

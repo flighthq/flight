@@ -50,10 +50,10 @@ const { render, width } = await createFunctionalTarget({
 const root = createDisplayObject();
 
 const shape = createShape();
-appendShapeBeginFill(shape, 0x00cc00ff, 1);
+appendShapeBeginFill(shape, 0x00cc00ff);
 appendShapeRectangle(shape, RX, RY, RW, RH);
 appendShapeEndFill(shape);
-appendShapeLineStyle(shape, STROKE, 0xff0000ff, 1);
+appendShapeLineStyle(shape, STROKE, 0xff0000ff);
 appendShapeMoveTo(shape, RX, RY - STROKE / 2);
 appendShapeLineTo(shape, RX + RW, RY - STROKE / 2);
 addNodeChild(root, shape);

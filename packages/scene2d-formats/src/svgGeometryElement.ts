@@ -1,3 +1,4 @@
+import { setColorAlpha } from '@flighthq/color/contract';
 import { createRectangle } from '@flighthq/geometry/contract';
 import { reportImportDiagnostic } from '@flighthq/importdiagnostics/contract';
 import { ImportDiagnosticSeverity } from '@flighthq/importdiagnostics/contract';
@@ -68,14 +69,13 @@ function appendSvgShapePaint(
     appendShapeBeginGradientFill(
       shape,
       fillGradient.kind,
-      fillGradient.stops.map((stop) => ((stop.color.rgb << 8) | 0xff) >>> 0),
-      fillGradient.stops.map((stop) => stop.color.alpha * style.fillOpacity),
+      fillGradient.stops.map((stop) => setColorAlpha(stop.color.rgb << 8, stop.color.alpha * style.fillOpacity)),
       fillGradient.stops.map((stop) => Math.round(stop.offset * 255)),
       createSvgGradientMatrix(fillGradient, path),
       fillGradient.spreadMethod,
     );
   } else if (fillColor !== null) {
-    appendShapeBeginFill(shape, ((fillColor.rgb << 8) | 0xff) >>> 0, fillColor.alpha * style.fillOpacity);
+    appendShapeBeginFill(shape, setColorAlpha(((fillColor.rgb << 8) | 0xff) >>> 0, fillColor.alpha * style.fillOpacity));
   }
   if (fillGradient !== null || fillColor !== null) {
     appendShapePath(shape, path.commands.slice(), path.data.slice(), path.winding);
@@ -105,27 +105,26 @@ function appendSvgShapePaint(
     return;
   }
 
-  appendShapeLineStyle(
-    shape,
-    style.strokeWidth,
-    strokeColor !== null ? ((strokeColor.rgb << 8) | 0xff) >>> 0 : 0x000000ff,
-    (strokeColor?.alpha ?? 1) * style.strokeOpacity,
-    false,
-    'normal',
-    mapSvgLineCap(style.strokeLinecap),
-    mapSvgLineJoin(style.strokeLinejoin),
-    style.strokeMiterlimit,
-  );
+  const options = {
+    caps: mapSvgLineCap(style.strokeLinecap),
+    joints: mapSvgLineJoin(style.strokeLinejoin),
+    miterLimit: style.strokeMiterlimit,
+  };
   if (strokeGradient !== null) {
     appendShapeLineGradientStyle(
       shape,
+      style.strokeWidth,
       strokeGradient.kind,
-      strokeGradient.stops.map((stop) => ((stop.color.rgb << 8) | 0xff) >>> 0),
-      strokeGradient.stops.map((stop) => stop.color.alpha * style.strokeOpacity),
+      strokeGradient.stops.map((stop) => setColorAlpha(stop.color.rgb << 8, stop.color.alpha * style.strokeOpacity)),
       strokeGradient.stops.map((stop) => Math.round(stop.offset * 255)),
       createSvgGradientMatrix(strokeGradient, path),
       strokeGradient.spreadMethod,
+      undefined,
+      undefined,
+      options,
     );
+  } else if (strokeColor !== null) {
+    appendShapeLineStyle(shape, style.strokeWidth, setColorAlpha(strokeColor.rgb << 8, strokeColor.alpha * style.strokeOpacity), options);
   }
   let strokePath = path;
   if (style.strokeDasharray !== 'none') {

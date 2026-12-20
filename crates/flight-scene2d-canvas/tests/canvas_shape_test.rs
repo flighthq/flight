@@ -93,14 +93,12 @@ mod flush_canvas_shape_path {
         let shape = create_test_shape();
         append_shape_line_style(
             &shape,
-            Some(2.0),
+            2.0,
             0x0000ffff,
-            None,
-            None,
-            Some(LineScaleMode::None),
-            None,
-            None,
-            None,
+            Some(&flight_shape::ShapeLineOptions {
+                scale_mode: Some(LineScaleMode::None),
+                ..Default::default()
+            }),
         );
         append_shape_move_to(&shape, 0.0, 5.0);
         append_shape_line_to(&shape, 10.0, 5.0);
@@ -120,7 +118,7 @@ mod render_canvas_shape_commands {
         let canvas = create_test_canvas(10.0, 10.0);
         let mut state = create_test_render_state();
         let shape = create_test_shape();
-        append_shape_begin_fill(&shape, 0xff0000ff, Some(0.5));
+        append_shape_begin_fill(&shape, 0xff000080);
         append_shape_rectangle(&shape, 0.0, 0.0, 4.0, 4.0);
         append_shape_end_fill(&shape);
         append_shape_rectangle(&shape, 5.0, 5.0, 4.0, 4.0);
@@ -134,17 +132,7 @@ mod render_canvas_shape_commands {
         let canvas = create_test_canvas(12.0, 12.0);
         let mut state = create_test_render_state();
         let shape = create_test_shape();
-        append_shape_line_style(
-            &shape,
-            Some(2.0),
-            0x00ff00ff,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_line_style(&shape, 2.0, 0x00ff00ff, None);
         append_shape_path(
             &shape,
             &[1, 2, 2, 2, 7],
@@ -162,20 +150,10 @@ mod render_canvas_shape_commands {
         let canvas = create_test_canvas(20.0, 20.0);
         let mut state = create_test_render_state();
         let shape = create_test_shape();
-        append_shape_begin_fill(&shape, 0x000000ff, None);
+        append_shape_begin_fill(&shape, 0x000000ff);
         append_shape_circle(&shape, 10.0, 10.0, 5.0);
         append_shape_end_fill(&shape);
-        append_shape_line_style(
-            &shape,
-            Some(1.0),
-            0xff0000ff,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_line_style(&shape, 1.0, 0xff0000ff, None);
         append_shape_line_to(&shape, 0.0, 20.0);
         render_test_shape(&canvas, &mut state, &shape);
         assert_eq!(get_test_pixel(&canvas, 10, 10), [0, 0, 0, 255]);
@@ -198,7 +176,7 @@ mod render_canvas_shape_commands {
             None,
         );
         let shape = create_test_shape();
-        append_shape_begin_fill(&shape, 0xff0000ff, None);
+        append_shape_begin_fill(&shape, 0xff0000ff);
         append_shape_rectangle(&shape, 0.0, 0.0, 4.0, 4.0);
         let commands = shape.read().unwrap().data.commands.clone();
         let context = get_test_context(&canvas);
@@ -284,17 +262,7 @@ mod render_canvas_shape_commands {
         texture.write().unwrap().texture_fields_mut().sampler.wrap_u = TextureWrap::Repeat;
         texture.write().unwrap().texture_fields_mut().sampler.wrap_v = TextureWrap::Repeat;
         let shape = create_test_shape();
-        append_shape_line_style(
-            &shape,
-            Some(2.0),
-            0xff0000ff,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_line_style(&shape, 2.0, 0xff0000ff, None);
         append_shape_line_texture_style(&shape, &texture, None);
         append_shape_move_to(&shape, 0.0, 4.0);
         append_shape_line_to(&shape, 8.0, 4.0);

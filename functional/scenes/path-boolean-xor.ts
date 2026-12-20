@@ -56,7 +56,7 @@ xorPaths(result, martinezPathBooleanKernel, pathA, pathB);
 
 const root = createDisplayObject();
 const shape = createShape();
-appendShapeBeginFill(shape, 0x00ccccff, 1);
+appendShapeBeginFill(shape, 0x00ccccff);
 appendShapePath(shape, result.commands, result.data, result.winding);
 appendShapeEndFill(shape);
 invalidateNodeAppearance(shape);

@@ -1,3 +1,4 @@
+import { setColorAlpha } from '@flighthq/color/contract';
 import { appendShapeBeginFill, appendShapeEndFill } from '@flighthq/shape/contract';
 
 import type { LottieFillPaint, LottieFillShapeItem, LottieShapeItemContext } from './contract.scene2d-formats-types.ts';
@@ -28,7 +29,7 @@ export function lottieFillShapeItemHandler(context: LottieShapeItemContext): voi
     winding: fill.r === 2 ? 'evenOdd' : 'nonZero',
   };
   context.painters.push((shape, paths) => {
-    appendShapeBeginFill(shape, lottieRgba(paint.color), paint.opacity);
+    appendShapeBeginFill(shape, setColorAlpha(lottieRgba(paint.color), paint.opacity));
     appendLottieShapePaths(paths, shape, paint.winding);
     appendShapeEndFill(shape);
   });

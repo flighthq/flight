@@ -201,11 +201,11 @@ mod register_shape_hit_test {
             guard.node_runtime_mut().local_bounds_using_local_bounds_id = local_bounds_id;
         }
 
-        append_shape_begin_fill(&shape, 0xff0000ff, Some(1.0));
+        append_shape_begin_fill(&shape, 0xff0000ff);
         append_morph_shape_path(&shape, &morph1);
         append_shape_end_fill(&shape);
 
-        append_shape_begin_fill(&shape, 0x0000ffff, Some(1.0));
+        append_shape_begin_fill(&shape, 0x0000ffff);
         append_morph_shape_path(&shape, &morph2);
         append_shape_end_fill(&shape);
 

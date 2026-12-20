@@ -26,13 +26,12 @@ fn command_count(shape: &Ref<Shape>) -> usize {
 
 fn create_every_non_texture_command_shape() -> Ref<Shape> {
     let shape = create_shape();
-    append_shape_begin_fill(&shape, 0xff0000ff, Some(1.0));
+    append_shape_begin_fill(&shape, 0xff0000ff);
     let matrix = create_matrix(1.0, 0.0, 0.0, 1.0, 10.0, 20.0);
     append_shape_begin_gradient_fill(
         &shape,
         GradientType::Linear,
-        &[0xff0000ff, 0x0000ffff],
-        &[1.0, 0.5],
+        &[0xff0000ff, 0x0000ff80],
         &[0.0, 255.0],
         Some(&matrix),
         Some(SpreadMethod::Pad),
@@ -41,14 +40,15 @@ fn create_every_non_texture_command_shape() -> Ref<Shape> {
     );
     append_shape_line_style(
         &shape,
-        Some(2.0),
+        2.0,
         0x00ff00ff,
-        Some(1.0),
-        Some(false),
-        Some(LineScaleMode::Normal),
-        Some(CapsStyle::Round),
-        Some(JointStyle::Miter),
-        Some(3.0),
+        Some(&flight_shape::ShapeLineOptions {
+            pixel_hinting: Some(false),
+            scale_mode: Some(LineScaleMode::Normal),
+            caps: Some(CapsStyle::Round),
+            joints: Some(JointStyle::Miter),
+            miter_limit: Some(3.0),
+        }),
     );
     append_shape_move_to(&shape, 0.0, 0.0);
     append_shape_line_to(&shape, 100.0, 0.0);
@@ -80,14 +80,15 @@ fn create_every_non_texture_command_shape() -> Ref<Shape> {
     );
     append_shape_line_gradient_style(
         &shape,
+        1.0,
         GradientType::Radial,
-        &[0x112233ff, 0x445566ff],
-        &[1.0, 0.0],
+        &[0x112233ff, 0x44556600],
         &[0.0, 255.0],
         None,
         Some(SpreadMethod::Reflect),
         Some(InterpolationMethod::LinearRgb),
         Some(0.5),
+        None,
     );
     append_shape_end_fill(&shape);
     return shape;
@@ -163,7 +164,6 @@ mod format_shape_json {
             &shape,
             GradientType::Radial,
             &[0x000000ff],
-            &[1.0],
             &[0.0],
             Some(&matrix),
             Some(SpreadMethod::Pad),
@@ -182,7 +182,6 @@ mod format_shape_json {
                 &shape,
                 GradientType::Radial,
                 &[0x000000ff],
-                &[1.0],
                 &[0.0],
                 Some(&matrix),
                 Some(SpreadMethod::Pad),
@@ -199,7 +198,6 @@ mod format_shape_json {
                 &invalid,
                 GradientType::Radial,
                 &[0x000000ff],
-                &[1.0],
                 &[0.0],
                 Some(&matrix),
                 Some(SpreadMethod::Pad),
@@ -216,7 +214,7 @@ mod format_shape_json {
         }
 
         let invalid_scalar = create_shape();
-        append_shape_begin_fill(&invalid_scalar, 0, Some(1.0));
+        append_shape_begin_fill(&invalid_scalar, 0);
         invalid_scalar.write().unwrap().data.commands[2] = ShapeCommandToken::Number(f64::NAN);
         let thrown = catch_unwind(AssertUnwindSafe(|| format_ref(&invalid_scalar))).unwrap_err();
         let error = thrown.downcast::<FlightError>().unwrap();
@@ -259,10 +257,10 @@ mod format_shape_json {
     #[test]
     fn wraps_the_command_stream_in_a_versioned_top_level_object() {
         let shape = create_shape();
-        append_shape_begin_fill(&shape, 0x112233ff, Some(1.0));
+        append_shape_begin_fill(&shape, 0x112233ff);
         assert_eq!(
             format_ref(&shape),
-            r#"{"shapeFormat":3,"commands":[{"key":"beginFill","args":[287454207,1]}]}"#
+            r#"{"shapeFormat":3,"commands":[{"key":"beginFill","args":[287454207]}]}"#
         );
 
         for (value, expected) in [
@@ -273,11 +271,11 @@ mod format_shape_json {
             (-0.0, "0"),
         ] {
             let shape = create_shape();
-            append_shape_begin_fill(&shape, 0, Some(value));
+            append_shape_move_to(&shape, 0.0, value);
             assert_eq!(
                 format_ref(&shape),
                 format!(
-                    r#"{{"shapeFormat":3,"commands":[{{"key":"beginFill","args":[0,{expected}]}}]}}"#
+                    r#"{{"shapeFormat":3,"commands":[{{"key":"moveTo","args":[0,{expected}]}}]}}"#
                 )
             );
         }
@@ -290,29 +288,28 @@ mod parse_shape_json {
     #[test]
     fn accepts_a_command_that_omits_its_optional_trailing_arguments() {
         let restored = parse_shape_json(
-            &document(r#"[{"key":"lineStyle","args":[]},{"key":"endFill","args":[]}]"#),
+            &document(r#"[{"key":"lineStyle","args":[1,0]},{"key":"endFill","args":[]}]"#),
             None,
         )
         .unwrap();
         assert_eq!(command_count(&restored), 2);
         let shape = restored.read().unwrap();
         assert_eq!(shape.data.commands[0].as_str(), Some("lineStyle"));
-        assert_eq!(shape.data.commands[1].as_number(), Some(8.0));
+        assert_eq!(shape.data.commands[1].as_number(), Some(7.0));
         assert_eq!(shape.data.commands[2].as_number(), Some(1.0));
         assert_eq!(shape.data.commands[3].as_number(), Some(0.0));
-        assert_eq!(shape.data.commands[4].as_number(), Some(1.0));
-        assert_eq!(shape.data.commands[5].as_boolean(), Some(false));
+        assert_eq!(shape.data.commands[4].as_boolean(), Some(false));
     }
 
     #[test]
     fn keeps_parsed_matrix_fields_as_exact_doubles() {
         // None of these has an exact f32: an f32 round trip changes every field.
         let text = document(
-            r#"[{"key":"beginGradientFill","args":["linear",[1],[1],[0],{"a":0.1,"b":0.2,"c":0.3,"d":0.7,"tx":1000000000.5,"ty":-0.1},"pad","rgb",0]}]"#,
+            r#"[{"key":"beginGradientFill","args":["linear",[1],[0],{"a":0.1,"b":0.2,"c":0.3,"d":0.7,"tx":1000000000.5,"ty":-0.1},"pad","rgb",0]}]"#,
         );
         let restored = parse_shape_json(&text, None).unwrap();
         let shape = restored.read().unwrap();
-        let matrix = shape.data.commands[6].as_matrix().unwrap();
+        let matrix = shape.data.commands[5].as_matrix().unwrap();
         assert_eq!(
             (matrix.a, matrix.b, matrix.c, matrix.d, matrix.tx, matrix.ty),
             (0.1, 0.2, 0.3, 0.7, 1_000_000_000.5, -0.1)
@@ -322,25 +319,25 @@ mod parse_shape_json {
     #[test]
     fn accepts_a_null_matrix_in_an_optional_matrix_position() {
         let text = document(
-            r#"[{"key":"beginGradientFill","args":["linear",[1],[1],[0],null,"pad","rgb",0]}]"#,
+            r#"[{"key":"beginGradientFill","args":["linear",[1],[0],null,"pad","rgb",0]}]"#,
         );
         let restored = parse_shape_json(&text, None).unwrap();
         assert_eq!(command_count(&restored), 1);
         let shape = restored.read().unwrap();
-        assert!(shape.data.commands[6].is_null());
+        assert!(shape.data.commands[5].is_null());
     }
 
     #[test]
     fn drops_a_bitmap_fill_when_no_resolver_is_supplied_and_keeps_the_rest_intact() {
         let shape = create_shape();
-        append_shape_begin_fill(&shape, 0xffffffff, Some(1.0));
+        append_shape_begin_fill(&shape, 0xffffffff);
         append_shape_begin_texture_fill(&shape, &create_fake_texture(), None);
         append_shape_line_to(&shape, 9.0, 9.0);
         let restored = parse_shape_json(&format_ref(&shape), None).unwrap();
         assert_eq!(command_count(&restored), 2);
         let shape = restored.read().unwrap();
         assert_eq!(shape.data.commands[0].as_str(), Some("beginFill"));
-        assert_eq!(shape.data.commands[4].as_str(), Some("lineTo"));
+        assert_eq!(shape.data.commands[3].as_str(), Some("lineTo"));
     }
 
     #[test]
@@ -415,12 +412,12 @@ mod parse_shape_json {
                 .collect::<Vec<_>>()
                 .join(",");
             let text = format!(
-                r#"{{"shapeFormat":3,"commands":[{{"key":"beginGradientFill","args":["linear",[1],[1],[0],{{{matrix}}},"pad","rgb",0]}}]}}"#
+                r#"{{"shapeFormat":3,"commands":[{{"key":"beginGradientFill","args":["linear",[1],[0],{{{matrix}}},"pad","rgb",0]}}]}}"#
             );
             assert!(parse_shape_json(&text, None).is_none(), "{field}");
         }
         let null_field = document(
-            r#"[{"key":"beginGradientFill","args":["linear",[1],[1],[0],{"a":null,"b":0,"c":0,"d":1,"tx":2,"ty":3},"pad","rgb",0]}]"#,
+            r#"[{"key":"beginGradientFill","args":["linear",[1],[0],{"a":null,"b":0,"c":0,"d":1,"tx":2,"ty":3},"pad","rgb",0]}]"#,
         );
         assert!(null_field.contains(r#""a":null"#));
         assert!(parse_shape_json(&null_field, None).is_none());
@@ -438,7 +435,7 @@ mod parse_shape_json {
     #[test]
     fn rejects_a_non_matrix_object_in_a_matrix_position() {
         let text = document(
-            r#"[{"key":"beginGradientFill","args":["linear",[1],[1],[0],{"a":1},"pad","rgb",0]}]"#,
+            r#"[{"key":"beginGradientFill","args":["linear",[1],[0],{"a":1},"pad","rgb",0]}]"#,
         );
         assert!(parse_shape_json(&text, None).is_none());
     }
@@ -595,7 +592,7 @@ mod parse_shape_json {
         assert_eq!(format_ref(&restored), json);
 
         let dynamic_numbers = document(
-            r#"[{"key":"beginFill","args":[1.5,0.25]},{"key":"drawPath","args":[[300,-1,1.5],[0.25,-2.5],"evenOdd"]}]"#,
+            r#"[{"key":"beginFill","args":[128]},{"key":"drawPath","args":[[300,-1,1.5],[0.25,-2.5],"evenOdd"]}]"#,
         );
         let restored = parse_shape_json(&dynamic_numbers, None).unwrap();
         assert_eq!(format_ref(&restored), dynamic_numbers);

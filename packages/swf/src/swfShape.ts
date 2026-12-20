@@ -1,3 +1,4 @@
+import { setColorAlpha } from '@flighthq/color/contract';
 import { createMatrix, inverseMatrix } from '@flighthq/geometry/contract';
 import type { Matrix } from '@flighthq/geometry/contract';
 import { reportImportDiagnostic } from '@flighthq/importdiagnostics/contract';
@@ -460,13 +461,12 @@ function appendSwfShapeStyleLayer(shape: Shape, state: SwfShapeState): void {
     if (fill.texture !== null) {
       appendShapeBeginTextureFill(shape, fill.texture, fill.textureMatrix);
     } else if (fill.gradientType === null) {
-      appendShapeBeginFill(shape, fill.color, fill.opacity);
+      appendShapeBeginFill(shape, setColorAlpha(fill.color, fill.opacity));
     } else {
       appendShapeBeginGradientFill(
         shape,
         fill.gradientType,
-        fill.colors,
-        fill.alphas,
+        fill.colors.map((color, i) => setColorAlpha(color, fill.alphas[i])),
         fill.ratios,
         fill.matrix,
         fill.spreadMethod,
@@ -485,13 +485,8 @@ function appendSwfShapeStyleLayer(shape: Shape, state: SwfShapeState): void {
     appendShapeLineStyle(
       shape,
       line.width / TWIPS_PER_PIXEL,
-      line.color,
-      line.alpha,
-      line.pixelHinting,
-      'normal',
-      line.caps,
-      line.joints,
-      line.miterLimit,
+      setColorAlpha(line.color, line.alpha),
+      { pixelHinting: line.pixelHinting, scaleMode: 'normal', caps: line.caps, joints: line.joints, miterLimit: line.miterLimit },
     );
     appendSwfShapeContours(shape, segments);
   }

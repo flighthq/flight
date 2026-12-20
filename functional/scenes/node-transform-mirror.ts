@@ -126,7 +126,7 @@ export function assertRender(frame: Readonly<Bitmap>): void {
 
 function createGlyph() {
   const shape = createShape();
-  appendShapeBeginFill(shape, FILL, 1);
+  appendShapeBeginFill(shape, FILL);
   // Authored edge-to-edge rather than overlapping at the corner: two rects that overlap would depend on
   // the fill rule to cancel the shared corner, making the glyph's silhouette a property of the
   // rasterizer instead of the scene.

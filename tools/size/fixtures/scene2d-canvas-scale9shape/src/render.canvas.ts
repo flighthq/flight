@@ -74,7 +74,7 @@ for (const [kind, renderer] of registries.nodeRenderers) {
 
 const root = createDisplayObject();
 const scale9 = createScale9Shape({ height: 30, width: 40, x: 20, y: 20 });
-appendShapeBeginFill(scale9, 0xff4d67ff, 1);
+appendShapeBeginFill(scale9, 0xff4d67ff);
 appendShapeRectangle(scale9, 0, 0, 80, 70);
 appendShapeEndFill(scale9);
 invalidateNodeAppearance(scale9);

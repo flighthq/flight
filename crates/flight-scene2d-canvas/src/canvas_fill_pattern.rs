@@ -5,7 +5,7 @@
 
 // flight-lint: allow-file(contract-vocabulary) D17 canvas renderers are backend-typed dispatch over the host Canvas 2D API trait object and the generic render state they draw for
 
-// flight-lint: allow-file(f64) D1: gradient geometry, ratios and alphas are the TS Number lane the shape command stream carries
+// flight-lint: allow-file(f64) D1: gradient geometry, and ratios are the TS Number lane the shape command stream carries
 
 use flight_entity::Ref;
 use flight_geometry::Matrix;
@@ -21,10 +21,9 @@ use crate::canvas_texture_view::is_canvas_texture_filter_nearest;
 use crate::canvas_texture_window_source::resolve_canvas_texture_window_source;
 use crate::types::{CanvasShapeStyle, CanvasTextureResolvers};
 
-/// A gradient's packed `0xRRGGBBAA` colors, their alphas and their 0-255 ratios, index for index.
+/// A gradient's packed `0xRRGGBBAA` colors, their 0-255 ratios, index for index.
 #[derive(Clone, Copy)]
 pub struct CanvasGradientStops<'a> {
-    pub alphas: &'a [f64],
     pub colors: &'a [f64],
     pub ratios: &'a [f64],
 }
@@ -165,24 +164,21 @@ fn add_canvas_reflected_gradient_stops(
     }
 }
 
-// A stop's CSS color; a stop missing its alpha takes it as zero, as a missing array entry reads.
 fn get_canvas_gradient_color(stops: &CanvasGradientStops<'_>, index: usize) -> String {
     let color = stops.colors.get(index).copied().unwrap_or(0.0) as u32;
-    let alpha = stops.alphas.get(index).copied().unwrap_or(0.0);
-    return get_canvas_shape_rgba_string(color, alpha);
+    return get_canvas_shape_rgba_string(color);
 }
 
 fn get_canvas_gradient_ratio(stops: &CanvasGradientStops<'_>, index: usize) -> f64 {
     return stops.ratios.get(index).copied().unwrap_or(0.0);
 }
 
-/// The CSS color for a packed `0xRRGGBBAA` color whose own alpha multiplies `alpha`, as the canvas
-/// shape commands write it: `rgba(r,g,b,a)`.
-pub fn get_canvas_shape_rgba_string(color: u32, alpha: f64) -> String {
+/// The CSS color for a packed `0xRRGGBBAA` stop or solid paint.
+pub fn get_canvas_shape_rgba_string(color: u32) -> String {
     let red = (color >> 24) & 0xff;
     let green = (color >> 16) & 0xff;
     let blue = (color >> 8) & 0xff;
-    let alpha = f64::from(color & 0xff) / 255.0 * alpha;
+    let alpha = f64::from(color & 0xff) / 255.0;
     return format!("rgba({red},{green},{blue},{alpha})");
 }
 

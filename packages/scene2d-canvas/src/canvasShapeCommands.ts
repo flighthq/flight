@@ -8,6 +8,8 @@ import {
   defaultShapeBoundsDrawRectangle,
   defaultShapeBoundsDrawRoundedRectangle,
   defaultShapeBoundsFlush,
+  defaultShapeBoundsEndStroke,
+  defaultShapeBoundsLineGradientStyle,
   defaultShapeBoundsLineStyle,
   defaultShapeBoundsLineTo,
   defaultShapeBoundsMoveTo,
@@ -65,10 +67,10 @@ export const canvasBeginFill: CanvasShapeCommand<'beginFill'> = {
   strokeBounds: defaultShapeBoundsFlush,
   draw(_ctx, state, buf, i) {
     const color = buf[i] as number;
-    const alpha = buf[i + 1] as number;
+    const alpha = (color & 255) / 255;
     if (state.hasPendingPath && (state.hasFill || state.hasStroke)) state.flush();
-    state.hasFill = alpha >= 0.005;
-    state.fillStyle = state.hasFill ? rgbaString(color, alpha) : '';
+    state.hasFill = alpha > 0;
+    state.fillStyle = state.hasFill ? rgbaString(color) : '';
     state.fillMatrix = null;
     state.fillMatrixInverse = null;
     state.bitmapSrc = null;
@@ -82,19 +84,17 @@ export const canvasBeginGradientFill: CanvasShapeCommand<'beginGradientFill'> = 
   draw(context, state, buf, i) {
     const gradientType = buf[i] as never;
     const colors = buf[i + 1] as number[];
-    const alphas = buf[i + 2] as number[];
-    const ratios = buf[i + 3] as number[];
-    const matrix = buf[i + 4] as Matrix | null;
-    const spreadMethod = buf[i + 5] as never;
-    const interpolationMethod = buf[i + 6] as never;
-    const focalPointRatio = buf[i + 7] as number;
+    const ratios = buf[i + 2] as number[];
+    const matrix = buf[i + 3] as Matrix | null;
+    const spreadMethod = buf[i + 4] as never;
+    const interpolationMethod = buf[i + 5] as never;
+    const focalPointRatio = buf[i + 6] as number;
     if (state.hasPendingPath && (state.hasFill || state.hasStroke)) state.flush();
     const pattern = createGradientPattern(
       context,
       state.canvasTextureResolvers,
       gradientType,
       colors,
-      alphas,
       ratios,
       matrix,
       spreadMethod,
@@ -381,14 +381,23 @@ export const canvasLineTextureStyle: CanvasShapeCommand<'lineTextureStyle'> = {
   },
 };
 
+export const canvasEndStroke: CanvasShapeCommand<'endStroke'> = {
+  fillBounds: defaultShapeBoundsFlush,
+  key: 'endStroke',
+  strokeBounds: defaultShapeBoundsEndStroke,
+  draw(_context, state) {
+    if (state.hasPendingPath && (state.hasFill || state.hasStroke)) state.flush();
+    state.hasStroke = false;
+  },
+};
+
 export const canvasLineGradientStyle: CanvasShapeCommand<'lineGradientStyle'> = {
-  fillBounds: null,
+  fillBounds: defaultShapeBoundsFlush,
   key: 'lineGradientStyle',
-  strokeBounds: null,
+  strokeBounds: defaultShapeBoundsLineGradientStyle,
   draw(context, state, buf, i) {
-    const gradientType = buf[i] as never;
-    const colors = buf[i + 1] as number[];
-    const alphas = buf[i + 2] as number[];
+    const gradientType = buf[i + 1] as never;
+    const colors = buf[i + 2] as number[];
     const ratios = buf[i + 3] as number[];
     const matrix = buf[i + 4] as Matrix | null;
     const spreadMethod = buf[i + 5] as never;
@@ -399,16 +408,26 @@ export const canvasLineGradientStyle: CanvasShapeCommand<'lineGradientStyle'> = 
       state.canvasTextureResolvers,
       gradientType,
       colors,
-      alphas,
       ratios,
       matrix,
       spreadMethod,
       interpolationMethod,
       focalPointRatio,
     );
-    if (pattern !== null) {
-      state.strokeStyle = pattern;
-      state.hasStroke = true;
+    const thickness = normalizeShapeStrokeWidth(buf[i] as number);
+    const scaleMode = buf[i + 9] as LineScaleMode;
+    const caps = buf[i + 10] as string;
+    const joints = buf[i + 11] as string;
+    const miterLimit = normalizeShapeStrokeMiterLimit(buf[i + 12] as number);
+    if (state.hasPendingPath && (state.hasFill || state.hasStroke)) state.flush();
+    state.hasStroke = thickness > 0 && pattern !== null;
+    if (state.hasStroke) {
+      state.strokeWidth = thickness;
+      state.lineScaleMode = scaleMode;
+      state.strokeStyle = pattern ?? '';
+      context.lineCap = caps === 'none' ? 'butt' : (caps as CanvasLineCap);
+      context.lineJoin = joints as CanvasLineJoin;
+      context.miterLimit = miterLimit;
     }
   },
 };
@@ -419,21 +438,20 @@ export const canvasLineStyle: CanvasShapeCommand<'lineStyle'> = {
   strokeBounds: defaultShapeBoundsLineStyle,
   draw(context, state, buf, i) {
     // Canvas ignores nonpositive/nonfinite assignments and retains whichever prior Shape wrote the
-    // context. Zero remains Shape's explicit stroke-off sentinel; other invalid widths become 1 and
+    // context. Nonpositive widths become 1 and
     // invalid miter limits become Canvas's default 10 so one Shape never inherits another's style.
     const thickness = normalizeShapeStrokeWidth(buf[i] as number);
     const color = buf[i + 1] as number;
-    const alpha = buf[i + 2] as number;
-    const scaleMode = buf[i + 4] as LineScaleMode;
-    const caps = buf[i + 5] as string;
-    const joints = buf[i + 6] as string;
-    const miterLimit = normalizeShapeStrokeMiterLimit(buf[i + 7] as number);
+    const scaleMode = buf[i + 3] as LineScaleMode;
+    const caps = buf[i + 4] as string;
+    const joints = buf[i + 5] as string;
+    const miterLimit = normalizeShapeStrokeMiterLimit(buf[i + 6] as number);
     if (state.hasPendingPath && (state.hasFill || state.hasStroke)) state.flush();
     state.hasStroke = thickness > 0;
     if (state.hasStroke) {
       state.strokeWidth = thickness;
       state.lineScaleMode = scaleMode;
-      state.strokeStyle = rgbaString(color, alpha);
+      state.strokeStyle = rgbaString(color);
       context.lineCap = caps === 'none' ? 'butt' : (caps as CanvasLineCap);
       context.lineJoin = joints as CanvasLineJoin;
       context.miterLimit = miterLimit;
@@ -487,6 +505,7 @@ export const canvasShapeCommands: CanvasShapeCommand<any>[] = [
   canvasDrawRectangle,
   canvasDrawRoundedRectangle,
   canvasEndFill,
+  canvasEndStroke,
   canvasLineGradientStyle,
   canvasLineStyle,
   canvasLineTo,
@@ -500,10 +519,10 @@ export const canvasShapeCommands: CanvasShapeCommand<any>[] = [
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const canvasTextureShapeCommands: CanvasShapeCommand<any>[] = [canvasBeginTextureFill, canvasLineTextureStyle];
 
-function rgbaString(color: number, alpha: number): string {
+function rgbaString(color: number): string {
   const r = (color >>> 24) & 0xff;
   const g = (color >>> 16) & 0xff;
   const b = (color >>> 8) & 0xff;
-  const a = ((color & 0xff) / 0xff) * alpha;
+  const a = ((color & 0xff) / 0xff);
   return `rgba(${r},${g},${b},${a})`;
 }

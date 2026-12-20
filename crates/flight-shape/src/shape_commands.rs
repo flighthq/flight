@@ -56,30 +56,18 @@ pub fn append_shape_arc<T: ShapeNode + 'static>(
     append(shape, &tokens);
 }
 
-/// Appends `beginFill` (TS `appendShapeBeginFill`).
-// flight-lint: allow(f64) D1: the alpha is a JS number in the f64 command lane
-pub fn append_shape_begin_fill<T: ShapeNode + 'static>(
-    shape: &Ref<T>,
-    color: u32,
-    alpha: Option<f64>,
-) {
-    append(
-        shape,
-        &command(
-            "beginFill",
-            &[number(color as f64), number(alpha.unwrap_or(1.0))],
-        ),
-    );
+/// Starts a fill with packed `0xRRGGBBAA`. The current stroke persists across fills.
+pub fn append_shape_begin_fill<T: ShapeNode + 'static>(shape: &Ref<T>, color: u32) {
+    append(shape, &command("beginFill", &[number(color as f64)]));
 }
 
-/// Appends `beginGradientFill` (TS `appendShapeBeginGradientFill`).
-// flight-lint: allow(f64) D1: alphas, ratios and the focal point ratio are JS numbers in the f64 command lane
+/// Starts a gradient fill with packed `0xRRGGBBAA` stops.
+// flight-lint: allow(f64) D1: ratios and the focal point ratio are JS numbers in the f64 command lane
 // flight-lint: allow(conform-array) D9 array negotiation: TS readonly number[] maps to the canonical &[f64] slice lane
 pub fn append_shape_begin_gradient_fill<T: ShapeNode + 'static>(
     shape: &Ref<T>,
     gradient_type: GradientType,
     colors: &[u32],
-    alphas: &[f64],
     ratios: &[f64],
     matrix: Option<&Matrix>,
     spread_method: Option<SpreadMethod>,
@@ -89,7 +77,6 @@ pub fn append_shape_begin_gradient_fill<T: ShapeNode + 'static>(
     let mut args = gradient_args(
         gradient_type,
         colors,
-        alphas,
         ratios,
         matrix,
         spread_method.unwrap_or(SpreadMethod::Pad),
@@ -98,7 +85,7 @@ pub fn append_shape_begin_gradient_fill<T: ShapeNode + 'static>(
     );
     let mut tokens = command("beginGradientFill", &[]);
     tokens.append(&mut args);
-    tokens[1] = number(8.0);
+    tokens[1] = number(7.0);
     append(shape, &tokens);
 }
 
@@ -325,65 +312,63 @@ pub fn append_shape_end_fill<T: ShapeNode + 'static>(shape: &Ref<T>) {
     append(shape, &command("endFill", &[]));
 }
 
-/// Appends `lineGradientStyle` (TS `appendShapeLineGradientStyle`).
+/// Ends the active stroke without changing the fill.
+pub fn append_shape_end_stroke<T: ShapeNode + 'static>(shape: &Ref<T>) {
+    append(shape, &command("endStroke", &[]));
+}
+
+/// Sets a gradient stroke with packed `0xRRGGBBAA` stops. It persists across fills until changed or ended.
 // flight-lint: allow(conform-array) D9 array negotiation: TS readonly number[] maps to the canonical &[f64] slice lane
 pub fn append_shape_line_gradient_style<T: ShapeNode + 'static>(
     shape: &Ref<T>,
+    thickness: f64,
     gradient_type: GradientType,
     colors: &[u32],
-    alphas: &[f64],
     ratios: &[f64],
     matrix: Option<&Matrix>,
     spread_method: Option<SpreadMethod>,
     interpolation_method: Option<InterpolationMethod>,
     focal_point_ratio: Option<f64>,
+    options: Option<&ShapeLineOptions>,
 ) {
     let mut args = gradient_args(
         gradient_type,
         colors,
-        alphas,
         ratios,
         matrix,
         spread_method.unwrap_or(SpreadMethod::Pad),
         interpolation_method.unwrap_or(InterpolationMethod::Rgb),
         focal_point_ratio.unwrap_or(0.0),
     );
-    let mut tokens = command("lineGradientStyle", &[]);
+    let mut tokens = command("lineGradientStyle", &[number(thickness)]);
     tokens.append(&mut args);
-    tokens[1] = number(8.0);
+    tokens.extend(line_options(options));
+    tokens[1] = number(13.0);
     append(shape, &tokens);
 }
 
-/// Appends `lineStyle` (TS `appendShapeLineStyle`).
+/// Sets a stroke with packed `0xRRGGBBAA` color. It persists across fills until
+/// changed or ended by `append_shape_end_stroke`. Nonpositive widths render at one unit.
 pub fn append_shape_line_style<T: ShapeNode + 'static>(
     shape: &Ref<T>,
-    thickness: Option<f64>,
+    thickness: f64,
     color: u32,
-    alpha: Option<f64>,
-    pixel_hinting: Option<bool>,
-    scale_mode: Option<LineScaleMode>,
-    caps: Option<CapsStyle>,
-    joints: Option<JointStyle>,
-    miter_limit: Option<f64>,
+    options: Option<&ShapeLineOptions>,
 ) {
-    append(
-        shape,
-        &command(
-            "lineStyle",
-            &[
-                number(thickness.unwrap_or(1.0)),
-                number(color as f64),
-                number(alpha.unwrap_or(1.0)),
-                ShapeCommandToken::Boolean(pixel_hinting.unwrap_or(false)),
-                string(line_scale_mode_string(
-                    scale_mode.unwrap_or(LineScaleMode::Normal),
-                )),
-                string(caps_style_string(caps.unwrap_or(CapsStyle::None))),
-                string(joint_style_string(joints.unwrap_or(JointStyle::Round))),
-                number(miter_limit.unwrap_or(3.0)),
-            ],
-        ),
-    );
+    let mut args = vec![number(thickness), number(color as f64)];
+    args.extend(line_options(options));
+    append(shape, &command("lineStyle", &args));
+}
+
+fn line_options(options: Option<&ShapeLineOptions>) -> [ShapeCommandToken; 5] {
+    let options = options.copied().unwrap_or_default();
+    [
+        ShapeCommandToken::Boolean(options.pixel_hinting.unwrap_or(false)),
+        string(line_scale_mode_string(options.scale_mode.unwrap_or(LineScaleMode::Normal))),
+        string(caps_style_string(options.caps.unwrap_or(CapsStyle::None))),
+        string(joint_style_string(options.joints.unwrap_or(JointStyle::Round))),
+        number(options.miter_limit.unwrap_or(3.0)),
+    ]
 }
 
 /// Appends `lineTextureStyle` (TS `appendShapeLineTextureStyle`).
@@ -702,7 +687,6 @@ fn command(key: &str, args: &[ShapeCommandToken]) -> Vec<ShapeCommandToken> {
 fn gradient_args(
     gradient_type: GradientType,
     colors: &[u32],
-    alphas: &[f64],
     ratios: &[f64],
     matrix: Option<&Matrix>,
     spread_method: SpreadMethod,
@@ -713,7 +697,6 @@ fn gradient_args(
     return vec![
         string(gradient_type_string(gradient_type)),
         shape_token_numbers(&color_values),
-        numbers(alphas),
         numbers(ratios),
         matrix_token(matrix),
         string(spread_method_string(spread_method)),

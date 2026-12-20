@@ -33,9 +33,11 @@ fn command_layout(commands: &[ShapeCommandToken]) -> Option<Vec<(String, usize)>
         }
         let arity = arity as usize;
         let minimum_arity = match key {
-            "beginFill" | "beginTextureFill" | "lineTextureStyle" => 2,
-            "drawPath" | "lineStyle" => 3,
-            "beginGradientFill" | "lineGradientStyle" => 8,
+            "beginFill" => 1,
+            "beginTextureFill" | "lineTextureStyle" => 2,
+            "drawPath" => 3,
+            "beginGradientFill" | "lineStyle" => 7,
+            "lineGradientStyle" => 13,
             _ => 0,
         };
         if arity < minimum_arity {

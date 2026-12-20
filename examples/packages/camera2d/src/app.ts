@@ -217,7 +217,7 @@ addNodeChild(worldContainer, borderShape);
 const landmarkShapes: Shape[] = [];
 for (const lm of landmarkData) {
   const shape = createShape();
-  appendShapeBeginFill(shape, lm.color, 0.7);
+  appendShapeBeginFill(shape, (((lm.color) & 0xffffff00) | Math.round(((lm.color) & 255) * 0.7)) >>> 0);
   if (lm.kind === 'rect') {
     appendShapeRectangle(shape, lm.x - lm.width * 0.5, lm.y - lm.height * 0.5, lm.width, lm.height);
   } else {
@@ -235,7 +235,7 @@ const visibleBoundsShape = createShape();
 addNodeChild(worldContainer, visibleBoundsShape);
 
 const hudBg = createShape();
-appendShapeBeginFill(hudBg, 0x000000ff, 0.5);
+appendShapeBeginFill(hudBg, 0x00000080);
 appendShapeRectangle(hudBg, 8, 8, 260, 80);
 appendShapeEndFill(hudBg);
 addNodeChild(hudContainer, hudBg);
@@ -272,7 +272,7 @@ addNodeChild(hudContainer, legendLabel);
 
 function buildGridShape(): void {
   clearShapeCommands(gridShape);
-  appendShapeLineStyle(gridShape, 1, 0x64788cff, 0.15);
+  appendShapeLineStyle(gridShape, 1, 0x64788c26);
   const gridSize = 100;
   for (let x = 0; x <= WORLD_WIDTH; x += gridSize) {
     appendShapeMoveTo(gridShape, x, 0);
@@ -288,7 +288,7 @@ function buildGridShape(): void {
 
 function buildBorderShape(): void {
   clearShapeCommands(borderShape);
-  appendShapeLineStyle(borderShape, 3, 0xc85050ff, 0.5);
+  appendShapeLineStyle(borderShape, 3, 0xc8505080);
   appendShapeRectangle(borderShape, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
   appendShapeEndFill(borderShape);
   invalidateNodeAppearance(borderShape);
@@ -300,7 +300,7 @@ buildBorderShape();
 function rebuildStars(): void {
   clearShapeCommands(starsShape);
   for (const star of stars) {
-    appendShapeBeginFill(starsShape, 0xffffd0ff, star.brightness);
+    appendShapeBeginFill(starsShape, (((0xffffd0ff) & 0xffffff00) | Math.round(((0xffffd0ff) & 255) * star.brightness)) >>> 0);
     appendShapeCircle(starsShape, star.x, star.y, star.radius);
     appendShapeEndFill(starsShape);
   }
@@ -310,7 +310,7 @@ function rebuildStars(): void {
 function rebuildMountains(): void {
   clearShapeCommands(mountainsShape);
   for (const mt of mountains) {
-    appendShapeBeginFill(mountainsShape, 0x3c5064ff, 0.6);
+    appendShapeBeginFill(mountainsShape, 0x3c506499);
     appendShapePolygon(mountainsShape, [
       mt.x - mt.width * 0.5,
       mt.baseY,
@@ -327,7 +327,7 @@ function rebuildMountains(): void {
 function rebuildClouds(): void {
   clearShapeCommands(cloudsShape);
   for (const cloud of clouds) {
-    appendShapeBeginFill(cloudsShape, 0xc8d2e6ff, 0.4);
+    appendShapeBeginFill(cloudsShape, 0xc8d2e666);
     appendShapeEllipse(cloudsShape, cloud.x, cloud.y, cloud.width * 0.5, cloud.height * 0.5);
     appendShapeEndFill(cloudsShape);
   }
@@ -421,7 +421,7 @@ function enterFrame(): void {
   invalidateNodeLocalTransform(worldContainer);
 
   clearShapeCommands(playerShape);
-  appendShapeBeginFill(playerShape, 0xffcc33ff, 1);
+  appendShapeBeginFill(playerShape, 0xffcc33ff);
   appendShapePolygon(playerShape, [
     player.x,
     player.y - PLAYER_SIZE,
@@ -431,7 +431,7 @@ function enterFrame(): void {
     player.y + PLAYER_SIZE * 0.6,
   ]);
   appendShapeEndFill(playerShape);
-  appendShapeLineStyle(playerShape, 2, 0xcc9900ff, 1);
+  appendShapeLineStyle(playerShape, 2, 0xcc9900ff);
   appendShapePolygon(playerShape, [
     player.x,
     player.y - PLAYER_SIZE,
@@ -444,7 +444,7 @@ function enterFrame(): void {
   invalidateNodeAppearance(playerShape);
 
   clearShapeCommands(visibleBoundsShape);
-  appendShapeLineStyle(visibleBoundsShape, 2, 0x00c864ff, 0.6);
+  appendShapeLineStyle(visibleBoundsShape, 2, 0x00c86499);
   appendShapeRectangle(visibleBoundsShape, visibleBounds.x, visibleBounds.y, visibleBounds.width, visibleBounds.height);
   appendShapeEndFill(visibleBoundsShape);
   invalidateNodeAppearance(visibleBoundsShape);

@@ -61,7 +61,7 @@ describe('appendShapeGeometryCommand', () => {
       data: [] as number[],
       winding: 'nonZero' as const,
     };
-    appendShapeGeometryCommand(noop, 'beginFill', ['beginFill', 2, 0xff0000ff, 1], 2);
+    appendShapeGeometryCommand(noop, 'beginFill', ['beginFill', 1, 0xff0000ff], 2);
     expect(noop.commands).toEqual([]);
   });
 
@@ -105,7 +105,7 @@ describe('getPathCommandOperandCount', () => {
 describe('getShapeFillRegions', () => {
   it('resolves a solid rectangle fill into one region with a closed outline', () => {
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 1);
+    appendShapeBeginFill(shape, 0xff0000ff);
     appendShapeRectangle(shape, 10, 20, 100, 50);
     appendShapeEndFill(shape);
 
@@ -114,7 +114,6 @@ describe('getShapeFillRegions', () => {
     expect(regions).not.toBeNull();
     expect(regions!.length).toBe(1);
     expect(regions![0].color).toBe(0xff0000ff);
-    expect(regions![0].alpha).toBe(1);
     expect(regions![0].path.commands).toEqual([
       PathCommand.MOVE_TO,
       PathCommand.LINE_TO,
@@ -213,7 +212,7 @@ describe('getShapeFillRegions', () => {
 
   it('returns null for a gradient fill (falls back to raster)', () => {
     const shape = createShape();
-    appendShapeBeginGradientFill(shape, 'linear', [0xff0000ff, 0x0000ffff], [1, 1], [0, 255]);
+    appendShapeBeginGradientFill(shape, 'linear', [0xff0000ff, 0x0000ffff], [0, 255]);
     appendShapeRectangle(shape, 0, 0, 10, 10);
     appendShapeEndFill(shape);
 
@@ -236,7 +235,7 @@ describe('getShapeFillRegions', () => {
 
 describe('hasNonSolidShapeFill', () => {
   it('routes any condensed triangles off the mesh lane, textured or not', () => {
-    const solid = ['beginFill', 2, 0xff0000ff, 1, 'drawTriangles', 4, [0, 0, 10, 0, 0, 10], null, null, 'none'];
+    const solid = ['beginFill', 1, 0xff0000ff, 'drawTriangles', 4, [0, 0, 10, 0, 0, 10], null, null, 'none'];
     expect(hasNonSolidShapeFill(solid)).toBe(true);
     expect(getShapeFillRegions(solid)).toBeNull();
   });
@@ -254,7 +253,7 @@ describe('hasNonSolidShapeFill', () => {
     appendShapeLineStyle(shape, 1, 0x000000ff);
     expect(hasNonSolidShapeFill(shape.data.commands)).toBe(false);
 
-    appendShapeBeginGradientFill(shape, 'linear', [0xff0000ff, 0x0000ffff], [1, 1], [0, 255]);
+    appendShapeBeginGradientFill(shape, 'linear', [0xff0000ff, 0x0000ffff], [0, 255]);
     expect(hasNonSolidShapeFill(shape.data.commands)).toBe(true);
   });
 });

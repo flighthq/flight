@@ -88,7 +88,7 @@ static bool end_of(void *end, void *commands, const char *name) {
 
 int main(void) {
   FlightNode *shape = flight_create_shape();
-  flight_append_shape_begin_fill(shape, 0x336699ffu, 1.0);
+  flight_append_shape_begin_fill(shape, 0x336699ffu);
   flight_append_shape_move_to(shape, 10.0, 20.0);
   flight_append_shape_line_to(shape, 30.0, 40.0);
   flight_append_shape_rectangle(shape, 5.0, 5.0, 10.0, 10.0);

@@ -67,7 +67,12 @@ function vShape(apexY: number, joint: JointStyle): void {
   const shape = createShape();
   // caps 'none' (irrelevant here — leg ends are off-corner); miterLimit 6 is high enough that the 90°
   // corner's miter ratio (~1.41) is never clamped.
-  appendShapeLineStyle(shape, THICKNESS, 0xffffffff, 1, false, 'normal', 'none', joint, 6);
+  appendShapeLineStyle(
+    shape,
+    THICKNESS,
+    0xffffffff,
+    { caps: 'none', joints: joint, miterLimit: 6 },
+  );
   appendShapeMoveTo(shape, APEX_X - LEG_DX, apexY - LEG_DY); // top-left
   appendShapeLineTo(shape, APEX_X, apexY); // bottom-center apex (sharp corner)
   appendShapeLineTo(shape, APEX_X + LEG_DX, apexY - LEG_DY); // top-right

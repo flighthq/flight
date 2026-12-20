@@ -1,8 +1,8 @@
+import { setColorAlpha } from '@flighthq/color/contract';
 import {
   appendShapeBeginGradientFill,
   appendShapeEndFill,
   appendShapeLineGradientStyle,
-  appendShapeLineStyle,
 } from '@flighthq/shape/contract';
 
 import type {
@@ -136,8 +136,7 @@ function gradientFillPainter(paint: Readonly<LottieGradientPaint>): LottieShapeP
     appendShapeBeginGradientFill(
       shape,
       paint.shape === 2 ? 'radial' : 'linear',
-      gradient.colors,
-      gradient.alphas,
+      gradient.colors.map((color, i) => setColorAlpha(color, gradient.alphas[i])),
       gradient.ratios,
       createLottieGradientMatrix(paint.start, paint.end),
     );
@@ -149,26 +148,17 @@ function gradientFillPainter(paint: Readonly<LottieGradientPaint>): LottieShapeP
 function gradientStrokePainter(paint: Readonly<LottieGradientPaint>): LottieShapePainter {
   return (shape, paths) => {
     const gradient = parseLottieGradient(paint.values, paint.count, paint.opacity);
-    // The solid line style comes first and is immediately overridden by the gradient one: `appendShapeLineStyle` is
-    // what sets the width, caps, joints and miter limit, and the gradient call carries only the ramp.
-    appendShapeLineStyle(
-      shape,
-      paint.width,
-      0x000000ff,
-      1,
-      false,
-      'normal',
-      paint.caps,
-      paint.joints,
-      paint.miterLimit,
-    );
     appendShapeLineGradientStyle(
       shape,
+      paint.width,
       paint.shape === 2 ? 'radial' : 'linear',
-      gradient.colors,
-      gradient.alphas,
+      gradient.colors.map((color, i) => setColorAlpha(color, gradient.alphas[i])),
       gradient.ratios,
       createLottieGradientMatrix(paint.start, paint.end),
+      undefined,
+      undefined,
+      undefined,
+      { caps: paint.caps, joints: paint.joints, miterLimit: paint.miterLimit },
     );
     appendLottieDashedShapePaths(paths, shape, null, paint.dash, paint.dashOffset);
   };

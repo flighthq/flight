@@ -47,7 +47,7 @@ const { render, width } = await createFunctionalTarget({
 const root = createDisplayObject();
 
 const roundedRectangle = createShape();
-appendShapeBeginFill(roundedRectangle, 0x00ccccff, 1);
+appendShapeBeginFill(roundedRectangle, 0x00ccccff);
 appendShapeRoundedRectangle(roundedRectangle, RX, RY, RW, RH, CORNER_RADIUS);
 appendShapeEndFill(roundedRectangle);
 invalidateNodeAppearance(roundedRectangle);

@@ -34,6 +34,8 @@ export {
   defaultShapeBoundsDrawRoundedRectangle,
   defaultShapeBoundsExpandPointPairs,
   defaultShapeBoundsFlush,
+  defaultShapeBoundsEndStroke,
+  defaultShapeBoundsLineGradientStyle,
   defaultShapeBoundsLineStyle,
   defaultShapeBoundsLineTo,
   defaultShapeBoundsMoveTo,

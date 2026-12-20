@@ -50,7 +50,7 @@ for (let i = 0; i < 5; i++) {
 const root = createDisplayObject();
 
 const pentagon = createShape();
-appendShapeBeginFill(pentagon, 0x00cc00ff, 1);
+appendShapeBeginFill(pentagon, 0x00cc00ff);
 appendShapePolygon(pentagon, points);
 appendShapeEndFill(pentagon);
 invalidateNodeAppearance(pentagon);

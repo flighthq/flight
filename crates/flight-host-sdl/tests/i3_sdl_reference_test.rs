@@ -131,7 +131,7 @@ fn reference_scene(probe: Option<&str>) -> ReferenceScene {
 
     let (x, y, width, height, color) = FILLED_RECTANGLE;
     let rectangle = create_shape();
-    append_shape_begin_fill(&rectangle, color, Some(1.0));
+    append_shape_begin_fill(&rectangle, color);
     append_shape_rectangle(&rectangle, x, y, width, height);
     append_shape_end_fill(&rectangle);
     let rectangle: NodeRef = rectangle;
@@ -144,7 +144,7 @@ fn reference_scene(probe: Option<&str>) -> ReferenceScene {
             0.0
         };
         let triangle = create_shape();
-        append_shape_begin_fill(&triangle, 0x18c9c3ff, Some(1.0));
+        append_shape_begin_fill(&triangle, 0x18c9c3ff);
         append_shape_move_to(&triangle, 170.0 + triangle_x, 190.0);
         append_shape_line_to(&triangle, 222.0 + triangle_x, 112.0);
         append_shape_line_to(&triangle, 282.0 + triangle_x, 190.0);
@@ -156,17 +156,7 @@ fn reference_scene(probe: Option<&str>) -> ReferenceScene {
 
     let (x, y, width, height, thickness, color) = STROKED_RECTANGLE;
     let stroked = create_shape();
-    append_shape_line_style(
-        &stroked,
-        Some(thickness),
-        color,
-        Some(1.0),
-        None,
-        None,
-        None,
-        None,
-        None,
-    );
+    append_shape_line_style(&stroked, thickness, color, None);
     append_shape_rectangle(&stroked, x, y, width, height);
     let stroked: NodeRef = stroked;
     add_node_child(&root, &stroked);
@@ -344,22 +334,12 @@ fn control(color: u32, marker: bool) -> NodeRef {
         control.x = 310.0;
         control.y = 208.0;
     }
-    append_shape_line_style(
-        &control,
-        Some(4.0),
-        INTERACTION_STROKE,
-        Some(1.0),
-        None,
-        None,
-        None,
-        None,
-        None,
-    );
-    append_shape_begin_fill(&control, color, Some(1.0));
+    append_shape_line_style(&control, 4.0, INTERACTION_STROKE, None);
+    append_shape_begin_fill(&control, color);
     append_shape_rectangle(&control, 0.0, 0.0, 142.0, 80.0);
     append_shape_end_fill(&control);
     if marker {
-        append_shape_begin_fill(&control, POINTER_MARKER, Some(1.0));
+        append_shape_begin_fill(&control, POINTER_MARKER);
         append_shape_rectangle(&control, 100.0, 34.0, 12.0, 12.0);
         append_shape_end_fill(&control);
     }

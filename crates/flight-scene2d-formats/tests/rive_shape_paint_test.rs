@@ -90,8 +90,7 @@ mod append_rive_shape_paint {
         );
         let commands = shape_commands(&shape);
         let at = command_index(&commands, "beginFill");
-        assert_eq!(number_at(&commands, at + 2) as u32, 0xff8040ff);
-        assert_f32_close_6(number_at(&commands, at + 3), 0x80 as f64 / 255.0);
+        assert_eq!(number_at(&commands, at + 2) as u32, 0xff804080);
     }
 
     #[test]
@@ -349,12 +348,9 @@ mod append_rive_shape_paint {
         assert_eq!(string_at(&commands, at + 2), "linear");
         assert_eq!(
             numbers_at(&commands, at + 3),
-            &[0xff0000ff_u32 as f64, 0x0000ffff_u32 as f64],
+            &[0xff000080_u32 as f64, 0x0000ff40_u32 as f64],
         );
-        let alphas = numbers_at(&commands, at + 4);
-        assert_f32_close_6(alphas[0], 0.5);
-        assert_f32_close_6(alphas[1], (0x80 as f64 / 255.0) * 0.5);
-        assert_eq!(numbers_at(&commands, at + 5), &[0.0, 255.0]);
+        assert_eq!(numbers_at(&commands, at + 4), &[0.0, 255.0]);
     }
 
     #[test]
@@ -594,9 +590,9 @@ mod append_rive_shape_paint {
         let commands = shape_commands(&shape);
         let at = command_index(&commands, "lineStyle");
         assert_eq!(number_at(&commands, at + 2), 7.0);
-        assert_eq!(string_at(&commands, at + 6), "normal");
-        assert_eq!(string_at(&commands, at + 7), "round");
-        assert_eq!(string_at(&commands, at + 8), "bevel");
+        assert_eq!(string_at(&commands, at + 5), "normal");
+        assert_eq!(string_at(&commands, at + 6), "round");
+        assert_eq!(string_at(&commands, at + 7), "bevel");
     }
 }
 
@@ -629,11 +625,6 @@ mod register_rive_paint_handlers {
     }
 }
 
-fn assert_f32_close_6(actual: f64, expected: f64) {
-    // TS: 0.0000005
-    let bound = 0.0000005;
-    assert!((actual - expected).abs() <= bound);
-}
 
 fn assert_path_close_0(actual: f64, expected: f64) {
     // TS: 0.5
@@ -656,7 +647,7 @@ fn assert_path_close_3(actual: f64, expected: f64) {
 fn cap_of(shape: &Ref<Shape>) -> String {
     let commands = shape_commands(shape);
     let at = command_index(&commands, "lineStyle");
-    return string_at(&commands, at + 7).to_string();
+    return string_at(&commands, at + 6).to_string();
 }
 
 fn color_number_object(
@@ -741,7 +732,7 @@ fn graph(objects: Vec<RiveCoreObject>, parents: Option<Vec<i32>>) -> RiveArtboar
 fn join_of(shape: &Ref<Shape>) -> String {
     let commands = shape_commands(shape);
     let at = command_index(&commands, "lineStyle");
-    return string_at(&commands, at + 8).to_string();
+    return string_at(&commands, at + 7).to_string();
 }
 
 fn line(length: f64) -> RivePathRecord {

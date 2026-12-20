@@ -139,7 +139,7 @@ function capture(effect: Readonly<Effect>, padding: Readonly<EffectPadding>): Re
   const destTexture = acquireWgpuRenderTexture(state, pool, descriptor);
   const scratchTexture = acquireWgpuRenderTexture(state, pool, descriptor);
   const source = createShape();
-  appendShapeBeginFill(source, 0x43dce8ff, 1);
+  appendShapeBeginFill(source, 0x43dce8ff);
   appendShapeRectangle(source, padding.left, padding.top, CONTENT_WIDTH, CONTENT_HEIGHT);
   appendShapeEndFill(source);
   withWgpuFrameBorrow(state, offscreenState, () => {
@@ -181,7 +181,7 @@ function addRect(
   color: number,
 ): void {
   const shape = createShape();
-  appendShapeBeginFill(shape, color, 1);
+  appendShapeBeginFill(shape, color);
   appendShapeRectangle(shape, x, y, width, height);
   appendShapeEndFill(shape);
   addNodeChild(parent, shape);

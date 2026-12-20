@@ -59,7 +59,7 @@ describe('getScene2DKindUsage', () => {
 
   it('reads the command keys out of a recorded stream', () => {
     const usage = usageOf((root) => {
-      addNodeChild(root, shapeLikeNode('beginFill', 2, 0xff0000ff, 1, 'drawRectangle', 4, 0, 0, 10, 10, 'endFill', 0));
+      addNodeChild(root, shapeLikeNode('beginFill', 1, 0xff0000ff, 'drawRectangle', 4, 0, 0, 10, 10, 'endFill', 0));
     });
     expect(usage.shapeCommandKeys).toEqual(['beginFill', 'drawRectangle', 'endFill']);
   });

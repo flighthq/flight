@@ -103,7 +103,6 @@ describe('createGradientPattern', () => {
       resolvers,
       'linear',
       [0xff0000ff, 0x0000ffff],
-      [1, 1],
       [0, 255],
       null,
       'pad',
@@ -121,7 +120,6 @@ describe('createGradientPattern', () => {
       resolvers,
       'radial',
       [0xff0000ff, 0x0000ffff],
-      [1, 1],
       [0, 255],
       null,
       'pad',
@@ -134,7 +132,7 @@ describe('createGradientPattern', () => {
   it('calls createLinearGradient for linear type with pad spread', () => {
     const context = makeContext();
     const spy = vi.spyOn(context, 'createLinearGradient');
-    createGradientPattern(context, resolvers, 'linear', [0xff0000ff], [1], [128], null, 'pad', 'rgb', 0);
+    createGradientPattern(context, resolvers, 'linear', [0xff0000ff], [128], null, 'pad', 'rgb', 0);
     expect(spy).toHaveBeenCalledOnce();
   });
 
@@ -153,7 +151,6 @@ describe('createGradientPattern', () => {
       resolvers,
       'linear',
       [0xff0000ff, 0x0000ffff],
-      [1, 1],
       [0, 255],
       matrix,
       spread,
@@ -168,7 +165,7 @@ describe('createGradientPattern', () => {
   it('uses focal point for radial gradient', () => {
     const context = makeContext();
     const spy = vi.spyOn(context, 'createRadialGradient');
-    createGradientPattern(context, resolvers, 'radial', [0xff0000ff], [1], [128], null, 'pad', 'rgb', 0.5);
+    createGradientPattern(context, resolvers, 'radial', [0xff0000ff], [128], null, 'pad', 'rgb', 0.5);
     const [fx] = spy.mock.calls[0];
     expect(fx).not.toBe(0);
   });

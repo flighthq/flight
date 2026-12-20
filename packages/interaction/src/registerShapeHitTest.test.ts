@@ -30,10 +30,10 @@ describe('registerShapeHitTest', () => {
     appendPathCircle(secondStart, 150, 150, 40);
     const secondEnd = createPath();
     appendPathRectangle(secondEnd, 110, 110, 80, 80);
-    appendShapeBeginFill(shape, 0xff0000ff, 1);
+    appendShapeBeginFill(shape, 0xff0000ff);
     appendMorphShapePath(shape);
     appendShapeEndFill(shape);
-    appendShapeBeginFill(shape, 0x0000ffff, 1);
+    appendShapeBeginFill(shape, 0x0000ffff);
     appendMorphShapePath(shape, createPathMorph(secondStart, secondEnd)!);
     appendShapeEndFill(shape);
     setRectangle(getNodeLocalBoundsRectangle(shape), 10, 10, 180, 180);
@@ -50,7 +50,7 @@ describe('registerShapeHitTest', () => {
     registerHitTest(ShapeKind, hitTestGraphLocalBounds);
     registerShapeHitTest();
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 1);
+    appendShapeBeginFill(shape, 0xff0000ff);
     appendShapeCircle(shape, 50, 50, 40);
     appendShapeEndFill(shape);
     setRectangle(getNodeLocalBoundsRectangle(shape), 10, 10, 80, 80);

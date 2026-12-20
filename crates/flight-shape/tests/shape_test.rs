@@ -9,7 +9,7 @@ mod clear_shape_commands {
     #[test]
     fn empties_the_stream() {
         let shape = create_shape();
-        append_shape_begin_fill(&shape, 0xff0000ff, None);
+        append_shape_begin_fill(&shape, 0xff0000ff);
         clear_shape_commands(&shape);
         let guard = shape.read().unwrap();
         assert!(is_shape_empty(&*guard));
@@ -101,7 +101,7 @@ mod get_shape_command_count {
     #[test]
     fn counts_one_command() {
         let shape = create_shape();
-        append_shape_begin_fill(&shape, 0xff0000ff, None);
+        append_shape_begin_fill(&shape, 0xff0000ff);
         let guard = shape.read().unwrap();
         assert_eq!(get_shape_command_count(&*guard), 1);
     }
@@ -277,14 +277,15 @@ mod shape_source_parity {
         let shape = registered_shape(None);
         append_shape_line_style(
             &shape,
-            Some(30.0),
+            30.0,
             0xffffffff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::None),
-            Some(JointStyle::Miter),
-            Some(6.0),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::None),
+                joints: Some(JointStyle::Miter),
+                miter_limit: Some(6.0),
+            }),
         );
         append_shape_move_to(&shape, -110.0, -110.0);
         append_shape_line_to(&shape, 0.0, 0.0);
@@ -299,14 +300,15 @@ mod shape_source_parity {
         let shape = registered_shape(None);
         append_shape_line_style(
             &shape,
-            Some(30.0),
+            30.0,
             0xffffffff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::None),
-            Some(JointStyle::Miter),
-            Some(6.0),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::None),
+                joints: Some(JointStyle::Miter),
+                miter_limit: Some(6.0),
+            }),
         );
         append_shape_rectangle(&shape, 0.0, 0.0, 100.0, 100.0);
         let mut out = empty_rect();
@@ -350,24 +352,21 @@ mod shape_source_parity {
             &target,
             &MorphShapeColorEndpoint {
                 color: 0x000000ff,
-                alpha: None,
             },
             &MorphShapeColorEndpoint {
                 color: 0xffffffff,
-                alpha: None,
             },
         );
         let source = command_shape(vec![
             string("beginFill"),
-            number(2.0),
-            number(0x123456ffu32 as f64),
             number(1.0),
+            number(0x123456ffu32 as f64),
         ]);
         let source_node: NodeRef = source.clone();
         copy_shape_commands(&target, &*source_node.read().unwrap());
         set_morph_shape_progress(&target, 1.0);
         let guard = target.read().unwrap();
-        assert_eq!(guard.data.commands.len(), 4);
+        assert_eq!(guard.data.commands.len(), 3);
         assert!(guard.data.paint_bindings.is_empty());
     }
 
@@ -420,9 +419,8 @@ mod shape_source_parity {
         let target = create_shape();
         target.write().unwrap().shape_commands_mut().extend([
             string("beginFill"),
-            number(2.0),
-            number(0.0),
             number(1.0),
+            number(0.0),
         ]);
         let content = get_node_local_content_revision(&*target.read().unwrap());
         let source_node: NodeRef = source.clone();
@@ -542,9 +540,8 @@ mod shape_source_parity {
             let commands = guard.shape_commands_mut();
             commands.extend([
                 string("beginFill"),
-                number(2.0),
-                number(0xff0000ffu32 as f64),
                 number(1.0),
+                number(0xff0000ffu32 as f64),
             ]);
             commands.extend([
                 string("drawRectangle"),

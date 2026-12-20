@@ -216,7 +216,7 @@ describe('renderCanvasShapeCommands', () => {
     const { context, state } = makeShapeTarget();
     const spy = vi.spyOn(context, 'fill');
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 1);
+    appendShapeBeginFill(shape, 0xff0000ff);
     appendShapeRectangle(shape, 0, 0, 10, 10);
     appendShapeEndFill(shape);
     renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
@@ -226,7 +226,7 @@ describe('renderCanvasShapeCommands', () => {
   it('does not throw on a zero-size rectangle', () => {
     const { context, state } = makeShapeTarget();
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 1);
+    appendShapeBeginFill(shape, 0xff0000ff);
     appendShapeRectangle(shape, 10, 10, 0, 0);
     appendShapeEndFill(shape);
     expect(() => renderCanvasShapeCommands(context, state, shape.data.commands, resolvers)).not.toThrow();
@@ -235,7 +235,7 @@ describe('renderCanvasShapeCommands', () => {
   it('does not throw on NaN coordinates', () => {
     const { context, state } = makeShapeTarget();
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 1);
+    appendShapeBeginFill(shape, 0xff0000ff);
     appendShapeMoveTo(shape, Number.NaN, Number.NaN);
     appendShapeLineTo(shape, Number.NaN, 10);
     appendShapeRectangle(shape, Number.NaN, 0, Number.NaN, 10);
@@ -246,7 +246,7 @@ describe('renderCanvasShapeCommands', () => {
   it('does not throw on Infinity coordinates', () => {
     const { context, state } = makeShapeTarget();
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 1);
+    appendShapeBeginFill(shape, 0xff0000ff);
     appendShapeMoveTo(shape, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY);
     appendShapeLineTo(shape, Number.POSITIVE_INFINITY, 0);
     appendShapeEndFill(shape);
@@ -256,7 +256,7 @@ describe('renderCanvasShapeCommands', () => {
   it('does not throw on very large coordinates', () => {
     const { context, state } = makeShapeTarget();
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 1);
+    appendShapeBeginFill(shape, 0xff0000ff);
     appendShapeRectangle(shape, -1e20, -1e20, 2e20, 2e20);
     appendShapeEndFill(shape);
     expect(() => renderCanvasShapeCommands(context, state, shape.data.commands, resolvers)).not.toThrow();

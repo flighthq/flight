@@ -94,7 +94,7 @@ fn solid_rectangle(color: u32, x: f64, y: f64, width: f64, height: f64) -> Ref<S
     let shape = create_shape();
     let bounds = shape.read().unwrap().data.bounds_state.clone();
     register_default_shape_bounds_commands(&bounds);
-    append_shape_begin_fill(&shape, color, None);
+    append_shape_begin_fill(&shape, color);
     append_shape_rectangle(&shape, 0.0, 0.0, width, height);
     append_shape_end_fill(&shape);
     {

@@ -180,7 +180,7 @@ describe('sourceDrawsOnlyAxisAlignedFills', () => {
   it.each([
     'rotation = Math.PI / 4;',
     'appendShapeCircle(path, 5, 5, 5);',
-    'appendShapeLineStyle(path, 1);',
+    'appendShapeLineStyle(path, 1, 0x000000ff);',
     'appendShapeMoveTo(path, 0, 0); appendShapeLineTo(path, 10, 10);',
     "createTextLabel('AA');",
     'context.arc(5, 5, 5, 0, Math.PI * 2);',

@@ -156,15 +156,14 @@ int main(void) {
   FlightNode *solid = create_rectangle_shape(2.0);
   FlightNode *gradient = create_rectangle_shape(20.0);
   CHECK(root != NULL && solid != NULL && gradient != NULL);
-  flight_append_shape_begin_fill(solid, UINT32_C(0xff0000ff), 1.0);
+  flight_append_shape_begin_fill(solid, UINT32_C(0xff0000ff));
   flight_append_shape_rectangle(solid, 0.0, 0.0, 10.0, 10.0);
   flight_append_shape_end_fill(solid);
   const uint32_t colors[2] = {0x00ff00ffu, 0xffff00ffu};
-  const double alphas[2] = {1.0, 1.0};
   const double ratios[2] = {0.0, 255.0};
   void *identity = flight_create_matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
   CHECK(identity != NULL);
-  flight_append_shape_begin_gradient_fill(gradient, 0u, (void *)colors, 2, (void *)alphas, 2,
+  flight_append_shape_begin_gradient_fill(gradient, 0u, (void *)colors, 2,
                                           (void *)ratios, 2, identity, 0, 0, 0.0);
   flight_free_matrix(identity);
   flight_append_shape_rectangle(gradient, 0.0, 0.0, 10.0, 10.0);

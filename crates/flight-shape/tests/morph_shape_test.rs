@@ -105,27 +105,27 @@ mod morph_shape_source_parity {
     #[test]
     fn append_inserts_the_live_path_between_ordinary_styling_commands() {
         let shape = test_morph_shape(0.0);
-        append_shape_begin_fill(&shape, 0x336699ff, Some(0.75));
+        append_shape_begin_fill(&shape, 0x336699bf);
         let morph_ref = shape.read().unwrap().data.morph.clone();
         append_morph_shape_path(&shape, &morph_ref);
         append_shape_end_fill(&shape);
         let commands = &shape.read().unwrap().data.commands;
-        assert_eq!(commands.len(), 11);
+        assert_eq!(commands.len(), 10);
         assert_eq!(
             format!("{:?}", commands[0]),
             format!("{:?}", string("beginFill"))
         );
         assert_eq!(
-            format!("{:?}", commands[4]),
+            format!("{:?}", commands[3]),
             format!("{:?}", string("drawPath"))
         );
         let path = shape.read().unwrap().data.path.clone();
         let path_guard = path.read().unwrap();
         assert!(
-            matches!(&commands[6], ShapeCommandToken::Numbers(n) if n.values == path_guard.commands.iter().map(|v| *v as f64).collect::<Vec<f64>>())
+            matches!(&commands[5], ShapeCommandToken::Numbers(n) if n.values == path_guard.commands.iter().map(|v| *v as f64).collect::<Vec<f64>>())
         );
         assert!(
-            matches!(&commands[7], ShapeCommandToken::Numbers(n) if n.values == path_guard.data)
+            matches!(&commands[6], ShapeCommandToken::Numbers(n) if n.values == path_guard.data)
         );
     }
 
@@ -179,9 +179,8 @@ mod morph_shape_source_parity {
     fn create_assigns_commands_and_progress_after_construction() {
         let commands = vec![
             string("beginFill"),
-            number(2.0),
-            number(0xff0000ffu32 as f64),
             number(1.0),
+            number(0xff0000ffu32 as f64),
         ];
         let shape = create_morph_shape(&test_path_morph(0.0));
         {

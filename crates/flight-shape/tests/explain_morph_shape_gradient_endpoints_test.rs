@@ -7,11 +7,10 @@ mod explain_morph_shape_gradient_endpoints {
 
     fn endpoint(
         colors: Vec<u32>,
-        alphas: Vec<f64>,
+        _alphas: Vec<f64>,
         ratios: Vec<f64>,
     ) -> MorphShapeGradientEndpoint {
         return MorphShapeGradientEndpoint {
-            alphas,
             colors,
             focal_point_ratio: None,
             matrix: None,
@@ -43,11 +42,10 @@ mod get_morph_shape_gradient_endpoint_issue {
 
     fn endpoint(
         colors: Vec<u32>,
-        alphas: Vec<f64>,
+        _alphas: Vec<f64>,
         ratios: Vec<f64>,
     ) -> MorphShapeGradientEndpoint {
         return MorphShapeGradientEndpoint {
-            alphas,
             colors,
             focal_point_ratio: None,
             matrix: None,
@@ -68,11 +66,10 @@ mod gradient_endpoint_source_parity {
 
     fn endpoint(
         colors: Vec<u32>,
-        alphas: Vec<f64>,
+        _alphas: Vec<f64>,
         ratios: Vec<f64>,
     ) -> MorphShapeGradientEndpoint {
         return MorphShapeGradientEndpoint {
-            alphas,
             colors,
             focal_point_ratio: None,
             matrix: None,
@@ -107,11 +104,10 @@ mod gradient_endpoint_source_parity {
 
         let start_bad = explain_morph_shape_gradient_endpoints(
             &MorphShapeGradientEndpoint {
-                alphas: Vec::new(),
                 colors: vec![0x000000ff],
                 focal_point_ratio: None,
                 matrix: None,
-                ratios: vec![0.0],
+                ratios: vec![],
             },
             &endpoint(vec![0x000000ff], vec![1.0], vec![0.0]),
         );
@@ -123,11 +119,10 @@ mod gradient_endpoint_source_parity {
         let end_bad = explain_morph_shape_gradient_endpoints(
             &endpoint(vec![0x000000ff], vec![1.0], vec![0.0]),
             &MorphShapeGradientEndpoint {
-                alphas: Vec::new(),
                 colors: vec![0x000000ff],
                 focal_point_ratio: None,
                 matrix: None,
-                ratios: vec![0.0],
+                ratios: vec![],
             },
         );
         assert_eq!(

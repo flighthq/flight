@@ -52,13 +52,13 @@ const { render, width } = await createFunctionalTarget({
 const root = createDisplayObject();
 
 const line = createShape();
-appendShapeLineStyle(line, LINE_THICKNESS, 0xffffffff, 1);
+appendShapeLineStyle(line, LINE_THICKNESS, 0xffffffff);
 appendShapeMoveTo(line, LINE_X0, LINE_Y);
 appendShapeLineTo(line, LINE_X1, LINE_Y);
 addNodeChild(root, line);
 
 const rect = createShape();
-appendShapeLineStyle(rect, RECT_THICKNESS, 0xff0000ff, 1);
+appendShapeLineStyle(rect, RECT_THICKNESS, 0xff0000ff);
 // No beginFill: lineStyle draws the rectangle's outline only.
 appendShapeRectangle(rect, RECT_X, RECT_Y, RECT_W, RECT_H);
 addNodeChild(root, rect);

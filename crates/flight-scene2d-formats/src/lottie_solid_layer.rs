@@ -22,7 +22,7 @@ pub fn lottie_solid_layer_handler(context: &mut LottieLayerContext<'_, '_>) {
         .and_then(Value::as_str)
         .map(parse_hex_color)
         .unwrap_or(0x000000ff);
-    append_shape_begin_fill(&shape, color, Some(1.0));
+    append_shape_begin_fill(&shape, color);
 
     let mut path = create_path(Some(flight_path::PathWinding::NonZero));
     let width = lottie_layer_number(context.layer.get("sw"));

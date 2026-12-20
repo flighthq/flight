@@ -160,7 +160,7 @@ mod draw_wgpu_raster_shape {
         let (rasterizer, _calls) = create_test_counting_rasterizer();
         register_wgpu_shape_rasterizer(&mut state, Some(rasterizer));
         let shape = flight_shape::create_shape();
-        flight_shape::append_shape_begin_fill(&shape, 0x00cc00ff, None);
+        flight_shape::append_shape_begin_fill(&shape, 0x00cc00ff);
         flight_shape::append_shape_rectangle(&shape, 0.5, 0.25, 10.0, 2.0);
         flight_shape::append_shape_end_fill(&shape);
         let bounds_state = shape.read().unwrap().data.bounds_state.clone();

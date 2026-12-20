@@ -1,3 +1,4 @@
+import { setColorAlpha } from '@flighthq/color/contract';
 import { createGradientTransformMatrix } from '@flighthq/geometry/contract';
 import { reportImportDiagnostic } from '@flighthq/importdiagnostics/contract';
 import type { ImportDiagnostic } from '@flighthq/importdiagnostics/contract';
@@ -93,43 +94,44 @@ function appendRivePaths(shape: Shape, paths: readonly RivePathRecord[], winding
 }
 
 function appendRiveFillStyle(shape: Shape, paint: Readonly<RivePaint>): void {
-  if (paint.gradient === null) {
-    appendShapeBeginFill(shape, paint.color, paint.alpha);
+  const gradient = paint.gradient;
+  if (gradient === null) {
+    appendShapeBeginFill(shape, setColorAlpha(paint.color, paint.alpha));
     return;
   }
   appendShapeBeginGradientFill(
     shape,
-    paint.gradient.radial ? 'radial' : 'linear',
-    paint.gradient.colors,
-    paint.gradient.alphas,
-    paint.gradient.ratios,
-    createRiveGradientMatrix(paint.gradient),
+    gradient.radial ? 'radial' : 'linear',
+    gradient.colors.map((color, i) => setColorAlpha(color, gradient.alphas[i])),
+    gradient.ratios,
+    createRiveGradientMatrix(gradient),
   );
 }
 
 function appendRiveStrokeStyle(shape: Shape, paint: Readonly<RivePaint>): void {
   const stroke = paint.stroke!;
-  if (paint.gradient === null) {
+  const gradient = paint.gradient;
+  if (gradient === null) {
     appendShapeLineStyle(
       shape,
       stroke.thickness,
-      paint.color,
-      paint.alpha,
-      false,
-      'normal',
-      stroke.caps,
-      stroke.joints,
+      setColorAlpha(paint.color, paint.alpha),
+      { caps: stroke.caps, joints: stroke.joints },
     );
     return;
   }
-  appendShapeLineStyle(shape, stroke.thickness, 0x000000ff, 1, false, 'normal', stroke.caps, stroke.joints);
+
   appendShapeLineGradientStyle(
     shape,
-    paint.gradient.radial ? 'radial' : 'linear',
-    paint.gradient.colors,
-    paint.gradient.alphas,
-    paint.gradient.ratios,
-    createRiveGradientMatrix(paint.gradient),
+    stroke.thickness,
+    gradient.radial ? 'radial' : 'linear',
+    gradient.colors.map((color, i) => setColorAlpha(color, gradient.alphas[i])),
+    gradient.ratios,
+    createRiveGradientMatrix(gradient),
+    undefined,
+    undefined,
+    undefined,
+    { caps: stroke.caps, joints: stroke.joints },
   );
 }
 

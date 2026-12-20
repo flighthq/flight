@@ -108,7 +108,7 @@ describe('createScene2DFromSvgDocument', () => {
 
     const shape = getNodeChildAt(root, 0) as Shape;
     const commands = shape.data.commands;
-    const matrix = commands[commands.indexOf('beginGradientFill') + 6] as Matrix;
+    const matrix = commands[commands.indexOf('beginGradientFill') + 5] as Matrix;
 
     expect(matrix.a * 1638.4).toBeCloseTo(320, 4);
     expect(matrix.tx).toBeCloseTo(220, 4);
@@ -239,8 +239,8 @@ describe('createScene2DFromSvgDocument', () => {
     const fill = shape.data.commands.indexOf('beginFill');
     const stroke = shape.data.commands.indexOf('lineStyle');
 
-    expect(shape.data.commands.slice(fill + 2, fill + 4)).toEqual([0x008000ff, 0.5]);
-    expect(shape.data.commands.slice(stroke + 3, stroke + 5)).toEqual([0x0000ffff, 0.25]);
+    expect(shape.data.commands[fill + 2]).toBe(0x00800080);
+    expect(shape.data.commands[stroke + 3]).toBe(0x0000ff40);
   });
 
   it('resolves currentColor in gradient stops', () => {

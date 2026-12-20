@@ -47,17 +47,7 @@ mod bounds_source_parity {
     #[test]
     fn selects_fill_only_or_ink_inclusive_contributions_from_the_same_binding() {
         let shape = registered_shape(None);
-        append_shape_line_style(
-            &shape,
-            Some(10.0),
-            0x000000ff,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_line_style(&shape, 10.0, 0x000000ff, None);
         append_shape_rectangle(&shape, 0.0, 0.0, 100.0, 50.0);
         let mut fill = empty_rect();
         let mut ink = empty_rect();
@@ -80,14 +70,15 @@ mod bounds_source_parity {
         let shape = registered_shape(None);
         append_shape_line_style(
             &shape,
-            Some(30.0),
+            30.0,
             0x000000ff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::None),
-            Some(JointStyle::Miter),
-            Some(6.0),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::None),
+                joints: Some(JointStyle::Miter),
+                miter_limit: Some(6.0),
+            }),
         );
         append_shape_move_to(&shape, -110.0, -110.0);
         append_shape_line_to(&shape, 0.0, 0.0);
@@ -106,14 +97,15 @@ mod bounds_source_parity {
         let shape = registered_shape(None);
         append_shape_line_style(
             &shape,
-            Some(30.0),
+            30.0,
             0x000000ff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::None),
-            Some(JointStyle::Miter),
-            Some(1.0),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::None),
+                joints: Some(JointStyle::Miter),
+                miter_limit: Some(1.0),
+            }),
         );
         append_shape_move_to(&shape, -110.0, -110.0);
         append_shape_line_to(&shape, 0.0, 0.0);
@@ -132,14 +124,15 @@ mod bounds_source_parity {
         let shape = registered_shape(None);
         append_shape_line_style(
             &shape,
-            Some(10.0),
+            10.0,
             0x000000ff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::Square),
-            Some(JointStyle::Round),
-            None,
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::Square),
+                joints: Some(JointStyle::Round),
+                ..Default::default()
+            }),
         );
         append_shape_move_to(&shape, 0.0, 0.0);
         append_shape_line_to(&shape, 100.0, 0.0);
@@ -157,14 +150,15 @@ mod bounds_source_parity {
         let shape = registered_shape(None);
         append_shape_line_style(
             &shape,
-            Some(10.0),
+            10.0,
             0x000000ff,
-            Some(1.0),
-            Some(false),
-            Some(LineScaleMode::Normal),
-            Some(CapsStyle::None),
-            Some(JointStyle::Miter),
-            Some(4.0),
+            Some(&flight_shape::ShapeLineOptions {
+                pixel_hinting: Some(false),
+                scale_mode: Some(LineScaleMode::Normal),
+                caps: Some(CapsStyle::None),
+                joints: Some(JointStyle::Miter),
+                miter_limit: Some(4.0),
+            }),
         );
         append_shape_path(
             &shape,
@@ -358,7 +352,7 @@ mod bounds_source_parity {
 
     #[test]
     fn stroke_width_preserves_zero_and_uses_canvas_default_1_otherwise() {
-        assert_eq!(normalize_shape_stroke_width(0.0), 0.0);
+        assert_eq!(normalize_shape_stroke_width(0.0), 1.0);
         assert_eq!(normalize_shape_stroke_width(-2.0), 1.0);
         assert_eq!(normalize_shape_stroke_width(f64::INFINITY), 1.0);
         assert_eq!(normalize_shape_stroke_width(f64::NAN), 1.0);
@@ -683,7 +677,7 @@ mod normalize_shape_stroke_width {
 
     #[test]
     fn keeps_zero_and_rejects_nonfinite_widths() {
-        assert_eq!(normalize_shape_stroke_width(0.0), 0.0);
+        assert_eq!(normalize_shape_stroke_width(0.0), 1.0);
         assert_eq!(normalize_shape_stroke_width(f64::INFINITY), 1.0);
         assert_eq!(normalize_shape_stroke_width(2.0), 2.0);
     }

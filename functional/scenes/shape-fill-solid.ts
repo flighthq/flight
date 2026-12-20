@@ -60,19 +60,19 @@ const root = createDisplayObject();
 
 // Draw order (bottom to top): red, then green (so green wins the overlap), then blue.
 const red = createShape();
-appendShapeBeginFill(red, 0xff0000ff, 1);
+appendShapeBeginFill(red, 0xff0000ff);
 appendShapeRectangle(red, RED_X, RED_Y, RED_W, RED_H);
 appendShapeEndFill(red);
 addNodeChild(root, red);
 
 const green = createShape();
-appendShapeBeginFill(green, 0x00ff00ff, 1);
+appendShapeBeginFill(green, 0x00ff00ff);
 appendShapeRectangle(green, GREEN_X, GREEN_Y, GREEN_W, GREEN_H);
 appendShapeEndFill(green);
 addNodeChild(root, green);
 
 const blue = createShape();
-appendShapeBeginFill(blue, 0x0000ffff, 1);
+appendShapeBeginFill(blue, 0x0000ffff);
 appendShapeRectangle(blue, BLUE_X, BLUE_Y, BLUE_W, BLUE_H);
 appendShapeEndFill(blue);
 addNodeChild(root, blue);

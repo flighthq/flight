@@ -21,27 +21,19 @@ static void check(bool ok, const char *what) {
 int main(void) {
   void *color_start = flight_create_empty_morph_shape_color_endpoint();
   void *color_end = flight_create_empty_morph_shape_color_endpoint();
-  flight_set_morph_shape_color_endpoint_color(color_start, 0xff0000ffu);
-  flight_set_morph_shape_color_endpoint_color(color_end, 0x0000ffffu);
-  check(flight_set_morph_shape_color_endpoint_alpha(color_start, 0.25f), "start alpha sets");
-  check(flight_set_morph_shape_color_endpoint_alpha(color_end, 0.75f), "end alpha sets");
+  flight_set_morph_shape_color_endpoint_color(color_start, 0xff000040u);
+  flight_set_morph_shape_color_endpoint_color(color_end, 0x0000ffbfu);
 
-  double start_alphas[2] = {0.25, 0.5};
-  double end_alphas[2] = {0.75, 1.0};
-  uint32_t start_colors[2] = {0x000000ffu, 0xff0000ffu};
-  uint32_t end_colors[2] = {0xffffffffu, 0x0000ffffu};
+  uint32_t start_colors[2] = {0x00000040u, 0xff000080u};
+  uint32_t end_colors[2] = {0xffffffbfu, 0x0000ffffu};
   double start_ratios[2] = {0.0, 100.0};
   double end_ratios[2] = {100.0, 200.0};
   void *gradient_start = flight_create_empty_morph_shape_gradient_endpoint();
   void *gradient_end = flight_create_empty_morph_shape_gradient_endpoint();
-  check(flight_set_morph_shape_gradient_endpoint_alphas(gradient_start, start_alphas, 2),
-        "start alphas set");
   check(flight_set_morph_shape_gradient_endpoint_colors(gradient_start, start_colors, 2),
         "start colors set");
   check(flight_set_morph_shape_gradient_endpoint_ratios(gradient_start, start_ratios, 2),
         "start ratios set");
-  check(flight_set_morph_shape_gradient_endpoint_alphas(gradient_end, end_alphas, 2),
-        "end alphas set");
   check(flight_set_morph_shape_gradient_endpoint_colors(gradient_end, end_colors, 2),
         "end colors set");
   check(flight_set_morph_shape_gradient_endpoint_ratios(gradient_end, end_ratios, 2),

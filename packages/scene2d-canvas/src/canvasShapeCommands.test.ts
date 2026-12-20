@@ -123,7 +123,7 @@ describe('canvasBeginFill', () => {
     const { context, state } = makeShapeTarget();
     const spy = vi.spyOn(context, 'fill');
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 1);
+    appendShapeBeginFill(shape, 0xff0000ff);
     appendShapeRectangle(shape, 0, 0, 10, 10);
     appendShapeEndFill(shape);
     renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
@@ -134,7 +134,7 @@ describe('canvasBeginFill', () => {
     const { context, state } = makeShapeTarget();
     const spy = vi.spyOn(context, 'fill');
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 0);
+    appendShapeBeginFill(shape, 0xff000000);
     appendShapeRectangle(shape, 0, 0, 10, 10);
     appendShapeEndFill(shape);
     renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
@@ -147,7 +147,7 @@ describe('canvasBeginGradientFill', () => {
     const { context, state } = makeShapeTarget();
     const spy = vi.spyOn(context, 'createLinearGradient');
     const shape = createShape();
-    appendShapeBeginGradientFill(shape, 'linear', [0xff0000ff, 0x0000ffff], [1, 1], [0, 255]);
+    appendShapeBeginGradientFill(shape, 'linear', [0xff0000ff, 0x0000ffff], [0, 255]);
     appendShapeRectangle(shape, 0, 0, 100, 100);
     appendShapeEndFill(shape);
     renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
@@ -158,7 +158,7 @@ describe('canvasBeginGradientFill', () => {
     const { context, state } = makeShapeTarget();
     const spy = vi.spyOn(context, 'createRadialGradient');
     const shape = createShape();
-    appendShapeBeginGradientFill(shape, 'radial', [0xff0000ff, 0x0000ffff], [1, 1], [0, 255]);
+    appendShapeBeginGradientFill(shape, 'radial', [0xff0000ff, 0x0000ffff], [0, 255]);
     appendShapeRectangle(shape, 0, 0, 100, 100);
     appendShapeEndFill(shape);
     renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
@@ -483,7 +483,7 @@ describe('canvasLineGradientStyle', () => {
     const { context, state } = makeShapeTarget();
     const spy = vi.spyOn(context, 'stroke');
     const shape = createShape();
-    appendShapeLineGradientStyle(shape, 'linear', [0xff0000ff, 0x0000ffff], [1, 1], [0, 255]);
+    appendShapeLineGradientStyle(shape, 1, 'linear', [0xff0000ff, 0x0000ffff], [0, 255]);
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 100, 0);
     appendShapeEndFill(shape);
@@ -498,7 +498,12 @@ describe('canvasLineStyle', () => {
     context.lineWidth = 37;
     context.miterLimit = 23;
     const shape = createShape();
-    appendShapeLineStyle(shape, -2, 0x000000ff, 1, false, 'normal', 'none', 'miter', Number.NaN);
+    appendShapeLineStyle(
+      shape,
+      -2,
+      0x000000ff,
+      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'miter', miterLimit: Number.NaN },
+    );
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 100, 0);
     appendShapeEndFill(shape);
@@ -512,7 +517,12 @@ describe('canvasLineStyle', () => {
   it('sets lineCap to butt when caps is none', () => {
     const { context, state } = makeShapeTarget();
     const shape = createShape();
-    appendShapeLineStyle(shape, 2, 0x000000ff, 1, false, 'normal', 'none', 'round', 3);
+    appendShapeLineStyle(
+      shape,
+      2,
+      0x000000ff,
+      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'round', miterLimit: 3 },
+    );
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 100, 0);
     appendShapeEndFill(shape);
@@ -523,7 +533,12 @@ describe('canvasLineStyle', () => {
   it('sets lineCap to round when caps is round', () => {
     const { context, state } = makeShapeTarget();
     const shape = createShape();
-    appendShapeLineStyle(shape, 2, 0x000000ff, 1, false, 'normal', 'round', 'round', 3);
+    appendShapeLineStyle(
+      shape,
+      2,
+      0x000000ff,
+      { pixelHinting: false, scaleMode: 'normal', caps: 'round', joints: 'round', miterLimit: 3 },
+    );
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 100, 0);
     appendShapeEndFill(shape);
@@ -534,7 +549,12 @@ describe('canvasLineStyle', () => {
   it('sets lineJoin', () => {
     const { context, state } = makeShapeTarget();
     const shape = createShape();
-    appendShapeLineStyle(shape, 2, 0x000000ff, 1, false, 'normal', 'none', 'bevel', 3);
+    appendShapeLineStyle(
+      shape,
+      2,
+      0x000000ff,
+      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'bevel', miterLimit: 3 },
+    );
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 100, 0);
     appendShapeEndFill(shape);
@@ -545,7 +565,12 @@ describe('canvasLineStyle', () => {
   it('sets miterLimit', () => {
     const { context, state } = makeShapeTarget();
     const shape = createShape();
-    appendShapeLineStyle(shape, 2, 0x000000ff, 1, false, 'normal', 'none', 'miter', 8);
+    appendShapeLineStyle(
+      shape,
+      2,
+      0x000000ff,
+      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'miter', miterLimit: 8 },
+    );
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 100, 0);
     appendShapeEndFill(shape);
@@ -644,6 +669,7 @@ describe('canvasShapeCommands', () => {
       'drawRectangle',
       'drawRoundedRectangle',
       'endFill',
+      'endStroke',
       'lineGradientStyle',
       'lineTo',
       'lineStyle',

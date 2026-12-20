@@ -29,12 +29,10 @@ pub fn append_morph_shape_begin_fill(
         let guard = shape.read().unwrap();
         guard.data.commands.len()
     };
-    append_shape_begin_fill(shape, start.color, Some(start.alpha.unwrap_or(1.0) as f64));
+    append_shape_begin_fill(shape, start.color);
     let binding = MorphShapePaintBinding::Color(MorphShapeColorPaintBinding {
         command_index,
-        end_alpha: end.alpha.unwrap_or(1.0),
         end_color: end.color,
-        start_alpha: start.alpha.unwrap_or(1.0),
         start_color: start.color,
     });
     {
@@ -111,14 +109,12 @@ fn append_morph_shape_gradient_paint(
         None => None,
     };
     let colors: Vec<u32> = start.colors.clone();
-    let alphas = start.alphas.clone();
     let ratios = start.ratios.clone();
     if command_key == "beginGradientFill" {
         append_shape_begin_gradient_fill(
             shape,
             gradient_type,
             &colors,
-            &alphas,
             &ratios,
             current_matrix.as_ref(),
             Some(spread_method),
@@ -128,25 +124,24 @@ fn append_morph_shape_gradient_paint(
     } else {
         append_shape_line_gradient_style(
             shape,
+            1.0,
             gradient_type,
             &colors,
-            &alphas,
             &ratios,
             current_matrix.as_ref(),
             Some(spread_method),
             Some(interpolation_method),
             Some(start.focal_point_ratio.unwrap_or(0.0)),
+            None,
         );
     }
     let binding = MorphShapePaintBinding::Gradient(MorphShapeGradientPaintBinding {
         command_index,
         command_key: String::from(command_key),
-        end_alphas: end.alphas.clone(),
         end_colors: end.colors.clone(),
         end_focal_point_ratio: end.focal_point_ratio.unwrap_or(0.0),
         end_matrix,
         end_ratios: end.ratios.clone(),
-        start_alphas: start.alphas.clone(),
         start_colors: start.colors.clone(),
         start_focal_point_ratio: start.focal_point_ratio.unwrap_or(0.0),
         start_matrix,
@@ -197,23 +192,13 @@ pub fn append_morph_shape_line_style(
         let guard = shape.read().unwrap();
         guard.data.commands.len()
     };
-    append_shape_line_style(
-        shape,
-        Some(start.thickness),
-        start.color,
-        Some(start.alpha.unwrap_or(1.0) as f64),
-        pixel_hinting,
-        scale_mode,
-        caps,
-        joints,
-        miter_limit,
-    );
+    append_shape_line_style(shape, start.thickness, start.color, Some(&ShapeLineOptions {
+        pixel_hinting, scale_mode, caps, joints, miter_limit,
+    }));
     let binding = MorphShapePaintBinding::Line(MorphShapeLinePaintBinding {
         command_index,
-        end_alpha: end.alpha.unwrap_or(1.0),
         end_color: end.color,
         end_thickness: end.thickness,
-        start_alpha: start.alpha.unwrap_or(1.0),
         start_color: start.color,
         start_thickness: start.thickness,
     });
@@ -345,11 +330,6 @@ pub(crate) fn sample_paint_binding(
                 binding.end_color,
                 progress,
             ) as f64);
-            data.commands[index + 3] = ShapeCommandToken::Number(interpolate_number(
-                binding.start_alpha as f64,
-                binding.end_alpha as f64,
-                progress,
-            ));
         }
         MorphShapePaintBinding::Line(binding) => {
             if key != "lineStyle" {
@@ -365,11 +345,6 @@ pub(crate) fn sample_paint_binding(
                 binding.end_color,
                 progress,
             ) as f64);
-            data.commands[index + 4] = ShapeCommandToken::Number(interpolate_number(
-                binding.start_alpha as f64,
-                binding.end_alpha as f64,
-                progress,
-            ));
         }
         MorphShapePaintBinding::Texture(binding) => {
             if key != binding.command_key {
@@ -383,7 +358,8 @@ pub(crate) fn sample_paint_binding(
             if key != binding.command_key {
                 return;
             }
-            if let Some(colors) = data.commands[index + 3].as_numbers_mut() {
+            let base = if key == "lineGradientStyle" { index + 1 } else { index };
+            if let Some(colors) = data.commands[base + 3].as_numbers_mut() {
                 for (stop, value) in binding.start_colors.iter().enumerate() {
                     if stop < colors.len() {
                         colors[stop] =
@@ -391,15 +367,7 @@ pub(crate) fn sample_paint_binding(
                     }
                 }
             }
-            if let Some(alphas) = data.commands[index + 4].as_numbers_mut() {
-                for (stop, value) in binding.start_alphas.iter().enumerate() {
-                    if stop < alphas.len() {
-                        alphas[stop] =
-                            interpolate_number(*value, binding.end_alphas[stop], progress);
-                    }
-                }
-            }
-            if let Some(ratios) = data.commands[index + 5].as_numbers_mut() {
+            if let Some(ratios) = data.commands[base + 4].as_numbers_mut() {
                 for (stop, value) in binding.start_ratios.iter().enumerate() {
                     if stop < ratios.len() {
                         ratios[stop] =
@@ -408,13 +376,13 @@ pub(crate) fn sample_paint_binding(
                 }
             }
             if let (Some(matrix), Some(start), Some(end)) = (
-                data.commands[index + 6].as_matrix_mut(),
+                data.commands[base + 5].as_matrix_mut(),
                 binding.start_matrix.as_ref(),
                 binding.end_matrix.as_ref(),
             ) {
                 sample_matrix(matrix, start, end, progress);
             }
-            data.commands[index + 9] = ShapeCommandToken::Number(interpolate_number(
+            data.commands[base + 8] = ShapeCommandToken::Number(interpolate_number(
                 binding.start_focal_point_ratio,
                 binding.end_focal_point_ratio,
                 progress,

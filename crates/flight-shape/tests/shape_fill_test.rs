@@ -117,13 +117,12 @@ mod fill_source_parity {
     #[test]
     fn fill_regions_resolve_a_solid_rectangle_into_one_closed_outline() {
         let shape = registered_shape(None);
-        append_shape_begin_fill(&shape, 0xff0000ff, Some(1.0));
+        append_shape_begin_fill(&shape, 0xff0000ff);
         append_shape_rectangle(&shape, 10.0, 20.0, 100.0, 50.0);
         append_shape_end_fill(&shape);
         let regions = get_shape_fill_regions(&tokens(&shape)).expect("solid");
         assert_eq!(regions.len(), 1);
         assert_eq!(regions[0].color, 0xff0000ff);
-        assert_eq!(regions[0].alpha, 1.0);
         let path = regions[0].path.read().unwrap();
         assert_eq!(
             path.commands,
@@ -144,7 +143,7 @@ mod fill_source_parity {
     #[test]
     fn fill_regions_expand_a_circle_into_four_cubic_curves() {
         let shape = registered_shape(None);
-        append_shape_begin_fill(&shape, 0x00ff00ff, None);
+        append_shape_begin_fill(&shape, 0x00ff00ff);
         append_shape_circle(&shape, 50.0, 50.0, 20.0);
         append_shape_end_fill(&shape);
         let regions = get_shape_fill_regions(&tokens(&shape)).expect("solid");
@@ -165,7 +164,7 @@ mod fill_source_parity {
     #[test]
     fn fill_regions_expand_ellipse_center_and_radii_into_four_cubic_curves() {
         let shape = registered_shape(None);
-        append_shape_begin_fill(&shape, 0x00ff00ff, None);
+        append_shape_begin_fill(&shape, 0x00ff00ff);
         append_shape_ellipse(&shape, 50.0, 25.0, 40.0, 10.0);
         append_shape_end_fill(&shape);
         let regions = get_shape_fill_regions(&tokens(&shape)).expect("solid");
@@ -186,7 +185,7 @@ mod fill_source_parity {
     #[test]
     fn fill_regions_expand_elliptical_and_tangent_arcs_into_path_curves() {
         let shape = registered_shape(None);
-        append_shape_begin_fill(&shape, 0x00ff00ff, None);
+        append_shape_begin_fill(&shape, 0x00ff00ff);
         append_shape_move_to(&shape, 0.0, 0.0);
         append_shape_elliptical_arc_to(&shape, 50.0, 25.0, 0.0, false, true, 100.0, 0.0);
         append_shape_tangent_arc_to(&shape, 150.0, 0.0, 150.0, 50.0, 10.0);
@@ -208,7 +207,7 @@ mod fill_source_parity {
     #[test]
     fn fill_regions_expand_a_rounded_rectangle_using_the_authored_radius_without_halving_it() {
         let shape = registered_shape(None);
-        append_shape_begin_fill(&shape, 0x00ff00ff, None);
+        append_shape_begin_fill(&shape, 0x00ff00ff);
         append_shape_rounded_rectangle(&shape, 0.0, 0.0, 100.0, 50.0, 20.0);
         append_shape_end_fill(&shape);
         let regions = get_shape_fill_regions(&tokens(&shape)).expect("solid");
@@ -228,7 +227,7 @@ mod fill_source_parity {
     #[test]
     fn fill_regions_resolve_a_move_to_line_to_polygon_fill() {
         let shape = registered_shape(None);
-        append_shape_begin_fill(&shape, 0x0000ffff, None);
+        append_shape_begin_fill(&shape, 0x0000ffff);
         append_shape_move_to(&shape, 0.0, 0.0);
         append_shape_line_to(&shape, 100.0, 0.0);
         append_shape_line_to(&shape, 50.0, 80.0);
@@ -248,9 +247,9 @@ mod fill_source_parity {
     #[test]
     fn fill_regions_return_one_region_per_fill_span_when_fills_are_not_explicitly_ended() {
         let shape = registered_shape(None);
-        append_shape_begin_fill(&shape, 0x111111ff, None);
+        append_shape_begin_fill(&shape, 0x111111ff);
         append_shape_rectangle(&shape, 0.0, 0.0, 10.0, 10.0);
-        append_shape_begin_fill(&shape, 0x222222ff, None);
+        append_shape_begin_fill(&shape, 0x222222ff);
         append_shape_rectangle(&shape, 20.0, 20.0, 10.0, 10.0);
         append_shape_end_fill(&shape);
         let regions = get_shape_fill_regions(&tokens(&shape)).expect("solid");
@@ -266,17 +265,7 @@ mod fill_source_parity {
     #[test]
     fn fill_regions_return_null_for_a_gradient_fill() {
         let shape = registered_shape(None);
-        append_shape_begin_gradient_fill(
-            &shape,
-            GradientType::Linear,
-            &[0xff0000ff, 0x0000ffff],
-            &[1.0, 1.0],
-            &[0.0, 255.0],
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_begin_gradient_fill(&shape, GradientType::Linear, &[0xff0000ff, 0x0000ffff], &[0.0, 255.0], None, None, None, None);
         append_shape_rectangle(&shape, 0.0, 0.0, 10.0, 10.0);
         append_shape_end_fill(&shape);
         assert!(get_shape_fill_regions(&tokens(&shape)).is_none());
@@ -285,18 +274,8 @@ mod fill_source_parity {
     #[test]
     fn fill_regions_resolve_solid_fills_independently_of_a_solid_stroke() {
         let shape = registered_shape(None);
-        append_shape_line_style(
-            &shape,
-            Some(2.0),
-            0x000000ff,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        );
-        append_shape_begin_fill(&shape, 0xff0000ff, None);
+        append_shape_line_style(&shape, 2.0, 0x000000ff, None);
+        append_shape_begin_fill(&shape, 0xff0000ff);
         append_shape_rectangle(&shape, 0.0, 0.0, 10.0, 10.0);
         append_shape_end_fill(&shape);
         let regions = get_shape_fill_regions(&tokens(&shape)).expect("solid");
@@ -307,55 +286,25 @@ mod fill_source_parity {
     #[test]
     fn non_solid_fill_is_false_for_solid_fills_and_solid_strokes_and_true_for_a_gradient() {
         let solid = registered_shape(None);
-        append_shape_begin_fill(&solid, 0xff0000ff, None);
+        append_shape_begin_fill(&solid, 0xff0000ff);
         append_shape_rectangle(&solid, 0.0, 0.0, 10.0, 10.0);
         append_shape_end_fill(&solid);
         assert!(!has_non_solid_shape_fill(&tokens(&solid)));
         let stroke = registered_shape(None);
-        append_shape_line_style(
-            &stroke,
-            Some(1.0),
-            0x000000ff,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_line_style(&stroke, 1.0, 0x000000ff, None);
         assert!(!has_non_solid_shape_fill(&tokens(&stroke)));
-        append_shape_begin_gradient_fill(
-            &stroke,
-            GradientType::Linear,
-            &[0xff0000ff, 0x0000ffff],
-            &[1.0, 1.0],
-            &[0.0, 255.0],
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_begin_gradient_fill(&stroke, GradientType::Linear, &[0xff0000ff, 0x0000ffff], &[0.0, 255.0], None, None, None, None);
         assert!(has_non_solid_shape_fill(&tokens(&stroke)));
     }
 
     #[test]
     fn has_shape_fill_is_true_when_declared_and_false_for_a_stroke_only_shape() {
         let filled = registered_shape(None);
-        append_shape_begin_fill(&filled, 0xff0000ff, None);
+        append_shape_begin_fill(&filled, 0xff0000ff);
         append_shape_rectangle(&filled, 0.0, 0.0, 10.0, 10.0);
         assert!(has_shape_fill(&tokens(&filled)));
         let stroke_only = registered_shape(None);
-        append_shape_line_style(
-            &stroke_only,
-            Some(2.0),
-            0x000000ff,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-        );
+        append_shape_line_style(&stroke_only, 2.0, 0x000000ff, None);
         append_shape_move_to(&stroke_only, 0.0, 0.0);
         append_shape_line_to(&stroke_only, 10.0, 0.0);
         assert!(!has_shape_fill(&tokens(&stroke_only)));
@@ -397,7 +346,7 @@ mod has_non_solid_shape_fill {
     #[test]
     fn routes_any_condensed_triangles_off_the_mesh_lane_textured_or_not() {
         let shape = shape();
-        append_shape_begin_fill(&shape, 0xff0000ff, Some(1.0));
+        append_shape_begin_fill(&shape, 0xff0000ff);
         append_shape_draw_triangles(&shape, &[0.0, 0.0, 10.0, 0.0, 0.0, 10.0], None, None, None);
         assert!(has_non_solid_shape_fill(&tokens(&shape)));
         assert!(get_shape_fill_regions(&tokens(&shape)).is_none());

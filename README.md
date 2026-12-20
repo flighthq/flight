@@ -123,7 +123,7 @@ fn main() {
     let root: NodeRef = create_display_object();
 
     let ball = create_shape();
-    append_shape_begin_fill(&ball, 0x3d7fffff, None);
+    append_shape_begin_fill(&ball, 0x3d7fffff);
     append_shape_circle(&ball, 275.0, 200.0, 40.0);
     append_shape_end_fill(&ball);
     let ball: NodeRef = ball;

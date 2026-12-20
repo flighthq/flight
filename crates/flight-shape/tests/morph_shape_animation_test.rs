@@ -83,11 +83,9 @@ mod animation_source_parity {
             &shape,
             &MorphShapeColorEndpoint {
                 color: 0xff0000ff,
-                alpha: None,
             },
             &MorphShapeColorEndpoint {
                 color: 0x0000ffff,
-                alpha: None,
             },
         );
         let morph_ref = shape.read().unwrap().data.morph.clone();

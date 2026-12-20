@@ -25,7 +25,7 @@ int main(void) {
   ok &= check(flight_get_shape_command_count(shape) == 0, "a new shape has no commands");
 
   /* Appends dispatch to the Shape implementer and grow its command stream. */
-  flight_append_shape_begin_fill(shape, 0x3366ccffu, 1.0);
+  flight_append_shape_begin_fill(shape, 0x3366ccffu);
   size_t filled = flight_get_shape_command_count(shape);
   ok &= check(filled > 0, "begin fill appends");
   flight_append_shape_move_to(shape, 0.0, 0.0);

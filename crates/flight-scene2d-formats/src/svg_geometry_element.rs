@@ -11,7 +11,7 @@ use flight_importdiagnostics::{
 use flight_path::{Path, create_path, dash_path, get_path_bounds};
 use flight_scene2d::contract::Node2DRef;
 use flight_shape::contract::{
-    CapsStyle, GradientType, JointStyle, LineScaleMode, Shape, append_shape_begin_fill,
+    CapsStyle, GradientType, JointStyle, Shape, append_shape_begin_fill,
     append_shape_begin_gradient_fill, append_shape_end_fill, append_shape_line_gradient_style,
     append_shape_line_style, append_shape_path, create_shape, get_shape_runtime,
     register_default_shape_bounds_commands,
@@ -45,12 +45,7 @@ fn append_svg_shape_paint(
         let colors = gradient
             .stops
             .iter()
-            .map(|stop| (stop.color.rgb << 8) | 0xff)
-            .collect::<Vec<_>>();
-        let alphas = gradient
-            .stops
-            .iter()
-            .map(|stop| stop.color.alpha * style.fill_opacity)
+            .map(|stop| flight_color::set_color_alpha(stop.color.rgb << 8, (stop.color.alpha * style.fill_opacity) as f32))
             .collect::<Vec<_>>();
         let ratios = gradient
             .stops
@@ -62,7 +57,6 @@ fn append_svg_shape_paint(
             shape,
             map_svg_gradient_kind(gradient.kind),
             &colors,
-            &alphas,
             &ratios,
             Some(&matrix),
             Some(gradient.spread_method),
@@ -72,8 +66,7 @@ fn append_svg_shape_paint(
     } else if let Some(color) = &fill_color {
         append_shape_begin_fill(
             shape,
-            (color.rgb << 8) | 0xff,
-            Some(color.alpha * style.fill_opacity),
+            flight_color::set_color_alpha((color.rgb << 8) | 0xff, (color.alpha * style.fill_opacity) as f32),
         );
     }
     if fill_gradient.is_some() || fill_color.is_some() {
@@ -100,29 +93,17 @@ fn append_svg_shape_paint(
         return;
     }
 
-    append_shape_line_style(
-        shape,
-        Some(style.stroke_width),
-        stroke_color
-            .as_ref()
-            .map_or(0x000000ff, |color| (color.rgb << 8) | 0xff),
-        Some(stroke_color.as_ref().map_or(1.0, |color| color.alpha) * style.stroke_opacity),
-        Some(false),
-        Some(LineScaleMode::Normal),
-        Some(map_svg_line_cap(&style.stroke_linecap)),
-        Some(map_svg_line_join(&style.stroke_linejoin)),
-        Some(style.stroke_miterlimit),
-    );
+    let options = flight_shape::ShapeLineOptions {
+        caps: Some(map_svg_line_cap(&style.stroke_linecap)),
+        joints: Some(map_svg_line_join(&style.stroke_linejoin)),
+        miter_limit: Some(style.stroke_miterlimit),
+        ..Default::default()
+    };
     if let Some(gradient) = &stroke_gradient {
         let colors = gradient
             .stops
             .iter()
-            .map(|stop| (stop.color.rgb << 8) | 0xff)
-            .collect::<Vec<_>>();
-        let alphas = gradient
-            .stops
-            .iter()
-            .map(|stop| stop.color.alpha * style.stroke_opacity)
+            .map(|stop| flight_color::set_color_alpha(stop.color.rgb << 8, (stop.color.alpha * style.stroke_opacity) as f32))
             .collect::<Vec<_>>();
         let ratios = gradient
             .stops
@@ -132,14 +113,22 @@ fn append_svg_shape_paint(
         let matrix = create_svg_gradient_matrix(gradient, path);
         append_shape_line_gradient_style(
             shape,
+            style.stroke_width,
             map_svg_gradient_kind(gradient.kind),
             &colors,
-            &alphas,
             &ratios,
             Some(&matrix),
             Some(gradient.spread_method),
             None,
             None,
+            Some(&options),
+        );
+    } else if let Some(color) = stroke_color {
+        append_shape_line_style(
+            shape,
+            style.stroke_width,
+            flight_color::set_color_alpha(color.rgb << 8, (color.alpha * style.stroke_opacity) as f32),
+            Some(&options),
         );
     }
     if style.stroke_dasharray == "none" {

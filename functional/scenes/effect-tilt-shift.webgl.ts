@@ -100,7 +100,7 @@ const positions = [
 ];
 for (let i = 0; i < colors.length; i++) {
   const shape = createShape();
-  appendShapeBeginFill(shape, colors[i], 1);
+  appendShapeBeginFill(shape, colors[i]);
   appendShapeRectangle(shape, -80, -80, 160, 160);
   appendShapeEndFill(shape);
   shape.x = logicalWidth * positions[i][0];

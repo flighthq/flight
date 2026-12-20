@@ -11,7 +11,7 @@ use flight_shape::contract::{
     ShapeCommandNumbers, ShapeCommandToken, SpreadMethod, TriangleCulling, append_shape_begin_fill,
     append_shape_begin_gradient_fill, append_shape_begin_texture_fill, append_shape_circle,
     append_shape_cubic_curve_to, append_shape_draw_triangles, append_shape_ellipse,
-    append_shape_end_fill, append_shape_line_gradient_style, append_shape_line_style,
+    append_shape_end_fill, append_shape_end_stroke, ShapeLineOptions, append_shape_line_gradient_style, append_shape_line_style,
     append_shape_line_texture_style, append_shape_line_to, append_shape_move_to, append_shape_path,
     append_shape_quadratic_curve_to, append_shape_rectangle, append_shape_rounded_rectangle,
     create_shape,
@@ -39,17 +39,17 @@ fn append_reconstructed_shape_command(
         }
         "beginFill" => {
             let color = number_argument(arguments, 0).unwrap_or(0.0) as u32;
-            append_shape_begin_fill(shape, color, number_argument(arguments, 1));
+            append_shape_begin_fill(shape, color);
         }
         "beginGradientFill" => {
             let Some(gradient_type) = gradient_type_argument(arguments, 0) else {
                 return false;
             };
             let colors = color_arguments(arguments, 1);
-            let Some(spread_method) = optional_spread_method_argument(arguments, 5) else {
+            let Some(spread_method) = optional_spread_method_argument(arguments, 4) else {
                 return false;
             };
-            let Some(interpolation_method) = optional_interpolation_method_argument(arguments, 6)
+            let Some(interpolation_method) = optional_interpolation_method_argument(arguments, 5)
             else {
                 return false;
             };
@@ -58,11 +58,10 @@ fn append_reconstructed_shape_command(
                 gradient_type,
                 &colors,
                 number_array_argument(arguments, 2).unwrap(),
-                number_array_argument(arguments, 3).unwrap(),
-                matrix_argument(arguments, 4),
+                matrix_argument(arguments, 3),
                 spread_method,
                 interpolation_method,
-                number_argument(arguments, 7),
+                number_argument(arguments, 6),
             );
         }
         "cubicCurveTo" => append_shape_cubic_curve_to(
@@ -141,16 +140,17 @@ fn append_reconstructed_shape_command(
                 culling,
             );
         }
+        "endStroke" => append_shape_end_stroke(shape),
         "endFill" => append_shape_end_fill(shape),
         "lineTextureStyle" => {
             let texture = arguments[0].as_texture().unwrap();
             append_shape_line_texture_style(shape, texture, matrix_argument(arguments, 1));
         }
         "lineGradientStyle" => {
-            let Some(gradient_type) = gradient_type_argument(arguments, 0) else {
+            let Some(gradient_type) = gradient_type_argument(arguments, 1) else {
                 return false;
             };
-            let colors = color_arguments(arguments, 1);
+            let colors = color_arguments(arguments, 2);
             let Some(spread_method) = optional_spread_method_argument(arguments, 5) else {
                 return false;
             };
@@ -158,38 +158,55 @@ fn append_reconstructed_shape_command(
             else {
                 return false;
             };
+            let Some(scale_mode) = optional_line_scale_mode_argument(arguments, 9) else {
+                return false;
+            };
+            let Some(caps) = optional_caps_style_argument(arguments, 10) else {
+                return false;
+            };
+            let Some(joints) = optional_joint_style_argument(arguments, 11) else {
+                return false;
+            };
             append_shape_line_gradient_style(
                 shape,
+                number_argument(arguments, 0).unwrap(),
                 gradient_type,
                 &colors,
-                number_array_argument(arguments, 2).unwrap(),
                 number_array_argument(arguments, 3).unwrap(),
                 matrix_argument(arguments, 4),
                 spread_method,
                 interpolation_method,
                 number_argument(arguments, 7),
+                Some(&ShapeLineOptions {
+                    pixel_hinting: boolean_argument(arguments, 8),
+                    scale_mode,
+                    caps,
+                    joints,
+                    miter_limit: number_argument(arguments, 12),
+                }),
             );
         }
         "lineStyle" => {
-            let Some(scale_mode) = optional_line_scale_mode_argument(arguments, 4) else {
+            let Some(scale_mode) = optional_line_scale_mode_argument(arguments, 3) else {
                 return false;
             };
-            let Some(caps) = optional_caps_style_argument(arguments, 5) else {
+            let Some(caps) = optional_caps_style_argument(arguments, 4) else {
                 return false;
             };
-            let Some(joints) = optional_joint_style_argument(arguments, 6) else {
+            let Some(joints) = optional_joint_style_argument(arguments, 5) else {
                 return false;
             };
             append_shape_line_style(
                 shape,
-                number_argument(arguments, 0),
-                number_argument(arguments, 1).unwrap_or(0.0) as u32,
-                number_argument(arguments, 2),
-                boolean_argument(arguments, 3),
-                scale_mode,
-                caps,
-                joints,
-                number_argument(arguments, 7),
+                number_argument(arguments, 0).unwrap(),
+                number_argument(arguments, 1).unwrap() as u32,
+                Some(&ShapeLineOptions {
+                    pixel_hinting: boolean_argument(arguments, 2),
+                    scale_mode,
+                    caps,
+                    joints,
+                    miter_limit: number_argument(arguments, 6),
+                }),
             );
         }
         "lineTo" => append_shape_line_to(
@@ -424,6 +441,7 @@ fn is_shape_command_appender(key: &str) -> bool {
             | "drawRectangle"
             | "drawRoundedRectangle"
             | "drawTriangles"
+            | "endStroke"
             | "endFill"
             | "lineTextureStyle"
             | "lineGradientStyle"

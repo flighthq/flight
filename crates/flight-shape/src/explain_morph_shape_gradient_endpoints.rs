@@ -36,10 +36,10 @@ pub fn get_morph_shape_gradient_endpoint_issue(
     if start_count == 0 || end_count == 0 {
         return GRADIENT_ENDPOINT_ISSUE_EMPTY;
     }
-    if start.alphas.len() != start_count || start.ratios.len() != start_count {
+    if start.ratios.len() != start_count {
         return GRADIENT_ENDPOINT_ISSUE_START_COMPONENTS;
     }
-    if end.alphas.len() != end_count || end.ratios.len() != end_count {
+    if end.ratios.len() != end_count {
         return GRADIENT_ENDPOINT_ISSUE_END_COMPONENTS;
     }
     if start_count != end_count {

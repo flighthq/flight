@@ -283,7 +283,7 @@ pub(crate) extern "C" fn flight_stand_in_create_solid_shape(
     let shape = flight_sdk::create_shape();
     let bounds_state = shape.read().unwrap().data.bounds_state.clone();
     flight_sdk::register_default_shape_bounds_commands(&bounds_state);
-    flight_sdk::append_shape_begin_fill(&shape, color, None);
+    flight_sdk::append_shape_begin_fill(&shape, color);
     flight_sdk::append_shape_rectangle(&shape, x, y, width, height);
     flight_sdk::append_shape_end_fill(&shape);
     return Box::into_raw(Box::new(crate::ffi_node_from_concrete_2d(shape)));

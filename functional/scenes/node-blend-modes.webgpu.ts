@@ -52,7 +52,7 @@ const { render, width } = await createFunctionalTarget({
 
 const root = createDisplayObject();
 const base = createShape();
-appendShapeBeginFill(base, BASE_GRAY, 1);
+appendShapeBeginFill(base, BASE_GRAY);
 appendShapeRectangle(base, BAND_X, BAND_Y, BAND_W, BAND_H);
 appendShapeEndFill(base);
 addNodeChild(root, base);
@@ -62,7 +62,7 @@ render(root);
 
 function addOverlay(x: number, blendMode: BlendMode): void {
   const overlay = createShape();
-  appendShapeBeginFill(overlay, OVERLAY, 1);
+  appendShapeBeginFill(overlay, OVERLAY);
   appendShapeRectangle(overlay, x, OVERLAY_Y, OVERLAY_W, OVERLAY_H);
   appendShapeEndFill(overlay);
   overlay.blendMode = blendMode;

@@ -25,7 +25,6 @@ interface ShapeCommandSchemaDefinition {
 const gradientArguments: readonly ShapeCommandSchemaArgument[] = [
   argument('gradientType', 'string'),
   argument('colors', 'numbers'),
-  argument('alphas', 'numbers'),
   argument('ratios', 'numbers'),
   argument('matrix', 'matrixOrNull'),
   argument('spreadMethod', 'string'),
@@ -40,8 +39,8 @@ const textureArguments: readonly ShapeCommandSchemaArgument[] = [
 
 const SHAPE_COMMAND_SCHEMA_ARGUMENTS = {
   beginTextureFill: definition(1, textureArguments),
-  beginFill: definition(0, [argument('color', 'number'), argument('alpha', 'number')]),
-  beginGradientFill: definition(4, gradientArguments),
+  beginFill: definition(1, [argument('color', 'number')]),
+  beginGradientFill: definition(3, gradientArguments),
   cubicCurveTo: definition(6, [
     argument('controlX1', 'number'),
     argument('controlY1', 'number'),
@@ -93,11 +92,19 @@ const SHAPE_COMMAND_SCHEMA_ARGUMENTS = {
   ]),
   endFill: definition(0, []),
   lineTextureStyle: definition(1, textureArguments),
-  lineGradientStyle: definition(4, gradientArguments),
-  lineStyle: definition(0, [
+  endStroke: definition(0, []),
+  lineGradientStyle: definition(4, [
+    argument('thickness', 'number'),
+    ...gradientArguments,
+    argument('pixelHinting', 'boolean'),
+    argument('scaleMode', 'string'),
+    argument('caps', 'string'),
+    argument('joints', 'string'),
+    argument('miterLimit', 'number'),
+  ]),
+  lineStyle: definition(2, [
     argument('thickness', 'number'),
     argument('color', 'number'),
-    argument('alpha', 'number'),
     argument('pixelHinting', 'boolean'),
     argument('scaleMode', 'string'),
     argument('caps', 'string'),

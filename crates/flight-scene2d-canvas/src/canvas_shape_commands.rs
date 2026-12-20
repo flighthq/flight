@@ -27,10 +27,10 @@ use crate::types::{
 
 /// The vector shape commands, one per key (TS `canvasShapeCommands`): `beginFill`,
 /// `beginGradientFill`, `cubicCurveTo`, `drawCircle`, `drawEllipse`, `drawPath`, `drawRectangle`,
-/// `drawRoundedRectangle`, `endFill`, `lineGradientStyle`, `lineStyle`, `lineTo`, `moveTo` and
+/// `drawRoundedRectangle`, `endFill`, `endStroke`, `lineGradientStyle`, `lineStyle`, `lineTo`, `moveTo` and
 /// `quadraticCurveTo`.
 pub fn create_canvas_shape_commands() -> Vec<CanvasShapeCommand> {
-    let commands: [(&str, crate::types::CanvasShapeHandler); 14] = [
+    let commands: [(&str, crate::types::CanvasShapeHandler); 15] = [
         ("beginFill", draw_canvas_begin_fill),
         ("beginGradientFill", draw_canvas_begin_gradient_fill),
         ("cubicCurveTo", draw_canvas_cubic_curve_to),
@@ -40,6 +40,10 @@ pub fn create_canvas_shape_commands() -> Vec<CanvasShapeCommand> {
         ("drawRectangle", draw_canvas_rectangle),
         ("drawRoundedRectangle", draw_canvas_rounded_rectangle),
         ("endFill", draw_canvas_end_fill),
+        ("endStroke", |context, state, _, _, _| {
+            flush_canvas_shape_pending_path(context, state);
+            state.has_stroke = false;
+        }),
         ("lineGradientStyle", draw_canvas_line_gradient_style),
         ("lineStyle", draw_canvas_line_style),
         ("lineTo", draw_canvas_line_to),
@@ -55,7 +59,7 @@ pub fn create_canvas_shape_commands() -> Vec<CanvasShapeCommand> {
         .collect();
 }
 
-// The gradient style a `beginGradientFill` or `lineGradientStyle` names, from its eight arguments.
+// The gradient style a `beginGradientFill` or `lineGradientStyle` names, from its seven arguments.
 fn create_canvas_shape_gradient_style(
     context: &dyn Canvas2DContext,
     buf: &[ShapeCommandToken],
@@ -63,18 +67,17 @@ fn create_canvas_shape_gradient_style(
     resolvers: &CanvasTextureResolvers,
 ) -> Option<CanvasShapeStyle> {
     let stops = CanvasGradientStops {
-        alphas: read_canvas_shape_numbers(buf, i + 2),
         colors: read_canvas_shape_numbers(buf, i + 1),
-        ratios: read_canvas_shape_numbers(buf, i + 3),
+        ratios: read_canvas_shape_numbers(buf, i + 2),
     };
     return create_canvas_gradient_pattern(
         context,
         resolvers,
         read_canvas_shape_string(buf, i),
         stops,
-        read_canvas_shape_matrix(buf, i + 4),
-        read_canvas_shape_string(buf, i + 5),
-        read_canvas_shape_number(buf, i + 7),
+        read_canvas_shape_matrix(buf, i + 3),
+        read_canvas_shape_string(buf, i + 4),
+        read_canvas_shape_number(buf, i + 6),
     );
 }
 
@@ -102,7 +105,7 @@ fn advance_canvas_shape_pen(state: &mut CanvasShapeDrawState, x: f64, y: f64) {
     state.has_pending_path = true;
 }
 
-// `beginFill(color, alpha)`: an alpha under 0.005 fills nothing.
+// `beginFill(color)`: a transparent color fills nothing.
 pub(crate) fn draw_canvas_begin_fill(
     context: &dyn Canvas2DContext,
     state: &mut CanvasShapeDrawState,
@@ -111,11 +114,11 @@ pub(crate) fn draw_canvas_begin_fill(
     _resolvers: &CanvasTextureResolvers,
 ) {
     let color = read_canvas_shape_number(buf, i) as u32;
-    let alpha = read_canvas_shape_number(buf, i + 1);
+    let alpha = (color & 255) as f64 / 255.0;
     flush_canvas_shape_pending_path(context, state);
-    state.has_fill = alpha >= 0.005;
+    state.has_fill = alpha > 0.0;
     state.fill_style = match state.has_fill {
-        true => CanvasShapeStyle::Color(get_canvas_shape_rgba_string(color, alpha)),
+        true => CanvasShapeStyle::Color(get_canvas_shape_rgba_string(color)),
         false => CanvasShapeStyle::Color(String::new()),
     };
     state.fill_matrix = None;
@@ -123,7 +126,7 @@ pub(crate) fn draw_canvas_begin_fill(
     state.bitmap_src = None;
 }
 
-// `beginGradientFill(type, colors, alphas, ratios, matrix, spread, interpolation, focal)`.
+// `beginGradientFill(type, colors, ratios, matrix, spread, interpolation, focal)`.
 pub(crate) fn draw_canvas_begin_gradient_fill(
     context: &dyn Canvas2DContext,
     state: &mut CanvasShapeDrawState,
@@ -254,29 +257,11 @@ fn draw_canvas_line_gradient_style(
     i: usize,
     resolvers: &CanvasTextureResolvers,
 ) {
-    if let Some(style) = create_canvas_shape_gradient_style(context, buf, i, resolvers) {
-        state.stroke_style = style;
-        state.has_stroke = true;
-    }
-}
-
-// `lineStyle(thickness, color, alpha, pixelHinting, scaleMode, caps, joints, miterLimit)`. Zero
-// thickness turns the stroke off; other invalid widths stroke at 1 and invalid miter limits take
-// the canvas default 10, so one shape never inherits another's style from the context.
-fn draw_canvas_line_style(
-    context: &dyn Canvas2DContext,
-    state: &mut CanvasShapeDrawState,
-    buf: &[ShapeCommandToken],
-    i: usize,
-    _resolvers: &CanvasTextureResolvers,
-) {
     let thickness = normalize_shape_stroke_width(read_canvas_shape_number(buf, i));
-    let color = read_canvas_shape_number(buf, i + 1) as u32;
-    let alpha = read_canvas_shape_number(buf, i + 2);
-    let scale_mode = read_canvas_shape_string(buf, i + 4);
-    let caps = read_canvas_shape_string(buf, i + 5);
-    let joints = read_canvas_shape_string(buf, i + 6);
-    let miter_limit = normalize_shape_stroke_miter_limit(read_canvas_shape_number(buf, i + 7));
+    let scale_mode = read_canvas_shape_string(buf, i + 9);
+    let caps = read_canvas_shape_string(buf, i + 10);
+    let joints = read_canvas_shape_string(buf, i + 11);
+    let miter_limit = normalize_shape_stroke_miter_limit(read_canvas_shape_number(buf, i + 12));
     flush_canvas_shape_pending_path(context, state);
     state.has_stroke = thickness > 0.0;
     if state.has_stroke {
@@ -287,7 +272,44 @@ fn draw_canvas_line_style(
             "vertical" => LineScaleMode::Vertical,
             _ => LineScaleMode::Normal,
         };
-        state.stroke_style = CanvasShapeStyle::Color(get_canvas_shape_rgba_string(color, alpha));
+        if let Some(style) = create_canvas_shape_gradient_style(context, buf, i + 1, resolvers) {
+            state.stroke_style = style;
+        } else {
+            state.has_stroke = false;
+        }
+        context.set_line_cap(if caps == "none" { "butt" } else { caps });
+        context.set_line_join(joints);
+        context.set_miter_limit(miter_limit);
+    }
+}
+
+// `lineStyle(thickness, color, pixelHinting, scaleMode, caps, joints, miterLimit)`. Nonpositive
+// widths stroke at 1 and invalid miter limits take
+// the canvas default 10, so one shape never inherits another's style from the context.
+fn draw_canvas_line_style(
+    context: &dyn Canvas2DContext,
+    state: &mut CanvasShapeDrawState,
+    buf: &[ShapeCommandToken],
+    i: usize,
+    _resolvers: &CanvasTextureResolvers,
+) {
+    let thickness = normalize_shape_stroke_width(read_canvas_shape_number(buf, i));
+    let color = read_canvas_shape_number(buf, i + 1) as u32;
+    let scale_mode = read_canvas_shape_string(buf, i + 3);
+    let caps = read_canvas_shape_string(buf, i + 4);
+    let joints = read_canvas_shape_string(buf, i + 5);
+    let miter_limit = normalize_shape_stroke_miter_limit(read_canvas_shape_number(buf, i + 6));
+    flush_canvas_shape_pending_path(context, state);
+    state.has_stroke = thickness > 0.0;
+    if state.has_stroke {
+        state.stroke_width = thickness;
+        state.line_scale_mode = match scale_mode {
+            "horizontal" => LineScaleMode::Horizontal,
+            "none" => LineScaleMode::None,
+            "vertical" => LineScaleMode::Vertical,
+            _ => LineScaleMode::Normal,
+        };
+        state.stroke_style = CanvasShapeStyle::Color(get_canvas_shape_rgba_string(color));
         context.set_line_cap(if caps == "none" { "butt" } else { caps });
         context.set_line_join(joints);
         context.set_miter_limit(miter_limit);

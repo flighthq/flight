@@ -418,14 +418,13 @@ pub fn dispose_gizmo_state(state: &GizmoState) {
 fn draw_gizmo_axis(shape: &Ref<Shape>, color: u32, end_x: f64, end_y: f64) {
     append_shape_line_style(
         shape,
-        Some(2.0),
+        2.0,
         color,
-        Some(1.0),
-        Some(false),
-        Some(LineScaleMode::None),
-        None,
-        None,
-        None,
+        Some(&flight_shape::ShapeLineOptions {
+            pixel_hinting: Some(false),
+            scale_mode: Some(LineScaleMode::None),
+            ..Default::default()
+        }),
     );
     append_shape_move_to(
         shape,
@@ -448,7 +447,7 @@ fn draw_gizmo_handle(shape: &Ref<Shape>, kind: GizmoHandleKind) {
         GizmoHandleKind::Rotate => draw_gizmo_rotate_handle(shape, MINIMUM_ROTATE_RADIUS),
         GizmoHandleKind::TranslateX => {
             draw_gizmo_axis(shape, X_AXIS_COLOR, HANDLE_LENGTH, 0.0);
-            append_shape_begin_fill(shape, X_AXIS_COLOR, None);
+            append_shape_begin_fill(shape, X_AXIS_COLOR);
             append_shape_polygon(
                 shape,
                 &[
@@ -471,7 +470,7 @@ fn draw_gizmo_handle(shape: &Ref<Shape>, kind: GizmoHandleKind) {
         }
         GizmoHandleKind::TranslateY => {
             draw_gizmo_axis(shape, Y_AXIS_COLOR, 0.0, -HANDLE_LENGTH);
-            append_shape_begin_fill(shape, Y_AXIS_COLOR, None);
+            append_shape_begin_fill(shape, Y_AXIS_COLOR);
             append_shape_polygon(
                 shape,
                 &[
@@ -493,7 +492,7 @@ fn draw_gizmo_handle(shape: &Ref<Shape>, kind: GizmoHandleKind) {
             );
         }
         GizmoHandleKind::TranslateXy => {
-            append_shape_begin_fill(shape, CENTER_COLOR, Some(0.9));
+            append_shape_begin_fill(shape, (CENTER_COLOR & 0xffffff00) | ((0.9 * 255.0_f64).round() as u32));
             append_shape_rectangle(
                 shape,
                 -HANDLE_CENTER_SIZE,
@@ -517,15 +516,7 @@ fn draw_gizmo_handle(shape: &Ref<Shape>, kind: GizmoHandleKind) {
                 GizmoHandleKind::ScaleXy => CENTER_COLOR,
                 _ => unreachable!(),
             };
-            append_shape_begin_fill(
-                shape,
-                color,
-                if kind == GizmoHandleKind::ScaleXy {
-                    Some(0.9)
-                } else {
-                    None
-                },
-            );
+            append_shape_begin_fill(shape, if kind == GizmoHandleKind::ScaleXy { (color & 0xffffff00) | 230 } else { color });
             append_shape_rectangle(
                 shape,
                 -SCALE_BOX_SIZE / 2.0,
@@ -549,14 +540,14 @@ fn draw_gizmo_rotate_handle(shape: &Ref<Shape>, radius: f64) {
     clear_shape_commands(shape);
     append_shape_line_style(
         shape,
-        Some(3.0),
+        3.0,
         ROTATE_COLOR,
-        Some(1.0),
-        Some(false),
-        Some(LineScaleMode::None),
-        Some(CapsStyle::None),
-        None,
-        None,
+        Some(&flight_shape::ShapeLineOptions {
+            pixel_hinting: Some(false),
+            scale_mode: Some(LineScaleMode::None),
+            caps: Some(CapsStyle::None),
+            ..Default::default()
+        }),
     );
     append_shape_circle(shape, 0.0, 0.0, radius);
     set_shape_hit_area(
@@ -1085,14 +1076,13 @@ fn update_gizmo_outline(runtime: &mut GizmoRuntime) {
     clear_shape_commands(&runtime.outline);
     append_shape_line_style(
         &runtime.outline,
-        Some(1.0),
-        (runtime.outline_color >> 8) & 0xffffff,
-        Some((runtime.outline_color & 0xff) as f64 / 0xff as f64),
-        Some(false),
-        Some(LineScaleMode::None),
-        None,
-        None,
-        None,
+        1.0,
+        runtime.outline_color,
+        Some(&flight_shape::ShapeLineOptions {
+            pixel_hinting: Some(false),
+            scale_mode: Some(LineScaleMode::None),
+            ..Default::default()
+        }),
     );
     append_shape_move_to(
         &runtime.outline,

@@ -22,7 +22,7 @@ use crate::gl_test_helper::{
 // A plain solid rectangle — precisely the shape the mesh strategy would tessellate.
 fn solid_shape() -> Ref<Shape> {
     let shape = create_shape();
-    append_shape_begin_fill(&shape, 0x00cc00ff, None);
+    append_shape_begin_fill(&shape, 0x00cc00ff);
     append_shape_rectangle(&shape, 8.0, 8.0, 32.0, 24.0);
     append_shape_end_fill(&shape);
     return shape;
@@ -156,7 +156,7 @@ mod draw_gl_raster_shape {
         register_gl_standard_material(&mut state);
         counting_rasterizer(&mut state);
         let shape = create_shape();
-        append_shape_begin_fill(&shape, 0x00cc00ff, None);
+        append_shape_begin_fill(&shape, 0x00cc00ff);
         append_shape_rectangle(&shape, 0.5, 0.25, 10.0, 2.0);
         append_shape_end_fill(&shape);
         let proxy = make_shape_node(&mut state, shape, true);

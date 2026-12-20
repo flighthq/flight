@@ -6,7 +6,6 @@ use crate::support::*;
 
 fn color_endpoint(color: u32) -> MorphShapeColorEndpoint {
     return MorphShapeColorEndpoint {
-        alpha: Some(1.0),
         color,
     };
 }
@@ -14,7 +13,6 @@ fn color_endpoint(color: u32) -> MorphShapeColorEndpoint {
 fn gradient_endpoint(colors: Vec<u32>) -> MorphShapeGradientEndpoint {
     let count = colors.len();
     return MorphShapeGradientEndpoint {
-        alphas: vec![1.0; count],
         colors,
         focal_point_ratio: None,
         matrix: None,
@@ -24,7 +22,6 @@ fn gradient_endpoint(colors: Vec<u32>) -> MorphShapeGradientEndpoint {
 
 fn line_endpoint(color: u32) -> MorphShapeLineEndpoint {
     return MorphShapeLineEndpoint {
-        alpha: Some(1.0),
         color,
         thickness: 2.0,
     };
@@ -149,15 +146,13 @@ mod paint_source_parity {
 
     fn color(alpha: f64, color: u32) -> MorphShapeColorEndpoint {
         return MorphShapeColorEndpoint {
-            alpha: Some(alpha as f32),
-            color,
+            color: (color & 0xffffff00) | (alpha * 255.0).round() as u32,
         };
     }
 
     fn gradient(colors: &[u32], alphas: &[f64], ratios: &[f64]) -> MorphShapeGradientEndpoint {
         return MorphShapeGradientEndpoint {
-            alphas: alphas.to_vec(),
-            colors: colors.to_vec(),
+            colors: colors.iter().zip(alphas).map(|(&c, &a)| color(a, c).color).collect(),
             focal_point_ratio: None,
             matrix: None,
             ratios: ratios.to_vec(),
@@ -193,18 +188,16 @@ mod paint_source_parity {
                 .collect::<Vec<String>>(),
             vec![
                 format!("{:?}", string("beginFill")),
-                format!("{:?}", number(2.0)),
-                format!("{:?}", number(0x800080ffu32 as f64)),
-                format!("{:?}", number(0.5)),
+                format!("{:?}", number(1.0)),
+                format!("{:?}", number(0x80008080u32 as f64)),
             ]
         );
         assert_eq!(shape.read().unwrap().data.paint_bindings.len(), 1);
         set_morph_shape_progress(&shape, 1.0);
         let updated = commands(&shape);
         assert!(
-            matches!(&updated[2], ShapeCommandToken::Number(value) if *value == 0x0000ffffu32 as f64)
+            matches!(&updated[2], ShapeCommandToken::Number(value) if *value == 0x0000ffbfu32 as f64)
         );
-        assert!(matches!(&updated[3], ShapeCommandToken::Number(value) if *value == 0.75));
     }
 
     #[test]
@@ -228,18 +221,17 @@ mod paint_source_parity {
         let updated = commands(&shape);
         assert_eq!(
             token_numbers(&updated[3]),
-            Some(vec![0x808080ffu32 as f64, 0x800080ffu32 as f64])
+            Some(vec![0x80808080u32 as f64, 0x800080c0u32 as f64])
         );
-        assert_eq!(token_numbers(&updated[4]), Some(vec![0.5, 0.75]));
-        assert_eq!(token_numbers(&updated[5]), Some(vec![50.0, 150.0]));
-        let sampled = token_matrix(&updated[6]).expect("matrix");
+        assert_eq!(token_numbers(&updated[4]), Some(vec![50.0, 150.0]));
+        let sampled = token_matrix(&updated[5]).expect("matrix");
         assert_eq!(
             (
                 sampled.a, sampled.b, sampled.c, sampled.d, sampled.tx, sampled.ty
             ),
             (2.0, 3.0, 4.0, 5.0, 6.0, 7.0)
         );
-        assert!(matches!(&updated[9], ShapeCommandToken::Number(value) if *value == 0.0));
+        assert!(matches!(&updated[8], ShapeCommandToken::Number(value) if *value == 0.0));
     }
 
     #[test]
@@ -276,7 +268,7 @@ mod paint_source_parity {
             None
         ));
         set_morph_shape_progress(&shape, 0.5);
-        let sampled = token_matrix(&commands(&shape)[6]).expect("matrix");
+        let sampled = token_matrix(&commands(&shape)[5]).expect("matrix");
         assert_eq!(
             (
                 sampled.a, sampled.b, sampled.c, sampled.d, sampled.tx, sampled.ty
@@ -340,8 +332,7 @@ mod paint_source_parity {
             format!("{:?}", updated[0]),
             format!("{:?}", string("lineGradientStyle"))
         );
-        assert_eq!(token_numbers(&updated[3]), Some(vec![0x0000ffffu32 as f64]));
-        assert_eq!(token_numbers(&updated[4]), Some(vec![0.5]));
+        assert_eq!(token_numbers(&updated[4]), Some(vec![0x0000ff80u32 as f64]));
         assert_eq!(token_numbers(&updated[5]), Some(vec![255.0]));
     }
 
@@ -351,13 +342,11 @@ mod paint_source_parity {
         append_morph_shape_line_style(
             &shape,
             &MorphShapeLineEndpoint {
-                alpha: Some(0.25),
-                color: 0xff0000ff,
+                color: 0xff000040,
                 thickness: 2.0,
             },
             &MorphShapeLineEndpoint {
-                alpha: Some(0.75),
-                color: 0x0000ffff,
+                color: 0x0000ffbf,
                 thickness: 10.0,
             },
             Some(true),
@@ -373,10 +362,9 @@ mod paint_source_parity {
                 .collect::<Vec<String>>(),
             vec![
                 format!("{:?}", string("lineStyle")),
-                format!("{:?}", number(8.0)),
+                format!("{:?}", number(7.0)),
                 format!("{:?}", number(6.0)),
-                format!("{:?}", number(0x800080ffu32 as f64)),
-                format!("{:?}", number(0.5)),
+                format!("{:?}", number(0x80008080u32 as f64)),
                 format!("{:?}", ShapeCommandToken::Boolean(true)),
                 format!("{:?}", string("horizontal")),
                 format!("{:?}", string("round")),

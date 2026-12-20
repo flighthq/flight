@@ -1296,7 +1296,7 @@ pub fn create_test_shape() -> Ref<flight_shape::Shape> {
 /// A plain solid rectangle (TS `solidShape`): precisely the shape the mesh strategy tessellates.
 pub fn create_test_solid_shape() -> Ref<flight_shape::Shape> {
     let shape = create_test_shape();
-    flight_shape::append_shape_begin_fill(&shape, 0x00cc00ff, None);
+    flight_shape::append_shape_begin_fill(&shape, 0x00cc00ff);
     flight_shape::append_shape_rectangle(&shape, 8.0, 8.0, 32.0, 24.0);
     flight_shape::append_shape_end_fill(&shape);
     return shape;
@@ -1309,7 +1309,6 @@ pub fn create_test_gradient_shape() -> Ref<flight_shape::Shape> {
         &shape,
         flight_shape::GradientType::Linear,
         &[0xff0000ff, 0x0000ffff],
-        &[1.0, 1.0],
         &[0.0, 255.0],
         None,
         None,
@@ -1323,17 +1322,7 @@ pub fn create_test_gradient_shape() -> Ref<flight_shape::Shape> {
 
 /// A stroked rectangle ring of `thickness` and `color`.
 pub fn append_test_line_style(shape: &Ref<flight_shape::Shape>, thickness: f64, color: u32) {
-    flight_shape::append_shape_line_style(
-        shape,
-        Some(thickness),
-        color,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-    );
+    flight_shape::append_shape_line_style(shape, thickness, color, None);
 }
 
 /// A proxy over `node` carrying fresh shape renderer data (TS `makeShapeProxy` with

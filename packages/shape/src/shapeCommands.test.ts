@@ -14,6 +14,7 @@ import {
   appendShapeDrawTriangles,
   appendShapeEllipse,
   appendShapeEndFill,
+  appendShapeEndStroke,
   appendShapeLineTextureStyle,
   appendShapeLineGradientStyle,
   appendShapeLineStyle,
@@ -89,37 +90,26 @@ describe('appendShapeArc', () => {
 describe('appendShapeBeginFill', () => {
   it('pushes a beginFill command with color and alpha', () => {
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 0.5);
-    expect(shape.data.commands).toEqual(['beginFill', 2, 0xff0000ff, 0.5]);
+    appendShapeBeginFill(shape, 0xff000080);
+    expect(shape.data.commands).toEqual(['beginFill', 1, 0xff000080]);
   });
 
-  it('defaults alpha to 1', () => {
+  it('preserves the opaque low byte', () => {
     const shape = createShape();
     appendShapeBeginFill(shape, 0x000000ff);
-    expect(shape.data.commands).toEqual(['beginFill', 2, 0x000000ff, 1]);
+    expect(shape.data.commands).toEqual(['beginFill', 1, 0x000000ff]);
   });
 });
 
 describe('appendShapeBeginGradientFill', () => {
   it('pushes a beginGradientFill command with all fields', () => {
     const shape = createShape();
-    appendShapeBeginGradientFill(
-      shape,
-      'linear',
-      [0xff0000ff, 0x0000ffff],
-      [1, 1],
-      [0, 255],
-      fakeMatrix,
-      'reflect',
-      'linearRGB',
-      0.5,
-    );
+    appendShapeBeginGradientFill(shape, 'linear', [0xff0000ff, 0x0000ffff], [0, 255], fakeMatrix, 'reflect', 'linearRGB', 0.5);
     expect(shape.data.commands).toEqual([
       'beginGradientFill',
-      8,
+      7,
       'linear',
       [0xff0000ff, 0x0000ffff],
-      [1, 1],
       [0, 255],
       fakeMatrix,
       'reflect',
@@ -130,13 +120,12 @@ describe('appendShapeBeginGradientFill', () => {
 
   it('defaults matrix null, spreadMethod pad, interpolationMethod rgb, focalPointRatio 0', () => {
     const shape = createShape();
-    appendShapeBeginGradientFill(shape, 'radial', [0xffffffff], [1], [0]);
+    appendShapeBeginGradientFill(shape, 'radial', [0xffffffff], [0]);
     expect(shape.data.commands).toEqual([
       'beginGradientFill',
-      8,
+      7,
       'radial',
       [0xffffffff],
-      [1],
       [0],
       null,
       'pad',
@@ -209,7 +198,7 @@ describe('appendShapeDrawTriangles', () => {
 
   it('works within a beginFill/endFill cycle', () => {
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 1);
+    appendShapeBeginFill(shape, 0xff0000ff);
     appendShapeDrawTriangles(shape, [0, 0, 100, 0, 50, 80], [0, 1, 2]);
     appendShapeEndFill(shape);
     const keys: string[] = [];
@@ -287,21 +276,34 @@ describe('appendShapeEndFill', () => {
   });
 });
 
+describe('appendShapeEndStroke', () => {
+  it('records a zero-argument command independently of the fill', () => {
+    const shape = createShape();
+    appendShapeEndStroke(shape);
+    expect(shape.data.commands).toEqual(['endStroke', 0]);
+  });
+});
+
 describe('appendShapeLineGradientStyle', () => {
   it('pushes a lineGradientStyle command with all fields', () => {
     const shape = createShape();
-    appendShapeLineGradientStyle(shape, 'linear', [0xff0000ff], [1], [0]);
+    appendShapeLineGradientStyle(shape, 1, 'linear', [0xff0000ff], [0]);
     expect(shape.data.commands).toEqual([
       'lineGradientStyle',
-      8,
+      13,
+      1,
       'linear',
       [0xff0000ff],
-      [1],
       [0],
       null,
       'pad',
       'rgb',
       0,
+      false,
+      'normal',
+      'none',
+      'round',
+      3,
     ]);
   });
 });
@@ -309,14 +311,19 @@ describe('appendShapeLineGradientStyle', () => {
 describe('appendShapeLineStyle', () => {
   it('pushes a lineStyle command with all parameters', () => {
     const shape = createShape();
-    appendShapeLineStyle(shape, 2, 0x0000ffff, 0.8, true, 'horizontal', 'round', 'bevel', 5);
-    expect(shape.data.commands).toEqual(['lineStyle', 8, 2, 0x0000ffff, 0.8, true, 'horizontal', 'round', 'bevel', 5]);
+    appendShapeLineStyle(
+      shape,
+      2,
+      0x0000ffcc,
+      { pixelHinting: true, scaleMode: 'horizontal', caps: 'round', joints: 'bevel', miterLimit: 5 },
+    );
+    expect(shape.data.commands).toEqual(['lineStyle', 7, 2, 0x0000ffcc, true, 'horizontal', 'round', 'bevel', 5]);
   });
 
-  it('defaults thickness 1, alpha 1, pixelHinting false, scaleMode normal, caps none, joints round, miterLimit 3', () => {
+  it('defaults pixelHinting false, scaleMode normal, caps none, joints round, miterLimit 3', () => {
     const shape = createShape();
     appendShapeLineStyle(shape, 1, 0x000000ff);
-    expect(shape.data.commands).toEqual(['lineStyle', 8, 1, 0x000000ff, 1, false, 'normal', 'none', 'round', 3]);
+    expect(shape.data.commands).toEqual(['lineStyle', 7, 1, 0x000000ff, false, 'normal', 'none', 'round', 3]);
   });
 });
 
@@ -398,7 +405,7 @@ describe('appendShapePath', () => {
 
   it('works within a beginFill/endFill cycle', () => {
     const shape = createShape();
-    appendShapeBeginFill(shape, 0x00ff00ff, 1);
+    appendShapeBeginFill(shape, 0x00ff00ff);
     appendShapePath(shape, [PathCommand.MOVE_TO, PathCommand.LINE_TO], [0, 0, 100, 100]);
     appendShapeEndFill(shape);
     const keys: string[] = [];

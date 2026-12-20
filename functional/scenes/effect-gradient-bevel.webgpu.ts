@@ -113,7 +113,7 @@ registerWgpuFunctionalTarget(state, screen, scale);
 const root = createDisplayObject();
 
 const shape = createShape();
-appendShapeBeginFill(shape, SQUARE_FILL, 1);
+appendShapeBeginFill(shape, SQUARE_FILL);
 appendShapeRectangle(shape, 0, 0, SQUARE, SQUARE);
 appendShapeEndFill(shape);
 shape.x = SQUARE_X;

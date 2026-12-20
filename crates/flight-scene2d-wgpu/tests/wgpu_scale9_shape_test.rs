@@ -32,7 +32,7 @@ fn filled_scale9_node() -> NodeRef {
     let shape = flight_shape::create_scale9_shape(&grid());
     let bounds_state = shape.read().unwrap().data.bounds_state.clone();
     flight_shape::register_default_shape_bounds_commands(&bounds_state);
-    flight_shape::append_shape_begin_fill(&shape, 0xff0000ff, None);
+    flight_shape::append_shape_begin_fill(&shape, 0xff0000ff);
     flight_shape::append_shape_rectangle(&shape, 0.0, 0.0, 100.0, 100.0);
     return shape;
 }

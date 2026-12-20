@@ -52,14 +52,14 @@ const root = createDisplayObject();
 
 // Bottom: fully opaque blue.
 const bottom = createShape();
-appendShapeBeginFill(bottom, 0x0000ffff, 1);
+appendShapeBeginFill(bottom, 0x0000ffff);
 appendShapeRectangle(bottom, BOTTOM_X, BOTTOM_Y, SQUARE, SQUARE);
 appendShapeEndFill(bottom);
 addNodeChild(root, bottom);
 
 // Top: opaque-colored red, drawn at half node alpha so it blends source-over what is beneath it.
 const top = createShape();
-appendShapeBeginFill(top, 0xff0000ff, 1);
+appendShapeBeginFill(top, 0xff0000ff);
 appendShapeRectangle(top, TOP_X, TOP_Y, SQUARE, SQUARE);
 appendShapeEndFill(top);
 top.alpha = 0.5;

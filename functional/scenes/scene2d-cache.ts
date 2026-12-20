@@ -73,13 +73,13 @@ const root = createDisplayObject();
 const subtree = createDisplayObject();
 
 const magenta = createShape();
-appendShapeBeginFill(magenta, MAGENTA_COLOR, 1);
+appendShapeBeginFill(magenta, MAGENTA_COLOR);
 appendShapeRectangle(magenta, MAGENTA_X, MAGENTA_Y, RECT_SIZE, RECT_SIZE);
 appendShapeEndFill(magenta);
 addNodeChild(subtree, magenta);
 
 const green = createShape();
-appendShapeBeginFill(green, GREEN_COLOR, 1);
+appendShapeBeginFill(green, GREEN_COLOR);
 appendShapeRectangle(green, GREEN_X, GREEN_Y, RECT_SIZE, RECT_SIZE);
 appendShapeEndFill(green);
 addNodeChild(subtree, green);

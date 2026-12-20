@@ -54,7 +54,7 @@ const root = createDisplayObject();
 // Local geometry: a SIDE×SIDE square with its top-left at the local origin. The pivot is the square's
 // center, so setting rotation turns the square about its own middle, and (x, y) places that center.
 const square = createShape();
-appendShapeBeginFill(square, FILL, 1);
+appendShapeBeginFill(square, FILL);
 appendShapeRectangle(square, 0, 0, SIDE, SIDE);
 appendShapeEndFill(square);
 square.pivotX = HALF;

@@ -139,7 +139,7 @@ function addRect(
   color: number,
 ): void {
   const shape = createShape();
-  appendShapeBeginFill(shape, color, 1);
+  appendShapeBeginFill(shape, color);
   appendShapeRectangle(shape, x, y, width, height);
   appendShapeEndFill(shape);
   addNodeChild(parent, shape);

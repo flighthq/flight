@@ -88,6 +88,16 @@ use flight_texture::contract::Texture;
 // flight-lint: allow-file(contract-vocabulary, sugar-delegates) D16 structural shape family accessors preserve the open kinds and are contract dispatch, not convenience methods
 use std::any::Any;
 
+/// Optional stroke settings shared by solid and gradient paints.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ShapeLineOptions {
+    pub pixel_hinting: Option<bool>,
+    pub scale_mode: Option<LineScaleMode>,
+    pub caps: Option<CapsStyle>,
+    pub joints: Option<JointStyle>,
+    pub miter_limit: Option<f64>,
+}
+
 /// Line caps for shape strokes (TS `CapsStyle`), a closed union.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
@@ -232,19 +242,16 @@ pub struct MorphShapePathBinding {
     pub path: Ref<Path>,
 }
 
-/// A color paint endpoint (TS `MorphShapeColorEndpoint`): packed RGBA plus optional alpha.
+/// A color paint endpoint (TS `MorphShapeColorEndpoint`): packed RGBA.
 #[derive(Clone, Debug, PartialEq)]
 #[repr(C)]
-// flight-lint: allow(f32) alpha is a normalized opacity factor, not spatial data
 pub struct MorphShapeColorEndpoint {
-    pub alpha: Option<f32>,
     pub color: u32,
 }
 
 /// A gradient paint endpoint (TS `MorphShapeGradientEndpoint`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct MorphShapeGradientEndpoint {
-    pub alphas: Vec<f64>,
     pub colors: Vec<u32>,
     pub focal_point_ratio: Option<f64>,
     pub matrix: Option<Matrix>,
@@ -254,9 +261,7 @@ pub struct MorphShapeGradientEndpoint {
 /// A line paint endpoint (TS `MorphShapeLineEndpoint`).
 #[derive(Clone, Debug, PartialEq)]
 #[repr(C)]
-// flight-lint: allow(f32) alpha is a normalized opacity factor, not spatial data
 pub struct MorphShapeLineEndpoint {
-    pub alpha: Option<f32>,
     pub color: u32,
     pub thickness: f64,
 }
@@ -264,12 +269,9 @@ pub struct MorphShapeLineEndpoint {
 /// A retained solid-color paint binding (TS `MorphShapeColorPaintBinding`).
 #[derive(Clone, Debug, PartialEq)]
 #[repr(C)]
-// flight-lint: allow(f32) alpha is a normalized opacity factor, not spatial data
 pub struct MorphShapeColorPaintBinding {
     pub command_index: usize,
-    pub end_alpha: f32,
     pub end_color: u32,
-    pub start_alpha: f32,
     pub start_color: u32,
 }
 
@@ -279,12 +281,10 @@ pub struct MorphShapeColorPaintBinding {
 pub struct MorphShapeGradientPaintBinding {
     pub command_index: usize,
     pub command_key: String,
-    pub end_alphas: Vec<f64>,
     pub end_colors: Vec<u32>,
     pub end_focal_point_ratio: f64,
     pub end_matrix: Option<Matrix>,
     pub end_ratios: Vec<f64>,
-    pub start_alphas: Vec<f64>,
     pub start_colors: Vec<u32>,
     pub start_focal_point_ratio: f64,
     pub start_matrix: Option<Matrix>,
@@ -294,13 +294,10 @@ pub struct MorphShapeGradientPaintBinding {
 /// A retained line paint binding (TS `MorphShapeLinePaintBinding`).
 #[derive(Clone, Debug, PartialEq)]
 #[repr(C)]
-// flight-lint: allow(f32) alpha is a normalized opacity factor, not spatial data
 pub struct MorphShapeLinePaintBinding {
     pub command_index: usize,
-    pub end_alpha: f32,
     pub end_color: u32,
     pub end_thickness: f64,
-    pub start_alpha: f32,
     pub start_color: u32,
     pub start_thickness: f64,
 }
@@ -451,9 +448,7 @@ pub type ShapeBoundsStateRef = Ref<ShapeBoundsState>;
 /// One solid-color filled region (TS `ShapeFillRegion`).
 #[derive(Clone)]
 #[repr(C)]
-// flight-lint: allow(f32) alpha is a normalized opacity factor, not spatial data
 pub struct ShapeFillRegion {
-    pub alpha: f32,
     pub color: u32,
     pub path: Ref<Path>,
 }
@@ -461,9 +456,7 @@ pub struct ShapeFillRegion {
 /// One solid-color stroke region: the authored centerline plus its style (TS `ShapeStrokeRegion`).
 #[derive(Clone)]
 #[repr(C)]
-// flight-lint: allow(f32) alpha is a normalized opacity factor, not spatial data
 pub struct ShapeStrokeRegion {
-    pub alpha: f32,
     pub color: u32,
     pub path: Ref<Path>,
     pub style: flight_path::StrokeStyle,

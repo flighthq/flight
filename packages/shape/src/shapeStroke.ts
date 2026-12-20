@@ -4,6 +4,7 @@ import type { Path, StrokeStyle } from '@flighthq/path/contract';
 import { PathCommand } from '@flighthq/path/contract';
 
 import type { ShapeCommandToken, ShapeStrokeRegion } from './contract.shape-types.ts';
+import { normalizeShapeStrokeWidth } from './shapeBounds.ts';
 import { writeShapeGeometryCommandEnd } from './shapeCommandGeometry.ts';
 import { appendShapeGeometryCommand } from './shapeFill.ts';
 
@@ -21,13 +22,12 @@ export function getShapeStrokeRegions(commands: readonly ShapeCommandToken[]): S
   let centerline: Path | null = null;
   let style: StrokeStyle | null = null;
   let color = 0;
-  let alpha = 1;
   let penX = 0;
   let penY = 0;
 
   const flush = (): void => {
     if (style === null || centerline === null || centerline.commands.length === 0) return;
-    regions.push({ path: centerline, style, color, alpha });
+    regions.push({ path: centerline, style, color });
   };
 
   let i = 0;
@@ -37,20 +37,19 @@ export function getShapeStrokeRegions(commands: readonly ShapeCommandToken[]): S
     const a = i + 2;
     i = a + argCount;
 
-    if (name === 'lineStyle') {
+    if (name === 'lineStyle' || name === 'endStroke') {
       flush();
-      const thickness = commands[a] as number;
+      const thickness = name === 'endStroke' ? 0 : normalizeShapeStrokeWidth(commands[a] as number);
       if (thickness > 0) {
         color = commands[a + 1] as number;
-        alpha = commands[a + 2] as number;
-        const caps = commands[a + 5] as string;
-        const joints = commands[a + 6] as string;
+        const caps = commands[a + 4] as string;
+        const joints = commands[a + 5] as string;
         style = {
           width: thickness,
           // Shape's CapsStyle 'none' is StrokeStyle's butt cap; round/square pass through.
           cap: caps === 'none' ? 'butt' : (caps as StrokeStyle['cap']),
           join: joints as StrokeStyle['join'],
-          miterLimit: commands[a + 7] as number,
+          miterLimit: commands[a + 6] as number,
         };
         centerline = (() => {
           const out = allocateEntity<Path>();

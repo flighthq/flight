@@ -91,7 +91,7 @@ invalidateNodeLocalTransform(source);
 const sourceVisible = source.visible;
 
 const sourceShape = createShape();
-appendShapeBeginFill(sourceShape, 0x4de7f2ff, 1);
+appendShapeBeginFill(sourceShape, 0x4de7f2ff);
 appendShapeRectangle(
   sourceShape,
   -SOURCE_HALF_WIDTH,
@@ -136,7 +136,7 @@ if (getWgpuRenderStateRuntime(offscreenState).commandEncoder !== null) {
 
 const displayRoot = createDisplayObject();
 const backing = createShape();
-appendShapeBeginFill(backing, 0x292440ff, 1);
+appendShapeBeginFill(backing, 0x292440ff);
 appendShapeRectangle(backing, 235, 170, 330, 240);
 appendShapeEndFill(backing);
 addNodeChild(displayRoot, backing);

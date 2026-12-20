@@ -49,7 +49,7 @@ export function drawGlMeshShape(state: GlRenderState, renderProxy: RenderProxy2D
         vertices: new Float32Array(mesh.vertices),
         indices: new Uint16Array(mesh.indices),
         color: region.color,
-        alpha: region.alpha,
+        alpha: 1,
       });
     }
     meshData.meshes = supported ? meshes : null;

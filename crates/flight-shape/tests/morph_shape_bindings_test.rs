@@ -38,11 +38,9 @@ mod restore_morph_shape_paint_bindings {
         let shape = create_morph_shape(&morph);
         let start = MorphShapeColorEndpoint {
             color: 0,
-            alpha: Some(0.0),
         };
         let end = MorphShapeColorEndpoint {
-            color: 0,
-            alpha: Some(1.0),
+            color: 255,
         };
         append_morph_shape_begin_fill(&shape, &start, &end);
         let saved = save_morph_shape_paint_bindings(&shape).unwrap();
@@ -63,8 +61,8 @@ mod restore_morph_shape_paint_bindings {
         shape.write().unwrap().data.commands[0] = ShapeCommandToken::String("beginFill".into());
         assert!(restore_morph_shape_paint_bindings(&shape, &saved));
         assert_eq!(
-            shape.read().unwrap().data.commands[3].as_number(),
-            Some(0.5)
+            shape.read().unwrap().data.commands[2].as_number(),
+            Some(128.0)
         );
         assert_eq!(
             get_node_local_content_revision(&*shape.read().unwrap()),

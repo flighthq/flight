@@ -44,7 +44,7 @@ describe('canvasDrawTriangles', () => {
   it('fills each triangle as its own fill, including overlapping opposite windings', () => {
     const { context, draws, state } = makeTarget(true);
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff000080, 1);
+    appendShapeBeginFill(shape, 0xff000080);
     appendShapeDrawTriangles(shape, [0, 0, 10, 0, 0, 10, 0, 0, 0, 10, 10, 0]);
     renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
     const fills = draws.filter((entry) => entry.startsWith('fill'));
@@ -55,7 +55,7 @@ describe('canvasDrawTriangles', () => {
   it('leaves a following rectangle on the caller fill as its own fill', () => {
     const { context, draws, state } = makeTarget(true);
     const shape = createShape();
-    appendShapeBeginFill(shape, 0x00ff00ff, 1);
+    appendShapeBeginFill(shape, 0x00ff00ff);
     appendShapeDrawTriangles(shape, [0, 0, 10, 0, 0, 10]);
     appendShapeRectangle(shape, 20, 20, 5, 5);
     renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
@@ -69,7 +69,7 @@ describe('canvasDrawTriangles', () => {
   it('draws nothing for triangles until it is registered', () => {
     const { context, draws, state } = makeTarget(false);
     const shape = createShape();
-    appendShapeBeginFill(shape, 0x00ff00ff, 1);
+    appendShapeBeginFill(shape, 0x00ff00ff);
     appendShapeDrawTriangles(shape, [0, 0, 10, 0, 0, 10]);
     renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
     expect(draws).toEqual([]);

@@ -116,7 +116,7 @@ const TILE_POSITIONS = [
 ];
 for (let i = 0; i < TILE_POSITIONS.length; i++) {
   const shape = createShape();
-  appendShapeBeginFill(shape, 0xffffffff, 1);
+  appendShapeBeginFill(shape, 0xffffffff);
   appendShapeRectangle(shape, -50, -50, 100, 100);
   appendShapeEndFill(shape);
   shape.x = logicalWidth * TILE_POSITIONS[i][0];

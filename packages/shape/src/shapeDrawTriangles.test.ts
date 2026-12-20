@@ -23,7 +23,7 @@ import { getShapeFillRegions } from './shapeFill.ts';
 // Clockwise (positive signed area in y-down local space) and its counter-clockwise mirror.
 const CLOCKWISE = [0, 0, 10, 0, 0, 10];
 const COUNTER_CLOCKWISE = [0, 0, 0, 10, 10, 0];
-const RED: ShapeCommandToken[] = ['beginFill', 2, 0xff0000ff, 0.5];
+const RED: ShapeCommandToken[] = ['beginFill', 1, 0xff000080];
 
 // A 100x50 texture, so a normalized UV of (1, 1) is texture pixel (100, 50).
 function sizedTexture(): Texture {
@@ -235,7 +235,7 @@ describe('expandShapeDrawTrianglesCommands', () => {
     expect(getShapeFillRegions(condensed)).toBeNull();
     const regions = getShapeFillRegions(expand(condensed));
     expect(regions).toHaveLength(2);
-    expect(regions!.map((region) => region.alpha)).toEqual([0.5, 0.5]);
+    expect(regions!.map((region) => region.color)).toEqual([0xff000080, 0xff000080]);
   });
 });
 
@@ -279,7 +279,7 @@ describe('shapeDrawTrianglesBoundsCommand', () => {
     registerDefaultShapeBoundsCommands();
     registerShapeDrawTriangles();
     const shape = createShape();
-    appendShapeBeginFill(shape, 0xff0000ff, 1);
+    appendShapeBeginFill(shape, 0xff0000ff);
     appendShapeDrawTriangles(shape, [0, 0, 10, 0, 0, 10, 50, 50, 50, 60, 60, 50], null, null, 'negative');
     const bounds = createRectangle();
     expect(computeShapeBoundsRectangle(bounds, shape, 'fill')).toBe(true);

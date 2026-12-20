@@ -16,9 +16,9 @@ mod draw_canvas_scale9_shape {
         let canvas = create_test_canvas(12.0, 4.0);
         let mut state = create_test_scene_render_state(&canvas);
         let authored = create_shape();
-        append_shape_begin_fill(&authored, 0x0000ffff, None);
+        append_shape_begin_fill(&authored, 0x0000ffff);
         append_shape_rectangle(&authored, 0.0, 0.0, 1.0, 4.0);
-        append_shape_begin_fill(&authored, 0xff0000ff, None);
+        append_shape_begin_fill(&authored, 0xff0000ff);
         append_shape_rectangle(&authored, 1.0, 0.0, 3.0, 4.0);
         let grid = ShapeScale9Grid {
             x: 1.0,

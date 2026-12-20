@@ -297,9 +297,8 @@ describe('Lottie document conformance census', () => {
     ) as Shape;
     const gradientIndex = shape.data.commands.indexOf('beginGradientFill');
 
-    expect(shape.data.commands[gradientIndex + 3]).toEqual([0xff0000ff, 0x00ff00ff, 0x0000ffff]);
-    expect(shape.data.commands[gradientIndex + 4]).toEqual([0.1, 0.25, 0.4]);
-    expect(shape.data.commands[gradientIndex + 5]).toEqual([0, 128, 255]);
+    expect(shape.data.commands[gradientIndex + 3]).toEqual([0xff00001a, 0x00ff0040, 0x0000ff66]);
+    expect(shape.data.commands[gradientIndex + 4]).toEqual([0, 128, 255]);
   });
 
   it('updates animated path, fill, stroke, gradient, and hard-mask content through the format binder', () => {
@@ -368,17 +367,17 @@ describe('Lottie document conformance census', () => {
     const gradientBefore = JSON.stringify(gradientShape.data.commands);
     const gradientBeforeIndex = gradientShape.data.commands.indexOf('beginGradientFill');
 
-    expect(gradientShape.data.commands[gradientBeforeIndex + 4]).toEqual([0.2, 0.8]);
+    expect((gradientShape.data.commands[gradientBeforeIndex + 3] as number[]).map(c => c & 255)).toEqual([51, 204]);
 
     applyAnimationClipToLottieDocument(result.clip, 0.5);
 
     expect(JSON.stringify(shape.data.commands)).not.toBe(before);
     expect(JSON.stringify(gradientShape.data.commands)).not.toBe(gradientBefore);
     const gradientAfterIndex = gradientShape.data.commands.indexOf('beginGradientFill');
-    const gradientAlphas = gradientShape.data.commands[gradientAfterIndex + 4] as number[];
-    expect(gradientAlphas).toHaveLength(2);
-    expect(gradientAlphas[0]).toBeCloseTo(0.3);
-    expect(gradientAlphas[1]).toBeCloseTo(0.9);
+    const colors = gradientShape.data.commands[gradientAfterIndex + 3] as number[];
+    expect(colors).toHaveLength(2);
+    expect((colors[0] & 255) / 255).toBeCloseTo(0.3, 2);
+    expect((colors[1] & 255) / 255).toBeCloseTo(0.9, 2);
     expect(node.clip?.rect.x).toBeCloseTo(10);
   });
 
@@ -1098,7 +1097,7 @@ describe('Lottie shape group paint', () => {
     ]);
     const lineStyle = stroke.data.commands.indexOf('lineStyle');
 
-    expect(stroke.data.commands.slice(lineStyle + 7, lineStyle + 10)).toEqual(['round', 'bevel', 9]);
+    expect(stroke.data.commands.slice(lineStyle + 6, lineStyle + 9)).toEqual(['round', 'bevel', 9]);
     expect(pathAnchorsOf(stroke)).toEqual([
       [0, 0],
       [4, 0],
@@ -1161,7 +1160,7 @@ describe('Lottie shape group paint', () => {
       findLottieTestNodeByName(result.root, 'animated-miter')!,
       ShapeKind,
     ) as Shape;
-    const miterLimit = (): unknown => shape.data.commands[shape.data.commands.indexOf('lineStyle') + 9];
+    const miterLimit = (): unknown => shape.data.commands[shape.data.commands.indexOf('lineStyle') + 8];
 
     expect(miterLimit()).toBe(5);
     applyAnimationClipToLottieDocument(result.clip, 0.5);
@@ -1250,9 +1249,9 @@ describe('Lottie shape group paint', () => {
         w: { k: 2 },
       },
     ]);
-    const lineStyle = stroke.data.commands.indexOf('lineStyle');
+    const lineStyle = stroke.data.commands.indexOf('lineGradientStyle');
 
-    expect(stroke.data.commands.slice(lineStyle + 7, lineStyle + 10)).toEqual(['square', 'round', 11]);
+    expect(stroke.data.commands.slice(lineStyle + 12, lineStyle + 15)).toEqual(['square', 'round', 11]);
     expect(pathAnchorsOf(stroke)).toEqual([
       [0, 0],
       [3, 0],

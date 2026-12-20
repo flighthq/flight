@@ -31,7 +31,6 @@ export function createGradientPattern(
   resolvers: CanvasTextureResolvers,
   gradientType: GradientType,
   colors: number[],
-  alphas: number[],
   ratios: number[],
   m: Matrix | null,
   spreadMethod: SpreadMethod,
@@ -41,9 +40,9 @@ export function createGradientPattern(
   const mat = m ?? IDENTITY;
 
   if (gradientType === 'radial') {
-    return createRadialGradient(context, colors, alphas, ratios, mat, focalPointRatio);
+    return createRadialGradient(context, colors, ratios, mat, focalPointRatio);
   }
-  return createLinearGradient(context, resolvers, colors, alphas, ratios, mat, spreadMethod);
+  return createLinearGradient(context, resolvers, colors, ratios, mat, spreadMethod);
 }
 
 // ---------------------------------------------------------------------------
@@ -56,17 +55,16 @@ function tp(m: MatrixLike, x: number, y: number): [number, number] {
   return [m.a * x + m.c * y + m.tx, m.b * x + m.d * y + m.ty];
 }
 
-function addColorStops(gradient: CanvasGradient, colors: number[], alphas: number[], ratios: number[]): void {
+function addColorStops(gradient: CanvasGradient, colors: number[], ratios: number[]): void {
   for (let i = 0; i < colors.length; i++) {
     const ratio = Math.max(0, Math.min(1, ratios[i] / 0xff));
-    gradient.addColorStop(ratio, rgbaString(colors[i], alphas[i]));
+    gradient.addColorStop(ratio, rgbaString(colors[i]));
   }
 }
 
 function createRadialGradient(
   context: CanvasRenderingContext2D,
   colors: number[],
-  alphas: number[],
   ratios: number[],
   m: MatrixLike,
   focalPointRatio: number,
@@ -82,7 +80,7 @@ function createRadialGradient(
   const radius = Math.sqrt(dx * dx + dy * dy);
 
   const gradient = context.createRadialGradient(fx, fy, 0, cx, cy, radius);
-  addColorStops(gradient, colors, alphas, ratios);
+  addColorStops(gradient, colors, ratios);
   return gradient;
 }
 
@@ -90,7 +88,6 @@ function createLinearGradient(
   context: CanvasRenderingContext2D,
   resolvers: CanvasTextureResolvers,
   colors: number[],
-  alphas: number[],
   ratios: number[],
   m: MatrixLike,
   spreadMethod: SpreadMethod,
@@ -99,7 +96,7 @@ function createLinearGradient(
   const [x2, y2] = tp(m, GRADIENT_HALF, 0);
   if (spreadMethod === 'pad') {
     const gradient = context.createLinearGradient(x1, y1, x2, y2);
-    addColorStops(gradient, colors, alphas, ratios);
+    addColorStops(gradient, colors, ratios);
     return gradient;
   }
 
@@ -116,14 +113,14 @@ function createLinearGradient(
   if (reflected) {
     for (let i = 0; i < colors.length; i++) {
       const ratio = Math.max(0, Math.min(1, ratios[i] / 0xff)) * 0.5;
-      tiledGradient.addColorStop(ratio, rgbaString(colors[i], alphas[i]));
+      tiledGradient.addColorStop(ratio, rgbaString(colors[i]));
     }
     for (let i = colors.length - 1; i >= 0; i--) {
       const ratio = Math.max(0, Math.min(1, ratios[i] / 0xff)) * 0.5;
-      tiledGradient.addColorStop(1 - ratio, rgbaString(colors[i], alphas[i]));
+      tiledGradient.addColorStop(1 - ratio, rgbaString(colors[i]));
     }
   } else {
-    addColorStops(tiledGradient, colors, alphas, ratios);
+    addColorStops(tiledGradient, colors, ratios);
   }
 
   octx.fillStyle = tiledGradient;
@@ -155,10 +152,10 @@ function setSmoothing(context: CanvasRenderingContext2D, smooth: boolean): void 
   }
 }
 
-function rgbaString(color: number, alpha: number): string {
+function rgbaString(color: number): string {
   const r = (color >>> 24) & 0xff;
   const g = (color >>> 16) & 0xff;
   const b = (color >>> 8) & 0xff;
-  const a = ((color & 0xff) / 0xff) * alpha;
+  const a = ((color & 0xff) / 0xff);
   return `rgba(${r},${g},${b},${a})`;
 }

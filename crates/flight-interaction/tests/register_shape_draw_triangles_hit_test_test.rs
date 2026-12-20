@@ -18,7 +18,7 @@ fn triangle_node() -> NodeRef {
     register_default_shape_bounds_commands(&state);
     register_shape_draw_triangles(&state);
     shape.write().unwrap().data.bounds_state = state;
-    append_shape_begin_fill(&shape, 0xff0000ff, Some(1.0));
+    append_shape_begin_fill(&shape, 0xff0000ff);
     append_shape_draw_triangles(&shape, &[0.0, 0.0, 40.0, 0.0, 0.0, 40.0], None, None, None);
     append_shape_draw_triangles(
         &shape,

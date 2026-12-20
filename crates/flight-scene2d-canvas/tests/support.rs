@@ -257,7 +257,7 @@ pub fn render_test_scene(
 /// A shape node filling `width`x`height` at its origin with the packed RGBA `color`.
 pub fn create_test_filled_shape(color: u32, width: f64, height: f64) -> Ref<Shape> {
     let shape = create_shape();
-    flight_shape::append_shape_begin_fill(&shape, color, None);
+    flight_shape::append_shape_begin_fill(&shape, color);
     flight_shape::append_shape_rectangle(&shape, 0.0, 0.0, width, height);
     return shape;
 }

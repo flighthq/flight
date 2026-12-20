@@ -79,7 +79,12 @@ describe('computeShapeBoundsRectangle', () => {
 
   it('resolves a miter from adjacent segment summaries', () => {
     const shape = createShape();
-    appendShapeLineStyle(shape, 30, 0x000000ff, 1, false, 'normal', 'none', 'miter', 6);
+    appendShapeLineStyle(
+      shape,
+      30,
+      0x000000ff,
+      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'miter', miterLimit: 6 },
+    );
     appendShapeMoveTo(shape, -110, -110);
     appendShapeLineTo(shape, 0, 0);
     appendShapeLineTo(shape, 110, -110);
@@ -92,7 +97,12 @@ describe('computeShapeBoundsRectangle', () => {
 
   it('falls back to the half-width bevel envelope beyond the authored miter limit', () => {
     const shape = createShape();
-    appendShapeLineStyle(shape, 30, 0x000000ff, 1, false, 'normal', 'none', 'miter', 1);
+    appendShapeLineStyle(
+      shape,
+      30,
+      0x000000ff,
+      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'miter', miterLimit: 1 },
+    );
     appendShapeMoveTo(shape, -110, -110);
     appendShapeLineTo(shape, 0, 0);
     appendShapeLineTo(shape, 110, -110);
@@ -105,7 +115,7 @@ describe('computeShapeBoundsRectangle', () => {
 
   it('includes square cap extension for an open stroke', () => {
     const shape = createShape();
-    appendShapeLineStyle(shape, 10, 0x000000ff, 1, false, 'normal', 'square');
+    appendShapeLineStyle(shape, 10, 0x000000ff, { pixelHinting: false, scaleMode: 'normal', caps: 'square' });
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 100, 0);
     const out = createRectangle();
@@ -117,7 +127,12 @@ describe('computeShapeBoundsRectangle', () => {
 
   it('tracks CLOSE as the final segment and last-to-first join', () => {
     const shape = createShape();
-    appendShapeLineStyle(shape, 10, 0x000000ff, 1, false, 'normal', 'none', 'miter', 4);
+    appendShapeLineStyle(
+      shape,
+      10,
+      0x000000ff,
+      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'miter', miterLimit: 4 },
+    );
     appendShapePath(
       shape,
       [PathCommand.MOVE_TO, PathCommand.LINE_TO, PathCommand.LINE_TO, PathCommand.CLOSE],
@@ -302,8 +317,8 @@ describe('normalizeShapeStrokeMiterLimit', () => {
 });
 
 describe('normalizeShapeStrokeWidth', () => {
-  it('preserves zero as stroke-off and uses Canvas default 1 for other invalid values', () => {
-    expect(normalizeShapeStrokeWidth(0)).toBe(0);
+  it('uses Canvas default 1 for nonpositive and nonfinite widths', () => {
+    expect(normalizeShapeStrokeWidth(0)).toBe(1);
     expect(normalizeShapeStrokeWidth(-2)).toBe(1);
     expect(normalizeShapeStrokeWidth(Infinity)).toBe(1);
     expect(normalizeShapeStrokeWidth(Number.NaN)).toBe(1);

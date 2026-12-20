@@ -20,14 +20,14 @@ describe('appendMorphShapeBeginFill', () => {
   it('retains one command while sampling packed RGB and alpha at the current progress', () => {
     const shape = createTestMorphShape(0.5);
 
-    appendMorphShapeBeginFill(shape, { alpha: 0.25, color: 0xff0000ff }, { alpha: 0.75, color: 0x0000ffff });
+    appendMorphShapeBeginFill(shape, { color: 0xff000040 }, { color: 0x0000ffbf });
 
-    expect(shape.data.commands).toStrictEqual(['beginFill', 2, 0x800080ff, 0.5]);
+    expect(shape.data.commands).toStrictEqual(['beginFill', 1, 0x80008080]);
     expect(shape.data.paintBindings).toHaveLength(1);
     const commands = shape.data.commands;
     setMorphShapeProgress(shape, 1);
     expect(shape.data.commands).toBe(commands);
-    expect(shape.data.commands).toStrictEqual(['beginFill', 2, 0x0000ffff, 0.75]);
+    expect(shape.data.commands).toStrictEqual(['beginFill', 1, 0x0000ffbf]);
   });
 });
 
@@ -42,15 +42,13 @@ describe('appendMorphShapeBeginGradientFill', () => {
         shape,
         'radial',
         {
-          alphas: [0.25, 0.5],
-          colors: [0x000000ff, 0xff0000ff],
+          colors: [0x00000040, 0xff000080],
           focalPointRatio: -0.5,
           matrix: startMatrix,
           ratios: [0, 100],
         },
         {
-          alphas: [0.75, 1],
-          colors: [0xffffffff, 0x0000ffff],
+          colors: [0xffffffbf, 0x0000ffff],
           focalPointRatio: 0.5,
           matrix: endMatrix,
           ratios: [100, 200],
@@ -58,21 +56,18 @@ describe('appendMorphShapeBeginGradientFill', () => {
       ),
     ).toBe(true);
     const colors = shape.data.commands[3];
-    const alphas = shape.data.commands[4];
-    const ratios = shape.data.commands[5];
-    const matrix = shape.data.commands[6];
+    const ratios = shape.data.commands[4];
+    const matrix = shape.data.commands[5];
 
     setMorphShapeProgress(shape, 0.5);
 
     expect(shape.data.commands[3]).toBe(colors);
-    expect(shape.data.commands[4]).toBe(alphas);
-    expect(shape.data.commands[5]).toBe(ratios);
-    expect(shape.data.commands[6]).toBe(matrix);
-    expect(colors).toStrictEqual([0x808080ff, 0x800080ff]);
-    expect(alphas).toStrictEqual([0.5, 0.75]);
+    expect(shape.data.commands[4]).toBe(ratios);
+    expect(shape.data.commands[5]).toBe(matrix);
+    expect(colors).toStrictEqual([0x80808080, 0x800080c0]);
     expect(ratios).toStrictEqual([50, 150]);
     expect(matrix).toMatchObject({ a: 2, b: 3, c: 4, d: 5, tx: 6, ty: 7 });
-    expect(shape.data.commands[9]).toBe(0);
+    expect(shape.data.commands[8]).toBe(0);
   });
 
   it('rejects incompatible gradient stop topology without mutating the shape', () => {
@@ -83,8 +78,8 @@ describe('appendMorphShapeBeginGradientFill', () => {
       appendMorphShapeBeginGradientFill(
         shape,
         'linear',
-        { alphas: [1], colors: [0x000000ff], ratios: [0] },
-        { alphas: [1, 1], colors: [0x000000ff, 0xffffffff], ratios: [0, 255] },
+        { colors: [0x000000ff], ratios: [0] },
+        { colors: [0x000000ff, 0xffffffff], ratios: [0, 255] },
       ),
     ).toBe(false);
     expect(shape.data.commands).toStrictEqual([]);
@@ -98,15 +93,15 @@ describe('appendMorphShapeBeginGradientFill', () => {
       appendMorphShapeBeginGradientFill(
         shape,
         'linear',
-        { alphas: [1], colors: [0x000000ff], ratios: [0] },
-        { alphas: [1], colors: [0xffffffff], matrix: createMatrix(3, 0, 0, 5, 20, 40), ratios: [255] },
+        { colors: [0x000000ff], ratios: [0] },
+        { colors: [0xffffffff], matrix: createMatrix(3, 0, 0, 5, 20, 40), ratios: [255] },
       ),
     ).toBe(true);
-    const matrix = shape.data.commands[6];
+    const matrix = shape.data.commands[5];
 
     setMorphShapeProgress(shape, 0.5);
 
-    expect(shape.data.commands[6]).toBe(matrix);
+    expect(shape.data.commands[5]).toBe(matrix);
     expect(matrix).toMatchObject({ a: 2, b: 0, c: 0, d: 3, tx: 10, ty: 20 });
   });
 });
@@ -142,15 +137,14 @@ describe('appendMorphShapeLineGradientStyle', () => {
       appendMorphShapeLineGradientStyle(
         shape,
         'linear',
-        { alphas: [1], colors: [0xff0000ff], ratios: [0] },
-        { alphas: [0.5], colors: [0x0000ffff], ratios: [255] },
+        { colors: [0xff0000ff], ratios: [0] },
+        { colors: [0x0000ff80], ratios: [255] },
       ),
     ).toBe(true);
     setMorphShapeProgress(shape, 1);
 
     expect(shape.data.commands[0]).toBe('lineGradientStyle');
-    expect(shape.data.commands[3]).toStrictEqual([0x0000ffff]);
-    expect(shape.data.commands[4]).toStrictEqual([0.5]);
+    expect(shape.data.commands[4]).toStrictEqual([0x0000ff80]);
     expect(shape.data.commands[5]).toStrictEqual([255]);
   });
 });
@@ -161,8 +155,8 @@ describe('appendMorphShapeLineStyle', () => {
 
     appendMorphShapeLineStyle(
       shape,
-      { alpha: 0.25, color: 0xff0000ff, thickness: 2 },
-      { alpha: 0.75, color: 0x0000ffff, thickness: 10 },
+      { color: 0xff000040, thickness: 2 },
+      { color: 0x0000ffbf, thickness: 10 },
       true,
       'horizontal',
       'round',
@@ -172,10 +166,9 @@ describe('appendMorphShapeLineStyle', () => {
 
     expect(shape.data.commands).toStrictEqual([
       'lineStyle',
-      8,
+      7,
       6,
-      0x800080ff,
-      0.5,
+      0x80008080,
       true,
       'horizontal',
       'round',

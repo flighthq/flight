@@ -16,13 +16,11 @@ export interface MorphShapePathBinding {
 }
 
 export interface MorphShapeColorEndpoint {
-  readonly alpha?: number;
   // Packed RGBA (`0xRRGGBBAA`).
   readonly color: number;
 }
 
 export interface MorphShapeGradientEndpoint {
-  readonly alphas: readonly number[];
   // Packed RGBA (`0xRRGGBBAA`).
   readonly colors: readonly number[];
   readonly focalPointRatio?: number;
@@ -50,11 +48,9 @@ export interface MorphShapeLineEndpoint extends MorphShapeColorEndpoint {
 
 export interface MorphShapeColorPaintBinding {
   readonly commandIndex: number;
-  readonly endAlpha: number;
   // Packed RGBA (`0xRRGGBBAA`).
   readonly endColor: number;
   readonly kind: 'color';
-  readonly startAlpha: number;
   // Packed RGBA (`0xRRGGBBAA`).
   readonly startColor: number;
 }
@@ -62,14 +58,12 @@ export interface MorphShapeColorPaintBinding {
 export interface MorphShapeGradientPaintBinding {
   readonly commandIndex: number;
   readonly commandKey: 'beginGradientFill' | 'lineGradientStyle';
-  readonly endAlphas: readonly number[];
   // Packed RGBA (`0xRRGGBBAA`).
   readonly endColors: readonly number[];
   readonly endFocalPointRatio: number;
   readonly endMatrix: Readonly<Matrix> | null;
   readonly endRatios: readonly number[];
   readonly kind: 'gradient';
-  readonly startAlphas: readonly number[];
   // Packed RGBA (`0xRRGGBBAA`).
   readonly startColors: readonly number[];
   readonly startFocalPointRatio: number;
@@ -79,12 +73,10 @@ export interface MorphShapeGradientPaintBinding {
 
 export interface MorphShapeLinePaintBinding {
   readonly commandIndex: number;
-  readonly endAlpha: number;
   // Packed RGBA (`0xRRGGBBAA`).
   readonly endColor: number;
   readonly endThickness: number;
   readonly kind: 'line';
-  readonly startAlpha: number;
   // Packed RGBA (`0xRRGGBBAA`).
   readonly startColor: number;
   readonly startThickness: number;

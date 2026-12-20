@@ -31,16 +31,15 @@ beforeAll(() => {
 describe('appendMorphShapePath', () => {
   it('inserts the live path between ordinary Shape styling commands', () => {
     const shape = createMorphShape(createTestMorph());
-    appendShapeBeginFill(shape, 0x336699ff, 0.75);
+    appendShapeBeginFill(shape, 0x336699bf);
 
     appendMorphShapePath(shape);
     appendShapeEndFill(shape);
 
     expect(shape.data.commands).toStrictEqual([
       'beginFill',
-      2,
-      0x336699ff,
-      0.75,
+      1,
+      0x336699bf,
       'drawPath',
       3,
       shape.data.path.commands,
@@ -49,8 +48,8 @@ describe('appendMorphShapePath', () => {
       'endFill',
       0,
     ]);
-    expect(shape.data.commands[6]).toBe(shape.data.path.commands);
-    expect(shape.data.commands[7]).toBe(shape.data.path.data);
+    expect(shape.data.commands[5]).toBe(shape.data.path.commands);
+    expect(shape.data.commands[6]).toBe(shape.data.path.data);
   });
 
   it('retains and reuses independent path morphs in one command stream', () => {
@@ -96,7 +95,7 @@ describe('createMorphShape', () => {
   });
 
   it('supports assigning commands and then sampling progress', () => {
-    const commands: ShapeCommandToken[] = ['beginFill', 2, 0xff0000ff, 1];
+    const commands: ShapeCommandToken[] = ['beginFill', 1, 0xff0000ff];
 
     const shape = ((created) => {
       Object.assign(created.data, { commands });

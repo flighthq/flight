@@ -19,14 +19,19 @@ static void check(bool ok, const char *what) {
 
 int main(void) {
   FlightNode *source = flight_create_shape();
-  flight_append_shape_begin_fill(source, 0xff8040ffu, 0.75);
+  FlightNode *stroke = flight_create_shape();
+  flight_append_shape_line_style(stroke, 3.0, 0xff000080u, NULL);
+  flight_append_shape_end_stroke(stroke);
+  check(flight_get_shape_command_count(stroke) == 2, "explicit stroke boundary");
+  flight_free_node(stroke);
+  flight_append_shape_begin_fill(source, 0xff8040bfu);
   flight_append_shape_rectangle(source, 1.0, 2.0, 30.0, 40.0);
   flight_append_shape_end_fill(source);
   check(flight_get_shape_command_count(source) == 3, "source has three drawing commands");
 
   void *commands = flight_get_shape_commands(source);
   check(commands != NULL, "shape returns an owned command snapshot");
-  check(flight_vec_shape_command_token_len(commands) > 0, "snapshot contains opaque tokens");
+  check(flight_vec_shape_command_token_len(commands) == 11, "snapshot contains opaque tokens");
   check(flight_vec_shape_command_token_get(commands, 0) != NULL,
         "snapshot lends an opaque token");
 
@@ -64,10 +69,9 @@ int main(void) {
      copy every other token through, and write the stream back. */
   FlightNode *gradient = flight_create_shape();
   const uint32_t colors[2] = {0xff0000ffu, 0x0000ffffu};
-  const double alphas[2] = {1.0, 1.0};
   const double ratios[2] = {0.0, 255.0};
   void *identity = flight_create_matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
-  flight_append_shape_begin_gradient_fill(gradient, 0u, (void *)colors, 2, (void *)alphas, 2, (void *)ratios, 2,
+  flight_append_shape_begin_gradient_fill(gradient, 0u, (void *)colors, 2, (void *)ratios, 2,
                                           identity, 0, 0, 0.0);
   flight_free_matrix(identity);
   void *stream = flight_get_shape_commands(gradient);

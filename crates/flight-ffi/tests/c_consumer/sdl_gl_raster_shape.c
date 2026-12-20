@@ -157,7 +157,7 @@ int main(void) {
   FlightNode *shape = flight_create_shape();
   CHECK(root != NULL && shape != NULL);
   flight_register_default_shape_bounds_commands(flight_get_shape_bounds_state(shape));
-  flight_append_shape_begin_fill(shape, UINT32_C(0xff0000ff), 1.0);
+  flight_append_shape_begin_fill(shape, UINT32_C(0xff0000ff));
   flight_append_shape_rectangle(shape, 0.0, 0.0, 20.0, 10.0);
   flight_append_shape_end_fill(shape);
   CHECK(flight_set_node2d_x(shape, 10.5) && flight_set_node2d_y(shape, 4.5));
@@ -189,10 +189,10 @@ int main(void) {
   FlightNode *pair = flight_create_shape();
   CHECK(screen_root != NULL && pair != NULL);
   flight_register_default_shape_bounds_commands(flight_get_shape_bounds_state(pair));
-  flight_append_shape_begin_fill(pair, UINT32_C(0xff0000ff), 1.0);
+  flight_append_shape_begin_fill(pair, UINT32_C(0xff0000ff));
   flight_append_shape_rectangle(pair, 0.0, 0.0, 10.0, 10.0);
   flight_append_shape_end_fill(pair);
-  flight_append_shape_begin_fill(pair, UINT32_C(0x00ff00ff), 1.0);
+  flight_append_shape_begin_fill(pair, UINT32_C(0x00ff00ff));
   flight_append_shape_rectangle(pair, 10.0, 0.0, 10.0, 10.0);
   flight_append_shape_end_fill(pair);
   CHECK(flight_set_shape_raster_scale_mode(pair, 2u));

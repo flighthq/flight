@@ -15,7 +15,7 @@ import { registerShapeHitTest } from './registerShapeHitTest.ts';
 
 function triangleShape(): ReturnType<typeof createShape> {
   const shape = createShape();
-  appendShapeBeginFill(shape, 0xff0000ff, 1);
+  appendShapeBeginFill(shape, 0xff0000ff);
   // A clockwise triangle in the top-left, a culled clockwise one at bottom-right, and a rectangle after.
   appendShapeDrawTriangles(shape, [0, 0, 40, 0, 0, 40], null, null, 'none');
   appendShapeDrawTriangles(shape, [60, 60, 100, 60, 60, 100], null, null, 'positive');

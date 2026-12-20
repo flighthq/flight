@@ -743,7 +743,7 @@ function setShapeBoundsStrokeStyle(
   flushShapeBoundsPath(state);
   if (!state.writesStroke) return;
   state.strokeWidth = normalizeShapeStrokeWidth(width);
-  state.hasStroke = state.strokeWidth > 0;
+  state.hasStroke = width !== 0;
   state.strokeCap = caps;
   state.strokeJoin = joints;
   state.strokeMiterLimit = normalizeShapeStrokeMiterLimit(miterLimit);
@@ -857,12 +857,25 @@ export const defaultShapeBoundsFlush: ShapeBoundsCommandHandler = (context) => {
   context.flushPath();
 };
 
+export const defaultShapeBoundsEndStroke: ShapeBoundsCommandHandler = (context) => {
+  context.setStrokeStyle(0, 'none', 'round', 3);
+};
+
+export const defaultShapeBoundsLineGradientStyle: ShapeBoundsCommandHandler = (context, command) => {
+  context.setStrokeStyle(
+    normalizeShapeStrokeWidth(command.getArgument(0) as number),
+    command.getArgument(10) as CapsStyle,
+    command.getArgument(11) as JointStyle,
+    command.getArgument(12) as number,
+  );
+};
+
 export const defaultShapeBoundsLineStyle: ShapeBoundsCommandHandler = (context, command) => {
   context.setStrokeStyle(
-    command.getArgument(0) as number,
-    command.getArgument(5) as CapsStyle,
-    command.getArgument(6) as JointStyle,
-    command.getArgument(7) as number,
+    normalizeShapeStrokeWidth(command.getArgument(0) as number),
+    command.getArgument(4) as CapsStyle,
+    command.getArgument(5) as JointStyle,
+    command.getArgument(6) as number,
   );
 };
 
@@ -903,7 +916,6 @@ export function normalizeShapeStrokeMiterLimit(miterLimit: number): number {
 }
 
 export function normalizeShapeStrokeWidth(width: number): number {
-  if (width === 0) return 0;
   return Number.isFinite(width) && width > 0 ? width : DEFAULT_SHAPE_STROKE_WIDTH;
 }
 

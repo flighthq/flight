@@ -16,14 +16,21 @@ export type LineScaleMode = 'horizontal' | 'none' | 'normal' | 'vertical';
 
 export type SpreadMethod = 'pad' | 'reflect' | 'repeat';
 
+export interface ShapeLineOptions {
+  pixelHinting?: boolean;
+  scaleMode?: LineScaleMode;
+  caps?: CapsStyle;
+  joints?: JointStyle;
+  miterLimit?: number;
+}
+
 // Maps command key strings to their argument tuples. May be extended via declaration merging.
 export interface ShapeCommandRegistry {
   beginTextureFill: readonly [texture: Texture, matrix: Matrix | null];
-  beginFill: readonly [color: number, alpha: number];
+  beginFill: readonly [color: number];
   beginGradientFill: readonly [
     gradientType: GradientType,
     colors: number[],
-    alphas: number[],
     ratios: number[],
     matrix: Matrix | null,
     spreadMethod: SpreadMethod,
@@ -51,21 +58,26 @@ export interface ShapeCommandRegistry {
     culling: TriangleCulling,
   ];
   endFill: readonly [];
+  endStroke: readonly [];
   lineTextureStyle: readonly [texture: Texture, matrix: Matrix | null];
   lineGradientStyle: readonly [
+    thickness: number,
     gradientType: GradientType,
     colors: number[],
-    alphas: number[],
     ratios: number[],
     matrix: Matrix | null,
     spreadMethod: SpreadMethod,
     interpolationMethod: InterpolationMethod,
     focalPointRatio: number,
+    pixelHinting: boolean,
+    scaleMode: LineScaleMode,
+    caps: CapsStyle,
+    joints: JointStyle,
+    miterLimit: number,
   ];
   lineStyle: readonly [
     thickness: number,
     color: number,
-    alpha: number,
     pixelHinting: boolean,
     scaleMode: LineScaleMode,
     caps: CapsStyle,

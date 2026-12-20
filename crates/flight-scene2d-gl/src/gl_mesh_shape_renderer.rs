@@ -80,17 +80,17 @@ pub fn draw_gl_mesh_shape(
                 (GlShapeMeshRegion::Stroke(stroke), Some(tessellator)) => (
                     tessellator(&stroke.path.read().unwrap(), &stroke.style, None),
                     stroke.color,
-                    stroke.alpha,
+                    1.0,
                 ),
                 (GlShapeMeshRegion::Stroke(stroke), None) => (
                     Some(tessellate_path(&stroke.path.read().unwrap(), None)),
                     stroke.color,
-                    stroke.alpha,
+                    1.0,
                 ),
                 (GlShapeMeshRegion::Fill(fill), _) => (
                     Some(tessellate_path(&fill.path.read().unwrap(), None)),
                     fill.color,
-                    fill.alpha,
+                    1.0,
                 ),
             };
             let Some(mesh) = mesh else {

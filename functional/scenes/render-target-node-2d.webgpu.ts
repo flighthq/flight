@@ -92,7 +92,7 @@ const lights = {
 const root = createDisplayObject();
 
 const backing = createShape();
-appendShapeBeginFill(backing, 0x175d6bff, 1);
+appendShapeBeginFill(backing, 0x175d6bff);
 appendShapeRectangle(backing, 160, 100, 480, 400);
 appendShapeEndFill(backing);
 addNodeChild(root, backing);
@@ -112,7 +112,7 @@ invalidateNodeLocalTransform(renderTargetNode);
 addNodeChild(root, renderTargetNode);
 
 const foreground = createShape();
-appendShapeBeginFill(foreground, 0xffc928ff, 1);
+appendShapeBeginFill(foreground, 0xffc928ff);
 appendShapeRectangle(foreground, 520, 400, 120, 50);
 appendShapeEndFill(foreground);
 addNodeChild(root, foreground);

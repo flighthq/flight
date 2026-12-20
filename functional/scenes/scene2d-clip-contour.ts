@@ -65,7 +65,7 @@ const { render, width } = await createFunctionalTarget({
 const root = createDisplayObject();
 
 const shape = createShape();
-appendShapeBeginFill(shape, SHAPE_COLOR, 1);
+appendShapeBeginFill(shape, SHAPE_COLOR);
 appendShapeRectangle(shape, SHAPE_X, SHAPE_Y, SHAPE_SIZE, SHAPE_SIZE);
 appendShapeEndFill(shape);
 

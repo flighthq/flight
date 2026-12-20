@@ -162,7 +162,7 @@ function updateFocusHighlight(): void {
   clearShapeCommands(focusHighlight);
   if (focusedField === null) return;
   const pad = 3;
-  appendShapeBeginFill(focusHighlight, 0x3399ffff, 0.3);
+  appendShapeBeginFill(focusHighlight, 0x3399ff4d);
   appendShapeRectangle(
     focusHighlight,
     focusedField.x - pad,
