@@ -16,6 +16,45 @@ fn tracked(ty: &str) -> bool {
     )
 }
 
+// The WGPU and host carriers of the device-read failure shape whose wrappers read the raw pointer.
+fn is_raw_sdk_carrier(ty: &str) -> bool {
+    return !ty.starts_with("dyn ")
+        && (ty.starts_with("Wgpu")
+            || ty.starts_with("Host")
+            || ty.contains("flight_sdk::Wgpu")
+            || ty.contains("flight_sdk::Host"));
+}
+
+// Whether the wrapper already hands this argument to a registry: its token check or a typed
+// resolver, finder, claim, release or take. Those keep their own contract for foreign addresses.
+fn consults_registry(body: &str, name: &str) -> bool {
+    if body.contains(&format!("{name}.addr()")) {
+        return true;
+    }
+    for verb in ["resolve", "find", "claim", "release", "take", "lookup"] {
+        let mut rest = body;
+        while let Some(at) = rest.find("ffi_") {
+            let call = &rest[at..];
+            let Some(open) = call.find('(') else {
+                break;
+            };
+            let callee = &call[..open];
+            let argument = call[open + 1..].trim_start();
+            if callee.contains(verb)
+                && callee
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || "_:<>, ".contains(c))
+                && argument.starts_with(name)
+                && argument[name.len()..].starts_with([',', ')', '.'])
+            {
+                return true;
+            }
+            rest = &call[4..];
+        }
+    }
+    return false;
+}
+
 // Check after section-specific lowering so the guard covers generated accessors,
 // handwritten wrappers and host-free builds, including multiline signatures.
 pub fn guard(generated: &str) -> String {
@@ -54,6 +93,19 @@ pub fn guard(generated: &str) -> String {
                     "SurfaceRef" | "WgpuRenderTarget" | "InputIngressSource" | "NativeWindowHandle"
                 )
             {
+                // Other WGPU and host carriers are read through the raw pointer. Refuse the
+                // addresses that cannot be one: a registry token and a live box of another type.
+                if is_raw_sdk_carrier(ty) && !consults_registry(&body, name) {
+                    let mut failure =
+                        crate::host_seam::carrier_failure(signature, returns, &body, name);
+                    // A nullable argument's NULL branch is an expression, not a refusal.
+                    if !failure.starts_with("return") && !failure.contains("complete_fn") {
+                        failure = "return Default::default();".to_string();
+                    }
+                    checks.push_str(&format!(
+                        "    if !crate::owned_carrier::accepts_raw({name}) {{ {failure} }}\n"
+                    ));
+                }
                 continue;
             }
             // Direct typed resolvers already reject foreign pointers. Leave their

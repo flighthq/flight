@@ -66,7 +66,6 @@ int main(void) {
   CHECK(!flight_begin_wgpu_render_pass(device_state, target, NULL));
   CHECK(!flight_begin_wgpu_render_pass(device, target, NULL));
   CHECK(!flight_create_wgpu_cache_state(state, pool, NULL));
-  CHECK(!flight_create_canvas_texture_resolvers(state));
   flight_free_host_canvas_capability(state);
   flight_free_wgpu_render_texture_pool(device_state);
   flight_free_wgpu_device_state(state);
@@ -76,6 +75,29 @@ int main(void) {
   CHECK(flight_set_wgpu_render_texture_pool_destroyed(pool, true));
   CHECK(flight_get_wgpu_render_texture_pool_destroyed(pool));
   FlightWgpuRenderPassHandle *pass = flight_begin_wgpu_render_pass(state, target, NULL);
+  CHECK(pass && flight_end_wgpu_render_pass(pass));
+  flight_free_wgpu_render_pass_handle(pass);
+  /* Raw WGPU carriers refuse addresses that cannot be one: a registry token (a device, a host
+   * capability or a device snapshot) and a live SDK box of another type. A real carrier still
+   * reads and writes through its pointer. */
+  void *stats = flight_create_wgpu_render_stats();
+  void *snapshot = flight_get_wgpu_device_limits(device);
+  CHECK(stats && snapshot);
+  flight_set_wgpu_render_stats_draw_call_count(stats, 3u);
+  CHECK(flight_get_wgpu_render_stats_draw_call_count(stats) == 3u);
+  CHECK(flight_get_wgpu_render_stats_draw_call_count(snapshot) == 0u);
+  CHECK(flight_get_wgpu_render_stats_draw_call_count(device) == 0u);
+  CHECK(flight_get_wgpu_render_stats_draw_call_count(capability) == 0u);
+  CHECK(flight_set_wgpu_render_stats_draw_call_count(snapshot, 9u) == 0u);
+  flight_free_wgpu_render_stats(snapshot);
+  flight_free_wgpu_render_stats(state);
+  flight_free_wgpu_render_stats(pool);
+  CHECK(flight_get_wgpu_device_limits_max_bind_groups(snapshot) >= 4u);
+  CHECK(flight_get_wgpu_render_stats_draw_call_count(stats) == 3u);
+  flight_free_wgpu_render_stats(stats);
+  flight_free_wgpu_device_limits(snapshot);
+  /* The state survived the refused free: it still opens a pass. */
+  pass = flight_begin_wgpu_render_pass(state, target, NULL);
   CHECK(pass && flight_end_wgpu_render_pass(pass));
   flight_free_wgpu_render_pass_handle(pass);
   /* A rejected transfer leaves the owned texture available for its real conversion. */

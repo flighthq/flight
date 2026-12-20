@@ -28,6 +28,23 @@ pub(crate) fn accepts<T: 'static>(ptr: *const T, resolves_tokens: bool) -> bool 
         .is_none_or(|kind| *kind == TypeId::of::<T>());
 }
 
+// A raw carrier argument: an address that is provably not a `T` is refused, NULL and unknown
+// addresses (SDK pointers this registry never issued) keep the argument's own contract. An odd
+// address cannot hold an aligned `T`, and an address issued as another type holds that type.
+pub(crate) fn accepts_raw<T: 'static>(ptr: *const T) -> bool {
+    if ptr.is_null() {
+        return true;
+    }
+    if align_of::<T>() > 1 && super::ffi_is_registry_token_shaped(ptr.addr()) {
+        return false;
+    }
+    return LIVE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&ptr.addr())
+        .is_none_or(|kind| *kind == TypeId::of::<T>());
+}
+
 // Retire at the actual ownership transfer, after all other guards succeeded.
 // Never hold the registry lock while dropping a value or calling the SDK.
 pub(crate) unsafe fn take<T: 'static>(ptr: *mut T) -> Box<T> {
@@ -53,5 +70,20 @@ mod tests {
         let value = unsafe { take(issued) };
         assert_eq!(*value, 42);
         assert!(!LIVE.lock().unwrap().contains_key(&issued.addr()));
+    }
+
+    #[test]
+    fn refuses_raw_tokens_and_live_boxes_of_another_type() {
+        let sdk_value = 7_u64;
+        assert!(accepts_raw(&sdk_value));
+        assert!(accepts_raw(std::ptr::null::<u64>()));
+        assert!(!accepts_raw(std::ptr::without_provenance::<u64>(0x1001)));
+        // A byte has no alignment to rule a token out.
+        assert!(accepts_raw(std::ptr::without_provenance::<u8>(0x1001)));
+        let issued = issue(Box::new(42_u64));
+        assert!(accepts_raw(issued));
+        assert!(!accepts_raw(issued.cast::<i64>()));
+        let value = unsafe { take(issued) };
+        assert_eq!(*value, 42);
     }
 }
