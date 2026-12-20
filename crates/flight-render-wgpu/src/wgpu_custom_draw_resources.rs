@@ -1087,12 +1087,8 @@ pub fn copy_wgpu_texture_to_texture(
     let destination_origin = [destination_x, destination_y, destination_z];
     // Both regions move at the same physical, whole-block size, so a region short of whole blocks
     // must reach the level's edge on both sides.
-    let source_physical = get_wgpu_texture_physical_region(
-        source,
-        source_mip,
-        [source_x, source_y],
-        [width, height],
-    );
+    let source_physical =
+        get_wgpu_texture_physical_region(source, source_mip, [source_x, source_y], [width, height]);
     let destination_physical = get_wgpu_texture_physical_region(
         destination,
         destination_mip,

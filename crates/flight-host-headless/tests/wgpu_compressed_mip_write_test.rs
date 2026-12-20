@@ -85,8 +85,12 @@ mod copy_wgpu_texture_to_texture {
             return;
         };
         let destination = bc1_texture(&state).unwrap();
-        assert!(write_wgpu_texture(&state, &source, 2, 0, 0, 0, 2, 2, 1, &RED, 8, 1));
-        assert!(write_wgpu_texture(&state, &source, 3, 0, 0, 0, 1, 1, 1, &BLUE, 8, 1));
+        assert!(write_wgpu_texture(
+            &state, &source, 2, 0, 0, 0, 2, 2, 1, &RED, 8, 1
+        ));
+        assert!(write_wgpu_texture(
+            &state, &source, 3, 0, 0, 0, 1, 1, 1, &BLUE, 8, 1
+        ));
         assert!(copy_wgpu_texture_to_texture(
             &state,
             &source,
@@ -158,11 +162,17 @@ mod write_wgpu_texture {
         let Some(texture) = bc1_texture(&state) else {
             return;
         };
-        assert!(write_wgpu_texture(&state, &texture, 2, 0, 0, 0, 2, 2, 1, &RED, 8, 1));
-        assert!(write_wgpu_texture(&state, &texture, 3, 0, 0, 0, 1, 1, 1, &BLUE, 8, 1));
+        assert!(write_wgpu_texture(
+            &state, &texture, 2, 0, 0, 0, 2, 2, 1, &RED, 8, 1
+        ));
+        assert!(write_wgpu_texture(
+            &state, &texture, 3, 0, 0, 0, 1, 1, 1, &BLUE, 8, 1
+        ));
         assert_eq!(read_block(&state, &texture, 2), RED);
         assert_eq!(read_block(&state, &texture, 3), BLUE);
         // A level of whole blocks still refuses a region that stops short of its edge.
-        assert!(!write_wgpu_texture(&state, &texture, 1, 0, 0, 0, 2, 2, 1, &RED, 8, 1));
+        assert!(!write_wgpu_texture(
+            &state, &texture, 1, 0, 0, 0, 2, 2, 1, &RED, 8, 1
+        ));
     }
 }
