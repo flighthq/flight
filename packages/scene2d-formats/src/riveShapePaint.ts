@@ -112,12 +112,10 @@ function appendRiveStrokeStyle(shape: Shape, paint: Readonly<RivePaint>): void {
   const stroke = paint.stroke!;
   const gradient = paint.gradient;
   if (gradient === null) {
-    appendShapeLineStyle(
-      shape,
-      stroke.thickness,
-      setColorAlpha(paint.color, paint.alpha),
-      { caps: stroke.caps, joints: stroke.joints },
-    );
+    appendShapeLineStyle(shape, stroke.thickness, setColorAlpha(paint.color, paint.alpha), {
+      caps: stroke.caps,
+      joints: stroke.joints,
+    });
     return;
   }
 

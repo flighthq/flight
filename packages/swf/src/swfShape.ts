@@ -482,12 +482,13 @@ function appendSwfShapeStyleLayer(shape: Shape, state: SwfShapeState): void {
     const line = state.styles.lines[index - 1];
     const segments = state.lineSegments.get(index);
     if (line === undefined || segments === undefined) continue;
-    appendShapeLineStyle(
-      shape,
-      line.width / TWIPS_PER_PIXEL,
-      setColorAlpha(line.color, line.alpha),
-      { pixelHinting: line.pixelHinting, scaleMode: 'normal', caps: line.caps, joints: line.joints, miterLimit: line.miterLimit },
-    );
+    appendShapeLineStyle(shape, line.width / TWIPS_PER_PIXEL, setColorAlpha(line.color, line.alpha), {
+      pixelHinting: line.pixelHinting,
+      scaleMode: 'normal',
+      caps: line.caps,
+      joints: line.joints,
+      miterLimit: line.miterLimit,
+    });
     appendSwfShapeContours(shape, segments);
   }
 

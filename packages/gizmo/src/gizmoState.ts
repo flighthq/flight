@@ -433,7 +433,7 @@ function drawGizmoHandle(shape: Shape, kind: GizmoHandleKind): void {
       );
       break;
     case 'translate-xy':
-      appendShapeBeginFill(shape, (((centerColor) & 0xffffff00) | Math.round(((centerColor) & 255) * 0.9)) >>> 0);
+      appendShapeBeginFill(shape, ((centerColor & 0xffffff00) | Math.round((centerColor & 255) * 0.9)) >>> 0);
       appendShapeRectangle(shape, -handleCenterSize, -handleCenterSize, handleCenterSize * 2, handleCenterSize * 2);
       appendShapeEndFill(shape);
       setNodeHitArea(
@@ -454,7 +454,7 @@ function drawGizmoHandle(shape: Shape, kind: GizmoHandleKind): void {
       setNodeHitArea(shape, createRectangle(-hitThickness, -hitThickness, hitThickness * 2, hitThickness * 2));
       break;
     case 'scale-xy':
-      appendShapeBeginFill(shape, (((centerColor) & 0xffffff00) | Math.round(((centerColor) & 255) * 0.9)) >>> 0);
+      appendShapeBeginFill(shape, ((centerColor & 0xffffff00) | Math.round((centerColor & 255) * 0.9)) >>> 0);
       appendShapeRectangle(shape, -scaleBoxSize / 2, -scaleBoxSize / 2, scaleBoxSize, scaleBoxSize);
       appendShapeEndFill(shape);
       setNodeHitArea(shape, createRectangle(-hitThickness, -hitThickness, hitThickness * 2, hitThickness * 2));

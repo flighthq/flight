@@ -498,12 +498,13 @@ describe('canvasLineStyle', () => {
     context.lineWidth = 37;
     context.miterLimit = 23;
     const shape = createShape();
-    appendShapeLineStyle(
-      shape,
-      -2,
-      0x000000ff,
-      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'miter', miterLimit: Number.NaN },
-    );
+    appendShapeLineStyle(shape, -2, 0x000000ff, {
+      pixelHinting: false,
+      scaleMode: 'normal',
+      caps: 'none',
+      joints: 'miter',
+      miterLimit: Number.NaN,
+    });
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 100, 0);
     appendShapeEndFill(shape);
@@ -517,12 +518,13 @@ describe('canvasLineStyle', () => {
   it('sets lineCap to butt when caps is none', () => {
     const { context, state } = makeShapeTarget();
     const shape = createShape();
-    appendShapeLineStyle(
-      shape,
-      2,
-      0x000000ff,
-      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'round', miterLimit: 3 },
-    );
+    appendShapeLineStyle(shape, 2, 0x000000ff, {
+      pixelHinting: false,
+      scaleMode: 'normal',
+      caps: 'none',
+      joints: 'round',
+      miterLimit: 3,
+    });
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 100, 0);
     appendShapeEndFill(shape);
@@ -533,12 +535,13 @@ describe('canvasLineStyle', () => {
   it('sets lineCap to round when caps is round', () => {
     const { context, state } = makeShapeTarget();
     const shape = createShape();
-    appendShapeLineStyle(
-      shape,
-      2,
-      0x000000ff,
-      { pixelHinting: false, scaleMode: 'normal', caps: 'round', joints: 'round', miterLimit: 3 },
-    );
+    appendShapeLineStyle(shape, 2, 0x000000ff, {
+      pixelHinting: false,
+      scaleMode: 'normal',
+      caps: 'round',
+      joints: 'round',
+      miterLimit: 3,
+    });
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 100, 0);
     appendShapeEndFill(shape);
@@ -549,12 +552,13 @@ describe('canvasLineStyle', () => {
   it('sets lineJoin', () => {
     const { context, state } = makeShapeTarget();
     const shape = createShape();
-    appendShapeLineStyle(
-      shape,
-      2,
-      0x000000ff,
-      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'bevel', miterLimit: 3 },
-    );
+    appendShapeLineStyle(shape, 2, 0x000000ff, {
+      pixelHinting: false,
+      scaleMode: 'normal',
+      caps: 'none',
+      joints: 'bevel',
+      miterLimit: 3,
+    });
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 100, 0);
     appendShapeEndFill(shape);
@@ -565,12 +569,13 @@ describe('canvasLineStyle', () => {
   it('sets miterLimit', () => {
     const { context, state } = makeShapeTarget();
     const shape = createShape();
-    appendShapeLineStyle(
-      shape,
-      2,
-      0x000000ff,
-      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'miter', miterLimit: 8 },
-    );
+    appendShapeLineStyle(shape, 2, 0x000000ff, {
+      pixelHinting: false,
+      scaleMode: 'normal',
+      caps: 'none',
+      joints: 'miter',
+      miterLimit: 8,
+    });
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 100, 0);
     appendShapeEndFill(shape);

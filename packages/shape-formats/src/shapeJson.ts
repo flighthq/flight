@@ -252,9 +252,27 @@ const SHAPE_COMMAND_APPENDERS: Readonly<Record<string, ShapeCommandAppender>> = 
   endStroke: appendShapeEndStroke,
   lineTextureStyle: appendShapeLineTextureStyle,
   lineGradientStyle: (shape, ...args) => {
-    const [width, type, colors, ratios, matrix, spread, interpolation, focal, pixelHinting, scaleMode, caps, joints, miterLimit] = args;
+    const [
+      width,
+      type,
+      colors,
+      ratios,
+      matrix,
+      spread,
+      interpolation,
+      focal,
+      pixelHinting,
+      scaleMode,
+      caps,
+      joints,
+      miterLimit,
+    ] = args;
     appendShapeLineGradientStyle(shape, width, type, colors, ratios, matrix, spread, interpolation, focal, {
-      pixelHinting, scaleMode, caps, joints, miterLimit,
+      pixelHinting,
+      scaleMode,
+      caps,
+      joints,
+      miterLimit,
     });
   },
   lineStyle: (shape, ...args) => {

@@ -115,17 +115,7 @@ describe('createGradientPattern', () => {
   it('returns a CanvasGradient for radial type', () => {
     const context = makeContext();
     const spy = vi.spyOn(context, 'createRadialGradient');
-    createGradientPattern(
-      context,
-      resolvers,
-      'radial',
-      [0xff0000ff, 0x0000ffff],
-      [0, 255],
-      null,
-      'pad',
-      'rgb',
-      0,
-    );
+    createGradientPattern(context, resolvers, 'radial', [0xff0000ff, 0x0000ffff], [0, 255], null, 'pad', 'rgb', 0);
     expect(spy).toHaveBeenCalledOnce();
   });
 
@@ -146,17 +136,7 @@ describe('createGradientPattern', () => {
     const scale = 20 / 1638.4;
     const matrix = createMatrix(0, scale, -scale, 0, -4, 0);
 
-    createGradientPattern(
-      context,
-      resolvers,
-      'linear',
-      [0xff0000ff, 0x0000ffff],
-      [0, 255],
-      matrix,
-      spread,
-      'rgb',
-      0,
-    );
+    createGradientPattern(context, resolvers, 'linear', [0xff0000ff, 0x0000ffff], [0, 255], matrix, spread, 'rgb', 0);
 
     expect(pattern).toHaveBeenCalledWith(expect.objectContaining({ width, height: 1 }), 'repeat');
     expect(setTransform).toHaveBeenCalledWith({ a: 0, b: 20 / 256, c: -scale, d: 0, e: -4, f: -10 });

@@ -848,6 +848,10 @@ export const defaultShapeBoundsDrawRoundedRectangle: ShapeBoundsCommandHandler =
   );
 };
 
+export const defaultShapeBoundsEndStroke: ShapeBoundsCommandHandler = (context) => {
+  context.setStrokeStyle(0, 'none', 'round', 3);
+};
+
 export const defaultShapeBoundsExpandPointPairs: ShapeBoundsCommandHandler = (context, command) => {
   const values = command.getArgument(0) as readonly number[];
   for (let i = 0; i + 1 < values.length; i += 2) context.expandPoint(values[i], values[i + 1]);
@@ -855,10 +859,6 @@ export const defaultShapeBoundsExpandPointPairs: ShapeBoundsCommandHandler = (co
 
 export const defaultShapeBoundsFlush: ShapeBoundsCommandHandler = (context) => {
   context.flushPath();
-};
-
-export const defaultShapeBoundsEndStroke: ShapeBoundsCommandHandler = (context) => {
-  context.setStrokeStyle(0, 'none', 'round', 3);
 };
 
 export const defaultShapeBoundsLineGradientStyle: ShapeBoundsCommandHandler = (context, command) => {

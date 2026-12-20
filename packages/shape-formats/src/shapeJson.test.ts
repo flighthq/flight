@@ -284,9 +284,7 @@ describe('parseShapeJson argument validation', () => {
 
   it('rejects a non-matrix object in a matrix position', () => {
     expect(
-      parseShapeJson(
-        document([{ key: 'beginGradientFill', args: ['linear', [1], [0], { a: 1 }, 'pad', 'rgb', 0] }]),
-      ),
+      parseShapeJson(document([{ key: 'beginGradientFill', args: ['linear', [1], [0], { a: 1 }, 'pad', 'rgb', 0] }])),
     ).toBeNull();
   });
 

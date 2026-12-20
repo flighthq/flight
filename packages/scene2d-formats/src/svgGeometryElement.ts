@@ -75,7 +75,10 @@ function appendSvgShapePaint(
       fillGradient.spreadMethod,
     );
   } else if (fillColor !== null) {
-    appendShapeBeginFill(shape, setColorAlpha(((fillColor.rgb << 8) | 0xff) >>> 0, fillColor.alpha * style.fillOpacity));
+    appendShapeBeginFill(
+      shape,
+      setColorAlpha(((fillColor.rgb << 8) | 0xff) >>> 0, fillColor.alpha * style.fillOpacity),
+    );
   }
   if (fillGradient !== null || fillColor !== null) {
     appendShapePath(shape, path.commands.slice(), path.data.slice(), path.winding);
@@ -124,7 +127,12 @@ function appendSvgShapePaint(
       options,
     );
   } else if (strokeColor !== null) {
-    appendShapeLineStyle(shape, style.strokeWidth, setColorAlpha(strokeColor.rgb << 8, strokeColor.alpha * style.strokeOpacity), options);
+    appendShapeLineStyle(
+      shape,
+      style.strokeWidth,
+      setColorAlpha(strokeColor.rgb << 8, strokeColor.alpha * style.strokeOpacity),
+      options,
+    );
   }
   let strokePath = path;
   if (style.strokeDasharray !== 'none') {

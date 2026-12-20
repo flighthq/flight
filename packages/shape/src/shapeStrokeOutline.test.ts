@@ -12,12 +12,13 @@ import { getShapeStrokeOutlineRegions } from './shapeStrokeOutline.ts';
 describe('getShapeStrokeOutlineRegions', () => {
   it('converts a solid open stroke into a fill region with matching color and alpha', () => {
     const shape = createShape();
-    appendShapeLineStyle(
-      shape,
-      8,
-      0x12345680,
-      { pixelHinting: false, scaleMode: 'normal', caps: 'square', joints: 'bevel', miterLimit: 4 },
-    );
+    appendShapeLineStyle(shape, 8, 0x12345680, {
+      pixelHinting: false,
+      scaleMode: 'normal',
+      caps: 'square',
+      joints: 'bevel',
+      miterLimit: 4,
+    });
     appendShapeMoveTo(shape, 0, 0);
     appendShapeLineTo(shape, 20, 0);
 

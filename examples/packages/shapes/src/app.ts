@@ -320,36 +320,21 @@ placeShape(capsNone, COL_START + 220, row5Y);
 
 // Join styles: miter, round, bevel.
 const joinMiter = createShape();
-appendShapeLineStyle(
-  joinMiter,
-  6,
-  0xcc8844ff,
-  { caps: 'none', joints: 'miter' },
-);
+appendShapeLineStyle(joinMiter, 6, 0xcc8844ff, { caps: 'none', joints: 'miter' });
 appendShapeMoveTo(joinMiter, 0, 80);
 appendShapeLineTo(joinMiter, 40, 10);
 appendShapeLineTo(joinMiter, 80, 80);
 placeShape(joinMiter, COL_START + 440, row5Y + 10);
 
 const joinRound = createShape();
-appendShapeLineStyle(
-  joinRound,
-  6,
-  0x44cc88ff,
-  { caps: 'none', joints: 'round' },
-);
+appendShapeLineStyle(joinRound, 6, 0x44cc88ff, { caps: 'none', joints: 'round' });
 appendShapeMoveTo(joinRound, 0, 80);
 appendShapeLineTo(joinRound, 40, 10);
 appendShapeLineTo(joinRound, 80, 80);
 placeShape(joinRound, COL_START + 550, row5Y + 10);
 
 const joinBevel = createShape();
-appendShapeLineStyle(
-  joinBevel,
-  6,
-  0x8844ccff,
-  { caps: 'none', joints: 'bevel' },
-);
+appendShapeLineStyle(joinBevel, 6, 0x8844ccff, { caps: 'none', joints: 'bevel' });
 appendShapeMoveTo(joinBevel, 0, 80);
 appendShapeLineTo(joinBevel, 40, 10);
 appendShapeLineTo(joinBevel, 80, 80);

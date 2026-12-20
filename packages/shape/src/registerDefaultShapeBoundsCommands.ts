@@ -75,8 +75,16 @@ export function registerDefaultShapeBoundsCommands(): void {
     strokeBounds: defaultShapeBoundsFlush,
   });
   registerShapeBoundsCommand({ fillBounds: null, key: 'lineTextureStyle', strokeBounds: null });
-  registerShapeBoundsCommand({ fillBounds: defaultShapeBoundsFlush, key: 'endStroke', strokeBounds: defaultShapeBoundsEndStroke });
-  registerShapeBoundsCommand({ fillBounds: defaultShapeBoundsFlush, key: 'lineGradientStyle', strokeBounds: defaultShapeBoundsLineGradientStyle });
+  registerShapeBoundsCommand({
+    fillBounds: defaultShapeBoundsFlush,
+    key: 'endStroke',
+    strokeBounds: defaultShapeBoundsEndStroke,
+  });
+  registerShapeBoundsCommand({
+    fillBounds: defaultShapeBoundsFlush,
+    key: 'lineGradientStyle',
+    strokeBounds: defaultShapeBoundsLineGradientStyle,
+  });
   registerShapeBoundsCommand({
     fillBounds: defaultShapeBoundsFlush,
     key: 'lineStyle',

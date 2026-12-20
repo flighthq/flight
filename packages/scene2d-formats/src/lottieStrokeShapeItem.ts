@@ -58,12 +58,11 @@ export function lottieStrokeShapeItemHandler(context: LottieShapeItemContext): v
     width: width[0],
   };
   context.painters.push((shape, paths) => {
-    appendShapeLineStyle(
-      shape,
-      paint.width,
-      setColorAlpha(lottieRgba(paint.color), paint.opacity),
-      { caps: paint.caps, joints: paint.joints, miterLimit: paint.miterLimit },
-    );
+    appendShapeLineStyle(shape, paint.width, setColorAlpha(lottieRgba(paint.color), paint.opacity), {
+      caps: paint.caps,
+      joints: paint.joints,
+      miterLimit: paint.miterLimit,
+    });
     appendLottieDashedShapePaths(paths, shape, null, paint.dash, paint.dashOffset);
   });
   bindMutableLottieNumericProperty(stroke.c, color, (value) => value, context.rerender, context.import);

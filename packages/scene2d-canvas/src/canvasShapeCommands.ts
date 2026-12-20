@@ -523,6 +523,6 @@ function rgbaString(color: number): string {
   const r = (color >>> 24) & 0xff;
   const g = (color >>> 16) & 0xff;
   const b = (color >>> 8) & 0xff;
-  const a = ((color & 0xff) / 0xff);
+  const a = (color & 0xff) / 0xff;
   return `rgba(${r},${g},${b},${a})`;
 }

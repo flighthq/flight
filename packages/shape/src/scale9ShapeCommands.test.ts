@@ -7,8 +7,14 @@ import {
   unregisterScale9ShapeCommand,
 } from './scale9ShapeCommands.ts';
 import { readShapeCommandBuffer, writeShapeCommandBuffer } from './shapeCommandBuffer.ts';
+import {
+  appendShapeBeginFill,
+  appendShapeEndFill,
+  appendShapeEndStroke,
+  appendShapeLineStyle,
+  appendShapeRectangle,
+} from './shapeCommands.ts';
 import { getShapeStrokeRegions } from './shapeStroke.ts';
-import { appendShapeBeginFill, appendShapeEndFill, appendShapeEndStroke, appendShapeLineStyle, appendShapeRectangle } from './shapeCommands.ts';
 
 const grid = { x: 10, y: 10, width: 80, height: 80 };
 
@@ -49,7 +55,7 @@ describe('mapScale9ShapeCommands', () => {
     const decoded: ShapeCommandToken[] = [];
     expect(readShapeCommandBuffer(decoded, data)).toBe(true);
     expect(decoded).toEqual(source);
-    mapScale9ShapeCommands(out, decoded, { mapX: x => x * 2, mapY: y => y * 2 });
+    mapScale9ShapeCommands(out, decoded, { mapX: (x) => x * 2, mapY: (y) => y * 2 });
     expect(out.slice(9, 12)).toEqual(['beginFill', 1, 0x12345678]);
     const regions = getShapeStrokeRegions(out)!;
     expect(regions).toHaveLength(1);

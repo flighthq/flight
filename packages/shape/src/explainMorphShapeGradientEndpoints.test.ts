@@ -20,11 +20,7 @@ describe('explainMorphShapeGradientEndpoints', () => {
       { colors: [0x000000ff], ratios: [0] },
       'start-stop-component-count-mismatch',
     ],
-    [
-      { colors: [0x000000ff], ratios: [0] },
-      { colors: [0x000000ff], ratios: [] },
-      'end-stop-component-count-mismatch',
-    ],
+    [{ colors: [0x000000ff], ratios: [0] }, { colors: [0x000000ff], ratios: [] }, 'end-stop-component-count-mismatch'],
     [
       { colors: [0x000000ff], ratios: [0] },
       { colors: [0x000000ff, 0xffffffff], ratios: [0, 255] },

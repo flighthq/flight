@@ -164,17 +164,7 @@ describe('appendMorphShapeLineStyle', () => {
       5,
     );
 
-    expect(shape.data.commands).toStrictEqual([
-      'lineStyle',
-      7,
-      6,
-      0x80008080,
-      true,
-      'horizontal',
-      'round',
-      'bevel',
-      5,
-    ]);
+    expect(shape.data.commands).toStrictEqual(['lineStyle', 7, 6, 0x80008080, true, 'horizontal', 'round', 'bevel', 5]);
   });
 });
 

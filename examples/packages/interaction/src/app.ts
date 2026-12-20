@@ -159,7 +159,7 @@ function redrawShape(ds: DraggableShape): void {
   const color = isHovered ? ds.hoverColor : ds.baseColor;
 
   clearShapeCommands(ds.shape);
-  appendShapeBeginFill(ds.shape, (((color) & 0xffffff00) | Math.round(((color) & 255) * 0.85)) >>> 0);
+  appendShapeBeginFill(ds.shape, ((color & 0xffffff00) | Math.round((color & 255) * 0.85)) >>> 0);
 
   if (ds.kind === 'rect') {
     appendShapeRectangle(ds.shape, ds.cx - ds.w / 2, ds.cy - ds.h / 2, ds.w, ds.h);

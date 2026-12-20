@@ -367,7 +367,7 @@ describe('Lottie document conformance census', () => {
     const gradientBefore = JSON.stringify(gradientShape.data.commands);
     const gradientBeforeIndex = gradientShape.data.commands.indexOf('beginGradientFill');
 
-    expect((gradientShape.data.commands[gradientBeforeIndex + 3] as number[]).map(c => c & 255)).toEqual([51, 204]);
+    expect((gradientShape.data.commands[gradientBeforeIndex + 3] as number[]).map((c) => c & 255)).toEqual([51, 204]);
 
     applyAnimationClipToLottieDocument(result.clip, 0.5);
 

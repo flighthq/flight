@@ -196,7 +196,7 @@ appendShapeEndFill(atlasShape);
 const frameColors = [0xf08a5dff, 0xf9c74fff, 0x9b5de5ff];
 for (let i = 0; i < spritesheet.frames.length; i++) {
   const frame = spritesheet.frames[i];
-  appendShapeBeginFill(atlasShape, (((frameColors[i]) & 0xffffff00) | Math.round(((frameColors[i]) & 255) * 0.88)) >>> 0);
+  appendShapeBeginFill(atlasShape, ((frameColors[i] & 0xffffff00) | Math.round((frameColors[i] & 255) * 0.88)) >>> 0);
   appendShapeRectangle(
     atlasShape,
     atlasX + frame.x * atlasScale,

@@ -217,7 +217,7 @@ addNodeChild(worldContainer, borderShape);
 const landmarkShapes: Shape[] = [];
 for (const lm of landmarkData) {
   const shape = createShape();
-  appendShapeBeginFill(shape, (((lm.color) & 0xffffff00) | Math.round(((lm.color) & 255) * 0.7)) >>> 0);
+  appendShapeBeginFill(shape, ((lm.color & 0xffffff00) | Math.round((lm.color & 255) * 0.7)) >>> 0);
   if (lm.kind === 'rect') {
     appendShapeRectangle(shape, lm.x - lm.width * 0.5, lm.y - lm.height * 0.5, lm.width, lm.height);
   } else {
@@ -300,7 +300,10 @@ buildBorderShape();
 function rebuildStars(): void {
   clearShapeCommands(starsShape);
   for (const star of stars) {
-    appendShapeBeginFill(starsShape, (((0xffffd0ff) & 0xffffff00) | Math.round(((0xffffd0ff) & 255) * star.brightness)) >>> 0);
+    appendShapeBeginFill(
+      starsShape,
+      ((0xffffd0ff & 0xffffff00) | Math.round((0xffffd0ff & 255) * star.brightness)) >>> 0,
+    );
     appendShapeCircle(starsShape, star.x, star.y, star.radius);
     appendShapeEndFill(starsShape);
   }

@@ -211,7 +211,7 @@ function drawButton(btn: SoundButton): void {
   const isHovered = hoveredButtons.has(btn);
   const color = isHovered ? btn.hoverColor : btn.color;
   clearShapeCommands(btn.shape);
-  appendShapeBeginFill(btn.shape, (((color) & 0xffffff00) | Math.round(((color) & 255) * 0.9)) >>> 0);
+  appendShapeBeginFill(btn.shape, ((color & 0xffffff00) | Math.round((color & 255) * 0.9)) >>> 0);
   appendShapeRectangle(btn.shape, btn.x, btn.y, btn.w, btn.h);
   appendShapeEndFill(btn.shape);
   invalidateNodeLocalTransform(btn.shape);
@@ -229,13 +229,13 @@ function drawSliderBar(
   fillColor: number,
 ): void {
   clearShapeCommands(track);
-  appendShapeBeginFill(track, (((trackColor) & 0xffffff00) | Math.round(((trackColor) & 255) * 0.4)) >>> 0);
+  appendShapeBeginFill(track, ((trackColor & 0xffffff00) | Math.round((trackColor & 255) * 0.4)) >>> 0);
   appendShapeRectangle(track, x, y, w, h);
   appendShapeEndFill(track);
   invalidateNodeLocalTransform(track);
 
   clearShapeCommands(fill);
-  appendShapeBeginFill(fill, (((fillColor) & 0xffffff00) | Math.round(((fillColor) & 255) * 0.8)) >>> 0);
+  appendShapeBeginFill(fill, ((fillColor & 0xffffff00) | Math.round((fillColor & 255) * 0.8)) >>> 0);
   appendShapeRectangle(fill, x, y, Math.max(1, w * ratio), h);
   appendShapeEndFill(fill);
   invalidateNodeLocalTransform(fill);
@@ -253,7 +253,7 @@ function drawPanBar(
   fillColor: number,
 ): void {
   clearShapeCommands(track);
-  appendShapeBeginFill(track, (((trackColor) & 0xffffff00) | Math.round(((trackColor) & 255) * 0.4)) >>> 0);
+  appendShapeBeginFill(track, ((trackColor & 0xffffff00) | Math.round((trackColor & 255) * 0.4)) >>> 0);
   appendShapeRectangle(track, x, y, w, h);
   appendShapeEndFill(track);
   invalidateNodeLocalTransform(track);
@@ -264,7 +264,7 @@ function drawPanBar(
   const barX = Math.min(center, x + panOffset);
   const barW = Math.abs(panOffset - w / 2);
   clearShapeCommands(fill);
-  appendShapeBeginFill(fill, (((fillColor) & 0xffffff00) | Math.round(((fillColor) & 255) * 0.8)) >>> 0);
+  appendShapeBeginFill(fill, ((fillColor & 0xffffff00) | Math.round((fillColor & 255) * 0.8)) >>> 0);
   appendShapeRectangle(fill, barX, y, Math.max(1, barW), h);
   appendShapeEndFill(fill);
   invalidateNodeLocalTransform(fill);

@@ -132,11 +132,7 @@ function appendSwfMorphFillStyle(shape: MorphShape, fill: Readonly<SwfMorphFill>
     return true;
   }
   if (fill.gradientType === null) {
-    appendMorphShapeBeginFill(
-      shape,
-      { color: fill.startColor },
-      { color: fill.endColor },
-    );
+    appendMorphShapeBeginFill(shape, { color: fill.startColor }, { color: fill.endColor });
     return true;
   }
   // A gradient whose endpoints disagree on stop count cannot interpolate; the append reports that rather

@@ -73,12 +73,13 @@ describe('drawDomShape', () => {
   it('sizes its production canvas from the paired stroke contribution', () => {
     const state = makeState();
     const shape = createShape();
-    appendShapeLineStyle(
-      shape,
-      30,
-      0xffffffff,
-      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'miter', miterLimit: 6 },
-    );
+    appendShapeLineStyle(shape, 30, 0xffffffff, {
+      pixelHinting: false,
+      scaleMode: 'normal',
+      caps: 'none',
+      joints: 'miter',
+      miterLimit: 6,
+    });
     appendShapeMoveTo(shape, -110, -110);
     appendShapeLineTo(shape, 0, 0);
     appendShapeLineTo(shape, 110, -110);

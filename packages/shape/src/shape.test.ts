@@ -144,12 +144,13 @@ describe('computeShapeLocalBoundsRectangle', () => {
 
   it('includes a miter point beyond the half-width endpoint envelope', () => {
     const shape = createShape();
-    appendShapeLineStyle(
-      shape,
-      30,
-      0xffffffff,
-      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'miter', miterLimit: 6 },
-    );
+    appendShapeLineStyle(shape, 30, 0xffffffff, {
+      pixelHinting: false,
+      scaleMode: 'normal',
+      caps: 'none',
+      joints: 'miter',
+      miterLimit: 6,
+    });
     appendShapeMoveTo(shape, -110, -110);
     appendShapeLineTo(shape, 0, 0);
     appendShapeLineTo(shape, 110, -110);
@@ -162,12 +163,13 @@ describe('computeShapeLocalBoundsRectangle', () => {
 
   it('bounds a closed rectangle stroke without applying the miter limit to every axis', () => {
     const shape = createShape();
-    appendShapeLineStyle(
-      shape,
-      30,
-      0xffffffff,
-      { pixelHinting: false, scaleMode: 'normal', caps: 'none', joints: 'miter', miterLimit: 6 },
-    );
+    appendShapeLineStyle(shape, 30, 0xffffffff, {
+      pixelHinting: false,
+      scaleMode: 'normal',
+      caps: 'none',
+      joints: 'miter',
+      miterLimit: 6,
+    });
     appendShapeRectangle(shape, 0, 0, 100, 100);
     const out = createRectangle();
 

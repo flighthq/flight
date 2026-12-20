@@ -223,7 +223,7 @@ function testPairCollision(a: Collider, b: Collider, out: CollisionManifold2D): 
 // Redraw one collider's shape with the given fill color.
 function redrawCollider(c: Collider, color: number): void {
   clearShapeCommands(c.shape);
-  appendShapeBeginFill(c.shape, (((color) & 0xffffff00) | Math.round(((color) & 255) * 0.6)) >>> 0);
+  appendShapeBeginFill(c.shape, ((color & 0xffffff00) | Math.round((color & 255) * 0.6)) >>> 0);
   appendShapeLineStyle(c.shape, 2, color);
 
   switch (c.kind) {

@@ -16,7 +16,7 @@ describe('explainShapeTessellation', () => {
     // because a translucent shape that fails to draw invites blaming the alpha.
     for (const alpha of [1, 0.25, 0]) {
       const shape = createShape();
-      appendShapeBeginFill(shape, (((0xff0000ff) & 0xffffff00) | Math.round(((0xff0000ff) & 255) * alpha)) >>> 0);
+      appendShapeBeginFill(shape, ((0xff0000ff & 0xffffff00) | Math.round((0xff0000ff & 255) * alpha)) >>> 0);
       appendShapeRectangle(shape, 0, 0, 50, 50);
       appendShapeEndFill(shape);
 

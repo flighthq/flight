@@ -64,7 +64,7 @@ const objects: SpatialObject[] = [];
 // Draw the same 100px cells used by the uniform-grid backend, so bucket boundaries and query
 // locality are visible rather than hidden behind the API.
 const gridShape = createShape();
-appendShapeLineStyle(gridShape, 1, (((COLOR_GRID) & 0xffffff00) | Math.round(((COLOR_GRID) & 255) * 0.65)) >>> 0);
+appendShapeLineStyle(gridShape, 1, ((COLOR_GRID & 0xffffff00) | Math.round((COLOR_GRID & 255) * 0.65)) >>> 0);
 for (let x = GRID_SIZE; x < CANVAS_WIDTH; x += GRID_SIZE) {
   appendShapeMoveTo(gridShape, x, 0);
   appendShapeLineTo(gridShape, x, CANVAS_HEIGHT);
@@ -170,7 +170,7 @@ const idsOut: SpatialObjectId[] = [];
 function redrawObject(obj: SpatialObject, color: number): void {
   const b = obj.bounds;
   clearShapeCommands(obj.shape);
-  appendShapeBeginFill(obj.shape, (((color) & 0xffffff00) | Math.round(((color) & 255) * 0.5)) >>> 0);
+  appendShapeBeginFill(obj.shape, ((color & 0xffffff00) | Math.round((color & 255) * 0.5)) >>> 0);
   appendShapeLineStyle(obj.shape, 1, COLOR_OUTLINE);
   appendShapeRectangle(obj.shape, b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
   appendShapeEndFill(obj.shape);
@@ -205,7 +205,7 @@ function drawQueryOverlay(): void {
     // Draw a 100x100 query box centered at mouse.
     appendShapeBeginFill(
       queryOverlay,
-      (((COLOR_REGION_HIT) & 0xffffff00) | Math.round(((COLOR_REGION_HIT) & 255) * 0.15)) >>> 0,
+      ((COLOR_REGION_HIT & 0xffffff00) | Math.round((COLOR_REGION_HIT & 255) * 0.15)) >>> 0,
     );
     appendShapeLineStyle(queryOverlay, 1, COLOR_REGION_HIT);
     appendShapeRectangle(queryOverlay, mouseX - 50, mouseY - 50, 100, 100);
