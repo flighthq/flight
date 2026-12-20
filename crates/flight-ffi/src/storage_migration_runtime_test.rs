@@ -3,6 +3,7 @@ use std::ffi::{CStr, c_char, c_void};
 use std::sync::{Arc, Mutex};
 
 use super::*;
+use crate::host_loan_test_support::HostLoanForTest;
 
 #[derive(Default)]
 struct Probe {
@@ -98,7 +99,7 @@ fn c_migrations_run_in_version_order_once_and_release_on_free() {
     for _ in 0..2 {
         let outcome = unsafe {
             flight_migrate_storage(
-                &preferences,
+                preferences.lend_for_test(),
                 &namespace,
                 migrations.as_ptr(),
                 migrations.len(),
@@ -129,7 +130,7 @@ fn c_migrations_run_in_version_order_once_and_release_on_free() {
     let root = [third.cast_const().cast::<c_void>()];
     let outcome = unsafe {
         flight_migrate_storage(
-            &preferences,
+            preferences.lend_for_test(),
             std::ptr::null(),
             root.as_ptr(),
             root.len(),

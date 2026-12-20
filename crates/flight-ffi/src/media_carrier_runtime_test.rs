@@ -1,4 +1,5 @@
 use super::*;
+use crate::host_loan_test_support::HostLoanForTest;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
 
@@ -63,21 +64,21 @@ fn audio_device_handle_reaches_a_mixer_consumer_and_destroys_once() {
         let mixer_host = audio_mixer_host(created_device.clone());
 
         assert!(flight_create_audio_device_handle(std::ptr::null(), 48_000.0).is_null());
-        let device = flight_create_audio_device_handle(&audio_host, 48_000.0);
+        let device = flight_create_audio_device_handle(audio_host.lend_for_test(), 48_000.0);
         assert!(!device.is_null());
         assert_eq!((*device).0, 48_000);
 
-        let mixer = flight_create_audio_mixer(&mixer_host, device, std::ptr::null());
+        let mixer = flight_create_audio_mixer(mixer_host.lend_for_test(), device, std::ptr::null());
         assert!(!mixer.is_null());
         assert_eq!(created_device.load(Ordering::SeqCst), 48_000);
         assert_eq!(
-            flight_set_audio_mixer_master_gain(&mixer_host, mixer, 0.25),
+            flight_set_audio_mixer_master_gain(mixer_host.lend_for_test(), mixer, 0.25),
             0.25
         );
 
-        flight_destroy_audio_mixer(&mixer_host, mixer);
+        flight_destroy_audio_mixer(mixer_host.lend_for_test(), mixer);
         flight_free_audio_mixer_ref(mixer.cast());
-        flight_destroy_audio_device(&audio_host, device);
+        flight_destroy_audio_device(audio_host.lend_for_test(), device);
         assert_eq!(destroyed.load(Ordering::SeqCst), 48_000);
         flight_free_audio_device_handle(device);
     }
@@ -90,14 +91,19 @@ fn active_channel_vector_clones_an_owned_handle_for_channel_consumers() {
         let created_device = Arc::new(AtomicI32::new(0));
         let audio_host = audio_device_host(destroyed.clone());
         let mixer_host = audio_mixer_host(created_device);
-        let device = flight_create_audio_device_handle(&audio_host, 48_000.0);
-        let mixer = flight_create_audio_mixer(&mixer_host, device, std::ptr::null());
+        let device = flight_create_audio_device_handle(audio_host.lend_for_test(), 48_000.0);
+        let mixer = flight_create_audio_mixer(mixer_host.lend_for_test(), device, std::ptr::null());
         let bus = flight_create_audio_bus();
         let buffer = flight_create_audio_buffer(4, 1, 48_000.0);
         let resource = flight_create_audio_resource(buffer);
-        let channel = flight_play_audio_resource(&audio_host, device, resource, std::ptr::null());
+        let channel = flight_play_audio_resource(
+            audio_host.lend_for_test(),
+            device,
+            resource,
+            std::ptr::null(),
+        );
         assert!(!channel.is_null());
-        flight_route_audio_channel_to_mixer_bus(&mixer_host, mixer, channel, bus);
+        flight_route_audio_channel_to_mixer_bus(mixer_host.lend_for_test(), mixer, channel, bus);
 
         let channels = flight_vec_ref_audio_channel_create();
         assert!(flight_vec_ref_audio_channel_clone(std::ptr::null(), 0).is_null());
@@ -113,8 +119,8 @@ fn active_channel_vector_clones_an_owned_handle_for_channel_consumers() {
         assert_eq!(flight_get_audio_channel_current_time(owned.cast()), 0.0);
 
         flight_vec_ref_audio_channel_free(channels);
-        flight_unroute_audio_channel_from_mixer_bus(&mixer_host, mixer, channel);
-        flight_destroy_audio_mixer(&mixer_host, mixer);
+        flight_unroute_audio_channel_from_mixer_bus(mixer_host.lend_for_test(), mixer, channel);
+        flight_destroy_audio_mixer(mixer_host.lend_for_test(), mixer);
         flight_destroy_audio_channel(channel);
         flight_free_audio_channel_ref(channel.cast());
         flight_free_audio_channel_ref(owned);
@@ -122,7 +128,7 @@ fn active_channel_vector_clones_an_owned_handle_for_channel_consumers() {
         flight_free_audio_mixer_ref(mixer.cast());
         flight_free_audio_resource_ref(resource.cast());
         flight_free_audio_buffer_ref(buffer.cast());
-        flight_destroy_audio_device(&audio_host, device);
+        flight_destroy_audio_device(audio_host.lend_for_test(), device);
         flight_free_audio_device_handle(device);
         assert_eq!(destroyed.load(Ordering::SeqCst), 48_000);
     }
@@ -179,8 +185,8 @@ fn owned_video_resource_moves_into_ref_and_reaches_playback() {
         };
         let runtime_state = flight_create_video_channel_runtime_state();
         let channel = flight_play_video_resource(
-            &host_video,
-            &host_spawn,
+            host_video.lend_for_test(),
+            host_spawn.lend_for_test(),
             runtime_state,
             resource.cast(),
             std::ptr::null(),
@@ -188,7 +194,7 @@ fn owned_video_resource_moves_into_ref_and_reaches_playback() {
         assert!(!channel.is_null());
         assert_eq!(flight_get_video_channel_duration(channel), 4_000.0);
 
-        flight_destroy_video_channel(&host_video, channel);
+        flight_destroy_video_channel(host_video.lend_for_test(), channel);
         flight_free_video_channel_ref(channel.cast());
         flight_destroy_video_resource_ref(&host_video, resource);
         flight_free_video_resource_ref(resource);
@@ -208,7 +214,8 @@ fn concrete_texture2_d_ref_moves_into_generic_texture_ref_with_source_identity()
             handle: Arc::new(11_i32),
         });
         (*raw_resource).element = Some(element.clone());
-        let concrete = flight_create_video_texture(&host_video, raw_resource, std::ptr::null());
+        let concrete =
+            flight_create_video_texture(host_video.lend_for_test(), raw_resource, std::ptr::null());
         assert!(!concrete.is_null());
 
         let generic = flight_texture2_d_ref_into_texture_ref(concrete.cast());
@@ -294,7 +301,7 @@ fn optional_video_playback_outcome_transfers_channel_once() {
         assert_eq!(flight_get_video_channel_duration(channel.cast()), 4_000.0);
 
         flight_video_channel_outcome_free(outcome);
-        flight_destroy_video_channel(&host_video, channel.cast());
+        flight_destroy_video_channel(host_video.lend_for_test(), channel.cast());
         flight_free_video_channel_ref(channel);
         flight_destroy_video_resource_ref(&host_video, resource);
         flight_free_video_resource_ref(resource);

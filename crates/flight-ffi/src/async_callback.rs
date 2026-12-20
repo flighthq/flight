@@ -15,6 +15,8 @@ use std::task::{Context, Poll, Wake, Waker};
 #[cfg(test)]
 mod tests {
     use std::future::{Future, ready};
+
+    use crate::host_loan_test_support::HostLoanForTest;
     use std::pin::Pin;
     use std::sync::mpsc::channel;
     use std::sync::{Arc, Mutex};
@@ -230,7 +232,7 @@ mod tests {
         let family = std::ffi::CString::new("Synthetic").unwrap();
         assert!(unsafe { crate::flight_set_font_resource_family(out, family.as_ptr()) });
         let mut done = completion();
-        let host = host.map_or(std::ptr::null(), |host| host as *const _);
+        let host = host.map_or(std::ptr::null(), |host| host.lend_for_test());
         unsafe {
             crate::flight_load_font_resource_from_name(
                 host,
@@ -314,7 +316,7 @@ mod tests {
         };
         unsafe {
             crate::flight_when_fonts_ready(
-                host,
+                host.lend_for_test(),
                 Some(record_ready),
                 &mut done as *mut ReadyCompletion as *mut std::ffi::c_void,
             );
@@ -413,7 +415,7 @@ mod tests {
             let text = std::ffi::CString::new("copied").unwrap();
             unsafe {
                 crate::flight_write_clipboard_text(
-                    &*host,
+                    host.lend_for_test(),
                     text.as_ptr(),
                     Some(record_bool),
                     &mut completion as *mut BoolCompletion as *mut std::ffi::c_void,
@@ -448,7 +450,7 @@ mod tests {
             let invalid: [std::ffi::c_char; 2] = [-1i8 as std::ffi::c_char, 0];
             unsafe {
                 crate::flight_write_clipboard_text(
-                    &host,
+                    host.lend_for_test(),
                     invalid.as_ptr(),
                     Some(record_bool),
                     &mut completion as *mut BoolCompletion as *mut std::ffi::c_void,
@@ -460,7 +462,7 @@ mod tests {
             let text = std::ffi::CString::new("ignored").unwrap();
             unsafe {
                 crate::flight_write_clipboard_text(
-                    &host,
+                    host.lend_for_test(),
                     text.as_ptr(),
                     None,
                     std::ptr::null_mut(),
@@ -478,7 +480,7 @@ mod tests {
             let mut completion = completion();
             unsafe {
                 crate::flight_read_clipboard_text(
-                    &host,
+                    host.lend_for_test(),
                     Some(record_completion::<std::ffi::c_char>),
                     completion_ctx(&mut completion),
                 );
@@ -498,7 +500,7 @@ mod tests {
             let mut completion = completion();
             unsafe {
                 crate::flight_read_binary_file(
-                    &host,
+                    host.lend_for_test(),
                     c"/panic".as_ptr(),
                     std::ptr::null(),
                     Some(record_completion),
@@ -519,7 +521,7 @@ mod tests {
             let mut completion = completion();
             unsafe {
                 crate::flight_read_binary_file(
-                    &host,
+                    host.lend_for_test(),
                     c"/missing".as_ptr(),
                     std::ptr::null(),
                     Some(record_completion),
@@ -541,7 +543,7 @@ mod tests {
             let mut completion = completion();
             unsafe {
                 crate::flight_read_binary_file(
-                    &host,
+                    host.lend_for_test(),
                     c"/a".as_ptr(),
                     std::ptr::null(),
                     Some(record_completion),
@@ -569,7 +571,7 @@ mod tests {
             let mut completion = completion();
             unsafe {
                 crate::flight_read_binary_file_range(
-                    &host,
+                    host.lend_for_test(),
                     c"/a".as_ptr(),
                     1,
                     3,
@@ -605,7 +607,7 @@ mod tests {
             let mut completion = completion();
             unsafe {
                 crate::flight_read_dialog_handle_binary_file(
-                    &host,
+                    host.lend_for_test(),
                     &handle as *const flight_sdk::Ref<flight_sdk::FileDialogHandle>
                         as *const std::ffi::c_void,
                     std::ptr::null(),

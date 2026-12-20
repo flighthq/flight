@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use futures::channel::oneshot;
 
 use super::*;
+use crate::host_loan_test_support::HostLoanForTest;
 
 #[derive(Default)]
 struct Completion {
@@ -66,7 +67,7 @@ fn a_blob_load_succeeds_after_the_caller_releases_its_blob() {
     let weak = Arc::downgrade(unsafe { &*blob });
     unsafe {
         flight_load_image_resource_from_blob(
-            &host,
+            host.lend_for_test(),
             blob.cast(),
             std::ptr::null(),
             Some(record),

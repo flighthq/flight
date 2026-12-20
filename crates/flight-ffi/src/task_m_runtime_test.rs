@@ -2,6 +2,8 @@ use std::ffi::{CStr, c_void};
 use std::future::ready;
 use std::sync::{Arc, Mutex, RwLock};
 
+use crate::host_loan_test_support::HostLoanForTest;
+
 struct AsyncResult {
     error: bool,
     value: bool,
@@ -283,7 +285,7 @@ fn write_file_atomic_checks_the_data_tag_and_borrows_each_payload_for_provider_c
     };
     unsafe {
         crate::flight_write_file_atomic(
-            &host,
+            host.lend_for_test(),
             c"bytes".as_ptr(),
             0,
             [1_u8, 2].as_ptr(),
@@ -302,7 +304,7 @@ fn write_file_atomic_checks_the_data_tag_and_borrows_each_payload_for_provider_c
     };
     unsafe {
         crate::flight_write_file_atomic(
-            &host,
+            host.lend_for_test(),
             c"text".as_ptr(),
             1,
             b"hello".as_ptr(),

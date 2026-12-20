@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::sync::{Arc, RwLock};
 
+use crate::host_loan_test_support::HostLoanForTest;
 use crate::*;
 
 mod flight_build_texture_atlas_region_index {
@@ -729,7 +730,7 @@ mod flight_set_storage_items {
             values.iter().map(|value| value.as_ptr()).collect();
         return unsafe {
             flight_set_storage_items(
-                &preferences,
+                preferences.lend_for_test(),
                 key_ptrs.as_ptr(),
                 value_ptrs.as_ptr(),
                 entries.len(),

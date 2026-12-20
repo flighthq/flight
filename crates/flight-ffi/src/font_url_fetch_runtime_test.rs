@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::*;
+use crate::host_loan_test_support::HostLoanForTest;
 
 // A loopback server for the fetch: /font.ttf serves the synthetic font, /bytes serves a body that
 // is not a font, and every other path is a 404. Each requested path is recorded in order.
@@ -59,7 +60,7 @@ fn load_sources(
     let ctx = Mutex::new(sender);
     unsafe {
         flight_load_font_resource_from_urls_with_fetch(
-            loader,
+            loader.lend_for_test(),
             fetch,
             resource,
             flight_get_font_url_list_data(list),
