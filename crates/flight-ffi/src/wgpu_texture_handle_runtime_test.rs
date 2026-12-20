@@ -204,10 +204,11 @@ mod flight_set_wgpu_texture_descriptor_format {
     #[test]
     fn accepts_the_extended_codes_and_refuses_unknown_ones() {
         let descriptor = unsafe { flight_create_wgpu_texture_descriptor(4, 4) };
-        for code in -1..=7 {
+        // The colour formats, then the block-compressed, depth and stencil formats from 8 to 65.
+        for code in -1..=65 {
             assert!(unsafe { flight_set_wgpu_texture_descriptor_format(descriptor, code) });
         }
-        assert!(!unsafe { flight_set_wgpu_texture_descriptor_format(descriptor, 8) });
+        assert!(!unsafe { flight_set_wgpu_texture_descriptor_format(descriptor, 66) });
         assert!(!unsafe { flight_set_wgpu_texture_descriptor_format(descriptor, -2) });
         assert!(!unsafe { flight_set_wgpu_texture_descriptor_format(null_mut(), 0) });
         unsafe { flight_free_wgpu_texture_descriptor(descriptor) };
