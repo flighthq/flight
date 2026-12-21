@@ -1,4 +1,5 @@
-//! flight-compiler: rust-only
+//! flight-compiler: target-native
+//! flight-compiler: string-union ShellExternalReason=kebab-case
 
 use std::collections::HashMap;
 use std::future::Future;

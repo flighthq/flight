@@ -6,21 +6,11 @@ import { describe, expect, it } from 'vitest';
 import type { ResourceResolutionState } from './contract.ts';
 
 function getStateOrdinal(state: ResourceResolutionState): number {
-  return (() => {
-    switch (state) {
-      case 'Failed':
-        return 0;
-      case 'Loading':
-        return 1;
-      case 'Resolved':
-        return 2;
-      case 'Unresolved':
-        return 3;
-    }
-  })();
+  return state === 'Failed' ? 0 : state === 'Loading' ? 1 : state === 'Resolved' ? 2 : 3;
 }
 
 describe('resourceResolutionState', () => {
+  // Rust-only: projects exact serialized labels to stable ordinals
   it('is a closed four member vocabulary', () => {
     expect(getStateOrdinal('Failed')).toEqual(0);
     expect(getStateOrdinal('Loading')).toEqual(1);

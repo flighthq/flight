@@ -32,7 +32,7 @@ export async function moveShellItemToTrash(
   hostShellTrash: Readonly<HostShellTrashCapability>,
   path: string,
 ): Promise<ShellTrashOutcome> {
-  return await hostShellTrash.moveToTrash(String(path));
+  return await hostShellTrash.moveToTrash(path);
 }
 
 // [lenient] fn move_shell_items_to_trash: unsupported Rust method call `.poll()`; impl sugar is not a transpilation source
@@ -50,7 +50,7 @@ export async function openShellExternalUrl(
   if (!isShellUrlAllowed(url, policy)) {
     return { reason: 'blocked-scheme' };
   }
-  return await hostShellExternal.open(String(url));
+  return await hostShellExternal.open(url);
 }
 
 /**
@@ -60,7 +60,7 @@ export async function openShellPath(
   hostShellPathOpen: Readonly<HostShellPathOpenCapability>,
   path: string,
 ): Promise<ShellPathOpenOutcome> {
-  return await hostShellPathOpen.open(String(path));
+  return await hostShellPathOpen.open(path);
 }
 
 /**
@@ -70,7 +70,7 @@ export async function readShellShortcutLink(
   hostShellShortcutLink: Readonly<HostShellShortcutLinkCapability>,
   shortcutPath: string,
 ): Promise<ShellShortcutLinkReadOutcome> {
-  return await hostShellShortcutLink.read(String(shortcutPath));
+  return await hostShellShortcutLink.read(shortcutPath);
 }
 
 /**
@@ -80,7 +80,7 @@ export async function revealShellPath(
   hostShellPathReveal: Readonly<HostShellPathRevealCapability>,
   path: string,
 ): Promise<ShellPathRevealOutcome> {
-  return await hostShellPathReveal.reveal(String(path));
+  return await hostShellPathReveal.reveal(path);
 }
 
 /**
@@ -114,5 +114,5 @@ export async function writeShellShortcutLink(
   link: Readonly<ShellShortcutLink>,
   operation: ShellShortcutWriteOperation,
 ): Promise<ShellShortcutLinkWriteOutcome> {
-  return await hostShellShortcutLink.write(String(shortcutPath), link, operation);
+  return await hostShellShortcutLink.write(shortcutPath, { ...link }, operation);
 }
