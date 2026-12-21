@@ -59,6 +59,18 @@ static void release_wgpu_raster_shape(void *opaque) {
 }
 #endif
 
+// Every failed pump records why, where flight_explain_sdl_host_failure reads it.
+static bool pump_failure_says(const char *needle) {
+  char *reason = flight_explain_sdl_host_failure();
+  bool found = reason != NULL && strstr(reason, needle) != NULL;
+  if (!found) {
+    fprintf(stderr, "pump failure explanation lacks \"%s\": %s\n", needle,
+            reason == NULL ? "(none)" : reason);
+  }
+  flight_free_string(reason);
+  return found;
+}
+
 static void complete_surface(void *opaque, void *value, char *error) {
   struct surface_completion *completion = opaque;
   completion->value = value;
@@ -80,7 +92,8 @@ static bool stop_after_frame(void *opaque, double elapsed_ms) {
   seen->checked_run = elapsed_ms >= 0.0 &&
                       !flight_run_sdl_host(seen->host, stop_after_frame, seen) &&
                       flight_get_sdl_host_wgpu_device(seen->host) != NULL &&
-                      flight_pump_sdl_host(seen->host, NULL) == -1;
+                      flight_pump_sdl_host(seen->host, NULL) == -1 &&
+                      pump_failure_says("flight_run_sdl_host");
   return false;
 }
 
@@ -363,6 +376,8 @@ int main(void) {
   CHECK(seen.checked_run);
   CHECK(flight_pump_sdl_host(host, NULL) == 1);
   flight_destroy_sdl_host(host);
+  CHECK(flight_pump_sdl_host(host, NULL) == -1);
+  CHECK(pump_failure_says("refused"));
   CHECK(!flight_reset_input_gamepad_rumble(rumble, 0));
   CHECK(flight_get_sdl_host_wgpu_device(host) == NULL);
   CHECK(flight_get_sdl_host_canvas_capability(host) == NULL);

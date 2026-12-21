@@ -1090,37 +1090,36 @@ pub unsafe extern "C" fn flight_create_sdl_host_surface(
 fn ffi_pump_sdl_window_once(
     handle: *const FfiSdlGlHostHandle,
 ) -> Option<Result<flight_host_sdl::SdlPumpStatus, flight_host_sdl::SdlHostFailure>> {
-    return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if let Some(owner) = ffi_find_sdl_wgpu_compat(handle.addr()) {
-            if !owner.owns_event_loop {
-                return ffi_pump_shared_sdl_window(owner.window.get());
-            }
-            let mut exit_code = 0;
-            return match unsafe {
-                flight_pump_native_event_loop(owner.event_loop.get(), &mut exit_code)
-            } {
-                0 => Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)),
-                1 => Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(exit_code))),
-                _ => None,
+    let pumped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let (event_loop, window, owns_event_loop) =
+            if let Some(owner) = ffi_find_sdl_wgpu_compat(handle.addr()) {
+                (owner.event_loop.get(), owner.window.get(), owner.owns_event_loop)
+            } else if let Some(owner) = ffi_find_sdl_gl_compat(handle.addr()) {
+                (owner.event_loop.get(), owner.window.get(), owner.owns_event_loop)
+            } else {
+                ffi_record_sdl_gl_failure(
+                    "the SDL host was refused: NULL, destroyed, foreign or used off its creator thread"
+                        .to_string(),
+                );
+                return None;
             };
+        if !owns_event_loop {
+            return ffi_pump_shared_sdl_window(window);
         }
-        if let Some(owner) = ffi_find_sdl_gl_compat(handle.addr()) {
-            if !owner.owns_event_loop {
-                return ffi_pump_shared_sdl_window(owner.window.get());
+        let mut exit_code = 0;
+        return match unsafe { flight_pump_native_event_loop(event_loop, &mut exit_code) } {
+            0 => Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)),
+            1 => Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(exit_code))),
+            _ => {
+                ffi_record_sdl_gl_failure(ffi_get_native_event_loop_pump_failure(event_loop));
+                None
             }
-            let mut exit_code = 0;
-            return match unsafe {
-                flight_pump_native_event_loop(owner.event_loop.get(), &mut exit_code)
-            } {
-                0 => Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)),
-                1 => Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(exit_code))),
-                _ => None,
-            };
-        }
+        };
+    }));
+    return pumped.unwrap_or_else(|_| {
+        ffi_record_sdl_gl_failure("a Rust panic inside the SDL pump was contained".to_string());
         return None;
-    }))
-    .ok()
-    .flatten();
+    });
 }
 
 // A host on a caller's shared loop pumps only its own window, so its siblings keep their events
@@ -1128,10 +1127,13 @@ fn ffi_pump_sdl_window_once(
 fn ffi_pump_shared_sdl_window(
     window: *mut FfiNativeWindowHandle,
 ) -> Option<Result<flight_host_sdl::SdlPumpStatus, flight_host_sdl::SdlHostFailure>> {
-    return match ffi_pump_one_native_window(window)? {
-        (0, _) => Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)),
-        (1, code) => Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(code))),
-        _ => None,
+    return match ffi_pump_one_native_window(window) {
+        Some((0, _)) => Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)),
+        Some((1, code)) => Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(code))),
+        _ => {
+            ffi_record_sdl_gl_failure(ffi_get_native_window_pump_failure(window));
+            None
+        }
     };
 }
 

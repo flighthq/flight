@@ -4,6 +4,7 @@ use flight_host_native_loop::*;
 #[cfg(any(feature = "sdl", feature = "winit"))]
 fn exercise(kind: NativeBackendKind, create: impl Fn(&NativeEventLoop) -> NativeWindow) {
     let owner = create_native_event_loop(kind);
+    assert_eq!(get_native_event_loop_pump_failure(&owner), None);
     let first = create(&owner);
     let second = create(&owner);
     assert_eq!(pump_native_event_loop(&owner), NativePumpStatus::Continue);
@@ -17,6 +18,10 @@ fn exercise(kind: NativeBackendKind, create: impl Fn(&NativeEventLoop) -> Native
             assert_eq!(
                 pump_native_event_loop(&owner),
                 NativePumpStatus::Unavailable
+            );
+            assert!(
+                get_native_event_loop_pump_failure(&owner)
+                    .is_some_and(|reason| reason.contains("already dispatching"))
             );
             assert!(!destroy_native_window(&first));
             return false;
@@ -33,6 +38,11 @@ fn exercise(kind: NativeBackendKind, create: impl Fn(&NativeEventLoop) -> Native
     assert!(is_native_window_open(&second));
     assert!(!destroy_native_event_loop(&owner));
     assert!(destroy_native_window(&first));
+    assert_eq!(pump_native_window(&first), NativePumpStatus::Unavailable);
+    assert_eq!(
+        get_native_window_pump_failure(&second).as_deref(),
+        Some("the native window was destroyed")
+    );
     assert_eq!(pump_native_window(&second), NativePumpStatus::Continue);
     assert!(request_native_window_exit(&second));
     assert_eq!(pump_native_event_loop(&owner), NativePumpStatus::Exit(0));

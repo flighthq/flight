@@ -3759,6 +3759,7 @@ pub unsafe extern "C" fn flight_explain_sdl_host_failure() -> *mut std::ffi::c_c
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_pump_sdl_host(host: *mut FfiGlContextHandle, exit_code: *mut i32) -> i32 {
     if ffi_is_sdl_host_run_active(host.addr()) {
+        ffi_record_sdl_gl_failure("the SDL host is running under flight_run_sdl_host; its run pumps it".to_string());
         return -1;
     }
     let pumped = ffi_pump_sdl_window_once(host);

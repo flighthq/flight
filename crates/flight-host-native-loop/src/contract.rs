@@ -26,6 +26,8 @@ struct LoopState {
     destroyed: Cell<bool>,
     exit_requested: Cell<bool>,
     last_exit: Cell<i32>,
+    // Why the last refused or failed pump returned `Unavailable`.
+    pump_failure: RefCell<Option<String>>,
     windows: RefCell<Vec<Weak<WindowState>>>,
     #[cfg(feature = "sdl")]
     sdl: RefCell<Option<flight_host_sdl::SdlEventLoop>>,
@@ -69,6 +71,7 @@ pub fn create_native_event_loop(kind: NativeBackendKind) -> NativeEventLoop {
         destroyed: Cell::new(false),
         exit_requested: Cell::new(false),
         last_exit: Cell::new(0),
+        pump_failure: RefCell::new(None),
         windows: RefCell::new(Vec::new()),
         #[cfg(feature = "sdl")]
         sdl: RefCell::new(None),
@@ -94,6 +97,18 @@ fn claim(state: &LoopState) -> Option<NativeDispatch<'_>> {
         return None;
     }
     return Some(NativeDispatch(&state.active));
+}
+
+fn describe_claim_refusal(state: &LoopState) -> &'static str {
+    if state.destroyed.get() {
+        return "the native event loop was destroyed";
+    }
+    return "the native event loop is already dispatching; pump it after the current call returns";
+}
+
+fn refuse_pump(state: &LoopState, reason: impl Into<String>) -> NativePumpStatus {
+    state.pump_failure.replace(Some(reason.into()));
+    return NativePumpStatus::Unavailable;
 }
 
 fn register(owner: &NativeEventLoop, backend: Backend) -> NativeWindow {
@@ -161,20 +176,32 @@ fn pump(state: &WindowState) -> NativePumpStatus {
         return Exit(code);
     }
     let Ok(mut slot) = state.backend.try_borrow_mut() else {
-        return Unavailable;
+        return refuse_pump(
+            &state.parent,
+            "the native window is already in use by another call",
+        );
     };
     let status: NativePumpStatus = match slot.as_mut() {
         #[cfg(feature = "sdl")]
         Some(Backend::Sdl(host)) => match flight_host_sdl::pump_sdl_host(host) {
             Ok(flight_host_sdl::SdlPumpStatus::Continue) => Continue,
             Ok(flight_host_sdl::SdlPumpStatus::Exit(code)) => Exit(code),
-            Err(_) => Unavailable,
+            Err(failure) => refuse_pump(
+                &state.parent,
+                flight_host_sdl::explain_sdl_host_failure(&failure),
+            ),
         },
         #[cfg(feature = "winit")]
         Some(Backend::Winit(host)) => match flight_host_winit::pump_winit_host(host) {
             Ok(flight_host_winit::WinitPumpStatus::Continue) => Continue,
             Ok(flight_host_winit::WinitPumpStatus::Exit(code)) => Exit(code),
-            _ => Unavailable,
+            Ok(flight_host_winit::WinitPumpStatus::Unavailable) => {
+                refuse_pump(&state.parent, "the winit host is no longer live")
+            }
+            Err(failure) => refuse_pump(
+                &state.parent,
+                flight_host_winit::explain_winit_host_failure(&failure),
+            ),
         },
         #[cfg(any(test, feature = "test-support"))]
         Some(Backend::Test(exit)) => {
@@ -185,8 +212,8 @@ fn pump(state: &WindowState) -> NativePumpStatus {
             }
         }
         #[cfg(not(any(test, feature = "test-support", feature = "sdl", feature = "winit")))]
-        Some(_) => Unavailable,
-        None => Unavailable,
+        Some(_) => refuse_pump(&state.parent, "no native backend is compiled in"),
+        None => refuse_pump(&state.parent, "the native window was destroyed"),
     };
     if let Exit(code) = status {
         state.exit_code.set(Some(code));
@@ -195,19 +222,29 @@ fn pump(state: &WindowState) -> NativePumpStatus {
     return status;
 }
 
+/// Why the loop's last refused or failed pump returned `Unavailable`; `None` when none has.
+pub fn get_native_event_loop_pump_failure(owner: &NativeEventLoop) -> Option<String> {
+    return owner.0.pump_failure.borrow().clone();
+}
+
+/// Why the last refused or failed pump of this window's loop returned `Unavailable`.
+pub fn get_native_window_pump_failure(window: &NativeWindow) -> Option<String> {
+    return window.0.parent.pump_failure.borrow().clone();
+}
+
 pub fn pump_native_window(window: &NativeWindow) -> NativePumpStatus {
     let Some(_claim) = claim(&window.0.parent) else {
-        return NativePumpStatus::Unavailable;
+        return refuse_pump(&window.0.parent, describe_claim_refusal(&window.0.parent));
     };
     if !is_native_window_live(window) {
-        return NativePumpStatus::Unavailable;
+        return refuse_pump(&window.0.parent, "the native window was destroyed");
     }
     return pump(&window.0);
 }
 
 pub fn pump_native_event_loop(owner: &NativeEventLoop) -> NativePumpStatus {
     let Some(_claim) = claim_native_dispatch(owner) else {
-        return NativePumpStatus::Unavailable;
+        return refuse_pump(&owner.0, describe_claim_refusal(&owner.0));
     };
     if owner.0.exit_requested.get() {
         return NativePumpStatus::Exit(0);

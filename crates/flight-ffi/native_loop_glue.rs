@@ -301,6 +301,23 @@ unsafe fn ffi_finish_window_creation(
     window
 }
 
+// Why the loop's last pump returned unavailable, for the SDL host failure explanation.
+#[cfg(feature = "host-sdl")]
+fn ffi_get_native_event_loop_pump_failure(event_loop: *mut FfiNativeEventLoopHandle) -> String {
+    return ffi_native_event_loop_pointer(event_loop)
+        .and_then(|pointer| unsafe { pointer.as_ref() })
+        .and_then(|owner| native_loop::get_native_event_loop_pump_failure(&owner.event_loop))
+        .unwrap_or_else(|| "the native event loop was refused: destroyed or used off its creator thread".to_string());
+}
+
+#[cfg(feature = "host-sdl")]
+fn ffi_get_native_window_pump_failure(window: *mut FfiNativeWindowHandle) -> String {
+    return ffi_native_window_pointer(window)
+        .and_then(|pointer| unsafe { pointer.as_ref() })
+        .and_then(|owner| native_loop::get_native_window_pump_failure(&owner.window))
+        .unwrap_or_else(|| "the native window was refused: destroyed or used off its creator thread".to_string());
+}
+
 #[cfg(feature = "host-sdl")]
 fn ffi_pump_one_native_window(window: *mut FfiNativeWindowHandle) -> Option<(u32, i32)> {
     let owner = unsafe { ffi_native_window_pointer(window)?.as_ref() }?;
