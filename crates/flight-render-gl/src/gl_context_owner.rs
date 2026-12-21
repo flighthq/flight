@@ -54,6 +54,7 @@ pub enum GlContextOwnedObject {
 
 /// Creates the owner over `gl`, which must be current on this thread: creates and binds the
 /// vertex array core-profile GL needs, then the context state.
+// flight-lint: allow(conform-extra) D17: native hosts own the glow context Flight draws through; the browser owns a TS WebGL context
 pub fn create_gl_context_owner(gl: Rc<glow::Context>) -> Result<GlContextOwner, String> {
     // SAFETY: the caller guarantees `gl` is current on this thread.
     let vertex_array = unsafe { gl.create_vertex_array() }?;
@@ -80,6 +81,7 @@ pub fn create_gl_context_owner(gl: Rc<glow::Context>) -> Result<GlContextOwner, 
 ///
 /// A native GL context must be current on this thread, and `get_proc_address` must return
 /// ABI-correct entry points for it that stay valid for the context's lifetime.
+// flight-lint: allow(conform-extra) D17: native hosts load their own GL entry points; the browser supplies a TS WebGL context
 pub unsafe fn create_gl_context_owner_from_loader(
     mut get_proc_address: impl FnMut(&std::ffi::CStr) -> *const c_void,
 ) -> Result<GlContextOwner, String> {
@@ -102,6 +104,7 @@ pub unsafe fn create_gl_context_owner_from_loader(
 /// context state dropped. Without the context current no GL call is made and objects are only
 /// dropped. A panic in one step is contained and the rest of the teardown still runs. Returns
 /// `current`.
+// flight-lint: allow(conform-extra) D17: native hosts own the glow context Flight draws through; the browser owns a TS WebGL context
 pub fn destroy_gl_context_owner(
     owner: GlContextOwner,
     mut objects: Vec<GlContextOwnedObject>,
@@ -152,11 +155,13 @@ fn end_gl_context_owned_passes(objects: &[GlContextOwnedObject]) {
 }
 
 /// The context state of an owner.
+// flight-lint: allow(conform-extra) D17: native hosts own the glow context Flight draws through; the browser owns a TS WebGL context
 pub fn get_gl_context_owner_state(owner: &GlContextOwner) -> &Rc<GlContextState> {
     return &owner.context_state;
 }
 
 /// The vertex array an owner created and bound for Flight's draws.
+// flight-lint: allow(conform-extra) D17: native hosts own the glow context Flight draws through; the browser owns a TS WebGL context
 pub fn get_gl_context_owner_vertex_array(owner: &GlContextOwner) -> NativeVertexArray {
     return owner.vertex_array;
 }

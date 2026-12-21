@@ -104,6 +104,7 @@ pub struct WgpuDeviceDownlevelFlags {
 
 /// Reads the granted device limits, which may be lower than the adapter maxima.
 /// No render state, shader or pipeline is created. A foreign payload returns None.
+// flight-lint: allow(conform-extra) D17: snapshots the opaque native wgpu device; TS reads GPUDevice.limits directly
 pub fn get_wgpu_device_limits(device: &WgpuDevice) -> Option<WgpuDeviceLimits> {
     let native = device.handle.downcast_ref::<WgpuNativeDevice>()?;
     let limits = native.device.limits();
@@ -177,6 +178,7 @@ pub fn get_wgpu_device_limits(device: &WgpuDevice) -> Option<WgpuDeviceLimits> {
 
 /// Reads the opening adapter's capabilities without requesting another adapter.
 /// Returns None for a foreign payload or a host that supplied no adapter information.
+// flight-lint: allow(conform-extra) D17: wgpu-native downlevel capabilities have no WebGPU counterpart
 pub fn get_wgpu_device_downlevel_flags(device: &WgpuDevice) -> Option<WgpuDeviceDownlevelFlags> {
     let native = device.handle.downcast_ref::<WgpuNativeDevice>()?;
     let caps = native.downlevel.as_ref()?;
