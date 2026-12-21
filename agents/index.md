@@ -126,6 +126,7 @@ which is why they are not in the map.
 - [adapter zero-patch](adapter-zero-patch.md) — approved scope (2026-12-13): close every reason an adapter patches Flight source, as a defect fix, a capability, or a public seam; goal is building against stock Flight with no binary.
 - [First-use feedback](first-use-feedback.md) — approved work from the first outside game built on 0.7.0: one colour convention, line style signature, web pointer mapping, shipped API index.
 - [Rust and TypeScript parity gate](rust-ts-parity-gate.md) — approved work: a per-package parity report, a CI ratchet on new differences, and a check that generated packages are current.
+- [Nine-slice paint mapping](nine-slice-paint.md) — approved work: paint is mapped piecewise through registered handlers on the one mapping call; geometry-only callers link none of it.
 - [the class layer, `@flighthq/oop`](oop-package.md) — approved scope (2026-12-14): a generated TypeScript class barrel over the free functions, in its own package; where classes stand relative to Rust, the C surface and the functional API.
   native canvas host crate, custom drawing inside a frame, sockets, cookies, streaming audio, AMF, ATF,
   printing, small host gaps and behaviour fixes; the portable GPU package is a design record only
