@@ -59,10 +59,7 @@ export function connectInputToTextInput(
 }
 
 export function createTextInputManager(): TextInputManager {
-  let out: TextInputManager = Object.assign(allocateEntity<TextInputManager>(), {
-    enabled: false,
-    focused: null,
-  });
+  let out: TextInputManager = Object.assign(allocateEntity<TextInputManager>(), { enabled: false, focused: null });
   initializeTextInputManager(out);
   return out;
 }

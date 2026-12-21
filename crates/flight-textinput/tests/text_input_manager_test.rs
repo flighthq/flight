@@ -54,8 +54,9 @@ mod connect_input_to_text_input {
             &input.on_text_input,
             &InputTextData {
                 is_composing: false,
+                selection_begin_index: -1,
+                selection_end_index: -1,
                 text: "A".to_string(),
-                ..InputTextData::default()
             },
         );
         assert_eq!(target.read().unwrap().data.text, "A");
@@ -64,8 +65,9 @@ mod connect_input_to_text_input {
             &input.on_text_input,
             &InputTextData {
                 is_composing: false,
+                selection_begin_index: -1,
+                selection_end_index: -1,
                 text: "B".to_string(),
-                ..InputTextData::default()
             },
         );
         assert_eq!(target.read().unwrap().data.text, "A");

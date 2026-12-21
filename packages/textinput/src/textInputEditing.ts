@@ -93,7 +93,7 @@ function adjustTextFormatRanges(
       range.end = beginIndex;
     }
     if (remove) {
-      ranges.splice(index, 1);
+      ranges.splice(index, 1)[0];
     } else {
       index++;
     }
@@ -145,9 +145,11 @@ function applyHistoryRecord(
 }
 
 export function applyTextInputRestriction(source: RichText, text: string, replaceLength: number): string {
-  const [multiline, maxChars, currentLength] = (() => {
-    return [source.data.multiline, source.data.maxChars, utf16Len(source.data.text)];
-  })();
+  const [multiline, maxChars, currentLength] = [
+    source.data.multiline,
+    source.data.maxChars,
+    utf16Len(source.data.text),
+  ];
   let value = multiline ? text : [...text].filter((character) => character !== '\n' && character !== '\r').join('');
   const restrict = getInputState(source).restrict;
   value = restrictTextInput(value, restrict);
@@ -752,12 +754,13 @@ export function moveTextInputCaretDown(
   let state = getInputState(source);
   let out = createTextSelectionRectangle();
   getTextInputCaretRectangle(out, source, layout);
-  const desiredX = (() => {
+  let desiredX;
+  {
     if (state.desiredCaretX === DESIRED_CARET_X_UNSET) {
       state.desiredCaretX = out.x;
     }
-    return state.desiredCaretX;
-  })();
+    desiredX = state.desiredCaretX;
+  }
   const targetLineIndex = out.lineIndex + 1;
   if (targetLineIndex >= layout.numLines) {
     const length = utf16Len(source.data.text);
@@ -814,12 +817,13 @@ export function moveTextInputCaretUp(
   let state = getInputState(source);
   let out = createTextSelectionRectangle();
   getTextInputCaretRectangle(out, source, layout);
-  const desiredX = (() => {
+  let desiredX;
+  {
     if (state.desiredCaretX === DESIRED_CARET_X_UNSET) {
       state.desiredCaretX = out.x;
     }
-    return state.desiredCaretX;
-  })();
+    desiredX = state.desiredCaretX;
+  }
   if (out.lineIndex === 0) {
     moveTextInputCaret(source, 0, extendSelection);
     return;
@@ -922,10 +926,15 @@ export function replaceTextInput(
     return;
   }
   const state = getInputState(source);
-  const [caretBefore, selectionBefore] = (() => {
+  let caretBefore;
+  let selectionBefore;
+  {
     const stateGuard = state;
-    return [Math.min(stateGuard.caretIndex, length), Math.min(stateGuard.selectionIndex, length)];
-  })();
+    [caretBefore, selectionBefore] = [
+      Math.min(stateGuard.caretIndex, length),
+      Math.min(stateGuard.selectionIndex, length),
+    ];
+  }
   const textAfter = utf16Replace(textBefore, start, end, value);
   const insertLength = utf16Len(value);
   let sourceState = source;
@@ -957,7 +966,7 @@ function restrictTextInput(text: string, restrict: string): string {
   }
   const [accepted, declined] = splitRestrictRanges(restrict);
   let out = '';
-  for (const character of [...text]) {
+  for (const character of text) {
     const acceptedMatch = accepted.length === 0 || matchesRestrictRanges(character, accepted);
     const declinedMatch = declined.length !== 0 && matchesRestrictRanges(character, declined);
     if (acceptedMatch && !declinedMatch) {
@@ -977,9 +986,7 @@ export function scrollTextInputCaretIntoView(
   getTextInputCaretRectangle(out, source, layout);
   const caretTop = out.y;
   const caretBottom = out.y + out.height;
-  const [scrollV, scrollH] = (() => {
-    return [source.data.scrollV, source.data.scrollH];
-  })();
+  const [scrollV, scrollH] = [source.data.scrollV, source.data.scrollH];
   const scrollVLine = Math.max((scrollV | 0) - 1, 0) >>> 0;
   let viewTop = 0;
   const lineHeights: Readonly<number[]> = layout.lineHeights;

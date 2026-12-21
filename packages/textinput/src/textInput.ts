@@ -68,16 +68,12 @@ function applyTextInputOptions(state: TextInputState, options: Readonly<TextInpu
 }
 
 export function disableTextInput(node: RichText): void {
-  const runtime: RichTextRuntime = (() => {
-    return getRichTextRuntime(node);
-  })();
+  const runtime: RichTextRuntime = getRichTextRuntime(node);
   runtime.input = null;
 }
 
 export function enableTextInput(node: RichText, options?: Readonly<TextInputOptions>): TextInputState {
-  const runtime: RichTextRuntime = (() => {
-    return getRichTextRuntime(node);
-  })();
+  const runtime: RichTextRuntime = getRichTextRuntime(node);
   const existing = runtime.input ?? undefined;
   if (existing !== undefined) {
     const state = existing;
@@ -92,9 +88,7 @@ export function enableTextInput(node: RichText, options?: Readonly<TextInputOpti
 }
 
 export function getTextInputState(node: RichText): TextInputState | null {
-  const runtime: RichTextRuntime = (() => {
-    return getRichTextRuntime(node);
-  })();
+  const runtime: RichTextRuntime = getRichTextRuntime(node);
   const input = runtime.input ?? undefined;
   return input ?? null;
 }

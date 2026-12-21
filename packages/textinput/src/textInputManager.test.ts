@@ -464,7 +464,7 @@ describe('dispatchTextInputPointerDown', () => {
     const manager = createTextInputManager();
     const target = createInput(textData('hello'), inputOptions());
     dispatchTextInputPointerDown(manager, target, 0, 0, false, 1);
-    expect(manager.focused === target).toBe(true);
+    expect(manager.focused! === target).toBe(true);
     expect(isFocused(target)).toBe(true);
   });
   it('selects a line on triple click', () => {
@@ -533,6 +533,16 @@ describe('dispatchTextInputWheel', () => {
   it('does not panic when nothing is focused', () => {
     dispatchTextInputWheel(createTextInputManager(), 1);
   });
+  it('rounds large half integer and near half deltas in double precision', () => {
+    const manager = createTextInputManager();
+    const target = createInput(textData('hello'), inputOptions());
+    focusTextInput(manager, target);
+    dispatchTextInputWheel(manager, 16_777_216.5);
+    expect(target.data.scrollV).toEqual(16_777_218);
+    dispatchTextInputWheel(manager, -16_777_217);
+    dispatchTextInputWheel(manager, 2.4999999);
+    expect(target.data.scrollV).toEqual(3);
+  });
 });
 
 describe('focusTextInput', () => {
@@ -549,7 +559,7 @@ describe('focusTextInput', () => {
     const manager = createTextInputManager();
     const target = createInput(textData('abc'), inputOptions());
     focusTextInput(manager, target);
-    expect(manager.focused === target).toBe(true);
+    expect(manager.focused! === target).toBe(true);
     expect(isFocused(target)).toBe(true);
     expect(getTextInputSelectionBeginIndex(target)).toEqual(0);
     expect(getTextInputSelectionEndIndex(target)).toEqual(0);

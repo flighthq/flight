@@ -23,9 +23,7 @@ export function blurSelectableRichText(manager: SelectableRichTextManager): void
 }
 
 export function createSelectableRichTextManager(): SelectableRichTextManager {
-  let out: SelectableRichTextManager = Object.assign(allocateEntity<SelectableRichTextManager>(), {
-    focused: null,
-  });
+  let out: SelectableRichTextManager = Object.assign(allocateEntity<SelectableRichTextManager>(), { focused: null });
   initializeSelectableRichTextManager(out);
   return out;
 }
@@ -51,13 +49,15 @@ export function dispatchSelectableRichTextKeyDown(
   }
   if (command && (key.toLowerCase() === 'c' || data.keyCode === KeyCode.C)) {
     const runtime = getMutableRuntime(target);
-    const [start, end] = (() => {
+    let start;
+    let end;
+    {
       const runtimeGuard = runtime;
-      return [
+      [start, end] = [
         Math.min(runtimeGuard.selectionBeginIndex, runtimeGuard.selectionEndIndex),
         Math.max(runtimeGuard.selectionBeginIndex, runtimeGuard.selectionEndIndex),
       ];
-    })();
+    }
     const selected = utf16Slice(target.data.text, start, end);
     if (selected.length !== 0) {
       if (onCopy !== undefined) {

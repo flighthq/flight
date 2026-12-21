@@ -451,7 +451,7 @@ describe('dispatchSelectableRichTextPointerDown', () => {
     richTextRuntime.selectionBeginIndex = 2;
     richTextRuntime.selectionEndIndex = 2;
     dispatchSelectableRichTextPointerDown(manager, text, 0, 0, false);
-    expect(manager.focused === text).toBe(true);
+    expect(manager.focused! === text).toBe(true);
     expect(richTextRuntime.selectionBeginIndex).toEqual(0);
     expect(richTextRuntime.selectionEndIndex).toEqual(0);
   });
@@ -480,6 +480,16 @@ describe('dispatchSelectableRichTextWheel', () => {
   it('does not panic when nothing is focused', () => {
     dispatchSelectableRichTextWheel(createSelectableRichTextManager(), 2);
   });
+  it('rounds large half integer and near half deltas in double precision', () => {
+    const manager = createSelectableRichTextManager();
+    const text = richText('hello');
+    focusSelectableRichText(manager, text);
+    dispatchSelectableRichTextWheel(manager, 16_777_216.5);
+    expect(text.data.scrollV).toEqual(16_777_218);
+    dispatchSelectableRichTextWheel(manager, -16_777_217);
+    dispatchSelectableRichTextWheel(manager, 2.4999999);
+    expect(text.data.scrollV).toEqual(3);
+  });
 });
 
 describe('focusSelectableRichText', () => {
@@ -487,7 +497,7 @@ describe('focusSelectableRichText', () => {
     const manager = createSelectableRichTextManager();
     const text = richText('hello');
     focusSelectableRichText(manager, text);
-    expect(manager.focused === text).toBe(true);
+    expect(manager.focused! === text).toBe(true);
   });
 });
 
