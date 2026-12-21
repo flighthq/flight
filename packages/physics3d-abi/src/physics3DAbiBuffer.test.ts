@@ -29,7 +29,7 @@ import {
   initializePhysics3DAbiQueryBuffer,
   writePhysics3DAbiSetGravityCommand,
 } from './contract.ts';
-import type { Physics3DAbiCommandBuffer } from './types.ts';
+import type { Physics3DAbiCommandBuffer } from './contract.ts';
 
 const UNSAFE_CAPACITY: number = 1 * 2 ** 53;
 
