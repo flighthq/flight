@@ -83,7 +83,7 @@ pub use contract::request_winit_host_exit;
 pub use contract::run_winit_host;
 
 pub use contract::get_winit_preferred_locale;
-#[cfg(target_os = "android")]
-pub use winit_host::android;
 pub use contract::is_winit_host_transparent;
 pub use flight_host_platform_native::desktop;
+#[cfg(target_os = "android")]
+pub use winit_host::android;

@@ -2889,7 +2889,8 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
         })?
         .route_pending_events()?;
     if host.theme_observer.is_listening()
-        && let Some(theme) = flight_host_platform_native::desktop::DesktopWindow::desktop_theme(host)
+        && let Some(theme) =
+            flight_host_platform_native::desktop::DesktopWindow::desktop_theme(host)
     {
         host.theme_observer.update(theme);
     }

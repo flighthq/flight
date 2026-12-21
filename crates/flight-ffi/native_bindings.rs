@@ -495,11 +495,15 @@ fn uses_typed_scalar_pointer(function: &str, parameter: &str) -> bool {
     if function.starts_with("flight_vec_") && function.ends_with("_get") && parameter == "out" {
         return true;
     }
+    if function == "flight_get_native_window_metrics" {
+        return matches!(parameter, "width" | "height" | "display_scale");
+    }
+    if function == "flight_set_native_window_pixel_cursor" {
+        return parameter == "rgba";
+    }
     return matches!(
         (function, parameter),
-        ("flight_get_native_window_metrics", "width" | "height" | "display_scale")
-        | ("flight_set_native_window_pixel_cursor", "rgba")
-        | (
+        (
             "flight_detect_audio_mime_type"
                 | "flight_detect_font_format"
                 | "flight_detect_video_mime_type"
