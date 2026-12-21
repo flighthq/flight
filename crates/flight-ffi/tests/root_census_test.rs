@@ -1267,6 +1267,7 @@ fn signal_generic_roots_use_their_concrete_native_compositions() {
         "disconnectSignal",
         "emitSignal",
         "emitSignalSafe",
+        "getSignalSlotCount",
         "hasSignalSlots",
         "isSlotConnected",
     ] {

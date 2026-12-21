@@ -599,7 +599,7 @@ pub unsafe extern "C" fn flight_append_tree_view_controller_options_item(options
     return out;
 }
 
-/// Names the concrete C operations that implement the twelve public generic signal roots.
+/// Names the concrete C operations that implement the thirteen public generic signal roots.
 ///
 /// `connect_signal` and `connect_signal_tracked` share the tracked connect wrapper: the tracked
 /// SDK operation calls the raw connect and retains its `Signal + SlotId`. Consequently the
@@ -626,6 +626,7 @@ pub fn signal_generic_compositions(
                 "emit" => Some(format!("flight_emit_{}_signal", spec.stem)),
                 "emit_safe" => Some(format!("flight_emit_{}_signal_safe", spec.stem)),
                 "has_slots" => Some(format!("flight_has_{}_signal_slots", spec.stem)),
+                "slot_count" => Some(format!("flight_get_{}_signal_slot_count", spec.stem)),
                 _ => unreachable!("unknown signal composition operation {operation}"),
             })
             .collect()
@@ -644,6 +645,7 @@ pub fn signal_generic_compositions(
         ),
         ("emit_signal", family("emit")),
         ("emit_signal_safe", family("emit_safe")),
+        ("get_signal_slot_count", family("slot_count")),
         ("has_signal_slots", family("has_slots")),
         (
             "is_slot_connected",

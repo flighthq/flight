@@ -277,7 +277,7 @@ fn every_inventory_payload_receives_the_full_signal_operation_set() {
 }
 
 #[test]
-fn all_twelve_generic_signal_roots_name_their_exact_native_composition() {
+fn all_thirteen_generic_signal_roots_name_their_exact_native_composition() {
     let specs = [SignalPayloadSpec {
         payload: "()",
         rust_type: "()",
@@ -287,7 +287,7 @@ fn all_twelve_generic_signal_roots_name_their_exact_native_composition() {
         emit_free: false,
     }];
     let compositions = signal_generic_compositions(&specs);
-    assert_eq!(compositions.len(), 12);
+    assert_eq!(compositions.len(), 13);
     assert_eq!(
         compositions["connect_signal"],
         ["flight_connect_unit_signal".to_string()].into()
@@ -318,6 +318,7 @@ fn all_twelve_generic_signal_roots_name_their_exact_native_composition() {
         ("create_signal", "flight_create_unit_signal"),
         ("emit_signal", "flight_emit_unit_signal"),
         ("emit_signal_safe", "flight_emit_unit_signal_safe"),
+        ("get_signal_slot_count", "flight_get_unit_signal_slot_count"),
         ("has_signal_slots", "flight_has_unit_signal_slots"),
     ] {
         assert_eq!(compositions[root], [wrapper.to_string()].into(), "{root}");
@@ -576,7 +577,7 @@ fn exact_generator_hook_composes_new_operations_with_established_field_producers
     let generated = signal_lowering::generate_signal_lowering(&inventory, &context);
     syn::parse_file(&generated).expect("exact signal hook output must be valid Rust");
     // The hook hands build.rs each generic root's composition over the inventory's payloads.
-    assert_eq!(generated.generic_compositions.len(), 12);
+    assert_eq!(generated.generic_compositions.len(), 13);
     assert!(
         generated.generic_compositions["connect_signal"]
             .contains("flight_connect_frame_tick_signal")
