@@ -666,6 +666,8 @@ pub fn set_rich_text_background(source: &Ref<RichText>, value: bool) {
     }
 }
 
+/// Sets the background fill color, a packed `0xRRGGBBAA` color (build one with `pack_color` or
+/// `pack_opaque_color` from `flight_color`).
 pub fn set_rich_text_background_color(source: &Ref<RichText>, value: u32) {
     if set_if_changed(source, |data| &mut data.background_color, value) {
         invalidate_rich_node_content(source);
@@ -678,6 +680,8 @@ pub fn set_rich_text_border(source: &Ref<RichText>, value: bool) {
     }
 }
 
+/// Sets the border color, a packed `0xRRGGBBAA` color (build one with `pack_color` or
+/// `pack_opaque_color` from `flight_color`).
 pub fn set_rich_text_border_color(source: &Ref<RichText>, value: u32) {
     if set_if_changed(source, |data| &mut data.border_color, value) {
         invalidate_rich_node_content(source);
@@ -816,6 +820,8 @@ pub fn set_rich_text_string(source: &Ref<RichText>, value: &str) {
     emit_text_field_change(source, previous_text);
 }
 
+/// Sets the default text color, a packed `0xRRGGBBAA` color (build one with `pack_color` or
+/// `pack_opaque_color` from `flight_color`).
 pub fn set_rich_text_text_color(source: &Ref<RichText>, value: u32) {
     if set_if_changed(source, |data| &mut data.text_color, value) {
         invalidate_rich_node_content(source);

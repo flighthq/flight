@@ -40,8 +40,9 @@ void main() {
   fragColor = vec4(u_color * a, a);
 }"#;
 
-/// Tints the INVERTED source alpha with `color` (packed 0xRRGGBBAA), outputs a premultiplied mask.
-/// Used for inner effects.
+/// Tints the INVERTED source alpha with `color` (packed `0xRRGGBBAA`; build one with `pack_color`
+/// or `pack_opaque_color` from `flight_color`), outputs a premultiplied mask. Used for inner
+/// effects. The color's alpha multiplies `alpha`.
 pub fn apply_gl_effect_invert_tint_pass(
     state: &mut GlRenderState,
     source: &GlTextureRenderTarget,
@@ -86,7 +87,9 @@ fn apply_gl_effect_tint(
     });
 }
 
-/// Tints the source alpha with `color` (packed 0xRRGGBBAA), outputs a premultiplied mask into dest.
+/// Tints the source alpha with `color` (packed `0xRRGGBBAA`; build one with `pack_color` or
+/// `pack_opaque_color` from `flight_color`), outputs a premultiplied mask into dest. The color's
+/// alpha multiplies `alpha`.
 pub fn apply_gl_effect_tint_pass(
     state: &mut GlRenderState,
     source: &GlTextureRenderTarget,

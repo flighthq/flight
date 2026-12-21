@@ -789,7 +789,8 @@ fn set_gizmo_pivot_to_bounds_center(runtime: &mut GizmoRuntime) {
     runtime.pivot_world.y = runtime.bounds.y + runtime.bounds.height * 0.5;
 }
 
-/// Sets the packed RGBA outline color (TS `setGizmoSelectionOutlineColor`).
+/// Sets the selection outline's `color`, a packed `0xRRGGBBAA` color (build one with `pack_color`
+/// or `pack_opaque_color` from `flight_color`) (TS `setGizmoSelectionOutlineColor`).
 pub fn set_gizmo_selection_outline_color(state: &GizmoState, color: u32) {
     get_gizmo_runtime(state).write().unwrap().outline_color = color;
 }

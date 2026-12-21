@@ -182,6 +182,9 @@ pub fn set_color_scale_bias(
     out.alpha_bias = alpha_bias;
 }
 
+/// Sets `out` to a solid opaque color: `value` is a 24-bit `0xRRGGBB` value (not packed
+/// `0xRRGGBBAA`; `get_color_rgb` from `flight_color` takes the RGB part of one) written as the RGB
+/// bias with zero RGB scale, alpha kept.
 pub fn set_color_scale_bias_bias_rgb(out: &mut ColorScaleBias, value: u32) {
     out.red_bias = ((value >> 16) & 0xff) as f32 / 255.0;
     out.green_bias = ((value >> 8) & 0xff) as f32 / 255.0;
@@ -193,6 +196,8 @@ pub fn set_color_scale_bias_bias_rgb(out: &mut ColorScaleBias, value: u32) {
     out.alpha_scale = 1.0;
 }
 
+/// Sets `out` to a solid color: `value` is a packed `0xRRGGBBAA` color (build one with `pack_color`
+/// or `pack_opaque_color` from `flight_color`) written as the bias with zero scale.
 pub fn set_color_scale_bias_bias_rgba(out: &mut ColorScaleBias, value: u32) {
     out.red_bias = ((value >> 24) & 0xff) as f32 / 255.0;
     out.green_bias = ((value >> 16) & 0xff) as f32 / 255.0;

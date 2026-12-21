@@ -58,7 +58,9 @@ fn create_wgpu_unlit_bind_group(
 
 /// Ensures (and caches per material key) the unlit material bind group (uniform + the primary
 /// sampler + the resolved color-map view) and rewrites its uniform with the surface's linear color,
-/// intensity and alpha cutoff (TS `bindWgpuUnlitSurface`). Returns the group(2) bind group.
+/// intensity and alpha cutoff (TS `bindWgpuUnlitSurface`). Returns the group(2) bind group. `color`
+/// is a linear float color, not packed `0xRRGGBBAA`; `unpack_color_to_linear` from `flight_color`
+/// converts a packed color.
 pub fn bind_wgpu_unlit_surface(
     state: &mut WgpuRenderState,
     pipeline: &WgpuUnlitPipeline,
@@ -77,6 +79,7 @@ pub fn bind_wgpu_unlit_surface(
 }
 
 /// The compatibility entry over the resolver-backed surface bind (TS `bindWgpuUnlitVideoSurface`).
+/// `color` is a linear float color, not packed `0xRRGGBBAA`.
 pub fn bind_wgpu_unlit_video_surface(
     state: &mut WgpuRenderState,
     pipeline: &WgpuUnlitPipeline,

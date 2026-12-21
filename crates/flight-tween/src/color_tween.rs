@@ -11,6 +11,9 @@ use crate::types::{
     erase_tween_handle, target_key_from_ref,
 };
 
+/// Tweens a 24-bit `0xRRGGBB` color property toward `to_color`, also 24-bit with no alpha (not
+/// packed `0xRRGGBBAA`; `get_color_rgb` from `flight_color` takes the RGB part of one). The
+/// property is read through `get_color` and interpolated per channel.
 // flight-lint: allow(conform-extra) D22 generic color tween using ColorComponents proxy
 // flight-lint: allow(conform-params) D22 color tween decomposes TS property into get_color + color_key accessors
 // flight-lint: allow(contract-vocabulary) D22 Tween<T> requires T: Send + Sync + 'static for Arc<RwLock<>> thread-safety

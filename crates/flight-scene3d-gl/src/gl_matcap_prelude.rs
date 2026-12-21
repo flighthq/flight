@@ -23,6 +23,8 @@ use crate::types::{GlMatcapDefineKey, GlMatcapProgram};
 // Uploads the resolved matcap surface uniforms: the linear tint (already sRgb-decoded on the CPU), the
 // optional matcap texture on texture unit 0, and the alpha-mask cutoff. The caller has already
 // selected the program (begin_gl_mesh_draw), set the view-projection, and uploaded u_view.
+/// `tint` is a linear float color, not packed `0xRRGGBBAA`; `unpack_color_to_linear` from
+/// `flight_color` converts a packed color.
 pub fn bind_gl_matcap_surface(
     state: &mut GlRenderState,
     program: &GlMatcapProgram,

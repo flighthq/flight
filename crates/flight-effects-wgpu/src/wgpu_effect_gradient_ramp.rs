@@ -133,7 +133,9 @@ fn color_at(colors: &[u32], index: usize) -> u32 {
 /// frame's command encoder and cannot control submit timing. Distinct stop sets get distinct
 /// textures, so several gradient recipes in one frame never alias each other's ramp.
 ///
-/// `ratios` are in byte scale [0, 255]; `colors` are packed RGB integers; `alphas` are in [0, 1].
+/// `ratios` are in byte scale [0, 255]; `colors` are 24-bit `0xRRGGBB` values with their alpha in
+/// the parallel `alphas` ([0, 1]), not packed `0xRRGGBBAA`; `get_color_rgb` and `get_color_alpha`
+/// from `flight_color` split a packed color into the two.
 #[allow(clippy::ptr_arg)] // the read-only `&Vec<N>` vocabulary row: TS `readonly number[]`
 pub fn get_wgpu_effect_gradient_ramp_texture(
     state: &mut WgpuRenderState,

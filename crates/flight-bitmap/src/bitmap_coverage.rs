@@ -23,7 +23,9 @@ mod sugar_tests {
     }
 }
 
-/// Returns the fraction of pixels (0..1) that differ from background_color.
+/// Returns the fraction of pixels (0..1) that differ from `background_color`, a packed `0xRRGGBBAA`
+/// color (build one with `pack_color` or `pack_opaque_color` from `flight_color`), by more than
+/// `channel_tolerance` in any channel.
 // flight-lint: allow(f64) pixel-count ratio; counts exceed f32 exact range (2^24) on large bitmaps
 pub fn get_bitmap_coverage(source: &Bitmap, background_color: u32, channel_tolerance: u32) -> f64 {
     let source_offsets = storage_offsets(source.format);
@@ -56,6 +58,7 @@ pub fn get_bitmap_coverage(source: &Bitmap, background_color: u32, channel_toler
 #[cfg(feature = "object-api")]
 impl Bitmap {
     // flight-lint: allow(f64) pixel-count ratio; counts exceed f32 exact range (2^24) on large bitmaps
+    /// See [`get_bitmap_coverage`]; `background_color` is a packed `0xRRGGBBAA` color.
     pub fn coverage(&self, background_color: u32, channel_tolerance: u32) -> f64 {
         return get_bitmap_coverage(self, background_color, channel_tolerance);
     }

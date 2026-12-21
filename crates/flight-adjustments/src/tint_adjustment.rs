@@ -25,12 +25,17 @@ pub struct TintAdjustment {
     fields: AdjustmentFields,
 }
 
+/// Creates a multiply tint by `rgba`, a packed `0xRRGGBBAA` color (build one with `pack_color` or
+/// `pack_opaque_color` from `flight_color`): each channel is scaled by that byte / 255, so
+/// `0xffffffff` leaves content unchanged.
 pub fn create_tint_adjustment(rgba: u32) -> TintAdjustment {
     let mut out: TintAdjustment = allocate_entity();
     initialize_tint_adjustment(&mut out, rgba);
     return out;
 }
 
+/// Initializes `out` as a multiply tint by `rgba`, a packed `0xRRGGBBAA` color (build one with
+/// `pack_color` or `pack_opaque_color` from `flight_color`).
 pub fn initialize_tint_adjustment(out: &mut TintAdjustment, rgba: u32) {
     let red_scale = ((rgba >> 24) & 0xff) as f32 / 255.0;
     let green_scale = ((rgba >> 16) & 0xff) as f32 / 255.0;
@@ -71,6 +76,7 @@ impl Default for TintAdjustment {
 
 #[cfg(feature = "object-api")]
 impl TintAdjustment {
+    /// See [`create_tint_adjustment`]; `rgba` is a packed `0xRRGGBBAA` color.
     pub fn new(rgba: u32) -> Self {
         return create_tint_adjustment(rgba);
     }

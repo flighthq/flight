@@ -65,7 +65,9 @@ pub fn composite_canvas_source_mode(
 /// an inner effect inner — the glow or shadow starts outside the silhouette and is later blurred
 /// across the boundary and clipped back to the shape, so the light falls inward from the edge.
 /// Realized as a full-target fill knocked out by the source, offset by (`offset_x`, `offset_y`) to
-/// give an inner shadow its direction.
+/// give an inner shadow its direction. `color` is a packed `0xRRGGBBAA` color (build one with
+/// `pack_color` or `pack_opaque_color` from `flight_color`); its alpha multiplies `alpha *
+/// strength`.
 pub fn draw_canvas_inverted_tinted_alpha_mask(
     dest: &CanvasRenderTarget,
     source: &CanvasRenderTarget,
@@ -97,7 +99,9 @@ pub fn draw_canvas_inverted_tinted_alpha_mask(
 }
 
 /// Tints the source silhouette (TS `drawCanvasTintedAlphaMask`): `dest` becomes `color` wherever
-/// `source` has coverage, at the source alpha times `alpha * strength`.
+/// `source` has coverage, at the source alpha times `alpha * strength`. `color` is a packed
+/// `0xRRGGBBAA` color (build one with `pack_color` or `pack_opaque_color` from `flight_color`); its
+/// alpha multiplies too.
 pub fn draw_canvas_tinted_alpha_mask(
     dest: &CanvasRenderTarget,
     source: &CanvasRenderTarget,

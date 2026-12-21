@@ -339,6 +339,9 @@ fn reserve_instances(target: &mut InstancedMesh, capacity: i32) {
     }
 }
 
+/// Sets the color of instance `index` to `color`, a packed `0xRRGGBBAA` color (build one with
+/// `pack_color` or `pack_opaque_color` from `flight_color`), allocating the per-instance color
+/// array (white) on first use. Out-of-range indices are ignored.
 pub fn set_instanced_mesh_instance_color(target: &Ref<InstancedMesh>, index: i32, color: u32) {
     let mut t = target.write().unwrap();
     if index < 0 || index >= t.instance_count {

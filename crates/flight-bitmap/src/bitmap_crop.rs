@@ -86,7 +86,8 @@ pub fn crop_bitmap(source: &Bitmap, rect: &Rectangle) -> Bitmap {
     return out;
 }
 
-/// Extends source by padding on each side.
+/// Extends source by padding on each side. `fill_color` is a packed `0xRRGGBBAA` color (build one
+/// with `pack_color` or `pack_opaque_color` from `flight_color`).
 pub fn extend_bitmap(
     source: &Bitmap,
     left: i32,
@@ -230,6 +231,7 @@ impl Bitmap {
         return crop_bitmap(self, rect);
     }
 
+    /// See [`extend_bitmap`]; `fill_color` is a packed `0xRRGGBBAA` color.
     pub fn extend(
         &self,
         left: i32,

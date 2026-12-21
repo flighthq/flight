@@ -250,8 +250,9 @@ pub fn set_tilemap_tile(tilemap: &mut Tilemap, column: i32, row: i32, id: i16) {
     }
 }
 
-/// Sets one tile's compact multiply-only tint (TS `setTilemapTileTint`). The material-data array
-/// is allocated on first use. Invalid coordinates are ignored.
+/// Sets one tile's compact multiply-only tint, `rgba`, a packed `0xRRGGBBAA` color (build one with
+/// `pack_color` or `pack_opaque_color` from `flight_color`) (TS `setTilemapTileTint`). The
+/// material-data array is allocated on first use. Invalid coordinates are ignored.
 pub fn set_tilemap_tile_tint(tilemap: &mut Tilemap, column: i32, row: i32, rgba: u32) {
     let data = &mut tilemap.data;
     if column < 0 || column >= data.columns || row < 0 || row >= data.rows {

@@ -59,9 +59,10 @@ fn blur_alpha_field(
     }
 }
 
-/// Fills `out` (256 RGBA entries, 1024 bytes) with a gradient lookup table built
-/// from parallel `colors` (packed 0xRRGGBB), `alphas` (0..1), and `ratios`
-/// (0..255, ascending) arrays.
+/// Fills `out` (256 RGBA entries, 1024 bytes) with a gradient lookup table built from parallel
+/// `colors` (24-bit `0xRRGGBB`, not packed `0xRRGGBBAA`), `alphas` (0..1), and `ratios` (0..255,
+/// ascending) arrays. `get_color_rgb` and `get_color_alpha` from `flight_color` split a packed
+/// color into the color and alpha.
 pub fn build_bitmap_gradient_ramp(out: &mut [u8], colors: &[u32], alphas: &[f32], ratios: &[f32]) {
     let n = ratios.len();
     if n == 0 {

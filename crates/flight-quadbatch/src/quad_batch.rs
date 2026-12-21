@@ -888,7 +888,8 @@ pub fn set_quad_batch_instance_range(
     }
 }
 
-/// Lazily allocates per-instance material data and stores a packed tint (TS
+/// Lazily allocates per-instance material data and stores a multiply tint, `rgba`, a packed
+/// `0xRRGGBBAA` color (build one with `pack_color` or `pack_opaque_color` from `flight_color`) (TS
 /// `setQuadBatchInstanceTint`).
 pub fn set_quad_batch_instance_tint(target: &mut QuadBatch, index: i32, rgba: u32) {
     if index < 0 || index as usize >= target.data.instance_count {

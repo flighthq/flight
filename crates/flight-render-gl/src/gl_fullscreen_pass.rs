@@ -382,6 +382,8 @@ fn ensure_fill_program(state: &GlRenderState) -> Result<GlFillProgram, String> {
     return Ok(program);
 }
 
+/// Fills `rectangle` (the whole pass when None) with `color`, a packed `0xRRGGBBAA` color (build
+/// one with `pack_color` or `pack_opaque_color` from `flight_color`).
 // flight-lint: allow(conform-params) D17 fill requires the explicit owning generic render state in addition to its active pass
 pub fn fill_gl_rect(
     state: &mut GlRenderState,

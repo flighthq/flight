@@ -87,8 +87,9 @@ pub fn set_node_color_adjustments(source: &NodeRef, value: Option<Ref<Vec<Adjust
     invalidate_node_appearance(source);
 }
 
-/// Replaces the stack with one packed-RGBA tint adjustment (TS `setNodeColorAdjustmentsTint`).
-
+/// Replaces the stack with one tint adjustment by `tint`, a packed `0xRRGGBBAA` color (build one
+/// with `pack_color` or `pack_opaque_color` from `flight_color`) (TS
+/// `setNodeColorAdjustmentsTint`).
 pub fn set_node_color_adjustments_tint(source: &NodeRef, tint: u32) {
     let typed: Ref<flight_adjustments::TintAdjustment> =
         Arc::new(RwLock::new(create_tint_adjustment(tint)));

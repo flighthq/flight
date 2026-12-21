@@ -149,7 +149,8 @@ pub fn apply_bitmap_color_scale_bias(
     });
 }
 
-/// Tests each pixel and writes `color` where the test passes.
+/// Tests each pixel and writes `color`, a packed `0xRRGGBBAA` color (build one with `pack_color` or
+/// `pack_opaque_color` from `flight_color`), where the test passes.
 pub fn apply_bitmap_threshold(
     dest: &mut BitmapRegion,
     source: &BitmapRegion,
@@ -298,6 +299,7 @@ impl BitmapRegion {
         return apply_bitmap_color_scale_bias(self, source, ct);
     }
 
+    /// See [`apply_bitmap_threshold`]; `color` is a packed `0xRRGGBBAA` color.
     pub fn apply_threshold(
         &mut self,
         source: &BitmapRegion,

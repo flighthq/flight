@@ -6,8 +6,9 @@
 use glow::{HasContext, NativeTexture};
 
 /// Builds a 256-entry RGBA gradient ramp on the GPU. The caller owns the returned texture and must
-/// delete it with `delete_texture` when done. `ratios` are in byte scale [0,255]. Colors are packed
-/// RGB integers (0xRRGGBB). `alphas` are in [0,1].
+/// delete it with `delete_texture` when done. `ratios` are in byte scale [0,255]. `colors` are
+/// 24-bit `0xRRGGBB` values with their alpha in the parallel `alphas` (0..1), not packed
+/// `0xRRGGBBAA`; `get_color_rgb` and `get_color_alpha` from `flight_color` split a packed color.
 #[allow(clippy::ptr_arg)]
 pub fn create_gl_effect_gradient_ramp_texture(
     gl: &glow::Context,

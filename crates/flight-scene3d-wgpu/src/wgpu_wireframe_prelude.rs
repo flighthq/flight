@@ -24,9 +24,10 @@ use crate::wgpu_scene3d_runtime::{get_wgpu_scene3d_runtime, get_wgpu_skinning_ad
 // Wireframe material uniform: color vec4f + params vec4f (x = alphaCutoff) = 32 bytes.
 const WIREFRAME_UNIFORM_BYTES: u64 = 32;
 
-/// Ensures (and caches per material key) the wireframe color bind group (one uniform) and rewrites it
-/// with the linear line color and alpha cutoff (TS `bindWgpuWireframeColor`). Stashes the identity uv
-/// transform: lines are untextured.
+/// Ensures (and caches per material key) the wireframe color bind group (one uniform) and rewrites
+/// it with the linear line color and alpha cutoff (TS `bindWgpuWireframeColor`). Stashes the
+/// identity uv transform: lines are untextured. `color` is a linear float color, not packed
+/// `0xRRGGBBAA`; `unpack_color_to_linear` from `flight_color` converts a packed color.
 pub fn bind_wgpu_wireframe_color(
     state: &mut WgpuRenderState,
     pipeline: &WgpuWireframePipeline,

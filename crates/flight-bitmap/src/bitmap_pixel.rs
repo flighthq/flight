@@ -108,7 +108,8 @@ pub fn get_bitmap_pixel_rgb(source: &Bitmap, x: u32, y: u32) -> u32 {
         | (source.data[i + source_offsets[2]] as u32)
 }
 
-/// Sets a pixel at (x, y) from packed 0xRRGGBBAA.
+/// Sets a pixel at (x, y) from `color`, a packed `0xRRGGBBAA` color (build one with `pack_color` or
+/// `pack_opaque_color` from `flight_color`).
 pub fn set_bitmap_pixel(out: &mut Bitmap, x: u32, y: u32, color: u32) {
     let out_offsets = storage_offsets(out.format);
     let i = (y as usize * out.width as usize + x as usize) * 4;
@@ -119,7 +120,8 @@ pub fn set_bitmap_pixel(out: &mut Bitmap, x: u32, y: u32, color: u32) {
     invalidate_bitmap(out);
 }
 
-/// Sets RGB channels at (x, y) from packed 0xRRGGBB, leaving alpha unchanged.
+/// Sets RGB channels at (x, y) from `color`, a 24-bit `0xRRGGBB` value, leaving alpha unchanged.
+/// `get_color_rgb` from `flight_color` takes the RGB part of a packed `0xRRGGBBAA` color.
 pub fn set_bitmap_pixel_rgb(out: &mut Bitmap, x: u32, y: u32, color: u32) {
     let out_offsets = storage_offsets(out.format);
     let i = (y as usize * out.width as usize + x as usize) * 4;
@@ -154,10 +156,12 @@ impl Bitmap {
         return get_bitmap_pixel_rgb(self, x, y);
     }
 
+    /// See [`set_bitmap_pixel`]; `color` is a packed `0xRRGGBBAA` color.
     pub fn set_pixel(&mut self, x: u32, y: u32, color: u32) {
         return set_bitmap_pixel(self, x, y, color);
     }
 
+    /// See [`set_bitmap_pixel_rgb`]; `color` is a 24-bit `0xRRGGBB` value.
     pub fn set_pixel_rgb(&mut self, x: u32, y: u32, color: u32) {
         return set_bitmap_pixel_rgb(self, x, y, color);
     }

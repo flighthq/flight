@@ -170,6 +170,9 @@ pub(crate) fn compute_particle_emitter_3d_local_bounds_aabb_impl(
     out.max.z = f64::from(max_z);
 }
 
+/// Emits `count` particles at once at (`x`, `y`, `z`), the 3D counterpart of
+/// `emit_particle_burst_2d`. `tint`, a packed `0xRRGGBBAA` color (build one with `pack_color` or
+/// `pack_opaque_color` from `flight_color`), multiplies each particle's spawn color and alpha.
 pub fn emit_particle_burst_3d(
     emitter: &Ref<ParticleEmitter3D>,
     state: &mut ParticleEmitterState,

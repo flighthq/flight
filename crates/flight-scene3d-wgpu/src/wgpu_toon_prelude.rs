@@ -29,8 +29,10 @@ use crate::wgpu_scene3d_runtime::{get_wgpu_scene3d_runtime, get_wgpu_skinning_ad
 const TOON_UNIFORM_BYTES: u64 = 32;
 
 /// Ensures (and caches per material key) the toon material bind group (uniform + the shared linear
-/// sampler + placeholder base-color and ramp textures) and rewrites its uniform with the linear base
-/// color, step count and alpha cutoff (TS `bindWgpuToonSurface`). Stashes the identity uv transform.
+/// sampler + placeholder base-color and ramp textures) and rewrites its uniform with the linear
+/// base color, step count and alpha cutoff (TS `bindWgpuToonSurface`). Stashes the identity uv
+/// transform. `base_color` is linear float RGBA, not packed `0xRRGGBBAA`; `unpack_color_to_linear`
+/// from `flight_color` converts a packed color.
 pub fn bind_wgpu_toon_surface(
     state: &mut WgpuRenderState,
     pipeline: &WgpuToonPipeline,

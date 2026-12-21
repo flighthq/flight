@@ -331,6 +331,7 @@ pub fn fill_bitmap_perlin_noise_wasm(
     copy_u8_output(data, &target.bitmap.read().unwrap().data);
 }
 
+/// `color` is a packed `0xRRGGBBAA` color carried as a JS number.
 #[wasm_bindgen]
 pub fn fill_bitmap_rectangle_wasm(data: &mut [u8], descriptor: &[f64], color: f64) {
     let mut target = region_from_raw(data, descriptor);
@@ -372,6 +373,7 @@ fn fingerprint_from_raw(cells: &[u8], grid_size: f64) -> BitmapFingerprint {
     fp
 }
 
+/// `mask` and `color` are packed `0xRRGGBBAA` values carried as JS numbers.
 #[wasm_bindgen]
 pub fn get_bitmap_color_bounds_rectangle_wasm(
     out: &mut [f64],
@@ -399,6 +401,7 @@ pub fn get_bitmap_color_bounds_rectangle_wasm(
     true
 }
 
+/// `background_color` is a packed `0xRRGGBBAA` color carried as a JS number.
 #[wasm_bindgen]
 pub fn get_bitmap_coverage_wasm(
     data: &[u8],

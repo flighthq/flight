@@ -28,9 +28,11 @@ use crate::wgpu_scene3d_runtime::{get_wgpu_scene3d_runtime, get_wgpu_skinning_ad
 // Matcap material uniform: tint vec4f + params vec4f (x = alphaCutoff) = 32 bytes.
 const MATCAP_UNIFORM_BYTES: u64 = 32;
 
-/// Ensures (and caches per material key) the matcap material bind group (uniform + the shared linear
-/// sampler + the placeholder matcap texture) and rewrites its uniform with the linear tint and alpha
-/// cutoff (TS `bindWgpuMatcapSurface`). Stashes the identity uv transform: matcap samples by normal.
+/// Ensures (and caches per material key) the matcap material bind group (uniform + the shared
+/// linear sampler + the placeholder matcap texture) and rewrites its uniform with the linear tint
+/// and alpha cutoff (TS `bindWgpuMatcapSurface`). Stashes the identity uv transform: matcap samples
+/// by normal. `tint` is a linear float color, not packed `0xRRGGBBAA`; `unpack_color_to_linear`
+/// from `flight_color` converts a packed color.
 pub fn bind_wgpu_matcap_surface(
     state: &mut WgpuRenderState,
     pipeline: &WgpuMatcapPipeline,

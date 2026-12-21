@@ -39,9 +39,11 @@ pub fn apply_canvas_gradient_ramp_lookup(
     });
 }
 
-/// The ramp as 256 RGBA entries, like the GL ramp texture (TS `buildCanvasGradientRamp`): stops
-/// sit at `ratios` (0..=255) and interpolate linearly between, with the first and last stop held to
-/// the ends. `colors` are `0xRRGGBB`; a missing alpha is 1. No colors gives a transparent ramp.
+/// The ramp as 256 RGBA entries, like the GL ramp texture (TS `buildCanvasGradientRamp`): stops sit
+/// at `ratios` (0..=255) and interpolate linearly between, with the first and last stop held to the
+/// ends. `colors` are 24-bit `0xRRGGBB` values with their alpha in the parallel `alphas` (0..1,
+/// missing is 1), not packed `0xRRGGBBAA`; `get_color_rgb` and `get_color_alpha` from
+/// `flight_color` split a packed color into the two. No colors gives a transparent ramp.
 // flight-lint: allow(conform-array) D0 the ramp is a 256x4 byte table; Rust has no clamped byte array and stores into it through clamp_canvas_image_byte
 pub fn build_canvas_gradient_ramp(colors: &[u32], alphas: &[f32], ratios: &[f32]) -> Vec<u8> {
     let mut ramp = vec![0_u8; 256 * 4];

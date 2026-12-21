@@ -36,9 +36,10 @@ mod sugar_tests {
     }
 }
 
-/// Scans the `source` region for pixels matching `color` under `mask`
-/// (`find_color` true) or not matching it (false), and returns the tightest
-/// bounding rectangle, or None if none match.
+/// Scans the `source` region for pixels matching `color` under `mask` (`find_color` true) or not
+/// matching it (false), and returns the tightest bounding rectangle, or None if none match. `mask`
+/// and `color` compare against the full packed `0xRRGGBBAA` pixel value (build one with
+/// `pack_color` or `pack_opaque_color` from `flight_color`).
 // flight-lint: allow(f64) integer pixel bounds into a flight-geometry Rectangle, whose fields are f64
 pub fn get_bitmap_color_bounds_rectangle(
     source: &BitmapRegion,
@@ -105,6 +106,7 @@ pub fn get_bitmap_color_bounds_rectangle(
 
 #[cfg(feature = "object-api")]
 impl BitmapRegion {
+    /// See [`get_bitmap_color_bounds_rectangle`]; `mask` and `color` are packed `0xRRGGBBAA`.
     pub fn color_bounds_rectangle(
         &self,
         mask: u32,

@@ -83,8 +83,9 @@ pub fn create_color_balance_color_matrix(
     ];
 }
 
-/// Returns a color matrix that tints toward `packed_rgba` (0xRRGGBBAA) by `amount` (0 = original,
-/// 1 = solid tint color).
+/// Returns a color matrix that tints toward `packed_rgba`, a packed `0xRRGGBBAA` color (build one
+/// with `pack_color` or `pack_opaque_color` from `flight_color`), by `amount` (0 = original, 1 =
+/// solid tint color).
 // flight-lint: allow(conform-array) user-approved: fixed 4x5 color matrix buffer → Float32Array (D0 exception)
 pub fn create_color_matrix_from_tint(packed_rgba: u32, amount: f32) -> [f32; 20] {
     let tr = (((packed_rgba >> 24) & 0xff) as f32 / 255.0) * amount;
@@ -374,9 +375,10 @@ pub fn create_white_balance_color_matrix(temperature: f32, tint: f32) -> [f32; 2
     ];
 }
 
-/// Evaluates `matrix` against a packed `0xRRGGBBAA` color. Useful for previews and tests; pure
-/// math, no surface operations. Input bytes are normalized before applying the matrix; the result is
-/// clamped to 0-1 and repacked as `0xRRGGBBAA`.
+/// Evaluates `matrix` against a packed `0xRRGGBBAA` color (build one with `pack_color` or
+/// `pack_opaque_color` from `flight_color`). Useful for previews and tests; pure math, no surface
+/// operations. Input bytes are normalized before applying the matrix; the result is clamped to 0-1
+/// and repacked as `0xRRGGBBAA`.
 pub fn apply_color_matrix_to_color(matrix: &[f32; 20], packed_rgba: u32) -> u32 {
     let r = ((packed_rgba >> 24) & 0xff) as f32 / 255.0;
     let g = ((packed_rgba >> 16) & 0xff) as f32 / 255.0;

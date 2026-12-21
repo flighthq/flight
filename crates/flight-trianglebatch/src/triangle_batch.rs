@@ -358,9 +358,9 @@ pub fn resize_triangle_batch(target: &mut TriangleBatch, vertex_count: usize, in
     invalidate_triangle_batch(target);
 }
 
-/// Writes packed `0xRRGGBBAA` colors for vertices `[start, start + colors.len())`, turning per-vertex
-/// color on with every other vertex white (TS `setTriangleBatchColorRange`). No-ops outside
-/// `[0, vertex_count)`.
+/// Writes packed `0xRRGGBBAA` colors (build each with `pack_color` or `pack_opaque_color` from
+/// `flight_color`) for vertices `[start, start + colors.len())`, turning per-vertex color on with
+/// every other vertex white (TS `setTriangleBatchColorRange`). No-ops outside `[0, vertex_count)`.
 // flight-lint: allow(conform-array) D9 packed RGBA colors are the TS Uint32Array lane
 pub fn set_triangle_batch_color_range(target: &mut TriangleBatch, start: usize, colors: &[u32]) {
     if start + colors.len() > target.data.vertex_count {

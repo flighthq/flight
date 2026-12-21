@@ -24,6 +24,8 @@ use crate::types::{GlUnlitDefineKey, GlUnlitProgram};
 // intensity scale (1 for Unlit/VertexColor, emissiveStrength for Emissive), the optional color map on
 // texture unit 0, and the alpha-mask cutoff. The caller has already selected the program
 // (begin_gl_mesh_draw) and set the view-projection.
+/// `color` is a linear float color, not packed `0xRRGGBBAA`; `unpack_color_to_linear` from
+/// `flight_color` converts a packed color.
 pub fn bind_gl_unlit_surface(
     state: &mut GlRenderState,
     program: &GlUnlitProgram,

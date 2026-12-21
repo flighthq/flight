@@ -56,12 +56,14 @@ pub fn append_shape_arc<T: ShapeNode + 'static>(
     append(shape, &tokens);
 }
 
-/// Starts a fill with packed `0xRRGGBBAA`. The current stroke persists across fills.
+/// Starts a fill with `color`, a packed `0xRRGGBBAA` color (build one with `pack_color` or
+/// `pack_opaque_color` from `flight_color`). The current stroke persists across fills.
 pub fn append_shape_begin_fill<T: ShapeNode + 'static>(shape: &Ref<T>, color: u32) {
     append(shape, &command("beginFill", &[number(color as f64)]));
 }
 
-/// Starts a gradient fill with packed `0xRRGGBBAA` stops.
+/// Starts a gradient fill. Each of `colors` is a packed `0xRRGGBBAA` stop color (build one with
+/// `pack_color` or `pack_opaque_color` from `flight_color`).
 // flight-lint: allow(f64) D1: ratios and the focal point ratio are JS numbers in the f64 command lane
 // flight-lint: allow(conform-array) D9 array negotiation: TS readonly number[] maps to the canonical &[f64] slice lane
 pub fn append_shape_begin_gradient_fill<T: ShapeNode + 'static>(
@@ -317,7 +319,9 @@ pub fn append_shape_end_stroke<T: ShapeNode + 'static>(shape: &Ref<T>) {
     append(shape, &command("endStroke", &[]));
 }
 
-/// Sets a gradient stroke with packed `0xRRGGBBAA` stops. It persists across fills until changed or ended.
+/// Sets a gradient stroke. Each of `colors` is a packed `0xRRGGBBAA` stop color (build one with
+/// `pack_color` or `pack_opaque_color` from `flight_color`). It persists across fills until changed
+/// or ended.
 // flight-lint: allow(conform-array) D9 array negotiation: TS readonly number[] maps to the canonical &[f64] slice lane
 pub fn append_shape_line_gradient_style<T: ShapeNode + 'static>(
     shape: &Ref<T>,
@@ -347,8 +351,9 @@ pub fn append_shape_line_gradient_style<T: ShapeNode + 'static>(
     append(shape, &tokens);
 }
 
-/// Sets a stroke with packed `0xRRGGBBAA` color. It persists across fills until
-/// changed or ended by `append_shape_end_stroke`. Nonpositive widths render at one unit.
+/// Sets a stroke with `color`, a packed `0xRRGGBBAA` color (build one with `pack_color` or
+/// `pack_opaque_color` from `flight_color`). It persists across fills until changed or ended by
+/// `append_shape_end_stroke`. Nonpositive widths render at one unit.
 pub fn append_shape_line_style<T: ShapeNode + 'static>(
     shape: &Ref<T>,
     thickness: f64,

@@ -99,6 +99,9 @@ fn copy_local_bounds_rectangle(out: &mut Rectangle, source: &dyn Node) {
     }
 }
 
+/// Emits `count` particles at once at (`x`, `y`) and returns the number spawned. `tint`, a packed
+/// `0xRRGGBBAA` color (build one with `pack_color` or `pack_opaque_color` from `flight_color`),
+/// multiplies each particle's config-derived spawn color and alpha.
 pub fn emit_particle_burst_2d(
     emitter: &Ref<ParticleEmitter2D>,
     state: &mut ParticleEmitterState,

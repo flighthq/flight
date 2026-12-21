@@ -173,7 +173,8 @@ fn get_canvas_gradient_ratio(stops: &CanvasGradientStops<'_>, index: usize) -> f
     return stops.ratios.get(index).copied().unwrap_or(0.0);
 }
 
-/// The CSS color for a packed `0xRRGGBBAA` stop or solid paint.
+/// The CSS color for `color`, a packed `0xRRGGBBAA` stop or solid paint (build one with
+/// `pack_color` or `pack_opaque_color` from `flight_color`).
 pub fn get_canvas_shape_rgba_string(color: u32) -> String {
     let red = (color >> 24) & 0xff;
     let green = (color >> 16) & 0xff;

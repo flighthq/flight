@@ -89,8 +89,9 @@ pub fn apply_wgpu_effect_inner_clip_pass(
     );
 }
 
-/// Tints the INVERTED source alpha with `color` (packed RGBA) and outputs a premultiplied mask; used
-/// for inner effects (TS `applyWgpuEffectInvertTintPass`).
+/// Tints the INVERTED source alpha with `color` (packed `0xRRGGBBAA`; build one with `pack_color`
+/// or `pack_opaque_color` from `flight_color`) and outputs a premultiplied mask; used for inner
+/// effects (TS `applyWgpuEffectInvertTintPass`). The color's alpha multiplies `alpha`.
 pub fn apply_wgpu_effect_invert_tint_pass(
     state: &mut WgpuRenderState,
     source: &WgpuTextureRenderTarget,
@@ -109,8 +110,9 @@ pub fn apply_wgpu_effect_invert_tint_pass(
     draw_tint(state, source, dest, &pipeline, color, alpha, strength);
 }
 
-/// Tints the source alpha with `color` (packed RGBA) and outputs a premultiplied mask into `dest`
-/// (TS `applyWgpuEffectTintPass`).
+/// Tints the source alpha with `color` (packed `0xRRGGBBAA`; build one with `pack_color` or
+/// `pack_opaque_color` from `flight_color`) and outputs a premultiplied mask into `dest` (TS
+/// `applyWgpuEffectTintPass`). The color's alpha multiplies `alpha`.
 pub fn apply_wgpu_effect_tint_pass(
     state: &mut WgpuRenderState,
     source: &WgpuTextureRenderTarget,

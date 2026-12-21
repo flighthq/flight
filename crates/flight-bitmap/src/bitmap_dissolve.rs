@@ -37,7 +37,9 @@ mod sugar_tests {
     }
 }
 
-/// Dissolves pixels from source into dest in deterministic pseudo-random order.
+/// Dissolves pixels from source into dest in deterministic pseudo-random order. `fill_color` is a
+/// packed `0xRRGGBBAA` color (build one with `pack_color` or `pack_opaque_color` from
+/// `flight_color`).
 pub fn dissolve_bitmap_pixels(
     dest: &mut BitmapRegion,
     source: &BitmapRegion,
@@ -139,6 +141,7 @@ fn permute_pixel_index(cursor: u32, bits: u32, mask: u32) -> u32 {
 
 #[cfg(feature = "object-api")]
 impl BitmapRegion {
+    /// See [`dissolve_bitmap_pixels`]; `fill_color` is a packed `0xRRGGBBAA` color.
     pub fn dissolve_pixels(
         &mut self,
         source: &BitmapRegion,

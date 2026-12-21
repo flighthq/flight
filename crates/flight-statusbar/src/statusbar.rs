@@ -527,7 +527,8 @@ pub fn has_status_bar_style_entry(
         .any(|(_, h)| *h == handle);
 }
 
-/// `#rrggbb` for a packed RGBA color, dropping alpha (an unsigned shift, as TS `>>>`).
+/// `#rrggbb` for `color`, a packed `0xRRGGBBAA` color, dropping alpha (an unsigned shift, as TS
+/// `>>>`).
 pub fn packed_rgba_to_hex_color(color: u32) -> String {
     let rgb = (color >> 8) & 0xffffff;
     return format!("#{:06x}", rgb);
@@ -616,7 +617,9 @@ pub fn push_status_bar_style_entry(
     return handle;
 }
 
-/// `animated` is optional, forwarded as given.
+/// Sets the status bar background to `color`, a packed `0xRRGGBBAA` color (build one with
+/// `pack_color` or `pack_opaque_color` from `flight_color`). `animated` is optional, forwarded as
+/// given.
 pub fn set_status_bar_color(
     host_status_bar_color: &HostStatusBarColorCapability,
     color: u32,
@@ -657,6 +660,7 @@ impl HostStatusBarChangeCapability {
 
 #[cfg(feature = "object-api")]
 impl HostStatusBarColorCapability {
+    /// See [`set_status_bar_color`]; `color` is a packed `0xRRGGBBAA` color.
     pub fn set_color(&self, color: u32, animated: Option<bool>) {
         set_status_bar_color(self, color, animated);
     }

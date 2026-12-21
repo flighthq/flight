@@ -53,8 +53,9 @@ mod sugar_tests {
     }
 }
 
-/// Creates a new Bitmap filled with a packed RGBA color (0xRRGGBBAA). `color` defaults to 0
-/// (transparent black).
+/// Creates a new Bitmap filled with `color`, a packed `0xRRGGBBAA` color (build one with
+/// `pack_color` or `pack_opaque_color` from `flight_color`). `color` defaults to 0 (transparent
+/// black).
 // D23 (KEEP; Principal c0f9227c): dimensions and color derive the owned pixel buffer.
 pub fn create_bitmap(width: u32, height: u32, color: Option<u32>) -> Bitmap {
     let mut out: Bitmap = allocate_entity();
@@ -154,6 +155,7 @@ pub fn share_bitmap(bitmap: Bitmap) -> Ref<Bitmap> {
 
 #[cfg(feature = "object-api")]
 impl Bitmap {
+    /// See [`create_bitmap`]; `color` is a packed `0xRRGGBBAA` color.
     pub fn new(width: u32, height: u32, color: Option<u32>) -> Self {
         return create_bitmap(width, height, color);
     }

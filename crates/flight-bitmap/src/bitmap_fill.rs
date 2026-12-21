@@ -47,7 +47,8 @@ mod sugar_tests {
     }
 }
 
-/// Fills the rectangular dest region with a packed RGBA color.
+/// Fills the rectangular dest region with `color`, a packed `0xRRGGBBAA` color (build one with
+/// `pack_color` or `pack_opaque_color` from `flight_color`).
 pub fn fill_bitmap_rectangle(dest: &mut BitmapRegion, color: u32) {
     return write_region_bitmap(dest, |bitmap| {
         let mut rgba = color.to_be_bytes();
@@ -72,7 +73,8 @@ pub fn fill_bitmap_rectangle(dest: &mut BitmapRegion, color: u32) {
     });
 }
 
-/// Flood-fills a connected region of out starting at (x, y).
+/// Flood-fills a connected region of out starting at (x, y) with `color`, a packed `0xRRGGBBAA`
+/// color (build one with `pack_color` or `pack_opaque_color` from `flight_color`).
 pub fn flood_fill_bitmap(out: &mut Bitmap, x: i32, y: i32, color: u32) {
     let out_offsets = storage_offsets(out.format);
     if x < 0 || x >= out.width as i32 || y < 0 || y >= out.height as i32 {
@@ -140,6 +142,7 @@ pub fn flood_fill_bitmap(out: &mut Bitmap, x: i32, y: i32, color: u32) {
 
 #[cfg(feature = "object-api")]
 impl Bitmap {
+    /// See [`flood_fill_bitmap`]; `color` is a packed `0xRRGGBBAA` color.
     pub fn flood_fill(&mut self, x: i32, y: i32, color: u32) {
         return flood_fill_bitmap(self, x, y, color);
     }
@@ -147,6 +150,7 @@ impl Bitmap {
 
 #[cfg(feature = "object-api")]
 impl BitmapRegion {
+    /// See [`fill_bitmap_rectangle`]; `color` is a packed `0xRRGGBBAA` color.
     pub fn fill_rectangle(&mut self, color: u32) {
         return fill_bitmap_rectangle(self, color);
     }

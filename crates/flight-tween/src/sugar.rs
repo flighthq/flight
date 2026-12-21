@@ -435,6 +435,8 @@ impl<T: ?Sized + Send + Sync + 'static> Tween<T> {
 
 #[cfg(feature = "object-api")]
 impl TweenManager {
+    /// See [`create_color_tween`]; `to_color` is a 24-bit `0xRRGGBB` value, not packed
+    /// `0xRRGGBBAA`.
     // flight-lint: allow(f32) packed 24-bit RGB color target, exact in f32 (bounded color)
     pub fn create_color_tween<T: ?Sized + Send + Sync + 'static>(
         &self,
