@@ -9,8 +9,9 @@ mod create_canvas_shape_commands {
             .into_iter()
             .map(|c| c.key)
             .collect();
-        assert_eq!(keys.len(), 14);
+        assert_eq!(keys.len(), 15);
         assert!(keys.contains(&"beginGradientFill".to_string()));
+        assert!(keys.contains(&"endStroke".to_string()));
         assert!(keys.contains(&"lineGradientStyle".to_string()));
         assert!(!keys.contains(&"beginTextureFill".to_string()));
     }
