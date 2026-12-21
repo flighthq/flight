@@ -47,4 +47,43 @@ describe('root README contracts', () => {
     expect(hostProbeReadme).not.toMatch(/\b(?:before and after registration|during registration)\b/u);
     expect(hostTauriManifest.description).toBe('Dependency-injected Tauri Host providers over a minimal TauriApi');
   });
+
+  it('states the packed colour format and its packing helpers beside the first colour literal', () => {
+    // The first colour literal in code, not in a comment.
+    const firstLiteral = readme.search(/^(?![ \t]*\/\/).*0x[0-9a-f]{8}\b/mu);
+    const before = readme.slice(readme.lastIndexOf('```ts', firstLiteral), firstLiteral);
+
+    expect(firstLiteral).toBeGreaterThan(-1);
+    expect(before).toContain('0xRRGGBBAA');
+    expect(before).toContain('packColor(r, g, b, a)');
+    expect(before).toContain('packOpaqueColor(0xRRGGBB)');
+  });
+
+  it('registers shape bounds wherever the interaction sample hit-tests a shape', () => {
+    const interaction = readme.slice(readme.indexOf('### Interaction'), readme.indexOf('### Sound'));
+
+    expect(interaction).toContain('registerDefaultHitTests();');
+    expect(interaction).toContain('registerDefaultShapeBoundsCommands();');
+  });
+
+  it('documents the plain-text API map at the path the SDK publishes it', () => {
+    const sdkManifest = JSON.parse(readFileSync(join(root, 'packages/sdk/package.json'), 'utf8')) as {
+      files: string[];
+    };
+
+    expect(readme).toContain('`node_modules/@flighthq/sdk/docs/`');
+    expect(sdkManifest.files).toContain('docs');
+    for (const file of ['api.txt', 'needs.txt', 'features.txt', 'cookbook/']) {
+      expect(readme).toContain(`| \`${file}\` |`);
+      expect(existsSync(join(root, 'packages/sdk/docs', file))).toBe(true);
+    }
+  });
+
+  it('carries a pre-1.0 stability statement naming where changes are recorded', () => {
+    const stability = readme.slice(readme.indexOf('## Stability'), readme.indexOf('## Engineering Confidence'));
+
+    expect(stability).toContain('Flight is pre-1.0.');
+    expect(stability).toContain('any minor release');
+    expect(stability).toContain('https://github.com/flighthq/flight/releases');
+  });
 });

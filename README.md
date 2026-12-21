@@ -66,6 +66,9 @@ root.scaleX = pixelRatio;
 root.scaleY = pixelRatio;
 
 const ball = createShape();
+// Colours are packed 0xRRGGBBAA integers, alpha included: 0x3d7fffff is opaque blue. There is no separate
+// alpha argument. packColor(r, g, b, a) builds one from channels in 0..1, packOpaqueColor(0xRRGGBB) from a
+// CSS-style hex value; both are exported by @flighthq/sdk.
 appendShapeBeginFill(ball, 0x3d7fffff);
 appendShapeCircle(ball, 0, 0, 40);
 appendShapeEndFill(ball);
@@ -190,10 +193,13 @@ import {
   createInteractionManager,
   invalidateNodeAppearance,
   registerDefaultHitTests,
+  registerDefaultShapeBoundsCommands,
   setNodeHitTestEnabled,
 } from '@flighthq/sdk';
 
+// Hit tests use a node's bounds, and a shape's bounds come from its drawing commands' bounds handlers.
 registerDefaultHitTests();
+registerDefaultShapeBoundsCommands();
 setNodeHitTestEnabled(ball, true);
 
 const input = createInputManager();
@@ -256,6 +262,15 @@ npm run api
 npm run api -- --json
 ```
 
+The published `@flighthq/sdk` package carries the same map as plain text, readable without tooling at a stable path, `node_modules/@flighthq/sdk/docs/`:
+
+| File | Contents |
+| --- | --- |
+| `api.txt` | Every package with a one-line purpose, grouped by area, and every public function with its signature |
+| `needs.txt` | Common tasks ("draw text", "save a setting", "vibrate") and the functions that do them |
+| `features.txt` | Feature keywords and the packages that own them |
+| `cookbook/` | Recipes for a small 2D game: setup, redrawn shapes, text, pointer input, game-time and real-time tweens, generated sound, saved preferences, haptics. Each recipe is compiled and run by a test |
+
 Major areas:
 
 | Area | Packages |
@@ -287,6 +302,10 @@ import { createTween, updateTweens } from '@flighthq/tween';
 ```
 
 Platform `Host` values are explicit. Browser applications pass the ready-made `webHost` or the narrow `webHost*` values they need; Tauri and Capacitor applications construct `tauriHost` or `capacitorHost` from their injected native APIs. The application-facing API remains stable across those hosts.
+
+## Stability
+
+Flight is pre-1.0. Until 1.0, any minor release (0.7 to 0.8, for example) may rename, remove, or change the signature of public API, with no deprecation period, because the API is still being shaped toward its final form. Every `@flighthq/*` package shares one version and is released together, so upgrade them together. Each release's changes, breaking ones included, are recorded in its notes on [GitHub Releases](https://github.com/flighthq/flight/releases); see [CHANGELOG.md](CHANGELOG.md) for how those notes are produced.
 
 ## Engineering Confidence
 
