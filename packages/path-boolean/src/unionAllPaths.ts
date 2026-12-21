@@ -24,7 +24,7 @@ export function unionAllPaths(
 ): void {
   const fillRule = getPathBooleanFillRuleForWinding(options?.fillRule ?? 'nonZero');
   const tolerance = options?.tolerance ?? DEFAULT_FLATTEN_TOLERANCE;
-  let contours: number[][] = [] as never[];
+  let contours: number[][] = [];
   for (const path of paths) {
     const pathContours: number[][] = flattenPath(path, tolerance);
     for (let index = 0, count = pathContours.length; index < count; index++) {
@@ -32,11 +32,11 @@ export function unionAllPaths(
     }
   }
   if (contours.length === 0) {
-    const empty: number[][] = [] as never[];
+    const empty: number[][] = [];
     writePathBooleanContours(out, empty);
     return;
   }
-  const empty: number[][] = [] as never[];
+  const empty: number[][] = [];
   const result = pathBooleanKernel.computePathBoolean(contours, empty, 'union', fillRule);
   writePathBooleanContours(out, result);
 }

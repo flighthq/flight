@@ -6,6 +6,7 @@ import type { LogState } from '@flighthq/log/contract';
 import { describe, expect, it } from 'vitest';
 
 import {
+  createFlowGuardState,
   createFlowStack,
   disableFlowGuards,
   enableFlowGuards,
@@ -14,12 +15,10 @@ import {
   pushFlowState,
   reportFlowGuard,
 } from './contract.ts';
-import type { FlowGuardContext, FlowGuardState, FlowGuardStateRef, FlowState } from './contract.ts';
+import type { FlowGuardStateRef, FlowState } from './contract.ts';
 
 function guardState(): FlowGuardStateRef {
-  const state = { enabled: false, transitionDepth: 0, context: { logState: logState(), clock: () => 0.0 } };
-  disableFlowGuards(state);
-  return state;
+  return createFlowGuardState();
 }
 
 function logState(): LogState {
@@ -38,7 +37,7 @@ function captureFormattedEntries(state: LogState): { value: string[] } {
 
 function plain(name: string): FlowState {
   return {
-    name: String(name),
+    name,
     onEnter: undefined,
     onExit: undefined,
     onPause: undefined,
@@ -49,12 +48,23 @@ function plain(name: string): FlowState {
   };
 }
 
+describe('createFlowGuardState', () => {
+  it('creates fresh disabled transition state without a log context', () => {
+    const guards = createFlowGuardState();
+    const other = createFlowGuardState();
+    guards.transitionDepth = 1;
+    expect(!guards.enabled).toBe(true);
+    expect(guards.context === null).toBe(true);
+    expect(other.transitionDepth).toEqual(0);
+  });
+});
+
 describe('disableFlowGuards', () => {
   it('is idempotent', () => {
     const guards = guardState();
     disableFlowGuards(guards);
     disableFlowGuards(guards);
-    expect(!guards!.enabled).toBe(true);
+    expect(!guards.enabled).toBe(true);
   });
 });
 
@@ -62,11 +72,11 @@ describe('enableFlowGuards', () => {
   it('toggles the opt in guard and captures the enable time context', () => {
     const guards = guardState();
     const state = logState();
-    enableFlowGuards(guards, state, () => 0.0);
-    expect(guards!.enabled).toBe(true);
-    expect(guards!.context !== null).toBe(true);
+    enableFlowGuards(guards, state, () => 0);
+    expect(guards.enabled).toBe(true);
+    expect(guards.context !== null).toBe(true);
     disableFlowGuards(guards);
-    expect(!guards!.enabled).toBe(true);
+    expect(!guards.enabled).toBe(true);
   });
 });
 
@@ -89,7 +99,7 @@ describe('reportFlowGuard', () => {
   it('logs a warn entry with the exact kind string and live clock time when enabled', () => {
     const guards = guardState();
     const state = logState();
-    enableFlowGuards(guards, state, () => 42.0);
+    enableFlowGuards(guards, state, () => 42);
     const captured = captureFormattedEntries(state);
     reportFlowGuard(guards, 'duplicate-state-push');
     const entries = captured.value;
@@ -109,8 +119,8 @@ describe('reportFlowGuard', () => {
   it('transition during transition is reported when the guard depth is already positive', () => {
     const guards = guardState();
     const state = logState();
-    enableFlowGuards(guards, state, () => 3.0);
-    guards!.transitionDepth = 1;
+    enableFlowGuards(guards, state, () => 3);
+    guards.transitionDepth = 1;
     const captured = captureFormattedEntries(state);
     const stack = createFlowStack();
     pushFlowState(stack, plain('A'), guards);
@@ -118,12 +128,12 @@ describe('reportFlowGuard', () => {
     expect(entries.length).toEqual(1);
     expect(entries[0].includes('"t":3')).toBe(true);
     expect(entries[0].includes('"kind":"transition-during-transition"')).toBe(true);
-    expect(guards!.transitionDepth).toEqual(1);
+    expect(guards.transitionDepth).toEqual(1);
   });
   it('duplicate state push is reported by shared state identity', () => {
     const guards = guardState();
     const state = logState();
-    enableFlowGuards(guards, state, () => 0.0);
+    enableFlowGuards(guards, state, () => 0);
     const captured = captureFormattedEntries(state);
     const stack = createFlowStack();
     const a = plain('A');
@@ -136,7 +146,7 @@ describe('reportFlowGuard', () => {
   it('equal but distinct states are not a duplicate', () => {
     const guards = guardState();
     const state = logState();
-    enableFlowGuards(guards, state, () => 0.0);
+    enableFlowGuards(guards, state, () => 0);
     const captured = captureFormattedEntries(state);
     const stack = createFlowStack();
     pushFlowState(stack, plain('A'), guards);

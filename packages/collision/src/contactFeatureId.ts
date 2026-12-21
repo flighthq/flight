@@ -3,6 +3,13 @@
 
 export const FEATURE_INDEX_LIMIT: number = 1 << 25;
 
+/**
+ * Returns `FEATURE_INDEX_LIMIT`.
+ */
+export function featureIndexLimit(): number {
+  return FEATURE_INDEX_LIMIT;
+}
+
 export function packContactFeatureId(
   referenceIsA: boolean,
   referenceEdge: number,

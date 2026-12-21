@@ -15,8 +15,15 @@ interface FlowGuardLogRecord {
   kind: string;
 }
 
+/**
+ * Creates the caller-owned state that replaces the source module's flow-guard slots.
+ */
+export function createFlowGuardState(): FlowGuardStateRef {
+  return { enabled: false, transitionDepth: 0, context: null };
+}
+
 export function disableFlowGuards(state: FlowGuardStateRef): void {
-  let guardState = state!;
+  let guardState = state;
   guardState.enabled = false;
   guardState.context = null;
 }
@@ -26,24 +33,21 @@ export function disableFlowGuards(state: FlowGuardStateRef): void {
  * live clock invoked at operation time.
  */
 export function enableFlowGuards(state: FlowGuardStateRef, logState: LogState, clock: () => number): void {
-  let guardState = state!;
+  let guardState = state;
   guardState.enabled = true;
-  guardState.context = { logState: logState, clock: clock };
+  guardState.context = { logState, clock };
 }
 
 /**
  * The canonical TS string for a guard kind (D9e).
  */
 export function getFlowGuardKindString(value: FlowGuardKind): string {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'duplicate-state-push':
-        return 'duplicate-state-push';
-      case 'transition-during-transition':
-        return 'transition-during-transition';
-    }
-  })();
+  switch (value) {
+    case 'duplicate-state-push':
+      return 'duplicate-state-push';
+    case 'transition-during-transition':
+      return 'transition-during-transition';
+  }
 }
 
 function getFlowGuardLogKind(value: Readonly<FlowGuardLogData>): string {
@@ -58,17 +62,14 @@ function normalizeFlowGuardLogLevel(value: FlowGuardLogLevel): FlowGuardLogLevel
  * Parses a guard kind string back to the enum (D9e); None for unknown names.
  */
 export function parseFlowGuardKind(value: string): FlowGuardKind | null {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'duplicate-state-push':
-        return 'duplicate-state-push';
-      case 'transition-during-transition':
-        return 'transition-during-transition';
-      default:
-        return null;
-    }
-  })();
+  switch (value) {
+    case 'duplicate-state-push':
+      return 'duplicate-state-push';
+    case 'transition-during-transition':
+      return 'transition-during-transition';
+    default:
+      return null;
+  }
 }
 
 /**
@@ -76,10 +77,12 @@ export function parseFlowGuardKind(value: string): FlowGuardKind | null {
  * invoked at call time; no hidden state or frozen timestamp is involved.
  */
 export function reportFlowGuard(state: Readonly<FlowGuardStateRef>, kind: FlowGuardKind): void {
-  const [maybeContext, enabled] = (() => {
-    const guardState = state!;
-    return [guardState.context, guardState.enabled];
-  })();
+  let maybeContext;
+  let enabled;
+  {
+    const guardState = state;
+    [maybeContext, enabled] = [guardState.context, guardState.enabled];
+  }
   if (!enabled) {
     return;
   }
@@ -88,7 +91,7 @@ export function reportFlowGuard(state: Readonly<FlowGuardStateRef>, kind: FlowGu
   }
   const activeContext = maybeContext!;
   const kindString = getFlowGuardKindString(kind);
-  const data = { kind: String(kindString) };
+  const data = { kind: kindString };
   const dataKind = getFlowGuardLogKind(data);
   const key = `flow:${dataKind}`;
   const logData: LogDataOrProvider = data;

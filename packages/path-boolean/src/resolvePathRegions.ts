@@ -3,8 +3,7 @@
 
 import type { Path } from '@flighthq/path/contract';
 
-import type { PathBooleanFillRule } from './martinezKernel.ts';
-import type { PathBooleanKernel } from './martinezKernel.ts';
+import type { PathBooleanFillRule, PathBooleanKernel } from './martinezKernel.ts';
 import { writePathBooleanContours } from './writePathBooleanContours.ts';
 
 /**
@@ -19,11 +18,11 @@ export function resolvePathRegions(
   fillRule: PathBooleanFillRule,
 ): void {
   if (rings.length === 0) {
-    const empty: number[][] = [] as never[];
+    const empty: number[][] = [];
     writePathBooleanContours(out, empty);
     return;
   }
-  const empty: number[][] = [] as never[];
+  const empty: number[][] = [];
   const resolved = pathBooleanKernel.computePathBoolean(rings, empty, 'union', fillRule);
   writePathBooleanContours(out, resolved);
 }

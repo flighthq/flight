@@ -4,8 +4,7 @@
 import { flattenPath } from '@flighthq/path/contract';
 import type { Path, PathWinding } from '@flighthq/path/contract';
 
-import type { PathBooleanFillRule, PathBooleanOperation } from './martinezKernel.ts';
-import type { PathBooleanKernel } from './martinezKernel.ts';
+import type { PathBooleanFillRule, PathBooleanKernel, PathBooleanOperation } from './martinezKernel.ts';
 import type { PathBooleanOptions } from './pathBoolean.ts';
 import { writePathBooleanContours } from './writePathBooleanContours.ts';
 
@@ -51,15 +50,12 @@ export function differencePaths(
  * through, since `PathBooleanFillRule` includes `PathWinding`).
  */
 function getPathBooleanFillRuleForWinding(winding: PathWinding): PathBooleanFillRule {
-  return (() => {
-    const matchValue = winding;
-    switch (matchValue) {
-      case 'evenOdd':
-        return 'evenOdd';
-      case 'nonZero':
-        return 'nonZero';
-    }
-  })();
+  switch (winding) {
+    case 'evenOdd':
+      return 'evenOdd';
+    case 'nonZero':
+      return 'nonZero';
+  }
 }
 
 /**

@@ -3,6 +3,7 @@
 
 export {
   cancelDeviceVibration,
+  createHapticsCapabilities,
   getHapticsCapabilities,
   isHapticsSupported,
   prepareHaptics,

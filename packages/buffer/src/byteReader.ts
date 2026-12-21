@@ -54,13 +54,7 @@ export function readByteReaderU32(reader: ByteReader): number {
 }
 
 function readByteReaderU32At(view: Readonly<Uint8Array>, offset: number): number {
-  return (
-    ((view[offset] >>> 0) |
-      ((view[offset + 1] >>> 0) << 8) |
-      ((view[offset + 2] >>> 0) << 16) |
-      ((view[offset + 3] >>> 0) << 24)) >>>
-    0
-  );
+  return (view[offset] | (view[offset + 1] << 8) | (view[offset + 2] << 16) | (view[offset + 3] << 24)) >>> 0;
 }
 
 export function readByteReaderU32BigEndian(reader: ByteReader): number {

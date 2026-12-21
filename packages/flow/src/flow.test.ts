@@ -2,15 +2,15 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import * as flightEntity from '@flighthq/entity/contract';
-import { createLogState } from '@flighthq/log/contract';
 import { describe, expect, it } from 'vitest';
 
 import {
   clearFlowStack,
+  createFlowGuardState,
   createFlowStack,
-  disableFlowGuards,
   getActiveFlowState,
   getFlowStackDepth,
+  getFlowStackStates,
   getFlowStackVisibleStates,
   initializeFlowStack,
   popFlowState,
@@ -18,12 +18,10 @@ import {
   replaceFlowState,
   updateFlowStack,
 } from './contract.ts';
-import type { FlowGuardContext, FlowGuardState, FlowGuardStateRef, FlowState } from './contract.ts';
+import type { FlowGuardStateRef, FlowState } from './contract.ts';
 
 function guardState(): FlowGuardStateRef {
-  const state = { enabled: false, transitionDepth: 0, context: { logState: createLogState(), clock: () => 0.0 } };
-  disableFlowGuards(state);
-  return state;
+  return createFlowGuardState();
 }
 
 function state(state: FlowState): FlowState {
@@ -31,18 +29,18 @@ function state(state: FlowState): FlowState {
 }
 
 function labeledState(name: string, log: { value: string[] }): FlowState {
-  const enterName = String(name);
-  const exitName = String(name);
-  const pauseName = String(name);
-  const resumeName = String(name);
-  const updateName = String(name);
+  const enterName = name;
+  const exitName = name;
+  const pauseName = name;
+  const resumeName = name;
+  const updateName = name;
   const enterLog = log;
   const exitLog = log;
   const pauseLog = log;
   const resumeLog = log;
   const updateLog = log;
   return state({
-    name: String(name),
+    name,
     onEnter: () => {
       return enterLog.value.push(`${enterName}.enter`);
     },
@@ -65,7 +63,7 @@ function labeledState(name: string, log: { value: string[] }): FlowState {
 
 function plain(name: string): FlowState {
   return state({
-    name: String(name),
+    name,
     onEnter: undefined,
     onExit: undefined,
     onPause: undefined,
@@ -147,7 +145,7 @@ describe('createFlowStack', () => {
   });
   it('allocates an entity with an empty runtime slot', () => {
     const stack = createFlowStack();
-    expect(!flightEntity.hasEntityRuntime(stack!)).toBe(true);
+    expect(!flightEntity.hasEntityRuntime(stack)).toBe(true);
   });
 });
 
@@ -181,6 +179,22 @@ describe('getFlowStackDepth', () => {
   });
 });
 
+describe('getFlowStackStates', () => {
+  it('returns an independent bottom to top snapshot with shared state identity', () => {
+    const stack = createFlowStack();
+    const guards = guardState();
+    const a = plain('A');
+    const b = plain('B');
+    pushFlowState(stack, a, guards);
+    pushFlowState(stack, b, guards);
+    let states = getFlowStackStates(stack);
+    expect(states[0] === a).toBe(true);
+    expect(states[1] === b).toBe(true);
+    states.length = 0;
+    expect(getFlowStackDepth(stack)).toEqual(2);
+  });
+});
+
 describe('getFlowStackVisibleStates', () => {
   it('fills only the top when it is opaque', () => {
     const stack = createFlowStack();
@@ -188,7 +202,7 @@ describe('getFlowStackVisibleStates', () => {
     pushFlowState(stack, plain('A'), guards);
     const b = plain('B');
     pushFlowState(stack, b, guards);
-    let out = [] as never[];
+    let out: FlowState[] = [];
     getFlowStackVisibleStates(out, stack);
     expect(out.length).toEqual(1);
     expect(out[0] === b).toBe(true);
@@ -224,7 +238,7 @@ describe('getFlowStackVisibleStates', () => {
     pushFlowState(stack, a, guards);
     pushFlowState(stack, b, guards);
     pushFlowState(stack, c, guards);
-    let out = [] as never[];
+    let out: FlowState[] = [];
     getFlowStackVisibleStates(out, stack);
     expect(out.length).toEqual(3);
     expect(out[0] === a).toBe(true);
@@ -248,7 +262,7 @@ describe('getFlowStackVisibleStates', () => {
     pushFlowState(stack, plain('A'), guards);
     pushFlowState(stack, b, guards);
     pushFlowState(stack, c, guards);
-    let out = [] as never[];
+    let out: FlowState[] = [];
     getFlowStackVisibleStates(out, stack);
     expect(out.length).toEqual(2);
     expect(out[0] === b).toBe(true);
@@ -277,9 +291,9 @@ describe('getFlowStackVisibleStates', () => {
 describe('initializeFlowStack', () => {
   it('is the construction initializer of create flow stack', () => {
     const stack = createFlowStack();
-    stack!.states.push(plain('stale'));
-    initializeFlowStack(stack!);
-    expect(stack!.states.length === 0).toBe(true);
+    stack.states.push(plain('stale'));
+    initializeFlowStack(stack);
+    expect(stack.states.length === 0).toBe(true);
   });
 });
 
@@ -314,7 +328,7 @@ describe('popFlowState', () => {
   });
   it('does not panic when the popped state omits callbacks', () => {
     const stack = createFlowStack();
-    stack!.states.push(plain('A'));
+    stack.states.push(plain('A'));
     expect(popFlowState(stack) !== null).toBe(true);
   });
 });
@@ -381,7 +395,7 @@ describe('pushFlowState', () => {
     pushFlowState(stack, state(a), guards);
     expect(log.value).toEqual(['A.enter', 'B.enter']);
     expect(getFlowStackDepth(stack)).toEqual(2);
-    expect(guards!.transitionDepth).toEqual(0);
+    expect(guards.transitionDepth).toEqual(0);
   });
   it('supports a real reentrant push from on pause', () => {
     const stack = createFlowStack();
@@ -407,12 +421,12 @@ describe('pushFlowState', () => {
     };
     pushFlowState(stack, state(a), guards);
     pushFlowState(stack, plain('B'), guards);
-    const states = stack!;
+    const states = stack;
     expect(states.states.length).toEqual(3);
-    expect(states.states[0]!.name).toEqual('A');
-    expect(states.states[1]!.name).toEqual('C');
-    expect(states.states[2]!.name).toEqual('B');
-    expect(guards!.transitionDepth).toEqual(0);
+    expect(states.states[0].name).toEqual('A');
+    expect(states.states[1].name).toEqual('C');
+    expect(states.states[2].name).toEqual('B');
+    expect(guards.transitionDepth).toEqual(0);
   });
 });
 
@@ -428,7 +442,7 @@ describe('replaceFlowState', () => {
     replaceFlowState(stack, labeledState('C', log), guards);
     expect(log.value).toEqual(['B.exit', 'C.enter']);
     expect(getFlowStackDepth(stack)).toEqual(2);
-    expect(stack!.states[0] === a).toBe(true);
+    expect(stack.states[0] === a).toBe(true);
   });
   it('just pushes and enters on an empty stack', () => {
     const log: { value: string[] } = { value: [] as never[] };
@@ -440,7 +454,7 @@ describe('replaceFlowState', () => {
   });
   it('does not panic when the states omit callbacks', () => {
     const stack = createFlowStack();
-    stack!.states.push(plain('A'));
+    stack.states.push(plain('A'));
     const guards = guardState();
     replaceFlowState(stack, plain('B'), guards);
     expect(getFlowStackDepth(stack)).toEqual(1);
@@ -463,7 +477,7 @@ describe('updateFlowStack', () => {
     const stack = createFlowStack();
     const guards = guardState();
     pushFlowState(stack, labeledState('A', log), guards);
-    let b = labeledState('B', log)!;
+    let b = labeledState('B', log);
     b.updateBelow = true;
     pushFlowState(stack, state(b), guards);
     log.value = [] as never[];
@@ -486,10 +500,10 @@ describe('updateFlowStack', () => {
     const guards = guardState();
     pushFlowState(stack, labeledState('A', log), guards);
     pushFlowState(stack, labeledState('B', log), guards);
-    let c = labeledState('C', log)!;
+    let c = labeledState('C', log);
     c.updateBelow = true;
     pushFlowState(stack, state(c), guards);
-    let d = labeledState('D', log)!;
+    let d = labeledState('D', log);
     d.updateBelow = true;
     pushFlowState(stack, state(d), guards);
     log.value = [] as never[];
@@ -502,7 +516,7 @@ describe('updateFlowStack', () => {
   });
   it('does not panic when a ticked state omits on update', () => {
     const stack = createFlowStack();
-    stack!.states.push(
+    stack.states.push(
       state({
         name: 'lower',
         onEnter: undefined,
@@ -514,14 +528,14 @@ describe('updateFlowStack', () => {
         updateBelow: true,
       }),
     );
-    stack!.states.push(plain('top'));
+    stack.states.push(plain('top'));
     updateFlowStack(stack, 0.016);
   });
   it('snapshots the stack before a reentrant update clears it', () => {
     const calls: { value: string[] } = { value: [] as never[] };
     const stack = createFlowStack();
     const lowerCalls = calls;
-    stack!.states.push(
+    stack.states.push(
       state({
         name: 'lower',
         onEnter: undefined,
@@ -537,7 +551,7 @@ describe('updateFlowStack', () => {
     );
     const topCalls = calls;
     const topStack = stack;
-    stack!.states.push(
+    stack.states.push(
       state({
         name: 'top',
         onEnter: undefined,

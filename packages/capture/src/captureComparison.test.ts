@@ -1,6 +1,7 @@
 // Generated from crates/flight-capture/tests/capture_comparison_test.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
+import { captureParityTolerance, captureRegressionTolerance } from '@flighthq/capture/contract';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -22,6 +23,18 @@ const NUDGE_45: string = '1:2d0000';
 const NUDGE_48: string = '1:300000';
 
 const WHITE: string = '1:ffffff';
+
+describe('captureParityTolerance', () => {
+  it('returns the default parity tolerance', () => {
+    expect(captureParityTolerance()).toEqual(15);
+  });
+});
+
+describe('captureRegressionTolerance', () => {
+  it('returns the default regression tolerance', () => {
+    expect(captureRegressionTolerance()).toEqual(5);
+  });
+});
 
 describe('compareCaptureFingerprints', () => {
   it('is zero for identical fingerprints', () => {

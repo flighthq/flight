@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   cancelDeviceVibration,
+  createHapticsCapabilities,
   getHapticsCapabilities,
   isHapticsSupported,
   prepareHaptics,
@@ -93,10 +94,6 @@ function makeHost(): readonly [Calls, HostHapticsCapability] {
   return [calls, host];
 }
 
-function makeCapabilities(): HapticsCapabilities {
-  return { amplitudeControl: false, customEvents: false, intensity: false, patterns: false, supported: false };
-}
-
 describe('cancelDeviceVibration', () => {
   it('forwards to the selected provider', () => {
     const [calls, host] = makeHost();
@@ -110,10 +107,23 @@ describe('cancelDeviceVibration', () => {
   });
 });
 
+describe('createHapticsCapabilities', () => {
+  it('starts with every capability disabled', () => {
+    const out = createHapticsCapabilities();
+    expect(out).toEqual({
+      amplitudeControl: false,
+      customEvents: false,
+      intensity: false,
+      patterns: false,
+      supported: false,
+    });
+  });
+});
+
 describe('getHapticsCapabilities', () => {
   it('fills and returns the caller owned out parameter', () => {
     const [, host] = makeHost();
-    let out = makeCapabilities();
+    let out = createHapticsCapabilities();
     getHapticsCapabilities(out, host);
     expect(out.supported).toBe(true);
     expect(out.patterns).toBe(true);
@@ -125,8 +135,8 @@ describe('getHapticsCapabilities', () => {
       out.supported = false;
       out.patterns = false;
     };
-    let supportedOut = makeCapabilities();
-    let unsupportedOut = makeCapabilities();
+    let supportedOut = createHapticsCapabilities();
+    let unsupportedOut = createHapticsCapabilities();
     getHapticsCapabilities(supportedOut, supported);
     getHapticsCapabilities(unsupportedOut, unsupported);
     expect(supportedOut.supported).toBe(true);

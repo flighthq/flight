@@ -6,6 +6,20 @@ import { compareBitmapFingerprints, parseBitmapFingerprint } from '@flighthq/bit
 import type { CaptureCheckResult } from './types.ts';
 
 /**
+ * Returns the default tolerance for comparing two live render backends.
+ */
+export function captureParityTolerance(): number {
+  return CAPTURE_PARITY_TOLERANCE;
+}
+
+/**
+ * Returns the default tolerance for comparing a render against its baseline.
+ */
+export function captureRegressionTolerance(): number {
+  return CAPTURE_REGRESSION_TOLERANCE;
+}
+
+/**
  * The tolerant distance between two coarse render fingerprints in `<gridSize>:<hex>` text form:
  * the mean absolute per-channel difference (0..255). Returns `f64::INFINITY` when either string
  * fails to parse, or when the fingerprints use different grid sizes and are not comparable.

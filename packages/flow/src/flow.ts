@@ -18,17 +18,18 @@ export type FlowGuardStateRef = FlowGuardState;
  * released, so they may re-enter other flow operations.
  */
 export function clearFlowStack(stack: FlowStack): void {
-  let index = stack!.states.length;
+  let index = stack.states.length;
   while (index > 0) {
-    index -= 1;
-    const maybeOnExit = (() => {
-      const current = stack!;
-      return index < current.states.length ? current.states[index]!.onExit : null;
-    })();
+    index--;
+    let maybeOnExit;
+    {
+      const current = stack;
+      maybeOnExit = index < current.states.length ? current.states[index].onExit : null;
+    }
     const callback = maybeOnExit ?? noFlowCallback;
     callback();
   }
-  let s = stack!;
+  let s = stack;
   const states: FlowState[] = s.states;
   states.length = 0;
 }
@@ -43,7 +44,7 @@ export function createFlowStack(): FlowStack {
  * The active top of the stack, or None when the stack is empty.
  */
 export function getActiveFlowState(stack: FlowStack): FlowState | null {
-  const current = stack!;
+  const current = stack;
   if (current.states.length === 0) {
     return null;
   }
@@ -54,7 +55,15 @@ export function getActiveFlowState(stack: FlowStack): FlowState | null {
  * The number of states on the stack.
  */
 export function getFlowStackDepth(stack: FlowStack): number {
-  return stack!.states.length;
+  return stack.states.length;
+}
+
+/**
+ * Returns a bottom-to-top snapshot of the stack's states. The returned vector is independent,
+ * while each state retains its shared identity.
+ */
+export function getFlowStackStates(stack: FlowStack): FlowState[] {
+  return stack.states.slice();
 }
 
 /**
@@ -62,16 +71,16 @@ export function getFlowStackDepth(stack: FlowStack): number {
  */
 export function getFlowStackVisibleStates(out: FlowState[], stack: FlowStack): void {
   out.length = 0;
-  const states = stack!;
-  const top = (states.states.length | 0) - 1;
+  const states = stack;
+  const top = states.states.length - 1;
   if (top < 0) {
     return;
   }
   let lowest = top >>> 0;
-  while (lowest > 0 && (states.states[lowest]!.renderBelow ?? false)) {
-    lowest -= 1;
+  while (lowest > 0 && (states.states[lowest].renderBelow ?? false)) {
+    lowest--;
   }
-  for (let index = lowest; index <= top >>> 0; index += 1) {
+  for (let index = lowest; index <= top >>> 0; index++) {
     out.push(states.states[index]);
   }
 }
@@ -86,7 +95,7 @@ export function initializeFlowStack(out: FlowStack): void {
 function getFlowStateOnPause(state: FlowState | null): FlowCallback {
   if (state !== null) {
     const previous = state;
-    return previous!.onPause ?? noFlowCallback;
+    return previous.onPause ?? noFlowCallback;
   }
   return noFlowCallback;
 }
@@ -111,16 +120,17 @@ export function popFlowState(stack: FlowStack): FlowState | null {
   } else {
     return null;
   }
-  const maybeOnExit = popped!.onExit;
+  const maybeOnExit = popped.onExit;
   const exitCallback = maybeOnExit ?? noFlowCallback;
   exitCallback();
-  const maybeRevealed = (() => {
-    const current = stack!;
-    return current.states.length === 0 ? null : current.states[current.states.length - 1];
-  })();
+  let maybeRevealed;
+  {
+    const current = stack;
+    maybeRevealed = current.states.length === 0 ? null : current.states[current.states.length - 1];
+  }
   if (maybeRevealed !== null) {
     const revealedState = maybeRevealed;
-    const maybeOnResume = revealedState!.onResume;
+    const maybeOnResume = revealedState.onResume;
     const resumeCallback = maybeOnResume ?? noFlowCallback;
     resumeCallback();
   }
@@ -148,18 +158,19 @@ function pushFlowStateCore(
   if (depth > 0) {
     reportFlowGuard(guards, 'transition-during-transition');
   }
-  const duplicate = stack!.states.some((existing) => existing === state);
+  const duplicate = stack.states.some((existing) => existing === state);
   if (duplicate) {
     reportFlowGuard(guards, 'duplicate-state-push');
   }
-  const previousTop = (() => {
-    const current = stack!;
-    return current.states.length === 0 ? null : current.states[current.states.length - 1];
-  })();
+  let previousTop;
+  {
+    const current = stack;
+    previousTop = current.states.length === 0 ? null : current.states[current.states.length - 1];
+  }
   const previousOnPause = getFlowStateOnPause(previousTop ?? null);
-  const maybeOnEnter = state!.onEnter;
+  const maybeOnEnter = state.onEnter;
   previousOnPause();
-  stack!.states.push(state);
+  stack.states.push(state);
   const enterCallback = maybeOnEnter ?? noFlowCallback;
   enterCallback();
 }
@@ -187,23 +198,23 @@ function replaceFlowStateCore(
   const maybePreviousTop = takeTopFlowState(stack);
   if (maybePreviousTop !== null) {
     const previousState = maybePreviousTop;
-    const maybeOnExit = previousState!.onExit;
+    const maybeOnExit = previousState.onExit;
     const exitCallback = maybeOnExit ?? noFlowCallback;
     exitCallback();
   }
-  const maybeOnEnter = state!.onEnter;
-  stack!.states.push(state);
+  const maybeOnEnter = state.onEnter;
+  stack.states.push(state);
   const enterCallback = maybeOnEnter ?? noFlowCallback;
   enterCallback();
 }
 
 function takeTopFlowState(stack: FlowStack): FlowState | null {
-  let current = stack!;
+  let current = stack;
   if (current.states.length === 0) {
     return null;
   }
   const top = current.states.length - 1;
-  let previous: FlowState[] = [] as never[];
+  let previous: FlowState[] = [];
   for (const state of current.states) {
     previous.push(state);
   }
@@ -224,22 +235,24 @@ function takeTopFlowState(stack: FlowStack): FlowState | null {
  * state beneath it. Callbacks run with no lock held.
  */
 export function updateFlowStack(stack: FlowStack, deltaTime: number): void {
-  const states = [...stack!.states];
-  let index = (states.length | 0) - 1;
+  const states = [...stack.states];
+  let index = states.length - 1;
   if (index < 0) {
     return;
   }
   for (;;) {
     const state = states[index >>> 0];
-    const [maybeOnUpdate, updateBelow] = (() => {
-      const borrowed = state!;
-      return [borrowed.onUpdate, borrowed.updateBelow ?? false];
-    })();
+    let maybeOnUpdate;
+    let updateBelow;
+    {
+      const borrowed = state;
+      [maybeOnUpdate, updateBelow] = [borrowed.onUpdate, borrowed.updateBelow ?? false];
+    }
     const callback = maybeOnUpdate ?? noFlowUpdateCallback;
     callback(deltaTime);
     if (index <= 0 || !updateBelow) {
       break;
     }
-    index -= 1;
+    index--;
   }
 }

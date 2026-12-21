@@ -54,121 +54,97 @@ export interface PathOffsetOptions {
 }
 
 export function getPathBooleanExplanationOperationString(value: PathBooleanExplanationOperation): string {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'offset':
-        return 'offset';
-      case 'simplify':
-        return 'simplify';
-    }
-  })();
+  switch (value) {
+    case 'offset':
+      return 'offset';
+    case 'simplify':
+      return 'simplify';
+  }
 }
 
 export function getPathBooleanExplanationReasonString(value: PathBooleanExplanationReason): string {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'collapsed-or-degenerate':
-        return 'collapsed-or-degenerate';
-      case 'empty-input':
-        return 'empty-input';
-      case 'non-finite-delta':
-        return 'non-finite-delta';
-    }
-  })();
+  switch (value) {
+    case 'collapsed-or-degenerate':
+      return 'collapsed-or-degenerate';
+    case 'empty-input':
+      return 'empty-input';
+    case 'non-finite-delta':
+      return 'non-finite-delta';
+  }
 }
 
 export function getPathOffsetEndString(value: PathOffsetEnd): string {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'butt':
-        return 'butt';
-      case 'round':
-        return 'round';
-      case 'square':
-        return 'square';
-    }
-  })();
+  switch (value) {
+    case 'butt':
+      return 'butt';
+    case 'round':
+      return 'round';
+    case 'square':
+      return 'square';
+  }
 }
 
 export function getPathOffsetJoinString(value: PathOffsetJoin): string {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'bevel':
-        return 'bevel';
-      case 'miter':
-        return 'miter';
-      case 'round':
-        return 'round';
-      case 'square':
-        return 'square';
-    }
-  })();
+  switch (value) {
+    case 'bevel':
+      return 'bevel';
+    case 'miter':
+      return 'miter';
+    case 'round':
+      return 'round';
+    case 'square':
+      return 'square';
+  }
 }
 
 export function parsePathBooleanExplanationOperation(value: string): PathBooleanExplanationOperation | undefined {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'offset':
-        return 'offset';
-      case 'simplify':
-        return 'simplify';
-      default:
-        return undefined;
-    }
-  })();
+  switch (value) {
+    case 'offset':
+      return 'offset';
+    case 'simplify':
+      return 'simplify';
+    default:
+      return undefined;
+  }
 }
 
 export function parsePathBooleanExplanationReason(value: string): PathBooleanExplanationReason | undefined {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'collapsed-or-degenerate':
-        return 'collapsed-or-degenerate';
-      case 'empty-input':
-        return 'empty-input';
-      case 'non-finite-delta':
-        return 'non-finite-delta';
-      default:
-        return undefined;
-    }
-  })();
+  switch (value) {
+    case 'collapsed-or-degenerate':
+      return 'collapsed-or-degenerate';
+    case 'empty-input':
+      return 'empty-input';
+    case 'non-finite-delta':
+      return 'non-finite-delta';
+    default:
+      return undefined;
+  }
 }
 
 export function parsePathOffsetEnd(value: string): PathOffsetEnd | undefined {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'butt':
-        return 'butt';
-      case 'round':
-        return 'round';
-      case 'square':
-        return 'square';
-      default:
-        return undefined;
-    }
-  })();
+  switch (value) {
+    case 'butt':
+      return 'butt';
+    case 'round':
+      return 'round';
+    case 'square':
+      return 'square';
+    default:
+      return undefined;
+  }
 }
 
 export function parsePathOffsetJoin(value: string): PathOffsetJoin | undefined {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'bevel':
-        return 'bevel';
-      case 'miter':
-        return 'miter';
-      case 'round':
-        return 'round';
-      case 'square':
-        return 'square';
-      default:
-        return undefined;
-    }
-  })();
+  switch (value) {
+    case 'bevel':
+      return 'bevel';
+    case 'miter':
+      return 'miter';
+    case 'round':
+      return 'round';
+    case 'square':
+      return 'square';
+    default:
+      return undefined;
+  }
 }

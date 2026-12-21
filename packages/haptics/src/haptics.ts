@@ -7,6 +7,13 @@ export function cancelDeviceVibration(hostHaptics: Readonly<HostHapticsCapabilit
   return hostHaptics.cancel();
 }
 
+/**
+ * Creates a caller-owned snapshot with all capabilities initially disabled.
+ */
+export function createHapticsCapabilities(): HapticsCapabilities {
+  return { amplitudeControl: false, customEvents: false, intensity: false, patterns: false, supported: false };
+}
+
 export function getHapticsCapabilities(out: HapticsCapabilities, hostHaptics: Readonly<HostHapticsCapability>): void {
   hostHaptics.capabilities(out);
 }

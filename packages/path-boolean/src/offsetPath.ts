@@ -10,11 +10,11 @@ import { resolvePathRegions } from './resolvePathRegions.ts';
 
 const DEFAULT_ARC_TOLERANCE: number = 0.25;
 
-const DEFAULT_MITER_LIMIT: number = 2.0;
+const DEFAULT_MITER_LIMIT: number = 2;
 
 const DEFAULT_FLATTEN_TOLERANCE: number = 0.25;
 
-const HALF_PI: number = Math.PI / 2.0;
+const HALF_PI: number = Math.PI / 2;
 
 const POINT_EPS: number = 1e-9;
 
@@ -22,7 +22,7 @@ const POINT_EPS_RELATIVE: number = 1e-9;
 
 const PARALLEL_EPS: number = 1e-12;
 
-const TWO_PI: number = Math.PI * 2.0;
+const TWO_PI: number = Math.PI * 2;
 
 function buildOffsetRing(
   vertices: Readonly<number[]>,
@@ -34,23 +34,23 @@ function buildOffsetRing(
   arcTolerance: number,
 ): number[] {
   const count = Math.trunc(vertices.length / 2);
-  let dirX: number[] = new Array(count).fill(0.0);
-  let dirY: number[] = new Array(count).fill(0.0);
-  let normalX: number[] = new Array(count).fill(0.0);
-  let normalY: number[] = new Array(count).fill(0.0);
-  for (let k = 0; k < count; k += 1) {
+  let dirX: number[] = new Array(count).fill(0);
+  let dirY: number[] = new Array(count).fill(0);
+  let normalX: number[] = new Array(count).fill(0);
+  let normalY: number[] = new Array(count).fill(0);
+  for (let k = 0; k < count; k++) {
     const kn = (k + 1) % count;
     const dx = vertices[2 * kn] - vertices[2 * k];
     const dy = vertices[2 * kn + 1] - vertices[2 * k + 1];
     const length = Math.sqrt(dx * dx + dy * dy);
-    const inverse = length > 0.0 ? 1.0 / length : 0.0;
+    const inverse = length > 0 ? 1 / length : 0;
     dirX[k] = dx * inverse;
     dirY[k] = dy * inverse;
     normalX[k] = dirY[k];
     normalY[k] = -dirX[k];
   }
-  let ring: number[] = [] as never[];
-  for (let k = 0; k < count; k += 1) {
+  let ring: number[] = [];
+  for (let k = 0; k < count; k++) {
     const previous = (k + count - 1) % count;
     const vx = vertices[2 * k];
     const vy = vertices[2 * k + 1];
@@ -117,24 +117,22 @@ function emitOffsetEndCap(
   ring.push(previousEndX);
   ring.push(previousEndY);
   switch (end) {
-    case 'square': {
+    case 'square':
       ring.push(previousEndX + radius * previousDirX);
       ring.push(previousEndY + radius * previousDirY);
       ring.push(thisStartX - radius * thisDirX);
       ring.push(thisStartY - radius * thisDirY);
       break;
-    }
     case 'round': {
       const startAngle = Math.atan2(previousEndY - vy, previousEndX - vx);
       const midX = Math.cos(startAngle + HALF_PI);
       const midY = Math.sin(startAngle + HALF_PI);
-      const sweep = (midX * previousDirX + midY * previousDirY >= 0.0 ? 1.0 : -1.0) * Math.PI;
+      const sweep = (midX * previousDirX + midY * previousDirY >= 0 ? 1 : -1) * Math.PI;
       pushOffsetArc(ring, vx, vy, radius, startAngle, sweep, arcTolerance);
       break;
     }
-    case 'butt': {
+    case 'butt':
       break;
-    }
   }
   ring.push(thisStartX);
   ring.push(thisStartY);
@@ -160,7 +158,7 @@ function emitOffsetJoin(
   ring.push(previousEndX);
   ring.push(previousEndY);
   const turn = previousDirX * thisDirY - previousDirY * thisDirX;
-  const convex = turn * signedDelta > 0.0;
+  const convex = turn * signedDelta > 0;
   if (!convex) {
     if (Math.abs(turn) > PARALLEL_EPS) {
       const advance = ((thisStartX - previousEndX) * thisDirY - (thisStartY - previousEndY) * thisDirX) / turn;
@@ -169,7 +167,7 @@ function emitOffsetJoin(
     }
   } else {
     switch (join) {
-      case 'miter': {
+      case 'miter':
         if (Math.abs(turn) > PARALLEL_EPS) {
           const advance = ((thisStartX - previousEndX) * thisDirY - (thisStartY - previousEndY) * thisDirX) / turn;
           const apexX = previousEndX + advance * previousDirX;
@@ -181,7 +179,6 @@ function emitOffsetJoin(
           }
         }
         break;
-      }
       case 'square': {
         const squareExtent = Math.abs(signedDelta);
         ring.push(previousEndX + squareExtent * previousDirX);
@@ -197,9 +194,8 @@ function emitOffsetJoin(
         pushOffsetArc(ring, vx, vy, radius, startAngle, getShortSweep(startAngle, endAngle), arcTolerance);
         break;
       }
-      case 'bevel': {
+      case 'bevel':
         break;
-      }
     }
   }
   ring.push(thisStartX);
@@ -207,7 +203,7 @@ function emitOffsetJoin(
 }
 
 function getCleanContourVertices(contour: Readonly<number[]>, closed: boolean, pointEpsSq: number): number[] {
-  let out: number[] = [] as never[];
+  let out: number[] = [];
   let i = 0;
   while (i < contour.length) {
     const x = contour[i];
@@ -228,7 +224,7 @@ function getCleanContourVertices(contour: Readonly<number[]>, closed: boolean, p
     const dx = out[0] - out[out.length - 2];
     const dy = out[1] - out[out.length - 1];
     if (dx * dx + dy * dy <= pointEpsSq) {
-      out = [...out.slice(0, out.length - 2)];
+      out = out.slice(0, out.length - 2);
     }
   }
   return out;
@@ -260,7 +256,7 @@ function getContourPointEps(contours: Readonly<number[][]>): number {
     }
   }
   const extent = Math.max(maxX - minX, maxY - minY);
-  return extent > 0.0 ? extent * POINT_EPS_RELATIVE : POINT_EPS;
+  return extent > 0 ? extent * POINT_EPS_RELATIVE : POINT_EPS;
 }
 
 function getOpenContourLoop(vertices: Readonly<number[]>): number[] {
@@ -270,26 +266,26 @@ function getOpenContourLoop(vertices: Readonly<number[]>): number[] {
   while (k >= 1) {
     result.push(vertices[2 * (k >>> 0)]);
     result.push(vertices[2 * (k >>> 0) + 1]);
-    k -= 1;
+    k--;
   }
   return result;
 }
 
 function getRingOrientationSign(vertices: Readonly<number[]>): number {
   const sign = getRingSignedArea(vertices);
-  if (sign > 0.0) {
+  if (sign > 0) {
     return 1;
   }
-  if (sign < 0.0) {
+  if (sign < 0) {
     return -1;
   }
   return 1;
 }
 
 function getRingSignedArea(vertices: Readonly<number[]>): number {
-  let area: number = 0.0;
+  let area: number = 0;
   const count = Math.trunc(vertices.length / 2);
-  for (let k = 0; k < count; k += 1) {
+  for (let k = 0; k < count; k++) {
     const kn = (k + 1) % count;
     area += vertices[2 * k] * vertices[2 * kn + 1] - vertices[2 * kn] * vertices[2 * k + 1];
   }
@@ -342,7 +338,7 @@ export function offsetPath(
   const tolerance = options?.tolerance ?? DEFAULT_FLATTEN_TOLERANCE;
   const contours = flattenPath(path, tolerance);
   const pointEpsSq = Math.pow(getContourPointEps(contours), 2);
-  let rawRings: number[][] = [] as never[];
+  let rawRings: number[][] = [];
   for (const contour of contours) {
     const closed = isClosedContour(contour, pointEpsSq);
     const vertices = getCleanContourVertices(contour, closed, pointEpsSq);
@@ -351,18 +347,18 @@ export function offsetPath(
         continue;
       }
       const orientation = getRingOrientationSign(vertices);
-      const noCaps: number[] = [] as never[];
+      const noCaps: number[] = [];
       const ring = buildOffsetRing(vertices, delta * orientation, noCaps, join, end, miterLimit, arcTolerance);
       if (ring.length < 6) {
         continue;
       }
       const offsetArea = getRingSignedArea(ring);
       const inverted = (Math.sign(offsetArea) | 0) !== orientation;
-      const notReduced = delta < 0.0 && Math.abs(offsetArea) >= Math.abs(getRingSignedArea(vertices));
+      const notReduced = delta < 0 && Math.abs(offsetArea) >= Math.abs(getRingSignedArea(vertices));
       if (inverted || notReduced) {
         continue;
       }
-      if (offsetArea < 0.0) {
+      if (offsetArea < 0) {
         rawRings.push(reverseVertexLoop(ring));
       } else {
         rawRings.push(ring);
@@ -376,7 +372,7 @@ export function offsetPath(
       const loopVerts = getOpenContourLoop(vertices);
       const ring = buildOffsetRing(loopVerts, Math.abs(delta), caps, join, end, miterLimit, arcTolerance);
       if (ring.length >= 6) {
-        if (getRingSignedArea(ring) < 0.0) {
+        if (getRingSignedArea(ring) < 0) {
           rawRings.push(reverseVertexLoop(ring));
         } else {
           rawRings.push(ring);
@@ -396,9 +392,9 @@ function pushOffsetArc(
   sweep: number,
   arcTolerance: number,
 ): void {
-  const maxAngle = arcTolerance > 0.0 && arcTolerance < radius ? 2.0 * Math.acos(1.0 - arcTolerance / radius) : Math.PI;
+  const maxAngle = arcTolerance > 0 && arcTolerance < radius ? 2 * Math.acos(1 - arcTolerance / radius) : Math.PI;
   const steps = Math.max(1, Math.ceil(Math.abs(sweep) / maxAngle) >>> 0);
-  for (let i = 1; i < steps; i += 1) {
+  for (let i = 1; i < steps; i++) {
     const angle = startAngle + sweep * (i / steps);
     ring.push(cx + radius * Math.cos(angle));
     ring.push(cy + radius * Math.sin(angle));
@@ -407,10 +403,10 @@ function pushOffsetArc(
 
 function reverseVertexLoop(vertices: Readonly<number[]>): number[] {
   const count = Math.trunc(vertices.length / 2);
-  let out = new Array(vertices.length).fill(0.0);
+  let out = new Array(vertices.length).fill(0);
   out[0] = vertices[0];
   out[1] = vertices[1];
-  for (let k = 1; k < count; k += 1) {
+  for (let k = 1; k < count; k++) {
     const source = count - k;
     out[2 * k] = vertices[2 * source];
     out[2 * k + 1] = vertices[2 * source + 1];

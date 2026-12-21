@@ -6,6 +6,7 @@ export {
   createFlowStack,
   getActiveFlowState,
   getFlowStackDepth,
+  getFlowStackStates,
   getFlowStackVisibleStates,
   initializeFlowStack,
   popFlowState,
@@ -15,6 +16,7 @@ export {
 } from './flow.ts';
 export type { FlowGuardStateRef } from './flow.ts';
 export {
+  createFlowGuardState,
   disableFlowGuards,
   enableFlowGuards,
   getFlowGuardKindString,

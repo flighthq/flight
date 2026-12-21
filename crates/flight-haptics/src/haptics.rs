@@ -153,7 +153,13 @@ pub fn cancel_device_vibration(host_haptics: &HostHapticsCapability) -> bool {
 // flight-lint: allow(conform-extra) Rust and C callers allocate the snapshot that the provider fills
 // flight-ffi: root-state-seam
 pub fn create_haptics_capabilities() -> HapticsCapabilities {
-    return HapticsCapabilities::default();
+    return HapticsCapabilities {
+        amplitude_control: false,
+        custom_events: false,
+        intensity: false,
+        patterns: false,
+        supported: false,
+    };
 }
 
 // flight-lint: allow(conform-params) D9 out-first/unit: TS (hostHaptics, out) returning out becomes (out, host_haptics) returning unit
