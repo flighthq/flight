@@ -1,37 +1,20 @@
 // Generated from crates/flight-encoding/src/utf8.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
-const UTF8_REPLACEMENT_CHARACTER: string = '�';
+import { assertUtf8Window, utf8ScalarValue } from './utf8Input.ts';
 
-function assertUtf8Window(byteLength: number, offset: number, length: number): void {
-  const end = offset + length;
-  if (
-    !Number.isInteger(offset) ||
-    !Number.isInteger(length) ||
-    offset < 0 ||
-    length < 0 ||
-    end > 0x7fffffff ||
-    end < -0x80000000 ||
-    end > byteLength
-  ) {
-    throw new RangeError('decodeUTF8 window is outside the byte array');
-  }
-}
+const UTF8_REPLACEMENT_CHARACTER: string = '�';
 
 export function decodeUTF8(bytes: Readonly<Uint8Array>, offset?: number, length?: number): string {
   const offset_1 = offset ?? 0;
   length =
     length ??
     (() => {
-      return (
-        ((a: number, b: number): number | undefined => {
-          const diff = a - b;
-          return diff > 0x7fffffff || diff < -0x80000000 ? undefined : diff;
-        })(bytes.length, offset_1) ??
-        (() => {
-          throw new RangeError('decodeUTF8 window is outside the byte array');
-        })()
-      );
+      return bytes.length - offset_1 > 0x7fffffff || bytes.length - offset_1 < 0
+        ? (() => {
+            throw new RangeError('decodeUTF8 window is outside the byte array');
+          })()
+        : bytes.length - offset_1;
     })();
   assertUtf8Window(bytes.length, offset_1, length);
   const end = offset_1 + length;
@@ -49,7 +32,7 @@ export function decodeUTF8(bytes: Readonly<Uint8Array>, offset?: number, length?
         const second = bytes[index];
         if (isUtf8Continuation(second)) {
           index++;
-          const codePoint = (((first >>> 0) & 0x1f) << 6) | ((second >>> 0) & 0x3f);
+          const codePoint = ((first & 0x1f) << 6) | (second & 0x3f);
           result +=
             ((codepoint: number): string | undefined =>
               Number.isInteger(codepoint) &&
@@ -79,7 +62,7 @@ export function decodeUTF8(bytes: Readonly<Uint8Array>, offset?: number, length?
       }
       const third = bytes[index];
       index++;
-      const codePoint = (((first >>> 0) & 0x0f) << 12) | (((second >>> 0) & 0x3f) << 6) | ((third >>> 0) & 0x3f);
+      const codePoint = ((first & 0x0f) << 12) | ((second & 0x3f) << 6) | (third & 0x3f);
       result +=
         ((codepoint: number): string | undefined =>
           Number.isInteger(codepoint) &&
@@ -111,11 +94,7 @@ export function decodeUTF8(bytes: Readonly<Uint8Array>, offset?: number, length?
       }
       const fourth = bytes[index];
       index++;
-      const codePoint =
-        (((first >>> 0) & 0x07) << 18) |
-        (((second >>> 0) & 0x3f) << 12) |
-        (((third >>> 0) & 0x3f) << 6) |
-        ((fourth >>> 0) & 0x3f);
+      const codePoint = ((first & 0x07) << 18) | ((second & 0x3f) << 12) | ((third & 0x3f) << 6) | (fourth & 0x3f);
       result +=
         ((codepoint: number): string | undefined =>
           Number.isInteger(codepoint) &&
@@ -133,11 +112,10 @@ export function decodeUTF8(bytes: Readonly<Uint8Array>, offset?: number, length?
 
 export function encodeUTF8(text: string): Uint8Array {
   const byteLength = measureUtf8(text);
-  const result = new Uint8Array(byteLength);
+  let result = new Uint8Array(byteLength);
   let outputIndex: number = 0;
-  for (const c of [...text]) {
-    let codePoint = c.codePointAt(0)!;
-    if (codePoint >= 0xd800 && codePoint <= 0xdfff) codePoint = 0xfffd;
+  for (const c of text) {
+    const codePoint = utf8ScalarValue(c);
     outputIndex = writeUtf8CodePoint(result, outputIndex, codePoint);
   }
   return result;
@@ -149,9 +127,8 @@ function isUtf8Continuation(byte_: number): boolean {
 
 function measureUtf8(text: string): number {
   let byteLength: number = 0;
-  for (const c of [...text]) {
-    let codePoint = c.codePointAt(0)!;
-    if (codePoint >= 0xd800 && codePoint <= 0xdfff) codePoint = 0xfffd;
+  for (const c of text) {
+    const codePoint = utf8ScalarValue(c);
     if (codePoint <= 0x7f) {
       byteLength++;
     } else if (codePoint <= 0x7ff) {

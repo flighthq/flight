@@ -1,4 +1,5 @@
 mod utf8;
+mod utf8_input;
 
 pub mod contract;
 

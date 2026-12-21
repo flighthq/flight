@@ -3,16 +3,9 @@
 
 use flight_entity::Uint8Array;
 
-const UTF8_REPLACEMENT_CHARACTER: char = '\u{FFFD}';
+use crate::utf8_input::{assert_utf8_window, utf8_scalar_value};
 
-fn assert_utf8_window(byte_length: usize, offset: usize, length: usize) {
-    if offset
-        .checked_add(length)
-        .map_or(true, |end| end > byte_length)
-    {
-        flight_entity::throw_range_error("decodeUTF8 window is outside the byte array");
-    }
-}
+const UTF8_REPLACEMENT_CHARACTER: char = '\u{FFFD}';
 
 pub fn decode_utf8(bytes: &Uint8Array, offset: Option<usize>, length: Option<usize>) -> String {
     let offset = offset.unwrap_or(0);
@@ -108,7 +101,7 @@ pub fn encode_utf8(text: &str) -> Box<Uint8Array> {
     let mut result = vec![0u8; byte_length];
     let mut output_index: usize = 0;
     for c in text.chars() {
-        let code_point = c as u32;
+        let code_point = utf8_scalar_value(c);
         output_index = write_utf8_code_point(&mut result, output_index, code_point);
     }
     return result.into_boxed_slice();
@@ -121,7 +114,7 @@ fn is_utf8_continuation(byte: u8) -> bool {
 fn measure_utf8(text: &str) -> usize {
     let mut byte_length: usize = 0;
     for c in text.chars() {
-        let code_point = c as u32;
+        let code_point = utf8_scalar_value(c);
         if code_point <= 0x7F {
             byte_length += 1;
         } else if code_point <= 0x7FF {
@@ -135,7 +128,7 @@ fn measure_utf8(text: &str) -> usize {
     return byte_length;
 }
 
-fn write_utf8_code_point(out: &mut [u8], offset: usize, code_point: u32) -> usize {
+fn write_utf8_code_point(out: &mut Uint8Array, offset: usize, code_point: u32) -> usize {
     let mut index = offset;
     if code_point <= 0x7F {
         out[index] = code_point as u8;
