@@ -124,6 +124,14 @@ impl DesktopWindow for SdlHost {
         if !self.state.is_alive_on_creator_thread() {
             return Some("SDL window is unavailable on this thread");
         }
+        #[cfg(target_os = "linux")]
+        if feature == PointerRectangle
+            && self
+                .desktop_handles()
+                .is_some_and(|h| h.is_x11() && !h.supports_x11_pointer_rectangle())
+        {
+            return Some("X11 pointer confinement requires XFixes regions");
+        }
         match feature {
             Move | Resize
                 if self

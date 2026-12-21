@@ -35,7 +35,8 @@ typedef int (*QueryFn)(void *, unsigned long, unsigned long *, unsigned long *, 
                        int *, unsigned *);
 
 /* Read the actual pointer position before any event pump can correct it. */
-static int check_confinement(FlightNativeWindow *window, FlightNativeWindowDescriptor lent) {
+static int check_confinement(FlightNativeEventLoop *loop, FlightNativeWindow *window,
+                             FlightNativeWindowDescriptor lent) {
   void *x11 = dlopen("libX11.so.6", RTLD_NOW | RTLD_LOCAL);
   CHECK(x11 != NULL);
   WarpFn warp = NULL;
@@ -54,6 +55,10 @@ static int check_confinement(FlightNativeWindow *window, FlightNativeWindowDescr
     warp(display, 0, lent.window, 0, 0, 0, 0, 20, 20);
     CHECK(query(display, lent.window, &root, &child, &rx, &ry, &x, &y, &mask));
     if (enabled) {
+      CHECK(x >= 2 && x < 10 && y >= 3 && y < 9);
+      CHECK(flight_pump_native_event_loop(loop, NULL) == 0u);
+      warp(display, 0, lent.window, 0, 0, 0, 0, 20, 20);
+      CHECK(query(display, lent.window, &root, &child, &rx, &ry, &x, &y, &mask));
       CHECK(x >= 2 && x < 10 && y >= 3 && y < 9);
     } else {
       CHECK(x == 20 && y == 20);
@@ -140,7 +145,7 @@ int main(void) {
   unsigned height = 0;
   CHECK(lent_window_geometry(&lent, &width, &height));
   CHECK(width == WIDTH && height == HEIGHT);
-  CHECK(check_confinement(window, lent) == 0);
+  CHECK(check_confinement(event_loop, window, lent) == 0);
 
   FlightNativeWindowDescriptor small;
   memset(&small, 0x5a, sizeof small);

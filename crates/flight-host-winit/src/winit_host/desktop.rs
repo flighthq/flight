@@ -119,6 +119,14 @@ impl DesktopWindow for WinitHost {
         if self.application.state.window().is_none() {
             return Some("winit window is unavailable");
         }
+        #[cfg(target_os = "linux")]
+        if feature == PointerRectangle
+            && self
+                .desktop_handles()
+                .is_some_and(|h| h.is_x11() && !h.supports_x11_pointer_rectangle())
+        {
+            return Some("X11 pointer confinement requires XFixes regions");
+        }
         match feature {
             Move | Resize
                 if self

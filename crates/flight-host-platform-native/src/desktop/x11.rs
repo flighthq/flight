@@ -157,6 +157,22 @@ impl DesktopHandles<'_> {
     }
 }
 
+fn pointer_shapes(display: *mut Display) -> Option<x11_dl::xfixes::Xlib> {
+    let fixes = x11_dl::xfixes::Xlib::open().ok()?;
+    let (mut major, mut minor) = (2, 0);
+    // SAFETY: the caller borrows the host display. Both version outputs are writable.
+    let available = unsafe { (fixes.XFixesQueryVersion)(display, &mut major, &raw mut minor) };
+    (available != 0 && major >= 2).then_some(fixes)
+}
+
+impl DesktopHandles<'_> {
+    pub fn supports_x11_pointer_rectangle(&self) -> bool {
+        parts(self)
+            .and_then(|(display, _)| pointer_shapes(display))
+            .is_some()
+    }
+}
+
 #[derive(Default)]
 pub struct PointerConstraint(Option<Window>);
 
@@ -177,6 +193,9 @@ impl PointerConstraint {
                 {
                     return false;
                 }
+                let Some(fixes) = pointer_shapes(display) else {
+                    return false;
+                };
                 let child = (x.XCreateWindow)(
                     display,
                     window,
@@ -191,6 +210,12 @@ impl PointerConstraint {
                     0,
                     null_mut(),
                 );
+                // The bounding shape confines motion. An empty input shape keeps the parent
+                // under the pointer, so SDL never releases the grab on a child crossing.
+                const SHAPE_INPUT: i32 = 2;
+                let empty = (fixes.XFixesCreateRegion)(display, null_mut(), 0);
+                (fixes.XFixesSetWindowShapeRegion)(display, child, SHAPE_INPUT, 0, 0, empty);
+                (fixes.XFixesDestroyRegion)(display, empty);
                 (x.XMapWindow)(display, child);
                 if (x.XGrabPointer)(
                     display,
