@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use flight_geometry::Rectangle;
-use flight_shape::ShapeScale9Mapper;
+use flight_shape::{ShapeScale9Grid, ShapeScale9Mapper};
 
 /// Builds the mapper for `bounds` and `scale9_grid` at the given scale (TS `buildWgpuScale9Mapper`);
 /// `None` for a non-positive scale or empty bounds.
@@ -32,6 +32,12 @@ pub fn build_wgpu_scale9_mapper(
     return Some(ShapeScale9Mapper {
         map_x: Arc::new(move |x: f64| to_scale9_position(x, gx, gw, bw, scale_x)),
         map_y: Arc::new(move |y: f64| to_scale9_position(y, gy, gh, bh, scale_y)),
+        grid: Some(ShapeScale9Grid {
+            x: gx,
+            y: gy,
+            width: gw,
+            height: gh,
+        }),
     });
 }
 

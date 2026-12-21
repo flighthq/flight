@@ -44,7 +44,28 @@ pub fn create_shape_scale9_mapper_from_grid(
     Some(ShapeScale9Mapper {
         map_x: axis(grid.x, grid.width, bounds.width, scale_x)?,
         map_y: axis(grid.y, grid.height, bounds.height, scale_y)?,
+        grid: Some(ShapeScale9Grid {
+            x: grid.x,
+            y: grid.y,
+            width: grid.width,
+            height: grid.height,
+        }),
     })
+}
+
+/// The registered nine-slice paint handlers by paint command key (TS
+/// `getScale9ShapePaintCommands`).
+// flight-lint: allow(conform-params) D5: the caller-owned registry replaces the TS module table
+pub fn get_scale9_shape_paint_commands(
+    state: &ShapeBoundsStateRef,
+) -> Vec<(String, Scale9ShapePaintRemap)> {
+    return state.read().unwrap().scale9_paint_commands.clone();
+}
+
+/// Whether the paint split strategy is installed (TS `hasScale9ShapePaintSplit`).
+// flight-lint: allow(conform-params) D5: the caller-owned registry replaces the TS module table
+pub fn has_scale9_shape_paint_split(state: &ShapeBoundsStateRef) -> bool {
+    return state.read().unwrap().scale9_paint_split.is_some();
 }
 
 fn map_number(out: &mut [ShapeCommandToken], index: usize, mapper: &Scale9Mapper) {
@@ -56,6 +77,9 @@ fn map_number(out: &mut [ShapeCommandToken], index: usize, mapper: &Scale9Mapper
 /// Rewrites a command stream through a nine-slice mapper (TS `mapScale9ShapeCommands`); `out` may
 /// alias `source`. A command outside the built-in vocabulary is remapped by the rule registered for
 /// it on `state` (the shape's caller-owned registry); with no state or no rule it keeps its arguments.
+/// When paint mapping is registered on `state` (`register_scale9_shape_paint_commands`), geometry
+/// under a gradient or texture paint is first split at the mapper's grid; otherwise paint passes
+/// through and `explain_scale9_shape_paint` says why.
 // flight-lint: allow(conform-params) D5: the caller-owned registry replaces the TS module table
 pub fn map_scale9_shape_commands(
     out: &mut Vec<ShapeCommandToken>,
@@ -63,10 +87,30 @@ pub fn map_scale9_shape_commands(
     mapper: &ShapeScale9Mapper,
     state: Option<&ShapeBoundsStateRef>,
 ) {
-    let remaps = state.map(|state| state.read().unwrap().scale9_commands.clone());
+    let (remaps, paint, paint_guard) = match state {
+        Some(state) => {
+            let guard = state.read().unwrap();
+            let paint = guard
+                .scale9_paint_split
+                .clone()
+                .map(|split| (split, guard.scale9_paint_commands.clone()));
+            (
+                Some(guard.scale9_commands.clone()),
+                paint,
+                guard.scale9_paint_guard.clone(),
+            )
+        }
+        None => (None, None, None),
+    };
+    if let (Some(paint_guard), Some(state)) = (paint_guard, state) {
+        paint_guard(source, mapper, state);
+    }
     if !std::ptr::eq(out.as_slice(), source) {
         out.clear();
         out.extend_from_slice(source);
+    }
+    if let Some((split, handlers)) = paint {
+        split(out, mapper, &handlers);
     }
     let mut index = 0;
     while index < out.len() {
@@ -204,6 +248,44 @@ fn remap_path_data(source: &[f64], verbs: &[f64], mapper: &ShapeScale9Mapper) ->
         }
     }
     return out;
+}
+
+/// Sets or clears the nine-slice paint handler for `key` (TS `setScale9ShapePaintCommand`).
+/// Applications register paint through `register_scale9_shape_paint_command`, which also installs
+/// the split.
+// flight-lint: allow(conform-params) D5: the caller-owned registry replaces the TS module table
+pub fn set_scale9_shape_paint_command(
+    state: &ShapeBoundsStateRef,
+    key: &str,
+    remap: Option<Scale9ShapePaintRemap>,
+) {
+    let mut guard = state.write().unwrap();
+    guard
+        .scale9_paint_commands
+        .retain(|(entry, _)| entry != key);
+    if let Some(remap) = remap {
+        guard.scale9_paint_commands.push((key.to_string(), remap));
+    }
+}
+
+/// Installs or clears the unmapped-paint guard (TS `setScale9ShapePaintGuard`), reached through
+/// `enable_scale9_shape_paint_guards`.
+// flight-lint: allow(conform-params) D5: the caller-owned registry replaces the TS module slot
+pub fn set_scale9_shape_paint_guard(
+    state: &ShapeBoundsStateRef,
+    guard: Option<Scale9ShapePaintGuard>,
+) {
+    state.write().unwrap().scale9_paint_guard = guard;
+}
+
+/// Installs or clears the paint split strategy (TS `setScale9ShapePaintSplit`). The mapper tests
+/// this one slot; while it is empty no slicing code is reachable.
+// flight-lint: allow(conform-params) D5: the caller-owned registry replaces the TS module slot
+pub fn set_scale9_shape_paint_split(
+    state: &ShapeBoundsStateRef,
+    split: Option<Scale9ShapePaintSplit>,
+) {
+    state.write().unwrap().scale9_paint_split = split;
 }
 
 /// Drops the rule registered for `key` (TS `unregisterScale9ShapeCommand`).

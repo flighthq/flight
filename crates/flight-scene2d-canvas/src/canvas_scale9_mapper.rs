@@ -35,6 +35,12 @@ pub fn build_canvas_scale9_mapper(
     return Some(ShapeScale9Mapper {
         map_x: Arc::new(move |x: f64| to_canvas_scale9_position(x, gx, gw, width, scale_x)),
         map_y: Arc::new(move |y: f64| to_canvas_scale9_position(y, gy, gh, height, scale_y)),
+        grid: Some(ShapeScale9Grid {
+            x: gx,
+            y: gy,
+            width: gw,
+            height: gh,
+        }),
     });
 }
 

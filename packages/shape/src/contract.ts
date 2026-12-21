@@ -1,5 +1,6 @@
 export * from './contract.shape-types.ts';
 export * from './compactStrokePath.ts';
+export * from './enableScale9ShapePaintGuards.ts';
 export * from './enableShapeBoundsGuards.ts';
 export * from './explainMorphShapeGradientEndpoints.ts';
 export * from './explainShapeTessellation.ts';
@@ -10,6 +11,7 @@ export * from './morphShapePaint.ts';
 export * from './registerDefaultShapeBoundsCommands.ts';
 export * from './scale9Shape.ts';
 export * from './scale9ShapeCommands.ts';
+export * from './scale9ShapePaint.ts';
 export * from './shape.ts';
 export * from './shapeBounds.ts';
 export * from './shapeBoundsRegistry.ts';

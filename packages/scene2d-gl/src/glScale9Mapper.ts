@@ -19,6 +19,7 @@ export function buildGlScale9Mapper(
   return {
     mapX: (x: number) => toScale9Position(x, gx, gw, bw, scaleX),
     mapY: (y: number) => toScale9Position(y, gy, gh, bh, scaleY),
+    grid: { x: gx, y: gy, width: gw, height: gh },
   };
 }
 

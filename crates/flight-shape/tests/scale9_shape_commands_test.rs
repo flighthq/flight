@@ -6,6 +6,14 @@ use flight_shape::contract::*;
 
 use crate::support::*;
 
+fn identity_mapper() -> ShapeScale9Mapper {
+    return ShapeScale9Mapper {
+        map_x: Arc::new(|x: f64| x),
+        map_y: Arc::new(|y: f64| y),
+        grid: None,
+    };
+}
+
 mod create_shape_scale9_mapper_from_grid {
     use super::*;
     use flight_geometry::create_rectangle;
@@ -39,6 +47,36 @@ mod create_shape_scale9_mapper_from_grid {
     }
 }
 
+mod get_scale9_shape_paint_commands {
+    use super::*;
+
+    #[test]
+    fn lists_the_paint_handlers_set_by_key() {
+        let state = create_shape_bounds_state();
+        let remap: Scale9ShapePaintRemap = Arc::new(|_, _, _| {});
+        set_scale9_shape_paint_command(&state, "vendorFill", Some(remap.clone()));
+        let commands = get_scale9_shape_paint_commands(&state);
+        assert_eq!(commands.len(), 1);
+        assert!(Arc::ptr_eq(&commands[0].1, &remap));
+        set_scale9_shape_paint_command(&state, "vendorFill", None);
+        assert!(get_scale9_shape_paint_commands(&state).is_empty());
+    }
+}
+
+mod has_scale9_shape_paint_split {
+    use super::*;
+
+    #[test]
+    fn reports_whether_a_split_strategy_is_installed() {
+        let state = create_shape_bounds_state();
+        assert!(!has_scale9_shape_paint_split(&state));
+        set_scale9_shape_paint_split(&state, Some(Arc::new(|_, _, _| {})));
+        assert!(has_scale9_shape_paint_split(&state));
+        set_scale9_shape_paint_split(&state, None);
+        assert!(!has_scale9_shape_paint_split(&state));
+    }
+}
+
 mod map_scale9_shape_commands {
     use super::*;
 
@@ -57,6 +95,7 @@ mod map_scale9_shape_commands {
         let mapper = ShapeScale9Mapper {
             map_x: Arc::new(|value: f64| value * 10.0),
             map_y: Arc::new(|value: f64| value * 100.0),
+            grid: None,
         };
         let mut out = Vec::new();
 
@@ -81,6 +120,7 @@ mod map_scale9_shape_commands {
         let mapper = ShapeScale9Mapper {
             map_x: Arc::new(|value: f64| value),
             map_y: Arc::new(|value: f64| value),
+            grid: None,
         };
         let mut out = Vec::new();
         map_scale9_shape_commands(&mut out, &source, &mapper, None);
@@ -100,6 +140,7 @@ mod map_scale9_shape_commands {
         let mapper = ShapeScale9Mapper {
             map_x: Arc::new(|value: f64| value + 1.0),
             map_y: Arc::new(|value: f64| value * 2.0),
+            grid: None,
         };
         let mut out = Vec::new();
         map_scale9_shape_commands(&mut out, &source, &mapper, None);
@@ -116,6 +157,7 @@ mod register_scale9_shape_command {
         let mapper = ShapeScale9Mapper {
             map_x: std::sync::Arc::new(|x| x * 10.0),
             map_y: std::sync::Arc::new(|y| y * 10.0),
+            grid: None,
         };
         let source = vec![string("vendor:dot"), number(2.0), number(3.0), number(4.0)];
         let mut out = Vec::new();
@@ -149,6 +191,7 @@ mod scale9_commands_source_parity {
         return ShapeScale9Mapper {
             map_x: Arc::new(move |value: f64| value * scale_x + offset_x),
             map_y: Arc::new(move |value: f64| value * scale_y + offset_y),
+            grid: None,
         };
     }
 
@@ -381,6 +424,104 @@ mod scale9_commands_source_parity {
     }
 }
 
+mod set_scale9_shape_paint_command {
+    use super::*;
+    use std::sync::Mutex;
+
+    #[test]
+    fn hands_the_split_its_handlers_without_slicing_anything_itself() {
+        let state = create_shape_bounds_state();
+        set_scale9_shape_paint_command(&state, "vendorFill", Some(Arc::new(|_, _, _| {})));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = seen.clone();
+        set_scale9_shape_paint_split(
+            &state,
+            Some(Arc::new(move |_out, _mapper, handlers| {
+                record
+                    .lock()
+                    .unwrap()
+                    .extend(handlers.iter().map(|(key, _)| key.clone()));
+            })),
+        );
+        let mut out = Vec::new();
+        let source = vec![string("vendorFill"), number(0.0)];
+        map_scale9_shape_commands(&mut out, &source, &identity_mapper(), Some(&state));
+        assert_eq!(*seen.lock().unwrap(), ["vendorFill"]);
+    }
+}
+
+mod set_scale9_shape_paint_guard {
+    use super::*;
+    use std::sync::Mutex;
+
+    #[test]
+    fn shows_the_guard_each_source_stream_before_mapping() {
+        let state = create_shape_bounds_state();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = seen.clone();
+        set_scale9_shape_paint_guard(
+            &state,
+            Some(Arc::new(
+                move |source: &[ShapeCommandToken],
+                      _: &ShapeScale9Mapper,
+                      _: &ShapeBoundsStateRef| {
+                    record.lock().unwrap().push(source[2].as_number().unwrap());
+                },
+            )),
+        );
+        let source = vec![string("moveTo"), number(2.0), number(1.0), number(2.0)];
+        let doubled = ShapeScale9Mapper {
+            map_x: Arc::new(|x: f64| x * 2.0),
+            ..identity_mapper()
+        };
+        let mut out = Vec::new();
+        map_scale9_shape_commands(&mut out, &source, &doubled, Some(&state));
+        set_scale9_shape_paint_guard(&state, None);
+        map_scale9_shape_commands(&mut out, &source, &doubled, Some(&state));
+        assert_eq!(*seen.lock().unwrap(), [1.0]);
+    }
+}
+
+mod set_scale9_shape_paint_split {
+    use super::*;
+
+    #[test]
+    fn runs_the_split_on_the_copied_stream_before_coordinates_are_mapped() {
+        let state = create_shape_bounds_state();
+        set_scale9_shape_paint_split(
+            &state,
+            Some(Arc::new(
+                |out: &mut Vec<ShapeCommandToken>,
+                 _: &ShapeScale9Mapper,
+                 _: &[(String, Scale9ShapePaintRemap)]| {
+                    out.extend([string("lineTo"), number(2.0), number(3.0), number(4.0)]);
+                },
+            )),
+        );
+        let tenfold = ShapeScale9Mapper {
+            map_x: Arc::new(|x: f64| x * 10.0),
+            ..identity_mapper()
+        };
+        let source = vec![string("moveTo"), number(2.0), number(1.0), number(2.0)];
+        let mut out = Vec::new();
+        map_scale9_shape_commands(&mut out, &source, &tenfold, Some(&state));
+        let values: Vec<Option<f64>> = out.iter().map(|token| token.as_number()).collect();
+        assert_eq!(
+            values,
+            [
+                None,
+                Some(2.0),
+                Some(10.0),
+                Some(2.0),
+                None,
+                Some(2.0),
+                Some(30.0),
+                Some(4.0)
+            ]
+        );
+    }
+}
+
 mod unregister_scale9_shape_command {
     use super::*;
 
@@ -396,6 +537,7 @@ mod unregister_scale9_shape_command {
         let mapper = ShapeScale9Mapper {
             map_x: std::sync::Arc::new(|x| x),
             map_y: std::sync::Arc::new(|y| y),
+            grid: None,
         };
         let source = vec![string("vendor:dot"), number(1.0), number(5.0)];
         let mut out = Vec::new();

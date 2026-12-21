@@ -2,8 +2,13 @@ import type { ShapeCommandToken } from './contract.shape-types.ts';
 import { createScale9Shape } from './scale9Shape.ts';
 import {
   createShapeScale9MapperFromGrid,
+  getScale9ShapePaintCommands,
+  hasScale9ShapePaintSplit,
   mapScale9ShapeCommands,
   registerScale9ShapeCommand,
+  setScale9ShapePaintCommand,
+  setScale9ShapePaintGuard,
+  setScale9ShapePaintSplit,
   unregisterScale9ShapeCommand,
 } from './scale9ShapeCommands.ts';
 import { readShapeCommandBuffer, writeShapeCommandBuffer } from './shapeCommandBuffer.ts';
@@ -34,6 +39,26 @@ describe('createShapeScale9MapperFromGrid', () => {
     expect(createShapeScale9MapperFromGrid(bounds, grid, 0, 1)).toBeNull();
     expect(createShapeScale9MapperFromGrid(bounds, grid, 1, NaN)).toBeNull();
     expect(createShapeScale9MapperFromGrid(bounds, { ...grid, width: 95 }, 1, 1)).toBeNull();
+  });
+});
+
+describe('getScale9ShapePaintCommands', () => {
+  it('lists the paint handlers set by key', () => {
+    const remap = (): void => {};
+    setScale9ShapePaintCommand('vendorFill', remap);
+    expect(getScale9ShapePaintCommands().get('vendorFill')).toBe(remap);
+    setScale9ShapePaintCommand('vendorFill', null);
+    expect(getScale9ShapePaintCommands().has('vendorFill')).toBe(false);
+  });
+});
+
+describe('hasScale9ShapePaintSplit', () => {
+  it('reports whether a split strategy is installed', () => {
+    expect(hasScale9ShapePaintSplit()).toBe(false);
+    setScale9ShapePaintSplit(() => {});
+    expect(hasScale9ShapePaintSplit()).toBe(true);
+    setScale9ShapePaintSplit(null);
+    expect(hasScale9ShapePaintSplit()).toBe(false);
   });
 });
 
@@ -154,6 +179,45 @@ describe('registerScale9ShapeCommand', () => {
     const mapped: ShapeCommandToken[] = ['vendor:dot', 2, 3, 4];
     mapScale9ShapeCommands(mapped, mapped, { mapX: (x) => x * 10, mapY: (y) => y * 10 });
     expect(mapped).toEqual(['vendor:dot', 2, 30, 40]);
+  });
+});
+
+describe('setScale9ShapePaintCommand', () => {
+  it('hands the split its handlers without slicing anything itself', () => {
+    const remap = (): void => {};
+    let seen: unknown = null;
+    setScale9ShapePaintCommand('vendorFill', remap);
+    setScale9ShapePaintSplit((_out, _mapper, handlers) => {
+      seen = handlers.get('vendorFill');
+    });
+    mapScale9ShapeCommands([], ['vendorFill', 0], { mapX: (x) => x, mapY: (y) => y });
+    setScale9ShapePaintSplit(null);
+    setScale9ShapePaintCommand('vendorFill', null);
+    expect(seen).toBe(remap);
+  });
+});
+
+describe('setScale9ShapePaintGuard', () => {
+  it('shows the guard each source stream before mapping', () => {
+    const source: ShapeCommandToken[] = ['moveTo', 2, 1, 2];
+    const seen: (readonly ShapeCommandToken[])[] = [];
+    setScale9ShapePaintGuard((stream) => seen.push(stream));
+    mapScale9ShapeCommands([], source, { mapX: (x) => x * 2, mapY: (y) => y });
+    setScale9ShapePaintGuard(null);
+    mapScale9ShapeCommands([], source, { mapX: (x) => x, mapY: (y) => y });
+    expect(seen).toEqual([['moveTo', 2, 1, 2]]);
+  });
+});
+
+describe('setScale9ShapePaintSplit', () => {
+  it('runs the split on the copied stream before coordinates are mapped', () => {
+    setScale9ShapePaintSplit((out) => {
+      out.push('lineTo', 2, 3, 4);
+    });
+    const out: ShapeCommandToken[] = [];
+    mapScale9ShapeCommands(out, ['moveTo', 2, 1, 2], { mapX: (x) => x * 10, mapY: (y) => y });
+    setScale9ShapePaintSplit(null);
+    expect(out).toEqual(['moveTo', 2, 10, 2, 'lineTo', 2, 30, 4]);
   });
 });
 

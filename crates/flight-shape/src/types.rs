@@ -361,11 +361,45 @@ pub type Scale9Mapper = Arc<dyn Fn(f64) -> f64 + Send + Sync>;
 pub type Scale9ShapeCommandRemap =
     Arc<dyn Fn(&mut [ShapeCommandToken], usize, &ShapeScale9Mapper) + Send + Sync>;
 
-/// Maps both axes of a nine-slice grid (TS `Scale9Mapper`'s mapX/mapY pair).
+/// Maps both axes of a nine-slice grid (TS `Scale9Mapper`'s mapX/mapY pair). `grid` is the grid
+/// in the commands' own coordinates when the mapper was built from one; paint mapping needs it to
+/// find the regions, and a mapper without it leaves paint unmapped.
 pub struct ShapeScale9Mapper {
     pub map_x: Scale9Mapper,
     pub map_y: Scale9Mapper,
+    pub grid: Option<ShapeScale9Grid>,
 }
+
+/// Composes a nine-slice region's transform into one paint command's paint matrix in place (TS
+/// `Scale9ShapePaintRemap`); the index is the command's first argument and the matrix maps the
+/// region from the commands' own coordinates to the sliced layout.
+pub type Scale9ShapePaintRemap =
+    Arc<dyn Fn(&mut [ShapeCommandToken], usize, &Matrix) + Send + Sync>;
+
+/// Rewrites a command stream so geometry under a registered paint is split at the grid and each
+/// piece carries its region's paint transform (TS `Scale9ShapePaintSplit`). Installed by paint
+/// registration; the stream stays in the commands' own coordinates.
+pub type Scale9ShapePaintSplit = Arc<
+    dyn Fn(&mut Vec<ShapeCommandToken>, &ShapeScale9Mapper, &[(String, Scale9ShapePaintRemap)])
+        + Send
+        + Sync,
+>;
+
+/// Why paint in a nine-slice command stream would be left unmapped (TS
+/// `Scale9ShapePaintExplanation`): `complete` when every paint command has a registered handler, the
+/// split strategy is installed, and the mapper names its grid.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Scale9ShapePaintExplanation {
+    pub complete: bool,
+    pub missing_grid: bool,
+    pub missing_split: bool,
+    pub unmapped_paint_keys: Vec<String>,
+}
+
+/// The opt-in unmapped-paint guard (TS `Scale9ShapePaintGuard`), given each stream the mapper is
+/// about to map with the mapper and the registry it maps under.
+pub type Scale9ShapePaintGuard =
+    Arc<dyn Fn(&[ShapeCommandToken], &ShapeScale9Mapper, &ShapeBoundsStateRef) + Send + Sync>;
 
 /// The bounds-contribution cursor (TS `ShapeCommandArgumentCursor`).
 pub trait ShapeCommandArgumentCursor {
@@ -440,6 +474,13 @@ pub struct ShapeBoundsState {
     pub(crate) revision: u32,
     /// Nine-slice remaps for commands outside the built-in vocabulary, by key.
     pub(crate) scale9_commands: Vec<(String, Scale9ShapeCommandRemap)>,
+    /// Nine-slice paint handlers by paint command key.
+    pub(crate) scale9_paint_commands: Vec<(String, Scale9ShapePaintRemap)>,
+    /// The unmapped-paint guard; empty unless enabled.
+    pub(crate) scale9_paint_guard: Option<Scale9ShapePaintGuard>,
+    /// The paint split strategy; empty unless paint mapping is registered, so geometry-only
+    /// mapping reaches no slicing code.
+    pub(crate) scale9_paint_split: Option<Scale9ShapePaintSplit>,
 }
 
 /// A shared caller-owned bounds state, so shapes, registries and guards see one registry.

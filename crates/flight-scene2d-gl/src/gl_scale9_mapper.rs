@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use flight_geometry::Rectangle;
-use flight_shape::ShapeScale9Mapper;
+use flight_shape::{ShapeScale9Grid, ShapeScale9Mapper};
 
 // flight-lint: allow(f64) 2D geometry, logical sizes and the device pixel ratio are f64 CPU values (Task Q); they narrow once into f32 GL uniforms, instance floats and the f32 canvas-host and text-layout lanes
 pub fn build_gl_scale9_mapper(
@@ -26,6 +26,12 @@ pub fn build_gl_scale9_mapper(
     return Some(ShapeScale9Mapper {
         map_x: Arc::new(move |x: f64| to_scale9_position(x, gx, gw, bw, scale_x)),
         map_y: Arc::new(move |y: f64| to_scale9_position(y, gy, gh, bh, scale_y)),
+        grid: Some(ShapeScale9Grid {
+            x: gx,
+            y: gy,
+            width: gw,
+            height: gh,
+        }),
     });
 }
 

@@ -5578,6 +5578,7 @@ shape: appendShapeRoundedRectangleWithCornerRadii(shape: Shape, x: number, y: nu
 shape: appendShapeTangentArcTo(shape: Shape, x1: number, y1: number, x2: number, y2: number, radius: number): void
 shape: applyAnimationClipToMorphShape(clip: Readonly<AnimationClip>, time: number): void
 shape: applyMorphShapeAnimationSample(sampled: Readonly<ArrayLike<number>>, channel: Readonly<AnimationChannel>): boolean
+shape: areScale9ShapePaintGuardsEnabled(): boolean
 shape: areShapeBoundsGuardsEnabled(): boolean
 shape: clearShapeBoundsCommands(): void
 shape: clearShapeCommands(shape: Shape): void
@@ -5607,11 +5608,14 @@ shape: defaultShapeBoundsLineStyle(context, command): void
 shape: defaultShapeBoundsLineTo(context, command): void
 shape: defaultShapeBoundsMoveTo(context, command): void
 shape: defaultShapeBoundsQuadraticCurveTo(context, command): void
+shape: disableScale9ShapePaintGuards(): void
 shape: disableShapeBoundsGuards(): void
+shape: enableScale9ShapePaintGuards(logState: LogState, nowMs: number): void
 shape: enableShapeBoundsGuards(logState: LogState, nowMs: number): void
 shape: expandShapeDrawTriangles(out: ShapeCommandToken[], commands: readonly ShapeCommandToken[], argumentIndex: number): void
 shape: expandShapeDrawTrianglesCommands(out: ShapeCommandToken[], source: readonly ShapeCommandToken[]): void
 shape: explainMorphShapeGradientEndpoints(start: Readonly<MorphShapeGradientEndpoint>, end: Readonly<MorphShapeGradientEndpoint>): MorphShapeGradientEndpointExplanation
+shape: explainScale9ShapePaint(commands: readonly ShapeCommandToken[], mapper: Readonly<Scale9Mapper>): Scale9ShapePaintExplanation
 shape: explainShapeBounds(source: Readonly<Shape>, mode: ShapeBoundsMode = 'ink'): ShapeBoundsExplanation
 shape: explainShapeTessellation(commands: readonly ShapeCommandToken[], strokePathTessellationEnabled = false): ShapeTessellationExplanation
 shape: getMorphShapeGradientEndpointIssue(start: Readonly<MorphShapeGradientEndpoint>, end: Readonly<MorphShapeGradientEndpoint>): number
@@ -5633,6 +5637,8 @@ shape: normalizeShapeStrokeMiterLimit(miterLimit: number): number
 shape: normalizeShapeStrokeWidth(width: number): number
 shape: readShapeCommandBuffer(out: ShapeCommandToken[], source: ArrayLike<number>, textures: readonly Texture[] = []): boolean
 shape: registerDefaultShapeBoundsCommands(): void
+shape: registerScale9ShapePaintCommand(key: string, remap: Scale9ShapePaintRemap): void
+shape: registerScale9ShapePaintCommands(): void
 shape: registerShapeBoundsCommand<K extends ShapeCommandKey>(command: ShapeBoundsCommand<K>): void
 shape: registerShapeDrawTriangles(): void
 shape: restoreMorphShapePaintBindings(shape: MorphShape, snapshot: MorphShapeBindingSnapshot<MorphShapePaintBinding>): boolean
@@ -5642,6 +5648,7 @@ shape: saveMorphShapePaintBindings(shape: MorphShape): MorphShapeBindingSnapshot
 shape: saveMorphShapePathBindings(shape: MorphShape): MorphShapeBindingSnapshot<MorphShapePathBinding> | null
 shape: setMorphShapePrimaryMorph(shape: MorphShape, morph: Readonly<PathMorph>): boolean
 shape: setMorphShapeProgress(shape: MorphShape, progress: number): void
+shape: unregisterScale9ShapePaintCommand(key: string): void
 shape: unregisterShapeBoundsCommand(key: string): void
 shape: writeShapeCommandBuffer(out: Float64Array, source: readonly ShapeCommandToken[], textures: readonly Texture[] = []): number
 shape: writeShapeGeometryCommandEnd(out: { x: number; y: number }, currentX: number, currentY: number, name: string, commands: readonly ShapeCommandToken[], argumentIndex: number): boolean

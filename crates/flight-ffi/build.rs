@@ -19361,7 +19361,7 @@ pub unsafe extern "C" fn flight_create_shape_scale9_mapper(map_x_fn: Option<exte
     let x_context = context.clone();
     let map_x: flight_sdk::shape::contract::Scale9Mapper = std::sync::Arc::new(move |value| map_x_fn(x_context.ctx(), value));
     let map_y: flight_sdk::shape::contract::Scale9Mapper = std::sync::Arc::new(move |value| map_y_fn(context.ctx(), value));
-    Box::into_raw(Box::new(flight_sdk::ShapeScale9Mapper { map_x, map_y }))
+    Box::into_raw(Box::new(flight_sdk::ShapeScale9Mapper { map_x, map_y, grid: None }))
 }
 #[doc = "flight-ffi contract|Creates a caller-owned shape geometry end at (0, 0) for flight_write_shape_geometry_command_end. Release it with flight_free_shape_geometry_end."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_shape_geometry_end|flight_sdk::shape::contract::ShapeGeometryEnd"]

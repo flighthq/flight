@@ -2,6 +2,8 @@ mod support;
 
 #[path = "compact_stroke_path_test.rs"]
 mod flight_shape_compact_stroke_path_test;
+#[path = "enable_scale9_shape_paint_guards_test.rs"]
+mod flight_shape_enable_scale9_shape_paint_guards_test;
 #[path = "enable_shape_bounds_guards_test.rs"]
 mod flight_shape_enable_shape_bounds_guards_test;
 #[path = "explain_morph_shape_gradient_endpoints_test.rs"]
@@ -20,6 +22,8 @@ mod flight_shape_morph_shape_test;
 mod flight_shape_register_default_shape_bounds_commands_test;
 #[path = "scale9_shape_commands_test.rs"]
 mod flight_shape_scale9_shape_commands_test;
+#[path = "scale9_shape_paint_test.rs"]
+mod flight_shape_scale9_shape_paint_test;
 #[path = "scale9_shape_test.rs"]
 mod flight_shape_scale9_shape_test;
 #[path = "shape_bounds_registry_test.rs"]

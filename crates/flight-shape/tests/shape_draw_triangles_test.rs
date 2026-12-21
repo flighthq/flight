@@ -332,6 +332,7 @@ mod map_scale9_shape_draw_triangles {
         let mapper = ShapeScale9Mapper {
             map_x: Arc::new(|x| x * 10.0),
             map_y: Arc::new(|y| y + 1.0),
+            grid: None,
         };
         map_scale9_shape_draw_triangles(&mut out, 2, &mapper);
         same(
@@ -359,6 +360,7 @@ mod register_shape_draw_triangles {
         let mapper = ShapeScale9Mapper {
             map_x: Arc::new(|x| x * 2.0),
             map_y: Arc::new(|y| y * 2.0),
+            grid: None,
         };
         let mut out = Vec::new();
         map_scale9_shape_commands(&mut out, &source, &mapper, Some(&state));
