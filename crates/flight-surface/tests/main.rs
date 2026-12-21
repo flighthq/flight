@@ -17,6 +17,8 @@ mod flight_surface_canvas_text_raster_test;
 mod flight_surface_host_explain_test;
 #[path = "surface_display_test.rs"]
 mod flight_surface_surface_display_test;
+#[path = "surface_fit_test.rs"]
+mod flight_surface_surface_fit_test;
 #[path = "surface_test.rs"]
 mod flight_surface_surface_test;
 #[path = "types_test.rs"]

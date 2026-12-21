@@ -14,6 +14,8 @@ export type {
   HostWgpuSurfaceCapability,
   NativeSurfaceHandle,
   Surface,
+  SurfaceFit,
+  SurfaceFitMode,
   SurfaceWithContext,
   SurfaceRuntime,
   SurfaceWithAcquisition,

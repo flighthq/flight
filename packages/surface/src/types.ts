@@ -153,3 +153,19 @@ export interface SurfaceWithAcquisition<Acquisition, Brand extends string> exten
   readonly __brand: Brand;
   readonly acquisition: Acquisition;
 }
+
+// Where content of a given size lands inside a container it is fitted to, in container units (CSS
+// pixels for a web page). `x` and `y` are the content's top-left corner relative to the container's, and
+// negative under 'cover' where the content overflows; `scale` is container units per content unit.
+export interface SurfaceFit {
+  height: number;
+  scale: number;
+  width: number;
+  x: number;
+  y: number;
+}
+
+// How computeSurfaceFit scales content into a container, keeping its aspect ratio and centring it:
+// 'contain' shows all of it with bars on two sides (letterbox), 'cover' fills the container and crops the
+// overflowing sides.
+export type SurfaceFitMode = 'contain' | 'cover';

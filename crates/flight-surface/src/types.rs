@@ -139,6 +139,29 @@ pub struct HostCanvasCapability {
     pub set_text_raster: Option<Arc<dyn Fn(&SurfaceRef, &CanvasTextRaster) -> bool + Send + Sync>>,
 }
 
+/// Where content of a given size lands inside a container it is fitted to, in container units (TS
+/// `SurfaceFit`). `x` and `y` are the content's top-left corner relative to the container's, negative
+/// under `Cover` where the content overflows; `scale` is container units per content unit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(C)]
+pub struct SurfaceFit {
+    pub height: f32,
+    pub scale: f32,
+    pub width: f32,
+    pub x: f32,
+    pub y: f32,
+}
+
+/// How [`compute_surface_fit`](crate::compute_surface_fit) scales content into a container, keeping
+/// its aspect ratio and centring it (TS `SurfaceFitMode`): `Contain` shows all of it with bars on two
+/// sides, `Cover` fills the container and crops the overflowing sides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum SurfaceFitMode {
+    Contain,
+    Cover,
+}
+
 /// How a canvas rasterizes the text it fills (TS `CanvasTextRaster`). Positioning off snaps each
 /// glyph's pen to a whole device pixel; on, a glyph between pixels rasterizes at its fraction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

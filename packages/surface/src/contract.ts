@@ -4,5 +4,6 @@ export * from './canvasTextRaster.ts';
 export * from './glSurface.ts';
 export * from './surface.ts';
 export * from './surfaceDisplay.ts';
+export * from './surfaceFit.ts';
 export * from './wgpuSurface.ts';
 export * from './windowRenderState.ts';

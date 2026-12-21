@@ -7,6 +7,7 @@ export {
 } from './contract.ts';
 export { createGlSurface, createGlSurfaceFromNativeHandle, destroyGlSurface } from './contract.ts';
 export { createWgpuSurface, createWgpuSurfaceFromNativeHandle, destroyWgpuSurface } from './contract.ts';
+export { computeSurfaceFit, createSurfaceFit } from './contract.ts';
 export { resizeSurface, setSurfaceDisplaySize } from './contract.ts';
 export type {
   CanvasSurface,
@@ -22,6 +23,8 @@ export type {
   HostWgpuSurfaceCapability,
   NativeSurfaceHandle,
   Surface,
+  SurfaceFit,
+  SurfaceFitMode,
   SurfaceWithContext,
   SurfaceRuntime,
   SurfaceWithAcquisition,
