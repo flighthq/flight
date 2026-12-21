@@ -1,4 +1,4 @@
-//! flight-compiler: rust-only
+//! flight-compiler: target-native
 //! flight-compiler: string-union PlatformEndianness PlatformEngine PlatformKind PlatformName=exact PlatformRuntime
 //! flight-compiler: string-union-value PlatformName Web "web"
 //! flight-compiler: string-union-value PlatformName Windows "windows"
