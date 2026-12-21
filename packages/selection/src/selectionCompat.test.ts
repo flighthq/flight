@@ -34,8 +34,8 @@ import {
   toggleNodeSelection,
   updateMarqueeSelection,
 } from './contract.ts';
+import type { SelectionModifierState } from './contract.ts';
 import { rustTestSupport as crate } from './rustTestSupport.ts';
-import type { SelectionModifierState } from './selectionCompatTypes.ts';
 
 function modifiers(altKey: boolean, ctrlKey: boolean, metaKey: boolean, shiftKey: boolean): SelectionModifierState {
   return { altKey, ctrlKey, metaKey, shiftKey };
