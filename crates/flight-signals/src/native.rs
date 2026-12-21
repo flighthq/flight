@@ -17,6 +17,7 @@ pub struct SignalPayloadRef<'a> {
 }
 
 /// Borrows a typed signal payload as a type-erased token without allocating or copying it.
+// flight-lint: allow(conform-extra) native adapters relay one type-erased payload token; TS slots already receive untyped values
 pub fn erase_signal_payload<T: 'static>(payload: &T) -> SignalPayloadRef<'_> {
     return SignalPayloadRef { value: payload };
 }
@@ -26,6 +27,7 @@ pub fn erase_signal_payload<T: 'static>(payload: &T) -> SignalPayloadRef<'_> {
 /// Returns `false` without invoking the signal emitter when the token was created from a different
 /// payload type. This check lets native adapters share one erased callback carrier while retaining
 /// the type safety of every `Signal<T>` instantiation.
+// flight-lint: allow(conform-extra) native relay of a type-erased payload token; TS emitSignal already takes any payload
 pub fn emit_erased_signal<T: 'static>(signal: &Signal<T>, payload: &SignalPayloadRef<'_>) -> bool {
     let Some(payload) = payload.value.downcast_ref::<T>() else {
         return false;
@@ -38,6 +40,7 @@ pub fn emit_erased_signal<T: 'static>(signal: &Signal<T>, payload: &SignalPayloa
 ///
 /// This is the type-erased counterpart of [`emit_signal_safe`]: it preserves the snapshot dispatch
 /// semantics while keeping the native relay token checked against `T` before any slot is invoked.
+// flight-lint: allow(conform-extra) native relay of a type-erased payload token; TS emitSignalSafe already takes any payload
 pub fn emit_erased_signal_safe<T: 'static>(
     signal: &Signal<T>,
     payload: &SignalPayloadRef<'_>,
@@ -64,6 +67,7 @@ pub fn get_signal_slot_count<T>(signal: &Signal<T>) -> usize {
 /// This is the ownership operation for native adapters that must keep observing emitter installs
 /// and teardown performed through the owning entity. The alias still receives a fresh entity
 /// runtime, as every newly constructed entity value must.
+// flight-lint: allow(conform-extra) D5: native owner-backed handles share one emission cell; a TS signal is shared by reference
 pub fn retain_signal<T>(signal: &Signal<T>) -> Signal<T> {
     return Signal {
         emit: signal.emit.clone(),
