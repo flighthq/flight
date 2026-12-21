@@ -6,6 +6,20 @@ use std::sync::Arc;
 
 use flight_geometry::contract::*;
 
+mod get_geometry_pool_release_guard {
+    use super::*;
+
+    #[test]
+    fn returns_the_installed_release_callback_until_it_is_removed() {
+        assert!(get_geometry_pool_release_guard().is_none());
+        let guard: GeometryPoolReleaseGuard = Arc::new(|_| {});
+        set_geometry_pool_release_guard(Some(guard.clone()));
+        assert!(Arc::ptr_eq(&get_geometry_pool_release_guard().unwrap(), &guard));
+        set_geometry_pool_release_guard(None);
+        assert!(get_geometry_pool_release_guard().is_none());
+    }
+}
+
 mod set_geometry_pool_release_guard {
     use super::*;
 

@@ -20,7 +20,7 @@ pub enum GeometryPoolReleaseFunction {
 
 pub type GeometryPoolReleaseGuard = Arc<dyn Fn(GeometryPoolReleaseFunction) + Send + Sync>;
 
-pub(crate) fn get_geometry_pool_release_guard() -> Option<GeometryPoolReleaseGuard> {
+pub fn get_geometry_pool_release_guard() -> Option<GeometryPoolReleaseGuard> {
     return GEOMETRY_POOL_RELEASE_GUARD.with(|slot| slot.borrow().clone());
 }
 
