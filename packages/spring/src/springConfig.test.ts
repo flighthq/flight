@@ -13,6 +13,13 @@ import {
 } from './contract.ts';
 import type { SpringConfig } from './contract.ts';
 
+describe('bouncyPreset', () => {
+  it('has expected values', () => {
+    expect(SpringPresetBouncy.dampingRatio).toEqual(0.35);
+    expect(SpringPresetBouncy.frequency).toEqual(2);
+  });
+});
+
 describe('createSpringConfig', () => {
   it('stores frequency and damping ratio verbatim', () => {
     const config = createSpringConfig(2.5, 0.4);
@@ -26,18 +33,6 @@ describe('createSpringConfig', () => {
     const zero = createSpringConfig(0, 0);
     expect(zero.frequency).toEqual(0);
     expect(zero.dampingRatio).toEqual(0);
-  });
-  it('bouncy preset has expected values', () => {
-    expect(SpringPresetBouncy.dampingRatio).toEqual(0.35);
-    expect(SpringPresetBouncy.frequency).toEqual(2);
-  });
-  it('gentle preset has expected values', () => {
-    expect(SpringPresetGentle.dampingRatio).toEqual(0.8);
-    expect(SpringPresetGentle.frequency).toEqual(1.5);
-  });
-  it('stiff preset has expected values', () => {
-    expect(SpringPresetStiff.dampingRatio).toEqual(1);
-    expect(SpringPresetStiff.frequency).toEqual(4);
   });
   it('presets can be customized by copy without changing the shared profile', () => {
     let customized = { ...SpringPresetGentle };
@@ -66,6 +61,13 @@ describe('createSpringConfigFromPhysical', () => {
   });
 });
 
+describe('gentlePreset', () => {
+  it('has expected values', () => {
+    expect(SpringPresetGentle.dampingRatio).toEqual(0.8);
+    expect(SpringPresetGentle.frequency).toEqual(1.5);
+  });
+});
+
 describe('initializeSpringConfig', () => {
   it('matches create and overwrites existing values', () => {
     let out: SpringConfig = { dampingRatio: 99, frequency: 99 };
@@ -73,5 +75,12 @@ describe('initializeSpringConfig', () => {
     const expected = createSpringConfig(6, 0.75);
     expect(out.frequency).toEqual(expected.frequency);
     expect(out.dampingRatio).toEqual(expected.dampingRatio);
+  });
+});
+
+describe('stiffPreset', () => {
+  it('has expected values', () => {
+    expect(SpringPresetStiff.dampingRatio).toEqual(1);
+    expect(SpringPresetStiff.frequency).toEqual(4);
   });
 });

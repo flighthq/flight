@@ -12,3 +12,4 @@ mod flight_spring_spring_config_test;
 mod flight_spring_spring_precision_native_test;
 #[path = "spring_test.rs"]
 mod flight_spring_spring_test;
+mod spring_preset_test;

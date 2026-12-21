@@ -8,7 +8,7 @@ import { createSpring, createSpringConfig, updateSpring } from './contract.ts';
 function assertAccumulatedClose(actual: number, expected: number, digits: number, evaluations: number): void {
   const diff = Math.abs(actual - expected);
   const tsBound = 0.5 * Math.pow(10, -digits);
-  const limit = Math.max(tsBound, evaluations * Math.pow(2, -23) * Math.max(Math.abs(expected), 1));
+  const limit = Math.max(tsBound, evaluations * Number.EPSILON * Math.max(Math.abs(expected), 1));
   expect(diff <= limit, `expected ${expected}, got ${actual} (diff: ${diff}, limit: ${limit})`).toBe(true);
 }
 

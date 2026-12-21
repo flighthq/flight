@@ -3,6 +3,7 @@ mod spring;
 mod spring2d;
 mod spring3d;
 mod spring_config;
+mod spring_preset;
 
 pub mod contract;
 

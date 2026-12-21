@@ -6,3 +6,4 @@ pub use super::spring::*;
 pub use super::spring_config::*;
 pub use super::spring2d::*;
 pub use super::spring3d::*;
+pub use super::spring_preset::*;
