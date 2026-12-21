@@ -6,7 +6,9 @@
 use std::num::NonZeroU64;
 use std::sync::Arc;
 
-use flight_effects::{CustomShaderEffect, CustomShaderUniformValue, Effect};
+use flight_effects::{
+    CustomShaderEffect, CustomShaderUniformValue, Effect, resolve_custom_shader_effect_bitmap_input,
+};
 use flight_registry::{KindMap, with_kind_map_entry};
 use flight_render_wgpu::{
     WgpuBindGroupRecord, WgpuCommandRecord, WgpuCustomShaderEffectSource,
@@ -379,7 +381,9 @@ fn get_custom_shader_views(
                 .find(|(key, _)| key == name)?;
             let texture = bind_wgpu_bitmap_texture(
                 state,
-                &effect.oriented_bitmap_input(name, bitmap).read().unwrap(),
+                &resolve_custom_shader_effect_bitmap_input(effect, name, bitmap)
+                    .read()
+                    .unwrap(),
                 None,
                 None,
                 None,

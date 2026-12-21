@@ -46,6 +46,65 @@ pub fn initialize_custom_shader_effect(out: &mut CustomShaderEffect) {
     initialize_effect(out, "CustomShaderEffect");
 }
 
+/// Returns the bitmap a sampler reads: the source itself, or for a `flip-y` sampler one mirrored
+/// copy per sampler, reused while the source keeps its identity and refreshed when its version
+/// changes. The source bitmap is never modified.
+pub fn resolve_custom_shader_effect_bitmap_input(
+    effect: &CustomShaderEffect,
+    name: &str,
+    bitmap: &Ref<Bitmap>,
+) -> Ref<Bitmap> {
+    if !effect
+        .bitmap_input_orientations
+        .iter()
+        .flatten()
+        .any(|(key, value)| key == name && value == "flip-y")
+    {
+        return bitmap.clone();
+    }
+    let source = bitmap.read().unwrap();
+    let id = flight_entity::get_entity_id(&*source);
+    let mut cache = effect.flipped_inputs.write().unwrap();
+    if let Some((previous, result)) = cache.get(name) {
+        if *previous == id && result.read().unwrap().version == source.version {
+            return result.clone();
+        }
+    }
+    let (previous, result) = cache.entry(name.to_string()).or_insert_with(|| {
+        (
+            id,
+            Arc::new(RwLock::new(flight_bitmap::clone_bitmap(&source))),
+        )
+    });
+    if *previous != id {
+        *previous = id;
+        *result = Arc::new(RwLock::new(flight_bitmap::clone_bitmap(&source)));
+    }
+    let result = result.clone();
+    let mut flipped = result.write().unwrap();
+    if flipped.data.len() != source.data.len() {
+        flipped.data = source.data.clone();
+    }
+    flipped.width = source.width;
+    flipped.height = source.height;
+    flipped.alpha_type = source.alpha_type;
+    flipped.format = source.format;
+    flipped.gamut = source.gamut;
+    let stride = source.width as usize * 4;
+    if stride != 0 {
+        for (dest, row) in flipped
+            .data
+            .chunks_exact_mut(stride)
+            .zip(source.data.chunks_exact(stride).rev())
+        {
+            dest.copy_from_slice(row);
+        }
+    }
+    flipped.version = source.version;
+    drop(flipped);
+    return result;
+}
+
 pub fn set_custom_shader_effect_bitmap_input(
     out: &Ref<CustomShaderEffect>,
     name: &str,
@@ -78,61 +137,6 @@ pub fn set_custom_shader_effect_bitmap_input_flip_y(
         entries.push((name.to_string(), "flip-y".to_string()));
     } else {
         effect.flipped_inputs.write().unwrap().remove(name);
-    }
-}
-
-impl CustomShaderEffect {
-    /// Reuse one mirrored bitmap per sampler and source. A version change refreshes the pixels.
-    pub fn oriented_bitmap_input(&self, name: &str, bitmap: &Ref<Bitmap>) -> Ref<Bitmap> {
-        if !self
-            .bitmap_input_orientations
-            .iter()
-            .flatten()
-            .any(|(key, value)| key == name && value == "flip-y")
-        {
-            return bitmap.clone();
-        }
-        let source = bitmap.read().unwrap();
-        let id = flight_entity::get_entity_id(&*source);
-        let mut cache = self.flipped_inputs.write().unwrap();
-        if let Some((previous, result)) = cache.get(name) {
-            if *previous == id && result.read().unwrap().version == source.version {
-                return result.clone();
-            }
-        }
-        let (previous, result) = cache.entry(name.to_string()).or_insert_with(|| {
-            (
-                id,
-                Arc::new(RwLock::new(flight_bitmap::clone_bitmap(&source))),
-            )
-        });
-        if *previous != id {
-            *previous = id;
-            *result = Arc::new(RwLock::new(flight_bitmap::clone_bitmap(&source)));
-        }
-        let result = result.clone();
-        let mut flipped = result.write().unwrap();
-        if flipped.data.len() != source.data.len() {
-            flipped.data = source.data.clone();
-        }
-        flipped.width = source.width;
-        flipped.height = source.height;
-        flipped.alpha_type = source.alpha_type;
-        flipped.format = source.format;
-        flipped.gamut = source.gamut;
-        let stride = source.width as usize * 4;
-        if stride != 0 {
-            for (dest, row) in flipped
-                .data
-                .chunks_exact_mut(stride)
-                .zip(source.data.chunks_exact(stride).rev())
-            {
-                dest.copy_from_slice(row);
-            }
-        }
-        flipped.version = source.version;
-        drop(flipped);
-        result
     }
 }
 

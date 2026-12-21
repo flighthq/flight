@@ -1,11 +1,16 @@
 //! flight-compiler: target-native
 
 use flight_bitmap::{create_bitmap, share_bitmap};
+use std::sync::{Arc, Mutex};
+
+use flight_bitmap::Bitmap;
 use flight_effects::{
     CustomShaderEffect, create_custom_shader_effect, set_custom_shader_effect_bitmap_input,
-    set_custom_shader_effect_uniform_number, set_custom_shader_effect_uniform_numbers,
+    set_custom_shader_effect_bitmap_input_flip_y, set_custom_shader_effect_uniform_number,
+    set_custom_shader_effect_uniform_numbers,
 };
 use flight_effects_wgpu::*;
+use flight_entity::Ref;
 use flight_render_wgpu::*;
 
 use crate::support::*;
@@ -43,6 +48,22 @@ fn custom_fragment(@location(0) uv: vec2f) -> @location(0) vec4f {
 }
 "#;
 
+const TWO_INPUT_EFFECT: &str = r#"
+@group(1) @binding(0) var scene: texture_2d<f32>;
+@group(1) @binding(1) var scene_sampler: sampler;
+@group(1) @binding(2) var mask: texture_2d<f32>;
+@group(1) @binding(3) var mask_sampler: sampler;
+@group(1) @binding(4) var plain: texture_2d<f32>;
+@group(1) @binding(5) var plain_sampler: sampler;
+
+@fragment
+fn custom_fragment(@location(0) uv: vec2f) -> @location(0) vec4f {
+    return textureSample(scene, scene_sampler, uv)
+        + textureSample(mask, mask_sampler, uv)
+        + textureSample(plain, plain_sampler, uv);
+}
+"#;
+
 const WIDE_EFFECT: &str = r#"
 struct Uniforms {
     values: array<vec4f, 20>,
@@ -75,6 +96,34 @@ fn draw(state: &mut WgpuRenderState, effect: &CustomShaderEffect) {
             effect,
         );
     });
+}
+
+// Rows of every 1x2 texture upload, top row first as written.
+fn recorded_two_row_uploads(records: &Arc<Mutex<Vec<WgpuCommandRecord>>>) -> Vec<[[u8; 4]; 2]> {
+    return records
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|record| match record {
+            WgpuCommandRecord::WriteTexture(write) if write.size[0] == 1 && write.size[1] == 2 => {
+                let stride = write.bytes_per_row.unwrap_or(4) as usize;
+                let row =
+                    |start: usize| -> [u8; 4] { write.data[start..start + 4].try_into().unwrap() };
+                Some([row(0), row(stride)])
+            }
+            _ => None,
+        })
+        .collect();
+}
+
+// A 1x2 bitmap with distinct rows, so the uploaded row order shows whether it was flipped.
+fn two_row_bitmap(top: [u8; 4], bottom: [u8; 4]) -> Ref<Bitmap> {
+    let bitmap = share_bitmap(create_bitmap(1, 2, Some(0)));
+    let mut data = bitmap.write().unwrap();
+    data.data[0..4].copy_from_slice(&top);
+    data.data[4..8].copy_from_slice(&bottom);
+    drop(data);
+    return bitmap;
 }
 
 mod create_wgpu_custom_shader_effect_bindings {
@@ -237,6 +286,47 @@ mod register_wgpu_custom_shader_source {
             .map(|set| set.offsets[0])
             .collect();
         assert_eq!(offsets, [0, 512]);
+    }
+
+    #[test]
+    fn uploads_a_flip_y_sampler_bottom_row_first_and_leaves_other_samplers_top_row_first() {
+        let mut state = create_wgpu_render_state_for_test(None);
+        register_wgpu_custom_shader_effect(&mut state);
+        let mut bindings = create_wgpu_custom_shader_effect_bindings(0);
+        set_wgpu_custom_shader_effect_bitmap_binding(&mut bindings, "mask");
+        set_wgpu_custom_shader_effect_bitmap_binding(&mut bindings, "plain");
+        register_wgpu_custom_shader_source(&mut state, "rows", TWO_INPUT_EFFECT, &bindings)
+            .unwrap();
+        let effect = create_custom_shader_effect();
+        effect.write().unwrap().shader_key = "rows".to_string();
+        // Red over blue for the flipped sampler, green over yellow for the plain one.
+        let mask = two_row_bitmap([255, 0, 0, 255], [0, 0, 255, 255]);
+        let plain = two_row_bitmap([0, 255, 0, 255], [255, 255, 0, 255]);
+        set_custom_shader_effect_bitmap_input(&effect, "mask", &mask);
+        set_custom_shader_effect_bitmap_input(&effect, "plain", &plain);
+        set_custom_shader_effect_bitmap_input_flip_y(&effect, "mask", true);
+        let records = record_test_commands(&state);
+
+        draw(&mut state, &effect.read().unwrap());
+
+        let uploads = recorded_two_row_uploads(&records);
+        assert!(
+            uploads.contains(&[[0, 0, 255, 255], [255, 0, 0, 255]]),
+            "{uploads:?}"
+        );
+        assert!(
+            uploads.contains(&[[0, 255, 0, 255], [255, 255, 0, 255]]),
+            "{uploads:?}"
+        );
+        assert!(
+            !uploads.contains(&[[255, 0, 0, 255], [0, 0, 255, 255]]),
+            "{uploads:?}"
+        );
+        assert_eq!(recorded_draws(&records).len(), 1);
+        assert_eq!(
+            mask.read().unwrap().data[..],
+            [255, 0, 0, 255, 0, 0, 255, 255]
+        );
     }
 }
 

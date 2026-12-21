@@ -20,6 +20,16 @@ fn custom_shader_effect(shader_key: &str) -> Ref<CustomShaderEffect> {
     return effect;
 }
 
+// A 1x2 bitmap with distinct rows, so the uploaded row order shows whether it was flipped.
+fn two_row_bitmap(top: [u8; 4], bottom: [u8; 4]) -> Ref<flight_bitmap::Bitmap> {
+    let bitmap = flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(1, 2, Some(0)));
+    let mut data = bitmap.write().unwrap();
+    data.data[0..4].copy_from_slice(&top);
+    data.data[4..8].copy_from_slice(&bottom);
+    drop(data);
+    return bitmap;
+}
+
 mod apply_custom_shader_effect_to_gl {
     use std::collections::HashMap;
 
@@ -28,9 +38,13 @@ mod apply_custom_shader_effect_to_gl {
         apply_custom_shader_effect_to_gl, register_gl_custom_shader_source,
     };
 
+    use flight_effects::{
+        set_custom_shader_effect_bitmap_input, set_custom_shader_effect_bitmap_input_flip_y,
+    };
+
     use super::*;
     use crate::gl_test_helper::{
-        clear_calls, draws, last_uniform, make_state, make_texture_target,
+        calls_with, clear_calls, draws, last_uniform, make_state, make_texture_target,
     };
 
     #[test]
@@ -78,6 +92,48 @@ mod apply_custom_shader_effect_to_gl {
         assert_eq!(recorded[0].textures[0], source.texture.0.get() as i32);
         assert_ne!(recorded[0].textures[1], 0);
         assert_eq!(last_uniform("u_mask"), vec![1.0]);
+    }
+
+    #[test]
+    fn uploads_a_flip_y_sampler_bottom_row_first_and_leaves_other_samplers_top_row_first() {
+        let mut state = make_state();
+        let source = make_texture_target(&state, 8.0, 8.0);
+        let dest = make_texture_target(&state, 8.0, 8.0);
+        register_gl_custom_shader_source(&mut state, "ripple", FRAGMENT_SRC);
+        let effect = custom_shader_effect("ripple");
+        // Red over blue for the flipped sampler, green over yellow for the plain one.
+        let mask = two_row_bitmap([255, 0, 0, 255], [0, 0, 255, 255]);
+        let plain = two_row_bitmap([0, 255, 0, 255], [255, 255, 0, 255]);
+        set_custom_shader_effect_bitmap_input(&effect, "u_mask", &mask);
+        set_custom_shader_effect_bitmap_input(&effect, "u_plain", &plain);
+        set_custom_shader_effect_bitmap_input_flip_y(&effect, "u_mask", true);
+        clear_calls();
+
+        apply_custom_shader_effect_to_gl(&mut state, &source, &dest, &effect.read().unwrap())
+            .unwrap();
+
+        let uploads: Vec<Vec<u8>> = calls_with("tex_image_2d")
+            .into_iter()
+            .chain(calls_with("tex_sub_image_2d"))
+            .map(|call| call.bytes)
+            .filter(|bytes| bytes.len() == 8)
+            .collect();
+        assert!(
+            uploads.contains(&vec![0, 0, 255, 255, 255, 0, 0, 255]),
+            "{uploads:?}"
+        );
+        assert!(
+            uploads.contains(&vec![0, 255, 0, 255, 255, 255, 0, 255]),
+            "{uploads:?}"
+        );
+        assert!(
+            !uploads.contains(&vec![255, 0, 0, 255, 0, 0, 255, 255]),
+            "{uploads:?}"
+        );
+        assert_eq!(
+            mask.read().unwrap().data[..],
+            [255, 0, 0, 255, 0, 0, 255, 255]
+        );
     }
 }
 

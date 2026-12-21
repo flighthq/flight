@@ -9,7 +9,9 @@
 
 use std::sync::Arc;
 
-use flight_effects::{CustomShaderEffect, CustomShaderUniformValue, Effect};
+use flight_effects::{
+    CustomShaderEffect, CustomShaderUniformValue, Effect, resolve_custom_shader_effect_bitmap_input,
+};
 use flight_registry::with_kind_map_entry;
 use flight_render_gl::{
     GlRenderState, GlTextureRenderTarget, bind_gl_bitmap_texture, draw_gl_fullscreen_pass,
@@ -105,7 +107,9 @@ pub fn apply_custom_shader_effect_to_gl(
             };
             let texture = bind_gl_bitmap_texture(
                 state,
-                &effect.oriented_bitmap_input(name, bitmap).read().unwrap(),
+                &resolve_custom_shader_effect_bitmap_input(effect, name, bitmap)
+                    .read()
+                    .unwrap(),
                 None,
                 None,
                 false,

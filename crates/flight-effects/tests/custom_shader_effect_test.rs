@@ -4,6 +4,13 @@ use std::collections::HashMap;
 
 use super::*;
 
+// A 1x2 bitmap whose rows differ, so a vertical flip is visible: red over blue.
+fn two_row_bitmap() -> Ref<flight_bitmap::Bitmap> {
+    let bitmap = flight_bitmap::share_bitmap(flight_bitmap::create_bitmap(1, 2, Some(0xff0000ff)));
+    bitmap.write().unwrap().data[4..8].copy_from_slice(&[0, 0, 255, 255]);
+    return bitmap;
+}
+
 mod create_custom_shader_effect {
     use super::*;
 
@@ -49,6 +56,72 @@ mod initialize_custom_shader_effect {
     }
 }
 
+mod resolve_custom_shader_effect_bitmap_input {
+    use super::*;
+
+    #[test]
+    fn uses_the_source_directly_unless_the_sampler_requests_a_flip() {
+        let effect = create_custom_shader_effect();
+        let bitmap = two_row_bitmap();
+        set_custom_shader_effect_bitmap_input_flip_y(&effect, "other", true);
+        let resolved =
+            resolve_custom_shader_effect_bitmap_input(&effect.read().unwrap(), "mask", &bitmap);
+        assert!(Arc::ptr_eq(&resolved, &bitmap));
+    }
+
+    #[test]
+    fn reverses_rows_and_reuses_one_copy_until_the_source_version_changes() {
+        let effect = create_custom_shader_effect();
+        let bitmap = two_row_bitmap();
+        set_custom_shader_effect_bitmap_input_flip_y(&effect, "mask", true);
+        let flipped =
+            resolve_custom_shader_effect_bitmap_input(&effect.read().unwrap(), "mask", &bitmap);
+        assert!(!Arc::ptr_eq(&flipped, &bitmap));
+        assert_eq!(
+            flipped.read().unwrap().data[..],
+            [0, 0, 255, 255, 255, 0, 0, 255]
+        );
+        assert_eq!(
+            bitmap.read().unwrap().data[..],
+            [255, 0, 0, 255, 0, 0, 255, 255]
+        );
+
+        bitmap.write().unwrap().data[4..8].copy_from_slice(&[0, 255, 0, 255]);
+        let unchanged =
+            resolve_custom_shader_effect_bitmap_input(&effect.read().unwrap(), "mask", &bitmap);
+        assert!(Arc::ptr_eq(&unchanged, &flipped));
+        assert_eq!(
+            flipped.read().unwrap().data[..],
+            [0, 0, 255, 255, 255, 0, 0, 255]
+        );
+
+        bitmap.write().unwrap().version += 1;
+        let refreshed =
+            resolve_custom_shader_effect_bitmap_input(&effect.read().unwrap(), "mask", &bitmap);
+        assert!(Arc::ptr_eq(&refreshed, &flipped));
+        assert_eq!(
+            flipped.read().unwrap().data[..],
+            [0, 255, 0, 255, 255, 0, 0, 255]
+        );
+    }
+
+    #[test]
+    fn mirrors_a_new_source_bound_to_the_same_sampler() {
+        let effect = create_custom_shader_effect();
+        set_custom_shader_effect_bitmap_input_flip_y(&effect, "mask", true);
+        let first = two_row_bitmap();
+        resolve_custom_shader_effect_bitmap_input(&effect.read().unwrap(), "mask", &first);
+        let second = two_row_bitmap();
+        second.write().unwrap().data[0..4].copy_from_slice(&[0, 255, 0, 255]);
+        let flipped =
+            resolve_custom_shader_effect_bitmap_input(&effect.read().unwrap(), "mask", &second);
+        assert_eq!(
+            flipped.read().unwrap().data[..],
+            [0, 0, 255, 255, 0, 255, 0, 255]
+        );
+    }
+}
+
 mod set_custom_shader_effect_bitmap_input {
     use super::*;
 
@@ -73,6 +146,30 @@ mod set_custom_shader_effect_bitmap_input {
         assert!(std::sync::Arc::ptr_eq(&inputs[0].1, &replacement));
         assert_eq!(inputs[1].0, "u_other");
         assert!(std::sync::Arc::ptr_eq(&inputs[1].1, &other));
+    }
+}
+
+mod set_custom_shader_effect_bitmap_input_flip_y {
+    use super::*;
+
+    #[test]
+    fn selects_and_clears_the_flip_for_one_sampler_only() {
+        let effect = create_custom_shader_effect();
+        let bitmap = two_row_bitmap();
+        set_custom_shader_effect_bitmap_input_flip_y(&effect, "mask", true);
+        set_custom_shader_effect_bitmap_input_flip_y(&effect, "mask", true);
+        assert_eq!(
+            effect.read().unwrap().bitmap_input_orientations,
+            Some(vec![("mask".to_string(), "flip-y".to_string())])
+        );
+        set_custom_shader_effect_bitmap_input_flip_y(&effect, "mask", false);
+        let resolved =
+            resolve_custom_shader_effect_bitmap_input(&effect.read().unwrap(), "mask", &bitmap);
+        assert!(Arc::ptr_eq(&resolved, &bitmap));
+        assert_eq!(
+            effect.read().unwrap().bitmap_input_orientations,
+            Some(vec![])
+        );
     }
 }
 
