@@ -284,7 +284,7 @@ describe('setGizmoSelectionOutlineColor', () => {
     setGizmoSelectionOutlineColor(context.state, 0x12345680);
     updateGizmo(context.state);
     const outline = getNodeChildByName(getGizmoRoot(context.overlay), 'GizmoSelectionOutline') as Shape;
-    expect(outline.data.commands).toEqual(expect.arrayContaining([0x123456, 0x80 / 0xff]));
+    expect(outline.data.commands).toContain(0x12345680);
   });
 });
 
@@ -478,7 +478,7 @@ describe('updateGizmo', () => {
     setGizmoSelectionOutlineEnabled(context.state, true);
     updateGizmo(context.state);
     expect(outline.visible).toBe(true);
-    expect(outline.data.commands).toEqual(expect.arrayContaining([0x123456, 0x80 / 0xff]));
+    expect(outline.data.commands).toContain(0x12345680);
   });
 
   it('cancels an active bracket when switching directly between transform modes', () => {

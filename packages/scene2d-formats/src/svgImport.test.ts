@@ -549,7 +549,7 @@ describe('createScene2DFromSvgDocument', () => {
     const gradientShape = getNodeChildAt(symbol, 0) as Shape;
     const gradientCommandIndex = gradientShape.data.commands.indexOf('beginGradientFill');
     expect(gradientCommandIndex).toBeGreaterThanOrEqual(0);
-    expect(gradientShape.data.commands[gradientCommandIndex + 3]).toEqual([0xff0000ff, 0x0000ffff]);
+    expect(gradientShape.data.commands[gradientCommandIndex + 3]).toEqual([0xff0000ff, 0x0000ff80]);
 
     const text = getNodeChildAt(root, 1) as TextLabel;
     expect(text.kind).toBe(TextLabelKind);
