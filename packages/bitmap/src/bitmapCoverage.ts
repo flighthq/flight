@@ -5,7 +5,7 @@ import type { Bitmap } from './types.ts';
  * Returns the fraction of pixels (0..1) that differ from `backgroundColor` by more than
  * `channelTolerance` on at least one RGBA channel. This is the "did anything render" signal: a blank
  * frame (the whole bitmap still the clear colour, or fully transparent) returns ~0; a populated
- * frame returns a meaningful fraction. `backgroundColor` is a packed 0xRRGGBBAA value — pass the
+ * frame returns a meaningful fraction. `backgroundColor` is a packed 0xRRGGBBAA value (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`) — pass the
  * render state's clear colour. `channelTolerance` (0..255) absorbs antialiasing fringe around the
  * cleared edges so a genuinely empty frame does not creep above zero.
  */

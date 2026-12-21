@@ -700,7 +700,8 @@ export function setQuadBatchInstanceRange(
   for (let k = 0; k < len; k++) data.transforms[dst + k] = source[k];
 }
 
-// Sets one instance's compact multiply-only tint. The material-data array is allocated on first use,
+// Sets one instance's compact multiply-only tint, `rgba`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`).
+// The material-data array is allocated on first use,
 // so an untinted batch carries no per-item array or datum. Invalid indices are ignored.
 export function setQuadBatchInstanceTint(target: QuadBatch, index: number, rgba: number): void {
   const data = target.data;

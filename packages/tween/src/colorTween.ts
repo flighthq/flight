@@ -6,7 +6,8 @@ import type { Tween, TweenManager, TweenOptions } from './types.ts';
 type ColorComponents = { b: number; g: number; r: number };
 
 /**
- * Tween a packed 0xRRGGBB color property on target.
+ * Tween a 24-bit 0xRRGGBB color property on target. Unlike Flight's packed 0xRRGGBBAA colors, the
+ * value has no alpha byte; `getColorRgb` from `@flighthq/color` takes the 0xRRGGBB part of a packed color.
  * Components are interpolated in float space; the composed value written on each
  * update is always a rounded integer.
  */

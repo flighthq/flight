@@ -418,6 +418,7 @@ export function setRichTextBackground(source: RichText, value: boolean): void {
   invalidateNodeLocalContent(source);
 }
 
+/** Sets the background fill color, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). */
 export function setRichTextBackgroundColor(source: RichText, value: number): void {
   if (source.data.backgroundColor === value) return;
   source.data.backgroundColor = value;
@@ -430,6 +431,7 @@ export function setRichTextBorder(source: RichText, value: boolean): void {
   invalidateNodeLocalContent(source);
 }
 
+/** Sets the border color, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). */
 export function setRichTextBorderColor(source: RichText, value: number): void {
   if (source.data.borderColor === value) return;
   source.data.borderColor = value;
@@ -552,6 +554,10 @@ export function setRichTextString(source: RichText, value: string): void {
   emitTextFieldChange(source, previousText);
 }
 
+/**
+ * Sets the text color used where no format range sets one, a packed 0xRRGGBBAA color
+ * (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`).
+ */
 export function setRichTextTextColor(source: RichText, value: number): void {
   if (source.data.textColor === value) return;
   source.data.textColor = value;

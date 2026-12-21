@@ -51,8 +51,8 @@ export function applyBitmapColorScaleBias(
 }
 
 /**
- * Tests each pixel of `source` and writes `color` into `dest` where the test
- * passes, or optionally copies the source pixel where it fails. The tested size
+ * Tests each pixel of `source` and writes `color` (packed 0xRRGGBBAA; build one with `packColor` or `packOpaqueColor` from `@flighthq/color`)
+ * into `dest` where the test passes, or optionally copies the source pixel where it fails. The tested size
  * is the overlap of the two regions. Returns the number of pixels that passed.
  *
  * The comparison is performed on the full packed 0xRRGGBBAA pixel value under

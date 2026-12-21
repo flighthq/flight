@@ -234,7 +234,8 @@ export function setTilemapTiles(
   if (signals !== null) signals.onTilesChanged.emit([offsetColumn, offsetRow, width, height]);
 }
 
-// Sets one tile's compact multiply-only tint. The material-data array is allocated on first use, so
+// Sets one tile's compact multiply-only tint, `rgba`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`).
+// The material-data array is allocated on first use, so
 // an untinted tilemap remains allocation-free. Invalid coordinates are ignored.
 export function setTilemapTileTint(tilemap: Tilemap, column: number, row: number, rgba: number): void {
   const data = tilemap.data;

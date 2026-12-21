@@ -45,13 +45,16 @@ export function appendShapeArc(
   invalidateContent(shape);
 }
 
-/** Begins a fill with packed 0xRRGGBBAA. The stroke persists across fills. */
+/**
+ * Begins a fill with `color`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). The stroke persists
+ * across fills.
+ */
 export function appendShapeBeginFill(shape: Shape, color: number): void {
   shape.data.commands.push('beginFill', 1, color);
   invalidateContent(shape);
 }
 
-/** Begins a gradient fill with packed 0xRRGGBBAA stops. */
+/** Begins a gradient fill. Each of `colors` is a packed 0xRRGGBBAA stop color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). */
 export function appendShapeBeginGradientFill(
   shape: Shape,
   gradientType: GradientType,
@@ -237,7 +240,10 @@ export function appendShapeEndStroke(shape: Shape): void {
   invalidateContent(shape);
 }
 
-/** Sets a gradient stroke with packed 0xRRGGBBAA stops. It persists across fills until changed or ended. */
+/**
+ * Sets a gradient stroke. Each of `colors` is a packed 0xRRGGBBAA stop color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`).
+ * It persists across fills until changed or ended.
+ */
 export function appendShapeLineGradientStyle(
   shape: Shape,
   thickness: number,
@@ -271,7 +277,7 @@ export function appendShapeLineGradientStyle(
 }
 
 /**
- * Sets a stroke with packed 0xRRGGBBAA color. It persists across fills until
+ * Sets a stroke with `color`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). It persists across fills until
  * changed or ended by appendShapeEndStroke. Nonpositive widths render at one unit.
  */
 export function appendShapeLineStyle(

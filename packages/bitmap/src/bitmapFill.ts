@@ -5,8 +5,8 @@ import type { Bitmap, BitmapRegion } from './types.ts';
 let _floodFillVisited: Uint8Array | null = null;
 
 /**
- * Fills the rectangular `dest` region with a packed RGBA `color`. Pixels of the
- * region that fall outside the bitmap are skipped.
+ * Fills the rectangular `dest` region with `color`, a packed 0xRRGGBBAA color
+ * (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). Pixels of the region that fall outside the bitmap are skipped.
  */
 export function fillBitmapRectangle(dest: Readonly<BitmapRegion>, color: number): void {
   const bitmapOffsets = CHANNEL_OFFSETS[dest.bitmap.format];
@@ -39,8 +39,9 @@ export function fillBitmapRectangle(dest: Readonly<BitmapRegion>, color: number)
 }
 
 /**
- * Flood-fills a connected region of `out` starting at `(x, y)`. Uses a
- * module-level visited buffer that grows as needed and is reused across calls.
+ * Flood-fills a connected region of `out` starting at `(x, y)` with `color`, a packed 0xRRGGBBAA
+ * color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). Uses a module-level visited buffer that grows as needed and is
+ * reused across calls.
  */
 export function floodFillBitmap(out: Bitmap, x: number, y: number, color: number): void {
   const outOffsets = CHANNEL_OFFSETS[out.format];

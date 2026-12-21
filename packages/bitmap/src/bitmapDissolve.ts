@@ -15,7 +15,7 @@ import type { BitmapRegion } from './types.ts';
  * in the region's dimensions.
  *
  * When `source` is the same region as `dest` (same bitmap and identical
- * bounds), dissolved pixels are set to `fillColor` (packed `0xRRGGBBAA`);
+ * bounds), dissolved pixels are set to `fillColor` (packed `0xRRGGBBAA`; build one with `packColor` or `packOpaqueColor` from `@flighthq/color`);
  * otherwise each is copied from the matching pixel in
  * `source` and `fillColor` is ignored. Pixels that fall outside the bitmap are
  * clipped but still consume a step of the sequence.

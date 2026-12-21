@@ -60,6 +60,10 @@ export function convertBitmapAlphaType(out: Bitmap, target: AlphaType): void {
   invalidateBitmap(out);
 }
 
+/**
+ * Creates a `width` x `height` bitmap filled with `color`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`).
+ * The default 0 is transparent black.
+ */
 export function createBitmap(width: number, height: number, color: number = 0): Bitmap {
   const out = allocateEntity<Bitmap>();
   initializeBitmap(out, width, height, color);

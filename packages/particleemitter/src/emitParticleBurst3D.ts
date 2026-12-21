@@ -15,6 +15,11 @@ const PARTICLE_TRANSFORM_STRIDE = 4;
 const PARTICLE_SPAWN_OFFSET = new Float32Array(2);
 const TWO_PI = Math.PI * 2;
 
+/**
+ * Emits `count` particles at once at (`x`, `y`, `z`), the 3D counterpart of `emitParticleBurst2D`.
+ * Returns the number spawned. `tint` (packed 0xRRGGBBAA, optional; build one with `packColor` or `packOpaqueColor` from `@flighthq/color`) multiplies
+ * each particle's config-derived spawn color and alpha.
+ */
 export function emitParticleBurst3D(
   emitter: ParticleEmitter3D,
   state: ParticleEmitterState,

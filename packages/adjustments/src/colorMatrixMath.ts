@@ -20,7 +20,8 @@
 export const COLOR_MATRIX_LENGTH = 20;
 
 /**
- * Evaluates `matrix` against a packed `0xRRGGBBAA` color. Useful for previews and tests; pure
+ * Evaluates `matrix` against a packed `0xRRGGBBAA` color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). Useful for previews and
+ * tests; pure
  * math, no surface operations. Input bytes are normalized before applying the matrix; the result is
  * clamped to 0–1 and repacked as `0xRRGGBBAA`.
  */
@@ -114,8 +115,8 @@ export function createColorBalanceColorMatrix(
 }
 
 /**
- * Returns a color matrix that tints toward `packedRgba` (0xRRGGBBAA) by `amount` (0 = original,
- * 1 = solid tint color). Allocates a new array.
+ * Returns a color matrix that tints toward `packedRgba` (packed 0xRRGGBBAA; build one with `packColor` or `packOpaqueColor` from `@flighthq/color`) by
+ * `amount` (0 = original, 1 = solid tint color). Allocates a new array.
  */
 export function createColorMatrixFromTint(packedRgba: number, amount: number): Float32Array {
   const tr = (((packedRgba >>> 24) & 0xff) / 255) * amount;

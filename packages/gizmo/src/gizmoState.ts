@@ -232,6 +232,7 @@ export function setGizmoPivot<NodeType extends NodeAny>(state: GizmoState<NodeTy
   getGizmoRuntime(state).pivot = pivot;
 }
 
+/** Sets the selection outline's `color`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). */
 export function setGizmoSelectionOutlineColor<NodeType extends NodeAny>(
   state: GizmoState<NodeType>,
   color: number,

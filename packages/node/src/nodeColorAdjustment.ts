@@ -48,7 +48,10 @@ export function setNodeColorAdjustments<Fields extends object>(
   invalidateNodeAppearance(source);
 }
 
-/** Replaces the complete stack with one packed-RGBA tint adjustment. */
+/**
+ * Replaces the complete stack with one tint adjustment by `tint`, a packed 0xRRGGBBAA color
+ * (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`).
+ */
 export function setNodeColorAdjustmentsTint<Fields extends object>(source: Node<Fields>, tint: number): void {
   setNodeColorAdjustments(source, [createTintAdjustment(tint)]);
 }

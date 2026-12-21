@@ -43,6 +43,7 @@ export function getBitmapPixelRgb(source: Readonly<Bitmap>, x: number, y: number
   );
 }
 
+/** Writes `color`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`), to pixel (`x`, `y`). */
 export function setBitmapPixel(out: Bitmap, x: number, y: number, color: number): void {
   const outOffsets = CHANNEL_OFFSETS[out.format];
   const i = (y * out.width + x) * 4;
@@ -53,6 +54,10 @@ export function setBitmapPixel(out: Bitmap, x: number, y: number, color: number)
   invalidateBitmap(out);
 }
 
+/**
+ * Writes the red, green and blue of `color`, a 24-bit 0xRRGGBB value, to pixel (`x`, `y`), keeping the
+ * pixel's alpha. `getColorRgb` from `@flighthq/color` takes the 0xRRGGBB part of a packed 0xRRGGBBAA color.
+ */
 export function setBitmapPixelRgb(out: Bitmap, x: number, y: number, color: number): void {
   const outOffsets = CHANNEL_OFFSETS[out.format];
   const i = (y * out.width + x) * 4;

@@ -9,7 +9,7 @@ import type { BitmapRegion } from './types.ts';
  * bounding rectangle of those pixels in bitmap-absolute coordinates, or `null`
  * if none match. Region pixels outside the bitmap are skipped.
  *
- * The comparison is performed on the full packed 0xRRGGBBAA pixel value. To
+ * The comparison is performed on the full packed 0xRRGGBBAA pixel value (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). To
  * match by a subset of channels, supply a `mask` that isolates the relevant
  * bytes — e.g. 0xffffff00 to ignore alpha.
  */

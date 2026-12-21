@@ -141,6 +141,7 @@ export function pushStatusBarStyleEntry(
   return handle;
 }
 
+/** Sets the status bar background to `color`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). */
 export function setStatusBarColor(
   hostStatusBarColor: Readonly<HostStatusBarColorCapability>,
   color: number,

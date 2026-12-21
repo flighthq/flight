@@ -242,7 +242,8 @@ export function reserveInstancedMesh(target: InstancedMesh, capacity: number): v
 }
 
 /**
- * Sets the packed RGBA color of instance `index`, allocating the per-instance color array on first
+ * Sets the color of instance `index` to `color`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`),
+ * allocating the per-instance color array on first
  * use (so an untinted batch carries none). No-ops when `index` is out of range (`[0, instanceCount)`)
  * — use `appendInstancedMeshInstance` to add an instance before coloring it.
  */

@@ -4,6 +4,10 @@ import type { EntityConstruction } from '@flighthq/entity/contract';
 import { initializeColorMatrixAdjustment } from './colorMatrixAdjustment.ts';
 import type { TintAdjustment } from './types.ts';
 
+/**
+ * Creates a multiply tint by `rgba`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`): each channel is
+ * scaled by that byte / 255, so 0xffffffff leaves content unchanged.
+ */
 export function createTintAdjustment(rgba: number): TintAdjustment {
   const out = allocateEntity<TintAdjustment>();
   initializeTintAdjustment(out, rgba);

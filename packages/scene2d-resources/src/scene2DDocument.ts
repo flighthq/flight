@@ -6,6 +6,10 @@ import type { Node2D, Scene2DSlotReference } from '@flighthq/scene2d/contract';
 
 import type { Scene2DDocument } from './types/Scene2DDocument.ts';
 
+/**
+ * Creates a scene document over `root`. `backgroundColor` is the authored stage color, a packed 0xRRGGBBAA
+ * color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`), or null when the source declares none.
+ */
 export function createScene2DDocument(
   root: Node2D,
   slots: Scene2DSlotReference[] = [],
