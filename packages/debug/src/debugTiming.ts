@@ -31,7 +31,7 @@ export function beginDebugSpan(
  */
 export function endDebugSpan(logState: Readonly<LogStateRef>, nowMs: number, timer: Readonly<LogTimer> | null): number {
   if (timer === null) {
-    return -1.0;
+    return -1;
   }
   return endLogTimer(logState, nowMs, timer);
 }
@@ -51,19 +51,18 @@ export function markDebugFrame(
   if (!isDebugEnabled(state)) {
     return;
   }
-  const frame = (() => {
+  let frame;
+  {
     const matchValue = label;
     if (matchValue !== undefined) {
       const label = matchValue;
-      return String(label);
+      frame = label;
     } else {
-      return (() => {
-        let current = state!;
-        current.frameNumber += 1;
-        return current.frameNumber;
-      })();
+      let current = state;
+      current.frameNumber++;
+      frame = current.frameNumber;
     }
-  })();
+  }
   const data: Record<string, unknown> = {};
   data['frame'] = frame;
   logDebug(logState, nowMs, data, channel);
@@ -84,19 +83,19 @@ export function measureDebugSpan<T>(
   fn: () => T,
   channel: string | null = null,
 ): T {
-  const timer = beginDebugSpan(state, clock(), name, channel ?? null) ?? undefined;
+  const timer = beginDebugSpan(state, clock(), name, channel ?? null);
   let value: T | undefined = undefined;
   try {
     (() => {
       value = fn();
     })();
   } catch (error) {
-    if (timer !== undefined) {
+    if (timer !== null) {
       endDebugSpan(logState, clock(), timer ?? null);
     }
     throw error;
   }
-  if (timer !== undefined) {
+  if (timer !== null) {
     endDebugSpan(logState, clock(), timer ?? null);
   }
   return value!;

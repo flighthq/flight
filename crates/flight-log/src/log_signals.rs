@@ -1,3 +1,6 @@
+//! flight-compiler: target-native
+//! TypeScript allocates its own signal entity and binds the sink to its signal objects.
+
 use std::sync::Arc;
 
 use flight_signals::{create_signal, emit_signal};

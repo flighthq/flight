@@ -38,7 +38,6 @@ import {
 } from './contract.ts';
 
 describe('contractReExports', () => {
-  // Rust-only: native constructors match the existing owned allocators
   it('exposes all color from kelvin functions', () => {
     const _color = colorFromKelvin(6500);
   });

@@ -68,3 +68,5 @@ export function releaseClipRegionToPool(clip: ClipRegion): void {
 const clipRegionStateStateStore = /* @__PURE__ */ new WeakMap<Readonly<ClipRegionState>, ClipRegionRuntime>();
 
 export { clipRegionStateStateStore };
+
+export type { ClipRegionState };

@@ -54,7 +54,7 @@ mod disable_debug {
             "before".into(),
             Some("render".to_string()),
         );
-        assert_eq!(entries(&memory).len(), 1);
+        assert_eq!(logged_entries(&memory).len(), 1);
 
         disable_debug(&state, &log_state);
         log(
@@ -64,7 +64,7 @@ mod disable_debug {
             "after".into(),
             Some("render".to_string()),
         );
-        assert_eq!(entries(&memory).len(), 1);
+        assert_eq!(logged_entries(&memory).len(), 1);
     }
 
     #[test]
@@ -199,7 +199,7 @@ mod enable_debug {
             "draw".into(),
             Some("render".to_string()),
         );
-        assert_eq!(entries(&memory).len(), 1);
+        assert_eq!(logged_entries(&memory).len(), 1);
     }
 
     #[test]
@@ -274,7 +274,7 @@ mod enable_debug {
             "once".into(),
             Some("render".to_string()),
         );
-        assert_eq!(entries(&memory).len(), 1);
+        assert_eq!(logged_entries(&memory).len(), 1);
     }
 
     #[test]
@@ -285,7 +285,7 @@ mod enable_debug {
         enable_debug(&state, &log_state, None);
         assert_eq!(log_state.read().unwrap().sinks.len(), 2);
         log(&log_state, 0.0, LogLevel::Debug, "console".into(), None);
-        assert_eq!(entries(&memory).len(), 1);
+        assert_eq!(logged_entries(&memory).len(), 1);
         disable_debug(&state, &log_state);
         let sinks = log_state.read().unwrap().sinks.clone();
         assert_eq!(sinks.len(), 1);
@@ -362,7 +362,7 @@ mod enable_debug {
             "after failed enable".into(),
             None,
         );
-        assert!(entries(&memory).is_empty());
+        assert!(logged_entries(&memory).is_empty());
     }
 }
 

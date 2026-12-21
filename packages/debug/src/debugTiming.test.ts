@@ -2,6 +2,7 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import {
+  LogLevel,
   addLogSink,
   createJsonLogFormatter,
   createLogState,
@@ -9,7 +10,6 @@ import {
   getMemoryLogSinkEntries,
   setLogLevel,
 } from '@flighthq/log/contract';
-import { LogLevel } from '@flighthq/log/contract';
 import type { LogEntry, LogStateRef } from '@flighthq/log/contract';
 import { describe, expect, it } from 'vitest';
 
@@ -22,10 +22,11 @@ import {
   markDebugFrame,
   measureDebugSpan,
 } from './contract.ts';
+import type { DebugOptions } from './contract.ts';
 import type { DebugState } from './debug.ts';
 
 function steppingClock(): () => number {
-  const reads = { value: 0 >>> 0 };
+  const reads = { value: 0 };
   const clockReads = reads;
   return () =>
     (() => {
@@ -44,13 +45,13 @@ function states(): readonly [DebugState, LogStateRef] {
 describe('beginDebugSpan', () => {
   it('returns null when debug is disabled', () => {
     const [state] = states();
-    expect(beginDebugSpan(state, 0.0, 'draw', null) === null).toBe(true);
+    expect(beginDebugSpan(state, 0, 'draw', null) === null).toBe(true);
   });
   it('returns a running timer when debug is enabled', () => {
     const [state, logState] = states();
     const memory = createMemoryLogSink(1);
     enableDebug(state, logState, { channels: undefined, level: undefined, sink: memory.sink, subsystems: undefined });
-    const timer = beginDebugSpan(state, 0.0, 'draw', null);
+    const timer = beginDebugSpan(state, 0, 'draw', null);
     if (timer !== null) {
       expect(timer.label).toEqual('draw');
     } else {
@@ -62,16 +63,16 @@ describe('beginDebugSpan', () => {
 describe('endDebugSpan', () => {
   it('is a no op returning minus one for a null timer', () => {
     const [, logState] = states();
-    expect(endDebugSpan(logState, 0.0, null)).toEqual(-1.0);
+    expect(endDebugSpan(logState, 0, null)).toEqual(-1);
   });
   it('emits an elapsed time entry and returns the elapsed milliseconds', () => {
     const [state, logState] = states();
     const memory = createMemoryLogSink(16);
     enableDebug(state, logState, { channels: undefined, level: undefined, sink: memory.sink, subsystems: undefined });
-    const timer = beginDebugSpan(state, 5.0, 'draw', null);
+    const timer = beginDebugSpan(state, 5, 'draw', null);
     const elapsed = endDebugSpan(logState, 7.5, timer ?? null);
     expect(elapsed).toEqual(2.5);
-    let logged: LogEntry[] = [] as never[];
+    let logged: LogEntry[] = [];
     getMemoryLogSinkEntries(logged, memory);
     expect(logged.length).toEqual(1);
     const formatted = createJsonLogFormatter(logState)(logged[0]);
@@ -85,8 +86,8 @@ describe('markDebugFrame', () => {
     let [state, logState] = states();
     const memory = createMemoryLogSink(4);
     addLogSink(logState, memory.sink);
-    markDebugFrame(state, logState, 0.0, undefined, null);
-    let logged: LogEntry[] = [] as never[];
+    markDebugFrame(state, logState, 0, undefined, null);
+    let logged: LogEntry[] = [];
     getMemoryLogSinkEntries(logged, memory);
     expect(logged.length === 0).toBe(true);
   });
@@ -94,8 +95,8 @@ describe('markDebugFrame', () => {
     let [state, logState] = states();
     const memory = createMemoryLogSink(16);
     enableDebug(state, logState, { channels: undefined, level: undefined, sink: memory.sink, subsystems: undefined });
-    markDebugFrame(state, logState, 0.0, 'level-load', null);
-    let logged: LogEntry[] = [] as never[];
+    markDebugFrame(state, logState, 0, 'level-load', null);
+    let logged: LogEntry[] = [];
     getMemoryLogSinkEntries(logged, memory);
     const formatted = createJsonLogFormatter(logState)(logged[0]);
     expect(formatted.includes('"frame":"level-load"')).toBe(true);
@@ -104,9 +105,9 @@ describe('markDebugFrame', () => {
     let [state, logState] = states();
     const memory = createMemoryLogSink(16);
     enableDebug(state, logState, { channels: undefined, level: undefined, sink: memory.sink, subsystems: undefined });
-    markDebugFrame(state, logState, 0.0, undefined, null);
-    markDebugFrame(state, logState, 0.0, undefined, null);
-    let logged: LogEntry[] = [] as never[];
+    markDebugFrame(state, logState, 0, undefined, null);
+    markDebugFrame(state, logState, 0, undefined, null);
+    let logged: LogEntry[] = [];
     getMemoryLogSinkEntries(logged, memory);
     const format = createJsonLogFormatter(logState);
     expect(format(logged[0]).includes('"frame":1')).toBe(true);
@@ -117,7 +118,7 @@ describe('markDebugFrame', () => {
 describe('measureDebugSpan', () => {
   it('returns the wrapped function result', () => {
     const [state, logState] = states();
-    const reads = { value: 0 >>> 0 };
+    const reads = { value: 0 };
     const clockReads = reads;
     const clock: () => number = () =>
       (() => {
@@ -133,7 +134,7 @@ describe('measureDebugSpan', () => {
         clock,
         'compute',
         () => {
-          calls += 1;
+          calls++;
           return 42;
         },
         null,
@@ -155,7 +156,7 @@ describe('measureDebugSpan', () => {
     let ran = false;
     measureDebugSpan(state, logState, steppingClock(), 'compute', () => (ran = true), null);
     expect(ran).toBe(true);
-    let logged: LogEntry[] = [] as never[];
+    let logged: LogEntry[] = [];
     getMemoryLogSinkEntries(logged, memory);
     expect(logged.length === 0).toBe(true);
   });
@@ -163,7 +164,7 @@ describe('measureDebugSpan', () => {
     const [state, logState] = states();
     const memory = createMemoryLogSink(16);
     enableDebug(state, logState, { channels: undefined, level: undefined, sink: memory.sink, subsystems: undefined });
-    const reads = { value: 0 >>> 0 };
+    const reads = { value: 0 };
     const clockReads = reads;
     const clock: () => number = () =>
       (() => {
@@ -178,12 +179,12 @@ describe('measureDebugSpan', () => {
       clock,
       'compute',
       () => {
-        calls += 1;
+        calls++;
         return 1;
       },
       null,
     );
-    let logged: LogEntry[] = [] as never[];
+    let logged: LogEntry[] = [];
     getMemoryLogSinkEntries(logged, memory);
     expect(calls).toEqual(1);
     expect(
@@ -204,7 +205,7 @@ describe('measureDebugSpan', () => {
     enableDebug(state, logState, { channels: undefined, level: undefined, sink: memory.sink, subsystems: undefined });
     const clock = steppingClock();
     measureDebugSpan(state, logState, clock, 'named-channel', () => 0, 'profile');
-    let logged: LogEntry[] = [] as never[];
+    let logged: LogEntry[] = [];
     getMemoryLogSinkEntries(logged, memory);
     expect(logged[0].channel).toEqual('profile');
   });
@@ -212,7 +213,7 @@ describe('measureDebugSpan', () => {
     const [state, logState] = states();
     const memory = createMemoryLogSink(16);
     enableDebug(state, logState, { channels: undefined, level: undefined, sink: memory.sink, subsystems: undefined });
-    const reads = { value: 0 >>> 0 };
+    const reads = { value: 0 };
     const clockReads = reads;
     const clock: () => number = () =>
       (() => {
@@ -228,7 +229,7 @@ describe('measureDebugSpan', () => {
         clock,
         'boom',
         (): number => {
-          calls += 1;
+          calls++;
           return (() => {
             throw new Error(`nope`);
           })();
@@ -244,7 +245,7 @@ describe('measureDebugSpan', () => {
         return previous;
       })(),
     ).toEqual(2);
-    let logged: LogEntry[] = [] as never[];
+    let logged: LogEntry[] = [];
     getMemoryLogSinkEntries(logged, memory);
     expect(logged.length).toEqual(1);
     expect(isDebugEnabled(state)).toBe(true);

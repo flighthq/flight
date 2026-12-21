@@ -20,6 +20,7 @@ function constantOne(_t: number): number {
 }
 
 describe('easePiecewise', () => {
+  // Rust-only: composes an owned list and keeps the curves after the list is dropped
   it('panics on an empty segments array', () => {
     expect(() => {
       easePiecewise([]);

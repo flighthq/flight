@@ -2,6 +2,7 @@
 // Rust is authoritative; run `npm run generate` after changing it.
 
 import {
+  LogLevel,
   addLogSink,
   createLogState,
   createMemoryLogSink,
@@ -12,8 +13,7 @@ import {
   setLogChannelLevel,
   setLogLevel,
 } from '@flighthq/log/contract';
-import type { LogEntry, LogStateRef, MemoryLogSink as MemoryLogSinkRaw } from '@flighthq/log/contract';
-import { LogLevel } from '@flighthq/log/contract';
+import type { LogEntry, LogStateRef, MemoryLogSink } from '@flighthq/log/contract';
 import {
   areColorAdjustmentGuardsEnabled,
   areRenderRegistriesGuardsEnabled,
@@ -42,15 +42,9 @@ function counted(): readonly [() => void, { value: number }] {
   const calls = { value: 0 };
   const counter = calls;
   const binding: () => void = () => {
-    counter.value += 1;
+    counter.value++;
   };
   return [binding, calls];
-}
-
-function entries(sink: Readonly<MemoryLogSinkRaw>): LogEntry[] {
-  let out = [] as never[];
-  getMemoryLogSinkEntries(out, sink);
-  return out;
 }
 
 function hooks(
@@ -58,15 +52,17 @@ function hooks(
   enableGuards: (() => void) | undefined,
   disableGuards: (() => void) | undefined,
 ): DebugSubsystemHooks {
-  return {
-    channels: channels.length === 0 ? undefined : channels.map((channel) => String(channel)),
-    disableGuards: disableGuards,
-    enableGuards: enableGuards,
-  };
+  return { channels: channels.length === 0 ? undefined : channels, disableGuards, enableGuards };
+}
+
+function loggedEntries(sink: Readonly<MemoryLogSink>): LogEntry[] {
+  let out: LogEntry[] = [];
+  getMemoryLogSinkEntries(out, sink);
+  return out;
 }
 
 function options(sink: (arg0: Readonly<LogEntry>) => void): DebugOptions {
-  return { channels: undefined, level: undefined, sink: sink, subsystems: undefined };
+  return { channels: undefined, level: undefined, sink, subsystems: undefined };
 }
 
 function states(): readonly [DebugState, LogStateRef] {
@@ -76,7 +72,11 @@ function states(): readonly [DebugState, LogStateRef] {
 }
 
 function subsystems(names: Readonly<string[]>): string[] | undefined {
-  return names.map((name) => String(name));
+  let out: string[] = [];
+  for (const name of names) {
+    out.push(name);
+  }
+  return out;
 }
 
 describe('createDebugState', () => {
@@ -97,11 +97,11 @@ describe('disableDebug', () => {
     let opts = options(memory.sink);
     opts.subsystems = subsystems(['render']);
     enableDebug(state, logState, opts);
-    log(logState, 0.0, LogLevel.Debug, 'before', 'render');
-    expect(entries(memory).length).toEqual(1);
+    log(logState, 0, LogLevel.Debug, 'before', 'render');
+    expect(loggedEntries(memory).length).toEqual(1);
     disableDebug(state, logState);
-    log(logState, 0.0, LogLevel.Debug, 'after', 'render');
-    expect(entries(memory).length).toEqual(1);
+    log(logState, 0, LogLevel.Debug, 'after', 'render');
+    expect(loggedEntries(memory).length).toEqual(1);
   });
   it('runs each enabled subsystem disable guards binding', () => {
     const [state, logState] = states();
@@ -178,8 +178,8 @@ describe('enableDebug', () => {
     let opts = options(memory.sink);
     opts.subsystems = subsystems(['render']);
     enableDebug(state, logState, opts);
-    log(logState, 0.0, LogLevel.Debug, 'draw', 'render');
-    expect(entries(memory).length).toEqual(1);
+    log(logState, 0, LogLevel.Debug, 'draw', 'render');
+    expect(loggedEntries(memory).length).toEqual(1);
   });
   it('honors an explicit level and extra channels', () => {
     const [state, logState] = states();
@@ -220,19 +220,19 @@ describe('enableDebug', () => {
     enableDebug(state, logState, opts);
     enableDebug(state, logState, opts);
     expect(calls(enabled)).toEqual(1);
-    log(logState, 0.0, LogLevel.Debug, 'once', 'render');
-    expect(entries(memory).length).toEqual(1);
+    log(logState, 0, LogLevel.Debug, 'once', 'render');
+    expect(loggedEntries(memory).length).toEqual(1);
   });
   it('installs a console sink by default and disable removes exactly that sink', () => {
     const [state, logState] = states();
     const memory = createMemoryLogSink(4);
     addLogSink(logState, memory.sink);
     enableDebug(state, logState, undefined);
-    expect(logState!.sinks.length).toEqual(2);
-    log(logState, 0.0, LogLevel.Debug, 'console', undefined);
-    expect(entries(memory).length).toEqual(1);
+    expect(logState.sinks.length).toEqual(2);
+    log(logState, 0, LogLevel.Debug, 'console', undefined);
+    expect(loggedEntries(memory).length).toEqual(1);
     disableDebug(state, logState);
-    const sinks = logState!.sinks;
+    const sinks = logState.sinks;
     expect(sinks.length).toEqual(1);
     expect(sinks[0] === memory.sink).toBe(true);
   });
@@ -243,7 +243,7 @@ describe('enableDebug', () => {
     const rollbackOrder: { value: string[] } = { value: [] as never[] };
     const subsystem = (name: string, failEnable: boolean, failRollback: boolean) => {
       const [on, off, order] = [active, active, rollbackOrder] as const;
-      const [enableName, disableName] = [String(name), String(name)] as const;
+      const [enableName, disableName] = [name, name] as const;
       const enable: () => void = () => {
         on.value.push(enableName);
         if (failEnable) {
@@ -255,16 +255,16 @@ describe('enableDebug', () => {
           let kept = 0;
           let index = 0;
           try {
-            for (; index < items.length; index += 1) {
+            for (; index < items.length; index++) {
               const item = items[index];
               if (keep(item)) {
                 items[kept] = item;
-                kept += 1;
+                kept++;
               }
             }
           } finally {
             const length = items.length;
-            for (let rest = index; rest < length; rest += 1) {
+            for (let rest = index; rest < length; rest++) {
               items[kept + rest - index] = items[rest];
             }
             items.length = kept + length - index;
@@ -297,8 +297,8 @@ describe('enableDebug', () => {
     expect(getLogChannelLevel(logState, 'input')).toEqual(LogLevel.Info);
     expect(getLogChannelLevel(logState, 'audio') ?? LogLevel.None).toEqual(LogLevel.None);
     expect(getLogChannelLevel(logState, 'unrelated')).toEqual(LogLevel.Verbose);
-    log(logState, 0.0, LogLevel.Error, 'after failed enable', undefined);
-    expect(entries(memory).length === 0).toBe(true);
+    log(logState, 0, LogLevel.Error, 'after failed enable', undefined);
+    expect(loggedEntries(memory).length === 0).toBe(true);
   });
 });
 
@@ -308,7 +308,7 @@ describe('enableFlightDiagnostics', () => {
     let renderState = createRenderState();
     enableFlightDiagnostics(state, logState, renderState);
     expect(isDebugEnabled(state)).toBe(true);
-    expect(logState!.sinks.length).toEqual(1);
+    expect(logState.sinks.length).toEqual(1);
     expect(areColorAdjustmentGuardsEnabled(renderState)).toBe(true);
     expect(areRenderRegistriesGuardsEnabled(renderState)).toBe(true);
   });
@@ -319,7 +319,7 @@ describe('initializeDebugState', () => {
     const [state, logState] = states();
     registerDebugSubsystem(state, 'render', hooks(['render'], undefined, undefined));
     enableDebug(state, logState, options(createMemoryLogSink(1).sink));
-    initializeDebugState(state!);
+    initializeDebugState(state);
     expect(!isDebugEnabled(state)).toBe(true);
     expect(!unregisterDebugSubsystem(state, 'render')).toBe(true);
   });

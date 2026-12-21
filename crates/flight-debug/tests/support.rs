@@ -15,8 +15,8 @@ pub fn states() -> (DebugStateRef, LogStateRef) {
     return (create_debug_state(), log_state);
 }
 
-pub fn entries(sink: &MemoryLogSink) -> Vec<LogEntry> {
-    let mut out = Vec::new();
+pub fn logged_entries(sink: &MemoryLogSink) -> Vec<LogEntry> {
+    let mut out: Vec<LogEntry> = Vec::new();
     get_memory_log_sink_entries(&mut out, sink);
     return out;
 }
@@ -31,7 +31,11 @@ pub fn options(sink: &Arc<dyn Fn(&LogEntry) + Send + Sync>) -> DebugOptions {
 }
 
 pub fn subsystems(names: &[&str]) -> Option<Vec<String>> {
-    return Some(names.iter().map(|name| name.to_string()).collect());
+    let mut out: Vec<String> = Vec::new();
+    for name in names {
+        out.push(name.to_string());
+    }
+    return Some(out);
 }
 
 pub fn hooks(
