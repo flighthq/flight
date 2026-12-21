@@ -12,5 +12,7 @@ mod flight_textsegment_text_segment_guards_test;
 mod flight_textsegment_text_segment_test;
 #[path = "text_segmenter_backend_test.rs"]
 mod flight_textsegment_text_segmenter_backend_test;
+#[path = "text_segmenter_kind_test.rs"]
+mod flight_textsegment_text_segmenter_kind_test;
 #[path = "types_test.rs"]
 mod flight_textsegment_types_test;

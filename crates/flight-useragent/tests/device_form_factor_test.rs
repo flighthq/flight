@@ -1,3 +1,6 @@
+//! flight-compiler: rust-only
+//! Verifies the native form-factor getters.
+
 use flight_useragent::*;
 
 mod device_form_factor_car {

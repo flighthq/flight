@@ -2,6 +2,8 @@ mod support;
 
 #[path = "cff_charstring_test.rs"]
 mod flight_font_formats_cff_charstring_test;
+#[path = "cff_operator_test.rs"]
+mod flight_font_formats_cff_operator_test;
 #[path = "cff_dict_test.rs"]
 mod flight_font_formats_cff_dict_test;
 #[path = "cff_fd_select_test.rs"]

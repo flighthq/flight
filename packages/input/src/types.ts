@@ -195,10 +195,10 @@ export interface InputKeyboardData {
 }
 
 /**
- * One normalized pointer/wheel event (TS `InputPointerData`). `deviceId` names the input device that
- * produced the contact as a small host-assigned integer, stable while the device stays connected, or
- * `-1` when the host does not report one. `width`, `height` and `pressure` carry the contact geometry
- * and force where the host reports them.
+ * One normalized pointer/wheel event (TS `InputPointerData`). `deviceId` names the input device
+ * that produced the contact as a small host-assigned integer, stable while the device stays
+ * connected, or `-1` when the host does not report one. `width`, `height` and `pressure` carry the
+ * contact geometry and force where the host reports them.
  */
 export interface InputPointerData {
   altKey: boolean;
@@ -309,13 +309,13 @@ export interface InputIngressSink {
   pointerCancel: (arg0: Readonly<InputPointerData>) => void;
   pointerDown: (arg0: Readonly<InputPointerData>) => void;
   /**
-   * The pointer entered the target's surface. A host reports it once per entry, for a hovering pointer,
-   * with the first position it has inside; it pairs with `pointerLeave`.
+   * The pointer entered the target's surface. A host reports it once per entry, for a hovering
+   * pointer, with the first position it has inside; it pairs with `pointerLeave`.
    */
   pointerEnter: (arg0: Readonly<InputPointerData>) => void;
   /**
-   * The pointer left the target's surface. A host reports it once per exit, for a hovering pointer,
-   * with the last position it had inside; pressed buttons stay pressed.
+   * The pointer left the target's surface. A host reports it once per exit, for a hovering
+   * pointer, with the last position it had inside; pressed buttons stay pressed.
    */
   pointerLeave: (arg0: Readonly<InputPointerData>) => void;
   pointerMove: (arg0: Readonly<InputPointerData>) => void;

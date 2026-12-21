@@ -49,7 +49,25 @@ export function createInputManager(): InputManager {
  * Allocates the full event signal group (TS `createInputSignals`).
  */
 export function createInputSignals(): InputSignals {
-  let out: InputSignals = allocateEntity<InputSignals>();
+  let out: InputSignals = Object.assign(allocateEntity<InputSignals>(), {
+    onGamepadAxisMove: allocateEntity<Signal<InputGamepadAxisData>>(),
+    onGamepadButtonDown: allocateEntity<Signal<InputGamepadButtonData>>(),
+    onGamepadButtonUp: allocateEntity<Signal<InputGamepadButtonData>>(),
+    onGamepadConnect: allocateEntity<Signal<InputGamepadConnectData>>(),
+    onGamepadDisconnect: allocateEntity<Signal<InputGamepadConnectData>>(),
+    onKeyDown: allocateEntity<Signal<InputKeyboardData>>(),
+    onKeyUp: allocateEntity<Signal<InputKeyboardData>>(),
+    onPointerCancel: allocateEntity<Signal<InputPointerData>>(),
+    onPointerDown: allocateEntity<Signal<InputPointerData>>(),
+    onPointerEnter: allocateEntity<Signal<InputPointerData>>(),
+    onPointerLeave: allocateEntity<Signal<InputPointerData>>(),
+    onPointerMove: allocateEntity<Signal<InputPointerData>>(),
+    onPointerMoveRelative: allocateEntity<Signal<InputPointerData>>(),
+    onPointerUp: allocateEntity<Signal<InputPointerData>>(),
+    onTextEdit: allocateEntity<Signal<InputTextData>>(),
+    onTextInput: allocateEntity<Signal<InputTextData>>(),
+    onWheel: allocateEntity<Signal<InputPointerData>>(),
+  });
   initializeInputSignals(out);
   return out;
 }

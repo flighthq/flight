@@ -1,5 +1,6 @@
 //! flight-compiler: target-native
 
+mod gamepad_lookup;
 mod key_code_lookup;
 
 mod host_explain;
