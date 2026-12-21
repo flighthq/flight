@@ -350,12 +350,8 @@ mod shape_source_parity {
         let target = create_morph_shape(&std::sync::Arc::new(std::sync::RwLock::new(morph)));
         append_morph_shape_begin_fill(
             &target,
-            &MorphShapeColorEndpoint {
-                color: 0x000000ff,
-            },
-            &MorphShapeColorEndpoint {
-                color: 0xffffffff,
-            },
+            &MorphShapeColorEndpoint { color: 0x000000ff },
+            &MorphShapeColorEndpoint { color: 0xffffffff },
         );
         let source = command_shape(vec![
             string("beginFill"),

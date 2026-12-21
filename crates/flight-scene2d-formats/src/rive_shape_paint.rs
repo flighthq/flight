@@ -280,7 +280,10 @@ fn append_rive_dash_interval(
 
 fn append_rive_fill_style(shape: &Ref<Shape>, paint: &RivePaint) {
     let Some(gradient) = &paint.gradient else {
-        append_shape_begin_fill(shape, flight_color::set_color_alpha(paint.color, (paint.alpha) as f32));
+        append_shape_begin_fill(
+            shape,
+            flight_color::set_color_alpha(paint.color, (paint.alpha) as f32),
+        );
         return;
     };
     let matrix = create_rive_gradient_matrix(gradient);
@@ -291,7 +294,8 @@ fn append_rive_fill_style(shape: &Ref<Shape>, paint: &RivePaint) {
         } else {
             GradientType::Linear
         },
-        &gradient.colors
+        &gradient
+            .colors
             .iter()
             .zip(gradient.alphas.iter())
             .map(|(&color, &alpha)| flight_color::set_color_alpha(color, alpha as f32))
@@ -385,7 +389,8 @@ fn append_rive_stroke_style(shape: &Ref<Shape>, paint: &RivePaint) {
         } else {
             GradientType::Linear
         },
-        &gradient.colors
+        &gradient
+            .colors
             .iter()
             .zip(gradient.alphas.iter())
             .map(|(&color, &alpha)| flight_color::set_color_alpha(color, alpha as f32))

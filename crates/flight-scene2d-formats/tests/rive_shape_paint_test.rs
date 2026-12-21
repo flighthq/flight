@@ -625,7 +625,6 @@ mod register_rive_paint_handlers {
     }
 }
 
-
 fn assert_path_close_0(actual: f64, expected: f64) {
     // TS: 0.5
     let bound = 0.5;

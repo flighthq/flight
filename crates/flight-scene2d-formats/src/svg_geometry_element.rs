@@ -45,7 +45,12 @@ fn append_svg_shape_paint(
         let colors = gradient
             .stops
             .iter()
-            .map(|stop| flight_color::set_color_alpha(stop.color.rgb << 8, (stop.color.alpha * style.fill_opacity) as f32))
+            .map(|stop| {
+                flight_color::set_color_alpha(
+                    stop.color.rgb << 8,
+                    (stop.color.alpha * style.fill_opacity) as f32,
+                )
+            })
             .collect::<Vec<_>>();
         let ratios = gradient
             .stops
@@ -66,7 +71,10 @@ fn append_svg_shape_paint(
     } else if let Some(color) = &fill_color {
         append_shape_begin_fill(
             shape,
-            flight_color::set_color_alpha((color.rgb << 8) | 0xff, (color.alpha * style.fill_opacity) as f32),
+            flight_color::set_color_alpha(
+                (color.rgb << 8) | 0xff,
+                (color.alpha * style.fill_opacity) as f32,
+            ),
         );
     }
     if fill_gradient.is_some() || fill_color.is_some() {
@@ -103,7 +111,12 @@ fn append_svg_shape_paint(
         let colors = gradient
             .stops
             .iter()
-            .map(|stop| flight_color::set_color_alpha(stop.color.rgb << 8, (stop.color.alpha * style.stroke_opacity) as f32))
+            .map(|stop| {
+                flight_color::set_color_alpha(
+                    stop.color.rgb << 8,
+                    (stop.color.alpha * style.stroke_opacity) as f32,
+                )
+            })
             .collect::<Vec<_>>();
         let ratios = gradient
             .stops
@@ -127,7 +140,10 @@ fn append_svg_shape_paint(
         append_shape_line_style(
             shape,
             style.stroke_width,
-            flight_color::set_color_alpha(color.rgb << 8, (color.alpha * style.stroke_opacity) as f32),
+            flight_color::set_color_alpha(
+                color.rgb << 8,
+                (color.alpha * style.stroke_opacity) as f32,
+            ),
             Some(&options),
         );
     }

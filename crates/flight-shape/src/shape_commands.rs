@@ -369,9 +369,13 @@ fn line_options(options: Option<&ShapeLineOptions>) -> [ShapeCommandToken; 5] {
     let options = options.copied().unwrap_or_default();
     [
         ShapeCommandToken::Boolean(options.pixel_hinting.unwrap_or(false)),
-        string(line_scale_mode_string(options.scale_mode.unwrap_or(LineScaleMode::Normal))),
+        string(line_scale_mode_string(
+            options.scale_mode.unwrap_or(LineScaleMode::Normal),
+        )),
         string(caps_style_string(options.caps.unwrap_or(CapsStyle::None))),
-        string(joint_style_string(options.joints.unwrap_or(JointStyle::Round))),
+        string(joint_style_string(
+            options.joints.unwrap_or(JointStyle::Round),
+        )),
         number(options.miter_limit.unwrap_or(3.0)),
     ]
 }

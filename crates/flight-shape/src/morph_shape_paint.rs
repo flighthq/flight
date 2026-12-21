@@ -192,9 +192,18 @@ pub fn append_morph_shape_line_style(
         let guard = shape.read().unwrap();
         guard.data.commands.len()
     };
-    append_shape_line_style(shape, start.thickness, start.color, Some(&ShapeLineOptions {
-        pixel_hinting, scale_mode, caps, joints, miter_limit,
-    }));
+    append_shape_line_style(
+        shape,
+        start.thickness,
+        start.color,
+        Some(&ShapeLineOptions {
+            pixel_hinting,
+            scale_mode,
+            caps,
+            joints,
+            miter_limit,
+        }),
+    );
     let binding = MorphShapePaintBinding::Line(MorphShapeLinePaintBinding {
         command_index,
         end_color: end.color,
@@ -358,7 +367,11 @@ pub(crate) fn sample_paint_binding(
             if key != binding.command_key {
                 return;
             }
-            let base = if key == "lineGradientStyle" { index + 1 } else { index };
+            let base = if key == "lineGradientStyle" {
+                index + 1
+            } else {
+                index
+            };
             if let Some(colors) = data.commands[base + 3].as_numbers_mut() {
                 for (stop, value) in binding.start_colors.iter().enumerate() {
                     if stop < colors.len() {

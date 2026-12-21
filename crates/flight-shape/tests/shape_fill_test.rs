@@ -265,7 +265,16 @@ mod fill_source_parity {
     #[test]
     fn fill_regions_return_null_for_a_gradient_fill() {
         let shape = registered_shape(None);
-        append_shape_begin_gradient_fill(&shape, GradientType::Linear, &[0xff0000ff, 0x0000ffff], &[0.0, 255.0], None, None, None, None);
+        append_shape_begin_gradient_fill(
+            &shape,
+            GradientType::Linear,
+            &[0xff0000ff, 0x0000ffff],
+            &[0.0, 255.0],
+            None,
+            None,
+            None,
+            None,
+        );
         append_shape_rectangle(&shape, 0.0, 0.0, 10.0, 10.0);
         append_shape_end_fill(&shape);
         assert!(get_shape_fill_regions(&tokens(&shape)).is_none());
@@ -293,7 +302,16 @@ mod fill_source_parity {
         let stroke = registered_shape(None);
         append_shape_line_style(&stroke, 1.0, 0x000000ff, None);
         assert!(!has_non_solid_shape_fill(&tokens(&stroke)));
-        append_shape_begin_gradient_fill(&stroke, GradientType::Linear, &[0xff0000ff, 0x0000ffff], &[0.0, 255.0], None, None, None, None);
+        append_shape_begin_gradient_fill(
+            &stroke,
+            GradientType::Linear,
+            &[0xff0000ff, 0x0000ffff],
+            &[0.0, 255.0],
+            None,
+            None,
+            None,
+            None,
+        );
         assert!(has_non_solid_shape_fill(&tokens(&stroke)));
     }
 

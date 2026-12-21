@@ -81,12 +81,8 @@ mod animation_source_parity {
         let second_morph = test_animation_path_morph(100.0);
         append_morph_shape_begin_fill(
             &shape,
-            &MorphShapeColorEndpoint {
-                color: 0xff0000ff,
-            },
-            &MorphShapeColorEndpoint {
-                color: 0x0000ffff,
-            },
+            &MorphShapeColorEndpoint { color: 0xff0000ff },
+            &MorphShapeColorEndpoint { color: 0x0000ffff },
         );
         let morph_ref = shape.read().unwrap().data.morph.clone();
         append_morph_shape_path(&shape, &morph_ref);

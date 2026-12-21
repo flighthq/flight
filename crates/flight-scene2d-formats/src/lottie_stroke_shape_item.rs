@@ -116,7 +116,10 @@ pub fn lottie_stroke_shape_item_handler(context: &mut LottieShapeItemContext<'_,
         append_shape_line_style(
             shape,
             paint_width.read().unwrap()[0],
-            flight_color::set_color_alpha(lottie_rgba(&paint_color.read().unwrap()), (paint_opacity.read().unwrap()[0]) as f32),
+            flight_color::set_color_alpha(
+                lottie_rgba(&paint_color.read().unwrap()),
+                (paint_opacity.read().unwrap()[0]) as f32,
+            ),
             Some(&flight_shape::ShapeLineOptions {
                 pixel_hinting: Some(false),
                 scale_mode: Some(LineScaleMode::Normal),

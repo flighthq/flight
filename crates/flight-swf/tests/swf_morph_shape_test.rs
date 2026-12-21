@@ -46,10 +46,7 @@ mod create_swf_morph_shape {
         }
 
         set_morph_shape_progress(&shape, 0.5);
-        assert_eq!(
-            fill_values(&shape),
-            vec![0x800080ff, 0x008000ff]
-        );
+        assert_eq!(fill_values(&shape), vec![0x800080ff, 0x008000ff]);
     }
 
     #[test]

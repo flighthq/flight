@@ -49,7 +49,16 @@ fn closed_stroke_shape() -> Ref<Shape> {
 // with the 64x48 stubbed bounds).
 fn raster_shape() -> Ref<Shape> {
     let shape = create_shape();
-    append_shape_begin_gradient_fill(&shape, GradientType::Linear, &[0xff0000ff, 0x0000ffff], &[0.0, 255.0], None, None, None, None);
+    append_shape_begin_gradient_fill(
+        &shape,
+        GradientType::Linear,
+        &[0xff0000ff, 0x0000ffff],
+        &[0.0, 255.0],
+        None,
+        None,
+        None,
+        None,
+    );
     append_shape_rectangle(&shape, 0.0, 0.0, 64.0, 48.0);
     append_shape_end_fill(&shape);
     return shape;

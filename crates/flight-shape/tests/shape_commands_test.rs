@@ -142,7 +142,16 @@ mod append_shape_begin_gradient_fill {
     #[test]
     fn defaults_matrix_null_spread_pad_interpolation_rgb_and_focal_point_0() {
         let shape = shape();
-        append_shape_begin_gradient_fill(&shape, GradientType::Radial, &[0xffffffff], &[0.0], None, None, None, None);
+        append_shape_begin_gradient_fill(
+            &shape,
+            GradientType::Radial,
+            &[0xffffffff],
+            &[0.0],
+            None,
+            None,
+            None,
+            None,
+        );
         expect_commands(
             &shape,
             &[
@@ -406,7 +415,18 @@ mod append_shape_line_gradient_style {
     #[test]
     fn pushes_a_line_gradient_style_command_with_all_fields() {
         let shape = shape();
-        append_shape_line_gradient_style(&shape, 1.0, GradientType::Linear, &[0xff0000ff], &[0.0], None, None, None, None, None);
+        append_shape_line_gradient_style(
+            &shape,
+            1.0,
+            GradientType::Linear,
+            &[0xff0000ff],
+            &[0.0],
+            None,
+            None,
+            None,
+            None,
+            None,
+        );
         expect_commands(
             &shape,
             &[

@@ -492,7 +492,10 @@ fn draw_gizmo_handle(shape: &Ref<Shape>, kind: GizmoHandleKind) {
             );
         }
         GizmoHandleKind::TranslateXy => {
-            append_shape_begin_fill(shape, (CENTER_COLOR & 0xffffff00) | ((0.9 * 255.0_f64).round() as u32));
+            append_shape_begin_fill(
+                shape,
+                (CENTER_COLOR & 0xffffff00) | ((0.9 * 255.0_f64).round() as u32),
+            );
             append_shape_rectangle(
                 shape,
                 -HANDLE_CENTER_SIZE,
@@ -516,7 +519,14 @@ fn draw_gizmo_handle(shape: &Ref<Shape>, kind: GizmoHandleKind) {
                 GizmoHandleKind::ScaleXy => CENTER_COLOR,
                 _ => unreachable!(),
             };
-            append_shape_begin_fill(shape, if kind == GizmoHandleKind::ScaleXy { (color & 0xffffff00) | 230 } else { color });
+            append_shape_begin_fill(
+                shape,
+                if kind == GizmoHandleKind::ScaleXy {
+                    (color & 0xffffff00) | 230
+                } else {
+                    color
+                },
+            );
             append_shape_rectangle(
                 shape,
                 -SCALE_BOX_SIZE / 2.0,

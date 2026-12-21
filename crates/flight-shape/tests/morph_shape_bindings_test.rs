@@ -36,12 +36,8 @@ mod restore_morph_shape_paint_bindings {
     fn samples_current_progress_only_on_matching_layout() {
         let morph = prepared(2.0);
         let shape = create_morph_shape(&morph);
-        let start = MorphShapeColorEndpoint {
-            color: 0,
-        };
-        let end = MorphShapeColorEndpoint {
-            color: 255,
-        };
+        let start = MorphShapeColorEndpoint { color: 0 };
+        let end = MorphShapeColorEndpoint { color: 255 };
         append_morph_shape_begin_fill(&shape, &start, &end);
         let saved = save_morph_shape_paint_bindings(&shape).unwrap();
         assert_eq!(get_morph_shape_binding_count(&saved), 1);

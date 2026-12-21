@@ -28,7 +28,16 @@ fn solid_shape() -> Ref<Shape> {
 
 fn gradient_shape() -> Ref<Shape> {
     let shape = create_shape();
-    append_shape_begin_gradient_fill(&shape, GradientType::Linear, &[0xff0000ff, 0x0000ffff], &[0.0, 255.0], None, None, None, None);
+    append_shape_begin_gradient_fill(
+        &shape,
+        GradientType::Linear,
+        &[0xff0000ff, 0x0000ffff],
+        &[0.0, 255.0],
+        None,
+        None,
+        None,
+        None,
+    );
     append_shape_rectangle(&shape, 8.0, 8.0, 32.0, 24.0);
     append_shape_end_fill(&shape);
     return shape;

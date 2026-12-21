@@ -5,9 +5,7 @@ use flight_shape::contract::*;
 use crate::support::*;
 
 fn color_endpoint(color: u32) -> MorphShapeColorEndpoint {
-    return MorphShapeColorEndpoint {
-        color,
-    };
+    return MorphShapeColorEndpoint { color };
 }
 
 fn gradient_endpoint(colors: Vec<u32>) -> MorphShapeGradientEndpoint {
@@ -152,7 +150,11 @@ mod paint_source_parity {
 
     fn gradient(colors: &[u32], alphas: &[f64], ratios: &[f64]) -> MorphShapeGradientEndpoint {
         return MorphShapeGradientEndpoint {
-            colors: colors.iter().zip(alphas).map(|(&c, &a)| color(a, c).color).collect(),
+            colors: colors
+                .iter()
+                .zip(alphas)
+                .map(|(&c, &a)| color(a, c).color)
+                .collect(),
             focal_point_ratio: None,
             matrix: None,
             ratios: ratios.to_vec(),

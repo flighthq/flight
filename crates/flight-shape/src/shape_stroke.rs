@@ -59,7 +59,10 @@ pub fn get_shape_stroke_regions(commands: &[ShapeCommandToken]) -> Option<Vec<Sh
             let thickness = if name == "endStroke" {
                 0.0
             } else {
-                crate::shape_bounds::normalize_shape_stroke_width(number_at(commands, argument_index))
+                crate::shape_bounds::normalize_shape_stroke_width(number_at(
+                    commands,
+                    argument_index,
+                ))
             };
             if thickness > 0.0 {
                 color = number_at(commands, argument_index + 1) as u32;

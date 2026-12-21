@@ -56,7 +56,8 @@ fn gradient_fill_painter(state: Arc<GradientState>) -> LottieShapePainter {
         append_shape_begin_gradient_fill(
             shape,
             state.gradient_type,
-            &gradient.colors
+            &gradient
+                .colors
                 .iter()
                 .zip(gradient.alphas.iter())
                 .map(|(&color, &alpha)| flight_color::set_color_alpha(color, alpha as f32))
@@ -93,7 +94,8 @@ fn gradient_stroke_painter(state: Arc<GradientState>) -> LottieShapePainter {
             shape,
             state.width.read().unwrap()[0],
             state.gradient_type,
-            &gradient.colors
+            &gradient
+                .colors
                 .iter()
                 .zip(gradient.alphas.iter())
                 .map(|(&color, &alpha)| flight_color::set_color_alpha(color, alpha as f32))

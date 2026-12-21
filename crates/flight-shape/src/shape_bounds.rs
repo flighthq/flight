@@ -566,7 +566,11 @@ pub fn default_shape_bounds_line_style(
     apply_line_bounds(context, command, 4);
 }
 
-fn apply_line_bounds(context: &mut dyn ShapeBoundsContext, command: &dyn ShapeCommandArgumentCursor, offset: usize) {
+fn apply_line_bounds(
+    context: &mut dyn ShapeBoundsContext,
+    command: &dyn ShapeCommandArgumentCursor,
+    offset: usize,
+) {
     let caps = crate::shape_commands::parse_caps_style(string_at(command, offset));
     let joints = crate::shape_commands::parse_joint_style(string_at(command, offset + 1));
     context.set_stroke_style(

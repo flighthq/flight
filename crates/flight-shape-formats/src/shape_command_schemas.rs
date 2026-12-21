@@ -38,9 +38,7 @@ fn create_default_shape_command_schemas() -> KindMap<ShapeCommandSchema> {
         definition(
             "beginFill",
             1,
-            vec![
-                argument("color", ShapeCommandSchemaArgumentType::Number),
-            ],
+            vec![argument("color", ShapeCommandSchemaArgumentType::Number)],
         ),
         definition("beginGradientFill", 3, gradient_arguments.clone()),
         definition(
@@ -128,7 +126,10 @@ fn create_default_shape_command_schemas() -> KindMap<ShapeCommandSchema> {
         definition("lineTextureStyle", 1, texture_arguments),
         definition("endStroke", 0, Vec::new()),
         definition("lineGradientStyle", 4, {
-            let mut args = vec![argument("thickness", ShapeCommandSchemaArgumentType::Number)];
+            let mut args = vec![argument(
+                "thickness",
+                ShapeCommandSchemaArgumentType::Number,
+            )];
             args.extend(gradient_arguments);
             args.extend([
                 argument("pixelHinting", ShapeCommandSchemaArgumentType::Boolean),

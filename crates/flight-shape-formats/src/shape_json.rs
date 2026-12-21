@@ -8,13 +8,13 @@ use flight_geometry::{Matrix, create_matrix};
 use flight_path::contract::{PathWinding, parse_path_winding};
 use flight_shape::contract::{
     CapsStyle, GradientType, InterpolationMethod, JointStyle, LineScaleMode, Shape,
-    ShapeCommandNumbers, ShapeCommandToken, SpreadMethod, TriangleCulling, append_shape_begin_fill,
-    append_shape_begin_gradient_fill, append_shape_begin_texture_fill, append_shape_circle,
-    append_shape_cubic_curve_to, append_shape_draw_triangles, append_shape_ellipse,
-    append_shape_end_fill, append_shape_end_stroke, ShapeLineOptions, append_shape_line_gradient_style, append_shape_line_style,
-    append_shape_line_texture_style, append_shape_line_to, append_shape_move_to, append_shape_path,
-    append_shape_quadratic_curve_to, append_shape_rectangle, append_shape_rounded_rectangle,
-    create_shape,
+    ShapeCommandNumbers, ShapeCommandToken, ShapeLineOptions, SpreadMethod, TriangleCulling,
+    append_shape_begin_fill, append_shape_begin_gradient_fill, append_shape_begin_texture_fill,
+    append_shape_circle, append_shape_cubic_curve_to, append_shape_draw_triangles,
+    append_shape_ellipse, append_shape_end_fill, append_shape_end_stroke,
+    append_shape_line_gradient_style, append_shape_line_style, append_shape_line_texture_style,
+    append_shape_line_to, append_shape_move_to, append_shape_path, append_shape_quadratic_curve_to,
+    append_shape_rectangle, append_shape_rounded_rectangle, create_shape,
 };
 use serde_json::{Map, Number, Value};
 

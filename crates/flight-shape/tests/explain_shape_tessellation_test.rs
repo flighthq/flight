@@ -33,7 +33,10 @@ mod tessellation_source_parity {
     fn reports_a_solid_fill_as_tessellating_at_any_alpha() {
         for alpha in [1.0, 0.25, 0.0] {
             let shape = shape();
-            append_shape_begin_fill(&shape, (0xff0000ff & 0xffffff00) | ((alpha * 255.0_f64).round() as u32));
+            append_shape_begin_fill(
+                &shape,
+                (0xff0000ff & 0xffffff00) | ((alpha * 255.0_f64).round() as u32),
+            );
             append_shape_rectangle(&shape, 0.0, 0.0, 50.0, 50.0);
             append_shape_end_fill(&shape);
             let explanation = explain_shape_tessellation(&tokens(&shape), None);
@@ -80,7 +83,16 @@ mod tessellation_source_parity {
     #[test]
     fn names_a_non_solid_fill_which_no_stroke_lane_setting_can_rescue() {
         let shape = shape();
-        append_shape_begin_gradient_fill(&shape, GradientType::Linear, &[0xff0000ff, 0x0000ffff], &[0.0, 255.0], None, None, None, None);
+        append_shape_begin_gradient_fill(
+            &shape,
+            GradientType::Linear,
+            &[0xff0000ff, 0x0000ffff],
+            &[0.0, 255.0],
+            None,
+            None,
+            None,
+            None,
+        );
         append_shape_rectangle(&shape, 0.0, 0.0, 50.0, 50.0);
         append_shape_end_fill(&shape);
         let commands = tokens(&shape);

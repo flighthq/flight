@@ -184,9 +184,6 @@ mod get_canvas_shape_rgba_string {
             get_canvas_shape_rgba_string(0xff800080),
             "rgba(255,128,0,0.5019607843137255)"
         );
-        assert_eq!(
-            get_canvas_shape_rgba_string(0x00000000),
-            "rgba(0,0,0,0)"
-        );
+        assert_eq!(get_canvas_shape_rgba_string(0x00000000), "rgba(0,0,0,0)");
     }
 }

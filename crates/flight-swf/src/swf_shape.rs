@@ -317,7 +317,8 @@ fn swf_shape_append_style_layer(shape: &Ref<Shape>, state: &mut SwfShapeState) {
             append_shape_begin_gradient_fill(
                 shape,
                 gradient_type,
-                &fill.colors
+                &fill
+                    .colors
                     .iter()
                     .zip(fill.alphas.iter())
                     .map(|(&color, &alpha)| flight_color::set_color_alpha(color, alpha as f32))
@@ -329,7 +330,10 @@ fn swf_shape_append_style_layer(shape: &Ref<Shape>, state: &mut SwfShapeState) {
                 Some(fill.focal_point),
             );
         } else {
-            append_shape_begin_fill(shape, flight_color::set_color_alpha(fill.color, (fill.opacity) as f32));
+            append_shape_begin_fill(
+                shape,
+                flight_color::set_color_alpha(fill.color, (fill.opacity) as f32),
+            );
         }
         swf_shape_append_contours(shape, segments);
         append_shape_end_fill(shape);
