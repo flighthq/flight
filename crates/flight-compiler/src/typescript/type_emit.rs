@@ -102,9 +102,10 @@ pub(crate) fn insert_type_script_array_parameter_context<'a>(
                 }
             }
             crate::TypeScriptArrayParameterRepresentation::Float32Array => {
-                if !is_f32_slice_reference(&argument.ty, true) {
+                if !is_f32_slice_reference(&argument.ty, true) && !is_boxed_f32_slice(&argument.ty)
+                {
                     return Err(compile_error(format!(
-                        "TypeScript array parameter `{}.{}` with representation `Float32Array` must designate an exact Rust `&mut [f32]` parameter",
+                        "TypeScript array parameter `{}.{}` with representation `Float32Array` must designate an exact Rust `&mut [f32]` or owned `Box<[f32]>` parameter",
                         metadata.owner, metadata.parameter
                     )));
                 }
@@ -343,6 +344,25 @@ pub(crate) fn insert_type_script_vitest_array_return_context<'a>(
         }
     }
     return Ok(());
+}
+
+// An owned `Box<[f32]>`: a buffer moved into the callee, which a `Float32Array` represents as the
+// borrowed `&mut [f32]` form does.
+pub(super) fn is_boxed_f32_slice(rust_type: &Type) -> bool {
+    let Type::Path(path) = rust_type else {
+        return false;
+    };
+    let Some(segment) = path.path.segments.last() else {
+        return false;
+    };
+    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+        return false;
+    };
+    let [GenericArgument::Type(Type::Slice(slice))] = arguments.args.iter().collect::<Vec<_>>()[..]
+    else {
+        return false;
+    };
+    return path.qself.is_none() && segment.ident == "Box" && type_is_named(&slice.elem, "f32");
 }
 
 pub(super) fn is_f32_slice_reference(rust_type: &Type, mutable: bool) -> bool {

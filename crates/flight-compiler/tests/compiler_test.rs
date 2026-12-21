@@ -34581,6 +34581,45 @@ mod test_dependency_provenance {
         );
     }
 
+    // An owned `Box<[f32]>` moved into the callee is a `Float32Array` as `&mut [f32]` is (statechart's
+    // instance buffers); a `Vec<f32>` stays refused.
+    #[test]
+    fn represents_owned_f32_boxes_as_float32_arrays() {
+        let parameters = [TypeScriptArrayParameter {
+            owner: "adopt",
+            parameter: "blend",
+            representation: TypeScriptArrayParameterRepresentation::Float32Array,
+        }];
+        let source = ModuleSource {
+            path: "crates/flight-example/src/blend.rs",
+            source: "pub fn adopt(blend: Box<[f32]>) -> f32 {\n    return blend[0];\n}\n",
+        };
+        let output =
+            compile_typescript_with_options_and_internal_type_exports_and_array_parameters(
+                source,
+                None,
+                &[],
+                &[],
+                &[],
+                &[],
+                &[],
+                &[],
+                &parameters,
+                &[],
+                &[],
+                &[],
+                &[],
+                &[],
+                &[],
+                false,
+            )
+            .unwrap();
+        assert!(
+            output.contains("export function adopt(blend: Float32Array): number {"),
+            "{output}"
+        );
+    }
+
     // A dependency source that imports `Path` from its own module does not decide what `Path` means
     // in the test, which imported `flight_path::Path`.
     #[test]

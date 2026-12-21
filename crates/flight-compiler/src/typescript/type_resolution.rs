@@ -217,7 +217,7 @@ pub(super) fn unique_alias_owner(
     entities: &HashSet<String>,
     name: &str,
 ) -> Option<(String, String)> {
-    let mut owners = entities.iter().filter_map(|marker| {
+    let owners = entities.iter().filter_map(|marker| {
         let rest = marker.strip_prefix(TYPE_ALIAS_DEFINITION_MARKER)?;
         let mut fields = rest.split(PROVENANCE_SEPARATOR);
         let (owner, alias) = (fields.next()?, fields.next()?);
