@@ -58,16 +58,17 @@ use super::{
     hash_collection_type, initializer_prefix_fields, insert_data_union_context,
     insert_data_union_context_for, insert_export_name_context, insert_lexical_binding_context,
     insert_program_type_path_context, insert_record_map_local_context,
-    insert_typed_array_constant_context, is_crate_wide, is_public, js_string_literal,
-    leading_mutable_entity_parameter, lexical_binding, local_pattern_binding_id,
+    insert_typed_array_constant_context, is_crate_wide, is_public, is_standard_arc_path,
+    js_string_literal, leading_mutable_entity_parameter, lexical_binding, local_pattern_binding_id,
     local_pattern_name, module_identity_segments, named_type, option_inner_type, owner_marker,
     path_owner_and_member, peel_wrapper_type_name, primitive_type_identity, provenance_bindings,
     provenance_import_rules, public_module_bindings, resolve_import_rules,
-    resolve_program_use_prefix, resolved_production_type_identities, resolved_type_identity,
-    rust_default_expression, rust_type_description, rust_type_has_interior_mutability,
-    rust_type_is_erased_shared_cell, rust_type_is_json_value, rust_type_is_ordered_primitive,
-    rust_type_is_sequence, rust_type_is_string, sequence_inner_type, shared_identity_type_at_depth,
-    snake_to_lower_camel, source_access_for_visibility, standard_vec_inner_type, type_is_integer,
+    resolve_program_use_prefix, resolve_type_path, resolved_production_type_identities,
+    resolved_type_identity, rust_default_expression, rust_type_description,
+    rust_type_has_interior_mutability, rust_type_is_erased_shared_cell, rust_type_is_json_value,
+    rust_type_is_ordered_primitive, rust_type_is_sequence, rust_type_is_string,
+    sequence_inner_type, shared_identity_type_at_depth, snake_to_lower_camel,
+    source_access_for_visibility, source_type_context, standard_vec_inner_type, type_is_integer,
     type_is_unsigned_integer, type_script_type_alias, typed_slice_parameter_kind_with_provenance,
     uint8_array_parameter, use_tree_paths, vec_clone_optional, vitest_named_type,
     vitest_path_binding_name, vitest_pattern_context, vitest_struct_owner,
@@ -190,7 +191,7 @@ pub(crate) fn insert_vitest_visibility_function_parameter_context<'a>(
 // collection-shaped fields are still type evidence for a generated source that imports them. Keep
 // this deliberately narrower than adding the siblings as alias programs: method dispatch may use
 // their exact declarations, while their bodies and unrelated generation directives stay inert.
-pub(super) fn insert_visibility_collection_context(
+pub(crate) fn insert_visibility_collection_context(
     context: &mut HashSet<String>,
     programs: &[(&str, &Program)],
 ) {
@@ -242,6 +243,34 @@ pub(super) fn insert_visibility_collection_context(
     // (`world.joint_events.broke`) the same way a program source's declarations are.
     let mut typed_facts = Vec::new();
     for (module, program) in programs {
+        let mut type_path_context = HashSet::new();
+        insert_program_type_path_context(&mut type_path_context, program);
+        // A variant's struct payload types a pattern that matches it (`let Token::Numbers(values)`).
+        for rust_enum in &program.enums {
+            for variant in &rust_enum.variants {
+                for (position, field) in variant.fields.iter().enumerate() {
+                    let payload = erased_shared_cell_payload(&field.ty, &type_path_context)
+                        .unwrap_or(&field.ty);
+                    let fact = binding_fact_for_type(context, Some(module), payload);
+                    // A dependency struct payload is a known type too, though not a source one.
+                    if !fact.has_source_structure()
+                        && external_struct_type_in(context, module, payload).is_none()
+                    {
+                        continue;
+                    }
+                    let member = field
+                        .ident
+                        .as_ref()
+                        .map_or_else(|| position.to_string(), ToString::to_string);
+                    typed_facts.push(format!(
+                        "{ENUM_VARIANT_FIELD_FACT_MARKER}{module}{PROVENANCE_SEPARATOR}{}{PROVENANCE_SEPARATOR}{}{PROVENANCE_SEPARATOR}{member}{PROVENANCE_SEPARATOR}{}",
+                        rust_enum.ident,
+                        variant.ident,
+                        binding_fact_marker(&fact)
+                    ));
+                }
+            }
+        }
         for structure in &program.structs {
             let identity = format!("{module}{PROVENANCE_SEPARATOR}{}", structure.ident);
             for field in &structure.fields {
@@ -294,15 +323,35 @@ pub(crate) fn insert_visibility_type_alias_context(
     context: &mut HashSet<String>,
     programs: &[(&str, &Program)],
 ) {
-    for (module, program) in programs {
-        if let Some(segments) = module_identity_segments(module) {
+    // A program keyed by its file path (a test's alias sources) resolves its `use` paths through the
+    // module identity that path names, and a target that is another such program is keyed by its path,
+    // so owner lookups reach the facts recorded under that program's key.
+    let program_identities = programs
+        .iter()
+        .map(|(module, _)| {
+            module_identity_segments(module).or_else(|| {
+                crate::module_identity_from_path(module, &[])
+                    .and_then(|identity| module_identity_segments(&identity))
+            })
+        })
+        .collect::<Vec<_>>();
+    let program_keys = programs
+        .iter()
+        .zip(&program_identities)
+        .filter_map(|((module, _), segments)| {
+            Some((segments.as_ref()?.join("::"), (*module).to_string()))
+        })
+        .collect::<HashMap<_, _>>();
+    for ((module, program), segments) in programs.iter().zip(&program_identities) {
+        if let Some(segments) = segments {
             for rust_use in &program.uses {
                 for path in use_tree_paths(std::iter::once(rust_use)) {
-                    let Some(target) = resolve_program_use_prefix(&segments, program, &path.prefix)
+                    let Some(target) = resolve_program_use_prefix(segments, program, &path.prefix)
                     else {
                         continue;
                     };
                     let target = target.join("::");
+                    let target = program_keys.get(&target).cloned().unwrap_or(target);
                     match path.item {
                         Some((imported, exported)) => {
                             context.insert(format!(
@@ -907,15 +956,35 @@ pub(super) fn generation_context_with_types(
             (structure.ident.to_string(), fields)
         })
         .collect::<HashMap<_, _>>();
-    for (module, program) in programs {
-        if let Some(segments) = module_identity_segments(module) {
+    // A program keyed by its file path (a test's alias sources) resolves its `use` paths through the
+    // module identity that path names, and a target that is another such program is keyed by its path,
+    // so owner lookups reach the facts recorded under that program's key.
+    let program_identities = programs
+        .iter()
+        .map(|(module, _)| {
+            module_identity_segments(module).or_else(|| {
+                crate::module_identity_from_path(module, &[])
+                    .and_then(|identity| module_identity_segments(&identity))
+            })
+        })
+        .collect::<Vec<_>>();
+    let program_keys = programs
+        .iter()
+        .zip(&program_identities)
+        .filter_map(|((module, _), segments)| {
+            Some((segments.as_ref()?.join("::"), (*module).to_string()))
+        })
+        .collect::<HashMap<_, _>>();
+    for ((module, program), segments) in programs.iter().zip(&program_identities) {
+        if let Some(segments) = segments {
             for rust_use in &program.uses {
                 for path in use_tree_paths(std::iter::once(rust_use)) {
-                    let Some(target) = resolve_program_use_prefix(&segments, program, &path.prefix)
+                    let Some(target) = resolve_program_use_prefix(segments, program, &path.prefix)
                     else {
                         continue;
                     };
                     let target = target.join("::");
+                    let target = program_keys.get(&target).cloned().unwrap_or(target);
                     let (binding, crate_binding, public_binding) = match path.item {
                         Some((imported, exported)) => (
                             format!(
@@ -1355,7 +1424,10 @@ pub(super) fn generation_context_with_types(
                     let payload = erased_shared_cell_payload(&field.ty, &type_path_context)
                         .unwrap_or(&field.ty);
                     let fact = binding_fact_for_type(&context, Some(module), payload);
-                    if !fact.has_source_structure() {
+                    // A dependency struct payload is a known type too, though not a source one.
+                    if !fact.has_source_structure()
+                        && external_struct_type_in(&context, module, payload).is_none()
+                    {
                         continue;
                     }
                     let member = field
@@ -1803,7 +1875,8 @@ fn insert_visibility_shared_identity_context(
                     &function_identity,
                 )
                 .is_empty()
-                && let Some(structure) = named_type(rust_type)
+                && let Some(structure) =
+                    named_type(shared_handle_payload(context, module, rust_type))
                 && let Some(identity) = vitest_struct_owner(context, &structure)
             {
                 facts.push(format!(
@@ -2186,4 +2259,43 @@ pub(crate) fn function_expression_context(
         ));
     }
     return context;
+}
+
+// The payload a shared handle (`std::sync::Arc<T>`, `flight_entity::Ref<T>`) holds, resolved in the
+// declaring module's own type paths; any other type is returned as written. A handle lowers to its
+// payload in TypeScript, so a `Ref<T>`-returning function returns a `T` there.
+fn shared_handle_payload<'a>(
+    context: &HashSet<String>,
+    module: &str,
+    rust_type: &'a Type,
+) -> &'a Type {
+    let path = match rust_type {
+        Type::Group(group) => return shared_handle_payload(context, module, &group.elem),
+        Type::Paren(paren) => return shared_handle_payload(context, module, &paren.elem),
+        Type::Reference(reference) => {
+            return shared_handle_payload(context, module, &reference.elem);
+        }
+        Type::Path(path) if path.qself.is_none() => &path.path,
+        _ => return rust_type,
+    };
+    let is_handle =
+        resolve_type_path(path, &source_type_context(context, module)).is_some_and(|resolved| {
+            is_standard_arc_path(&resolved)
+                || matches!(
+                    resolved
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .as_slice(),
+                    ["flight_entity", "Ref"] | ["flight_entity", "ir", "Ref"]
+                )
+        });
+    if is_handle
+        && let Some(segment) = path.segments.last()
+        && let PathArguments::AngleBracketed(arguments) = &segment.arguments
+        && let [GenericArgument::Type(inner)] = arguments.args.iter().collect::<Vec<_>>()[..]
+    {
+        return inner;
+    }
+    return rust_type;
 }

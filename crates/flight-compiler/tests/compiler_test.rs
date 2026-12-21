@@ -34413,3 +34413,189 @@ pub fn each(value: Option<f32>) {
         "an else-less `if let` value is `undefined` when the pattern fails: {output}"
     );
 }
+
+// A test compiles against its crate's sources and its dependencies' sources at once. Each fact it
+// reads must come from the owner the test itself names: its own imports, the crate's rust-only and
+// target-native siblings, and its test-support module.
+mod test_dependency_provenance {
+    use super::*;
+
+    const ENTITY: &str = "use std::sync::{Arc, RwLock};\n\npub type Ref<T> = Arc<RwLock<T>>;\n";
+
+    const PATH: &str = "pub struct Path {\n    pub commands: Vec<u8>,\n}\n\npub struct Matrix {\n    pub a: f64,\n}\n\npub fn create_path() -> Path {\n    return Path { commands: Vec::new() };\n}\n";
+
+    fn compile(
+        source: &str,
+        contract_source: &str,
+        aliases: &[VitestAliasSource<'_>],
+        visibility: &[VitestVisibilitySource<'_>],
+        support: &[VitestSupportSource<'_>],
+    ) -> Result<String, flight_compiler::CompileError> {
+        let external = [
+            ExternalAliasSource {
+                source: ENTITY,
+                module: "@flighthq/entity/contract",
+            },
+            ExternalAliasSource {
+                source: PATH,
+                module: "@flighthq/path/contract",
+            },
+        ];
+        return compile_vitest_with_named_visibility_sources_and_array_parameters(
+            source,
+            "./contract.ts",
+            Some(contract_source),
+            aliases,
+            &external,
+            &[],
+            visibility,
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+            support,
+        );
+    }
+
+    const HOLDER_TYPES: &str = "//! flight-compiler: rust-only\n\nuse flight_path::Matrix;\n\npub struct HolderData {\n    pub items: Vec<u8>,\n}\n\npub struct Holder {\n    pub data: HolderData,\n}\n\npub enum Token {\n    Data(HolderData),\n    Matrix(Matrix),\n    Null,\n}\n";
+
+    const HOLDER: &str = "//! flight-compiler: target-native\n\nuse std::sync::{Arc, RwLock};\n\nuse flight_entity::Ref;\n\nuse crate::types::*;\n\npub fn create_holder() -> Ref<Holder> {\n    return Arc::new(RwLock::new(Holder { data: HolderData { items: Vec::new() } }));\n}\n";
+
+    fn compile_holder_test(body: &str) -> Result<String, flight_compiler::CompileError> {
+        let visibility = [
+            VitestVisibilitySource {
+                source: HOLDER_TYPES,
+                path: "crates/flight-example/src/types.rs",
+                current_package: true,
+            },
+            VitestVisibilitySource {
+                source: HOLDER,
+                path: "crates/flight-example/src/holder.rs",
+                current_package: true,
+            },
+        ];
+        let source = format!(
+            "use flight_example::*;\n\nmod create_holder {{\n    use super::*;\n\n    #[test]\n    fn reads_the_holder() {{\n{body}    }}\n}}\n"
+        );
+        return compile(
+            &source,
+            "pub use super::holder::*;\npub use super::types::*;\n",
+            &[],
+            &visibility,
+            &[],
+        );
+    }
+
+    // `Ref<Holder>` from a target-native sibling lowers to `Holder`, whose rust-only declaration types
+    // the field chain read through the lock guard.
+    #[test]
+    fn clears_a_rust_only_vec_field_through_a_target_native_shared_handle() {
+        let output = compile_holder_test(
+            "        let holder = create_holder();\n        holder.write().unwrap().data.items.clear();\n",
+        )
+        .unwrap();
+        assert!(
+            output.contains(
+                "    const holder = createHolder();\n    holder.data.items.length = 0;\n"
+            ),
+            "{output}"
+        );
+    }
+
+    // A rust-only enum's variant payload types its matched binding, a dependency struct included.
+    #[test]
+    fn types_rust_only_variant_payloads_for_matched_bindings() {
+        for (variant, read, emitted) in [
+            (
+                "Data(data)",
+                "data.items.is_empty()",
+                "expect(data.items.length === 0).toBe(true);",
+            ),
+            (
+                "Matrix(matrix)",
+                "matrix.a == 1.0",
+                "expect(matrix.a === 1).toBe(true);",
+            ),
+        ] {
+            let output = compile_holder_test(&format!(
+                "        let tokens = vec![Token::Null];\n        let Token::{variant} = &tokens[0] else {{\n            return;\n        }};\n        assert!({read});\n"
+            ))
+            .unwrap();
+            assert!(output.contains(emitted), "{variant}: {output}");
+        }
+    }
+
+    // Sources keyed by file path resolve their `use crate::types::*` through the module that path
+    // names, so a factory's struct return types the field compared by allocation.
+    #[test]
+    fn resolves_glob_imports_between_path_keyed_crate_sources() {
+        let types = "use flight_entity::Ref;\nuse flight_path::Path;\n\npub struct Marker {\n    pub path: Ref<Path>,\n}\n";
+        let marker = "use flight_entity::Ref;\nuse flight_path::Path;\n\nuse crate::types::*;\n\npub fn create_marker(path: Ref<Path>) -> Marker {\n    return Marker { path };\n}\n";
+        let aliases = [
+            VitestAliasSource {
+                source: marker,
+                module: "crates/flight-example/src/marker.rs",
+            },
+            VitestAliasSource {
+                source: types,
+                module: "crates/flight-example/src/types.rs",
+            },
+        ];
+        let source = "use std::sync::{Arc, RwLock};\n\nuse flight_entity::Ref;\nuse flight_example::*;\nuse flight_path::{Path, create_path};\n\nmod create_marker {\n    use super::*;\n\n    #[test]\n    fn keeps_the_path() {\n        let handle: Ref<Path> = Arc::new(RwLock::new(create_path()));\n        let first = create_marker(handle.clone());\n        let second = create_marker(handle);\n        assert!(Arc::ptr_eq(&first.path, &second.path));\n    }\n}\n";
+        let output = compile(
+            source,
+            "pub use super::marker::*;\npub use super::types::*;\n",
+            &aliases,
+            &[],
+            &[],
+        )
+        .unwrap();
+        assert!(
+            output.contains("expect(first.path === second.path).toBe(true);"),
+            "{output}"
+        );
+    }
+
+    // A dependency source that imports `Path` from its own module does not decide what `Path` means
+    // in the test, which imported `flight_path::Path`.
+    #[test]
+    fn resolves_test_imports_before_dependency_source_imports() {
+        let dependency = "use crate::path::Path;\n\npub fn noop() {}\n";
+        let visibility = [VitestVisibilitySource {
+            source: dependency,
+            path: "crates/flight-path/src/lib.rs",
+            current_package: false,
+        }];
+        let source = "use std::sync::{Arc, RwLock};\n\nuse flight_entity::Ref;\nuse flight_path::{Path, create_path};\n\nfn shared() -> Ref<Path> {\n    return Arc::new(RwLock::new(create_path()));\n}\n\nmod shared {\n    use super::*;\n\n    #[test]\n    fn compares_allocations() {\n        let first = shared();\n        assert!(!Arc::ptr_eq(&first, &shared()));\n    }\n}\n";
+        let output = compile(source, "", &[], &visibility, &[]).unwrap();
+        assert!(
+            output.contains("expect(!(first === shared())).toBe(true);"),
+            "{output}"
+        );
+    }
+
+    // `crate::support::seed()` names the item `use crate::support::*` brings in; a slice of `Vec`s
+    // concatenates one level; a fixed primitive array extends a `Vec` as its typed array.
+    #[test]
+    fn lowers_qualified_support_calls_nested_concat_and_typed_array_extend() {
+        let support = [VitestSupportSource {
+            source: "pub fn seed() -> Vec<f64> {\n    return vec![1.0];\n}\n",
+            module: "support",
+        }];
+        let source = "use crate::support::*;\n\nconst PAIR: [f64; 2] = [2.0, 3.0];\n\nfn join(parts: &[Vec<f64>]) -> Vec<f64> {\n    return parts.concat();\n}\n\nmod join {\n    use super::*;\n\n    #[test]\n    fn joins_parts() {\n        let mut first = crate::support::seed();\n        first.extend(PAIR);\n        assert_eq!(join(&[first, seed()]).len(), 4);\n    }\n}\n";
+        let output = compile(source, "", &[], &[], &support).unwrap();
+        for expected in [
+            "  return parts.flat();\n",
+            "function seed(): number[] {\n",
+            "    let first = seed();\n",
+            "    for (let index = 0, count = PAIR.length; index < count; index++) {\n      first.push(PAIR[index]);\n    }\n",
+        ] {
+            assert!(output.contains(expected), "{expected}: {output}");
+        }
+        // A slice of strings joins rather than flattens, so it stays refused.
+        let strings = "fn join(parts: &[&str]) -> String {\n    return parts.concat();\n}\n\nmod join {\n    use super::*;\n\n    #[test]\n    fn joins_parts() {\n        assert_eq!(join(&[\"a\", \"b\"]), \"ab\");\n    }\n}\n";
+        assert!(compile(strings, "", &[], &[], &[]).is_err());
+    }
+}

@@ -1161,6 +1161,9 @@ fn compile_vitest_with_contract_alias_sources_internal(
     {
         typescript::insert_program_type_path_context(&mut context, program);
     }
+    // A rust-only or target-native sibling's struct owners and field types are evidence for a test's
+    // chained reads (`shape.write().unwrap().data.path_bindings`), as they are for a program.
+    typescript::insert_visibility_collection_context(&mut context, &visibility_program_refs);
     typescript::insert_type_script_type_alias_context(&mut context, type_script_type_aliases);
     typescript::insert_type_script_array_parameter_context(
         &mut context,
@@ -1304,7 +1307,8 @@ fn compile_vitest_with_contract_alias_sources_internal(
             .iter()
             .chain(program.suites.iter().flat_map(|suite| &suite.uses)),
     );
-    typescript::insert_type_path_context(
+    // The test's own imports and declarations shadow those merged in from the sources it reads.
+    typescript::prefer_type_path_context(
         &mut context,
         program
             .uses
@@ -2204,7 +2208,10 @@ fn matching_bracket_end(code: &str, open: usize) -> Option<usize> {
 // before the last `src` component (hyphens become underscores), then the module path below it, with
 // `lib.rs` / `main.rs` as the crate root and `mod.rs` as its directory. `None` when the path has no
 // such shape.
-fn module_identity_from_path(path: &str, crate_roots: &[CrateRootSource<'_>]) -> Option<String> {
+pub(crate) fn module_identity_from_path(
+    path: &str,
+    crate_roots: &[CrateRootSource<'_>],
+) -> Option<String> {
     if let Some(identity) = crate_root_module_identity(path, crate_roots) {
         return Some(identity);
     }

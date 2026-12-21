@@ -1721,7 +1721,10 @@ pub(super) fn insert_lexical_binding_context(function: &ItemFn, context: &mut Ha
                 let element = self.typed_fact_at_depth(inner, depth);
                 return BindingFact::Sequence(Box::new(
                     if element.has_source_structure()
-                        || matches!(element, BindingFact::TypedArray(_))
+                        || matches!(
+                            element,
+                            BindingFact::TypedArray(_) | BindingFact::Sequence(_)
+                        )
                     {
                         element
                     } else {

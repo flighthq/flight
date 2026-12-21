@@ -79,6 +79,7 @@ use context_insert::*;
 pub(crate) use context_insert::{
     insert_program_type_path_context, insert_std_float_consts_context,
     insert_std_mem_import_context, insert_type_path_context, insert_typed_array_constant_context,
+    prefer_type_path_context,
 };
 use cross_crate::*;
 pub(crate) use cross_crate::{CrossCrateSymbol, out_parameter_element_types};
@@ -109,8 +110,9 @@ use generation_context::*;
 pub(crate) use generation_context::{
     function_expression_context, generation_context, insert_external_nullable_option_context,
     insert_nullable_options_context, insert_string_union_context,
-    insert_visibility_type_alias_context, insert_vitest_visibility_function_context,
-    insert_vitest_visibility_function_parameter_context, is_string_union, lexical_pattern_context,
+    insert_visibility_collection_context, insert_visibility_type_alias_context,
+    insert_vitest_visibility_function_context, insert_vitest_visibility_function_parameter_context,
+    is_string_union, lexical_pattern_context,
 };
 use hash_collection_emit::*;
 pub(crate) use hoisted_value_emit::emit_return_match_with_exits;

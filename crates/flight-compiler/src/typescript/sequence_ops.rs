@@ -7,9 +7,9 @@ use crate::{CompileError, compile_error};
 
 use super::{
     binary_is_assignment, emit_binary_operator, emit_expression, expression_hash_collection,
-    expression_is_iterator_chain, expression_is_reusable, expression_is_sequence, fresh_identifier,
-    indent_continuation_lines, inline_emitted_closure, is_typeof_entity_name,
-    peel_reference_and_paren, write_indent,
+    expression_is_iterator_chain, expression_is_reusable, expression_is_sequence,
+    expression_typed_array, fresh_identifier, indent_continuation_lines, inline_emitted_closure,
+    is_typeof_entity_name, peel_reference_and_paren, write_indent,
 };
 
 // `Vec::extend` and `Vec::extend_from_slice` as statements: an index loop over the argument's initial length, so no argument
@@ -115,8 +115,11 @@ pub(crate) fn emit_vec_extend_statement(
                 "portable `.{method}()` requires a receiver declared as Rust `Vec`"
             )));
         }
+        // A fixed primitive array (`[f64; 6]`) lowers to a typed array, which the indexed copy
+        // below reads the same way.
         if !expression_is_sequence(&call.args[0], entities)
             && !expression_is_iterator_chain(&call.args[0])
+            && expression_typed_array(&call.args[0], entities).is_none()
         {
             return Err(compile_error(format!(
                 "portable `.{method}()` requires an argument declared as Rust `Vec` or slice; iterator and Option arguments are not supported"

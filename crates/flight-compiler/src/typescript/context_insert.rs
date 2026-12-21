@@ -582,3 +582,35 @@ pub(super) fn is_standard_arc_path(path: &[String]) -> bool {
         ["std" | "alloc", "sync", "Arc"]
     );
 }
+
+// A test module's own imports and declarations shadow the use bindings merged in from the sources it
+// reads: within the test, `PathMorph` names what the test imported (`flight_path::PathMorph`), not
+// what a dependency file imported under that name (`crate::path::PathMorph`).
+// flight-lint: allow(hashmap-iteration) names collect into a set and `own` extends a set, so order is unobservable
+pub(crate) fn prefer_type_path_context<'a>(
+    context: &mut HashSet<String>,
+    uses: impl Iterator<Item = &'a syn::ItemUse>,
+    local_names: impl Iterator<Item = String>,
+) {
+    let mut own = HashSet::new();
+    insert_type_path_context(&mut own, uses, local_names);
+    let names = own
+        .iter()
+        .filter_map(|fact| {
+            fact.strip_prefix(TYPE_USE_MARKER)
+                .or_else(|| fact.strip_prefix(TYPE_LOCAL_MARKER))
+        })
+        .map(str::to_string)
+        .collect::<HashSet<_>>();
+    context.retain(|fact| {
+        let name = fact
+            .strip_prefix(TYPE_USE_MARKER)
+            .or_else(|| fact.strip_prefix(TYPE_LOCAL_MARKER))
+            .or_else(|| {
+                fact.strip_prefix(TYPE_USE_TARGET_MARKER)
+                    .and_then(|rest| rest.split(PROVENANCE_SEPARATOR).next())
+            });
+        return name.is_none_or(|name| !names.contains(name)) || own.contains(fact);
+    });
+    context.extend(own);
+}

@@ -1446,6 +1446,9 @@ pub(crate) fn resolve_test_support_wildcards(
         return Ok(());
     }
 
+    // A qualified `crate::support::item` names the same item `use crate::support::*` brings in, so
+    // it is read by its bare name and selected the same way.
+    let qualified_modules = unqualify_test_support_paths(program, &sources);
     let test_uses = program
         .uses
         .iter()
@@ -1455,6 +1458,7 @@ pub(crate) fn resolve_test_support_wildcards(
         .iter()
         .filter_map(|item_use| crate_local_wildcard_module(item_use))
         .filter(|module| sources.contains_key(module))
+        .chain(qualified_modules)
         .collect::<BTreeSet<_>>();
     if active_modules.is_empty() {
         return Ok(());
@@ -1630,6 +1634,67 @@ pub(crate) fn resolve_test_support_wildcards(
         program.uses.extend(support.uses.iter().cloned());
     }
     return Ok(());
+}
+
+// Rewrites every `crate::<module>::item` path naming one of the test-support `modules` to `item`, and
+// returns the modules so named.
+// flight-lint: allow(hashmap-iteration) `constants` is a Vec in source order
+fn unqualify_test_support_paths(
+    program: &mut TestProgram,
+    modules: &BTreeMap<String, &Program>,
+) -> BTreeSet<String> {
+    struct Unqualify<'a> {
+        modules: &'a BTreeMap<String, &'a Program>,
+        used: BTreeSet<String>,
+    }
+    impl syn::visit_mut::VisitMut for Unqualify<'_> {
+        fn visit_path_mut(&mut self, path: &mut syn::Path) {
+            let segments = path.segments.iter().collect::<Vec<_>>();
+            if path.leading_colon.is_none()
+                && segments.len() >= 3
+                && segments[0].ident == "crate"
+                && segments[..segments.len() - 1]
+                    .iter()
+                    .all(|segment| segment.arguments.is_none())
+            {
+                let module = segments[1..segments.len() - 1]
+                    .iter()
+                    .map(|segment| segment.ident.to_string())
+                    .collect::<Vec<_>>()
+                    .join("::");
+                if self.modules.contains_key(&module) {
+                    let item = path
+                        .segments
+                        .pop()
+                        .expect("a qualified path has an item")
+                        .into_value();
+                    path.segments.clear();
+                    path.segments.push(item);
+                    self.used.insert(module);
+                }
+            }
+            syn::visit_mut::visit_path_mut(self, path);
+        }
+    }
+    let mut visitor = Unqualify {
+        modules,
+        used: BTreeSet::new(),
+    };
+    for helper in &mut program.helpers {
+        syn::visit_mut::VisitMut::visit_item_fn_mut(&mut visitor, helper);
+    }
+    for constant in &mut program.constants {
+        syn::visit_mut::VisitMut::visit_item_const_mut(&mut visitor, constant);
+    }
+    for suite in &mut program.suites {
+        for helper in &mut suite.helpers {
+            syn::visit_mut::VisitMut::visit_item_fn_mut(&mut visitor, helper);
+        }
+        for test in &mut suite.tests {
+            syn::visit_mut::VisitMut::visit_item_fn_mut(&mut visitor, &mut test.function);
+        }
+    }
+    return visitor.used;
 }
 
 #[derive(Clone)]

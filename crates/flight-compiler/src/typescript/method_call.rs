@@ -5,22 +5,23 @@ use syn::{Expr, GenericArgument, Lit};
 use crate::{CompileError, compile_error};
 
 use super::{
-    DIRECT_LOCK_GUARD_BINDING_MARKER, DIRECT_LOCK_GUARD_REPLACED_MARKER, FUNCTION_OWNER_MARKER,
-    METHOD_DELEGATION_MARKER, NULLABLE_OPTIONS_MARKER, PRIMARY_PRECEDENCE, PROVENANCE_SEPARATOR,
-    RECORD_CLONE_LOCAL_MARKER, VEC_CLONE_EXPRESSION_MARKER, checked_arithmetic_bounds,
-    checked_arithmetic_operator, coalesce_safe, constructor_path_default_value, current_source,
-    emit_binary_operand, emit_checked_arithmetic_consumer, emit_closure, emit_encode_utf16_cmp,
-    emit_entity_clone, emit_expression, emit_hash_collection_method, emit_option_combinator,
-    emit_ordered_comparison, emit_record_map_method, emit_type, emitted_closure_is_identity,
-    entity_clone_expression_owner, expression_contains_method, expression_hash_collection,
-    expression_is_json_value, expression_is_known_string, expression_is_reusable,
-    expression_is_sequence, expression_numeric_type, expression_struct_identity,
-    expression_typed_array, function_identity_fact, immediate_receiver_is_method,
-    inline_emitted_closure, is_record_map_local, js_string_literal, lexical_binding,
-    marker_suffixes, method_chain_includes, named_type, numeric_dataview_info,
-    numeric_native_integer_typed_array, option_absent_value, option_binding_fact_default,
-    option_expression_payload, option_map_closure_default, parenthesize_compound,
-    peel_reference_and_paren, referenced_path_identifier, resolve_owner,
+    BindingFact, DIRECT_LOCK_GUARD_BINDING_MARKER, DIRECT_LOCK_GUARD_REPLACED_MARKER,
+    FUNCTION_OWNER_MARKER, METHOD_DELEGATION_MARKER, NULLABLE_OPTIONS_MARKER, PRIMARY_PRECEDENCE,
+    PROVENANCE_SEPARATOR, RECORD_CLONE_LOCAL_MARKER, VEC_CLONE_EXPRESSION_MARKER,
+    checked_arithmetic_bounds, checked_arithmetic_operator, coalesce_safe,
+    constructor_path_default_value, current_source, emit_binary_operand,
+    emit_checked_arithmetic_consumer, emit_closure, emit_encode_utf16_cmp, emit_entity_clone,
+    emit_expression, emit_hash_collection_method, emit_option_combinator, emit_ordered_comparison,
+    emit_record_map_method, emit_type, emitted_closure_is_identity, entity_clone_expression_owner,
+    expression_contains_method, expression_hash_collection, expression_is_json_value,
+    expression_is_known_string, expression_is_reusable, expression_is_sequence,
+    expression_numeric_type, expression_struct_identity, expression_typed_array,
+    function_identity_fact, immediate_receiver_is_method, inline_emitted_closure,
+    is_record_map_local, js_string_literal, lexical_binding, marker_suffixes,
+    method_chain_includes, named_type, numeric_dataview_info, numeric_native_integer_typed_array,
+    option_absent_value, option_binding_fact_default, option_expression_payload,
+    option_map_closure_default, parenthesize_compound, peel_reference_and_paren,
+    referenced_path_identifier, resolve_owner, sequence_element_binding_fact,
     sequence_element_typed_array, snake_to_lower_camel, typed_array_literal,
 };
 
@@ -541,6 +542,17 @@ pub(super) fn emit_method_call(
         }
         "flat_map" if arguments.len() == 1 => Ok(format!("{receiver}.flatMap({})", arguments[0])),
         "flatten" if arguments.is_empty() => Ok(format!("{receiver}.flat()")),
+        // A slice of sequences concatenates one level; a slice of strings joins, so only a proven
+        // sequence element lowers to `.flat()`.
+        "concat"
+            if arguments.is_empty()
+                && matches!(
+                    sequence_element_binding_fact(&call.receiver, entities),
+                    Some(BindingFact::Sequence(_))
+                ) =>
+        {
+            Ok(format!("{receiver}.flat()"))
+        }
         "fetch_add" if arguments.len() == 2 => Ok(format!(
             "(() => {{ const previous = {receiver}.value; {receiver}.value = ({receiver}.value + {}) >>> 0; return previous; }})()",
             arguments[0]

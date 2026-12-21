@@ -232,7 +232,12 @@ pub(super) fn binding_fact_for_type(
     if let Some(inner) = sequence_inner_type(rust_type) {
         let element = binding_fact_for_type(entities, from, inner);
         return BindingFact::Sequence(Box::new(
-            if element.has_source_structure() || matches!(element, BindingFact::TypedArray(_)) {
+            if element.has_source_structure()
+                || matches!(
+                    element,
+                    BindingFact::TypedArray(_) | BindingFact::Sequence(_)
+                )
+            {
                 element
             } else {
                 BindingFact::Unknown
