@@ -11,7 +11,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
     c_handle: "FlightWinitHost",
     lowerings: &[
         ("create_winit_host", "flight_create_winit_host"),
-        ("is_winit_host_transparent", "flight_is_winit_host_transparent"),
+        (
+            "is_winit_host_transparent",
+            "flight_is_winit_host_transparent",
+        ),
         (
             "get_winit_preferred_locale",
             "flight_get_winit_preferred_locale",

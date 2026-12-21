@@ -908,7 +908,11 @@ mod reachability {
             "consume|flight_end_wgpu_custom_draw|Box<WgpuCustomDrawToken>",
             "consume|flight_free_wgpu_custom_draw|Box<WgpuCustomDrawToken>",
         ] {
-            assert_eq!(GRAPH.lines().any(|line| line == row), HAS_WGPU_HOST, "{row}");
+            assert_eq!(
+                GRAPH.lines().any(|line| line == row),
+                HAS_WGPU_HOST,
+                "{row}"
+            );
         }
     }
 
