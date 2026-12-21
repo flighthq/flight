@@ -5637,7 +5637,6 @@ shape: normalizeShapeStrokeMiterLimit(miterLimit: number): number
 shape: normalizeShapeStrokeWidth(width: number): number
 shape: readShapeCommandBuffer(out: ShapeCommandToken[], source: ArrayLike<number>, textures: readonly Texture[] = []): boolean
 shape: registerDefaultShapeBoundsCommands(): void
-shape: registerScale9ShapePaintCommand(key: string, remap: Scale9ShapePaintRemap): void
 shape: registerScale9ShapePaintCommands(): void
 shape: registerShapeBoundsCommand<K extends ShapeCommandKey>(command: ShapeBoundsCommand<K>): void
 shape: registerShapeDrawTriangles(): void

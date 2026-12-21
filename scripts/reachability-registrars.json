@@ -1451,6 +1451,14 @@
     },
     {
       "packageName": "shape",
+      "registrar": "registerScale9ShapePaintCommand"
+    },
+    {
+      "packageName": "shape",
+      "registrar": "registerScale9ShapePaintCommands"
+    },
+    {
+      "packageName": "shape",
       "registrar": "registerShapeBoundsCommand"
     },
     {

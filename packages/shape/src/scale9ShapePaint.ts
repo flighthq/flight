@@ -61,8 +61,26 @@ export function mapScale9ShapeGradientFillPaint(
   composePaintMatrix(out, argumentIndex + 3, region);
 }
 
+// Composes a region's transform into a `lineGradientStyle`'s matrix; a missing matrix is the identity.
+export function mapScale9ShapeGradientLinePaint(
+  out: ShapeCommandToken[],
+  argumentIndex: number,
+  region: Readonly<Matrix>,
+): void {
+  composePaintMatrix(out, argumentIndex + 4, region);
+}
+
 // Composes a region's transform into a `beginTextureFill`'s matrix; a missing matrix is the identity.
 export function mapScale9ShapeTextureFillPaint(
+  out: ShapeCommandToken[],
+  argumentIndex: number,
+  region: Readonly<Matrix>,
+): void {
+  composePaintMatrix(out, argumentIndex + 1, region);
+}
+
+// Composes a region's transform into a `lineTextureStyle`'s matrix; a missing matrix is the identity.
+export function mapScale9ShapeTextureLinePaint(
   out: ShapeCommandToken[],
   argumentIndex: number,
   region: Readonly<Matrix>,
@@ -77,16 +95,19 @@ export function registerScale9ShapePaintCommand(key: string, remap: Scale9ShapeP
   if (!hasScale9ShapePaintSplit()) setScale9ShapePaintSplit(splitScale9ShapePaint);
 }
 
-// Registers every built-in paint handler: gradient and texture fills.
+// Registers every built-in paint handler: gradient and texture fills and strokes.
 export function registerScale9ShapePaintCommands(): void {
   registerScale9ShapePaintCommand('beginGradientFill', mapScale9ShapeGradientFillPaint);
   registerScale9ShapePaintCommand('beginTextureFill', mapScale9ShapeTextureFillPaint);
+  registerScale9ShapePaintCommand('lineGradientStyle', mapScale9ShapeGradientLinePaint);
+  registerScale9ShapePaintCommand('lineTextureStyle', mapScale9ShapeTextureLinePaint);
 }
 
-// Splits geometry under each registered fill paint at `mapper`'s grid: every non-empty region draws
-// its clipped piece under a copy of the paint whose transform carries the region's mapping. A stroke
-// over that geometry is drawn afterwards from the unsplit geometry, so the cuts are never stroked. A
-// solid fill is left whole.
+// Splits geometry under each registered paint at `mapper`'s grid. Under a fill paint every non-empty
+// region fills its clipped piece under a copy of the paint whose transform carries the region's
+// mapping, and a stroke over that geometry is drawn afterwards from the unsplit geometry, so the cuts
+// are never stroked. Under a line paint the centreline is cut at the grid and each piece is stroked
+// under its region's paint at the authored thickness. Solid fills and strokes are left whole.
 export function splitScale9ShapePaint(
   out: ShapeCommandToken[],
   mapper: Readonly<Scale9Mapper>,
@@ -96,6 +117,23 @@ export function splitScale9ShapePaint(
   if (grid === null) return;
   const regions = createScale9PaintRegions(mapper, grid.x, grid.y, grid.width, grid.height);
   const tolerance = getFlattenTolerance(regions);
+  splitFillPaint(out, regions, tolerance, handlers);
+  for (const key of handlers.keys()) {
+    if (key.startsWith('line')) {
+      splitLinePaint(out, regions, tolerance, handlers);
+      return;
+    }
+  }
+}
+
+// Splits each fill group under a registered fill paint; strokes over it are drawn afterwards from the
+// unsplit geometry.
+function splitFillPaint(
+  out: ShapeCommandToken[],
+  regions: readonly Scale9PaintRegion[],
+  tolerance: number,
+  handlers: ReadonlyMap<string, Scale9ShapePaintRemap>,
+): void {
   const source = out.slice();
   out.length = 0;
   let line: ShapeCommandToken[] | null = null;
@@ -178,6 +216,73 @@ function getAxisSpans(start: number, span: number, map: (value: number) => numbe
   if (span > 0) spans.push([start, end, ...linear(start, end)]);
   spans.push([end, Infinity, ...linear(end, end + 1)]);
   return spans;
+}
+
+// Cuts one flattened contour to a region as open polylines. A closed contour no cut touches stays
+// closed, and a closed contour's pieces on either side of its start are joined, so no cut lands on
+// an authored corner.
+function clipPolylines(contour: readonly number[], region: Readonly<Scale9PaintRegion>): number[][] {
+  const count = contour.length / 2;
+  const closed = count > 2 && contour[0] === contour[contour.length - 2] && contour[1] === contour[contour.length - 1];
+  const pieces: number[][] = [];
+  let current: number[] | null = null;
+  let whole = true;
+  let startsAtOrigin = false;
+  for (let k = 0; k + 1 < count; k++) {
+    const segment = clipSegment(contour[k * 2], contour[k * 2 + 1], contour[k * 2 + 2], contour[k * 2 + 3], region);
+    if (segment === null) {
+      whole = false;
+      current = null;
+      continue;
+    }
+    const [t0, t1, x0, y0, x1, y1] = segment;
+    if (t0 > 0 || t1 < 1) whole = false;
+    if (current === null || t0 > 0) {
+      current = [x0, y0];
+      pieces.push(current);
+      if (k === 0 && t0 === 0) startsAtOrigin = true;
+    }
+    current.push(x1, y1);
+    if (t1 < 1) current = null;
+  }
+  if (closed && whole && pieces.length === 1) return [[...pieces[0], NaN]];
+  if (closed && startsAtOrigin && current !== null && pieces.length > 1) {
+    const first = pieces.shift()!;
+    for (let k = 2; k < first.length; k++) current.push(first[k]);
+  }
+  return pieces;
+}
+
+// Liang-Barsky: the part of segment (x0, y0)-(x1, y1) inside the region as [t0, t1, x0, y0, x1, y1],
+// or null.
+function clipSegment(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  region: Readonly<Scale9PaintRegion>,
+): number[] | null {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  let t0 = 0;
+  let t1 = 1;
+  const edges = [
+    [-dx, x0 - region.left],
+    [dx, region.right - x0],
+    [-dy, y0 - region.top],
+    [dy, region.bottom - y0],
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return null;
+    } else {
+      const r = q / p;
+      if (p < 0) t0 = Math.max(t0, r);
+      else t1 = Math.min(t1, r);
+    }
+  }
+  if (t0 > t1 || (t0 === t1 && (dx !== 0 || dy !== 0))) return null;
+  return [t0, t1, x0 + dx * t0, y0 + dy * t0, x0 + dx * t1, y0 + dy * t1];
 }
 
 function clipContours(contours: readonly number[][], region: Readonly<Scale9PaintRegion>): number[][] {
@@ -311,8 +416,85 @@ function pushDrawPath(out: ShapeCommandToken[], pieces: readonly number[][], win
   pushCommand(out, 'drawPath', [verbs, data, winding]);
 }
 
+// Draws clipped centreline pieces as one path: a trailing NaN marks a piece that closes.
+function pushStrokePath(out: ShapeCommandToken[], pieces: readonly number[][]): void {
+  const verbs: number[] = [];
+  const data: number[] = [];
+  for (const piece of pieces) {
+    const closes = Number.isNaN(piece[piece.length - 1]);
+    const length = closes ? piece.length - 1 : piece.length;
+    for (let k = 0; k + 1 < length; k += 2) {
+      verbs.push(k === 0 ? PathCommand.MOVE_TO : PathCommand.LINE_TO);
+      data.push(piece[k], piece[k + 1]);
+    }
+    if (closes) verbs.push(PathCommand.CLOSE);
+  }
+  pushCommand(out, 'drawPath', [verbs, data, 'nonZero']);
+}
+
 function pushRange(out: ShapeCommandToken[], source: readonly ShapeCommandToken[], start: number, end: number): void {
   for (let k = start; k < end; k++) out.push(source[k]);
+}
+
+// Cuts the centreline of each geometry run under a registered line paint at the grid. A fill over the
+// run is drawn first, stroke-free, from the same geometry; each region then strokes its pieces under a
+// copy of the line paint carrying its mapping; the authored fill and line state are restored after.
+function splitLinePaint(
+  out: ShapeCommandToken[],
+  regions: readonly Scale9PaintRegion[],
+  tolerance: number,
+  handlers: ReadonlyMap<string, Scale9ShapePaintRemap>,
+): void {
+  const source = out.slice();
+  out.length = 0;
+  let line: ShapeCommandToken[] | null = null;
+  let fill: ShapeCommandToken[] | null = null;
+  const pen = { x: 0, y: 0 };
+  let index = 0;
+  while (index + 1 < source.length) {
+    const key = source[index] as string;
+    const end = getCommandEnd(source, index);
+    const handler = line === null ? undefined : handlers.get(line[0] as string);
+    if (handler === undefined || line === null || !GEOMETRY_KEYS.includes(key)) {
+      line = trackLine(line, key, source, index, end);
+      if (FILL_KEYS.includes(key)) fill = key === 'endFill' ? null : source.slice(index, end);
+      trackPen(pen, key, source, index);
+      pushRange(out, source, index, end);
+      index = end;
+      continue;
+    }
+    let runEnd = index;
+    while (runEnd + 1 < source.length && GEOMETRY_KEYS.includes(source[runEnd] as string)) {
+      runEnd = getCommandEnd(source, runEnd);
+    }
+    const path = createPath();
+    path.commands.push(PathCommand.MOVE_TO);
+    path.data.push(pen.x, pen.y);
+    for (let at = index; at < runEnd; at = getCommandEnd(source, at)) {
+      appendShapeGeometryCommand(path, source[at] as string, source, at + 2);
+      trackPen(pen, source[at] as string, source, at);
+    }
+    const contours = flattenPath(path, tolerance);
+    pushCommand(out, 'endStroke', []);
+    if (fill !== null) {
+      pushRange(out, source, index, runEnd);
+      pushCommand(out, 'endFill', []);
+    }
+    for (const region of regions) {
+      const pieces: number[][] = [];
+      for (const contour of contours) for (const piece of clipPolylines(contour, region)) pieces.push(piece);
+      if (pieces.length === 0) continue;
+      const paint = line.slice();
+      handler(paint, 2, region.transform);
+      for (const token of paint) out.push(token);
+      pushStrokePath(out, pieces);
+      pushCommand(out, 'endStroke', []);
+    }
+    for (const token of line) out.push(token);
+    if (fill !== null) for (const token of fill) out.push(token);
+    pushCommand(out, 'moveTo', [pen.x, pen.y]);
+    index = runEnd;
+  }
 }
 
 function trackLine(
@@ -339,6 +521,19 @@ function trackPen(
 
 // The commands that end a fill group.
 const FILL_KEYS: readonly string[] = ['beginFill', 'beginGradientFill', 'beginTextureFill', 'endFill'];
+
+// The commands that draw geometry a stroke follows.
+const GEOMETRY_KEYS: readonly string[] = [
+  'cubicCurveTo',
+  'drawCircle',
+  'drawEllipse',
+  'drawPath',
+  'drawRectangle',
+  'drawRoundedRectangle',
+  'lineTo',
+  'moveTo',
+  'quadraticCurveTo',
+];
 
 const LINE_KEYS: readonly string[] = ['lineStyle', 'lineGradientStyle', 'lineTextureStyle', 'endStroke'];
 

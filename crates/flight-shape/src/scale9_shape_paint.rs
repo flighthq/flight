@@ -106,6 +106,87 @@ fn clip_edge(
     return out;
 }
 
+// Cuts one flattened contour to a region as open polylines. A closed contour no cut touches stays
+// closed (the bool), and a closed contour's pieces on either side of its start are joined, so no
+// cut lands on an authored corner.
+fn clip_polylines(contour: &[f64], region: &Scale9PaintRegion) -> Vec<(Vec<f64>, bool)> {
+    let count = contour.len() / 2;
+    let closed = count > 2
+        && contour[0] == contour[contour.len() - 2]
+        && contour[1] == contour[contour.len() - 1];
+    let mut pieces: Vec<Vec<f64>> = Vec::new();
+    let mut open = false;
+    let mut whole = true;
+    let mut starts_at_origin = false;
+    for k in 0..count.saturating_sub(1) {
+        let segment = clip_segment(
+            (contour[k * 2], contour[k * 2 + 1]),
+            (contour[k * 2 + 2], contour[k * 2 + 3]),
+            region,
+        );
+        let Some((t0, t1, start, end)) = segment else {
+            whole = false;
+            open = false;
+            continue;
+        };
+        if t0 > 0.0 || t1 < 1.0 {
+            whole = false;
+        }
+        if !open || t0 > 0.0 {
+            pieces.push(vec![start.0, start.1]);
+            if k == 0 && t0 == 0.0 {
+                starts_at_origin = true;
+            }
+        }
+        pieces.last_mut().unwrap().extend([end.0, end.1]);
+        open = t1 >= 1.0;
+    }
+    if closed && whole && pieces.len() == 1 {
+        return vec![(pieces.remove(0), true)];
+    }
+    if closed && starts_at_origin && open && pieces.len() > 1 {
+        let first = pieces.remove(0);
+        pieces.last_mut().unwrap().extend_from_slice(&first[2..]);
+    }
+    return pieces.into_iter().map(|piece| (piece, false)).collect();
+}
+
+// Liang-Barsky: the part of a segment inside the region as (t0, t1, start, end), or `None`.
+fn clip_segment(
+    a: (f64, f64),
+    b: (f64, f64),
+    region: &Scale9PaintRegion,
+) -> Option<(f64, f64, (f64, f64), (f64, f64))> {
+    let [left, top, right, bottom] = region.bounds;
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (p, q) in [
+        (-dx, a.0 - left),
+        (dx, right - a.0),
+        (-dy, a.1 - top),
+        (dy, bottom - a.1),
+    ] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return None;
+            }
+        } else if p < 0.0 {
+            t0 = t0.max(q / p);
+        } else {
+            t1 = t1.min(q / p);
+        }
+    }
+    if t0 > t1 || (t0 == t1 && (dx != 0.0 || dy != 0.0)) {
+        return None;
+    }
+    return Some((
+        t0,
+        t1,
+        (a.0 + dx * t0, a.1 + dy * t0),
+        (a.0 + dx * t1, a.1 + dy * t1),
+    ));
+}
+
 fn command(key: &str, arguments: Vec<ShapeCommandToken>) -> Vec<ShapeCommandToken> {
     let mut tokens = vec![
         ShapeCommandToken::String(key.to_string()),
@@ -256,9 +337,29 @@ pub fn map_scale9_shape_gradient_fill_paint(
     compose_paint_matrix(out, argument_index + 3, region);
 }
 
+/// Composes a region's transform into a `lineGradientStyle`'s matrix (TS
+/// `mapScale9ShapeGradientLinePaint`); a missing matrix is the identity.
+pub fn map_scale9_shape_gradient_line_paint(
+    out: &mut [ShapeCommandToken],
+    argument_index: usize,
+    region: &Matrix,
+) {
+    compose_paint_matrix(out, argument_index + 4, region);
+}
+
 /// Composes a region's transform into a `beginTextureFill`'s matrix (TS
 /// `mapScale9ShapeTextureFillPaint`); a missing matrix is the identity.
 pub fn map_scale9_shape_texture_fill_paint(
+    out: &mut [ShapeCommandToken],
+    argument_index: usize,
+    region: &Matrix,
+) {
+    compose_paint_matrix(out, argument_index + 1, region);
+}
+
+/// Composes a region's transform into a `lineTextureStyle`'s matrix (TS
+/// `mapScale9ShapeTextureLinePaint`); a missing matrix is the identity.
+pub fn map_scale9_shape_texture_line_paint(
     out: &mut [ShapeCommandToken],
     argument_index: usize,
     region: &Matrix,
@@ -282,7 +383,7 @@ pub fn register_scale9_shape_paint_command(
 }
 
 /// Registers every built-in paint handler (TS `registerScale9ShapePaintCommands`): gradient and
-/// texture fills.
+/// texture fills and strokes.
 // flight-lint: allow(conform-params) D5: the caller-owned registry is an explicit parameter
 pub fn register_scale9_shape_paint_commands(state: &ShapeBoundsStateRef) {
     register_scale9_shape_paint_command(
@@ -295,22 +396,26 @@ pub fn register_scale9_shape_paint_commands(state: &ShapeBoundsStateRef) {
         "beginTextureFill",
         Arc::new(map_scale9_shape_texture_fill_paint),
     );
+    register_scale9_shape_paint_command(
+        state,
+        "lineGradientStyle",
+        Arc::new(map_scale9_shape_gradient_line_paint),
+    );
+    register_scale9_shape_paint_command(
+        state,
+        "lineTextureStyle",
+        Arc::new(map_scale9_shape_texture_line_paint),
+    );
 }
 
-/// Splits geometry under each registered fill paint at `mapper`'s grid (TS
-/// `splitScale9ShapePaint`): every non-empty region draws its clipped piece under a copy of the
-/// paint whose transform carries the region's mapping. A stroke over that geometry is drawn
-/// afterwards from the unsplit geometry, so the cuts are never stroked. A solid fill is left whole.
-pub fn split_scale9_shape_paint(
+// Splits each fill group under a registered fill paint; strokes over it are drawn afterwards from
+// the unsplit geometry.
+fn split_fill_paint(
     out: &mut Vec<ShapeCommandToken>,
-    mapper: &ShapeScale9Mapper,
+    regions: &[Scale9PaintRegion],
+    tolerance: f64,
     handlers: &[(String, Scale9ShapePaintRemap)],
 ) {
-    let Some(grid) = mapper.grid else {
-        return;
-    };
-    let regions = create_scale9_paint_regions(mapper, &grid);
-    let tolerance = flatten_tolerance(&regions);
     let source = std::mem::take(out);
     let mut line: Option<Vec<ShapeCommandToken>> = None;
     let mut pen = (0.0, 0.0);
@@ -347,7 +452,7 @@ pub fn split_scale9_shape_paint(
         if line.is_some() {
             out.extend(command("endStroke", Vec::new()));
         }
-        for region in &regions {
+        for region in regions {
             let pieces = clip_contours(&contours, region);
             if pieces.is_empty() {
                 continue;
@@ -385,6 +490,139 @@ pub fn split_scale9_shape_paint(
         }
         index = group_end;
     }
+}
+
+// Cuts the centreline of each geometry run under a registered line paint at the grid. A fill over
+// the run is drawn first, stroke-free, from the same geometry; each region then strokes its pieces
+// under a copy of the line paint carrying its mapping; the authored fill and line state are
+// restored after.
+fn split_line_paint(
+    out: &mut Vec<ShapeCommandToken>,
+    regions: &[Scale9PaintRegion],
+    tolerance: f64,
+    handlers: &[(String, Scale9ShapePaintRemap)],
+) {
+    let source = std::mem::take(out);
+    let mut line: Option<Vec<ShapeCommandToken>> = None;
+    let mut fill: Option<Vec<ShapeCommandToken>> = None;
+    let mut pen = (0.0, 0.0);
+    let mut index = 0;
+    while index + 1 < source.len() {
+        let key = source[index].as_str().unwrap_or("").to_string();
+        let end = command_end(&source, index);
+        let handler = line.as_ref().and_then(|tokens| {
+            let line_key = tokens[0].as_str().unwrap_or("");
+            return handlers
+                .iter()
+                .find(|(entry, _)| entry == line_key)
+                .map(|(_, handler)| handler.clone());
+        });
+        let (Some(handler), Some(line_tokens), true) = (
+            handler,
+            line.clone(),
+            SCALE9_SHAPE_GEOMETRY_KEYS.contains(&key.as_str()),
+        ) else {
+            track_line(&mut line, &key, &source[index..end]);
+            if SCALE9_SHAPE_FILL_KEYS.contains(&key.as_str()) {
+                fill = (key != "endFill").then(|| source[index..end].to_vec());
+            }
+            track_pen(&mut pen, &key, &source, index);
+            out.extend_from_slice(&source[index..end]);
+            index = end;
+            continue;
+        };
+        let mut run_end = index;
+        while run_end + 1 < source.len()
+            && SCALE9_SHAPE_GEOMETRY_KEYS.contains(&source[run_end].as_str().unwrap_or(""))
+        {
+            run_end = command_end(&source, run_end);
+        }
+        let mut path = create_path(None);
+        path.commands.push(PathCommand::MOVE_TO as u8);
+        path.data.extend([pen.0, pen.1]);
+        for at in command_starts(&source, index, run_end) {
+            let name = source[at].as_str().unwrap_or("").to_string();
+            append_shape_geometry_command(&mut path, &name, &source, at + 2);
+            track_pen(&mut pen, &name, &source, at);
+        }
+        let contours = flatten_path(&path, Some(tolerance));
+        out.extend(command("endStroke", Vec::new()));
+        if fill.is_some() {
+            out.extend_from_slice(&source[index..run_end]);
+            out.extend(command("endFill", Vec::new()));
+        }
+        for region in regions {
+            let pieces: Vec<(Vec<f64>, bool)> = contours
+                .iter()
+                .flat_map(|contour| clip_polylines(contour, region))
+                .collect();
+            if pieces.is_empty() {
+                continue;
+            }
+            let mut paint = line_tokens.clone();
+            handler(&mut paint, 2, &region.transform);
+            out.extend(paint);
+            out.extend(stroke_path_command(&pieces));
+            out.extend(command("endStroke", Vec::new()));
+        }
+        out.extend(line_tokens);
+        if let Some(tokens) = &fill {
+            out.extend_from_slice(tokens);
+        }
+        out.extend(command(
+            "moveTo",
+            vec![
+                ShapeCommandToken::Number(pen.0),
+                ShapeCommandToken::Number(pen.1),
+            ],
+        ));
+        index = run_end;
+    }
+}
+
+/// Splits geometry under each registered paint at `mapper`'s grid (TS `splitScale9ShapePaint`).
+/// Under a fill paint every non-empty region fills its clipped piece under a copy of the paint whose
+/// transform carries the region's mapping, and a stroke over that geometry is drawn afterwards from
+/// the unsplit geometry, so the cuts are never stroked. Under a line paint the centreline is cut at
+/// the grid and each piece is stroked under its region's paint at the authored thickness. Solid
+/// fills and strokes are left whole.
+pub fn split_scale9_shape_paint(
+    out: &mut Vec<ShapeCommandToken>,
+    mapper: &ShapeScale9Mapper,
+    handlers: &[(String, Scale9ShapePaintRemap)],
+) {
+    let Some(grid) = mapper.grid else {
+        return;
+    };
+    let regions = create_scale9_paint_regions(mapper, &grid);
+    let tolerance = flatten_tolerance(&regions);
+    split_fill_paint(out, &regions, tolerance, handlers);
+    if handlers.iter().any(|(key, _)| key.starts_with("line")) {
+        split_line_paint(out, &regions, tolerance, handlers);
+    }
+}
+
+// Draws clipped centreline pieces as one path, closing the pieces marked closed.
+fn stroke_path_command(pieces: &[(Vec<f64>, bool)]) -> Vec<ShapeCommandToken> {
+    let mut verbs = Vec::new();
+    let mut data = Vec::new();
+    for (piece, closes) in pieces {
+        for (point, pair) in piece.chunks_exact(2).enumerate() {
+            verbs.push(if point == 0 { 1.0 } else { 2.0 });
+            data.extend_from_slice(pair);
+        }
+        if *closes {
+            verbs.push(PathCommand::CLOSE as u8 as f64);
+        }
+    }
+    return command(
+        "drawPath",
+        vec![
+            ShapeCommandToken::Numbers(ShapeCommandNumbers { values: verbs }),
+            ShapeCommandToken::Numbers(ShapeCommandNumbers { values: data }),
+            ShapeCommandToken::String("nonZero".to_string()),
+        ],
+    );
 }
 
 fn track_line(line: &mut Option<Vec<ShapeCommandToken>>, key: &str, tokens: &[ShapeCommandToken]) {
@@ -425,6 +663,19 @@ const SCALE9_SHAPE_FILL_KEYS: [&str; 4] = [
     "beginGradientFill",
     "beginTextureFill",
     "endFill",
+];
+
+// The commands that draw geometry a stroke follows.
+const SCALE9_SHAPE_GEOMETRY_KEYS: [&str; 9] = [
+    "cubicCurveTo",
+    "drawCircle",
+    "drawEllipse",
+    "drawPath",
+    "drawRectangle",
+    "drawRoundedRectangle",
+    "lineTo",
+    "moveTo",
+    "quadraticCurveTo",
 ];
 
 // The built-in paint commands that need a handler to be mapped.

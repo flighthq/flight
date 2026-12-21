@@ -6,7 +6,9 @@ import { createShapeScale9MapperFromGrid, mapScale9ShapeCommands } from './scale
 import {
   explainScale9ShapePaint,
   mapScale9ShapeGradientFillPaint,
+  mapScale9ShapeGradientLinePaint,
   mapScale9ShapeTextureFillPaint,
+  mapScale9ShapeTextureLinePaint,
   registerScale9ShapePaintCommand,
   registerScale9ShapePaintCommands,
   splitScale9ShapePaint,
@@ -14,7 +16,7 @@ import {
 } from './scale9ShapePaint.ts';
 
 afterEach(() => {
-  for (const key of ['beginGradientFill', 'beginTextureFill', 'vendorFill']) unregisterScale9ShapePaintCommand(key);
+  for (const key of [...PAINT_KEYS, 'vendorFill']) unregisterScale9ShapePaintCommand(key);
 });
 
 describe('explainScale9ShapePaint', () => {
@@ -52,10 +54,20 @@ describe('mapScale9ShapeGradientFillPaint', () => {
 
   it('treats a missing matrix as the identity', () => {
     const tokens = gradientPanel(createMatrix());
-    tokens[5] = null;
+    tokens.splice(5, 1, null);
     mapScale9ShapeGradientFillPaint(tokens, 2, createMatrix(4, 0, 0, 2, 10, 20));
     const composed = tokens[5] as Matrix;
     expect([composed.a, composed.d, composed.tx, composed.ty]).toEqual([4, 2, 10, 20]);
+  });
+});
+
+describe('mapScale9ShapeGradientLinePaint', () => {
+  it('composes the region into the gradient stroke matrix after the thickness', () => {
+    const tokens = gradientOutline(createMatrix(2, 0, 0, 3, 5, 7)).slice(0, 15);
+    mapScale9ShapeGradientLinePaint(tokens, 2, createMatrix(4, 0, 0, 2, 10, 20));
+    const composed = tokens[6] as Matrix;
+    expect([composed.a, composed.d, composed.tx, composed.ty]).toEqual([8, 6, 30, 34]);
+    expect(tokens[2]).toBe(3);
   });
 });
 
@@ -63,6 +75,15 @@ describe('mapScale9ShapeTextureFillPaint', () => {
   it('composes the region into the texture matrix', () => {
     const tokens: ShapeCommandToken[] = ['beginTextureFill', 2, null, createMatrix(1, 0, 0, 1, 3, 0)];
     mapScale9ShapeTextureFillPaint(tokens, 2, createMatrix(4, 0, 0, 1, -60, 0));
+    const composed = tokens[3] as Matrix;
+    expect([composed.a, composed.tx]).toEqual([4, -48]);
+  });
+});
+
+describe('mapScale9ShapeTextureLinePaint', () => {
+  it('composes the region into the texture stroke matrix', () => {
+    const tokens: ShapeCommandToken[] = ['lineTextureStyle', 2, null, createMatrix(1, 0, 0, 1, 3, 0)];
+    mapScale9ShapeTextureLinePaint(tokens, 2, createMatrix(4, 0, 0, 1, -60, 0));
     const composed = tokens[3] as Matrix;
     expect([composed.a, composed.tx]).toEqual([4, -48]);
   });
@@ -85,9 +106,18 @@ describe('registerScale9ShapePaintCommand', () => {
 });
 
 describe('registerScale9ShapePaintCommands', () => {
-  it('registers gradient and texture fills', () => {
+  it('registers gradient and texture fills and strokes', () => {
     registerScale9ShapePaintCommands();
-    const source: ShapeCommandToken[] = ['beginGradientFill', 0, 'beginTextureFill', 0];
+    const source: ShapeCommandToken[] = [
+      'beginGradientFill',
+      0,
+      'beginTextureFill',
+      0,
+      'lineGradientStyle',
+      0,
+      'lineTextureStyle',
+      0,
+    ];
     expect(explainScale9ShapePaint(source, panelMapper()).complete).toBe(true);
   });
 
@@ -170,6 +200,52 @@ describe('registerScale9ShapePaintCommands', () => {
     expect(keys.slice(2, keys.lastIndexOf('lineStyle'))).not.toContain('lineStyle');
   });
 
+  it('cuts a gradient stroke at the grid into the regions its outline crosses', () => {
+    registerScale9ShapePaintCommands();
+    const paint = createMatrix(0.05, 0.02, -0.01, 0.04, 50, 40);
+    const mapper = panelMapper();
+    const out = map(gradientOutline(paint));
+    const commands = commandsOf(out);
+    const strokes = commands.filter(([key]) => key === 'lineGradientStyle');
+    // The authored style, eight region copies (the outline never enters the centre), and the restore.
+    expect(strokes).toHaveLength(10);
+    for (let k = 0; k + 1 < commands.length; k++) {
+      const [key, paintAt] = commands[k];
+      const [next, pathAt] = commands[k + 1];
+      if (key !== 'lineGradientStyle' || next !== 'drawPath') continue;
+      expect(out[paintAt]).toBe(3);
+      const regionPaint = out[paintAt + 4] as Matrix;
+      const data = out[pathAt + 1] as number[];
+      for (let p = 0; p + 1 < data.length; p += 2) {
+        const natural = paintSpace(paint, unmap(mapper.mapX, data[p]), unmap(mapper.mapY, data[p + 1]));
+        const sliced = paintSpace(regionPaint, data[p], data[p + 1]);
+        expect(sliced[0]).toBeCloseTo(natural[0], 6);
+        expect(sliced[1]).toBeCloseTo(natural[1], 6);
+      }
+    }
+  });
+
+  it('keeps the authored corner at a closed outline start as a join', () => {
+    registerScale9ShapePaintCommands();
+    const out = map(gradientOutline(createMatrix()));
+    const commands = commandsOf(out);
+    const first = commands.findIndex(([key, at]) => key === 'drawPath' && (out[at + 1] as number[])[0] === 0);
+    const verbs = out[commands[first][1]] as number[];
+    const data = out[commands[first][1] + 1] as number[];
+    expect(verbs).toEqual([1, 2, 2]);
+    expect(data).toEqual([0, 20, 0, 0, 20, 0]);
+  });
+
+  it('fills whole under a gradient stroke and strokes the pieces after', () => {
+    registerScale9ShapePaintCommands();
+    const source: ShapeCommandToken[] = ['beginFill', 1, 0xffffffff, ...gradientOutline(createMatrix()), 'endFill', 0];
+    const keys = commandsOf(map(source)).map(([key]) => key);
+    const rectangle = keys.indexOf('drawRectangle');
+    expect(keys.slice(rectangle - 1, rectangle + 2)).toEqual(['endStroke', 'drawRectangle', 'endFill']);
+    expect(keys.filter((key) => key === 'drawRectangle')).toHaveLength(1);
+    expect(keys.slice(-4)).toEqual(['lineGradientStyle', 'beginFill', 'moveTo', 'endFill']);
+  });
+
   it('leaves paint whole for a gridless mapper', () => {
     registerScale9ShapePaintCommands();
     const out: ShapeCommandToken[] = [];
@@ -220,7 +296,7 @@ describe('unregisterScale9ShapePaintCommand', () => {
     const explanation = explainScale9ShapePaint(source, panelMapper());
     expect(explanation.unmappedPaintKeys).toEqual(['beginGradientFill']);
     expect(explanation.missingSplit).toBe(false);
-    unregisterScale9ShapePaintCommand('beginTextureFill');
+    for (const key of PAINT_KEYS) unregisterScale9ShapePaintCommand(key);
     expect(explainScale9ShapePaint(source, panelMapper()).missingSplit).toBe(true);
   });
 });
@@ -231,6 +307,32 @@ function commandsOf(tokens: readonly ShapeCommandToken[]): [string, number][] {
     out.push([tokens[index] as string, index + 2]);
   }
   return out;
+}
+
+function gradientOutline(paint: Matrix): ShapeCommandToken[] {
+  return [
+    'lineGradientStyle',
+    13,
+    3,
+    'linear',
+    [0x000000ff, 0xffffffff],
+    [0, 255],
+    paint,
+    'pad',
+    'rgb',
+    0,
+    false,
+    'normal',
+    'none',
+    'miter',
+    3,
+    'drawRectangle',
+    4,
+    0,
+    0,
+    100,
+    100,
+  ];
 }
 
 function gradientPanel(paint: Matrix): ShapeCommandToken[] {
@@ -288,3 +390,5 @@ function unmap(map: (value: number) => number, value: number): number {
   }
   return (low + high) / 2;
 }
+
+const PAINT_KEYS = ['beginGradientFill', 'beginTextureFill', 'lineGradientStyle', 'lineTextureStyle'];

@@ -29,6 +29,33 @@ fn gradient_fill(paint: &Matrix) -> Vec<(&'static str, Vec<ShapeCommandToken>)> 
     )];
 }
 
+fn gradient_outline(paint: &Matrix) -> Vec<ShapeCommandToken> {
+    return stream(&[
+        (
+            "lineGradientStyle",
+            vec![
+                number(3.0),
+                string("linear"),
+                numbers(&[255.0, 4294967295.0]),
+                numbers(&[0.0, 255.0]),
+                ShapeCommandToken::Matrix(paint.clone()),
+                string("pad"),
+                string("rgb"),
+                number(0.0),
+                ShapeCommandToken::Boolean(false),
+                string("normal"),
+                string("none"),
+                string("miter"),
+                number(3.0),
+            ],
+        ),
+        (
+            "drawRectangle",
+            vec![number(0.), number(0.), number(100.), number(100.)],
+        ),
+    ]);
+}
+
 fn gradient_panel(paint: &Matrix) -> Vec<ShapeCommandToken> {
     let mut parts = gradient_fill(paint);
     parts.push((
@@ -236,6 +263,75 @@ mod map_scale9_shape_commands_with_paint {
     }
 
     #[test]
+    fn cuts_a_gradient_stroke_at_the_grid_into_the_regions_its_outline_crosses() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let paint = matrix(0.05, 0.02, -0.01, 0.04, 50.0, 40.0);
+        let mapper = panel_mapper();
+        let out = map(&gradient_outline(&paint), &mapper, &state);
+        let commands = commands_of(&out);
+        let strokes = commands
+            .iter()
+            .filter(|(key, _)| key == "lineGradientStyle")
+            .count();
+        // The authored style, eight region copies (the outline never enters the centre), the restore.
+        assert_eq!(strokes, 10);
+        for window in commands.windows(2) {
+            let [(key, paint_at), (next, path_at)] = window else {
+                continue;
+            };
+            if key != "lineGradientStyle" || next != "drawPath" {
+                continue;
+            }
+            assert_eq!(out[*paint_at].as_number(), Some(3.0));
+            let region_paint = matrix_at(&out, paint_at + 4);
+            let data = out[path_at + 1].as_numbers().unwrap().clone();
+            for pair in data.chunks_exact(2) {
+                let (x, y) = (unmap(&mapper.map_x, pair[0]), unmap(&mapper.map_y, pair[1]));
+                let natural = paint_space(&paint, x, y);
+                let sliced = paint_space(&region_paint, pair[0], pair[1]);
+                assert!((natural.0 - sliced.0).abs() < 1e-6 && (natural.1 - sliced.1).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn fills_whole_under_a_gradient_stroke_and_strokes_the_pieces_after() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let mut source = stream(&[("beginFill", vec![number(4294967295.0)])]);
+        source.extend(gradient_outline(&identity()));
+        source.extend(stream(&[("endFill", vec![])]));
+        let keys = keys_of(&map(&source, &panel_mapper(), &state));
+        let rectangle = keys.iter().position(|key| key == "drawRectangle").unwrap();
+        assert_eq!(
+            keys[rectangle - 1..rectangle + 2],
+            ["endStroke", "drawRectangle", "endFill"]
+        );
+        assert_eq!(keys.iter().filter(|key| *key == "drawRectangle").count(), 1);
+        assert_eq!(
+            keys[keys.len() - 4..],
+            ["lineGradientStyle", "beginFill", "moveTo", "endFill"]
+        );
+    }
+
+    #[test]
+    fn keeps_the_authored_corner_at_a_closed_outline_start_as_a_join() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let out = map(&gradient_outline(&identity()), &panel_mapper(), &state);
+        let (_, at) = commands_of(&out)
+            .into_iter()
+            .find(|(key, at)| key == "drawPath" && out[at + 1].as_numbers().unwrap()[0] == 0.0)
+            .unwrap();
+        assert_eq!(out[at].as_numbers().unwrap(), &vec![1.0, 2.0, 2.0]);
+        assert_eq!(
+            out[at + 1].as_numbers().unwrap(),
+            &vec![0.0, 20.0, 0.0, 0.0, 20.0, 0.0]
+        );
+    }
+
+    #[test]
     fn strokes_the_unsplit_geometry_after_the_pieces() {
         let state = create_shape_bounds_state();
         register_scale9_shape_paint_commands(&state);
@@ -299,6 +395,26 @@ mod map_scale9_shape_gradient_fill_paint {
     }
 }
 
+mod map_scale9_shape_gradient_line_paint {
+    use super::*;
+
+    #[test]
+    fn composes_the_region_into_the_gradient_stroke_matrix_after_the_thickness() {
+        let mut tokens = gradient_outline(&matrix(2.0, 0.0, 0.0, 3.0, 5.0, 7.0));
+        map_scale9_shape_gradient_line_paint(
+            &mut tokens,
+            2,
+            &matrix(4.0, 0.0, 0.0, 2.0, 10.0, 20.0),
+        );
+        let composed = matrix_at(&tokens, 6);
+        assert_eq!(
+            [composed.a, composed.d, composed.tx, composed.ty],
+            [8.0, 6.0, 30.0, 34.0]
+        );
+        assert_eq!(tokens[2].as_number(), Some(3.0));
+    }
+}
+
 mod map_scale9_shape_texture_fill_paint {
     use super::*;
 
@@ -312,6 +428,28 @@ mod map_scale9_shape_texture_fill_paint {
             ],
         )]);
         map_scale9_shape_texture_fill_paint(
+            &mut tokens,
+            2,
+            &matrix(4.0, 0.0, 0.0, 1.0, -60.0, 0.0),
+        );
+        let composed = matrix_at(&tokens, 3);
+        assert_eq!([composed.a, composed.tx], [4.0, -48.0]);
+    }
+}
+
+mod map_scale9_shape_texture_line_paint {
+    use super::*;
+
+    #[test]
+    fn composes_the_region_into_the_texture_stroke_matrix() {
+        let mut tokens = stream(&[(
+            "lineTextureStyle",
+            vec![
+                ShapeCommandToken::Texture(texture()),
+                ShapeCommandToken::Matrix(matrix(1.0, 0.0, 0.0, 1.0, 3.0, 0.0)),
+            ],
+        )]);
+        map_scale9_shape_texture_line_paint(
             &mut tokens,
             2,
             &matrix(4.0, 0.0, 0.0, 1.0, -60.0, 0.0),
@@ -359,10 +497,15 @@ mod register_scale9_shape_paint_commands {
     use super::*;
 
     #[test]
-    fn registers_gradient_and_texture_fills() {
+    fn registers_gradient_and_texture_fills_and_strokes() {
         let state = create_shape_bounds_state();
         register_scale9_shape_paint_commands(&state);
-        let source = stream(&[("beginGradientFill", vec![]), ("beginTextureFill", vec![])]);
+        let source = stream(&[
+            ("beginGradientFill", vec![]),
+            ("beginTextureFill", vec![]),
+            ("lineGradientStyle", vec![]),
+            ("lineTextureStyle", vec![]),
+        ]);
         let explanation = explain_scale9_shape_paint(&source, &panel_mapper(), &state);
         assert!(explanation.complete, "{explanation:?}");
     }
@@ -412,7 +555,9 @@ mod unregister_scale9_shape_paint_command {
         let explanation = explain_scale9_shape_paint(&source, &panel_mapper(), &state);
         assert_eq!(explanation.unmapped_paint_keys, ["beginGradientFill"]);
         assert!(!explanation.missing_split);
-        unregister_scale9_shape_paint_command(&state, "beginTextureFill");
+        for key in ["beginTextureFill", "lineGradientStyle", "lineTextureStyle"] {
+            unregister_scale9_shape_paint_command(&state, key);
+        }
         assert!(explain_scale9_shape_paint(&source, &panel_mapper(), &state).missing_split);
     }
 }
