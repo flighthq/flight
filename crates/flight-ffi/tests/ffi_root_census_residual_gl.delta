@@ -1,4 +1,5 @@
 effects-gl	bakeGlEffectCache	unscanned_crate
+effects-gl	endGlEffectPassToTarget	unscanned_crate
 effects-gl	invalidateGlEffectCache	unscanned_crate
 render-gl	GlCustomBufferUsage	unscanned_crate
 render-gl	GlCustomColorWrite	unscanned_crate

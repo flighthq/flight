@@ -7,6 +7,7 @@ effects-gl	createGlEffectState	unscanned_crate
 effects-gl	destroyGlEffectState	unscanned_crate
 effects-gl	disableGlEffectGuards	unscanned_crate
 effects-gl	enableGlEffectGuards	unscanned_crate
+effects-gl	endGlEffectPassToTarget	unscanned_crate
 effects-gl	explainGlEffectApplication	unscanned_crate
 effects-gl	getGlCustomShaderSource	unscanned_crate
 effects-gl	getGlEffectRunner	unscanned_crate

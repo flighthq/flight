@@ -385,6 +385,7 @@ const TASK_S_FIX_MARKER: &str = "fn is_host_supplied_type(";
 // rows, with exactly that cause, only in a build that does not scan GL.
 const GL_PROFILE_ROWS: &[(&str, &str)] = &[
     ("effects-gl", "bakeGlEffectCache"),
+    ("effects-gl", "endGlEffectPassToTarget"),
     ("effects-gl", "invalidateGlEffectCache"),
     ("render-gl", "GlCustomBufferUsage"),
     ("render-gl", "GlCustomColorWrite"),

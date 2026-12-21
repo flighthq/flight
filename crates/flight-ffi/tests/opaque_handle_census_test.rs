@@ -1500,6 +1500,25 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
     } else {
         0
     };
+    // The GL scan without SDL also sees the effect passes that end into a caller's target; each
+    // keeps its sibling end bracket's policy skip. Only count these while that policy owns them.
+    let effect_pass_to_target_skips = if cfg!(feature = "gl") && !cfg!(feature = "host-sdl") {
+        [
+            "host_seam_policy_skip(end_gl_effect_pass_to_target: the GL context section restores the effect child-pass bracket)",
+            "nested_bracket_policy_skip(end_wgpu_effect_pass_to_target: nested effect pass consumes a caller-owned render-pass borrow)",
+        ]
+        .iter()
+        .filter(|reason| {
+            stats.lines().any(|line| {
+                line.strip_prefix("  skip:")
+                    .and_then(|row| row.strip_suffix(**reason))
+                    .is_some_and(|count| count.trim() == "1")
+            })
+        })
+        .count()
+    } else {
+        0
+    };
     let expected_skipped = PRE_OPAQUE_HANDLE_SKIPPED_SOURCES - generated_additions
         + generated_removals
         - RESIDUAL_SKIP_GENERATED_SOURCES
@@ -1508,6 +1527,7 @@ fn opaque_handle_source_decisions_stay_within_their_ledger_bounds() {
         + WGPU_CUSTOM_DRAW_BRIDGED_SKIPPED_SOURCES
         + bridged_command_skips
         + device_request_skips
+        + effect_pass_to_target_skips
         + ROOT_DISCOVERY_SKIPPED_SOURCES
         + gl_device_snapshot_skip_delta(stats);
     // The ledger is a floor on generated sources and wrappers and a ceiling on skips: later work
