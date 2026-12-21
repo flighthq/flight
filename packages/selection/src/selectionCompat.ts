@@ -44,22 +44,15 @@ import {
   selectNodeCore,
   toggleNodeSelectionCore,
 } from './selectionState.ts';
-import type {
-  LassoSelection as LassoSelectionCore,
-  MarqueeSelectionMode as MarqueeSelectionModeCore,
-  MarqueeSelection as MarqueeSelectionCore,
-  SelectionModifierState as SelectionModifierStateCore,
-  SelectionState as SelectionStateCore,
-} from './types.ts';
 
 type BoundsNodeAny = Parameters<typeof getNodeLocalBoundsRectangle>[0];
 
 export function addLassoSelectionPoint(selection: LassoSelection, x: number, y: number): void {
-  addLassoSelectionPointCore(selection as LassoSelectionCore, x, y);
+  addLassoSelectionPointCore(selection as LassoSelection, x, y);
 }
 
 export function addNodeToSelection<NodeType extends NodeRef>(state: SelectionState<NodeType>, node: NodeType): void {
-  addNodeToSelectionCore(state as SelectionStateCore, node as NodeRef);
+  addNodeToSelectionCore(state as SelectionState, node as NodeRef);
 }
 
 export function applyPointerSelectionPolicy<NodeType extends NodeRef>(
@@ -67,11 +60,7 @@ export function applyPointerSelectionPolicy<NodeType extends NodeRef>(
   hit: NodeType | null,
   modifiers: Readonly<SelectionModifierState>,
 ): void {
-  applyPointerSelectionPolicyCore(
-    state as SelectionStateCore,
-    hit as NodeRef | null,
-    modifiers as SelectionModifierStateCore,
-  );
+  applyPointerSelectionPolicyCore(state as SelectionState, hit as NodeRef | null, modifiers as SelectionModifierState);
 }
 
 export function applyPointerUpSelectionPolicy<NodeType extends NodeRef>(
@@ -81,23 +70,23 @@ export function applyPointerUpSelectionPolicy<NodeType extends NodeRef>(
   didDrag: boolean,
 ): void {
   applyPointerUpSelectionPolicyCore(
-    state as SelectionStateCore,
+    state as SelectionState,
     hit as NodeRef | null,
-    modifiers as SelectionModifierStateCore,
+    modifiers as SelectionModifierState,
     didDrag,
   );
 }
 
 export function beginLassoSelection(selection: LassoSelection, startX: number, startY: number): void {
-  beginLassoSelectionCore(selection as LassoSelectionCore, startX, startY);
+  beginLassoSelectionCore(selection as LassoSelection, startX, startY);
 }
 
 export function beginMarqueeSelection(selection: MarqueeSelection, startX: number, startY: number): void {
-  beginMarqueeSelectionCore(selection as MarqueeSelectionCore, startX, startY);
+  beginMarqueeSelectionCore(selection as MarqueeSelection, startX, startY);
 }
 
 export function clearSelection<NodeType extends NodeRef>(state: SelectionState<NodeType>): void {
-  clearSelectionCore(state as SelectionStateCore);
+  clearSelectionCore(state as SelectionState);
 }
 
 export function createLassoSelection(): LassoSelection {
@@ -113,11 +102,11 @@ export function createSelectionState<NodeType extends NodeRef = NodeRef>(): Sele
 }
 
 export function endLassoSelection(selection: LassoSelection): Path {
-  return endLassoSelectionCore(selection as LassoSelectionCore) as Path;
+  return endLassoSelectionCore(selection as LassoSelection) as Path;
 }
 
 export function endMarqueeSelection(selection: MarqueeSelection): Rectangle {
-  return endMarqueeSelectionCore(selection as MarqueeSelectionCore) as Rectangle;
+  return endMarqueeSelectionCore(selection as MarqueeSelection) as Rectangle;
 }
 
 export function findNodesInLassoSelection<NodeType extends BoundsNodeAny>(
@@ -125,7 +114,7 @@ export function findNodesInLassoSelection<NodeType extends BoundsNodeAny>(
   candidates: readonly NodeType[],
 ): NodeType[] {
   const matches: NodeRef[] = [];
-  findNodesInLassoSelectionInto(matches, selection as Readonly<LassoSelectionCore>, candidates as readonly NodeRef[]);
+  findNodesInLassoSelectionInto(matches, selection as Readonly<LassoSelection>, candidates as readonly NodeRef[]);
   return matches as NodeType[];
 }
 
@@ -137,75 +126,75 @@ export function findNodesInMarqueeSelection<NodeType extends BoundsNodeAny>(
   const matches: NodeRef[] = [];
   findNodesInMarqueeSelectionInto(
     matches,
-    selection as Readonly<MarqueeSelectionCore>,
+    selection as Readonly<MarqueeSelection>,
     candidates as readonly NodeRef[],
-    mode as MarqueeSelectionModeCore,
+    mode as MarqueeSelectionMode,
   );
   return matches as NodeType[];
 }
 
 export function getActiveNode<NodeType extends NodeRef>(state: SelectionState<NodeType>): NodeType | null {
-  return getActiveNodeCore(state as SelectionStateCore) as NodeType | null;
+  return getActiveNodeCore(state as SelectionState) as NodeType | null;
 }
 
 export function getLassoSelectionPath(selection: Readonly<LassoSelection>): Readonly<Path> {
-  return getLassoSelectionPathCore(selection as Readonly<LassoSelectionCore>);
+  return getLassoSelectionPathCore(selection as Readonly<LassoSelection>);
 }
 
 export function getMarqueeRectangle(selection: Readonly<MarqueeSelection>): Readonly<Rectangle> {
-  return getMarqueeRectangleCore(selection as Readonly<MarqueeSelectionCore>);
+  return getMarqueeRectangleCore(selection as Readonly<MarqueeSelection>);
 }
 
 export function getSelectedNodes<NodeType extends NodeRef>(state: SelectionState<NodeType>): readonly NodeType[] {
   const selected: NodeRef[] = [];
-  getSelectedNodesCore(selected, state as SelectionStateCore);
+  getSelectedNodesCore(selected, state as SelectionState);
   return selected as unknown as readonly NodeType[];
 }
 
 export function getSelectionCount<NodeType extends NodeRef>(state: SelectionState<NodeType>): number {
-  return getSelectionCountCore(state as SelectionStateCore);
+  return getSelectionCountCore(state as SelectionState);
 }
 
 export function getSelectionSignals<NodeType extends NodeRef>(
   state: SelectionState<NodeType>,
 ): Readonly<SelectionSignals<NodeType>> {
-  return getSelectionSignalsCore(state as SelectionStateCore) as unknown as Readonly<SelectionSignals<NodeType>>;
+  return getSelectionSignalsCore(state as SelectionState) as unknown as Readonly<SelectionSignals<NodeType>>;
 }
 
 export function hasSelection<NodeType extends NodeRef>(state: SelectionState<NodeType>): boolean {
-  return hasSelectionCore(state as SelectionStateCore);
+  return hasSelectionCore(state as SelectionState);
 }
 
 export function initializeLassoSelection(out: EntityConstruction<LassoSelection>): void {
-  initializeLassoSelectionCore(out as LassoSelectionCore);
+  initializeLassoSelectionCore(out as LassoSelection);
 }
 
 export function isNodeSelected<NodeType extends NodeRef>(state: SelectionState<NodeType>, node: NodeType): boolean {
-  return isNodeSelectedCore(state as SelectionStateCore, node as NodeRef);
+  return isNodeSelectedCore(state as SelectionState, node as NodeRef);
 }
 
 export function removeNodeFromSelection<NodeType extends NodeRef>(
   state: SelectionState<NodeType>,
   node: NodeType,
 ): void {
-  removeNodeFromSelectionCore(state as SelectionStateCore, node as NodeRef);
+  removeNodeFromSelectionCore(state as SelectionState, node as NodeRef);
 }
 
 export function selectAllNodes<NodeType extends NodeRef>(
   state: SelectionState<NodeType>,
   candidates: readonly NodeType[],
 ): void {
-  selectAllNodesCore(state as SelectionStateCore, candidates as readonly NodeRef[]);
+  selectAllNodesCore(state as SelectionState, candidates as readonly NodeRef[]);
 }
 
 export function selectNode<NodeType extends NodeRef>(state: SelectionState<NodeType>, node: NodeType): void {
-  selectNodeCore(state as SelectionStateCore, node as NodeRef);
+  selectNodeCore(state as SelectionState, node as NodeRef);
 }
 
 export function toggleNodeSelection<NodeType extends NodeRef>(state: SelectionState<NodeType>, node: NodeType): void {
-  toggleNodeSelectionCore(state as SelectionStateCore, node as NodeRef);
+  toggleNodeSelectionCore(state as SelectionState, node as NodeRef);
 }
 
 export function updateMarqueeSelection(selection: MarqueeSelection, currentX: number, currentY: number): void {
-  updateMarqueeSelectionCore(selection as MarqueeSelectionCore, currentX, currentY);
+  updateMarqueeSelectionCore(selection as MarqueeSelection, currentX, currentY);
 }

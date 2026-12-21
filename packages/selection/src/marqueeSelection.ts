@@ -7,8 +7,7 @@ import type { Rectangle } from '@flighthq/geometry/contract';
 import { getNodeLocalBoundsRectangle } from '@flighthq/node/contract';
 import type { NodeRef } from '@flighthq/node/contract';
 
-import type { MarqueeSelection } from './types.ts';
-import { MarqueeSelectionMode } from './types.ts';
+import type { MarqueeSelection, MarqueeSelectionMode } from './selectionCompatTypes.ts';
 import { marqueeSelectionStateStore } from './types.ts';
 
 function createMarqueeSelectionCore(): MarqueeSelection {
@@ -18,12 +17,7 @@ function createMarqueeSelectionCore(): MarqueeSelection {
 }
 
 function initializeMarqueeSelectionCore(out: MarqueeSelection): void {
-  marqueeSelectionStateStore.set(out, {
-    active: false,
-    rectangle: createRectangle(0.0, 0.0, 0.0, 0.0),
-    startX: 0.0,
-    startY: 0.0,
-  });
+  marqueeSelectionStateStore.set(out, { active: false, rectangle: createRectangle(0, 0, 0, 0), startX: 0, startY: 0 });
 }
 
 function beginMarqueeSelectionCore(selection: MarqueeSelection, startX: number, startY: number): void {
@@ -44,23 +38,19 @@ function findNodesInMarqueeSelectionInto(
   candidates: Readonly<NodeRef[]>,
   mode?: MarqueeSelectionMode,
 ): void {
-  const mode_1 = mode ?? MarqueeSelectionMode.Intersect;
+  mode = mode ?? 'intersect';
   out.length = 0;
   for (const candidate of candidates) {
     const bounds = getNodeLocalBoundsRectangle(candidate);
-    const isMatch = (() => {
-      const matchValue = mode_1;
-      switch (matchValue) {
-        case MarqueeSelectionMode.Contain:
-          return (() => {
-            return enclosesRectangle(marqueeSelectionStateStore.get(selection)!.rectangle, bounds);
-          })();
-        case MarqueeSelectionMode.Intersect:
-          return (() => {
-            return intersectsRectangle(marqueeSelectionStateStore.get(selection)!.rectangle, bounds);
-          })();
-      }
-    })();
+    let isMatch;
+    switch (mode) {
+      case 'contain':
+        isMatch = enclosesRectangle(marqueeSelectionStateStore.get(selection)!.rectangle, bounds);
+        break;
+      case 'intersect':
+        isMatch = intersectsRectangle(marqueeSelectionStateStore.get(selection)!.rectangle, bounds);
+        break;
+    }
     if (isMatch) {
       out.push(candidate);
     }

@@ -3,7 +3,7 @@ import type { Signal } from '@flighthq/signals/contract';
 
 import type { SelectionStateNodeTypeKey } from './selectionStateNodeTypeKey.ts';
 
-interface SelectionNode extends Entity {
+export interface SelectionNode extends Entity {
   readonly data: Entity | null;
   enabled: boolean;
   kind: string;

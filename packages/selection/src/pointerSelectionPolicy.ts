@@ -3,6 +3,7 @@
 
 import type { NodeRef } from '@flighthq/node/contract';
 
+import type { SelectionModifierState, SelectionState } from './selectionCompatTypes.ts';
 import {
   addNodeToSelectionCore,
   clearSelectionCore,
@@ -10,7 +11,6 @@ import {
   selectNodeCore,
   toggleNodeSelectionCore,
 } from './selectionState.ts';
-import type { SelectionModifierState, SelectionState } from './types.ts';
 
 function applyPointerSelectionPolicyCore(
   state: SelectionState,

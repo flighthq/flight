@@ -2,6 +2,7 @@
 //! flight-compiler: entity-runtime-state MarqueeSelection.state
 //! flight-compiler: entity-runtime-state SelectionState.state
 //! flight-compiler: nullable-options
+//! flight-compiler: string-union MarqueeSelectionMode
 
 use flight_entity::{EntityRuntimeSlot, Ref};
 use flight_geometry::Rectangle;

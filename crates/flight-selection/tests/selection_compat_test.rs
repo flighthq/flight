@@ -1005,17 +1005,22 @@ mod update_marquee_selection {
 
     #[test]
     fn keeps_a_half_unit_drag_at_one_billion() {
-        // f32 spacing at 1e9 is 64, so both corners would round to 1e9 and the width would vanish.
         let mut marquee = create_marquee_selection();
         begin_marquee_selection(&mut marquee, 1.0e9, 0.0);
 
         update_marquee_selection(&mut marquee, 1_000_000_000.5, 2.0);
 
-        assert_eq!(1_000_000_000.5_f64 as f32 - 1.0e9_f32, 0.0);
         assert_eq!(
             get_marquee_rectangle(&marquee),
             &create_rectangle(1.0e9, 0.0, 0.5, 2.0)
         );
+    }
+
+    /// flight-compiler: rust-only — f32 rounding is a Rust representation fact; TypeScript numbers are f64.
+    #[test]
+    fn would_lose_the_half_unit_in_f32() {
+        // f32 spacing at 1e9 is 64, so both corners would round to 1e9 and the width would vanish.
+        assert_eq!(1_000_000_000.5_f64 as f32 - 1.0e9_f32, 0.0);
     }
 
     #[test]

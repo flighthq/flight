@@ -6,8 +6,8 @@ import type { NodeRef } from '@flighthq/node/contract';
 import { createSignal, emitSignal } from '@flighthq/signals/contract';
 
 import { isSameSelectionNode } from './nodeCompat.ts';
-import type { SelectionSignals } from './selectionCompatTypes.ts';
-import type { SelectionState, SelectionStateRuntime } from './types.ts';
+import type { SelectionSignals, SelectionState } from './selectionCompatTypes.ts';
+import type { SelectionStateRuntime } from './types.ts';
 import { selectionStateStateStore } from './types.ts';
 
 interface SelectionMutation {
@@ -45,7 +45,7 @@ function addNodeMutation(runtime: SelectionStateRuntime, node: Readonly<NodeRef>
   runtime.selectedNodes.push(node);
   runtime.selectedNodeSet.push(node);
   runtime.activeNode = node;
-  return { previousActiveNode: previousActiveNode };
+  return { previousActiveNode };
 }
 
 function clearSelectionMutation(runtime: SelectionStateRuntime): SelectionMutation | null {
@@ -56,7 +56,7 @@ function clearSelectionMutation(runtime: SelectionStateRuntime): SelectionMutati
   runtime.selectedNodes.length = 0;
   runtime.selectedNodeSet.length = 0;
   runtime.activeNode = null;
-  return { previousActiveNode: previousActiveNode };
+  return { previousActiveNode };
 }
 
 function addNodeToSelectionCore(state: SelectionState, node: Readonly<NodeRef>): void {
@@ -64,7 +64,7 @@ function addNodeToSelectionCore(state: SelectionState, node: Readonly<NodeRef>):
   if (mutation === null) {
     return;
   }
-  emitSelectionChanges(state, mutation!.previousActiveNode);
+  emitSelectionChanges(state, mutation!.previousActiveNode ?? null);
 }
 
 function clearSelectionCore(state: SelectionState): void {
@@ -72,7 +72,7 @@ function clearSelectionCore(state: SelectionState): void {
   if (mutation === null) {
     return;
   }
-  emitSelectionChanges(state, mutation!.previousActiveNode);
+  emitSelectionChanges(state, mutation!.previousActiveNode ?? null);
 }
 
 function containsNode(nodes: Readonly<NodeRef[]>, node: Readonly<NodeRef>): boolean {
@@ -87,20 +87,22 @@ function lastNode(nodes: Readonly<NodeRef[]>): NodeRef | null {
 }
 
 function emitSelectionChanges(state: SelectionState, previousActiveNode: NodeRef | null): void {
-  const changeEvent: SelectionChangeEvent | null = (() => {
+  let changeEvent: SelectionChangeEvent | null;
+  {
     const runtime = selectionStateStateStore.get(state)!;
     const selectedNodes: Readonly<NodeRef[]> = runtime.selectedNodes;
-    return runtime.signals.onChange.data! !== null ? { selectedNodes: selectedNodes.slice() } : null;
-  })();
+    changeEvent = runtime.signals.onChange.data !== null ? { selectedNodes: selectedNodes.slice() } : null;
+  }
   if (changeEvent !== null) {
     const event = changeEvent;
     const signals = getSelectionSignalsCore(state);
     emitSignal(signals.onChange, event.selectedNodes);
   }
-  const activeEvent: ActiveChangeEvent | null = (() => {
+  let activeEvent: ActiveChangeEvent | null;
+  {
     const runtime = selectionStateStateStore.get(state)!;
-    return sameOptionalNode(previousActiveNode, runtime.activeNode) ? null : { activeNode: runtime.activeNode };
-  })();
+    activeEvent = sameOptionalNode(previousActiveNode, runtime.activeNode) ? null : { activeNode: runtime.activeNode };
+  }
   if (activeEvent !== null) {
     const event = activeEvent;
     const signals = getSelectionSignalsCore(state);
@@ -114,7 +116,7 @@ function getActiveNodeCore(state: SelectionState): NodeRef | null {
 
 function getSelectedNodesCore(out: NodeRef[], state: SelectionState): void {
   out.length = 0;
-  const selectedNodes = selectionStateStateStore.get(state)!.selectedNodes;
+  const selectedNodes = selectionStateStateStore.get(state)!.selectedNodes.slice();
   for (const node of selectedNodes) {
     out.push(node);
   }
@@ -142,49 +144,52 @@ function removeNodeMutation(runtime: SelectionStateRuntime, node: Readonly<NodeR
   }
   const previousActiveNode = runtime.activeNode;
   const selectedNodeSet: NodeRef[] = runtime.selectedNodeSet;
-  (<T>(items: T[], keep: (item: T) => boolean): void => {
+  {
+    const keep: (item: (typeof selectedNodeSet)[number]) => boolean = (selected) =>
+      !isSameSelectionNode(selected, node);
     let kept = 0;
-    let index = 0;
+    let retainIndex = 0;
     try {
-      for (; index < items.length; index += 1) {
-        const item = items[index];
+      for (; retainIndex < selectedNodeSet.length; retainIndex++) {
+        const item = selectedNodeSet[retainIndex];
         if (keep(item)) {
-          items[kept] = item;
-          kept += 1;
+          selectedNodeSet[kept] = item;
+          kept++;
         }
       }
     } finally {
-      const length = items.length;
-      for (let rest = index; rest < length; rest += 1) {
-        items[kept + rest - index] = items[rest];
+      const retainLength = selectedNodeSet.length;
+      for (let rest = retainIndex; rest < retainLength; rest++) {
+        selectedNodeSet[kept + rest - retainIndex] = selectedNodeSet[rest];
       }
-      items.length = kept + length - index;
+      selectedNodeSet.length = kept + retainLength - retainIndex;
     }
-  })(selectedNodeSet, (selected) => !isSameSelectionNode(selected, node));
+  }
   const selectedNodes: NodeRef[] = runtime.selectedNodes;
-  (<T>(items: T[], keep: (item: T) => boolean): void => {
+  {
+    const keep: (item: (typeof selectedNodes)[number]) => boolean = (selected) => !isSameSelectionNode(selected, node);
     let kept = 0;
-    let index = 0;
+    let retainIndex = 0;
     try {
-      for (; index < items.length; index += 1) {
-        const item = items[index];
+      for (; retainIndex < selectedNodes.length; retainIndex++) {
+        const item = selectedNodes[retainIndex];
         if (keep(item)) {
-          items[kept] = item;
-          kept += 1;
+          selectedNodes[kept] = item;
+          kept++;
         }
       }
     } finally {
-      const length = items.length;
-      for (let rest = index; rest < length; rest += 1) {
-        items[kept + rest - index] = items[rest];
+      const retainLength = selectedNodes.length;
+      for (let rest = retainIndex; rest < retainLength; rest++) {
+        selectedNodes[kept + rest - retainIndex] = selectedNodes[rest];
       }
-      items.length = kept + length - index;
+      selectedNodes.length = kept + retainLength - retainIndex;
     }
-  })(selectedNodes, (selected) => !isSameSelectionNode(selected, node));
+  }
   if (sameOptionalNode(runtime.activeNode, node)) {
     runtime.activeNode = lastNode(runtime.selectedNodes);
   }
-  return { previousActiveNode: previousActiveNode };
+  return { previousActiveNode };
 }
 
 function removeNodeFromSelectionCore(state: SelectionState, node: Readonly<NodeRef>): void {
@@ -192,14 +197,14 @@ function removeNodeFromSelectionCore(state: SelectionState, node: Readonly<NodeR
   if (mutation === null) {
     return;
   }
-  emitSelectionChanges(state, mutation!.previousActiveNode);
+  emitSelectionChanges(state, mutation!.previousActiveNode ?? null);
 }
 
 function sameNodeList(a: Readonly<NodeRef[]>, b: Readonly<NodeRef[]>): boolean {
   if (a.length !== b.length) {
     return false;
   }
-  for (let index = 0; index < a.length; index += 1) {
+  for (let index = 0; index < a.length; index++) {
     if (!isSameSelectionNode(a[index], b[index])) {
       return false;
     }
@@ -227,11 +232,11 @@ function replaceSelectionMutation(runtime: SelectionStateRuntime, selectedNodes:
   runtime.selectedNodeSet = selectedNodes.slice();
   runtime.selectedNodes = selectedNodes;
   runtime.activeNode = lastNode(runtime.selectedNodes);
-  return { previousActiveNode: previousActiveNode };
+  return { previousActiveNode };
 }
 
 function selectAllNodesCore(state: SelectionState, candidates: Readonly<NodeRef[]>): void {
-  let selectedNodes: NodeRef[] = [] as never[];
+  let selectedNodes: NodeRef[] = [];
   for (const candidate of candidates) {
     if (!containsNode(selectedNodes, candidate)) {
       selectedNodes.push(candidate);
@@ -241,7 +246,7 @@ function selectAllNodesCore(state: SelectionState, candidates: Readonly<NodeRef[
   if (mutation === null) {
     return;
   }
-  emitSelectionChanges(state, mutation!.previousActiveNode);
+  emitSelectionChanges(state, mutation!.previousActiveNode ?? null);
 }
 
 function selectNodeCore(state: SelectionState, node: Readonly<NodeRef>): void {
@@ -249,7 +254,7 @@ function selectNodeCore(state: SelectionState, node: Readonly<NodeRef>): void {
   if (mutation === null) {
     return;
   }
-  emitSelectionChanges(state, mutation!.previousActiveNode);
+  emitSelectionChanges(state, mutation!.previousActiveNode ?? null);
 }
 
 function toggleNodeSelectionCore(state: SelectionState, node: Readonly<NodeRef>): void {
