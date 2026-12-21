@@ -9,6 +9,7 @@ import {
   createPublishedPackageReadme,
   getMissingPackedPackageFiles,
   getPublishedPackageArtifacts,
+  SDK_PUBLISHED_DOCS,
   withStagedPublishPackage,
   withTemporaryPublishArtifacts,
 } from './package-publish-artifacts.ts';
@@ -52,6 +53,16 @@ describe('package publish artifacts', () => {
     for (const report of [[packed], { '@flighthq/other': otherPackage, [manifest.name]: packed }]) {
       expect(getMissingPackedPackageFiles(packManifest, JSON.stringify(report))).toEqual(['index.d.ts']);
     }
+  });
+
+  it('requires the SDK to carry its API map and cookbook', () => {
+    const sdkManifest = { ...manifest, name: '@flighthq/sdk', main: './index.js' };
+    const base = ['LICENSE.md', 'README.md', 'index.js'];
+    const packed = (paths: readonly string[]) => JSON.stringify([{ files: paths.map((path) => ({ path })) }]);
+
+    expect(getMissingPackedPackageFiles(sdkManifest, packed(base))).toEqual([...SDK_PUBLISHED_DOCS]);
+    expect(getMissingPackedPackageFiles(sdkManifest, packed([...base, ...SDK_PUBLISHED_DOCS]))).toEqual([]);
+    expect(getMissingPackedPackageFiles({ ...manifest, main: './index.js' }, packed(base))).toEqual([]);
   });
 
   it('restores an existing README and removes publish-only files after failure', async () => {

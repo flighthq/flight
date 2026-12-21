@@ -505,6 +505,8 @@ const expectedPackageFiles = [
   '!dist/**/*.test.js.map',
   '!dist/**/*.test.d.ts.map',
 ];
+// The SDK also publishes its plain-text API map and cookbook (packages/sdk/docs, see scripts/sdk-docs.ts).
+const expectedSdkPackageFiles = [...expectedPackageFiles, 'docs'];
 const expectedRepositoryUrl = 'https://github.com/flighthq/flight.git';
 const expectedCleanScript = 'tsc -b --clean';
 const expectedCleanDistScript = 'tsx ../../scripts/clean-package-dist.ts';
@@ -544,7 +546,8 @@ for (const pkgDir of packageDirs) {
   check(
     errors,
     'files field is correct',
-    JSON.stringify(pkg.files ?? []) === JSON.stringify(expectedPackageFiles),
+    JSON.stringify(pkg.files ?? []) ===
+      JSON.stringify(name === '@flighthq/sdk' ? expectedSdkPackageFiles : expectedPackageFiles),
     `got ${JSON.stringify(pkg.files)}`,
   );
 

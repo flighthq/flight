@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +9,7 @@ import { Node, Project } from 'ts-morph';
 import { collectTypedApi, findOwnedTypeExports, findUnclassifiedPackages, formatTypedApi } from './api-typed.ts';
 import { collectEntryPointInventory } from './export-inventory.ts';
 import { collectFastEntryPointInventory } from './fast-export-inventory.ts';
+import { createSdkDocsFiles, findSdkNeedsProblems, SDK_DOCS_DIRECTORY } from './sdk-docs.ts';
 import { matchesPackageName } from './select.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -16,6 +17,7 @@ const root = join(__dirname, '..');
 const packagesDir = join(root, 'packages');
 const cratesDir = join(root, 'crates');
 const typedApiPath = join(cratesDir, 'flight-bindgen', 'typescript_api.json');
+const sdkDocsDir = join(root, SDK_DOCS_DIRECTORY);
 
 const rawArgs = process.argv.slice(2);
 const options = parseArgs(rawArgs);
@@ -473,6 +475,7 @@ function printUsage(): void {
   console.log(
     '  --typed-api   write the typed public API flight-bindgen reads (crates/flight-bindgen/typescript_api.json)',
   );
+  console.log('                and the plain-text API map published in @flighthq/sdk (packages/sdk/docs/*.txt)');
   console.log('  --contract    show the full contract surface (public + contract-only) instead of just public');
   console.log('  --no-color    disable colorized output');
   console.log('  --package     only include matching package names');
@@ -556,7 +559,7 @@ const ACCESSOR_ALLOWLIST: ReadonlySet<string> = new Set<string>([
 
 interface ApiCheckIssue {
   message: string;
-  rule: 'accessor' | 'duplicate' | 'typed-api';
+  rule: 'accessor' | 'duplicate' | 'sdk-docs' | 'typed-api';
 }
 
 function collectAccessorIssues(packages: readonly ApiPackage[]): ApiCheckIssue[] {
@@ -731,6 +734,48 @@ function collectTypedApiIssues(project: Project, packages: ReadonlyMap<string, P
   return issues;
 }
 
+// The plain-text map published inside @flighthq/sdk (scripts/sdk-docs.ts) is generated from the same
+// collection this script prints, so it is checked and rewritten alongside the typed API.
+function collectSdkDocsFiles(project: Project): { files: Map<string, string>; packages: ApiPackage[] } {
+  const packages = collectApi(project, topoSort(findPackages()));
+  const sdkManifest = JSON.parse(readFileSync(join(packagesDir, 'sdk', 'package.json'), 'utf-8')) as {
+    dependencies?: Record<string, string>;
+  };
+  const files = createSdkDocsFiles({
+    packages,
+    sdkPackageNames: new Set(Object.keys(sdkManifest.dependencies ?? {})),
+    featureLookupMarkdown: readFileSync(join(root, 'agents', 'feature-lookup.md'), 'utf-8'),
+  });
+  return { files, packages };
+}
+
+function collectSdkDocsIssues(project: Project): ApiCheckIssue[] {
+  const { files, packages } = collectSdkDocsFiles(project);
+  const issues: ApiCheckIssue[] = findSdkNeedsProblems(packages).map((message) => ({
+    message: `${message}; edit SDK_NEEDS in scripts/sdk-docs.ts`,
+    rule: 'sdk-docs',
+  }));
+  for (const [name, expected] of files) {
+    const path = join(sdkDocsDir, name);
+    const committed = existsSync(path) ? readFileSync(path, 'utf-8') : '';
+    if (committed !== expected) {
+      issues.push({
+        message: `${relative(root, path)} is out of date with the TypeScript packages; run npm run api -- --typed-api`,
+        rule: 'sdk-docs',
+      });
+    }
+  }
+  return issues;
+}
+
+function writeSdkDocsFiles(project: Project): void {
+  mkdirSync(sdkDocsDir, { recursive: true });
+  for (const [name, contents] of collectSdkDocsFiles(project).files) {
+    writeFileSync(join(sdkDocsDir, name), contents);
+    console.log(`${colors.green('OK')} wrote ${relative(root, join(sdkDocsDir, name))}`);
+  }
+}
+
 function runApiCheck(packages: readonly ApiPackage[], typedApiIssues: readonly ApiCheckIssue[]): never {
   const issues = [...collectDuplicateNameIssues(packages), ...collectAccessorIssues(packages), ...typedApiIssues];
   const publicFunctionCount = packages.reduce((sum, pkg) => sum + pkg.functions.length, 0);
@@ -770,6 +815,7 @@ const project = new Project({
 if (options.typedApi) {
   writeFileSync(typedApiPath, formatTypedApi(collectTypedApi(project, [...findPackages().values()], packagesDir)));
   console.log(`${colors.green('OK')} wrote ${relative(root, typedApiPath)}`);
+  writeSdkDocsFiles(project);
   process.exit(0);
 }
 
@@ -777,7 +823,7 @@ const checkPackages = options.check ? topoSort(findPackages()) : null;
 if (checkPackages !== null) {
   // The check gates the whole tree: filters are ignored so a filtered
   // invocation can never green-light a duplicate hiding elsewhere.
-  const typedApiIssues = collectTypedApiIssues(project, findPackages());
+  const typedApiIssues = [...collectTypedApiIssues(project, findPackages()), ...collectSdkDocsIssues(project)];
   const fastApi = collectFastCheckApi(checkPackages);
   if (fastApi !== null) runApiCheck(fastApi, typedApiIssues);
   runApiCheck(collectApi(project, checkPackages), typedApiIssues);
