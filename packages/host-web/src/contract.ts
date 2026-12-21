@@ -94,6 +94,7 @@ export * from './webStatusBarHost.ts';
 export * from './webStatusbar.ts';
 export * from './webStorage.ts';
 export * from './webStoragePersistence.ts';
+export * from './webSurfaceFit.ts';
 export * from './webSurfaceHandle.ts';
 export * from './webSurfaceHost.ts';
 export * from './webSurfacePresentation.ts';

@@ -128,6 +128,7 @@ export * from './webStatusBarHost.ts';
 export * from './webStatusbar.ts';
 export { webHostStorage, webHostStorageChange } from './webStorage.ts';
 export * from './webStoragePersistence.ts';
+export { fitWebSurfaceCanvas } from './webSurfaceFit.ts';
 export { allocateWebSurfaceCanvas, getWebSurfaceCanvasHandle, getWebSurfaceElementHandle } from './webSurfaceHandle.ts';
 export * from './webSurfaceHost.ts';
 export * from './webSurfacePresentation.ts';
