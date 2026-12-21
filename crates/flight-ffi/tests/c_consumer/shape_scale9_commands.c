@@ -8,6 +8,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -77,6 +78,20 @@ static bool args_are(void *commands, const char *name, const double *expected, s
     }
   }
   return true;
+}
+
+/* How many commands in commands are named name. */
+static size_t count_commands(void *commands, const char *name) {
+  size_t count = 0;
+  size_t index = 0;
+  size_t length = flight_vec_shape_command_token_len(commands);
+  while (index + 1 < length) {
+    char *key = flight_get_shape_command_token_string(flight_vec_shape_command_token_get(commands, index));
+    count += key != NULL && strcmp(key, name) == 0;
+    flight_free_string(key);
+    index += 2 + (size_t)number_at(commands, index + 1);
+  }
+  return count;
 }
 
 /* Copies the vertices of the first drawTriangles command into out; false when absent. */
@@ -207,6 +222,44 @@ int main(void) {
   flight_vec_shape_command_token_free(triangle_source);
   flight_free_shape_bounds_state_ref(registry);
   flight_free_node(triangles);
+
+  /* Paint mapping from C: with the preset registered on a shape's bounds state, a gradient-filled
+   * panel mapped through a grid mapper is cut into nine pieces, each under its own gradient; without
+   * it the explanation names the unmapped paint and the panel keeps one gradient. */
+  FlightNode *panel = flight_create_shape();
+  const uint32_t colors[] = {0x000000ffu, 0xffffffffu};
+  const double ratios[] = {0.0, 255.0};
+  flight_append_shape_begin_gradient_fill(panel, 0, (void *)colors, 2, (void *)ratios, 2, NULL, -1, -1, 0.0);
+  flight_append_shape_rectangle(panel, 0.0, 0.0, 100.0, 100.0);
+  flight_append_shape_end_fill(panel);
+  void *panel_source = flight_get_shape_commands(panel);
+  void *panel_bounds = flight_create_rectangle(0, 0, 100, 100);
+  void *panel_grid = flight_create_rectangle(20, 20, 60, 60);
+  void *grid_mapper = flight_create_shape_scale9_mapper_from_grid(panel_bounds, panel_grid, 4, 2);
+  flight_free_rectangle(panel_grid);
+  flight_free_rectangle(panel_bounds);
+  void *paint_state = flight_create_shape_bounds_state();
+  void *unmapped = flight_explain_scale9_shape_paint(panel_source, grid_mapper, paint_state);
+  check(unmapped != NULL && !flight_get_scale9_shape_paint_explanation_complete(unmapped) &&
+            flight_get_scale9_shape_paint_explanation_missing_split(unmapped),
+        "unregistered paint is explained as unmapped");
+  flight_free_scale9_shape_paint_explanation(unmapped);
+  void *panel_mapped = flight_vec_shape_command_token_create();
+  flight_map_scale9_shape_commands(panel_mapped, panel_source, grid_mapper, paint_state);
+  check(count_commands(panel_mapped, "beginGradientFill") == 1, "without the preset the gradient stays whole");
+  flight_register_scale9_shape_paint_commands(paint_state);
+  void *mapped_paint = flight_explain_scale9_shape_paint(panel_source, grid_mapper, paint_state);
+  check(mapped_paint != NULL && flight_get_scale9_shape_paint_explanation_complete(mapped_paint),
+        "the preset maps every paint in the panel");
+  flight_free_scale9_shape_paint_explanation(mapped_paint);
+  flight_map_scale9_shape_commands(panel_source, panel_source, grid_mapper, paint_state);
+  check(count_commands(panel_source, "beginGradientFill") == 9 && count_commands(panel_source, "drawPath") == 9,
+        "with the preset the panel maps in place into nine gradient pieces");
+  flight_vec_shape_command_token_free(panel_mapped);
+  flight_vec_shape_command_token_free(panel_source);
+  flight_free_shape_bounds_state_ref(paint_state);
+  flight_free_shape_scale9_mapper(grid_mapper);
+  flight_free_node(panel);
 
   flight_free_shape_geometry_end(end);
   flight_free_node(copy);

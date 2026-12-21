@@ -124,7 +124,6 @@ pub use contract::normalize_shape_stroke_width;
 pub use contract::read_shape_command_buffer;
 pub use contract::register_default_shape_bounds_commands;
 pub use contract::register_scale9_shape_command;
-pub use contract::register_scale9_shape_paint_command;
 pub use contract::register_scale9_shape_paint_commands;
 pub use contract::register_shape_draw_triangles;
 pub use contract::restore_morph_shape_paint_bindings;

@@ -17,7 +17,6 @@ export { createScale9Shape, createScale9ShapeData } from './scale9Shape.ts';
 export { createShapeScale9MapperFromGrid, mapScale9ShapeCommands } from './scale9ShapeCommands.ts';
 export {
   explainScale9ShapePaint,
-  registerScale9ShapePaintCommand,
   registerScale9ShapePaintCommands,
   unregisterScale9ShapePaintCommand,
 } from './scale9ShapePaint.ts';
