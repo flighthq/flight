@@ -13,6 +13,7 @@ use flight_signals::{
     is_slot_connected, retain_signal,
 };
 
+use crate::enable_interaction_guards::get_interaction_connect_guard;
 use crate::hit_tests::{
     HitTestContext, create_hit_test_context, find_graph_hit_target, find_graph_hit_target_nearest,
     find_graph_hit_target_precise,
@@ -479,6 +480,11 @@ pub fn connect_interaction_signal(
     // place and is already counted, so the count stays equal to the tracked registrations.
     if tracked.is_none() {
         *guard.signal_subscriber_counts.entry(name).or_insert(0) += 1;
+    }
+    drop(guard);
+    // Diagnostics seam: the guard module fills this to catch listeners on nodes with no hit path.
+    if let Some(connect_guard) = get_interaction_connect_guard() {
+        connect_guard(target, name);
     }
     return Some(id);
 }

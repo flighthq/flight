@@ -12,6 +12,7 @@ pub fn contains_node2d(outer: &NodeRef, inner: &NodeRef) -> bool {
     return encloses_rectangle(&outer_bounds, &inner_bounds);
 }
 
+// flight-lint: allow(conform-params) D9b: TS takes `out` last and returns it; Rust takes `out` first and returns nothing
 pub fn get_node2d_overlap_rectangle(out: &mut Rectangle, source: &NodeRef, other: &NodeRef) {
     let source_bounds = get_node_world_bounds_rectangle(source);
     let other_bounds = get_node_world_bounds_rectangle(other);
