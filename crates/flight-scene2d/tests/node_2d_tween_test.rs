@@ -1,3 +1,5 @@
+//! flight-compiler: rust-only — tests the rust-only node_2d_tween bridge.
+
 mod node_2d_tween_property {
     use flight_scene2d::{Node2DRef, create_display_object, node_2d_tween_property};
     use flight_tween::{apply_tween, create_tween_manager};
