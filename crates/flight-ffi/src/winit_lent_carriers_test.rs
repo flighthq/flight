@@ -99,27 +99,26 @@ fn headless_and_winit_carriers_resolve_together() {
             flight_free_wgpu_render_state(state);
         }
 
+        // Retire the registry loans. Direct winit loans must stay allocated while we
+        // probe each argument with one stale token and two live carriers.
+        flight_destroy_headless_host(headless);
         for (cap, device, surface) in [
-            (winit_cap, headless_device, headless_surface),
-            (headless_cap, winit_device, headless_surface),
-            (headless_cap, headless_device, winit_surface),
+            (headless_cap, winit_device, winit_surface),
+            (winit_cap, headless_device, winit_surface),
+            (winit_cap, winit_device, headless_surface),
         ] {
             assert!(
                 flight_create_wgpu_screen_render_target(cap, device, surface, null()).is_null()
             );
         }
-        assert!(flight_create_wgpu_render_state(winit_device, null()).is_null());
-        let state = flight_create_wgpu_render_state(headless_device, null());
-        assert!(!state.is_null());
-        assert!(flight_begin_wgpu_render_pass(state, winit_target, null()).is_null());
-        assert!(flight_destroy_winit_host(winit));
-
-        flight_destroy_headless_host(headless);
         assert!(flight_create_wgpu_render_state(headless_device, null()).is_null());
+        let state = flight_create_wgpu_render_state(winit_device, null());
+        assert!(!state.is_null());
         assert!(flight_begin_wgpu_render_pass(state, headless_target, null()).is_null());
         flight_destroy_wgpu_render_state(state, proxies);
         flight_free_wgpu_render_state(state);
         flight_free_wgpu_scene_2d_render_proxies(proxies.cast());
+        assert!(flight_destroy_winit_host(winit));
     }
 }
 
