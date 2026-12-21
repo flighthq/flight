@@ -157,7 +157,8 @@ fn ffi_get_native_window_carrier<T: 'static>(window: *const FfiNativeWindowHandl
         .map_or(std::ptr::null(), std::ptr::without_provenance);
 }
 
-// SDL enqueues the command when the capability is called. Winit applies it immediately.
+// On the creator thread SDL and winit both apply the change in the capability call; SDL enqueues
+// it for the next pump only when called from another thread.
 // Keep just one result per window so a later request cannot overwrite an unread outcome.
 type FfiPointerLockChange = std::pin::Pin<Box<dyn std::future::Future<Output = i32>>>;
 
@@ -189,7 +190,7 @@ fn ffi_request_pointer_lock(window: *const FfiNativeWindowHandle, enabled: bool)
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
-#[doc = "flight-ffi contract|Requests pointer lock (true) or release (false) on this window. False rejects an invalid or wrong-thread window or an unread previous request. Pump and poll for the actual outcome."]
+#[doc = "flight-ffi contract|Requests pointer lock (true) or release (false) on this window and returns true when the request is accepted; poll then collects its outcome. On the window's creator thread SDL and winit apply the change in the call, so the outcome is ready to poll at once; from another thread it settles on a later pump. Returns false and requests nothing for an invalid or wrong-thread window, or while an earlier outcome is still unread."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_request_native_window_pointer_lock(
     window: *const FfiNativeWindowHandle,
@@ -200,7 +201,7 @@ pub unsafe extern "C" fn flight_request_native_window_pointer_lock(
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
-#[doc = "flight-ffi contract|Polls without blocking. -2 means invalid window or no request, -1 pending. Consumes a completed outcome once: 0 success, 1 unavailable, 2 denied, 3 failed, 4 target missing."]
+#[doc = "flight-ffi contract|Polls without blocking and consumes a completed outcome once: 0 success, 1 unavailable, 2 denied, 3 failed, 4 target missing. Returns -1 while the request is still pending (only for a request made off the creator thread and not yet pumped), and -2 for an invalid window or when no request is outstanding."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_poll_native_window_pointer_lock(
     window: *const FfiNativeWindowHandle,
@@ -222,7 +223,7 @@ pub unsafe extern "C" fn flight_poll_native_window_pointer_lock(
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
-#[doc = "flight-ffi contract|True immediately after an accepted lock or release request until poll collects its outcome, including an immediately completed backend operation. This read never polls the future. False for invalid or wrong-thread windows."]
+#[doc = "flight-ffi contract|True from an accepted lock or release request until poll collects its outcome, including an outcome that settled in the request call. Never polls or consumes the outcome. False for an invalid or wrong-thread window, and when no request is outstanding."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_is_native_window_pointer_lock_pending(
     window: *const FfiNativeWindowHandle,

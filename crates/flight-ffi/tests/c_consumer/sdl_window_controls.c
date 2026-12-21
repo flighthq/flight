@@ -1,9 +1,9 @@
 /* Strict C window controls on a real SDL window. The host mints one resize, fullscreen and
  * pointer-lock target naming its own window. A resize the window reports reaches the app window
  * attached to the resize target. Element fullscreen and pointer lock settle on the pump that
- * applies them, from SDL's own window state: with a window manager to carry it out the window
- * covers the screen while fullscreen and returns to its size afterwards, and relative mouse mode
- * is on while the pointer is locked. A
+ * applies them, from SDL's own window state: a window that reached fullscreen covers the screen
+ * and returns to its size afterwards, whether or not a window manager carried it out. Pointer lock
+ * requested on the creator thread settles in the call, before any pump. A
  * target the host did not mint is refused without touching the window, and a request still
  * queued when the host is destroyed settles false. */
 
@@ -273,15 +273,16 @@ int main(int argc, char **argv) {
     CHECK(!flight_get_app_window_minimized(win) && !flight_get_app_window_maximized(win));
   }
 
-  /* Fullscreen settles once, on the pump that applies it, and reports whether the window reached
-   * fullscreen. On X11 a window manager carries fullscreen out; with one running the window then
-   * covers the screen, and without one it keeps its size and the request settles false. */
+  /* Fullscreen settles once, on the pump that applies it, and reports what SDL's own window state
+   * reached: a window that went fullscreen covers the screen, and one that did not keeps its size.
+   * Whether X11 carries fullscreen out depends on the display (a window manager, or SDL's own
+   * handling on a bare server), so the proof checks that the outcome and the window agree rather
+   * than which outcome the display chose. */
   struct settled entered = {0};
   flight_request_app_window_fullscreen(fullscreen, fullscreen_target, on_settled, &entered);
   CHECK(entered.calls == 0);
   CHECK(pump_until_called(host, &entered.calls));
   CHECK(entered.calls == 1 && !entered.has_error);
-  CHECK(entered.value == window_manager);
   for (int pumps = 0; pumps < 20; pumps++) {
     CHECK(flight_pump_sdl_host(host, NULL) == 0);
     pause_briefly();
@@ -299,13 +300,15 @@ int main(int argc, char **argv) {
   }
   CHECK(bounds_width(geometry, win) == 200.0f);
 
+  /* On the creator thread a lock or release is applied in the request call: the outcome is ready to
+   * poll before any pump, it stays outstanding until poll collects it, and a second request is
+   * refused while it is unread. */
   CHECK(flight_poll_sdl_host_pointer_lock(host) == -2);
+  CHECK(!flight_is_sdl_host_pointer_lock_pending(host));
   for (int enabled = 1; enabled >= 0; --enabled) {
     CHECK(flight_request_sdl_host_pointer_lock(host, enabled != 0));
     CHECK(flight_is_sdl_host_pointer_lock_pending(host));
     CHECK(!flight_request_sdl_host_pointer_lock(host, false));
-    CHECK(flight_poll_sdl_host_pointer_lock(host) == -1);
-    CHECK(flight_pump_sdl_host(host, NULL) == 0);
     CHECK(flight_is_sdl_host_pointer_lock_pending(host));
     CHECK(flight_poll_sdl_host_pointer_lock(host) == 0);
     CHECK(!flight_is_sdl_host_pointer_lock_pending(host));
@@ -320,16 +323,17 @@ int main(int argc, char **argv) {
   CHECK(refused.calls == 1 && refused.reason == TARGET_NOT_FOUND && !refused.has_error);
   flight_free_input_target_handle_ref(foreign);
 
+  /* On the creator thread the host's own target locks and releases in the call: each callback has
+   * run before any pump, exactly once. */
   struct outcome locked = {0};
   flight_lock_app_input_pointer(state, pointer_lock, lock_target, on_lock, &locked);
-  CHECK(locked.calls == 0);
-  CHECK(pump_until_called(host, &locked.calls));
   CHECK(locked.calls == 1 && locked.reason == REQUEST_OK && !locked.has_error);
 
   struct outcome released = {0};
   flight_exit_app_input_pointer_lock(state, pointer_lock, on_exit, &released);
-  CHECK(pump_until_called(host, &released.calls));
   CHECK(released.calls == 1 && released.reason == EXIT_OK && !released.has_error);
+  CHECK(flight_pump_sdl_host(host, NULL) == 0);
+  CHECK(locked.calls == 1 && released.calls == 1);
 
   /* A request still queued when the host is destroyed settles false, exactly once. */
   struct settled orphaned = {0};

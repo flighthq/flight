@@ -370,9 +370,10 @@ fn sdl_window_attach_binds_only_the_host_window_through_strict_c() {
 }
 
 // Drives a real SDL window on a private X11 server: the C program resizes it, requests fullscreen
-// and leaves it, and locks and releases the pointer, each settled from SDL's own window state. It
-// runs once on a bare server, where nothing can carry out fullscreen, and once more under openbox
-// when that window manager is installed, where fullscreen must cover the screen.
+// and leaves it, and locks and releases the pointer, each settled from SDL's own window state. The
+// fullscreen proof checks that the outcome and the window's size agree, whichever the display chose,
+// so it holds with or without a window manager. It runs once on a bare server and once more under
+// openbox when that window manager is installed, which also proves maximize and minimize.
 #[cfg(target_os = "linux")]
 #[test]
 fn sdl_window_controls_resize_fullscreen_and_lock_the_pointer_through_strict_c() {

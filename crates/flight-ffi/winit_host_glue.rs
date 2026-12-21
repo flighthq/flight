@@ -536,7 +536,7 @@ fn ffi_winit_pointer_window(host: *mut FfiWinitHostHandle) -> *mut FfiNativeWind
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
-#[doc = "flight-ffi contract|Requests pointer lock (true) or release (false) for the host window. False rejects an invalid, stale or wrong-thread host or an unread request. Pump and poll for the outcome."]
+#[doc = "flight-ffi contract|Requests pointer lock (true) or release (false) for the host window and returns true when the request is accepted; poll then collects its outcome. On the host's creator thread the change is applied in the call, so the outcome is ready to poll at once; from another thread it settles on a later pump. Returns false and requests nothing for an invalid, stale or wrong-thread host, or while an earlier outcome is still unread."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_request_winit_host_pointer_lock(
     host: *mut FfiWinitHostHandle,
@@ -546,7 +546,7 @@ pub unsafe extern "C" fn flight_request_winit_host_pointer_lock(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
-#[doc = "flight-ffi contract|Returns -2 for an invalid host or no request, -1 while pending. Consumes a completed outcome once: 0 success, 1 unavailable, 2 denied, 3 failed, 4 target missing."]
+#[doc = "flight-ffi contract|Polls without blocking and consumes a completed outcome once: 0 success, 1 unavailable, 2 denied, 3 failed, 4 target missing. Returns -1 while the request is still pending (only for a request made off the creator thread and not yet pumped), and -2 for an invalid host or when no request is outstanding."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_poll_winit_host_pointer_lock(
     host: *mut FfiWinitHostHandle,
@@ -555,7 +555,7 @@ pub unsafe extern "C" fn flight_poll_winit_host_pointer_lock(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
-#[doc = "flight-ffi contract|True immediately after an accepted lock or release request until poll collects the outcome. Does not poll or consume the result. False for invalid or wrong-thread hosts."]
+#[doc = "flight-ffi contract|True from an accepted lock or release request until poll collects its outcome, including an outcome that settled in the request call. Never polls or consumes the outcome. False for an invalid or wrong-thread host, and when no request is outstanding."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_is_winit_host_pointer_lock_pending(
     host: *mut FfiWinitHostHandle,
