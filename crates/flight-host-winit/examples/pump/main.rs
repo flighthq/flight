@@ -28,6 +28,7 @@ fn main() {
         height: 600.0,
         visible: true,
         frame: true,
+        transparent: false,
         power_preference: WinitHostPowerPreference::None,
     })
     .unwrap_or_else(|failure| panic!("{}", explain_winit_host_failure(&failure)));
