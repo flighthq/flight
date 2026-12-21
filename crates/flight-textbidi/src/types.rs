@@ -1,4 +1,4 @@
-//! flight-compiler: rust-only — public TypeScript bidi types are owned by @flighthq/types.
+//! flight-compiler: target-native — public TypeScript bidi types are owned by @flighthq/types.
 
 use std::sync::Arc;
 
