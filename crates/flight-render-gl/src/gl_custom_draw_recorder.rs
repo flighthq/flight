@@ -57,7 +57,6 @@ enum GlCustomDrawCommand {
 
 /// Creates an empty recorder for the pass `draw` is open on, checking later commands against its
 /// context's limits and its target's extent.
-// flight-lint: allow(conform-extra) the C bridge keeps a detached recorder because C cannot hold the draw's borrow between calls
 pub fn create_gl_custom_draw_recorder(draw: &GlCustomDraw<'_>) -> GlCustomDrawRecorder {
     return GlCustomDrawRecorder {
         bindings: GlCustomDrawBindings::default(),
@@ -72,7 +71,6 @@ pub fn create_gl_custom_draw_recorder(draw: &GlCustomDraw<'_>) -> GlCustomDrawRe
 
 /// Records a non-indexed draw and returns true when [`crate::draw_gl_custom`] would accept it
 /// against the commands recorded so far; otherwise records nothing and returns false.
-// flight-lint: allow(conform-extra) the detached form of draw_gl_custom the C bridge records through
 pub fn draw_gl_custom_draw_recorder(
     recorder: &mut GlCustomDrawRecorder,
     vertex_count: u32,
@@ -101,7 +99,6 @@ pub fn draw_gl_custom_draw_recorder(
 /// Records a batch of non-indexed draws and returns true when [`crate::draw_gl_custom_batch`]
 /// would accept it against the commands recorded so far; otherwise records nothing and returns
 /// false. Replay checks the batch again.
-// flight-lint: allow(conform-extra) the detached form of draw_gl_custom_batch the C bridge records through
 // flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the C range and offset arrays
 pub fn draw_gl_custom_draw_recorder_batch(
     recorder: &mut GlCustomDrawRecorder,
@@ -128,7 +125,6 @@ pub fn draw_gl_custom_draw_recorder_batch(
 /// Records an indexed draw and returns true when [`crate::draw_gl_custom_indexed`] would accept
 /// it against the commands recorded so far and the index buffer's current contents; otherwise
 /// records nothing and returns false.
-// flight-lint: allow(conform-extra) the detached form of draw_gl_custom_indexed the C bridge records through
 pub fn draw_gl_custom_draw_recorder_indexed(
     recorder: &mut GlCustomDrawRecorder,
     index_count: u32,
@@ -161,7 +157,6 @@ pub fn draw_gl_custom_draw_recorder_indexed(
 /// [`crate::draw_gl_custom_indexed_batch`] would accept it against the commands recorded so far and
 /// the index buffer's current contents; otherwise records nothing and returns false. Replay checks
 /// the batch again.
-// flight-lint: allow(conform-extra) the detached form of draw_gl_custom_indexed_batch the C bridge records through
 // flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the C range and offset arrays
 pub fn draw_gl_custom_draw_recorder_indexed_batch(
     recorder: &mut GlCustomDrawRecorder,
@@ -191,7 +186,6 @@ pub fn draw_gl_custom_draw_recorder_indexed_batch(
 /// the recorder was created for; otherwise nothing is replayed. Returns whether every command was
 /// replayed; one the immediate command now refuses, such as an indexed draw whose index buffer
 /// was rewritten out of range, is skipped and the rest still run.
-// flight-lint: allow(conform-extra) the C bridge replays its detached recording into the custom draw it opens at the end
 pub fn encode_gl_custom_draw_recorder(
     draw: &mut GlCustomDraw<'_>,
     recorder: &mut GlCustomDrawRecorder,
@@ -254,7 +248,6 @@ pub fn encode_gl_custom_draw_recorder(
 
 /// Records the colour the constant blend factors read for later draws; see
 /// [`crate::set_gl_custom_draw_blend_constant`].
-// flight-lint: allow(conform-extra) the detached form of set_gl_custom_draw_blend_constant the C bridge records through
 pub fn set_gl_custom_draw_recorder_blend_constant(
     recorder: &mut GlCustomDrawRecorder,
     red: f32,
@@ -273,7 +266,6 @@ pub fn set_gl_custom_draw_recorder_blend_constant(
 
 /// Records `buffer` from `offset` as the index buffer of later indexed draws; see
 /// [`crate::set_gl_custom_draw_index_buffer`].
-// flight-lint: allow(conform-extra) the detached form of set_gl_custom_draw_index_buffer the C bridge records through
 pub fn set_gl_custom_draw_recorder_index_buffer(
     recorder: &mut GlCustomDrawRecorder,
     buffer: &GlCustomBuffer,
@@ -293,7 +285,6 @@ pub fn set_gl_custom_draw_recorder_index_buffer(
 }
 
 /// Records `pipeline` for later draws; see [`crate::set_gl_custom_draw_pipeline`].
-// flight-lint: allow(conform-extra) the detached form of set_gl_custom_draw_pipeline the C bridge records through
 pub fn set_gl_custom_draw_recorder_pipeline(
     recorder: &mut GlCustomDrawRecorder,
     pipeline: &GlCustomRenderPipeline,
@@ -310,7 +301,6 @@ pub fn set_gl_custom_draw_recorder_pipeline(
 
 /// Records a scissor rectangle from the target's top-left corner; see
 /// [`crate::set_gl_custom_draw_scissor_rect`].
-// flight-lint: allow(conform-extra) the detached form of set_gl_custom_draw_scissor_rect the C bridge records through
 pub fn set_gl_custom_draw_recorder_scissor_rect(
     recorder: &mut GlCustomDrawRecorder,
     x: u32,
@@ -329,7 +319,6 @@ pub fn set_gl_custom_draw_recorder_scissor_rect(
 
 /// Records the stencil reference of later draws; see
 /// [`crate::set_gl_custom_draw_stencil_reference`].
-// flight-lint: allow(conform-extra) the detached form of set_gl_custom_draw_stencil_reference the C bridge records through
 pub fn set_gl_custom_draw_recorder_stencil_reference(
     recorder: &mut GlCustomDrawRecorder,
     reference: u32,
@@ -345,7 +334,6 @@ pub fn set_gl_custom_draw_recorder_stencil_reference(
 
 /// Records `view` sampled through `sampler` at texture unit `unit`; see
 /// [`crate::set_gl_custom_draw_texture`].
-// flight-lint: allow(conform-extra) the detached form of set_gl_custom_draw_texture the C bridge records through
 pub fn set_gl_custom_draw_recorder_texture(
     recorder: &mut GlCustomDrawRecorder,
     unit: u32,
@@ -365,7 +353,6 @@ pub fn set_gl_custom_draw_recorder_texture(
 
 /// Records `size` bytes of `buffer` from `offset` at uniform block binding `binding`; see
 /// [`crate::set_gl_custom_draw_uniform_buffer`].
-// flight-lint: allow(conform-extra) the detached form of set_gl_custom_draw_uniform_buffer the C bridge records through
 pub fn set_gl_custom_draw_recorder_uniform_buffer(
     recorder: &mut GlCustomDrawRecorder,
     binding: u32,
@@ -388,7 +375,6 @@ pub fn set_gl_custom_draw_recorder_uniform_buffer(
 
 /// Records `buffer` from `offset` at vertex buffer `slot`; see
 /// [`crate::set_gl_custom_draw_vertex_buffer`].
-// flight-lint: allow(conform-extra) the detached form of set_gl_custom_draw_vertex_buffer the C bridge records through
 pub fn set_gl_custom_draw_recorder_vertex_buffer(
     recorder: &mut GlCustomDrawRecorder,
     slot: u32,
@@ -413,7 +399,6 @@ pub fn set_gl_custom_draw_recorder_vertex_buffer(
 
 /// Records a viewport from the target's top-left corner with its depth range; see
 /// [`crate::set_gl_custom_draw_viewport`].
-// flight-lint: allow(conform-extra) the detached form of set_gl_custom_draw_viewport the C bridge records through
 pub fn set_gl_custom_draw_recorder_viewport(
     recorder: &mut GlCustomDrawRecorder,
     x: f32,
