@@ -27,6 +27,7 @@ mod tests {
     }
 }
 
+// flight-lint: allow(conform-array) generated: the compiler lowers an immutable numeric slice to Readonly<number[]>, not the vocabulary's ArrayLike<number>
 pub fn find_utf16_unit(units: &[u16], unit: u16, start: usize) -> Option<usize> {
     let mut index = start;
     while index < units.len() {
@@ -52,6 +53,7 @@ pub fn js_min(left: f32, right: f32) -> f32 {
     return left.min(right);
 }
 
+// flight-lint: allow(conform-array) generated: the compiler lowers an immutable numeric slice to Readonly<number[]>, not the vocabulary's ArrayLike<number>
 pub fn utf16_code_point_len(units: &[u16], index: usize) -> usize {
     let first = units[index];
     if first & 0xfc00 == 0xd800 && index + 1 < units.len() && units[index + 1] & 0xfc00 == 0xdc00 {
@@ -60,6 +62,7 @@ pub fn utf16_code_point_len(units: &[u16], index: usize) -> usize {
     return 1;
 }
 
+// flight-lint: allow(conform-array) generated: the compiler lowers an immutable numeric slice to Readonly<number[]>, not the vocabulary's ArrayLike<number>
 pub fn utf16_slice(units: &[u16], start: usize, end: usize) -> String {
     return String::from_utf16_lossy(&units[start..end]);
 }

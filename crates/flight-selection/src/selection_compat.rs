@@ -80,6 +80,7 @@ pub fn get_lasso_selection_path(selection: &LassoSelection) -> Ref<Path> {
     return get_lasso_selection_path_core(selection);
 }
 
+// flight-lint: allow(conform-params) D24 requires the caller-owned out parameter first
 pub fn find_nodes_in_lasso_selection(
     out: &mut Vec<NodeRef>,
     selection: &LassoSelection,
@@ -88,6 +89,7 @@ pub fn find_nodes_in_lasso_selection(
     find_nodes_in_lasso_selection_into(out, selection, candidates);
 }
 
+// flight-lint: allow(conform-params) D24 requires the caller-owned out parameter first
 pub fn find_nodes_in_marquee_selection(
     out: &mut Vec<NodeRef>,
     selection: &MarqueeSelection,
@@ -101,6 +103,7 @@ pub fn create_marquee_selection() -> MarqueeSelection {
     return create_marquee_selection_core();
 }
 
+// flight-lint: allow(conform-extra) D23 (I): the public initialize seam of the source createMarqueeSelection
 pub fn initialize_marquee_selection(out: &mut MarqueeSelection) {
     initialize_marquee_selection_core(out);
 }
@@ -125,6 +128,7 @@ pub fn create_selection_state() -> SelectionState {
     return create_selection_state_core();
 }
 
+// flight-lint: allow(conform-extra) D23 (I): the public initialize seam of the source createSelectionState
 pub fn initialize_selection_state(out: &mut SelectionState) {
     initialize_selection_state_core(out);
 }
@@ -141,6 +145,7 @@ pub fn get_active_node(state: &SelectionState) -> Option<NodeRef> {
     return get_active_node_core(state);
 }
 
+// flight-lint: allow(conform-params) D24 requires the caller-owned out parameter first
 pub fn get_selected_nodes(out: &mut Vec<NodeRef>, state: &SelectionState) {
     get_selected_nodes_core(out, state);
 }

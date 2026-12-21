@@ -57,6 +57,7 @@ pub fn compute_rich_text_text_width(layout: &TextLayoutResult) -> f64 {
 
 // flight-lint: allow(conform-extra) D8 moved from textlayout to the approved text owner
 // flight-lint: allow(f32) converts at the f32 textlayout/textshaper lane: box sizes and points narrow in, measurements widen out
+// flight-lint: allow(conform-array) generated: the compiler lowers an immutable numeric slice to Readonly<number[]>, not the vocabulary's ArrayLike<number>
 pub fn get_rich_text_scroll_y_offset(line_heights: &[f32], first_visible_line: usize) -> f64 {
     let mut offset = 0.0;
     let end = first_visible_line.min(line_heights.len());

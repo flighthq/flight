@@ -18,6 +18,7 @@
 # bitmap, flight-compression with compression, and so on), not between binding and wrapper.
 rule missing-ts flight-*-wasm * | wasm-bindgen entry points; the package wraps them and its parity is checked on the source crate and package
 rule missing-rust flight-*-wasm * | wasm drop-in wrapper API; parity is checked on the source crate and package
+rule missing-rust flight-layout *LayoutResolver | Rust exposes each resolver as a LayoutResolver constant (ANCHOR_LAYOUT_RESOLVER and siblings); TS exports the same function value under its camel name
 
 # The C layer and the toolchain.
 crate flight-bindgen | binding generator: emits language bindings from Rust signatures; build tooling, not SDK API
