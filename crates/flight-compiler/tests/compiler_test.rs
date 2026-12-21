@@ -34620,6 +34620,51 @@ mod test_dependency_provenance {
         );
     }
 
+    // A dependency file passed both as a visibility source and as an external alias source declares
+    // its enum once; an inline string union matches it rather than reporting a duplicate.
+    #[test]
+    fn matches_inline_string_unions_to_one_enum_seen_through_two_channels() {
+        let platform = "//! flight-compiler: target-native\n\npub enum PlatformEndianness {\n    Big,\n    Little,\n}\n";
+        let values = ["big".to_string(), "little".to_string()];
+        let unions = [TypeScriptInlineStringUnion {
+            name: "PlatformEndianness",
+            values: &values,
+        }];
+        let source = ModuleSource {
+            path: "crates/flight-useragent/src/endianness.rs",
+            source: "use flight_platform::PlatformEndianness;\n\npub fn is_little(value: PlatformEndianness) -> bool {\n    return matches!(value, PlatformEndianness::Little);\n}\n",
+        };
+        let external = [ExternalAliasSource {
+            source: platform,
+            module: "@flighthq/platform/contract",
+        }];
+        let visibility = [ModuleSource {
+            path: "crates/flight-platform/src/types.rs",
+            source: platform,
+        }];
+        let output =
+            compile_typescript_with_options_and_internal_type_exports_and_array_parameters(
+                source,
+                None,
+                &[],
+                &external,
+                &[],
+                &unions,
+                &[],
+                &[],
+                &[],
+                &[],
+                &[],
+                &[],
+                &[],
+                &visibility,
+                &[],
+                false,
+            )
+            .unwrap();
+        assert!(output.contains("value === 'little'"), "{output}");
+    }
+
     // A dependency source that imports `Path` from its own module does not decide what `Path` means
     // in the test, which imported `flight_path::Path`.
     #[test]

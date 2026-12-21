@@ -382,12 +382,25 @@ fn compile_typescript_sources_with_options(
     let dependency_export_names = dependency_export_names(external_alias_sources)?;
     let external_string_union_metadata =
         parse_external_string_union_metadata(external_alias_sources)?;
+    // A dependency file can reach the compiler both as a visibility source and as an external alias
+    // source; its enums are one declaration, so the external copy of a visibility source is skipped
+    // when matching string unions to their Rust enums.
+    let visibility_texts = visibility_sources
+        .iter()
+        .map(|visibility_source| visibility_source.source)
+        .collect::<std::collections::HashSet<_>>();
+    let distinct_external_visibility_programs = external_alias_sources
+        .iter()
+        .zip(&external_visibility_programs)
+        .filter(|(external, _)| !visibility_texts.contains(external.source))
+        .map(|(_, program)| program)
+        .collect::<Vec<_>>();
     let type_script_string_union_metadata = resolve_type_script_string_union_metadata(
         type_script_string_unions,
         std::iter::once(&program)
             .chain(&alias_programs)
             .chain(&visibility_programs)
-            .chain(&external_visibility_programs),
+            .chain(distinct_external_visibility_programs.iter().copied()),
         "external TypeScript",
     )?;
     let inline_string_union_proxies = type_script_inline_string_unions
@@ -403,7 +416,7 @@ fn compile_typescript_sources_with_options(
         std::iter::once(&program)
             .chain(&alias_programs)
             .chain(&visibility_programs)
-            .chain(&external_visibility_programs),
+            .chain(distinct_external_visibility_programs.iter().copied()),
         "inline TypeScript",
     )?;
     let named_type_script_string_unions = type_script_string_unions
