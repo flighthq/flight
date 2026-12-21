@@ -10,6 +10,58 @@ use flight_power::{
 };
 use futures::executor::block_on;
 
+// SDL sends will-enter-background and did-enter-background for handling as they are sent. The
+// host's state reads background before the next pump; its listeners hear the change at the pump.
+fn assert_background_reads_from_the_moment_it_is_sent(host: &mut SdlHost) {
+    let lifecycle = get_sdl_host_lifecycle_capability(host).clone();
+    let heard = Arc::new(AtomicUsize::new(0));
+    let counter = heard.clone();
+    let unsubscribe = (lifecycle.subscribe)(Arc::new(move || {
+        counter.fetch_add(1, Ordering::SeqCst);
+    }));
+    assert_eq!(pump_sdl_host(host).unwrap(), SdlPumpStatus::Continue);
+    assert_eq!(
+        (lifecycle.get_state)(),
+        flight_lifecycle::AppLifecycleState::Active
+    );
+    for kind in [
+        sdl3::sys::events::SDL_EVENT_WILL_ENTER_BACKGROUND,
+        sdl3::sys::events::SDL_EVENT_DID_ENTER_BACKGROUND,
+    ] {
+        push_lifecycle_event(kind);
+        assert_eq!(
+            (lifecycle.get_state)(),
+            flight_lifecycle::AppLifecycleState::Background,
+            "background reads as soon as {kind:?} is sent"
+        );
+        assert_eq!(pump_sdl_host(host).unwrap(), SdlPumpStatus::Continue);
+        assert_eq!(heard.load(Ordering::SeqCst), 1);
+    }
+    push_lifecycle_event(sdl3::sys::events::SDL_EVENT_DID_ENTER_FOREGROUND);
+    assert_eq!(pump_sdl_host(host).unwrap(), SdlPumpStatus::Continue);
+    assert_eq!(
+        (lifecycle.get_state)(),
+        flight_lifecycle::AppLifecycleState::Active
+    );
+    assert_eq!(heard.load(Ordering::SeqCst), 2);
+    unsubscribe();
+}
+
+// A device can leave before the pump reads its addition; SDL then queues the addition and the
+// removal together. The pump passes over the addition rather than failing.
+fn assert_stale_gamepad_addition_is_passed_over(host: &mut SdlHost) {
+    for gamepad in [true, false] {
+        assert_eq!(pump_sdl_host(host).unwrap(), SdlPumpStatus::Continue);
+        let pad = attach_virtual_joystick(gamepad);
+        // SAFETY: the id names the virtual joystick this test attached on the creator thread.
+        assert!(unsafe { sdl3::sys::joystick::SDL_DetachVirtualJoystick(pad) });
+        assert_eq!(
+            pump_sdl_host(host).expect("a stale addition does not fail the pump"),
+            SdlPumpStatus::Continue
+        );
+    }
+}
+
 fn assert_borrowed_lifetimes<'host>(host: &'host SdlHost) {
     let _: &'host flight_app::HostAppLocaleCapability = get_sdl_host_app_locale_capability(host);
     let _: &'host Arc<dyn flight_interaction::CursorBackend> = get_sdl_host_cursor_backend(host);
@@ -390,6 +442,29 @@ fn assert_window_attachment(host: &mut SdlHost) {
     ));
 }
 
+// Attaches an SDL virtual joystick: gamepad-typed takes SDL's standard mapping, otherwise raw.
+fn attach_virtual_joystick(gamepad: bool) -> sdl3::sys::joystick::SDL_JoystickID {
+    use sdl3::sys::gamepad::{SDL_GAMEPAD_AXIS_COUNT, SDL_GAMEPAD_BUTTON_COUNT};
+    use sdl3::sys::joystick::*;
+    // SAFETY: the live host keeps SDL's joystick subsystem initialized on this thread.
+    unsafe {
+        let mut descriptor = SDL_VirtualJoystickDesc::new();
+        if gamepad {
+            descriptor.r#type = SDL_JOYSTICK_TYPE_GAMEPAD.0 as u16;
+            descriptor.naxes = SDL_GAMEPAD_AXIS_COUNT.0 as u16;
+            descriptor.nbuttons = SDL_GAMEPAD_BUTTON_COUNT.0 as u16;
+        } else {
+            descriptor.r#type = SDL_JOYSTICK_TYPE_UNKNOWN.0 as u16;
+            descriptor.naxes = 2;
+            descriptor.nbuttons = 2;
+        }
+        descriptor.name = c"Flight SDL stale pad".as_ptr();
+        let id = SDL_AttachVirtualJoystick(&descriptor);
+        assert_ne!(id.0, 0, "attach virtual joystick");
+        return id;
+    }
+}
+
 fn display_available() -> bool {
     return std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
 }
@@ -406,6 +481,15 @@ fn push_drop_file(window_id: u32, filename: &CString) {
     };
     // SAFETY: SDL copies the event while `filename` remains live through the following pump.
     assert!(unsafe { sdl3::sys::events::SDL_PushEvent(&mut event) });
+}
+
+fn push_lifecycle_event(kind: sdl3::sys::events::SDL_EventType) {
+    // SAFETY: the live SDL host owns this thread. Lifecycle events have no payload.
+    unsafe {
+        let mut event: sdl3::sys::events::SDL_Event = std::mem::zeroed();
+        event.window.r#type = kind;
+        assert!(sdl3::sys::events::SDL_PushEvent(&mut event));
+    }
 }
 
 fn push_touch_down(window_id: u32, touch_id: u64, finger_id: u64) {
@@ -1114,6 +1198,8 @@ fn main() {
     assert_window_attachment(&mut host);
     assert_pointer_lock_settles_without_pump(&host);
     assert_pointer_lock_settles_on_pump_off_thread(&mut host);
+    assert_stale_gamepad_addition_is_passed_over(&mut host);
+    assert_background_reads_from_the_moment_it_is_sent(&mut host);
 
     let shell_external = get_sdl_host_shell_external_capability(&host).clone();
     assert_eq!(

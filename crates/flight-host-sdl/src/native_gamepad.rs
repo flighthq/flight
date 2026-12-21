@@ -257,6 +257,14 @@ fn is_gamepad_event(event: &Event) -> bool {
     );
 }
 
+// A device that left before the update read its addition is no longer listed; its removal follows
+// in the same queue, so the addition is passed over.
+fn is_sdl_joystick_listed(subsystem: &JoystickSubsystem, joystick: JoystickId) -> bool {
+    return subsystem
+        .joysticks()
+        .is_ok_and(|listed| return listed.contains(&joystick));
+}
+
 fn raw_joystick_product_id(joystick: &Joystick) -> Option<u16> {
     // SAFETY: the backend owns this live SDL joystick handle.
     let value = unsafe { sdl3::sys::joystick::SDL_GetJoystickProduct(joystick.raw()) };
@@ -568,7 +576,7 @@ impl NativeGamepadBackend {
             }
             | Event::GamepadAdded {
                 which, timestamp, ..
-            } => {
+            } if is_sdl_joystick_listed(&self.joystick_subsystem, which) => {
                 if self.joysticks.contains_key(&which) && self.subsystem.is_gamepad(which) {
                     // Keep the original slot when SDL adds a mapping to a raw joystick.
                     if let Some(data) = self.promote(which)? {

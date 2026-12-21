@@ -74,7 +74,7 @@ use futures::executor::block_on;
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
-use sdl3::event::{Event, WindowEvent};
+use sdl3::event::{Event, EventWatch, EventWatchCallback, WindowEvent};
 use sdl3::gamepad::Gamepad;
 use sdl3::joystick::{Joystick, JoystickId};
 use sdl3::keyboard::Mod;
@@ -310,7 +310,10 @@ struct ProviderState {
     creator_thread: ThreadId,
     canvas_surfaces: Mutex<BTreeSet<usize>>,
     start: Instant,
+    // What the host reports now. SDL's event watch moves it to background as the event is sent.
     lifecycle: AtomicU32,
+    // What listeners last heard; the pump brings them up to date.
+    lifecycle_notified: AtomicU32,
     exit_code: AtomicI32,
     window_x: AtomicI32,
     window_y: AtomicI32,
@@ -356,9 +359,15 @@ struct ProviderState {
     gl_token: Mutex<Option<flight_host::GlContext>>,
 }
 
+// SDL sends the background events for handling as they are sent: on mobile the process may be
+// suspended before the next pump. The watch records background at once; listeners hear it at the
+// pump.
+struct SdlLifecycleWatch(Arc<ProviderState>);
+
 struct SdlNativeState {
     event_loop: Option<Rc<SdlEventLoopShared>>,
     events: Rc<RefCell<VecDeque<Event>>>,
+    lifecycle_watch: Option<EventWatch<SdlLifecycleWatch>>,
     window_id: u32,
     sdl: Option<Sdl>,
     video: Option<VideoSubsystem>,
@@ -1362,6 +1371,7 @@ fn create_sdl_window_host(
         canvas_surfaces: Mutex::new(BTreeSet::new()),
         start: Instant::now(),
         lifecycle: AtomicU32::new(AppLifecycleState::Active as u32),
+        lifecycle_notified: AtomicU32::new(AppLifecycleState::Active as u32),
         exit_code: AtomicI32::new(0),
         window_x: AtomicI32::new(window_x),
         window_y: AtomicI32::new(window_y),
@@ -1455,9 +1465,14 @@ fn create_sdl_window_host(
         .windows
         .borrow_mut()
         .push((window_id, Rc::downgrade(&events)));
+    let lifecycle_watch = sdl
+        .event()
+        .ok()
+        .map(|events| return events.add_event_watch(SdlLifecycleWatch(state.clone())));
     let native = SdlNativeState {
         event_loop: Some(shared.clone()),
         events,
+        lifecycle_watch,
         window_id,
         sdl: Some(sdl),
         video: Some(video),
@@ -2775,6 +2790,14 @@ fn mouse_state_to_mask(state: &MouseState) -> u32 {
         | (u32::from(state.x2()) << 4);
 }
 
+// A device that left before the pump read its addition is no longer listed; its removal follows in
+// the same queue, so the addition is passed over.
+fn is_sdl_joystick_listed(subsystem: Option<&JoystickSubsystem>, joystick: JoystickId) -> bool {
+    return subsystem
+        .and_then(|subsystem| return subsystem.joysticks().ok())
+        .is_some_and(|listed| return listed.contains(&joystick));
+}
+
 fn is_touch_generated_mouse(device: u32) -> bool {
     return device == sdl3::sys::touch::SDL_TOUCH_MOUSEID.0;
 }
@@ -3403,7 +3426,8 @@ impl ProviderState {
 
     fn set_lifecycle(&self, state: AppLifecycleState) {
         let encoded = state as u32;
-        if self.lifecycle.swap(encoded, Ordering::AcqRel) == encoded {
+        self.lifecycle.store(encoded, Ordering::Release);
+        if self.lifecycle_notified.swap(encoded, Ordering::AcqRel) == encoded {
             return;
         }
         for listener in self.lifecycle_listeners.lock().unwrap().clone() {
@@ -3441,6 +3465,19 @@ impl ProviderState {
         notify_sdl_host_gl_context_lost(self);
         for subscription in self.gl_subscriptions.lock().unwrap().clone() {
             subscription.active.store(false, Ordering::Release);
+        }
+    }
+}
+
+impl EventWatchCallback for SdlLifecycleWatch {
+    fn callback(&mut self, event: Event) {
+        if matches!(
+            event,
+            Event::AppWillEnterBackground { .. } | Event::AppDidEnterBackground { .. }
+        ) {
+            self.0
+                .lifecycle
+                .store(AppLifecycleState::Background as u32, Ordering::Release);
         }
     }
 }
@@ -3521,6 +3558,7 @@ impl SdlNativeState {
             }
         }
         self.window.take();
+        self.lifecycle_watch.take();
         self.joystick.take();
         self.gamepad.take();
         self.video.take();
@@ -4136,7 +4174,9 @@ impl SdlHost {
                     }
                 }
             }
-            Event::GamepadAdded { which, .. } => {
+            Event::GamepadAdded { which, .. }
+                if is_sdl_joystick_listed(self.native.joystick.as_ref(), which) =>
+            {
                 if self.native.joysticks.contains_key(&which) {
                     self.remove_gamepad(which);
                 }
@@ -4159,7 +4199,11 @@ impl SdlHost {
                 which,
                 button,
             } => self.dispatch_gamepad_button(timestamp, which, button, false),
-            Event::JoyDeviceAdded { which, .. } => self.open_joystick(which)?,
+            Event::JoyDeviceAdded { which, .. }
+                if is_sdl_joystick_listed(self.native.joystick.as_ref(), which) =>
+            {
+                self.open_joystick(which)?;
+            }
             Event::JoyDeviceRemoved { which, .. } => self.remove_gamepad(which),
             Event::JoyAxisMotion {
                 timestamp,

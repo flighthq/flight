@@ -299,6 +299,26 @@ fn delivers_a_press_and_release_between_two_updates_in_order_and_leaves_the_call
 }
 
 #[test]
+fn passes_over_an_addition_whose_device_left_before_the_update() {
+    let _serial = serialize();
+    let mut host = create_host("stale");
+    let ingress = get_sdl_service_gamepad_input_ingress_capability(&host).clone();
+    let source = get_sdl_service_gamepad_input_source(&host).clone();
+    let recorded = Arc::new(Mutex::new(Vec::new()));
+    let release = (ingress.attach_gamepad)(&source, recording_sink(&recorded), None);
+    pump_sdl_service_host(&mut host).expect("first pump");
+    for gamepad in [true, false] {
+        let pad = attach_virtual(gamepad, 2, 0);
+        // SAFETY: the id names the virtual joystick this test attached on the creator thread.
+        assert!(unsafe { sdl3::sys::joystick::SDL_DetachVirtualJoystick(pad) });
+        pump_sdl_service_host(&mut host).expect("a stale addition does not fail the pump");
+        assert_eq!(take(&recorded), Vec::new());
+    }
+    release();
+    destroy_sdl_service_host(host).expect("destroy gamepad service host");
+}
+
+#[test]
 fn reports_raw_hats_as_four_directional_buttons_after_the_native_buttons() {
     use sdl3::sys::joystick::*;
     let _serial = serialize();
