@@ -754,14 +754,6 @@ export function typeScriptTypeAliasArguments(
     }
   }
 
-  const generatedImports = new Set<string>();
-  for (const statement of generated.program.body as unknown as Record<string, unknown>[]) {
-    if (statement.type !== 'ImportDeclaration') continue;
-    for (const specifier of statement.specifiers as Record<string, unknown>[]) {
-      const local = specifier.local as Record<string, unknown>;
-      if (typeof local.name === 'string') generatedImports.add(local.name);
-    }
-  }
   const aliases = new Map<string, TypeScriptTypeAliasOwner>();
   const existingFunctions = exportedFunctionTypes(existing.program.body as unknown as Record<string, unknown>[]);
   const generatedFunctions = exportedFunctionTypes(generated.program.body as unknown as Record<string, unknown>[]);
@@ -806,12 +798,11 @@ export function typeScriptTypeAliasArguments(
           : existingName === undefined
             ? undefined
             : canonicalTypes.get(existingName);
-      // A generated name the package contract, or either module's imports, already names as a type is
-      // a real type, not an unresolved Rust alias: a target-native signature may name a different
-      // type (Rust's `create_sprite_runtime` returns the `Node2DRuntime` tier, TypeScript's the
-      // `SpriteRuntime`).
-      const generatedIsType =
-        packageTypes.has(generatedName) || generatedImports.has(generatedName) || canonicalTypes.has(generatedName);
+      // A generated name the package's own contract exports as a type is that type, not an unresolved
+      // Rust alias of the existing one: a target-native signature may name a different package type
+      // (Rust's `create_sprite_runtime` returns the `Node2DRuntime` tier, TypeScript's the
+      // `SpriteRuntime`). The structural `Foo`/`FooLike` split stays an alias.
+      const generatedIsType = packageTypes.has(generatedName) && existingName !== `${generatedName}Like`;
       if (owner !== undefined && generatedName !== existingName && !generatedIsType) {
         record(generatedName, owner);
         return;

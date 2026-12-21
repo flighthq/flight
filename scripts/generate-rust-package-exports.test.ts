@@ -770,6 +770,18 @@ export function createSpriteRuntime(): SpriteRuntime {}
     expect(
       typeScriptTypeAliasArguments(existing, generated, new Map(), new Set(['Node2DRuntime', 'SpriteRuntime'])),
     ).toEqual([]);
+    // The structural Like form of a package type remains an alias of it.
+    const likeExisting = `import type { PathLike } from './contract.path-types.ts';
+export function readPath(path: PathLike): void {}
+`;
+    expect(
+      typeScriptTypeAliasArguments(
+        likeExisting,
+        `export function readPath(path: Path): void {}\n`,
+        new Map(),
+        new Set(['Path', 'PathLike']),
+      ),
+    ).toEqual(['--typescript-type-alias', 'Path=./contract.path-types.ts#PathLike']);
   });
 
   it('refuses ownership inference from malformed generated signatures', () => {
