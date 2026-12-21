@@ -19,6 +19,7 @@ import type {
   GlCustomCullMode,
   GlCustomDrawBindings,
   GlCustomDrawRange,
+  GlCustomDrawRecorder,
   GlCustomFilterMode,
   GlCustomFrontFace,
   GlCustomIndexFormat,
@@ -42,6 +43,7 @@ import type {
   GlCustomTextureView,
   GlCustomVertexFormat,
   GlCustomVertexStepMode,
+  GlRenderPass,
   GlRenderState,
   GlTextureRenderTarget,
 } from './contract.render-gl-types.ts';
@@ -251,6 +253,30 @@ export function createGlCustomBuffer(state: GlRenderState, size: number, usage: 
   const buffer: GlCustomBuffer = { gl, native, shadow, size, usage };
   _holds.set(buffer, 1);
   return buffer;
+}
+
+// Creates an empty recorder for the pass `draw` is open on. Later commands are recorded detached from any
+// draw, each checked as it is recorded exactly as its immediate command checks it, against the limits of
+// `draw`'s context and the extent and stencil of its target; encodeGlCustomDrawRecorder replays them into
+// a later custom draw on the same pass. A recorder created from a draw that has ended never replays.
+export function createGlCustomDrawRecorder(draw: GlCustomDraw): GlCustomDrawRecorder {
+  const gl = draw.gl;
+  const state = getGlCustomDrawRenderState(draw);
+  const runtime = state === null ? null : getGlRenderStateRuntime(state);
+  const recorder: GlCustomDrawRecorder = { gl };
+  _recorders.set(recorder, {
+    bindings: createGlCustomDrawRecorderBindings(),
+    callerStencil: isGlCustomDrawCallerStencil(draw),
+    commands: [],
+    maxTextureUnits: gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number,
+    maxUniformBindings: gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS) as number,
+    maxVertexAttributes: gl.getParameter(gl.MAX_VERTEX_ATTRIBS) as number,
+    pass: runtime?.currentPass ?? null,
+    passSerial: runtime?.currentPassSerial ?? 0,
+    targetSize: getGlCustomDrawTargetSize(draw),
+    uniformOffsetAlignment: getGlCustomUniformOffsetAlignment(gl),
+  });
+  return recorder;
 }
 
 // Creates the pipeline. Every vertex attribute must lie inside its buffer's stride at an offset aligned
@@ -644,6 +670,94 @@ export function drawGlCustomBatch(
   return true;
 }
 
+// Records a non-indexed draw and returns true when drawGlCustom would accept it against the commands
+// recorded so far; otherwise records nothing and returns false.
+export function drawGlCustomDrawRecorder(
+  recorder: GlCustomDrawRecorder,
+  vertexCount: number,
+  instanceCount: number,
+  firstVertex: number,
+  firstInstance: number,
+): boolean {
+  const recording = _recorders.get(recorder);
+  const range: GlCustomDrawRange = { firstInstance, firstVertex, instanceCount, vertexCount };
+  if (recording === undefined || !canDrawGlCustomRange(recording.bindings, range)) return false;
+  recording.commands.push({ kind: 'draw', ...range });
+  return true;
+}
+
+// Records a batch of non-indexed draws and returns true when drawGlCustomBatch would accept it against
+// the commands recorded so far; otherwise records nothing and returns false. Replay checks the batch again.
+export function drawGlCustomDrawRecorderBatch(
+  recorder: GlCustomDrawRecorder,
+  ranges: readonly Readonly<GlCustomDrawRange>[],
+  dynamicOffsets: Readonly<ArrayLike<number>>,
+): boolean {
+  const recording = _recorders.get(recorder);
+  if (recording === undefined) return false;
+  const { bindings, uniformOffsetAlignment } = recording;
+  const refused = findRefusedGlCustomDrawRange(
+    bindings,
+    uniformOffsetAlignment,
+    ranges.length,
+    dynamicOffsets,
+    false,
+    (index) => canDrawGlCustomRange(bindings, ranges[index]),
+  );
+  if (refused !== -1) return false;
+  recording.commands.push({
+    dynamicOffsets: Array.from(dynamicOffsets),
+    kind: 'drawBatch',
+    ranges: ranges.map((range) => ({ ...range })),
+  });
+  return true;
+}
+
+// Records an indexed draw and returns true when drawGlCustomIndexed would accept it against the commands
+// recorded so far and the index buffer's current contents; otherwise records nothing and returns false.
+export function drawGlCustomDrawRecorderIndexed(
+  recorder: GlCustomDrawRecorder,
+  indexCount: number,
+  instanceCount: number,
+  firstIndex: number,
+  baseVertex: number,
+  firstInstance: number,
+): boolean {
+  const recording = _recorders.get(recorder);
+  const range: GlCustomIndexedDrawRange = { baseVertex, firstIndex, firstInstance, indexCount, instanceCount };
+  if (recording === undefined || !canDrawGlCustomIndexedRange(recording.bindings, range)) return false;
+  recording.commands.push({ kind: 'drawIndexed', ...range });
+  return true;
+}
+
+// Records a batch of indexed draws and returns true when drawGlCustomIndexedBatch would accept it against
+// the commands recorded so far and the index buffer's current contents; otherwise records nothing and
+// returns false. Replay checks the batch again.
+export function drawGlCustomDrawRecorderIndexedBatch(
+  recorder: GlCustomDrawRecorder,
+  ranges: readonly Readonly<GlCustomIndexedDrawRange>[],
+  dynamicOffsets: Readonly<ArrayLike<number>>,
+): boolean {
+  const recording = _recorders.get(recorder);
+  if (recording === undefined) return false;
+  const { bindings, uniformOffsetAlignment } = recording;
+  const refused = findRefusedGlCustomDrawRange(
+    bindings,
+    uniformOffsetAlignment,
+    ranges.length,
+    dynamicOffsets,
+    true,
+    (index) => canDrawGlCustomIndexedRange(bindings, ranges[index]),
+  );
+  if (refused !== -1) return false;
+  recording.commands.push({
+    dynamicOffsets: Array.from(dynamicOffsets),
+    kind: 'drawIndexedBatch',
+    ranges: ranges.map((range) => ({ ...range })),
+  });
+  return true;
+}
+
 // Draws `indexCount` indices from the bound index buffer, each offset by `baseVertex`, of
 // `instanceCount` instances. Every index read must lie inside the index buffer and every vertex it
 // selects inside the vertex buffers. Returns false and draws nothing otherwise.
@@ -679,6 +793,24 @@ export function drawGlCustomIndexedBatch(
   return true;
 }
 
+// Replays the recording into `draw` in order and empties it. `draw` must be open on the pass the recorder
+// was created for; otherwise nothing is replayed and the recording is kept. Returns whether every command
+// was replayed; one the immediate command now refuses, such as an indexed draw whose index buffer was
+// rewritten out of range, is skipped and the rest still run.
+export function encodeGlCustomDrawRecorder(draw: GlCustomDraw, recorder: GlCustomDrawRecorder): boolean {
+  const recording = _recorders.get(recorder);
+  const state = getGlCustomDrawRenderState(draw);
+  if (recording === undefined || recording.pass === null || state === null) return false;
+  const runtime = getGlRenderStateRuntime(state);
+  if (runtime.currentPass !== recording.pass || runtime.currentPassSerial !== recording.passSerial) return false;
+  const commands = recording.commands;
+  recording.commands = [];
+  recording.bindings = createGlCustomDrawRecorderBindings();
+  let replayed = true;
+  for (const command of commands) replayed = encodeGlCustomDrawCommand(draw, command) && replayed;
+  return replayed;
+}
+
 // Explains a batch drawGlCustomBatch would refuse: the index of the first refused range, or -1 when the
 // batch draws. A refusal of the whole batch (no pipeline, a vertex buffer the pipeline reads left
 // unbound, or a dynamic offset count that does not match) names range 0.
@@ -689,7 +821,8 @@ export function explainGlCustomDrawBatch(
 ): number {
   if (ranges.length > 0 && getGlCustomDrawRenderState(draw) === null) return 0;
   const bindings = getGlCustomDrawBindings(draw);
-  return findRefusedGlCustomDrawRange(draw, ranges.length, dynamicOffsets, false, (index) =>
+  const alignment = getGlCustomUniformOffsetAlignment(draw.gl);
+  return findRefusedGlCustomDrawRange(bindings, alignment, ranges.length, dynamicOffsets, false, (index) =>
     canDrawGlCustomRange(bindings, ranges[index]),
   );
 }
@@ -703,7 +836,8 @@ export function explainGlCustomIndexedDrawBatch(
 ): number {
   if (ranges.length > 0 && getGlCustomDrawRenderState(draw) === null) return 0;
   const bindings = getGlCustomDrawBindings(draw);
-  return findRefusedGlCustomDrawRange(draw, ranges.length, dynamicOffsets, true, (index) =>
+  const alignment = getGlCustomUniformOffsetAlignment(draw.gl);
+  return findRefusedGlCustomDrawRange(bindings, alignment, ranges.length, dynamicOffsets, true, (index) =>
     canDrawGlCustomIndexedRange(bindings, ranges[index]),
   );
 }
@@ -863,7 +997,7 @@ export function setGlCustomDrawBlendConstant(
   alpha: number,
 ): boolean {
   if (getGlCustomDrawRenderState(draw) === null) return false;
-  if (![red, green, blue, alpha].every(Number.isFinite)) return false;
+  if (!canSetGlCustomBlendConstant(red, green, blue, alpha)) return false;
   draw.gl.blendColor(red, green, blue, alpha);
   getGlCustomDrawBindings(draw).touchedBlendConstant = true;
   return true;
@@ -877,10 +1011,8 @@ export function setGlCustomDrawIndexBuffer(
   format: GlCustomIndexFormat,
   offset: number,
 ): boolean {
-  if (getGlCustomDrawRenderState(draw) === null || buffer.gl !== draw.gl) return false;
-  const size = format === 'uint16' ? 2 : 4;
-  if ((buffer.usage & GlCustomBufferUsage.INDEX) === 0 || !isUnsigned(offset)) return false;
-  if (offset % size !== 0 || offset >= buffer.size) return false;
+  if (getGlCustomDrawRenderState(draw) === null) return false;
+  if (!canBindGlCustomIndexBuffer(draw.gl, buffer, format, offset)) return false;
   getGlCustomDrawBindings(draw).indexBuffer = { buffer, format, offset };
   return true;
 }
@@ -889,10 +1021,10 @@ export function setGlCustomDrawIndexBuffer(
 export function setGlCustomDrawPipeline(draw: GlCustomDraw, pipeline: GlCustomRenderPipeline): boolean {
   const gl = draw.gl;
   const descriptor = pipeline.descriptor;
-  if (getGlCustomDrawRenderState(draw) === null || descriptor.program.gl !== gl) return false;
+  if (getGlCustomDrawRenderState(draw) === null) return false;
   const callerStencil = isGlCustomDrawCallerStencil(draw);
+  if (!canSetGlCustomPipeline(gl, callerStencil, pipeline)) return false;
   const stencil = usesGlCustomStencil(descriptor);
-  if (stencil && !callerStencil) return false;
   const program = descriptor.program.native;
   gl.useProgram(program);
   for (const [index, binding] of pipeline.uniformBlockIndices) gl.uniformBlockBinding(program, index, binding);
@@ -935,6 +1067,150 @@ export function setGlCustomDrawPipeline(draw: GlCustomDraw, pipeline: GlCustomRe
   return true;
 }
 
+// Records the colour the constant blend factors read for later draws; see setGlCustomDrawBlendConstant.
+export function setGlCustomDrawRecorderBlendConstant(
+  recorder: GlCustomDrawRecorder,
+  red: number,
+  green: number,
+  blue: number,
+  alpha: number,
+): boolean {
+  const recording = _recorders.get(recorder);
+  if (recording === undefined || !canSetGlCustomBlendConstant(red, green, blue, alpha)) return false;
+  recording.commands.push({ alpha, blue, green, kind: 'blendConstant', red });
+  return true;
+}
+
+// Records `buffer` from `offset` as the index buffer of later indexed draws; see setGlCustomDrawIndexBuffer.
+export function setGlCustomDrawRecorderIndexBuffer(
+  recorder: GlCustomDrawRecorder,
+  buffer: GlCustomBuffer,
+  format: GlCustomIndexFormat,
+  offset: number,
+): boolean {
+  const recording = _recorders.get(recorder);
+  if (recording === undefined || !canBindGlCustomIndexBuffer(recorder.gl, buffer, format, offset)) return false;
+  recording.bindings.indexBuffer = { buffer, format, offset };
+  recording.commands.push({ buffer, format, kind: 'indexBuffer', offset });
+  return true;
+}
+
+// Records `pipeline` for later draws; see setGlCustomDrawPipeline.
+export function setGlCustomDrawRecorderPipeline(
+  recorder: GlCustomDrawRecorder,
+  pipeline: GlCustomRenderPipeline,
+): boolean {
+  const recording = _recorders.get(recorder);
+  if (recording === undefined || !canSetGlCustomPipeline(recorder.gl, recording.callerStencil, pipeline)) {
+    return false;
+  }
+  recording.bindings.pipeline = pipeline;
+  recording.commands.push({ kind: 'pipeline', pipeline });
+  return true;
+}
+
+// Records a scissor rectangle from the target's top-left corner; see setGlCustomDrawScissorRect.
+export function setGlCustomDrawRecorderScissorRect(
+  recorder: GlCustomDrawRecorder,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): boolean {
+  const recording = _recorders.get(recorder);
+  const size = recording?.targetSize ?? null;
+  if (recording === undefined || size === null || !canSetGlCustomScissorRect(size, x, y, width, height)) {
+    return false;
+  }
+  recording.commands.push({ height, kind: 'scissorRect', width, x, y });
+  return true;
+}
+
+// Records the stencil reference of later draws; see setGlCustomDrawStencilReference.
+export function setGlCustomDrawRecorderStencilReference(recorder: GlCustomDrawRecorder, reference: number): boolean {
+  const recording = _recorders.get(recorder);
+  if (recording === undefined || !canSetGlCustomStencilReference(recording.callerStencil, reference)) return false;
+  recording.commands.push({ kind: 'stencilReference', reference });
+  return true;
+}
+
+// Records `view` sampled through `sampler` at texture unit `unit`; see setGlCustomDrawTexture.
+export function setGlCustomDrawRecorderTexture(
+  recorder: GlCustomDrawRecorder,
+  unit: number,
+  view: GlCustomTextureView,
+  sampler: GlCustomSampler,
+): boolean {
+  const recording = _recorders.get(recorder);
+  if (recording === undefined || !canBindGlCustomTexture(recorder.gl, recording.maxTextureUnits, unit, view, sampler)) {
+    return false;
+  }
+  recording.commands.push({ kind: 'texture', sampler, unit, view });
+  return true;
+}
+
+// Records `size` bytes of `buffer` from `offset` at uniform block binding `binding`; see
+// setGlCustomDrawUniformBuffer.
+export function setGlCustomDrawRecorderUniformBuffer(
+  recorder: GlCustomDrawRecorder,
+  binding: number,
+  buffer: GlCustomBuffer,
+  offset: number,
+  size: number,
+): boolean {
+  const recording = _recorders.get(recorder);
+  if (recording === undefined) return false;
+  const { maxUniformBindings, uniformOffsetAlignment } = recording;
+  if (
+    !canBindGlCustomUniformBuffer(
+      recorder.gl,
+      maxUniformBindings,
+      uniformOffsetAlignment,
+      binding,
+      buffer,
+      offset,
+      size,
+    )
+  ) {
+    return false;
+  }
+  recordGlCustomUniformBuffer(recording.bindings, binding, buffer, offset, size);
+  recording.commands.push({ binding, buffer, kind: 'uniformBuffer', offset, size });
+  return true;
+}
+
+// Records `buffer` from `offset` at vertex buffer `slot`; see setGlCustomDrawVertexBuffer.
+export function setGlCustomDrawRecorderVertexBuffer(
+  recorder: GlCustomDrawRecorder,
+  slot: number,
+  buffer: GlCustomBuffer,
+  offset: number,
+): boolean {
+  const recording = _recorders.get(recorder);
+  if (recording === undefined) return false;
+  if (!canBindGlCustomVertexBuffer(recorder.gl, recording.maxVertexAttributes, slot, buffer, offset)) return false;
+  recordGlCustomVertexBuffer(recording.bindings, slot, buffer, offset);
+  recording.commands.push({ buffer, kind: 'vertexBuffer', offset, slot });
+  return true;
+}
+
+// Records a viewport from the target's top-left corner with its depth range; see setGlCustomDrawViewport.
+export function setGlCustomDrawRecorderViewport(
+  recorder: GlCustomDrawRecorder,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  minDepth: number,
+  maxDepth: number,
+): boolean {
+  const recording = _recorders.get(recorder);
+  if (recording === undefined || recording.targetSize === null) return false;
+  if (!canSetGlCustomViewport(x, y, width, height, minDepth, maxDepth)) return false;
+  recording.commands.push({ height, kind: 'viewport', maxDepth, minDepth, width, x, y });
+  return true;
+}
+
 // Sets a scissor rectangle in physical pixels from the target's top-left corner for later draws. It
 // must lie inside the target and replaces the scissor of the clip the draw sits inside.
 export function setGlCustomDrawScissorRect(
@@ -945,8 +1221,7 @@ export function setGlCustomDrawScissorRect(
   height: number,
 ): boolean {
   const size = getGlCustomDrawTargetSize(draw);
-  if (size === null || !isUnsigned(x) || !isUnsigned(y) || !isUnsigned(width) || !isUnsigned(height)) return false;
-  if (x + width > size[0] || y + height > size[1]) return false;
+  if (size === null || !canSetGlCustomScissorRect(size, x, y, width, height)) return false;
   const gl = draw.gl;
   gl.enable(gl.SCISSOR_TEST);
   gl.scissor(x, size[1] - y - height, width, height);
@@ -957,8 +1232,8 @@ export function setGlCustomDrawScissorRect(
 // target with a stencil attachment and no active clip takes one; in Flight's own pass the reference is
 // the clip's. A reference above 0xff, or a draw that takes none, returns false and sets nothing.
 export function setGlCustomDrawStencilReference(draw: GlCustomDraw, reference: number): boolean {
-  if (getGlCustomDrawRenderState(draw) === null || !isGlCustomDrawCallerStencil(draw)) return false;
-  if (!isUnsigned(reference) || reference > 0xff) return false;
+  if (getGlCustomDrawRenderState(draw) === null) return false;
+  if (!canSetGlCustomStencilReference(isGlCustomDrawCallerStencil(draw), reference)) return false;
   const bindings = getGlCustomDrawBindings(draw);
   bindings.stencilReference = reference;
   const pipeline = bindings.pipeline;
@@ -976,9 +1251,9 @@ export function setGlCustomDrawTexture(
   sampler: GlCustomSampler,
 ): boolean {
   const gl = draw.gl;
-  if (getGlCustomDrawRenderState(draw) === null || view.texture.gl !== gl || sampler.gl !== gl) return false;
+  if (getGlCustomDrawRenderState(draw) === null) return false;
   const maxUnits = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number;
-  if (!isUnsigned(unit) || unit >= maxUnits) return false;
+  if (!canBindGlCustomTexture(gl, maxUnits, unit, view, sampler)) return false;
   const bindings = getGlCustomDrawBindings(draw);
   const dimension = view.texture.descriptor.dimension;
   const target = getTextureTarget(gl, dimension);
@@ -1009,17 +1284,13 @@ export function setGlCustomDrawUniformBuffer(
   size: number,
 ): boolean {
   const gl = draw.gl;
-  if (getGlCustomDrawRenderState(draw) === null || buffer.gl !== gl) return false;
+  if (getGlCustomDrawRenderState(draw) === null) return false;
   const maxBindings = gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS) as number;
-  const alignment = Math.max(1, gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number);
-  if ((buffer.usage & GlCustomBufferUsage.UNIFORM) === 0 || !isUnsigned(binding) || binding >= maxBindings)
-    return false;
-  if (!isUnsigned(offset) || !isUnsigned(size) || size === 0 || offset % alignment !== 0) return false;
-  if (offset + size > buffer.size) return false;
+  const alignment = getGlCustomUniformOffsetAlignment(gl);
+  if (!canBindGlCustomUniformBuffer(gl, maxBindings, alignment, binding, buffer, offset, size)) return false;
   gl.bindBufferRange(gl.UNIFORM_BUFFER, binding, buffer.native, offset, size);
   const bindings = getGlCustomDrawBindings(draw);
-  bindings.uniformBuffers = bindings.uniformBuffers.filter((known) => known.binding !== binding);
-  bindings.uniformBuffers.push({ binding, buffer, offset, size });
+  recordGlCustomUniformBuffer(bindings, binding, buffer, offset, size);
   if (!bindings.touchedUniformBindings.includes(binding)) bindings.touchedUniformBindings.push(binding);
   return true;
 }
@@ -1033,13 +1304,10 @@ export function setGlCustomDrawVertexBuffer(
   offset: number,
 ): boolean {
   const gl = draw.gl;
-  if (getGlCustomDrawRenderState(draw) === null || buffer.gl !== gl) return false;
+  if (getGlCustomDrawRenderState(draw) === null) return false;
   const maxSlots = gl.getParameter(gl.MAX_VERTEX_ATTRIBS) as number;
-  if ((buffer.usage & GlCustomBufferUsage.VERTEX) === 0 || !isUnsigned(slot) || slot >= maxSlots) return false;
-  if (!isUnsigned(offset) || offset % 4 !== 0 || offset >= buffer.size) return false;
-  const slots = getGlCustomDrawBindings(draw).vertexBuffers;
-  while (slots.length <= slot) slots.push(null);
-  slots[slot] = { buffer, offset };
+  if (!canBindGlCustomVertexBuffer(gl, maxSlots, slot, buffer, offset)) return false;
+  recordGlCustomVertexBuffer(getGlCustomDrawBindings(draw), slot, buffer, offset);
   return true;
 }
 
@@ -1055,8 +1323,7 @@ export function setGlCustomDrawViewport(
   maxDepth: number,
 ): boolean {
   const size = getGlCustomDrawTargetSize(draw);
-  if (size === null || ![x, y, width, height, minDepth, maxDepth].every(Number.isFinite)) return false;
-  if (width <= 0 || height <= 0 || minDepth < 0 || maxDepth > 1 || minDepth > maxDepth) return false;
+  if (size === null || !canSetGlCustomViewport(x, y, width, height, minDepth, maxDepth)) return false;
   const gl = draw.gl;
   gl.viewport(Math.round(x), Math.round(size[1] - y - height), Math.round(width), Math.round(height));
   gl.depthRange(minDepth, maxDepth);
@@ -1536,18 +1803,203 @@ function convertFloat32ToFloat16Bits(value: number): number {
   return sign | (half + (roundUp ? 1 : 0));
 }
 
+// Whether `buffer` can be bound from `offset` as an index buffer of `format` on `gl`.
+function canBindGlCustomIndexBuffer(
+  gl: GlContext,
+  buffer: GlCustomBuffer,
+  format: GlCustomIndexFormat,
+  offset: number,
+): boolean {
+  const size = format === 'uint16' ? 2 : 4;
+  if (buffer.gl !== gl || (buffer.usage & GlCustomBufferUsage.INDEX) === 0 || !isUnsigned(offset)) return false;
+  return offset % size === 0 && offset < buffer.size;
+}
+
+// Whether `view` sampled through `sampler` can be bound at texture unit `unit` of `maxUnits` on `gl`.
+function canBindGlCustomTexture(
+  gl: GlContext,
+  maxUnits: number,
+  unit: number,
+  view: GlCustomTextureView,
+  sampler: GlCustomSampler,
+): boolean {
+  return view.texture.gl === gl && sampler.gl === gl && isUnsigned(unit) && unit < maxUnits;
+}
+
+// Whether `size` bytes of `buffer` from `offset` can be bound to uniform block binding `binding` on `gl`.
+function canBindGlCustomUniformBuffer(
+  gl: GlContext,
+  maxBindings: number,
+  alignment: number,
+  binding: number,
+  buffer: GlCustomBuffer,
+  offset: number,
+  size: number,
+): boolean {
+  if (buffer.gl !== gl || (buffer.usage & GlCustomBufferUsage.UNIFORM) === 0) return false;
+  if (!isUnsigned(binding) || binding >= maxBindings) return false;
+  if (!isUnsigned(offset) || !isUnsigned(size) || size === 0 || offset % alignment !== 0) return false;
+  return offset + size <= buffer.size;
+}
+
+// Whether `buffer` can be bound from `offset` at vertex buffer `slot` of `maxSlots` on `gl`.
+function canBindGlCustomVertexBuffer(
+  gl: GlContext,
+  maxSlots: number,
+  slot: number,
+  buffer: GlCustomBuffer,
+  offset: number,
+): boolean {
+  if (buffer.gl !== gl || (buffer.usage & GlCustomBufferUsage.VERTEX) === 0) return false;
+  if (!isUnsigned(slot) || slot >= maxSlots) return false;
+  return isUnsigned(offset) && offset % 4 === 0 && offset < buffer.size;
+}
+
+// Whether every channel of a blend constant is finite.
+function canSetGlCustomBlendConstant(red: number, green: number, blue: number, alpha: number): boolean {
+  return Number.isFinite(red) && Number.isFinite(green) && Number.isFinite(blue) && Number.isFinite(alpha);
+}
+
+// Whether `pipeline` can be set on `gl`: one with a stencil test needs a caller stencil target.
+function canSetGlCustomPipeline(gl: GlContext, callerStencil: boolean, pipeline: GlCustomRenderPipeline): boolean {
+  const descriptor = pipeline.descriptor;
+  return descriptor.program.gl === gl && (callerStencil || !usesGlCustomStencil(descriptor));
+}
+
+// Whether a scissor rectangle from the target's top-left corner lies inside a target of `size`.
+function canSetGlCustomScissorRect(
+  size: readonly [width: number, height: number],
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): boolean {
+  if (!isUnsigned(x) || !isUnsigned(y) || !isUnsigned(width) || !isUnsigned(height)) return false;
+  return x + width <= size[0] && y + height <= size[1];
+}
+
+// Whether a stencil reference can be set: only on a caller stencil target, and within 8 bits.
+function canSetGlCustomStencilReference(callerStencil: boolean, reference: number): boolean {
+  return callerStencil && isUnsigned(reference) && reference <= 0xff;
+}
+
+// Whether a viewport has a finite positive size and a depth range inside 0..1.
+function canSetGlCustomViewport(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  minDepth: number,
+  maxDepth: number,
+): boolean {
+  if (![x, y, width, height, minDepth, maxDepth].every(Number.isFinite)) return false;
+  return width > 0 && height > 0 && minDepth >= 0 && maxDepth <= 1 && minDepth <= maxDepth;
+}
+
+// The bindings a recorder tracks: the subset its later draws and batches are checked against.
+function createGlCustomDrawRecorderBindings(): GlCustomDrawBindings {
+  return {
+    indexBuffer: null,
+    pipeline: null,
+    savedArrayBuffer: undefined,
+    savedTextureBindings: [],
+    stencilReference: 0,
+    touchedBlendConstant: false,
+    touchedDepthRange: false,
+    touchedSamplerUnits: [],
+    touchedUniformBindings: [],
+    uniformBuffers: [],
+    vertexArray: null,
+    vertexBuffers: [],
+  };
+}
+
+// Replays one recorded command through its immediate command.
+function encodeGlCustomDrawCommand(draw: GlCustomDraw, command: Readonly<GlCustomDrawCommand>): boolean {
+  switch (command.kind) {
+    case 'blendConstant':
+      return setGlCustomDrawBlendConstant(draw, command.red, command.green, command.blue, command.alpha);
+    case 'draw':
+      return drawGlCustom(draw, command.vertexCount, command.instanceCount, command.firstVertex, command.firstInstance);
+    case 'drawBatch':
+      return drawGlCustomBatch(draw, command.ranges, command.dynamicOffsets);
+    case 'drawIndexed':
+      return drawGlCustomIndexed(
+        draw,
+        command.indexCount,
+        command.instanceCount,
+        command.firstIndex,
+        command.baseVertex,
+        command.firstInstance,
+      );
+    case 'drawIndexedBatch':
+      return drawGlCustomIndexedBatch(draw, command.ranges, command.dynamicOffsets);
+    case 'indexBuffer':
+      return setGlCustomDrawIndexBuffer(draw, command.buffer, command.format, command.offset);
+    case 'pipeline':
+      return setGlCustomDrawPipeline(draw, command.pipeline);
+    case 'scissorRect':
+      return setGlCustomDrawScissorRect(draw, command.x, command.y, command.width, command.height);
+    case 'stencilReference':
+      return setGlCustomDrawStencilReference(draw, command.reference);
+    case 'texture':
+      return setGlCustomDrawTexture(draw, command.unit, command.view, command.sampler);
+    case 'uniformBuffer':
+      return setGlCustomDrawUniformBuffer(draw, command.binding, command.buffer, command.offset, command.size);
+    case 'vertexBuffer':
+      return setGlCustomDrawVertexBuffer(draw, command.slot, command.buffer, command.offset);
+    case 'viewport':
+      return setGlCustomDrawViewport(
+        draw,
+        command.x,
+        command.y,
+        command.width,
+        command.height,
+        command.minDepth,
+        command.maxDepth,
+      );
+  }
+}
+
+function getGlCustomUniformOffsetAlignment(gl: GlContext): number {
+  return Math.max(1, gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number);
+}
+
+// Binds `buffer` at uniform block binding `binding` in `bindings`, replacing that binding.
+function recordGlCustomUniformBuffer(
+  bindings: GlCustomDrawBindings,
+  binding: number,
+  buffer: GlCustomBuffer,
+  offset: number,
+  size: number,
+): void {
+  bindings.uniformBuffers = bindings.uniformBuffers.filter((known) => known.binding !== binding);
+  bindings.uniformBuffers.push({ binding, buffer, offset, size });
+}
+
+// Binds `buffer` from `offset` at vertex buffer `slot` in `bindings`.
+function recordGlCustomVertexBuffer(
+  bindings: GlCustomDrawBindings,
+  slot: number,
+  buffer: GlCustomBuffer,
+  offset: number,
+): void {
+  const slots = bindings.vertexBuffers;
+  while (slots.length <= slot) slots.push(null);
+  slots[slot] = { buffer, offset };
+}
+
 // Checks a batch: the bound state once, then each range's dynamic offsets and `canDraw` in order.
 // Returns the first refused range, range 0 for a refusal of the whole batch, or -1 when it draws.
 function findRefusedGlCustomDrawRange(
-  draw: GlCustomDraw,
+  bindings: Readonly<GlCustomDrawBindings>,
+  alignment: number,
   count: number,
   dynamicOffsets: Readonly<ArrayLike<number>>,
   indexed: boolean,
   canDraw: (index: number) => boolean,
 ): number {
   if (count === 0) return -1;
-  const gl = draw.gl;
-  const bindings = getGlCustomDrawBindings(draw);
   const uniforms = getSortedGlCustomUniformBuffers(bindings);
   const pipeline = bindings.pipeline;
   const stateBound =
@@ -1555,7 +2007,6 @@ function findRefusedGlCustomDrawRange(
     pipeline.descriptor.vertexBuffers.every((_, slot) => (bindings.vertexBuffers[slot] ?? null) !== null) &&
     (!indexed || bindings.indexBuffer !== null);
   if (!stateBound || (dynamicOffsets.length !== 0 && dynamicOffsets.length !== count * uniforms.length)) return 0;
-  const alignment = Math.max(1, gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number);
   for (let index = 0; index < count; index++) {
     const offsetsFit =
       dynamicOffsets.length === 0 ||
@@ -2313,3 +2764,44 @@ const _unusedStencilFace: Readonly<GlCustomStencilFaceState> = {
 // Scratch views for reading a float's bits.
 const _float32 = new Float32Array(1);
 const _uint32 = new Uint32Array(_float32.buffer);
+
+// One command a recorder holds, replayed through its immediate command.
+type GlCustomDrawCommand =
+  | { kind: 'blendConstant'; alpha: number; blue: number; green: number; red: number }
+  | ({ kind: 'draw' } & GlCustomDrawRange)
+  | { kind: 'drawBatch'; dynamicOffsets: number[]; ranges: GlCustomDrawRange[] }
+  | ({ kind: 'drawIndexed' } & GlCustomIndexedDrawRange)
+  | { kind: 'drawIndexedBatch'; dynamicOffsets: number[]; ranges: GlCustomIndexedDrawRange[] }
+  | { kind: 'indexBuffer'; buffer: GlCustomBuffer; format: GlCustomIndexFormat; offset: number }
+  | { kind: 'pipeline'; pipeline: GlCustomRenderPipeline }
+  | { kind: 'scissorRect'; height: number; width: number; x: number; y: number }
+  | { kind: 'stencilReference'; reference: number }
+  | { kind: 'texture'; sampler: GlCustomSampler; unit: number; view: GlCustomTextureView }
+  | { kind: 'uniformBuffer'; binding: number; buffer: GlCustomBuffer; offset: number; size: number }
+  | { kind: 'vertexBuffer'; buffer: GlCustomBuffer; offset: number; slot: number }
+  | {
+      kind: 'viewport';
+      height: number;
+      maxDepth: number;
+      minDepth: number;
+      width: number;
+      x: number;
+      y: number;
+    };
+
+// A recorder's recording, and the pass, limits and target its commands are checked against.
+type GlCustomDrawRecording = {
+  bindings: GlCustomDrawBindings;
+  readonly callerStencil: boolean;
+  commands: GlCustomDrawCommand[];
+  readonly maxTextureUnits: number;
+  readonly maxUniformBindings: number;
+  readonly maxVertexAttributes: number;
+  // The pass and its context serial at creation: a pooled pass handle reused by a later pass is refused.
+  readonly pass: GlRenderPass | null;
+  readonly passSerial: number;
+  readonly targetSize: readonly [width: number, height: number] | null;
+  readonly uniformOffsetAlignment: number;
+};
+
+const _recorders = new WeakMap<GlCustomDrawRecorder, GlCustomDrawRecording>();

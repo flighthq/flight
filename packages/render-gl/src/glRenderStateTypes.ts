@@ -213,6 +213,8 @@ export interface GlRenderStateRuntime extends RenderStateRuntime {
   currentScissorRect?: GlScissorRect | null;
   currentFramebuffer: WebGLFramebuffer | null;
   currentPass: GlRenderPass | null;
+  // The context serial of currentPass, set when it began.
+  currentPassSerial?: number;
   currentRenderTarget?: GlCubeRenderTarget | GlRenderTarget | null;
   renderTargetViewport: GlViewportRect | null;
   glRenderTextureGuard?: GlRenderTextureGuard | null;

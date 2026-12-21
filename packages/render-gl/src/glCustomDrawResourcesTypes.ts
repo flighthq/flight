@@ -312,6 +312,12 @@ export interface GlCustomStencilFaceState {
   passOperation: GlCustomStencilOperation;
 }
 
+// Custom draw commands recorded against one open pass and replayed into a later custom draw on the
+// same pass; see createGlCustomDrawRecorder. Its recording is internal to the recorder functions.
+export interface GlCustomDrawRecorder {
+  readonly gl: GlContext;
+}
+
 // One non-indexed draw of a batch; see drawGlCustomBatch.
 export interface GlCustomDrawRange {
   firstInstance: number;

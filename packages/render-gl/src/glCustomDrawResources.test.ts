@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 
 import type {
   GlCustomDrawRange,
+  GlCustomDrawRecorder,
   GlCustomIndexedDrawRange,
   GlCustomRenderPipeline,
   GlCustomRenderPipelineDescriptor,
@@ -19,6 +20,21 @@ import {
   copyGlCustomTextureToTexture,
   createGlAttachmentTexture,
   createGlCustomBuffer,
+  createGlCustomDrawRecorder,
+  drawGlCustomDrawRecorder,
+  drawGlCustomDrawRecorderBatch,
+  drawGlCustomDrawRecorderIndexed,
+  drawGlCustomDrawRecorderIndexedBatch,
+  encodeGlCustomDrawRecorder,
+  setGlCustomDrawRecorderBlendConstant,
+  setGlCustomDrawRecorderIndexBuffer,
+  setGlCustomDrawRecorderPipeline,
+  setGlCustomDrawRecorderScissorRect,
+  setGlCustomDrawRecorderStencilReference,
+  setGlCustomDrawRecorderTexture,
+  setGlCustomDrawRecorderUniformBuffer,
+  setGlCustomDrawRecorderVertexBuffer,
+  setGlCustomDrawRecorderViewport,
   createGlCustomRenderPipeline,
   createGlCustomRenderPipelineDescriptor,
   createGlCustomRenderTarget,
@@ -162,6 +178,20 @@ function range(vertexCount: number, firstVertex: number): GlCustomDrawRange {
 
 function indexedRange(indexCount: number, firstIndex: number, baseVertex: number): GlCustomIndexedDrawRange {
   return { baseVertex, firstIndex, firstInstance: 0, indexCount, instanceCount: 1 };
+}
+
+// Records into a recorder created from one custom draw, then replays it into a second draw on the same pass.
+function recordAndEncode(state: GlRenderState, record: (recorder: GlCustomDrawRecorder) => void): boolean {
+  const pass = beginGlRenderPass(state, createGlScreenRenderTarget(state.gl));
+  const first = beginGlCustomDraw(state)!;
+  const recorder = createGlCustomDrawRecorder(first);
+  endGlCustomDraw(first);
+  record(recorder);
+  const draw = beginGlCustomDraw(state)!;
+  const encoded = encodeGlCustomDrawRecorder(draw, recorder);
+  endGlCustomDraw(draw);
+  endGlRenderPass(pass);
+  return encoded;
 }
 
 function withCallerTargetDraw(
@@ -338,6 +368,34 @@ describe('createGlCustomBuffer', () => {
     expect(createGlCustomBuffer(state, 6, GlCustomBufferUsage.VERTEX)).toBeNull();
     expect(createGlCustomBuffer(state, 16, 0)).toBeNull();
     expect(createGlCustomBuffer(state, 16, 8)).toBeNull();
+  });
+});
+
+describe('createGlCustomDrawRecorder', () => {
+  it("checks commands against the draw's limits and target", () => {
+    const { state } = makeState();
+    const buffer = createGlCustomBuffer(state, 16, GlCustomBufferUsage.VERTEX)!;
+    recordAndEncode(state, (recorder) => {
+      expect(setGlCustomDrawRecorderVertexBuffer(recorder, 15, buffer, 0)).toBe(true);
+      expect(setGlCustomDrawRecorderVertexBuffer(recorder, 16, buffer, 0)).toBe(false);
+      expect(setGlCustomDrawRecorderScissorRect(recorder, 0, 0, 200, 100)).toBe(true);
+      expect(setGlCustomDrawRecorderScissorRect(recorder, 0, 0, 201, 100)).toBe(false);
+    });
+  });
+
+  it('never replays a recorder created from a draw that has ended', () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    const pass = beginGlRenderPass(state, createGlScreenRenderTarget(gl));
+    const ended = beginGlCustomDraw(state)!;
+    endGlCustomDraw(ended);
+    const recorder = createGlCustomDrawRecorder(ended);
+    expect(setGlCustomDrawRecorderPipeline(recorder, pipeline)).toBe(true);
+    expect(setGlCustomDrawRecorderScissorRect(recorder, 0, 0, 1, 1)).toBe(false);
+    const draw = beginGlCustomDraw(state)!;
+    expect(encodeGlCustomDrawRecorder(draw, recorder)).toBe(false);
+    endGlCustomDraw(draw);
+    endGlRenderPass(pass);
   });
 });
 
@@ -717,6 +775,98 @@ describe('drawGlCustomBatch', () => {
   });
 });
 
+describe('drawGlCustomDrawRecorder', () => {
+  it('records only draws the recorded bindings cover', () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    const buffer = createGlCustomBuffer(state, 24, GlCustomBufferUsage.VERTEX)!;
+    const encoded = recordAndEncode(state, (recorder) => {
+      expect(drawGlCustomDrawRecorder(recorder, 3, 1, 0, 0)).toBe(false);
+      setGlCustomDrawRecorderPipeline(recorder, pipeline);
+      setGlCustomDrawRecorderVertexBuffer(recorder, 0, buffer, 0);
+      expect(drawGlCustomDrawRecorder(recorder, 4, 1, 0, 0)).toBe(false);
+      expect(drawGlCustomDrawRecorder(recorder, 3, 1, 0, 0)).toBe(true);
+      expect(gl.drawArraysInstanced).not.toHaveBeenCalled();
+    });
+    expect(encoded).toBe(true);
+    expect(gl.drawArraysInstanced).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('drawGlCustomDrawRecorderBatch', () => {
+  it('records a batch the bound state covers and draws it when replayed', () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    const vertices = createGlCustomBuffer(state, 24, GlCustomBufferUsage.VERTEX)!;
+    const ranges = [range(3, 0), range(2, 1)];
+    const encoded = recordAndEncode(state, (recorder) => {
+      expect(drawGlCustomDrawRecorderBatch(recorder, ranges, [])).toBe(false);
+      setGlCustomDrawRecorderPipeline(recorder, pipeline);
+      setGlCustomDrawRecorderVertexBuffer(recorder, 0, vertices, 0);
+      expect(drawGlCustomDrawRecorderBatch(recorder, ranges, [0])).toBe(false);
+      expect(drawGlCustomDrawRecorderBatch(recorder, ranges, [])).toBe(true);
+    });
+    expect(encoded).toBe(true);
+    expect(vi.mocked(gl.drawArraysInstanced).mock.calls).toEqual([
+      [gl.TRIANGLES, 0, 3, 1],
+      [gl.TRIANGLES, 1, 2, 1],
+    ]);
+  });
+});
+
+describe('drawGlCustomDrawRecorderIndexed', () => {
+  it('checks indices when recorded and again when replayed', () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    const vertices = createGlCustomBuffer(state, 32, GlCustomBufferUsage.VERTEX)!;
+    const indices = createGlCustomBuffer(state, 8, GlCustomBufferUsage.INDEX)!;
+    writeGlCustomBuffer(state, indices, 0, new Uint8Array(new Uint16Array([0, 1, 2, 3]).buffer));
+    const encoded = recordAndEncode(state, (recorder) => {
+      setGlCustomDrawRecorderPipeline(recorder, pipeline);
+      setGlCustomDrawRecorderVertexBuffer(recorder, 0, vertices, 0);
+      expect(drawGlCustomDrawRecorderIndexed(recorder, 4, 1, 0, 0, 0)).toBe(false);
+      setGlCustomDrawRecorderIndexBuffer(recorder, indices, 'uint16', 0);
+      expect(drawGlCustomDrawRecorderIndexed(recorder, 4, 1, 0, 0, 0)).toBe(true);
+      expect(drawGlCustomDrawRecorderIndexed(recorder, 4, 1, 0, 1, 0)).toBe(false);
+    });
+    expect(encoded).toBe(true);
+    expect(gl.drawElementsInstanced).toHaveBeenCalledTimes(1);
+    vi.mocked(gl.drawElementsInstanced).mockClear();
+    const replayed = recordAndEncode(state, (recorder) => {
+      setGlCustomDrawRecorderPipeline(recorder, pipeline);
+      setGlCustomDrawRecorderVertexBuffer(recorder, 0, vertices, 0);
+      setGlCustomDrawRecorderIndexBuffer(recorder, indices, 'uint16', 0);
+      expect(drawGlCustomDrawRecorderIndexed(recorder, 4, 1, 0, 0, 0)).toBe(true);
+      writeGlCustomBuffer(state, indices, 0, new Uint8Array(new Uint16Array([0, 1, 2, 9]).buffer));
+    });
+    expect(replayed).toBe(false);
+    expect(gl.drawElementsInstanced).not.toHaveBeenCalled();
+  });
+});
+
+describe('drawGlCustomDrawRecorderIndexedBatch', () => {
+  it('records an indexed batch and draws it when replayed', () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    const vertices = createGlCustomBuffer(state, 32, GlCustomBufferUsage.VERTEX)!;
+    const indices = createGlCustomBuffer(state, 8, GlCustomBufferUsage.INDEX)!;
+    writeGlCustomBuffer(state, indices, 0, new Uint8Array(new Uint16Array([0, 1, 2, 3]).buffer));
+    const encoded = recordAndEncode(state, (recorder) => {
+      setGlCustomDrawRecorderPipeline(recorder, pipeline);
+      setGlCustomDrawRecorderVertexBuffer(recorder, 0, vertices, 0);
+      setGlCustomDrawRecorderIndexBuffer(recorder, indices, 'uint16', 0);
+      expect(drawGlCustomDrawRecorderIndexedBatch(recorder, [indexedRange(3, 0, 0), indexedRange(3, 1, 1)], [])).toBe(
+        false,
+      );
+      expect(drawGlCustomDrawRecorderIndexedBatch(recorder, [indexedRange(3, 0, 0), indexedRange(3, 1, 0)], [])).toBe(
+        true,
+      );
+    });
+    expect(encoded).toBe(true);
+    expect(gl.drawElementsInstanced).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('drawGlCustomIndexed', () => {
   it('checks every index against the vertex buffers before drawing', () => {
     const { gl, state } = makeState();
@@ -760,6 +910,49 @@ describe('drawGlCustomIndexedBatch', () => {
       expect(drawGlCustomIndexedBatch(draw, [indexedRange(3, 0, 0), indexedRange(3, 0, 1)], [])).toBe(false);
       expect(gl.drawElementsInstanced).toHaveBeenCalledTimes(2);
     });
+  });
+});
+
+describe('encodeGlCustomDrawRecorder', () => {
+  it('replays in order and empties the recording', () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    const buffer = createGlCustomBuffer(state, 24, GlCustomBufferUsage.VERTEX)!;
+    const pass = beginGlRenderPass(state, createGlScreenRenderTarget(gl));
+    const first = beginGlCustomDraw(state)!;
+    const recorder = createGlCustomDrawRecorder(first);
+    endGlCustomDraw(first);
+    setGlCustomDrawRecorderPipeline(recorder, pipeline);
+    setGlCustomDrawRecorderVertexBuffer(recorder, 0, buffer, 0);
+    drawGlCustomDrawRecorder(recorder, 3, 1, 0, 0);
+    const draw = beginGlCustomDraw(state)!;
+    expect(encodeGlCustomDrawRecorder(draw, recorder)).toBe(true);
+    expect(encodeGlCustomDrawRecorder(draw, recorder)).toBe(true);
+    // The replay empties the recorded bindings too, so a later draw needs its pipeline recorded again.
+    expect(drawGlCustomDrawRecorder(recorder, 3, 1, 0, 0)).toBe(false);
+    endGlCustomDraw(draw);
+    endGlRenderPass(pass);
+    expect(gl.drawArraysInstanced).toHaveBeenCalledTimes(1);
+  });
+
+  it('replays nothing into a draw on another pass, even one reusing the pooled pass handle', () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    const target = createGlScreenRenderTarget(gl);
+    const pass = beginGlRenderPass(state, target);
+    const first = beginGlCustomDraw(state)!;
+    const recorder = createGlCustomDrawRecorder(first);
+    endGlCustomDraw(first);
+    endGlRenderPass(pass);
+    setGlCustomDrawRecorderPipeline(recorder, pipeline);
+    const next = beginGlRenderPass(state, target);
+    expect(next).toBe(pass);
+    vi.mocked(gl.useProgram).mockClear();
+    const draw = beginGlCustomDraw(state)!;
+    expect(encodeGlCustomDrawRecorder(draw, recorder)).toBe(false);
+    expect(gl.useProgram).not.toHaveBeenCalled();
+    endGlCustomDraw(draw);
+    endGlRenderPass(next);
   });
 });
 
@@ -1013,6 +1206,135 @@ describe('setGlCustomDrawPipeline', () => {
       expect(setGlCustomDrawPipeline(draw, plain)).toBe(true);
       expect(gl.isEnabled(gl.STENCIL_TEST)).toBe(false);
     });
+  });
+});
+
+describe('setGlCustomDrawRecorderBlendConstant', () => {
+  it('refuses a non-finite channel and sets the constant when replayed', () => {
+    const { gl, state } = makeState();
+    const encoded = recordAndEncode(state, (recorder) => {
+      expect(setGlCustomDrawRecorderBlendConstant(recorder, 0, Number.NaN, 0, 1)).toBe(false);
+      expect(setGlCustomDrawRecorderBlendConstant(recorder, 0.5, 0.25, 1, 0.75)).toBe(true);
+    });
+    expect(encoded).toBe(true);
+    expect(vi.mocked(gl.blendColor).mock.calls).toEqual([
+      [0.5, 0.25, 1, 0.75],
+      [0, 0, 0, 0],
+    ]);
+  });
+});
+
+describe('setGlCustomDrawRecorderIndexBuffer', () => {
+  it('needs index usage and an aligned offset', () => {
+    const { state } = makeState();
+    const indices = createGlCustomBuffer(state, 8, GlCustomBufferUsage.INDEX)!;
+    const vertices = createGlCustomBuffer(state, 8, GlCustomBufferUsage.VERTEX)!;
+    recordAndEncode(state, (recorder) => {
+      expect(setGlCustomDrawRecorderIndexBuffer(recorder, indices, 'uint16', 2)).toBe(true);
+      expect(setGlCustomDrawRecorderIndexBuffer(recorder, indices, 'uint32', 2)).toBe(false);
+      expect(setGlCustomDrawRecorderIndexBuffer(recorder, vertices, 'uint16', 0)).toBe(false);
+    });
+  });
+});
+
+describe('setGlCustomDrawRecorderPipeline', () => {
+  it('applies the pipeline when replayed', () => {
+    const { gl, state } = makeState();
+    const pipeline = makePipeline(state);
+    vi.mocked(gl.useProgram).mockClear();
+    expect(recordAndEncode(state, (recorder) => setGlCustomDrawRecorderPipeline(recorder, pipeline))).toBe(true);
+    expect(gl.useProgram).toHaveBeenCalledWith(pipeline.descriptor.program.native);
+  });
+});
+
+describe('setGlCustomDrawRecorderScissorRect', () => {
+  it('flips the rectangle when replayed', () => {
+    const { gl, state } = makeState();
+    const encoded = recordAndEncode(state, (recorder) => {
+      expect(setGlCustomDrawRecorderScissorRect(recorder, 2, 3, 4, 5)).toBe(true);
+    });
+    expect(encoded).toBe(true);
+    expect(gl.scissor).toHaveBeenCalledWith(2, 92, 4, 5);
+  });
+});
+
+describe('setGlCustomDrawRecorderStencilReference', () => {
+  it("refuses a stencil reference and stencil pipeline in Flight's pass", () => {
+    const { state } = makeAttachmentState();
+    const stencil = makeStencilPipeline(state);
+    const encoded = recordAndEncode(state, (recorder) => {
+      expect(setGlCustomDrawRecorderStencilReference(recorder, 1)).toBe(false);
+      expect(setGlCustomDrawRecorderPipeline(recorder, stencil)).toBe(false);
+    });
+    expect(encoded).toBe(true);
+  });
+
+  it('sets a reference on a caller stencil target when replayed', () => {
+    const { gl, state } = makeAttachmentState();
+    const stencil = makeStencilPipeline(state);
+    let recorder: GlCustomDrawRecorder | null = null;
+    withCallerTargetDraw(state, 'depth24plus-stencil8', (draw) => {
+      recorder = createGlCustomDrawRecorder(draw);
+      expect(setGlCustomDrawRecorderPipeline(recorder, stencil)).toBe(true);
+      expect(setGlCustomDrawRecorderStencilReference(recorder, 256)).toBe(false);
+      expect(setGlCustomDrawRecorderStencilReference(recorder, 7)).toBe(true);
+      expect(encodeGlCustomDrawRecorder(draw, recorder)).toBe(true);
+    });
+    expect(recorder).not.toBeNull();
+    expect(gl.stencilFuncSeparate).toHaveBeenCalledWith(gl.BACK, gl.ALWAYS, 7, 0xff);
+  });
+});
+
+describe('setGlCustomDrawRecorderTexture', () => {
+  it('binds the view and sampler when replayed', () => {
+    const { gl, state } = makeState();
+    const view = createGlCustomTextureView(makeTexture(state, '2d', 1, 1)!, 0, 1)!;
+    const sampler = createGlCustomSampler(state, createGlCustomSamplerDescriptor('linear', 'repeat'))!;
+    const encoded = recordAndEncode(state, (recorder) => {
+      expect(setGlCustomDrawRecorderTexture(recorder, 2, view, sampler)).toBe(true);
+      expect(setGlCustomDrawRecorderTexture(recorder, 16, view, sampler)).toBe(false);
+    });
+    expect(encoded).toBe(true);
+    expect(gl.bindSampler).toHaveBeenCalledWith(2, sampler.native);
+  });
+});
+
+describe('setGlCustomDrawRecorderUniformBuffer', () => {
+  it('checks the aligned range and binds it when replayed', () => {
+    const { gl, state } = makeState();
+    const uniforms = createGlCustomBuffer(state, 512, GlCustomBufferUsage.UNIFORM)!;
+    vi.mocked(gl.bindBufferRange).mockClear();
+    const encoded = recordAndEncode(state, (recorder) => {
+      expect(setGlCustomDrawRecorderUniformBuffer(recorder, 1, uniforms, 256, 64)).toBe(true);
+      expect(setGlCustomDrawRecorderUniformBuffer(recorder, 1, uniforms, 128, 64)).toBe(false);
+    });
+    expect(encoded).toBe(true);
+    expect(vi.mocked(gl.bindBufferRange).mock.calls).toEqual([[gl.UNIFORM_BUFFER, 1, uniforms.native, 256, 64]]);
+  });
+});
+
+describe('setGlCustomDrawRecorderVertexBuffer', () => {
+  it('needs vertex usage and an aligned offset', () => {
+    const { state } = makeState();
+    const vertices = createGlCustomBuffer(state, 16, GlCustomBufferUsage.VERTEX)!;
+    const uniforms = createGlCustomBuffer(state, 16, GlCustomBufferUsage.UNIFORM)!;
+    recordAndEncode(state, (recorder) => {
+      expect(setGlCustomDrawRecorderVertexBuffer(recorder, 0, vertices, 4)).toBe(true);
+      expect(setGlCustomDrawRecorderVertexBuffer(recorder, 0, vertices, 2)).toBe(false);
+      expect(setGlCustomDrawRecorderVertexBuffer(recorder, 0, uniforms, 0)).toBe(false);
+    });
+  });
+});
+
+describe('setGlCustomDrawRecorderViewport', () => {
+  it('checks the depth range and sets it when replayed', () => {
+    const { gl, state } = makeState();
+    const encoded = recordAndEncode(state, (recorder) => {
+      expect(setGlCustomDrawRecorderViewport(recorder, 1, 2, 8, 6, 0.25, 0.75)).toBe(true);
+      expect(setGlCustomDrawRecorderViewport(recorder, 0, 0, 8, 6, 0.8, 0.2)).toBe(false);
+    });
+    expect(encoded).toBe(true);
+    expect(gl.depthRange).toHaveBeenCalledWith(0.25, 0.75);
   });
 });
 

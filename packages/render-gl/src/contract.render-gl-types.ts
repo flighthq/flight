@@ -25,6 +25,7 @@ export type {
   GlCustomCullMode,
   GlCustomDrawBindings,
   GlCustomDrawRange,
+  GlCustomDrawRecorder,
   GlCustomFilterMode,
   GlCustomFrontFace,
   GlCustomIndexFormat,

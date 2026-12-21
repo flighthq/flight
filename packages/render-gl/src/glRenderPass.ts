@@ -169,6 +169,8 @@ export function beginGlRenderPass(
 
   const pass = acquireGlRenderPassHandle(gl, state, target);
   runtime.currentPass = pass;
+  runtime.context.passSerial = (runtime.context.passSerial ?? 0) + 1;
+  runtime.currentPassSerial = runtime.context.passSerial;
   return pass;
 }
 

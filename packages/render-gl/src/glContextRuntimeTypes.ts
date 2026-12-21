@@ -24,6 +24,8 @@ import type { GlContext } from './types.ts';
 export interface GlContextRuntime extends EntityRuntime {
   readonly gl: GlContext;
   references: number;
+  // Counts the passes begun on this context, so a pass handle recycled from the pool is told apart.
+  passSerial?: number;
   teardowns: Array<(gl: GlContext) => void>;
 
   // Binding shadow — the context-wide binding state tracked to skip redundant GL calls.
