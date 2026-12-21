@@ -567,6 +567,20 @@ mod default_shape_bounds_draw_rounded_rectangle {
     }
 }
 
+mod default_shape_bounds_end_stroke {
+    use super::*;
+
+    #[test]
+    fn clears_the_stroke_lane() {
+        let mut context = recording();
+        context.stroke_width = 5.0;
+        default_shape_bounds_end_stroke(&mut context);
+        assert_eq!(context.styles, 1);
+        assert_eq!(context.stroke_width, 0.0);
+        assert_eq!(context.miter_limit, 3.0);
+    }
+}
+
 mod default_shape_bounds_expand_point_pairs {
     use super::*;
 
@@ -589,6 +603,34 @@ mod default_shape_bounds_flush {
         let mut context = recording();
         default_shape_bounds_flush(&mut context);
         assert_eq!(context.flushed, 1);
+    }
+}
+
+mod default_shape_bounds_line_gradient_style {
+    use super::*;
+
+    #[test]
+    fn reads_the_stroke_options_after_the_gradient_paint() {
+        let mut context = recording();
+        let tokens = vec![
+            number(2.0),
+            string("linear"),
+            numbers(&[0xff0000ff_u32 as f64, 0x0000ffff_u32 as f64]),
+            numbers(&[0.0, 255.0]),
+            ShapeCommandToken::Null,
+            string("pad"),
+            string("rgb"),
+            number(0.0),
+            ShapeCommandToken::Boolean(false),
+            string("normal"),
+            string("round"),
+            string("bevel"),
+            number(6.0),
+        ];
+        default_shape_bounds_line_gradient_style(&mut context, &args(tokens));
+        assert_eq!(context.styles, 1);
+        assert_eq!(context.stroke_width, 2.0);
+        assert_eq!(context.miter_limit, 6.0);
     }
 }
 

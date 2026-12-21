@@ -274,16 +274,17 @@ mod registry_source_parity {
                 key
             );
         }
-        for key in ["lineTextureStyle", "lineGradientStyle"] {
-            let command = get_shape_bounds_command(&state, key).expect("command");
-            assert!(command.fill_bounds.is_none());
-            assert!(command.stroke_bounds.is_none());
-        }
+        let command = get_shape_bounds_command(&state, "lineTextureStyle").expect("command");
+        assert!(command.fill_bounds.is_none());
+        assert!(command.stroke_bounds.is_none());
         for key in [
             "beginFill",
             "beginTextureFill",
             "beginGradientFill",
             "endFill",
+            "endStroke",
+            "lineGradientStyle",
+            "lineStyle",
         ] {
             let command = get_shape_bounds_command(&state, key).expect("command");
             assert!(command.fill_bounds.is_some());

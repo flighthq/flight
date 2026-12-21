@@ -177,6 +177,21 @@ fn append_shape_bounds_segment(
     state.has_pending_segment = true;
 }
 
+fn apply_line_bounds(
+    context: &mut dyn ShapeBoundsContext,
+    command: &dyn ShapeCommandArgumentCursor,
+    offset: usize,
+) {
+    let caps = crate::shape_commands::parse_caps_style(string_at(command, offset));
+    let joints = crate::shape_commands::parse_joint_style(string_at(command, offset + 1));
+    context.set_stroke_style(
+        normalize_shape_stroke_width(number_at(command, 0)),
+        caps,
+        joints,
+        number_at(command, offset + 2),
+    );
+}
+
 fn both_command(key: &str, handler: Handler) -> ShapeBoundsCommand {
     return ShapeBoundsCommand {
         fill_bounds: Some(Arc::new(handler)),
@@ -400,11 +415,13 @@ pub(crate) fn default_shape_bounds_commands() -> Vec<ShapeBoundsCommand> {
         flush_command("endFill"),
         null_command("lineTextureStyle"),
         split_command("endStroke", flush_handler, |context, _| {
-            context.set_stroke_style(0.0, CapsStyle::None, JointStyle::Round, 3.0);
+            default_shape_bounds_end_stroke(context)
         }),
-        split_command("lineGradientStyle", flush_handler, |context, command| {
-            apply_line_bounds(context, command, 10);
-        }),
+        split_command(
+            "lineGradientStyle",
+            flush_handler,
+            default_shape_bounds_line_gradient_style,
+        ),
         split_command("lineStyle", flush_handler, default_shape_bounds_line_style),
         both_command("lineTo", default_shape_bounds_line_to),
         both_command("moveTo", default_shape_bounds_move_to),
@@ -537,6 +554,12 @@ pub fn default_shape_bounds_draw_rounded_rectangle(
     );
 }
 
+/// Clears the stroke lane once a stroke ends (TS `defaultShapeBoundsEndStroke`).
+// flight-lint: allow(conform-extra) TS exports these handler values as constants; Rust exports them as the free functions the registry wraps
+pub fn default_shape_bounds_end_stroke(context: &mut dyn ShapeBoundsContext) {
+    context.set_stroke_style(0.0, CapsStyle::None, JointStyle::Round, 3.0);
+}
+
 /// Expands every (x, y) pair of the first argument (TS `defaultShapeBoundsExpandPointPairs`).
 // flight-lint: allow(conform-extra) TS exports these handler values as constants; Rust exports them as the free functions the registry wraps
 pub fn default_shape_bounds_expand_point_pairs(
@@ -557,6 +580,15 @@ pub fn default_shape_bounds_flush(context: &mut dyn ShapeBoundsContext) {
     context.flush_path();
 }
 
+/// Applies the authored gradient line style to the stroke lane (TS `defaultShapeBoundsLineGradientStyle`).
+// flight-lint: allow(conform-extra) TS exports these handler values as constants; Rust exports them as the free functions the registry wraps
+pub fn default_shape_bounds_line_gradient_style(
+    context: &mut dyn ShapeBoundsContext,
+    command: &dyn ShapeCommandArgumentCursor,
+) {
+    apply_line_bounds(context, command, 10);
+}
+
 /// Applies the authored line style to the stroke lane (TS `defaultShapeBoundsLineStyle`).
 // flight-lint: allow(conform-extra) TS exports these handler values as constants; Rust exports them as the free functions the registry wraps
 pub fn default_shape_bounds_line_style(
@@ -564,21 +596,6 @@ pub fn default_shape_bounds_line_style(
     command: &dyn ShapeCommandArgumentCursor,
 ) {
     apply_line_bounds(context, command, 4);
-}
-
-fn apply_line_bounds(
-    context: &mut dyn ShapeBoundsContext,
-    command: &dyn ShapeCommandArgumentCursor,
-    offset: usize,
-) {
-    let caps = crate::shape_commands::parse_caps_style(string_at(command, offset));
-    let joints = crate::shape_commands::parse_joint_style(string_at(command, offset + 1));
-    context.set_stroke_style(
-        normalize_shape_stroke_width(number_at(command, 0)),
-        caps,
-        joints,
-        number_at(command, offset + 2),
-    );
 }
 
 /// The default lineTo handler (TS `defaultShapeBoundsLineTo`).

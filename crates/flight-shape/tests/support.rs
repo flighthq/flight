@@ -91,8 +91,10 @@ pub struct RecordingContext {
     pub expanded: usize,
     pub flushed: usize,
     pub lines: usize,
+    pub miter_limit: f64,
     pub moves: usize,
     pub rectangles: usize,
+    pub stroke_width: f64,
     pub styles: usize,
 }
 
@@ -158,11 +160,13 @@ impl ShapeBoundsContext for RecordingContext {
 
     fn set_stroke_style(
         &mut self,
-        _width: f64,
+        width: f64,
         _caps: CapsStyle,
         _joints: JointStyle,
-        _miter_limit: f64,
+        miter_limit: f64,
     ) {
+        self.miter_limit = miter_limit;
+        self.stroke_width = width;
         self.styles += 1;
     }
 }
