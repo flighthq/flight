@@ -1,11 +1,12 @@
 ﻿import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
+import { createRectangle } from '@flighthq/geometry/contract';
 import type { MatrixLike } from '@flighthq/geometry/contract';
 import { getNodeLocalBoundsRectangle } from '@flighthq/node/contract';
 import type { NodeAny, RendererData } from '@flighthq/node/contract';
 import { RenderRegistryTable } from '@flighthq/render/contract';
 import type { RenderProxy2D, RenderState, Scene2DRenderer } from '@flighthq/render/contract';
-import { mapScale9ShapeCommands } from '@flighthq/shape/contract';
+import { computeShapeBoundsRectangle, mapScale9ShapeCommands } from '@flighthq/shape/contract';
 import type { Scale9Shape, ShapeCommandToken } from '@flighthq/shape/contract';
 import { Scale9ShapeKind } from '@flighthq/shape/contract';
 
@@ -45,8 +46,11 @@ export function drawDomScale9Shape(state: DomRenderState, renderProxy: RenderPro
     return;
   }
 
+  // The grid lays out the geometry; a stroke's overhang past it keeps its authored width, so the
+  // raster spans the laid-out geometry plus that overhang and is placed at the ink origin.
   const bounds = getNodeLocalBoundsRectangle(source);
-  const mapper = buildDomScale9Mapper(bounds, scale9Grid, source.scaleX, source.scaleY);
+  computeShapeBoundsRectangle(_fillBounds, source, 'fill');
+  const mapper = buildDomScale9Mapper(_fillBounds, scale9Grid, source.scaleX, source.scaleY);
   if (mapper === null) {
     drawDomShape(state, renderProxy);
     return;
@@ -58,8 +62,8 @@ export function drawDomScale9Shape(state: DomRenderState, renderProxy: RenderPro
     prepareDomElement(data.canvas);
   }
 
-  const w = Math.max(1, Math.ceil(bounds.width * source.scaleX));
-  const h = Math.max(1, Math.ceil(bounds.height * source.scaleY));
+  const w = Math.max(1, Math.ceil(bounds.width - _fillBounds.width + _fillBounds.width * source.scaleX));
+  const h = Math.max(1, Math.ceil(bounds.height - _fillBounds.height + _fillBounds.height * source.scaleY));
 
   // Backing store in device pixels, CSS box in layout units — the split every DPI-aware canvas element
   // uses, and what keeps the stripped transform below working in layout space.
@@ -77,7 +81,15 @@ export function drawDomScale9Shape(state: DomRenderState, renderProxy: RenderPro
   data.canvas.style.opacity = renderProxy.alpha < 1 ? String(renderProxy.alpha) : '';
   data.canvas.style.imageRendering = state.allowSmoothing ? '' : 'pixelated';
   state.applyBlendMode?.(data.canvas, renderProxy.blendMode);
-  setStrippedDomTransform(data.canvas, renderProxy.transform2D, source.scaleX, source.scaleY, state.roundPixels);
+  // The element sits at the ink origin of the laid-out raster, in the space with the node's scale removed.
+  const t = renderProxy.transform2D;
+  _placed.a = t.a;
+  _placed.b = t.b;
+  _placed.c = t.c;
+  _placed.d = t.d;
+  _placed.tx = t.tx + (t.a / source.scaleX) * bounds.x + (t.c / source.scaleY) * bounds.y;
+  _placed.ty = t.ty + (t.b / source.scaleX) * bounds.x + (t.d / source.scaleY) * bounds.y;
+  setStrippedDomTransform(data.canvas, _placed, source.scaleX, source.scaleY, state.roundPixels);
   setDomRendererElement(state, data.canvas);
 }
 
@@ -110,3 +122,6 @@ function setStrippedDomTransform(
   const ty = roundPixels ? Math.fround(transform.ty) : transform.ty;
   element.style.transform = `matrix(${a},${b},${c},${d},${tx},${ty})`;
 }
+
+const _fillBounds = createRectangle();
+const _placed: MatrixLike = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };

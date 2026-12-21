@@ -23,7 +23,7 @@ use flight_render_wgpu::{
     WgpuRenderState, bind_wgpu_image_resource_texture, draw_wgpu_quad_with_transform,
     get_wgpu_render_proxy_color_scale_bias, get_wgpu_render_state_runtime,
 };
-use flight_shape::contract::SCALE9_SHAPE_KIND;
+use flight_shape::contract::{SCALE9_SHAPE_KIND, ShapeBoundsMode, compute_shape_bounds_rectangle};
 use flight_shape::{Scale9Shape, ShapeCommandToken, map_scale9_shape_commands};
 use flight_surface::{CanvasSurface, HostCanvasCapability};
 
@@ -108,8 +108,12 @@ pub fn draw_wgpu_scale9_shape(
     }
     flush_wgpu_quad_batch_writer(state);
 
+    // The grid lays out the geometry; a stroke's overhang past it keeps its authored width, so the
+    // raster spans the laid-out geometry plus that overhang and is placed at the ink origin.
+    let mut fill_bounds = create_rectangle(0.0, 0.0, 0.0, 0.0);
     let (commands, bounds_state, scale9_grid, version, scale_x, scale_y) = {
         let source = render_proxy.source.read().unwrap();
+        compute_shape_bounds_rectangle(&mut fill_bounds, &*source, Some(ShapeBoundsMode::Fill));
         let Some(shape) = source.as_any().downcast_ref::<Scale9Shape>() else {
             return;
         };
@@ -140,7 +144,8 @@ pub fn draw_wgpu_scale9_shape(
     };
 
     let bounds = get_node_local_bounds_rectangle(&render_proxy.source);
-    let Some(mapper) = build_wgpu_scale9_mapper(&bounds, &scale9_grid, scale_x, scale_y) else {
+    let Some(mapper) = build_wgpu_scale9_mapper(&fill_bounds, &scale9_grid, scale_x, scale_y)
+    else {
         draw_wgpu_shape(state, render_proxy);
         return;
     };
@@ -150,8 +155,8 @@ pub fn draw_wgpu_scale9_shape(
     let Some(shape_data) = get_wgpu_scale9_shape_data(&mut *guard) else {
         return;
     };
-    let w = (bounds.width * scale_x).ceil();
-    let h = (bounds.height * scale_y).ceil();
+    let w = (bounds.width - fill_bounds.width + fill_bounds.width * scale_x).ceil();
+    let h = (bounds.height - fill_bounds.height + fill_bounds.height * scale_y).ceil();
     if w <= 0.0 || h <= 0.0 {
         return;
     }
@@ -264,10 +269,10 @@ pub fn draw_wgpu_scale9_shape(
         color_scale_bias.as_ref(),
         &create_matrix(a, b, c, d, t.tx, t.ty),
         &entry,
-        0.0,
-        0.0,
-        w,
-        h,
+        bounds.x,
+        bounds.y,
+        bounds.x + w,
+        bounds.y + h,
         0.0,
         0.0,
         1.0,

@@ -20,7 +20,9 @@ use flight_render_gl::{
     set_gl_base_uniforms, set_gl_matrix_from_values, use_gl_program,
 };
 use flight_shape::Scale9Shape;
-use flight_shape::contract::{SCALE9_SHAPE_KIND, map_scale9_shape_commands};
+use flight_shape::contract::{
+    SCALE9_SHAPE_KIND, ShapeBoundsMode, compute_shape_bounds_rectangle, map_scale9_shape_commands,
+};
 use flight_surface::{CanvasSurface, HostCanvasCapability, SurfaceRef};
 use flight_texture::TextureColorSpace;
 
@@ -132,13 +134,21 @@ pub fn draw_gl_scale9_shape(
         return;
     };
 
+    // The grid lays out the geometry; a stroke's overhang past it keeps its authored width, so the
+    // raster spans the laid-out geometry plus that overhang and is placed at the ink origin.
     let bounds = get_node_local_bounds_rectangle(&render_proxy.source);
     let source_guard = render_proxy.source.read().unwrap();
+    let mut fill_bounds = create_rectangle(0.0, 0.0, 0.0, 0.0);
+    compute_shape_bounds_rectangle(
+        &mut fill_bounds,
+        &*source_guard,
+        Some(ShapeBoundsMode::Fill),
+    );
     let source = source_guard.as_any().downcast_ref::<Scale9Shape>().unwrap();
     let version = i64::from(get_node_local_content_revision(source));
     let grid = &source.data.scale9_grid;
     let Some(mapper) = build_gl_scale9_mapper(
-        &bounds,
+        &fill_bounds,
         &create_rectangle(grid.x, grid.y, grid.width, grid.height),
         source.scale_x,
         source.scale_y,
@@ -149,8 +159,8 @@ pub fn draw_gl_scale9_shape(
     };
 
     let pixel_ratio = state.render.pixel_ratio;
-    let w = (bounds.width * source.scale_x).ceil();
-    let h = (bounds.height * source.scale_y).ceil();
+    let w = (bounds.width - fill_bounds.width + fill_bounds.width * source.scale_x).ceil();
+    let h = (bounds.height - fill_bounds.height + fill_bounds.height * source.scale_y).ceil();
     if w <= 0.0 || h <= 0.0 {
         return;
     }
@@ -292,7 +302,17 @@ pub fn draw_gl_scale9_shape(
     );
     state.gl_runtime.borrow_mut().matrix_array = matrix_array;
 
-    let _ = draw_gl_quad(state, 0.0, 0.0, w, h, 0.0, 0.0, 1.0, 1.0);
+    let _ = draw_gl_quad(
+        state,
+        bounds.x,
+        bounds.y,
+        bounds.x + w,
+        bounds.y + h,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+    );
 }
 
 pub fn draw_gl_scale9_shape_mask(state: &mut GlRenderState, data: &RenderProxy2D<GlRenderState>) {

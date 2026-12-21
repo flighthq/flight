@@ -1,3 +1,4 @@
+import { createRectangle } from '@flighthq/geometry/contract';
 import { invalidateImageResource } from '@flighthq/image/contract';
 import type { HostImageCapability, ImageResource } from '@flighthq/image/contract';
 import { getNodeLocalBoundsRectangle, getNodeLocalContentRevision } from '@flighthq/node/contract';
@@ -8,7 +9,7 @@ import type { WgpuRenderState } from '@flighthq/render-wgpu/contract';
 import { createCanvasHostSurface, destroyCanvasHostSurface } from '@flighthq/render/contract';
 import { RenderRegistryTable } from '@flighthq/render/contract';
 import type { RenderProxy2D, RenderState, Scene2DRenderer } from '@flighthq/render/contract';
-import { mapScale9ShapeCommands, Scale9ShapeKind } from '@flighthq/shape/contract';
+import { computeShapeBoundsRectangle, mapScale9ShapeCommands, Scale9ShapeKind } from '@flighthq/shape/contract';
 import type { Scale9Shape, ShapeCommandToken } from '@flighthq/shape/contract';
 import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/contract';
 
@@ -93,8 +94,11 @@ export function drawWgpuScale9Shape(state: WgpuRenderState, renderProxy: RenderP
     return;
   }
 
+  // The grid lays out the geometry; a stroke's overhang past it keeps its authored width, so the
+  // raster spans the laid-out geometry plus that overhang and is placed at the ink origin.
   const bounds = getNodeLocalBoundsRectangle(source);
-  const mapper = buildWgpuScale9Mapper(bounds, scale9Grid, source.scaleX, source.scaleY);
+  computeShapeBoundsRectangle(_fillBounds, source, 'fill');
+  const mapper = buildWgpuScale9Mapper(_fillBounds, scale9Grid, source.scaleX, source.scaleY);
   if (mapper === null) {
     drawWgpuShape(state, renderProxy);
     return;
@@ -103,8 +107,8 @@ export function drawWgpuScale9Shape(state: WgpuRenderState, renderProxy: RenderP
   const shapeData = getWgpuScale9ShapeData(renderProxy.rendererData);
   const pixelRatio = state.pixelRatio;
   if (shapeData === null) return;
-  const w = Math.ceil(bounds.width * source.scaleX);
-  const h = Math.ceil(bounds.height * source.scaleY);
+  const w = Math.ceil(bounds.width - _fillBounds.width + _fillBounds.width * source.scaleX);
+  const h = Math.ceil(bounds.height - _fillBounds.height + _fillBounds.height * source.scaleY);
   if (w <= 0 || h <= 0) return;
   if (state.canvasHost === null || state.imageHost === null) return;
   let surface = acquireWgpuScale9ShapeRasterSurface(state.canvasHost, state.imageHost, shapeData);
@@ -169,7 +173,20 @@ export function drawWgpuScale9Shape(state: WgpuRenderState, renderProxy: RenderP
   const b = source.scaleX !== 0 ? t.b / source.scaleX : t.b;
   const c = source.scaleY !== 0 ? t.c / source.scaleY : t.c;
   const d = source.scaleY !== 0 ? t.d / source.scaleY : t.d;
-  drawWgpuQuadWithTransform(state, renderProxy, { a, b, c, d, tx: t.tx, ty: t.ty }, entry, 0, 0, w, h, 0, 0, 1, 1);
+  drawWgpuQuadWithTransform(
+    state,
+    renderProxy,
+    { a, b, c, d, tx: t.tx, ty: t.ty },
+    entry,
+    bounds.x,
+    bounds.y,
+    bounds.x + w,
+    bounds.y + h,
+    0,
+    0,
+    1,
+    1,
+  );
 }
 
 export function drawWgpuScale9ShapeMask(state: WgpuRenderState, data: RenderProxy2D): void {
@@ -187,3 +204,5 @@ export function getWgpuScale9ShapeData(data: RendererData): WgpuScale9ShapeData 
 }
 
 const _remappedCommands: ShapeCommandToken[] = [];
+
+const _fillBounds = createRectangle();

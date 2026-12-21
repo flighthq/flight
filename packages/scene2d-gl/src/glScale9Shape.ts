@@ -1,5 +1,6 @@
 ﻿import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
+import { createRectangle } from '@flighthq/geometry/contract';
 import type { MatrixLike } from '@flighthq/geometry/contract';
 import { invalidateImageResource } from '@flighthq/image/contract';
 import type { HostImageCapability, ImageResource } from '@flighthq/image/contract';
@@ -12,7 +13,7 @@ import type { GlContext, GlRenderState } from '@flighthq/render-gl/contract';
 import { createCanvasHostSurface, destroyCanvasHostSurface } from '@flighthq/render/contract';
 import { RenderRegistryTable } from '@flighthq/render/contract';
 import type { RenderProxy2D, Scene2DRenderer } from '@flighthq/render/contract';
-import { mapScale9ShapeCommands } from '@flighthq/shape/contract';
+import { computeShapeBoundsRectangle, mapScale9ShapeCommands } from '@flighthq/shape/contract';
 import type { Scale9Shape, ShapeCommandToken } from '@flighthq/shape/contract';
 import { Scale9ShapeKind } from '@flighthq/shape/contract';
 import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/contract';
@@ -87,8 +88,11 @@ export function drawGlScale9Shape(state: GlRenderState, renderProxy: RenderProxy
     return;
   }
 
+  // The grid lays out the geometry; a stroke's overhang past it keeps its authored width, so the
+  // raster spans the laid-out geometry plus that overhang and is placed at the ink origin.
   const bounds = getNodeLocalBoundsRectangle(source);
-  const mapper = buildGlScale9Mapper(bounds, scale9Grid, source.scaleX, source.scaleY);
+  computeShapeBoundsRectangle(_fillBounds, source, 'fill');
+  const mapper = buildGlScale9Mapper(_fillBounds, scale9Grid, source.scaleX, source.scaleY);
   if (mapper === null) {
     drawGlShape(state, renderProxy);
     return;
@@ -96,8 +100,8 @@ export function drawGlScale9Shape(state: GlRenderState, renderProxy: RenderProxy
 
   const shapeData = getGlScale9ShapeData(renderProxy.rendererData);
   const pixelRatio = state.pixelRatio;
-  const w = Math.ceil(bounds.width * source.scaleX);
-  const h = Math.ceil(bounds.height * source.scaleY);
+  const w = Math.ceil(bounds.width - _fillBounds.width + _fillBounds.width * source.scaleX);
+  const h = Math.ceil(bounds.height - _fillBounds.height + _fillBounds.height * source.scaleY);
   if (w <= 0 || h <= 0) return;
   if (state.canvasHost === null || state.imageHost === null) return;
   let surface = acquireGlScale9ShapeRasterSurface(state.canvasHost, state.imageHost, shapeData);
@@ -174,7 +178,7 @@ export function drawGlScale9Shape(state: GlRenderState, renderProxy: RenderProxy
     runtime.renderTargetViewport?.height ?? gl.drawingBufferHeight,
   );
 
-  drawGlQuad(state, 0, 0, w, h, 0, 0, 1, 1);
+  drawGlQuad(state, bounds.x, bounds.y, bounds.x + w, bounds.y + h, 0, 0, 1, 1);
 }
 
 export function drawGlScale9ShapeMask(state: GlRenderState, data: RenderProxy2D): void {
@@ -222,3 +226,5 @@ function setStrippedGlMatrixFromValues(
   const d = scaleY !== 0 ? t.d / scaleY : t.d;
   setGlMatrixFromValues(gl, loc, m, a, b, c, d, t.tx, t.ty, viewportWidth, viewportHeight);
 }
+
+const _fillBounds = createRectangle();
