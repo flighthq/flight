@@ -27,6 +27,7 @@ Commands:
   conform   <ts-packages-dir> [--crate C]... [--baseline F] [--write-baseline F]
   parity    <ts-packages-dir> [--crate C | --package P] [--generated] [--jobs N] [--reasons] [--undeclared]
   parity    <ts-packages-dir> --ratchet REV [--work-dir D]   fail on undeclared differences new since merge-base(HEAD, REV)
+  parity    <ts-packages-dir> --generated --require-current [--jobs N]   fail when any generated package is not current
   manifest  (--write | --check) [--crate C]... [--dir D]     (default dir: agents/rust/manifests)
   allows    [--crate C]... [--rule R]                         list allow markers and reasons
   rules                                                        list rules and levels
@@ -50,6 +51,7 @@ struct Options {
     jobs: usize,
     reasons: bool,
     undeclared: bool,
+    require_current: bool,
     ratchet: Option<String>,
     work_dir: Option<PathBuf>,
 }
@@ -70,6 +72,7 @@ fn parse_options(args: &[String]) -> Options {
         jobs: 4,
         reasons: false,
         undeclared: false,
+        require_current: false,
         ratchet: None,
         work_dir: None,
     };
@@ -108,6 +111,7 @@ fn parse_options(args: &[String]) -> Options {
             "--generated" => o.generated = true,
             "--reasons" => o.reasons = true,
             "--undeclared" => o.undeclared = true,
+            "--require-current" => o.require_current = true,
             "--deny-warnings" => o.deny_warnings = true,
             "--write" => o.write = true,
             "--check" => o.check = true,
@@ -420,6 +424,23 @@ fn cmd_parity(opts: &Options) {
             }
         }
         None => parity::print_report(&analysis),
+    }
+    if opts.require_current {
+        if !opts.generated {
+            eprintln!("--require-current needs --generated\n\n{}", USAGE);
+            process::exit(2);
+        }
+        let not_current = parity::not_current_packages(&analysis);
+        if !not_current.is_empty() {
+            eprintln!();
+            parity::print_not_current(&not_current);
+            eprintln!(
+                "\n{} generated package(s) are not current: committed output differs from a fresh generation, or generation fails. Run `npm run generate --workspace=<package>` and commit the result, or fix the generator error.",
+                not_current.len()
+            );
+            process::exit(1);
+        }
+        println!("Every generated package is current.");
     }
 }
 

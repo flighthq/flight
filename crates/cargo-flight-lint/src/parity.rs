@@ -177,6 +177,33 @@ pub fn check_generated(analysis: &mut Analysis, ts_dir: &Path, jobs: usize) {
     }
 }
 
+/// Every checked generated package that is not current, by name, with its state: stale output
+/// or a generator failure.
+pub fn not_current_packages(analysis: &Analysis) -> Vec<(String, Freshness)> {
+    let mut out: Vec<(String, Freshness)> = analysis
+        .pairs
+        .iter()
+        .map(|p| (p.package.clone(), p.generated.clone()))
+        .chain(
+            analysis
+                .unpaired
+                .iter()
+                .filter(|u| u.side == "package")
+                .map(|u| (u.name.clone(), u.generated.clone())),
+        )
+        .filter(|(_, g)| matches!(g, Freshness::Stale | Freshness::Failing(_)))
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    return out;
+}
+
+/// One line per package from `not_current_packages`.
+pub fn print_not_current(packages: &[(String, Freshness)]) {
+    for (name, state) in packages {
+        eprintln!("{}: {}", name, generated_text(state));
+    }
+}
+
 /// Every difference's identity, declared or not, including unpaired crates and packages.
 pub fn difference_identities(analysis: &Analysis) -> HashSet<String> {
     let mut out = HashSet::new();
@@ -1012,6 +1039,39 @@ mod tests {
         assert!(parse_declarations("crate flight-ffi |   \n").is_err());
         assert!(parse_declarations("crate flight-ffi\n").is_err());
         assert!(parse_declarations("rule sideways * * | x\n").is_err());
+    }
+
+    #[test]
+    fn freshness_lists_stale_and_failing_packages() {
+        let pair = |package: &str, generated: Freshness| Pair {
+            crate_name: format!("flight-{}", package),
+            package: package.to_string(),
+            rust_functions: 0,
+            ts_functions: 0,
+            differences: Vec::new(),
+            generated,
+        };
+        let analysis = Analysis {
+            pairs: vec![
+                pair("stale", Freshness::Stale),
+                pair("current", Freshness::Current),
+                pair("failing", Freshness::Failing(String::from("error: x"))),
+                pair("plain", Freshness::NotGenerated),
+                pair("skipped", Freshness::Unchecked),
+            ],
+            unpaired: vec![Unpaired {
+                side: "package",
+                name: String::from("classes"),
+                declared: None,
+                generated: Freshness::Stale,
+            }],
+            unused_declarations: Vec::new(),
+        };
+        let names: Vec<String> = not_current_packages(&analysis)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(names, vec!["classes", "failing", "stale"]);
     }
 
     #[test]
