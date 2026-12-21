@@ -5725,6 +5725,7 @@ signals: disconnectSignalConnection(connection: SignalConnection): void
 signals: disconnectSignalScope(scope: SignalScope): void
 signals: emitSignal<T>(signal: Signal<T>, args: T): void
 signals: emitSignalSafe<T>(signal: Signal<T>, args: T): void
+signals: getSignalSlotCount<T>(signal: Readonly<Signal<T>>): number
 signals: hasSignalSlots<T>(signal: Signal<T>): boolean
 signals: isSlotConnected<T>(signal: Signal<T>, id: SlotId): boolean
 signals: pauseSignalConnection(connection: SignalConnection): void

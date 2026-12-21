@@ -34,20 +34,13 @@ function dispatchSignalData<T>(signal: Signal<T>, args: T): boolean {
   }
   let index = 0;
   while (signalDispatchHasIndex(signal.data, index)) {
-    const slot = getSignalDispatchSlot(signal.data, index);
+    const slot = takeSignalDispatchSlot(signal.data, index);
     if (slot !== undefined) {
       const callback = slot;
       callback(args);
       const cancelled = signalDataCancelled(signal.data);
       if (cancelled) {
         break;
-      }
-      let state = signal.data!;
-      if (state !== undefined) {
-        const signalData = state;
-        if (index < signalData.slots.length && !signalData.repeat[index]) {
-          signalData.slots[index] = undefined;
-        }
       }
     }
     index += 1;
@@ -76,7 +69,9 @@ function endSignalDispatch<T>(data: SignalData<T> | undefined): boolean {
   return signalData.depth === 0;
 }
 
-function getSignalDispatchSlot<T>(data: SignalData<T> | undefined, index: number): SignalSlot<T> | undefined {
+// The slot to call at `index`. A once slot is tombstoned here, so it is consumed before it runs: a
+// re-entrant emission cannot invoke it again, and a cancelling callback still consumes it.
+function takeSignalDispatchSlot<T>(data: SignalData<T> | undefined, index: number): SignalSlot<T> | undefined {
   const state = data!;
   const signalData = state;
   if (signalData === undefined) {
@@ -85,7 +80,11 @@ function getSignalDispatchSlot<T>(data: SignalData<T> | undefined, index: number
   if (index >= signalData.slots.length || signalData.paused[index]) {
     return undefined;
   }
-  return signalData.slots[index];
+  const slot = signalData.slots[index];
+  if (!signalData.repeat[index]) {
+    signalData.slots[index] = undefined;
+  }
+  return slot;
 }
 
 function signalDataCancelled<T>(data: SignalData<T> | undefined): boolean {

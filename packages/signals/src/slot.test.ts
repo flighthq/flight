@@ -8,6 +8,7 @@ import {
   createSignal,
   disconnectSignal,
   emitSignal,
+  getSignalSlotCount,
   hasSignalSlots,
   isSlotConnected,
 } from './contract.ts';
@@ -219,6 +220,28 @@ describe('disconnectSignal', () => {
     emitSignal(signal, undefined);
     expect(a.value).toEqual(0);
     expect(b.value).toEqual(1);
+  });
+});
+
+describe('getSignalSlotCount', () => {
+  it('tracks connect, disconnect and a once slot that no longer counts while it runs', () => {
+    const signal: Signal<void> = createSignal();
+    expect(getSignalSlotCount(signal)).toBe(0);
+    const repeating = connectSignal(signal, (_unused0: void) => {}, undefined);
+    let duringOnce = -1;
+    connectSignal(
+      signal,
+      (_unused0: void) => {
+        duringOnce = getSignalSlotCount(signal);
+      },
+      { priority: 1, once: true },
+    );
+    expect(getSignalSlotCount(signal)).toBe(2);
+    emitSignal(signal, undefined);
+    expect(duringOnce).toBe(1);
+    expect(getSignalSlotCount(signal)).toBe(1);
+    disconnectSignal(signal, repeating);
+    expect(getSignalSlotCount(signal)).toBe(0);
   });
 });
 

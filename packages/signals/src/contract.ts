@@ -14,7 +14,14 @@ export { nullSignalEmit } from './internal.ts';
 export { emitSignalSafe } from './safe.ts';
 export { createSignalScope, disconnectSignalScope, initializeSignalScope } from './scope.ts';
 export { createSignal, initializeSignal } from './signal.ts';
-export { clearSignal, connectSignal, disconnectSignal, hasSignalSlots, isSlotConnected } from './slot.ts';
+export {
+  clearSignal,
+  connectSignal,
+  disconnectSignal,
+  getSignalSlotCount,
+  hasSignalSlots,
+  isSlotConnected,
+} from './slot.ts';
 export {
   advanceSignalTimers,
   clearSignalTimeout,

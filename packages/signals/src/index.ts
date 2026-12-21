@@ -19,6 +19,7 @@ export {
   disconnectSignalScope,
   emitSignal,
   emitSignalSafe,
+  getSignalSlotCount,
   hasSignalSlots,
   isSlotConnected,
   pauseSignalConnection,

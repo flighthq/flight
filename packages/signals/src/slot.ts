@@ -208,6 +208,19 @@ export function disconnectSignal<T>(signal: Signal<T>, id: SlotId): void {
   }
 }
 
+/**
+ * Returns the number of live slot registrations on `signal`. A once slot is no longer counted while
+ * its callback is running, and a slot disconnected during dispatch is not counted even though its
+ * tombstone remains until the outermost emission ends.
+ */
+export function getSignalSlotCount<T>(signal: Readonly<Signal<T>>): number {
+  const signalData = signal.data;
+  if (signalData === undefined) {
+    return 0;
+  }
+  return countLiveSlots(signalData);
+}
+
 export function hasSignalSlots<T>(signal: Signal<T>): boolean {
   const state = signal.data!;
   const signalData = state;

@@ -107,6 +107,37 @@ describe('dispatchSignalData', () => {
 });
 
 describe('emitSignal', () => {
+  it('consumes a once slot before it runs, so a re-entrant emission does not run it again', () => {
+    const signal: Signal<void> = createSignal();
+    let runs = 0;
+    connectSignal(
+      signal,
+      (_unused0: void) => {
+        runs += 1;
+        emitSignal(signal, undefined);
+      },
+      { priority: 0, once: true },
+    );
+    emitSignal(signal, undefined);
+    expect(runs).toBe(1);
+    expect(hasSignalSlots(signal)).toBe(false);
+  });
+  it('consumes a once slot that cancels the emission', () => {
+    const signal: Signal<void> = createSignal();
+    let runs = 0;
+    connectSignal(
+      signal,
+      (_unused0: void) => {
+        runs += 1;
+        cancelSignal(signal);
+      },
+      { priority: 0, once: true },
+    );
+    emitSignal(signal, undefined);
+    emitSignal(signal, undefined);
+    expect(runs).toBe(1);
+    expect(hasSignalSlots(signal)).toBe(false);
+  });
   // Rust-only: emitter cell is unlocked while a callback replaces it
   // Rust-only: clone owns an independent emitter cell
   it('clear replaces a custom callback with noop even without data', () => {
