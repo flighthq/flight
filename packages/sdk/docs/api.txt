@@ -4889,7 +4889,9 @@ scene2d-canvas: registerCanvasBitmapTextureResolver(hostImage: Readonly<HostImag
 scene2d-canvas: registerCanvasHost(state: CanvasRenderState, canvasHost: Readonly<HostCanvasCapability>): void
 scene2d-canvas: registerCanvasImageTextureResolver(resolvers: CanvasTextureResolvers): void
 scene2d-canvas: registerCanvasQuadMaterialRenderer(state: CanvasRenderState, kind: Kind, renderer: CanvasQuadMaterialRenderer): void
+scene2d-canvas: registerCanvasRenderPreset(state: CanvasRenderState, preset: Readonly<CanvasRenderRegistries>): void
 scene2d-canvas: registerCanvasRenderTextureResolver(resolvers: CanvasTextureResolvers, state: CanvasRenderState): void
+scene2d-canvas: registerCanvasScene2DRenderPreset(state: CanvasRenderState): void
 scene2d-canvas: registerCanvasShapeCommands(state: RenderState, commands: readonly CanvasShapeCommand[]): void
 scene2d-canvas: registerCanvasTextureResolver(resolvers: CanvasTextureResolvers, sourceKind: TextureSourceKind, resolver: CanvasTextureResolver | null): void
 scene2d-canvas: releaseCanvasRenderTexture(state: CanvasRenderState, pool: CanvasRenderTexturePool, renderTexture: RenderTexture): void

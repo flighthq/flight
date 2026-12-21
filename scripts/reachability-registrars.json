@@ -911,11 +911,19 @@
     },
     {
       "packageName": "scene2d-canvas",
+      "registrar": "registerCanvasRenderPreset"
+    },
+    {
+      "packageName": "scene2d-canvas",
       "registrar": "registerCanvasRenderStateTeardown"
     },
     {
       "packageName": "scene2d-canvas",
       "registrar": "registerCanvasRenderTextureResolver"
+    },
+    {
+      "packageName": "scene2d-canvas",
+      "registrar": "registerCanvasScene2DRenderPreset"
     },
     {
       "packageName": "scene2d-canvas",

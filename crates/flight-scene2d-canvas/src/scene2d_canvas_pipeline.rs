@@ -5,12 +5,13 @@
 // flight-lint: allow-file(contract-vocabulary) D17 render presets hold backend-typed renderer tables over the canvas state
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use flight_bitmaptext::BITMAP_TEXT_KIND;
 use flight_particleemitter::PARTICLE_EMITTER_2D_KIND;
 use flight_quadbatch::QUAD_BATCH_KIND;
-use flight_registry::{KindMap, with_kind_map_entry};
-use flight_render::{NodeRenderer, RENDER_CACHE_KIND};
+use flight_registry::{KindMap, concat_kind_map, with_kind_map_entry};
+use flight_render::{NodeRenderer, RENDER_CACHE_KIND, RenderState, register_node_renderer};
 use flight_scene2d::{DISPLAY_OBJECT_KIND, SCALE9_SPRITE_KIND, SPRITE_KIND};
 use flight_shape::contract::{MORPH_SHAPE_KIND, SCALE9_SHAPE_KIND, SHAPE_KIND};
 use flight_text::contract::{RICH_TEXT_KIND, TEXT_LABEL_KIND};
@@ -83,4 +84,76 @@ pub fn canvas_scene2d_render_preset() -> CanvasRenderStateOptions {
     let mut out = canvas_render_infrastructure();
     out.render_registries.node_renderers = Some(build_scene2d_canvas_renderers());
     return out;
+}
+
+/// Registers `preset`'s node renderers and canvas registry tables on an existing state (TS
+/// `registerCanvasRenderPreset`), the same step as `register_wgpu_render_preset` on WebGPU.
+///
+/// - Node renderers: each entry goes through `register_node_renderer`, in the preset's key order.
+/// - Kind maps (shape commands, effect padding resolvers, effects, material renderers): the
+///   preset's table is overlaid on the state's, so a kind the preset names takes the preset value
+///   and every other kind the state holds is kept.
+/// - Option slots (blend-mode application, color adjustments and their guard, render-root guard,
+///   stroke tessellator): a set value replaces the state's; an unset value leaves it untouched. The
+///   blend-mode application becomes the state's `apply_blend_mode`.
+///
+/// Render-state fields outside these tables (canvas host, pixel ratio, smoothing) are not touched.
+pub fn register_canvas_render_preset(
+    state: &mut CanvasRenderState,
+    preset: &CanvasRenderStateOptions,
+) {
+    let source = &preset.render_registries;
+    if let Some(node_renderers) = &source.node_renderers {
+        for kind in &node_renderers.key_order {
+            if let Some(renderer) = node_renderers.entries.get(kind) {
+                register_node_renderer(state, kind.clone(), *renderer);
+            }
+        }
+    }
+    let registries = state.render_registries_mut();
+    if let Some(commands) = &source.canvas_shape_commands {
+        registries.canvas_shape_commands =
+            Some(Arc::new(match &registries.canvas_shape_commands {
+                Some(current) => concat_kind_map(current, commands),
+                None => commands.clone(),
+            }));
+    }
+    if let Some(Some(color_adjustments)) = source.color_adjustments {
+        registries.color_adjustments = Some(color_adjustments);
+    }
+    if let Some(Some(guard)) = source.color_adjustment_unsupported_guard {
+        registries.color_adjustment_unsupported_guard = Some(guard);
+    }
+    if let Some(resolvers) = &source.effect_padding_resolvers {
+        registries.effect_padding_resolvers =
+            Some(Arc::new(match &registries.effect_padding_resolvers {
+                Some(current) => concat_kind_map(current, resolvers),
+                None => resolvers.clone(),
+            }));
+    }
+    if let Some(Some(guard)) = source.render_root_guard {
+        registries.render_root_guard = Some(guard);
+    }
+    if let Some(Some(tessellator)) = source.stroke_tessellator {
+        registries.stroke_tessellator = Some(tessellator);
+    }
+    if let Some(application) = preset.blend_mode_application {
+        state.apply_blend_mode = Some(application);
+    }
+    if let Some(effects) = &preset.effects {
+        state.canvas_runtime.effects = concat_kind_map(&state.canvas_runtime.effects, effects);
+    }
+    if let Some(renderers) = &preset.material_renderers {
+        state.canvas_runtime.material_renderers =
+            Some(match &state.canvas_runtime.material_renderers {
+                Some(current) => concat_kind_map(current, renderers),
+                None => renderers.clone(),
+            });
+    }
+}
+
+/// Registers the complete standard 2D canvas configuration, `canvas_scene2d_render_preset`, on an
+/// existing state (TS `registerCanvasScene2DRenderPreset`).
+pub fn register_canvas_scene2d_render_preset(state: &mut CanvasRenderState) {
+    register_canvas_render_preset(state, &canvas_scene2d_render_preset());
 }

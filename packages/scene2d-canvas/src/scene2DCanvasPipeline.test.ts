@@ -1,15 +1,29 @@
 import { ParticleEmitter2DKind } from '@flighthq/particleemitter/contract';
 import { QuadBatchKind } from '@flighthq/quadbatch/contract';
-import { RenderCacheKind } from '@flighthq/render/contract';
+import { getRenderStateRuntime, RenderCacheKind, registerNodeRenderer } from '@flighthq/render/contract';
 import { DisplayObjectKind, Scale9SpriteKind, SpriteKind } from '@flighthq/scene2d/contract';
-import { MorphShapeKind, Scale9ShapeKind, ShapeKind } from '@flighthq/shape/contract';
+import {
+  clearShapeBoundsCommands,
+  getShapeBoundsCommand,
+  MorphShapeKind,
+  Scale9ShapeKind,
+  ShapeKind,
+} from '@flighthq/shape/contract';
 import { RichTextKind, TextLabelKind } from '@flighthq/text/contract';
 import { TilemapKind } from '@flighthq/tilemap/contract';
 
 import { applyCanvasBlendMode } from './canvasMaterials.ts';
 import {} from './canvasPipeline.ts';
+import { createCanvasRenderState, getCanvasRenderStateRuntime } from './canvasRenderState.ts';
+import { canvasShapeRenderer } from './canvasShape.ts';
 import { canvasShapeCommandTable } from './canvasShapeCommandTable.ts';
-import { canvasScene2DRenderPreset } from './scene2DCanvasPipeline.ts';
+import { canvasSpriteRenderer } from './canvasSprite.ts';
+import { canvasTestHost } from './canvasTestSupport.ts';
+import {
+  canvasScene2DRenderPreset,
+  registerCanvasRenderPreset,
+  registerCanvasScene2DRenderPreset,
+} from './scene2DCanvasPipeline.ts';
 import type { CanvasRenderRegistries } from './types/CanvasRenderState.ts';
 
 describe('canvasScene2DRenderPreset', () => {
@@ -71,3 +85,80 @@ describe('canvasScene2DRenderPreset', () => {
   });
 });
 import { BitmapTextKind } from '@flighthq/bitmaptext/contract';
+
+describe('registerCanvasRenderPreset', () => {
+  it('replaces preset node-renderer kinds and keeps other kinds', () => {
+    const state = createCanvasRenderState({ canvasHost: canvasTestHost });
+    registerNodeRenderer(state, 'Custom', canvasSpriteRenderer);
+    registerNodeRenderer(state, ShapeKind, canvasSpriteRenderer);
+    registerCanvasRenderPreset(state, {
+      effects: new Map(),
+      nodeRenderers: new Map([[ShapeKind, canvasShapeRenderer]]),
+      strokeTessellator: null,
+    });
+    const nodeRenderers = getRenderStateRuntime(state).registries.nodeRenderers;
+    expect(nodeRenderers.get(ShapeKind)).toBe(canvasShapeRenderer);
+    expect(nodeRenderers.get('Custom')).toBe(canvasSpriteRenderer);
+  });
+
+  it('overlays kind maps, keeping unrelated keys and taking the preset value for shared keys', () => {
+    const state = createCanvasRenderState({ canvasHost: canvasTestHost });
+    const registries = getCanvasRenderStateRuntime(state).registries;
+    const keep = (): void => {};
+    const old = (): void => {};
+    const updated = (): void => {};
+    registries.effects = new Map([
+      ['Keep', keep],
+      ['Shared', old],
+    ]) as unknown as typeof registries.effects;
+    registerCanvasRenderPreset(state, {
+      effects: new Map([['Shared', updated]]) as unknown as typeof registries.effects,
+      nodeRenderers: new Map(),
+      strokeTessellator: null,
+    });
+    expect(registries.effects.get('Keep')).toBe(keep);
+    expect(registries.effects.get('Shared')).toBe(updated);
+    expect(registries.effects.size).toBe(2);
+  });
+
+  it('leaves option slots the preset does not set untouched', () => {
+    const tessellator = (): null => null;
+    const state = createCanvasRenderState({ canvasHost: canvasTestHost, strokeTessellator: tessellator });
+    registerCanvasRenderPreset(state, { effects: new Map(), nodeRenderers: new Map(), strokeTessellator: null });
+    expect(getCanvasRenderStateRuntime(state).registries.strokeTessellator).toBe(tessellator);
+    expect(state.applyBlendMode).toBeNull();
+  });
+});
+
+describe('registerCanvasScene2DRenderPreset', () => {
+  it('registers every preset node renderer, the shape commands and blend support on an empty state', () => {
+    const state = createCanvasRenderState({ canvasHost: canvasTestHost });
+    registerCanvasScene2DRenderPreset(state);
+    const registries = getCanvasRenderStateRuntime(state).registries;
+    for (const [kind, renderer] of canvasScene2DRenderPreset.nodeRenderers) {
+      expect([kind, registries.nodeRenderers.get(kind)]).toEqual([kind, renderer]);
+    }
+    expect(registries.canvasShapeCommands!.size).toBe(canvasScene2DRenderPreset.canvasShapeCommands!.size);
+    expect(state.applyBlendMode).toBe(applyCanvasBlendMode);
+  });
+
+  it('registers each shape command bounds handler so preset-drawn shapes can be hit tested', () => {
+    clearShapeBoundsCommands();
+    const state = createCanvasRenderState({ canvasHost: canvasTestHost });
+    registerCanvasScene2DRenderPreset(state);
+    for (const key of canvasScene2DRenderPreset.canvasShapeCommands!.keys()) {
+      expect([key, getShapeBoundsCommand(key as string) !== null]).toEqual([key, true]);
+    }
+  });
+
+  it('matches a state constructed from the preset', () => {
+    const registered = createCanvasRenderState({ canvasHost: canvasTestHost });
+    registerCanvasScene2DRenderPreset(registered);
+    const constructed = createCanvasRenderState({ ...canvasScene2DRenderPreset, canvasHost: canvasTestHost });
+    const a = getCanvasRenderStateRuntime(registered).registries;
+    const b = getCanvasRenderStateRuntime(constructed).registries;
+    expect([...a.nodeRenderers.keys()].sort()).toEqual([...b.nodeRenderers.keys()].sort());
+    expect([...a.canvasShapeCommands!.keys()].sort()).toEqual([...b.canvasShapeCommands!.keys()].sort());
+    expect(registered.applyBlendMode).toBe(constructed.applyBlendMode);
+  });
+});
