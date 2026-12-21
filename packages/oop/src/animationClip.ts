@@ -68,8 +68,8 @@ export class AnimationClip extends Entity {
 
   sample(
     time: number,
-    visit: (sampled: Readonly<Float32Array>, channel: Readonly<AnimationChannelRaw>, index: number) => void,
-    out: Float32Array,
+    visit: (sampled: Readonly<Float64Array>, channel: Readonly<AnimationChannelRaw>, index: number) => void,
+    out: Float64Array,
   ): void {
     sampleAnimationClip(out, this.raw, time, visit);
   }

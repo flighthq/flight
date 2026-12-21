@@ -95,7 +95,7 @@ export interface AnimationClip extends AnimationEntity {
 export interface AnimationSampleAccumulator extends AnimationEntity {
   components: number;
   quaternion: boolean;
-  values: Float32Array;
+  values: Float64Array;
   weight: number;
 }
 
@@ -149,9 +149,9 @@ export interface AnimationCrossfade extends AnimationEntity {
   duration: number;
   elapsed: number;
   from: AnimationPlayer;
-  fromSample: Float32Array;
+  fromSample: Float64Array;
   to: AnimationPlayer;
-  toSample: Float32Array;
+  toSample: Float64Array;
   weight: number;
 }
 
@@ -184,7 +184,7 @@ export interface AnimationBlendTree extends AnimationEntity {
   channels: readonly Readonly<AnimationBlendTreeChannel>[];
   inputs: readonly AnimationBlendTreeInput[];
   players: readonly AnimationPlayer[];
-  sampleScratch: Float32Array;
+  sampleScratch: Float64Array;
 }
 
 export interface AnimationLayerOptions {
@@ -223,7 +223,7 @@ export interface AnimationLayerStack extends AnimationEntity {
   blendTrees: readonly AnimationBlendTree[];
   channels: readonly Readonly<AnimationLayerStackChannel>[];
   layers: readonly AnimationLayer[];
-  sampleScratch: Float32Array;
+  sampleScratch: Float64Array;
   stateMachines: readonly AnimationStateMachine[];
 }
 
@@ -234,13 +234,13 @@ export interface AnimationRootMotionExtractor extends AnimationEntity {
   channel: Readonly<AnimationChannel>;
   channelIndex: number;
   clip: Readonly<AnimationClip>;
-  cycleDelta: Float32Array;
-  fromMotion: Float32Array;
-  fromSample: Float32Array;
-  powerScratch: Float32Array;
-  startSample: Float32Array;
-  toMotion: Float32Array;
-  toSample: Float32Array;
+  cycleDelta: Float64Array;
+  fromMotion: Float64Array;
+  fromSample: Float64Array;
+  powerScratch: Float64Array;
+  startSample: Float64Array;
+  toMotion: Float64Array;
+  toSample: Float64Array;
 }
 
 // One named pose state. A state owns no hidden playback behavior: its blend tree contains the explicit
@@ -263,9 +263,9 @@ export interface AnimationStateMachine extends AnimationEntity {
   advanceScratch: AnimationPlayer[];
   channels: readonly Readonly<AnimationStateMachineChannel>[];
   currentStateIndex: number;
-  fromSample: Float32Array;
+  fromSample: Float64Array;
   states: readonly AnimationStateMachineState[];
-  toSample: Float32Array;
+  toSample: Float64Array;
   transitionCurve: EasingFunction;
   transitionDuration: number;
   transitionElapsed: number;

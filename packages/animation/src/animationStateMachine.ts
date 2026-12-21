@@ -72,9 +72,9 @@ export function initializeAnimationStateMachine(
   out.advanceScratch = [];
   out.channels = channels;
   out.currentStateIndex = initialStateIndex;
-  out.fromSample = new Float32Array(sampleWidth);
+  out.fromSample = new Float64Array(sampleWidth);
   out.states = copiedStates;
-  out.toSample = new Float32Array(sampleWidth);
+  out.toSample = new Float64Array(sampleWidth);
   out.transitionCurve = linearAnimationStateMachineCurve;
   out.transitionDuration = 0;
   out.transitionElapsed = 0;
@@ -101,9 +101,9 @@ export function isAnimationStateMachineTransitioning(machine: Readonly<Animation
 // Samples the current state or blends both sides of an active transition by target identity. One-sided
 // targets pass through, preserving AnimationCrossfade behavior. Allocation-free after construction.
 export function sampleAnimationStateMachine(
-  out: Float32Array,
+  out: Float64Array,
   machine: Readonly<AnimationStateMachine>,
-  visit: (sampled: Readonly<Float32Array>, channel: Readonly<AnimationChannel>, index: number) => void,
+  visit: (sampled: Readonly<Float64Array>, channel: Readonly<AnimationChannel>, index: number) => void,
 ): void {
   for (let index = 0; index < machine.channels.length; index++) {
     if (sampleAnimationStateMachineChannel(out, machine, index)) visit(out, machine.channels[index].channel, index);
@@ -114,7 +114,7 @@ export function sampleAnimationStateMachine(
 // seam used by target-free animation layers. Returns false without changing `out` when no active pose
 // contributes to the requested channel.
 export function sampleAnimationStateMachineChannel(
-  out: Float32Array,
+  out: Float64Array,
   machine: Readonly<AnimationStateMachine>,
   channelIndex: number,
 ): boolean {

@@ -30,7 +30,7 @@ export function accumulateAnimationSample(
 // normalized; this keeps additive rotation compositional rather than treating quaternion components
 // as a vector. `out` may alias either input.
 export function addAnimationSample(
-  out: Float32Array,
+  out: Float64Array,
   base: ArrayLike<number>,
   delta: ArrayLike<number>,
   weight: number,
@@ -65,7 +65,7 @@ export function addAnimationSample(
 // Blends two samples by `alpha` (clamped to [0,1]). Scalar/vector components lerp; quaternion inputs
 // slerp over the shortest arc and normalize. `out` may alias either input.
 export function blendAnimationSamples(
-  out: Float32Array,
+  out: Float64Array,
   a: ArrayLike<number>,
   b: ArrayLike<number>,
   alpha: number,
@@ -93,7 +93,7 @@ export function createAnimationSampleAccumulator(components: number, quaternion 
 
 // Writes a normalized weighted result. Returns false without changing `out` for an empty
 // accumulator. Scalar/vector sums divide by total weight; quaternion sums normalize geometrically.
-export function finishAnimationSample(out: Float32Array, accumulator: Readonly<AnimationSampleAccumulator>): boolean {
+export function finishAnimationSample(out: Float64Array, accumulator: Readonly<AnimationSampleAccumulator>): boolean {
   if (!(accumulator.weight > 0)) return false;
   const components = Math.min(out.length, accumulator.components, accumulator.values.length);
   if (accumulator.quaternion && components >= 4) {
@@ -115,7 +115,7 @@ export function initializeAnimationSampleAccumulator(
 ): void {
   out.components = width;
   out.quaternion = quaternion;
-  out.values = new Float32Array(width);
+  out.values = new Float64Array(width);
   out.weight = 0;
 }
 
@@ -125,7 +125,7 @@ export function resetAnimationSampleAccumulator(accumulator: AnimationSampleAccu
   accumulator.weight = 0;
 }
 
-function slerpQuaternion(out: Float32Array, a: ArrayLike<number>, b: ArrayLike<number>, alpha: number): void {
+function slerpQuaternion(out: Float64Array, a: ArrayLike<number>, b: ArrayLike<number>, alpha: number): void {
   const ax = a[0],
     ay = a[1],
     az = a[2],
@@ -162,7 +162,7 @@ function slerpQuaternion(out: Float32Array, a: ArrayLike<number>, b: ArrayLike<n
   );
 }
 
-function writeNormalizedQuaternion(out: Float32Array, x: number, y: number, z: number, w: number): void {
+function writeNormalizedQuaternion(out: Float64Array, x: number, y: number, z: number, w: number): void {
   const length = Math.hypot(x, y, z, w);
   if (length === 0) {
     out[0] = 0;
@@ -178,9 +178,9 @@ function writeNormalizedQuaternion(out: Float32Array, x: number, y: number, z: n
   out[3] = w * inverseLength;
 }
 
-function writeWeightedQuaternion(out: Float32Array, delta: ArrayLike<number>, weight: number): void {
+function writeWeightedQuaternion(out: Float64Array, delta: ArrayLike<number>, weight: number): void {
   slerpQuaternion(out, IDENTITY_QUATERNION, delta, weight);
 }
 
-const IDENTITY_QUATERNION = new Float32Array([0, 0, 0, 1]);
-const _quaternion = new Float32Array(4);
+const IDENTITY_QUATERNION = new Float64Array([0, 0, 0, 1]);
+const _quaternion = new Float64Array(4);

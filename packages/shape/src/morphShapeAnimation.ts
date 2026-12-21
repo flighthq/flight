@@ -42,4 +42,4 @@ export function initializeMorphShapeAnimationTarget(
   out.shape = shape;
 }
 
-const morphShapeAnimationScratch = new Float32Array(1);
+const morphShapeAnimationScratch = new Float64Array(1);

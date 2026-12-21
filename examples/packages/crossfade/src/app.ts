@@ -108,7 +108,7 @@ if (captureWindow.__flightCapture) {
   transitionAnimationStateMachine(stateMachine, 'locomotion', 1.8, smoothCrossfade);
   advanceAnimationLayerStack(layers, 0.9);
 }
-const sample = new Float32Array(4);
+const sample = new Float64Array(4);
 
 let bodyOffset = 0;
 let leftLegAngle = 0;

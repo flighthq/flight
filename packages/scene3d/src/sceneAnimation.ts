@@ -24,8 +24,14 @@ export function applyAnimationClipToScene3D(clip: Readonly<AnimationClip>, time:
     if (target.path === 'Weights') {
       const morph = (target.node as Mesh).morph;
       if (morph == null) continue;
-      // Sample straight into the live weight array — its length is the track's component width.
-      sampleAnimationTrack(morph.weights, channel.track, time);
+      // Samples are f64; the live weight array keeps its values outside the track's components and
+      // narrows each sampled weight once on the way back.
+      const weights = morph.weights;
+      if (_weightScratch.length < weights.length) _weightScratch = new Float64Array(weights.length);
+      const sampled = _weightScratch.subarray(0, weights.length);
+      sampled.set(weights);
+      sampleAnimationTrack(sampled, channel.track, time);
+      weights.set(sampled);
       continue;
     }
     sampleAnimationTrack(_scratch, channel.track, time);
@@ -41,4 +47,5 @@ export function applyAnimationClipToScene3D(clip: Readonly<AnimationClip>, time:
   }
 }
 
-const _scratch = new Float32Array(4);
+const _scratch = new Float64Array(4);
+let _weightScratch = new Float64Array(0);

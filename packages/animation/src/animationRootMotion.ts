@@ -17,7 +17,7 @@ export function createAnimationRootMotionExtractor(
 // any number of repeat boundaries or run backward. Vector deltas add complete-cycle displacement;
 // quaternion deltas compose complete-cycle rotation. Returns false without changing `out` if too short.
 export function extractAnimationRootMotion(
-  out: Float32Array,
+  out: Float64Array,
   extractor: AnimationRootMotionExtractor,
   startTime: number,
   endTime: number,
@@ -51,13 +51,13 @@ export function initializeAnimationRootMotionExtractor(
   extractor.channel = channel;
   extractor.channelIndex = channelIndex;
   extractor.clip = clip;
-  extractor.cycleDelta = new Float32Array(width);
-  extractor.fromMotion = new Float32Array(width);
-  extractor.fromSample = new Float32Array(width);
-  extractor.powerScratch = new Float32Array(width);
-  extractor.startSample = new Float32Array(width);
-  extractor.toMotion = new Float32Array(width);
-  extractor.toSample = new Float32Array(width);
+  extractor.cycleDelta = new Float64Array(width);
+  extractor.fromMotion = new Float64Array(width);
+  extractor.fromSample = new Float64Array(width);
+  extractor.powerScratch = new Float64Array(width);
+  extractor.startSample = new Float64Array(width);
+  extractor.toMotion = new Float64Array(width);
+  extractor.toSample = new Float64Array(width);
   sampleAnimationTrack(extractor.startSample, channel.track, 0);
   sampleAnimationTrack(extractor.toSample, channel.track, clip.duration);
   writeAnimationRootMotionDelta(
@@ -68,7 +68,7 @@ export function initializeAnimationRootMotionExtractor(
   );
 }
 
-function multiplyAnimationRootMotionQuaternion(out: Float32Array, a: ArrayLike<number>, b: ArrayLike<number>): void {
+function multiplyAnimationRootMotionQuaternion(out: Float64Array, a: ArrayLike<number>, b: ArrayLike<number>): void {
   const ax = a[0],
     ay = a[1],
     az = a[2],
@@ -87,10 +87,10 @@ function multiplyAnimationRootMotionQuaternion(out: Float32Array, a: ArrayLike<n
 }
 
 function writeAnimationRootMotionAt(
-  out: Float32Array,
+  out: Float64Array,
   extractor: AnimationRootMotionExtractor,
   time: number,
-  sample: Float32Array,
+  sample: Float64Array,
 ): void {
   const duration = extractor.clip.duration;
   const track = extractor.channel.track;
@@ -113,7 +113,7 @@ function writeAnimationRootMotionAt(
 }
 
 function writeAnimationRootMotionDelta(
-  out: Float32Array,
+  out: Float64Array,
   from: ArrayLike<number>,
   to: ArrayLike<number>,
   quaternion: boolean,
@@ -132,14 +132,14 @@ function writeAnimationRootMotionDelta(
   );
 }
 
-function writeAnimationRootMotionIdentity(out: Float32Array, components: number, quaternion: boolean): void {
+function writeAnimationRootMotionIdentity(out: Float64Array, components: number, quaternion: boolean): void {
   const width = Math.min(out.length, components);
   for (let component = 0; component < width; component++) out[component] = 0;
   if (quaternion && width >= 4) out[3] = 1;
 }
 
 function writeAnimationRootMotionQuaternionPower(
-  out: Float32Array,
+  out: Float64Array,
   extractor: AnimationRootMotionExtractor,
   exponent: number,
 ): void {
@@ -163,7 +163,7 @@ function writeAnimationRootMotionQuaternionPower(
 }
 
 function writeNormalizedAnimationRootMotionQuaternion(
-  out: Float32Array,
+  out: Float64Array,
   x: number,
   y: number,
   z: number,

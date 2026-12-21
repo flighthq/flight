@@ -41,11 +41,11 @@ export class AnimationSampleAccumulator extends Entity {
     this.raw.quaternion = value;
   }
 
-  get values(): Float32Array {
+  get values(): Float64Array {
     return this.raw.values;
   }
 
-  set values(value: Float32Array) {
+  set values(value: Float64Array) {
     this.raw.values = value;
   }
 

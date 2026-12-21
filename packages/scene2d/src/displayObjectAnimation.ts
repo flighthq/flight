@@ -82,4 +82,4 @@ export function applyAnimationClipToNode2D(clip: Readonly<AnimationClip>, time: 
   }
 }
 
-const _scratch = new Float32Array(4);
+const _scratch = new Float64Array(4);

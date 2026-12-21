@@ -109,7 +109,7 @@ describe('applyMorphShapeAnimationSample', () => {
     );
     const tree = createAnimationBlendTree([createAnimationBlendTreeInput(a, 1), createAnimationBlendTreeInput(b, 1)]);
 
-    sampleAnimationBlendTree(new Float32Array(1), tree, applyMorphShapeAnimationSample);
+    sampleAnimationBlendTree(new Float64Array(1), tree, applyMorphShapeAnimationSample);
 
     expect(shape.data.progress).toBeCloseTo(0.3);
   });

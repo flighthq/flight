@@ -60,11 +60,11 @@ export class AnimationBlendTree extends Entity {
     this.raw.players = value;
   }
 
-  get sampleScratch(): Float32Array {
+  get sampleScratch(): Float64Array {
     return this.raw.sampleScratch;
   }
 
-  set sampleScratch(value: Float32Array) {
+  set sampleScratch(value: Float64Array) {
     this.raw.sampleScratch = value;
   }
 
@@ -77,13 +77,13 @@ export class AnimationBlendTree extends Entity {
   }
 
   sample(
-    visit: (sampled: Readonly<Float32Array>, channel: Readonly<AnimationChannelRaw>, index: number) => void,
-    out: Float32Array,
+    visit: (sampled: Readonly<Float64Array>, channel: Readonly<AnimationChannelRaw>, index: number) => void,
+    out: Float64Array,
   ): void {
     sampleAnimationBlendTree(out, this.raw, visit);
   }
 
-  sampleChannel(channelIndex: number, out: Float32Array): boolean {
+  sampleChannel(channelIndex: number, out: Float64Array): boolean {
     return sampleAnimationBlendTreeChannel(out, this.raw, channelIndex);
   }
 

@@ -284,8 +284,8 @@ function appendLottieAutoOrientation(
     rotation !== undefined && isAnimatedLottieProperty(rotation)
       ? createLottieTrack(rotation.k, 1, context, (value) => lottieNumericValue(value, 1), 0)
       : null;
-  const previous = new Float32Array(2);
-  const current = new Float32Array(2);
+  const previous = new Float64Array(2);
+  const current = new Float64Array(2);
   const frameStep = Math.abs(context.frameScale) / context.document.fr;
 
   const applyOrientation = (time: number): void => {
@@ -323,7 +323,7 @@ interface LottiePositionSampler {
   carrier: AnimationTrack;
   firstTime: number;
   lastTime: number;
-  sample(out: Float32Array, time: number): void;
+  sample(out: Float64Array, time: number): void;
   separated: boolean;
 }
 
@@ -812,9 +812,9 @@ export function reportLottieDrop(
   reportImportDiagnostic(context.diagnostics, ImportDiagnosticSeverity.Drop, kind, origin, detail);
 }
 
-const _sampleScratch = new Float32Array(256);
-const _autoOrientRotationScratch = new Float32Array(1);
-const _autoOrientScalarScratch = new Float32Array(1);
+const _sampleScratch = new Float64Array(256);
+const _autoOrientRotationScratch = new Float64Array(1);
+const _autoOrientScalarScratch = new Float64Array(1);
 const _holdEasing: EasingFunction = () => 0;
 
 // Bodymovin's own numbering. The five that fold into blend state:

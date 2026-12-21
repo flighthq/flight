@@ -38,11 +38,17 @@ function bindSkeleton2DDeformChannel(
 
   const components = channel.track.components;
   if (components <= 0) return;
-  if (_scratch.length < components) _scratch = new Float32Array(components);
+  if (_scratch.length < components) {
+    _scratch = new Float64Array(components);
+    _offsets = new Float32Array(components);
+  }
   sampleAnimationTrack(_scratch, channel.track, time);
-  // `_scratch` may be longer than the stream after a previous, wider channel, so only the components this
-  // track actually carries are written.
-  setSkeleton2DSlotDeform(slots[slotIndex], deformTarget.attachment ?? null, _scratch.subarray(0, components));
+  // Deform offsets are the f32 vertex-offset lane: each f64 sample narrows once. The buffers may be longer
+  // than the stream after a previous, wider channel, so only the components this track carries are written.
+  const offsets = _offsets.subarray(0, components);
+  offsets.set(_scratch.subarray(0, components));
+  setSkeleton2DSlotDeform(slots[slotIndex], deformTarget.attachment ?? null, offsets);
 }
 
-let _scratch = new Float32Array(0);
+let _offsets = new Float32Array(0);
+let _scratch = new Float64Array(0);

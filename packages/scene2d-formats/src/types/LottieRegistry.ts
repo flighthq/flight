@@ -168,7 +168,7 @@ export interface LottieMaskHandlerEntry {
 
 /** The seam a feature module binds a keyframed value through; the sample is owned by the track, never retained. */
 export interface LottieMutableAnimationTarget {
-  lottieApply(sample: Readonly<number[] | Float32Array>, time: number): void;
+  lottieApply(sample: Readonly<number[] | Float64Array>, time: number): void;
 }
 
 export interface LottieShapeItemContext {

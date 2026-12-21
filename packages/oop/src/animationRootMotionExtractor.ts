@@ -55,59 +55,59 @@ export class AnimationRootMotionExtractor extends Entity {
     this.raw.clip = value instanceof Entity ? value.raw : value;
   }
 
-  get cycleDelta(): Float32Array {
+  get cycleDelta(): Float64Array {
     return this.raw.cycleDelta;
   }
 
-  set cycleDelta(value: Float32Array) {
+  set cycleDelta(value: Float64Array) {
     this.raw.cycleDelta = value;
   }
 
-  get fromMotion(): Float32Array {
+  get fromMotion(): Float64Array {
     return this.raw.fromMotion;
   }
 
-  set fromMotion(value: Float32Array) {
+  set fromMotion(value: Float64Array) {
     this.raw.fromMotion = value;
   }
 
-  get fromSample(): Float32Array {
+  get fromSample(): Float64Array {
     return this.raw.fromSample;
   }
 
-  set fromSample(value: Float32Array) {
+  set fromSample(value: Float64Array) {
     this.raw.fromSample = value;
   }
 
-  get powerScratch(): Float32Array {
+  get powerScratch(): Float64Array {
     return this.raw.powerScratch;
   }
 
-  set powerScratch(value: Float32Array) {
+  set powerScratch(value: Float64Array) {
     this.raw.powerScratch = value;
   }
 
-  get startSample(): Float32Array {
+  get startSample(): Float64Array {
     return this.raw.startSample;
   }
 
-  set startSample(value: Float32Array) {
+  set startSample(value: Float64Array) {
     this.raw.startSample = value;
   }
 
-  get toMotion(): Float32Array {
+  get toMotion(): Float64Array {
     return this.raw.toMotion;
   }
 
-  set toMotion(value: Float32Array) {
+  set toMotion(value: Float64Array) {
     this.raw.toMotion = value;
   }
 
-  get toSample(): Float32Array {
+  get toSample(): Float64Array {
     return this.raw.toSample;
   }
 
-  set toSample(value: Float32Array) {
+  set toSample(value: Float64Array) {
     this.raw.toSample = value;
   }
 }

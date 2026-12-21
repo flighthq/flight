@@ -52,9 +52,9 @@ export function initializeAnimationCrossfade(
   out.duration = resolvedDuration;
   out.elapsed = 0;
   out.from = from;
-  out.fromSample = new Float32Array(sampleWidth);
+  out.fromSample = new Float64Array(sampleWidth);
   out.to = to;
-  out.toSample = new Float32Array(sampleWidth);
+  out.toSample = new Float64Array(sampleWidth);
   out.weight = curve(getLinearAnimationCrossfadeWeight(0, resolvedDuration));
 }
 
@@ -70,9 +70,9 @@ export function isAnimationCrossfadeComplete(state: Readonly<AnimationCrossfade>
 // pass their existing clip value through unchanged. The visitor must consume `out` before returning
 // because the same buffer is overwritten for the next channel. Allocation-free after construction.
 export function sampleAnimationCrossfade(
-  out: Float32Array,
+  out: Float64Array,
   state: Readonly<AnimationCrossfade>,
-  visit: (sampled: Readonly<Float32Array>, channel: Readonly<AnimationChannel>, index: number) => void,
+  visit: (sampled: Readonly<Float64Array>, channel: Readonly<AnimationChannel>, index: number) => void,
 ): void {
   const fromChannels = state.from.clip.channels;
   const toChannels = state.to.clip.channels;

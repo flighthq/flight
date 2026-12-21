@@ -77,11 +77,11 @@ export class AnimationCrossfade extends Entity {
     this.raw.elapsed = value;
   }
 
-  get fromSample(): Float32Array {
+  get fromSample(): Float64Array {
     return this.raw.fromSample;
   }
 
-  set fromSample(value: Float32Array) {
+  set fromSample(value: Float64Array) {
     this.raw.fromSample = value;
   }
 
@@ -94,11 +94,11 @@ export class AnimationCrossfade extends Entity {
     this.raw.to = value instanceof Entity ? value.raw : value;
   }
 
-  get toSample(): Float32Array {
+  get toSample(): Float64Array {
     return this.raw.toSample;
   }
 
-  set toSample(value: Float32Array) {
+  set toSample(value: Float64Array) {
     this.raw.toSample = value;
   }
 
@@ -119,8 +119,8 @@ export class AnimationCrossfade extends Entity {
   }
 
   sample(
-    visit: (sampled: Readonly<Float32Array>, channel: Readonly<AnimationChannelRaw>, index: number) => void,
-    out: Float32Array,
+    visit: (sampled: Readonly<Float64Array>, channel: Readonly<AnimationChannelRaw>, index: number) => void,
+    out: Float64Array,
   ): void {
     sampleAnimationCrossfade(out, this.raw, visit);
   }

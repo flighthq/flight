@@ -47,7 +47,7 @@ describe('extractAnimationRootMotion', () => {
     ]);
     const extractor = createAnimationRootMotionExtractor(clip, 0);
     const fromMotion = extractor.fromMotion;
-    const out = new Float32Array(3);
+    const out = new Float64Array(3);
 
     expect(extractAnimationRootMotion(out, extractor, 0.75, 1.25)).toBe(true);
     expect(Array.from(out)).toEqual([5, 1, -2]);
@@ -71,7 +71,7 @@ describe('extractAnimationRootMotion', () => {
       ),
     ]);
     const extractor = createAnimationRootMotionExtractor(clip, 0);
-    const out = new Float32Array(4);
+    const out = new Float64Array(4);
 
     extractAnimationRootMotion(out, extractor, 0, 2);
     expect(Math.abs(out[2])).toBeCloseTo(1);
@@ -86,10 +86,10 @@ describe('extractAnimationRootMotion', () => {
       createAnimationChannel(createAnimationTrack({ components: 2, times: [0], values: [4, 8] }), {}),
     ]);
     const extractor = createAnimationRootMotionExtractor(clip, 0);
-    const out = new Float32Array([9, 9]);
+    const out = new Float64Array([9, 9]);
     expect(extractAnimationRootMotion(out, extractor, 0, 3)).toBe(true);
     expect(Array.from(out)).toEqual([0, 0]);
-    const short = new Float32Array([7]);
+    const short = new Float64Array([7]);
     expect(extractAnimationRootMotion(short, extractor, 0, 1)).toBe(false);
     expect(Array.from(short)).toEqual([7]);
   });
@@ -107,7 +107,7 @@ describe('extractAnimationRootMotion', () => {
       ),
     ]);
     const extractor = createAnimationRootMotionExtractor(clip, 0);
-    const out = new Float32Array([1, 2, 3, 4]);
+    const out = new Float64Array([1, 2, 3, 4]);
     expect(() => extractAnimationRootMotion(out, extractor, 0, Infinity)).toThrow(/finite numbers/);
     expect(() => extractAnimationRootMotion(out, extractor, -Infinity, 0)).toThrow(/finite numbers/);
     expect(Array.from(out)).toEqual([1, 2, 3, 4]);

@@ -118,7 +118,7 @@ export function registerRiveAnimationHandlers(registry: RiveImportRegistry): voi
 }
 
 interface RiveMutableTarget {
-  riveApply(sample: Readonly<number[] | Float32Array>): void;
+  riveApply(sample: Readonly<number[] | Float64Array>): void;
 }
 
 function createRiveAnimationClip(
@@ -495,14 +495,14 @@ function createRiveMutableTarget(
   if (property === undefined) object.properties.push(slot);
 
   return {
-    riveApply(sample: Readonly<number[] | Float32Array>): void {
+    riveApply(sample: Readonly<number[] | Float64Array>): void {
       slot.value = slot.type === RiveFieldType.Color ? packRiveColorSample(sample) : sample[0];
       _pendingRebuilds.add(rebuild);
     },
   };
 }
 
-function packRiveColorSample(sample: Readonly<number[] | Float32Array>): number {
+function packRiveColorSample(sample: Readonly<number[] | Float64Array>): number {
   const alpha = toRiveColorByte(sample[0]);
   const red = toRiveColorByte(sample[1]);
   const green = toRiveColorByte(sample[2]);
@@ -712,7 +712,7 @@ const RIVE_INTERPOLATION_HOLD = 0;
 const RIVE_INTERPOLATION_LINEAR = 1;
 
 const _holdEasing: EasingFunction = () => 0;
-const _sampleScratch = new Float32Array(8);
+const _sampleScratch = new Float64Array(8);
 // Coalesces the rebuilds a single sample triggers, so a shape regenerates once however many of its
 // vertices moved.
 const _pendingRebuilds = new Set<() => void>();

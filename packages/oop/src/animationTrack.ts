@@ -99,7 +99,7 @@ export class AnimationTrack extends Entity {
     return AnimationTrack.from(cloneAnimationTrack(this.raw));
   }
 
-  sample(t: number, out: Float32Array): void {
+  sample(t: number, out: Float64Array): void {
     sampleAnimationTrack(out, this.raw, t);
   }
 
