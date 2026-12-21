@@ -5,7 +5,7 @@ import type { Path } from '@flighthq/path/contract';
 import type { Signal } from '@flighthq/signals/contract';
 
 import { findNodesInLassoSelection, findNodesInMarqueeSelection, getSelectedNodes } from './selectionCompat.ts';
-import type { LassoSelection, MarqueeSelection, MarqueeSelectionMode, SelectionState } from './selectionCompat.ts';
+import type { LassoSelection, MarqueeSelection, MarqueeSelectionMode, SelectionState } from './selectionCompatTypes.ts';
 
 type AppearanceNodeRef = NodeRef & { alpha: number; visible: boolean };
 

@@ -52,15 +52,6 @@ import type {
   SelectionState as SelectionStateCore,
 } from './types.ts';
 
-export type {
-  LassoSelection,
-  MarqueeSelection,
-  MarqueeSelectionMode,
-  SelectionModifierState,
-  SelectionSignals,
-  SelectionState,
-} from './selectionCompatTypes.ts';
-
 type BoundsNodeAny = Parameters<typeof getNodeLocalBoundsRectangle>[0];
 
 export function addLassoSelectionPoint(selection: LassoSelection, x: number, y: number): void {
