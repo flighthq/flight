@@ -97,6 +97,14 @@ impl DesktopWindow for SdlHost {
         let Some(window) = self.native.window.as_ref() else {
             return false;
         };
+        // SDL's X11 mouse rectangle can accept a request without constraining server-side motion.
+        #[cfg(target_os = "linux")]
+        if let (Ok(display), Ok(window)) = (sdl_display_handle(window), sdl_window_handle(window)) {
+            let handles = DesktopHandles { display, window };
+            if handles.is_x11() {
+                return self.pointer_constraint.apply(handles, rect);
+            }
+        }
         let bounds = match rect {
             Some(r)
                 if r.width > 0

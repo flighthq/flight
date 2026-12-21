@@ -411,6 +411,8 @@ struct SdlEventLoopShared {
 
 /// Owns one SDL context, window, event pump, and the capabilities backed by that window.
 pub struct SdlHost {
+    #[cfg(target_os = "linux")]
+    pointer_constraint: flight_host_platform_native::desktop::PointerConstraint,
     theme_observer: flight_host_platform_native::desktop::ThemeObserver,
     render_target: std::cell::OnceCell<flight_render_wgpu::WgpuRenderTarget>,
     created_thread: ThreadId,
@@ -1508,6 +1510,8 @@ fn create_sdl_window_host(
         window: Some(window),
     };
     let mut host = SdlHost {
+        #[cfg(target_os = "linux")]
+        pointer_constraint: Default::default(),
         theme_observer: Default::default(),
         render_target: std::cell::OnceCell::new(),
         created_thread: std::thread::current().id(),

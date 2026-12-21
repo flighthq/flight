@@ -30,6 +30,39 @@
 typedef int (*XGetGeometryFn)(void *, unsigned long, unsigned long *, int *, int *, unsigned *,
                               unsigned *, unsigned *, unsigned *);
 
+typedef int (*WarpFn)(void *, unsigned long, unsigned long, int, int, unsigned, unsigned, int, int);
+typedef int (*QueryFn)(void *, unsigned long, unsigned long *, unsigned long *, int *, int *, int *,
+                       int *, unsigned *);
+
+/* Read the actual pointer position before any event pump can correct it. */
+static int check_confinement(FlightNativeWindow *window, FlightNativeWindowDescriptor lent) {
+  void *x11 = dlopen("libX11.so.6", RTLD_NOW | RTLD_LOCAL);
+  CHECK(x11 != NULL);
+  WarpFn warp = NULL;
+  QueryFn query = NULL;
+  void *symbol = dlsym(x11, "XWarpPointer");
+  memcpy(&warp, &symbol, sizeof warp);
+  symbol = dlsym(x11, "XQueryPointer");
+  memcpy(&query, &symbol, sizeof query);
+  CHECK(warp && query);
+  unsigned long root, child;
+  unsigned mask;
+  int rx, ry, x, y;
+  void *display = (void *)lent.display;
+  for (int enabled = 1; enabled >= 0; --enabled) {
+    CHECK(flight_set_native_window_pointer_rectangle(window, enabled, 2, 3, 8, 6));
+    warp(display, 0, lent.window, 0, 0, 0, 0, 20, 20);
+    CHECK(query(display, lent.window, &root, &child, &rx, &ry, &x, &y, &mask));
+    if (enabled) {
+      CHECK(x >= 2 && x < 10 && y >= 3 && y < 9);
+    } else {
+      CHECK(x == 20 && y == 20);
+    }
+  }
+  dlclose(x11);
+  return 0;
+}
+
 /* Asks the X server, through the lent Display, for the lent window's size. */
 static bool lent_window_geometry(const FlightNativeWindowDescriptor *descriptor, unsigned *width,
                                  unsigned *height) {
@@ -107,6 +140,7 @@ int main(void) {
   unsigned height = 0;
   CHECK(lent_window_geometry(&lent, &width, &height));
   CHECK(width == WIDTH && height == HEIGHT);
+  CHECK(check_confinement(window, lent) == 0);
 
   FlightNativeWindowDescriptor small;
   memset(&small, 0x5a, sizeof small);
