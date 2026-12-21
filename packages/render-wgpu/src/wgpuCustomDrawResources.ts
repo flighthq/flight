@@ -9,6 +9,7 @@
 // `device.pushErrorScope('validation')` / `popErrorScope()` to observe the rest. The native Rust backend
 // checks the device synchronously and returns its own refusal for both.
 import type {
+  WgpuBindGroup,
   WgpuBuffer,
   WgpuCustomBindGroup,
   WgpuCustomBindGroupDescriptor,
@@ -18,6 +19,7 @@ import type {
   WgpuCustomBlendPreset,
   WgpuCustomDrawRange,
   WgpuCustomDrawRecorder,
+  WgpuCustomDrawTarget,
   WgpuCustomDynamicBinding,
   WgpuCustomIndexedDrawRange,
   WgpuCustomPipelineShape,
@@ -31,7 +33,9 @@ import type {
   WgpuCustomTextureExplanation,
   WgpuCustomTextureStatus,
   WgpuIndexFormat,
+  WgpuDevice,
   WgpuRenderPassEncoder,
+  WgpuRenderPipeline,
   WgpuRenderState,
   WgpuSampler,
   WgpuShaderModule,
@@ -346,19 +350,26 @@ export function createWgpuBuffer(state: WgpuRenderState, size: number, usage: nu
   return state.device.createBuffer({ size, usage: bufferUsage });
 }
 
-// The pipeline matches the draw's color and depth-stencil formats and sample count, and tests the
-// stencil against the clip the draw sits inside when it is clipped. A layout from another device or an
-// ended draw returns null.
-export function createWgpuCustomDrawRenderPipeline(
-  draw: WgpuCustomDraw,
+// Creates a detached recorder for the draw's device and target. Commands recorded into it are checked as they
+// are recorded, exactly as the draw's own commands are, and encoded by encodeWgpuCustomDrawRecorder into this
+// draw or a later one on the same target and clip. An ended draw returns null.
+export function createWgpuCustomDrawRecorder(draw: WgpuCustomDraw): WgpuCustomDrawRecorder | null {
+  const target = getWgpuCustomDrawTarget(draw);
+  return target === null ? null : createRecorder(draw.state.device, target);
+}
+
+// Creates a render pipeline from `descriptor` for the recorder's target. The pipeline matches the target's
+// color and depth-stencil formats and sample count, and tests the stencil against the clip the draw sits
+// inside when it is clipped. The module and layouts must come from the recorder's device. A layout from
+// another device, an immediate size the device refuses, or a caller stencil test on a target without one
+// returns null.
+export function createWgpuCustomDrawRecorderRenderPipeline(
+  recorder: Readonly<WgpuCustomDrawRecorder>,
   descriptor: Readonly<WgpuCustomRenderPipelineDescriptor>,
 ): WgpuCustomRenderPipeline | null {
-  const recorder = getRecorder(draw);
-  if (recorder === null) return null;
   const device = recorder.device;
   const immediateSize = descriptor.immediateSize ?? 0;
-  if (explainWgpuImmediateData(draw.state, immediateSize) !== 'available') return null;
-  if (immediateSize !== 0 && !getEncoder(draw).setImmediates) return null;
+  if (getImmediateDataSupport(device, immediateSize) !== 'available') return null;
   if (descriptor.bindGroupLayouts.some((layout) => layout.device !== device)) return null;
   const target = recorder.target;
   const clipped = target.stencilReference !== 0;
@@ -424,6 +435,19 @@ export function createWgpuCustomDrawRenderPipeline(
   return { device, native, shape };
 }
 
+// The pipeline matches the draw's color and depth-stencil formats and sample count, and tests the
+// stencil against the clip the draw sits inside when it is clipped. A layout from another device or an
+// ended draw returns null.
+export function createWgpuCustomDrawRenderPipeline(
+  draw: WgpuCustomDraw,
+  descriptor: Readonly<WgpuCustomRenderPipelineDescriptor>,
+): WgpuCustomRenderPipeline | null {
+  const recorder = getRecorder(draw);
+  if (recorder === null) return null;
+  if ((descriptor.immediateSize ?? 0) !== 0 && !getEncoder(draw).setImmediates) return null;
+  return createWgpuCustomDrawRecorderRenderPipeline(recorder, descriptor);
+}
+
 // Describes caller-owned attachments for beginWgpuCustomRenderTargetDraw: mip 0, layer 0 of each texture.
 // color and depthStencil are render attachments of one 2D extent and sample count, in a color format and a
 // depth or depth-stencil format; a multisampled color needs resolve, a single-sample render attachment of
@@ -473,6 +497,15 @@ export function createWgpuCustomRenderTarget(
       width: color.width,
     },
   };
+}
+
+// Creates a detached recorder for draws into `target`, encoded into a caller-owned target draw on it. A target
+// made on another device returns null.
+export function createWgpuCustomRenderTargetRecorder(
+  state: WgpuRenderState,
+  target: Readonly<WgpuCustomRenderTarget>,
+): WgpuCustomDrawRecorder | null {
+  return target.device === state.device ? createRecorder(state.device, { ...target.target }) : null;
 }
 
 export function createWgpuRenderPipelineDescriptor(
@@ -649,6 +682,124 @@ export function drawWgpuCustomBatch(
   return true;
 }
 
+// Records a non-indexed draw into a recorder and returns true when drawWgpuCustom would accept it against the
+// commands recorded so far; otherwise returns false and records nothing.
+export function drawWgpuCustomDrawRecorder(
+  recorder: WgpuCustomDrawRecorder,
+  vertexCount: number,
+  instanceCount: number,
+  firstVertex: number,
+  firstInstance: number,
+): boolean {
+  if (!canDrawRange(recorder, { firstInstance, firstVertex, instanceCount, vertexCount })) return false;
+  getRecordedCommands(recorder).push({ firstInstance, firstVertex, instanceCount, kind: 'draw', vertexCount });
+  return true;
+}
+
+// The pipeline drawWgpuCustomTriangles compiles `wgsl` into for the recorder's target and stencil clip.
+function createTrianglePipeline(recorder: Readonly<WgpuCustomDrawRecorder>, wgsl: string): WgpuRenderPipeline {
+  const device = recorder.device;
+  const target = recorder.target;
+  const stencil = getClipStencilFace(target.stencilReference !== 0);
+  const module = device.createShaderModule({ code: wgsl });
+  return device.createRenderPipeline({
+    layout: device.createPipelineLayout({ bindGroupLayouts: [] }),
+    vertex: { module, entryPoint: 'vs_main' },
+    fragment: { module, entryPoint: 'fs_main', targets: [{ format: target.colorFormat }] },
+    depthStencil: {
+      format: target.depthStencilFormat,
+      depthWriteEnabled: false,
+      depthCompare: 'always',
+      stencilFront: stencil,
+      stencilBack: stencil,
+      stencilReadMask: 0xff,
+      stencilWriteMask: 0,
+    },
+    multisample: { count: target.sampleCount },
+  });
+}
+
+// Records a batch of non-indexed draws for drawWgpuCustomBatch and returns true; a batch it refuses records
+// nothing and returns false. Each range's dynamic offsets are recorded as a rebind of the dynamic groups.
+export function drawWgpuCustomDrawRecorderBatch(
+  recorder: WgpuCustomDrawRecorder,
+  ranges: readonly Readonly<WgpuCustomDrawRange>[],
+  dynamicOffsets: Readonly<Uint32Array>,
+): boolean {
+  if (findRefusedDraw(recorder, ranges.length, dynamicOffsets, (i) => !canDrawRange(recorder, ranges[i])) !== -1) {
+    return false;
+  }
+  const commands = getRecordedCommands(recorder);
+  ranges.forEach((range, i) => {
+    recordDynamicOffsets(recorder, dynamicOffsets, i);
+    commands.push({ ...range, kind: 'draw' });
+  });
+  return true;
+}
+
+// Records an indexed draw into a recorder and returns true when drawWgpuCustomIndexed would accept it against
+// the commands recorded so far; otherwise returns false and records nothing.
+export function drawWgpuCustomDrawRecorderIndexed(
+  recorder: WgpuCustomDrawRecorder,
+  indexCount: number,
+  instanceCount: number,
+  firstIndex: number,
+  baseVertex: number,
+  firstInstance: number,
+): boolean {
+  const range = { baseVertex, firstIndex, firstInstance, indexCount, instanceCount };
+  if (!canDrawIndexedRange(recorder, range)) return false;
+  getRecordedCommands(recorder).push({ ...range, kind: 'drawIndexed' });
+  return true;
+}
+
+// Records a batch of indexed draws for drawWgpuCustomIndexedBatch and returns true; a batch it refuses records
+// nothing and returns false.
+export function drawWgpuCustomDrawRecorderIndexedBatch(
+  recorder: WgpuCustomDrawRecorder,
+  ranges: readonly Readonly<WgpuCustomIndexedDrawRange>[],
+  dynamicOffsets: Readonly<Uint32Array>,
+): boolean {
+  if (
+    findRefusedDraw(recorder, ranges.length, dynamicOffsets, (i) => !canDrawIndexedRange(recorder, ranges[i])) !== -1
+  ) {
+    return false;
+  }
+  const commands = getRecordedCommands(recorder);
+  ranges.forEach((range, i) => {
+    recordDynamicOffsets(recorder, dynamicOffsets, i);
+    commands.push({ ...range, kind: 'drawIndexed' });
+  });
+  return true;
+}
+
+// Compiles `wgsl` into a pipeline compatible with the recorder's target and its stencil clip and records a draw
+// of `vertexCount` vertices with it, returning true. The WGSL follows drawWgpuCustomTriangles. The pipeline
+// replaces the bound one, so later draws need a pipeline again. A count that is not a positive multiple of
+// three returns false and records nothing.
+export function drawWgpuCustomDrawRecorderTriangles(
+  recorder: WgpuCustomDrawRecorder,
+  wgsl: string,
+  vertexCount: number,
+): boolean {
+  if (!Number.isInteger(vertexCount) || vertexCount <= 0 || vertexCount % 3 !== 0) return false;
+  const pipeline = createTrianglePipeline(recorder, wgsl);
+  recorder.pipeline = null;
+  const commands = getRecordedCommands(recorder);
+  commands.push({ kind: 'pipeline', pipeline });
+  commands.push({ firstInstance: 0, firstVertex: 0, instanceCount: 1, kind: 'draw', vertexCount });
+  return true;
+}
+
+// The descriptor's mip level count, 0 resolved to the full chain of its largest side.
+function getTextureDescriptorMipLevelCount(descriptor: Readonly<WgpuCustomTextureDescriptor>): number {
+  if (descriptor.mipLevelCount !== 0) return descriptor.mipLevelCount;
+  const { depthOrArrayLayers: layers, height, width } = descriptor;
+  return descriptor.dimension === '3d'
+    ? 1 + Math.floor(Math.log2(Math.max(1, width, height, layers)))
+    : getWgpuMipLevelCount(width, height);
+}
+
 // Besides the checks of drawWgpuCustom, an index buffer must be bound that holds every index read.
 export function drawWgpuCustomIndexed(
   draw: WgpuCustomDraw,
@@ -697,30 +848,32 @@ export function drawWgpuCustomIndexedBatch(
 export function drawWgpuCustomTriangles(draw: WgpuCustomDraw, wgsl: string, vertexCount: number): boolean {
   const recorder = getRecorder(draw);
   if (recorder === null || vertexCount <= 0 || vertexCount % 3 !== 0) return false;
-  const device = recorder.device;
   const target = recorder.target;
-  const stencil = getClipStencilFace(target.stencilReference !== 0);
-  const module = device.createShaderModule({ code: wgsl });
-  const pipeline = device.createRenderPipeline({
-    layout: device.createPipelineLayout({ bindGroupLayouts: [] }),
-    vertex: { module, entryPoint: 'vs_main' },
-    fragment: { module, entryPoint: 'fs_main', targets: [{ format: target.colorFormat }] },
-    depthStencil: {
-      format: target.depthStencilFormat,
-      depthWriteEnabled: false,
-      depthCompare: 'always',
-      stencilFront: stencil,
-      stencilBack: stencil,
-      stencilReadMask: 0xff,
-      stencilWriteMask: 0,
-    },
-    multisample: { count: target.sampleCount },
-  });
+  const pipeline = createTrianglePipeline(recorder, wgsl);
   recorder.pipeline = null;
   const encoder = getEncoder(draw);
   encoder.setStencilReference(target.stencilReference);
   encoder.setPipeline(pipeline);
   encoder.draw(vertexCount, 1, 0, 0);
+  return true;
+}
+
+// Encodes a recorder's commands into the draw's pass, in order and under the clip's stencil reference, and
+// empties it. A recorder built for another target shape or clip, or for another device, or an ended draw,
+// returns false and encodes nothing.
+export function encodeWgpuCustomDrawRecorder(draw: WgpuCustomDraw, recorder: WgpuCustomDrawRecorder): boolean {
+  const target = getWgpuCustomDrawTarget(draw);
+  if (target === null || recorder.device !== draw.state.device || !isSameDrawTarget(recorder.target, target)) {
+    return false;
+  }
+  const commands = _recordedCommands.get(recorder);
+  if (commands === undefined || commands.length === 0) return true;
+  _recordedCommands.delete(recorder);
+  const encoder = getEncoder(draw);
+  // Inside Flight's pass the reference is the clip's. A caller-owned target's pass keeps the reference its own
+  // commands set, across the draw's encodes.
+  if (!target.callerOwned) encoder.setStencilReference(target.stencilReference);
+  for (const command of commands) encodeRecordedCommand(encoder, command);
   return true;
 }
 
@@ -749,12 +902,7 @@ export function explainWgpuCustomIndexedDrawBatch(
 }
 
 export function explainWgpuImmediateData(state: WgpuRenderState, size: number): string {
-  if (!Number.isInteger(size) || size < 0 || size > 0xffffffff) return 'invalid-size';
-  if (size % 4 !== 0) return 'unaligned-size';
-  if (size === 0) return 'available';
-  if (!state.device.features.has('immediates')) return 'feature-unavailable';
-  if (size > (state.device.limits.maxImmediateSize ?? 0)) return 'limit-exceeded';
-  return 'available';
+  return getImmediateDataSupport(state.device, size);
 }
 
 // Renders every layer's levels 1 and up and submits them on the state's queue. The texture must be a 2D,
@@ -765,15 +913,6 @@ export function explainWgpuImmediateData(state: WgpuRenderState, size: number): 
 export function explainWgpuSamplerLodBias(bias: number): string {
   if (!Number.isFinite(bias)) return 'invalid';
   return bias === 0 ? 'available' : 'unsupported';
-}
-
-// The descriptor's mip level count, 0 resolved to the full chain of its largest side.
-function getTextureDescriptorMipLevelCount(descriptor: Readonly<WgpuCustomTextureDescriptor>): number {
-  if (descriptor.mipLevelCount !== 0) return descriptor.mipLevelCount;
-  const { depthOrArrayLayers: layers, height, width } = descriptor;
-  return descriptor.dimension === '3d'
-    ? 1 + Math.floor(Math.log2(Math.max(1, width, height, layers)))
-    : getWgpuMipLevelCount(width, height);
 }
 
 // The first rule `descriptor` breaks on this device, in the order of WgpuCustomTextureStatus, and the
@@ -935,16 +1074,7 @@ export function setWgpuCustomDrawBlendConstant(
 // Writes aligned bytes for subsequent draws. Binding a pipeline resets its range to zero.
 export function setWgpuCustomDrawImmediates(draw: WgpuCustomDraw, offset: number, data: Uint8Array): boolean {
   const shape = getRecorder(draw)?.pipeline;
-  if (
-    !shape ||
-    !Number.isInteger(offset) ||
-    offset < 0 ||
-    offset % 4 !== 0 ||
-    !data.byteLength ||
-    data.byteLength % 4 !== 0 ||
-    offset + data.byteLength > shape.immediateSize
-  )
-    return false;
+  if (!shape || !isImmediateWriteValid(shape, offset, data)) return false;
   const encoder = getEncoder(draw);
   if (!encoder.setImmediates) return false;
   encoder.setImmediates(offset, data);
@@ -974,14 +1104,7 @@ export function setWgpuCustomDrawPipeline(draw: WgpuCustomDraw, pipeline: WgpuCu
   if (recorder === null) return false;
   const shape = pipeline.shape;
   const target = recorder.target;
-  const matches =
-    pipeline.device === recorder.device &&
-    shape.colorFormat === target.colorFormat &&
-    shape.depthStencilFormat === target.depthStencilFormat &&
-    shape.sampleCount === target.sampleCount &&
-    shape.clipped === (target.stencilReference !== 0) &&
-    (!shape.callerStencil || target.callerOwned);
-  if (!matches) return false;
+  if (!isPipelineForRecorder(recorder, pipeline)) return false;
   const encoder = getEncoder(draw);
   if (shape.immediateSize !== 0 && !encoder.setImmediates) return false;
   recorder.pipeline = shape;
@@ -989,6 +1112,147 @@ export function setWgpuCustomDrawPipeline(draw: WgpuCustomDraw, pipeline: WgpuCu
   if (!target.callerOwned) encoder.setStencilReference(target.stencilReference);
   encoder.setPipeline(pipeline.native);
   if (shape.immediateSize !== 0) encoder.setImmediates!(0, new Uint8Array(shape.immediateSize));
+  return true;
+}
+
+// Records `group` at bind group `index` into a recorder and returns true. The group must come from the
+// recorder's device, the index must be under the device's bind group limit, and `offsets` must give one offset
+// per dynamic binding, each aligned and keeping its binding inside its buffer. Otherwise returns false and
+// records nothing.
+export function setWgpuCustomDrawRecorderBindGroup(
+  recorder: WgpuCustomDrawRecorder,
+  index: number,
+  group: WgpuCustomBindGroup,
+  offsets: Readonly<Uint32Array>,
+): boolean {
+  if (group.device !== recorder.device || index >= recorder.maxBindGroups) return false;
+  if (!areDynamicOffsetsValid(group.dynamicBindings, offsets)) return false;
+  recorder.bindGroups.set(index, group.layout);
+  if (group.dynamicBindings.length === 0) recorder.dynamicGroups.delete(index);
+  else recorder.dynamicGroups.set(index, group);
+  getRecordedCommands(recorder).push({ group: group.native, index, kind: 'bindGroup', offsets: offsets.slice() });
+  return true;
+}
+
+// Records the blend constant for a recorder's later draws and returns true. A non-finite channel returns false
+// and records nothing.
+export function setWgpuCustomDrawRecorderBlendConstant(
+  recorder: WgpuCustomDrawRecorder,
+  red: number,
+  green: number,
+  blue: number,
+  alpha: number,
+): boolean {
+  if (![red, green, blue, alpha].every(Number.isFinite)) return false;
+  getRecordedCommands(recorder).push({ color: [red, green, blue, alpha], kind: 'blendConstant' });
+  return true;
+}
+
+// Records one nonempty, word-aligned write inside the bound pipeline's immediate range and returns true;
+// otherwise returns false and records nothing.
+export function setWgpuCustomDrawRecorderImmediates(
+  recorder: WgpuCustomDrawRecorder,
+  offset: number,
+  data: Uint8Array,
+): boolean {
+  const shape = recorder.pipeline;
+  if (shape === null || !isImmediateWriteValid(shape, offset, data)) return false;
+  getRecordedCommands(recorder).push({ data: data.slice(), kind: 'immediates', offset });
+  return true;
+}
+
+// Records `buffer` from `offset` as the index buffer of a recorder and returns true. The buffer must be an index
+// buffer and `offset` aligned to the format and before its end. Otherwise returns false and records nothing.
+export function setWgpuCustomDrawRecorderIndexBuffer(
+  recorder: WgpuCustomDrawRecorder,
+  buffer: WgpuBuffer,
+  format: WgpuIndexFormat,
+  offset: number,
+): boolean {
+  const alignment = format === 'uint16' ? 2 : 4;
+  if ((buffer.usage & WgpuBufferUsage.INDEX) === 0 || offset % alignment !== 0 || offset >= buffer.size) {
+    return false;
+  }
+  recorder.indexBuffer = { format, available: buffer.size - offset };
+  getRecordedCommands(recorder).push({ buffer, format, kind: 'indexBuffer', offset });
+  return true;
+}
+
+// Records `pipeline` as the pipeline of a recorder's later draws and returns true. The pipeline must come from
+// the recorder's device and match its target's formats, sample count and clip state. Otherwise returns false and
+// records nothing. A pipeline with immediates also records its immediate range reset to zero.
+export function setWgpuCustomDrawRecorderPipeline(
+  recorder: WgpuCustomDrawRecorder,
+  pipeline: WgpuCustomRenderPipeline,
+): boolean {
+  if (!isPipelineForRecorder(recorder, pipeline)) return false;
+  const shape = pipeline.shape;
+  recorder.pipeline = shape;
+  const commands = getRecordedCommands(recorder);
+  commands.push({ kind: 'pipeline', pipeline: pipeline.native });
+  if (shape.immediateSize !== 0) {
+    commands.push({ data: new Uint8Array(shape.immediateSize), kind: 'immediates', offset: 0 });
+  }
+  return true;
+}
+
+// Records a scissor rectangle in physical pixels for a recorder's later draws and returns true. It must lie
+// inside the target's extent. Otherwise returns false and records nothing.
+export function setWgpuCustomDrawRecorderScissorRect(
+  recorder: WgpuCustomDrawRecorder,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): boolean {
+  if (x < 0 || y < 0 || width < 0 || height < 0) return false;
+  if (x + width > recorder.target.width || y + height > recorder.target.height) return false;
+  getRecordedCommands(recorder).push({ height, kind: 'scissorRect', width, x, y });
+  return true;
+}
+
+// Records the stencil reference for a recorder's later draws and returns true. Only a caller-owned target owns
+// its stencil reference; a recorder for Flight's pass, or a reference outside 0 to 2^32 - 1, returns false and
+// records nothing.
+export function setWgpuCustomDrawRecorderStencilReference(
+  recorder: WgpuCustomDrawRecorder,
+  reference: number,
+): boolean {
+  if (!recorder.target.callerOwned) return false;
+  if (!Number.isInteger(reference) || reference < 0 || reference > 0xffffffff) return false;
+  getRecordedCommands(recorder).push({ kind: 'stencilReference', reference });
+  return true;
+}
+
+// Records `buffer` from `offset` at vertex buffer `slot` of a recorder and returns true. The buffer must be a
+// vertex buffer, `slot` under the device's vertex buffer limit, and `offset` a multiple of 4 before its end.
+// Otherwise returns false and records nothing.
+export function setWgpuCustomDrawRecorderVertexBuffer(
+  recorder: WgpuCustomDrawRecorder,
+  slot: number,
+  buffer: WgpuBuffer,
+  offset: number,
+): boolean {
+  if ((buffer.usage & WgpuBufferUsage.VERTEX) === 0) return false;
+  if (slot >= recorder.maxVertexBuffers || offset % 4 !== 0 || offset >= buffer.size) return false;
+  recorder.vertexBuffers.set(slot, buffer.size - offset);
+  getRecordedCommands(recorder).push({ buffer, kind: 'vertexBuffer', offset, slot });
+  return true;
+}
+
+// Records a viewport in physical pixels for a recorder's later draws and returns true. It must lie inside the
+// target's extent, with 0 <= minDepth <= maxDepth <= 1. Otherwise returns false and records nothing.
+export function setWgpuCustomDrawRecorderViewport(
+  recorder: WgpuCustomDrawRecorder,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  minDepth: number,
+  maxDepth: number,
+): boolean {
+  if (!isViewportInside(recorder.target, x, y, width, height, minDepth, maxDepth)) return false;
+  getRecordedCommands(recorder).push({ height, kind: 'viewport', maxDepth, minDepth, width, x, y });
   return true;
 }
 
@@ -1047,14 +1311,161 @@ export function setWgpuCustomDrawViewport(
   maxDepth: number,
 ): boolean {
   const recorder = getRecorder(draw);
-  if (recorder === null) return false;
-  const target = recorder.target;
-  const inside =
-    x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= target.width && y + height <= target.height;
-  const depths = minDepth >= 0 && maxDepth <= 1 && minDepth <= maxDepth;
-  if (!inside || !depths) return false;
+  if (recorder === null || !isViewportInside(recorder.target, x, y, width, height, minDepth, maxDepth)) return false;
   getEncoder(draw).setViewport(x, y, width, height, minDepth, maxDepth);
   return true;
+}
+
+// A recorder with nothing bound, checking commands against `device`'s limits and `target`.
+function createRecorder(device: WgpuDevice, target: Readonly<WgpuCustomDrawTarget>): WgpuCustomDrawRecorder {
+  return {
+    bindGroups: new Map(),
+    device,
+    dynamicGroups: new Map(),
+    indexBuffer: null,
+    maxBindGroups: device.limits.maxBindGroups,
+    maxVertexBuffers: device.limits.maxVertexBuffers,
+    pipeline: null,
+    target: { ...target },
+    vertexBuffers: new Map(),
+  };
+}
+
+// Encodes one recorded command, already checked when it was recorded.
+function encodeRecordedCommand(encoder: WgpuRenderPassEncoder, command: Readonly<WgpuRecordedCommand>): void {
+  switch (command.kind) {
+    case 'bindGroup':
+      encoder.setBindGroup(command.index, command.group, command.offsets);
+      return;
+    case 'blendConstant':
+      encoder.setBlendConstant?.(command.color);
+      return;
+    case 'draw':
+      encoder.draw(command.vertexCount, command.instanceCount, command.firstVertex, command.firstInstance);
+      return;
+    case 'drawIndexed':
+      encoder.drawIndexed(
+        command.indexCount,
+        command.instanceCount,
+        command.firstIndex,
+        command.baseVertex,
+        command.firstInstance,
+      );
+      return;
+    case 'immediates':
+      encoder.setImmediates?.(command.offset, command.data);
+      return;
+    case 'indexBuffer':
+      encoder.setIndexBuffer(command.buffer, command.format, command.offset);
+      return;
+    case 'pipeline':
+      encoder.setPipeline(command.pipeline);
+      return;
+    case 'scissorRect':
+      encoder.setScissorRect(command.x, command.y, command.width, command.height);
+      return;
+    case 'stencilReference':
+      encoder.setStencilReference(command.reference);
+      return;
+    case 'vertexBuffer':
+      encoder.setVertexBuffer(command.slot, command.buffer, command.offset);
+      return;
+    case 'viewport':
+      encoder.setViewport(command.x, command.y, command.width, command.height, command.minDepth, command.maxDepth);
+      return;
+  }
+}
+
+// Why a device refuses an immediate range of `size` bytes, or 'available'; zero needs no feature.
+function getImmediateDataSupport(device: WgpuDevice, size: number): string {
+  if (!Number.isInteger(size) || size < 0 || size > 0xffffffff) return 'invalid-size';
+  if (size % 4 !== 0) return 'unaligned-size';
+  if (size === 0) return 'available';
+  if (!device.features.has('immediates')) return 'feature-unavailable';
+  if (size > (device.limits.maxImmediateSize ?? 0)) return 'limit-exceeded';
+  return 'available';
+}
+
+// The commands a recorder holds, created on the first one.
+function getRecordedCommands(recorder: WgpuCustomDrawRecorder): WgpuRecordedCommand[] {
+  let commands = _recordedCommands.get(recorder);
+  if (commands === undefined) {
+    commands = [];
+    _recordedCommands.set(recorder, commands);
+  }
+  return commands;
+}
+
+// Whether a write of `data` at `offset` is nonempty, word-aligned and inside the pipeline's immediate range.
+function isImmediateWriteValid(shape: Readonly<WgpuCustomPipelineShape>, offset: number, data: Uint8Array): boolean {
+  if (!Number.isInteger(offset) || offset < 0 || offset % 4 !== 0) return false;
+  return data.byteLength !== 0 && data.byteLength % 4 === 0 && offset + data.byteLength <= shape.immediateSize;
+}
+
+// Whether `pipeline` comes from the recorder's device and matches its target's formats, sample count and clip.
+function isPipelineForRecorder(
+  recorder: Readonly<WgpuCustomDrawRecorder>,
+  pipeline: Readonly<WgpuCustomRenderPipeline>,
+): boolean {
+  const shape = pipeline.shape;
+  const target = recorder.target;
+  return (
+    pipeline.device === recorder.device &&
+    shape.colorFormat === target.colorFormat &&
+    shape.depthStencilFormat === target.depthStencilFormat &&
+    shape.sampleCount === target.sampleCount &&
+    shape.clipped === (target.stencilReference !== 0) &&
+    (!shape.callerStencil || target.callerOwned)
+  );
+}
+
+// Whether two draw targets have one shape and clip, so commands checked against one are valid in the other.
+function isSameDrawTarget(a: Readonly<WgpuCustomDrawTarget>, b: Readonly<WgpuCustomDrawTarget>): boolean {
+  return (
+    a.callerOwned === b.callerOwned &&
+    a.colorFormat === b.colorFormat &&
+    a.depthStencilFormat === b.depthStencilFormat &&
+    a.height === b.height &&
+    a.sampleCount === b.sampleCount &&
+    a.stencilReference === b.stencilReference &&
+    a.width === b.width
+  );
+}
+
+// Whether a viewport lies inside `target` with 0 <= minDepth <= maxDepth <= 1.
+function isViewportInside(
+  target: Readonly<WgpuCustomDrawTarget>,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  minDepth: number,
+  maxDepth: number,
+): boolean {
+  const inside =
+    x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= target.width && y + height <= target.height;
+  return inside && minDepth >= 0 && maxDepth <= 1 && minDepth <= maxDepth;
+}
+
+// Before range `index` of a recorded batch, records a rebind of each dynamic group at that range's offsets.
+function recordDynamicOffsets(
+  recorder: WgpuCustomDrawRecorder,
+  dynamicOffsets: Readonly<Uint32Array>,
+  index: number,
+): void {
+  if (dynamicOffsets.length === 0) return;
+  const commands = getRecordedCommands(recorder);
+  let at = index * getDynamicOffsetCount(recorder);
+  for (const [group, bound] of getSortedDynamicGroups(recorder)) {
+    const count = bound.dynamicBindings.length;
+    commands.push({
+      group: bound.native,
+      index: group,
+      kind: 'bindGroup',
+      offsets: dynamicOffsets.slice(at, at + count),
+    });
+    at += count;
+  }
 }
 
 function appendLayoutEntry(
@@ -1620,3 +2031,19 @@ const TEXEL_BYTE_SIZES: readonly (readonly [prefix: string, size: number])[] = [
   ['r16', 2],
   ['r8', 1],
 ];
+
+// One command a detached recorder holds, encoded as it was recorded.
+type WgpuRecordedCommand =
+  | { kind: 'bindGroup'; group: WgpuBindGroup; index: number; offsets: Uint32Array }
+  | { kind: 'blendConstant'; color: [red: number, green: number, blue: number, alpha: number] }
+  | ({ kind: 'draw' } & WgpuCustomDrawRange)
+  | ({ kind: 'drawIndexed' } & WgpuCustomIndexedDrawRange)
+  | { kind: 'immediates'; data: Uint8Array; offset: number }
+  | { kind: 'indexBuffer'; buffer: WgpuBuffer; format: WgpuIndexFormat; offset: number }
+  | { kind: 'pipeline'; pipeline: WgpuRenderPipeline }
+  | { kind: 'scissorRect'; height: number; width: number; x: number; y: number }
+  | { kind: 'stencilReference'; reference: number }
+  | { kind: 'vertexBuffer'; buffer: WgpuBuffer; offset: number; slot: number }
+  | { kind: 'viewport'; height: number; maxDepth: number; minDepth: number; width: number; x: number; y: number };
+
+const _recordedCommands = new WeakMap<WgpuCustomDrawRecorder, WgpuRecordedCommand[]>();

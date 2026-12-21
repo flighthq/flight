@@ -1,4 +1,5 @@
 import type {
+  WgpuCustomDrawRecorder,
   WgpuCustomTextureDescriptor,
   WgpuBuffer,
   WgpuCustomBindGroup,
@@ -7,6 +8,7 @@ import type {
   WgpuCustomIndexedDrawRange,
   WgpuCustomRenderPipelineDescriptor,
   WgpuCustomRenderTarget,
+  WgpuRenderPassEncoder,
   WgpuRenderState,
   WgpuTexture,
   WgpuTextureFormat,
@@ -84,6 +86,24 @@ import {
   setWgpuTextureDescriptorMipLevelCount,
   writeWgpuBuffer,
   writeWgpuTexture,
+  createWgpuCustomDrawRecorder,
+  createWgpuCustomDrawRecorderRenderPipeline,
+  createWgpuCustomRenderTargetRecorder,
+  drawWgpuCustomDrawRecorder,
+  drawWgpuCustomDrawRecorderBatch,
+  drawWgpuCustomDrawRecorderIndexed,
+  drawWgpuCustomDrawRecorderIndexedBatch,
+  drawWgpuCustomDrawRecorderTriangles,
+  encodeWgpuCustomDrawRecorder,
+  setWgpuCustomDrawRecorderBindGroup,
+  setWgpuCustomDrawRecorderBlendConstant,
+  setWgpuCustomDrawRecorderImmediates,
+  setWgpuCustomDrawRecorderIndexBuffer,
+  setWgpuCustomDrawRecorderPipeline,
+  setWgpuCustomDrawRecorderScissorRect,
+  setWgpuCustomDrawRecorderStencilReference,
+  setWgpuCustomDrawRecorderVertexBuffer,
+  setWgpuCustomDrawRecorderViewport,
 } from './wgpuCustomDrawResources.ts';
 import type { WgpuCustomDraw } from './wgpuRenderPass.ts';
 import {
@@ -146,6 +166,43 @@ function bindQuad(draw: WgpuCustomDraw, state: WgpuRenderState): WgpuBuffer {
   expect(setWgpuCustomDrawBindGroup(draw, 0, uniformGroup(state, layout, uniform), new Uint32Array())).toBe(true);
   expect(setWgpuCustomDrawVertexBuffer(draw, 0, vertices, 0)).toBe(true);
   return vertices;
+}
+
+// Records into a recorder created from one custom draw on a 32x16 texture target, then encodes it into a second
+// draw on the same pass, spying on that pass's encoder. Returns whether the encode took the recording.
+async function recordAndEncode(
+  record: (recorder: WgpuCustomDrawRecorder, state: WgpuRenderState) => void,
+  check: (pass: WgpuRenderPassEncoder) => void = () => {},
+): Promise<boolean> {
+  const state = await createWgpuRenderStateForTest();
+  const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 16));
+  const first = beginWgpuCustomDraw(state)!;
+  const recorder = createWgpuCustomDrawRecorder(first)!;
+  endWgpuCustomDraw(first);
+  record(recorder, state);
+  const draw = beginWgpuCustomDraw(state)!;
+  const encoder = getWgpuRenderStateRuntime(state).renderPass!;
+  for (const method of ['draw', 'drawIndexed', 'setBindGroup', 'setPipeline', 'setStencilReference'] as const) {
+    vi.spyOn(encoder, method);
+  }
+  const encoded = encodeWgpuCustomDrawRecorder(draw, recorder);
+  check(encoder);
+  endWgpuCustomDraw(draw);
+  endWgpuRenderPass(pass);
+  return encoded;
+}
+
+// Records a pipeline, its uniform group and a 48-byte vertex buffer, like bindQuad; with `dynamic` the uniform
+// binding is dynamic over a 768-byte buffer, so each draw can read it at offset 0, 256 or 512.
+function recordQuad(recorder: WgpuCustomDrawRecorder, state: WgpuRenderState, dynamic = false): void {
+  const layout = uniformLayout(state, dynamic);
+  const uniform = createWgpuBuffer(state, dynamic ? 768 : 16, WgpuCustomBufferUsage.UNIFORM)!;
+  const vertices = createWgpuBuffer(state, 48, WgpuCustomBufferUsage.VERTEX)!;
+  const pipeline = createWgpuCustomDrawRecorderRenderPipeline(recorder, quadDescriptor(state, layout))!;
+  const offsets = dynamic ? new Uint32Array([0]) : new Uint32Array();
+  expect(setWgpuCustomDrawRecorderPipeline(recorder, pipeline)).toBe(true);
+  expect(setWgpuCustomDrawRecorderBindGroup(recorder, 0, uniformGroup(state, layout, uniform), offsets)).toBe(true);
+  expect(setWgpuCustomDrawRecorderVertexBuffer(recorder, 0, vertices, 0)).toBe(true);
 }
 
 describe('appendWgpuBindGroupBuffer', () => {
@@ -406,6 +463,32 @@ describe('createWgpuBuffer', () => {
   });
 });
 
+describe('createWgpuCustomDrawRecorder', () => {
+  it("checks commands against the draw's target and refuses an ended draw", async () => {
+    await withDraw((draw) => {
+      const recorder = createWgpuCustomDrawRecorder(draw)!;
+      expect(recorder.target).toMatchObject({ height: 16, width: 32 });
+      expect(setWgpuCustomDrawRecorderScissorRect(recorder, 0, 0, 32, 16)).toBe(true);
+      expect(setWgpuCustomDrawRecorderScissorRect(recorder, 0, 0, 33, 16)).toBe(false);
+      endWgpuCustomDraw(draw);
+      expect(createWgpuCustomDrawRecorder(draw)).toBeNull();
+    });
+  });
+});
+
+describe('createWgpuCustomDrawRecorderRenderPipeline', () => {
+  it("matches the recorder's target and refuses a layout from another device", async () => {
+    await withDraw((draw, state) => {
+      const recorder = createWgpuCustomDrawRecorder(draw)!;
+      const layout = uniformLayout(state);
+      const pipeline = createWgpuCustomDrawRecorderRenderPipeline(recorder, quadDescriptor(state, layout))!;
+      expect(pipeline.shape).toMatchObject({ colorFormat: recorder.target.colorFormat, clipped: false });
+      const foreign = { ...layout, device: {} } as WgpuCustomBindGroupLayout;
+      expect(createWgpuCustomDrawRecorderRenderPipeline(recorder, quadDescriptor(state, foreign))).toBeNull();
+    });
+  });
+});
+
 describe('createWgpuCustomDrawRenderPipeline', () => {
   it('builds for the draw target and clip, and refuses a foreign layout or an ended draw', async () => {
     const other = await createWgpuRenderStateForTest();
@@ -467,6 +550,22 @@ describe('createWgpuCustomRenderTarget', () => {
     ] as const) {
       expect(createWgpuCustomRenderTarget(state, c, d, r)).toBeNull();
     }
+  });
+});
+
+describe('createWgpuCustomRenderTargetRecorder', () => {
+  it('records for a caller target and encodes into a draw on it', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const target = stencilTarget(state);
+    const recorder = createWgpuCustomRenderTargetRecorder(state, target)!;
+    expect(recorder.target.callerOwned).toBe(true);
+    expect(setWgpuCustomDrawRecorderStencilReference(recorder, 5)).toBe(true);
+    const draw = beginWgpuCustomRenderTargetDraw(state, target)!;
+    const set = vi.spyOn(draw.encoder!, 'setStencilReference');
+    expect(encodeWgpuCustomDrawRecorder(draw, recorder)).toBe(true);
+    expect(set.mock.calls).toEqual([[5]]);
+    endWgpuCustomRenderTargetDraw(draw);
+    expect(createWgpuCustomRenderTargetRecorder(state, { ...target, device: {} } as WgpuCustomRenderTarget)).toBeNull();
   });
 });
 
@@ -655,6 +754,96 @@ describe('drawWgpuCustomBatch', () => {
   });
 });
 
+describe('drawWgpuCustomDrawRecorder', () => {
+  it('records only draws the recorded state covers and draws them when encoded', async () => {
+    const encoded = await recordAndEncode(
+      (recorder, state) => {
+        expect(drawWgpuCustomDrawRecorder(recorder, 6, 1, 0, 0)).toBe(false);
+        recordQuad(recorder, state);
+        expect(drawWgpuCustomDrawRecorder(recorder, 7, 1, 0, 0)).toBe(false);
+        expect(drawWgpuCustomDrawRecorder(recorder, 6, 1, 0, 0)).toBe(true);
+      },
+      (pass) => expect(vi.mocked(pass.draw).mock.calls).toEqual([[6, 1, 0, 0]]),
+    );
+    expect(encoded).toBe(true);
+  });
+});
+
+describe('drawWgpuCustomDrawRecorderBatch', () => {
+  it("records every range, rebinding the dynamic group at each range's offsets", async () => {
+    await recordAndEncode(
+      (recorder, state) => {
+        recordQuad(recorder, state, true);
+        expect(drawWgpuCustomDrawRecorderBatch(recorder, drawRanges([6, 7]), new Uint32Array([0, 0]))).toBe(false);
+        expect(drawWgpuCustomDrawRecorderBatch(recorder, drawRanges([6, 3]), new Uint32Array([0]))).toBe(false);
+        expect(drawWgpuCustomDrawRecorderBatch(recorder, drawRanges([6, 3]), new Uint32Array([0, 256]))).toBe(true);
+      },
+      (pass) => {
+        expect(vi.mocked(pass.draw).mock.calls).toEqual([
+          [6, 1, 0, 0],
+          [3, 1, 0, 0],
+        ]);
+        // The bind group recorded with its own offset, then one rebind per range.
+        expect(vi.mocked(pass.setBindGroup).mock.calls.map((call) => [...(call[2] as Uint32Array)])).toEqual([
+          [0],
+          [0],
+          [256],
+        ]);
+      },
+    );
+  });
+});
+
+describe('drawWgpuCustomDrawRecorderIndexed', () => {
+  it('needs an index buffer that holds every index read', async () => {
+    await recordAndEncode(
+      (recorder, state) => {
+        recordQuad(recorder, state);
+        const indices = createWgpuBuffer(state, 12, WgpuCustomBufferUsage.INDEX)!;
+        expect(drawWgpuCustomDrawRecorderIndexed(recorder, 6, 1, 0, 0, 0)).toBe(false);
+        expect(setWgpuCustomDrawRecorderIndexBuffer(recorder, indices, 'uint16', 0)).toBe(true);
+        expect(drawWgpuCustomDrawRecorderIndexed(recorder, 7, 1, 0, 0, 0)).toBe(false);
+        expect(drawWgpuCustomDrawRecorderIndexed(recorder, 6, 1, 0, -1, 0)).toBe(true);
+      },
+      (pass) => expect(vi.mocked(pass.drawIndexed).mock.calls).toEqual([[6, 1, 0, -1, 0]]),
+    );
+  });
+});
+
+describe('drawWgpuCustomDrawRecorderIndexedBatch', () => {
+  it('records each index range checked against the bound index buffer', async () => {
+    await recordAndEncode(
+      (recorder, state) => {
+        recordQuad(recorder, state, true);
+        const indices = createWgpuBuffer(state, 12, WgpuCustomBufferUsage.INDEX)!;
+        expect(drawWgpuCustomDrawRecorderIndexedBatch(recorder, indexedRanges([3]), new Uint32Array())).toBe(false);
+        expect(setWgpuCustomDrawRecorderIndexBuffer(recorder, indices, 'uint32', 0)).toBe(true);
+        const ranges = indexedRanges([3, 4]);
+        expect(drawWgpuCustomDrawRecorderIndexedBatch(recorder, ranges, new Uint32Array([0, 256]))).toBe(false);
+        expect(drawWgpuCustomDrawRecorderIndexedBatch(recorder, indexedRanges([3, 3]), new Uint32Array())).toBe(true);
+      },
+      (pass) => expect(pass.drawIndexed).toHaveBeenCalledTimes(2),
+    );
+  });
+});
+
+describe('drawWgpuCustomDrawRecorderTriangles', () => {
+  it('records a multiple of three vertices and replaces the bound pipeline', async () => {
+    await recordAndEncode(
+      (recorder, state) => {
+        recordQuad(recorder, state);
+        expect(drawWgpuCustomDrawRecorderTriangles(recorder, '', 4)).toBe(false);
+        expect(drawWgpuCustomDrawRecorderTriangles(recorder, '', 3)).toBe(true);
+        expect(drawWgpuCustomDrawRecorder(recorder, 6, 1, 0, 0)).toBe(false);
+      },
+      (pass) => {
+        expect(vi.mocked(pass.draw).mock.calls).toEqual([[3, 1, 0, 0]]);
+        expect(pass.setPipeline).toHaveBeenCalledTimes(2);
+      },
+    );
+  });
+});
+
 describe('drawWgpuCustomIndexed', () => {
   it('needs an index buffer that holds every index read', async () => {
     await withDraw((draw, state) => {
@@ -697,6 +886,45 @@ describe('drawWgpuCustomTriangles', () => {
       expect(encode).toHaveBeenLastCalledWith(3, 1, 0, 0);
       expect(drawWgpuCustom(draw, 6, 1, 0, 0)).toBe(false);
     });
+  });
+});
+
+describe('encodeWgpuCustomDrawRecorder', () => {
+  it("encodes in order under the clip's stencil reference and empties the recording", async () => {
+    const state = await createWgpuRenderStateForTest();
+    const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 16));
+    const draw = beginWgpuCustomDraw(state)!;
+    const recorder = createWgpuCustomDrawRecorder(draw)!;
+    recordQuad(recorder, state);
+    expect(drawWgpuCustomDrawRecorder(recorder, 6, 1, 0, 0)).toBe(true);
+    const encoder = getWgpuRenderStateRuntime(state).renderPass!;
+    const order: string[] = [];
+    for (const method of ['draw', 'setBindGroup', 'setPipeline', 'setStencilReference', 'setVertexBuffer'] as const) {
+      vi.spyOn(encoder, method).mockImplementation((() => order.push(method)) as never);
+    }
+    expect(encodeWgpuCustomDrawRecorder(draw, recorder)).toBe(true);
+    expect(order).toEqual(['setStencilReference', 'setPipeline', 'setBindGroup', 'setVertexBuffer', 'draw']);
+    expect(encodeWgpuCustomDrawRecorder(draw, recorder)).toBe(true);
+    expect(order).toHaveLength(5);
+    endWgpuCustomDraw(draw);
+    endWgpuRenderPass(pass);
+  });
+
+  it('encodes nothing into a draw on another target shape', async () => {
+    const state = await createWgpuRenderStateForTest();
+    const pass = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 32, 16));
+    const first = beginWgpuCustomDraw(state)!;
+    const recorder = createWgpuCustomDrawRecorder(first)!;
+    endWgpuCustomDraw(first);
+    endWgpuRenderPass(pass);
+    expect(setWgpuCustomDrawRecorderScissorRect(recorder, 0, 0, 4, 4)).toBe(true);
+    const other = beginWgpuRenderPass(state, createWgpuTextureRenderTarget(state, 64, 16));
+    const draw = beginWgpuCustomDraw(state)!;
+    const scissor = vi.spyOn(getWgpuRenderStateRuntime(state).renderPass!, 'setScissorRect');
+    expect(encodeWgpuCustomDrawRecorder(draw, recorder)).toBe(false);
+    expect(scissor).not.toHaveBeenCalled();
+    endWgpuCustomDraw(draw);
+    endWgpuRenderPass(other);
   });
 });
 
@@ -934,6 +1162,130 @@ describe('setWgpuCustomDrawPipeline', () => {
     endWgpuCustomDraw(draw);
     getWgpuRenderStateRuntime(state).currentMaskDepth = 0;
     endWgpuRenderPass(pass);
+  });
+});
+
+describe('setWgpuCustomDrawRecorderBindGroup', () => {
+  it('needs a group from the device under the limit with one valid offset per dynamic binding', async () => {
+    await withDraw((draw, state) => {
+      const recorder = createWgpuCustomDrawRecorder(draw)!;
+      const layout = uniformLayout(state, true);
+      const group = uniformGroup(state, layout, createWgpuBuffer(state, 768, WgpuCustomBufferUsage.UNIFORM)!);
+      expect(setWgpuCustomDrawRecorderBindGroup(recorder, 0, group, new Uint32Array())).toBe(false);
+      expect(setWgpuCustomDrawRecorderBindGroup(recorder, 0, group, new Uint32Array([4]))).toBe(false);
+      expect(setWgpuCustomDrawRecorderBindGroup(recorder, recorder.maxBindGroups, group, new Uint32Array([0]))).toBe(
+        false,
+      );
+      expect(setWgpuCustomDrawRecorderBindGroup(recorder, 0, group, new Uint32Array([256]))).toBe(true);
+      expect(recorder.bindGroups.get(0)).toBe(layout);
+    });
+  });
+});
+
+describe('setWgpuCustomDrawRecorderBlendConstant', () => {
+  it('records a finite constant and refuses a non-finite channel', async () => {
+    await recordAndEncode((recorder) => {
+      expect(setWgpuCustomDrawRecorderBlendConstant(recorder, 0, Number.NaN, 0, 1)).toBe(false);
+      expect(setWgpuCustomDrawRecorderBlendConstant(recorder, 0.5, 0.25, 1, 0.75)).toBe(true);
+    });
+  });
+});
+
+describe('setWgpuCustomDrawRecorderImmediates', () => {
+  it("needs a word-aligned write inside the bound pipeline's immediate range", async () => {
+    await withDraw((draw, state) => {
+      const recorder = createWgpuCustomDrawRecorder(draw)!;
+      expect(setWgpuCustomDrawRecorderImmediates(recorder, 0, new Uint8Array(4))).toBe(false);
+      recorder.pipeline = {
+        ...createWgpuCustomDrawRecorderRenderPipeline(recorder, quadDescriptor(state, uniformLayout(state)))!.shape,
+        immediateSize: 8,
+      };
+      expect(setWgpuCustomDrawRecorderImmediates(recorder, 4, new Uint8Array(4))).toBe(true);
+      expect(setWgpuCustomDrawRecorderImmediates(recorder, 2, new Uint8Array(4))).toBe(false);
+      expect(setWgpuCustomDrawRecorderImmediates(recorder, 4, new Uint8Array(8))).toBe(false);
+      expect(setWgpuCustomDrawRecorderImmediates(recorder, 0, new Uint8Array(0))).toBe(false);
+    });
+  });
+});
+
+describe('setWgpuCustomDrawRecorderIndexBuffer', () => {
+  it('needs an index buffer and an aligned offset before its end', async () => {
+    await withDraw((draw, state) => {
+      const recorder = createWgpuCustomDrawRecorder(draw)!;
+      const indices = createWgpuBuffer(state, 12, WgpuCustomBufferUsage.INDEX)!;
+      const vertices = createWgpuBuffer(state, 12, WgpuCustomBufferUsage.VERTEX)!;
+      expect(setWgpuCustomDrawRecorderIndexBuffer(recorder, vertices, 'uint16', 0)).toBe(false);
+      expect(setWgpuCustomDrawRecorderIndexBuffer(recorder, indices, 'uint32', 2)).toBe(false);
+      expect(setWgpuCustomDrawRecorderIndexBuffer(recorder, indices, 'uint16', 12)).toBe(false);
+      expect(setWgpuCustomDrawRecorderIndexBuffer(recorder, indices, 'uint16', 2)).toBe(true);
+      expect(recorder.indexBuffer).toEqual({ available: 10, format: 'uint16' });
+    });
+  });
+});
+
+describe('setWgpuCustomDrawRecorderPipeline', () => {
+  it("needs a pipeline matching the recorder's target and device", async () => {
+    await withDraw((draw, state) => {
+      const recorder = createWgpuCustomDrawRecorder(draw)!;
+      const pipeline = createWgpuCustomDrawRecorderRenderPipeline(
+        recorder,
+        quadDescriptor(state, uniformLayout(state)),
+      )!;
+      expect(setWgpuCustomDrawRecorderPipeline(recorder, { ...pipeline, device: {} } as typeof pipeline)).toBe(false);
+      expect(
+        setWgpuCustomDrawRecorderPipeline(recorder, { ...pipeline, shape: { ...pipeline.shape, sampleCount: 4 } }),
+      ).toBe(false);
+      expect(setWgpuCustomDrawRecorderPipeline(recorder, pipeline)).toBe(true);
+      expect(recorder.pipeline).toBe(pipeline.shape);
+    });
+  });
+});
+
+describe('setWgpuCustomDrawRecorderScissorRect', () => {
+  it("records a rectangle inside the target's extent", async () => {
+    await recordAndEncode((recorder) => {
+      expect(setWgpuCustomDrawRecorderScissorRect(recorder, 30, 0, 4, 4)).toBe(false);
+      expect(setWgpuCustomDrawRecorderScissorRect(recorder, -1, 0, 4, 4)).toBe(false);
+      expect(setWgpuCustomDrawRecorderScissorRect(recorder, 2, 3, 4, 5)).toBe(true);
+    });
+  });
+});
+
+describe('setWgpuCustomDrawRecorderStencilReference', () => {
+  it("refuses Flight's clip reference and a reference outside 32 bits", async () => {
+    await recordAndEncode((recorder) => {
+      expect(setWgpuCustomDrawRecorderStencilReference(recorder, 1)).toBe(false);
+    });
+    const state = await createWgpuRenderStateForTest();
+    const recorder = createWgpuCustomRenderTargetRecorder(state, stencilTarget(state))!;
+    expect(setWgpuCustomDrawRecorderStencilReference(recorder, -1)).toBe(false);
+    expect(setWgpuCustomDrawRecorderStencilReference(recorder, 2 ** 32)).toBe(false);
+    expect(setWgpuCustomDrawRecorderStencilReference(recorder, 3)).toBe(true);
+  });
+});
+
+describe('setWgpuCustomDrawRecorderVertexBuffer', () => {
+  it('needs a vertex buffer, a slot under the limit and an aligned offset before its end', async () => {
+    await withDraw((draw, state) => {
+      const recorder = createWgpuCustomDrawRecorder(draw)!;
+      const vertices = createWgpuBuffer(state, 16, WgpuCustomBufferUsage.VERTEX)!;
+      const uniform = createWgpuBuffer(state, 16, WgpuCustomBufferUsage.UNIFORM)!;
+      expect(setWgpuCustomDrawRecorderVertexBuffer(recorder, 0, uniform, 0)).toBe(false);
+      expect(setWgpuCustomDrawRecorderVertexBuffer(recorder, 0, vertices, 2)).toBe(false);
+      expect(setWgpuCustomDrawRecorderVertexBuffer(recorder, recorder.maxVertexBuffers, vertices, 0)).toBe(false);
+      expect(setWgpuCustomDrawRecorderVertexBuffer(recorder, 1, vertices, 4)).toBe(true);
+      expect(recorder.vertexBuffers.get(1)).toBe(12);
+    });
+  });
+});
+
+describe('setWgpuCustomDrawRecorderViewport', () => {
+  it('needs a viewport inside the target with ordered depths in 0 to 1', async () => {
+    await recordAndEncode((recorder) => {
+      expect(setWgpuCustomDrawRecorderViewport(recorder, 0, 0, 33, 16, 0, 1)).toBe(false);
+      expect(setWgpuCustomDrawRecorderViewport(recorder, 0, 0, 8, 6, 0.8, 0.2)).toBe(false);
+      expect(setWgpuCustomDrawRecorderViewport(recorder, 1, 2, 8, 6, 0.25, 0.75)).toBe(true);
+    });
   });
 });
 

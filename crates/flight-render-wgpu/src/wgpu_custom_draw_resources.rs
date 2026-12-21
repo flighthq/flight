@@ -299,7 +299,6 @@ pub fn create_wgpu_buffer(state: &WgpuRenderState, size: u64, usage: u32) -> Opt
 /// Creates a detached recorder for the draw's device and target. Commands recorded into it are
 /// checked as they are recorded and encoded by `encode_wgpu_custom_draw_recorder`, into this draw or
 /// a later one on the same target and clip.
-// flight-lint: allow(conform-extra) the C bridge keeps a detached recorder because C cannot hold the draw's borrow between calls
 pub fn create_wgpu_custom_draw_recorder(draw: &WgpuCustomDraw<'_>) -> WgpuCustomDrawRecorder {
     let state = crate::wgpu_render_pass::get_wgpu_custom_draw_state(draw);
     let native = get_wgpu_render_state_native_device(state);
@@ -324,7 +323,6 @@ pub fn create_wgpu_custom_draw_recorder(draw: &WgpuCustomDraw<'_>) -> WgpuCustom
 /// clip the draw sits inside when it is clipped. The module and layouts must come from the
 /// recorder's device and the entry points must exist. A layout from another device, invalid entry
 /// points or vertex layout, a device validation error or a contained panic returns `None`.
-// flight-lint: allow(conform-extra) the C bridge creates pipelines through its detached recorder
 pub fn create_wgpu_custom_draw_recorder_render_pipeline(
     recorder: &WgpuCustomDrawRecorder,
     descriptor: &WgpuCustomRenderPipelineDescriptor,
@@ -536,7 +534,6 @@ pub fn create_wgpu_custom_render_target(
 
 /// Creates a detached recorder for draws into `target`, encoded when a caller-owned target draw
 /// ends. A target made on another device returns `None`.
-// flight-lint: allow(conform-extra) the C bridge records caller target draws before their pass opens
 pub fn create_wgpu_custom_render_target_recorder(
     state: &WgpuRenderState,
     target: &WgpuCustomRenderTarget,
@@ -1206,7 +1203,6 @@ pub fn draw_wgpu_custom_batch(
 /// group of the matching layout set at every index the pipeline's layout uses, and a vertex buffer
 /// bound at every slot it reads, large enough for the vertices or instances it steps through.
 /// Otherwise returns false and records nothing.
-// flight-lint: allow(conform-extra) the detached form of draw_wgpu_custom the C bridge records through
 pub fn draw_wgpu_custom_draw_recorder(
     recorder: &mut WgpuCustomDrawRecorder,
     vertex_count: u32,
@@ -1229,7 +1225,6 @@ pub fn draw_wgpu_custom_draw_recorder(
 
 /// Records a batch of non-indexed draws for `draw_wgpu_custom_batch` and returns true; a batch it
 /// refuses records nothing and returns false.
-// flight-lint: allow(conform-extra) the detached form of draw_wgpu_custom_batch the C bridge records through
 // flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the C range and offset arrays
 pub fn draw_wgpu_custom_draw_recorder_batch(
     recorder: &mut WgpuCustomDrawRecorder,
@@ -1253,7 +1248,6 @@ pub fn draw_wgpu_custom_draw_recorder_batch(
 /// into a recorder and returns true. Besides the checks of `draw_wgpu_custom_draw_recorder`, an
 /// index buffer must be bound that holds every index read. Otherwise returns false and records
 /// nothing.
-// flight-lint: allow(conform-extra) the detached form of draw_wgpu_custom_indexed the C bridge records through
 pub fn draw_wgpu_custom_draw_recorder_indexed(
     recorder: &mut WgpuCustomDrawRecorder,
     index_count: u32,
@@ -1278,7 +1272,6 @@ pub fn draw_wgpu_custom_draw_recorder_indexed(
 
 /// Records a batch of indexed draws for `draw_wgpu_custom_indexed_batch` and returns true; a batch it
 /// refuses records nothing and returns false.
-// flight-lint: allow(conform-extra) the detached form of draw_wgpu_custom_indexed_batch the C bridge records through
 // flight-lint: allow(conform-array) D17 borrowed slices are the native zero-copy analogue of the C range and offset arrays
 pub fn draw_wgpu_custom_draw_recorder_indexed_batch(
     recorder: &mut WgpuCustomDrawRecorder,
@@ -1303,7 +1296,6 @@ pub fn draw_wgpu_custom_draw_recorder_indexed_batch(
 /// and `fs_main`, computes vertices from `vertex_index`, and uses no bindings or vertex buffers.
 /// The pipeline replaces the bound one. A `vertex_count` that is not a positive multiple of three,
 /// invalid WGSL or a contained panic returns false and records nothing.
-// flight-lint: allow(conform-extra) the detached form of draw_wgpu_custom_triangles the C bridge records through
 pub fn draw_wgpu_custom_draw_recorder_triangles(
     recorder: &mut WgpuCustomDrawRecorder,
     wgsl: &str,
@@ -1491,7 +1483,6 @@ fn encode_commands(
 /// Encodes a detached recorder's commands into the draw's pass, in order and under the clip's
 /// stencil reference, and empties it. A recorder built for another target shape or clip, or for
 /// another device, returns false and encodes nothing.
-// flight-lint: allow(conform-extra) the C bridge encodes its detached recorder when the draw ends
 pub fn encode_wgpu_custom_draw_recorder(
     draw: &mut WgpuCustomDraw<'_>,
     recorder: &mut WgpuCustomDrawRecorder,
@@ -2103,7 +2094,6 @@ pub fn set_wgpu_custom_draw_pipeline(
 /// from the recorder's device, the index must be under the device's bind group limit, and `offsets`
 /// must give one offset per dynamic buffer binding in binding order, each aligned and keeping its
 /// range inside its buffer. Otherwise returns false and records nothing.
-// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_bind_group the C bridge records through
 pub fn set_wgpu_custom_draw_recorder_bind_group(
     recorder: &mut WgpuCustomDrawRecorder,
     index: u32,
@@ -2135,7 +2125,6 @@ pub fn set_wgpu_custom_draw_recorder_bind_group(
 
 /// Records the blend constant for a recorder's later draws and returns true. A non-finite channel
 /// returns false and records nothing.
-// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_blend_constant the C bridge records through
 // flight-lint: allow(f64) the blend constant is a wgpu::Color, whose channels are f64
 pub fn set_wgpu_custom_draw_recorder_blend_constant(
     recorder: &mut WgpuCustomDrawRecorder,
@@ -2162,7 +2151,6 @@ pub fn set_wgpu_custom_draw_recorder_blend_constant(
 }
 
 /// Copies one nonempty, word-aligned write inside the current pipeline's immediate range.
-// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_immediates the C bridge records through
 pub fn set_wgpu_custom_draw_recorder_immediates(
     recorder: &mut WgpuCustomDrawRecorder,
     offset: u32,
@@ -2187,7 +2175,6 @@ pub fn set_wgpu_custom_draw_recorder_immediates(
 /// Records `buffer` from `offset` as the index buffer of a recorder and returns true. The buffer
 /// must be an index buffer and `offset` aligned to the format and before its end. Otherwise
 /// returns false and records nothing.
-// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_index_buffer the C bridge records through
 pub fn set_wgpu_custom_draw_recorder_index_buffer(
     recorder: &mut WgpuCustomDrawRecorder,
     buffer: &wgpu::Buffer,
@@ -2218,7 +2205,6 @@ pub fn set_wgpu_custom_draw_recorder_index_buffer(
 /// Records `pipeline` as the pipeline of a recorder's later draws and returns true. The pipeline
 /// must come from the recorder's device and match its target's formats, sample count and clip
 /// state. Otherwise returns false and records nothing.
-// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_pipeline the C bridge records through
 pub fn set_wgpu_custom_draw_recorder_pipeline(
     recorder: &mut WgpuCustomDrawRecorder,
     pipeline: &WgpuCustomRenderPipeline,
@@ -2250,7 +2236,6 @@ pub fn set_wgpu_custom_draw_recorder_pipeline(
 /// Records a scissor rectangle in physical pixels for a recorder's later draws and returns true. It
 /// must lie inside the target's extent and replaces the scissor of the clip the draw sits inside;
 /// the clip's stencil test still applies. Otherwise returns false and records nothing.
-// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_scissor_rect the C bridge records through
 pub fn set_wgpu_custom_draw_recorder_scissor_rect(
     recorder: &mut WgpuCustomDrawRecorder,
     x: u32,
@@ -2274,7 +2259,6 @@ pub fn set_wgpu_custom_draw_recorder_scissor_rect(
 /// Records the stencil reference for a recorder's later draws and returns true. Only a caller-owned
 /// target owns its stencil reference; inside Flight's pass the reference is the clip's, so a recorder
 /// for Flight's pass returns false and records nothing.
-// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_stencil_reference the C bridge records through
 pub fn set_wgpu_custom_draw_recorder_stencil_reference(
     recorder: &mut WgpuCustomDrawRecorder,
     reference: u32,
@@ -2291,7 +2275,6 @@ pub fn set_wgpu_custom_draw_recorder_stencil_reference(
 /// Records `buffer` from `offset` at vertex buffer `slot` of a recorder and returns true. The
 /// buffer must be a vertex buffer, `slot` under the device's vertex buffer limit, and `offset` a
 /// multiple of 4 before its end. Otherwise returns false and records nothing.
-// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_vertex_buffer the C bridge records through
 pub fn set_wgpu_custom_draw_recorder_vertex_buffer(
     recorder: &mut WgpuCustomDrawRecorder,
     slot: u32,
@@ -2319,7 +2302,6 @@ pub fn set_wgpu_custom_draw_recorder_vertex_buffer(
 /// Records a viewport in physical pixels for a recorder's later draws and returns true. It must lie
 /// inside the target's extent, with depths `0 <= min_depth <= max_depth <= 1`. Otherwise returns
 /// false and records nothing.
-// flight-lint: allow(conform-extra) the detached form of set_wgpu_custom_draw_viewport the C bridge records through
 pub fn set_wgpu_custom_draw_recorder_viewport(
     recorder: &mut WgpuCustomDrawRecorder,
     x: f32,
