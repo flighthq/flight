@@ -3613,13 +3613,16 @@ net-cookies: parseSetCookieHeader(header: string): SetCookie | null
 net-cookies: storeCookieJarSetCookie(jar: Readonly<CookieJar>, url: string, setCookie: string, nowSeconds: number): boolean
 
 @flighthq/node (import from @flighthq/sdk or @flighthq/node)
+node: addAppearanceFlags(flags: AppearanceFlags, mask: AppearanceFlags): AppearanceFlags
 node: addNodeChild<Fields extends object>(target: Node<Fields>, child: Node<Fields>): void
 node: addNodeChildAt<Fields extends object>(target: Node<Fields>, child: Node<Fields>, index: number): void
 node: addNodeChildren<Fields extends object>(target: Node<Fields>, ...children: Node<Fields>[]): void
 node: addNodeColorAdjustment<Fields extends object>(source: Node<Fields>, adjustment: Adjustment): void
 node: addNodeOrderListEntry<Fields extends object = NodeFields>(list: NodeOrderList<Fields>, node: Node<Fields>, sortKey: number): void
+node: anyAppearanceFlags(flags: AppearanceFlags, mask: AppearanceFlags): boolean
 node: applyNodeOrderList<Fields extends object = NodeFields>(target: Node<Fields>, list: Readonly<NodeOrderList<Fields>>): void
 node: areNodeGuardsEnabled(): boolean
+node: clearAppearanceFlags(): AppearanceFlags
 node: clearNodeOrderList<Fields extends object = NodeFields>(list: NodeOrderList<Fields>): void
 node: computeNodeBoundsRectangle<Fields extends object>(out: RectangleLike, source: Spatial2DNode<Fields>, targetCoordinateSpace: Spatial2DNode<Fields> | null | undefined): void
 node: computeNodeRootLocalBoundsRectangle<Fields extends object>(out: RectangleLike, root: Spatial2DNode<Fields>): void
@@ -3693,6 +3696,7 @@ node: getNodeWorldMatrix<Fields extends object>(target: Transform2DNode<Fields>)
 node: getNodeWorldMatrix4<Fields extends object>(target: Transform3DNode<Fields>): Readonly<Matrix4Like>
 node: getNodeWorldTransformRevision<Fields extends object>(source: Readonly<Node<Fields>>): number
 node: getViewportAspect(viewport: Readonly<Viewport>): number
+node: hasAppearanceFlags(flags: AppearanceFlags, mask: AppearanceFlags): boolean
 node: hasNodeOrderListEntry<Fields extends object = NodeFields>(list: Readonly<NodeOrderList<Fields>>, node: Readonly<Node<Fields>>): boolean
 node: initAppearanceRuntimeTrait(target: HasAppearanceRuntime): void
 node: initAppearanceTrait(target: HasAppearance, obj?: Readonly<Partial<HasAppearance>>): void
@@ -3716,6 +3720,7 @@ node: invalidateNodeRender<Fields extends object>(target: Node<Fields>): void
 node: invalidateNodeWorldBounds<Fields extends object>(target: Node<Fields>): void
 node: isNodeAncestorOf<Fields extends object>(ancestor: Readonly<Node<Fields>>, descendant: Readonly<Node<Fields>>): boolean
 node: isNodeLocalMatrix4Detached<Fields extends object>(target: Transform3DNode<Fields>): boolean
+node: removeAppearanceFlags(flags: AppearanceFlags, mask: AppearanceFlags): AppearanceFlags
 node: removeNodeChild<Fields extends object>(target: Node<Fields>, child: Node<Fields>): void
 node: removeNodeChildAt<Fields extends object>(target: Node<Fields>, index: number): NodeOf<Fields> | null
 node: removeNodeChildren<Fields extends object>(target: Node<Fields>, beginIndex: number = 0, endIndex?: number): void

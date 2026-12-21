@@ -1,3 +1,4 @@
+export * from './appearanceFlags.ts';
 export * from './contract.node-types.ts';
 export * from './boundsRectangle.ts';
 export * from './enableNodeGuards.ts';

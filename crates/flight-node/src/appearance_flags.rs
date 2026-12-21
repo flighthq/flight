@@ -13,27 +13,22 @@ pub const APPEARANCE_FLAGS: &[(&str, AppearanceFlags)] = &[
     ("Any", i32::MIN),
 ];
 
-// flight-lint: allow(conform-extra) Rust free function for TypeScript AppearanceFlags.add
 pub fn add_appearance_flags(flags: AppearanceFlags, mask: AppearanceFlags) -> AppearanceFlags {
     return flags | mask;
 }
 
-// flight-lint: allow(conform-extra) Rust free function for TypeScript AppearanceFlags.any
 pub fn any_appearance_flags(flags: AppearanceFlags, mask: AppearanceFlags) -> bool {
     return (flags & mask) != 0;
 }
 
-// flight-lint: allow(conform-extra) Rust free function for TypeScript AppearanceFlags.clear
 pub fn clear_appearance_flags() -> AppearanceFlags {
     return 0;
 }
 
-// flight-lint: allow(conform-extra) Rust free function for TypeScript AppearanceFlags.has
 pub fn has_appearance_flags(flags: AppearanceFlags, mask: AppearanceFlags) -> bool {
     return (flags & mask) == mask;
 }
 
-// flight-lint: allow(conform-extra) Rust free function for TypeScript AppearanceFlags.remove
 pub fn remove_appearance_flags(flags: AppearanceFlags, mask: AppearanceFlags) -> AppearanceFlags {
     return flags & !mask;
 }

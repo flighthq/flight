@@ -7,31 +7,3 @@ export enum AppearanceFlags {
 
   Any = 1 << 31,
 }
-
-export namespace AppearanceFlags {
-  /**
-   * Returns true if any test flags are set
-   */
-  export function any(flags: AppearanceFlags, test: AppearanceFlags): boolean {
-    return (flags & test) !== 0;
-  }
-
-  /**
-   * Returns true if all test flags are set
-   */
-  export function has(flags: AppearanceFlags, test: AppearanceFlags): boolean {
-    return (flags & test) === test;
-  }
-
-  export function add(flags: AppearanceFlags, add: AppearanceFlags): AppearanceFlags {
-    return flags | add;
-  }
-
-  export function remove(flags: AppearanceFlags, remove: AppearanceFlags): AppearanceFlags {
-    return flags & ~remove;
-  }
-
-  export function clear(): AppearanceFlags {
-    return AppearanceFlags.None;
-  }
-}
