@@ -61,7 +61,12 @@ function explanation(position: number, reason: string): SvgPathDataExplanation |
   return { position: position, reason: String(reason) };
 }
 
-function formatSvgNumber(value: number, precision?: number): string {
+/**
+ * Spells value as an SVG number the way formatSvgPathData spells coordinates: as JavaScript's
+ * String(number) does, after rounding half up to `precision` decimal places when given (trailing
+ * zeros dropped, -0 written as 0).
+ */
+export function formatSvgNumber(value: number, precision?: number): string {
   if (precision === undefined) {
     return getJsNumberString(value);
   }

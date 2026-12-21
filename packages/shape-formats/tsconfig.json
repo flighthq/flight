@@ -11,6 +11,12 @@
       "path": "../geometry/tsconfig.runtime.json"
     },
     {
+      "path": "../path/tsconfig.runtime.json"
+    },
+    {
+      "path": "../path-formats"
+    },
+    {
       "path": "../registry"
     },
     {

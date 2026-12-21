@@ -1,1 +1,7 @@
-export { defaultShapeCommandSchemas, formatShapeJson, parseShapeJson } from './contract.ts';
+export {
+  defaultShapeCommandSchemas,
+  explainShapeSvg,
+  formatShapeJson,
+  formatShapeSvg,
+  parseShapeJson,
+} from './contract.ts';

@@ -4028,6 +4028,7 @@ path-boolean: xorPaths(out: Path, pathBooleanKernel: Readonly<PathBooleanKernel>
 @flighthq/path-formats (import from @flighthq/sdk or @flighthq/path-formats)
 path-formats: appendSvgPathData(path: Path, d: string): boolean
 path-formats: explainSvgPathData(d: string): SvgPathDataExplanation | undefined
+path-formats: formatSvgNumber(value: number, precision?: number): string
 path-formats: formatSvgPathData(path: Readonly<Path>, options?: Readonly<SvgPathDataFormatOptions>): string
 path-formats: parseSvgPathData(d: string): Path | undefined
 
@@ -5643,7 +5644,9 @@ shape: writeShapeCommandBuffer(out: Float64Array, source: readonly ShapeCommandT
 shape: writeShapeGeometryCommandEnd(out: { x: number; y: number }, currentX: number, currentY: number, name: string, commands: readonly ShapeCommandToken[], argumentIndex: number): boolean
 
 @flighthq/shape-formats (import from @flighthq/sdk or @flighthq/shape-formats)
+shape-formats: explainShapeSvg(shape: Readonly<Shape>): ShapeSvgExplanation
 shape-formats: formatShapeJson(shape: Readonly<Shape>, options?: Readonly<ShapeJsonFormatOptions>): string
+shape-formats: formatShapeSvg(shape: Readonly<Shape>, options?: Readonly<ShapeSvgFormatOptions>): string
 shape-formats: parseShapeJson(text: string, options?: Readonly<ShapeJsonParseOptions>): Shape | null
 
 @flighthq/share (import from @flighthq/sdk or @flighthq/share)

@@ -42,6 +42,8 @@
   "dependencies": {
     "@flighthq/entity": "*",
     "@flighthq/geometry": "*",
+    "@flighthq/path": "*",
+    "@flighthq/path-formats": "*",
     "@flighthq/registry": "*",
     "@flighthq/shape": "*",
     "@flighthq/texture": "*"

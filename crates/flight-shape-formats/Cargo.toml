@@ -20,6 +20,7 @@ path = "tests/main.rs"
 flight-entity = { workspace = true }
 flight-geometry = { workspace = true }
 flight-path = { workspace = true }
+flight-path-formats = { workspace = true }
 flight-registry = { workspace = true }
 flight-shape = { workspace = true }
 flight-texture = { workspace = true }

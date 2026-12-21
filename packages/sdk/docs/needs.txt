@@ -151,6 +151,12 @@ Pick random numbers
   math: randomBool(random: RandomSource, probability?: number): boolean
   math: randomGaussian(random: RandomSource, mean?: number, standardDeviation?: number): number
 
+Export a shape as SVG markup
+  Fills, strokes and gradients are written; explainShapeSvg names what is left out (texture paints,
+  triangles).
+  shape-formats: formatShapeSvg(shape: Readonly<Shape>, options?: Readonly<ShapeSvgFormatOptions>): string
+  shape-formats: explainShapeSvg(shape: Readonly<Shape>): ShapeSvgExplanation
+
 Load an image
   Pass the image host from @flighthq/host-web.
   image: loadImageResourceFromUrl(hostImage: Readonly<HostImageCapability>, url: string, crossOrigin?: 'anonymous' | 'use-credentials', signal?: AbortSignal): Promise<ImageResource>

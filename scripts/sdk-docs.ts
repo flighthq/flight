@@ -552,6 +552,11 @@ export const SDK_NEEDS: readonly SdkNeed[] = [
     functions: ['createRandomSource', 'randomBool', 'randomGaussian'],
   },
   {
+    need: 'Export a shape as SVG markup',
+    note: 'Fills, strokes and gradients are written; explainShapeSvg names what is left out (texture paints, triangles).',
+    functions: ['formatShapeSvg', 'explainShapeSvg'],
+  },
+  {
     need: 'Load an image',
     note: 'Pass the image host from @flighthq/host-web.',
     functions: ['loadImageResourceFromUrl'],

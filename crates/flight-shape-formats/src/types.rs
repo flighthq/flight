@@ -63,6 +63,23 @@ pub struct ShapeJsonParseOptions {
         Option<Arc<dyn Fn(&ShapeTextureReference) -> Option<Ref<Texture>> + Send + Sync>>,
 }
 
+/// What `format_shape_svg` leaves out of a shape (TS `ShapeSvgExplanation`): command names SVG
+/// markup cannot carry, once each, in order of first use.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ShapeSvgExplanation {
+    pub unsupported: Vec<String>,
+}
+
+/// Options for `format_shape_svg` (TS `ShapeSvgFormatOptions`). `id_prefix` prefixes the gradient
+/// element ids, numbered from 0 (`shape-gradient-` when `None`); give each document on a page its
+/// own. `precision` is the decimal places kept in coordinates; `None` keeps full precision.
+// flight-lint: allow(f64) the precision is the decimal-place exponent format_svg_number takes (TS number), as on SvgPathDataFormatOptions
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ShapeSvgFormatOptions {
+    pub id_prefix: Option<String>,
+    pub precision: Option<f64>,
+}
+
 // flight-lint: allow(conform-extra) D9 enum-string conversion for the TS ShapeCommandSchemaArgumentType string union
 pub fn get_shape_command_schema_argument_type_string(
     value: ShapeCommandSchemaArgumentType,

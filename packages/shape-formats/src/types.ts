@@ -45,3 +45,17 @@ export interface ShapeJsonParseOptions {
   // the shape parses intact.
   resolveTexture?: (reference: Readonly<ShapeTextureReference>) => Texture | null;
 }
+
+// What formatShapeSvg leaves out of a shape (see explainShapeSvg).
+export interface ShapeSvgExplanation {
+  // Command names SVG markup cannot carry, once each, in order of first use.
+  unsupported: string[];
+}
+
+export interface ShapeSvgFormatOptions {
+  // Prefix of the gradient element ids, numbered from 0. Give each document on a page its own prefix
+  // so the ids stay unique. Defaults to 'shape-gradient-'.
+  idPrefix?: string;
+  // Decimal places to retain in coordinates; omitted keeps full precision.
+  precision?: number;
+}

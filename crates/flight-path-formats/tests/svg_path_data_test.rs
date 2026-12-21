@@ -204,6 +204,26 @@ mod explain_svg_path_data {
     }
 }
 
+mod format_svg_number {
+    use super::*;
+
+    #[test]
+    fn spells_numbers_as_javascript_does_with_negative_zero_as_zero() {
+        assert_eq!(format_svg_number(30.0, None), "30");
+        assert_eq!(format_svg_number(0.1 + 0.2, None), "0.30000000000000004");
+        assert_eq!(format_svg_number(-0.0, None), "0");
+        assert_eq!(format_svg_number(1e-7, None), "1e-7");
+    }
+
+    #[test]
+    fn rounds_half_up_to_the_precision_and_drops_trailing_zeros() {
+        assert_eq!(format_svg_number(1.005, Some(1.0)), "1");
+        assert_eq!(format_svg_number(2.25, Some(1.0)), "2.3");
+        assert_eq!(format_svg_number(-2.25, Some(1.0)), "-2.2");
+        assert_eq!(format_svg_number(4.1, Some(3.0)), "4.1");
+    }
+}
+
 mod format_svg_path_data {
     use super::*;
 

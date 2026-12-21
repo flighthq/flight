@@ -53,7 +53,10 @@ fn explanation(position: usize, reason: &str) -> Option<SvgPathDataExplanation> 
 }
 
 // flight-lint: allow(f64) path coordinates and the rounding factor are f64 (Path.data, TS number)
-fn format_svg_number(value: f64, precision: Option<f64>) -> String {
+/// Spells `value` as an SVG number the way `format_svg_path_data` spells coordinates (TS
+/// `formatSvgNumber`): as JavaScript's `String(number)` does, after rounding half up to `precision`
+/// decimal places when given (trailing zeros dropped, -0 written as 0).
+pub fn format_svg_number(value: f64, precision: Option<f64>) -> String {
     let Some(precision) = precision else {
         return get_js_number_string(value);
     };

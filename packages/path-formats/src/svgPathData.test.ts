@@ -2,7 +2,13 @@ import { PathCommand, createPath, forEachPathSegment } from '@flighthq/path/cont
 import type { Path, PathSegment } from '@flighthq/path/contract';
 import { describe, expect, it } from 'vitest';
 
-import { appendSvgPathData, explainSvgPathData, formatSvgPathData, parseSvgPathData } from './contract.ts';
+import {
+  appendSvgPathData,
+  explainSvgPathData,
+  formatSvgNumber,
+  formatSvgPathData,
+  parseSvgPathData,
+} from './contract.ts';
 import type { SvgPathDataExplanation, SvgPathDataFormatOptions } from './contract.ts';
 
 function collectSegments(path: Readonly<Path>): PathSegment[] {
@@ -127,6 +133,22 @@ describe('explainSvgPathData', () => {
   it('stops an operand run at any letter', () => {
     expect(explainSvgPathData('M0 0 1 1 k')).toEqual(explained(9, 'expected-command'));
     expect(explainSvgPathData('M0 0 L1 1 #')).toEqual(explained(10, 'expected-coordinate-pair'));
+  });
+});
+
+describe('formatSvgNumber', () => {
+  it('spells numbers as JavaScript does, with -0 as 0', () => {
+    expect(formatSvgNumber(30)).toBe('30');
+    expect(formatSvgNumber(0.1 + 0.2)).toBe('0.30000000000000004');
+    expect(formatSvgNumber(-0)).toBe('0');
+    expect(formatSvgNumber(1e-7)).toBe('1e-7');
+  });
+
+  it('rounds half up to the precision and drops trailing zeros', () => {
+    expect(formatSvgNumber(1.005, 1)).toBe('1');
+    expect(formatSvgNumber(2.25, 1)).toBe('2.3');
+    expect(formatSvgNumber(-2.25, 1)).toBe('-2.2');
+    expect(formatSvgNumber(4.1, 3)).toBe('4.1');
   });
 });
 

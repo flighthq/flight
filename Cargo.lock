@@ -3051,6 +3051,7 @@ dependencies = [
  "flight-entity",
  "flight-geometry",
  "flight-path",
+ "flight-path-formats",
  "flight-registry",
  "flight-shape",
  "flight-texture",

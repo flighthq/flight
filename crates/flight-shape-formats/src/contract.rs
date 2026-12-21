@@ -3,4 +3,5 @@
 
 pub use super::shape_command_schemas::*;
 pub use super::shape_json::*;
+pub use super::shape_svg::*;
 pub use super::types::*;
