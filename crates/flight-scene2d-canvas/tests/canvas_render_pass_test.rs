@@ -107,6 +107,31 @@ mod end_canvas_render_pass {
     }
 }
 
+mod get_canvas_active_render_pass {
+    use super::*;
+
+    #[test]
+    fn follows_nested_passes_and_restores_the_outer_viewport() {
+        let canvas = create_test_canvas(4.0, 3.0);
+        let mut state = create_test_canvas_render_state(&canvas);
+        let outer = create_canvas_screen_render_target(&canvas.surface);
+        let other = create_test_canvas(2.0, 1.0);
+        let inner = create_canvas_screen_render_target(&other.surface);
+        assert!(get_canvas_active_render_pass(&state).is_none());
+        let first = begin_canvas_render_pass(&mut state, &outer, None);
+        let second = begin_canvas_render_pass(&mut state, &inner, None);
+        let active = get_canvas_active_render_pass(&state).unwrap();
+        assert!(std::sync::Arc::ptr_eq(active.target, &inner));
+        assert_eq!(active.viewport, second.viewport);
+        end_canvas_render_pass(&mut state, second);
+        let active = get_canvas_active_render_pass(&state).unwrap();
+        assert!(std::sync::Arc::ptr_eq(active.target, &outer));
+        assert_eq!(active.viewport, first.viewport);
+        end_canvas_render_pass(&mut state, first);
+        assert!(get_canvas_active_render_pass(&state).is_none());
+    }
+}
+
 mod get_canvas_active_render_target {
     use super::*;
 

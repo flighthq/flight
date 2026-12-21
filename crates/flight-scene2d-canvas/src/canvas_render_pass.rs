@@ -10,8 +10,8 @@ use flight_render::RenderTargetClear;
 
 use crate::canvas_render_state::emit_canvas_render_state_texture_misses;
 use crate::types::{
-    CanvasRenderPass, CanvasRenderPassViewport, CanvasRenderState, CanvasRenderTarget,
-    CanvasSavedPassState,
+    CanvasActiveRenderPass, CanvasRenderPass, CanvasRenderPassViewport, CanvasRenderState,
+    CanvasRenderTarget, CanvasSavedPassState,
 };
 
 /// Opens a pass into `target` (TS `beginCanvasRenderPass`): installs the target's context on the
@@ -27,18 +27,12 @@ pub fn begin_canvas_render_pass(
     let runtime = &mut state.canvas_runtime;
     let id = runtime.next_pass_id;
     runtime.next_pass_id += 1;
-    runtime.pass_stack.push(CanvasSavedPassState {
-        context: state.context.clone(),
-        current_alpha: runtime.current_alpha,
-        current_blend_mode: runtime.current_blend_mode.clone(),
-        id,
-        target: runtime.current_render_target.clone(),
-    });
+    let previous_alpha = runtime.current_alpha;
+    let previous_blend_mode = runtime.current_blend_mode.take();
     let guard = target.read().unwrap();
     let context = guard.context.clone();
     let handle = &context.handle;
     handle.set_global_composite_operation("source-over");
-    runtime.current_blend_mode = None;
     handle.set_global_alpha(1.0);
     runtime.current_alpha = 1.0;
     handle.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
@@ -50,15 +44,22 @@ pub fn begin_canvas_render_pass(
         width: guard.width,
     };
     drop(guard);
-    runtime.current_render_target = Some(target.clone());
-    state.context = Some(context.clone());
-    return CanvasRenderPass {
+    let pass = CanvasRenderPass {
         runtime: EntityRuntimeSlot::default(),
         context,
         id,
         target: target.clone(),
         viewport,
     };
+    runtime.pass_stack.push(CanvasSavedPassState {
+        context: state.context.replace(pass.context.clone()),
+        current_alpha: previous_alpha,
+        current_blend_mode: previous_blend_mode,
+        id,
+        viewport,
+        target: runtime.current_render_target.replace(target.clone()),
+    });
+    return pass;
 }
 
 // Canvas clears by painting: an opaque color fills, a transparent one erases.
@@ -98,6 +99,19 @@ pub fn end_canvas_render_pass(state: &mut CanvasRenderState, pass: CanvasRenderP
     runtime.current_render_target = saved.target;
     state.context = saved.context;
     emit_canvas_render_state_texture_misses(state);
+}
+
+/// Borrows the innermost open pass, including its original viewport, until the state changes.
+pub fn get_canvas_active_render_pass(
+    state: &CanvasRenderState,
+) -> Option<CanvasActiveRenderPass<'_>> {
+    let runtime = &state.canvas_runtime;
+    let saved = runtime.pass_stack.last()?;
+    return Some(CanvasActiveRenderPass {
+        context: state.context.as_ref()?,
+        target: runtime.current_render_target.as_ref()?,
+        viewport: saved.viewport,
+    });
 }
 
 /// The target the innermost open pass binds (TS `getCanvasActiveRenderPass`, read through its

@@ -183,6 +183,13 @@ pub struct CanvasRenderPass {
     pub viewport: CanvasRenderPassViewport,
 }
 
+/// Read-only view of an open pass. Only the owning handle can end it.
+pub struct CanvasActiveRenderPass<'a> {
+    pub context: &'a CanvasRenderingContext2D,
+    pub target: &'a Ref<CanvasRenderTarget>,
+    pub viewport: CanvasRenderPassViewport,
+}
+
 /// A pass's drawable extent in device pixels (TS `CanvasRenderPassViewport`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CanvasRenderPassViewport {
@@ -284,6 +291,7 @@ pub(crate) struct CanvasSavedPassState {
     pub(crate) current_alpha: f32,
     pub(crate) current_blend_mode: Option<String>,
     pub(crate) id: u64,
+    pub(crate) viewport: CanvasRenderPassViewport,
     pub(crate) target: Option<Ref<CanvasRenderTarget>>,
 }
 

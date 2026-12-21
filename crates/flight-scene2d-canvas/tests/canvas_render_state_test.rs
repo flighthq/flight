@@ -130,6 +130,18 @@ mod emit_canvas_render_state_texture_misses {
     }
 }
 
+mod get_canvas_render_state_runtime {
+    use super::*;
+
+    #[test]
+    fn borrows_the_state_runtime() {
+        let canvas = create_test_canvas(1.0, 1.0);
+        let state = create_test_canvas_render_state(&canvas);
+        let runtime = get_canvas_render_state_runtime(&state);
+        assert!(std::ptr::eq(runtime, &state.canvas_runtime));
+    }
+}
+
 mod get_canvas_render_state_texture_resolvers {
     use super::*;
 

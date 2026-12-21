@@ -164,12 +164,17 @@ pub fn emit_canvas_render_state_texture_misses(state: &mut CanvasRenderState) {
     }
 }
 
+/// Borrows the canvas runtime that belongs to this render state.
+pub fn get_canvas_render_state_runtime(state: &CanvasRenderState) -> &CanvasRenderStateRuntime {
+    return &state.canvas_runtime;
+}
+
 /// The state's resolver set (TS `getCanvasRenderStateTextureResolvers`), which a shape rasterizer
 /// on another backend can share so both resolve one texture through one cache.
 pub fn get_canvas_render_state_texture_resolvers(
     state: &CanvasRenderState,
 ) -> &Arc<CanvasTextureResolvers> {
-    return &state.canvas_runtime.canvas_texture_resolvers;
+    return &get_canvas_render_state_runtime(state).canvas_texture_resolvers;
 }
 
 /// Adds `teardown` to what `destroy_canvas_render_state` runs (TS
