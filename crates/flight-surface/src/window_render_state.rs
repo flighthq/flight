@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
-use flight_app::contract::AppWindow;
+use flight_app::contract::{
+    AppWindow, attach_app_window_render_state_observer, detach_app_window_render_state_observer,
+};
 use flight_entity::Ref;
 use flight_signals::{connect_signal, disconnect_signal};
 
@@ -43,7 +45,7 @@ pub fn attach_window_render_state(
     win: &Ref<AppWindow>,
     surface: &SurfaceRef,
 ) {
-    AppWindow::detach_render_state_observer(win);
+    detach_app_window_render_state_observer(win);
     apply_window_render_state(host_surface_resize, win, surface);
     let on_resize = win.read().unwrap().on_resize.clone();
     let capability = host_surface_resize.clone();
@@ -59,7 +61,7 @@ pub fn attach_window_render_state(
         }),
         None,
     );
-    AppWindow::attach_render_state_observer(
+    attach_app_window_render_state_observer(
         win,
         Arc::new(move || {
             disconnect_signal(&on_resize, slot);
@@ -70,5 +72,5 @@ pub fn attach_window_render_state(
 /// Stops the window from resizing the render state it carries (TS `detachWindowRenderState`).
 // flight-lint: allow(conform-extra) D8 move (Principal 2197d2fb): TS exports this from app/src and flight-app records the matching conform-skip; the receiving owner is flight-surface
 pub fn detach_window_render_state(win: &Ref<AppWindow>) {
-    AppWindow::detach_render_state_observer(win);
+    detach_app_window_render_state_observer(win);
 }

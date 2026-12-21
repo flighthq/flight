@@ -3,7 +3,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::{Arc, RwLock};
 
-use flight_entity::{Ref, allocate_entity, throw_type_error};
+use flight_entity::{Ref, Uint8Array, allocate_entity, throw_type_error};
 use flight_geometry::Matrix;
 use flight_host::NativeWindowHandle;
 use flight_input::{
@@ -81,13 +81,13 @@ mod sugar_tests {
     }
 
     #[test]
-    fn app_window_render_state_observer_methods_match_the_window_registry_helpers() {
+    fn app_window_render_state_observer_functions_match_the_window_registry_helpers() {
         let method_win = create_app_window();
         let direct_win = create_app_window();
         let method_released = Arc::new(std::sync::Mutex::new(0u32));
         let direct_released = Arc::new(std::sync::Mutex::new(0u32));
         let method_count = method_released.clone();
-        AppWindow::attach_render_state_observer(
+        attach_app_window_render_state_observer(
             &method_win,
             Arc::new(move || *method_count.lock().unwrap() += 1),
         );
@@ -96,7 +96,7 @@ mod sugar_tests {
             return Arc::new(move || *direct_count.lock().unwrap() += 1);
         });
         let replacement_method_count = method_released.clone();
-        AppWindow::attach_render_state_observer(
+        attach_app_window_render_state_observer(
             &method_win,
             Arc::new(move || *replacement_method_count.lock().unwrap() += 1),
         );
@@ -104,7 +104,7 @@ mod sugar_tests {
         replace_window_observer(&direct_win, AppWindowObserverKey::RenderState, || {
             return Arc::new(move || *replacement_direct_count.lock().unwrap() += 1);
         });
-        AppWindow::detach_render_state_observer(&method_win);
+        detach_app_window_render_state_observer(&method_win);
         remove_window_observer(&direct_win, AppWindowObserverKey::RenderState);
         assert_eq!(
             *method_released.lock().unwrap(),
@@ -857,6 +857,19 @@ pub fn initialize_app_window(out: &mut AppWindow) {
     out.terminal = false;
 }
 
+/// Replaces the window's render-context observer: the previous host subscription is released first,
+/// then `release` takes the slot (the caller subscribes before handing over its release).
+pub fn attach_app_window_render_context_observer(win: &Ref<AppWindow>, release: AppUnsubscribe) {
+    replace_window_observer(win, AppWindowObserverKey::RenderContext, || release);
+}
+
+/// Registers the render-state cleanup in the window observer registry, replacing (and releasing) any
+/// previous render-state attachment. `attachWindowRenderState` in flight-surface is its user (D8 move,
+/// Principal 2197d2fb).
+pub fn attach_app_window_render_state_observer(win: &Ref<AppWindow>, release: AppUnsubscribe) {
+    replace_window_observer(win, AppWindowObserverKey::RenderState, || release);
+}
+
 /// Attaches an existing native window without requiring an `AppLoop`. A false result leaves the
 /// window's lifecycle unchanged; success pins its eventual close to this exact lifecycle capability,
 /// so a later `close_window` reaches the host that adopted the handle.
@@ -1213,6 +1226,16 @@ pub fn compute_window_device_transform(out: &mut Matrix, win: &Ref<AppWindow>) {
     out.d = scale;
     out.tx = 0.0;
     out.ty = 0.0;
+}
+
+/// Releases the window's current render-context observer.
+pub fn detach_app_window_render_context_observer(win: &Ref<AppWindow>) {
+    remove_window_observer(win, AppWindowObserverKey::RenderContext);
+}
+
+/// Releases the window's render-state attachment.
+pub fn detach_app_window_render_state_observer(win: &Ref<AppWindow>) {
+    remove_window_observer(win, AppWindowObserverKey::RenderState);
 }
 
 /// Releases the window's close-request/close attachment.
@@ -1787,7 +1810,7 @@ pub fn set_window_icon_pixels(
     win: &Ref<AppWindow>,
     width: u32,
     height: u32,
-    pixels: &[u8],
+    pixels: &Uint8Array,
 ) -> bool {
     let Some(set_icon_pixels) = &host_window_appearance.set_icon_pixels else {
         return false;
@@ -2220,34 +2243,6 @@ impl HostWindowVisibilityCapability {
 impl HostWindowZOrderCapability {
     pub fn set_window_always_on_top(&self, win: &Ref<AppWindow>, always_on_top: bool) {
         set_window_always_on_top(self, win, always_on_top);
-    }
-}
-
-impl AppWindow {
-    /// Replaces the render-context observer, releasing the previous host subscription first.
-    pub fn attach_render_context_observer(
-        win: &Ref<AppWindow>,
-        subscribe: impl FnOnce() -> AppUnsubscribe,
-    ) {
-        replace_window_observer(win, AppWindowObserverKey::RenderContext, subscribe);
-    }
-
-    /// Registers the render-state cleanup in the window observer registry, replacing any previous
-    /// render-state attachment. The moved `attachWindowRenderState` lives in flight-surface; this is
-    /// the window-side storage seam it needs (D8 move, Principal 2197d2fb).
-    pub fn attach_render_state_observer(win: &Ref<AppWindow>, cleanup: AppUnsubscribe) {
-        replace_window_observer(win, AppWindowObserverKey::RenderState, || cleanup);
-    }
-
-    /// Releases the window's current render-context observer.
-    pub fn detach_render_context_observer(win: &Ref<AppWindow>) {
-        remove_window_observer(win, AppWindowObserverKey::RenderContext);
-    }
-
-    /// Releases the window's render-state attachment, the seam used by the moved
-    /// `detachWindowRenderState` in flight-surface.
-    pub fn detach_render_state_observer(win: &Ref<AppWindow>) {
-        remove_window_observer(win, AppWindowObserverKey::RenderState);
     }
 }
 

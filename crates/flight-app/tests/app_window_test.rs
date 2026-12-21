@@ -62,6 +62,64 @@ fn panic_flight_error(message: &str) -> ! {
     })
 }
 
+mod attach_app_window_render_context_observer {
+    use super::*;
+
+    #[test]
+    fn releases_the_previous_observer_once_when_replaced() {
+        let win = create_app_window();
+        let first = Arc::new(AtomicUsize::new(0));
+        let second = Arc::new(AtomicUsize::new(0));
+        let first_count = first.clone();
+        attach_app_window_render_context_observer(
+            &win,
+            Arc::new(move || {
+                first_count.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        let second_count = second.clone();
+        attach_app_window_render_context_observer(
+            &win,
+            Arc::new(move || {
+                second_count.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        assert_eq!(first.load(Ordering::SeqCst), 1);
+        assert_eq!(second.load(Ordering::SeqCst), 0);
+        detach_app_window_render_context_observer(&win);
+        assert_eq!(second.load(Ordering::SeqCst), 1);
+    }
+}
+
+mod attach_app_window_render_state_observer {
+    use super::*;
+
+    #[test]
+    fn releases_the_previous_observer_once_when_replaced() {
+        let win = create_app_window();
+        let first = Arc::new(AtomicUsize::new(0));
+        let second = Arc::new(AtomicUsize::new(0));
+        let first_count = first.clone();
+        attach_app_window_render_state_observer(
+            &win,
+            Arc::new(move || {
+                first_count.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        let second_count = second.clone();
+        attach_app_window_render_state_observer(
+            &win,
+            Arc::new(move || {
+                second_count.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        assert_eq!(first.load(Ordering::SeqCst), 1);
+        assert_eq!(second.load(Ordering::SeqCst), 0);
+        detach_app_window_render_state_observer(&win);
+        assert_eq!(second.load(Ordering::SeqCst), 1);
+    }
+}
+
 mod attach_window {
     use super::*;
 
@@ -697,6 +755,46 @@ mod create_window_bounds {
     fn creates_a_zeroed_output() {
         let out = create_window_bounds();
         assert_eq!((out.x, out.y, out.width, out.height), (0.0, 0.0, 0.0, 0.0));
+    }
+}
+
+mod detach_app_window_render_context_observer {
+    use super::*;
+
+    #[test]
+    fn releases_the_observer_once_and_forgets_it() {
+        let win = create_app_window();
+        let released = Arc::new(AtomicUsize::new(0));
+        let count = released.clone();
+        attach_app_window_render_context_observer(
+            &win,
+            Arc::new(move || {
+                count.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        detach_app_window_render_context_observer(&win);
+        detach_app_window_render_context_observer(&win);
+        assert_eq!(released.load(Ordering::SeqCst), 1);
+    }
+}
+
+mod detach_app_window_render_state_observer {
+    use super::*;
+
+    #[test]
+    fn releases_the_observer_once_and_forgets_it() {
+        let win = create_app_window();
+        let released = Arc::new(AtomicUsize::new(0));
+        let count = released.clone();
+        attach_app_window_render_state_observer(
+            &win,
+            Arc::new(move || {
+                count.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        detach_app_window_render_state_observer(&win);
+        detach_app_window_render_state_observer(&win);
+        assert_eq!(released.load(Ordering::SeqCst), 1);
     }
 }
 
