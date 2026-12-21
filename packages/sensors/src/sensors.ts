@@ -21,8 +21,8 @@ import type {
   QuaternionReading,
   RotationRateReading,
   Sensors,
-  SensorsPermissionState,
 } from './contract.sensors-types.ts';
+import type { SensorsPermissionState } from './contract.sensors-types.ts';
 
 /**
  * Exact releases held by one attached Sensors entity. The field order follows unsubscribe order.

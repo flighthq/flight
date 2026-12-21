@@ -1,5 +1,7 @@
-//! flight-compiler: rust-only
+//! flight-compiler: target-native
 //! flight-compiler: string-union SensorAccuracy SensorsPermissionState SensorsPermissionSensor
+
+pub use crate::sensor_unsubscribe::SensorUnsubscribe;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -139,9 +141,6 @@ pub struct RotationRateReading {
     pub interval: f64,
     pub timestamp: f64,
 }
-
-/// The exact release returned by one provider subscription.
-pub type SensorUnsubscribe = Arc<dyn Fn() + Send + Sync>;
 
 /// One scratch-reading listener. Providers may reuse the reading after the call returns.
 pub type AmbientLightListener = Arc<dyn Fn(&AmbientLightReading) + Send + Sync>;
