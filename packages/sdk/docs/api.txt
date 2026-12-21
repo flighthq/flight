@@ -300,13 +300,13 @@ amf: getAmf3ReferenceTarget(root: Readonly<AmfValue>, index: number): Readonly<A
 
 @flighthq/animation (import from @flighthq/sdk or @flighthq/animation)
 animation: accumulateAnimationSample(accumulator: AnimationSampleAccumulator, sample: ArrayLike<number>, weight: number): void
-animation: addAnimationSample(out: Float32Array, base: ArrayLike<number>, delta: ArrayLike<number>, weight: number, quaternion = false): void
+animation: addAnimationSample(out: Float64Array, base: ArrayLike<number>, delta: ArrayLike<number>, weight: number, quaternion = false): void
 animation: advanceAnimationBlendTree(tree: AnimationBlendTree, dt: number): void
 animation: advanceAnimationCrossfade(state: AnimationCrossfade, dt: number): void
 animation: advanceAnimationLayerStack(stack: AnimationLayerStack, dt: number): void
 animation: advanceAnimationPlayer(player: AnimationPlayer, dt: number): void
 animation: advanceAnimationStateMachine(machine: AnimationStateMachine, dt: number): void
-animation: blendAnimationSamples(out: Float32Array, a: ArrayLike<number>, b: ArrayLike<number>, alpha: number, quaternion = false): void
+animation: blendAnimationSamples(out: Float64Array, a: ArrayLike<number>, b: ArrayLike<number>, alpha: number, quaternion = false): void
 animation: cloneAnimationClip(clip: Readonly<AnimationClip>): AnimationClip
 animation: cloneAnimationPlayer(player: Readonly<AnimationPlayer>): AnimationPlayer
 animation: cloneAnimationTrack(track: Readonly<AnimationTrack>): AnimationTrack
@@ -326,8 +326,8 @@ animation: createAnimationStateMachineLayer(stateMachine: AnimationStateMachine,
 animation: createAnimationStateMachineState(name: string, blendTree: AnimationBlendTree): AnimationStateMachineState
 animation: createAnimationTrack(opts: { times: ArrayLike<number>; values: ArrayLike<number>; components?: number; interpolation?: AnimationInterpolation; quaternion?: boolean; easing?: AnimationTrack['easing']; segmentEasings?: AnimationTrack['segmentEasings']; }): AnimationTrack
 animation: enableAnimationPlayerSignals(player: AnimationPlayer): void
-animation: extractAnimationRootMotion(out: Float32Array, extractor: AnimationRootMotionExtractor, startTime: number, endTime: number): boolean
-animation: finishAnimationSample(out: Float32Array, accumulator: Readonly<AnimationSampleAccumulator>): boolean
+animation: extractAnimationRootMotion(out: Float64Array, extractor: AnimationRootMotionExtractor, startTime: number, endTime: number): boolean
+animation: finishAnimationSample(out: Float64Array, accumulator: Readonly<AnimationSampleAccumulator>): boolean
 animation: getAnimationClipDuration(clip: Readonly<AnimationClip>): number
 animation: getAnimationPlayerNormalizedTime(player: Readonly<AnimationPlayer>): number
 animation: getAnimationStateMachineCurrentState(machine: Readonly<AnimationStateMachine>): Readonly<AnimationStateMachineState>
@@ -335,15 +335,15 @@ animation: isAnimationCrossfadeComplete(state: Readonly<AnimationCrossfade>): bo
 animation: isAnimationStateMachineTransitioning(machine: Readonly<AnimationStateMachine>): boolean
 animation: playAnimationPlayer(player: AnimationPlayer): void
 animation: resetAnimationSampleAccumulator(accumulator: AnimationSampleAccumulator): void
-animation: sampleAnimationBlendTree(out: Float32Array, tree: Readonly<AnimationBlendTree>, visit: (sampled: Readonly<Float32Array>, channel: Readonly<AnimationChannel>, index: number) => void): void
-animation: sampleAnimationBlendTreeChannel(out: Float32Array, tree: Readonly<AnimationBlendTree>, channelIndex: number): boolean
-animation: sampleAnimationClip(out: Float32Array, clip: Readonly<AnimationClip>, time: number, visit: (sampled: Readonly<Float32Array>, channel: Readonly<AnimationChannel>, index: number) => void): void
-animation: sampleAnimationCrossfade(out: Float32Array, state: Readonly<AnimationCrossfade>, visit: (sampled: Readonly<Float32Array>, channel: Readonly<AnimationChannel>, index: number) => void): void
-animation: sampleAnimationLayerStack(out: Float32Array, stack: Readonly<AnimationLayerStack>, visit: (sampled: Readonly<Float32Array>, channel: Readonly<AnimationChannel>, index: number) => void): void
-animation: sampleAnimationLayerStackChannel(out: Float32Array, stack: Readonly<AnimationLayerStack>, channelIndex: number): boolean
-animation: sampleAnimationStateMachine(out: Float32Array, machine: Readonly<AnimationStateMachine>, visit: (sampled: Readonly<Float32Array>, channel: Readonly<AnimationChannel>, index: number) => void): void
-animation: sampleAnimationStateMachineChannel(out: Float32Array, machine: Readonly<AnimationStateMachine>, channelIndex: number): boolean
-animation: sampleAnimationTrack(out: Float32Array, track: Readonly<AnimationTrack>, t: number): void
+animation: sampleAnimationBlendTree(out: Float64Array, tree: Readonly<AnimationBlendTree>, visit: (sampled: Readonly<Float64Array>, channel: Readonly<AnimationChannel>, index: number) => void): void
+animation: sampleAnimationBlendTreeChannel(out: Float64Array, tree: Readonly<AnimationBlendTree>, channelIndex: number): boolean
+animation: sampleAnimationClip(out: Float64Array, clip: Readonly<AnimationClip>, time: number, visit: (sampled: Readonly<Float64Array>, channel: Readonly<AnimationChannel>, index: number) => void): void
+animation: sampleAnimationCrossfade(out: Float64Array, state: Readonly<AnimationCrossfade>, visit: (sampled: Readonly<Float64Array>, channel: Readonly<AnimationChannel>, index: number) => void): void
+animation: sampleAnimationLayerStack(out: Float64Array, stack: Readonly<AnimationLayerStack>, visit: (sampled: Readonly<Float64Array>, channel: Readonly<AnimationChannel>, index: number) => void): void
+animation: sampleAnimationLayerStackChannel(out: Float64Array, stack: Readonly<AnimationLayerStack>, channelIndex: number): boolean
+animation: sampleAnimationStateMachine(out: Float64Array, machine: Readonly<AnimationStateMachine>, visit: (sampled: Readonly<Float64Array>, channel: Readonly<AnimationChannel>, index: number) => void): void
+animation: sampleAnimationStateMachineChannel(out: Float64Array, machine: Readonly<AnimationStateMachine>, channelIndex: number): boolean
+animation: sampleAnimationTrack(out: Float64Array, track: Readonly<AnimationTrack>, t: number): void
 animation: seekAnimationPlayer(player: AnimationPlayer, time: number): void
 animation: setAnimationBlendTreeInputWeight(tree: AnimationBlendTree, inputIndex: number, weight: number): boolean
 animation: setAnimationLayerWeight(stack: AnimationLayerStack, layerIndex: number, weight: number): boolean
