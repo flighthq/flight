@@ -756,6 +756,22 @@ export function advance(player: AnimationPlayer): void {}
     ]);
   });
 
+  it('keeps a generated name the package contract exports as a type instead of aliasing it', () => {
+    const existing = `import type { SpriteRuntime } from './contract.scene2d-types.ts';
+export function createSpriteRuntime(): SpriteRuntime {}
+`;
+    const generated = `export function createSpriteRuntime(): Node2DRuntime {}
+`;
+
+    expect(typeScriptTypeAliasArguments(existing, generated, new Map())).toEqual([
+      '--typescript-type-alias',
+      'Node2DRuntime=./contract.scene2d-types.ts#SpriteRuntime',
+    ]);
+    expect(
+      typeScriptTypeAliasArguments(existing, generated, new Map(), new Set(['Node2DRuntime', 'SpriteRuntime'])),
+    ).toEqual([]);
+  });
+
   it('refuses ownership inference from malformed generated signatures', () => {
     const existing = `export function advance(player: unknown): void {}`;
     const generated = `export function advance(player AnimationPlayerRef): void {}`;

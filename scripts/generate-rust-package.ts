@@ -1053,6 +1053,7 @@ function probeNativeSource(
         existingTypescript,
         readFileSync(out, 'utf8'),
         loadImportedContractSymbols(existingTypescript),
+        packageContractTypes(),
       ),
     );
     if (typeAliasArguments.length > internalTypeExports.typeAliasArguments.length) {
@@ -1624,6 +1625,15 @@ function loadExternalContracts(contractUses: readonly ReturnType<typeof collectR
   return contracts;
 }
 
+// The types the package's own contract exports, which a generated signature names as themselves.
+function packageContractTypes(): Set<string> {
+  const contractPath = join(packageSourceRoot, 'contract.ts');
+  if (!existsSync(contractPath)) return new Set();
+  return new Set(
+    [...collectContractTypeScriptSymbols(contractPath)].filter(([, symbol]) => symbol.hasType).map(([name]) => name),
+  );
+}
+
 function loadImportedContractSymbols(typescript: string): Map<string, Map<string, ContractSymbol>> {
   const contracts = new Map<string, Map<string, ContractSymbol>>();
   for (const match of typescript.matchAll(/\bfrom\s+['"](@flighthq\/([^/'"]+)\/contract)['"]/g)) {
@@ -1758,7 +1768,12 @@ function loadModule(rustSource: string, aliasSources: string[], representationIm
   );
   const typeAliasArguments = mergedTypeScriptTypeAliasArguments(
     internalTypeExports.typeAliasArguments,
-    typeScriptTypeAliasArguments(contractTypescript, compiledTypescript, importedContractSymbols),
+    typeScriptTypeAliasArguments(
+      contractTypescript,
+      compiledTypescript,
+      importedContractSymbols,
+      packageContractTypes(),
+    ),
   );
   const representationArguments = [...namedRepresentationArguments, ...typeAliasArguments];
   if (typeAliasArguments.length > internalTypeExports.typeAliasArguments.length) {
