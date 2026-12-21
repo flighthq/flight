@@ -518,7 +518,7 @@ export const SDK_NEEDS: readonly SdkNeed[] = [
   },
   {
     need: 'Play a sound file',
-    note: 'Pass webHostNet and webHostAudioDecode from @flighthq/host-web to the loader, and webHostAudioDevice from @flighthq/sdk to play. Open the device in a click or tap handler.',
+    note: 'Pass webHostNet and webHostAudioDecode from @flighthq/host-web to the loader, and webHostAudioDevice from @flighthq/sdk to play. Browsers start audio suspended until a user gesture: createWebAudioUnlock and attachWebAudioUnlock from @flighthq/host-web open the device on first use and resume it on the next click, tap or key.',
     functions: ['loadAudioResourceFromUrl', 'playAudioResource'],
   },
   {

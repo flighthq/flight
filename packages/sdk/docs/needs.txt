@@ -114,7 +114,9 @@ Pause, slow down or speed up game time
 
 Play a sound file
   Pass webHostNet and webHostAudioDecode from @flighthq/host-web to the loader, and webHostAudioDevice
-  from @flighthq/sdk to play. Open the device in a click or tap handler.
+  from @flighthq/sdk to play. Browsers start audio suspended until a user gesture: createWebAudioUnlock
+  and attachWebAudioUnlock from @flighthq/host-web open the device on first use and resume it on the
+  next click, tap or key.
   audio: loadAudioResourceFromUrl(hostNet: Readonly<HostNetCapability>, audioDecode: Readonly<HostAudioDecodeCapabilities>, url: string, signal?: AbortSignal, decoders?: AudioDecoderRegistry): Promise<AudioResource>
   media: playAudioResource(backend: Readonly<HostAudioDeviceCapability>, device: AudioDeviceHandle, source: AudioResource, options?: Readonly<AudioPlayOptions>): AudioChannel | null
 

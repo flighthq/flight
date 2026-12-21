@@ -2726,12 +2726,14 @@ host-tauri: tauriHostWindow(tauri: TauriApi): TauriHostWindowCapabilities
 host-web: allocateWebCursorBackend(element: HTMLElement): CursorBackend
 host-web: allocateWebSurfaceCanvas(win: Readonly<AppWindow>, width: number, height: number): NativeSurfaceHandle | null
 host-web: appendWebSurface(surface: Readonly<Surface>, parent: HTMLElement): boolean
+host-web: attachWebAudioUnlock(unlock: WebAudioUnlock, target: EventTarget): () => void
 host-web: clearCanvasTextShaperBackendCache(backend: CanvasTextShaperBackend): void
 host-web: clearWebImageBitmapComposers(): void
 host-web: createAudioBufferFromWebAudioBuffer(webBuffer: WebAudioBuffer): AudioBuffer
 host-web: createCanvasTextShaperBackend(): NonEntityCreateResult<CanvasTextShaperBackend, 'descriptor'>
 host-web: createWebAppCapabilities(): NonEntityCreateResult<WebAppCapabilities, 'descriptor'>
 host-web: createWebAudioBufferFromAudioBuffer(buffer: Readonly<AudioBuffer>): WebAudioBuffer
+host-web: createWebAudioUnlock(audioDevice: Readonly<HostAudioDeviceCapability>, sampleRate: number): WebAudioUnlock
 host-web: createWebBitmapFromCanvas(canvas: HTMLCanvasElement, x: number = 0, y: number = 0, width?: number, height?: number): Bitmap
 host-web: createWebFullscreenTargetHandle(element: Element): FullscreenTargetHandle
 host-web: createWebGlContext(canvas: HTMLCanvasElement, options: Readonly<GlContextOptions> = {}): GlContext
@@ -2756,6 +2758,7 @@ host-web: disableWebImageBitmapComposition(): void
 host-web: drawWebBitmap(dest: HTMLCanvasElement, source: Readonly<BitmapRegion>, x: number, y: number): void
 host-web: enableWebImageBitmapComposition(): void
 host-web: enableWebSafeAreaInsets(): () => void
+host-web: ensureWebAudioUnlockDevice(unlock: WebAudioUnlock): AudioDeviceHandle
 host-web: explainWebHostSocketCapabilities(): HostExplanation
 host-web: fitWebSurfaceCanvas(out: SurfaceFit, surface: Readonly<Surface>, pixelRatio: number, containerWidth: number, containerHeight: number, mode: SurfaceFitMode): boolean
 host-web: getWebCoalescedPointerEvents(event: PointerEvent, callback: (data: Readonly<InputPointerData>) => void, source: Readonly<InputIngressSource> | null = null): void

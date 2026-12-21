@@ -16,6 +16,8 @@ export { webHostAudio } from './webAudio.ts';
 export * from './webAudioBuffer.ts';
 export * from './webAudioDecodeHost.ts';
 export * from './webAudioHost.ts';
+export { attachWebAudioUnlock, createWebAudioUnlock, ensureWebAudioUnlockDevice } from './webAudioUnlock.ts';
+export type { WebAudioUnlock } from './webAudioUnlock.ts';
 export * from './webBitmapDraw.ts';
 export * from './webBitmapEncode.ts';
 export { createWebBitmapFromCanvas } from './webBitmapFrom.ts';

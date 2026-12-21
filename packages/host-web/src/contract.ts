@@ -7,6 +7,7 @@ export * from './webAudio.ts';
 export * from './webAudioBuffer.ts';
 export * from './webAudioDecodeHost.ts';
 export * from './webAudioHost.ts';
+export * from './webAudioUnlock.ts';
 export * from './webBitmapDraw.ts';
 export * from './webBitmapEncode.ts';
 export * from './webBitmapFrom.ts';
