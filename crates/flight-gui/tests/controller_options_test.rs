@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! These constructors initialize Rust references and collection defaults.
 
 use flight_gui::contract::*;
 use flight_scene2d::Node2D;

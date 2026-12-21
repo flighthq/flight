@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! TypeScript implements the recorder in glCustomDrawResources.ts.
 
 // flight-lint: allow-file(contract-vocabulary) D17 a recorder holds caller GL objects by reference between the calls of a caller that cannot hold a custom draw's borrow
 

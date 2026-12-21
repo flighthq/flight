@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Rust accessors expose format constants and optional result fields.
 
 use flight_particles_formats::{libgdx_particle_format_kind, particles_requirement_key_namespace};
 

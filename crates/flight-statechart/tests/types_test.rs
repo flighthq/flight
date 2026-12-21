@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Checks Rust kind accessors and enum key mappings.
 
 use flight_statechart::{
     StatechartAtomicStateKind, StatechartComparison, StatechartInputKind,

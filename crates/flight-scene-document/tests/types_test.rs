@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Checks Rust schema registry map initialization.
 
 use flight_scene_document::contract::*;
 

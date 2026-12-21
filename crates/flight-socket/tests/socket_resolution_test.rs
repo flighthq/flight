@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 use std::future::{Future, ready};
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};

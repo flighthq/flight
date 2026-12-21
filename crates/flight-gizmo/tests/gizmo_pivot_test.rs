@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Rust parses and formats the TypeScript pivot literals.
 
 use flight_gizmo::{GizmoPivot, get_gizmo_pivot_string, parse_gizmo_pivot};
 

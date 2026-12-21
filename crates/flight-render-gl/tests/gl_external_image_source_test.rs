@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Exercises the Rust host image frame visitor.
 
 use std::sync::{Arc, Mutex};
 

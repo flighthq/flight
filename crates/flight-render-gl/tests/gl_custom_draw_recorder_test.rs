@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! TypeScript tests the recorder in glCustomDrawResources.test.ts.
 
 use flight_render_gl::{
     GL_CUSTOM_BUFFER_USAGE, GlCustomAddressMode, GlCustomBuffer, GlCustomDrawRange,

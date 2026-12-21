@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Exercises native GL context ownership.
 
 use std::cell::RefCell;
 use std::rc::Rc;

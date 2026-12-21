@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Checks the Rust f64 time and value boundary with f32 easing.
 
 // Tween time and animated values are f64 end to end; only the normalized progress and eased factor
 // cross into bounded f32. At 1e9 the single-precision spacing is 64, so these deltas exist only

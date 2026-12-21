@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! TypeScript shares the private raster scan inside glyphOutlineSource.ts.
 
 //! Crate-private: the portable coverage scan shared by the unhinted and hinted outline rasterizer
 //! backends (module-internal in TS `glyphOutlineSource.ts`). Grid fitting reaches it only as

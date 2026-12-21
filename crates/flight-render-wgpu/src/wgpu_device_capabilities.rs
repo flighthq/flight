@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Queries the native wgpu device behind a host handle.
 //! Read-only snapshots for choosing a path before allocating render resources.
 
 use flight_host::WgpuDevice;

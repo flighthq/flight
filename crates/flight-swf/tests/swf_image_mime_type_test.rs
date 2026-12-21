@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Checks the Rust accessors for lossless image MIME constants.
 
 use flight_swf::*;
 

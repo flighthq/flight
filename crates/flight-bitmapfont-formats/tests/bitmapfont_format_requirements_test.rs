@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! The Rust accessor exposes a requirement namespace constant.
 
 use flight_bitmapfont_formats::bitmap_font_requirement_key_namespace;
 

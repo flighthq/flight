@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! TypeScript exercises hinting in glyphOutlineSource.test.ts.
 
 use std::sync::Arc;
 

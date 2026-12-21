@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Checks Rust node kind accessors against their TypeScript literals.
 
 use flight_scene2d::{display_object_kind, html_view_kind, scale9_sprite_kind, sprite_kind};
 

@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Checks Rust accessors for AWD wire constants.
 
 use flight_scene3d_formats::*;
 

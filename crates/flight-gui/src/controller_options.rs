@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! TypeScript callers supply option records directly.
 
 //! Native constructors for GUI controller source objects whose required references and collection
 //! defaults prevent a meaningful `Default` implementation.

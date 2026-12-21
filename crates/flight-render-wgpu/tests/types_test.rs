@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Checks native flag bit widths and integer precision.
 
 mod wgpu_flags {
     use flight_render_wgpu::{

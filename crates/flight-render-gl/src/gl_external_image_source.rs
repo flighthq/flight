@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Native GL borrows host image bytes for the upload callback.
 
 // flight-lint: allow-file(contract-vocabulary) D17/D26 native GL host images narrow to a backend-owned frame visitor and upload through glow on the owning thread
 //! Dynamic host-image upload for native GL. The source lends its current RGBA8 frame only for the

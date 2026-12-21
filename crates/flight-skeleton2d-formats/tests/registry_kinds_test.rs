@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Checks Rust kind namespaces against the registered readers.
 
 use std::collections::BTreeSet;
 

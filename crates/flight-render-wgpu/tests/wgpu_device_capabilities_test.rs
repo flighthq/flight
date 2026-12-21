@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Exercises native device payloads and downcasts.
 
 use std::sync::Arc;
 

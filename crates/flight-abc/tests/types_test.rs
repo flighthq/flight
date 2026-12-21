@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Rust lookup helpers expose the wire values held in TypeScript tables.
 
 use flight_abc::{abc_multiname_kind, abc_opcode, abc_trait_kind};
 

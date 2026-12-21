@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Native GL ownership and teardown use glow.
 
 // flight-lint: allow-file(contract-vocabulary) D17 a context owner holds the native glow context, its vertex array and type-erased objects lent through it
 

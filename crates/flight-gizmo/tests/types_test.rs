@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Rust parses and formats the TypeScript space literals.
 
 use flight_gizmo::{GizmoSpace, get_gizmo_space_string, parse_gizmo_space};
 

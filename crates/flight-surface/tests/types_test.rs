@@ -1,4 +1,5 @@
-//! flight-compiler: target-native
+//! flight-compiler: rust-only
+//! Exercises Rust host capability callbacks and native device extents.
 
 use std::sync::{Arc, Mutex};
 
