@@ -34,17 +34,17 @@ function createCanvasTextLabelData(_state: CanvasRenderState, _source: NodeAny):
   return out;
 }
 
-export function drawCanvasTextLabel(state: CanvasRenderState, renderProxy: RenderProxy2D): void {
-  drawCanvasScene2D(state, renderProxy);
+export function drawCanvasTextLabel(state: CanvasRenderState, proxy: RenderProxy2D): void {
+  drawCanvasScene2D(state, proxy);
 
-  const source = renderProxy.source as TextLabel;
+  const source = proxy.source as TextLabel;
   const { text, textFormat } = source.data;
   if (text.length === 0) return;
 
   const context = state.context;
-  state.applyBlendMode?.(state, renderProxy.blendMode);
-  context.globalAlpha = renderProxy.alpha;
-  setCanvasTransform(state, context, renderProxy.transform2D);
+  state.applyBlendMode?.(state, proxy.blendMode);
+  context.globalAlpha = proxy.alpha;
+  setCanvasTransform(state, context, proxy.transform2D);
   applyCanvasTextRaster(state, {
     antialiasing: source.data.antialiasing,
     fractionalPositioning: source.data.fractionalPositioning,
@@ -52,7 +52,7 @@ export function drawCanvasTextLabel(state: CanvasRenderState, renderProxy: Rende
   });
 
   const version = getNodeLocalContentRevision(source);
-  const textData = renderProxy.rendererData as CanvasTextLabelData | null;
+  const textData = proxy.rendererData as CanvasTextLabelData | null;
   const needsLayout = textData === null || version !== textData.lastContentId;
 
   const result = getTextLayoutResult(getTextLabelRuntime(source) as TextLabelRuntime);

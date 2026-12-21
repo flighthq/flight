@@ -33,14 +33,14 @@ import { setCanvasTransform } from './canvasTransform.ts';
 import type { CanvasTextInputOverlay } from './contract.scene2d-canvas-types.ts';
 import type { CanvasRenderState } from './types/CanvasRenderState.ts';
 
-export function drawCanvasRichText(state: CanvasRenderState, renderProxy: RenderProxy2D): void {
-  drawCanvasRichTextField(state, renderProxy);
+export function drawCanvasRichText(state: CanvasRenderState, proxy: RenderProxy2D): void {
+  drawCanvasRichTextField(state, proxy);
   // The editable-input overlay (caret/selection) draws on top of the field, in its own coordinate
   // space, and must run even when the text is empty — so it is invoked after the field, keyed off the
   // input slot. registerCanvasTextInputOverlay (enableCanvasTextInput) is what installs it; a static
   // RichText leaves the slot null and pulls no text-input code.
-  if (_canvasTextInputOverlay !== null && getRichTextRuntime(renderProxy.source as RichText).input !== null) {
-    _canvasTextInputOverlay(state, renderProxy);
+  if (_canvasTextInputOverlay !== null && getRichTextRuntime(proxy.source as RichText).input !== null) {
+    _canvasTextInputOverlay(state, proxy);
   }
 }
 
@@ -78,8 +78,8 @@ export function drawCanvasRichTextIntoPixels(
   return true;
 }
 
-export function drawCanvasRichTextMask(state: CanvasRenderState, data: RenderProxy2D): void {
-  drawCanvasScene2D(state, data);
+export function drawCanvasRichTextMask(state: CanvasRenderState, proxy: RenderProxy2D): void {
+  drawCanvasScene2D(state, proxy);
 }
 
 function drawCanvasRichTextField(state: CanvasRenderState, renderProxy: RenderProxy2D): void {

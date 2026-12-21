@@ -31,11 +31,11 @@ const CANVAS_BLEND_MODE: Record<BlendMode, GlobalCompositeOperation | null> = {
   [AdvancedBlendMode.SoftLight]: 'soft-light',
 };
 
-export function applyCanvasBlendMode(state: CanvasRenderState, value: BlendMode | null): void {
+export function applyCanvasBlendMode(state: CanvasRenderState, blendMode: BlendMode | null): void {
   const runtime = getCanvasRenderStateRuntime(state);
-  if (value === runtime.currentBlendMode) return;
-  runtime.currentBlendMode = value;
-  state.context.globalCompositeOperation = (value !== null ? CANVAS_BLEND_MODE[value] : null) ?? 'source-over';
+  if (blendMode === runtime.currentBlendMode) return;
+  runtime.currentBlendMode = blendMode;
+  state.context.globalCompositeOperation = (blendMode !== null ? CANVAS_BLEND_MODE[blendMode] : null) ?? 'source-over';
 }
 
 export function enableCanvasBlendMode(state: CanvasRenderState): void {

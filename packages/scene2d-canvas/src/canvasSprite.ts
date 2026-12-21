@@ -15,9 +15,9 @@ import { drawCanvasTextureView } from './canvasTextureView.ts';
 import { setCanvasTransform } from './canvasTransform.ts';
 import type { CanvasRenderState } from './types/CanvasRenderState.ts';
 
-export function drawCanvasSprite(state: CanvasRenderState, sprite: RenderProxy2D): void {
-  drawCanvasScene2D(state, sprite);
-  const texture = (sprite.source as Sprite).data.texture;
+export function drawCanvasSprite(state: CanvasRenderState, renderProxy: RenderProxy2D): void {
+  drawCanvasScene2D(state, renderProxy);
+  const texture = (renderProxy.source as Sprite).data.texture;
   if (texture === null || texture.dimension !== '2d') return;
   const drawable = resolveCanvasTexture(getCanvasRenderStateTextureResolvers(state), texture);
   if (drawable === null) return;
@@ -28,9 +28,9 @@ export function drawCanvasSprite(state: CanvasRenderState, sprite: RenderProxy2D
   if (viewWidth <= 0 || viewHeight <= 0) return;
 
   const context = state.context;
-  state.applyBlendMode?.(state, sprite.blendMode);
-  setCanvasGlobalAlpha(state, sprite.alpha);
-  setCanvasTransform(state, context, sprite.transform2D);
+  state.applyBlendMode?.(state, renderProxy.blendMode);
+  setCanvasGlobalAlpha(state, renderProxy.alpha);
+  setCanvasTransform(state, context, renderProxy.transform2D);
 
   const smoothing = resolveCanvasTextureSmoothing(state, texture.sampler.magFilter);
   if (!smoothing) setCanvasImageSmoothing(state, false);

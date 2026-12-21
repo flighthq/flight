@@ -37,6 +37,19 @@ mod create_canvas_texture_resolvers {
     }
 }
 
+mod are_canvas_texture_resolver_guards_enabled {
+    use super::*;
+
+    #[test]
+    fn reflects_enablement_through_the_shared_registry() {
+        let canvas = create_test_canvas(1.0, 1.0);
+        let mut state = create_test_canvas_render_state(&canvas);
+        assert!(!are_canvas_texture_resolver_guards_enabled(&state));
+        flight_render::enable_render_registries_guards(&mut state, None);
+        assert!(are_canvas_texture_resolver_guards_enabled(&state));
+    }
+}
+
 mod destroy_canvas_texture_resolvers {
     use super::*;
 
@@ -48,6 +61,24 @@ mod destroy_canvas_texture_resolvers {
         destroy_canvas_texture_resolvers(&canvas.resolvers);
         assert_eq!(context.get_canvas_width(), 0);
         assert!(acquire_canvas_texture_resolver_surface(&canvas.resolvers, 2.0, 2.0).is_some());
+    }
+}
+
+mod enable_canvas_texture_resolver_guards {
+    use super::*;
+
+    #[test]
+    fn repeated_enable_records_one_miss_on_the_owning_state() {
+        let canvas = create_test_canvas(1.0, 1.0);
+        let mut state = create_test_canvas_render_state(&canvas);
+        enable_canvas_texture_resolver_guards(&mut state, None);
+        enable_canvas_texture_resolver_guards(&mut state, None);
+        assert!(flight_render::are_render_registries_guards_enabled(&state));
+        let texture = create_test_image_texture(&canvas, 1, 1, &[0, 0, 0, 255]);
+        assert!(resolve_canvas_texture(&canvas.resolvers, &*texture.read().unwrap()).is_none());
+        emit_canvas_render_state_texture_misses(&mut state);
+        let report = flight_render::explain_render_registries_misses(&state);
+        assert_eq!(report.misses.len(), 1);
     }
 }
 

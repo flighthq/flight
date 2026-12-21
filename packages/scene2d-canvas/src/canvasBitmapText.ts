@@ -18,18 +18,18 @@ import type { CanvasRenderState } from './types/CanvasRenderState.ts';
 // no color-adjustment fold, so a node tint is not applied here (honest — the missing
 // `enableCanvasColorAdjustment` is the signal). Mirrors `drawCanvasQuadBatch`'s vector2 path, one page at
 // a time.
-export function drawCanvasSpriteText(state: CanvasRenderState, node: RenderProxy2D): void {
-  const source = node.source as BitmapText;
+export function drawCanvasSpriteText(state: CanvasRenderState, proxy: RenderProxy2D): void {
+  const source = proxy.source as BitmapText;
   const pages = (getNode2DRuntime(source) as BitmapTextRuntime).pages;
 
   const context = state.context;
-  const transform = node.transform2D;
+  const transform = proxy.transform2D;
   const roundPixels = state.roundPixels;
 
-  state.applyBlendMode?.(state, node.blendMode);
-  setCanvasGlobalAlpha(state, node.alpha);
+  state.applyBlendMode?.(state, proxy.blendMode);
+  setCanvasGlobalAlpha(state, proxy.alpha);
   if (!state.allowSmoothing) setCanvasImageSmoothing(state, false);
-  const restoreMaterial = applyCanvasMaterial(state, node.material);
+  const restoreMaterial = applyCanvasMaterial(state, proxy.material);
   context.setTransform(transform.a, transform.b, transform.c, transform.d, transform.tx, transform.ty);
 
   for (const page of pages) {

@@ -2519,6 +2519,7 @@ dependencies = [
  "flight-host-canvas",
  "flight-host-text",
  "flight-image",
+ "flight-log",
  "flight-materials",
  "flight-node",
  "flight-particleemitter",

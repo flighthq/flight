@@ -12,13 +12,18 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use flight_entity::Ref;
 use flight_host::HostImageSource;
-use flight_render::RenderRegistryTable;
+use flight_log::LogStateRef;
+use flight_render::{
+    RenderRegistryTable, are_render_registries_guards_enabled, enable_render_registries_guards,
+};
 use flight_surface::{CanvasSurface, HostCanvasCapability};
 use flight_texture::{
     TextureDimension, TextureSourceKind, TextureVariant, get_texture_source_kind,
 };
 
-use crate::types::{CanvasTextureResolver, CanvasTextureResolverMiss, CanvasTextureResolvers};
+use crate::types::{
+    CanvasRenderState, CanvasTextureResolver, CanvasTextureResolverMiss, CanvasTextureResolvers,
+};
 
 /// A resolver set over `canvas_host` with nothing registered: what it can resolve is exactly what
 /// the caller registers. Share it (`Arc`) between a canvas renderer and the shape rasterizers other
@@ -48,6 +53,11 @@ pub fn acquire_canvas_texture_resolver_surface(
     return Some(surface);
 }
 
+/// Reports whether the shared registry guards observe this state's texture misses.
+pub fn are_canvas_texture_resolver_guards_enabled(state: &CanvasRenderState) -> bool {
+    return are_render_registries_guards_enabled(state);
+}
+
 /// Frees every surface the set lent through its canvas host and empties its registry, miss seam
 /// and caches. The set stays usable: registering again makes it resolve again.
 pub fn destroy_canvas_texture_resolvers(resolvers: &CanvasTextureResolvers) {
@@ -61,6 +71,14 @@ pub fn destroy_canvas_texture_resolvers(resolvers: &CanvasTextureResolvers) {
     *lock_canvas_texture_resolver(&resolvers.registry_miss) = None;
     lock_canvas_texture_resolver(&resolvers.bitmap_images).clear();
     lock_canvas_texture_resolver(&resolvers.texture_windows).clear();
+}
+
+/// Routes texture misses through the state's registry guards, updating the log on repeated calls.
+pub fn enable_canvas_texture_resolver_guards(
+    state: &mut CanvasRenderState,
+    log_state: Option<LogStateRef>,
+) {
+    enable_render_registries_guards(state, log_state);
 }
 
 pub(crate) fn lock_canvas_texture_resolver<T>(table: &Mutex<T>) -> MutexGuard<'_, T> {

@@ -18,8 +18,8 @@ import type { CanvasRenderState } from './types/CanvasRenderState.ts';
 
 // Draws the editable-field overlay (selection highlight + blinking caret) over a RichText whose input
 // slot is present. Invoked by the Canvas RichText renderer after the field, keyed off the input slot.
-export function drawCanvasTextInputOverlay(state: CanvasRenderState, renderProxy: RenderProxy2D): void {
-  const source = renderProxy.source as RichText;
+export function drawCanvasTextInputOverlay(state: CanvasRenderState, proxy: RenderProxy2D): void {
+  const source = proxy.source as RichText;
   const input = getTextInputState(source);
   if (input === null) return;
   const layout = getRichTextRuntime(source).textLayout;
@@ -33,7 +33,7 @@ export function drawCanvasTextInputOverlay(state: CanvasRenderState, renderProxy
   const context = state.context;
 
   context.save();
-  setCanvasTransform(state, context, renderProxy.transform2D);
+  setCanvasTransform(state, context, proxy.transform2D);
   context.beginPath();
   context.rect(0, 0, fieldW, fieldH);
   context.clip();
@@ -41,7 +41,7 @@ export function drawCanvasTextInputOverlay(state: CanvasRenderState, renderProxy
   getTextInputSelectionRectangles(selectionRectangles, source, layout);
   if (selectionRectangles.length > 0) {
     context.fillStyle = computeRgbaCssString(input.selectionColor);
-    context.globalAlpha = Math.min(1, renderProxy.alpha * input.selectionAlpha);
+    context.globalAlpha = Math.min(1, proxy.alpha * input.selectionAlpha);
     for (const rect of selectionRectangles) {
       context.fillRect(rect.x - scrollXOffset, rect.y - scrollYOffset, rect.width, rect.height);
     }
@@ -51,7 +51,7 @@ export function drawCanvasTextInputOverlay(state: CanvasRenderState, renderProxy
     if (getCaretVisible(source, input.focused)) {
       getTextInputCaretRectangle(caretRectangle, source, layout);
       context.fillStyle = computeRgbaCssString(input.caretColor);
-      context.globalAlpha = renderProxy.alpha;
+      context.globalAlpha = proxy.alpha;
       context.fillRect(
         caretRectangle.x - scrollXOffset,
         caretRectangle.y - scrollYOffset,
