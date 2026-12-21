@@ -257,7 +257,12 @@ pub fn discover_crates(filter: &[String]) -> Vec<String> {
 
 /// `.rs` files under `crates/<crate>/<sub>/`, sorted.
 pub fn crate_files(crate_name: &str, sub: &str) -> Vec<PathBuf> {
-    let dir = Path::new("crates").join(crate_name).join(sub);
+    return crate_files_in(Path::new(""), crate_name, sub);
+}
+
+/// `.rs` files under `<root>/crates/<crate>/<sub>/`, sorted; an empty root is the current directory.
+pub fn crate_files_in(root: &Path, crate_name: &str, sub: &str) -> Vec<PathBuf> {
+    let dir = root.join("crates").join(crate_name).join(sub);
     let mut files = Vec::new();
     for entry in walkdir::WalkDir::new(&dir)
         .into_iter()

@@ -1,0 +1,80 @@
+# Rust/TypeScript differences that are by design, for `cargo flight-lint parity`.
+#
+# Function-level differences are declared beside the function with an `allow(conform-extra)`,
+# `allow(conform-params)` or `allow(conform-array)` marker, or a `conform-skip(tsName)` marker in the
+# crate. This file holds what a marker cannot: rules for whole categories, and the crates and
+# packages that have no counterpart at all. Every entry gives its reason after `|`; "not done yet"
+# is not a reason, so leave such a difference undeclared and it is reported as backlog.
+#
+#   crate <crate> | <reason>                              a crate with no TS package
+#   package <package> | <reason>                          a package with no crate
+#   rule <kind> <crate-glob> <name-glob> | <reason>       kind: missing-ts, missing-rust, signature, array
+#
+# `*` matches any run of characters. A rule's name is the Rust function name, or the TS export name
+# for missing-rust. An entry that matches nothing is reported so it can be removed.
+
+# Wasm binding layers. The crate exports wasm-bindgen entry points and the package wraps them as a
+# drop-in for the source package, so their parity is checked on the source pair (flight-bitmap with
+# bitmap, flight-compression with compression, and so on), not between binding and wrapper.
+rule missing-ts flight-*-wasm * | wasm-bindgen entry points; the package wraps them and its parity is checked on the source crate and package
+rule missing-rust flight-*-wasm * | wasm drop-in wrapper API; parity is checked on the source crate and package
+
+# The C layer and the toolchain.
+crate flight-bindgen | binding generator: emits language bindings from Rust signatures; build tooling, not SDK API
+crate flight-compiler | the Rust-to-TypeScript compiler that generates the TS packages; build tooling, not SDK API
+crate flight-ffi | the C ABI over the SDK; TypeScript calls the SDK directly
+crate flight-ffi-gen | generator for the C ABI; build tooling, not SDK API
+
+# Native hosts. TypeScript has its own hosts (host-web, host-electron, host-tauri, host-capacitor)
+# over the same capability contracts.
+crate flight-host-canvas | native host: lends Canvas 2D surfaces backed by a CPU rasterizer; browsers provide Canvas 2D
+crate flight-host-canvas-gl | native host: native canvas surfaces as GL image sources; browsers upload canvases directly
+crate flight-host-canvas-wgpu | native host: native canvas surfaces as WGPU image sources; browsers upload canvases directly
+crate flight-host-cpal | native host: audio playback through cpal; browsers use Web Audio (media-web)
+crate flight-host-headless | native host: windowless wgpu device and read-back; TS runs headless through the browser harness
+crate flight-host-image-wgpu | native host: HTTP PNG/JPEG into WGPU image sources; browsers fetch and decode images themselves
+crate flight-host-ipc-unix | native host: IPC over Unix streams; TS hosts use their platform IPC
+crate flight-host-native-loop | native host: caller-driven event loops for SDL and winit; browsers own the event loop
+crate flight-host-net | native host: blocking HTTP client; browsers provide fetch
+crate flight-host-platform-native | native host: platform identity from the compile target and OS; host-web reads the browser
+crate flight-host-sdl | native host: SDL3 windows, input, GL and wgpu
+crate flight-host-shell | native host: process spawning with piped streams; host-electron and host-tauri provide shell access
+crate flight-host-text | native host: font loading, shaping and rasterization; browsers provide text rendering
+crate flight-host-video-gl | native host: video playback into GL image sources; browsers play video elements
+crate flight-host-video-native | native host: renderer-neutral native video playback owner; browsers play video elements
+crate flight-host-video-wgpu | native host: video playback into WGPU image sources; browsers play video elements
+crate flight-host-wgpu-window | native host: wgpu presentation on a caller-owned native window; browsers present to a canvas
+crate flight-host-winit | native host: winit windows, input, screen and wgpu
+crate flight-image-fetch | native host support: fetch and decode image URLs through host capabilities; browsers load images themselves
+crate flight-media-mixer | native host support: software mixer for native audio devices; browsers mix in Web Audio
+crate flight-media-openal | native host: opt-in OpenAL Soft audio engine; browsers use Web Audio
+
+# Native codecs. Browsers decode audio, images and video themselves.
+crate flight-host-audio-codecs | native codec provider: FLAC, MP3, Ogg and WAV decode; browsers decode audio
+crate flight-host-audiotoolbox-codecs | native codec provider: AAC through Apple AudioToolbox; browsers decode audio
+crate flight-host-gstreamer-codecs | native codec provider: H.264, H.265 and AAC through GStreamer; browsers decode video
+crate flight-host-image-codecs | native codec provider: PNG and JPEG; browsers decode images
+crate flight-host-media-foundation-codecs | native codec provider: Windows Media Foundation; browsers decode video
+crate flight-host-mediacodec-codecs | native codec provider: Android MediaCodec; browsers decode video
+crate flight-host-native-codecs | native codec provider: selects the target's system codecs; browsers decode media
+crate flight-host-videotoolbox-codecs | native codec provider: H.264 and H.265 through Apple VideoToolbox; browsers decode video
+crate flight-host-video-codecs | native codec provider: Y4M, IVF, WebM, Ogg and MP4 with AV1, VP8 and VP9; browsers decode video
+crate flight-video-codec | native decode contracts: decoded frames and the host decode capability; browsers decode video
+
+# JavaScript built-ins the Rust side has to supply itself.
+crate flight-regexp | ECMAScript regular expressions for Rust; TypeScript uses the built-in RegExp
+crate flight-stream | shared futures and byte streams for Rust; TypeScript uses Promise and Web Streams
+
+# Packages with no Rust counterpart.
+package host-capacitor | TypeScript host: Capacitor providers; native hosts are their own crates
+package host-electron | TypeScript host: Electron providers; native hosts are their own crates
+package host-tauri | TypeScript host: Tauri providers; native hosts are their own crates
+package host-web | TypeScript host: browser providers; native hosts are their own crates
+package media-web | TypeScript host: the Web Audio engine behind media; native audio is flight-host-cpal and flight-media-openal
+package oop | generated class layer over the TypeScript API, a TypeScript convenience and never the API
+package scene2d-dom | the DOM renderer, which exists only in browsers
+package tool-capture | dev tool: capture, visual verification and benchmarks
+package tool-manifest | dev tool: build manifest model and codegen
+package tool-pipeline | dev tool: content-addressed asset publisher
+package tool-registry | dev tool: registry inventory command line
+package vite-plugin-manifest | dev tool: Vite plugin serving generated registration source

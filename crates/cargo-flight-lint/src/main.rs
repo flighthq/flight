@@ -5,6 +5,7 @@ mod contract;
 mod harness;
 mod manifest;
 mod model;
+mod parity;
 mod structure;
 mod tests_rules;
 mod vocabulary;
@@ -24,6 +25,8 @@ Commands:
   check     [--crate C]... [--baseline F] [--write-baseline F] [--deny-warnings]
   fix       [--crate C]...                                  reorder sections, fns, impl methods, test modules; regenerate tests/main.rs
   conform   <ts-packages-dir> [--crate C]... [--baseline F] [--write-baseline F]
+  parity    <ts-packages-dir> [--crate C | --package P] [--generated] [--jobs N] [--reasons] [--undeclared]
+  parity    <ts-packages-dir> --ratchet REV [--work-dir D]   fail on undeclared differences new since merge-base(HEAD, REV)
   manifest  (--write | --check) [--crate C]... [--dir D]     (default dir: agents/rust/manifests)
   allows    [--crate C]... [--rule R]                         list allow markers and reasons
   rules                                                        list rules and levels
@@ -42,6 +45,13 @@ struct Options {
     check: bool,
     dir: PathBuf,
     rule: Option<String>,
+    package: Option<String>,
+    generated: bool,
+    jobs: usize,
+    reasons: bool,
+    undeclared: bool,
+    ratchet: Option<String>,
+    work_dir: Option<PathBuf>,
 }
 
 fn parse_options(args: &[String]) -> Options {
@@ -55,6 +65,13 @@ fn parse_options(args: &[String]) -> Options {
         check: false,
         dir: PathBuf::from("agents/rust/manifests"),
         rule: None,
+        package: None,
+        generated: false,
+        jobs: 4,
+        reasons: false,
+        undeclared: false,
+        ratchet: None,
+        work_dir: None,
     };
     let mut i = 0;
     while i < args.len() {
@@ -78,6 +95,19 @@ fn parse_options(args: &[String]) -> Options {
             "--write-baseline" => o.write_baseline = Some(PathBuf::from(value())),
             "--dir" => o.dir = PathBuf::from(value()),
             "--rule" => o.rule = Some(value()),
+            "--package" => o.package = Some(value()),
+            "--jobs" => {
+                let v = value();
+                o.jobs = v.parse().unwrap_or_else(|_| {
+                    eprintln!("--jobs needs a number\n\n{}", USAGE);
+                    process::exit(2);
+                });
+            }
+            "--ratchet" => o.ratchet = Some(value()),
+            "--work-dir" => o.work_dir = Some(PathBuf::from(value())),
+            "--generated" => o.generated = true,
+            "--reasons" => o.reasons = true,
+            "--undeclared" => o.undeclared = true,
             "--deny-warnings" => o.deny_warnings = true,
             "--write" => o.write = true,
             "--check" => o.check = true,
@@ -109,6 +139,7 @@ fn main() {
         "check" => cmd_check(&opts),
         "fix" => cmd_fix(&opts),
         "conform" => cmd_conform(&opts),
+        "parity" => cmd_parity(&opts),
         "manifest" => cmd_manifest(&opts),
         "allows" => cmd_allows(&opts),
         "rules" => cmd_rules(),
@@ -326,6 +357,107 @@ fn cmd_conform(opts: &Options) {
         }
     }
     finish(violations, opts, "cargo flight-lint conform baseline");
+}
+
+// ---------------------------------------------------------------------------
+// parity
+// ---------------------------------------------------------------------------
+
+fn cmd_parity(opts: &Options) {
+    let Some(ts_dir) = opts.positional.first() else {
+        eprintln!("{}", USAGE);
+        process::exit(2);
+    };
+    model::ensure_workspace_root();
+    let ts_dir = Path::new(ts_dir);
+    let declarations = match fs::read_to_string(parity::DECLARATIONS_PATH)
+        .map_err(|e| format!("{}: {}", parity::DECLARATIONS_PATH, e))
+        .and_then(|text| {
+            parity::parse_declarations(&text)
+                .map_err(|e| format!("{}: {}", parity::DECLARATIONS_PATH, e))
+        }) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("error: {}", e);
+            process::exit(2);
+        }
+    };
+    let mut analysis = parity::analyze(Path::new(""), ts_dir, &declarations);
+
+    if let Some(revision) = &opts.ratchet {
+        parity_ratchet(&analysis, ts_dir, revision, opts);
+        return;
+    }
+    if opts.undeclared {
+        parity::print_undeclared(&analysis);
+        return;
+    }
+    if opts.reasons {
+        parity::print_reasons(&analysis);
+        return;
+    }
+    let single = opts
+        .package
+        .clone()
+        .or_else(|| opts.crates.first().cloned());
+    if opts.generated {
+        if let Some(name) = &single {
+            let bare = name.strip_prefix("flight-").unwrap_or(name);
+            analysis
+                .pairs
+                .retain(|p| p.crate_name == *name || p.package == bare);
+            analysis
+                .unpaired
+                .retain(|u| u.name == *name || u.name == bare);
+        }
+        parity::check_generated(&mut analysis, ts_dir, opts.jobs);
+    }
+    match single {
+        Some(name) => {
+            if !parity::print_detail(&analysis, &name) {
+                eprintln!("error: no crate or package named `{}`", name);
+                process::exit(2);
+            }
+        }
+        None => parity::print_report(&analysis),
+    }
+}
+
+fn parity_ratchet(analysis: &parity::Analysis, ts_dir: &Path, revision: &str, opts: &Options) {
+    let base = parity::merge_base(Path::new(""), revision).unwrap_or_else(|e| {
+        eprintln!("error: {}", e);
+        process::exit(2);
+    });
+    let dir = opts
+        .work_dir
+        .clone()
+        .unwrap_or_else(|| env::temp_dir().join(format!("flight-parity-base-{}", process::id())));
+    let _ = fs::remove_dir_all(&dir);
+    if let Err(e) = parity::extract_revision(Path::new(""), &base, ts_dir, &dir) {
+        eprintln!("error: {}", e);
+        process::exit(2);
+    }
+    let base_analysis = parity::analyze(&dir, ts_dir, &[]);
+    let _ = fs::remove_dir_all(&dir);
+    let new = parity::new_differences(analysis, &parity::difference_identities(&base_analysis));
+    let short: String = base.chars().take(10).collect();
+    if new.is_empty() {
+        println!(
+            "Parity ratchet: no undeclared Rust/TypeScript difference is new since {}.",
+            short
+        );
+        return;
+    }
+    for n in &new {
+        eprintln!("{}: {}", n.location, n.message);
+    }
+    eprintln!(
+        "\n{} undeclared Rust/TypeScript difference(s) new since {}. Add the missing side, or declare it by design with a reason: an `allow(conform-extra|conform-missing|conform-params|conform-array)` or `conform-skip` marker in the crate, or a rule, crate or package entry in {}.",
+        new.len(),
+        short,
+        parity::DECLARATIONS_PATH
+    );
+    process::exit(1);
 }
 
 // ---------------------------------------------------------------------------

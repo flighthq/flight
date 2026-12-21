@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use syn::Item;
 
 use crate::allow::{FileAllows, MarkerKind};
-use crate::model::{Violation, crate_files, display_path};
+use crate::model::{Violation, crate_files_in, display_path};
 use crate::structure::is_pub;
 
 pub struct TsFunction {
@@ -32,6 +32,54 @@ struct RsFunction {
     return_kind: Option<String>,
     file: PathBuf,
     line: usize,
+}
+
+/// How a paired crate and package differ. Each kind is reported under its conform rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum DifferenceKind {
+    /// A Rust public function with no TS export.
+    MissingTs,
+    /// A TS export with no Rust public function.
+    MissingRust,
+    /// Parameter names, order or count differ.
+    Signature,
+    /// A numeric array parameter or return maps to a different TS array type.
+    Array,
+}
+
+impl DifferenceKind {
+    /// The conform rule an undeclared difference of this kind violates.
+    pub fn rule(self) -> &'static str {
+        return match self {
+            DifferenceKind::MissingTs => "conform-extra",
+            DifferenceKind::MissingRust => "conform-missing",
+            DifferenceKind::Signature => "conform-params",
+            DifferenceKind::Array => "conform-array",
+        };
+    }
+}
+
+/// One difference between a crate and its TS package.
+pub struct Difference {
+    pub kind: DifferenceKind,
+    /// The Rust function name, or the TS export name for `MissingRust`.
+    pub name: String,
+    /// What differs, for signatures and arrays; part of the difference's identity.
+    pub detail: String,
+    /// The declared reason when the difference is by design.
+    pub declared: Option<String>,
+    pub file: PathBuf,
+    pub line: usize,
+    /// The conform violation message.
+    pub message: String,
+}
+
+/// A crate compared with its TS package.
+pub struct CrateComparison {
+    pub rust_functions: usize,
+    pub ts_functions: usize,
+    pub differences: Vec<Difference>,
 }
 
 /// Resolves the TS source directory, or the exact file for a staged type-owner relocation.
@@ -63,22 +111,26 @@ fn dir_has_ts(dir: &Path) -> bool {
         .unwrap_or(false);
 }
 
-pub fn conform_crate(crate_name: &str, ts_src: &Path) -> Vec<Violation> {
+/// Compares one crate with its TS package and returns every difference, declared or not.
+/// `root` is the workspace root the `crates/` paths are read under; empty means the current
+/// directory, so reported paths stay relative.
+pub fn compare_crate(root: &Path, crate_name: &str, ts_src: &Path) -> CrateComparison {
     let crate_dir = Path::new("crates").join(crate_name);
     let ts_fns = collect_ts(ts_src);
     let mut rs_fns: Vec<RsFunction> = Vec::new();
     let mut allows_by_file: HashMap<PathBuf, FileAllows> = HashMap::new();
-    let mut skips: HashSet<String> = HashSet::new();
+    let mut skips: HashMap<String, String> = HashMap::new();
 
-    for path in crate_files(crate_name, "src") {
+    for path in crate_files_in(root, crate_name, "src") {
         let Ok(source) = fs::read_to_string(&path) else {
             continue;
         };
+        let path = path.strip_prefix(root).unwrap_or(&path).to_owned();
         let allows = FileAllows::new(&source);
         for m in &allows.markers {
             if m.kind == MarkerKind::ConformSkip {
                 for n in &m.names {
-                    skips.insert(normalize(n));
+                    skips.insert(normalize(n), m.reason.clone());
                 }
             }
         }
@@ -87,45 +139,7 @@ pub fn conform_crate(crate_name: &str, ts_src: &Path) -> Vec<Violation> {
                 if let Item::Fn(f) = item
                     && is_pub(&f.vis)
                 {
-                    let params = f
-                        .sig
-                        .inputs
-                        .iter()
-                        .filter_map(|a| match a {
-                            syn::FnArg::Typed(t) => match &*t.pat {
-                                syn::Pat::Ident(pi) => Some(
-                                    pi.ident
-                                        .to_string()
-                                        .trim_start_matches("r#")
-                                        .trim_start_matches('_')
-                                        .to_string(),
-                                ),
-                                _ => Some(String::from("_")),
-                            },
-                            syn::FnArg::Receiver(_) => None,
-                        })
-                        .collect();
-                    let param_kinds = f
-                        .sig
-                        .inputs
-                        .iter()
-                        .filter_map(|a| match a {
-                            syn::FnArg::Typed(t) => Some(rust_array_kind(&t.ty)),
-                            syn::FnArg::Receiver(_) => None,
-                        })
-                        .collect();
-                    let return_kind = match &f.sig.output {
-                        syn::ReturnType::Type(_, t) => rust_array_kind(t),
-                        syn::ReturnType::Default => None,
-                    };
-                    rs_fns.push(RsFunction {
-                        name: f.sig.ident.to_string().trim_start_matches("r#").to_string(),
-                        params,
-                        param_kinds,
-                        return_kind,
-                        file: path.clone(),
-                        line: f.sig.fn_token.span.start().line,
-                    });
+                    rs_fns.push(rust_function(f, &path));
                 }
             }
         }
@@ -144,48 +158,54 @@ pub fn conform_crate(crate_name: &str, ts_src: &Path) -> Vec<Violation> {
     ts_sorted.sort_by(|a, b| a.name.cmp(&b.name));
     for t in ts_sorted {
         let key = normalize(&t.name);
-        if skips.contains(&key) {
-            continue;
-        }
         match rs_by_key.get(&key) {
-            None => out.push(Violation::new(
-                &crate_dir,
-                0,
-                "conform-missing",
-                format!(
+            None => out.push(Difference {
+                kind: DifferenceKind::MissingRust,
+                name: t.name.clone(),
+                detail: String::new(),
+                declared: skips.get(&key).cloned(),
+                file: crate_dir.clone(),
+                line: 0,
+                message: format!(
                     "missing `{}` (TS `{}` in {}, {})",
                     camel_to_snake(&t.name),
                     t.name,
                     t.file,
                     if t.public { "public" } else { "contract-only" }
                 ),
-            )),
+            }),
             Some(r) => {
+                if skips.contains_key(&key) {
+                    continue;
+                }
                 let Some(ts_params) = &t.params else {
                     continue;
                 };
-                check_arrays(&mut out, r, t, ts_params, &allows_by_file[&r.file]);
+                let allows = &allows_by_file[&r.file];
+                compare_arrays(&mut out, r, t, ts_params, allows);
                 let rs_norm: Vec<String> = r.params.iter().map(|p| normalize(p)).collect();
                 let ts_norm: Vec<String> = ts_params.iter().map(|p| normalize(p)).collect();
                 if rs_norm != ts_norm {
-                    let allows = &allows_by_file[&r.file];
-                    if !allows.is_allowed("conform-params", &[r.line]) {
-                        out.push(Violation::new(
-                            &r.file,
-                            r.line,
-                            "conform-params",
-                            format!(
-                                "`{}` params ({}) differ from TS ({})",
-                                r.name,
-                                r.params.join(", "),
-                                ts_params
-                                    .iter()
-                                    .map(|p| camel_to_snake(p))
-                                    .collect::<Vec<_>>()
-                                    .join(", ")
-                            ),
-                        ));
-                    }
+                    out.push(Difference {
+                        kind: DifferenceKind::Signature,
+                        name: r.name.clone(),
+                        detail: format!("rust({}) ts({})", rs_norm.join(", "), ts_norm.join(", ")),
+                        declared: allows
+                            .allow_reason("conform-params", &[r.line])
+                            .map(str::to_string),
+                        file: r.file.clone(),
+                        line: r.line,
+                        message: format!(
+                            "`{}` params ({}) differ from TS ({})",
+                            r.name,
+                            r.params.join(", "),
+                            ts_params
+                                .iter()
+                                .map(|p| camel_to_snake(p))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ),
+                    });
                 }
             }
         }
@@ -195,18 +215,76 @@ pub fn conform_crate(crate_name: &str, ts_src: &Path) -> Vec<Violation> {
         if ts_by_key.contains_key(&normalize(&r.name)) {
             continue;
         }
-        let allows = &allows_by_file[&r.file];
-        if !allows.is_allowed("conform-extra", &[r.line]) {
-            out.push(Violation::new(
-                &r.file,
-                r.line,
-                "conform-extra",
-                format!("extra `{}` (not exported by TS)", r.name),
-            ));
-        }
+        out.push(Difference {
+            kind: DifferenceKind::MissingTs,
+            name: r.name.clone(),
+            detail: String::new(),
+            declared: allows_by_file[&r.file]
+                .allow_reason("conform-extra", &[r.line])
+                .map(str::to_string),
+            file: r.file.clone(),
+            line: r.line,
+            message: format!("extra `{}` (not exported by TS)", r.name),
+        });
     }
 
-    return out;
+    return CrateComparison {
+        rust_functions: rs_by_key.len(),
+        ts_functions: ts_by_key.len(),
+        differences: out,
+    };
+}
+
+/// The conformance violations of one crate: its undeclared differences.
+pub fn conform_crate(crate_name: &str, ts_src: &Path) -> Vec<Violation> {
+    return compare_crate(Path::new(""), crate_name, ts_src)
+        .differences
+        .into_iter()
+        .filter(|d| d.declared.is_none())
+        .map(|d| Violation::new(&d.file, d.line, d.kind.rule(), d.message))
+        .collect();
+}
+
+fn rust_function(f: &syn::ItemFn, path: &Path) -> RsFunction {
+    let params = f
+        .sig
+        .inputs
+        .iter()
+        .filter_map(|a| match a {
+            syn::FnArg::Typed(t) => match &*t.pat {
+                syn::Pat::Ident(pi) => Some(
+                    pi.ident
+                        .to_string()
+                        .trim_start_matches("r#")
+                        .trim_start_matches('_')
+                        .to_string(),
+                ),
+                _ => Some(String::from("_")),
+            },
+            syn::FnArg::Receiver(_) => None,
+        })
+        .collect();
+    let param_kinds = f
+        .sig
+        .inputs
+        .iter()
+        .filter_map(|a| match a {
+            syn::FnArg::Typed(t) => Some(rust_array_kind(&t.ty)),
+            syn::FnArg::Receiver(_) => None,
+        })
+        .collect();
+    let return_kind = match &f.sig.output {
+        syn::ReturnType::Type(_, t) => rust_array_kind(t),
+        syn::ReturnType::Default => None,
+    };
+    return RsFunction {
+        name: f.sig.ident.to_string().trim_start_matches("r#").to_string(),
+        params,
+        param_kinds,
+        return_kind,
+        file: path.to_owned(),
+        line: f.sig.fn_token.span.start().line,
+    };
 }
 
 /// Name identity across casing styles: `createMatrix4From2D` ↔ `create_matrix4_from_2d`.
@@ -784,16 +862,16 @@ fn split_union(text: &str) -> Vec<String> {
     return out;
 }
 
-fn check_arrays(
-    out: &mut Vec<Violation>,
+fn compare_arrays(
+    out: &mut Vec<Difference>,
     r: &RsFunction,
     t: &TsFunction,
     ts_params: &[String],
     allows: &FileAllows,
 ) {
-    if allows.is_allowed("conform-array", &[r.line]) {
-        return;
-    }
+    let declared = allows
+        .allow_reason("conform-array", &[r.line])
+        .map(str::to_string);
     let mut pairs: Vec<(String, Option<String>, Option<String>)> = Vec::new();
     if ts_params.len() == r.params.len() {
         for k in 0..r.params.len() {
@@ -819,15 +897,18 @@ fn check_arrays(
         if rk == tk {
             continue;
         }
-        out.push(Violation::new(
-            &r.file,
-            r.line,
-            "conform-array",
-            format!(
+        out.push(Difference {
+            kind: DifferenceKind::Array,
+            name: r.name.clone(),
+            detail: format!("{}: rust {} ts {}", what, rk, tk),
+            declared: declared.clone(),
+            file: r.file.clone(),
+            line: r.line,
+            message: format!(
                 "`{}` {}: Rust maps to `{}`, TS has `{}` (negotiate, then mark `allow(conform-array) <reason>`)",
                 r.name, what, rk, tk
             ),
-        ));
+        });
     }
 }
 

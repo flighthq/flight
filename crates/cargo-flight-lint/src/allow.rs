@@ -45,27 +45,33 @@ impl FileAllows {
         return FileAllows { lines, markers };
     }
 
-    /// True when `rule` is allowed for the item whose keyword sits on any of `item_lines`.
-    pub fn is_allowed(&self, rule: &str, item_lines: &[usize]) -> bool {
-        if self
+    /// The reason of the marker that allows `rule` for the item whose keyword sits on any of
+    /// `item_lines`: a file marker first, then an item marker in the item's leading block.
+    pub fn allow_reason(&self, rule: &str, item_lines: &[usize]) -> Option<&str> {
+        if let Some(m) = self
             .markers
             .iter()
-            .any(|m| m.kind == MarkerKind::File && m.names.iter().any(|n| n == rule))
+            .find(|m| m.kind == MarkerKind::File && m.names.iter().any(|n| n == rule))
         {
-            return true;
+            return Some(&m.reason);
         }
         for &line in item_lines {
             let (start, end) = self.leading_block(line);
-            if self.markers.iter().any(|m| {
+            if let Some(m) = self.markers.iter().find(|m| {
                 m.kind == MarkerKind::Item
                     && m.line >= start
                     && m.line <= end
                     && m.names.iter().any(|n| n == rule)
             }) {
-                return true;
+                return Some(&m.reason);
             }
         }
-        return false;
+        return None;
+    }
+
+    /// True when `rule` is allowed for the item whose keyword sits on any of `item_lines`.
+    pub fn is_allowed(&self, rule: &str, item_lines: &[usize]) -> bool {
+        return self.allow_reason(rule, item_lines).is_some();
     }
 
     /// Lines `[start, line]` covering the comment/attribute block directly above `line`.
@@ -181,6 +187,8 @@ mod tests {
         assert!(allows.is_allowed("f64", &[4]));
         assert!(!allows.is_allowed("f64", &[6]));
         assert!(!allows.is_allowed("hidden-state", &[4]));
+        assert_eq!(allows.allow_reason("f64", &[4]), Some("precision"));
+        assert_eq!(allows.allow_reason("f64", &[6]), None);
     }
 
     #[test]
