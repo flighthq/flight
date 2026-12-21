@@ -193,7 +193,7 @@ fn main() {
             .map(|min| (min, action == "maximize"))
             .collect();
         let ordered = if matches!(action, "expose" | "maximize" | "normalize") {
-            (action != "expose" || !events.is_empty()) && events.iter().all(|e| *e == "expose")
+            (action == "maximize" || !events.is_empty()) && events.iter().all(|e| *e == "expose")
         } else if visible {
             events.starts_with(&["show", "expose"]) && events[1..].iter().all(|e| *e == "expose")
         } else {
