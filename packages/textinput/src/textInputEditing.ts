@@ -93,7 +93,7 @@ function adjustTextFormatRanges(
       range.end = beginIndex;
     }
     if (remove) {
-      ranges.splice(index, 1)[0];
+      ranges.splice(index, index + 1 - index);
     } else {
       index++;
     }

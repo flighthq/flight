@@ -83,7 +83,7 @@ fn adjust_text_format_ranges(
             range.end = begin_index;
         }
         if remove {
-            ranges.remove(index);
+            ranges.drain(index..index + 1);
         } else {
             index += 1;
         }
