@@ -23,6 +23,7 @@ use crate::types::*;
 /// Creates the shared scene carrier the progressive resource APIs require directly from a loaded
 /// document. The document remains caller-owned; the returned scene owns its document-derived node,
 /// material and resource references.
+// flight-lint: allow(conform-extra) D5: native callers need an explicit producer for the shared scene carrier TS builds inline
 // flight-ffi: root-state-seam
 pub fn create_scene3d_resource_streaming_scene(
     document: &Ref<Scene3DDocument>,
@@ -35,6 +36,7 @@ pub fn create_scene3d_resource_streaming_scene(
 /// Builds the resolver's owned context from the host image resolver state and loader services C
 /// can hold separately. The state and loader capabilities are cloned, so the returned context is
 /// independent of the borrowed input records while sharing their provider callbacks.
+// flight-lint: allow(conform-extra) D5: native callers need an explicit producer for the resolver context TS builds as an object literal
 // flight-ffi: root-state-seam
 pub fn create_scene3d_resource_resolver_context(
     image_resolver: &ImageResolverState,

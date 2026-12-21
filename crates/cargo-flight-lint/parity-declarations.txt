@@ -19,6 +19,14 @@
 rule missing-ts flight-*-wasm * | wasm-bindgen entry points; the package wraps them and its parity is checked on the source crate and package
 rule missing-rust flight-*-wasm * | wasm drop-in wrapper API; parity is checked on the source crate and package
 rule missing-rust flight-layout *LayoutResolver | Rust exposes each resolver as a LayoutResolver constant (ANCHOR_LAYOUT_RESOLVER and siblings); TS exports the same function value under its camel name
+rule missing-rust flight-entity readEntityRuntime | TS package-private compiler seam for the private runtime slot (omitted from contract.ts); Rust holds EntityRuntimeSlot directly
+rule missing-rust flight-entity writeEntityRuntime | TS package-private compiler seam for the private runtime slot (omitted from contract.ts); Rust holds EntityRuntimeSlot directly
+rule missing-rust flight-encoding assertUtf8Window | JavaScript boundary check for the unsigned windows Rust's usize parameters enforce by type
+rule missing-rust flight-encoding utf8ScalarValue | JavaScript boundary check for the Unicode scalar values Rust's char enforces by type
+rule missing-rust flight-scene3d-wgpu blendPipelineSuffix | TS test helper in wgpuScene3DTestHelper.ts, not package API
+rule missing-rust flight-render initializeRenderView | Rust RenderView borrows its state, target and viewport for one lifetime, so it is built whole; TS allocates the entity then initializes it
+rule missing-rust flight-flow runFlowTransition | TS unwind adapter standing in for Rust's Drop transition guard
+rule missing-rust flight-clip getClipRegionStateBinding | package-internal lazy binding on both sides (Rust keeps get_clip_region_state_binding crate-private; TS exports it only between modules)
 
 # The C layer and the toolchain.
 crate flight-bindgen | binding generator: emits language bindings from Rust signatures; build tooling, not SDK API
