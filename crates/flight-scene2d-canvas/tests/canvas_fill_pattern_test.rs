@@ -132,6 +132,37 @@ mod create_canvas_gradient_pattern {
     }
 
     #[test]
+    fn places_a_sheared_pad_gradient_so_its_bands_follow_the_matrix() {
+        let canvas = create_test_canvas(20.0, 20.0);
+        let context = get_test_context(&canvas);
+        let stops = CanvasGradientStops {
+            colors: &[4278190335.0, 65535.0],
+            ratios: &[0.0, 255.0],
+        };
+        let scale = 20.0 / 1638.4;
+        // The gradient's y axis leans 45 degrees, so its colour bands run diagonally.
+        let matrix = create_matrix(scale, 0.0, scale, scale, 10.0, 10.0);
+        let style = create_canvas_gradient_pattern(
+            &*context,
+            &canvas.resolvers,
+            "linear",
+            stops,
+            Some(&matrix),
+            "pad",
+            0.0,
+        );
+        let Some(CanvasShapeStyle::Gradient(gradient)) = style else {
+            panic!("expected a gradient");
+        };
+        context.set_fill_style_gradient(&gradient);
+        context.fill_rect(0.0, 0.0, 20.0, 20.0);
+        let top = get_test_pixel(&canvas, 10, 3);
+        let bottom = get_test_pixel(&canvas, 10, 17);
+        assert!(top[2] > top[0] + 100, "{top:?}");
+        assert!(bottom[0] > bottom[2] + 100, "{bottom:?}");
+    }
+
+    #[test]
     fn fills_radial_gradients_from_the_box_center() {
         let canvas = render_gradient(GradientType::Radial, SpreadMethod::Pad, 20.0);
         let center = get_test_pixel(&canvas, 10, 10);

@@ -84,6 +84,7 @@ fn create_canvas_linear_gradient(
     let (x1, y1) = transform_canvas_gradient_point(matrix, -GRADIENT_HALF, 0.0);
     let (x2, y2) = transform_canvas_gradient_point(matrix, GRADIENT_HALF, 0.0);
     if spread_method == "pad" {
+        let (x2, y2) = get_canvas_linear_gradient_end(matrix, x1, y1, x2, y2);
         let gradient = context.create_linear_gradient(x1, y1, x2, y2);
         add_canvas_gradient_stops(&*gradient.handle, stops);
         return Some(CanvasShapeStyle::Gradient(gradient));
@@ -171,6 +172,27 @@ fn get_canvas_gradient_color(stops: &CanvasGradientStops<'_>, index: usize) -> S
 
 fn get_canvas_gradient_ratio(stops: &CanvasGradientStops<'_>, index: usize) -> f64 {
     return stops.ratios.get(index).copied().unwrap_or(0.0);
+}
+
+// A canvas linear gradient's bands run perpendicular to its two points, but a skewed matrix's bands
+// run along its transformed y axis. Moving the end point onto the normal of that axis, keeping its
+// distance along the normal, gives the same colour at every point. A degenerate y axis keeps the
+// end point.
+fn get_canvas_linear_gradient_end(
+    matrix: [f64; 6],
+    x1: f64,
+    y1: f64,
+    x2: f64,
+    y2: f64,
+) -> (f64, f64) {
+    let (nx, ny) = (matrix[3], -matrix[2]);
+    let length = (nx * nx + ny * ny).sqrt();
+    if length == 0.0 || !length.is_finite() {
+        return (x2, y2);
+    }
+    let (nx, ny) = (nx / length, ny / length);
+    let along = (x2 - x1) * nx + (y2 - y1) * ny;
+    return (x1 + nx * along, y1 + ny * along);
 }
 
 /// The CSS color for `color`, a packed `0xRRGGBBAA` stop or solid paint (build one with

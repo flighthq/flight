@@ -95,7 +95,8 @@ function createLinearGradient(
   const [x1, y1] = tp(m, -GRADIENT_HALF, 0);
   const [x2, y2] = tp(m, GRADIENT_HALF, 0);
   if (spreadMethod === 'pad') {
-    const gradient = context.createLinearGradient(x1, y1, x2, y2);
+    const [ex, ey] = getLinearGradientEnd(m, x1, y1, x2, y2);
+    const gradient = context.createLinearGradient(x1, y1, ex, ey);
     addColorStops(gradient, colors, ratios);
     return gradient;
   }
@@ -135,6 +136,18 @@ function createLinearGradient(
     f: y1,
   });
   return pattern;
+}
+
+// A canvas linear gradient's bands run perpendicular to its two points, but a skewed matrix's bands run
+// along its transformed y axis. Moving the end point onto the normal of that axis, keeping its distance
+// along the normal, gives the same colour at every point. A degenerate y axis keeps the end point.
+function getLinearGradientEnd(m: MatrixLike, x1: number, y1: number, x2: number, y2: number): [number, number] {
+  const length = Math.hypot(m.d, m.c);
+  if (length === 0 || !Number.isFinite(length)) return [x2, y2];
+  const nx = m.d / length;
+  const ny = -m.c / length;
+  const along = (x2 - x1) * nx + (y2 - y1) * ny;
+  return [x1 + nx * along, y1 + ny * along];
 }
 
 function getCanvasPatternRepetition(texture: Readonly<Texture>): 'no-repeat' | 'repeat' | 'repeat-x' | 'repeat-y' {

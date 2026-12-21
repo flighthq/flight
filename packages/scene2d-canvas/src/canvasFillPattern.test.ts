@@ -119,6 +119,20 @@ describe('createGradientPattern', () => {
     expect(spy).toHaveBeenCalledOnce();
   });
 
+  it('places a sheared pad gradient so its bands follow the matrix', () => {
+    const context = makeContext();
+    const spy = vi.spyOn(context, 'createLinearGradient');
+    const scale = 20 / 1638.4;
+    // The gradient's y axis leans 45 degrees, so the bands run diagonally and the end point moves
+    // onto the normal of that axis.
+    const matrix = createMatrix(scale, 0, scale, scale, 10, 10);
+    createGradientPattern(context, resolvers, 'linear', [0xff0000ff, 0x0000ffff], [0, 255], matrix, 'pad', 'rgb', 0);
+    const [x1, y1, x2, y2] = spy.mock.calls[0];
+    expect([x1, y1]).toEqual([0, 10]);
+    expect(x2).toBeCloseTo(10, 9);
+    expect(y2).toBeCloseTo(0, 9);
+  });
+
   it('calls createLinearGradient for linear type with pad spread', () => {
     const context = makeContext();
     const spy = vi.spyOn(context, 'createLinearGradient');
