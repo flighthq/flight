@@ -67,12 +67,12 @@ describe('CanvasRenderState', () => {
 
   describe('applyCanvasBlendMode', () => {
     it('passes its inputs to applyCanvasBlendMode', () => {
-      const inputValue = { sentinel: 'value' };
+      const inputBlendMode = { sentinel: 'blendMode' };
       const spy = vi.spyOn(scene2dCanvasContract, 'applyCanvasBlendMode').mockImplementation(() => undefined as never);
       const raw = {};
       const object = new CanvasRenderState(raw as never);
-      object.applyCanvasBlendMode(inputValue as never);
-      expect(spy).toHaveBeenLastCalledWith(raw, inputValue);
+      object.applyCanvasBlendMode(inputBlendMode as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputBlendMode);
     });
   });
 
@@ -325,6 +325,19 @@ describe('CanvasRenderState', () => {
     });
   });
 
+  describe('registerPreset', () => {
+    it('passes its inputs to registerCanvasRenderPreset', () => {
+      const inputPreset = { sentinel: 'preset' };
+      const spy = vi
+        .spyOn(scene2dCanvasContract, 'registerCanvasRenderPreset')
+        .mockImplementation(() => undefined as never);
+      const raw = {};
+      const object = new CanvasRenderState(raw as never);
+      object.registerPreset(inputPreset as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputPreset);
+    });
+  });
+
   describe('registerQuadMaterialRenderer', () => {
     it('passes its inputs to registerCanvasQuadMaterialRenderer', () => {
       const inputKind = { sentinel: 'kind' };
@@ -336,6 +349,18 @@ describe('CanvasRenderState', () => {
       const object = new CanvasRenderState(raw as never);
       object.registerQuadMaterialRenderer(inputKind as never, inputRenderer as never);
       expect(spy).toHaveBeenLastCalledWith(raw, inputKind, inputRenderer);
+    });
+  });
+
+  describe('registerScene2DRenderPreset', () => {
+    it('passes its inputs to registerCanvasScene2DRenderPreset', () => {
+      const spy = vi
+        .spyOn(scene2dCanvasContract, 'registerCanvasScene2DRenderPreset')
+        .mockImplementation(() => undefined as never);
+      const raw = {};
+      const object = new CanvasRenderState(raw as never);
+      object.registerScene2DRenderPreset();
+      expect(spy).toHaveBeenLastCalledWith(raw);
     });
   });
 

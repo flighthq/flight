@@ -4,11 +4,11 @@ import type { RasterScaleMode } from '@flighthq/scene2d/contract';
 import type {
   GradientType,
   InterpolationMethod,
-  ShapeLineOptions,
   Shape as ShapeRaw,
   ShapeBoundsExplanation,
   ShapeBoundsMode,
   ShapeCommandToken,
+  ShapeLineOptions,
   SpreadMethod,
   TriangleCulling,
 } from '@flighthq/shape/contract';
@@ -120,10 +120,15 @@ export class Shape extends Node2D {
     appendShapeArc(this.raw, centerX, centerY, radius, startAngle, endAngle, anticlockwise);
   }
 
+  /**
+   * Begins a fill with `color`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). The stroke persists
+   * across fills.
+   */
   appendBeginFill(color: number): void {
     appendShapeBeginFill(this.raw, color);
   }
 
+  /** Begins a gradient fill. Each of `colors` is a packed 0xRRGGBBAA stop color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). */
   appendBeginGradientFill(
     gradientType: GradientType,
     colors: number[],
@@ -193,10 +198,15 @@ export class Shape extends Node2D {
     appendShapeEndFill(this.raw);
   }
 
+  /** Ends the current stroke without changing the fill. */
   appendEndStroke(): void {
     appendShapeEndStroke(this.raw);
   }
 
+  /**
+   * Sets a gradient stroke. Each of `colors` is a packed 0xRRGGBBAA stop color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`).
+   * It persists across fills until changed or ended.
+   */
   appendLineGradientStyle(
     thickness: number,
     gradientType: GradientType,
@@ -222,6 +232,10 @@ export class Shape extends Node2D {
     );
   }
 
+  /**
+   * Sets a stroke with `color`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). It persists across fills until
+   * changed or ended by appendShapeEndStroke. Nonpositive widths render at one unit.
+   */
   appendLineStyle(thickness: number, color: number, options?: Readonly<ShapeLineOptions>): void {
     appendShapeLineStyle(this.raw, thickness, color, options);
   }

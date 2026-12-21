@@ -35,6 +35,15 @@ describe('MorphShapeData', () => {
       holder.morph = value;
       expect(object.morph).toBe(value);
     });
+
+    it('writes raw.morph', () => {
+      const value = { sentinel: 'morph' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new MorphShapeData(raw as never);
+      object.morph = value as never;
+      expect(holder.morph).toBe(value);
+    });
   });
 
   describe('paintBindings', () => {

@@ -1,11 +1,11 @@
 {
   "summary": {
-    "publicFunctions": 5987,
-    "classes": 531,
-    "methods": 2463,
+    "publicFunctions": 6129,
+    "classes": 547,
+    "methods": 2542,
     "keptFullName": 18,
     "dropped": 13,
-    "functionsOnly": 323
+    "functionsOnly": 328
   },
   "classes": [
     {
@@ -419,10 +419,12 @@
         "extendBitmap": "extend",
         "floodFillBitmap": "floodFill",
         "getBitmapCoverage": "getCoverage",
+        "getBitmapHeight": "getHeight",
         "getBitmapPixel": "getPixel",
         "getBitmapPixelChannel": "getPixelChannel",
         "getBitmapPixelLuminance": "getPixelLuminance",
         "getBitmapPixelRgb": "getPixelRgb",
+        "getBitmapWidth": "getWidth",
         "invalidateBitmap": "invalidate",
         "scrollBitmap": "scroll",
         "setBitmapPixel": "setPixel",
@@ -478,12 +480,15 @@
         "bevelBitmap": "bevel",
         "boxBlurBitmap": "boxBlur",
         "colorMatrixBitmap": "colorMatrix",
+        "combineBitmapAlphaMask": "combineAlphaMask",
         "compositeBitmapPixels": "compositePixels",
         "compositeBitmapRegion": "composite",
+        "compositePremultipliedBitmapRegion": "compositePremultiplied",
         "convolveBitmap": "convolve",
         "copyBitmapAlpha": "copyAlpha",
         "copyBitmapChannel": "copyChannel",
         "copyBitmapPixels": "copyPixels",
+        "copyBitmapRegionWithAlpha": "copyWithAlpha",
         "dilateBitmap": "dilate",
         "displaceBitmap": "displace",
         "dissolveBitmapPixels": "dissolvePixels",
@@ -502,7 +507,6 @@
         "flipBitmapVertical": "flipVertical",
         "gaussianBlurBitmap": "gaussianBlur",
         "getBitmapColorBoundsRectangle": "getColorBoundsRectangle",
-        "getBitmapHistogram": "getHistogram",
         "glowBitmap": "glow",
         "gradientBevelBitmap": "gradientBevel",
         "gradientGlowBitmap": "gradientGlow",
@@ -1171,7 +1175,11 @@
       "package": "effects",
       "extends": "Effect",
       "members": {
-        "setCustomShaderEffectBitmapInput": "setBitmapInput"
+        "setCustomShaderEffectBitmapInput": "setBitmapInput",
+        "setCustomShaderEffectBitmapInputFlipY": "setBitmapInputFlipY",
+        "setCustomShaderEffectBlend": "setBlend",
+        "setCustomShaderEffectChainInput": "setChainInput",
+        "setCustomShaderEffectInputSampling": "setInputSampling"
       },
       "functionsOnly": []
     },
@@ -1502,6 +1510,16 @@
         "setGlEffectVelocityTexture": "setVelocityTexture"
       },
       "functionsOnly": ["setGlEffectStateSkipGuard"]
+    },
+    {
+      "class": "WgpuCustomShaderEffectBindings",
+      "package": "effects-wgpu",
+      "extends": "Entity",
+      "members": {
+        "setWgpuCustomShaderEffectBitmapBinding": "setBitmapBinding",
+        "setWgpuCustomShaderEffectUniformBinding": "setUniformBinding"
+      },
+      "functionsOnly": []
     },
     {
       "class": "WgpuEffectState",
@@ -2268,6 +2286,23 @@
         "setWindowControllerPosition": "setPosition",
         "setWindowControllerSize": "setSize"
       },
+      "functionsOnly": []
+    },
+    {
+      "class": "WebAudioUnlock",
+      "package": "host-web",
+      "extends": "Entity",
+      "members": {
+        "attachWebAudioUnlock": "attach",
+        "ensureWebAudioUnlockDevice": "ensureDevice"
+      },
+      "functionsOnly": []
+    },
+    {
+      "class": "WebInputIngressSource",
+      "package": "host-web",
+      "extends": "Entity",
+      "members": {},
       "functionsOnly": []
     },
     {
@@ -4222,6 +4257,47 @@
       "functionsOnly": []
     },
     {
+      "class": "GlCustomRenderPipelineDescriptor",
+      "package": "render-gl",
+      "extends": "Entity",
+      "members": {
+        "appendGlCustomRenderPipelineTextureUnit": "appendTextureUnit",
+        "appendGlCustomRenderPipelineUniformBlock": "appendUniformBlock",
+        "appendGlCustomRenderPipelineVertexAttribute": "appendVertexAttribute",
+        "appendGlCustomRenderPipelineVertexBuffer": "appendVertexBuffer",
+        "setGlCustomRenderPipelineBlend": "setBlend",
+        "setGlCustomRenderPipelineColorWriteMask": "setColorWriteMask",
+        "setGlCustomRenderPipelineDepth": "setDepth",
+        "setGlCustomRenderPipelinePrimitive": "setPrimitive",
+        "setGlCustomRenderPipelineStencilFace": "setStencilFace",
+        "setGlCustomRenderPipelineStencilMasks": "setStencilMasks"
+      },
+      "functionsOnly": []
+    },
+    {
+      "class": "GlCustomSamplerDescriptor",
+      "package": "render-gl",
+      "extends": "Entity",
+      "members": {
+        "setGlCustomSamplerDescriptorAddressModes": "setAddressModes",
+        "setGlCustomSamplerDescriptorFilters": "setFilters",
+        "setGlCustomSamplerDescriptorLodBias": "setLodBias",
+        "setGlCustomSamplerDescriptorLodClamps": "setLodClamps",
+        "setGlCustomSamplerDescriptorMaxAnisotropy": "setMaxAnisotropy"
+      },
+      "functionsOnly": []
+    },
+    {
+      "class": "GlCustomTextureDescriptor",
+      "package": "render-gl",
+      "extends": "Entity",
+      "members": {
+        "explainGlCustomTexture": "explain",
+        "getGlCustomTextureDescriptor": "get"
+      },
+      "functionsOnly": []
+    },
+    {
       "class": "GlRenderState",
       "package": "render-gl",
       "extends": "RenderState",
@@ -4298,7 +4374,16 @@
       "members": {
         "acquireWgpuRenderTexture": "acquireTexture",
         "beginWgpuFrame": "beginFrame",
+        "copyWgpuTextureToTexture": "copyTextureToTexture",
         "createExternalWgpuTexture": "createExternalTexture",
+        "createWgpuAttachmentTexture": "createAttachmentTexture",
+        "createWgpuBindGroup": "createBindGroup",
+        "createWgpuBindGroupLayout": "createBindGroupLayout",
+        "createWgpuBuffer": "createBuffer",
+        "createWgpuCustomRenderTarget": "createCustomRenderTarget",
+        "createWgpuSampler": "createSampler",
+        "createWgpuTexture": "createTexture",
+        "createWgpuTextureView": "createTextureView",
         "destroyWgpuRenderState": "destroy",
         "destroyWgpuRenderTexture": "destroyTexture",
         "disposeExternalWgpuTexture": "disposeExternalTexture",
@@ -4307,13 +4392,17 @@
         "enableWgpuDeviceSignals": "enableDeviceSignals",
         "enableWgpuTextureResolverGuards": "enableTextureResolverGuards",
         "explainWgpuBlendMode": "explainBlendMode",
+        "explainWgpuImmediateData": "explainImmediateData",
         "explainWgpuRenderTexture": "explainTexture",
+        "explainWgpuTexture": "explainTexture",
         "explainWgpuTextureResolution": "explainTextureResolution",
+        "generateWgpuTextureMipmaps": "generateTextureMipmaps",
         "getWgpuDeviceLoss": "getDeviceLoss",
         "getWgpuQuadMaterialRenderer": "getQuadMaterialRenderer",
         "isWgpuBlendModeSupported": "isBlendModeSupported",
         "isWgpuDeviceLost": "isDeviceLost",
         "isWgpuRenderTextureReady": "isTextureReady",
+        "readWgpuTexture": "readTexture",
         "registerDefaultWgpuBlendModes": "registerDefaultBlendModes",
         "registerStandardWgpuTextureResolvers": "registerStandardTextureResolvers",
         "registerWgpuBitmapTextureResolver": "registerBitmapTextureResolver",
@@ -4332,7 +4421,9 @@
         "resolveWgpuTexture": "resolveTexture",
         "submitWgpuFrame": "submitFrame",
         "withWgpuFrameBorrow": "withFrameBorrow",
-        "withWgpuRenderTextures": "withTextures"
+        "withWgpuRenderTextures": "withTextures",
+        "writeWgpuBuffer": "writeBuffer",
+        "writeWgpuTexture": "writeTexture"
       },
       "functionsOnly": []
     },
@@ -4356,6 +4447,15 @@
         "enableWgpuScreenRenderTargetCapture": "enableCapture",
         "endWgpuScreenRenderTargetFrame": "endFrame",
         "syncWgpuScreenRenderTargetExtent": "syncExtent"
+      },
+      "functionsOnly": []
+    },
+    {
+      "class": "WgpuShaderModule",
+      "package": "render-wgpu",
+      "extends": "Entity",
+      "members": {
+        "createWgpuRenderPipelineDescriptor": "createRenderPipelineDescriptor"
       },
       "functionsOnly": []
     },
@@ -4492,6 +4592,8 @@
         "refreshCanvasRenderCache": "refreshCache",
         "registerCanvasHost": "registerHost",
         "registerCanvasQuadMaterialRenderer": "registerQuadMaterialRenderer",
+        "registerCanvasRenderPreset": "registerPreset",
+        "registerCanvasScene2DRenderPreset": "registerScene2DRenderPreset",
         "releaseCanvasRenderTexture": "releaseTexture",
         "renderIntoCanvasRenderTexture": "renderIntoTexture",
         "resolveCanvasQuadMaterialRenderer": "resolveQuadMaterialRenderer",
@@ -4539,6 +4641,16 @@
         "registerCanvasImageTextureResolver": "registerImageTextureResolver",
         "registerCanvasRenderTextureResolver": "registerRenderTextureResolver",
         "registerCanvasTextureResolver": "registerResolver"
+      },
+      "functionsOnly": []
+    },
+    {
+      "class": "CanvasView",
+      "package": "scene2d-canvas",
+      "extends": "Entity",
+      "members": {
+        "destroyCanvasView": "destroy",
+        "resizeCanvasView": "resize"
       },
       "functionsOnly": []
     },
@@ -4900,6 +5012,11 @@
         "appendMorphShapeLineStyle": "appendMorphShapeLineStyle",
         "appendMorphShapeLineTextureStyle": "appendLineTextureStyle",
         "appendMorphShapePath": "appendMorphShapePath",
+        "restoreMorphShapePaintBindings": "restorePaintBindings",
+        "restoreMorphShapePathBindings": "restorePathBindings",
+        "saveMorphShapePaintBindings": "savePaintBindings",
+        "saveMorphShapePathBindings": "savePathBindings",
+        "setMorphShapePrimaryMorph": "setPrimaryMorph",
         "setMorphShapeProgress": "setProgress"
       },
       "functionsOnly": ["applyAnimationClipToMorphShape", "applyMorphShapeAnimationSample"]
@@ -4949,6 +5066,7 @@
         "appendShapeEllipse": "appendEllipse",
         "appendShapeEllipticalArcTo": "appendEllipticalArcTo",
         "appendShapeEndFill": "appendEndFill",
+        "appendShapeEndStroke": "appendEndStroke",
         "appendShapeLineGradientStyle": "appendLineGradientStyle",
         "appendShapeLineStyle": "appendLineStyle",
         "appendShapeLineTextureStyle": "appendLineTextureStyle",
@@ -4974,6 +5092,7 @@
       "functionsOnly": [
         "appendShapeGeometryCommand",
         "areShapeBoundsGuardsEnabled",
+        "createShapeScale9MapperFromGrid",
         "disableShapeBoundsGuards",
         "enableShapeBoundsGuards",
         "expandShapeDrawTriangles",
@@ -4987,7 +5106,9 @@
         "hasShapeFill",
         "normalizeShapeStrokeMiterLimit",
         "normalizeShapeStrokeWidth",
+        "readShapeCommandBuffer",
         "registerShapeDrawTriangles",
+        "writeShapeCommandBuffer",
         "writeShapeGeometryCommandEnd"
       ]
     },
@@ -5401,6 +5522,15 @@
       "package": "surface",
       "extends": "Entity",
       "members": {},
+      "functionsOnly": []
+    },
+    {
+      "class": "SurfaceFit",
+      "package": "surface",
+      "extends": "Entity",
+      "members": {
+        "computeSurfaceFit": "compute"
+      },
       "functionsOnly": []
     },
     {
@@ -5849,6 +5979,16 @@
       "functionsOnly": []
     },
     {
+      "class": "BitmapHistogram",
+      "package": "bitmap",
+      "extends": "Entity",
+      "members": {
+        "getBitmapHistogram": "get",
+        "getBitmapHistogramBin": "getBin"
+      },
+      "functionsOnly": []
+    },
+    {
       "class": "BitmapFontImportOptions",
       "package": "bitmapfont-formats",
       "extends": "Entity",
@@ -5913,7 +6053,8 @@
         "canLerpEffects": "canLerp",
         "getEffectInputs": "getInputs",
         "lerpEffect": "lerp",
-        "normalizeEffect": "normalize"
+        "normalizeEffect": "normalize",
+        "setEffectStepName": "setStepName"
       },
       "functionsOnly": [
         "computeEffectCaptureGeometry",
@@ -6249,6 +6390,72 @@
       "functionsOnly": []
     },
     {
+      "class": "GlCustomBuffer",
+      "package": "render-gl",
+      "extends": "Entity",
+      "members": {
+        "createGlCustomBuffer": "create",
+        "destroyGlCustomBuffer": "destroy",
+        "writeGlCustomBuffer": "write"
+      },
+      "functionsOnly": []
+    },
+    {
+      "class": "GlCustomRenderPipeline",
+      "package": "render-gl",
+      "extends": "Entity",
+      "members": {
+        "createGlCustomRenderPipeline": "create",
+        "destroyGlCustomRenderPipeline": "destroy"
+      },
+      "functionsOnly": []
+    },
+    {
+      "class": "GlCustomSampler",
+      "package": "render-gl",
+      "extends": "Entity",
+      "members": {
+        "createGlCustomSampler": "create",
+        "destroyGlCustomSampler": "destroy"
+      },
+      "functionsOnly": ["explainGlCustomSamplerLodBias"]
+    },
+    {
+      "class": "GlCustomShaderProgram",
+      "package": "render-gl",
+      "extends": "Entity",
+      "members": {
+        "createGlCustomShaderProgram": "create",
+        "destroyGlCustomShaderProgram": "destroy"
+      },
+      "functionsOnly": ["explainGlCustomShaderProgram"]
+    },
+    {
+      "class": "GlCustomTexture",
+      "package": "render-gl",
+      "extends": "Entity",
+      "members": {
+        "copyGlCustomTextureToTexture": "copyToTexture",
+        "createGlCustomTexture": "create",
+        "destroyGlCustomTexture": "destroy",
+        "generateGlCustomTextureMipmaps": "generateMipmaps",
+        "getGlCustomTextureSampleCount": "getSampleCount",
+        "readGlCustomTexture": "read",
+        "writeGlCustomTexture": "write"
+      },
+      "functionsOnly": []
+    },
+    {
+      "class": "GlCustomTextureView",
+      "package": "render-gl",
+      "extends": "Entity",
+      "members": {
+        "createGlCustomTextureView": "create",
+        "destroyGlCustomTextureView": "destroy"
+      },
+      "functionsOnly": []
+    },
+    {
       "class": "GlRenderPass",
       "package": "render-gl",
       "extends": "Entity",
@@ -6543,7 +6750,9 @@
       "members": {
         "acquireShapedRun": "acquire",
         "clearShapedRun": "clear",
-        "releaseShapedRun": "release"
+        "getShapedRunGlyphInto": "getGlyphInto",
+        "releaseShapedRun": "release",
+        "setShapedRunGlyphPosition": "setGlyphPosition"
       },
       "functionsOnly": ["createShapedRun"]
     },

@@ -15,6 +15,26 @@ describe('CustomShaderEffect', () => {
     expect(CustomShaderEffect.from(raw as never)).toBe(CustomShaderEffect.from(raw as never));
   });
 
+  describe('bitmapInputOrientations', () => {
+    it('reads raw.bitmapInputOrientations', () => {
+      const value = { sentinel: 'bitmapInputOrientations' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new CustomShaderEffect(raw as never);
+      holder.bitmapInputOrientations = value;
+      expect(object.bitmapInputOrientations).toBe(value);
+    });
+
+    it('writes raw.bitmapInputOrientations', () => {
+      const value = { sentinel: 'bitmapInputOrientations' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new CustomShaderEffect(raw as never);
+      object.bitmapInputOrientations = value as never;
+      expect(holder.bitmapInputOrientations).toBe(value);
+    });
+  });
+
   describe('bitmapInputs', () => {
     it('reads raw.bitmapInputs', () => {
       const value = { sentinel: 'bitmapInputs' };
@@ -35,6 +55,46 @@ describe('CustomShaderEffect', () => {
     });
   });
 
+  describe('blendPreset', () => {
+    it('reads raw.blendPreset', () => {
+      const value = { sentinel: 'blendPreset' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new CustomShaderEffect(raw as never);
+      holder.blendPreset = value;
+      expect(object.blendPreset).toBe(value);
+    });
+
+    it('writes raw.blendPreset', () => {
+      const value = { sentinel: 'blendPreset' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new CustomShaderEffect(raw as never);
+      object.blendPreset = value as never;
+      expect(holder.blendPreset).toBe(value);
+    });
+  });
+
+  describe('chainInputs', () => {
+    it('reads raw.chainInputs', () => {
+      const value = { sentinel: 'chainInputs' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new CustomShaderEffect(raw as never);
+      holder.chainInputs = value;
+      expect(object.chainInputs).toBe(value);
+    });
+
+    it('writes raw.chainInputs', () => {
+      const value = { sentinel: 'chainInputs' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new CustomShaderEffect(raw as never);
+      object.chainInputs = value as never;
+      expect(holder.chainInputs).toBe(value);
+    });
+  });
+
   describe('create', () => {
     it('passes its inputs to createCustomShaderEffect', () => {
       const inputOptions = { sentinel: 'options' };
@@ -43,6 +103,46 @@ describe('CustomShaderEffect', () => {
       const returned = CustomShaderEffect.create(inputOptions as never);
       expect(spy).toHaveBeenLastCalledWith(inputOptions);
       expect(returned?.raw).toBe(result);
+    });
+  });
+
+  describe('inputAddressModes', () => {
+    it('reads raw.inputAddressModes', () => {
+      const value = { sentinel: 'inputAddressModes' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new CustomShaderEffect(raw as never);
+      holder.inputAddressModes = value;
+      expect(object.inputAddressModes).toBe(value);
+    });
+
+    it('writes raw.inputAddressModes', () => {
+      const value = { sentinel: 'inputAddressModes' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new CustomShaderEffect(raw as never);
+      object.inputAddressModes = value as never;
+      expect(holder.inputAddressModes).toBe(value);
+    });
+  });
+
+  describe('inputFilters', () => {
+    it('reads raw.inputFilters', () => {
+      const value = { sentinel: 'inputFilters' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new CustomShaderEffect(raw as never);
+      holder.inputFilters = value;
+      expect(object.inputFilters).toBe(value);
+    });
+
+    it('writes raw.inputFilters', () => {
+      const value = { sentinel: 'inputFilters' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new CustomShaderEffect(raw as never);
+      object.inputFilters = value as never;
+      expect(holder.inputFilters).toBe(value);
     });
   });
 
@@ -79,6 +179,68 @@ describe('CustomShaderEffect', () => {
       const returned = object.setBitmapInput(inputName as never, inputBitmap as never);
       expect(spy).toHaveBeenLastCalledWith(raw, inputName, inputBitmap);
       expect(returned).toBe(object);
+    });
+  });
+
+  describe('setBitmapInputFlipY', () => {
+    it('passes its inputs to setCustomShaderEffectBitmapInputFlipY', () => {
+      const inputName = { sentinel: 'name' };
+      const inputFlipY = { sentinel: 'flipY' };
+      const result = { sentinel: 'result' };
+      const spy = vi
+        .spyOn(effectsContract, 'setCustomShaderEffectBitmapInputFlipY')
+        .mockImplementation(() => result as never);
+      const raw = {};
+      const object = new CustomShaderEffect(raw as never);
+      const returned = object.setBitmapInputFlipY(inputName as never, inputFlipY as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputName, inputFlipY);
+      expect(returned).toBe(object);
+    });
+  });
+
+  describe('setBlend', () => {
+    it('passes its inputs to setCustomShaderEffectBlend', () => {
+      const inputPreset = { sentinel: 'preset' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(effectsContract, 'setCustomShaderEffectBlend').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new CustomShaderEffect(raw as never);
+      const returned = object.setBlend(inputPreset as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputPreset);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('setChainInput', () => {
+    it('passes its inputs to setCustomShaderEffectChainInput', () => {
+      const inputName = { sentinel: 'name' };
+      const inputStep = { sentinel: 'step' };
+      const result = { sentinel: 'result' };
+      const spy = vi
+        .spyOn(effectsContract, 'setCustomShaderEffectChainInput')
+        .mockImplementation(() => result as never);
+      const raw = {};
+      const object = new CustomShaderEffect(raw as never);
+      const returned = object.setChainInput(inputName as never, inputStep as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputName, inputStep);
+      expect(returned).toBe(object);
+    });
+  });
+
+  describe('setInputSampling', () => {
+    it('passes its inputs to setCustomShaderEffectInputSampling', () => {
+      const inputName = { sentinel: 'name' };
+      const inputFilter = { sentinel: 'filter' };
+      const inputAddressMode = { sentinel: 'addressMode' };
+      const result = { sentinel: 'result' };
+      const spy = vi
+        .spyOn(effectsContract, 'setCustomShaderEffectInputSampling')
+        .mockImplementation(() => result as never);
+      const raw = {};
+      const object = new CustomShaderEffect(raw as never);
+      const returned = object.setInputSampling(inputName as never, inputFilter as never, inputAddressMode as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputName, inputFilter, inputAddressMode);
+      expect(returned).toBe(result);
     });
   });
 

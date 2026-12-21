@@ -188,6 +188,15 @@ describe('MorphShape', () => {
       holder.morph = value;
       expect(object.morph).toBe(value);
     });
+
+    it('writes raw.data.morph', () => {
+      const value = { sentinel: 'morph' };
+      const holder: Record<string, unknown> = {};
+      const raw = { data: holder };
+      const object = new MorphShape(raw as never);
+      object.morph = value as never;
+      expect(holder.morph).toBe(value);
+    });
   });
 
   describe('paintBindings', () => {
@@ -240,6 +249,69 @@ describe('MorphShape', () => {
       const object = new MorphShape(raw as never);
       object.progress = inputProgress as never;
       expect(spy).toHaveBeenLastCalledWith(raw, inputProgress);
+    });
+  });
+
+  describe('restorePaintBindings', () => {
+    it('passes its inputs to restoreMorphShapePaintBindings', () => {
+      const inputSnapshot = { sentinel: 'snapshot' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(shapeContract, 'restoreMorphShapePaintBindings').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new MorphShape(raw as never);
+      const returned = object.restorePaintBindings(inputSnapshot as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputSnapshot);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('restorePathBindings', () => {
+    it('passes its inputs to restoreMorphShapePathBindings', () => {
+      const inputSnapshot = { sentinel: 'snapshot' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(shapeContract, 'restoreMorphShapePathBindings').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new MorphShape(raw as never);
+      const returned = object.restorePathBindings(inputSnapshot as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputSnapshot);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('savePaintBindings', () => {
+    it('passes its inputs to saveMorphShapePaintBindings', () => {
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(shapeContract, 'saveMorphShapePaintBindings').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new MorphShape(raw as never);
+      const returned = object.savePaintBindings();
+      expect(spy).toHaveBeenLastCalledWith(raw);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('savePathBindings', () => {
+    it('passes its inputs to saveMorphShapePathBindings', () => {
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(shapeContract, 'saveMorphShapePathBindings').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new MorphShape(raw as never);
+      const returned = object.savePathBindings();
+      expect(spy).toHaveBeenLastCalledWith(raw);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('setPrimaryMorph', () => {
+    it('passes its inputs to setMorphShapePrimaryMorph', () => {
+      const inputMorph = { sentinel: 'morph' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(shapeContract, 'setMorphShapePrimaryMorph').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new MorphShape(raw as never);
+      const returned = object.setPrimaryMorph(inputMorph as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputMorph);
+      expect(returned).toBe(result);
     });
   });
 });

@@ -15,6 +15,46 @@ describe('GlTextureRenderTarget', () => {
     expect(GlTextureRenderTarget.from(raw as never)).toBe(GlTextureRenderTarget.from(raw as never));
   });
 
+  describe('callerAttachments', () => {
+    it('reads raw.callerAttachments', () => {
+      const value = { sentinel: 'callerAttachments' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new GlTextureRenderTarget(raw as never);
+      holder.callerAttachments = value;
+      expect(object.callerAttachments).toBe(value);
+    });
+
+    it('writes raw.callerAttachments', () => {
+      const value = { sentinel: 'callerAttachments' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new GlTextureRenderTarget(raw as never);
+      object.callerAttachments = value as never;
+      expect(holder.callerAttachments).toBe(value);
+    });
+  });
+
+  describe('callerOwned', () => {
+    it('reads raw.callerOwned', () => {
+      const value = { sentinel: 'callerOwned' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new GlTextureRenderTarget(raw as never);
+      holder.callerOwned = value;
+      expect(object.callerOwned).toBe(value);
+    });
+
+    it('writes raw.callerOwned', () => {
+      const value = { sentinel: 'callerOwned' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new GlTextureRenderTarget(raw as never);
+      object.callerOwned = value as never;
+      expect(holder.callerOwned).toBe(value);
+    });
+  });
+
   describe('colorFormats', () => {
     it('reads raw.colorFormats', () => {
       const value = { sentinel: 'colorFormats' };

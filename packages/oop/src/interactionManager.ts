@@ -98,6 +98,14 @@ export class InteractionManager extends Entity {
     this.raw.enabled = value;
   }
 
+  get hitSlop(): number {
+    return this.raw.hitSlop;
+  }
+
+  set hitSlop(value: number) {
+    this.raw.hitSlop = value;
+  }
+
   get pointerCaptures(): InteractionManagerRaw<any>['pointerCaptures'] {
     return this.raw.pointerCaptures;
   }

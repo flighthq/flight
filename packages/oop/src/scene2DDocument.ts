@@ -30,6 +30,10 @@ export class Scene2DDocument extends Entity {
     super(raw);
   }
 
+  /**
+   * Creates a scene document over `root`. `backgroundColor` is the authored stage color, a packed 0xRRGGBBAA
+   * color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`), or null when the source declares none.
+   */
   static create(
     root: Node2D | Node2DRaw,
     slots?: Scene2DSlotReference[],

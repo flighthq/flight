@@ -77,6 +77,7 @@ export class GizmoState extends Entity {
     setGizmoPivot(this.raw, pivot);
   }
 
+  /** Sets the selection outline's `color`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). */
   setSelectionOutlineColor(color: number): void {
     setGizmoSelectionOutlineColor(this.raw, color);
   }

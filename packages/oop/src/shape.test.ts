@@ -224,8 +224,19 @@ describe('Shape', () => {
     });
   });
 
+  describe('appendEndStroke', () => {
+    it('passes its inputs to appendShapeEndStroke', () => {
+      const spy = vi.spyOn(shapeContract, 'appendShapeEndStroke').mockImplementation(() => undefined as never);
+      const raw = {};
+      const object = new Shape(raw as never);
+      object.appendEndStroke();
+      expect(spy).toHaveBeenLastCalledWith(raw);
+    });
+  });
+
   describe('appendLineGradientStyle', () => {
     it('passes its inputs to appendShapeLineGradientStyle', () => {
+      const inputThickness = { sentinel: 'thickness' };
       const inputGradientType = { sentinel: 'gradientType' };
       const inputColors = { sentinel: 'colors' };
       const inputRatios = { sentinel: 'ratios' };
@@ -233,11 +244,12 @@ describe('Shape', () => {
       const inputSpreadMethod = { sentinel: 'spreadMethod' };
       const inputInterpolationMethod = { sentinel: 'interpolationMethod' };
       const inputFocalPointRatio = { sentinel: 'focalPointRatio' };
+      const inputOptions = { sentinel: 'options' };
       const spy = vi.spyOn(shapeContract, 'appendShapeLineGradientStyle').mockImplementation(() => undefined as never);
       const raw = {};
       const object = new Shape(raw as never);
       object.appendLineGradientStyle(
-        2,
+        inputThickness as never,
         inputGradientType as never,
         inputColors as never,
         inputRatios as never,
@@ -245,10 +257,11 @@ describe('Shape', () => {
         inputSpreadMethod as never,
         inputInterpolationMethod as never,
         inputFocalPointRatio as never,
+        inputOptions as never,
       );
       expect(spy).toHaveBeenLastCalledWith(
         raw,
-        2,
+        inputThickness,
         inputGradientType,
         inputColors,
         inputRatios,
@@ -256,19 +269,21 @@ describe('Shape', () => {
         inputSpreadMethod,
         inputInterpolationMethod,
         inputFocalPointRatio,
-        undefined,
+        inputOptions,
       );
     });
   });
 
   describe('appendLineStyle', () => {
-    it('passes the stroke settings through unchanged', () => {
+    it('passes its inputs to appendShapeLineStyle', () => {
+      const inputThickness = { sentinel: 'thickness' };
+      const inputColor = { sentinel: 'color' };
+      const inputOptions = { sentinel: 'options' };
       const spy = vi.spyOn(shapeContract, 'appendShapeLineStyle').mockImplementation(() => undefined as never);
       const raw = {};
       const object = new Shape(raw as never);
-      const options = { miterLimit: 4 };
-      object.appendLineStyle(2, 0x12345678, options);
-      expect(spy).toHaveBeenLastCalledWith(raw, 2, 0x12345678, options);
+      object.appendLineStyle(inputThickness as never, inputColor as never, inputOptions as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputThickness, inputColor, inputOptions);
     });
   });
 

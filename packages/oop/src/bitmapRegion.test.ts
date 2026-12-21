@@ -175,6 +175,18 @@ describe('BitmapRegion', () => {
     });
   });
 
+  describe('combineAlphaMask', () => {
+    it('passes its inputs to combineBitmapAlphaMask', () => {
+      const inputSource = { sentinel: 'source' };
+      const inputMask = { sentinel: 'mask' };
+      const spy = vi.spyOn(bitmapContract, 'combineBitmapAlphaMask').mockImplementation(() => undefined as never);
+      const raw = {};
+      const object = new BitmapRegion(raw as never);
+      object.combineAlphaMask(inputSource as never, inputMask as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputSource, inputMask);
+    });
+  });
+
   describe('composite', () => {
     it('passes its inputs to compositeBitmapRegion', () => {
       const inputSource = { sentinel: 'source' };
@@ -196,6 +208,20 @@ describe('BitmapRegion', () => {
       const object = new BitmapRegion(raw as never);
       object.compositePixels(inputPixels as never, inputMode as never);
       expect(spy).toHaveBeenLastCalledWith(raw, inputPixels, inputMode);
+    });
+  });
+
+  describe('compositePremultiplied', () => {
+    it('passes its inputs to compositePremultipliedBitmapRegion', () => {
+      const inputSource = { sentinel: 'source' };
+      const inputOpaqueDestination = { sentinel: 'opaqueDestination' };
+      const spy = vi
+        .spyOn(bitmapContract, 'compositePremultipliedBitmapRegion')
+        .mockImplementation(() => undefined as never);
+      const raw = {};
+      const object = new BitmapRegion(raw as never);
+      object.compositePremultiplied(inputSource as never, inputOpaqueDestination as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputSource, inputOpaqueDestination);
     });
   });
 
@@ -244,6 +270,18 @@ describe('BitmapRegion', () => {
       const object = new BitmapRegion(raw as never);
       object.copyPixels(inputSource as never, inputComposite as never);
       expect(spy).toHaveBeenLastCalledWith(raw, inputSource, inputComposite);
+    });
+  });
+
+  describe('copyWithAlpha', () => {
+    it('passes its inputs to copyBitmapRegionWithAlpha', () => {
+      const inputSource = { sentinel: 'source' };
+      const inputTarget = { sentinel: 'target' };
+      const spy = vi.spyOn(bitmapContract, 'copyBitmapRegionWithAlpha').mockImplementation(() => undefined as never);
+      const raw = {};
+      const object = new BitmapRegion(raw as never);
+      object.copyWithAlpha(inputSource as never, inputTarget as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputSource, inputTarget);
     });
   });
 
@@ -637,18 +675,6 @@ describe('BitmapRegion', () => {
       const object = new BitmapRegion(raw as never);
       object.height = value as never;
       expect(holder.height).toBe(value);
-    });
-  });
-
-  describe('histogram', () => {
-    it('reads through getBitmapHistogram', () => {
-      const result = { sentinel: 'result' };
-      const spy = vi.spyOn(bitmapContract, 'getBitmapHistogram').mockImplementation(() => result as never);
-      const raw = {};
-      const object = new BitmapRegion(raw as never);
-      const returned = object.histogram;
-      expect(spy).toHaveBeenLastCalledWith(raw);
-      expect(returned).toBe(result);
     });
   });
 

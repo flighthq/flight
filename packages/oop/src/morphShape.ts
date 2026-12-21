@@ -7,6 +7,7 @@ import type {
   JointStyle,
   LineScaleMode,
   MorphShape as MorphShapeRaw,
+  MorphShapeBindingSnapshot,
   MorphShapeColorEndpoint,
   MorphShapeGradientEndpoint as MorphShapeGradientEndpointRaw,
   MorphShapeLineEndpoint,
@@ -24,6 +25,11 @@ import {
   appendMorphShapeLineTextureStyle,
   appendMorphShapePath,
   createMorphShape,
+  restoreMorphShapePaintBindings,
+  restoreMorphShapePathBindings,
+  saveMorphShapePaintBindings,
+  saveMorphShapePathBindings,
+  setMorphShapePrimaryMorph,
   setMorphShapeProgress,
 } from '@flighthq/shape/contract';
 import type { Texture } from '@flighthq/texture/contract';
@@ -64,6 +70,10 @@ export class MorphShape extends Shape {
 
   get morph(): Readonly<PathMorph> {
     return this.raw.data.morph;
+  }
+
+  set morph(value: Readonly<PathMorph>) {
+    this.raw.data.morph = value;
   }
 
   get paintBindings(): MorphShapePaintBinding[] {
@@ -165,5 +175,25 @@ export class MorphShape extends Shape {
 
   appendMorphShapePath(morph?: Readonly<PathMorph>): Path {
     return Path.from(appendMorphShapePath(this.raw, morph));
+  }
+
+  restorePaintBindings(snapshot: MorphShapeBindingSnapshot<MorphShapePaintBinding>): boolean {
+    return restoreMorphShapePaintBindings(this.raw, snapshot);
+  }
+
+  restorePathBindings(snapshot: MorphShapeBindingSnapshot<MorphShapePathBinding>): boolean {
+    return restoreMorphShapePathBindings(this.raw, snapshot);
+  }
+
+  savePaintBindings(): MorphShapeBindingSnapshot<MorphShapePaintBinding> | null {
+    return saveMorphShapePaintBindings(this.raw);
+  }
+
+  savePathBindings(): MorphShapeBindingSnapshot<MorphShapePathBinding> | null {
+    return saveMorphShapePathBindings(this.raw);
+  }
+
+  setPrimaryMorph(morph: Readonly<PathMorph>): boolean {
+    return setMorphShapePrimaryMorph(this.raw, morph);
   }
 }

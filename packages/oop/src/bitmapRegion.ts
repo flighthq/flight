@@ -11,7 +11,6 @@ import type {
   BitmapGlowOptions,
   BitmapGradientBevelOptions,
   BitmapGradientGlowOptions,
-  BitmapHistogram,
   BitmapInnerGlowOptions,
   BitmapInnerShadowOptions,
   BitmapRegion as BitmapRegionRaw,
@@ -30,12 +29,15 @@ import {
   bevelBitmap,
   boxBlurBitmap,
   colorMatrixBitmap,
+  combineBitmapAlphaMask,
   compositeBitmapPixels,
   compositeBitmapRegion,
+  compositePremultipliedBitmapRegion,
   convolveBitmap,
   copyBitmapAlpha,
   copyBitmapChannel,
   copyBitmapPixels,
+  copyBitmapRegionWithAlpha,
   createBitmapRegion,
   dilateBitmap,
   displaceBitmap,
@@ -55,7 +57,6 @@ import {
   flipBitmapVertical,
   gaussianBlurBitmap,
   getBitmapColorBoundsRectangle,
-  getBitmapHistogram,
   glowBitmap,
   gradientBevelBitmap,
   gradientGlowBitmap,
@@ -80,6 +81,7 @@ import {
   writeBitmapPixels32,
 } from '@flighthq/bitmap/contract';
 import type { RectangleLike } from '@flighthq/geometry/contract';
+import type { AlphaType } from '@flighthq/texture/contract';
 
 import { Bitmap } from './bitmap.ts';
 import { Entity, getEntityWrapperAs } from './entity.ts';
@@ -125,17 +127,6 @@ export class BitmapRegion extends Entity {
 
   set height(value: number) {
     this.raw.height = value;
-  }
-
-  /**
-   * Counts how many pixels in the `source` region fall into each 0..255 value,
-   * per channel, and returns four 256-entry arrays. Region pixels outside the
-   * bitmap are skipped; an empty region yields all-zero bins.
-   *
-   * Allocates the result arrays; this is an analysis query, not a hot-path pass.
-   */
-  get histogram(): BitmapHistogram {
-    return getBitmapHistogram(this.raw);
   }
 
   get width(): number {
@@ -244,8 +235,8 @@ export class BitmapRegion extends Entity {
   }
 
   /**
-   * Tests each pixel of `source` and writes `color` into `dest` where the test
-   * passes, or optionally copies the source pixel where it fails. The tested size
+   * Tests each pixel of `source` and writes `color` (packed 0xRRGGBBAA; build one with `packColor` or `packOpaqueColor` from `@flighthq/color`)
+   * into `dest` where the test passes, or optionally copies the source pixel where it fails. The tested size
    * is the overlap of the two regions. Returns the number of pixels that passed.
    *
    * The comparison is performed on the full packed 0xRRGGBBAA pixel value under
@@ -327,6 +318,22 @@ export class BitmapRegion extends Entity {
   }
 
   /**
+   * Copies straight RGB from source and multiplies its alpha by mask alpha, rounded
+   * to the nearest byte. All three rectangles align at their top-left corners.
+   * Either input can overlap the destination.
+   */
+  combineAlphaMask(
+    source: BitmapRegion | Readonly<BitmapRegionRaw>,
+    mask: BitmapRegion | Readonly<BitmapRegionRaw>,
+  ): void {
+    combineBitmapAlphaMask(
+      this.raw,
+      source instanceof Entity ? source.raw : source,
+      mask instanceof Entity ? mask.raw : mask,
+    );
+  }
+
+  /**
    * Alpha-composites `source` over `dest`. See `compositeBitmapPixels` for the
    * `mode` semantics.
    */
@@ -347,6 +354,11 @@ export class BitmapRegion extends Entity {
    */
   compositePixels(pixels: Readonly<Uint8Array>, mode?: BitmapCompositeMode): void {
     compositeBitmapPixels(this.raw, pixels, mode);
+  }
+
+  /** Source-over for premultiplied regions. An opaque destination ignores stored alpha and writes 255. */
+  compositePremultiplied(source: BitmapRegion | Readonly<BitmapRegionRaw>, opaqueDestination: boolean): void {
+    compositePremultipliedBitmapRegion(this.raw, source instanceof Entity ? source.raw : source, opaqueDestination);
   }
 
   /**
@@ -410,6 +422,16 @@ export class BitmapRegion extends Entity {
   }
 
   /**
+   * Copies the common area. 'premultiplied' multiplies straight RGB by alpha, 'straight'
+   * unpremultiplies, and 'opaque' preserves RGB and forces alpha to 255. The caller selects
+   * the conversion independently of whole-bitmap metadata, which is unchanged.
+   * Overlapping regions read the original pixels.
+   */
+  copyWithAlpha(source: BitmapRegion | Readonly<BitmapRegionRaw>, target: AlphaType): void {
+    copyBitmapRegionWithAlpha(this.raw, source instanceof Entity ? source.raw : source, target);
+  }
+
+  /**
    * Applies morphological dilation to `source`, writing into `out`. Each output
    * channel is the maximum of that channel over the `(2 * radius + 1)²`
    * neighbourhood; all four channels (RGBA) are dilated independently.
@@ -462,7 +484,7 @@ export class BitmapRegion extends Entity {
    * in the region's dimensions.
    *
    * When `source` is the same region as `dest` (same bitmap and identical
-   * bounds), dissolved pixels are set to `fillColor` (packed `0xRRGGBBAA`);
+   * bounds), dissolved pixels are set to `fillColor` (packed `0xRRGGBBAA`; build one with `packColor` or `packOpaqueColor` from `@flighthq/color`);
    * otherwise each is copied from the matching pixel in
    * `source` and `fillColor` is ignored. Pixels that fall outside the bitmap are
    * clipped but still consume a step of the sequence.
@@ -651,8 +673,8 @@ export class BitmapRegion extends Entity {
   }
 
   /**
-   * Fills the rectangular `dest` region with a packed RGBA `color`. Pixels of the
-   * region that fall outside the bitmap are skipped.
+   * Fills the rectangular `dest` region with `color`, a packed 0xRRGGBBAA color
+   * (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). Pixels of the region that fall outside the bitmap are skipped.
    */
   fillRectangle(color: number): void {
     fillBitmapRectangle(this.raw, color);
@@ -721,7 +743,7 @@ export class BitmapRegion extends Entity {
    * bounding rectangle of those pixels in bitmap-absolute coordinates, or `null`
    * if none match. Region pixels outside the bitmap are skipped.
    *
-   * The comparison is performed on the full packed 0xRRGGBBAA pixel value. To
+   * The comparison is performed on the full packed 0xRRGGBBAA pixel value (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). To
    * match by a subset of channels, supply a `mask` that isolates the relevant
    * bytes — e.g. 0xffffff00 to ignore alpha.
    */
@@ -1034,18 +1056,13 @@ export class BitmapRegion extends Entity {
    *   [ b  d  f ]
    * ```
    *
-   * Maps each `dest` pixel `(x, y)` back to source coordinates by the inverse
-   * transform:
+   * Maps each destination pixel centre (x + 0.5, y + 0.5) into source-region
+   * coordinates. The nearest pixel is the containing cell, with boundary ties
+   * going toward positive infinity. Interpolation uses integer sample centres,
+   * so subtract 0.5 from each mapped coordinate before computing weights.
    *
-   * ```
-   *   srcX = a * x + c * y + e
-   *   srcY = b * x + d * y + f
-   * ```
-   *
-   * This is a forward-mapping: for each output pixel the source position is
-   * computed, then sampled according to `sampleMode` (default `'bilinear'`).
-   * Out-of-bounds source positions are resolved with `edgeMode` (default
-   * `'transparent'`).
+   * Sampling defaults to bilinear. Out-of-bounds source positions are
+   * resolved with edgeMode (default 'transparent').
    *
    * `dest` must not alias `source` when their regions overlap.
    */

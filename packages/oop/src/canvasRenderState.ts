@@ -39,6 +39,8 @@ import {
   refreshCanvasRenderCache,
   registerCanvasHost,
   registerCanvasQuadMaterialRenderer,
+  registerCanvasRenderPreset,
+  registerCanvasScene2DRenderPreset,
   releaseCanvasRenderTexture,
   renderIntoCanvasRenderTexture,
   resolveCanvasQuadMaterialRenderer,
@@ -133,8 +135,8 @@ export class CanvasRenderState extends RenderState {
     return acquireCanvasRenderTexture(this.raw, pool instanceof Entity ? pool.raw : pool, descriptor);
   }
 
-  applyCanvasBlendMode(value: BlendMode | null): void {
-    applyCanvasBlendMode(this.raw, value);
+  applyCanvasBlendMode(blendMode: BlendMode | null): void {
+    applyCanvasBlendMode(this.raw, blendMode);
   }
 
   areTextureResolverGuardsEnabled(): boolean {
@@ -225,8 +227,34 @@ export class CanvasRenderState extends RenderState {
     registerCanvasHost(this.raw, canvasHost);
   }
 
+  /**
+   * Registers `preset`'s node renderers and Canvas registry tables on an existing state, the same step
+   * as `registerWgpuRenderPreset` on WebGPU. Use it when the state already exists (a shared harness, a
+   * state created with other options); `createCanvasRenderState({ ...preset, canvasHost })` is the
+   * construction-time form.
+   *
+   * - Node renderers: each entry goes through registerNodeRenderer, in the preset's key order.
+   * - Shape commands: each entry goes through registerCanvasShapeCommand, which also registers the
+   *   command's bounds handler, so a shape drawn with a preset command can be hit tested.
+   * - Kind maps (effects, effectPaddingResolvers, materialRenderers): the preset's map is overlaid on
+   *   the state's, so a kind the preset names takes the preset value and every other kind is kept.
+   * - Option slots (blendModeApplication, colorAdjustments and its guard, renderRootGuard,
+   *   strokeTessellator): a set value replaces the state's; an unset (null or undefined) value leaves it
+   *   untouched. blendModeApplication also becomes the state's applyBlendMode.
+   *
+   * Render-state fields outside these tables (canvas host, pixel ratio, smoothing) are not touched.
+   */
+  registerPreset(preset: Readonly<CanvasRenderRegistries>): void {
+    registerCanvasRenderPreset(this.raw, preset);
+  }
+
   registerQuadMaterialRenderer(kind: Kind, renderer: CanvasQuadMaterialRenderer): void {
     registerCanvasQuadMaterialRenderer(this.raw, kind, renderer);
+  }
+
+  /** Registers the complete standard 2D Canvas configuration, canvasScene2DRenderPreset, on an existing state. */
+  registerScene2DRenderPreset(): void {
+    registerCanvasScene2DRenderPreset(this.raw);
   }
 
   releaseTexture(pool: CanvasRenderTexturePool | CanvasRenderTexturePoolRaw, renderTexture: RenderTexture): void {

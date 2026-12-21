@@ -319,6 +319,18 @@ describe('Bitmap', () => {
     });
   });
 
+  describe('height', () => {
+    it('reads through getBitmapHeight', () => {
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(bitmapContract, 'getBitmapHeight').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new Bitmap(raw as never);
+      const returned = object.height;
+      expect(spy).toHaveBeenLastCalledWith(raw);
+      expect(returned).toBe(result);
+    });
+  });
+
   describe('invalidate', () => {
     it('passes its inputs to invalidateBitmap', () => {
       const spy = vi.spyOn(bitmapContract, 'invalidateBitmap').mockImplementation(() => undefined as never);
@@ -428,6 +440,18 @@ describe('Bitmap', () => {
       const returned = object.trim();
       expect(spy).toHaveBeenLastCalledWith(raw);
       expect(returned?.raw).toBe(result);
+    });
+  });
+
+  describe('width', () => {
+    it('reads through getBitmapWidth', () => {
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(bitmapContract, 'getBitmapWidth').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new Bitmap(raw as never);
+      const returned = object.width;
+      expect(spy).toHaveBeenLastCalledWith(raw);
+      expect(returned).toBe(result);
     });
   });
 });

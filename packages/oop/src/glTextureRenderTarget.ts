@@ -1,4 +1,5 @@
 import type {
+  GlCustomTexture as GlCustomTextureRaw,
   GlRenderState as GlRenderStateRaw,
   GlRenderTarget as GlRenderTargetRaw,
   GlTextureRenderTarget as GlTextureRenderTargetRaw,
@@ -31,6 +32,22 @@ export class GlTextureRenderTarget extends GlRenderTarget {
     if (wrapper === null) return new GlTextureRenderTarget(raw);
     if (wrapper instanceof GlTextureRenderTarget) return wrapper;
     throw new TypeError('Cannot create GlTextureRenderTarget: the entity already has a different wrapper');
+  }
+
+  get callerAttachments(): GlCustomTextureRaw[] {
+    return this.raw.callerAttachments;
+  }
+
+  set callerAttachments(value: GlCustomTextureRaw[]) {
+    this.raw.callerAttachments = value;
+  }
+
+  get callerOwned(): boolean {
+    return this.raw.callerOwned;
+  }
+
+  set callerOwned(value: boolean) {
+    this.raw.callerOwned = value;
   }
 
   get colorFormats(): RenderTargetFormat[] {

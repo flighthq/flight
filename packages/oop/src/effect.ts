@@ -1,5 +1,11 @@
 import type { Effect as EffectRaw, EffectFieldRoles, EffectInput } from '@flighthq/effects/contract';
-import { canLerpEffects, getEffectInputs, lerpEffect, normalizeEffect } from '@flighthq/effects/contract';
+import {
+  canLerpEffects,
+  getEffectInputs,
+  lerpEffect,
+  normalizeEffect,
+  setEffectStepName,
+} from '@flighthq/effects/contract';
 import type { Kind } from '@flighthq/entity/contract';
 
 import { Entity, getEntityWrapperAs } from './entity.ts';
@@ -32,6 +38,15 @@ export class Effect extends Entity {
 
   set kind(value: Kind) {
     this.raw.kind = value;
+  }
+
+  get stepName(): string | undefined {
+    return this.raw.stepName;
+  }
+
+  /** Names a step for later custom shader inputs. An empty name removes the label. */
+  set stepName(name: string) {
+    setEffectStepName(this.raw, name);
   }
 
   canLerp(b: Effect | Readonly<EffectRaw>): boolean {

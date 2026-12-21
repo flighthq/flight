@@ -250,7 +250,8 @@ export class TriangleBatch extends Node2D {
   }
 
   /**
-   * Writes packed 0xRRGGBBAA colors for vertices `[start, start + colors.length)`, turning per-vertex color on
+   * Writes packed 0xRRGGBBAA colors (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`) for vertices
+   * `[start, start + colors.length)`, turning per-vertex color on
    * (every other vertex starts opaque white). No-ops when the range leaves `[0, vertexCount)`.
    */
   setColorRange(start: number, colors: Readonly<ArrayLike<number>>): void {

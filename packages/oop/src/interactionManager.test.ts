@@ -346,6 +346,26 @@ describe('InteractionManager', () => {
     });
   });
 
+  describe('hitSlop', () => {
+    it('reads raw.hitSlop', () => {
+      const value = { sentinel: 'hitSlop' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new InteractionManager(raw as never);
+      holder.hitSlop = value;
+      expect(object.hitSlop).toBe(value);
+    });
+
+    it('writes raw.hitSlop', () => {
+      const value = { sentinel: 'hitSlop' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new InteractionManager(raw as never);
+      object.hitSlop = value as never;
+      expect(holder.hitSlop).toBe(value);
+    });
+  });
+
   describe('invalidateCursor', () => {
     it('passes its inputs to invalidateInteractionCursor', () => {
       const spy = vi

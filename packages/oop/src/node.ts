@@ -464,7 +464,10 @@ export class Node extends Entity {
     setNodeChildIndex(this.raw, child instanceof Entity ? child.raw : child, index);
   }
 
-  /** Replaces the complete stack with one packed-RGBA tint adjustment. */
+  /**
+   * Replaces the complete stack with one tint adjustment by `tint`, a packed 0xRRGGBBAA color
+   * (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`).
+   */
   setColorAdjustmentsTint(tint: number): void {
     setNodeColorAdjustmentsTint(this.raw, tint);
   }

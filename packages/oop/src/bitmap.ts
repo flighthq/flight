@@ -18,10 +18,12 @@ import {
   extendBitmap,
   floodFillBitmap,
   getBitmapCoverage,
+  getBitmapHeight,
   getBitmapPixel,
   getBitmapPixelChannel,
   getBitmapPixelLuminance,
   getBitmapPixelRgb,
+  getBitmapWidth,
   invalidateBitmap,
   scrollBitmap,
   setBitmapPixel,
@@ -58,6 +60,10 @@ export class Bitmap extends TextureSource {
     return raw === null || raw === undefined ? raw : Bitmap.from(raw);
   }
 
+  /**
+   * Creates a `width` x `height` bitmap filled with `color`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`).
+   * The default 0 is transparent black.
+   */
   static create(width: number, height: number, color?: number): Bitmap {
     return new Bitmap(createBitmap(width, height, color));
   }
@@ -110,12 +116,22 @@ export class Bitmap extends TextureSource {
     this.raw.format = value;
   }
 
+  /** Returns the bitmap height in pixels. */
+  override get height(): number {
+    return getBitmapHeight(this.raw);
+  }
+
   override get kind(): BitmapRaw['kind'] {
     return this.raw.kind;
   }
 
   get length(): number {
     return this.raw.data.length;
+  }
+
+  /** Returns the bitmap width in pixels. */
+  override get width(): number {
+    return getBitmapWidth(this.raw);
   }
 
   clone(): Bitmap {
@@ -195,8 +211,9 @@ export class Bitmap extends TextureSource {
   }
 
   /**
-   * Flood-fills a connected region of `out` starting at `(x, y)`. Uses a
-   * module-level visited buffer that grows as needed and is reused across calls.
+   * Flood-fills a connected region of `out` starting at `(x, y)` with `color`, a packed 0xRRGGBBAA
+   * color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). Uses a module-level visited buffer that grows as needed and is
+   * reused across calls.
    */
   floodFill(x: number, y: number, color: number): this {
     floodFillBitmap(this.raw, x, y, color);
@@ -207,7 +224,7 @@ export class Bitmap extends TextureSource {
    * Returns the fraction of pixels (0..1) that differ from `backgroundColor` by more than
    * `channelTolerance` on at least one RGBA channel. This is the "did anything render" signal: a blank
    * frame (the whole bitmap still the clear colour, or fully transparent) returns ~0; a populated
-   * frame returns a meaningful fraction. `backgroundColor` is a packed 0xRRGGBBAA value — pass the
+   * frame returns a meaningful fraction. `backgroundColor` is a packed 0xRRGGBBAA value (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`) — pass the
    * render state's clear colour. `channelTolerance` (0..255) absorbs antialiasing fringe around the
    * cleared edges so a genuinely empty frame does not creep above zero.
    */
@@ -245,11 +262,16 @@ export class Bitmap extends TextureSource {
     return this;
   }
 
+  /** Writes `color`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`), to pixel (`x`, `y`). */
   setPixel(x: number, y: number, color: number): this {
     setBitmapPixel(this.raw, x, y, color);
     return this;
   }
 
+  /**
+   * Writes the red, green and blue of `color`, a 24-bit 0xRRGGBB value, to pixel (`x`, `y`), keeping the
+   * pixel's alpha. `getColorRgb` from `@flighthq/color` takes the 0xRRGGBB part of a packed 0xRRGGBBAA color.
+   */
   setPixelRgb(x: number, y: number, color: number): this {
     setBitmapPixelRgb(this.raw, x, y, color);
     return this;

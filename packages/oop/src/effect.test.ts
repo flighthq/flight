@@ -88,4 +88,24 @@ describe('Effect', () => {
       expect(returned).toBe(result);
     });
   });
+
+  describe('stepName', () => {
+    it('reads raw.stepName', () => {
+      const value = { sentinel: 'stepName' };
+      const holder: Record<string, unknown> = {};
+      const raw = holder;
+      const object = new Effect(raw as never);
+      holder.stepName = value;
+      expect(object.stepName).toBe(value);
+    });
+
+    it('writes through setEffectStepName', () => {
+      const inputName = { sentinel: 'name' };
+      const spy = vi.spyOn(effectsContract, 'setEffectStepName').mockImplementation(() => undefined as never);
+      const raw = {};
+      const object = new Effect(raw as never);
+      object.stepName = inputName as never;
+      expect(spy).toHaveBeenLastCalledWith(raw, inputName);
+    });
+  });
 });

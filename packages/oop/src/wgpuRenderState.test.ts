@@ -59,6 +59,60 @@ describe('WgpuRenderState', () => {
     });
   });
 
+  describe('copyTextureToTexture', () => {
+    it('passes its inputs to copyWgpuTextureToTexture', () => {
+      const inputSource = { sentinel: 'source' };
+      const inputSourceMip = { sentinel: 'sourceMip' };
+      const inputSourceX = { sentinel: 'sourceX' };
+      const inputSourceY = { sentinel: 'sourceY' };
+      const inputSourceZ = { sentinel: 'sourceZ' };
+      const inputDestination = { sentinel: 'destination' };
+      const inputDestinationMip = { sentinel: 'destinationMip' };
+      const inputDestinationX = { sentinel: 'destinationX' };
+      const inputDestinationY = { sentinel: 'destinationY' };
+      const inputDestinationZ = { sentinel: 'destinationZ' };
+      const inputWidth = { sentinel: 'width' };
+      const inputHeight = { sentinel: 'height' };
+      const inputDepthOrLayers = { sentinel: 'depthOrLayers' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'copyWgpuTextureToTexture').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.copyTextureToTexture(
+        inputSource as never,
+        inputSourceMip as never,
+        inputSourceX as never,
+        inputSourceY as never,
+        inputSourceZ as never,
+        inputDestination as never,
+        inputDestinationMip as never,
+        inputDestinationX as never,
+        inputDestinationY as never,
+        inputDestinationZ as never,
+        inputWidth as never,
+        inputHeight as never,
+        inputDepthOrLayers as never,
+      );
+      expect(spy).toHaveBeenLastCalledWith(
+        raw,
+        inputSource,
+        inputSourceMip,
+        inputSourceX,
+        inputSourceY,
+        inputSourceZ,
+        inputDestination,
+        inputDestinationMip,
+        inputDestinationX,
+        inputDestinationY,
+        inputDestinationZ,
+        inputWidth,
+        inputHeight,
+        inputDepthOrLayers,
+      );
+      expect(returned).toBe(result);
+    });
+  });
+
   describe('create', () => {
     it('passes its inputs to createWgpuRenderState', () => {
       const inputDevice = { sentinel: 'device' };
@@ -68,6 +122,88 @@ describe('WgpuRenderState', () => {
       const returned = WgpuRenderState.create(inputDevice as never, inputOptions as never);
       expect(spy).toHaveBeenLastCalledWith(inputDevice, inputOptions);
       expect(returned?.raw).toBe(result);
+    });
+  });
+
+  describe('createAttachmentTexture', () => {
+    it('passes its inputs to createWgpuAttachmentTexture', () => {
+      const inputWidth = { sentinel: 'width' };
+      const inputHeight = { sentinel: 'height' };
+      const inputFormat = { sentinel: 'format' };
+      const inputSampleCount = { sentinel: 'sampleCount' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'createWgpuAttachmentTexture').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.createAttachmentTexture(
+        inputWidth as never,
+        inputHeight as never,
+        inputFormat as never,
+        inputSampleCount as never,
+      );
+      expect(spy).toHaveBeenLastCalledWith(raw, inputWidth, inputHeight, inputFormat, inputSampleCount);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('createBindGroup', () => {
+    it('passes its inputs to createWgpuBindGroup', () => {
+      const inputDescriptor = { sentinel: 'descriptor' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'createWgpuBindGroup').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.createBindGroup(inputDescriptor as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputDescriptor);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('createBindGroupLayout', () => {
+    it('passes its inputs to createWgpuBindGroupLayout', () => {
+      const inputDescriptor = { sentinel: 'descriptor' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'createWgpuBindGroupLayout').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.createBindGroupLayout(inputDescriptor as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputDescriptor);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('createBuffer', () => {
+    it('passes its inputs to createWgpuBuffer', () => {
+      const inputSize = { sentinel: 'size' };
+      const inputUsage = { sentinel: 'usage' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'createWgpuBuffer').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.createBuffer(inputSize as never, inputUsage as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputSize, inputUsage);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('createCustomRenderTarget', () => {
+    it('passes its inputs to createWgpuCustomRenderTarget', () => {
+      const inputColor = { sentinel: 'color' };
+      const inputDepthStencil = { sentinel: 'depthStencil' };
+      const inputResolve = { sentinel: 'resolve' };
+      const result = { sentinel: 'result' };
+      const spy = vi
+        .spyOn(renderWgpuContract, 'createWgpuCustomRenderTarget')
+        .mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.createCustomRenderTarget(
+        inputColor as never,
+        inputDepthStencil as never,
+        inputResolve as never,
+      );
+      expect(spy).toHaveBeenLastCalledWith(raw, inputColor, inputDepthStencil, inputResolve);
+      expect(returned).toBe(result);
     });
   });
 
@@ -81,6 +217,65 @@ describe('WgpuRenderState', () => {
       const object = new WgpuRenderState(raw as never);
       const returned = object.createExternalTexture(inputHandle as never, inputOptions as never);
       expect(spy).toHaveBeenLastCalledWith(raw, inputHandle, inputOptions);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('createSampler', () => {
+    it('passes its inputs to createWgpuSampler', () => {
+      const inputDescriptor = { sentinel: 'descriptor' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'createWgpuSampler').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.createSampler(inputDescriptor as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputDescriptor);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('createTexture', () => {
+    it('passes its inputs to createWgpuTexture', () => {
+      const inputDescriptor = { sentinel: 'descriptor' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'createWgpuTexture').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.createTexture(inputDescriptor as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputDescriptor);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('createTextureView', () => {
+    it('passes its inputs to createWgpuTextureView', () => {
+      const inputTexture = { sentinel: 'texture' };
+      const inputDimension = { sentinel: 'dimension' };
+      const inputBaseMipLevel = { sentinel: 'baseMipLevel' };
+      const inputMipLevelCount = { sentinel: 'mipLevelCount' };
+      const inputBaseArrayLayer = { sentinel: 'baseArrayLayer' };
+      const inputArrayLayerCount = { sentinel: 'arrayLayerCount' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'createWgpuTextureView').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.createTextureView(
+        inputTexture as never,
+        inputDimension as never,
+        inputBaseMipLevel as never,
+        inputMipLevelCount as never,
+        inputBaseArrayLayer as never,
+        inputArrayLayerCount as never,
+      );
+      expect(spy).toHaveBeenLastCalledWith(
+        raw,
+        inputTexture,
+        inputDimension,
+        inputBaseMipLevel,
+        inputMipLevelCount,
+        inputBaseArrayLayer,
+        inputArrayLayerCount,
+      );
       expect(returned).toBe(result);
     });
   });
@@ -231,6 +426,19 @@ describe('WgpuRenderState', () => {
     });
   });
 
+  describe('explainImmediateData', () => {
+    it('passes its inputs to explainWgpuImmediateData', () => {
+      const inputSize = { sentinel: 'size' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'explainWgpuImmediateData').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.explainImmediateData(inputSize as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputSize);
+      expect(returned).toBe(result);
+    });
+  });
+
   describe('explainTexture', () => {
     it('passes its inputs to explainWgpuRenderTexture', () => {
       const inputRenderTexture = { sentinel: 'renderTexture' };
@@ -259,6 +467,19 @@ describe('WgpuRenderState', () => {
     });
   });
 
+  describe('explainWgpuTexture', () => {
+    it('passes its inputs to explainWgpuTexture', () => {
+      const inputDescriptor = { sentinel: 'descriptor' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'explainWgpuTexture').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.explainWgpuTexture(inputDescriptor as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputDescriptor);
+      expect(returned).toBe(result);
+    });
+  });
+
   describe('format', () => {
     it('reads raw.format', () => {
       const value = { sentinel: 'format' };
@@ -276,6 +497,19 @@ describe('WgpuRenderState', () => {
       const object = new WgpuRenderState(raw as never);
       object.format = value as never;
       expect(holder.format).toBe(value);
+    });
+  });
+
+  describe('generateTextureMipmaps', () => {
+    it('passes its inputs to generateWgpuTextureMipmaps', () => {
+      const inputTexture = { sentinel: 'texture' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'generateWgpuTextureMipmaps').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.generateTextureMipmaps(inputTexture as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputTexture);
+      expect(returned).toBe(result);
     });
   });
 
@@ -326,6 +560,48 @@ describe('WgpuRenderState', () => {
       const object = new WgpuRenderState(raw as never);
       const returned = object.isTextureReady(inputRenderTexture as never);
       expect(spy).toHaveBeenLastCalledWith(raw, inputRenderTexture);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('readTexture', () => {
+    it('passes its inputs to readWgpuTexture', () => {
+      const inputTexture = { sentinel: 'texture' };
+      const inputMipLevel = { sentinel: 'mipLevel' };
+      const inputX = { sentinel: 'x' };
+      const inputY = { sentinel: 'y' };
+      const inputZ = { sentinel: 'z' };
+      const inputWidth = { sentinel: 'width' };
+      const inputHeight = { sentinel: 'height' };
+      const inputDepthOrLayers = { sentinel: 'depthOrLayers' };
+      const inputOut = { sentinel: 'out' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'readWgpuTexture').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.readTexture(
+        inputTexture as never,
+        inputMipLevel as never,
+        inputX as never,
+        inputY as never,
+        inputZ as never,
+        inputWidth as never,
+        inputHeight as never,
+        inputDepthOrLayers as never,
+        inputOut as never,
+      );
+      expect(spy).toHaveBeenLastCalledWith(
+        raw,
+        inputTexture,
+        inputMipLevel,
+        inputX,
+        inputY,
+        inputZ,
+        inputWidth,
+        inputHeight,
+        inputDepthOrLayers,
+        inputOut,
+      );
       expect(returned).toBe(result);
     });
   });
@@ -596,6 +872,69 @@ describe('WgpuRenderState', () => {
       const object = new WgpuRenderState(raw as never);
       const returned = object.withTextures(inputPool as never, inputDescriptors as never, inputCallback as never);
       expect(spy).toHaveBeenLastCalledWith(raw, inputPool, inputDescriptors, inputCallback);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('writeBuffer', () => {
+    it('passes its inputs to writeWgpuBuffer', () => {
+      const inputBuffer = { sentinel: 'buffer' };
+      const inputOffset = { sentinel: 'offset' };
+      const inputBytes = { sentinel: 'bytes' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'writeWgpuBuffer').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.writeBuffer(inputBuffer as never, inputOffset as never, inputBytes as never);
+      expect(spy).toHaveBeenLastCalledWith(raw, inputBuffer, inputOffset, inputBytes);
+      expect(returned).toBe(result);
+    });
+  });
+
+  describe('writeTexture', () => {
+    it('passes its inputs to writeWgpuTexture', () => {
+      const inputTexture = { sentinel: 'texture' };
+      const inputMipLevel = { sentinel: 'mipLevel' };
+      const inputX = { sentinel: 'x' };
+      const inputY = { sentinel: 'y' };
+      const inputZ = { sentinel: 'z' };
+      const inputWidth = { sentinel: 'width' };
+      const inputHeight = { sentinel: 'height' };
+      const inputDepthOrLayers = { sentinel: 'depthOrLayers' };
+      const inputBytes = { sentinel: 'bytes' };
+      const inputBytesPerRow = { sentinel: 'bytesPerRow' };
+      const inputRowsPerImage = { sentinel: 'rowsPerImage' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(renderWgpuContract, 'writeWgpuTexture').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new WgpuRenderState(raw as never);
+      const returned = object.writeTexture(
+        inputTexture as never,
+        inputMipLevel as never,
+        inputX as never,
+        inputY as never,
+        inputZ as never,
+        inputWidth as never,
+        inputHeight as never,
+        inputDepthOrLayers as never,
+        inputBytes as never,
+        inputBytesPerRow as never,
+        inputRowsPerImage as never,
+      );
+      expect(spy).toHaveBeenLastCalledWith(
+        raw,
+        inputTexture,
+        inputMipLevel,
+        inputX,
+        inputY,
+        inputZ,
+        inputWidth,
+        inputHeight,
+        inputDepthOrLayers,
+        inputBytes,
+        inputBytesPerRow,
+        inputRowsPerImage,
+      );
       expect(returned).toBe(result);
     });
   });

@@ -127,6 +127,9 @@
       "path": "../host/tsconfig.runtime.json"
     },
     {
+      "path": "../host-web"
+    },
+    {
       "path": "../image/tsconfig.runtime.json"
     },
     {

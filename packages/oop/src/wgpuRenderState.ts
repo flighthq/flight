@@ -3,7 +3,16 @@ import type { LogState as LogStateRaw } from '@flighthq/log/contract';
 import type { BlendMode, Material as MaterialRaw } from '@flighthq/materials/contract';
 import type {
   WgpuBlendRealization as WgpuBlendRealizationRaw,
+  WgpuBuffer,
   WgpuCompressedTextureDecoder,
+  WgpuCustomBindGroup,
+  WgpuCustomBindGroupDescriptor,
+  WgpuCustomBindGroupLayout,
+  WgpuCustomBindGroupLayoutDescriptor,
+  WgpuCustomRenderTarget,
+  WgpuCustomSamplerDescriptor,
+  WgpuCustomTextureDescriptor,
+  WgpuCustomTextureExplanation,
   WgpuDevice as WgpuDeviceRaw,
   WgpuDeviceLostInfo,
   WgpuDeviceSignals,
@@ -15,16 +24,28 @@ import type {
   WgpuRenderStateOptions,
   WgpuRenderTextureExplanation,
   WgpuRenderTexturePool as WgpuRenderTexturePoolRaw,
+  WgpuSampler,
   WgpuTexture,
   WgpuTextureEntry,
   WgpuTextureFormat,
   WgpuTextureResolver,
+  WgpuTextureView,
+  WgpuTextureViewDimension,
 } from '@flighthq/render-wgpu/contract';
 import {
   acquireWgpuRenderTexture,
   beginWgpuFrame,
+  copyWgpuTextureToTexture,
   createExternalWgpuTexture,
+  createWgpuAttachmentTexture,
+  createWgpuBindGroup,
+  createWgpuBindGroupLayout,
+  createWgpuBuffer,
+  createWgpuCustomRenderTarget,
   createWgpuRenderState,
+  createWgpuSampler,
+  createWgpuTexture,
+  createWgpuTextureView,
   destroyWgpuRenderState,
   destroyWgpuRenderTexture,
   disposeExternalWgpuTexture,
@@ -33,13 +54,17 @@ import {
   enableWgpuDeviceSignals,
   enableWgpuTextureResolverGuards,
   explainWgpuBlendMode,
+  explainWgpuImmediateData,
   explainWgpuRenderTexture,
+  explainWgpuTexture,
   explainWgpuTextureResolution,
+  generateWgpuTextureMipmaps,
   getWgpuDeviceLoss,
   getWgpuQuadMaterialRenderer,
   isWgpuBlendModeSupported,
   isWgpuDeviceLost,
   isWgpuRenderTextureReady,
+  readWgpuTexture,
   registerDefaultWgpuBlendModes,
   registerStandardWgpuTextureResolvers,
   registerWgpuBitmapTextureResolver,
@@ -59,6 +84,8 @@ import {
   submitWgpuFrame,
   withWgpuFrameBorrow,
   withWgpuRenderTextures,
+  writeWgpuBuffer,
+  writeWgpuTexture,
 } from '@flighthq/render-wgpu/contract';
 import type {
   CreateExternalTextureOptions,
@@ -161,8 +188,97 @@ export class WgpuRenderState extends RenderState {
     beginWgpuFrame(this.raw);
   }
 
+  copyTextureToTexture(
+    source: WgpuTexture,
+    sourceMip: number,
+    sourceX: number,
+    sourceY: number,
+    sourceZ: number,
+    destination: WgpuTexture,
+    destinationMip: number,
+    destinationX: number,
+    destinationY: number,
+    destinationZ: number,
+    width: number,
+    height: number,
+    depthOrLayers: number,
+  ): boolean {
+    return copyWgpuTextureToTexture(
+      this.raw,
+      source,
+      sourceMip,
+      sourceX,
+      sourceY,
+      sourceZ,
+      destination,
+      destinationMip,
+      destinationX,
+      destinationY,
+      destinationZ,
+      width,
+      height,
+      depthOrLayers,
+    );
+  }
+
+  createAttachmentTexture(
+    width: number,
+    height: number,
+    format: WgpuTextureFormat,
+    sampleCount: number,
+  ): WgpuTexture | null {
+    return createWgpuAttachmentTexture(this.raw, width, height, format, sampleCount);
+  }
+
+  createBindGroup(descriptor: Readonly<WgpuCustomBindGroupDescriptor>): WgpuCustomBindGroup | null {
+    return createWgpuBindGroup(this.raw, descriptor);
+  }
+
+  createBindGroupLayout(descriptor: Readonly<WgpuCustomBindGroupLayoutDescriptor>): WgpuCustomBindGroupLayout | null {
+    return createWgpuBindGroupLayout(this.raw, descriptor);
+  }
+
+  createBuffer(size: number, usage: number): WgpuBuffer | null {
+    return createWgpuBuffer(this.raw, size, usage);
+  }
+
+  createCustomRenderTarget(
+    color: Readonly<WgpuTexture>,
+    depthStencil: Readonly<WgpuTexture>,
+    resolve: Readonly<WgpuTexture> | null,
+  ): WgpuCustomRenderTarget | null {
+    return createWgpuCustomRenderTarget(this.raw, color, depthStencil, resolve);
+  }
+
   createExternalTexture(handle: WgpuTexture, options: Readonly<CreateExternalTextureOptions>): Texture {
     return createExternalWgpuTexture(this.raw, handle, options);
+  }
+
+  createSampler(descriptor: Readonly<WgpuCustomSamplerDescriptor>): WgpuSampler | null {
+    return createWgpuSampler(this.raw, descriptor);
+  }
+
+  createTexture(descriptor: Readonly<WgpuCustomTextureDescriptor>): WgpuTexture | null {
+    return createWgpuTexture(this.raw, descriptor);
+  }
+
+  createTextureView(
+    texture: WgpuTexture,
+    dimension: WgpuTextureViewDimension,
+    baseMipLevel: number,
+    mipLevelCount: number,
+    baseArrayLayer: number,
+    arrayLayerCount: number,
+  ): WgpuTextureView | null {
+    return createWgpuTextureView(
+      this.raw,
+      texture,
+      dimension,
+      baseMipLevel,
+      mipLevelCount,
+      baseArrayLayer,
+      arrayLayerCount,
+    );
   }
 
   override destroy(): void {
@@ -198,12 +314,24 @@ export class WgpuRenderState extends RenderState {
     return explainWgpuBlendMode(this.raw, mode);
   }
 
+  explainImmediateData(size: number): string {
+    return explainWgpuImmediateData(this.raw, size);
+  }
+
   explainTexture(renderTexture: Readonly<RenderTexture>): WgpuRenderTextureExplanation {
     return explainWgpuRenderTexture(this.raw, renderTexture);
   }
 
   explainTextureResolution(texture: Readonly<TextureLike>): TextureResolutionExplanation {
     return explainWgpuTextureResolution(this.raw, texture);
+  }
+
+  explainWgpuTexture(descriptor: Readonly<WgpuCustomTextureDescriptor>): WgpuCustomTextureExplanation {
+    return explainWgpuTexture(this.raw, descriptor);
+  }
+
+  generateTextureMipmaps(texture: WgpuTexture): boolean {
+    return generateWgpuTextureMipmaps(this.raw, texture);
   }
 
   getQuadMaterialRenderer(kind: Kind): WgpuQuadMaterialRenderer | null {
@@ -220,6 +348,20 @@ export class WgpuRenderState extends RenderState {
 
   isTextureReady(renderTexture: Readonly<RenderTexture>): boolean {
     return isWgpuRenderTextureReady(this.raw, renderTexture);
+  }
+
+  readTexture(
+    texture: WgpuTexture,
+    mipLevel: number,
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    height: number,
+    depthOrLayers: number,
+    out: Uint8Array,
+  ): Promise<boolean> {
+    return readWgpuTexture(this.raw, texture, mipLevel, x, y, z, width, height, depthOrLayers, out);
   }
 
   registerBitmapTextureResolver(): void {
@@ -323,5 +465,38 @@ export class WgpuRenderState extends RenderState {
     callback: (textures: ReadonlyArray<RenderTexture>) => T,
   ): T {
     return withWgpuRenderTextures(this.raw, pool instanceof Entity ? pool.raw : pool, descriptors, callback);
+  }
+
+  writeBuffer(buffer: WgpuBuffer, offset: number, bytes: Readonly<Uint8Array>): boolean {
+    return writeWgpuBuffer(this.raw, buffer, offset, bytes);
+  }
+
+  writeTexture(
+    texture: WgpuTexture,
+    mipLevel: number,
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    height: number,
+    depthOrLayers: number,
+    bytes: Readonly<Uint8Array>,
+    bytesPerRow: number,
+    rowsPerImage: number,
+  ): boolean {
+    return writeWgpuTexture(
+      this.raw,
+      texture,
+      mipLevel,
+      x,
+      y,
+      z,
+      width,
+      height,
+      depthOrLayers,
+      bytes,
+      bytesPerRow,
+      rowsPerImage,
+    );
   }
 }

@@ -209,7 +209,7 @@ export class ParticleEmitter2D extends Node2D {
    *  Spawn randomness is drawn from `state.random`, so a seeded child state keeps
    *  sub-emitter output deterministic.
    *
-   *  `tint` (packed 0xrrggbbaa, optional) modulates the config-derived spawn color
+   *  `tint` (packed 0xRRGGBBAA, optional; build one with `packColor` or `packOpaqueColor` from `@flighthq/color`) modulates the config-derived spawn color
    *  and alpha per particle — the seam for per-particle source-pixel coloring
    *  (a white config × tint = tint). See {@link emitParticleBurst3D} for the tint
    *  interaction with color curves and variance. */

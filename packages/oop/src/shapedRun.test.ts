@@ -95,6 +95,20 @@ describe('ShapedRun', () => {
     });
   });
 
+  describe('getGlyphInto', () => {
+    it('passes its inputs to getShapedRunGlyphInto', () => {
+      const inputIndex = { sentinel: 'index' };
+      const inputOut = { sentinel: 'out' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(textshaperContract, 'getShapedRunGlyphInto').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new ShapedRun(raw as never);
+      const returned = object.getGlyphInto(inputIndex as never, inputOut as never);
+      expect(spy).toHaveBeenLastCalledWith(inputOut, raw, inputIndex);
+      expect(returned).toBe(result);
+    });
+  });
+
   describe('glyphCount', () => {
     it('reads raw.glyphCount', () => {
       const value = { sentinel: 'glyphCount' };
@@ -162,6 +176,29 @@ describe('ShapedRun', () => {
       const object = new ShapedRun(raw as never);
       object.script = value as never;
       expect(holder.script).toBe(value);
+    });
+  });
+
+  describe('setGlyphPosition', () => {
+    it('passes its inputs to setShapedRunGlyphPosition', () => {
+      const inputIndex = { sentinel: 'index' };
+      const inputXAdvance = { sentinel: 'xAdvance' };
+      const inputYAdvance = { sentinel: 'yAdvance' };
+      const inputXOffset = { sentinel: 'xOffset' };
+      const inputYOffset = { sentinel: 'yOffset' };
+      const result = { sentinel: 'result' };
+      const spy = vi.spyOn(textshaperContract, 'setShapedRunGlyphPosition').mockImplementation(() => result as never);
+      const raw = {};
+      const object = new ShapedRun(raw as never);
+      const returned = object.setGlyphPosition(
+        inputIndex as never,
+        inputXAdvance as never,
+        inputYAdvance as never,
+        inputXOffset as never,
+        inputYOffset as never,
+      );
+      expect(spy).toHaveBeenLastCalledWith(raw, inputIndex, inputXAdvance, inputYAdvance, inputXOffset, inputYOffset);
+      expect(returned).toBe(result);
     });
   });
 });

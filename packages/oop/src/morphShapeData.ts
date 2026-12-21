@@ -33,6 +33,10 @@ export class MorphShapeData extends ShapeData {
     return this.raw.morph;
   }
 
+  set morph(value: Readonly<PathMorph>) {
+    this.raw.morph = value;
+  }
+
   get paintBindings(): MorphShapePaintBinding[] {
     return this.raw.paintBindings;
   }

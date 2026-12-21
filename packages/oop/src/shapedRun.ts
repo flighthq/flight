@@ -1,6 +1,12 @@
 import type { FontResource as FontResourceRaw } from '@flighthq/font/contract';
 import type { ShapedGlyph, ShapedRun as ShapedRunRaw, TextDirection } from '@flighthq/textshaper/contract';
-import { acquireShapedRun, clearShapedRun, releaseShapedRun } from '@flighthq/textshaper/contract';
+import {
+  acquireShapedRun,
+  clearShapedRun,
+  getShapedRunGlyphInto,
+  releaseShapedRun,
+  setShapedRunGlyphPosition,
+} from '@flighthq/textshaper/contract';
 
 import { Entity, getEntityWrapperAs } from './entity.ts';
 import { FontResource } from './fontResource.ts';
@@ -76,7 +82,17 @@ export class ShapedRun extends Entity {
     clearShapedRun(this.raw);
   }
 
+  /** Copies one active glyph. An invalid index leaves the caller's record unchanged. */
+  getGlyphInto(index: number, out: ShapedGlyph): boolean {
+    return getShapedRunGlyphInto(out, this.raw, index);
+  }
+
   release(): void {
     releaseShapedRun(this.raw);
+  }
+
+  /** Updates positioning and adjusts the run total by the advance delta along its writing direction. */
+  setGlyphPosition(index: number, xAdvance: number, yAdvance: number, xOffset: number, yOffset: number): boolean {
+    return setShapedRunGlyphPosition(this.raw, index, xAdvance, yAdvance, xOffset, yOffset);
   }
 }

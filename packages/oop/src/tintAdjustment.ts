@@ -13,6 +13,10 @@ export class TintAdjustment extends ColorMatrixAdjustment {
     super(raw);
   }
 
+  /**
+   * Creates a multiply tint by `rgba`, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`): each channel is
+   * scaled by that byte / 255, so 0xffffffff leaves content unchanged.
+   */
   static createTintAdjustment(rgba: number): TintAdjustment {
     return new TintAdjustment(createTintAdjustment(rgba));
   }

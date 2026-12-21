@@ -245,87 +245,121 @@ export class InputManager extends Entity {
     detachWheelInput(this.raw, source);
   }
 
-  /** Dispatches one normalized gamepad-axis event directly to `manager`, honoring its enabled flag. */
+  /**
+   * Dispatches one normalized gamepad-axis event directly to `manager`, honoring its enabled flag.
+   */
   dispatchGamepadAxisMove(data: Readonly<InputGamepadAxisData>): void {
     dispatchInputGamepadAxisMove(this.raw, data);
   }
 
-  /** Dispatches one normalized gamepad-button-down event directly to `manager`. */
+  /**
+   * Dispatches one normalized gamepad-button-down event directly to `manager`.
+   */
   dispatchGamepadButtonDown(data: Readonly<InputGamepadButtonData>): void {
     dispatchInputGamepadButtonDown(this.raw, data);
   }
 
-  /** Dispatches one normalized gamepad-button-up event directly to `manager`. */
+  /**
+   * Dispatches one normalized gamepad-button-up event directly to `manager`.
+   */
   dispatchGamepadButtonUp(data: Readonly<InputGamepadButtonData>): void {
     dispatchInputGamepadButtonUp(this.raw, data);
   }
 
-  /** Dispatches one normalized gamepad-connect event directly to `manager`. */
+  /**
+   * Dispatches one normalized gamepad-connect event directly to `manager`.
+   */
   dispatchGamepadConnect(data: Readonly<InputGamepadConnectData>): void {
     dispatchInputGamepadConnect(this.raw, data);
   }
 
-  /** Dispatches one normalized gamepad-disconnect event directly to `manager`. */
+  /**
+   * Dispatches one normalized gamepad-disconnect event directly to `manager`.
+   */
   dispatchGamepadDisconnect(data: Readonly<InputGamepadConnectData>): void {
     dispatchInputGamepadDisconnect(this.raw, data);
   }
 
-  /** Dispatches one normalized key-down event directly to `manager`. */
+  /**
+   * Dispatches one normalized key-down event directly to `manager`.
+   */
   dispatchKeyDown(data: Readonly<InputKeyboardData>): void {
     dispatchInputKeyDown(this.raw, data);
   }
 
-  /** Dispatches one normalized key-up event directly to `manager`. */
+  /**
+   * Dispatches one normalized key-up event directly to `manager`.
+   */
   dispatchKeyUp(data: Readonly<InputKeyboardData>): void {
     dispatchInputKeyUp(this.raw, data);
   }
 
-  /** Dispatches one normalized pointer-cancel event directly to `manager`. */
+  /**
+   * Dispatches one normalized pointer-cancel event directly to `manager`.
+   */
   dispatchPointerCancel(data: Readonly<InputPointerData>): void {
     dispatchInputPointerCancel(this.raw, data);
   }
 
-  /** Dispatches one normalized pointer-down event directly to `manager`. */
+  /**
+   * Dispatches one normalized pointer-down event directly to `manager`.
+   */
   dispatchPointerDown(data: Readonly<InputPointerData>): void {
     dispatchInputPointerDown(this.raw, data);
   }
 
-  /** Dispatches one normalized pointer-enter event directly to `manager`. */
+  /**
+   * Dispatches one normalized pointer-enter event directly to `manager`.
+   */
   dispatchPointerEnter(data: Readonly<InputPointerData>): void {
     dispatchInputPointerEnter(this.raw, data);
   }
 
-  /** Dispatches one normalized pointer-leave event directly to `manager`. */
+  /**
+   * Dispatches one normalized pointer-leave event directly to `manager`.
+   */
   dispatchPointerLeave(data: Readonly<InputPointerData>): void {
     dispatchInputPointerLeave(this.raw, data);
   }
 
-  /** Dispatches one normalized pointer-move event directly to `manager`. */
+  /**
+   * Dispatches one normalized pointer-move event directly to `manager`.
+   */
   dispatchPointerMove(data: Readonly<InputPointerData>): void {
     dispatchInputPointerMove(this.raw, data);
   }
 
-  /** Dispatches one normalized relative-pointer-move event directly to `manager`. */
+  /**
+   * Dispatches one normalized relative-pointer-move event directly to `manager`.
+   */
   dispatchPointerMoveRelative(data: Readonly<InputPointerData>): void {
     dispatchInputPointerMoveRelative(this.raw, data);
   }
 
-  /** Dispatches one normalized pointer-up event directly to `manager`. */
+  /**
+   * Dispatches one normalized pointer-up event directly to `manager`.
+   */
   dispatchPointerUp(data: Readonly<InputPointerData>): void {
     dispatchInputPointerUp(this.raw, data);
   }
 
-  /** Dispatches one normalized in-progress text-edit event directly to `manager`. */
+  /**
+   * Dispatches one normalized in-progress text-edit event directly to `manager`.
+   */
   dispatchTextEdit(data: Readonly<InputTextData>): void {
     dispatchInputTextEdit(this.raw, data);
   }
 
-  /** Dispatches one normalized committed text-input event directly to `manager`. */
+  /**
+   * Dispatches one normalized committed text-input event directly to `manager`.
+   */
   dispatchTextInput(data: Readonly<InputTextData>): void {
     dispatchInputTextInput(this.raw, data);
   }
 
-  /** Dispatches one normalized wheel event directly to `manager`. */
+  /**
+   * Dispatches one normalized wheel event directly to `manager`.
+   */
   dispatchWheel(data: Readonly<InputPointerData>): void {
     dispatchInputWheel(this.raw, data);
   }

@@ -107,6 +107,7 @@ export class RichText extends TextLabel {
     return this.raw.data.backgroundColor;
   }
 
+  /** Sets the background fill color, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). */
   set backgroundColor(value: number) {
     setRichTextBackgroundColor(this.raw, value);
   }
@@ -123,6 +124,7 @@ export class RichText extends TextLabel {
     return this.raw.data.borderColor;
   }
 
+  /** Sets the border color, a packed 0xRRGGBBAA color (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`). */
   set borderColor(value: number) {
     setRichTextBorderColor(this.raw, value);
   }
@@ -232,6 +234,10 @@ export class RichText extends TextLabel {
     return this.raw.data.textColor;
   }
 
+  /**
+   * Sets the text color used where no format range sets one, a packed 0xRRGGBBAA color
+   * (build one with `packColor` or `packOpaqueColor` from `@flighthq/color`).
+   */
   set textColor(value: number) {
     setRichTextTextColor(this.raw, value);
   }

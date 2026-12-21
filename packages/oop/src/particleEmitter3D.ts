@@ -188,6 +188,11 @@ export class ParticleEmitter3D extends Node3D {
     computeParticleEmitter3DLocalBoundsAabb(out instanceof Entity ? out.raw : out, this.raw);
   }
 
+  /**
+   * Emits `count` particles at once at (`x`, `y`, `z`), the 3D counterpart of `emitParticleBurst2D`.
+   * Returns the number spawned. `tint` (packed 0xRRGGBBAA, optional; build one with `packColor` or `packOpaqueColor` from `@flighthq/color`) multiplies
+   * each particle's config-derived spawn color and alpha.
+   */
   emitBurst3D(
     state: ParticleEmitterState | ParticleEmitterStateRaw,
     config: ParticleEmitterConfig | Readonly<ParticleEmitterConfigRaw>,
