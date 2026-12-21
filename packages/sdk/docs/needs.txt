@@ -12,17 +12,26 @@ packColor(r, g, b, a) from channels in 0..1, or packOpaqueColor(0xRRGGBB) from a
 setColorAlpha(color, alpha) changes the alpha. All three are in @flighthq/color and @flighthq/sdk.
 
 Put a canvas on the page and draw a 2D scene
-  Pass webHostCanvas from @flighthq/host-web as the canvas host, and spread canvasScene2DRenderPreset
-  into the render state options to register every built-in 2D renderer. See cookbook/setup.ts.
-  scene2d-canvas: createCanvasElement(canvasHost: Readonly<HostCanvasCapability>, width: number, height: number, pixelRatio: number = 1): CanvasSurface
-  scene2d-canvas: createCanvasScreenRenderTarget(surface: CanvasSurface): CanvasScreenRenderTarget
-  scene2d-canvas: createCanvasRenderState(options: Readonly<CanvasRenderStateOptions> = {}): CanvasRenderState
+  Pass webHostCanvas from @flighthq/host-web as the canvas host. createCanvasView takes the logical size
+  and pixel ratio once and configures every built-in 2D renderer; keep the root unscaled and pass
+  view.renderTransform to renderCanvasScene2D. The view writes no CSS: show it with
+  setSurfaceDisplaySize and webHostSurfaceDisplay. See cookbook/setup.ts.
+  scene2d-canvas: createCanvasView(canvasHost: Readonly<HostCanvasCapability>, width: number, height: number, pixelRatio: number = 1, options: Readonly<CanvasRenderStateOptions> = canvasScene2DRenderPreset): CanvasView
+  surface: setSurfaceDisplaySize(capability: Readonly<HostSurfaceDisplayCapability>, surface: Readonly<Surface>, width: number, height: number): void
   scene2d: createDisplayObject(): DisplayObject
   node: addNodeChild<Fields extends object>(target: Node<Fields>, child: Node<Fields>): void
   render: prepareScene2DRender(state: RenderState, source: Node2D): boolean
   scene2d-canvas: beginCanvasRenderPass(state: CanvasRenderState, target: CanvasRenderTarget, clear?: Readonly<RenderTargetClear>): CanvasRenderPass
   scene2d-canvas: renderCanvasScene2D(pass: CanvasRenderPass, source: Node2D, renderTransform?: Readonly<Matrix> | null): void
   scene2d-canvas: endCanvasRenderPass(pass: CanvasRenderPass): void
+
+Fit the canvas to a container or window (letterbox or fill)
+  fitWebSurfaceCanvas from @flighthq/host-web places the canvas in its container for contain or cover;
+  call it again on every resize, nothing listens. Pointer positions stay in logical units.
+  resizeCanvasView restates the logical size or pixel ratio.
+  surface: computeSurfaceFit(out: SurfaceFit, contentWidth: number, contentHeight: number, containerWidth: number, containerHeight: number, mode: SurfaceFitMode): void
+  surface: createSurfaceFit(): SurfaceFit
+  scene2d-canvas: resizeCanvasView(view: CanvasView, surfaceResize: Readonly<HostSurfaceResizeCapability>, width: number, height: number, pixelRatio: number): void
 
 Run code every frame (a game loop)
   Pass webHostLoop and webHostLifecycle from @flighthq/host-web to startAppLoop.
@@ -70,9 +79,10 @@ Move, scale, rotate or fade a node
   node: invalidateNodeAppearance<Fields extends object>(target: Node<Fields>): void
 
 Respond to clicks, taps and pointer presses on a node
-  Pass webHostInputIngress and createWebInputIngressSource(canvas, pixelRatio) from @flighthq/host-web.
-  Shapes are hit by their bounds, which need registerDefaultShapeBoundsCommands. See
-  cookbook/pointer.ts.
+  Pass webHostInputIngress and createWebInputIngressSource(canvas, view.pixelRatio) from
+  @flighthq/host-web; positions arrive in logical units, so an unscaled root needs no scale in
+  connectInputToInteraction. Shapes are hit by their bounds, which need
+  registerDefaultShapeBoundsCommands. See cookbook/pointer.ts.
   input: createInputManager(): InputManager
   input: attachPointerInput(hostInputIngress: Readonly<HostInputIngressCapability>, manager: InputManager, source: Readonly<InputIngressSource>, options?: Readonly<AttachInputOptions>): void
   interaction: createInteractionManager<N extends NodeAny>(root: N, options: Readonly<InteractionManagerOptions> = {}): InteractionManager<N>

@@ -48,6 +48,7 @@ mod canvas_texture_window_source;
 mod canvas_tilemap;
 mod canvas_transform;
 mod canvas_triangle_batch;
+mod canvas_view;
 mod scene2d_canvas_pipeline;
 mod types;
 
@@ -94,5 +95,6 @@ pub use crate::canvas_texture_window_source::*;
 pub use crate::canvas_tilemap::*;
 pub use crate::canvas_transform::*;
 pub use crate::canvas_triangle_batch::*;
+pub use crate::canvas_view::*;
 pub use crate::scene2d_canvas_pipeline::*;
 pub use crate::types::*;

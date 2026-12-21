@@ -1,4 +1,4 @@
-import { webHostCanvas } from '@flighthq/host-web/contract';
+import { webHostCanvas, webHostSurfaceDisplay } from '@flighthq/host-web/contract';
 import type { Node2D, LogState } from '@flighthq/sdk';
 import {
   beginCanvasRenderPass,
@@ -29,10 +29,12 @@ import {
   ShapeKind,
   createLogState,
   createDebugState,
+  setSurfaceDisplaySize,
 } from '@flighthq/sdk';
 
 const pixelRatio = window.devicePixelRatio || 1;
 const surface = createCanvasElement(webHostCanvas, 800, 600, pixelRatio);
+setSurfaceDisplaySize(webHostSurfaceDisplay, surface, 800, 600);
 export const canvas = surface.context.canvas as HTMLCanvasElement;
 document.body.appendChild(canvas);
 

@@ -1,4 +1,4 @@
-import { getWebSurfaceCanvasHandle, webHostCanvas } from '@flighthq/host-web';
+import { getWebSurfaceCanvasHandle, webHostCanvas, webHostSurfaceDisplay } from '@flighthq/host-web';
 // ★ SCOPE DECLARATION, NOT A GAP. The fingerprint regression gate is NOT the instrument for this scene:
 // the subject is PER-PIXEL NOISE of about +-3 levels and the fingerprint is a block average — averaging is
 // precisely the operation that removes noise, so the instrument cancels the subject; committed contrast is
@@ -35,6 +35,7 @@ import {
   renderCanvasScene2D,
   canvasScene2DRenderPreset,
   ShapeKind,
+  setSurfaceDisplaySize,
 } from '@flighthq/sdk';
 import { declareExpectedImageDescription, declareAntialiasingPolicy } from '@ft/render';
 
@@ -53,6 +54,7 @@ declareExpectedImageDescription(
 );
 const pixelRatio = window.devicePixelRatio || 1;
 const surface = createCanvasElement(webHostCanvas, 800, 600, pixelRatio);
+setSurfaceDisplaySize(webHostSurfaceDisplay, surface, 800, 600);
 document.body.appendChild(getWebSurfaceCanvasHandle(surface) as HTMLCanvasElement);
 
 export const screen = createCanvasScreenRenderTarget(surface);

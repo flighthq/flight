@@ -28,6 +28,7 @@ export * from './canvasScale9Shape.ts';
 export * from './canvasScale9Sprite.ts';
 export * from './canvasScale9SpriteSlices.ts';
 export * from './canvasScreenRenderTarget.ts';
+export * from './canvasView.ts';
 export * from './canvasShape.ts';
 export * from './canvasShapeCommandTable.ts';
 export * from './canvasShapeCommands.ts';
@@ -69,6 +70,7 @@ export type {
   CanvasRenderTextureStatus,
 } from './types/CanvasRenderTexture.ts';
 export type { CanvasTextureResolver, CanvasTextureResolvers } from './types/CanvasTextureResolver.ts';
+export type { CanvasView } from './types/CanvasView.ts';
 export * from './enableCanvasTextureResolverGuards.ts';
 export * from './explainCanvasScene2DCoverage.ts';
 export * from './explainCanvasTextureResolution.ts';

@@ -3,8 +3,8 @@
 // Input arrives through an explicit host ingress into an InputManager, and the interaction manager
 // hit-tests it against the scene to dispatch per-node pointer signals. Pointer positions are local to
 // the canvas in its logical units, wherever the page places or scales it, once the web ingress source
-// is told the ratio the canvas was created with. The stage root is drawn at that ratio (setup.ts), so
-// hit testing runs in device pixels and the pointer is scaled to match.
+// is told the ratio the canvas was created with. The stage root is unscaled (setup.ts), so hit testing
+// runs in the same logical units and the pointer needs no scaling.
 //
 // In a browser, after setup.ts:
 //
@@ -12,7 +12,7 @@
 //
 //   const pointer = attachGamePointer(
 //     webHostInputIngress,
-//     createWebInputIngressSource(stage.canvas, stage.pixelRatio),
+//     createWebInputIngressSource(stage.canvas, stage.view.pixelRatio),
 //     stage,
 //   );
 //   onNodePressed(pointer, target, () => console.log('hit'));
@@ -55,7 +55,7 @@ export function attachGamePointer(
   const input = createInputManager();
   attachPointerInput(hostInputIngress, input, source);
   const interaction = createInteractionManager<Node2D>(stage.root);
-  connectInputToInteraction(input, interaction, stage.pixelRatio);
+  connectInputToInteraction(input, interaction);
   return { input, interaction };
 }
 

@@ -433,11 +433,10 @@ const SDK_AREAS: readonly (readonly [string, readonly string[]])[] = [
 export const SDK_NEEDS: readonly SdkNeed[] = [
   {
     need: 'Put a canvas on the page and draw a 2D scene',
-    note: 'Pass webHostCanvas from @flighthq/host-web as the canvas host, and spread canvasScene2DRenderPreset into the render state options to register every built-in 2D renderer. See cookbook/setup.ts.',
+    note: 'Pass webHostCanvas from @flighthq/host-web as the canvas host. createCanvasView takes the logical size and pixel ratio once and configures every built-in 2D renderer; keep the root unscaled and pass view.renderTransform to renderCanvasScene2D. The view writes no CSS: show it with setSurfaceDisplaySize and webHostSurfaceDisplay. See cookbook/setup.ts.',
     functions: [
-      'createCanvasElement',
-      'createCanvasScreenRenderTarget',
-      'createCanvasRenderState',
+      'createCanvasView',
+      'setSurfaceDisplaySize',
       'createDisplayObject',
       'addNodeChild',
       'prepareScene2DRender',
@@ -445,6 +444,11 @@ export const SDK_NEEDS: readonly SdkNeed[] = [
       'renderCanvasScene2D',
       'endCanvasRenderPass',
     ],
+  },
+  {
+    need: 'Fit the canvas to a container or window (letterbox or fill)',
+    note: 'fitWebSurfaceCanvas from @flighthq/host-web places the canvas in its container for contain or cover; call it again on every resize, nothing listens. Pointer positions stay in logical units. resizeCanvasView restates the logical size or pixel ratio.',
+    functions: ['computeSurfaceFit', 'createSurfaceFit', 'resizeCanvasView'],
   },
   {
     need: 'Run code every frame (a game loop)',
@@ -487,7 +491,7 @@ export const SDK_NEEDS: readonly SdkNeed[] = [
   },
   {
     need: 'Respond to clicks, taps and pointer presses on a node',
-    note: 'Pass webHostInputIngress and createWebInputIngressSource(canvas, pixelRatio) from @flighthq/host-web. Shapes are hit by their bounds, which need registerDefaultShapeBoundsCommands. See cookbook/pointer.ts.',
+    note: 'Pass webHostInputIngress and createWebInputIngressSource(canvas, view.pixelRatio) from @flighthq/host-web; positions arrive in logical units, so an unscaled root needs no scale in connectInputToInteraction. Shapes are hit by their bounds, which need registerDefaultShapeBoundsCommands. See cookbook/pointer.ts.',
     functions: [
       'createInputManager',
       'attachPointerInput',

@@ -28,42 +28,33 @@ npm install @flighthq/sdk @flighthq/host-web
 Draw a circle on a canvas:
 
 ```ts
-import { webHostCanvas } from '@flighthq/host-web';
+import { webHostCanvas, webHostSurfaceDisplay } from '@flighthq/host-web';
 import {
   addNodeChild,
   appendShapeBeginFill,
   appendShapeCircle,
   appendShapeEndFill,
   beginCanvasRenderPass,
-  canvasScene2DRenderPreset,
-  canvasShapeCommands,
-  canvasShapeRenderer,
-  createCanvasElement,
-  createCanvasRenderState,
-  createCanvasScreenRenderTarget,
+  createCanvasView,
   createDisplayObject,
   createShape,
   endCanvasRenderPass,
   prepareScene2DRender,
-  registerCanvasShapeCommands,
-  registerNodeRenderer,
   renderCanvasScene2D,
-  ShapeKind,
+  setSurfaceDisplaySize,
 } from '@flighthq/sdk';
 
+// State the logical size and pixel ratio once. The view sizes the canvas backing store at that ratio and
+// configures a render state with every built-in 2D renderer; it writes no CSS, so the page shows it at the
+// logical size here (fitWebSurfaceCanvas from @flighthq/host-web fits it to a container instead).
 const pixelRatio = window.devicePixelRatio || 1;
-const surface = createCanvasElement(webHostCanvas, 550, 400, pixelRatio);
-const canvas = surface.context.canvas as HTMLCanvasElement;
+const view = createCanvasView(webHostCanvas, 550, 400, pixelRatio);
+setSurfaceDisplaySize(webHostSurfaceDisplay, view.surface, view.width, view.height);
+const canvas = view.screen.canvas;
 document.body.appendChild(canvas);
 
-const screen = createCanvasScreenRenderTarget(surface);
-const state = createCanvasRenderState({ ...canvasScene2DRenderPreset, canvasHost: webHostCanvas });
-registerNodeRenderer(state, ShapeKind, canvasShapeRenderer);
-registerCanvasShapeCommands(state, canvasShapeCommands);
-
+// The root stays unscaled: the scene is authored in logical units (550x400).
 const root = createDisplayObject();
-root.scaleX = pixelRatio;
-root.scaleY = pixelRatio;
 
 const ball = createShape();
 // Colours are packed 0xRRGGBBAA integers, alpha included: 0x3d7fffff is opaque blue. There is no separate
@@ -77,9 +68,10 @@ ball.y = 200;
 addNodeChild(root, ball);
 
 function render(): void {
-  if (!prepareScene2DRender(state, root)) return;
-  const pass = beginCanvasRenderPass(state, screen, { color: [0.05, 0.06, 0.08, 1] });
-  renderCanvasScene2D(pass, root);
+  if (!prepareScene2DRender(view.state, root)) return;
+  const pass = beginCanvasRenderPass(view.state, view.screen, { color: [0.05, 0.06, 0.08, 1] });
+  // The view's transform scales logical units to backing pixels, passed explicitly on every draw.
+  renderCanvasScene2D(pass, root, view.renderTransform);
   endCanvasRenderPass(pass);
 }
 
@@ -204,12 +196,12 @@ setNodeHitTestEnabled(ball, true);
 
 const input = createInputManager();
 // Pointer positions arrive local to the canvas in its logical units (550x400 here), wherever the page places or
-// scales it, once the source is told the ratio the canvas was created with.
-attachPointerInput(webHostInputIngress, input, createWebInputIngressSource(canvas, pixelRatio));
+// scales it, once the source is told the ratio the view was created with.
+attachPointerInput(webHostInputIngress, input, createWebInputIngressSource(canvas, view.pixelRatio));
 
-// The root is drawn at pixelRatio, so hit testing runs in device pixels: scale the pointer to match.
+// The root is unscaled, so hit testing runs in the same logical units as the pointer.
 const interaction = createInteractionManager(root);
-connectInputToInteraction(input, interaction, pixelRatio);
+connectInputToInteraction(input, interaction);
 
 connectInteractionSignal(interaction, ball, 'onPointerDown', () => {
   ball.alpha = 0.5;

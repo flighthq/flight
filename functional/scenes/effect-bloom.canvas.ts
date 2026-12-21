@@ -1,4 +1,4 @@
-import { getWebSurfaceCanvasHandle, webHostCanvas } from '@flighthq/host-web';
+import { getWebSurfaceCanvasHandle, webHostCanvas, webHostSurfaceDisplay } from '@flighthq/host-web';
 import type { Bitmap, Node2D } from '@flighthq/sdk';
 import {
   addNodeChild,
@@ -26,6 +26,7 @@ import {
   renderCanvasScene2D,
   canvasScene2DRenderPreset,
   ShapeKind,
+  setSurfaceDisplaySize,
 } from '@flighthq/sdk';
 import { declareExpectedImageDescription, declareAntialiasingPolicy } from '@ft/render';
 
@@ -56,6 +57,7 @@ declareExpectedImageDescription(
 );
 const pixelRatio = window.devicePixelRatio || 1;
 const surface = createCanvasElement(webHostCanvas, 800, 600, pixelRatio);
+setSurfaceDisplaySize(webHostSurfaceDisplay, surface, 800, 600);
 document.body.appendChild(getWebSurfaceCanvasHandle(surface) as HTMLCanvasElement);
 
 export const screen = createCanvasScreenRenderTarget(surface);

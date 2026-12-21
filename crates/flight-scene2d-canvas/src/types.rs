@@ -328,6 +328,22 @@ pub struct CanvasRenderTexturePool {
     pub owner: Option<u64>,
 }
 
+/// One canvas drawn at a logical size and pixel ratio stated once, at `create_canvas_view` (TS
+/// `CanvasView`). The backing store is `ceil(width * pixel_ratio)` x `ceil(height * pixel_ratio)`
+/// pixels; `render_transform` is scale(`pixel_ratio`), logical units to backing pixels, passed to
+/// `render_canvas_scene2d` so the scene root stays unscaled. The view never sets a display size.
+/// Fields change only through `resize_canvas_view`.
+pub struct CanvasView {
+    pub(crate) runtime: EntityRuntimeSlot,
+    pub height: f64,
+    pub pixel_ratio: f64,
+    pub render_transform: Matrix,
+    pub screen: Ref<CanvasRenderTarget>,
+    pub state: CanvasRenderState,
+    pub surface: Ref<CanvasSurface>,
+    pub width: f64,
+}
+
 // flight-lint: allow(sugar-delegates) D12 entity identity lives in the composed render-state fields
 impl Entity for CanvasRenderState {
     fn entity_runtime(&self) -> &EntityRuntimeSlot {
@@ -383,3 +399,5 @@ pub enum CanvasRenderTextureStatus {
 flight_entity::impl_entity!(CanvasRenderTargetPool);
 
 flight_entity::impl_entity!(CanvasRenderTexturePool);
+
+flight_entity::impl_entity!(CanvasView);

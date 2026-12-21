@@ -15,6 +15,7 @@ import {
   webHostLifecycle,
   webHostLoop,
   webHostPreferences,
+  webHostSurfaceDisplay,
 } from '@flighthq/host-web';
 import type { AppLoop, AudioDeviceHandle, AudioResource, Shape, TextLabel } from '@flighthq/sdk';
 import {
@@ -32,6 +33,7 @@ import {
   startAppLoop,
   stopTweens,
   webHostAudioDevice,
+  setSurfaceDisplaySize,
 } from '@flighthq/sdk';
 
 import { buzzOnHit } from './haptics.ts';
@@ -66,6 +68,7 @@ export interface Game {
 /** Builds the game's scene inside `container` and connects its input. Nothing moves until startGame. */
 export function createGame(container: HTMLElement, pixelRatio: number): Game {
   const stage = createGameStage(webHostCanvas, GAME_WIDTH, GAME_HEIGHT, pixelRatio);
+  setSurfaceDisplaySize(webHostSurfaceDisplay, stage.view.surface, GAME_WIDTH, GAME_HEIGHT);
   container.appendChild(stage.canvas);
 
   const target = createShape();

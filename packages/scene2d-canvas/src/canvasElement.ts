@@ -1,9 +1,9 @@
-import { getSurfaceHandle } from '@flighthq/surface/contract';
 import type { CanvasSurface, HostCanvasCapability } from '@flighthq/surface/contract';
 
-// Creates a properly sized offscreen CanvasSurface for presentation. The backing canvas is sized in device
-// pixels (width × pixelRatio), and its CSS display size is set to logical pixels. The caller attaches the
-// element to the DOM via `getSurfaceHandle(surface)`.
+// Creates an offscreen CanvasSurface for presentation, its backing store sized in device pixels:
+// ceil(width * pixelRatio) x ceil(height * pixelRatio). It writes no CSS: the page decides the displayed
+// size, through setSurfaceDisplaySize, a fit helper, or its own stylesheet. The caller attaches the element
+// to the DOM via `getSurfaceHandle(surface)`. createCanvasView builds the matching state and target too.
 export function createCanvasElement(
   canvasHost: Readonly<HostCanvasCapability>,
   width: number,
@@ -12,8 +12,5 @@ export function createCanvasElement(
 ): CanvasSurface {
   const surface = canvasHost.createSurface(Math.ceil(width * pixelRatio), Math.ceil(height * pixelRatio));
   if (surface === null) throw new Error('Failed to create Canvas element.');
-  const canvas = getSurfaceHandle(surface) as HTMLCanvasElement;
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
   return surface;
 }

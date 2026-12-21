@@ -1,4 +1,4 @@
-import { webHostCanvas } from '@flighthq/host-web/contract';
+import { webHostCanvas, webHostSurfaceDisplay } from '@flighthq/host-web/contract';
 import {
   addNodeChild,
   appendShapeBeginFill,
@@ -20,6 +20,7 @@ import {
   renderCanvasScene2D,
   canvasScene2DRenderPreset,
   ShapeKind,
+  setSurfaceDisplaySize,
 } from '@flighthq/sdk';
 
 import type { FlightHarnessApi } from '../preload/index.ts'; // eslint-disable-line
@@ -33,6 +34,7 @@ declare global {
 // ── Flight scene (the renderer is a normal browser context, so it uses the web canvas renderer) ──
 const pixelRatio = window.devicePixelRatio || 1;
 const surface = createCanvasElement(webHostCanvas, 1024, 560, pixelRatio);
+setSurfaceDisplaySize(webHostSurfaceDisplay, surface, 1024, 560);
 const canvas = surface.context.canvas as HTMLCanvasElement;
 document.body.appendChild(canvas);
 

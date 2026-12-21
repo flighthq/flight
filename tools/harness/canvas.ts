@@ -1,4 +1,4 @@
-import { getWebSurfaceCanvasHandle, webHostCanvas, webHostImage } from '@flighthq/host-web';
+import { getWebSurfaceCanvasHandle, webHostCanvas, webHostSurfaceDisplay, webHostImage } from '@flighthq/host-web';
 import type { Node2D, LogState } from '@flighthq/sdk';
 import {
   createCanvasElement,
@@ -41,6 +41,7 @@ import {
   TilemapKind,
   createLogState,
   createDebugState,
+  setSurfaceDisplaySize,
 } from '@flighthq/sdk';
 import { registerFunctionalTarget } from '@ft/verify';
 
@@ -51,6 +52,7 @@ export function createCanvasTarget(options: Readonly<FunctionalTargetOptions>): 
   const pixelRatio = window.devicePixelRatio || 1;
 
   const surface = createCanvasElement(webHostCanvas, width, height, pixelRatio);
+  setSurfaceDisplaySize(webHostSurfaceDisplay, surface, width, height);
   document.body.appendChild(getWebSurfaceCanvasHandle(surface) as HTMLCanvasElement);
 
   const screen = createCanvasScreenRenderTarget(surface);

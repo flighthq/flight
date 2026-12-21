@@ -55,6 +55,7 @@ export {
   disposeCanvasScreenRenderTarget,
   isCanvasScreenRenderTarget,
 } from './canvasScreenRenderTarget.ts';
+export { createCanvasView, destroyCanvasView, resizeCanvasView } from './canvasView.ts';
 export { canvasShapeRenderer, canvasMorphShapeRenderer } from './canvasShape.ts';
 export * from './canvasShapeCommandTable.ts';
 export {
@@ -119,6 +120,7 @@ export type {
   CanvasRenderTextureStatus,
 } from './types/CanvasRenderTexture.ts';
 export type { CanvasTextureResolver, CanvasTextureResolvers } from './types/CanvasTextureResolver.ts';
+export type { CanvasView } from './types/CanvasView.ts';
 export * from './enableCanvasTextureResolverGuards.ts';
 export * from './explainCanvasScene2DCoverage.ts';
 export * from './explainCanvasTextureResolution.ts';

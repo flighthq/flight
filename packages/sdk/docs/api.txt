@@ -2757,6 +2757,7 @@ host-web: drawWebBitmap(dest: HTMLCanvasElement, source: Readonly<BitmapRegion>,
 host-web: enableWebImageBitmapComposition(): void
 host-web: enableWebSafeAreaInsets(): () => void
 host-web: explainWebHostSocketCapabilities(): HostExplanation
+host-web: fitWebSurfaceCanvas(out: SurfaceFit, surface: Readonly<Surface>, pixelRatio: number, containerWidth: number, containerHeight: number, mode: SurfaceFitMode): boolean
 host-web: getWebCoalescedPointerEvents(event: PointerEvent, callback: (data: Readonly<InputPointerData>) => void, source: Readonly<InputIngressSource> | null = null): void
 host-web: getWebGlContext(canvas: HTMLCanvasElement, options: Readonly<GlContextOptions> = {}): GlContext | null
 host-web: getWebImageBitmapComposer(kind: string): ImageBitmapComposer | null
@@ -4859,12 +4860,14 @@ scene2d-canvas: createCanvasScreenRenderTarget(surface: CanvasSurface): CanvasSc
 scene2d-canvas: createCanvasShapeRasterizer(resolvers: CanvasTextureResolvers): NonEntityCreateResult<ShapeRasterizer, 'type-only'>
 scene2d-canvas: createCanvasTextureRenderTarget(canvasHost: Readonly<HostCanvasCapability>, width: number, height: number): CanvasTextureRenderTarget
 scene2d-canvas: createCanvasTextureResolvers(canvasHost: Readonly<HostCanvasCapability>): CanvasTextureResolvers
+scene2d-canvas: createCanvasView(canvasHost: Readonly<HostCanvasCapability>, width: number, height: number, pixelRatio: number = 1, options: Readonly<CanvasRenderStateOptions> = canvasScene2DRenderPreset): CanvasView
 scene2d-canvas: destroyCanvasRenderState(state: CanvasRenderState): void
 scene2d-canvas: destroyCanvasRenderTexture(state: CanvasRenderState, renderTexture: Readonly<RenderTexture>): void
 scene2d-canvas: destroyCanvasRenderTexturePool(state: CanvasRenderState, pool: CanvasRenderTexturePool): void
 scene2d-canvas: destroyCanvasSurfaceOwned(surface: CanvasSurface): void
 scene2d-canvas: destroyCanvasTextureRenderTarget(target: CanvasTextureRenderTarget): void
 scene2d-canvas: destroyCanvasTextureResolvers(resolvers: CanvasTextureResolvers): void
+scene2d-canvas: destroyCanvasView(view: CanvasView, canvasHost: Readonly<HostCanvasCapability>): void
 scene2d-canvas: disposeCanvasScreenRenderTarget(target: CanvasScreenRenderTarget): void
 scene2d-canvas: drawCanvasRichTextIntoPixels(pixels: Uint8Array, width: number, height: number, canvas: Readonly<HostCanvasCapability>, field: Readonly<RichText>): boolean
 scene2d-canvas: enableCanvasBlendMode(state: CanvasRenderState): void
@@ -4898,6 +4901,7 @@ scene2d-canvas: releaseCanvasRenderTexture(state: CanvasRenderState, pool: Canva
 scene2d-canvas: renderCanvasScene2D(pass: CanvasRenderPass, source: Node2D, renderTransform?: Readonly<Matrix> | null): void
 scene2d-canvas: renderIntoCanvasRenderTexture(ownerState: CanvasRenderState, renderState: CanvasRenderState, renderTexture: RenderTexture, callback: (pass: CanvasRenderPass) => void): void
 scene2d-canvas: resizeCanvasTextureRenderTarget(target: CanvasTextureRenderTarget, width: number, height: number): void
+scene2d-canvas: resizeCanvasView(view: CanvasView, surfaceResize: Readonly<HostSurfaceResizeCapability>, width: number, height: number, pixelRatio: number): void
 scene2d-canvas: resolveCanvasQuadMaterialRenderer(state: CanvasRenderState, material: Material | null): CanvasQuadMaterialRenderer | null
 scene2d-canvas: withCanvasRenderTextures<T>(state: CanvasRenderState, pool: CanvasRenderTexturePool, descriptors: ReadonlyArray<Readonly<RenderTargetDescriptor>>, callback: (textures: ReadonlyArray<RenderTexture>) => T): T
 
@@ -6078,12 +6082,14 @@ statusbar: setStatusBarVisible(hostStatusBarVisibility: Readonly<HostStatusBarVi
 
 @flighthq/surface (import from @flighthq/sdk or @flighthq/surface)
 surface: attachWindowRenderState(hostSurfaceResize: Readonly<HostSurfaceResizeCapability>, win: AppWindow, surface: Readonly<Surface>): void
+surface: computeSurfaceFit(out: SurfaceFit, contentWidth: number, contentHeight: number, containerWidth: number, containerHeight: number, mode: SurfaceFitMode): void
 surface: createCanvasSurface(capability: Readonly<HostCanvasCapability>, window: Readonly<AppWindow>, width: number, height: number, options?: Readonly<CanvasRenderingContext2DSettings>): CanvasSurface | null
 surface: createCanvasSurfaceFromNativeHandle(capability: Readonly<HostCanvasCapability>, handle: NativeSurfaceHandle, options?: Readonly<CanvasRenderingContext2DSettings>): CanvasSurface | null
 surface: createCanvasTextRaster(): CanvasTextRaster
 surface: createCanvasTextRasterExplanation(): CanvasTextRasterExplanation
 surface: createGlSurface<Context, Options>(capability: Readonly<HostSurfaceContextCapability<Context, Options>>, window: Readonly<AppWindow>, width: number, height: number, options?: Readonly<Options>): GenericGlSurface<Context> | null
 surface: createGlSurfaceFromNativeHandle<Context, Options>(capability: Readonly<HostSurfaceContextCapability<Context, Options>>, handle: NativeSurfaceHandle, options?: Readonly<Options>): GenericGlSurface<Context> | null
+surface: createSurfaceFit(): SurfaceFit
 surface: createWgpuSurface<Acquisition, Options>(capability: Readonly<HostWgpuSurfaceCapability<Acquisition, Options>>, window: Readonly<AppWindow>, width: number, height: number, options?: Readonly<Partial<Options>>): Promise<GenericWgpuSurface<Acquisition> | null>
 surface: createWgpuSurfaceFromNativeHandle<Acquisition, Options>(capability: Readonly<HostWgpuSurfaceCapability<Acquisition, Options>>, handle: NativeSurfaceHandle, options?: Readonly<Partial<Options>>): Promise<GenericWgpuSurface<Acquisition> | null>
 surface: destroyCanvasSurface(capability: Readonly<HostCanvasCapability>, surface: Readonly<CanvasSurface>): void

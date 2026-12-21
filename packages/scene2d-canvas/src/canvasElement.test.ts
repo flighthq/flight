@@ -18,10 +18,15 @@ describe('createCanvasElement', () => {
     expect(canvas.height).toBe(400);
   });
 
-  it('sets CSS style dimensions to the logical size', () => {
+  it('rounds a fractional backing size up', () => {
+    const surface = createCanvasElement(canvasTestHost, 101, 51, 1.5);
+    const canvas = getSurfaceHandle(surface) as HTMLCanvasElement;
+    expect([canvas.width, canvas.height]).toEqual([152, 77]);
+  });
+
+  it('writes no CSS size, leaving the displayed size to the page', () => {
     const surface = createCanvasElement(canvasTestHost, 100, 200, 2);
     const canvas = getSurfaceHandle(surface) as HTMLCanvasElement;
-    expect(canvas.style.width).toBe('100px');
-    expect(canvas.style.height).toBe('200px');
+    expect(canvas.style.cssText).toBe('');
   });
 });
