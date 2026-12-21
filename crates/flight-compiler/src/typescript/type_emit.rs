@@ -1073,6 +1073,25 @@ pub(crate) fn emit_type(
             }) {
                 return emit_single_generic_type(segment, entities);
             }
+            // Its read and write guards borrow that same `T` (the lifetime argument has no type).
+            if resolve_type_path(&path.path, entities).is_some_and(|owner| {
+                matches!(
+                    owner
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .as_slice(),
+                    ["std", "sync", "RwLockReadGuard" | "RwLockWriteGuard"]
+                )
+            }) && let PathArguments::AngleBracketed(arguments) = &segment.arguments
+                && let [GenericArgument::Type(payload)] = arguments
+                    .args
+                    .iter()
+                    .filter(|argument| matches!(argument, GenericArgument::Type(_)))
+                    .collect::<Vec<_>>()[..]
+            {
+                return emit_type(payload, entities);
+            }
             match name.as_str() {
                 "bool" => Ok("boolean".to_string()),
                 "f32" | "f64" | "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32"

@@ -1673,9 +1673,14 @@ pub(super) fn generation_context_with_types(
                     .structs
                     .iter()
                     .any(|candidate| candidate.ident == structure.as_str());
+                // A struct imported from another crate (`use flight_geometry::Rectangle`) is that
+                // crate's type, not an unresolved owner among this package's modules.
+                let dependency_return =
+                    dependency_crate_type(rust_type, &type_path_context, module);
                 if return_candidates.is_empty()
                     && public_struct_owners.contains_key(&structure)
                     && !shadows_public_name
+                    && !dependency_return
                 {
                     context.insert(format!(
                         "{VITEST_FUNCTION_RETURN_UNRESOLVED_MARKER}{function_identity}{PROVENANCE_SEPARATOR}{structure}"
@@ -2298,4 +2303,30 @@ fn shared_handle_payload<'a>(
         return inner;
     }
     return rust_type;
+}
+
+// Whether `rust_type` (through references) names a type another `flight_*` crate declares, resolved
+// through the imports of `module`.
+fn dependency_crate_type(
+    rust_type: &Type,
+    type_path_context: &HashSet<String>,
+    module: &str,
+) -> bool {
+    let path = match rust_type {
+        Type::Reference(reference) => {
+            return dependency_crate_type(&reference.elem, type_path_context, module);
+        }
+        Type::Group(group) => return dependency_crate_type(&group.elem, type_path_context, module),
+        Type::Paren(paren) => return dependency_crate_type(&paren.elem, type_path_context, module),
+        Type::Path(path) if path.qself.is_none() => &path.path,
+        _ => return false,
+    };
+    let own_crate = crate::module_identity_from_path(module, &[])
+        .or_else(|| module_identity_segments(module).map(|segments| segments.join("::")))
+        .and_then(|identity| identity.split("::").next().map(str::to_string));
+    return resolve_type_path(path, type_path_context).is_some_and(|resolved| {
+        resolved.first().is_some_and(|root| {
+            root.starts_with("flight_") && Some(root.as_str()) != own_crate.as_deref()
+        })
+    });
 }

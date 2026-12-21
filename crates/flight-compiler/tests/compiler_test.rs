@@ -34665,6 +34665,71 @@ mod test_dependency_provenance {
         assert!(output.contains("value === 'little'"), "{output}");
     }
 
+    // A standard `RwLock`'s read and write guards borrow its payload, which the lock erases to, so a
+    // helper returning a guard returns the payload (selection's `write_lasso_path`).
+    #[test]
+    fn erases_rwlock_guard_return_types_to_their_payload() {
+        let source = "use std::sync::{RwLock, RwLockReadGuard};\n\npub struct Path {\n    pub n: u32,\n}\n\npub struct Holder {\n    pub path: RwLock<Path>,\n}\n\nfn write_path(holder: &Holder) -> std::sync::RwLockWriteGuard<'_, Path> {\n    return holder.path.write().unwrap();\n}\n\nfn read_path(holder: &Holder) -> RwLockReadGuard<'_, Path> {\n    return holder.path.read().unwrap();\n}\n\npub fn count(holder: &Holder) -> u32 {\n    return read_path(holder).n + write_path(holder).n;\n}\n";
+        let output = compile_typescript(source, None).unwrap();
+        assert!(
+            output.contains("function writePath(holder: Holder): Path {"),
+            "{output}"
+        );
+        assert!(
+            output.contains("function readPath(holder: Holder): Path {"),
+            "{output}"
+        );
+    }
+
+    // A record another TypeScript module owns under the same name (a target-native `contract` owner)
+    // is imported from there rather than declared a second time.
+    #[test]
+    fn imports_records_another_module_owns_instead_of_declaring_them() {
+        let aliases = [
+            TypeScriptTypeAlias {
+                name: "Lasso",
+                module: Some("./selectionCompatTypes.ts"),
+                target: "Lasso",
+            },
+            TypeScriptTypeAlias {
+                name: "Mode",
+                module: Some("./selectionCompatTypes.ts"),
+                target: "Mode",
+            },
+        ];
+        let source = ModuleSource {
+            path: "crates/flight-example/src/types.rs",
+            source: "//! flight-compiler: string-union Mode\n\npub enum Mode {\n    Contain,\n    Intersect,\n}\n\npub struct Lasso {\n    pub count: u32,\n}\n\npub struct Runtime {\n    pub lasso: Lasso,\n    pub mode: Mode,\n}\n\npub fn default_mode() -> Mode {\n    return Mode::Contain;\n}\n",
+        };
+        let output =
+            compile_typescript_with_options_and_internal_type_exports_and_array_parameters(
+                source,
+                None,
+                &[],
+                &[],
+                &[],
+                &[],
+                &aliases,
+                &[],
+                &[],
+                &[],
+                &[],
+                &[],
+                &[],
+                &[],
+                &[],
+                false,
+            )
+            .unwrap();
+        assert!(
+            output.starts_with("import type { Lasso, Mode } from './selectionCompatTypes.ts';"),
+            "{output}"
+        );
+        assert!(!output.contains("interface Lasso "), "{output}");
+        assert!(!output.contains("type Mode ="), "{output}");
+        assert!(output.contains("return 'contain';"), "{output}");
+    }
+
     // A dependency source that imports `Path` from its own module does not decide what `Path` means
     // in the test, which imported `flight_path::Path`.
     #[test]

@@ -963,7 +963,17 @@ pub(crate) fn emit_program(input: &EmitProgramInput) -> Result<String, CompileEr
     // or writes can be imported from their declaring sibling modules.
     let mut body = String::new();
     emit_internal_type_export_declarations(&mut body, internal_type_exports, &source_context)?;
+    // A declaration whose name another TypeScript module owns under that same name is imported from
+    // there (the type-alias import above) instead of being declared a second time here.
+    let externally_owned = type_script_type_aliases
+        .iter()
+        .filter(|alias| alias.module.is_some() && alias.target == alias.name)
+        .map(|alias| alias.name)
+        .collect::<HashSet<_>>();
     for rust_enum in &program.enums {
+        if externally_owned.contains(rust_enum.ident.to_string().as_str()) {
+            continue;
+        }
         let enum_start = body.len();
         let result = emit_enum(
             &mut body,
@@ -1016,6 +1026,9 @@ pub(crate) fn emit_program(input: &EmitProgramInput) -> Result<String, CompileEr
         }
     }
     for structure in &program.structs {
+        if externally_owned.contains(structure.ident.to_string().as_str()) {
+            continue;
+        }
         let struct_start = body.len();
         let result = emit_struct(
             &mut body,
