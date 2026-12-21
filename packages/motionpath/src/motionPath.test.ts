@@ -51,7 +51,7 @@ describe('createMotionPath', () => {
     expect(marker.speed).toEqual(0);
     expect(marker.loopMode).toEqual('clamp');
     expect(marker.length).toEqual(0);
-    expect(marker.path!.commands.length === 0).toBe(true);
+    expect(marker.path.commands.length === 0).toBe(true);
   });
   it('carries the provided speed and loop mode', () => {
     const mode: MotionPathLoopMode = 'pingpong';
@@ -124,7 +124,7 @@ describe('initializeMotionPath', () => {
     expect(marker.length).toEqual(0);
     expect(marker.speed).toEqual(0);
     expect(marker.loopMode).toEqual('clamp');
-    expect(marker.path!.commands.length === 0).toBe(true);
+    expect(marker.path.commands.length === 0).toBe(true);
   });
 });
 

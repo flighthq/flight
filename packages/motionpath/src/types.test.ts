@@ -1,12 +1,11 @@
 // Generated from crates/flight-motionpath/tests/types_test.rs by flight-compiler.
 // Rust is authoritative; run `npm run generate` after changing it.
 
+import { createMotionPath, getMotionPathLoopModeString, parseMotionPathLoopMode } from '@flighthq/motionpath/contract';
+import type { MotionPathLoopMode } from '@flighthq/motionpath/contract';
 import { appendPathLineTo, appendPathMoveTo, createPath } from '@flighthq/path/contract';
 import type { Path } from '@flighthq/path/contract';
 import { describe, expect, it } from 'vitest';
-
-import { createMotionPath, getMotionPathLoopModeString, parseMotionPathLoopMode } from './contract.ts';
-import type { MotionPathLoopMode } from './contract.ts';
 
 describe('directionValues', () => {
   it('exposes the closed forward and backward representation', () => {

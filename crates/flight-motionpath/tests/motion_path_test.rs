@@ -58,6 +58,7 @@ mod create_motion_path {
 mod get_motion_path_direction {
     use super::*;
 
+    /// flight-compiler: rust-only — TypeScript reads the public `direction` field; the accessor is Rust sugar.
     #[test]
     fn returns_the_markers_current_direction() {
         let mut marker =

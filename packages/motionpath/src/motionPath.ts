@@ -7,7 +7,7 @@ import type { Vector2Like } from '@flighthq/geometry/contract';
 import { getPathLength, getPathPositionAtDistance, getPathTangentAtDistance } from '@flighthq/path/contract';
 import type { Path } from '@flighthq/path/contract';
 
-import type { MotionPathDirection, MotionPathLoopMode, MotionPath } from './contract.motionpath-types.ts';
+import type { MotionPath, MotionPathDirection, MotionPathLoopMode } from './contract.motionpath-types.ts';
 
 /**
  * Allocates a motion-path marker at the start of `path` (TS `createMotionPath`): distance 0,
@@ -23,7 +23,14 @@ export function createMotionPath(
   loopMode?: MotionPathLoopMode,
   tolerance?: number,
 ): MotionPath {
-  let out: MotionPath = allocateEntity<MotionPath>();
+  let out: MotionPath = Object.assign(allocateEntity<MotionPath>(), {
+    direction: 1,
+    distance: 0,
+    length: 0,
+    loopMode: 'clamp',
+    path: allocateEntity<Path>(),
+    speed: 0,
+  });
   initializeMotionPath(out, path, speed, loopMode, tolerance);
   return out;
 }
@@ -35,7 +42,7 @@ export function createMotionPath(
  */
 export function getMotionPathHeading(mp: MotionPath): number {
   let tangent = createVector2(0, 0);
-  getPathTangentAtDistance(mp.path!, mp.distance, tangent, undefined);
+  getPathTangentAtDistance(mp.path, mp.distance, tangent, undefined);
   return Math.atan2(tangent.y, tangent.x);
 }
 
@@ -88,7 +95,7 @@ function applyMotionPathLoopMode(mp: MotionPath, movement: number, length: numbe
  * output is left unchanged.
  */
 export function getMotionPathPosition(mp: MotionPath, pointOut: Vector2Like, tangentOut: Vector2Like): boolean {
-  return getPathPositionAtDistance(mp.path!, mp.distance, pointOut, tangentOut, undefined);
+  return getPathPositionAtDistance(mp.path, mp.distance, pointOut, tangentOut, undefined);
 }
 
 /**
@@ -113,7 +120,7 @@ export function initializeMotionPath(
 ): void {
   out.direction = 1;
   out.distance = 0;
-  out.length = getPathLength(path!, tolerance);
+  out.length = getPathLength(path, tolerance);
   out.loopMode = loopMode ?? 'clamp';
   out.path = path;
   out.speed = speed ?? 0;
