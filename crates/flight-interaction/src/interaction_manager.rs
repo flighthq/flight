@@ -14,7 +14,8 @@ use flight_signals::{
 };
 
 use crate::hit_tests::{
-    HitTestContext, create_hit_test_context, find_graph_hit_target, find_graph_hit_target_precise,
+    HitTestContext, create_hit_test_context, find_graph_hit_target, find_graph_hit_target_nearest,
+    find_graph_hit_target_precise,
 };
 use crate::node_interaction_state::get_node_cursor;
 use crate::types::{
@@ -92,6 +93,7 @@ struct InteractionDispatchPlan {
 struct InteractionTargeting {
     captured: Option<NodeRef>,
     enabled: bool,
+    hit_slop: f64,
     hit_test_ctx: HitTestContext,
     precise: bool,
     root: NodeRef,
@@ -123,6 +125,7 @@ pub fn create_interaction_manager(
         double_click_delay: 500.0,
         double_click_distance: 4.0,
         enabled: true,
+        hit_slop: 0.0,
         hit_test_ctx: create_hit_test_context(),
         pointer_captures: HashMap::new(),
         pointer_states: HashMap::new(),
@@ -172,6 +175,7 @@ pub fn initialize_interaction_manager(
     out.double_click_delay = options.double_click_delay.unwrap_or(500.0);
     out.double_click_distance = options.double_click_distance.unwrap_or(4.0);
     out.enabled = options.enabled.unwrap_or(true);
+    out.hit_slop = options.hit_slop.unwrap_or(0.0);
     out.pointer_captures = HashMap::new();
     out.pointer_states = HashMap::new();
     out.precise = options.precise.unwrap_or(false);
@@ -230,6 +234,7 @@ fn capture_interaction_targeting(
     return InteractionTargeting {
         captured: manager.pointer_captures.get(&pointer_id).cloned(),
         enabled: manager.enabled,
+        hit_slop: manager.hit_slop,
         hit_test_ctx: manager.hit_test_ctx.clone(),
         precise: manager.precise,
         root: manager.root.clone(),
@@ -989,6 +994,16 @@ fn find_interaction_target(targeting: &InteractionTargeting, x: f64, y: f64) -> 
     }
     if let Some(captured) = &targeting.captured {
         return Some(captured.clone());
+    }
+    if targeting.hit_slop > 0.0 {
+        return find_graph_hit_target_nearest(
+            &targeting.hit_test_ctx,
+            &targeting.root,
+            x,
+            y,
+            targeting.hit_slop,
+            Some(targeting.precise),
+        );
     }
     return if targeting.precise {
         find_graph_hit_target_precise(&targeting.hit_test_ctx, &targeting.root, x, y)

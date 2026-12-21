@@ -54,6 +54,7 @@ pub use focus_manager::is_node_focused;
 pub use focus_manager::set_focused_node;
 pub use hit_tests::describe_graph_hit;
 pub use hit_tests::find_graph_hit_target;
+pub use hit_tests::find_graph_hit_target_nearest;
 pub use hit_tests::find_graph_hit_target_precise;
 pub use hit_tests::find_graph_hit_targets;
 pub use hit_tests::find_graph_hit_targets_precise;

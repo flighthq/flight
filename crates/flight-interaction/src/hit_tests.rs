@@ -24,6 +24,12 @@ pub struct HitTestContext {
     exact_registry: HashMap<Kind, HitTestPreciseFunction>,
 }
 
+// The best candidate of a nearest-target walk and its distance.
+struct NearestHit {
+    distance: f64,
+    node: Option<NodeRef>,
+}
+
 // flight-lint: allow(conform-extra) D5: Rust needs explicit constructor for caller-owned hit test context
 pub fn create_hit_test_context() -> HitTestContext {
     return HitTestContext {
@@ -242,6 +248,33 @@ pub fn find_graph_hit_target(
     return find_first_hit(ctx, source, x, y, false);
 }
 
+/// Forgiving pick for small targets (TS `findGraphHitTargetNearest`): the front-most node hit at
+/// world-space (`x`, `y`), as `find_graph_hit_target` (or the precise walk when `precise`) finds
+/// it; when nothing is hit, the eligible node whose world bounds rectangle is nearest the point, if
+/// that distance is at most `slop`. Among equally near nodes the front-most wins. `slop` is in the
+/// same units as `x` and `y`, the pointer units the manager dispatches. Eligibility, `hit_area`,
+/// the children gate and `clip` follow `find_graph_hit_target`.
+// flight-lint: allow(conform-params) D5: caller-owned hit test context
+pub fn find_graph_hit_target_nearest(
+    ctx: &HitTestContext,
+    source: &NodeRef,
+    x: f64,
+    y: f64,
+    slop: f64,
+    precise: Option<bool>,
+) -> Option<NodeRef> {
+    let direct = find_first_hit(ctx, source, x, y, precise.unwrap_or(false));
+    if direct.is_some() || !(slop > 0.0) {
+        return direct;
+    }
+    let mut nearest = NearestHit {
+        distance: slop,
+        node: None,
+    };
+    find_nearest_hit(source, x, y, &mut nearest);
+    return nearest.node;
+}
+
 // flight-lint: allow(conform-params) D5: caller-owned hit test context
 pub fn find_graph_hit_target_precise(
     ctx: &HitTestContext,
@@ -277,6 +310,48 @@ pub fn find_graph_hit_targets_precise(
 }
 
 // flight-lint: allow(f64) D1: path containment API uses f64 coordinates
+// Front-to-back DFS for the eligible node nearest (x, y) by world bounds, within `out.distance`.
+// Only a strictly nearer node replaces the current one, so the front-most wins a tie.
+fn find_nearest_hit(node: &NodeRef, x: f64, y: f64, out: &mut NearestHit) {
+    if !node.read().unwrap().node_fields().enabled {
+        return;
+    }
+    if !contains_node_clip_point(node, x, y) {
+        return;
+    }
+    let state = get_node_interaction_state(node);
+    let (enabled, has_hit_area, children_enabled) = match &state {
+        Some(s) => {
+            let s = s.read().unwrap();
+            (
+                s.hit_test_enabled,
+                s.hit_area.is_some(),
+                s.children_hit_test_enabled,
+            )
+        }
+        None => (false, false, true),
+    };
+    if !(enabled && has_hit_area) && children_enabled {
+        let children: Option<Vec<NodeRef>> = node.read().unwrap().node_runtime().children.clone();
+        if let Some(children) = children {
+            for child in children.iter().rev() {
+                find_nearest_hit(child, x, y, out);
+            }
+        }
+    }
+    if !enabled {
+        return;
+    }
+    let bounds = get_node_world_bounds_rectangle(node);
+    let dx = (bounds.x - x).max(0.0).max(x - (bounds.x + bounds.width));
+    let dy = (bounds.y - y).max(0.0).max(y - (bounds.y + bounds.height));
+    let distance = (dx * dx + dy * dy).sqrt();
+    if distance < out.distance || (out.node.is_none() && distance == out.distance) {
+        out.node = Some(node.clone());
+        out.distance = distance;
+    }
+}
+
 fn hit_area_contains_point(ctx: &HitTestContext, node: &NodeRef, x: f64, y: f64) -> bool {
     let state = get_node_interaction_state(node);
     let state = match state {

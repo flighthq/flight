@@ -491,7 +491,7 @@ export const SDK_NEEDS: readonly SdkNeed[] = [
   },
   {
     need: 'Respond to clicks, taps and pointer presses on a node',
-    note: 'Pass webHostInputIngress and createWebInputIngressSource(canvas, view.pixelRatio) from @flighthq/host-web; positions arrive in logical units, so an unscaled root needs no scale in connectInputToInteraction. Shapes are hit by their bounds, which need registerDefaultShapeBoundsCommands. See cookbook/pointer.ts.',
+    note: 'Pass webHostInputIngress and createWebInputIngressSource(canvas, view.pixelRatio) from @flighthq/host-web; positions arrive in logical units, so an unscaled root needs no scale in connectInputToInteraction. Shapes are hit by their bounds, which need registerDefaultShapeBoundsCommands. For small targets on touch screens, createInteractionManager(root, { hitSlop }) also picks the nearest target a press misses by at most hitSlop logical pixels. See cookbook/pointer.ts.',
     functions: [
       'createInputManager',
       'attachPointerInput',

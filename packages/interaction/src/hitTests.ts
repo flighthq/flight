@@ -53,6 +53,31 @@ export function findGraphHitTarget<Fields extends object>(
 }
 
 /**
+ * Forgiving pick for small targets: the front-most node hit at world-space (x, y), as
+ * `findGraphHitTarget` (or `findGraphHitTargetPrecise` when `precise`) finds it; when nothing is hit,
+ * the eligible node whose world bounds rectangle is nearest the point, if that distance is at most
+ * `slop`. Among equally near nodes the front-most wins. `slop` is in the same units as x and y, the
+ * pointer units the manager dispatches (logical pixels for a scene drawn with an unscaled root).
+ * Eligibility, `hitArea`, the children gate and `clip` follow `findGraphHitTarget`.
+ **/
+export function findGraphHitTargetNearest<Fields extends object>(
+  source: Node<Fields>,
+  x: number,
+  y: number,
+  slop: number,
+  precise: boolean = false,
+): Node<Fields> | null {
+  const direct = findFirstHit(source as NodeAny, x, y, precise);
+  if (direct !== null || !(slop > 0)) return direct as Node<Fields> | null;
+  nearestHit.node = null;
+  nearestHit.distance = slop;
+  findNearestHit(source as NodeAny, x, y);
+  const nearest = nearestHit.node;
+  nearestHit.node = null;
+  return nearest as Node<Fields> | null;
+}
+
+/**
  * Precise pick: like `findGraphHitTarget`, but each node is tested by its registered exact geometry
  * (fill/alpha/glyph), **falling back to bounds per kind** where no exact provider is registered — so
  * the answer is the most precise available. Pays for the exact math; use on click/select, not per move.
@@ -183,6 +208,32 @@ function findFirstHit(node: NodeAny, x: number, y: number, precise: boolean): No
   return null;
 }
 
+// Front-to-back DFS for the eligible node nearest (x, y) by world bounds, within nearestHit.distance.
+// Only a strictly nearer node replaces the current one, so the front-most wins a tie.
+function findNearestHit(node: NodeAny, x: number, y: number): void {
+  if (!node.enabled) return;
+  if (!containsNodeClipPoint(node, x, y)) return;
+
+  const state = getNodeInteractionState(node);
+  const enabled = state?.hitTestEnabled === true;
+  const atomic = enabled && (state?.hitArea ?? null) !== null;
+
+  const children = !atomic && (state?.childrenHitTestEnabled ?? true) ? getNodeRuntime(node).children : null;
+  if (children !== null) {
+    for (let i = children.length - 1; i >= 0; i--) findNearestHit(children[i] as NodeAny, x, y);
+  }
+
+  if (!enabled) return;
+  const bounds = getNodeWorldBoundsRectangle(node as Node2D);
+  const dx = Math.max(bounds.x - x, 0, x - (bounds.x + bounds.width));
+  const dy = Math.max(bounds.y - y, 0, y - (bounds.y + bounds.height));
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  if (distance < nearestHit.distance || (nearestHit.node === null && distance === nearestHit.distance)) {
+    nearestHit.node = node;
+    nearestHit.distance = distance;
+  }
+}
+
 // DFS any-hit; order-independent boolean.
 function anyHit(node: NodeAny, x: number, y: number, precise: boolean): boolean {
   if (!node.enabled) return false;
@@ -271,5 +322,6 @@ function hitAreaContainsPoint(node: NodeAny, hitArea: HitArea, x: number, y: num
 }
 
 const hitTestScratchPoint = { x: 0, y: 0 };
+const nearestHit: { distance: number; node: NodeAny | null } = { distance: 0, node: null };
 const hitTestRegistry = new Map<Kind, HitTestFunction>();
 const hitTestExactRegistry = new Map<Kind, HitTestPreciseFunction>();

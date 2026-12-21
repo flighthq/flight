@@ -2912,6 +2912,7 @@ interaction: enableNodeInteractionState(source: NodeAny): NodeInteractionState
 interaction: explainInteractionHitEligibility(node: Readonly<NodeAny>): InteractionHitEligibility
 interaction: explainNodeInteractiveStateBinding(node: NodeAny, interactiveStates: Readonly<FlightDocumentInteractiveStates>, schemas: Readonly<FlightDocumentSchemaRegistry>, transition: Readonly<FlightDocumentInteractiveStateTransitionDescriptor> | null = null): NodeInteractiveStateExplanation | null
 interaction: findGraphHitTarget<Fields extends object>(source: Node<Fields>, x: number, y: number): Node<Fields> | null
+interaction: findGraphHitTargetNearest<Fields extends object>(source: Node<Fields>, x: number, y: number, slop: number, precise: boolean = false): Node<Fields> | null
 interaction: findGraphHitTargetPrecise<Fields extends object>(source: Node<Fields>, x: number, y: number): Node<Fields> | null
 interaction: findGraphHitTargets<Fields extends object>(source: Node<Fields>, x: number, y: number, out: Node<Fields>[] = []): Node<Fields>[]
 interaction: findGraphHitTargetsPrecise<Fields extends object>(source: Node<Fields>, x: number, y: number, out: Node<Fields>[] = []): Node<Fields>[]

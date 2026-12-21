@@ -94,6 +94,111 @@ mod find_graph_hit_target {
     }
 }
 
+mod find_graph_hit_target_nearest {
+    use super::*;
+    use flight_geometry::set_rectangle;
+    use flight_node::{NodeRef, add_node_child};
+
+    // An opted-in node at (x, 0) whose local bounds are 0..10 x 0..10.
+    fn small_target(x: f64) -> NodeRef {
+        let node = interaction_fixture::interactive_node();
+        as_node2d_ref(&node)
+            .unwrap()
+            .write()
+            .unwrap()
+            .node2d_fields_mut()
+            .x = x;
+        let mut guard = node.write().unwrap();
+        let rect = guard
+            .as_bounds_node_mut()
+            .expect("display object has bounds")
+            .bounds_runtime_mut()
+            .local_bounds_rectangle
+            .get_or_insert_with(Default::default);
+        set_rectangle(rect, 0.0, 0.0, 10.0, 10.0);
+        let local_bounds_id = guard.node_runtime().local_bounds_id as i32;
+        guard.node_runtime_mut().local_bounds_using_local_bounds_id = local_bounds_id;
+        drop(guard);
+        return node;
+    }
+
+    // Targets at x 0..10 (back) and 30..40 (front), with a bounds hit test registered.
+    fn small_targets() -> (HitTestContext, NodeRef, NodeRef, NodeRef) {
+        let root = interaction_fixture::node();
+        let back = small_target(0.0);
+        let front = small_target(30.0);
+        add_node_child(&root, &back);
+        add_node_child(&root, &front);
+        let mut ctx = create_hit_test_context();
+        register_hit_test(
+            &mut ctx,
+            "DisplayObject".to_string(),
+            Arc::new(|node, x, y| return hit_test_graph_local_bounds(node, x, y)),
+        );
+        return (ctx, root, back, front);
+    }
+
+    fn is(found: Option<NodeRef>, expected: &NodeRef) -> bool {
+        return found.is_some_and(|node| Arc::ptr_eq(&node, expected));
+    }
+
+    #[test]
+    fn returns_the_direct_hit_when_there_is_one() {
+        let (ctx, root, back, _) = small_targets();
+        assert!(is(
+            find_graph_hit_target_nearest(&ctx, &root, 5.0, 5.0, 8.0, None),
+            &back
+        ));
+    }
+
+    #[test]
+    fn picks_a_node_missed_by_at_most_the_slop() {
+        let (ctx, root, back, front) = small_targets();
+        assert!(is(
+            find_graph_hit_target_nearest(&ctx, &root, 14.0, 5.0, 4.0, None),
+            &back
+        ));
+        assert!(is(
+            find_graph_hit_target_nearest(&ctx, &root, 26.0, 5.0, 4.0, None),
+            &front
+        ));
+    }
+
+    #[test]
+    fn measures_the_distance_to_a_corner_diagonally() {
+        let (ctx, root, back, _) = small_targets();
+        assert!(is(
+            find_graph_hit_target_nearest(&ctx, &root, 13.0, 14.0, 5.0, None),
+            &back
+        ));
+        assert!(find_graph_hit_target_nearest(&ctx, &root, 13.0, 14.0, 4.9, None).is_none());
+    }
+
+    #[test]
+    fn picks_the_nearest_and_breaks_a_tie_for_the_front_most() {
+        let (ctx, root, back, front) = small_targets();
+        assert!(is(
+            find_graph_hit_target_nearest(&ctx, &root, 18.0, 5.0, 20.0, None),
+            &back
+        ));
+        assert!(is(
+            find_graph_hit_target_nearest(&ctx, &root, 22.0, 5.0, 20.0, None),
+            &front
+        ));
+        assert!(is(
+            find_graph_hit_target_nearest(&ctx, &root, 20.0, 5.0, 20.0, None),
+            &front
+        ));
+    }
+
+    #[test]
+    fn returns_none_beyond_the_slop_or_with_no_slop() {
+        let (ctx, root, _, _) = small_targets();
+        assert!(find_graph_hit_target_nearest(&ctx, &root, 20.0, 5.0, 4.0, None).is_none());
+        assert!(find_graph_hit_target_nearest(&ctx, &root, 14.0, 5.0, 0.0, None).is_none());
+    }
+}
+
 mod find_graph_hit_target_precise {
     use super::*;
 

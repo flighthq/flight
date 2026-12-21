@@ -528,7 +528,17 @@ mod create_interaction_manager {
         assert!(mgr.enabled);
         assert_eq!(mgr.double_click_delay, 500.0);
         assert_eq!(mgr.double_click_distance, 4.0);
+        assert_eq!(mgr.hit_slop, 0.0);
         assert!(mgr.suppress_touch_hover);
+    }
+
+    #[test]
+    fn takes_a_hit_slop_from_its_options() {
+        let root = interaction_fixture::node();
+        let mut options = create_interaction_manager_options();
+        options.hit_slop = Some(12.0);
+        let manager = create_interaction_manager(root, Some(&options));
+        assert_eq!(manager.read().unwrap().hit_slop, 12.0);
     }
 
     #[test]

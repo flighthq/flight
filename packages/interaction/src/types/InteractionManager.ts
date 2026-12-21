@@ -43,6 +43,11 @@ export interface InteractionManager<N extends NodeAny = Node<NodeFields>> extend
   // Inclusive maximum distance, in dispatched pointer-coordinate units, between qualifying clicks.
   doubleClickDistance: number;
   enabled: boolean;
+  // Extra reach for small targets, in dispatched pointer units (logical pixels for a scene drawn with an
+  // unscaled root). A pointer that hits nothing picks the eligible node whose world bounds are nearest,
+  // within this distance; among equally near nodes the front-most wins. A direct hit always wins. 0
+  // (default) picks direct hits only. See findGraphHitTargetNearest.
+  hitSlop: number;
   pointerCaptures: Map<number, N>;
   pointerStates: Map<number, InteractionPointerState<N>>;
   // When true, pointer dispatch resolves targets with the precise (exact geometry) hit walk instead of
@@ -71,6 +76,7 @@ export interface InteractionManagerOptions {
   doubleClickDelay?: number;
   doubleClickDistance?: number;
   enabled?: boolean;
+  hitSlop?: number;
   precise?: boolean;
   spatialIndex?: SpatialIndex2D | null;
   suppressTouchHover?: boolean;

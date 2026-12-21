@@ -244,6 +244,10 @@ pub struct InteractionManager {
     pub double_click_delay: f64,
     pub double_click_distance: f64,
     pub enabled: bool,
+    /// Extra reach for small targets, in dispatched pointer units (TS `hitSlop`): a pointer that hits
+    /// nothing picks the eligible node whose world bounds are nearest, within this distance; the
+    /// front-most wins a tie and a direct hit always wins. 0 picks direct hits only.
+    pub hit_slop: f64,
     // flight-lint: allow(conform-extra) D5: caller-owned hit test context replaces TS module-level registries
     pub hit_test_ctx: crate::hit_tests::HitTestContext,
     pub pointer_captures: HashMap<i32, NodeRef>,
@@ -265,6 +269,7 @@ pub struct InteractionManagerOptions {
     pub double_click_delay: Option<f64>,
     pub double_click_distance: Option<f64>,
     pub enabled: Option<bool>,
+    pub hit_slop: Option<f64>,
     pub precise: Option<bool>,
     pub spatial_index: Option<Ref<flight_spatial::SpatialIndex2D>>,
     pub suppress_touch_hover: Option<bool>,
@@ -349,6 +354,7 @@ pub fn create_interaction_manager_options() -> InteractionManagerOptions {
         double_click_delay: None,
         double_click_distance: None,
         enabled: None,
+        hit_slop: None,
         precise: None,
         spatial_index: None,
         suppress_touch_hover: None,
@@ -452,6 +458,7 @@ impl Default for InteractionManagerOptions {
             double_click_delay: None,
             double_click_distance: None,
             enabled: None,
+            hit_slop: None,
             precise: None,
             spatial_index: None,
             suppress_touch_hover: None,

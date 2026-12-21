@@ -376,6 +376,12 @@ describe('createInteractionManager', () => {
     expect(manager.trackedSubscribersOnly).toBe(false);
   });
 
+  it('starts with no hit slop and takes one from its options', () => {
+    const root = createDisplayObject();
+    expect(createInteractionManager(root).hitSlop).toBe(0);
+    expect(createInteractionManager(root, { hitSlop: 12 }).hitSlop).toBe(12);
+  });
+
   it('can create a disabled manager', () => {
     const root = createDisplayObject();
     const manager = createInteractionManager(root, { enabled: false });
@@ -552,6 +558,19 @@ describe('dispatchInteractionPointerCancel', () => {
 });
 
 describe('dispatchInteractionPointerDown', () => {
+  it('presses the nearest target within the hit slop, and nothing beyond it', () => {
+    // Targets at x 0..100 and 150..250: a press at x 118 is 18 from the first and 32 from the second.
+    const { first, manager, second } = createTwoTargetScene();
+    manager.hitSlop = 20;
+    const pressed: unknown[] = [];
+    connectSignal(enableInteractionSignals(first).onPointerDown, () => pressed.push(first));
+    connectSignal(enableInteractionSignals(second).onPointerDown, () => pressed.push(second));
+    dispatchInteractionPointerDown(manager, 118, 50);
+    dispatchInteractionPointerDown(manager, 134, 50);
+    dispatchInteractionPointerDown(manager, 125, 130);
+    expect(pressed).toEqual([first, second]);
+  });
+
   it('does not hit test when no dependent signal has subscribers', () => {
     const kind = 'NoSubscriberHitTest';
     const root = createNode(kind);

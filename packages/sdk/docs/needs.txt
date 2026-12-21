@@ -82,7 +82,9 @@ Respond to clicks, taps and pointer presses on a node
   Pass webHostInputIngress and createWebInputIngressSource(canvas, view.pixelRatio) from
   @flighthq/host-web; positions arrive in logical units, so an unscaled root needs no scale in
   connectInputToInteraction. Shapes are hit by their bounds, which need
-  registerDefaultShapeBoundsCommands. See cookbook/pointer.ts.
+  registerDefaultShapeBoundsCommands. For small targets on touch screens, createInteractionManager(root,
+  { hitSlop }) also picks the nearest target a press misses by at most hitSlop logical pixels. See
+  cookbook/pointer.ts.
   input: createInputManager(): InputManager
   input: attachPointerInput(hostInputIngress: Readonly<HostInputIngressCapability>, manager: InputManager, source: Readonly<InputIngressSource>, options?: Readonly<AttachInputOptions>): void
   interaction: createInteractionManager<N extends NodeAny>(root: N, options: Readonly<InteractionManagerOptions> = {}): InteractionManager<N>

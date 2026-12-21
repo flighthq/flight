@@ -23,7 +23,7 @@ import type {
   KeyboardEventData,
   PointerEventData,
 } from './contract.interaction-types.ts';
-import { findGraphHitTarget, findGraphHitTargetPrecise } from './hitTests.ts';
+import { findGraphHitTarget, findGraphHitTargetNearest, findGraphHitTargetPrecise } from './hitTests.ts';
 import { findSpatialInteractionTarget } from './interactionSpatialIndex.ts';
 import { getNodeCursor, getNodeInteractionState } from './nodeInteractionState.ts';
 import type { AnyInteractionSignalSlot } from './types/InteractionManager.ts';
@@ -416,6 +416,7 @@ export function initializeInteractionManager<N extends NodeAny>(
   out.doubleClickDelay = options.doubleClickDelay ?? 500;
   out.doubleClickDistance = options.doubleClickDistance ?? 4;
   out.enabled = options.enabled ?? true;
+  out.hitSlop = options.hitSlop ?? 0;
   out.pointerCaptures = new Map();
   out.pointerStates = new Map();
   out.precise = options.precise ?? false;
@@ -641,8 +642,13 @@ function findInteractionTarget<N extends NodeAny>(
   if (!manager.enabled) return null;
   const captured = manager.pointerCaptures.get(pointerId);
   if (captured !== undefined) return captured;
-  if (manager.spatialIndex !== null) return findSpatialInteractionTarget(manager, x, y, manager.precise) as N | null;
+  if (manager.spatialIndex !== null) {
+    const indexed = findSpatialInteractionTarget(manager, x, y, manager.precise) as N | null;
+    // The index answers direct hits only; a miss with slop falls back to the nearest-target walk.
+    if (indexed !== null || !(manager.hitSlop > 0)) return indexed;
+  }
   const root = manager.root;
+  if (manager.hitSlop > 0) return findGraphHitTargetNearest(root, x, y, manager.hitSlop, manager.precise) as N | null;
   return (manager.precise ? findGraphHitTargetPrecise(root, x, y) : findGraphHitTarget(root, x, y)) as N | null;
 }
 

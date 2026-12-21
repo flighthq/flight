@@ -11,6 +11,7 @@ import type { HitTestResult } from './contract.interaction-types.ts';
 import {
   describeGraphHit,
   findGraphHitTarget,
+  findGraphHitTargetNearest,
   findGraphHitTargetPrecise,
   findGraphHitTargets,
   findGraphHitTargetsPrecise,
@@ -170,6 +171,77 @@ describe('findGraphHitTarget', () => {
     setNodeHitArea(proxyOwner, proxy);
     expect(findGraphHitTarget(proxyOwner, 5, 5)).toBe(proxyOwner);
     expect(findGraphHitTarget(proxyOwner, 50, 50)).toBeNull();
+  });
+});
+
+describe('findGraphHitTargetNearest', () => {
+  // Two 10x10 targets at x 0..10 and 30..40, y 0..10, the second in front.
+  function createSmallTargets(): { back: Node2D; front: Node2D; root: Node2D } {
+    const root = createDisplayObject();
+    const back = boundsObject(10, 10);
+    const front = boundsObject(10, 10);
+    front.x = 30;
+    invalidateNodeLocalTransform(front);
+    addNodeChild(root, back);
+    addNodeChild(root, front);
+    return { back, front, root };
+  }
+
+  it('returns the direct hit when there is one, as findGraphHitTarget does', () => {
+    const { back, root } = createSmallTargets();
+    expect(findGraphHitTargetNearest(root, 5, 5, 8)).toBe(back);
+  });
+
+  it('picks a node missed by at most the slop', () => {
+    const { back, front, root } = createSmallTargets();
+    expect(findGraphHitTargetNearest(root, 14, 5, 4)).toBe(back);
+    expect(findGraphHitTargetNearest(root, 26, 5, 4)).toBe(front);
+    expect(findGraphHitTargetNearest(root, 5, 13, 3)).toBe(back);
+  });
+
+  it('measures the distance to a corner diagonally', () => {
+    const { back, root } = createSmallTargets();
+    // (13, 14) is 5 from the corner (10, 10).
+    expect(findGraphHitTargetNearest(root, 13, 14, 5)).toBe(back);
+    expect(findGraphHitTargetNearest(root, 13, 14, 4.9)).toBeNull();
+  });
+
+  it('picks the nearest of overlapping slop regions', () => {
+    const { back, front, root } = createSmallTargets();
+    expect(findGraphHitTargetNearest(root, 18, 5, 20)).toBe(back);
+    expect(findGraphHitTargetNearest(root, 22, 5, 20)).toBe(front);
+  });
+
+  it('breaks a tie in favour of the front-most node', () => {
+    const { front, root } = createSmallTargets();
+    expect(findGraphHitTargetNearest(root, 20, 5, 20)).toBe(front);
+  });
+
+  it('returns null beyond the slop, and with no slop behaves as findGraphHitTarget', () => {
+    const { root } = createSmallTargets();
+    expect(findGraphHitTargetNearest(root, 20, 5, 4)).toBeNull();
+    expect(findGraphHitTargetNearest(root, 14, 5, 0)).toBeNull();
+  });
+
+  it('skips nodes that have not opted in and subtrees the point is clipped out of', () => {
+    const root = createDisplayObject();
+    const hidden = createDisplayObject();
+    setRectangle(getNodeLocalBoundsRectangle(hidden), 0, 0, 10, 10);
+    addNodeChild(root, hidden);
+    expect(findGraphHitTargetNearest(root, 12, 5, 4)).toBeNull();
+
+    const clipped = createDisplayObject();
+    setNode2DClip(clipped, createClipRegionFromRectangle(createRectangle(0, 0, 10, 10)));
+    addNodeChild(clipped, boundsObject(10, 10));
+    expect(findGraphHitTargetNearest(clipped, 12, 5, 4)).toBeNull();
+  });
+
+  it('treats a hitArea node as one target', () => {
+    const parent = boundsObject(10, 10);
+    const child = boundsObject(4, 4);
+    addNodeChild(parent, child);
+    setNodeHitArea(parent, 'bounds');
+    expect(findGraphHitTargetNearest(parent, 12, 2, 4)).toBe(parent);
   });
 });
 
