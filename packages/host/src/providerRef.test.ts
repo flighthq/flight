@@ -19,16 +19,16 @@ function identity(): Readonly<number[]> {
 describe('portableTests', () => {
   it('different providers stay distinct when their callback is shared', () => {
     const callback: Callback = () => {};
-    const first: CapabilityFacet = { callback: callback, provider: identity() };
-    const second: CapabilityFacet = { callback: callback, provider: identity() };
+    const first: CapabilityFacet = { callback, provider: identity() };
+    const second: CapabilityFacet = { callback, provider: identity() };
     expect(!(first.provider === second.provider)).toBe(true);
     expect(first.callback === second.callback).toBe(true);
   });
   it('facets from one provider share identity', () => {
     const provider: ProviderRef = identity();
     const callback: Callback = () => {};
-    const first: CapabilityFacet = { callback: callback, provider: provider };
-    const second: CapabilityFacet = { callback: callback, provider: provider };
+    const first: CapabilityFacet = { callback, provider };
+    const second: CapabilityFacet = { callback, provider };
     expect(first.provider === second.provider).toBe(true);
     expect(first.callback === second.callback).toBe(true);
   });

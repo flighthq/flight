@@ -74,12 +74,5 @@ export function explainHostCapabilitySlot(
   const message = isPresent
     ? `${accessor}: host.${group}.${slot} is present`
     : `${accessor}: host.${group}.${slot} is absent, so ${consequence} — ${fix}`;
-  return {
-    backends: backends,
-    capability: String(capability),
-    group: String(group),
-    isPresent: isPresent,
-    message: message,
-    slot: String(slot),
-  };
+  return { backends, capability, group, isPresent, message, slot };
 }

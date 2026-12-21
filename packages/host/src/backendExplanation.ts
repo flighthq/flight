@@ -24,65 +24,53 @@ export interface BackendExplanation {
 }
 
 export function getBackendExplanationLayerString(value: BackendExplanationLayer): string {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'custom':
-        return 'custom';
-      case 'host':
-        return 'host';
-      case 'host-not-enabled':
-        return 'host-not-enabled';
-      case 'no-host-implementation':
-        return 'no-host-implementation';
-    }
-  })();
+  switch (value) {
+    case 'custom':
+      return 'custom';
+    case 'host':
+      return 'host';
+    case 'host-not-enabled':
+      return 'host-not-enabled';
+    case 'no-host-implementation':
+      return 'no-host-implementation';
+  }
 }
 
 export function getBackendExplanationViabilityString(value: BackendExplanationViability): string {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'available':
-        return 'available';
-      case 'runtime-api-unavailable':
-        return 'runtime-api-unavailable';
-      case 'unobserved':
-        return 'unobserved';
-    }
-  })();
+  switch (value) {
+    case 'available':
+      return 'available';
+    case 'runtime-api-unavailable':
+      return 'runtime-api-unavailable';
+    case 'unobserved':
+      return 'unobserved';
+  }
 }
 
 export function parseBackendExplanationLayer(value: string): BackendExplanationLayer | undefined {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'custom':
-        return 'custom';
-      case 'host':
-        return 'host';
-      case 'host-not-enabled':
-        return 'host-not-enabled';
-      case 'no-host-implementation':
-        return 'no-host-implementation';
-      default:
-        return undefined;
-    }
-  })();
+  switch (value) {
+    case 'custom':
+      return 'custom';
+    case 'host':
+      return 'host';
+    case 'host-not-enabled':
+      return 'host-not-enabled';
+    case 'no-host-implementation':
+      return 'no-host-implementation';
+    default:
+      return undefined;
+  }
 }
 
 export function parseBackendExplanationViability(value: string): BackendExplanationViability | undefined {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'available':
-        return 'available';
-      case 'runtime-api-unavailable':
-        return 'runtime-api-unavailable';
-      case 'unobserved':
-        return 'unobserved';
-      default:
-        return undefined;
-    }
-  })();
+  switch (value) {
+    case 'available':
+      return 'available';
+    case 'runtime-api-unavailable':
+      return 'runtime-api-unavailable';
+    case 'unobserved':
+      return 'unobserved';
+    default:
+      return undefined;
+  }
 }

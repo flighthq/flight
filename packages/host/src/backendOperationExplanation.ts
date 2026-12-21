@@ -23,35 +23,29 @@ export interface BackendOperationExplanation {
 }
 
 export function getBackendOperationExplanationLayerString(value: BackendOperationExplanationLayer): string {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'custom':
-        return 'custom';
-      case 'host':
-        return 'host';
-      case 'none':
-        return 'none';
-      case 'sentinel':
-        return 'sentinel';
-    }
-  })();
+  switch (value) {
+    case 'custom':
+      return 'custom';
+    case 'host':
+      return 'host';
+    case 'none':
+      return 'none';
+    case 'sentinel':
+      return 'sentinel';
+  }
 }
 
 export function parseBackendOperationExplanationLayer(value: string): BackendOperationExplanationLayer | undefined {
-  return (() => {
-    const matchValue = value;
-    switch (matchValue) {
-      case 'custom':
-        return 'custom';
-      case 'host':
-        return 'host';
-      case 'none':
-        return 'none';
-      case 'sentinel':
-        return 'sentinel';
-      default:
-        return undefined;
-    }
-  })();
+  switch (value) {
+    case 'custom':
+      return 'custom';
+    case 'host':
+      return 'host';
+    case 'none':
+      return 'none';
+    case 'sentinel':
+      return 'sentinel';
+    default:
+      return undefined;
+  }
 }
