@@ -47,6 +47,21 @@ fn main() {
     assert!(is_sdl_host_transparent(&first));
     assert!(!is_sdl_host_transparent(&second));
     assert_eq!(render_frames(&mut first, [0.0, 0.0, 0.0, 0.4])[3], 102);
+    use flight_host_sdl::desktop::{DesktopFeature, DesktopWindow};
+    assert!(first.supports_desktop_feature(DesktopFeature::DisplayScale));
+    assert!(first.desktop_metrics().unwrap().display_scale > 0.0);
+    if std::env::var("FLIGHT_X11_WM_TEST").as_deref() == Ok("1") {
+        let app_window = flight_app::create_app_window();
+        let capability = get_sdl_host_window_fullscreen_capability(&first).unwrap();
+        for enabled in [true, false] {
+            (capability.set_fullscreen)(&app_window, enabled);
+            assert_eq!(first.desktop_fullscreen(), Some(enabled));
+            assert_eq!(
+                capability.is_fullscreen.as_ref().unwrap()(&app_window),
+                Some(enabled)
+            );
+        }
+    }
     let first_id = sdl_window_id("Flight SDL first");
     let second_id = sdl_window_id("Flight SDL second");
     assert_ne!(first_id, second_id);

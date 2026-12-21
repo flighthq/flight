@@ -184,6 +184,19 @@ const NATIVE_LOOP_FEATURE: HostFeature = HostFeature {
 const NATIVE_LOOP_SURFACE: &[&str] = &[
     "flight_get_native_window_descriptor",
     "flight_is_native_window_transparent",
+    "flight_supports_native_window_feature",
+    "flight_explain_native_window_feature",
+    "flight_get_native_window_metrics",
+    "flight_begin_native_window_drag",
+    "flight_set_native_window_pixel_cursor",
+    "flight_set_native_window_not_allowed_cursor",
+    "flight_get_native_window_theme",
+    "flight_set_native_window_theme_listener",
+    "flight_stack_native_window",
+    "flight_set_native_window_keyboard_grab",
+    "flight_set_native_window_pointer_rectangle",
+    "flight_set_native_window_fullscreen",
+    "flight_get_native_window_fullscreen",
     "flight_pump_native_event_loop",
     "flight_request_native_event_loop_exit",
     "flight_request_native_window_exit",
@@ -1099,6 +1112,7 @@ pub fn generate_host_section(feature: &HostFeature) -> HostSection {
     }
     if feature.feature == NATIVE_LOOP_FEATURE.feature {
         let mut output = include_str!("native_loop_glue.rs").to_string();
+        output.push_str(include_str!("desktop_window_glue.rs"));
         // The native-window record is defined by exactly one generated section: the caller-WGPU
         // section when it is built, otherwise this one.
         // A build script sees features as CARGO_FEATURE_* variables; the test crate sees them as cfg.

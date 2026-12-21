@@ -17,9 +17,13 @@ name = "tests"
 path = "tests/main.rs"
 
 [dependencies]
+raw-window-handle = "0.6.2"
 flight-app = { workspace = true }
 flight-host = { workspace = true }
 flight-platform = { workspace = true }
 
 [lints]
 workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11-dl = "2.21.0"

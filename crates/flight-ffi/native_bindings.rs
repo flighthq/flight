@@ -497,7 +497,9 @@ fn uses_typed_scalar_pointer(function: &str, parameter: &str) -> bool {
     }
     return matches!(
         (function, parameter),
-        (
+        ("flight_get_native_window_metrics", "width" | "height" | "display_scale")
+        | ("flight_set_native_window_pixel_cursor", "rgba")
+        | (
             "flight_detect_audio_mime_type"
                 | "flight_detect_font_format"
                 | "flight_detect_video_mime_type"
@@ -1890,6 +1892,8 @@ borrowed from a Flight window. Android uses a borrowed ANativeWindow pointer in 
 #define FLIGHT_NATIVE_WINDOW_XCB 2u\n\
 #define FLIGHT_NATIVE_WINDOW_WAYLAND 3u\n\
 #define FLIGHT_NATIVE_WINDOW_ANDROID 4u\n\
+#define FLIGHT_NATIVE_WINDOW_WIN32 5u\n\
+#define FLIGHT_NATIVE_WINDOW_APPKIT 6u\n\
 typedef struct FlightNativeWindowDescriptor {\n\
   uint32_t struct_size;\n\
   uint32_t kind; /* one FLIGHT_NATIVE_WINDOW_* tag */\n\

@@ -125,3 +125,4 @@ pub use contract::restore_sdl_host_gl_context;
 pub use contract::run_sdl_host;
 pub use contract::run_sdl_host_with_access;
 pub use contract::is_sdl_host_transparent;
+pub use flight_host_platform_native::desktop;

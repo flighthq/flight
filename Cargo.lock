@@ -1606,6 +1606,8 @@ dependencies = [
  "flight-app",
  "flight-host",
  "flight-platform",
+ "raw-window-handle",
+ "x11-dl",
 ]
 
 [[package]]

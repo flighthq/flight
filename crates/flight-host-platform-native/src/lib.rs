@@ -7,3 +7,4 @@ mod types;
 pub use crate::native_app_path::*;
 pub use crate::native_platform_host::*;
 pub use crate::types::*;
+pub mod desktop;

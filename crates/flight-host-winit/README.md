@@ -11,6 +11,28 @@ one event loop per process: a second `create_winit_host`, including one after `d
 fails with `WinitHostFailureKind::EventLoop` ("EventLoop can't be recreated"). Create one host per
 process and keep it for the process lifetime.
 
+## Desktop window operations
+
+Import `flight_host_winit::desktop::{DesktopWindow, DesktopFeature}` to use the host on its creator thread.
+`desktop_metrics()` reads physical size and display scale together. `desktop_handles()` borrows
+the display and window as tagged raw-window-handle values for the same lifetime.
+Check `supports_desktop_feature(feature)` before a request. `explain_desktop_feature(feature)`
+returns the reason for unavailable operations. A manager can still decline a supported request.
+
+Set `WinitHostOptions.transparent` before creation. The default is opaque. Read the resulting
+configuration with `is_winit_host_transparent`. A transparent visual and an alpha-capable
+surface allow compositing. The desktop still needs a running compositor to show the result.
+In C use `flight_create_winit_native_window_with_transparency` or
+`flight_create_winit_host_with_transparency`.
+
+For a C `FlightNativeWindow`, use `flight_supports_native_window_feature` and
+`flight_explain_native_window_feature`. Free a returned explanation with `flight_free_string`.
+The native descriptor borrows its handles. Cursor pixels are copied from packed RGBA8.
+A theme listener receives changes during event processing and is removed by passing NULL.
+Pass a resize edge or None for a move while the primary button is down. On X11 the window
+manager must advertise `_NET_WM_MOVERESIZE`. Stacking operates on X11 frame windows on the
+same display without a focus request.
+
 ## Synchronous window queries
 
 Before pumping events, borrow the window focus, fullscreen, state and geometry capabilities.

@@ -1,0 +1,157 @@
+//! Desktop window operations on the host's creator thread.
+use raw_window_handle::{DisplayHandle, RawWindowHandle, WindowHandle};
+
+#[cfg(target_os = "linux")]
+mod x11;
+#[cfg(target_os = "linux")]
+pub use x11::PointerConstraint;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum DesktopFeature {
+    DisplayScale = 1,
+    Move,
+    Resize,
+    PixelCursor,
+    NotAllowedCursor,
+    Theme,
+    Stack,
+    KeyboardGrab,
+    PointerRectangle,
+    Handles,
+    Fullscreen,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum DesktopTheme {
+    Light = 1,
+    Dark = 2,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum ResizeEdge {
+    NorthWest,
+    North,
+    NorthEast,
+    East,
+    SouthEast,
+    South,
+    SouthWest,
+    West,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PointerRectangle {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DesktopWindowMetrics {
+    pub width_pixels: u32,
+    pub height_pixels: u32,
+    pub display_scale: f64,
+}
+
+pub struct DesktopHandles<'a> {
+    pub display: DisplayHandle<'a>,
+    pub window: WindowHandle<'a>,
+}
+
+pub enum StackPosition<'a> {
+    Above(&'a dyn DesktopWindow),
+    Below(&'a dyn DesktopWindow),
+    Back,
+}
+
+/// Operations borrow a live host. A successful WM request can still be declined by the manager.
+pub trait DesktopWindow {
+    fn desktop_handles(&self) -> Option<DesktopHandles<'_>>;
+    fn desktop_metrics(&self) -> Option<DesktopWindowMetrics>;
+    fn desktop_theme(&self) -> Option<DesktopTheme>;
+    /// Replace the window's listener. None removes it.
+    fn set_theme_listener(&mut self, listener: Option<Box<dyn Fn(DesktopTheme)>>) -> bool;
+    fn set_pixel_cursor(
+        &mut self,
+        rgba: &[u8],
+        width: u16,
+        height: u16,
+        hot_x: u16,
+        hot_y: u16,
+    ) -> bool;
+    fn set_not_allowed_cursor(&mut self) -> bool;
+    fn desktop_fullscreen(&self) -> Option<bool>;
+    fn set_desktop_fullscreen(&self, enabled: bool) -> bool;
+    fn set_keyboard_grab(&mut self, enabled: bool) -> bool;
+    fn set_pointer_rectangle(&mut self, rect: Option<PointerRectangle>) -> bool;
+    fn begin_window_drag(&self, edge: Option<ResizeEdge>) -> bool {
+        #[cfg(target_os = "linux")]
+        if let Some(handles) = self.desktop_handles() {
+            return handles.supports_x11_drag() && x11::drag(handles, edge);
+        }
+        false
+    }
+    fn stack_window(&self, position: StackPosition<'_>) -> bool {
+        #[cfg(target_os = "linux")]
+        if let Some(handles) = self.desktop_handles() {
+            return x11::stack(handles, position);
+        }
+        false
+    }
+    fn supports_desktop_feature(&self, feature: DesktopFeature) -> bool {
+        self.explain_desktop_feature(feature).is_none()
+    }
+    fn explain_desktop_feature(&self, feature: DesktopFeature) -> Option<&'static str>;
+}
+
+impl DesktopHandles<'_> {
+    pub fn supports_x11_drag(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            return x11::supports_drag(self);
+        }
+        #[cfg(not(target_os = "linux"))]
+        false
+    }
+
+    pub fn is_x11(&self) -> bool {
+        cfg!(target_os = "linux") && matches!(self.window.as_raw(), RawWindowHandle::Xlib(_))
+    }
+}
+
+#[derive(Default)]
+pub struct ThemeObserver {
+    previous: Option<DesktopTheme>,
+    listener: Option<Box<dyn Fn(DesktopTheme)>>,
+}
+
+impl ThemeObserver {
+    pub fn is_listening(&self) -> bool {
+        self.listener.is_some()
+    }
+
+    pub fn listen(
+        &mut self,
+        current: Option<DesktopTheme>,
+        listener: Option<Box<dyn Fn(DesktopTheme)>>,
+    ) -> bool {
+        if listener.is_some() && current.is_none() {
+            return false;
+        }
+        self.previous = current;
+        self.listener = listener;
+        true
+    }
+
+    pub fn update(&mut self, theme: DesktopTheme) {
+        if self.previous.replace(theme) != Some(theme)
+            && let Some(listener) = &self.listener
+        {
+            listener(theme);
+        }
+    }
+}

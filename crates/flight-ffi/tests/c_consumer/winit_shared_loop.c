@@ -33,6 +33,8 @@
     }                                                                                             \
   } while (0)
 
+#include "desktop_window.h"
+
 static const struct timespec delay = {0, 10000000};
 
 static FlightNativeWindow *open_window(FlightNativeEventLoop *event_loop, const char *title) {
@@ -130,6 +132,10 @@ int main(void) {
   CHECK(first != NULL && second != NULL && first != second);
   CHECK(flight_is_native_window_transparent(first));
   CHECK(!flight_is_native_window_transparent(second));
+  CHECK(check_desktop_window(first) == 0);
+  CHECK(flight_stack_native_window(first, second, 1));
+  CHECK(flight_stack_native_window(first, second, 2));
+  CHECK(flight_stack_native_window(first, NULL, 0));
   /* A second loop cannot claim this backend. Its raw error belongs only to that loop. */
   FlightNativeEventLoop *other = flight_create_winit_native_event_loop();
   CHECK(other != NULL);

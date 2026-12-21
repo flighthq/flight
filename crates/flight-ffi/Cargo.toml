@@ -38,7 +38,7 @@ caller-wgpu = [
 gl = ["dep:glow"]
 # Common direct C owners for native event loops and windows. Backend features supply constructors;
 # the common owner itself has no ambient registry and starts no thread.
-native-loop = ["dep:raw-window-handle", "dep:flight-host-native-loop"]
+native-loop = ["dep:flight-host-platform-native", "dep:raw-window-handle", "dep:flight-host-native-loop"]
 # Noop-backend WGPU state and target producers plus a real native raster Canvas host for live C
 # tests of host-only ABI seams. Never part of the default library or header.
 stand-in-wgpu-host = ["dep:flight-host-canvas"]

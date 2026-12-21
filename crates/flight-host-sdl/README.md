@@ -27,6 +27,29 @@ SDL 3 is pinned, built from source, and statically linked. The crate is not a de
 member. A default workspace build, the default `flight-ffi`, and npm
 builds therefore do not acquire SDL, CMake, or a C compiler.
 
+## Desktop window operations
+
+Import `flight_host_sdl::desktop::{DesktopWindow, DesktopFeature}` to use the host on its creator thread.
+`desktop_metrics()` reads physical size and display scale together. `desktop_handles()` borrows
+the display and window as tagged raw-window-handle values for the same lifetime.
+Check `supports_desktop_feature(feature)` before a request. `explain_desktop_feature(feature)`
+returns the reason for unavailable operations. A manager can still decline a supported request.
+
+Set `SdlHostOptions.transparent` before creation. The default is opaque. Read the resulting
+configuration with `is_sdl_host_transparent`. A transparent visual and an alpha-capable
+surface allow compositing. The desktop still needs a running compositor to show the result.
+SDL requests an alpha channel even for GL contexts with the default attributes and scopes
+the X11 compositor hint to window creation. In C use `flight_set_sdl_host_options_transparent`
+or `flight_create_sdl_native_wgpu_window_with_transparency`.
+
+For a C `FlightNativeWindow`, use `flight_supports_native_window_feature` and
+`flight_explain_native_window_feature`. Free a returned explanation with `flight_free_string`.
+The native descriptor borrows its handles. Cursor pixels are copied from packed RGBA8.
+A theme listener receives changes during event processing and is removed by passing NULL.
+Pass a resize edge or None for a move while the primary button is down. On X11 the window
+manager must advertise `_NET_WM_MOVERESIZE`. Stacking operates on X11 frame windows on the
+same display without a focus request.
+
 ## Synchronous window queries
 
 Before pumping events, borrow the window focus, fullscreen, state and geometry capabilities.
@@ -341,10 +364,8 @@ connection metadata belong to the windowless service.
 remain open until disconnect. Shutdown marks the provider dead before clearing listeners and then
 releases renderer, input, event, window, subsystem, and SDL objects in dependency order.
 
-The wgpu host negotiates an attached surface's opaque or premultiplied alpha request to the nearest
-mode supported by the native surface and applies it immediately. It retains that resolved mode in
-the complete canvas configuration. Native backing-size changes update only its extent, so they do
-not silently restore SDL's initial alpha mode.
+The window selects its wgpu compositing mode at creation. Canvas configuration, attachment
+and backing-size changes preserve that selection.
 
 ### Window targets, fullscreen, pointer lock and attachment
 

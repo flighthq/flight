@@ -102,6 +102,7 @@ use crate::{
     get_sdl_gamepad_joystick_id, translate_sdl_mouse_button,
 };
 
+mod desktop;
 #[cfg(test)]
 mod get_opaque_window_composite_alpha_mode_test;
 #[cfg(test)]
@@ -410,6 +411,7 @@ struct SdlEventLoopShared {
 
 /// Owns one SDL context, window, event pump, and the capabilities backed by that window.
 pub struct SdlHost {
+    theme_observer: flight_host_platform_native::desktop::ThemeObserver,
     render_target: std::cell::OnceCell<flight_render_wgpu::WgpuRenderTarget>,
     created_thread: ThreadId,
     native: SdlNativeState,
@@ -1506,6 +1508,7 @@ fn create_sdl_window_host(
         window: Some(window),
     };
     let mut host = SdlHost {
+        theme_observer: Default::default(),
         render_target: std::cell::OnceCell::new(),
         created_thread: std::thread::current().id(),
         native,
@@ -1813,7 +1816,11 @@ fn create_window_capabilities(state: &Arc<ProviderState>) -> HostWindowCapabilit
             set_sdl_exclusive_fullscreen(&exclusive_fullscreen_state, screen_id, mode)
         })),
         set_fullscreen: Arc::new(move |_window, enabled| {
-            fullscreen_state.enqueue(SdlWindowCommand::Fullscreen(enabled));
+            if fullscreen_state.is_alive_on_creator_thread() {
+                fullscreen_state.apply_fullscreen(enabled);
+            } else {
+                fullscreen_state.enqueue(SdlWindowCommand::Fullscreen(enabled));
+            }
         }),
     };
 
@@ -2877,6 +2884,11 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
             )
         })?
         .route_pending_events()?;
+    if host.theme_observer.is_listening()
+        && let Some(theme) = flight_host_platform_native::desktop::DesktopWindow::desktop_theme(host)
+    {
+        host.theme_observer.update(theme);
+    }
     // Keep the lifecycle event queued for retry if the app still has a swapchain frame.
     if is_sdl_host_wgpu_frame_open(host)
         && host.native.events.borrow().iter().any(|event| {

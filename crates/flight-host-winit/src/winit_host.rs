@@ -95,6 +95,7 @@ use crate::{
 
 #[cfg(test)]
 mod accept_confined_raw_motion_test;
+mod desktop;
 #[cfg(test)]
 mod get_opaque_window_composite_alpha_mode_test;
 #[cfg(test)]
@@ -306,6 +307,7 @@ mod message_dialog;
 mod x11_window_state;
 
 struct WinitApplication {
+    theme_observer: flight_host_platform_native::desktop::ThemeObserver,
     state: Arc<ProviderState>,
     run_frame: Option<Box<dyn FnMut(f64) -> bool>>,
     frame_fired: bool,
@@ -313,6 +315,8 @@ struct WinitApplication {
 
 /// Owns one window of a shared event loop and the capability records backed by that window.
 pub struct WinitHost {
+    #[cfg(target_os = "linux")]
+    pointer_constraint: RefCell<flight_host_platform_native::desktop::PointerConstraint>,
     render_target: std::cell::OnceCell<flight_render_wgpu::WgpuRenderTarget>,
     adapter_backend: String,
     adapter_name: String,
@@ -1432,6 +1436,8 @@ fn create_host_for_window(
         .borrow_mut()
         .push((window_id, Rc::downgrade(&events)));
     return Ok(WinitHost {
+        #[cfg(target_os = "linux")]
+        pointer_constraint: Default::default(),
         render_target: std::cell::OnceCell::new(),
         adapter_backend: adapter_info.backend.to_string(),
         adapter_name: adapter_info.name,
@@ -1439,6 +1445,7 @@ fn create_host_for_window(
         event_loop: shared.clone(),
         events,
         application: WinitApplication {
+            theme_observer: Default::default(),
             state,
             run_frame: None,
             frame_fired: false,
@@ -3052,6 +3059,7 @@ impl WinitApplication {
     // Pump mode dispatches queued events with no active loop; the blocking run path passes its own.
     fn handle_window_event(&mut self, event_loop: Option<&ActiveEventLoop>, event: WindowEvent) {
         match event {
+            WindowEvent::ThemeChanged(value) => self.theme_observer.update(desktop::theme(value)),
             WindowEvent::CloseRequested => self.dispatch_close_request(event_loop),
             WindowEvent::Focused(focused) => {
                 self.state.set_lifecycle(if focused {

@@ -108,6 +108,22 @@ fn main() {
         }
     };
     settle(&mut host, "initial", true, false);
+    use flight_host_winit::desktop::{DesktopFeature, DesktopWindow};
+    assert!(host.supports_desktop_feature(DesktopFeature::DisplayScale));
+    assert!(host.desktop_metrics().unwrap().display_scale > 0.0);
+    if bare {
+        assert!(!host.supports_desktop_feature(DesktopFeature::Move));
+        assert!(
+            host.explain_desktop_feature(DesktopFeature::Resize)
+                .is_some()
+        );
+    } else {
+        for enabled in [true, false] {
+            assert!(host.set_desktop_fullscreen(enabled));
+            assert_eq!(host.desktop_fullscreen(), Some(enabled));
+            settle(&mut host, "fullscreen", true, false);
+        }
+    }
     let window = flight_app::create_app_window();
     let state = get_winit_host_window_state_capability(&host)
         .unwrap()

@@ -25,6 +25,8 @@
     }                                                                                             \
   } while (0)
 
+#include "desktop_window.h"
+
 typedef int (*XGetGeometryFn)(void *, unsigned long, unsigned long *, int *, int *, unsigned *,
                               unsigned *, unsigned *, unsigned *);
 
@@ -99,6 +101,7 @@ int main(void) {
   lent.struct_size = sizeof lent;
   CHECK(flight_get_native_window_descriptor(window, &lent));
   CHECK(lent.kind == FLIGHT_NATIVE_WINDOW_XLIB);
+  CHECK(check_desktop_window(window) == 0);
   CHECK(lent.display != 0 && lent.window != 0 && lent.auxiliary == 0);
   unsigned width = 0;
   unsigned height = 0;
