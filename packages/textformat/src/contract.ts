@@ -7,6 +7,11 @@ export {
   FontVariationSlant,
   FontVariationWeight,
   FontVariationWidth,
+  fontVariationItalic,
+  fontVariationOpticalSize,
+  fontVariationSlant,
+  fontVariationWeight,
+  fontVariationWidth,
 } from './fontVariation.ts';
 export type { FontVariation } from './fontVariation.ts';
 export {

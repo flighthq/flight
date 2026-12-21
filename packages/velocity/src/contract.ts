@@ -41,4 +41,4 @@ export {
   initializeVelocityField,
   suppressVelocity,
 } from './velocityStore.ts';
-export type { SourceId, VelocityField } from './velocityStore.ts';
+export type { SourceId, VelocityContributor, VelocityField } from './velocityStore.ts';

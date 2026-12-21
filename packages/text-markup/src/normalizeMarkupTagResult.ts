@@ -9,21 +9,12 @@ import type { MarkupTagEffect, MarkupTagResult } from './types.ts';
  * Normalizes a handler's structural union to the effect shape consumed by the parser.
  */
 export function normalizeMarkupTagResult(result: MarkupTagResult): MarkupTagEffect {
-  return (() => {
-    const matchValue = result;
-    if (
-      Object.hasOwn(matchValue, 'breakBefore') ||
-      Object.hasOwn(matchValue, 'format') ||
-      Object.hasOwn(matchValue, 'text')
-    ) {
-      const effect = matchValue as MarkupTagEffect;
-      return effect;
-    } else {
-      const format = matchValue as TextFormat;
-      return (() => {
-        const fallbackFormat: TextFormat = format;
-        return { breakBefore: undefined, format: fallbackFormat, text: undefined };
-      })();
-    }
-  })();
+  if (Object.hasOwn(result, 'breakBefore') || Object.hasOwn(result, 'format') || Object.hasOwn(result, 'text')) {
+    const effect = result as MarkupTagEffect;
+    return effect;
+  } else {
+    const format = result as TextFormat;
+    const fallbackFormat: TextFormat = format;
+    return { breakBefore: undefined, format: fallbackFormat, text: undefined };
+  }
 }
