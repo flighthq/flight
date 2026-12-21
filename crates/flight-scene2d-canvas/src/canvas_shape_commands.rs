@@ -135,11 +135,26 @@ pub(crate) fn draw_canvas_begin_gradient_fill(
     resolvers: &CanvasTextureResolvers,
 ) {
     flush_canvas_shape_pending_path(context, state);
-    let style = create_canvas_shape_gradient_style(context, buf, i, resolvers);
+    // The gradient is built in gradient space and the fill runs under its matrix, so a skewed or
+    // non-uniformly scaled matrix keeps every isoline and a radial gradient becomes the ellipse it
+    // names. A singular matrix keeps the endpoint construction, which needs no inverse.
+    let matrix = read_canvas_shape_matrix(buf, i + 3).cloned();
+    let inverse = matrix.as_ref().and_then(|matrix| {
+        let mut inverse = matrix.clone();
+        return inverse_matrix(&mut inverse, matrix).then_some(inverse);
+    });
+    let style = match inverse {
+        Some(_) => {
+            let mut local = buf[i..].to_vec();
+            local[3] = ShapeCommandToken::Null;
+            create_canvas_shape_gradient_style(context, &local, 0, resolvers)
+        }
+        None => create_canvas_shape_gradient_style(context, buf, i, resolvers),
+    };
     state.has_fill = style.is_some();
     state.fill_style = style.unwrap_or(CanvasShapeStyle::Color(String::new()));
-    state.fill_matrix = None;
-    state.fill_matrix_inverse = None;
+    state.fill_matrix = inverse.as_ref().and(matrix);
+    state.fill_matrix_inverse = inverse;
     state.bitmap_src = None;
 }
 

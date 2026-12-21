@@ -106,6 +106,32 @@ mod create_canvas_gradient_pattern {
     }
 
     #[test]
+    fn keeps_the_isolines_of_a_sheared_linear_gradient() {
+        let canvas = create_test_canvas(20.0, 20.0);
+        let mut state = create_test_render_state();
+        let shape = create_test_shape();
+        let scale = 20.0 / 1638.4;
+        // The gradient's y axis leans 45 degrees, so its colour bands run diagonally.
+        let matrix = create_matrix(scale, 0.0, scale, scale, 10.0, 10.0);
+        append_shape_begin_gradient_fill(
+            &shape,
+            GradientType::Linear,
+            &[0xff0000ff, 0x0000ffff],
+            &[0.0, 255.0],
+            Some(&matrix),
+            None,
+            None,
+            None,
+        );
+        append_shape_rectangle(&shape, 0.0, 0.0, 20.0, 20.0);
+        render_test_shape(&canvas, &mut state, &shape);
+        let top = get_test_pixel(&canvas, 10, 3);
+        let bottom = get_test_pixel(&canvas, 10, 17);
+        assert!(top[2] > top[0] + 100, "{top:?}");
+        assert!(bottom[0] > bottom[2] + 100, "{bottom:?}");
+    }
+
+    #[test]
     fn fills_radial_gradients_from_the_box_center() {
         let canvas = render_gradient(GradientType::Radial, SpreadMethod::Pad, 20.0);
         let center = get_test_pixel(&canvas, 10, 10);

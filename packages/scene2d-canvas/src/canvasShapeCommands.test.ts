@@ -154,6 +154,38 @@ describe('canvasBeginGradientFill', () => {
     expect(spy).toHaveBeenCalledOnce();
   });
 
+  it('builds the gradient in gradient space and fills under its matrix', () => {
+    const { context, state } = makeShapeTarget();
+    const gradientSpy = vi.spyOn(context, 'createLinearGradient');
+    const transformSpy = vi.spyOn(context, 'transform');
+    const shape = createShape();
+    appendShapeBeginGradientFill(
+      shape,
+      'linear',
+      [0xff0000ff, 0x0000ffff],
+      [0, 255],
+      createMatrix(0.1, 0.02, -0.05, 0.03, 40, 30),
+    );
+    appendShapeRectangle(shape, 0, 0, 100, 100);
+    appendShapeEndFill(shape);
+    renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
+    expect(gradientSpy).toHaveBeenCalledWith(-819.2, 0, 819.2, 0);
+    expect(transformSpy.mock.calls[0]).toEqual([0.1, 0.02, -0.05, 0.03, 40, 30]);
+  });
+
+  it('keeps a singular matrix on the endpoint construction', () => {
+    const { context, state } = makeShapeTarget();
+    const gradientSpy = vi.spyOn(context, 'createLinearGradient');
+    const transformSpy = vi.spyOn(context, 'transform');
+    const shape = createShape();
+    appendShapeBeginGradientFill(shape, 'linear', [0xff0000ff, 0x0000ffff], [0, 255], createMatrix(0, 0, 0, 0, 5, 6));
+    appendShapeRectangle(shape, 0, 0, 100, 100);
+    appendShapeEndFill(shape);
+    renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
+    expect(gradientSpy).toHaveBeenCalledWith(5, 6, 5, 6);
+    expect(transformSpy).not.toHaveBeenCalled();
+  });
+
   it('calls createRadialGradient for radial type', () => {
     const { context, state } = makeShapeTarget();
     const spy = vi.spyOn(context, 'createRadialGradient');

@@ -90,21 +90,25 @@ export const canvasBeginGradientFill: CanvasShapeCommand<'beginGradientFill'> = 
     const interpolationMethod = buf[i + 5] as never;
     const focalPointRatio = buf[i + 6] as number;
     if (state.hasPendingPath && (state.hasFill || state.hasStroke)) state.flush();
+    // The gradient is built in gradient space and the fill runs under its matrix, so a skewed or
+    // non-uniformly scaled matrix keeps every isoline and a radial gradient becomes the ellipse it
+    // names. A singular matrix keeps the endpoint construction, which needs no inverse.
+    const invertible = matrix !== null && inverseMatrix(_fillMatrixInverse, matrix);
     const pattern = createGradientPattern(
       context,
       state.canvasTextureResolvers,
       gradientType,
       colors,
       ratios,
-      matrix,
+      invertible ? null : matrix,
       spreadMethod,
       interpolationMethod,
       focalPointRatio,
     );
     state.hasFill = pattern !== null;
     state.fillStyle = pattern ?? '';
-    state.fillMatrix = null;
-    state.fillMatrixInverse = null;
+    state.fillMatrix = invertible ? matrix : null;
+    state.fillMatrixInverse = invertible ? _fillMatrixInverse : null;
     state.bitmapSrc = null;
   },
 };
