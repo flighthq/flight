@@ -1,3 +1,5 @@
+//! flight-compiler: rust-only — f32 lane precision is a Rust representation concern; TypeScript numbers are f64.
+
 mod gl_velocity_context {
     use crate::gl_test_helper::make_context_state;
     use flight_render_gl::{GlVelocityContext, create_gl_render_state};
