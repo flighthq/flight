@@ -9,6 +9,7 @@ mod collision_shape_validation3d;
 mod collision_support2d;
 mod collision_support3d;
 mod contact_feature_id;
+mod contact_feature_id_native;
 mod contact_manifold2d;
 mod contact_manifold3d;
 mod convex_hull3d;

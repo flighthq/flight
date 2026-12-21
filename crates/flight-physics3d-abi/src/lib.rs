@@ -8,6 +8,7 @@ mod physics3d_abi;
 mod physics3d_abi_buffer;
 mod physics3d_abi_command;
 mod physics3d_abi_layout;
+mod physics3d_abi_layout_native;
 mod physics3d_abi_query;
 mod physics3d_abi_strings;
 mod reference_physics3d_abi;

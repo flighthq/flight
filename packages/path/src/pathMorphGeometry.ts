@@ -401,41 +401,6 @@ function normalizeCubicContourOrientations(
   return undefined;
 }
 
-/**
- * Returns the issue code for a contour closedness mismatch.
- */
-export function pathMorphIssueContourClosednessMismatch(): number {
-  return PathMorphIssueContourClosednessMismatch;
-}
-
-/**
- * Returns the issue code for a contour count mismatch.
- */
-export function pathMorphIssueContourCountMismatch(): number {
-  return PathMorphIssueContourCountMismatch;
-}
-
-/**
- * Returns the issue code for a contour orientation mismatch.
- */
-export function pathMorphIssueContourOrientationMismatch(): number {
-  return PathMorphIssueContourOrientationMismatch;
-}
-
-/**
- * Returns the issue code for a successful path morph.
- */
-export function pathMorphIssueNone(): number {
-  return PathMorphIssueNone;
-}
-
-/**
- * Returns the issue code for a winding mismatch.
- */
-export function pathMorphIssueWindingMismatch(): number {
-  return PathMorphIssueWindingMismatch;
-}
-
 function pointDistance(x0: number, y0: number, x1: number, y1: number): number {
   const dx = x1 - x0;
   const dy = y1 - y0;

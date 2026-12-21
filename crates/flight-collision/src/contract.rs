@@ -11,6 +11,7 @@ pub use super::collision_shape_validation3d::*;
 pub use super::collision_support2d::*;
 pub use super::collision_support3d::*;
 pub use super::contact_feature_id::*;
+pub use super::contact_feature_id_native::*;
 pub use super::contact_manifold2d::*;
 pub use super::contact_manifold3d::*;
 pub use super::convex_hull3d::*;
