@@ -53,6 +53,7 @@ fn create_animation_state_machine_channels(
     return channels;
 }
 
+// flight-lint: allow(conform-extra) D5: native callers need one shared owner for the state machine; a TS Ref<T> is the T itself
 pub fn create_animation_state_machine_ref(
     states: &[AnimationStateMachineState],
     initial_state: Option<StateRef>,

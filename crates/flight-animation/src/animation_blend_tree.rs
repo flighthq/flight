@@ -30,6 +30,7 @@ pub fn create_animation_blend_tree_input(player: AnimationPlayerRef) -> Animatio
     };
 }
 
+// flight-lint: allow(conform-extra) D5: native callers need one shared owner for the blend tree; a TS Ref<T> is the T itself
 pub fn create_animation_blend_tree_ref(
     inputs: &[AnimationBlendTreeInput],
 ) -> AnimationBlendTreeRef {
