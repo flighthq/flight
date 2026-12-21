@@ -719,10 +719,52 @@ and textured-triangle paint is adjusted so it lands correctly in the stretched s
 backend, with a picture or pixel samples. Do not change it; the owner decides whether paint mapping is
 part of the feature.
 
+## T. Fourth audit: SDL host defects and desktop window capabilities (approved 2026-12-21)
+
+### T1. Defects
+
+1. **A gamepad removed before its addition is read ends the application.** The SDL window host and the
+   gamepad service open the device named by an added event; when the device has already gone the open
+   fails, the failure is returned from the whole pump, and the caller's loop exits. Pass over an
+   addition SDL no longer lists (its removal follows in the same queue), on both the window host and
+   the service. Separately, any pump failure records its reason where the host's failure explanation
+   reads it. Test with a virtual device attached and detached between two pumps.
+2. **Background and foreground are read late.** SDL sends the will-enter-background and
+   did-enter-background events for handling as they are sent, not when the queue is next read; on
+   mobile the process may be suspended before the next pump. Take them in an event watch so the host's
+   lifecycle state reads background from the moment either is sent; listeners still hear the change at
+   the pump. Test an event sent after a pump and before the frame is drawn.
+3. **Check and report:** after a maximized window is restored under winit on X11, is an expose
+   reported? If not, fix it. The rule of R1.4 stands: with no window manager an unmap is hide only.
+
+### T2. Transparent windows
+
+A `transparent` window option on the SDL host and the winit host, readable back as supported or not.
+On X11 a transparent window must not ask the compositor to step aside, and that setting must not leak
+to windows made afterwards. A GL window needs an alpha channel in its context. Rust and C.
+
+### T3. Desktop window capabilities
+
+Each as a host capability with a support query and an `explain*` for the unsupported case, on both
+desktop hosts where the platform allows, in Rust and C:
+
+1. Display scale on window metrics.
+2. Interactive move, and interactive resize from an edge or corner, handed to the window manager while
+   a button is down.
+3. A cursor from caller pixels and a hot spot; and the missing not-allowed system cursor.
+4. System theme, light or dark, with a change notification.
+5. Stacking: place a window just above or below another, or at the back, without activating it.
+6. Keyboard grab, and pointer confinement to a rectangle.
+7. The native window and display handles and their kind, from one query.
+8. Fullscreen state readable immediately after a change.
+
+Not taken: a toolkit-specific theme variant hint, and minimize-on-focus-loss.
+
+Nothing here patches a third-party library's source or edits the lock file to substitute one.
+
 ## Order
 
-A to Q are closed except P5's two open questions (a hardware measurement, and the document-less
-rasteriser, which waits on the owner). R: R1 first, then R2 to R4 in parallel, R5 as a status report.
+A to R are closed except P5's two open questions. T: T1 first, then T2, then T3 in the order listed.
 
 ## Acceptance
 
