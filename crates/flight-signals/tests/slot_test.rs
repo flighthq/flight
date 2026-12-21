@@ -250,6 +250,38 @@ mod disconnect_signal {
     }
 }
 
+mod get_signal_slot_count {
+    use super::*;
+
+    #[test]
+    fn tracks_connect_disconnect_and_a_once_slot_that_no_longer_counts_while_it_runs() {
+        let signal: Signal<()> = create_signal();
+        assert_eq!(get_signal_slot_count(&signal), 0);
+        let repeating = connect_signal(&signal, Arc::new(|_| {}), None);
+        let during_once = Arc::new(Mutex::new(None));
+        let observed = during_once.clone();
+        let callback_signal = signal.clone();
+        connect_signal(
+            &signal,
+            Arc::new(move |_| {
+                *observed.lock().unwrap() = Some(get_signal_slot_count(&callback_signal));
+            }),
+            Some(&SignalConnectOptions {
+                priority: Some(1),
+                once: Some(true),
+            }),
+        );
+
+        assert_eq!(get_signal_slot_count(&signal), 2);
+        emit_signal(&signal, &());
+        assert_eq!(*during_once.lock().unwrap(), Some(1));
+        assert_eq!(get_signal_slot_count(&signal), 1);
+
+        disconnect_signal(&signal, repeating);
+        assert_eq!(get_signal_slot_count(&signal), 0);
+    }
+}
+
 mod has_signal_slots {
     use super::*;
 
