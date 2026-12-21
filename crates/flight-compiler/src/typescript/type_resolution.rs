@@ -223,10 +223,17 @@ pub(super) fn unique_alias_owner(
         let (owner, alias) = (fields.next()?, fields.next()?);
         return (alias == name).then(|| owner.to_string());
     });
-    let owner = owners.next()?;
-    if owners.next().is_some() {
+    // A source is recorded both under its file path and under the module identity that path names;
+    // the two keys are one owner.
+    let mut modules = BTreeMap::<String, BTreeSet<String>>::new();
+    for owner in owners {
+        let module = crate::module_identity_from_path(&owner, &[]).unwrap_or_else(|| owner.clone());
+        modules.entry(module).or_default().insert(owner);
+    }
+    if modules.len() != 1 {
         return None;
     }
+    let owner = modules.into_values().next()?.pop_first()?;
     return Some((owner, name.to_string()));
 }
 

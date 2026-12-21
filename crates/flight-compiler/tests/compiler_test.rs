@@ -34558,6 +34558,29 @@ mod test_dependency_provenance {
         );
     }
 
+    // A crate alias read by a test-local struct field is one owner, though its source is known by
+    // both its file path and the module that path names.
+    #[test]
+    fn proves_test_struct_fields_typed_by_a_crate_identity_alias() {
+        let aliases = [VitestAliasSource {
+            source: "use std::any::Any;\nuse std::sync::Arc;\n\npub type ProviderRef = Arc<dyn Any + Send + Sync>;\n",
+            module: "crates/flight-example/src/provider_ref.rs",
+        }];
+        let source = "use std::sync::Arc;\n\nuse flight_example::*;\n\nstruct Facet {\n    provider: ProviderRef,\n}\n\nfn identity() -> Arc<Vec<i32>> {\n    return Arc::new(Vec::new());\n}\n\n#[test]\nfn facets_from_one_provider_share_identity() {\n    let provider: ProviderRef = identity();\n    let first = Facet { provider: provider.clone() };\n    let second = Facet { provider };\n    assert!(Arc::ptr_eq(&first.provider, &second.provider));\n}\n";
+        let output = compile(
+            source,
+            "pub use super::provider_ref::*;\n",
+            &aliases,
+            &[],
+            &[],
+        )
+        .unwrap();
+        assert!(
+            output.contains("expect(first.provider === second.provider).toBe(true);"),
+            "{output}"
+        );
+    }
+
     // A dependency source that imports `Path` from its own module does not decide what `Path` means
     // in the test, which imported `flight_path::Path`.
     #[test]
