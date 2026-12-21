@@ -1,3 +1,6 @@
+//! flight-compiler: target-native
+//! The TypeScript entry points also expose the clipboard watch and separate contract types.
+
 mod clipboard;
 mod clipboard_watch;
 mod host_explain;

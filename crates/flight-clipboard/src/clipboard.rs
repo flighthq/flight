@@ -1,3 +1,6 @@
+//! flight-compiler: target-native
+//! TypeScript combines the browser clipboard and watch functions, including Promise and null handling.
+
 use crate::types::*;
 
 #[cfg(all(test, feature = "object-api"))]

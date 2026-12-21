@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 use flight_surface::*;
 
 mod compute_surface_fit {
