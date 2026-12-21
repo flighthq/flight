@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 use flight_render::contract::*;
 
 fn triangles(indices: &[u32], vertex_count: usize) -> RenderTrianglesLike<'_> {

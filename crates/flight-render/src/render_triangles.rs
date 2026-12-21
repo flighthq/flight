@@ -1,3 +1,5 @@
+//! flight-compiler: target-native
+
 //! Backend-neutral helpers every indexed-triangle draw shares: which indices draw, and which face
 //! culls.
 
