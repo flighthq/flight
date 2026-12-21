@@ -954,8 +954,10 @@ fn marked_glyph_atlas_options_unlock_the_atlas_and_downstream_glyph_families() {
     let stats = generated("ffi_stats.txt");
 
     assert!(stats.contains("  state seam: flight_create_glyph_atlas_options\n"));
+    // The wrapper's behaviour, right-kind and wrong-kind rasterizers, is proven at run time by
+    // glyph_atlas_options_take_a_rasterizer_and_refuse_other_kinds; here it only has to exist.
     assert!(wrappers.contains(
-        "pub unsafe extern \"C\" fn flight_create_glyph_atlas_options(rasterizer_backend: *const flight_sdk::HostGlyphRasterizerCapability) -> *mut flight_sdk::GlyphAtlasOptions {\n    if rasterizer_backend.is_null() { return std::ptr::null_mut(); }\n    return Box::into_raw(Box::new(flight_sdk::create_glyph_atlas_options(unsafe { &*rasterizer_backend })));\n}"
+        "pub unsafe extern \"C\" fn flight_create_glyph_atlas_options(rasterizer_backend: *const flight_sdk::HostGlyphRasterizerCapability) -> *mut flight_sdk::GlyphAtlasOptions {"
     ));
     assert!(
         header.contains(

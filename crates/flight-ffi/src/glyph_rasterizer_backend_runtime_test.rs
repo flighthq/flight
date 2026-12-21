@@ -67,6 +67,40 @@ fn c_builds_and_rebinds_a_rasterizer_backend_from_a_shared_outline_source() {
     assert_eq!(Arc::strong_count(&second), 1);
 }
 
+#[test]
+fn glyph_atlas_options_take_a_rasterizer_and_refuse_other_kinds() {
+    let source = create_source(800.0);
+    let capability = unsafe {
+        flight_allocate_glyph_rasterizer_backend_from_glyph_outline_source(
+            std::ptr::from_ref(&source).cast::<c_void>(),
+        )
+    };
+    assert!(!capability.is_null());
+
+    // The right kind: the options own a copy of the caller's rasterizer, which outlives it.
+    let options = unsafe { flight_create_glyph_atlas_options(capability) };
+    assert!(!options.is_null());
+    unsafe { flight_free_host_glyph_rasterizer_capability(capability) };
+    let held = std::ptr::from_ref(&unsafe { &*options }.rasterizer_backend);
+    assert_eq!(measured_ascent(held), 8.0);
+    unsafe { flight_free_glyph_atlas_options(options) };
+
+    // Wrong kinds: NULL, a registry token, and a live box of another type are refused, and the
+    // other type's box is left intact for its own free.
+    assert!(unsafe { flight_create_glyph_atlas_options(std::ptr::null()) }.is_null());
+    let token = crate::ffi_mint_registry_token(1).expect("a registry token");
+    let token = std::ptr::without_provenance::<flight_sdk::HostGlyphRasterizerCapability>(token);
+    assert!(unsafe { flight_create_glyph_atlas_options(token) }.is_null());
+    let pool = unsafe { flight_create_wgpu_render_texture_pool() };
+    assert!(!pool.is_null());
+    let pool_as_rasterizer = pool
+        .cast_const()
+        .cast::<flight_sdk::HostGlyphRasterizerCapability>();
+    assert!(unsafe { flight_create_glyph_atlas_options(pool_as_rasterizer) }.is_null());
+    assert!(unsafe { flight_set_wgpu_render_texture_pool_destroyed(pool, true) });
+    unsafe { flight_free_wgpu_render_texture_pool(pool) };
+}
+
 fn measured_ascent(capability: *const flight_sdk::HostGlyphRasterizerCapability) -> f32 {
     let options = flight_sdk::GlyphRasterizeOptions {
         antialiasing: None,
