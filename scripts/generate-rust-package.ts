@@ -1634,6 +1634,33 @@ function packageContractTypes(): Set<string> {
   );
 }
 
+// The types a target-native module owns for the package through its `contract` directive. Another
+// module declaring a Rust type of the same name imports the owner's type instead of declaring a
+// second one (selection's generated records and the public types in selectionCompatTypes.ts).
+function contractOwnedTypeAliasArguments(rustPath: string): string[] {
+  const owned = new Map<string, string>();
+  for (const candidate of crateSourcePaths(join(crateRoot, 'src'))) {
+    if (candidate === rustPath) continue;
+    const rust = readFileSync(candidate, 'utf8');
+    if (!/^\/\/!\s*flight-compiler:\s*target-native\b/m.test(rust)) continue;
+    const names = [...rust.matchAll(/^\/\/!\s*flight-compiler:\s*contract\s+(.+)$/gm)].flatMap((match) =>
+      match[1].trim().split(/\s+/),
+    );
+    if (names.length === 0) continue;
+    const fileName = `${snakeToLowerCamel(basename(candidate, '.rs'))}.ts`;
+    const typescriptPath = join(packageSourceRoot, fileName);
+    if (!existsSync(typescriptPath)) continue;
+    const exports = collectTypeScriptExportSymbols(readFileSync(typescriptPath, 'utf8'));
+    for (const name of names) {
+      const symbol = exports.get(name);
+      if (symbol?.hasType && !symbol.hasValue) owned.set(name, `./${fileName}`);
+    }
+  }
+  return [...owned]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .flatMap(([name, module]) => ['--typescript-type-alias', `${name}=${module}#${name}`]);
+}
+
 function loadImportedContractSymbols(typescript: string): Map<string, Map<string, ContractSymbol>> {
   const contracts = new Map<string, Map<string, ContractSymbol>>();
   for (const match of typescript.matchAll(/\bfrom\s+['"](@flighthq\/([^/'"]+)\/contract)['"]/g)) {
@@ -1756,7 +1783,11 @@ function loadModule(rustSource: string, aliasSources: string[], representationIm
     ...internalTypeExports.inlineStringUnionArguments,
     ...internalTypeExports.typeExportArguments,
   ];
-  const initialRepresentationArguments = [...namedRepresentationArguments, ...internalTypeExports.typeAliasArguments];
+  const contractOwnedArguments = contractOwnedTypeAliasArguments(rustPath);
+  const initialRepresentationArguments = [
+    ...namedRepresentationArguments,
+    ...mergedTypeScriptTypeAliasArguments(contractOwnedArguments, internalTypeExports.typeAliasArguments),
+  ];
   let compiledTypescript = compile(
     'generate',
     rustPath,
@@ -1767,6 +1798,7 @@ function loadModule(rustSource: string, aliasSources: string[], representationIm
     initialRepresentationArguments,
   );
   const typeAliasArguments = mergedTypeScriptTypeAliasArguments(
+    contractOwnedArguments,
     internalTypeExports.typeAliasArguments,
     typeScriptTypeAliasArguments(
       contractTypescript,
