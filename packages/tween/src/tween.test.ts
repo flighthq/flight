@@ -69,6 +69,17 @@ describe('createTween', () => {
     expect(first.complete).toBe(false);
   });
 
+  it('stops an overlapping tween in full, including properties the new tween leaves alone', () => {
+    const manager = createTweenManager();
+    const target = { x: 0, y: 0 };
+    const first = createTween(manager, target, 1000, { x: 100, y: 100 }, { ease: (t) => t });
+    createTween(manager, target, 1000, { x: 200 }, { ease: (t) => t });
+    updateTweens(manager, 500);
+    expect(first.complete).toBe(true);
+    expect(target.x).toBeCloseTo(100, 9);
+    expect(target.y).toBe(0);
+  });
+
   it('does not stop existing tween with non-overlapping properties', () => {
     const manager = createTweenManager();
     const target = { x: 0, y: 0 };

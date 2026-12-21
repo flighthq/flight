@@ -70,6 +70,12 @@ pub struct StopTweenOptions {
 pub struct TweenOptions {
     pub delay: Option<f64>,
     pub ease: Option<EasingFunction>,
+    /// Whether this tween replaces the tweens already running on its target (default true). The
+    /// check is per property: an existing tween is stopped only when it animates at least one
+    /// property this tween animates, so tweens on the target's other properties keep running. A
+    /// stopped tween stops in full, including any property this tween does not animate; to keep
+    /// animating that property, give it its own tween. `Some(false)` lets both run, and the later
+    /// tween's write wins each frame.
     pub overwrite: Option<bool>,
     pub reflect: Option<bool>,
     pub repeat: Option<i32>,

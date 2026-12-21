@@ -114,6 +114,34 @@ mod create_tween {
     }
 
     #[test]
+    fn stops_an_overlapping_tween_in_full_including_properties_the_new_tween_leaves_alone() {
+        let manager = create_tween_manager(None);
+        let target = target_xy(0.0, 0.0);
+        let linear = TweenOptions {
+            overwrite: None,
+            delay: None,
+            ease: Some(linear_ease),
+            reflect: None,
+            repeat: None,
+            reverse: None,
+            smart_rotation: None,
+            snapping: None,
+        };
+        let first = create_tween(
+            &manager,
+            &target,
+            1000.0,
+            &[prop_x(100.0), prop_y(100.0)],
+            Some(&linear),
+        );
+        create_tween(&manager, &target, 1000.0, &[prop_x(200.0)], Some(&linear));
+        update_tweens(&manager, 500.0);
+        assert!(is_tween_complete(&first));
+        assert_eq!(get_x(&target), 100.0);
+        assert_eq!(_get_y(&target), 0.0);
+    }
+
+    #[test]
     fn does_not_stop_existing_tween_with_non_overlapping_properties() {
         let manager = create_tween_manager(None);
         let target = target_xy(0.0, 0.0);

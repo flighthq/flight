@@ -52,6 +52,13 @@ export interface TweenManager extends TweenEntity {
 export interface TweenOptions {
   delay?: number;
   ease?: EasingFunction;
+  /**
+   * Whether this tween replaces the tweens already running on its target (default true). The check is
+   * per property: an existing tween is stopped only when it animates at least one property this tween
+   * animates, so tweens on the target's other properties keep running. A stopped tween stops in full,
+   * including any property this tween does not animate; to keep animating that property, give it its
+   * own tween. False lets both run, and the later tween's write wins each frame.
+   */
   overwrite?: boolean;
   reflect?: boolean;
   /** Number of times to repeat after the initial play. Use -1 for infinite. */
