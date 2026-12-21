@@ -14,6 +14,8 @@
     "packages/**/src/**/*.test.ts", // Include test files here
     "packages/**/src/**/*.spec.ts",
     "packages/**/__tests__/**/*.ts",
+    // The SDK cookbook recipes and their tests: compiled here so every recipe typechecks with the API it shows.
+    "packages/sdk/docs/cookbook/**/*.ts",
     "examples/**/src/**/*.ts",
     "scripts/**/*.ts",
     // Scripts tests cover these pure helpers from the review tool. Only the helpers are listed: the rest

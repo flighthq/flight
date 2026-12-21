@@ -6,7 +6,12 @@ import { join, relative, resolve } from 'node:path';
 
 import { REGISTRY_ISOLATED_TEST_FILES } from './registryIsolatedTests.ts';
 
-export const UNIT_TEST_LANE_INCLUDE: readonly string[] = ['packages/**/src/**/*.test.ts'];
+// The SDK cookbook ships its recipes outside `src` (they are documentation published at
+// @flighthq/sdk/docs/cookbook, not part of the barrel), and its tests run each recipe in this lane.
+export const UNIT_TEST_LANE_INCLUDE: readonly string[] = [
+  'packages/**/src/**/*.test.ts',
+  'packages/sdk/docs/cookbook/**/*.test.ts',
+];
 
 export const UNIT_TEST_LANE_EXCLUDE: readonly string[] = [
   '**/.claude/**',
@@ -28,7 +33,7 @@ export function readUnitTestLaneFiles(root: string): string[] {
         !path.includes('-wasm/') &&
         !excluded.has(path),
     )
-    .filter((path) => /^packages\/[^/]+\/src\//u.test(path))
+    .filter((path) => /^packages\/[^/]+\/src\//u.test(path) || path.startsWith('packages/sdk/docs/cookbook/'))
     .sort();
 }
 

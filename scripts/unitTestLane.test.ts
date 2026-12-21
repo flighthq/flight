@@ -6,18 +6,21 @@ import { REGISTRY_ISOLATED_TEST_FILES } from './registryIsolatedTests.ts';
 import { UNIT_TEST_LANE_EXCLUDE, UNIT_TEST_LANE_INCLUDE, readUnitTestLaneFiles } from './unitTestLane.ts';
 
 describe('readUnitTestLaneFiles', () => {
-  it('collects package src tests only', () => {
+  it('collects package src tests and the SDK cookbook tests only', () => {
     const root = makeTree({
       'packages/alpha/src/a.test.ts': '',
       'packages/alpha/src/nested/b.test.ts': '',
       'packages/alpha/src/notATest.ts': '',
+      'packages/alpha/docs/cookbook/notTheSdk.test.ts': '',
       'packages/alpha/test/outsideSrc.test.ts': '',
+      'packages/sdk/docs/cookbook/setup.test.ts': '',
       'scripts/c.test.ts': '',
     });
     try {
       expect(readUnitTestLaneFiles(root)).toEqual([
         'packages/alpha/src/a.test.ts',
         'packages/alpha/src/nested/b.test.ts',
+        'packages/sdk/docs/cookbook/setup.test.ts',
       ]);
     } finally {
       rmSync(root, { force: true, recursive: true });
@@ -70,8 +73,8 @@ describe('UNIT_TEST_LANE_EXCLUDE', () => {
 });
 
 describe('UNIT_TEST_LANE_INCLUDE', () => {
-  it('covers package-colocated tests only', () => {
-    expect(UNIT_TEST_LANE_INCLUDE).toEqual(['packages/**/src/**/*.test.ts']);
+  it('covers package-colocated tests and the SDK cookbook tests only', () => {
+    expect(UNIT_TEST_LANE_INCLUDE).toEqual(['packages/**/src/**/*.test.ts', 'packages/sdk/docs/cookbook/**/*.test.ts']);
   });
 });
 
