@@ -1,3 +1,5 @@
+//! flight-compiler: rust-only — lock acquisition for the target-native operations; TypeScript has no locks.
+
 //! Crate-private access to the shared bitmaps behind `BitmapRegion`s. Every lock a region
 //! operation takes is acquired here, never in an operation body:
 //!
