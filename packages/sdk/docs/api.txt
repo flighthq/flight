@@ -810,6 +810,8 @@ camera-controls: updateFlyCameraController(controller: FlyCameraController, came
 camera-controls: updateOrbitCameraController(controller: OrbitCameraController, camera: Camera3D, deltaTime: number): void
 
 @flighthq/capture (import from @flighthq/sdk or @flighthq/capture)
+capture: captureParityTolerance(): number
+capture: captureRegressionTolerance(): number
 capture: compareCaptureFingerprints(a: string, b: string): number
 capture: createCaptureBaseline(): NonEntityCreateResult<CaptureBaseline, 'descriptor'>
 capture: evaluateCaptureParity(a: string, b: string, tolerance?: number): CaptureCheckResult
@@ -4851,7 +4853,7 @@ scene2d: setScene2DSize(source: Scene2D, width: number, height: number): void
 scene2d-canvas: acquireCanvasRenderTexture(state: CanvasRenderState, pool: CanvasRenderTexturePool, descriptor: Readonly<RenderTargetDescriptor>): RenderTexture
 scene2d-canvas: acquireCanvasSurface(canvasHost: Readonly<HostCanvasCapability>, width: number, height: number): CanvasSurface | null
 scene2d-canvas: allocateEmptyCanvasRenderRegistries(): CanvasRenderRegistries
-scene2d-canvas: applyCanvasBlendMode(state: CanvasRenderState, value: BlendMode | null): void
+scene2d-canvas: applyCanvasBlendMode(state: CanvasRenderState, blendMode: BlendMode | null): void
 scene2d-canvas: areCanvasTextureResolverGuardsEnabled(state: CanvasRenderState): boolean
 scene2d-canvas: beginCanvasRenderPass(state: CanvasRenderState, target: CanvasRenderTarget, clear?: Readonly<RenderTargetClear>): CanvasRenderPass
 scene2d-canvas: canvasShapeCommandTable(): ReadonlyMap<Kind, CanvasShapeCommand>
