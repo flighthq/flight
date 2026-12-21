@@ -1797,8 +1797,7 @@ function loadModule(rustSource: string, aliasSources: string[], representationIm
     [],
     initialRepresentationArguments,
   );
-  const typeAliasArguments = mergedTypeScriptTypeAliasArguments(
-    contractOwnedArguments,
+  const inferredTypeAliasArguments = mergedTypeScriptTypeAliasArguments(
     internalTypeExports.typeAliasArguments,
     typeScriptTypeAliasArguments(
       contractTypescript,
@@ -1807,11 +1806,14 @@ function loadModule(rustSource: string, aliasSources: string[], representationIm
       packageContractTypes(),
     ),
   );
+  // Contract-owned types redirect this module's own declarations only; the package-wide aliases that
+  // tests and siblings reuse keep resolving those names through the contract.
+  const typeAliasArguments = mergedTypeScriptTypeAliasArguments(contractOwnedArguments, inferredTypeAliasArguments);
   const representationArguments = [...namedRepresentationArguments, ...typeAliasArguments];
   if (typeAliasArguments.length > internalTypeExports.typeAliasArguments.length) {
     compiledTypescript = compile('generate', rustPath, outputPath, [], aliasSources, [], representationArguments);
   }
-  rememberTypeScriptTypeAliasArguments(typeAliasArguments);
+  rememberTypeScriptTypeAliasArguments(inferredTypeAliasArguments);
   const arrayFieldArguments = typeScriptArrayFieldArguments(contractTypescript, compiledTypescript);
   const arrayParameterArguments = typeScriptArrayParameterArguments(contractTypescript, compiledTypescript);
   const arrayReturnArguments = typeScriptArrayReturnArguments(contractTypescript, compiledTypescript);
