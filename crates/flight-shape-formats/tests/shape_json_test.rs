@@ -171,7 +171,7 @@ mod format_shape_json {
             Some(0.0),
         );
         assert!(format_ref(&shape).contains(
-            r#"["radial",[255],[1],[0],{"a":2,"b":0,"c":0,"d":3,"tx":5,"ty":7},"pad","rgb",0]"#
+            r#"["radial",[255],[0],{"a":2,"b":0,"c":0,"d":3,"tx":5,"ty":7},"pad","rgb",0]"#
         ));
 
         for field in ["a", "b", "c", "d", "tx", "ty"] {

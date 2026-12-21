@@ -48,7 +48,7 @@ mod default_shape_command_schemas {
                 },
             ]
         );
-        assert_eq!(DEFAULT_SHAPE_COMMAND_SCHEMAS.key_order.len(), 17);
+        assert_eq!(DEFAULT_SHAPE_COMMAND_SCHEMAS.key_order.len(), 18);
         assert_eq!(
             DEFAULT_SHAPE_COMMAND_SCHEMAS.key_order,
             vec![
@@ -65,6 +65,7 @@ mod default_shape_command_schemas {
                 "drawTriangles",
                 "endFill",
                 "lineTextureStyle",
+                "endStroke",
                 "lineGradientStyle",
                 "lineStyle",
                 "lineTo",
