@@ -19246,20 +19246,22 @@ pub unsafe extern "C" fn flight_create_mesh_geometry_from_attributes(options: *m
 // mapScale9ShapeCommands may map a stream in place (`out` aliasing `source`). Two C handles naming
 // one list would borrow its values mutably and shared at once, so the same handle maps from a
 // snapshot of itself instead, which leaves the same result the SDK's in-place path does.
-const MAP_SCALE9_SHAPE_COMMANDS_WRAPPER: &str = r#"#[doc = "flight-ffi contract|Rewrites the shape command stream in source through mapper into out, replacing out's commands; out and source may be the same list, which then maps in place. A NULL mapper, or a NULL or other-family list, leaves out unchanged."]
+const MAP_SCALE9_SHAPE_COMMANDS_WRAPPER: &str = r#"#[doc = "flight-ffi contract|Rewrites the shape command stream in source through mapper into out, replacing out's commands; out and source may be the same list, which then maps in place. state (nullable) is the shape bounds state whose registered rules map commands outside the built-in vocabulary, such as flight_register_shape_draw_triangles; with NULL state those commands keep their arguments. A NULL mapper, or a NULL or other-family list, leaves out unchanged."]
+#[doc = "flight-ffi nullable|state"]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_map_scale9_shape_commands(out: *mut FfiVecHandle<flight_sdk::ShapeCommandToken>, source: *const FfiVecHandle<flight_sdk::ShapeCommandToken>, mapper: *const flight_sdk::ShapeScale9Mapper) {
+pub unsafe extern "C" fn flight_map_scale9_shape_commands(out: *mut FfiVecHandle<flight_sdk::ShapeCommandToken>, source: *const FfiVecHandle<flight_sdk::ShapeCommandToken>, mapper: *const flight_sdk::ShapeScale9Mapper, state: *const std::ffi::c_void) {
     let Some(mapper) = (unsafe { mapper.as_ref() }) else { return; };
+    let state = unsafe { (state as *const flight_sdk::Ref<flight_sdk::ShapeBoundsState>).as_ref() };
     if unsafe { ffi_vec_shape_command_token_values_ref(source) }.is_none() { return; }
     if out.cast_const() == source {
         let Some(values) = (unsafe { ffi_vec_shape_command_token_values(out) }) else { return; };
         let snapshot = values.clone();
-        flight_sdk::map_scale9_shape_commands(values, snapshot.as_slice(), mapper, None);
+        flight_sdk::map_scale9_shape_commands(values, snapshot.as_slice(), mapper, state);
         return;
     }
     let Some(source_values) = (unsafe { ffi_vec_shape_command_token_values_ref(source) }) else { return; };
     let Some(out_values) = (unsafe { ffi_vec_shape_command_token_values(out) }) else { return; };
-    flight_sdk::map_scale9_shape_commands(out_values, source_values.as_slice(), mapper, None);
+    flight_sdk::map_scale9_shape_commands(out_values, source_values.as_slice(), mapper, state);
 }
 "#;
 

@@ -79,6 +79,19 @@ static bool args_are(void *commands, const char *name, const double *expected, s
   return true;
 }
 
+/* Copies the vertices of the first drawTriangles command into out; false when absent. */
+static bool triangle_vertices(void *commands, double *out, size_t count) {
+  size_t index = find_command(commands, "drawTriangles");
+  if (index == SIZE_MAX) {
+    return false;
+  }
+  void *numbers = flight_get_shape_command_token_numbers(flight_vec_shape_command_token_get(commands, index + 2));
+  size_t length = 0;
+  bool read = flight_get_shape_command_numbers_values(numbers, out, count, &length);
+  flight_free_shape_command_numbers(numbers);
+  return read && length == count;
+}
+
 /* Writes a command's end into end and returns whether it is geometry. */
 static bool end_of(void *end, void *commands, const char *name) {
   size_t index = find_command(commands, name);
@@ -113,14 +126,14 @@ int main(void) {
   flight_free_rectangle(grid);
   flight_free_rectangle(bounds);
   check(values != NULL, "a mapper snapshots its rectangles");
-  flight_map_scale9_shape_commands(mapped, source, values);
+  flight_map_scale9_shape_commands(mapped, source, values, NULL);
   const double grid_line[] = {55.0, 5.0};
   const double grid_rect[] = {5.0, 2.5, 16.25, 2.5};
   check(args_are(mapped, "lineTo", grid_line, 2) && args_are(mapped, "drawRectangle", grid_rect, 4),
         "grid mapping preserves corners and collapses a narrow centre");
   flight_free_shape_scale9_mapper(values);
 
-  flight_map_scale9_shape_commands(mapped, source, mapper);
+  flight_map_scale9_shape_commands(mapped, source, mapper, NULL);
   check(probe.calls > 0, "the C functions map the coordinates");
   check(flight_vec_shape_command_token_len(mapped) == flight_vec_shape_command_token_len(source),
         "mapping keeps the token stream's shape");
@@ -159,18 +172,41 @@ int main(void) {
         "NULL ends and names are refused");
 
   /* In place: the same list is both source and destination. */
-  flight_map_scale9_shape_commands(source, source, mapper);
+  flight_map_scale9_shape_commands(source, source, mapper, NULL);
   check(args_are(source, "moveTo", moved, 2) && args_are(source, "drawRectangle", rectangle, 4),
         "mapping a list onto itself maps it in place");
 
   int calls = probe.calls;
-  flight_map_scale9_shape_commands(mapped, source, NULL);
+  flight_map_scale9_shape_commands(mapped, source, NULL, NULL);
   void *wrong_family = flight_vec_u8_create();
-  flight_map_scale9_shape_commands(wrong_family, source, mapper);
-  flight_map_scale9_shape_commands(mapped, wrong_family, mapper);
+  flight_map_scale9_shape_commands(wrong_family, source, mapper, NULL);
+  flight_map_scale9_shape_commands(mapped, wrong_family, mapper, NULL);
   check(probe.calls == calls && args_are(mapped, "moveTo", moved, 2),
         "a NULL mapper or another list family changes nothing");
   flight_vec_u8_free(wrong_family);
+
+  /* Registered rules run from C: the triangle read path registered on a bounds state remaps its
+   * vertices when that state is passed, and is left alone without one. */
+  FlightNode *triangles = flight_create_shape();
+  const double vertices[] = {0.0, 0.0, 100.0, 0.0, 0.0, 100.0};
+  flight_append_shape_draw_triangles(triangles, (void *)vertices, 6, NULL, 0, NULL, 0, -1);
+  void *triangle_source = flight_get_shape_commands(triangles);
+  void *registry = flight_create_shape_bounds_state();
+  flight_register_shape_draw_triangles(registry);
+  void *triangle_mapped = flight_vec_shape_command_token_create();
+  double read[6] = {0};
+  flight_map_scale9_shape_commands(triangle_mapped, triangle_source, mapper, NULL);
+  check(triangle_vertices(triangle_mapped, read, 6) && near(read[2], 100.0) && near(read[5], 100.0),
+        "without a registry triangle vertices keep their coordinates");
+  flight_map_scale9_shape_commands(triangle_source, triangle_source, mapper, registry);
+  const double expected[] = {1.0, 0.0, 201.0, 0.0, 1.0, 300.0};
+  check(triangle_vertices(triangle_source, read, 6) && near(read[0], expected[0]) &&
+            near(read[2], expected[2]) && near(read[5], expected[5]),
+        "a registered rule maps triangle vertices in place");
+  flight_vec_shape_command_token_free(triangle_mapped);
+  flight_vec_shape_command_token_free(triangle_source);
+  flight_free_shape_bounds_state_ref(registry);
+  flight_free_node(triangles);
 
   flight_free_shape_geometry_end(end);
   flight_free_node(copy);
