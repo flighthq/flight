@@ -4,7 +4,6 @@ use std::any::Any;
 
 use flight_entity::EntityRuntimeSlot;
 
-use crate::slot::count_live_slots;
 use crate::{Signal, emit_signal, emit_signal_safe};
 
 /// A borrow-scoped, type-erased signal payload.
@@ -50,15 +49,6 @@ pub fn emit_erased_signal_safe<T: 'static>(
     };
     emit_signal_safe(signal, payload);
     return true;
-}
-
-/// Returns the number of live slot registrations on a native signal handle.
-///
-/// A once slot is no longer counted while its callback is running, and a slot disconnected during
-/// dispatch is not counted even though its tombstone remains until the outermost emission ends.
-pub fn get_signal_slot_count<T>(signal: &Signal<T>) -> usize {
-    let state = signal.data.read().unwrap();
-    return state.as_ref().map_or(0, count_live_slots);
 }
 
 /// Retains a native alias of a signal for an owner-backed handle.

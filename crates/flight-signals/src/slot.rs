@@ -145,6 +145,15 @@ pub fn disconnect_signal<T>(signal: &Signal<T>, id: SlotId) {
     drop(removed);
 }
 
+/// Returns the number of live slot registrations on `signal`.
+///
+/// A once slot is no longer counted while its callback is running, and a slot disconnected during
+/// dispatch is not counted even though its tombstone remains until the outermost emission ends.
+pub fn get_signal_slot_count<T>(signal: &Signal<T>) -> usize {
+    let state = signal.data.read().unwrap();
+    return state.as_ref().map_or(0, count_live_slots);
+}
+
 pub fn has_signal_slots<T>(signal: &Signal<T>) -> bool {
     let state = signal.data.read().unwrap();
     let Some(signal_data) = state.as_ref() else {
