@@ -109,6 +109,8 @@ pub struct WinitHostOptions {
     pub visible: bool,
     /// Whether the window opens with native chrome (title bar and border).
     pub frame: bool,
+    /// Request a window with per-pixel alpha.
+    pub transparent: bool,
     /// Which graphics adapter to prefer when several can present to the window. A preference is a
     /// hint: the platform still chooses, and the chosen adapter is reported by
     /// [`get_winit_host_adapter_name`] and [`get_winit_host_adapter_backend`].
@@ -169,7 +171,7 @@ struct WinitCanvasContext {
 struct GpuResources {
     _instance: wgpu::Instance,
     _adapter: wgpu::Adapter,
-    alpha_modes: Vec<wgpu::CompositeAlphaMode>,
+    transparent: bool,
     // Caller copies and presented capture both need COPY_SRC across surface reconfiguration.
     screen_copy_enabled: AtomicBool,
     usages: wgpu::TextureUsages,
@@ -201,7 +203,7 @@ struct WindowIdentity;
 struct NativeGpu {
     instance: wgpu::Instance,
     adapter: wgpu::Adapter,
-    alpha_modes: Vec<wgpu::CompositeAlphaMode>,
+    transparent: bool,
     usages: wgpu::TextureUsages,
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
@@ -457,7 +459,7 @@ fn create_gpu_resources(
         GpuResources {
             _instance: native.instance,
             _adapter: native.adapter,
-            alpha_modes: native.alpha_modes,
+            transparent: native.transparent,
             screen_copy_enabled: AtomicBool::new(false),
             usages: native.usages,
             configuration: Mutex::new(native.configuration),
@@ -659,6 +661,7 @@ fn create_lifecycle_capability(state: &Arc<ProviderState>) -> HostLifecycleCapab
 fn create_native_gpu(
     window: Arc<Window>,
     power_preference: WinitHostPowerPreference,
+    transparent: bool,
 ) -> Result<NativeGpu, WinitHostFailure> {
     let instance = wgpu::Instance::default();
     let surface = instance
@@ -698,7 +701,7 @@ fn create_native_gpu(
     // configuration, so it has to keep the display sync the SDK's own attachment asks for.
     configuration.present_mode = wgpu::PresentMode::Fifo;
     let capabilities = surface.get_capabilities(&adapter);
-    configuration.alpha_mode = get_opaque_window_composite_alpha_mode(&capabilities.alpha_modes)
+    configuration.alpha_mode = window_alpha_mode(&capabilities.alpha_modes, transparent)
         .ok_or_else(|| {
             failure(
                 WinitHostFailureKind::Surface,
@@ -719,7 +722,7 @@ fn create_native_gpu(
     return Ok(NativeGpu {
         instance,
         adapter,
-        alpha_modes: capabilities.alpha_modes,
+        transparent,
         usages: capabilities.usages,
         surface,
         device,
@@ -1301,6 +1304,7 @@ fn window_attributes(options: &WinitHostOptions) -> WindowAttributes {
             options.width.max(1.0),
             options.height.max(1.0),
         ))
+        .with_transparent(options.transparent)
         .with_visible(options.visible)
         .with_decorations(options.frame);
 }
@@ -1315,12 +1319,27 @@ fn create_host_for_window(
     // The source and native-window handles carry an identity token, never the window itself, so a
     // retained handle cannot keep the native window alive past destroy.
     let source_handle: Arc<dyn Any + Send + Sync> = Arc::new(WindowIdentity);
-    let native_gpu = create_native_gpu(window.clone(), options.power_preference)?;
+    let native_gpu = create_native_gpu(
+        window.clone(),
+        options.power_preference,
+        options.transparent,
+    )?;
     let adapter_info = native_gpu.adapter.get_info();
     let size = window.inner_size();
     let window_id = window.id();
     #[cfg(target_os = "linux")]
     let x11 = x11_window_state::observe_x11_window(&window);
+    #[cfg(target_os = "linux")]
+    if options.transparent
+        && x11
+            .as_ref()
+            .is_some_and(|observer| !observer.has_alpha_visual())
+    {
+        return Err(failure(
+            WinitHostFailureKind::Surface,
+            "X11 did not provide a transparent visual",
+        ));
+    }
     let created_thread = std::thread::current().id();
     let state = Arc::new_cyclic(|weak: &Weak<ProviderState>| {
         let (gpu, surface) = create_gpu_resources(provider.clone(), native_gpu, weak.clone());
@@ -1470,6 +1489,7 @@ pub fn create_winit_host_options(
         height,
         visible,
         frame: true,
+        transparent: false,
         power_preference: WinitHostPowerPreference::None,
     };
 }
@@ -1621,9 +1641,20 @@ fn failure(kind: WinitHostFailureKind, message: impl ToString) -> WinitHostFailu
 }
 
 /// Borrows the frame scheduling capability.
-// The host creates its window opaque, so nothing lies behind the surface to blend with. A
-// premultiplied request (the screen target's default, matching a page canvas) would otherwise let the
-// compositor show the desktop through every pixel whose alpha is below one.
+// Select the native window alpha mode once. Canvas reconfiguration retains it.
+fn window_alpha_mode(
+    supported: &[wgpu::CompositeAlphaMode],
+    transparent: bool,
+) -> Option<wgpu::CompositeAlphaMode> {
+    if transparent {
+        use wgpu::CompositeAlphaMode::{Inherit, PostMultiplied, PreMultiplied};
+        return [PreMultiplied, PostMultiplied, Inherit]
+            .into_iter()
+            .find(|mode| supported.contains(mode));
+    }
+    get_opaque_window_composite_alpha_mode(supported)
+}
+
 fn get_opaque_window_composite_alpha_mode(
     supported: &[wgpu::CompositeAlphaMode],
 ) -> Option<wgpu::CompositeAlphaMode> {
@@ -2202,6 +2233,7 @@ impl Default for WinitHostOptions {
             height: 600.0,
             visible: true,
             frame: true,
+            transparent: false,
             power_preference: WinitHostPowerPreference::None,
         };
     }
@@ -2340,10 +2372,6 @@ impl ProviderState {
         configuration.format = canvas.format;
         configuration.width = canvas.width.max(1);
         configuration.height = canvas.height.max(1);
-        let Some(alpha_mode) = get_opaque_window_composite_alpha_mode(&self.gpu.alpha_modes) else {
-            return false;
-        };
-        configuration.alpha_mode = alpha_mode;
         configuration.present_mode = wgpu::PresentMode::Fifo;
         configuration.desired_maximum_frame_latency = 2;
         configuration.view_formats.clear();
@@ -2356,11 +2384,7 @@ impl ProviderState {
         let Some(surface) = self.surface() else {
             return false;
         };
-        let Some(alpha_mode) = get_opaque_window_composite_alpha_mode(&self.gpu.alpha_modes) else {
-            return false;
-        };
-        let mut configuration = self.gpu.configuration.lock().unwrap();
-        configuration.alpha_mode = alpha_mode;
+        let configuration = self.gpu.configuration.lock().unwrap();
         surface.configure(&self.gpu.native.device, &configuration);
         return true;
     }
@@ -3231,3 +3255,9 @@ pub mod android;
 
 #[cfg(any(target_os = "android", test))]
 mod android_capabilities;
+
+/// Whether the live window was configured with a compositing alpha mode.
+pub fn is_winit_host_transparent(host: &WinitHost) -> bool {
+    let state = &host.application.state;
+    state.alive.load(Ordering::Acquire) && state.gpu.transparent
+}

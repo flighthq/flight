@@ -11,6 +11,7 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
     c_handle: "FlightWinitHost",
     lowerings: &[
         ("create_winit_host", "flight_create_winit_host"),
+        ("is_winit_host_transparent", "flight_is_winit_host_transparent"),
         (
             "get_winit_preferred_locale",
             "flight_get_winit_preferred_locale",
@@ -474,6 +475,8 @@ pub(crate) fn generate() -> HostSection {
             "flight_request_winit_host_pointer_lock",
             "flight_poll_winit_host_pointer_lock",
             "flight_is_winit_host_pointer_lock_pending",
+            "flight_create_winit_native_window_with_transparency",
+            "flight_create_winit_host_with_transparency",
             "flight_set_winit_host_display_keep_awake",
         ])
         .collect();

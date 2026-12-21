@@ -345,6 +345,24 @@ pub unsafe extern "C" fn flight_create_winit_native_window(
     power_preference: u32,
     out_error: *mut *mut std::ffi::c_char,
 ) -> *mut FfiNativeWindowHandle {
+    unsafe { flight_create_winit_native_window_with_transparency(event_loop, title, width, height, visible, false, power_preference, out_error) }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|The transparent flag requests per-pixel alpha. Creates one winit WGPU window as a direct child of a winit native event loop on the OS main thread. title is borrowed UTF-8 and NULL selects Flight. Dimensions are nonzero logical pixels. power_preference is 0 none, 1 low power or 2 high performance. Flight owns the native window and WGPU presentation state, starts no thread and presents only through existing Flight surface/render-target APIs. On failure returns NULL and writes an owned diagnostic through optional out_error; release it with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_native_window|FfiNativeWindowHandle"]
+#[doc = "flight-ffi nullable|title,out_error"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_winit_native_window_with_transparency(
+    event_loop: *mut FfiNativeEventLoopHandle,
+    title: *const std::ffi::c_char,
+    width: u32,
+    height: u32,
+    visible: bool,
+    transparent: bool,
+    power_preference: u32,
+    out_error: *mut *mut std::ffi::c_char,
+) -> *mut FfiNativeWindowHandle {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if !ffi_native_event_loop_accepts(event_loop, FfiNativeBackendKind::Winit) {
             return Err(FfiWindowFailure::local("event-loop", "the winit native event loop is invalid, busy or wrong-thread"));
@@ -366,6 +384,7 @@ pub unsafe extern "C" fn flight_create_winit_native_window(
                 .map_err(|_| FfiWindowFailure::local("options", "winit native-window title is not UTF-8"))?)
         };
         let options = flight_host_winit::WinitHostOptions {
+            transparent,
             power_preference: preference,
             ..flight_host_winit::create_winit_window_options(
                 title,
@@ -399,18 +418,34 @@ pub unsafe extern "C" fn flight_create_winit_host(
     visible: bool,
     power_preference: u32,
 ) -> *mut FfiWinitHostHandle {
+    unsafe { flight_create_winit_host_with_transparency(title, width, height, visible, false, power_preference) }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|The transparent flag requests per-pixel alpha. Creates a native wgpu window on the OS main thread. title is borrowed UTF-8 and NULL selects Flight. Dimensions are nonzero logical pixels. power_preference is a WinitHostPowerPreference: 0 none, 1 low power, 2 high performance; it is a hint, and flight_get_winit_host_adapter_name reports the adapter chosen. Returns NULL on invalid options or unavailable window or adapter. This is an opaque creator-thread token. Winit supports one event loop per process."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_winit_host|FfiWinitHostHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_winit_host_with_transparency(
+    title: *const std::ffi::c_char,
+    width: u32,
+    height: u32,
+    visible: bool,
+    transparent: bool,
+    power_preference: u32,
+) -> *mut FfiWinitHostHandle {
     return ffi_winit_operation(|| {
         let event_loop = unsafe { flight_create_winit_native_event_loop() };
         if event_loop.is_null() {
             return None;
         }
         let window = unsafe {
-            flight_create_winit_native_window(
+            flight_create_winit_native_window_with_transparency(
                 event_loop,
                 title,
                 width,
                 height,
                 visible,
+                transparent,
                 power_preference,
                 std::ptr::null_mut(),
             )
@@ -1077,4 +1112,11 @@ pub unsafe extern "C" fn flight_read_winit_host_presented_frame(
 pub unsafe extern "C" fn flight_get_winit_preferred_locale(index: u32) -> *mut std::ffi::c_char {
     flight_host_winit::get_winit_preferred_locale(index)
         .map_or(std::ptr::null_mut(), |value| ffi_native_owned_string(&value))
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|True for a live host configured for per-pixel transparency. False for opaque, unavailable or wrong-thread hosts."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_is_winit_host_transparent(host: *mut FfiWinitHostHandle) -> bool {
+    unsafe { flight_is_native_window_transparent(ffi_winit_pointer_window(host)) }
 }

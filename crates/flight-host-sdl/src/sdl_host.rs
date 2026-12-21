@@ -124,6 +124,8 @@ pub struct SdlHostOptions {
     pub visible: bool,
     /// Whether the window opens with native chrome (title bar and border).
     pub frame: bool,
+    /// Request a window with per-pixel alpha.
+    pub transparent: bool,
     pub render_backend: SdlHostRenderBackend,
     pub gl_context_options: Option<GlContextOptions>,
     /// Additional SDL GameControllerDB mapping rows applied before devices are enumerated.
@@ -278,7 +280,6 @@ struct SdlWgpuSurfaceOwner {
 #[derive(Clone)]
 struct SdlWgpuShared {
     owner: Weak<SdlWgpuSurfaceOwner>,
-    alpha_modes: Vec<wgpu::CompositeAlphaMode>,
     configuration: Arc<Mutex<wgpu::SurfaceConfiguration>>,
     native: WgpuNativeDevice,
     device: WgpuDevice,
@@ -295,7 +296,6 @@ struct SdlWgpuNativeResources {
 
 struct SdlWgpuCanvasContext {
     owner: Weak<SdlWgpuSurfaceOwner>,
-    alpha_modes: Vec<wgpu::CompositeAlphaMode>,
     configuration: Arc<Mutex<wgpu::SurfaceConfiguration>>,
     alive: Arc<AtomicBool>,
     creator_thread: ThreadId,
@@ -719,6 +719,7 @@ fn create_gpu_resources(
     provider: ProviderRef,
     alive: Arc<AtomicBool>,
     window: &Window,
+    transparent: bool,
 ) -> Result<SdlWgpuNativeResources, SdlHostFailure> {
     let instance = wgpu::Instance::default();
     let surface = create_sdl_presentation_surface(&instance, window)?;
@@ -752,9 +753,13 @@ fn create_gpu_resources(
     // configuration, so it has to keep the display sync the SDK's own attachment asks for.
     configuration.present_mode = wgpu::PresentMode::Fifo;
     let capabilities = surface.get_capabilities(&adapter);
-    if let Some(alpha_mode) = get_opaque_window_composite_alpha_mode(&capabilities.alpha_modes) {
-        configuration.alpha_mode = alpha_mode;
-    }
+    configuration.alpha_mode = window_alpha_mode(&capabilities.alpha_modes, transparent)
+        .ok_or_else(|| {
+            failure(
+                SdlHostFailureKind::Surface,
+                "no supported surface alpha mode",
+            )
+        })?;
     if configuration.format.is_srgb()
         && let Some(format) = capabilities
             .formats
@@ -779,7 +784,6 @@ fn create_gpu_resources(
     };
     let canvas: Arc<dyn WgpuCanvasContext> = Arc::new(SdlWgpuCanvasContext {
         owner: Arc::downgrade(&owner),
-        alpha_modes: capabilities.alpha_modes.clone(),
         configuration: configuration.clone(),
         alive: alive.clone(),
         creator_thread: std::thread::current().id(),
@@ -787,7 +791,6 @@ fn create_gpu_resources(
     let context = create_wgpu_surface_context(provider, canvas);
     let shared = SdlWgpuShared {
         owner: Arc::downgrade(&owner),
-        alpha_modes: capabilities.alpha_modes,
         configuration,
         native,
         device,
@@ -1234,8 +1237,13 @@ fn create_sdl_window_host(
     let mut gl_request_srgb = true;
     let mut gl_reset_requested = false;
     if options.render_backend == SdlHostRenderBackend::Gl {
-        gl_reset_requested =
-            configure_gl_attributes(&video, options.gl_context_options.as_ref(), true, true);
+        gl_reset_requested = configure_gl_attributes(
+            &video,
+            options.transparent,
+            options.gl_context_options.as_ref(),
+            true,
+            true,
+        );
     }
     let mut builder = video.window(
         &options.title,
@@ -1257,7 +1265,10 @@ fn create_sdl_window_host(
             builder.metal_view();
         }
     }
-    let mut window_result = builder.build();
+    if options.transparent {
+        builder.set_flags(builder.flags() | sdl3::video::WindowFlags::TRANSPARENT);
+    }
+    let mut window_result = build_window(&builder, options.transparent);
     if options.render_backend == SdlHostRenderBackend::Gl
         && gl_request_srgb
         && window_result
@@ -1270,11 +1281,12 @@ fn create_sdl_window_host(
         gl_request_srgb = false;
         gl_reset_requested = configure_gl_attributes(
             &video,
+            options.transparent,
             options.gl_context_options.as_ref(),
             gl_request_srgb,
             gl_reset_requested,
         );
-        window_result = builder.build();
+        window_result = build_window(&builder, options.transparent);
     }
     if options.render_backend == SdlHostRenderBackend::Gl
         && gl_reset_requested
@@ -1286,11 +1298,12 @@ fn create_sdl_window_host(
         gl_reset_requested = false;
         configure_gl_attributes(
             &video,
+            options.transparent,
             options.gl_context_options.as_ref(),
             gl_request_srgb,
             false,
         );
-        window_result = builder.build();
+        window_result = build_window(&builder, options.transparent);
     }
     if options.render_backend == SdlHostRenderBackend::Gl
         && gl_request_srgb
@@ -1304,11 +1317,12 @@ fn create_sdl_window_host(
         gl_request_srgb = false;
         configure_gl_attributes(
             &video,
+            options.transparent,
             options.gl_context_options.as_ref(),
             gl_request_srgb,
             false,
         );
-        window_result = builder.build();
+        window_result = build_window(&builder, options.transparent);
     }
     let window = window_result.map_err(|error| failure(SdlHostFailureKind::Window, error))?;
 
@@ -1326,6 +1340,7 @@ fn create_sdl_window_host(
                 gl_reset_requested = false;
                 configure_gl_attributes(
                     &video,
+                    options.transparent,
                     options.gl_context_options.as_ref(),
                     gl_request_srgb,
                     false,
@@ -1353,6 +1368,7 @@ fn create_sdl_window_host(
                 provider.clone(),
                 alive.clone(),
                 &window,
+                options.transparent,
             )?),
         ),
     };
@@ -1562,6 +1578,7 @@ pub fn create_sdl_host_options(
         height,
         visible,
         frame: true,
+        transparent: false,
         render_backend,
         gl_context_options: None,
         gamepad_mappings: Vec::new(),
@@ -2068,6 +2085,7 @@ fn attach_input(state: Arc<ProviderState>, kind: InputAttachmentKind) -> InputIn
 
 fn configure_gl_attributes(
     video: &VideoSubsystem,
+    transparent: bool,
     options: Option<&GlContextOptions>,
     request_srgb: bool,
     request_reset_notification: bool,
@@ -2077,9 +2095,10 @@ fn configure_gl_attributes(
         .and_then(|options| options.antialias)
         .or_else(|| attributes.and_then(|attributes| attributes.antialias))
         .unwrap_or(false);
-    let alpha = attributes
-        .and_then(|attributes| attributes.alpha)
-        .unwrap_or(false);
+    let alpha = transparent
+        || attributes
+            .and_then(|attributes| attributes.alpha)
+            .unwrap_or(false);
     let depth = attributes
         .and_then(|attributes| attributes.depth)
         .unwrap_or(true);
@@ -2938,6 +2957,7 @@ pub fn restore_sdl_host_gl_context(host: &mut SdlHost) -> Result<(), SdlHostFail
     let video = host.native.video.as_ref().unwrap();
     configure_gl_attributes(
         video,
+        is_sdl_host_transparent(host),
         host.state.gl_options.as_ref(),
         host.native.gl_request_srgb,
         host.native.gl_reset_requested,
@@ -3142,9 +3162,20 @@ fn poll_sdl_host_gl_context_loss(host: &SdlHost) {
     }
 }
 
-// The host creates its window opaque, so nothing lies behind the surface to blend with. A
-// premultiplied request (the screen target's default, matching a page canvas) would otherwise let
-// the compositor show the desktop through every pixel whose alpha is below one.
+// Select the native window alpha mode once. Canvas reconfiguration retains it.
+fn window_alpha_mode(
+    supported: &[wgpu::CompositeAlphaMode],
+    transparent: bool,
+) -> Option<wgpu::CompositeAlphaMode> {
+    if transparent {
+        use wgpu::CompositeAlphaMode::{Inherit, PostMultiplied, PreMultiplied};
+        return [PreMultiplied, PostMultiplied, Inherit]
+            .into_iter()
+            .find(|mode| supported.contains(mode));
+    }
+    get_opaque_window_composite_alpha_mode(supported)
+}
+
 fn get_opaque_window_composite_alpha_mode(
     supported: &[wgpu::CompositeAlphaMode],
 ) -> Option<wgpu::CompositeAlphaMode> {
@@ -3168,6 +3199,7 @@ impl Default for SdlHostOptions {
             height: 600.0,
             visible: true,
             frame: true,
+            transparent: false,
             render_backend: SdlHostRenderBackend::Wgpu,
             gl_context_options: None,
             gamepad_mappings: Vec::new(),
@@ -3231,10 +3263,6 @@ impl WgpuCanvasContext for SdlWgpuCanvasContext {
         configuration.format = canvas.format;
         configuration.width = canvas.width.max(1);
         configuration.height = canvas.height.max(1);
-        let Some(alpha_mode) = get_opaque_window_composite_alpha_mode(&self.alpha_modes) else {
-            return;
-        };
-        configuration.alpha_mode = alpha_mode;
         configuration.present_mode = wgpu::PresentMode::Fifo;
         configuration.desired_maximum_frame_latency = 2;
         configuration.view_formats.clear();
@@ -3314,11 +3342,7 @@ impl ProviderState {
         let Some(owner) = gpu.owner.upgrade() else {
             return false;
         };
-        let Some(alpha_mode) = get_opaque_window_composite_alpha_mode(&gpu.alpha_modes) else {
-            return false;
-        };
-        let mut configuration = gpu.configuration.lock().unwrap();
-        configuration.alpha_mode = alpha_mode;
+        let configuration = gpu.configuration.lock().unwrap();
         let slot = owner.surface.lock().unwrap();
         let Some(surface) = slot.as_ref() else {
             return false;
@@ -3500,11 +3524,7 @@ impl SdlNativeState {
         if !caps.formats.contains(&configuration.format)
             || !caps.usages.contains(configuration.usage)
             || !caps.present_modes.contains(&configuration.present_mode)
-            || !gpu
-                .shared
-                .alpha_modes
-                .iter()
-                .all(|mode| caps.alpha_modes.contains(mode))
+            || !caps.alpha_modes.contains(&configuration.alpha_mode)
         {
             return Err(failure(
                 SdlHostFailureKind::Surface,
@@ -4855,4 +4875,36 @@ enum TouchPhase {
     Down,
     Move,
     Up,
+}
+
+/// Whether SDL retained the transparent flag for this live window.
+pub fn is_sdl_host_transparent(host: &SdlHost) -> bool {
+    host.state
+        .window_flag(sdl3::sys::video::SDL_WINDOW_TRANSPARENT)
+        == Some(true)
+}
+
+fn build_window(
+    builder: &sdl3::video::WindowBuilder,
+    transparent: bool,
+) -> Result<Window, sdl3::video::WindowBuildError> {
+    if !transparent {
+        return builder.build();
+    }
+    // SDL reads this process-wide hint synchronously while creating the X11 window.
+    const HINT: &str = "SDL_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR";
+    let previous = sdl3::hint::get(HINT);
+    sdl3::hint::set_with_priority(HINT, "0", &sdl3::hint::Hint::Override);
+    let result = builder.build();
+    unsafe {
+        sdl3::sys::hints::SDL_ResetHint(
+            sdl3::sys::hints::SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR,
+        );
+    }
+    if let Some(previous) = previous
+        && sdl3::hint::get(HINT).as_ref() != Some(&previous)
+    {
+        sdl3::hint::set_with_priority(HINT, &previous, &sdl3::hint::Hint::Override);
+    }
+    result
 }

@@ -35,10 +35,18 @@ fn main() {
         "a single-call host must not claim SDL while a shared loop is live"
     );
 
-    let mut first = create_sdl_event_loop_host(&event_loop, &window_options("Flight SDL first"))
+    let mut options = window_options("Flight SDL first");
+    options.transparent = true;
+    let hint = "SDL_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR";
+    let previous = sdl3::hint::get(hint);
+    let mut first = create_sdl_event_loop_host(&event_loop, &options)
         .unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(sdl3::hint::get(hint), previous);
     let mut second = create_sdl_event_loop_host(&event_loop, &window_options("Flight SDL second"))
         .unwrap_or_else(|failure| panic!("{failure}"));
+    assert!(is_sdl_host_transparent(&first));
+    assert!(!is_sdl_host_transparent(&second));
+    assert_eq!(render_frames(&mut first, [0.0, 0.0, 0.0, 0.4])[3], 102);
     let first_id = sdl_window_id("Flight SDL first");
     let second_id = sdl_window_id("Flight SDL second");
     assert_ne!(first_id, second_id);

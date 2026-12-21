@@ -109,6 +109,7 @@ int main(void) {
   void *second_options =
       flight_create_sdl_host_options("flight-ffi shared second", WIDTH, HEIGHT, true);
   CHECK(first_options != NULL && second_options != NULL);
+  CHECK(flight_set_sdl_host_options_transparent(first_options, true));
   FlightSdlGlHost *first = flight_create_sdl_host_on_native_event_loop(event_loop, first_options);
   if (first == NULL) {
     char *reason = flight_explain_sdl_host_failure();
@@ -121,6 +122,8 @@ int main(void) {
   flight_free_sdl_host_options(first_options);
   flight_free_sdl_host_options(second_options);
   CHECK(second != NULL && second != first);
+  CHECK(flight_is_sdl_host_transparent(first));
+  CHECK(!flight_is_sdl_host_transparent(second));
   void *first_rumble = flight_get_sdl_host_gamepad_rumble_capability(first);
   CHECK(first_rumble != NULL);
   void *second_rumble = flight_get_sdl_host_gamepad_rumble_capability(second);

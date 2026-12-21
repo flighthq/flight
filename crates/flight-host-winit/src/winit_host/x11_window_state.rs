@@ -199,6 +199,14 @@ fn report_mapping(state: &ProviderState, shown: bool) {
 }
 
 impl X11WindowState {
+    pub(super) fn has_alpha_visual(&self) -> bool {
+        self.connection
+            .get_geometry(self.id)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+            .is_some_and(|geometry| geometry.depth == 32)
+    }
+
     // ICCCM WM_STATE is a pair: the state followed by an icon window ID.
     // A missing property means withdrawn or unmanaged. The EWMH hidden hint
     // alone does not establish that the manager iconified this window.

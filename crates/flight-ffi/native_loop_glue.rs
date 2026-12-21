@@ -721,3 +721,20 @@ pub unsafe extern "C" fn flight_get_native_window_creation_failure_platform_mess
     let failure = unsafe { &*owner }.failure.borrow();
     failure.as_ref().map_or(std::ptr::null_mut(), |f| ffi_native_owned_string(&f.platform_message))
 }
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|True for a live native window configured for per-pixel transparency. False for opaque, unavailable or wrong-thread windows."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_is_native_window_transparent(window: *const FfiNativeWindowHandle) -> bool {
+    let Some(pointer) = ffi_native_window_pointer(window) else { return false; };
+    let Some(owner) = (unsafe { pointer.as_ref() }) else { return false; };
+    #[cfg(feature = "host-sdl")]
+    if let Some(host) = native_loop::borrow_sdl_native_window(&owner.window) {
+        return flight_host_sdl::is_sdl_host_transparent(&host);
+    }
+    #[cfg(feature = "host-winit")]
+    if let Some(host) = native_loop::borrow_winit_native_window(&owner.window) {
+        return flight_host_winit::is_winit_host_transparent(&host);
+    }
+    false
+}

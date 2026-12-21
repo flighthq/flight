@@ -183,6 +183,7 @@ const NATIVE_LOOP_FEATURE: HostFeature = HostFeature {
 
 const NATIVE_LOOP_SURFACE: &[&str] = &[
     "flight_get_native_window_descriptor",
+    "flight_is_native_window_transparent",
     "flight_pump_native_event_loop",
     "flight_request_native_event_loop_exit",
     "flight_request_native_window_exit",
@@ -395,6 +396,7 @@ const SDL_FEATURE: HostFeature = HostFeature {
         // tears it down through these.
         ("create_sdl_host_gl_context", "flight_create_sdl_host"),
         ("create_sdl_host_options", "flight_create_sdl_host_options"),
+        ("is_sdl_host_transparent", "flight_is_sdl_host_transparent"),
         ("destroy_sdl_host", "flight_destroy_sdl_host"),
         ("destroy_sdl_host_gl_context", "flight_destroy_sdl_host"),
         (
@@ -774,6 +776,9 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_request_sdl_host_pointer_lock",
     "flight_poll_sdl_host_pointer_lock",
     "flight_is_sdl_host_pointer_lock_pending",
+    "flight_is_sdl_host_transparent",
+    "flight_set_sdl_host_options_transparent",
+    "flight_create_sdl_native_wgpu_window_with_transparency",
     "flight_get_sdl_host_app_path_capability",
     "flight_get_sdl_host_power_capabilities",
     "flight_get_sdl_host_power_keep_awake_capability",

@@ -38,7 +38,8 @@ static const struct timespec delay = {0, 10000000};
 static FlightNativeWindow *open_window(FlightNativeEventLoop *event_loop, const char *title) {
   char *error = NULL;
   FlightNativeWindow *window =
-      flight_create_winit_native_window(event_loop, title, 64u, 48u, true, 0u, &error);
+      flight_create_winit_native_window_with_transparency(
+          event_loop, title, 64u, 48u, true, strcmp(title, FIRST) == 0, 0u, &error);
   if (window == NULL) {
     fprintf(stderr, "winit native window %s failed: %s\n", title,
             error == NULL ? "no reason" : error);
@@ -127,6 +128,8 @@ int main(void) {
   flight_free_string(stage);
   FlightNativeWindow *second = open_window(event_loop, SECOND);
   CHECK(first != NULL && second != NULL && first != second);
+  CHECK(flight_is_native_window_transparent(first));
+  CHECK(!flight_is_native_window_transparent(second));
   /* A second loop cannot claim this backend. Its raw error belongs only to that loop. */
   FlightNativeEventLoop *other = flight_create_winit_native_event_loop();
   CHECK(other != NULL);

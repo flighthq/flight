@@ -756,6 +756,7 @@ fn main() {
             height: 120.0,
             visible: false,
             frame: true,
+            transparent: false,
             render_backend: SdlHostRenderBackend::Wgpu,
             gl_context_options: None,
             gamepad_mappings: Vec::new(),

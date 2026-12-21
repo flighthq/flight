@@ -287,12 +287,13 @@ fn ffi_create_sdl_wgpu_window(
         .expect("replacing NUL makes the SDL title representable");
     let mut error = std::ptr::null_mut();
     let window = unsafe {
-        flight_create_sdl_native_wgpu_window(
+        flight_create_sdl_native_wgpu_window_with_transparency(
             event_loop,
             title.as_ptr(),
             options.width,
             options.height,
             options.visible,
+            options.transparent,
             &mut error,
         )
     };
@@ -694,15 +695,33 @@ pub unsafe extern "C" fn flight_create_sdl_native_wgpu_window(
     visible: bool,
     out_error: *mut *mut std::ffi::c_char,
 ) -> *mut FfiNativeWindowHandle {
+    unsafe { flight_create_sdl_native_wgpu_window_with_transparency(event_loop, title, width, height, visible, false, out_error) }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|The transparent flag requests per-pixel alpha. Creates one SDL WGPU window as a direct child of an SDL native event loop. Title is borrowed UTF-8; NULL or invalid UTF-8 selects an empty title. Dimensions are finite positive logical pixels. The loop and window remain creator-thread confined. Flight owns the SDL window and WGPU presentation state, starts no thread and presents only through the existing Flight surface/render-target APIs. On failure returns NULL and writes an owned diagnostic through optional out_error; release it with flight_free_string."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_native_window|FfiNativeWindowHandle"]
+#[doc = "flight-ffi nullable|title,out_error"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_sdl_native_wgpu_window_with_transparency(
+    event_loop: *mut FfiNativeEventLoopHandle,
+    title: *const std::ffi::c_char,
+    width: f64,
+    height: f64,
+    visible: bool,
+    transparent: bool,
+    out_error: *mut *mut std::ffi::c_char,
+) -> *mut FfiNativeWindowHandle {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let title = unsafe { ffi_c_str(title) }.unwrap_or("");
-        let options = flight_host_sdl::create_sdl_host_options(
+        let mut options = flight_host_sdl::create_sdl_host_options(
             title,
             width,
             height,
             visible,
             flight_host_sdl::SdlHostRenderBackend::Wgpu,
         );
+        options.transparent = transparent;
         return ffi_create_sdl_native_window_from_options(event_loop, &options);
     }));
     unsafe { ffi_finish_window_creation(event_loop, out_error, result, "SDL native window creation panicked") }
@@ -1377,4 +1396,20 @@ pub unsafe extern "C" fn flight_get_sdl_preferred_locale(index: u32) -> *mut std
 pub unsafe extern "C" fn flight_get_sdl_user_folder(kind: u32) -> *mut std::ffi::c_char {
     flight_host_sdl::get_sdl_user_folder(kind)
         .map_or(std::ptr::null_mut(), |value| ffi_native_owned_string(&value))
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Requests per-pixel transparency for windows created with these borrowed SDL options. Returns false for NULL."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_sdl_host_options_transparent(options: *mut flight_host_sdl::SdlHostOptions, transparent: bool) -> bool {
+    let Some(options) = (unsafe { options.as_mut() }) else { return false; };
+    options.transparent = transparent;
+    true
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|True for a live host configured for per-pixel transparency. False for opaque, unavailable or wrong-thread hosts."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_is_sdl_host_transparent(host: *const FfiSdlGlHostHandle) -> bool {
+    unsafe { flight_is_native_window_transparent(ffi_sdl_pointer_window(host)) }
 }

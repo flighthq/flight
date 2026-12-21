@@ -40,6 +40,8 @@ fn main() {
     let event_loop = create_winit_event_loop::verify();
     let mut first = create_winit_event_loop_host::verify(&event_loop, FIRST);
     let mut second = create_winit_event_loop_host::verify(&event_loop, SECOND);
+    assert!(is_winit_host_transparent(&first));
+    assert!(!is_winit_host_transparent(&second));
     let first_counts = observe(&first);
     let second_counts = observe(&second);
     settle(&mut first, &mut second);
@@ -116,7 +118,9 @@ mod create_winit_event_loop_host {
     use super::*;
 
     pub fn verify(event_loop: &WinitEventLoop, title: &str) -> WinitHost {
-        return create_winit_event_loop_host(event_loop, &options(title))
+        let mut options = options(title);
+        options.transparent = title == FIRST;
+        return create_winit_event_loop_host(event_loop, &options)
             .unwrap_or_else(|failure| panic!("{failure}"));
     }
 
