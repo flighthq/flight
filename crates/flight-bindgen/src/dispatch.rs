@@ -744,6 +744,7 @@ mod portable_dispatch_tests {
             hl: BTreeMap::new(),
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
+            described: std::collections::BTreeMap::new(),
         };
         generate(&exports, &directory, Some(&ffi_surface), None);
         let content = fs::read_to_string(directory.join("flight/Math.hx")).unwrap();
@@ -837,7 +838,7 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
         fs::remove_dir_all(directory).unwrap();
     }
     #[test]
-    fn retained_callback_carrier_skip_emits_no_partial_native_binding() {
+    fn a_facade_misfit_emits_no_partial_native_binding() {
         let directory =
             std::env::temp_dir().join(format!("flight-dispatch-carrier-{}", std::process::id()));
         let _ = fs::remove_dir_all(&directory);
@@ -870,15 +871,22 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
             ),
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
+            described: crate::c_surface::parse_c_surface(
+                "flight-c-surface\t1\n\
+                 function\tflight_set_audio_volume\t-\tvoid\tvoid\t-\n\
+                 param\tflight_set_audio_volume\t0\tvalue\tfloat\tvalue\tvalue\tgenerator\n\
+                 function\tflight_watch_audio_volume\t-\tvoid\tvoid\t-\n\
+                 param\tflight_watch_audio_volume\t0\tvalue_fn\tvoid (*)(void *, float)\tretained-callback\tvalue\tgenerator\n\
+                 param\tflight_watch_audio_volume\t1\tvalue_ctx\tvoid *\tretained-callback\tvalue\tgenerator\n\
+                 param\tflight_watch_audio_volume\t2\tvalue_release\tvoid (*)(void *)\tretained-callback\tvalue\tgenerator\n",
+            )
+            .unwrap(),
         };
-        let policy = crate::haxe_common::enforce_native_binding_policy(
-            &exports,
-            &mut surface,
-            &[("watch_audio_volume", "retained listener carrier")],
-            &[],
-            &["watch_audio_volume"],
-        );
+        // The described release does not fit the facade's two-carrier closure, so the function has
+        // no native facade branch and no partial typed module binding.
+        let policy = crate::haxe_common::enforce_native_binding_policy(&exports, &mut surface, &[]);
         assert_eq!(policy, Ok(()));
+        assert!(surface.native_skips.contains("flight_watch_audio_volume"));
         crate::haxe_hl::generate(&exports, &directory, &BTreeMap::new(), Some(&surface));
         crate::haxe_cpp::generate(&exports, &directory, Some(&surface));
         crate::haxe_js::generate(
@@ -1017,7 +1025,23 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
     fn byte_result_surface() -> FfiSurface {
         let mut header = String::new();
         let mut hl = String::new();
-        for name in ["compress_deflate", "decompress_deflate"] {
+        let mut description = String::from("flight-c-surface\t1\n");
+        for (name, source) in [
+            ("compress_deflate", "bytes"),
+            ("decompress_deflate", "compressed"),
+        ] {
+            description.push_str(&format!(
+                "function\tflight_{name}\t-\tvoid *\towned-list\t-\n\
+                 param\tflight_{name}\t0\t{source}_ptr\tvoid *\tpointer-length\t{source}\tgenerator\n\
+                 param\tflight_{name}\t1\t{source}_len\tsize_t\tpointer-length\t{source}\tgenerator\n\
+                 function\tflight_{name}_result_len\t-\tsize_t\tdirect\t-\n\
+                 param\tflight_{name}_result_len\t0\tptr\tvoid *\tdirect\t-\tcarrier\n\
+                 function\tflight_{name}_result_get\t-\tvoid *\tdirect\t-\n\
+                 param\tflight_{name}_result_get\t0\tptr\tvoid *\tdirect\t-\tcarrier\n\
+                 param\tflight_{name}_result_get\t1\tindex\tsize_t\tdirect\t-\tcarrier\n\
+                 function\tflight_{name}_result_free\t-\tvoid\tvoid\t-\n\
+                 param\tflight_{name}_result_free\t0\tptr\tvoid *\tdirect\t-\tcarrier\n"
+            ));
             header.push_str(&format!(
                 "void * flight_{name}(void * arg0, size_t arg1);\n\
                  size_t flight_{name}_result_len(void * arg0);\n\
@@ -1036,6 +1060,7 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
             hl: crate::ffi_surface::parse_hl_primitives(&hl),
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
+            described: crate::c_surface::parse_c_surface(&description).unwrap(),
         };
     }
 

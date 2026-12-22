@@ -475,6 +475,7 @@ mod tests {
             hl: crate::ffi_surface::parse_hl_primitives(&hl),
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
+            described: std::collections::BTreeMap::new(),
         };
     }
 

@@ -1,5 +1,7 @@
 mod byte_result;
+mod c_surface;
 mod cli;
+mod described_extern;
 mod direct_f64_field;
 mod direct_string_field;
 mod dispatch;
@@ -26,6 +28,12 @@ mod record_list;
 #[cfg(test)]
 #[path = "../tests/byte_result_test.rs"]
 mod flight_bindgen_byte_result_test;
+#[cfg(test)]
+#[path = "../tests/c_surface_test.rs"]
+mod flight_bindgen_c_surface_test;
+#[cfg(test)]
+#[path = "../tests/described_extern_test.rs"]
+mod flight_bindgen_described_extern_test;
 #[cfg(test)]
 #[path = "../tests/ffi_surface_test.rs"]
 mod flight_bindgen_ffi_surface_test;
@@ -84,9 +92,7 @@ fn main() {
         if let Err(errors) = haxe_common::enforce_native_binding_policy(
             &exports,
             surface,
-            haxe_common::NATIVE_SKIPS,
             haxe_common::NATIVE_NEVER_ACCESSORS,
-            haxe_common::RETAINED_CALLBACK_CARRIER_SKIPS,
         ) {
             for error in &errors {
                 eprintln!("native binding policy: {error}");
@@ -98,11 +104,22 @@ fn main() {
             std::process::exit(1);
         }
         eprintln!(
-            "native binding policy: {} reviewed skips ({} retained-callback carriers), {} reviewed never accessors",
-            haxe_common::NATIVE_SKIPS.len(),
-            haxe_common::RETAINED_CALLBACK_CARRIER_SKIPS.len(),
+            "native binding policy: {} functions without a native facade branch (their facade arguments do not cross as the described extern), {} reviewed never accessors",
+            surface.native_skips.len(),
             haxe_common::NATIVE_NEVER_ACCESSORS.len()
         );
+        // Every such function still has a typed native extern; this lists the facades that omit it.
+        std::fs::create_dir_all(&out_dir).unwrap();
+        let omitted: String = surface
+            .native_skips
+            .iter()
+            .map(|symbol| format!("{symbol}\n"))
+            .collect();
+        std::fs::write(
+            out_dir.join(haxe_common::NATIVE_FACADE_OMISSIONS_FILE),
+            omitted,
+        )
+        .unwrap();
     }
     let byte_results = match ffi_surface.as_ref() {
         None => Vec::new(),

@@ -18,6 +18,8 @@ pub struct FfiSurface {
     // the complete native surface; this index lets bindgen distinguish an enabled host section
     // from the SDK crates it scans itself.
     pub host_sections: BTreeMap<String, HostSectionSurface>,
+    // Every exported C function as flight-ffi described it, with the lowering of each parameter.
+    pub described: BTreeMap<String, crate::c_surface::DescribedFunction>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -145,7 +147,7 @@ fn c_signature_to_class(signature: &FfiSignature) -> Option<FfiSignature> {
 
 // hxcpp calls the C symbol from C++ source, so integer width is converted by the compiler while
 // pointer/scalar class, float precision, and arity must agree exactly.
-fn c_type_class(c_ty: &str) -> Option<String> {
+pub(crate) fn c_type_class(c_ty: &str) -> Option<String> {
     let class = match c_ty {
         "void" => "void",
         "bool" => "bool",
@@ -212,19 +214,6 @@ fn collect_hx_files(dir: &Path) -> Vec<std::path::PathBuf> {
 
 pub fn contains_ffi_symbol(surface: &FfiSurface, name: &str) -> bool {
     surface.c.contains_key(name)
-}
-
-// True when every native extern in an emitted declaration agrees with the surface. A Rust
-// signature whose flight-ffi wrapper is hand-lowered differently (a status `bool` around a
-// callback, parallel arrays for a tuple slice) must not be bound by its generic lowering.
-pub fn declaration_matches_ffi_surface(
-    surface: &FfiSurface,
-    backend: &str,
-    declaration: &str,
-) -> bool {
-    return parse_native_externs(declaration, backend)
-        .iter()
-        .all(|ext| check_native_extern(ext, backend, surface).is_ok());
 }
 
 fn exact_node_haxe_type(backend: &str, carrier: NativeNodeCarrier) -> String {
@@ -320,24 +309,6 @@ pub fn has_native_ffi_symbol(surface: &FfiSurface, symbol: &str) -> bool {
     return surface.c.contains_key(symbol) && !surface.native_skips.contains(symbol);
 }
 
-// True when `symbol` carries a retained callback as flight-ffi lowers it: a callback, its context,
-// and the nullable release that context is handed to exactly once, as three consecutive C
-// parameters (`fn *`, `void *`, `fn *`) that HashLink carries as three `_BYTES` at the same
-// positions. A borrowed callback is only a callback + context pair, so it never matches.
-pub fn has_retained_callback_carrier(surface: &FfiSurface, symbol: &str) -> bool {
-    let (Some(c), Some(hl)) = (surface.c.get(symbol), surface.hl.get(symbol)) else {
-        return false;
-    };
-    if c.params.len() != hl.params.len() {
-        return false;
-    }
-    return (2..c.params.len()).any(|end| {
-        let start = end - 2;
-        return c.params[start..=end] == ["fn *", "void *", "fn *"]
-            && hl.params[start..=end].iter().all(|param| param == "_BYTES");
-    });
-}
-
 fn haxe_signature_to_c_class(ext: &NativeExtern) -> Option<FfiSignature> {
     Some(FfiSignature {
         ret: haxe_type_to_c_class(&ext.ret)?,
@@ -371,7 +342,7 @@ fn haxe_signature_to_hl(
 // A named SDK opaque uses an exact typed HashLink abstract when flight-ffi proves that carrier
 // anywhere on the surface. Keep this name-exact and surface-wide: an arbitrary SDK opaque remains
 // `_BYTES`, while a later `_BYTES` use of a proven typed family becomes a visible mismatch.
-fn haxe_type_to_hl_carrier(ty: &str, surface: &FfiSurface) -> Option<String> {
+pub(crate) fn haxe_type_to_hl_carrier(ty: &str, surface: &FfiSurface) -> Option<String> {
     let ty = without_null(ty);
     if let Some(name) = ty.strip_prefix("flight._hl.")
         && let Some(carrier) = exact_hl_abstract_carrier(Some(surface), name)
@@ -381,7 +352,7 @@ fn haxe_type_to_hl_carrier(ty: &str, surface: &FfiSurface) -> Option<String> {
     return haxe_type_to_hl(ty);
 }
 
-fn haxe_type_to_c_class(ty: &str) -> Option<String> {
+pub(crate) fn haxe_type_to_c_class(ty: &str) -> Option<String> {
     let ty = ty
         .strip_prefix("Null<")
         .and_then(|inner| inner.strip_suffix('>'))
@@ -502,6 +473,8 @@ pub fn load_ffi_surface(ffi_dir: &Path) -> FfiSurface {
         hl: parse_hl_primitives(&hl_shim),
         native_skips: BTreeSet::new(),
         host_sections,
+        described: crate::c_surface::parse_c_surface(&read(crate::c_surface::C_SURFACE_FILE))
+            .unwrap_or_else(|error| panic!("{}: {error}", crate::c_surface::C_SURFACE_FILE)),
     }
 }
 

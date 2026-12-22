@@ -5,8 +5,7 @@ use std::path::Path;
 
 use crate::ffi_surface::{
     FfiSignature, FfiSurface, FieldAccess, NativeNodeCarrier, contains_ffi_symbol,
-    declaration_matches_ffi_surface, get_ffi_field_access, has_native_ffi_symbol,
-    has_retained_callback_carrier, native_node_carrier, symbol_has_native_node,
+    get_ffi_field_access, has_native_ffi_symbol, native_node_carrier, symbol_has_native_node,
 };
 use crate::parse::{
     CrateExports, ParamKind, ParsedFn, ParsedStruct, ReturnKind, classify_param, classify_return,
@@ -87,20 +86,32 @@ mod portable_module_tests {
             "Geometry"
         );
     }
-    // A correct getter, plus one function the fixture header lowers differently (a status bool).
+    // A getter whose C lowering matches its Rust shape, a visit the C layer lowers to a status bool,
+    // and a setter.
     const POLICY_HEADER: &str = "float flight_get_audio_bus_gain(void * arg0);\n\
         bool flight_visit_audio_bus(void * arg0);\n\
         float flight_set_audio_bus_gain(void * arg0, void * arg1, void * arg2, float arg3);";
     const POLICY_HL: &str = "DEFINE_PRIM(_F32, flight_get_audio_bus_gain, _BYTES);\n\
         DEFINE_PRIM(_BOOL, flight_visit_audio_bus, _BYTES);\n\
         DEFINE_PRIM(_F32, flight_set_audio_bus_gain, _BYTES _BYTES _BYTES _F32);";
+    const POLICY_DESCRIPTION: &str = "flight-c-surface\t1\n\
+        function\tflight_get_audio_bus_gain\t-\tfloat\tvalue\t-\n\
+        param\tflight_get_audio_bus_gain\t0\tbus\tvoid *\thandle\tbus\tgenerator\n\
+        function\tflight_visit_audio_bus\t-\tbool\tvalue\t-\n\
+        param\tflight_visit_audio_bus\t0\tbus\tvoid *\thandle\tbus\tgenerator\n\
+        function\tflight_set_audio_bus_gain\t-\tfloat\tdirect\t-\n\
+        param\tflight_set_audio_bus_gain\t0\tptr\tvoid *\tdirect\t-\tcarrier\n\
+        param\tflight_set_audio_bus_gain\t1\ta\tvoid *\tdirect\t-\tcarrier\n\
+        param\tflight_set_audio_bus_gain\t2\tb\tvoid *\tdirect\t-\tcarrier\n\
+        param\tflight_set_audio_bus_gain\t3\tvalue\tfloat\tdirect\t-\tcarrier\n";
 
-    fn policy_surface(header: &str, hl: &str) -> FfiSurface {
+    fn policy_surface(header: &str, hl: &str, description: &str) -> FfiSurface {
         return FfiSurface {
             c: crate::ffi_surface::parse_ffi_header(header),
             hl: crate::ffi_surface::parse_hl_primitives(hl),
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
+            described: crate::c_surface::parse_c_surface(description).unwrap(),
         };
     }
 
@@ -131,20 +142,14 @@ mod portable_module_tests {
         }];
     }
 
-    const POLICY_SKIPS: &[(&str, &str)] = &[("visit_audio_bus", "status bool around the visit")];
     const POLICY_NEVER: &[(&str, &str)] = &[("AudioBus.gain:set", "mixer SDK setter")];
 
     #[test]
-    fn native_binding_policy_accepts_exactly_the_reviewed_tables() {
-        let mut surface = policy_surface(POLICY_HEADER, POLICY_HL);
-        let result = enforce_native_binding_policy(
-            &policy_exports(),
-            &mut surface,
-            POLICY_SKIPS,
-            POLICY_NEVER,
-            &[],
-        );
+    fn native_binding_policy_omits_the_facade_of_a_function_the_c_layer_lowers_differently() {
+        let mut surface = policy_surface(POLICY_HEADER, POLICY_HL, POLICY_DESCRIPTION);
+        let result = enforce_native_binding_policy(&policy_exports(), &mut surface, POLICY_NEVER);
         assert_eq!(result, Ok(()));
+        // The status bool is the C layer's decision: the facade's Rust-shaped `Void` call does not fit.
         assert_eq!(
             surface.native_skips,
             BTreeSet::from(["flight_visit_audio_bus".to_string()])
@@ -155,9 +160,16 @@ mod portable_module_tests {
         ));
         assert!(!has_native_ffi_function("visit_audio_bus", Some(&surface)));
         assert!(has_ffi_function("visit_audio_bus", Some(&surface)));
+        // The typed extern still exists, with the described bool return.
+        let visit = &policy_exports()[0].fns[1];
+        let hl = crate::haxe_hl::emit_function(visit, Some(&surface)).unwrap();
+        assert!(
+            hl.contains("visitAudioBus(bus:flight._hl.AudioBus):Bool;"),
+            "{hl}"
+        );
     }
     #[test]
-    fn native_binding_policy_fails_when_c_and_hl_carriers_change() {
+    fn native_binding_policy_follows_a_changed_c_lowering_without_refusing() {
         let header = POLICY_HEADER.replace(
             "float flight_get_audio_bus_gain(void * arg0);",
             "double flight_get_audio_bus_gain(void * arg0, void * arg1);",
@@ -166,97 +178,40 @@ mod portable_module_tests {
             "DEFINE_PRIM(_F32, flight_get_audio_bus_gain, _BYTES);",
             "DEFINE_PRIM(_F64, flight_get_audio_bus_gain, _BYTES _BYTES);",
         );
-        let mut surface = policy_surface(&header, &hl);
-        let errors = enforce_native_binding_policy(
-            &policy_exports(),
-            &mut surface,
-            POLICY_SKIPS,
-            POLICY_NEVER,
-            &[],
-        )
-        .unwrap_err();
+        let description = POLICY_DESCRIPTION.replace(
+            "function\tflight_get_audio_bus_gain\t-\tfloat\tvalue\t-\n\
+        param\tflight_get_audio_bus_gain\t0\tbus\tvoid *\thandle\tbus\tgenerator\n",
+            "function\tflight_get_audio_bus_gain\t-\tdouble\tvalue\t-\n\
+        param\tflight_get_audio_bus_gain\t0\tbus\tvoid *\thandle\tbus\tgenerator\n\
+        param\tflight_get_audio_bus_gain\t1\tstate\tvoid *\tdirect\t-\tcarrier\n",
+        );
+        let mut surface = policy_surface(&header, &hl, &description);
+        let result = enforce_native_binding_policy(&policy_exports(), &mut surface, POLICY_NEVER);
+        // The field accessor shape changed, which the never-accessor review still reports.
+        assert_eq!(
+            result,
+            Err(vec![
+                "unexpected never accessor AudioBus.gain:get: native symbol exists without accessor shape".to_string()
+            ])
+        );
+        let get = &policy_exports()[0].fns[0];
         assert!(
-            errors.iter().any(|e| e
-                .starts_with("unexpected native skip flight_get_audio_bus_gain: generic _hl+_cpp")),
-            "{errors:?}"
+            surface.native_skips.is_empty()
+                || !has_native_ffi_function("get_audio_bus_gain", Some(&surface))
         );
-        assert!(surface.native_skips.is_empty());
-    }
-    #[test]
-    fn native_binding_policy_fails_when_only_the_hl_carrier_changes() {
-        let hl = POLICY_HL.replace(
-            "DEFINE_PRIM(_F32, flight_get_audio_bus_gain, _BYTES);",
-            "DEFINE_PRIM(_F64, flight_get_audio_bus_gain, _BYTES);",
+        let cpp = crate::haxe_cpp::emit_function(get, Some(&surface)).unwrap();
+        assert!(
+            cpp.contains(
+                "getAudioBusGain(bus:flight._cpp.AudioBus, state:cpp.Star<cpp.Void>):Float;"
+            ),
+            "{cpp}"
         );
-        let mut surface = policy_surface(POLICY_HEADER, &hl);
-        let errors = enforce_native_binding_policy(
-            &policy_exports(),
-            &mut surface,
-            POLICY_SKIPS,
-            POLICY_NEVER,
-            &[],
-        )
-        .unwrap_err();
-        assert_eq!(
-            errors,
-            [
-                "unexpected native skip flight_get_audio_bus_gain: generic _hl extern disagrees with flight-ffi",
-                "unexpected never accessor AudioBus.gain:get: native symbol exists without accessor shape",
-            ]
-        );
-    }
-    #[test]
-    fn native_binding_policy_fails_when_an_accessor_carrier_drifts_on_hashlink_only() {
-        let hl = POLICY_HL.replace(
-            "DEFINE_PRIM(_F32, flight_get_audio_bus_gain, _BYTES);",
-            "DEFINE_PRIM(_F64, flight_get_audio_bus_gain, _BYTES);",
-        );
-        let mut surface = policy_surface(POLICY_HEADER, &hl);
-        // Only the auto-generated field accessor remains: no module function shares its symbol.
-        let mut exports = policy_exports();
-        exports[0]
-            .fns
-            .retain(|func| func.name != "get_audio_bus_gain");
-        let errors =
-            enforce_native_binding_policy(&exports, &mut surface, POLICY_SKIPS, POLICY_NEVER, &[])
-                .unwrap_err();
-        assert_eq!(
-            errors,
-            [
-                "unexpected never accessor AudioBus.gain:get: native symbol exists without accessor shape"
-            ]
-        );
-        assert!(surface.native_skips.is_empty());
-    }
-    #[test]
-    fn native_binding_policy_accepts_a_reviewed_skip_that_stops_applying() {
-        let header = POLICY_HEADER.replace(
-            "bool flight_visit_audio_bus(void * arg0);",
-            "void flight_visit_audio_bus(void * arg0);",
-        );
-        let hl = POLICY_HL.replace(
-            "DEFINE_PRIM(_BOOL, flight_visit_audio_bus, _BYTES);",
-            "DEFINE_PRIM(_VOID, flight_visit_audio_bus, _BYTES);",
-        );
-        let mut surface = policy_surface(&header, &hl);
-        let result = enforce_native_binding_policy(
-            &policy_exports(),
-            &mut surface,
-            POLICY_SKIPS,
-            POLICY_NEVER,
-            &[],
-        );
-        // The binding is regained: no native skip remains, and the stale table entry is harmless.
-        assert_eq!(result, Ok(()));
-        assert!(surface.native_skips.is_empty());
-        assert!(has_native_ffi_function("visit_audio_bus", Some(&surface)));
     }
     #[test]
     fn native_binding_policy_fails_on_unexpected_and_accepts_regained_never_accessors() {
-        let mut surface = policy_surface(POLICY_HEADER, POLICY_HL);
+        let mut surface = policy_surface(POLICY_HEADER, POLICY_HL, POLICY_DESCRIPTION);
         let unexpected =
-            enforce_native_binding_policy(&policy_exports(), &mut surface, POLICY_SKIPS, &[], &[])
-                .unwrap_err();
+            enforce_native_binding_policy(&policy_exports(), &mut surface, &[]).unwrap_err();
         assert_eq!(
             unexpected,
             [
@@ -268,28 +223,27 @@ mod portable_module_tests {
             "float flight_set_audio_bus_gain(void * arg0, float arg1);",
         );
         let stale_hl = POLICY_HL.replace("_BYTES _BYTES _BYTES _F32", "_BYTES _F32");
-        let mut surface = policy_surface(&stale_header, &stale_hl);
-        let regained = enforce_native_binding_policy(
-            &policy_exports(),
-            &mut surface,
-            POLICY_SKIPS,
-            POLICY_NEVER,
-            &[],
-        );
+        let mut surface = policy_surface(&stale_header, &stale_hl, POLICY_DESCRIPTION);
+        let regained = enforce_native_binding_policy(&policy_exports(), &mut surface, POLICY_NEVER);
         assert_eq!(regained, Ok(()));
     }
-    // flight_watch_audio_bus as flight-ffi lowers a retained listener: (fn, ctx, release).
-    const CARRIER_HEADER: &str = "void * flight_watch_audio_bus(void * arg0, void (*arg1)(void *, void *), void * arg2, void (*arg3)(void *));";
-    const CARRIER_HL: &str =
-        "DEFINE_PRIM(_BYTES, flight_watch_audio_bus, _BYTES _BYTES _BYTES _BYTES);";
-    const CARRIER_SKIPS: &[(&str, &str)] = &[
-        ("visit_audio_bus", "status bool around the visit"),
-        ("watch_audio_bus", "retained listener carrier"),
-    ];
-
-    fn carrier_policy_exports() -> Vec<CrateExports> {
+    #[test]
+    fn a_retained_callback_extern_carries_the_described_release() {
+        let header = format!(
+            "{POLICY_HEADER}\nvoid * flight_watch_audio_bus(void * arg0, void (*arg1)(void *, void *), void * arg2, void (*arg3)(void *));"
+        );
+        let hl = format!(
+            "{POLICY_HL}\nDEFINE_PRIM(_BYTES, flight_watch_audio_bus, _BYTES _BYTES _BYTES _BYTES);"
+        );
+        let description = format!(
+            "{POLICY_DESCRIPTION}function\tflight_watch_audio_bus\t-\tvoid *\towned-handle\tflight_free_audio_bus_watch\n\
+             param\tflight_watch_audio_bus\t0\tbus\tvoid *\thandle\tbus\tgenerator\n\
+             param\tflight_watch_audio_bus\t1\tlistener_fn\tvoid (*)(void *, void *)\tretained-callback\tlistener\tgenerator\n\
+             param\tflight_watch_audio_bus\t2\tlistener_ctx\tvoid *\tretained-callback\tlistener\tgenerator\n\
+             param\tflight_watch_audio_bus\t3\tlistener_release\tvoid (*)(void *)\tretained-callback\tlistener\tgenerator\n"
+        );
         let mut exports = policy_exports();
-        exports[0].fns.push(ParsedFn {
+        let watch = ParsedFn {
             name: "watch_audio_bus".into(),
             source_name: Some("watch_audio_bus".into()),
             params: vec![
@@ -303,104 +257,24 @@ mod portable_module_tests {
                 },
             ],
             ret: Some("AudioBusWatch".into()),
-        });
-        return exports;
-    }
-
-    fn carrier_policy_surface(carrier_header: &str, carrier_hl: &str) -> FfiSurface {
-        return policy_surface(
-            &format!("{POLICY_HEADER}\n{carrier_header}"),
-            &format!("{POLICY_HL}\n{carrier_hl}"),
+        };
+        exports[0].fns.push(watch.clone());
+        let mut surface = policy_surface(&header, &hl, &description);
+        assert_eq!(
+            enforce_native_binding_policy(&exports, &mut surface, POLICY_NEVER),
+            Ok(())
         );
-    }
-
-    #[test]
-    fn native_binding_policy_accepts_reviewed_retained_callback_carriers() {
-        let mut surface = carrier_policy_surface(CARRIER_HEADER, CARRIER_HL);
-        let result = enforce_native_binding_policy(
-            &carrier_policy_exports(),
-            &mut surface,
-            CARRIER_SKIPS,
-            POLICY_NEVER,
-            &["watch_audio_bus"],
-        );
-        assert_eq!(result, Ok(()));
+        // No reviewed table: the facade's two-carrier closure does not fit the three-carrier
+        // extern, so the facade omits it, while the typed extern carries the release.
         assert!(surface.native_skips.contains("flight_watch_audio_bus"));
-        assert!(!has_native_ffi_function("watch_audio_bus", Some(&surface)));
-        assert!(has_ffi_function("watch_audio_bus", Some(&surface)));
+        let hl = crate::haxe_hl::emit_function(&watch, Some(&surface)).unwrap();
+        assert!(
+            hl.contains("watchAudioBus(bus:flight._hl.AudioBus, listenerFn:hl.Bytes, listenerCtx:hl.Bytes, listenerRelease:hl.Bytes)"),
+            "{hl}"
+        );
     }
     #[test]
-    fn native_binding_policy_fails_when_a_retained_callback_carrier_drifts() {
-        // The release dropped on HashLink only, then on C as well: either way the wrapper still
-        // disagrees with the generic extern, so only the carrier check notices.
-        let hl_drift =
-            CARRIER_HL.replace("_BYTES _BYTES _BYTES _BYTES", "_BYTES _BYTES _BYTES _I32");
-        let c_drift = CARRIER_HEADER.replace("void (*arg3)(void *)", "void * arg3");
-        for (header, hl) in [
-            (CARRIER_HEADER, hl_drift.as_str()),
-            (c_drift.as_str(), CARRIER_HL),
-        ] {
-            let mut surface = carrier_policy_surface(header, hl);
-            let errors = enforce_native_binding_policy(
-                &carrier_policy_exports(),
-                &mut surface,
-                CARRIER_SKIPS,
-                POLICY_NEVER,
-                &["watch_audio_bus"],
-            )
-            .unwrap_err();
-            assert_eq!(
-                errors,
-                [
-                    "retained-callback skip flight_watch_audio_bus no longer carries (fn, ctx, release) on C and HashLink; update the table"
-                ]
-            );
-            assert!(surface.native_skips.is_empty());
-        }
-    }
-    #[test]
-    fn native_binding_policy_fails_when_a_carrier_skip_is_unreviewed_and_accepts_one_gone() {
-        let mut surface = carrier_policy_surface(CARRIER_HEADER, CARRIER_HL);
-        let unreviewed = enforce_native_binding_policy(
-            &carrier_policy_exports(),
-            &mut surface,
-            CARRIER_SKIPS,
-            POLICY_NEVER,
-            &["visit_audio_bus", "watch_audio_bus"],
-        )
-        .unwrap_err();
-        assert_eq!(
-            unreviewed,
-            [
-                "retained-callback skip flight_visit_audio_bus no longer carries (fn, ctx, release) on C and HashLink; update the table"
-            ]
-        );
-        let mut surface = carrier_policy_surface(CARRIER_HEADER, CARRIER_HL);
-        let unlisted = enforce_native_binding_policy(
-            &carrier_policy_exports(),
-            &mut surface,
-            CARRIER_SKIPS,
-            POLICY_NEVER,
-            &["watch_audio_bus", "watch_audio_mixer"],
-        )
-        .unwrap_err();
-        assert_eq!(
-            unlisted,
-            ["retained-callback skip flight_watch_audio_mixer is not a reviewed native skip"]
-        );
-        // The skipped wrapper is gone, so there is no carrier left to drift.
-        let mut surface = policy_surface(POLICY_HEADER, POLICY_HL);
-        let gone = enforce_native_binding_policy(
-            &policy_exports(),
-            &mut surface,
-            CARRIER_SKIPS,
-            POLICY_NEVER,
-            &["watch_audio_bus"],
-        );
-        assert_eq!(gone, Ok(()));
-    }
-    #[test]
-    fn required_list_handles_lower_only_reviewed_consumers_with_a_verified_family() {
+    fn required_list_handles_follow_the_described_lowering_and_a_verified_family() {
         let family = |drop: &str| -> (String, String) {
             let mut header = String::new();
             let mut hl = String::new();
@@ -448,15 +322,21 @@ mod portable_module_tests {
             }
             return (header, hl);
         };
-        let surface = |consumer: &str, objects: &str, drop: &str| {
+        // The consumer's first C parameter is lowered as `lowering`.
+        let surface = |consumer: &str, lowering: &str, drop: &str| {
             let (header, hl) = family(drop);
             FfiSurface {
                 c: crate::ffi_surface::parse_ffi_header(&format!(
-                    "{header}void flight_{consumer}({objects}, void * arg2, float arg3);\n"
+                    "{header}void flight_{consumer}(void * arg0, void * arg1, float arg2);\n"
                 )),
                 hl: crate::ffi_surface::parse_hl_primitives(&hl),
                 native_skips: BTreeSet::new(),
                 host_sections: BTreeMap::new(),
+                described: crate::c_surface::parse_c_surface(&format!(
+                    "flight-c-surface\t1\nfunction\tflight_{consumer}\t-\tvoid\tvoid\t-\n\
+                     param\tflight_{consumer}\t0\tobjects\tvoid *\t{lowering}\tobjects\tgenerator\n"
+                ))
+                .unwrap(),
             }
         };
         let function = |name: &str| ParsedFn {
@@ -466,7 +346,7 @@ mod portable_module_tests {
             ret: None,
         };
         let required = ParamKind::SliceMut("ParticleObject".to_string());
-        let reviewed = surface("update_particle_objects", "void * arg0, void * arg1", "");
+        let reviewed = surface("update_particle_objects", "list-handle", "");
 
         let mut c_index = 0;
         assert_eq!(
@@ -493,18 +373,17 @@ mod portable_module_tests {
         );
         assert_eq!(c_index, 1);
 
-        let unreviewed = surface("rewind_particle_objects", "void * arg0, void * arg1", "");
-        let counted = surface("update_particle_objects", "void * arg0, size_t arg1", "");
+        let counted = surface("update_particle_objects", "pointer-length", "");
         let partial = surface(
             "update_particle_objects",
-            "void * arg0, void * arg1",
+            "list-handle",
             "flight_vec_particle_object_get",
         );
         let optional = ParamKind::OptionSliceMut("ParticleObject".to_string());
         for (what, surface, name, kind) in [
             (
-                "an unreviewed consumer",
-                Some(&unreviewed),
+                "an undescribed function",
+                Some(&reviewed),
                 "rewind_particle_objects",
                 &required,
             ),
@@ -539,7 +418,7 @@ mod portable_module_tests {
     }
 
     #[test]
-    fn optional_list_handles_lower_only_reviewed_exact_prototypes_with_a_vec_family() {
+    fn optional_list_handles_follow_the_described_lowering_and_a_vec_family() {
         let family = |element: &str, operations: &[&str]| -> String {
             return operations
                 .iter()
@@ -547,11 +426,21 @@ mod portable_module_tests {
                 .collect();
         };
         let complete = ["create", "push", "len", "get", "free"];
-        let surface = |header: String| FfiSurface {
+        // The emitter's force parameter (C position 2) is lowered as `lowering`.
+        let surface = |header: String, lowering: &str| {
+            FfiSurface {
             c: crate::ffi_surface::parse_ffi_header(&header),
             hl: BTreeMap::new(),
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
+            described: crate::c_surface::parse_c_surface(&format!(
+                "flight-c-surface\t1\nfunction\tflight_step_particle_emitter_2d\t-\tvoid\tvoid\t-\n\
+                 param\tflight_step_particle_emitter_2d\t0\temitter\tFlightNode *\thandle\temitter\tgenerator\n\
+                 param\tflight_step_particle_emitter_2d\t1\tdelta\tfloat\tvalue\tdelta\tgenerator\n\
+                 param\tflight_step_particle_emitter_2d\t2\tforces\tvoid *\t{lowering}\tforces\tgenerator\n"
+            ))
+            .unwrap(),
+        }
         };
         let function = |name: &str| ParsedFn {
             name: name.to_string(),
@@ -565,13 +454,16 @@ mod portable_module_tests {
             )
         };
         let optional = ParamKind::OptionSliceConst("ParticleForce".to_string());
-        let reviewed = surface(format!(
-            "{}{}",
-            prototype("step_particle_emitter_2d", "void * arg2, void * arg3"),
-            family("particle_force", &complete)
-        ));
+        let reviewed = surface(
+            format!(
+                "{}{}",
+                prototype("step_particle_emitter_2d", "void * arg2, void * arg3"),
+                family("particle_force", &complete)
+            ),
+            "list-handle",
+        );
 
-        // The reviewed function, a lone pointer and the whole family: one nullable handle.
+        // A described list handle and the whole family: one nullable handle.
         let mut c_index = 2;
         assert!(native_optional_list_handle(
             Some(&reviewed),
@@ -581,26 +473,35 @@ mod portable_module_tests {
         ));
         assert_eq!(c_index, 3);
 
-        let unreviewed = surface(format!(
-            "{}{}",
-            prototype("step_particle_emitter_9d", "void * arg2, void * arg3"),
-            family("particle_force", &complete)
-        ));
-        let counted = surface(format!(
-            "{}{}",
-            prototype("step_particle_emitter_2d", "void * arg2, size_t arg3"),
-            family("particle_force", &complete)
-        ));
-        let partial = surface(format!(
-            "{}{}",
-            prototype("step_particle_emitter_2d", "void * arg2, void * arg3"),
-            family("particle_force", &["create", "len", "get", "free"])
-        ));
+        let undescribed = surface(
+            format!(
+                "{}{}",
+                prototype("step_particle_emitter_9d", "void * arg2, void * arg3"),
+                family("particle_force", &complete)
+            ),
+            "list-handle",
+        );
+        let counted = surface(
+            format!(
+                "{}{}",
+                prototype("step_particle_emitter_2d", "void * arg2, size_t arg3"),
+                family("particle_force", &complete)
+            ),
+            "pointer-length",
+        );
+        let partial = surface(
+            format!(
+                "{}{}",
+                prototype("step_particle_emitter_2d", "void * arg2, void * arg3"),
+                family("particle_force", &["create", "len", "get", "free"])
+            ),
+            "list-handle",
+        );
         let required = ParamKind::SliceConst("ParticleForce".to_string());
         for (what, surface, name, kind) in [
             (
-                "an unreviewed function",
-                Some(&unreviewed),
+                "an undescribed function",
+                Some(&undescribed),
                 "step_particle_emitter_9d",
                 &optional,
             ),
@@ -639,83 +540,7 @@ mod portable_module_tests {
     }
 
     #[test]
-    fn reviewed_native_tables_are_exact_sorted_and_reasoned() {
-        let skips: Vec<&str> = NATIVE_SKIPS.iter().map(|(name, _)| *name).collect();
-        assert_eq!(
-            skips,
-            [
-                "acquire_power_keep_awake",
-                "append_rive_shape_geometry",
-                "apply_particle_collisions",
-                "apply_particle_forces",
-                "apply_particle_object_collisions",
-                "apply_particle_object_forces",
-                "build_particle_color_curve",
-                "collect_import_diagnostics",
-                "connect_interaction_signal",
-                "create_animation_clip",
-                "create_clip_guards",
-                "create_requirement_set",
-                "create_skin_2d",
-                "create_statechart",
-                "create_statechart_region",
-                "create_statechart_state",
-                "create_statechart_transition",
-                "enable_audio_mixer_guards",
-                "enable_bitmap_font_guards",
-                "enable_bitmap_text_guards",
-                "enable_camera_guards",
-                "enable_collision_guards",
-                "enable_easing_guards",
-                "enable_flow_guards",
-                "enable_geometry_pool_guards",
-                "enable_glyph_atlas_guards",
-                "enable_layout_guards_with",
-                "enable_material_conversion_guards",
-                "enable_movie_clip_guards",
-                "enable_node_guards",
-                "enable_physics2d_guards",
-                "enable_scene2d_resource_failure_guards",
-                "enable_snapshot_guards",
-                "enable_socket_guards",
-                "enable_statechart_guards",
-                "enable_text_bidi_guards",
-                "enable_text_segment_guards",
-                "enable_text_shaper_guards",
-                "enable_texture_atlas_guards",
-                "enable_tray_guards",
-                "exit_app_input_pointer_lock",
-                "expand_shape_draw_triangles",
-                "expand_shape_draw_triangles_commands",
-                "explain_shape_tessellation",
-                "explain_unpacked_rectangles",
-                "find_requirement_catalog_entries",
-                "for_each_path_segment",
-                "format_import_diagnostic",
-                "get_shape_fill_regions",
-                "get_shape_stroke_outline_regions",
-                "get_shape_stroke_regions",
-                "has_non_solid_shape_fill",
-                "has_non_solid_shape_stroke",
-                "has_shape_fill",
-                "lock_app_input_pointer",
-                "map_scale9_shape_commands",
-                "map_scale9_shape_draw_triangles",
-                "pack_rectangles",
-                "particle_color_curve_from_keyframes",
-                "particle_curve_from_keyframes",
-                "register_scene2d_document_importer",
-                "register_wgpu_mesh_material_renderer",
-                "release_power_keep_awake",
-                "set_signal_timeout",
-                "set_storage_items",
-                "start_input_key_repeat_timer",
-                "transition_animation_state_machine",
-                "watch_geolocation_position",
-                "watch_path",
-                "write_shape_geometry_command_end",
-            ]
-        );
+    fn reviewed_never_accessors_are_exact_sorted_and_reasoned() {
         let never: Vec<&str> = NATIVE_NEVER_ACCESSORS.iter().map(|(key, _)| *key).collect();
         assert_eq!(
             never,
@@ -737,350 +562,14 @@ mod portable_module_tests {
                 "VideoChannel.playback_rate:set",
             ]
         );
-        for (name, reason) in NATIVE_SKIPS.iter().chain(NATIVE_NEVER_ACCESSORS) {
+        for (name, reason) in NATIVE_NEVER_ACCESSORS {
             assert!(!reason.trim().is_empty(), "{name} needs a reason");
-        }
-    }
-    #[test]
-    fn retained_callback_carrier_skips_are_exact_and_reasoned() {
-        assert_eq!(
-            RETAINED_CALLBACK_CARRIER_SKIPS,
-            [
-                "connect_interaction_signal",
-                "create_clip_guards",
-                "enable_audio_mixer_guards",
-                "enable_bitmap_font_guards",
-                "enable_bitmap_text_guards",
-                "enable_camera_guards",
-                "enable_collision_guards",
-                "enable_easing_guards",
-                "enable_flow_guards",
-                "enable_geometry_pool_guards",
-                "enable_glyph_atlas_guards",
-                "enable_layout_guards_with",
-                "enable_material_conversion_guards",
-                "enable_movie_clip_guards",
-                "enable_node_guards",
-                "enable_physics2d_guards",
-                "enable_scene2d_resource_failure_guards",
-                "enable_snapshot_guards",
-                "enable_socket_guards",
-                "enable_statechart_guards",
-                "enable_text_bidi_guards",
-                "enable_text_segment_guards",
-                "enable_text_shaper_guards",
-                "enable_texture_atlas_guards",
-                "enable_tray_guards",
-                "register_scene2d_document_importer",
-                "set_signal_timeout",
-                "start_input_key_repeat_timer",
-                "transition_animation_state_machine",
-                "watch_geolocation_position",
-                "watch_path",
-            ]
-        );
-        assert_eq!(RETAINED_CALLBACK_CARRIER_SKIPS.len(), 31);
-        assert_eq!(
-            RETAINED_CALLBACK_SKIP_REASON,
-            "flight-ffi lowers the retained callback to a `(fn, ctx, release)` carrier; native binding awaits explicit bindgen callback/signal lowering"
-        );
-        assert_eq!(
-            ROOTED_CONNECTION_SKIP_REASON,
-            "flight-ffi lowers the retained slot to a `(fn, ctx, release)` carrier; deliberately unbound natively until a rooted connection abstraction is available"
-        );
-        for name in RETAINED_CALLBACK_CARRIER_SKIPS {
-            let expected = if *name == "connect_interaction_signal" {
-                ROOTED_CONNECTION_SKIP_REASON
-            } else {
-                RETAINED_CALLBACK_SKIP_REASON
-            };
-            let reasons: Vec<&str> = NATIVE_SKIPS
-                .iter()
-                .filter(|(skip, _)| skip == name)
-                .map(|(_, reason)| *reason)
-                .collect();
-            assert_eq!(reasons, [expected], "{name}");
-        }
-        let carrier_reasoned = NATIVE_SKIPS
-            .iter()
-            .filter(|(_, reason)| reason.contains("(fn, ctx, release)"))
-            .count();
-        assert_eq!(carrier_reasoned, RETAINED_CALLBACK_CARRIER_SKIPS.len());
-    }
-    #[test]
-    fn retained_callback_carrier_skips_are_exported_sdk_functions_with_retained_callbacks() {
-        // Read from the scanned crates themselves: each carrier skip must still be a root-exported
-        // function of exactly one scanned crate, and a reviewed skip takes a retained callback
-        // (an `Arc<dyn Fn>`, spelled out or through a `pub type` alias) exactly when it is listed.
-        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let mut retained_aliases = BTreeSet::new();
-        let mut owners: BTreeMap<String, Vec<(&str, ParsedFn)>> = BTreeMap::new();
-        for dir_name in crate::parse::SCAN_CRATES {
-            let src_dir = crates_dir.join(dir_name).join("src");
-            for entry in fs::read_dir(&src_dir).unwrap() {
-                let path = entry.unwrap().path();
-                if path.extension().is_none_or(|ext| ext != "rs") {
-                    continue;
-                }
-                let content = fs::read_to_string(&path).unwrap();
-                for rest in content.split("pub type ").skip(1) {
-                    let Some((name, target)) = rest.split_once('=') else {
-                        continue;
-                    };
-                    let target: String = target
-                        .split(';')
-                        .next()
-                        .unwrap_or(target)
-                        .split_whitespace()
-                        .collect();
-                    let target = target.trim_start_matches("std::sync::");
-                    if target.starts_with("Arc<dynFn") {
-                        let name = name.split('<').next().unwrap().trim();
-                        retained_aliases.insert(name.to_string());
-                    }
-                }
-            }
-            for func in crate::parse::collect_pub_fns(&src_dir) {
-                owners
-                    .entry(func.name.clone())
-                    .or_default()
-                    .push((dir_name, func));
-            }
-        }
-        let takes_retained_callback = |func: &ParsedFn| {
-            return func.params.iter().any(|param| {
-                let ty: String = param.ty.split_whitespace().collect();
-                let ty = ty
-                    .strip_prefix("Option<")
-                    .and_then(|inner| inner.strip_suffix('>'))
-                    .unwrap_or(&ty);
-                let base = ty.split('<').next().unwrap();
-                return ty.starts_with("Arc<dynFn") || retained_aliases.contains(base);
-            });
-        };
-        for (name, _) in NATIVE_SKIPS {
-            let found = owners.get(*name).map(Vec::as_slice).unwrap_or_default();
-            let crates: Vec<&str> = found.iter().map(|(dir_name, _)| *dir_name).collect();
-            assert_eq!(found.len(), 1, "{name} is exported by {crates:?}");
-            assert_eq!(
-                takes_retained_callback(&found[0].1),
-                RETAINED_CALLBACK_CARRIER_SKIPS.contains(name),
-                "{name} in {crates:?}: {:?}",
-                found[0].1.params
-            );
         }
     }
 }
 
-// Reviewed HashLink/hxcpp module-function skips: flight-ffi hand-lowers these wrappers, so their
-// generic native externs would bind the wrong ABI. JS/ESM still exports each one.
-const STATECHART_RECORD_LIST_SKIP_REASON: &str = "flight-ffi lowers each statechart record slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent record length parameter";
-
-const POINTER_LOCK_COMPLETION_SKIP_REASON: &str = "flight-ffi settles the pointer-lock future through a completion callback that hands C the owned outcome, so the generic extern would return a nonexistent future handle";
-
-const KEEP_AWAKE_COMPLETION_SKIP_REASON: &str = "flight-ffi uses a completion callback instead of returning a future handle; the SDL and Winit host facades expose the synchronous display keep-awake operation";
-
-pub const NATIVE_SKIPS: &[(&str, &str)] = &[
-    (
-        "acquire_power_keep_awake",
-        KEEP_AWAKE_COMPLETION_SKIP_REASON,
-    ),
-    (
-        "append_rive_shape_geometry",
-        "flight-ffi lowers the RivePathRecord slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent path-count parameter",
-    ),
-    (
-        "apply_particle_collisions",
-        "flight-ffi lowers the ParticleCollider slice to one live `FfiVecHandle` list carrier, so the generic extern would add a nonexistent collider-count parameter",
-    ),
-    (
-        "apply_particle_forces",
-        "flight-ffi lowers the ParticleForce slice to one live `FfiVecHandle` list carrier, so the generic extern would add a nonexistent force-count parameter",
-    ),
-    (
-        "apply_particle_object_collisions",
-        "flight-ffi lowers the ParticleObject and ParticleCollider slices to live `FfiVecHandle` pool and list carriers, so the generic extern would add nonexistent count parameters",
-    ),
-    (
-        "apply_particle_object_forces",
-        "flight-ffi lowers the ParticleObject and ParticleForce slices to live `FfiVecHandle` pool and list carriers, so the generic extern would add nonexistent count parameters",
-    ),
-    (
-        "build_particle_color_curve",
-        "flight-ffi returns the `&mut Vec<f32>` output as an owned pointer and drops the out parameter",
-    ),
-    (
-        "collect_import_diagnostics",
-        "flight-ffi wraps the callback in a `bool` completion status; the generic extern returns Void",
-    ),
-    ("connect_interaction_signal", ROOTED_CONNECTION_SKIP_REASON),
-    (
-        "create_animation_clip",
-        "flight-ffi lowers the AnimationClipEvent slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent event-count parameter",
-    ),
-    ("create_clip_guards", RETAINED_CALLBACK_SKIP_REASON),
-    (
-        "create_requirement_set",
-        "flight-ffi lowers covers to a canonical string array plus length and requirements to one live `FfiRequirementList`, not two generic pointer-plus-length slices",
-    ),
-    (
-        "create_skin_2d",
-        "flight-ffi hand-writes the copied-stream constructor over `void *` pointer-plus-length pairs and validates the stream layout first, so the generic typed-slice extern does not match its header",
-    ),
-    ("create_statechart", STATECHART_RECORD_LIST_SKIP_REASON),
-    (
-        "create_statechart_region",
-        STATECHART_RECORD_LIST_SKIP_REASON,
-    ),
-    (
-        "create_statechart_state",
-        STATECHART_RECORD_LIST_SKIP_REASON,
-    ),
-    (
-        "create_statechart_transition",
-        STATECHART_RECORD_LIST_SKIP_REASON,
-    ),
-    ("enable_audio_mixer_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_bitmap_font_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_bitmap_text_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_camera_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_collision_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_easing_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_flow_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_geometry_pool_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_glyph_atlas_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_layout_guards_with", RETAINED_CALLBACK_SKIP_REASON),
-    (
-        "enable_material_conversion_guards",
-        RETAINED_CALLBACK_SKIP_REASON,
-    ),
-    ("enable_movie_clip_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_node_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_physics2d_guards", RETAINED_CALLBACK_SKIP_REASON),
-    (
-        "enable_scene2d_resource_failure_guards",
-        RETAINED_CALLBACK_SKIP_REASON,
-    ),
-    ("enable_snapshot_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_socket_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_statechart_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_text_bidi_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_text_segment_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_text_shaper_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_texture_atlas_guards", RETAINED_CALLBACK_SKIP_REASON),
-    ("enable_tray_guards", RETAINED_CALLBACK_SKIP_REASON),
-    (
-        "exit_app_input_pointer_lock",
-        POINTER_LOCK_COMPLETION_SKIP_REASON,
-    ),
-    (
-        "expand_shape_draw_triangles",
-        "flight-ffi lowers both the mutable output Vec and ShapeCommandToken source slice to live `FfiVecHandle` carriers instead of generic pointers and lengths",
-    ),
-    (
-        "expand_shape_draw_triangles_commands",
-        "flight-ffi lowers both the mutable output Vec and ShapeCommandToken source slice to live `FfiVecHandle` carriers instead of generic pointers and lengths",
-    ),
-    (
-        "explain_shape_tessellation",
-        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
-    ),
-    (
-        "explain_unpacked_rectangles",
-        "flight-ffi lowers the output and rectangle slice to live `FfiVecHandle` carriers, so the generic extern would add a nonexistent rectangle length parameter",
-    ),
-    (
-        "find_requirement_catalog_entries",
-        "the cross-crate `flight_requirement::RequirementFacet` enum crosses as `uint32_t`, not an opaque handle",
-    ),
-    (
-        "for_each_path_segment",
-        "flight-ffi flattens PathSegment into scalar callback arguments and returns a `bool` status",
-    ),
-    (
-        "format_import_diagnostic",
-        "flight-ffi formats an indexed item of a live `FfiImportDiagnosticList` as `(list, index)`, not the generic single `ImportDiagnostic` handle",
-    ),
-    (
-        "get_shape_fill_regions",
-        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
-    ),
-    (
-        "get_shape_stroke_outline_regions",
-        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
-    ),
-    (
-        "get_shape_stroke_regions",
-        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
-    ),
-    (
-        "has_non_solid_shape_fill",
-        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
-    ),
-    (
-        "has_non_solid_shape_stroke",
-        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
-    ),
-    (
-        "has_shape_fill",
-        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
-    ),
-    (
-        "lock_app_input_pointer",
-        POINTER_LOCK_COMPLETION_SKIP_REASON,
-    ),
-    (
-        "map_scale9_shape_commands",
-        "flight-ffi lowers both the mutable output Vec and ShapeCommandToken source slice to live `FfiVecHandle` carriers instead of generic pointers and lengths",
-    ),
-    (
-        "map_scale9_shape_draw_triangles",
-        "flight-ffi lowers the mutable ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
-    ),
-    (
-        "pack_rectangles",
-        "flight-ffi lowers the rectangle slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent rectangle length parameter",
-    ),
-    (
-        "particle_color_curve_from_keyframes",
-        "flight-ffi lowers the ColorKeyframe slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent keyframe-count parameter",
-    ),
-    (
-        "particle_curve_from_keyframes",
-        "flight-ffi lowers the CurveKeyframe slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent keyframe-count parameter",
-    ),
-    (
-        "register_scene2d_document_importer",
-        RETAINED_CALLBACK_SKIP_REASON,
-    ),
-    (
-        "register_wgpu_mesh_material_renderer",
-        "flight-ffi HashLink binds the validated `_ABSTRACT(FlightBuiltinWgpuMeshMaterialRenderer)` carrier; the generic SDK opaque wrapper is `hl.Bytes` and cannot bind it safely (hxcpp already agrees)",
-    ),
-    (
-        "release_power_keep_awake",
-        KEEP_AWAKE_COMPLETION_SKIP_REASON,
-    ),
-    ("set_signal_timeout", RETAINED_CALLBACK_SKIP_REASON),
-    (
-        "set_storage_items",
-        "flight-ffi lowers the `&[(&str, &str)]` record to parallel key/value string arrays plus one length",
-    ),
-    (
-        "start_input_key_repeat_timer",
-        RETAINED_CALLBACK_SKIP_REASON,
-    ),
-    (
-        "transition_animation_state_machine",
-        RETAINED_CALLBACK_SKIP_REASON,
-    ),
-    ("watch_geolocation_position", RETAINED_CALLBACK_SKIP_REASON),
-    ("watch_path", RETAINED_CALLBACK_SKIP_REASON),
-    (
-        "write_shape_geometry_command_end",
-        "flight-ffi lowers the ShapeCommandToken slice to one live `FfiVecHandle` carrier, so the generic extern would add a nonexistent command-count parameter",
-    ),
-];
+/// The functions whose `flight.<Name>` facade has no native branch, one C symbol per line.
+pub const NATIVE_FACADE_OMISSIONS_FILE: &str = "flight-native-facade-omissions.txt";
 
 // Reviewed accessor directions bound as `never`: a symbol with the accessor's name exists but is an
 // SDK function without `T get(handle)` / `T set(handle, T)` shape.
@@ -1146,48 +635,6 @@ pub const NATIVE_NEVER_ACCESSORS: &[(&str, &str)] = &[
         "C (video capability, channel, float) -> float: an SDK setter through the host video capability",
     ),
 ];
-
-// Reviewed native skips whose flight-ffi wrapper lowers a retained `Arc<dyn Fn>` callback to the
-// `(fn, ctx, release)` carrier. The generic native lowering has no release parameter, so each
-// stays JS/ESM-only until bindgen lowers callbacks and signal slots explicitly; none is bound
-// through a `Dynamic` carrier meanwhile.
-pub const RETAINED_CALLBACK_CARRIER_SKIPS: &[&str] = &[
-    "connect_interaction_signal",
-    "create_clip_guards",
-    "enable_audio_mixer_guards",
-    "enable_bitmap_font_guards",
-    "enable_bitmap_text_guards",
-    "enable_camera_guards",
-    "enable_collision_guards",
-    "enable_easing_guards",
-    "enable_flow_guards",
-    "enable_geometry_pool_guards",
-    "enable_glyph_atlas_guards",
-    "enable_layout_guards_with",
-    "enable_material_conversion_guards",
-    "enable_movie_clip_guards",
-    "enable_node_guards",
-    "enable_physics2d_guards",
-    "enable_scene2d_resource_failure_guards",
-    "enable_snapshot_guards",
-    "enable_socket_guards",
-    "enable_statechart_guards",
-    "enable_text_bidi_guards",
-    "enable_text_segment_guards",
-    "enable_text_shaper_guards",
-    "enable_texture_atlas_guards",
-    "enable_tray_guards",
-    "register_scene2d_document_importer",
-    "set_signal_timeout",
-    "start_input_key_repeat_timer",
-    "transition_animation_state_machine",
-    "watch_geolocation_position",
-    "watch_path",
-];
-
-const RETAINED_CALLBACK_SKIP_REASON: &str = "flight-ffi lowers the retained callback to a `(fn, ctx, release)` carrier; native binding awaits explicit bindgen callback/signal lowering";
-
-const ROOTED_CONNECTION_SKIP_REASON: &str = "flight-ffi lowers the retained slot to a `(fn, ctx, release)` carrier; deliberately unbound natively until a rooted connection abstraction is available";
 
 pub struct TypeMethod<'a> {
     pub func: &'a ParsedFn,
@@ -1326,58 +773,29 @@ pub fn derive_method_name(fn_name: &str, type_name: &str) -> Option<String> {
 // unaffected by both. Each reviewed retained-callback skip must be a reviewed skip, and while it
 // is still skipped its C and HashLink signatures must carry the `(fn, ctx, release)` triple, so a
 // reshaped carrier fails generation.
+// Records which functions have no native `flight.<Name>` facade branch: those whose Rust-shaped
+// facade arguments do not cross as the extern the C surface description gives, on either native
+// backend. Those functions keep their typed externs; only the shared facade omits them. Fails on a
+// struct field accessor that exists without an accessor shape and is not a reviewed never accessor.
 pub fn enforce_native_binding_policy(
     exports: &[CrateExports],
     surface: &mut FfiSurface,
-    expected_skips: &[(&str, &str)],
     expected_never_accessors: &[(&str, &str)],
-    expected_carrier_skips: &[&str],
 ) -> Result<(), Vec<String>> {
     let mut errors = Vec::new();
 
-    let mut actual_skips: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    let mut actual_skips: BTreeSet<String> = BTreeSet::new();
     for crate_export in exports {
         for func in &crate_export.fns {
-            if !contains_ffi_symbol(surface, &format!("flight_{}", func.name)) {
+            let symbol = format!("flight_{}", func.name);
+            if !contains_ffi_symbol(surface, &symbol) {
                 continue;
             }
-            for (backend, declaration) in [
-                ("_hl", crate::haxe_hl::emit_function(func, Some(surface))),
-                ("_cpp", crate::haxe_cpp::emit_function(func, Some(surface))),
-            ] {
-                let agrees = declaration.as_deref().is_none_or(|text| {
-                    return declaration_matches_ffi_surface(surface, backend, text);
-                });
-                if !agrees {
-                    actual_skips
-                        .entry(func.name.clone())
-                        .or_default()
-                        .push(backend);
-                }
+            if !crate::haxe_hl::has_facade_compatible_extern(func, surface)
+                || !crate::haxe_cpp::has_facade_compatible_extern(func, surface)
+            {
+                actual_skips.insert(symbol);
             }
-        }
-    }
-    let expected: BTreeSet<&str> = expected_skips.iter().map(|(name, _)| *name).collect();
-    for (name, backends) in &actual_skips {
-        if !expected.contains(name.as_str()) {
-            errors.push(format!(
-                "unexpected native skip flight_{name}: generic {} extern disagrees with flight-ffi",
-                backends.join("+")
-            ));
-        }
-    }
-    for name in expected_carrier_skips {
-        if !expected.contains(name) {
-            errors.push(format!(
-                "retained-callback skip flight_{name} is not a reviewed native skip"
-            ));
-        }
-        if actual_skips.contains_key(*name)
-            && !has_retained_callback_carrier(surface, &format!("flight_{name}"))
-        {
-            errors.push(format!(
-                "retained-callback skip flight_{name} no longer carries (fn, ctx, release) on C and HashLink; update the table"
-            ));
         }
     }
 
@@ -1416,10 +834,7 @@ pub fn enforce_native_binding_policy(
     if !errors.is_empty() {
         return Err(errors);
     }
-    surface.native_skips = actual_skips
-        .keys()
-        .map(|name| format!("flight_{name}"))
-        .collect();
+    surface.native_skips = actual_skips;
     return Ok(());
 }
 
@@ -1866,36 +1281,23 @@ pub fn native_node_function_return(signature: Option<&FfiSignature>) -> Option<S
     return Some(ty.to_string());
 }
 
-// The reviewed functions whose optional list parameters flight-ffi lowers to one nullable
-// `FfiVecHandle` pointer instead of a pointer and a count. A caller with no list passes null.
-const OPTIONAL_LIST_HANDLE_FUNCTIONS: &[&str] = &[
-    "step_particle_emitter_2d",
-    "step_particle_emitter_3d",
-    "step_particle_objects",
-];
+// The lowering the C surface description records for C parameter `c_index` of `func`.
+fn get_described_lowering<'a>(
+    surface: &'a FfiSurface,
+    func: &ParsedFn,
+    c_index: usize,
+) -> Option<&'a str> {
+    let described = surface.described.get(&format!("flight_{}", func.name))?;
+    return described
+        .params
+        .get(c_index)
+        .map(|param| param.lowering.as_str());
+}
 
-// Whether an optional slice parameter crosses as one nullable list handle: the function is a
-// reviewed optional-list case, the exact generated prototype has a lone pointer at `c_index` (no
-// count follows it), and the element has the complete `flight_vec_<element>` handle family. When it
-// does, `c_index` moves past that one pointer. Anything else keeps the generic pointer-and-count
-// lowering, which the native binding policy then refuses if the prototype disagrees.
-// The reviewed consumers whose required slice of a list-handle element crosses as that element's
-// owned list handle (`<E>List`), proven with a real HashLink and hxcpp consumer.
-const LIST_HANDLE_CONSUMERS: &[&str] = &[
-    "is_particle_objects_complete",
-    "particle_color_curve_to_keyframes",
-    "particle_curve_to_keyframes",
-    "segment_graphemes",
-    "segment_sentences",
-    "segment_words",
-    "step_particle_objects",
-    "update_particle_objects",
-];
-
-// The element whose `<E>List` a required slice parameter takes: the function is a reviewed list
-// consumer, the element is a bound list-handle element whose whole family verifies, and the exact
-// generated prototype has a lone pointer at `c_index`. When it does, `c_index` moves past that one
-// pointer. Anything else keeps the generic pointer-and-count lowering.
+// The element whose `<E>List` a required slice parameter takes: the description lowers the C
+// parameter at `c_index` as a list handle and the element is a bound list-handle element whose whole
+// family verifies. When it does, `c_index` moves past that one pointer. Anything else keeps the
+// pointer-and-count shape.
 pub fn native_list_handle_parameter(
     surface: Option<&FfiSurface>,
     func: &ParsedFn,
@@ -1909,22 +1311,22 @@ pub fn native_list_handle_parameter(
     else {
         return None;
     };
-    if !LIST_HANDLE_CONSUMERS.contains(&func.name.as_str())
-        || !crate::list_handle::NATIVE_LIST_HANDLE_ELEMENTS.contains(&element.as_str())
-    {
+    if !crate::list_handle::NATIVE_LIST_HANDLE_ELEMENTS.contains(&element.as_str()) {
         return None;
     }
     let surface = surface?;
-    let signature = native_signature_for(Some(surface), func)?;
-    let lone_pointer = signature.params.get(*c_index).map(String::as_str) == Some("void *")
-        && signature.params.get(*c_index + 1).map(String::as_str) != Some("size_t");
-    if !lone_pointer || crate::list_handle::check_list_handle_family(surface, element).is_err() {
+    if get_described_lowering(surface, func, *c_index) != Some("list-handle")
+        || crate::list_handle::check_list_handle_family(surface, element).is_err()
+    {
         return None;
     }
     *c_index += 1;
     return Some(element.clone());
 }
 
+// Whether an optional slice parameter crosses as one nullable list handle: the description lowers
+// the C parameter at `c_index` as a list handle and the element has the complete
+// `flight_vec_<element>` handle family. When it does, `c_index` moves past that one pointer.
 pub fn native_optional_list_handle(
     surface: Option<&FfiSurface>,
     func: &ParsedFn,
@@ -1934,22 +1336,15 @@ pub fn native_optional_list_handle(
     let (ParamKind::OptionSliceConst(element) | ParamKind::OptionSliceMut(element)) = kind else {
         return false;
     };
-    if !OPTIONAL_LIST_HANDLE_FUNCTIONS.contains(&func.name.as_str()) {
-        return false;
-    }
     let Some(surface) = surface else {
         return false;
     };
-    let Some(signature) = native_signature_for(Some(surface), func) else {
-        return false;
-    };
-    let lone_pointer = signature.params.get(*c_index).map(String::as_str) == Some("void *")
-        && signature.params.get(*c_index + 1).map(String::as_str) != Some("size_t");
+    let list_handle = get_described_lowering(surface, func, *c_index) == Some("list-handle");
     let family = format!("flight_vec_{}", to_snake_case(element));
     let complete_family = ["create", "push", "len", "get", "free"]
         .iter()
         .all(|operation| surface.c.contains_key(&format!("{family}_{operation}")));
-    if !lone_pointer || !complete_family {
+    if !list_handle || !complete_family {
         return false;
     }
     *c_index += 1;

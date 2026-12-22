@@ -7,6 +7,7 @@ use crate::byte_result::{
     BYTE_RESULT_TYPE, NativeByteTarget, byte_result_accessor_externs, byte_result_base_source,
     byte_result_return, byte_result_subclass_source, get_byte_result_optional, has_byte_results,
 };
+use crate::described_extern::{NativeBackend, get_described_extern};
 use crate::ffi_surface::{FfiSurface, FieldAccess};
 use crate::haxe_common::{
     FLIGHT_NODE_ARRAY_TYPE, FLIGHT_NODE_POINTER_ARRAY_TYPE, FLIGHT_NODE_TYPE, NativeNodeTarget,
@@ -423,6 +424,29 @@ pub(crate) fn emit_function(func: &ParsedFn, ffi_surface: Option<&FfiSurface>) -
     let ffi_name = format!("flight_{}", func.name);
     let haxe_name = to_camel_case(&func.name);
 
+    let backend = NativeBackend {
+        name: "_cpp",
+        package: PKG,
+        param_type: &param_kind_to_haxe,
+        return_type: &return_kind_to_haxe,
+    };
+    let described = get_described_extern(&backend, func, ffi_surface?)?;
+    let haxe_params = described.params;
+    let haxe_ret = described.ret;
+
+    let params_str = haxe_params.join(", ");
+    Some(format!(
+        "\t@:native(\"{ffi_name}\")\n\tpublic static function {haxe_name}({params_str}):{haxe_ret};"
+    ))
+}
+
+// The extern signature a `flight.<Name>` facade calls with, shaped from the Rust signature as the
+// facade's own arguments are. It is never emitted: a facade has a native branch only when this agrees
+// with the extern the C surface description gives.
+pub(crate) fn get_facade_extern_signature(
+    func: &ParsedFn,
+    ffi_surface: Option<&FfiSurface>,
+) -> Option<(Vec<String>, String)> {
     let mut haxe_params = Vec::new();
     let signature = native_signature_for(ffi_surface, func);
     let mut c_index = 0usize;
@@ -490,11 +514,35 @@ pub(crate) fn emit_function(func: &ParsedFn, ffi_surface: Option<&FfiSurface>) -
             haxe_params.push(format!("out{index}:cpp.RawPointer<{storage}>"));
         }
     }
+    return Some((haxe_params, haxe_ret));
+}
 
-    let params_str = haxe_params.join(", ");
-    Some(format!(
-        "\t@:native(\"{ffi_name}\")\n\tpublic static function {haxe_name}({params_str}):{haxe_ret};"
-    ))
+// Whether the `flight.<Name>` facade can call this function's described extern: its Rust-shaped
+// arguments cross as exactly the described parameter and return types.
+pub(crate) fn has_facade_compatible_extern(func: &ParsedFn, surface: &FfiSurface) -> bool {
+    let backend = NativeBackend {
+        name: "_cpp",
+        package: PKG,
+        param_type: &param_kind_to_haxe,
+        return_type: &return_kind_to_haxe,
+    };
+    let (Some(described), Some((params, ret))) = (
+        get_described_extern(&backend, func, surface),
+        get_facade_extern_signature(func, Some(surface)),
+    ) else {
+        return false;
+    };
+    let types = |params: &[String]| -> Vec<String> {
+        return params
+            .iter()
+            .map(|param| {
+                param
+                    .split_once(':')
+                    .map_or(param.clone(), |(_, ty)| ty.to_string())
+            })
+            .collect();
+    };
+    return described.ret == ret && types(&described.params) == types(&params);
 }
 
 fn param_kind_to_haxe(kind: &ParamKind) -> String {
@@ -555,11 +603,20 @@ fn return_kind_to_haxe(kind: &ReturnKind) -> String {
 #[cfg(test)]
 mod cpp_tuple_tests {
     use super::*;
-    use crate::parse::random_gaussian_pair_fixture;
+    use crate::parse::{random_gaussian_pair_fixture, random_gaussian_pair_surface};
     #[test]
     fn scalar_tuple_return_becomes_trailing_out_parameters() {
         assert_eq!(
-            emit_function(&random_gaussian_pair_fixture(), None).unwrap(),
+            emit_function(
+                &random_gaussian_pair_fixture(),
+                Some(&random_gaussian_pair_surface(
+                    "float",
+                    "_REF(_F32)",
+                    "void",
+                    "_VOID"
+                ))
+            )
+            .unwrap(),
             "\t@:native(\"flight_random_gaussian_pair\")\n\tpublic static function randomGaussianPair(randomFn:cpp.Star<cpp.Void>, randomCtx:cpp.Star<cpp.Void>, mean:Single, standardDeviation:Single, out0:cpp.RawPointer<cpp.Float32>, out1:cpp.RawPointer<cpp.Float32>):Void;"
         );
     }
@@ -567,7 +624,8 @@ mod cpp_tuple_tests {
     fn optional_tuple_returns_presence_with_the_same_out_parameters() {
         let mut function = random_gaussian_pair_fixture();
         function.ret = Some("Option<(f64, f64)>".into());
-        let text = emit_function(&function, None).unwrap();
+        let surface = random_gaussian_pair_surface("double", "_REF(_F64)", "bool", "_BOOL");
+        let text = emit_function(&function, Some(&surface)).unwrap();
         assert!(
             text.ends_with(
                 ", out0:cpp.RawPointer<cpp.Float64>, out1:cpp.RawPointer<cpp.Float64>):Bool;"
@@ -576,10 +634,15 @@ mod cpp_tuple_tests {
         );
     }
     #[test]
-    fn tuple_without_exact_width_storage_is_declined() {
+    fn an_out_pointer_without_exact_width_storage_crosses_untyped() {
         let mut function = random_gaussian_pair_fixture();
         function.ret = Some("(i64, i64)".into());
-        assert!(emit_function(&function, None).is_none());
+        let surface = random_gaussian_pair_surface("int64_t", "_REF(_I64)", "void", "_VOID");
+        let text = emit_function(&function, Some(&surface)).unwrap();
+        assert!(
+            text.ends_with(", out0:cpp.Star<cpp.Void>, out1:cpp.Star<cpp.Void>):Void;"),
+            "{text}"
+        );
     }
     #[test]
     fn native_accessors_bind_only_directions_with_accessor_shape() {
@@ -600,6 +663,7 @@ mod cpp_tuple_tests {
             ),
             native_skips: BTreeSet::new(),
             host_sections: Default::default(),
+            described: std::collections::BTreeMap::new(),
         };
         let audio_bus = ParsedStruct {
             name: "AudioBus".into(),
@@ -640,8 +704,15 @@ mod cpp_tuple_tests {
             }],
             ret: None,
         };
+        let surface = crate::c_surface::build_fixture_surface(&[(
+            "flight_free_string",
+            "void",
+            "_VOID",
+            "void",
+            &[("ptr", "char *", "_BYTES", "direct", "-")],
+        )]);
         assert!(
-            emit_function(&free, None)
+            emit_function(&free, Some(&surface))
                 .unwrap()
                 .ends_with("freeString(ptr:cpp.ConstCharStar):Void;")
         );

@@ -98,81 +98,6 @@ param\tFLIGHT_HOST_SDL\tflight_create_sdl_host\t1\toptions\t* const SdlHostOptio
     }
 }
 
-mod declaration_matches_ffi_surface {
-    use super::*;
-
-    #[test]
-    fn accepts_a_callback_pair_as_two_physical_carriers() {
-        let surface = fixture_surface();
-        let hl = "\t@:hlNative(\"flight\", \"flight_for_each_path_segment\")\n\tpublic static function forEachPathSegment(path:flight._hl.Path, visitorFn:hl.Bytes, visitorCtx:hl.Bytes):Bool;";
-        let cpp = "\t@:native(\"flight_for_each_path_segment\")\n\tpublic static function forEachPathSegment(path:flight._cpp.Path, visitorFn:cpp.Star<cpp.Void>, visitorCtx:cpp.Star<cpp.Void>):Bool;";
-        assert!(declaration_matches_ffi_surface(&surface, "_hl", hl));
-        assert!(declaration_matches_ffi_surface(&surface, "_cpp", cpp));
-    }
-    #[test]
-    fn rejects_a_generic_lowering_with_the_wrong_return_carrier() {
-        let surface = fixture_surface();
-        let hl = "\t@:hlNative(\"flight\", \"flight_for_each_path_segment\")\n\tpublic static function forEachPathSegment(path:flight._hl.Path, visitorFn:hl.Bytes, visitorCtx:hl.Bytes):Void;";
-        assert!(!declaration_matches_ffi_surface(&surface, "_hl", hl));
-    }
-    #[test]
-    fn rejects_a_symbol_the_surface_lacks() {
-        let surface = fixture_surface();
-        let cpp = "\t@:native(\"flight_missing\")\n\tpublic static function missing():Void;";
-        assert!(!declaration_matches_ffi_surface(&surface, "_cpp", cpp));
-    }
-    #[test]
-    fn accepts_a_hashlink_packed_float_array_as_the_arr_carrier() {
-        let surface = FfiSurface {
-            c: BTreeMap::new(),
-            hl: parse_hl_primitives("DEFINE_PRIM(_VOID, flight_set_matrix4, _BYTES _ARR);"),
-            native_skips: BTreeSet::new(),
-            host_sections: BTreeMap::new(),
-        };
-        let hl = "\t@:hlNative(\"flight\", \"flight_set_matrix4\")\n\tprivate static function __flightPacked_setMatrix4(out:flight._hl.Matrix4, values:hl.NativeArray<Float>):Void;";
-        assert!(declaration_matches_ffi_surface(&surface, "_hl", hl));
-    }
-    #[test]
-    fn accepts_only_the_exact_named_type_for_a_typed_hashlink_abstract() {
-        let surface = FfiSurface {
-            c: BTreeMap::new(),
-            hl: parse_hl_primitives(
-                "DEFINE_PRIM(_ABSTRACT(FlightWgpuEffectRunner), flight_get_wgpu_effect_runner, _BYTES _BYTES);",
-            ),
-            native_skips: BTreeSet::new(),
-            host_sections: BTreeMap::new(),
-        };
-        let exact = "\t@:hlNative(\"flight\", \"flight_get_wgpu_effect_runner\")\n\tpublic static function getWgpuEffectRunner(state:hl.Bytes, kind:hl.Bytes):flight._hl.WgpuEffectRunner;";
-        let wrong = exact.replace("WgpuEffectRunner;", "WgpuVelocityWriter;");
-        assert!(declaration_matches_ffi_surface(&surface, "_hl", exact));
-        assert!(!declaration_matches_ffi_surface(&surface, "_hl", &wrong));
-
-        let mut mixed_surface = surface;
-        mixed_surface.hl.extend(parse_hl_primitives(
-            "DEFINE_PRIM(_VOID, flight_pass_wgpu_effect_runner, _BYTES);",
-        ));
-        let stale_bytes = "\t@:hlNative(\"flight\", \"flight_pass_wgpu_effect_runner\")\n\tpublic static function passWgpuEffectRunner(runner:flight._hl.WgpuEffectRunner):Void;";
-        assert!(!declaration_matches_ffi_surface(
-            &mixed_surface,
-            "_hl",
-            stale_bytes
-        ));
-    }
-    #[test]
-    fn accepts_unsigned_tuple_out_pointers_on_hxcpp() {
-        let surface = FfiSurface {
-            c: parse_ffi_header(
-                "void flight_physics2d_abi_flag(uint32_t * arg0, uint32_t * arg1);",
-            ),
-            hl: BTreeMap::new(),
-            native_skips: BTreeSet::new(),
-            host_sections: BTreeMap::new(),
-        };
-        let cpp = "\t@:native(\"flight_physics2d_abi_flag\")\n\tpublic static function physics2dAbiFlag(out0:cpp.RawPointer<cpp.UInt32>, out1:cpp.RawPointer<cpp.UInt32>):Void;";
-        assert!(declaration_matches_ffi_surface(&surface, "_cpp", cpp));
-    }
-}
-
 mod get_ffi_field_access {
     use super::*;
 
@@ -302,96 +227,6 @@ mod has_native_ffi_symbol {
     }
 }
 
-mod has_retained_callback_carrier {
-    use super::*;
-
-    // Exact flight-ffi output for retained callbacks: a trailing carrier, one followed by a scalar,
-    // and two carriers in one wrapper.
-    const CARRIER_HEADER: &str = "\
-void * flight_watch_path(const char * arg0, void (*arg1)(void *, void *), void * arg2, void (*arg3)(void *));
-void flight_enable_node_guards(void * arg0, void * arg1, double (*arg2)(void *), void * arg3, void (*arg4)(void *));
-void flight_start_input_key_repeat_timer(void * arg0, void (*arg1)(void *), void * arg2, void (*arg3)(void *), double arg4);
-int32_t flight_watch_geolocation_position(void * arg0, void (*arg1)(void *, void *), void * arg2, void (*arg3)(void *), void * arg4, void (*arg5)(void *, uint32_t), void * arg6, void (*arg7)(void *));
-";
-    const CARRIER_HL: &str = "\
-DEFINE_PRIM(_BYTES, flight_watch_path, _BYTES _BYTES _BYTES _BYTES);
-DEFINE_PRIM(_VOID, flight_enable_node_guards, _BYTES _BYTES _BYTES _BYTES _BYTES);
-DEFINE_PRIM(_VOID, flight_start_input_key_repeat_timer, _BYTES _BYTES _BYTES _BYTES _F64);
-DEFINE_PRIM(_I32, flight_watch_geolocation_position, _BYTES _BYTES _BYTES _BYTES _BYTES _BYTES _BYTES _BYTES);
-";
-
-    fn carrier_surface(header: &str, hl: &str) -> FfiSurface {
-        return FfiSurface {
-            c: parse_ffi_header(header),
-            hl: parse_hl_primitives(hl),
-            native_skips: BTreeSet::new(),
-            host_sections: BTreeMap::new(),
-        };
-    }
-
-    #[test]
-    fn accepts_the_callback_context_release_triple() {
-        let surface = carrier_surface(CARRIER_HEADER, CARRIER_HL);
-        for symbol in [
-            "flight_enable_node_guards",
-            "flight_start_input_key_repeat_timer",
-            "flight_watch_geolocation_position",
-            "flight_watch_path",
-        ] {
-            assert!(has_retained_callback_carrier(&surface, symbol), "{symbol}");
-        }
-    }
-
-    #[test]
-    fn rejects_a_borrowed_callback_or_a_pair_without_release() {
-        let surface = fixture_surface();
-        assert!(!has_retained_callback_carrier(
-            &surface,
-            "flight_for_each_path_segment"
-        ));
-        assert!(!has_retained_callback_carrier(
-            &surface,
-            "flight_set_audio_bus_gain"
-        ));
-        let before_release = carrier_surface(
-            "void flight_enable_node_guards(void * arg0, void * arg1, double (*arg2)(void *), void * arg3);",
-            "DEFINE_PRIM(_VOID, flight_enable_node_guards, _BYTES _BYTES _BYTES _BYTES);",
-        );
-        assert!(!has_retained_callback_carrier(
-            &before_release,
-            "flight_enable_node_guards"
-        ));
-    }
-
-    #[test]
-    fn rejects_a_carrier_missing_or_drifted_on_one_surface() {
-        let hl_release_drift = CARRIER_HL.replace(
-            "flight_watch_path, _BYTES _BYTES _BYTES _BYTES",
-            "flight_watch_path, _BYTES _BYTES _BYTES _I32",
-        );
-        let hl_arity_drift = CARRIER_HL.replace(
-            "flight_watch_path, _BYTES _BYTES _BYTES _BYTES",
-            "flight_watch_path, _BYTES _BYTES _BYTES",
-        );
-        let c_release_drift = CARRIER_HEADER.replace(
-            "void * arg2, void (*arg3)(void *));\nvoid flight_enable",
-            "void * arg2, void * arg3);\nvoid flight_enable",
-        );
-        for surface in [
-            carrier_surface(CARRIER_HEADER, &hl_release_drift),
-            carrier_surface(CARRIER_HEADER, &hl_arity_drift),
-            carrier_surface(&c_release_drift, CARRIER_HL),
-            carrier_surface(CARRIER_HEADER, ""),
-            carrier_surface("", CARRIER_HL),
-        ] {
-            assert!(!has_retained_callback_carrier(
-                &surface,
-                "flight_watch_path"
-            ));
-        }
-    }
-}
-
 mod load_ffi_surface {
     use super::*;
 
@@ -400,6 +235,7 @@ mod load_ffi_surface {
         let dir = scratch_dir("load");
         fs::write(dir.join("flight_ffi.h"), HEADER).unwrap();
         fs::write(dir.join("flight_hl.c"), HL_SHIM).unwrap();
+        fs::write(dir.join("flight_c_surface.tsv"), "flight-c-surface\t1\n").unwrap();
         let surface = load_ffi_surface(&dir);
         fs::remove_dir_all(&dir).unwrap();
         assert_eq!(surface.c.len(), 9);
@@ -481,6 +317,7 @@ void * flight_get_sdl_host_native_window(FlightGlContext * arg0);
         let dir = scratch_dir("guarded-host");
         fs::write(dir.join("flight_ffi.h"), GUARDED_HEADER).unwrap();
         fs::write(dir.join("flight_hl.c"), GUARDED_HL).unwrap();
+        fs::write(dir.join("flight_c_surface.tsv"), "flight-c-surface\t1\n").unwrap();
         let surface = load_ffi_surface(&dir);
         fs::remove_dir_all(&dir).unwrap();
         let section = &surface.host_sections["FLIGHT_HOST_HEADLESS"];
@@ -617,6 +454,7 @@ mod symbol_has_native_node {
             hl: BTreeMap::new(),
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
+            described: std::collections::BTreeMap::new(),
         };
         assert!(symbol_has_native_node(&surface, "flight_make_node"));
         assert!(!symbol_has_native_node(&surface, "flight_missing"));
@@ -736,6 +574,7 @@ mod verify_generated_node_externs {
             ),
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
+            described: std::collections::BTreeMap::new(),
         };
     }
 
@@ -806,6 +645,7 @@ fn fixture_surface() -> FfiSurface {
         hl: parse_hl_primitives(HL_SHIM),
         native_skips: BTreeSet::from(["flight_for_each_path_segment".to_string()]),
         host_sections: BTreeMap::new(),
+        described: std::collections::BTreeMap::new(),
     };
 }
 

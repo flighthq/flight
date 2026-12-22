@@ -2775,6 +2775,51 @@ pub(crate) fn random_gaussian_pair_fixture() -> ParsedFn {
     .unwrap();
 }
 
+// The surface flight-ffi gives `random_gaussian_pair`: a call-scoped callback, two sentinel
+// scalars and the tuple's two out values of `out_type`, with `c_ret` reporting presence.
+#[cfg(test)]
+pub(crate) fn random_gaussian_pair_surface(
+    out_type: &str,
+    out_code: &str,
+    c_ret: &str,
+    hl_ret: &str,
+) -> crate::ffi_surface::FfiSurface {
+    let out = format!("{out_type} *");
+    let params = [
+        (
+            "random_fn",
+            "float (*)(void *)",
+            "_BYTES",
+            "borrowed-callback",
+            "random",
+        ),
+        (
+            "random_ctx",
+            "void *",
+            "_BYTES",
+            "borrowed-callback",
+            "random",
+        ),
+        ("mean", "float", "_F32", "sentinel", "mean"),
+        (
+            "standard_deviation",
+            "float",
+            "_F32",
+            "sentinel",
+            "standard_deviation",
+        ),
+        ("out_0", out.as_str(), out_code, "out-values", "return"),
+        ("out_1", out.as_str(), out_code, "out-values", "return"),
+    ];
+    return crate::c_surface::build_fixture_surface(&[(
+        "flight_random_gaussian_pair",
+        c_ret,
+        hl_ret,
+        "out-values",
+        &params,
+    )]);
+}
+
 #[cfg(test)]
 mod native_abi_tests {
     use super::*;

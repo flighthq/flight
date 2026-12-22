@@ -603,6 +603,7 @@ fn fixture_surface() -> FfiSurface {
         hl: parse_hl_primitives(&hl),
         native_skips: BTreeSet::new(),
         host_sections: Default::default(),
+        described: std::collections::BTreeMap::new(),
     };
 }
 

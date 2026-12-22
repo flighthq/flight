@@ -7,6 +7,7 @@ use crate::byte_result::{
     BYTE_RESULT_TYPE, NativeByteTarget, byte_result_accessor_externs, byte_result_base_source,
     byte_result_return, byte_result_subclass_source, get_byte_result_optional, has_byte_results,
 };
+use crate::described_extern::{NativeBackend, get_described_extern};
 use crate::ffi_surface::{FfiSurface, FieldAccess, exact_hl_abstract_carrier};
 use crate::haxe_common::{
     FLIGHT_NODE_ARRAY_TYPE, FLIGHT_NODE_POINTER_ARRAY_TYPE, FLIGHT_NODE_TYPE, NativeNodeTarget,
@@ -51,52 +52,75 @@ mod packed_float_tests {
         };
     }
 
+    // The surface flight-ffi gives a function of these Rust scalar and handle parameters.
+    fn surface(function: &ParsedFn, c_ret: &str, hl_ret: &str) -> FfiSurface {
+        let params: Vec<(String, &str, &str, &str)> = function
+            .params
+            .iter()
+            .map(|param| {
+                let (c_type, code, lowering) = match param.ty.as_str() {
+                    "f32" => ("float", "_F32", "value"),
+                    "f64" => ("double", "_F64", "value"),
+                    "i32" => ("int32_t", "_I32", "value"),
+                    _ => ("void *", "_BYTES", "handle"),
+                };
+                return (param.name.clone(), c_type, code, lowering);
+            })
+            .collect();
+        let rows: Vec<(&str, &str, &str, &str, &str)> = params
+            .iter()
+            .map(|(name, c_type, code, lowering)| {
+                (name.as_str(), *c_type, *code, *lowering, name.as_str())
+            })
+            .collect();
+        let symbol = format!("flight_{}", function.name);
+        let ret_lowering = if c_ret == "void" { "void" } else { "value" };
+        return crate::c_surface::build_fixture_surface(&[(
+            &symbol,
+            c_ret,
+            hl_ret,
+            ret_lowering,
+            &rows,
+        )]);
+    }
+
     #[test]
     fn threshold_is_strictly_more_than_six_for_both_single_and_float_lanes() {
-        let six = emit_function(
-            &function(
-                "six_lanes",
-                &["f32", "f64", "f32", "f64", "f32", "f64"],
-                None,
-            ),
+        let six = function(
+            "six_lanes",
+            &["f32", "f64", "f32", "f64", "f32", "f64"],
             None,
-        )
-        .unwrap();
+        );
+        let six = emit_function(&six, Some(&surface(&six, "void", "_VOID"))).unwrap();
         assert!(!six.contains("__flightPacked"), "{six}");
 
-        let seven = emit_function(
-            &function(
-                "seven_lanes",
-                &["f32", "f64", "f32", "f64", "f32", "f64", "f32"],
-                None,
-            ),
+        let seven = function(
+            "seven_lanes",
+            &["f32", "f64", "f32", "f64", "f32", "f64", "f32"],
             None,
-        )
-        .unwrap();
+        );
+        let seven = emit_function(&seven, Some(&surface(&seven, "void", "_VOID"))).unwrap();
         assert!(seven.contains("new hl.NativeArray<Float>(7)"), "{seven}");
     }
 
     #[test]
     fn mixed_lanes_keep_the_public_signature_native_symbol_parameter_order_and_values() {
-        let output = emit_function(
-            &function(
-                "mixed_lanes",
-                &[
-                    "&mut Matrix4",
-                    "f32",
-                    "i32",
-                    "f64",
-                    "f32",
-                    "f64",
-                    "f32",
-                    "f64",
-                    "f32",
-                ],
-                Some("f64"),
-            ),
-            None,
-        )
-        .unwrap();
+        let mixed = function(
+            "mixed_lanes",
+            &[
+                "&mut Matrix4",
+                "f32",
+                "i32",
+                "f64",
+                "f32",
+                "f64",
+                "f32",
+                "f64",
+                "f32",
+            ],
+            Some("f64"),
+        );
+        let output = emit_function(&mixed, Some(&surface(&mixed, "double", "_F64"))).unwrap();
         assert!(
             output.contains("@:hlNative(\"flight\", \"flight_mixed_lanes\")"),
             "{output}"
@@ -669,6 +693,66 @@ pub(crate) fn emit_function(func: &ParsedFn, ffi_surface: Option<&FfiSurface>) -
     let ffi_name = format!("flight_{}", func.name);
     let haxe_name = to_camel_case(&func.name);
 
+    let backend = NativeBackend {
+        name: "_hl",
+        package: PKG,
+        param_type: &param_kind_to_haxe,
+        return_type: &return_kind_to_haxe,
+    };
+    let described = get_described_extern(&backend, func, ffi_surface?)?;
+    let haxe_params = described.params;
+    let haxe_ret = described.ret;
+
+    let params_str = haxe_params.join(", ");
+    let float_count = haxe_params
+        .iter()
+        .filter(|parameter| is_hashlink_float_parameter(parameter))
+        .count();
+    if float_count > HASHLINK_FLOAT_PACK_THRESHOLD {
+        // HashLink corrupts by-value floating-point arguments after six lanes. Keep the public
+        // Haxe signature intact, but bind its private native through one GC-rooted f64 array. Both
+        // Single and Float lanes count toward the limit and retain their relative order; the C
+        // shim casts each f64 array element back to the original C carrier.
+        let native_name = format!("__flightPacked_{haxe_name}");
+        let mut native_params = Vec::new();
+        let mut native_args = Vec::new();
+        let mut stores = String::new();
+        let mut float_index = 0usize;
+        for parameter in &haxe_params {
+            let (name, _) = parameter
+                .split_once(':')
+                .expect("generated Haxe parameter must be typed");
+            if is_hashlink_float_parameter(parameter) {
+                if float_index == 0 {
+                    native_params.push("__flightValues:hl.NativeArray<Float>".to_string());
+                    native_args.push("__flightValues".to_string());
+                }
+                writeln!(stores, "\t\t__flightValues[{float_index}] = {name};").unwrap();
+                float_index += 1;
+            } else {
+                native_params.push(parameter.clone());
+                native_args.push(name.to_string());
+            }
+        }
+        let return_prefix = if haxe_ret == "Void" { "" } else { "return " };
+        return Some(format!(
+            "\t@:hlNative(\"{LIB_NAME}\", \"{ffi_name}\")\n\tprivate static function {native_name}({}):{haxe_ret};\n\tpublic static inline function {haxe_name}({params_str}):{haxe_ret} {{\n\t\tvar __flightValues = new hl.NativeArray<Float>({float_count});\n{stores}\t\t{return_prefix}{native_name}({});\n\t}}",
+            native_params.join(", "),
+            native_args.join(", ")
+        ));
+    }
+    Some(format!(
+        "\t@:hlNative(\"{LIB_NAME}\", \"{ffi_name}\")\n\tpublic static function {haxe_name}({params_str}):{haxe_ret};"
+    ))
+}
+
+// The extern signature a `flight.<Name>` facade calls with, shaped from the Rust signature as the
+// facade's own arguments are. It is never emitted: a facade has a native branch only when this agrees
+// with the extern the C surface description gives.
+pub(crate) fn get_facade_extern_signature(
+    func: &ParsedFn,
+    ffi_surface: Option<&FfiSurface>,
+) -> Option<(Vec<String>, String)> {
     let mut haxe_params = Vec::new();
     let signature = native_signature_for(ffi_surface, func);
     let mut c_index = 0usize;
@@ -731,52 +815,35 @@ pub(crate) fn emit_function(func: &ParsedFn, ffi_surface: Option<&FfiSurface>) -
             haxe_params.push(format!("out{index}:hl.Ref<{storage}>"));
         }
     }
+    return Some((haxe_params, haxe_ret));
+}
 
-    let params_str = haxe_params.join(", ");
-    let float_count = haxe_params
-        .iter()
-        .filter(|parameter| is_hashlink_float_parameter(parameter))
-        .count();
-    if float_count > HASHLINK_FLOAT_PACK_THRESHOLD {
-        // HashLink corrupts by-value floating-point arguments after six lanes. Keep the public
-        // Haxe signature intact, but bind its private native through one GC-rooted f64 array. Both
-        // Single and Float lanes count toward the limit and retain their relative order; the C
-        // shim casts each f64 array element back to the original C carrier.
-        let native_name = format!("__flightPacked_{haxe_name}");
-        let mut native_params = Vec::new();
-        let mut native_args = Vec::new();
-        let mut stores = String::new();
-        let mut float_index = 0usize;
-        for parameter in &haxe_params {
-            let (name, _) = parameter
-                .split_once(':')
-                .expect("generated Haxe parameter must be typed");
-            if is_hashlink_float_parameter(parameter) {
-                if float_index == 0 {
-                    native_params.push("__flightValues:hl.NativeArray<Float>".to_string());
-                    native_args.push("__flightValues".to_string());
-                }
-                writeln!(stores, "\t\t__flightValues[{float_index}] = {name};").unwrap();
-                float_index += 1;
-            } else {
-                native_params.push(parameter.clone());
-                native_args.push(name.to_string());
-            }
-        }
-        let return_prefix = if matches!(ret_kind, ReturnKind::Void) {
-            ""
-        } else {
-            "return "
-        };
-        return Some(format!(
-            "\t@:hlNative(\"{LIB_NAME}\", \"{ffi_name}\")\n\tprivate static function {native_name}({}):{haxe_ret};\n\tpublic static inline function {haxe_name}({params_str}):{haxe_ret} {{\n\t\tvar __flightValues = new hl.NativeArray<Float>({float_count});\n{stores}\t\t{return_prefix}{native_name}({});\n\t}}",
-            native_params.join(", "),
-            native_args.join(", ")
-        ));
-    }
-    Some(format!(
-        "\t@:hlNative(\"{LIB_NAME}\", \"{ffi_name}\")\n\tpublic static function {haxe_name}({params_str}):{haxe_ret};"
-    ))
+// Whether the `flight.<Name>` facade can call this function's described extern: its Rust-shaped
+// arguments cross as exactly the described parameter and return types.
+pub(crate) fn has_facade_compatible_extern(func: &ParsedFn, surface: &FfiSurface) -> bool {
+    let backend = NativeBackend {
+        name: "_hl",
+        package: PKG,
+        param_type: &param_kind_to_haxe,
+        return_type: &return_kind_to_haxe,
+    };
+    let (Some(described), Some((params, ret))) = (
+        get_described_extern(&backend, func, surface),
+        get_facade_extern_signature(func, Some(surface)),
+    ) else {
+        return false;
+    };
+    let types = |params: &[String]| -> Vec<String> {
+        return params
+            .iter()
+            .map(|param| {
+                param
+                    .split_once(':')
+                    .map_or(param.clone(), |(_, ty)| ty.to_string())
+            })
+            .collect();
+    };
+    return described.ret == ret && types(&described.params) == types(&params);
 }
 
 fn is_hashlink_float_parameter(parameter: &str) -> bool {
@@ -837,7 +904,7 @@ fn return_kind_to_haxe(kind: &ReturnKind) -> String {
 #[cfg(test)]
 mod hl_tuple_tests {
     use super::*;
-    use crate::parse::random_gaussian_pair_fixture;
+    use crate::parse::{random_gaussian_pair_fixture, random_gaussian_pair_surface};
 
     #[test]
     fn named_opaque_uses_the_exact_hashlink_abstract_proven_by_the_surface() {
@@ -848,6 +915,7 @@ mod hl_tuple_tests {
             ),
             native_skips: Default::default(),
             host_sections: Default::default(),
+            described: std::collections::BTreeMap::new(),
         };
         assert_eq!(
             emit_type_file("WgpuEffectRunner", None, None, None, Some(&surface)),
@@ -862,7 +930,16 @@ mod hl_tuple_tests {
     #[test]
     fn scalar_tuple_return_becomes_trailing_out_parameters() {
         assert_eq!(
-            emit_function(&random_gaussian_pair_fixture(), None).unwrap(),
+            emit_function(
+                &random_gaussian_pair_fixture(),
+                Some(&random_gaussian_pair_surface(
+                    "float",
+                    "_REF(_F32)",
+                    "void",
+                    "_VOID"
+                ))
+            )
+            .unwrap(),
             "\t@:hlNative(\"flight\", \"flight_random_gaussian_pair\")\n\tpublic static function randomGaussianPair(randomFn:hl.Bytes, randomCtx:hl.Bytes, mean:Single, standardDeviation:Single, out0:hl.Ref<Single>, out1:hl.Ref<Single>):Void;"
         );
     }
@@ -870,7 +947,8 @@ mod hl_tuple_tests {
     fn optional_tuple_returns_presence_with_the_same_out_parameters() {
         let mut function = random_gaussian_pair_fixture();
         function.ret = Some("Option<(f64, f64)>".into());
-        let text = emit_function(&function, None).unwrap();
+        let surface = random_gaussian_pair_surface("double", "_REF(_F64)", "bool", "_BOOL");
+        let text = emit_function(&function, Some(&surface)).unwrap();
         assert!(
             text.ends_with(", out0:hl.Ref<Float>, out1:hl.Ref<Float>):Bool;"),
             "{text}"
@@ -880,7 +958,8 @@ mod hl_tuple_tests {
     fn tuple_without_exact_width_storage_is_declined() {
         let mut function = random_gaussian_pair_fixture();
         function.ret = Some("(i64, i64)".into());
-        assert!(emit_function(&function, None).is_none());
+        let surface = random_gaussian_pair_surface("int64_t", "_REF(_I64)", "void", "_VOID");
+        assert!(emit_function(&function, Some(&surface)).is_none());
     }
     #[test]
     fn native_accessors_bind_only_directions_with_accessor_shape() {
@@ -901,6 +980,7 @@ mod hl_tuple_tests {
             ),
             native_skips: BTreeSet::new(),
             host_sections: Default::default(),
+            described: std::collections::BTreeMap::new(),
         };
         let audio_bus = ParsedStruct {
             name: "AudioBus".into(),
@@ -939,6 +1019,7 @@ mod hl_tuple_tests {
             ),
             native_skips: BTreeSet::new(),
             host_sections: Default::default(),
+            described: std::collections::BTreeMap::new(),
         };
         let state = ParsedStruct {
             name: "NodeInteractionState".into(),
@@ -982,6 +1063,7 @@ mod hl_tuple_tests {
             hl: Default::default(),
             native_skips: Default::default(),
             host_sections: Default::default(),
+            described: std::collections::BTreeMap::new(),
         };
         for (type_name, fields) in [
             (
