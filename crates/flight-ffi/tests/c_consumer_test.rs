@@ -2655,6 +2655,33 @@ fn native_canvas_scene_renders_through_the_canvas_renderer_under_sanitizers() {
     );
 }
 
+#[cfg(feature = "host-winit")]
+#[test]
+fn winit_alone_lays_out_and_draws_rich_text_into_caller_pixels() {
+    let text = text_fixture::write();
+    let Some(consumer) = z_compile_and_link(
+        Library::HostWinit,
+        "native_canvas_rich_text.c",
+        "winit_rich_text_pixels",
+        false,
+        false,
+        |_| vec!["-DFLIGHT_HOST_WINIT=1".to_string()],
+    ) else {
+        return;
+    };
+    let output = consumer.command().arg(&text.font).output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "flight-ffi winit rich text pixels: ok"
+    );
+}
+
 // A caller-owned native Canvas surface renders rich text through the public scene path from strict C:
 // two runs of "AA" read back in their own formatted colours.
 #[cfg(all(feature = "host-canvas", feature = "host-text"))]
@@ -3955,7 +3982,12 @@ fn build_static_library_with_cargo(library: Library) -> PathBuf {
         Library::Native => Some(("native", "flight-ffi-native")),
         #[cfg(feature = "host-winit")]
         Library::HostWinit => {
-            command.args(["--locked", "--features", "host-winit"]);
+            command.args([
+                "--locked",
+                "--no-default-features",
+                "--features",
+                "host-winit",
+            ]);
             None
         }
         #[cfg(all(feature = "caller-wgpu", feature = "host-winit"))]

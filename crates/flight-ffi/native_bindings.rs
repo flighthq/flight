@@ -1527,6 +1527,12 @@ pub fn emit(
             "#if defined(FLIGHT_HOST_SDL) && !defined(FLIGHT_GL)\n#define FLIGHT_GL\n#endif\n",
         );
     }
+    if source.contains("flight-ffi section|FLIGHT_HOST_WINIT") {
+        header.push_str(
+            "#if defined(FLIGHT_HOST_WINIT) && !defined(FLIGHT_HOST_CANVAS)\n#define FLIGHT_HOST_CANVAS\n#endif\n\
+             #if defined(FLIGHT_HOST_WINIT) && !defined(FLIGHT_HOST_TEXT)\n#define FLIGHT_HOST_TEXT\n#endif\n",
+        );
+    }
     if source.contains("flight-ffi section|FLIGHT_NATIVE_LOOP") {
         header.push_str(
             "#if (defined(FLIGHT_HOST_SDL) || defined(FLIGHT_HOST_WINIT)) && !defined(FLIGHT_NATIVE_LOOP)\n#define FLIGHT_NATIVE_LOOP\n#endif\n",

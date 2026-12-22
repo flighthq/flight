@@ -125,6 +125,20 @@ int main(int argc, char **argv) {
   flight_set_rich_text_format_range(field, green, 1, 2);
   flight_free_text_format_ref(green);
 
+#ifdef FLIGHT_HOST_WINIT
+  /* Direct drawing uses field-local coordinates and preserves the caller's background. */
+  CHECK(flight_get_rich_text_text_width(field) == 24.0);
+  pixels[3] = 255;
+  CHECK(!flight_draw_canvas_rich_text_into_pixels(pixels, sizeof(pixels) - 1, WIDTH, HEIGHT,
+                                                  capability, field));
+  CHECK(get_pixel(4, 6) == 0);
+  CHECK(flight_draw_canvas_rich_text_into_pixels(pixels, sizeof(pixels), WIDTH, HEIGHT,
+                                                 capability, field));
+  CHECK(get_pixel(0, 0) == UINT32_C(0x000000ff));
+  CHECK(get_pixel(4, 6) == UINT32_C(0xff0000ff));
+  CHECK(get_pixel(22, 6) == UINT32_C(0x00ff00ff));
+#endif
+
   CHECK(render_frame(state, proxies, target, field, host, surface) == 0);
   CHECK(get_pixel(9, 12) == UINT32_C(0xff0000ff));
   CHECK(get_pixel(27, 12) == UINT32_C(0x00ff00ff));
@@ -144,6 +158,10 @@ int main(int argc, char **argv) {
   flight_destroy_native_canvas_host(host);
   flight_dispose_text_host(text_host);
 
+#ifdef FLIGHT_HOST_WINIT
+  puts("flight-ffi winit rich text pixels: ok");
+#else
   puts("flight-ffi native canvas rich text: ok");
+#endif
   return 0;
 }
