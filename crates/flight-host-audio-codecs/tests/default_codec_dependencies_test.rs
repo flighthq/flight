@@ -121,8 +121,12 @@ fn default_codec_hosts_use_only_reviewed_dependencies() {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
         .current_dir(directory)
+        // The repeat marker is matched as plain text below, so colour forced by the caller's environment
+        // (as CI sets it) must not reach this output.
         .args([
             "tree",
+            "--color",
+            "never",
             "--locked",
             "--offline",
             "--target",
