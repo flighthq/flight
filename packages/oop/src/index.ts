@@ -189,6 +189,7 @@ export { GradientGlowEffect } from './gradientGlowEffect.ts';
 export { GrayscaleAdjustment } from './grayscaleAdjustment.ts';
 export { GuiDialog } from './guiDialog.ts';
 export { HalftoneEffect } from './halftoneEffect.ts';
+export { HasAppearance } from './hasAppearance.ts';
 export { HemisphereLight } from './hemisphereLight.ts';
 export { HslColor } from './hslColor.ts';
 export { HsvColor } from './hsvColor.ts';

@@ -1,11 +1,11 @@
 {
   "summary": {
-    "publicFunctions": 6129,
-    "classes": 547,
+    "publicFunctions": 6141,
+    "classes": 548,
     "methods": 2542,
     "keptFullName": 18,
     "dropped": 13,
-    "functionsOnly": 328
+    "functionsOnly": 335
   },
   "classes": [
     {
@@ -5042,7 +5042,16 @@
       "package": "shape",
       "extends": "Shape",
       "members": {},
-      "functionsOnly": ["mapScale9ShapeCommands", "mapScale9ShapeDrawTriangles"]
+      "functionsOnly": [
+        "areScale9ShapePaintGuardsEnabled",
+        "disableScale9ShapePaintGuards",
+        "enableScale9ShapePaintGuards",
+        "explainScale9ShapePaint",
+        "mapScale9ShapeCommands",
+        "mapScale9ShapeDrawTriangles",
+        "registerScale9ShapePaintCommands",
+        "unregisterScale9ShapePaintCommand"
+      ]
     },
     {
       "class": "Scale9ShapeData",
@@ -6977,6 +6986,13 @@
         "getTextureSource": "get"
       },
       "functionsOnly": ["getTextureSourceKind", "hasTextureSource", "setTextureSource", "setVideoTextureSource"]
+    },
+    {
+      "class": "HasAppearance",
+      "package": "node",
+      "extends": "Entity",
+      "members": {},
+      "functionsOnly": ["hasAppearanceFlags"]
     },
     {
       "class": "Command",
