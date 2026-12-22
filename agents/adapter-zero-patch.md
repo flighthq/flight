@@ -762,9 +762,73 @@ Not taken: a toolkit-specific theme variant hint, and minimize-on-focus-loss.
 
 Nothing here patches a third-party library's source or edits the lock file to substitute one.
 
+## U. Fifth audit: bindings by structure, nine-slice defects, drop events (approved 2026-12-22)
+
+### U1. Language bindings follow the C lowering by structure, not by name
+
+The Haxe binding generator re-derives each C signature from the Rust signature with its own generic
+rule, then corrects the disagreements from hand-kept lists of function names: 32 reviewed skips, 28 of
+them the single fact "the C layer lowered this slice to one list handle", plus a retained-callback
+list and a table of scalar out-pointer types. A new function of an already-known shape therefore
+passes here and fails in the downstream generator. This has happened three times in a week.
+
+1. The C generator publishes what it emitted: for every exported function, its C parameters and
+   return, and for each the lowering used (pointer and length, list handle, pool handle, owned
+   return, retained callback, typed scalar out-pointer, and so on). One machine-readable description,
+   written by the generator that made the decision.
+2. Every binding generator emits from that description. No binding generator infers a C signature
+   from a Rust one.
+3. The name lists go. An entry survives only where it records a policy choice that cannot be derived
+   from structure, and its reason says so.
+4. A check in this repository runs the Haxe generation over the whole C surface with every host
+   feature enabled, for both Haxe targets, and fails on a refusal. It runs on every change to the C
+   surface.
+
+### U2. Nine-slice paint defects
+
+Reproduce each against the shape crate alone before fixing.
+
+1. **Line state is lost across the split.** After the first end-stroke, the mapped stream re-emits
+   only the last line paint command, so a line style followed by a line texture or gradient style
+   loses its thickness and draws nothing. Re-emit the whole line state before each region's pieces.
+2. **Triangle geometry in a fill group is dropped.** A texture fill followed by draw-triangles maps to
+   a bare move and end-fill. Triangles carry their paint in their texture coordinates: leave them to
+   the registered vertex rule, unsplit. Check a draw-path command carrying its optional winding
+   argument for the same loss.
+3. **The explanation reports complete when geometry was dropped.** It reports any geometry the split
+   cannot carry, by command key, and is never complete in that case.
+4. **Cost.** A 56-command shape maps in about 4 microseconds geometry-only and about 150 with paint.
+   Profile the split; the flattening tolerance and the per-region contour clipping over every contour
+   are the suspects. Regions a contour does not touch are skipped without clipping. Report before and
+   after in status; the aim is the same order of magnitude as a hand-written remap of the same shape
+   (about 55 microseconds).
+
+### U3. Web pointer positions stay whole
+
+Surface-local pointer positions divide before multiplying, so a whole-pixel position on an unscaled
+canvas arrives as 110.00000000000001. Multiply first. Test whole positions at pixel ratios 1, 1.25,
+1.5 and 2.
+
+### U4. Drop events with their parts
+
+The input drop capability reports files only. Report a drop as its parts in the order the platform
+sends them: begin, each file, each text, complete, grouped per drop; a drop that names no window
+reaches every window. SDL host in full; the winit host reports the file parts it can and says through
+its support query that text is unavailable.
+
+### U5. Check and report: rich text into caller pixels from C under the winit host
+
+R4 delivered rich text drawn into caller pixels. Confirm from a strict C consumer built with only the
+winit host feature that layout and drawing are both reachable with no private function made public,
+and that the CPU rasteriser it needs is linked by that feature. Fix what is missing.
+
+Recorded, not approved: drag and drop with actions (enter, over, leave, drop with a chosen action,
+data by type, drag out). Neither windowing library provides it, so it means speaking the platform
+protocol directly; it needs an owner decision.
+
 ## Order
 
-A to R are closed except P5's two open questions. T: T1 first, then T2, then T3 in the order listed.
+A to T are closed except P5's two open questions. U: U2 and U3 first (defects), U5, then U1, then U4.
 
 ## Acceptance
 
