@@ -44,6 +44,9 @@ enum HostType {
     String,
     Existing(String),
     Opaque(String),
+    // A pointer to a C scalar: an opaque on the Haxe side whose native hxcpp carrier is the typed
+    // raw pointer the C prototype declares.
+    ScalarPointer(String, String),
     Callback(String, String),
     NativeAbstract(String, String),
     Enum(String),
@@ -121,8 +124,12 @@ impl HostType {
             HostType::NativeAbstract(_, native_name) if native && backend == Backend::Hl => {
                 format!("hl.Abstract<\"{native_name}\">")
             }
+            HostType::ScalarPointer(_, cpp_type) if native && backend == Backend::Cpp => {
+                cpp_type.clone()
+            }
             HostType::Existing(name)
             | HostType::Opaque(name)
+            | HostType::ScalarPointer(name, _)
             | HostType::Callback(name, _)
             | HostType::NativeAbstract(name, _) => {
                 format!("{package}.{name}")
@@ -141,6 +148,7 @@ impl HostType {
             HostType::String => "String".to_string(),
             HostType::Existing(name)
             | HostType::Opaque(name)
+            | HostType::ScalarPointer(name, _)
             | HostType::Callback(name, _)
             | HostType::NativeAbstract(name, _)
             | HostType::Enum(name) => name.clone(),
@@ -535,6 +543,43 @@ fn param_host_type(
     if let Some(name) = direct_opaque_name(&metadata.rust_type) {
         return HostType::Opaque(name);
     }
+    // A pointer to a C scalar is named by that scalar, so pointers to different scalars in one
+    // section keep their own C++ carriers.
+    if let Some(pointer) = cpp_native_pointer(c_type)
+        && scalar_type(&pointer.pointee, metadata).is_some()
+    {
+        let scalar = pointer.pointee.as_str();
+        let cpp_scalar = match scalar {
+            "bool" => "Bool",
+            "float" => "cpp.Float32",
+            "double" => "cpp.Float64",
+            "int8_t" => "cpp.Int8",
+            "uint8_t" => "cpp.UInt8",
+            "int16_t" => "cpp.Int16",
+            "uint16_t" => "cpp.UInt16",
+            "int32_t" => "cpp.Int32",
+            "uint32_t" => "cpp.UInt32",
+            "int64_t" => "cpp.Int64",
+            "uint64_t" => "cpp.UInt64",
+            "size_t" => "cpp.SizeT",
+            _ => return HostType::Opaque(format!("{}Pointer", profile_owner(guard))),
+        };
+        return HostType::ScalarPointer(
+            format!(
+                "{}{}Pointer",
+                profile_owner(guard),
+                pascal_case(scalar.trim_end_matches("_t"))
+            ),
+            format!(
+                "cpp.{}<{cpp_scalar}>",
+                if pointer.is_const {
+                    "RawConstPointer"
+                } else {
+                    "RawPointer"
+                }
+            ),
+        );
+    }
     return HostType::Opaque(format!("{}Pointer", profile_owner(guard)));
 }
 
@@ -543,6 +588,7 @@ fn semantic_param_name(name: &str, ty: &HostType) -> String {
         return to_camel_case(name);
     }
     let (HostType::Opaque(name)
+    | HostType::ScalarPointer(name, _)
     | HostType::Existing(name)
     | HostType::Callback(name, _)
     | HostType::NativeAbstract(name, _)) = ty
@@ -680,6 +726,7 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
                     hl_type,
                 );
                 if let HostType::Opaque(name)
+                | HostType::ScalarPointer(name, _)
                 | HostType::Callback(name, _)
                 | HostType::NativeAbstract(name, _) = &ty
                 {
@@ -692,8 +739,12 @@ fn build_profile(guard: &str, section: &HostSectionSurface) -> HostProfile {
                         "{guard} maps {name} to conflicting callback carriers"
                     );
                 }
-                if let (HostType::Opaque(name) | HostType::NativeAbstract(name, _), Some(pointer)) =
-                    (&ty, cpp_native_pointer(c_type))
+                if let (
+                    HostType::Opaque(name)
+                    | HostType::ScalarPointer(name, _)
+                    | HostType::NativeAbstract(name, _),
+                    Some(pointer),
+                ) = (&ty, cpp_native_pointer(c_type))
                 {
                     record_cpp_native_pointer(&mut cpp_native_pointers, guard, name, pointer);
                 }
@@ -798,6 +849,9 @@ fn emit_backend_module(backend: Backend, profile: &HostProfile) -> String {
                     return format!(
                         "untyped __cpp__(\"reinterpret_cast<{c_type}>({{0}})\", {name})"
                     );
+                }
+                if backend == Backend::Cpp && matches!(value.ty, HostType::ScalarPointer(..)) {
+                    return format!("cast {name}");
                 }
                 if matches!(value.ty, HostType::String) {
                     return match backend {
