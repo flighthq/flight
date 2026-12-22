@@ -1,5 +1,5 @@
 /* Shared X11 assertions for a live SDL or winit native window. */
-static void observe_drop(void *context, uint64_t id, uint32_t kind, const uint8_t *bytes,
+static void observe_drop(void *context, uint64_t id, uint32_t kind, const char *bytes,
                          size_t length) {
   (void)context;
   (void)id;
@@ -8,11 +8,22 @@ static void observe_drop(void *context, uint64_t id, uint32_t kind, const uint8_
   (void)length;
 }
 
+static void release_drop(void *context) {
+  ++*(int *)context;
+}
+
 static int check_desktop_window(FlightNativeWindow *window, bool text_drops) {
   CHECK(flight_supports_native_window_feature(window, 12));
   CHECK(flight_supports_native_window_feature(window, 13) == text_drops);
-  CHECK(flight_set_native_window_drop_listener(window, observe_drop, NULL));
-  CHECK(flight_set_native_window_drop_listener(window, NULL, NULL));
+  int releases = 0;
+  CHECK(!flight_set_native_window_drop_listener(NULL, observe_drop, &releases, release_drop));
+  CHECK(releases == 1);
+  CHECK(flight_set_native_window_drop_listener(window, observe_drop, &releases, release_drop));
+  CHECK(releases == 1);
+  CHECK(flight_set_native_window_drop_listener(window, observe_drop, &releases, release_drop));
+  CHECK(releases == 2);
+  CHECK(flight_set_native_window_drop_listener(window, NULL, NULL, NULL));
+  CHECK(releases == 3);
   uint32_t width = 0, height = 0;
   double scale = 0.0;
   CHECK(flight_get_native_window_metrics(window, &width, &height, &scale));

@@ -181,13 +181,20 @@ pub unsafe extern "C" fn flight_set_native_window_theme_listener(
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
-#[doc = "flight-ffi contract|Replaces the creator-thread drop listener. NULL removes it. Keep context live through replacement, removal or window destruction. Callback arguments are context, nonzero drop ID, part (1 begin, 2 file, 3 text, 4 complete), borrowed UTF-8 bytes and byte count. Begin and complete carry NULL and zero. SDL preserves platform order and broadcasts windowless drops. Winit sends one file part per ID and cannot receive text."]
+#[doc = "flight-ffi contract|Replaces the creator-thread drop listener. NULL removes it. If supplied, release runs once on replacement, removal, window destruction or immediate refusal. A NULL callback releases its incoming context immediately. Callback arguments are context, nonzero drop ID, part (1 begin, 2 file, 3 text, 4 complete), borrowed UTF-8 bytes (no terminator required) and byte count. Begin and complete carry NULL and zero. SDL preserves platform order and broadcasts windowless drops. Winit sends one file part per ID and cannot receive text."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_set_native_window_drop_listener(
     window: *const FfiNativeWindowHandle,
-    callback: Option<extern "C" fn(*mut std::ffi::c_void, u64, u32, *const u8, usize)>,
+    callback: Option<
+        extern "C" fn(*mut std::ffi::c_void, u64, u32, *const std::ffi::c_char, usize),
+    >,
     context: *mut std::ffi::c_void,
+    release: Option<extern "C" fn(*mut std::ffi::c_void)>,
 ) -> bool {
+    let guard = FfiSignalCallbackRelease {
+        ctx: context as usize,
+        release,
+    };
     ffi_desktop(window, |host| {
         host.set_drop_listener(callback.map(|f| {
             Box::new(move |id, part: DropPart<'_>| {
@@ -198,10 +205,10 @@ pub unsafe extern "C" fn flight_set_native_window_drop_listener(
                     DropPart::Complete => (4, None),
                 };
                 f(
-                    context,
+                    guard.ctx(),
                     id,
                     kind,
-                    payload.map_or(std::ptr::null(), str::as_ptr),
+                    payload.map_or(std::ptr::null(), str::as_ptr).cast(),
                     payload.map_or(0, str::len),
                 );
             }) as DropListener
