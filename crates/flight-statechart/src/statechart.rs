@@ -294,7 +294,6 @@ mod sugar_tests {
 /// Creates a validated shared chart from its inputs and regions, copied in order (TS: the
 /// `Statechart` object literal). An index outside its list or an invalid duration throws as
 /// instance creation does, so an invalid chart never exists.
-// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source Statechart object literal
 // flight-ffi: root-state-seam
 pub fn create_statechart(
     inputs: &[StatechartInput],
@@ -310,7 +309,6 @@ pub fn create_statechart(
 }
 
 /// Creates one transition condition (TS: the `StatechartCondition` object literal).
-// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source StatechartCondition object literal
 // flight-ffi: root-state-seam
 pub fn create_statechart_condition(
     input_index: i32,
@@ -325,7 +323,6 @@ pub fn create_statechart_condition(
 }
 
 /// Creates one unnamed input (TS: the `StatechartInput` object literal).
-// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source StatechartInput object literal
 // flight-ffi: root-state-seam
 pub fn create_statechart_input(kind: StatechartInputKind, initial_value: f64) -> StatechartInput {
     return StatechartInput {
@@ -343,7 +340,6 @@ pub fn create_statechart_instance(chart: &Ref<Statechart>) -> Ref<StatechartInst
 
 /// Creates one unnamed region from its states, copied in order (TS: the `StatechartRegion` object
 /// literal).
-// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source StatechartRegion object literal
 // flight-ffi: root-state-seam
 pub fn create_statechart_region(
     initial_state_index: i32,
@@ -358,7 +354,6 @@ pub fn create_statechart_region(
 
 /// Creates one unnamed state of `kind` from its transitions, copied in order (TS: the
 /// `StatechartState` object literal).
-// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source StatechartState object literal
 // flight-ffi: root-state-seam
 pub fn create_statechart_state(
     kind: &str,
@@ -373,7 +368,6 @@ pub fn create_statechart_state(
 
 /// Creates one transition from its conditions, copied in order (TS: the `StatechartTransition`
 /// object literal).
-// flight-lint: allow(conform-extra) D12: Rust and C need an explicit producer for the source StatechartTransition object literal
 // flight-ffi: root-state-seam
 pub fn create_statechart_transition(
     target_state_index: i32,

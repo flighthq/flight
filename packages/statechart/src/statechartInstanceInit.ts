@@ -4,7 +4,7 @@
 import type { EntityConstruction } from '@flighthq/entity/contract';
 
 import { initializeStatechartInstancePortable } from './statechart.ts';
-import type { StatechartInstance, Statechart } from './types.ts';
+import type { Statechart, StatechartInstance } from './types.ts';
 
 export function initializeStatechartInstance(out: EntityConstruction<StatechartInstance>, chart: Statechart): void {
   initializeStatechartInstancePortable(out, chart);

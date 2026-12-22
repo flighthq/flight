@@ -422,7 +422,8 @@ mod create_statechart_tests {
                 value.regions[0].states[0].transitions[0].conditions.len(),
                 1
             );
-            assert_eq!(value.name, None);
+            // The TS field is optional, so an absent name is undefined there; `??` covers both forms.
+            assert!(value.name.clone().unwrap_or(String::new()).is_empty());
         }
         let instance = create_statechart_instance(&chart);
         assert_eq!(get_statechart_region_state(&instance, 0), 0);
@@ -444,6 +445,38 @@ mod create_statechart_tests {
         let transition = create_statechart_transition(0, 0.0, -1.0, &[missing]);
         let state = create_statechart_state(StatechartAtomicStateKind, &[transition]);
         create_statechart(&[], &[create_statechart_region(0, &[state])]);
+    }
+}
+
+mod create_statechart_condition_tests {
+    use super::*;
+
+    #[test]
+    fn keeps_each_argument_in_its_own_field() {
+        let condition = create_statechart_condition(2, StatechartComparison::LessThan, 0.25);
+        assert_eq!(condition.input_index, 2);
+        assert_eq!(condition.comparison, StatechartComparison::LessThan);
+        assert_eq!(condition.value, 0.25);
+    }
+}
+
+mod create_statechart_input_tests {
+    use super::*;
+
+    #[test]
+    fn creates_an_unnamed_input_that_a_name_assignment_makes_findable() {
+        let mut input = create_statechart_input(StatechartInputKind::Boolean, 1.0);
+        assert_eq!(input.kind, StatechartInputKind::Boolean);
+        assert_eq!(input.initial_value, 1.0);
+        // The TS field is optional, so an absent name is undefined there; `??` covers both forms.
+        assert!(input.name.clone().unwrap_or(String::new()).is_empty());
+        input.name = Some("grounded".to_string());
+        let state = create_statechart_state(StatechartAtomicStateKind, &[]);
+        let chart = create_statechart(&[input], &[create_statechart_region(0, &[state])]);
+        assert_eq!(
+            get_statechart_input_index(&chart.read().unwrap(), "grounded"),
+            0
+        );
     }
 }
 
@@ -572,6 +605,56 @@ mod create_statechart_instance_tests {
 // ============================================================================
 // explain_statechart_transition
 // ============================================================================
+
+mod create_statechart_region_tests {
+    use super::*;
+
+    #[test]
+    fn copies_its_states_in_order_with_the_initial_index() {
+        let mut states = vec![
+            create_statechart_state("first", &[]),
+            create_statechart_state("second", &[]),
+        ];
+        let region = create_statechart_region(1, &states);
+        states.push(create_statechart_state("third", &[]));
+        assert_eq!(region.initial_state_index, 1);
+        assert_eq!(region.states.len(), 2);
+        assert_eq!(region.states[0].kind, "first");
+        assert_eq!(region.states[1].kind, "second");
+    }
+}
+
+mod create_statechart_state_tests {
+    use super::*;
+
+    #[test]
+    fn copies_its_transitions_in_order_under_its_kind() {
+        let mut transitions = vec![
+            create_statechart_transition(1, 0.0, -1.0, &[]),
+            create_statechart_transition(2, 0.0, -1.0, &[]),
+        ];
+        let state = create_statechart_state(StatechartNestedStateKind, &transitions);
+        transitions.clear();
+        assert_eq!(state.kind, StatechartNestedStateKind);
+        assert_eq!(state.transitions.len(), 2);
+        assert_eq!(state.transitions[0].target_state_index, 1);
+        assert_eq!(state.transitions[1].target_state_index, 2);
+    }
+}
+
+mod create_statechart_transition_tests {
+    use super::*;
+
+    #[test]
+    fn keeps_each_argument_in_its_own_field() {
+        let condition = create_statechart_condition(0, StatechartComparison::Equal, 1.0);
+        let transition = create_statechart_transition(3, 120.0, 0.75, &[condition.clone()]);
+        assert_eq!(transition.target_state_index, 3);
+        assert_eq!(transition.duration_ms, 120.0);
+        assert_eq!(transition.exit_time_ratio, 0.75);
+        assert_eq!(transition.conditions, vec![condition]);
+    }
+}
 
 mod explain_statechart_transition_tests {
     use super::*;

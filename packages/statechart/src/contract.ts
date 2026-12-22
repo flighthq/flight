@@ -8,7 +8,13 @@ export {
 } from './enableStatechartGuards.ts';
 export {
   advanceStatechartInstance,
+  createStatechart,
+  createStatechartCondition,
+  createStatechartInput,
   createStatechartInstance,
+  createStatechartRegion,
+  createStatechartState,
+  createStatechartTransition,
   explainStatechartTransition,
   fireStatechartTrigger,
   getStatechartInputIndex,
@@ -28,11 +34,11 @@ export {
   StatechartTransitionStatus,
 } from './types.ts';
 export type {
+  Statechart,
   StatechartCondition,
   StatechartDurationGuard,
   StatechartInput,
   StatechartInstance,
-  Statechart,
   StatechartRegion,
   StatechartSignals,
   StatechartState,
