@@ -10,7 +10,8 @@ use crate::native_string::{
 };
 use crate::option_field::NativeOptionTarget;
 use crate::parse::{
-    ParsedStruct, SCAN_CRATES, collect_pub_optional_string_structs, to_camel_case, to_pascal_case,
+    ParsedStruct, collect_pub_optional_string_structs, get_sdk_scan_crate_names, to_camel_case,
+    to_pascal_case,
 };
 use crate::raw_extern::declared_native_symbols;
 
@@ -134,7 +135,7 @@ pub fn enforce_optional_string_fields(
 }
 
 pub fn collect_optional_string_structs(crates_dir: &Path) -> Vec<ParsedStruct> {
-    return collect_optional_string_structs_from_crates(crates_dir, SCAN_CRATES);
+    return collect_optional_string_structs_from_crates(crates_dir, &get_sdk_scan_crate_names());
 }
 
 fn collect_optional_string_structs_from_crates(

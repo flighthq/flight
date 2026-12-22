@@ -16,6 +16,10 @@ static SCALAR_ALIASES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 // once, before scanning, from the FFI build directory.
 static PUBLISHED_TYPE_ALIASES: OnceLock<PublishedTypeAliases> = OnceLock::new();
 
+// The crates flight-ffi scanned when it wrote the C surface, read from its `flight_scan_crates.tsv`,
+// so bindgen scans exactly the same sources. Set once, before scanning, from the FFI build directory.
+static PUBLISHED_SCAN_CRATES: OnceLock<PublishedScanCrates> = OnceLock::new();
+
 pub fn is_known_enum(ty: &str) -> bool {
     KNOWN_ENUMS.get().map(|s| s.contains(ty)).unwrap_or(false)
 }
@@ -27,190 +31,8 @@ pub fn is_numeric_enum(ty: &str) -> bool {
         .unwrap_or(false)
 }
 
-// Mirrors flight-ffi's `GL_SCAN_CRATES` exactly. These crates cross the C ABI only on a host-SDL
-// surface, but bindgen source inventories include them unconditionally and let the selected FFI
-// surface decide which families are present.
-pub const GL_SCAN_CRATES: &[&str] = &[
-    "flight-effects-gl",
-    "flight-render-gl",
-    "flight-scene2d-gl",
-    "flight-scene3d-gl",
-];
-
-// Mirrors flight-ffi's `CANVAS_SCAN_CRATES` exactly. The canvas renderer crosses the C ABI only on a
-// host-canvas surface; like the GL crates, bindgen inventories include it unconditionally.
-pub const CANVAS_SCAN_CRATES: &[&str] = &["flight-scene2d-canvas"];
-
-// Mirrors flight-ffi's inventory-only capability scan. These crates declare host capabilities but
-// do not otherwise cross the generated SDK ABI, so scanning them for externs would fabricate a
-// surface for their renderer-neutral storage types.
-#[cfg(test)]
-pub const HOST_CAPABILITY_SCAN_CRATES: &[&str] = &["flight-video-codec"];
-
-// Mirrors flight-ffi's always-on `SCAN_CRATES` exactly, minus `SCAN_EXCLUDED_CRATES`: every crate
-// that crosses the default C ABI is scanned here so each generated wrapper can receive a Haxe
-// extern. Both lists iterate in the same order, so first-seen name deduplication resolves
-// identically.
-pub const SCAN_CRATES: &[&str] = &[
-    "flight-abc",
-    "flight-accessibility",
-    "flight-adjustments",
-    "flight-amf",
-    "flight-animation",
-    "flight-app",
-    "flight-assets",
-    "flight-audio",
-    "flight-audio-effects",
-    "flight-binpack",
-    "flight-bitmap",
-    "flight-bitmapfont",
-    "flight-bitmapfont-formats",
-    "flight-bitmaptext",
-    "flight-buffer",
-    "flight-camera",
-    "flight-camera-controls",
-    "flight-capture",
-    "flight-clip",
-    "flight-clipboard",
-    "flight-clock",
-    "flight-collision",
-    "flight-color",
-    "flight-command",
-    "flight-compression",
-    "flight-connectivity",
-    "flight-debug",
-    "flight-device",
-    "flight-dialog",
-    "flight-easing",
-    "flight-effects",
-    "flight-effects-wgpu",
-    "flight-encoding",
-    "flight-entity",
-    "flight-filesystem",
-    "flight-flow",
-    "flight-font",
-    "flight-font-formats",
-    "flight-geolocation",
-    "flight-geometry",
-    "flight-gizmo",
-    "flight-glyphatlas",
-    "flight-gui",
-    "flight-haptics",
-    "flight-host",
-    "flight-image",
-    "flight-image-codec",
-    "flight-importdiagnostics",
-    "flight-input",
-    "flight-interaction",
-    "flight-intl",
-    "flight-ipc",
-    "flight-keyboard",
-    "flight-layout",
-    "flight-lifecycle",
-    "flight-lighting",
-    "flight-loader",
-    "flight-log",
-    "flight-materials",
-    "flight-math",
-    "flight-media",
-    "flight-mediasession",
-    "flight-menu",
-    "flight-meshgeometry",
-    "flight-midi",
-    "flight-motionpath",
-    "flight-movieclip",
-    "flight-net",
-    "flight-net-cookies",
-    "flight-node",
-    "flight-notification",
-    "flight-particleemitter",
-    "flight-particles",
-    "flight-particles-formats",
-    "flight-path",
-    "flight-path-boolean",
-    "flight-path-formats",
-    "flight-permissions",
-    "flight-physics2d",
-    "flight-physics2d-abi",
-    "flight-physics3d",
-    "flight-physics3d-abi",
-    "flight-picking",
-    "flight-platform",
-    "flight-power",
-    "flight-preferences",
-    "flight-print",
-    "flight-protocol",
-    "flight-quadbatch",
-    "flight-regexp",
-    "flight-registry",
-    "flight-render",
-    "flight-render-wgpu",
-    "flight-requirement",
-    "flight-requirement-catalog",
-    "flight-requirement-codegen",
-    "flight-resource",
-    "flight-scene-document",
-    "flight-scene2d",
-    "flight-scene2d-formats",
-    "flight-scene2d-resources",
-    "flight-scene2d-wgpu",
-    "flight-scene3d",
-    "flight-scene3d-formats",
-    "flight-scene3d-resources",
-    "flight-scene3d-wgpu",
-    "flight-screen",
-    "flight-selection",
-    "flight-sensors",
-    "flight-shading",
-    "flight-shape",
-    "flight-shape-formats",
-    "flight-share",
-    "flight-shell",
-    "flight-shortcut",
-    "flight-signals",
-    "flight-skeleton2d",
-    "flight-skeleton2d-formats",
-    "flight-skeleton3d",
-    "flight-snapshot",
-    "flight-socket",
-    "flight-spatial",
-    "flight-spring",
-    "flight-spritesheet",
-    "flight-spritesheet-formats",
-    "flight-statechart",
-    "flight-statusbar",
-    "flight-stream",
-    "flight-surface",
-    "flight-swf",
-    "flight-text",
-    "flight-text-markup",
-    "flight-textbidi",
-    "flight-textformat",
-    "flight-textinput",
-    "flight-textlayout",
-    "flight-textsegment",
-    "flight-textshaper",
-    "flight-texture",
-    "flight-texture-formats",
-    "flight-textureatlas",
-    "flight-textureatlas-formats",
-    "flight-tilemap",
-    "flight-tilemap-formats",
-    "flight-timeline",
-    "flight-tokens",
-    "flight-tray",
-    "flight-trianglebatch",
-    "flight-tween",
-    "flight-updater",
-    "flight-useragent",
-    "flight-velocity",
-    "flight-video",
-    "flight-xml",
-];
-
 // flight-ffi crates deliberately absent from `SCAN_CRATES`, each with the reason. Empty: every
 // crate the C ABI scans is also scanned for Haxe externs.
-#[cfg(test)]
 pub const SCAN_EXCLUDED_CRATES: &[(&str, &str)] = &[];
 
 pub const DYN_OPAQUE_TRAITS: &[(&str, &str)] = &[
@@ -410,6 +232,20 @@ pub struct PublishedTypeAliases {
     pub u8_enums: Vec<String>,
 }
 
+#[derive(Debug, Default, PartialEq)]
+pub struct PublishedScanCrates {
+    // Always scanned: every crate that crosses the default C ABI, less `SCAN_EXCLUDED_CRATES`.
+    pub sdk: Vec<String>,
+    // Scanned with the `gl` feature: a C caller reaches a GL render state only through a host.
+    pub gl: Vec<String>,
+    // Scanned with the `host-canvas` feature.
+    pub canvas: Vec<String>,
+    // Capability-only crates in the structural inventory, not the generated ABI.
+    pub host_capability: Vec<String>,
+}
+
+pub const SCAN_CRATES_FILE: &str = "flight_scan_crates.tsv";
+
 pub const TYPE_ALIASES_FILE: &str = "flight_type_aliases.tsv";
 
 pub fn is_scalar(ty: &str) -> bool {
@@ -449,21 +285,74 @@ pub fn is_ffi_incompatible(ty: &str) -> bool {
         || SKIP_TYPES.iter().any(|s| ty.contains(s))
 }
 
+/// Every crate flight-ffi scans for its SDK, GL and canvas surfaces, in published order.
+pub fn get_all_scan_crate_names() -> Vec<&'static str> {
+    let scan = get_scan_crates();
+    return scan
+        .sdk
+        .iter()
+        .chain(&scan.gl)
+        .chain(&scan.canvas)
+        .map(String::as_str)
+        .collect();
+}
+
+/// The crates flight-ffi published to --ffi-dir, or without one (the TypeScript-only JavaScript
+/// lane) the committed copy that flight-ffi's tests keep equal to its output.
+pub fn get_scan_crates() -> &'static PublishedScanCrates {
+    return PUBLISHED_SCAN_CRATES.get_or_init(|| {
+        return parse_published_scan_crates(include_str!(
+            "../ffi-published/flight_scan_crates.tsv"
+        ))
+        .unwrap();
+    });
+}
+
+/// The crates flight-ffi always scans: the default C ABI's SDK crates.
+pub fn get_sdk_scan_crate_names() -> Vec<&'static str> {
+    return get_scan_crates().sdk.iter().map(String::as_str).collect();
+}
+
 fn is_lowered_u8_enum(name: &str) -> bool {
     return load_published_type_aliases()
         .is_some_and(|aliases| aliases.u8_enums.iter().any(|enum_name| enum_name == name));
 }
 
-// The published aliases: those flight-ffi wrote, or in tests the committed copy of them.
+// The published aliases: those flight-ffi wrote to --ffi-dir, or without one (the TypeScript-only
+// JavaScript lane) the committed copy that flight-ffi's tests keep equal to its output.
 fn load_published_type_aliases() -> Option<&'static PublishedTypeAliases> {
-    #[cfg(test)]
-    let _ = PUBLISHED_TYPE_ALIASES.get_or_init(|| {
+    return Some(PUBLISHED_TYPE_ALIASES.get_or_init(|| {
         return parse_published_type_aliases(include_str!(
-            "../tests/fixtures/flight_type_aliases.tsv"
+            "../ffi-published/flight_type_aliases.tsv"
         ))
         .unwrap();
-    });
-    return PUBLISHED_TYPE_ALIASES.get();
+    }));
+}
+
+pub fn parse_published_scan_crates(text: &str) -> Result<PublishedScanCrates, String> {
+    let mut lines = text.lines();
+    if lines.next() != Some("flight-scan-crates\t1") {
+        return Err("missing `flight-scan-crates\t1` header".to_string());
+    }
+    let mut crates = PublishedScanCrates::default();
+    for line in lines {
+        let Some((set, crate_name)) = line.split_once('\t') else {
+            return Err(format!("malformed scan crate row {line}"));
+        };
+        let crate_name = crate_name.to_string();
+        match set {
+            "sdk"
+                if SCAN_EXCLUDED_CRATES
+                    .iter()
+                    .any(|(name, _)| *name == crate_name) => {}
+            "sdk" => crates.sdk.push(crate_name),
+            "gl" => crates.gl.push(crate_name),
+            "canvas" => crates.canvas.push(crate_name),
+            "host-capability" => crates.host_capability.push(crate_name),
+            other => return Err(format!("unknown scan crate set {other}")),
+        }
+    }
+    return Ok(crates);
 }
 
 pub fn parse_published_type_aliases(text: &str) -> Result<PublishedTypeAliases, String> {
@@ -558,7 +447,7 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
 }
 
 pub fn scan_binding_crates(crates_dir: &Path, glsl: bool) -> Vec<CrateExports> {
-    let mut crates = SCAN_CRATES.to_vec();
+    let mut crates = get_sdk_scan_crate_names();
     if glsl {
         crates.push("flight-glsl-to-wgsl");
     }
@@ -750,6 +639,11 @@ pub fn scan_binding_crates(crates_dir: &Path, glsl: bool) -> Vec<CrateExports> {
     }
     relocate_synthesized_frees(&mut results, &declared_types);
     results
+}
+
+/// Installs the crates flight-ffi published; the first call wins.
+pub fn set_published_scan_crates(crates: PublishedScanCrates) {
+    let _ = PUBLISHED_SCAN_CRATES.set(crates);
 }
 
 /// Installs the aliases flight-ffi published; the first call wins.
@@ -3407,16 +3301,15 @@ pub fn hidden() {}
             Some(ParamKind::Closure)
         ));
     }
-    const FFI_BUILD_SOURCE: &str = include_str!("../../flight-ffi/build.rs");
 
     #[test]
     fn every_host_capability_crate_is_scanned() {
         let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let scan = get_scan_crates();
         let unscanned: Vec<String> = host_capability_types_by_crate(crates_dir)
             .into_keys()
             .filter(|dir_name| {
-                return !SCAN_CRATES.contains(&dir_name.as_str())
-                    && !HOST_CAPABILITY_SCAN_CRATES.contains(&dir_name.as_str());
+                !scan.sdk.contains(dir_name) && !scan.host_capability.contains(dir_name)
             })
             .collect();
         assert_eq!(unscanned, Vec::<String>::new());
@@ -3424,66 +3317,41 @@ pub fn hidden() {}
     #[test]
     fn every_scan_crate_has_a_source_directory() {
         let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let missing: Vec<&str> = SCAN_CRATES
+        let scan = get_scan_crates();
+        let missing: Vec<&String> = scan
+            .sdk
             .iter()
-            .chain(GL_SCAN_CRATES)
-            .chain(CANVAS_SCAN_CRATES)
-            .chain(HOST_CAPABILITY_SCAN_CRATES)
-            .copied()
+            .chain(&scan.gl)
+            .chain(&scan.canvas)
+            .chain(&scan.host_capability)
             .filter(|dir_name| !crates_dir.join(dir_name).join("src").is_dir())
             .collect();
-        assert_eq!(missing, Vec::<&str>::new());
+        assert!(missing.is_empty(), "{missing:?}");
     }
     #[test]
     fn scan_crates_are_strictly_ascending() {
-        for crates in [SCAN_CRATES, GL_SCAN_CRATES, HOST_CAPABILITY_SCAN_CRATES] {
+        let scan = get_scan_crates();
+        for crates in [&scan.sdk, &scan.gl, &scan.host_capability] {
             for pair in crates.windows(2) {
                 assert!(pair[0] < pair[1], "{} must precede {}", pair[0], pair[1]);
             }
         }
     }
     #[test]
-    fn scan_crates_match_ffi_scan_crates_exactly() {
-        let ffi_crates = ffi_scan_crates();
-        assert!(
-            !ffi_crates.is_empty(),
-            "flight-ffi SCAN_CRATES block not found"
-        );
-        let expected: Vec<&str> = ffi_crates
-            .iter()
-            .copied()
-            .filter(|dir_name| {
-                !SCAN_EXCLUDED_CRATES
-                    .iter()
-                    .any(|(name, _)| name == dir_name)
-            })
-            .collect();
-        assert_eq!(SCAN_CRATES, expected.as_slice());
-    }
-    #[test]
-    fn gl_scan_crates_match_ffi_gl_scan_crates_exactly() {
-        assert_eq!(
-            GL_SCAN_CRATES,
-            ffi_crates_named("GL_SCAN_CRATES").as_slice()
-        );
-    }
-    #[test]
-    fn canvas_scan_crates_match_ffi_canvas_scan_crates_exactly() {
-        assert_eq!(
-            CANVAS_SCAN_CRATES,
-            ffi_crates_named("CANVAS_SCAN_CRATES").as_slice()
-        );
-    }
-    #[test]
-    fn host_capability_scan_crates_match_ffi_inventory_scan_exactly() {
-        assert_eq!(
-            HOST_CAPABILITY_SCAN_CRATES,
-            ffi_crates_named("HOST_CAPABILITY_SCAN_CRATES").as_slice()
-        );
+    fn published_scan_crates_read_by_set_and_refuse_an_unknown_set() {
+        let crates = parse_published_scan_crates(
+            "flight-scan-crates\t1\nsdk\tflight-abc\ngl\tflight-render-gl\ncanvas\tflight-scene2d-canvas\nhost-capability\tflight-video-codec\n",
+        )
+        .unwrap();
+        assert_eq!(crates.sdk, ["flight-abc"]);
+        assert_eq!(crates.gl, ["flight-render-gl"]);
+        assert_eq!(crates.canvas, ["flight-scene2d-canvas"]);
+        assert_eq!(crates.host_capability, ["flight-video-codec"]);
+        assert!(parse_published_scan_crates("flight-scan-crates\t1\nwasm\tflight-abc\n").is_err());
+        assert!(parse_published_scan_crates("sdk\tflight-abc\n").is_err());
     }
     #[test]
     fn scan_exclusions_are_exact_and_reasoned() {
-        let ffi_crates = ffi_scan_crates();
         let names: Vec<&str> = SCAN_EXCLUDED_CRATES.iter().map(|(name, _)| *name).collect();
         assert_eq!(names, Vec::<&str>::new());
         for (name, reason) in SCAN_EXCLUDED_CRATES {
@@ -3491,33 +3359,7 @@ pub fn hidden() {}
                 !reason.trim().is_empty(),
                 "{name} needs an exclusion reason"
             );
-            assert!(
-                ffi_crates.contains(name),
-                "{name} is not scanned by flight-ffi"
-            );
-            assert!(
-                !SCAN_CRATES.contains(name),
-                "{name} is both scanned and excluded"
-            );
         }
-    }
-
-    fn ffi_scan_crates() -> Vec<&'static str> {
-        ffi_crates_named("SCAN_CRATES")
-    }
-
-    fn ffi_crates_named(name: &str) -> Vec<&'static str> {
-        let declaration = format!("const {name}: &[&str] = &[");
-        let Some(start) = FFI_BUILD_SOURCE.find(&declaration) else {
-            return Vec::new();
-        };
-        let block = &FFI_BUILD_SOURCE[start + declaration.len()..];
-        let block = &block[..block.find("];").unwrap()];
-        block
-            .split(',')
-            .map(|entry| entry.trim().trim_matches('"'))
-            .filter(|line| !line.is_empty())
-            .collect()
     }
 
     // Every `pub struct Host*Capability` declared in a crate's non-test sources, keyed by crate.

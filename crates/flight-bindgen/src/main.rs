@@ -76,6 +76,15 @@ fn main() {
         .as_ref()
         .is_some_and(|surface| surface.c.contains_key("flight_translate_glsl_to_wgsl"));
     if let Some(dir) = ffi_dir.as_ref() {
+        let path = dir.join(parse::SCAN_CRATES_FILE);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("could not read {}: {error}", path.display()));
+        parse::set_published_scan_crates(
+            parse::parse_published_scan_crates(&text)
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display())),
+        );
+    }
+    if let Some(dir) = ffi_dir.as_ref() {
         let path = dir.join(parse::TYPE_ALIASES_FILE);
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("could not read {}: {error}", path.display()));
@@ -538,7 +547,7 @@ fn main() {
                 &exports,
                 &out_dir,
                 ffi_surface.as_ref(),
-                &node_types::collect_node_types(&crates_dir, parse::SCAN_CRATES),
+                &node_types::collect_node_types(&crates_dir, &parse::get_sdk_scan_crate_names()),
                 Some(&sdk_exports),
             );
             let facades = dispatch::generate(
@@ -646,7 +655,7 @@ fn main() {
                 &exports,
                 &out_dir,
                 ffi_surface.as_ref(),
-                &node_types::collect_node_types(&crates_dir, parse::SCAN_CRATES),
+                &node_types::collect_node_types(&crates_dir, &parse::get_sdk_scan_crate_names()),
                 Some(&sdk_exports),
             );
             let host_facades = haxe_host::generate(&out_dir, ffi_surface.as_ref(), true, true);

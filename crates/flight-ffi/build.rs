@@ -630,6 +630,24 @@ const CANVAS_SCAN_CRATES: &[&str] = &["flight-scene2d-canvas"];
 // Their public storage types are renderer-neutral host implementation details, not SDK carriers.
 const HOST_CAPABILITY_SCAN_CRATES: &[&str] = &["flight-video-codec"];
 
+// The crates this generator scans, as `<set>\t<crate>` rows, so a binding generator scans exactly
+// the same sources: `sdk` always, `gl` and `canvas` with their features, and `host-capability`
+// for the structural inventory only.
+fn render_scan_crates() -> String {
+    let mut output = String::from("flight-scan-crates\t1\n");
+    for (set, crates) in [
+        ("sdk", SCAN_CRATES),
+        ("gl", GL_SCAN_CRATES),
+        ("canvas", CANVAS_SCAN_CRATES),
+        ("host-capability", HOST_CAPABILITY_SCAN_CRATES),
+    ] {
+        for crate_name in crates {
+            output.push_str(&format!("{set}\t{crate_name}\n"));
+        }
+    }
+    return output;
+}
+
 const SCAN_CRATES: &[&str] = &[
     "flight-abc",
     "flight-accessibility",
@@ -7159,6 +7177,7 @@ pub fn generate(config: GenerateConfig) {
         render_type_aliases(),
     )
     .unwrap();
+    fs::write(out_dir.join("flight_scan_crates.tsv"), render_scan_crates()).unwrap();
     fs::write(
         out_dir.join("ffi_root_census.tsv"),
         root_census::render_census(&census_rows),

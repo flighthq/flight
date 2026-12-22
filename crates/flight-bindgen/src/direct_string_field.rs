@@ -10,8 +10,7 @@ use crate::native_string::{
 };
 use crate::option_field::NativeOptionTarget;
 use crate::parse::{
-    CANVAS_SCAN_CRATES, GL_SCAN_CRATES, ParsedStruct, SCAN_CRATES, collect_pub_string_structs,
-    to_camel_case,
+    ParsedStruct, collect_pub_string_structs, get_all_scan_crate_names, to_camel_case,
 };
 use crate::raw_extern::declared_native_symbols;
 
@@ -135,11 +134,7 @@ pub fn enforce_direct_string_fields(
 
 pub fn collect_direct_string_structs(crates_dir: &Path) -> Vec<ParsedStruct> {
     let mut structs = Vec::new();
-    for crate_name in SCAN_CRATES
-        .iter()
-        .chain(GL_SCAN_CRATES)
-        .chain(CANVAS_SCAN_CRATES)
-    {
+    for crate_name in get_all_scan_crate_names() {
         structs.extend(collect_pub_string_structs(
             &crates_dir.join(crate_name).join("src"),
         ));

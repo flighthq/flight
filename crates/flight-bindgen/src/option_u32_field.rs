@@ -7,8 +7,8 @@ use crate::ffi_surface::{FfiSignature, FfiSurface};
 use crate::haxe_common::{to_snake_case, write_if_changed};
 use crate::option_field::NativeOptionTarget;
 use crate::parse::{
-    CANVAS_SCAN_CRATES, GL_SCAN_CRATES, SCAN_CRATES, collect_pub_named_structs,
-    collect_pub_optional_structs, to_camel_case, to_pascal_case,
+    collect_pub_named_structs, collect_pub_optional_structs, get_all_scan_crate_names,
+    to_camel_case, to_pascal_case,
 };
 use crate::raw_extern::declared_native_symbols;
 
@@ -625,9 +625,7 @@ fn parse_named_type_definitions(
 }
 
 pub fn collect_optional_u32_source(crates_dir: &Path) -> OptionalU32Source {
-    let mut crate_names = SCAN_CRATES.to_vec();
-    crate_names.extend_from_slice(GL_SCAN_CRATES);
-    crate_names.extend_from_slice(CANVAS_SCAN_CRATES);
+    let crate_names = get_all_scan_crate_names();
     collect_optional_u32_source_from_crates(crates_dir, &crate_names)
 }
 

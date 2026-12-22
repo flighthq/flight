@@ -175,14 +175,28 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
 
 #[test]
 fn the_binding_generator_resolves_the_published_type_aliases() {
-    // flight-bindgen's tests resolve Rust aliases against this committed copy of the published
-    // table; regenerate it from the build output when the C layer's aliases change.
+    // flight-bindgen resolves Rust aliases against this committed copy when it runs without an FFI
+    // build directory; copy the build output over it when the C layer's aliases change.
     let published =
         std::fs::read_to_string(Path::new(env!("OUT_DIR")).join("flight_type_aliases.tsv"))
             .unwrap();
     let committed = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../flight-bindgen/tests/fixtures/flight_type_aliases.tsv"),
+            .join("../flight-bindgen/ffi-published/flight_type_aliases.tsv"),
+    )
+    .unwrap();
+    assert_eq!(committed, published);
+}
+
+#[test]
+fn the_binding_generator_scans_the_published_crates() {
+    // flight-bindgen scans the crates in this committed copy when it runs without an FFI build
+    // directory; copy the build output over it when the scanned crates change.
+    let published =
+        std::fs::read_to_string(Path::new(env!("OUT_DIR")).join("flight_scan_crates.tsv")).unwrap();
+    let committed = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../flight-bindgen/ffi-published/flight_scan_crates.tsv"),
     )
     .unwrap();
     assert_eq!(committed, published);
