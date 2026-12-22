@@ -39,6 +39,17 @@ export function compactStrokePath(path: Readonly<Path>, style: Readonly<StrokeSt
   return result;
 }
 
+// Appends `points` as one closed contour, in reverse when `reverse` is set.
+function appendLoop(out: Path, points: Readonly<number[]>, reverse: boolean): void {
+  const count = points.length >> 1;
+  for (let k = 0; k < count; k++) {
+    const at = (reverse ? count - 1 - k : k) * 2;
+    out.commands.push(k === 0 ? PathCommand.MOVE_TO : PathCommand.LINE_TO);
+    out.data.push(points[at], points[at + 1]);
+  }
+  appendPathClose(out);
+}
+
 function initializePath(
   out: EntityConstruction<Path>,
   commands: number[],
@@ -364,6 +375,11 @@ function decodeSubpaths(path: Readonly<Path>, tolerance: number): StrokeSubpath[
       di += 6;
     } else if (command === PathCommand.CLOSE) {
       if (current !== null) {
+        // A closed polyline repeats its start, so the closing segment is stroked and joined like the rest.
+        const points = current.points;
+        if (points[points.length - 2] !== contourStartX || points[points.length - 1] !== contourStartY) {
+          points.push(contourStartX, contourStartY);
+        }
         current.closed = true;
         x = contourStartX;
         y = contourStartY;
@@ -535,8 +551,15 @@ function strokeSubpath(
       false,
     );
   }
-  // Emit the outline as a single closed path: left side forward, right side backward.
   if (left.length < 4) return;
+  if (closed) {
+    // A closed stroke is a ring: the left offset loop forward and the right offset loop backward, two
+    // contours of opposite winding, so the nonzero rule leaves the inside open.
+    appendLoop(out, left, false);
+    appendLoop(out, right, true);
+    return;
+  }
+  // Emit the outline as a single closed path: left side forward, right side backward.
   out.commands.push(PathCommand.MOVE_TO);
   out.data.push(left[0], left[1]);
   for (let i = 2; i < left.length; i += 2) {

@@ -220,6 +220,24 @@ fn add_join(
     }
 }
 
+// Appends `points` as one closed contour, in reverse when `reverse` is set.
+fn append_loop(out: &mut Path, points: &[f64], reverse: bool) {
+    let count = points.len() / 2;
+    let mut k = 0;
+    while k < count {
+        let at = if reverse { (count - 1 - k) * 2 } else { k * 2 };
+        out.commands.push(if k == 0 {
+            PathCommand::MOVE_TO as u8
+        } else {
+            PathCommand::LINE_TO as u8
+        });
+        out.data.push(points[at]);
+        out.data.push(points[at + 1]);
+        k += 1;
+    }
+    out.commands.push(PathCommand::CLOSE as u8);
+}
+
 fn apply_dash(points: &[f64], closed: bool, dash: &[f64], dash_offset: f64) -> Vec<DashSegment> {
     let mut result: Vec<DashSegment> = Vec::new();
     let total: f64 = dash.iter().sum();
@@ -507,6 +525,15 @@ fn decode_subpaths(path: &Path, tolerance: f64) -> Vec<StrokeSubpath> {
             7 => {
                 if let Some(index) = current_index {
                     let subpath = &mut subpaths[index];
+                    // A closed polyline repeats its start, so the closing segment is stroked and joined
+                    // like the rest.
+                    let length = subpath.points.len();
+                    if subpath.points[length - 2] != contour_start_x
+                        || subpath.points[length - 1] != contour_start_y
+                    {
+                        subpath.points.push(contour_start_x);
+                        subpath.points.push(contour_start_y);
+                    }
                     subpath.closed = true;
                 }
                 x = contour_start_x;
@@ -726,6 +753,13 @@ fn stroke_subpath(
         );
     }
     if left.len() < 4 {
+        return;
+    }
+    if closed {
+        // A closed stroke is a ring: the left offset loop forward and the right offset loop backward,
+        // two contours of opposite winding, so the nonzero rule leaves the inside open.
+        append_loop(out, &left, false);
+        append_loop(out, &right, true);
         return;
     }
     out.commands.push(PathCommand::MOVE_TO as u8);
