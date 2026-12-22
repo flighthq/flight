@@ -114,7 +114,7 @@ describe('cloneQuadBatch', () => {
     expect(clone.data.attributes?.glow.components).toBe(2);
     expect(clone.data.attributes?.glow.values).not.toBe(source.data.attributes.glow.values);
     expect(Array.from(clone.data.attributes?.glow.values ?? [])).toEqual([1, 2]);
-    expect(cloneQuadBatch(createQuadBatch()).data.attributes).toBeNull();
+    expect(cloneQuadBatch(createQuadBatch()).data.attributes).toBeUndefined();
   });
 
   it('copies atlas, count, transformType, and instance data', () => {

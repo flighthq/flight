@@ -79,11 +79,11 @@ export class QuadBatch extends Node2D {
     this.raw.data.atlas = value instanceof Entity ? value.raw : value;
   }
 
-  get attributes(): Record<string, ShaderAttribute> | null | undefined {
+  get attributes(): Record<string, ShaderAttribute> | undefined {
     return this.raw.data.attributes;
   }
 
-  set attributes(value: Record<string, ShaderAttribute> | null | undefined) {
+  set attributes(value: Record<string, ShaderAttribute> | undefined) {
     this.raw.data.attributes = value;
   }
 

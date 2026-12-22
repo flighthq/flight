@@ -34,7 +34,7 @@ describe('explainScale9ShapePaint', () => {
     registerScale9ShapePaintCommands();
     const source = gradientPanel(createMatrix());
     expect(explainScale9ShapePaint(source, panelMapper()).complete).toBe(true);
-    const gridless = { ...panelMapper(), grid: null };
+    const gridless = { ...panelMapper(), grid: undefined };
     const explanation = explainScale9ShapePaint(source, gridless);
     expect(explanation.missingGrid && !explanation.complete).toBe(true);
   });
@@ -321,7 +321,7 @@ describe('registerScale9ShapePaintCommands', () => {
   it('leaves paint whole for a gridless mapper', () => {
     registerScale9ShapePaintCommands();
     const out: ShapeCommandToken[] = [];
-    mapScale9ShapeCommands(out, gradientPanel(createMatrix()), { ...panelMapper(), grid: null });
+    mapScale9ShapeCommands(out, gradientPanel(createMatrix()), { ...panelMapper(), grid: undefined });
     expect(commandsOf(out).map(([key]) => key)).toEqual(['beginGradientFill', 'drawRectangle', 'endFill']);
   });
 });

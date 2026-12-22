@@ -83,10 +83,10 @@ export interface WgpuRenderRegistries extends RenderRegistries {
   compressedTextureUpload: WgpuCompressedTextureUploader | null;
   // Batch-pipeline hook source by shader key, set by registerWgpuCustomBatchShader. Absent until the
   // first registration, so a state that never draws a custom-shaded batch carries nothing.
-  customBatchShaders?: ReadonlyMap<Kind, WgpuCustomBatchShaderSource> | null;
+  customBatchShaders?: ReadonlyMap<Kind, WgpuCustomBatchShaderSource>;
   // Optional diagnostic hook for a custom-shaded batch that draws nothing, bound by
   // enableWgpuCustomShaderBatchGuards; the draw path only calls it.
-  customBatchShaderGuard?: ((shaderKey: string, status: string) => void) | null;
+  customBatchShaderGuard?: (shaderKey: string, status: string) => void;
   customMaterialShaders: ReadonlyMap<Kind, WgpuCustomMaterialShaderSource>;
   gpuSkinning: WgpuSkinningAdapter | null;
   materialRenderers: ReadonlyMap<Kind, WgpuMeshMaterialRenderer | WgpuQuadMaterialRenderer>;
@@ -127,7 +127,7 @@ export interface WgpuRenderStateRuntime extends RenderStateRuntime {
   // Active blend mode tracked to avoid redundant pipeline rebinds. Internal — formerly public on the
   // WgpuRenderState entity.
   currentBlendMode: BlendMode | null;
-  flushPendingDraws?: ((state: WgpuRenderState) => void) | null;
+  flushPendingDraws?: (state: WgpuRenderState) => void;
   teardowns: ((state: WgpuRenderState) => void)[];
   // Present only for the bounded duration of withWgpuFrameBorrow. Device-only render-target code uses
   // this extent when it restores the borrowed presentation pass without gaining a surface capability.

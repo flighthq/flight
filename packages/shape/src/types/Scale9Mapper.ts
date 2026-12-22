@@ -7,7 +7,7 @@ import type { ShapeCommandToken } from './ShapeCommand.ts';
 export interface Scale9Mapper {
   mapX(x: number): number;
   mapY(y: number): number;
-  readonly grid?: Readonly<RectangleLike> | null;
+  readonly grid?: Readonly<RectangleLike>;
 }
 
 // Remaps one command's arguments in place through a nine-slice mapper. `argumentIndex` is the command's

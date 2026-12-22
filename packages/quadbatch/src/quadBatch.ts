@@ -64,7 +64,7 @@ export function cloneQuadBatch(source: Readonly<QuadBatch>): QuadBatch {
   return ((created) => {
     Object.assign(created.data, {
       atlas: src.atlas,
-      attributes: cloneQuadBatchAttributes(src.attributes ?? null),
+      ...(src.attributes !== undefined ? { attributes: cloneQuadBatchAttributes(src.attributes) } : null),
       ids: src.ids.slice(),
       instanceCount: src.instanceCount,
       materialData: src.materialData !== null ? src.materialData.slice() : null,
@@ -75,10 +75,7 @@ export function cloneQuadBatch(source: Readonly<QuadBatch>): QuadBatch {
   })(createQuadBatch());
 }
 
-function cloneQuadBatchAttributes(
-  source: Readonly<Record<string, ShaderAttribute>> | null,
-): Record<string, ShaderAttribute> | null {
-  if (source === null) return null;
+function cloneQuadBatchAttributes(source: Readonly<Record<string, ShaderAttribute>>): Record<string, ShaderAttribute> {
   const out: Record<string, ShaderAttribute> = {};
   for (const name of Object.keys(source)) {
     out[name] = {

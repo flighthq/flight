@@ -64,11 +64,11 @@ export class TriangleBatch extends Node2D {
     throw new TypeError('Cannot create TriangleBatch: the entity already has a different wrapper');
   }
 
-  get attributes(): Record<string, ShaderAttribute> | null | undefined {
+  get attributes(): Record<string, ShaderAttribute> | undefined {
     return this.raw.data.attributes;
   }
 
-  set attributes(value: Record<string, ShaderAttribute> | null | undefined) {
+  set attributes(value: Record<string, ShaderAttribute> | undefined) {
     this.raw.data.attributes = value;
   }
 

@@ -1,4 +1,14 @@
 protected:
+  - getScale9ShapePaintCommands
+  - hasScale9ShapePaintSplit
+  - mapScale9ShapeGradientFillPaint
+  - mapScale9ShapeGradientLinePaint
+  - mapScale9ShapeTextureFillPaint
+  - mapScale9ShapeTextureLinePaint
   - registerScale9ShapeCommand
+  - registerScale9ShapePaintCommand
+  - setScale9ShapePaintCommand
+  - setScale9ShapePaintSplit
   - shapeBoundsDrawTriangles
+  - splitScale9ShapePaint
   - unregisterScale9ShapeCommand

@@ -1,3 +1,4 @@
 protected:
   - EFFECT_FIELD_ROLES
   - EFFECT_KINDS
+  - resolveCustomShaderEffectBitmapInput

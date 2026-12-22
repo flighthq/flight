@@ -13,47 +13,19 @@ exclude:
   - file: glTestHelper
 
 protected:
-  - beginGlCustomDraw
-  - drawGlTriangles
-  - endGlCustomDraw
-  - ensureGlTrianglesResources
-  - getGlCustomDrawContext
-  - drawGlCustom
-  - drawGlCustomBatch
-  - drawGlCustomIndexed
-  - drawGlCustomIndexedBatch
-  - explainGlCustomDrawBatch
-  - explainGlCustomIndexedDrawBatch
-  - getGlCustomDrawBindings
-  - getGlCustomDrawRenderState
-  - restoreGlCustomDrawBindings
-  - setGlCustomDrawBlendConstant
-  - setGlCustomDrawIndexBuffer
-  - setGlCustomDrawPipeline
-  - setGlCustomDrawScissorRect
-  - setGlCustomDrawStencilReference
-  - setGlCustomDrawTexture
-  - setGlCustomDrawUniformBuffer
-  - setGlCustomDrawVertexBuffer
-  - setGlCustomDrawViewport
-  - registerGlCustomNodeRenderer
-  - applyGlBlendMode
-  - bindGlImageResourceTexture
-  - bindGlRenderTexture
-  - bindGlTexture
-  - drawGlFullscreenPass
-  - drawGlQuad
-  - fillGlRect
-  - uploadGlCompressedTextureContainer
-  - LINEAR_TO_SRGB_FRAGMENT_SRC
   - acquireGlRenderPassHandle
   - acquireGlTextureRenderTarget
+  - applyGlBlendMode
   - applyGlSamplerState
   - areGlRenderStateGuardsEnabled
   - areGlRenderTextureGuardsEnabled
   - areGlTextureResolverGuardsEnabled
+  - beginGlCustomDraw
   - bindGlBitmapTexture
   - bindGlCompressedImageTexture
+  - bindGlImageResourceTexture
+  - bindGlRenderTexture
+  - bindGlTexture
   - bindGlTextureRealization
   - bindGlVideoTexture
   - commitGlTextureElement
@@ -64,6 +36,7 @@ protected:
   - createDefaultGlBitmapShader
   - createGlBitmapShader
   - createGlContextState
+  - createGlCustomDrawRecorder
   - createGlProgram
   - createGlRenderStateRuntime
   - createGlSkinPaletteTexture
@@ -73,13 +46,33 @@ protected:
   - destroyGlSkinPaletteTexture
   - destroyGlTextureRenderTargetPool
   - detectGlCompressedTextureSupport
+  - drawGlCustom
+  - drawGlCustomBatch
+  - drawGlCustomDrawRecorder
+  - drawGlCustomDrawRecorderBatch
+  - drawGlCustomDrawRecorderIndexed
+  - drawGlCustomDrawRecorderIndexedBatch
+  - drawGlCustomIndexed
+  - drawGlCustomIndexedBatch
+  - drawGlFullscreenPass
   - drawGlLinearToSrgbPass
+  - drawGlQuad
   - drawGlTextureRenderTargetResult
+  - drawGlTriangles
+  - encodeGlCustomDrawRecorder
+  - endGlCustomDraw
   - ensureDefaultGlBitmapShader
+  - ensureGlTrianglesResources
+  - explainGlCustomDrawBatch
+  - explainGlCustomIndexedDrawBatch
+  - fillGlRect
   - getGlColorAdjustmentMaterialFeature
   - getGlColorAdjustmentMaterialFeatureGuard
   - getGlCompressedTextureFormat
   - getGlContextRuntime
+  - getGlCustomDrawBindings
+  - getGlCustomDrawContext
+  - getGlCustomDrawRenderState
   - getGlMaterialShader
   - getGlRenderStateRuntime
   - getGlRenderTextureColorSpace
@@ -99,12 +92,14 @@ protected:
   - invalidateGlRenderTexture
   - isBlendModeSupported
   - isGlRenderTextureReady
+  - LINEAR_TO_SRGB_FRAGMENT_SRC
   - linkGlProgram
   - readGlRenderTargetPixels
   - registerDefaultGlBlendModes
   - registerGlBitmapShader
   - registerGlBlendMode
   - registerGlContextTeardown
+  - registerGlCustomNodeRenderer
   - registerGlMaterialShader
   - registerGlRenderStateTeardown
   - releaseGlRenderPassHandle
@@ -113,14 +108,34 @@ protected:
   - resolveGlRenderTargetAxes
   - resolveGlShader
   - resolveGlTextureRenderTarget
+  - restoreGlCustomDrawBindings
   - setGlAttributes
   - setGlBaseUniforms
+  - setGlCustomDrawBlendConstant
+  - setGlCustomDrawIndexBuffer
+  - setGlCustomDrawPipeline
+  - setGlCustomDrawRecorderBlendConstant
+  - setGlCustomDrawRecorderIndexBuffer
+  - setGlCustomDrawRecorderPipeline
+  - setGlCustomDrawRecorderScissorRect
+  - setGlCustomDrawRecorderStencilReference
+  - setGlCustomDrawRecorderTexture
+  - setGlCustomDrawRecorderUniformBuffer
+  - setGlCustomDrawRecorderVertexBuffer
+  - setGlCustomDrawRecorderViewport
+  - setGlCustomDrawScissorRect
+  - setGlCustomDrawStencilReference
+  - setGlCustomDrawTexture
+  - setGlCustomDrawUniformBuffer
+  - setGlCustomDrawVertexBuffer
+  - setGlCustomDrawViewport
   - setGlMatrixFromTransform
   - setGlMatrixFromValues
   - setGlQuadMatrixFromOffset
   - setGlRenderTextureGuard
   - setGlShader
   - updateGlTexture
+  - uploadGlCompressedTextureContainer
   - uploadGlSkinPaletteTexture
   - uploadGlTextureData
   - uploadGlTextureElement

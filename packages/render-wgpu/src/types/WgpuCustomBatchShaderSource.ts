@@ -20,5 +20,5 @@
 // geometry on the CPU, always match what is drawn.
 export interface WgpuCustomBatchShaderSource {
   fragment: string;
-  vertex?: string | null;
+  vertex?: string;
 }

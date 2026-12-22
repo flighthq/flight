@@ -9,53 +9,27 @@ public:
   - standardWgpuTextureResolvers
 
 protected:
-  - beginWgpuCustomDraw
-  - beginWgpuCustomRenderTargetDraw
-  - createWgpuCustomDrawRenderPipeline
-  - drawWgpuCustom
-  - drawWgpuCustomBatch
-  - drawWgpuCustomIndexed
-  - drawWgpuCustomIndexedBatch
-  - explainWgpuCustomDrawBatch
-  - explainWgpuCustomIndexedDrawBatch
-  - drawWgpuCustomTriangles
-  - setWgpuCustomDrawBindGroup
-  - setWgpuCustomDrawBlendConstant
-  - setWgpuCustomDrawImmediates
-  - setWgpuCustomDrawIndexBuffer
-  - setWgpuCustomDrawPipeline
-  - setWgpuCustomDrawScissorRect
-  - setWgpuCustomDrawStencilReference
-  - setWgpuCustomDrawVertexBuffer
-  - setWgpuCustomDrawViewport
-  - createWgpuTrianglesBuffers
-  - disposeWgpuTrianglesBuffers
-  - drawWgpuTriangles
-  - endWgpuCustomDraw
-  - endWgpuCustomRenderTargetDraw
-  - ensureWgpuTrianglesResources
-  - getWgpuCustomDrawPass
-  - getWgpuCustomDrawTarget
-  - registerWgpuCustomNodeRenderer
-  - bindWgpuRenderTexture
-  - resolveWgpuApplyBlendMode
-  - resolveWgpuSmoothingBindGroup
-  - resolveWgpuTextureSamplerBindGroup
-  - UNIFORM_BYTE_SIZE
   - acquireWgpuTextureRenderTarget
   - applyWgpuBlendMode
   - applyWgpuScissorRect
   - areWgpuTextureResolverGuardsEnabled
+  - beginWgpuCustomDraw
+  - beginWgpuCustomRenderTargetDraw
   - beginWgpuScreenRenderPassForTest
   - bindWgpuBitmapTexture
   - bindWgpuCompressedImageTexture
   - bindWgpuImageResourceTexture
+  - bindWgpuRenderTexture
   - bindWgpuScreenRenderTarget
   - bindWgpuTexture
   - bindWgpuVideoTexture
   - createReadyImageElementForTest
   - createTestWgpuSurface
   - createWgpuBindGroupLayouts
+  - createWgpuCustomDrawRecorder
+  - createWgpuCustomDrawRecorderRenderPipeline
+  - createWgpuCustomDrawRenderPipeline
+  - createWgpuCustomRenderTargetRecorder
   - createWgpuFullscreenPipeline
   - createWgpuPipelineLayout
   - createWgpuRenderStateForTest
@@ -63,27 +37,47 @@ protected:
   - createWgpuRenderTargetPool
   - createWgpuScreenRenderTargetForTest
   - createWgpuTextureEntry
+  - createWgpuTrianglesBuffers
   - declareWgpuRenderTargetColorSpace
   - destroyWgpuFullscreenPipeline
   - destroyWgpuRenderTargetPool
   - destroyWgpuVideoTexture
   - detectWgpuCompressedTextureSupport
+  - disposeWgpuTrianglesBuffers
+  - drawWgpuCustom
+  - drawWgpuCustomBatch
+  - drawWgpuCustomDrawRecorder
+  - drawWgpuCustomDrawRecorderBatch
+  - drawWgpuCustomDrawRecorderIndexed
+  - drawWgpuCustomDrawRecorderIndexedBatch
+  - drawWgpuCustomDrawRecorderTriangles
+  - drawWgpuCustomIndexed
+  - drawWgpuCustomIndexedBatch
+  - drawWgpuCustomTriangles
   - drawWgpuFullscreenPass
   - drawWgpuQuad
   - drawWgpuQuadWithTransform
   - drawWgpuTextureRenderTargetResult
+  - drawWgpuTriangles
+  - encodeWgpuCustomDrawRecorder
   - encodeWgpuScreenRenderTargetCapture
+  - endWgpuCustomDraw
+  - endWgpuCustomRenderTargetDraw
+  - ensureWgpuTrianglesResources
+  - explainWgpuCustomDrawBatch
+  - explainWgpuCustomIndexedDrawBatch
   - generateWgpuMipmaps
   - getActiveWgpuPipeline
+  - getDefaultWgpuBlendRealization
   - getWgpuActiveRenderPass
   - getWgpuAdapterCapabilities
-  - getWgpuBlendState
-  - getDefaultWgpuBlendRealization
   - getWgpuBlendRealizationKey
-  - resolveWgpuBlendRealization
+  - getWgpuBlendState
   - getWgpuColorAdjustmentMaterialFeature
   - getWgpuColorAdjustmentMaterialFeatureGuard
   - getWgpuCompressedTextureFormat
+  - getWgpuCustomDrawPass
+  - getWgpuCustomDrawTarget
   - getWgpuDeviceRuntime
   - getWgpuMipLevelCount
   - getWgpuPipeline
@@ -93,6 +87,8 @@ protected:
   - getWgpuRenderStateRuntime
   - getWgpuRenderTargetSupersampleScale
   - getWgpuRenderTextureTarget
+  - getWgpuRequestedFeatures
+  - getWgpuRequestedLimits
   - getWgpuSampler
   - getWgpuShader
   - hasWgpuCompressedTextureFormat
@@ -118,13 +114,36 @@ protected:
   - popWgpuScissorRect
   - pushWgpuScissorRect
   - registerWgpuBitmapShader
+  - registerWgpuCustomNodeRenderer
   - registerWgpuDeviceTeardown
   - registerWgpuRenderStateTeardown
   - releaseWgpuTextureRenderTarget
+  - resolveWgpuApplyBlendMode
+  - resolveWgpuBlendRealization
   - resolveWgpuShader
+  - resolveWgpuSmoothingBindGroup
+  - resolveWgpuTextureSamplerBindGroup
   - resumeWgpuRenderPass
   - retireWgpuBuffer
   - retireWgpuTexture
+  - setWgpuCustomDrawBindGroup
+  - setWgpuCustomDrawBlendConstant
+  - setWgpuCustomDrawImmediates
+  - setWgpuCustomDrawIndexBuffer
+  - setWgpuCustomDrawPipeline
+  - setWgpuCustomDrawRecorderBindGroup
+  - setWgpuCustomDrawRecorderBlendConstant
+  - setWgpuCustomDrawRecorderImmediates
+  - setWgpuCustomDrawRecorderIndexBuffer
+  - setWgpuCustomDrawRecorderPipeline
+  - setWgpuCustomDrawRecorderScissorRect
+  - setWgpuCustomDrawRecorderStencilReference
+  - setWgpuCustomDrawRecorderVertexBuffer
+  - setWgpuCustomDrawRecorderViewport
+  - setWgpuCustomDrawScissorRect
+  - setWgpuCustomDrawStencilReference
+  - setWgpuCustomDrawVertexBuffer
+  - setWgpuCustomDrawViewport
   - setWgpuMatrixFromTransform
   - setWgpuRenderPassScissorRect
   - setWgpuRenderTextureGuard
@@ -133,12 +152,14 @@ protected:
   - suspendWgpuRenderPass
   - testWgpuHost
   - tryCopyWgpuExternalImageToTexture
+  - UNIFORM_BYTE_SIZE
   - updateWgpuTextureEntry
   - uploadWgpuCompressedTextureContainer
   - uploadWgpuTextureData
   - uploadWgpuTextureElement
   - uploadWgpuTextureImageResource
   - warmWgpuPipelines
+  - WGPU_OPTIONAL_FEATURES
   - writeWgpuMatrixOnlyUniforms
   - writeWgpuQuadUniforms
   - writeWgpuRenderTextureTarget

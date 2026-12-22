@@ -76,7 +76,7 @@ describe('cloneTriangleBatch', () => {
     const clone = cloneTriangleBatch(source);
     expect(clone.data.attributes?.wave.values).not.toBe(source.data.attributes.wave.values);
     expect(Array.from(clone.data.attributes?.wave.values ?? [])).toEqual([0.5, 0.25]);
-    expect(cloneTriangleBatch(createTriangleBatch()).data.attributes).toBeNull();
+    expect(cloneTriangleBatch(createTriangleBatch()).data.attributes).toBeUndefined();
   });
 
   it('copies the arrays and shares the texture', () => {

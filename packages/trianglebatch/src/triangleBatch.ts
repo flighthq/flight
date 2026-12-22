@@ -43,7 +43,7 @@ export function cloneTriangleBatch(source: Readonly<TriangleBatch>): TriangleBat
   const src = source.data;
   const out = createTriangleBatch();
   const data = out.data;
-  data.attributes = cloneTriangleBatchAttributes(src.attributes ?? null);
+  if (src.attributes !== undefined) data.attributes = cloneTriangleBatchAttributes(src.attributes);
   data.colors = src.colors !== null ? src.colors.slice() : null;
   data.culling = src.culling;
   data.indexCount = src.indexCount;
@@ -338,9 +338,8 @@ export function setTriangleBatchUvRange(target: TriangleBatch, start: number, uv
 
 // A local-bounds rectangle cached on the runtime and recomputed when the payload version moves.
 function cloneTriangleBatchAttributes(
-  source: Readonly<Record<string, ShaderAttribute>> | null,
-): Record<string, ShaderAttribute> | null {
-  if (source === null) return null;
+  source: Readonly<Record<string, ShaderAttribute>>,
+): Record<string, ShaderAttribute> {
   const out: Record<string, ShaderAttribute> = {};
   for (const name of Object.keys(source)) {
     out[name] = {
