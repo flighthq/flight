@@ -20,16 +20,19 @@ export type Scale9ShapeCommandRemap = (
 
 // Why paint in a nine-slice command stream would be left unmapped or refused: `complete` when every
 // paint command has a registered handler, the split strategy is installed, the mapper names its grid,
-// and no paint is refused. `refusedPaintKeys` names registered paint the definition cannot be drawn
-// for under this mapper, which the mapping leaves out rather than approximates: a radial gradient
-// stroke at a line scale mode other than normal, stretched unevenly by some region, since its width
-// is resolved by the renderer after mapping.
+// no paint is refused, and no geometry is left unsplit. `refusedPaintKeys` names registered paint the
+// definition cannot be drawn for under this mapper, which the mapping leaves out rather than
+// approximates: a radial gradient stroke at a line scale mode other than normal, stretched unevenly by
+// some region, since its width is resolved by the renderer after mapping. `unsplitGeometryKeys` names
+// geometry under mapped paint that the split cannot cut, such as triangles without texture
+// coordinates, which is drawn whole under the authored paint.
 export interface Scale9ShapePaintExplanation {
   complete: boolean;
   missingGrid: boolean;
   missingSplit: boolean;
   refusedPaintKeys: string[];
   unmappedPaintKeys: string[];
+  unsplitGeometryKeys: string[];
 }
 
 // Given each stream `mapScale9ShapeCommands` is about to map, with its mapper.

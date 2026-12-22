@@ -70,6 +70,38 @@ fn map_radial_outline(state: &ShapeBoundsStateRef, scale_mode: &str) {
     map_scale9_shape_commands(&mut out, &source, &mapper, Some(state));
 }
 
+fn map_triangles(state: &ShapeBoundsStateRef) {
+    let source = stream(&[
+        (
+            "beginGradientFill",
+            vec![
+                string("linear"),
+                numbers(&[255.0]),
+                numbers(&[0.0]),
+                null_token(),
+                string("pad"),
+                string("rgb"),
+                number(0.0),
+            ],
+        ),
+        (
+            "drawTriangles",
+            vec![
+                numbers(&[0.0, 0.0, 100.0, 0.0, 0.0, 100.0]),
+                null_token(),
+                null_token(),
+                string("none"),
+            ],
+        ),
+        ("endFill", vec![]),
+    ]);
+    let bounds = create_rectangle(0., 0., 100., 100.);
+    let grid = create_rectangle(20., 20., 60., 60.);
+    let mapper = create_shape_scale9_mapper_from_grid(&bounds, &grid, 4., 2.).unwrap();
+    let mut out = Vec::new();
+    map_scale9_shape_commands(&mut out, &source, &mapper, Some(state));
+}
+
 fn recorded(log: &flight_log::LogStateRef) -> Arc<Mutex<Vec<LogEntry>>> {
     let entries: Arc<Mutex<Vec<LogEntry>>> = Arc::new(Mutex::new(Vec::new()));
     let recorder = entries.clone();
@@ -157,6 +189,30 @@ mod enable_scale9_shape_paint_guards {
             panic!("expected the refused paint");
         };
         assert_eq!(refused, "lineGradientStyle");
+        let Some(LogValue::Str(message)) = record.get("message") else {
+            panic!("expected a message");
+        };
+        assert!(message.contains("explainScale9ShapePaint"));
+    }
+
+    #[test]
+    fn names_geometry_the_split_cannot_cut_once_and_points_to_the_explanation() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let log = log_state();
+        let entries = recorded(&log);
+        enable_scale9_shape_paint_guards(&state, &log, 0.0);
+        map_triangles(&state);
+        map_triangles(&state);
+        let entries = entries.lock().unwrap();
+        assert_eq!(entries.len(), 1);
+        let LogData::Record(record) = &entries[0].data else {
+            panic!("expected a record entry");
+        };
+        let Some(LogValue::Str(unsplit)) = record.get("unsplitGeometry") else {
+            panic!("expected the unsplit geometry");
+        };
+        assert_eq!(unsplit, "drawTriangles");
         let Some(LogValue::Str(message)) = record.get("message") else {
             panic!("expected a message");
         };

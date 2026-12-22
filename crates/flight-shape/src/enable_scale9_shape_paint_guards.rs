@@ -25,7 +25,8 @@ pub fn disable_scale9_shape_paint_guards(state: &ShapeBoundsStateRef) {
 }
 
 /// Installs the unmapped-paint guard with injected log state and time (TS
-/// `enableScale9ShapePaintGuards`): each paint left unmapped or refused warns once, naming its key.
+/// `enableScale9ShapePaintGuards`): each paint left unmapped or refused, and each geometry the split
+/// cannot cut under mapped paint, warns once, naming its key.
 // flight-lint: allow(conform-params) D5: caller-owned LogState and injected now_ms replace the hidden singleton and clock
 pub fn enable_scale9_shape_paint_guards(
     state: &ShapeBoundsStateRef,
@@ -66,6 +67,9 @@ pub fn enable_scale9_shape_paint_guards(
                 }
                 for key in &explanation.refused_paint_keys {
                     warn_on_refused_scale9_shape_paint(&log, now_ms, key);
+                }
+                for key in &explanation.unsplit_geometry_keys {
+                    warn_on_unsplit_scale9_shape_geometry(&log, now_ms, key);
                 }
             },
         )),
@@ -114,6 +118,30 @@ fn warn_on_unmapped_scale9_shape_paint(
     record.insert(
         String::from("unmappedPaint"),
         LogValue::Str(String::from(reason_key)),
+    );
+    log_once(
+        log_state,
+        now_ms,
+        &key,
+        LogLevel::Warn,
+        LogDataOrProvider::Data(LogData::Record(record)),
+        Some(String::from("shape")),
+    );
+}
+
+// flight-lint: allow(f64) D1: the injected operation time is a millisecond timestamp
+fn warn_on_unsplit_scale9_shape_geometry(log_state: &LogStateRef, now_ms: f64, geometry_key: &str) {
+    let key = format!("shape:scale9-geometry-unsplit:{geometry_key}");
+    let mut record = HashMap::new();
+    record.insert(
+        String::from("message"),
+        LogValue::Str(format!(
+            "Nine-slice paint is drawn unmapped over '{geometry_key}': the split cannot cut this geometry, so it is drawn whole under the authored paint. Call explainScale9ShapePaint to inspect the stream."
+        )),
+    );
+    record.insert(
+        String::from("unsplitGeometry"),
+        LogValue::Str(String::from(geometry_key)),
     );
     log_once(
         log_state,

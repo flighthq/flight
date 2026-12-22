@@ -27,6 +27,7 @@ describe('explainScale9ShapePaint', () => {
       missingSplit: true,
       refusedPaintKeys: [],
       unmappedPaintKeys: ['beginGradientFill'],
+      unsplitGeometryKeys: [],
     });
   });
 
@@ -50,6 +51,24 @@ describe('explainScale9ShapePaint', () => {
     expect(explainScale9ShapePaint(gradientOutline(paint, 'radial', 'normal'), panelMapper()).complete).toBe(true);
     expect(explainScale9ShapePaint(gradientOutline(paint, 'linear', 'none'), panelMapper()).complete).toBe(true);
     expect(explainScale9ShapePaint(gradientOutline(paint, 'radial', 'none'), unstretchedMapper()).complete).toBe(true);
+  });
+
+  it('names geometry under mapped paint the split cannot cut', () => {
+    registerScale9ShapePaintCommands();
+    const triangles: ShapeCommandToken[] = ['drawTriangles', 4, [0, 0, 100, 0, 0, 100], null, null, 'none'];
+    const gradient = gradientPanel(createMatrix());
+    gradient.splice(gradient.length - 2, 0, ...triangles, 'vendorShape', 1, 7);
+    const explanation = explainScale9ShapePaint(gradient, panelMapper());
+    expect(explanation.unsplitGeometryKeys).toEqual(['drawTriangles', 'vendorShape']);
+    expect(explanation.complete).toBe(false);
+    // Triangles under a texture fill that carry texture coordinates take their paint from them.
+    const textured = texturedTriangles([0, 0, 1, 0, 0, 1]);
+    expect(explainScale9ShapePaint(textured, panelMapper())).toMatchObject({ complete: true, unsplitGeometryKeys: [] });
+    // A mapped stroke over them is still drawn whole.
+    const stroked = [...gradientOutline(createMatrix()).slice(0, 15), ...textured];
+    expect(explainScale9ShapePaint(stroked, panelMapper()).unsplitGeometryKeys).toEqual(['drawTriangles']);
+    // Geometry under solid paint is not reported.
+    expect(explainScale9ShapePaint(['beginFill', 1, 0xff, ...triangles], panelMapper()).complete).toBe(true);
   });
 
   it('ignores solid paint', () => {
@@ -318,6 +337,57 @@ describe('registerScale9ShapePaintCommands', () => {
     expect(keys.filter((key) => key === 'lineGradientStyle')).toHaveLength(10);
   });
 
+  it('restores the whole line state when a texture line style paints a line style', () => {
+    registerScale9ShapePaintCommands();
+    const lineStyle: ShapeCommandToken[] = ['lineStyle', 7, 4, 0xff, false, 'normal', 'none', 'round', 3];
+    const texture: ShapeCommandToken[] = ['lineTextureStyle', 2, {}, createMatrix()];
+    const source: ShapeCommandToken[] = [...lineStyle, ...texture, ...gradientPanel(createMatrix())];
+    source.push('drawRectangle', 4, 10, 10, 30, 30);
+    const out = map(source);
+    const keys = commandsOf(out).map(([key]) => key);
+    // Every texture line style the mapped stream carries, region strokes and restores alike, follows the
+    // line style that gives it its thickness.
+    const textures = keys.flatMap((key, k) => (key === 'lineTextureStyle' ? [k] : []));
+    expect(textures.length).toBeGreaterThan(2);
+    for (const k of textures) expect(keys[k - 1]).toBe('lineStyle');
+    for (const [key, at] of commandsOf(out)) if (key === 'lineStyle') expect(out[at]).toBe(4);
+  });
+
+  it('keeps triangles in a fill group whole under the authored paint', () => {
+    registerScale9ShapePaintCommands();
+    const paint = createMatrix(2, 0, 0, 2, 5, 5);
+    const source = texturedTriangles([0, 0, 1, 0, 0, 1], paint);
+    const out = map(source);
+    const commands = commandsOf(out);
+    const keys = commands.map(([key]) => key);
+    expect(keys).toEqual(['beginTextureFill', 'drawTriangles', 'endFill', 'moveTo', 'endFill']);
+    expect(out[commands[0][1] + 1]).toBe(paint);
+    // The registered vertex rule is not installed here, so the vertices pass through as recorded.
+    expect(out[commands[1][1]]).toEqual([0, 0, 100, 0, 0, 100]);
+  });
+
+  it('keeps a path fill rule through the split', () => {
+    registerScale9ShapePaintCommands();
+    const source = gradientPanel(createMatrix());
+    source.splice(9, 6, 'drawPath', 3, [1, 2, 2, 2], [0, 0, 100, 0, 100, 100, 0, 100], 'evenOdd');
+    const out = map(source);
+    const paths = commandsOf(out).filter(([key]) => key === 'drawPath');
+    expect(paths).toHaveLength(9);
+    for (const [, at] of paths) expect(out[at + 2]).toBe('evenOdd');
+  });
+
+  it('keeps a curve inside one region whole and flattens only what a cut crosses', () => {
+    registerScale9ShapePaintCommands();
+    const source = gradientPanel(createMatrix());
+    source.splice(9, 6, 'drawCircle', 3, 10, 10, 5, 'drawCircle', 3, 50, 10, 5);
+    const out = map(source);
+    const paths = commandsOf(out).filter(([key]) => key === 'drawPath');
+    // The corner circle stays four cubics in the top-left region; the edge circle, inside the top edge
+    // region, also stays whole there.
+    expect(paths).toHaveLength(2);
+    for (const [, at] of paths) expect((out[at] as number[]).filter((verb) => verb === 6)).toHaveLength(4);
+  });
+
   it('leaves paint whole for a gridless mapper', () => {
     registerScale9ShapePaintCommands();
     const out: ShapeCommandToken[] = [];
@@ -449,6 +519,23 @@ function panelMapper(): Scale9Mapper {
     4,
     2,
   )!;
+}
+
+function texturedTriangles(uvs: number[] | null, paint: Matrix = createMatrix()): ShapeCommandToken[] {
+  return [
+    'beginTextureFill',
+    2,
+    {},
+    paint,
+    'drawTriangles',
+    4,
+    [0, 0, 100, 0, 0, 100],
+    null,
+    uvs,
+    'none',
+    'endFill',
+    0,
+  ];
 }
 
 // The same panel laid out at its natural size, so no region stretches.

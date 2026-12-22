@@ -14,9 +14,10 @@ export function disableScale9ShapePaintGuards(): void {
   _enabled = false;
 }
 
-// Installs opt-in unmapped-paint diagnostics: each paint a nine-slice mapping leaves unmapped or refuses
-// warns once, naming its key. The mapper stays logger-free; an application that omits this module sheds
-// @flighthq/log and every byte of the warning text. Warnings go to the caller-owned `logState`,
+// Installs opt-in unmapped-paint diagnostics: each paint a nine-slice mapping leaves unmapped or refuses,
+// and each geometry it cannot cut under mapped paint, warns once, naming its key. The mapper stays
+// logger-free; an application that omits this module sheds @flighthq/log and every byte of the warning
+// text. Warnings go to the caller-owned `logState`,
 // stamped with `nowMs`, the caller's clock reading at enable.
 export function enableScale9ShapePaintGuards(logState: LogState, nowMs: number): void {
   setScale9ShapePaintGuard((source, mapper) => {
@@ -37,6 +38,9 @@ export function enableScale9ShapePaintGuards(logState: LogState, nowMs: number):
     }
     for (const key of explanation.refusedPaintKeys) {
       warnOnRefusedScale9ShapePaint(logState, nowMs, key);
+    }
+    for (const key of explanation.unsplitGeometryKeys) {
+      warnOnUnsplitScale9ShapeGeometry(logState, nowMs, key);
     }
   });
   _enabled = true;
@@ -65,6 +69,20 @@ function warnOnUnmappedScale9ShapePaint(logState: LogState, nowMs: number, reaso
     {
       message: `Nine-slice paint is drawn unmapped ('${reasonKey}'): ${reason}. Call explainScale9ShapePaint to inspect the stream.`,
       unmappedPaint: reasonKey,
+    },
+    'shape',
+  );
+}
+
+function warnOnUnsplitScale9ShapeGeometry(logState: LogState, nowMs: number, key: string): void {
+  logOnce(
+    logState,
+    nowMs,
+    `shape:scale9-geometry-unsplit:${key}`,
+    LogLevel.Warn,
+    {
+      message: `Nine-slice paint is drawn unmapped over '${key}': the split cannot cut this geometry, so it is drawn whole under the authored paint. Call explainScale9ShapePaint to inspect the stream.`,
+      unsplitGeometry: key,
     },
     'shape',
   );

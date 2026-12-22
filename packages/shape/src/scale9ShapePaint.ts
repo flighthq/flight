@@ -2,6 +2,7 @@ import type { Matrix } from '@flighthq/geometry/contract';
 import { createMatrix, multiplyMatrix } from '@flighthq/geometry/contract';
 import type { PathWinding } from '@flighthq/path/contract';
 import type { StrokeCap, StrokeJoin } from '@flighthq/path/contract';
+import type { Path } from '@flighthq/path/contract';
 import { appendPathLineTo, appendPathMoveTo, createPath, flattenPath, PathCommand } from '@flighthq/path/contract';
 
 import { compactStrokePath } from './compactStrokePath.ts';
@@ -18,7 +19,7 @@ import {
   setScale9ShapePaintSplit,
 } from './scale9ShapeCommands.ts';
 import { writeShapeGeometryCommandEnd } from './shapeCommandGeometry.ts';
-import { appendShapeGeometryCommand } from './shapeFill.ts';
+import { appendShapeGeometryCommand, getPathCommandOperandCount } from './shapeFill.ts';
 
 // Nine-slice paint mapping: a nine-sliced shape looks as if drawn at its natural size, cut into nine
 // regions by the grid and each region scaled on its own, paint included. Geometry under a gradient or
@@ -26,7 +27,9 @@ import { appendShapeGeometryCommand } from './shapeFill.ts';
 // `registerScale9ShapePaintCommands`; without it the mapper reaches none of this module.
 
 // Why paint in `commands` would be left unmapped by `mapScale9ShapeCommands` under `mapper`. Solid
-// fills and strokes never need mapping and are not reported.
+// fills and strokes never need mapping and are not reported. Geometry the split cannot cut under mapped
+// paint is drawn whole under the authored paint and reported by command key; triangles under a texture
+// fill that carry texture coordinates take their paint from them and are not.
 export function explainScale9ShapePaint(
   commands: readonly ShapeCommandToken[],
   mapper: Readonly<Scale9Mapper>,
@@ -37,12 +40,33 @@ export function explainScale9ShapePaint(
   const regions = splits ? createScale9PaintRegions(mapper, grid.x, grid.y, grid.width, grid.height) : null;
   const refusedPaintKeys: string[] = [];
   const unmappedPaintKeys: string[] = [];
+  const unsplitGeometryKeys: string[] = [];
   let hasPaint = false;
+  let fill: string | null = null;
+  let line: ShapeCommandToken[] | null = null;
   let index = 0;
   while (index + 1 < commands.length) {
     const key = commands[index] as string;
     const end = getCommandEnd(commands, index);
     const handler = handlers.get(key);
+    if (FILL_KEYS.includes(key) || (handler !== undefined && !key.startsWith('line'))) {
+      fill = handler !== undefined ? key : null;
+    }
+    line = trackLine(line, key, commands, index, end);
+    if (
+      splits &&
+      handler === undefined &&
+      !GEOMETRY_KEYS.includes(key) &&
+      !FILL_KEYS.includes(key) &&
+      !LINE_KEYS.includes(key) &&
+      !SCALE9_SHAPE_PAINT_KEYS.includes(key) &&
+      !unsplitGeometryKeys.includes(key)
+    ) {
+      const stroked = line !== null && handlers.has(line[getLinePaintStart(line)] as string);
+      const filled =
+        fill !== null && !(key === 'drawTriangles' && fill === 'beginTextureFill' && hasUvs(commands, index));
+      if (stroked || filled) unsplitGeometryKeys.push(key);
+    }
     if (handler !== undefined || SCALE9_SHAPE_PAINT_KEYS.includes(key)) {
       hasPaint = true;
       if (handler === undefined && !unmappedPaintKeys.includes(key)) unmappedPaintKeys.push(key);
@@ -60,11 +84,17 @@ export function explainScale9ShapePaint(
   const missingGrid = hasPaint && grid === null;
   const missingSplit = hasPaint && !hasScale9ShapePaintSplit();
   return {
-    complete: unmappedPaintKeys.length === 0 && refusedPaintKeys.length === 0 && !missingGrid && !missingSplit,
+    complete:
+      unmappedPaintKeys.length === 0 &&
+      refusedPaintKeys.length === 0 &&
+      unsplitGeometryKeys.length === 0 &&
+      !missingGrid &&
+      !missingSplit,
     missingGrid,
     missingSplit,
     refusedPaintKeys,
     unmappedPaintKeys,
+    unsplitGeometryKeys,
   };
 }
 
@@ -176,22 +206,30 @@ function splitFillPaint(
     const path = createPath();
     path.commands.push(PathCommand.MOVE_TO);
     path.data.push(pen.x, pen.y);
+    const unsplit: number[] = [];
     for (let at = end; at < groupEnd; at = getCommandEnd(source, at)) {
       const name = source[at] as string;
-      appendShapeGeometryCommand(path, name, source, at + 2);
+      if (GEOMETRY_KEYS.includes(name)) appendShapeGeometryCommand(path, name, source, at + 2);
+      else if (!LINE_KEYS.includes(name)) unsplit.push(at);
       hasStroke ||= LINE_KEYS.includes(name);
       trackPen(pen, name, source, at);
     }
     const winding: PathWinding = path.winding;
-    const contours = flattenPath(path, tolerance);
+    const pieces = splitSubpaths(getPathSubpaths(path), regions, false);
     if (line !== null) pushCommand(out, 'endStroke', []);
-    for (const region of regions) {
-      const pieces = clipContours(contours, region);
-      if (pieces.length === 0) continue;
+    for (let r = 0; r < regions.length; r++) {
+      if (pieces.whole[r].length === 0 && pieces.cut[r].length === 0) continue;
       const paint = source.slice(index, end);
-      handler(paint, 2, region.transform);
+      handler(paint, 2, regions[r].transform);
       for (const token of paint) out.push(token);
-      pushDrawPath(out, pieces, winding);
+      pushDrawPath(out, pieces.whole[r], pieces.cut[r], winding);
+      pushCommand(out, 'endFill', []);
+    }
+    // Geometry the split cannot cut, such as triangles, is left whole to its registered nine-slice
+    // rule under the authored paint: triangles carry their paint in their texture coordinates.
+    if (unsplit.length > 0) {
+      pushRange(out, source, index, end);
+      for (const at of unsplit) pushRange(out, source, at, getCommandEnd(source, at));
       pushCommand(out, 'endFill', []);
     }
     if (hasStroke) {
@@ -215,6 +253,16 @@ export function unregisterScale9ShapePaintCommand(key: string): void {
   if (getScale9ShapePaintCommands().size === 0) setScale9ShapePaintSplit(null);
 }
 
+// One subpath of a geometry run, opening with a move, and the bounds of every operand it carries.
+interface Scale9Subpath {
+  verbs: number[];
+  data: number[];
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 interface Scale9PaintRegion {
   left: number;
   top: number;
@@ -223,20 +271,17 @@ interface Scale9PaintRegion {
   transform: Matrix;
 }
 
-// The centreline of `contours` at laid-out size, outlined at the authored thickness, when `line` is a radial
-// gradient stroke at normal scale that some region's paint stretches unevenly; null when stroking each
-// region's pieces is exact. Each contour gains a vertex where it crosses a cut, so the piecewise layout
-// moves it exactly, and the outline is taken from the whole laid-out centreline, so joins across a cut
-// are the joins the stroke would draw.
+// The centreline of `contours` at laid-out size, outlined at the authored thickness of the radial
+// gradient stroke `line`, for a stroke some region's paint stretches unevenly. Each contour gains a
+// vertex where it crosses a cut, so the piecewise layout moves it exactly, and the outline is taken from
+// the whole laid-out centreline, so joins across a cut are the joins the stroke would draw.
 function getRadialStrokeOutline(
   line: readonly ShapeCommandToken[],
   contours: readonly number[][],
   mapper: Readonly<Scale9Mapper>,
-  regions: readonly Scale9PaintRegion[],
-  handler: Scale9ShapePaintRemap,
-): number[][] | null {
+): number[][] {
   const grid = mapper.grid ?? null;
-  if (grid === null || line[11] !== 'normal' || !isRadialStrokeStretched(line, regions, handler)) return null;
+  if (grid === null) return [];
   const cutsX = [grid.x, grid.x + grid.width];
   const cutsY = [grid.y, grid.y + grid.height];
   const open = createPath();
@@ -283,6 +328,12 @@ function getRadialStrokeOutline(
     outline.push(contour);
   }
   return outline;
+}
+
+// Whether the triangles command at `index` carries texture coordinates.
+function hasUvs(commands: readonly ShapeCommandToken[], index: number): boolean {
+  const uvs = commands[index + 4];
+  return Array.isArray(uvs) && uvs.length > 0;
 }
 
 // Whether `line` is a radial gradient stroke whose paint some region composes into a matrix that is not
@@ -355,7 +406,7 @@ function pushRadialStrokeOutlinePiece(
   const paint = line.slice();
   handler(paint, 2, region.transform);
   pushCommand(out, 'beginGradientFill', paint.slice(3, 10));
-  pushDrawPath(out, pieces, 'nonZero');
+  pushDrawPath(out, [], pieces, 'nonZero');
   pushCommand(out, 'endFill', []);
 }
 
@@ -379,6 +430,9 @@ function getAxisSpans(start: number, span: number, map: (value: number) => numbe
 function clipPolylines(contour: readonly number[], region: Readonly<Scale9PaintRegion>): number[][] {
   const count = contour.length / 2;
   const closed = count > 2 && contour[0] === contour[contour.length - 2] && contour[1] === contour[contour.length - 1];
+  const placement = getContourPlacement(contour, region);
+  if (placement === OUTSIDE || count < 2) return [];
+  if (placement === INSIDE) return [closed ? [...contour, NaN] : contour.slice()];
   const pieces: number[][] = [];
   let current: number[] | null = null;
   let whole = true;
@@ -421,13 +475,16 @@ function clipSegment(
   const dy = y1 - y0;
   let t0 = 0;
   let t1 = 1;
-  const edges = [
-    [-dx, x0 - region.left],
-    [dx, region.right - x0],
-    [-dy, y0 - region.top],
-    [dy, region.bottom - y0],
-  ];
-  for (const [p, q] of edges) {
+  for (let edge = 0; edge < 4; edge++) {
+    const p = edge === 0 ? -dx : edge === 1 ? dx : edge === 2 ? -dy : dy;
+    const q =
+      edge === 0
+        ? x0 - region.left
+        : edge === 1
+          ? region.right - x0
+          : edge === 2
+            ? y0 - region.top
+            : region.bottom - y0;
     if (p === 0) {
       if (q < 0) return null;
     } else {
@@ -440,53 +497,58 @@ function clipSegment(
   return [t0, t1, x0 + dx * t0, y0 + dy * t0, x0 + dx * t1, y0 + dy * t1];
 }
 
+// Clips each closed contour to the region with Sutherland-Hodgman. A contour whose bounds miss the
+// region is skipped, one whose bounds lie inside it is kept whole, and an edge the bounds already lie
+// within costs no pass, so only the cuts a contour crosses are clipped.
 function clipContours(contours: readonly number[][], region: Readonly<Scale9PaintRegion>): number[][] {
   const pieces: number[][] = [];
   for (const contour of contours) {
-    let points: number[][] = [];
-    for (let k = 0; k + 1 < contour.length; k += 2) points.push([contour[k], contour[k + 1]]);
-    points = clipEdge(
-      points,
-      (p) => p[0] >= region.left,
-      (a, b) => intersectX(a, b, region.left),
-    );
-    points = clipEdge(
-      points,
-      (p) => p[0] <= region.right,
-      (a, b) => intersectX(a, b, region.right),
-    );
-    points = clipEdge(
-      points,
-      (p) => p[1] >= region.top,
-      (a, b) => intersectY(a, b, region.top),
-    );
-    points = clipEdge(
-      points,
-      (p) => p[1] <= region.bottom,
-      (a, b) => intersectY(a, b, region.bottom),
-    );
-    if (points.length >= 3) pieces.push(points.flat());
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (let k = 0; k + 1 < contour.length; k += 2) {
+      const x = contour[k];
+      const y = contour[k + 1];
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+    const placement = getBoundsPlacement(left, top, right, bottom, region);
+    if (placement === OUTSIDE || contour.length < 6) continue;
+    let points = contour as number[];
+    if (left < region.left) points = clipEdge(points, 0, region.left, 1);
+    if (right > region.right) points = clipEdge(points, 0, region.right, -1);
+    if (top < region.top) points = clipEdge(points, 1, region.top, 1);
+    if (bottom > region.bottom) points = clipEdge(points, 1, region.bottom, -1);
+    if (points.length >= 6) pieces.push(points);
   }
   return pieces;
 }
 
-// One Sutherland-Hodgman pass against a half-plane. Clipping a closed contour to a convex region keeps
-// the winding number of every point inside it, so either fill rule still holds.
-function clipEdge(
-  points: readonly number[][],
-  inside: (point: readonly number[]) => boolean,
-  intersect: (a: readonly number[], b: readonly number[]) => number[],
-): number[][] {
-  const out: number[][] = [];
-  if (points.length === 0) return out;
-  let previous = points[points.length - 1];
-  for (const point of points) {
-    const pointInside = inside(point);
-    const previousInside = inside(previous);
-    if (pointInside && previousInside) out.push(point);
-    else if (pointInside) out.push(intersect(previous, point), point);
-    else if (previousInside) out.push(intersect(previous, point));
-    previous = point;
+// One Sutherland-Hodgman pass of flat points against the half-plane `side * (p[axis] - bound) >= 0`.
+// Clipping a closed contour to a convex region keeps the winding number of every point inside it, so
+// either fill rule still holds.
+function clipEdge(points: readonly number[], axis: number, bound: number, side: number): number[] {
+  const out: number[] = [];
+  const count = points.length >> 1;
+  if (count === 0) return out;
+  let px = points[count * 2 - 2];
+  let py = points[count * 2 - 1];
+  let previousInside = side * ((axis === 0 ? px : py) - bound) >= 0;
+  for (let k = 0; k < count; k++) {
+    const x = points[k * 2];
+    const y = points[k * 2 + 1];
+    const inside = side * ((axis === 0 ? x : y) - bound) >= 0;
+    if (inside !== previousInside) {
+      if (axis === 0) out.push(bound, py + (y - py) * ((bound - px) / (x - px)));
+      else out.push(px + (x - px) * ((bound - py) / (y - py)), bound);
+    }
+    if (inside) out.push(x, y);
+    px = x;
+    py = y;
+    previousInside = inside;
   }
   return out;
 }
@@ -512,7 +574,13 @@ function createScale9PaintRegions(
   const regions: Scale9PaintRegion[] = [];
   for (const [top, bottom, scaleY, offsetY] of rows) {
     for (const [left, right, scaleX, offsetX] of columns) {
-      regions.push({ left, top, right, bottom, transform: createMatrix(scaleX, 0, 0, scaleY, offsetX, offsetY) });
+      regions.push({
+        left,
+        top,
+        right,
+        bottom,
+        transform: createMatrix(scaleX, 0, 0, scaleY, offsetX, offsetY),
+      });
     }
   }
   return regions;
@@ -535,6 +603,38 @@ function getCommandEnd(commands: readonly ShapeCommandToken[], index: number): n
   return Math.min(index + 2 + ((commands[index + 1] as number) || 0), commands.length);
 }
 
+// Where the box `left`..`right` by `top`..`bottom` lies against the region: OUTSIDE when no point of it
+// can reach the region, INSIDE when every point does, CROSSING otherwise. Touching counts as reaching,
+// so geometry on a cut is clipped as any other.
+function getBoundsPlacement(
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+  region: Readonly<Scale9PaintRegion>,
+): number {
+  if (right < region.left || left > region.right || bottom < region.top || top > region.bottom) return OUTSIDE;
+  if (left >= region.left && right <= region.right && top >= region.top && bottom <= region.bottom) return INSIDE;
+  return CROSSING;
+}
+
+// Where a flattened contour lies against the region (`getBoundsPlacement`).
+function getContourPlacement(contour: readonly number[], region: Readonly<Scale9PaintRegion>): number {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (let k = 0; k + 1 < contour.length; k += 2) {
+    const x = contour[k];
+    const y = contour[k + 1];
+    if (x < left) left = x;
+    if (x > right) right = x;
+    if (y < top) top = y;
+    if (y > bottom) bottom = y;
+  }
+  return getBoundsPlacement(left, top, right, bottom, region);
+}
+
 // Flattens curves finely enough that the largest region scale keeps them within a tenth of a unit.
 function getFlattenTolerance(regions: readonly Scale9PaintRegion[]): number {
   let scale = 1e-9;
@@ -544,14 +644,69 @@ function getFlattenTolerance(regions: readonly Scale9PaintRegion[]): number {
   return 0.1 / scale;
 }
 
-function intersectX(a: readonly number[], b: readonly number[], x: number): number[] {
-  const t = (x - a[0]) / (b[0] - a[0]);
-  return [x, a[1] + (b[1] - a[1]) * t];
+// Where the paint command of a line state starts: a texture line style follows the style it paints.
+function getLinePaintStart(line: readonly ShapeCommandToken[]): number {
+  const first = getCommandEnd(line, 0);
+  return first < line.length ? first : 0;
 }
 
-function intersectY(a: readonly number[], b: readonly number[], y: number): number[] {
-  const t = (y - a[1]) / (b[1] - a[1]);
-  return [a[0] + (b[0] - a[0]) * t, y];
+// Splits a path into its subpaths, each opening with a move, with curves kept and every operand,
+// control points included, in its bounds, so the curve lies within them. Drawing after a close starts
+// a new subpath at the closed one's start, as a renderer continues the pen there.
+function getPathSubpaths(path: Readonly<Path>): Scale9Subpath[] {
+  const subpaths: Scale9Subpath[] = [];
+  const data = path.data;
+  let current: Scale9Subpath | null = null;
+  let x = 0;
+  let y = 0;
+  let startX = 0;
+  let startY = 0;
+  let di = 0;
+  for (const verb of path.commands) {
+    if (verb === PathCommand.MOVE_TO || verb === PathCommand.WIDE_MOVE_TO) {
+      if (verb === PathCommand.WIDE_MOVE_TO) di += 2;
+      x = startX = data[di];
+      y = startY = data[di + 1];
+      di += 2;
+      current = null;
+      continue;
+    }
+    if (verb === PathCommand.CLOSE) {
+      if (current !== null) current.verbs.push(PathCommand.CLOSE);
+      x = startX;
+      y = startY;
+      current = null;
+      continue;
+    }
+    const count = getPathCommandOperandCount(verb);
+    if (count === 0) continue;
+    if (current === null) {
+      current = {
+        verbs: [PathCommand.MOVE_TO],
+        data: [x, y],
+        left: x,
+        top: y,
+        right: x,
+        bottom: y,
+      };
+      subpaths.push(current);
+      startX = x;
+      startY = y;
+    }
+    const wide = verb === PathCommand.WIDE_LINE_TO;
+    current.verbs.push(wide ? PathCommand.LINE_TO : verb);
+    for (let k = wide ? 2 : 0; k < count; k += 2) {
+      x = data[di + k];
+      y = data[di + k + 1];
+      current.data.push(x, y);
+      if (x < current.left) current.left = x;
+      if (x > current.right) current.right = x;
+      if (y < current.top) current.top = y;
+      if (y > current.bottom) current.bottom = y;
+    }
+    di += count;
+  }
+  return subpaths;
 }
 
 function pushCommand(out: ShapeCommandToken[], key: string, args: readonly ShapeCommandToken[]): void {
@@ -559,9 +714,16 @@ function pushCommand(out: ShapeCommandToken[], key: string, args: readonly Shape
   for (const arg of args) out.push(arg);
 }
 
-function pushDrawPath(out: ShapeCommandToken[], pieces: readonly number[][], winding: PathWinding): void {
+// Draws a region's whole subpaths and clipped pieces as one path, so the fill rule holds across them.
+function pushDrawPath(
+  out: ShapeCommandToken[],
+  whole: readonly Scale9Subpath[],
+  pieces: readonly number[][],
+  winding: PathWinding,
+): void {
   const verbs: number[] = [];
   const data: number[] = [];
+  pushSubpaths(verbs, data, whole);
   for (const piece of pieces) {
     for (let k = 0; k + 1 < piece.length; k += 2) {
       verbs.push(k === 0 ? PathCommand.MOVE_TO : PathCommand.LINE_TO);
@@ -571,10 +733,12 @@ function pushDrawPath(out: ShapeCommandToken[], pieces: readonly number[][], win
   pushCommand(out, 'drawPath', [verbs, data, winding]);
 }
 
-// Draws clipped centreline pieces as one path: a trailing NaN marks a piece that closes.
-function pushStrokePath(out: ShapeCommandToken[], pieces: readonly number[][]): void {
+// Draws a region's whole centreline subpaths and clipped centreline pieces as one path: a trailing NaN
+// marks a piece that closes.
+function pushStrokePath(out: ShapeCommandToken[], whole: readonly Scale9Subpath[], pieces: readonly number[][]): void {
   const verbs: number[] = [];
   const data: number[] = [];
+  pushSubpaths(verbs, data, whole);
   for (const piece of pieces) {
     const closes = Number.isNaN(piece[piece.length - 1]);
     const length = closes ? piece.length - 1 : piece.length;
@@ -587,13 +751,21 @@ function pushStrokePath(out: ShapeCommandToken[], pieces: readonly number[][]): 
   pushCommand(out, 'drawPath', [verbs, data, 'nonZero']);
 }
 
+function pushSubpaths(verbs: number[], data: number[], subpaths: readonly Scale9Subpath[]): void {
+  for (const subpath of subpaths) {
+    for (const verb of subpath.verbs) verbs.push(verb);
+    for (const value of subpath.data) data.push(value);
+  }
+}
+
 function pushRange(out: ShapeCommandToken[], source: readonly ShapeCommandToken[], start: number, end: number): void {
   for (let k = start; k < end; k++) out.push(source[k]);
 }
 
 // Cuts the centreline of each geometry run under a registered line paint at the grid. A fill over the
 // run is drawn first, stroke-free, from the same geometry; each region then strokes its pieces under a
-// copy of the line paint carrying its mapping; the authored fill and line state are restored after.
+// copy of the line state whose paint carries its mapping; the authored fill and line state are restored
+// after.
 function splitLinePaint(
   out: ShapeCommandToken[],
   mapper: Readonly<Scale9Mapper>,
@@ -610,7 +782,8 @@ function splitLinePaint(
   while (index + 1 < source.length) {
     const key = source[index] as string;
     const end = getCommandEnd(source, index);
-    const handler = line === null ? undefined : handlers.get(line[0] as string);
+    const paintAt = line === null ? 0 : getLinePaintStart(line);
+    const handler = line === null ? undefined : handlers.get(line[paintAt] as string);
     if (handler === undefined || line === null || !GEOMETRY_KEYS.includes(key)) {
       line = trackLine(line, key, source, index, end);
       if (FILL_KEYS.includes(key)) fill = key === 'endFill' ? null : source.slice(index, end);
@@ -630,28 +803,27 @@ function splitLinePaint(
       appendShapeGeometryCommand(path, source[at] as string, source, at + 2);
       trackPen(pen, source[at] as string, source, at);
     }
-    const contours = flattenPath(path, tolerance);
     pushCommand(out, 'endStroke', []);
     if (fill !== null) {
       pushRange(out, source, index, runEnd);
       pushCommand(out, 'endFill', []);
     }
-    const outline = getRadialStrokeOutline(line, contours, mapper, regions, handler);
-    const refused = isScale9StrokeRefused(line, regions, handler);
-    for (const region of regions) {
-      if (refused) break;
-      if (outline !== null) {
-        pushRadialStrokeOutlinePiece(out, line, outline, region, handler);
-        continue;
+    const paint = line.slice(paintAt);
+    if (!isScale9StrokeRefused(paint, regions, handler)) {
+      if (paint[11] === 'normal' && isRadialStrokeStretched(paint, regions, handler)) {
+        const outline = getRadialStrokeOutline(paint, flattenPath(path, tolerance), mapper);
+        for (const region of regions) pushRadialStrokeOutlinePiece(out, paint, outline, region, handler);
+      } else {
+        const pieces = splitSubpaths(getPathSubpaths(path), regions, true);
+        for (let r = 0; r < regions.length; r++) {
+          if (pieces.whole[r].length === 0 && pieces.cut[r].length === 0) continue;
+          const state = line.slice();
+          handler(state, paintAt + 2, regions[r].transform);
+          for (const token of state) out.push(token);
+          pushStrokePath(out, pieces.whole[r], pieces.cut[r]);
+          pushCommand(out, 'endStroke', []);
+        }
       }
-      const pieces: number[][] = [];
-      for (const contour of contours) for (const piece of clipPolylines(contour, region)) pieces.push(piece);
-      if (pieces.length === 0) continue;
-      const paint = line.slice();
-      handler(paint, 2, region.transform);
-      for (const token of paint) out.push(token);
-      pushStrokePath(out, pieces);
-      pushCommand(out, 'endStroke', []);
     }
     for (const token of line) out.push(token);
     if (fill !== null) for (const token of fill) out.push(token);
@@ -660,6 +832,54 @@ function splitLinePaint(
   }
 }
 
+// Sorts subpaths into regions. A subpath inside one region is kept whole, curves and all, since that
+// region maps it affinely; any other is flattened finely enough for the largest scale among the regions
+// it reaches and clipped to each of them: as closed contours for a fill, as open polylines for a stroke
+// `centreline`.
+function splitSubpaths(
+  subpaths: readonly Scale9Subpath[],
+  regions: readonly Scale9PaintRegion[],
+  centreline: boolean,
+): { whole: Scale9Subpath[][]; cut: number[][][] } {
+  const whole: Scale9Subpath[][] = [];
+  const cut: number[][][] = [];
+  for (let r = 0; r < regions.length; r++) {
+    whole.push([]);
+    cut.push([]);
+  }
+  for (const subpath of subpaths) {
+    const { left, top, right, bottom } = subpath;
+    let inside = -1;
+    let scale = 1e-9;
+    for (let r = 0; r < regions.length && inside === -1; r++) {
+      const placement = getBoundsPlacement(left, top, right, bottom, regions[r]);
+      if (placement === INSIDE) inside = r;
+      if (placement !== OUTSIDE) {
+        scale = Math.max(scale, Math.abs(regions[r].transform.a), Math.abs(regions[r].transform.d));
+      }
+    }
+    if (inside !== -1) {
+      whole[inside].push(subpath);
+      continue;
+    }
+    const path = createPath();
+    path.commands = subpath.verbs;
+    path.data = subpath.data;
+    const contours = flattenPath(path, 0.1 / scale);
+    for (let r = 0; r < regions.length; r++) {
+      if (getBoundsPlacement(left, top, right, bottom, regions[r]) === OUTSIDE) continue;
+      if (!centreline) {
+        for (const piece of clipContours(contours, regions[r])) cut[r].push(piece);
+        continue;
+      }
+      for (const contour of contours) for (const piece of clipPolylines(contour, regions[r])) cut[r].push(piece);
+    }
+  }
+  return { whole, cut };
+}
+
+// The line state after the command at `start`: a line style or gradient line style replaces it, and a
+// texture line style keeps the thickness and caps of the style before it and replaces only its paint.
 function trackLine(
   line: ShapeCommandToken[] | null,
   key: string,
@@ -667,8 +887,11 @@ function trackLine(
   start: number,
   end: number,
 ): ShapeCommandToken[] | null {
-  if (key === 'lineStyle' || key === 'lineGradientStyle' || key === 'lineTextureStyle') {
-    return source.slice(start, end);
+  if (key === 'lineStyle' || key === 'lineGradientStyle') return source.slice(start, end);
+  if (key === 'lineTextureStyle') {
+    const state = line === null || line[0] === 'lineTextureStyle' ? [] : line.slice(0, getCommandEnd(line, 0));
+    for (let k = start; k < end; k++) state.push(source[k]);
+    return state;
   }
   return key === 'endStroke' ? null : line;
 }
@@ -681,6 +904,11 @@ function trackPen(
 ): void {
   writeShapeGeometryCommandEnd(pen, pen.x, pen.y, key, source, index + 2);
 }
+
+// Where a contour lies against a region (getContourPlacement).
+const OUTSIDE = 0;
+const INSIDE = 1;
+const CROSSING = 2;
 
 // The commands that end a fill group.
 const FILL_KEYS: readonly string[] = ['beginFill', 'beginGradientFill', 'beginTextureFill', 'endFill'];

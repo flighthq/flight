@@ -85,6 +85,40 @@ fn gradient_panel(paint: &Matrix) -> Vec<ShapeCommandToken> {
     return stream(&parts);
 }
 
+fn textured_triangles(uvs: Option<&[f64]>, paint: &Matrix) -> Vec<ShapeCommandToken> {
+    return stream(&[
+        (
+            "beginTextureFill",
+            vec![
+                ShapeCommandToken::Texture(texture()),
+                ShapeCommandToken::Matrix(paint.clone()),
+            ],
+        ),
+        (
+            "drawTriangles",
+            vec![
+                numbers(&[0.0, 0.0, 100.0, 0.0, 0.0, 100.0]),
+                null_token(),
+                uvs.map_or(null_token(), numbers),
+                string("none"),
+            ],
+        ),
+        ("endFill", vec![]),
+    ]);
+}
+
+fn triangles() -> (&'static str, Vec<ShapeCommandToken>) {
+    return (
+        "drawTriangles",
+        vec![
+            numbers(&[0.0, 0.0, 100.0, 0.0, 0.0, 100.0]),
+            null_token(),
+            null_token(),
+            string("none"),
+        ],
+    );
+}
+
 // Each command as (key, first token index of its arguments).
 fn commands_of(tokens: &[ShapeCommandToken]) -> Vec<(String, usize)> {
     let mut out = Vec::new();
@@ -192,6 +226,34 @@ mod explain_scale9_shape_paint {
     }
 
     #[test]
+    fn names_geometry_under_mapped_paint_the_split_cannot_cut() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let mut parts = gradient_fill(&identity());
+        parts.push(triangles());
+        parts.push(("vendorShape", vec![number(7.0)]));
+        parts.push(("endFill", vec![]));
+        let explanation = explain_scale9_shape_paint(&stream(&parts), &panel_mapper(), &state);
+        assert_eq!(
+            explanation.unsplit_geometry_keys,
+            ["drawTriangles", "vendorShape"]
+        );
+        assert!(!explanation.complete);
+        // Triangles under a texture fill that carry texture coordinates take their paint from them.
+        let textured = textured_triangles(Some(&[0.0, 0.0, 1.0, 0.0, 0.0, 1.0]), &identity());
+        let explanation = explain_scale9_shape_paint(&textured, &panel_mapper(), &state);
+        assert!(explanation.complete && explanation.unsplit_geometry_keys.is_empty());
+        // A mapped stroke over them is still drawn whole.
+        let mut stroked = gradient_outline(&identity())[..15].to_vec();
+        stroked.extend(textured);
+        let explanation = explain_scale9_shape_paint(&stroked, &panel_mapper(), &state);
+        assert_eq!(explanation.unsplit_geometry_keys, ["drawTriangles"]);
+        // Geometry under solid paint is not reported.
+        let solid = stream(&[("beginFill", vec![number(255.0)]), triangles()]);
+        assert!(explain_scale9_shape_paint(&solid, &panel_mapper(), &state).complete);
+    }
+
+    #[test]
     fn ignores_solid_paint() {
         let state = create_shape_bounds_state();
         let source = stream(&[
@@ -205,6 +267,129 @@ mod explain_scale9_shape_paint {
 
 mod map_scale9_shape_commands_with_paint {
     use super::*;
+
+    #[test]
+    fn restores_the_whole_line_state_when_a_texture_line_style_paints_a_line_style() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let mut source = stream(&[
+            (
+                "lineStyle",
+                vec![
+                    number(4.0),
+                    number(255.0),
+                    ShapeCommandToken::Boolean(false),
+                    string("normal"),
+                    string("none"),
+                    string("round"),
+                    number(3.0),
+                ],
+            ),
+            (
+                "lineTextureStyle",
+                vec![
+                    ShapeCommandToken::Texture(texture()),
+                    ShapeCommandToken::Matrix(identity()),
+                ],
+            ),
+        ]);
+        source.extend(gradient_panel(&identity()));
+        source.extend(stream(&[(
+            "drawRectangle",
+            vec![number(10.), number(10.), number(30.), number(30.)],
+        )]));
+        let out = map(&source, &panel_mapper(), &state);
+        let commands = commands_of(&out);
+        // Every texture line style the mapped stream carries, region strokes and restores alike,
+        // follows the line style that gives it its thickness.
+        let textures: Vec<usize> = (0..commands.len())
+            .filter(|&k| commands[k].0 == "lineTextureStyle")
+            .collect();
+        assert!(textures.len() > 2);
+        for k in textures {
+            assert_eq!(commands[k - 1].0, "lineStyle");
+        }
+        for (key, at) in &commands {
+            if key == "lineStyle" {
+                assert_eq!(out[*at].as_number(), Some(4.0));
+            }
+        }
+    }
+
+    #[test]
+    fn keeps_triangles_in_a_fill_group_whole_under_the_authored_paint() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let paint = matrix(2.0, 0.0, 0.0, 2.0, 5.0, 5.0);
+        let source = textured_triangles(Some(&[0.0, 0.0, 1.0, 0.0, 0.0, 1.0]), &paint);
+        let out = map(&source, &panel_mapper(), &state);
+        let commands = commands_of(&out);
+        assert_eq!(
+            keys_of(&out),
+            [
+                "beginTextureFill",
+                "drawTriangles",
+                "endFill",
+                "moveTo",
+                "endFill"
+            ]
+        );
+        assert_eq!(matrix_at(&out, commands[0].1 + 1), paint);
+        // The registered vertex rule is not installed here, so the vertices pass through as recorded.
+        assert_eq!(
+            out[commands[1].1].as_numbers().unwrap().as_slice(),
+            [0.0, 0.0, 100.0, 0.0, 0.0, 100.0]
+        );
+    }
+
+    #[test]
+    fn keeps_a_path_fill_rule_through_the_split() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let mut parts = gradient_fill(&identity());
+        parts.push((
+            "drawPath",
+            vec![
+                numbers(&[1.0, 2.0, 2.0, 2.0]),
+                numbers(&[0.0, 0.0, 100.0, 0.0, 100.0, 100.0, 0.0, 100.0]),
+                string("evenOdd"),
+            ],
+        ));
+        parts.push(("endFill", vec![]));
+        let out = map(&stream(&parts), &panel_mapper(), &state);
+        let paths: Vec<usize> = commands_of(&out)
+            .into_iter()
+            .filter(|(key, _)| key == "drawPath")
+            .map(|(_, at)| at)
+            .collect();
+        assert_eq!(paths.len(), 9);
+        for at in paths {
+            assert_eq!(out[at + 2].as_str(), Some("evenOdd"));
+        }
+    }
+
+    #[test]
+    fn keeps_a_curve_inside_one_region_whole_and_flattens_only_what_a_cut_crosses() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let mut parts = gradient_fill(&identity());
+        parts.push(("drawCircle", vec![number(10.), number(10.), number(5.)]));
+        parts.push(("drawCircle", vec![number(50.), number(10.), number(5.)]));
+        parts.push(("endFill", vec![]));
+        let out = map(&stream(&parts), &panel_mapper(), &state);
+        let paths: Vec<usize> = commands_of(&out)
+            .into_iter()
+            .filter(|(key, _)| key == "drawPath")
+            .map(|(_, at)| at)
+            .collect();
+        // The corner circle stays four cubics in the top-left region; the edge circle, inside the
+        // top edge region, also stays whole there.
+        assert_eq!(paths.len(), 2);
+        for at in paths {
+            let verbs = out[at].as_numbers().unwrap();
+            assert_eq!(verbs.iter().filter(|verb| **verb == 6.0).count(), 4);
+        }
+    }
 
     #[test]
     fn splits_a_gradient_fill_into_nine_regions_whose_paint_matches_the_natural_layout() {

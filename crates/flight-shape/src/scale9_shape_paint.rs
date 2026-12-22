@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use flight_geometry::{Matrix, create_matrix, matrix_identity, multiply_matrix};
 use flight_path::{
-    PathCommand, StrokeCap, StrokeJoin, StrokeStyle, append_path_line_to, append_path_move_to,
-    create_path, flatten_path,
+    Path, PathCommand, StrokeCap, StrokeJoin, StrokeStyle, append_path_line_to,
+    append_path_move_to, create_path, flatten_path,
 };
 
 use crate::compact_stroke_path::compact_stroke_path;
@@ -22,12 +22,34 @@ use crate::scale9_shape_commands::{
     set_scale9_shape_paint_split,
 };
 use crate::shape_command_geometry::{ShapeGeometryEnd, write_shape_geometry_command_end};
-use crate::shape_fill::append_shape_geometry_command;
+use crate::shape_fill::{append_shape_geometry_command, get_path_command_operand_count};
 use crate::types::*;
 
 struct Scale9PaintRegion {
     bounds: [f64; 4],
     transform: Matrix,
+}
+
+// One subpath of a geometry run, opening with a move, and the bounds `[left, top, right, bottom]` of
+// every operand it carries.
+struct Scale9Subpath {
+    verbs: Vec<u8>,
+    data: Vec<f64>,
+    bounds: [f64; 4],
+}
+
+// Where geometry lies against a region (`bounds_placement`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Placement {
+    Outside,
+    Inside,
+    Crossing,
+}
+
+// Each region's share of a geometry run: the subpaths kept whole there and the clipped pieces.
+struct Scale9RegionPieces<'a> {
+    whole: Vec<Vec<&'a Scale9Subpath>>,
+    cut: Vec<Vec<(Vec<f64>, bool)>>,
 }
 
 fn create_scale9_paint_regions(
@@ -68,44 +90,78 @@ fn axis_spans(start: f64, span: f64, map: &Scale9Mapper) -> Vec<(f64, f64, f64, 
     return spans;
 }
 
+// Where the box `[left, top, right, bottom]` lies against the region: Outside when no point of it can
+// reach the region, Inside when every point does, Crossing otherwise. Touching counts as reaching, so
+// geometry on a cut is clipped as any other.
+fn bounds_placement(bounds: &[f64; 4], region: &Scale9PaintRegion) -> Placement {
+    let [left, top, right, bottom] = *bounds;
+    let [region_left, region_top, region_right, region_bottom] = region.bounds;
+    if right < region_left || left > region_right || bottom < region_top || top > region_bottom {
+        return Placement::Outside;
+    }
+    if left >= region_left && right <= region_right && top >= region_top && bottom <= region_bottom
+    {
+        return Placement::Inside;
+    }
+    return Placement::Crossing;
+}
+
+// Clips each closed contour to the region with Sutherland-Hodgman. A contour whose bounds miss the
+// region is skipped, one whose bounds lie inside it is kept whole, and an edge the bounds already lie
+// within costs no pass, so only the cuts a contour crosses are clipped.
 fn clip_contours(contours: &[Vec<f64>], region: &Scale9PaintRegion) -> Vec<Vec<f64>> {
     let [left, top, right, bottom] = region.bounds;
     let mut pieces = Vec::new();
     for contour in contours {
-        let mut points: Vec<(f64, f64)> = contour.chunks_exact(2).map(|p| (p[0], p[1])).collect();
-        points = clip_edge(&points, |p| p.0 >= left, |a, b| intersect_x(a, b, left));
-        points = clip_edge(&points, |p| p.0 <= right, |a, b| intersect_x(a, b, right));
-        points = clip_edge(&points, |p| p.1 >= top, |a, b| intersect_y(a, b, top));
-        points = clip_edge(&points, |p| p.1 <= bottom, |a, b| intersect_y(a, b, bottom));
-        if points.len() >= 3 {
-            pieces.push(points.iter().flat_map(|p| [p.0, p.1]).collect());
+        let bounds = contour_bounds(contour);
+        if bounds_placement(&bounds, region) == Placement::Outside || contour.len() < 6 {
+            continue;
+        }
+        let mut points = contour.clone();
+        if bounds[0] < left {
+            points = clip_edge(&points, 0, left, 1.0);
+        }
+        if bounds[2] > right {
+            points = clip_edge(&points, 0, right, -1.0);
+        }
+        if bounds[1] < top {
+            points = clip_edge(&points, 1, top, 1.0);
+        }
+        if bounds[3] > bottom {
+            points = clip_edge(&points, 1, bottom, -1.0);
+        }
+        if points.len() >= 6 {
+            pieces.push(points);
         }
     }
     return pieces;
 }
 
-// One Sutherland-Hodgman pass against a half-plane. Clipping a closed contour to a convex region
-// keeps the winding number of every point inside it, so either fill rule still holds.
-fn clip_edge(
-    points: &[(f64, f64)],
-    inside: impl Fn(&(f64, f64)) -> bool,
-    intersect: impl Fn(&(f64, f64), &(f64, f64)) -> (f64, f64),
-) -> Vec<(f64, f64)> {
-    let mut out = Vec::with_capacity(points.len() + 4);
-    let Some(mut previous) = points.last().copied() else {
+// One Sutherland-Hodgman pass of flat points against the half-plane `side * (p[axis] - bound) >= 0`.
+// Clipping a closed contour to a convex region keeps the winding number of every point inside it,
+// so either fill rule still holds.
+fn clip_edge(points: &[f64], axis: usize, bound: f64, side: f64) -> Vec<f64> {
+    let mut out = Vec::with_capacity(points.len() + 8);
+    let count = points.len() / 2;
+    if count == 0 {
         return out;
-    };
-    for point in points {
-        match (inside(point), inside(&previous)) {
-            (true, true) => out.push(*point),
-            (true, false) => {
-                out.push(intersect(&previous, point));
-                out.push(*point);
+    }
+    let (mut px, mut py) = (points[count * 2 - 2], points[count * 2 - 1]);
+    let mut previous_inside = side * ((if axis == 0 { px } else { py }) - bound) >= 0.0;
+    for pair in points.chunks_exact(2) {
+        let (x, y) = (pair[0], pair[1]);
+        let inside = side * ((if axis == 0 { x } else { y }) - bound) >= 0.0;
+        if inside != previous_inside {
+            if axis == 0 {
+                out.extend([bound, py + (y - py) * ((bound - px) / (x - px))]);
+            } else {
+                out.extend([px + (x - px) * ((bound - py) / (y - py)), bound]);
             }
-            (false, true) => out.push(intersect(&previous, point)),
-            (false, false) => {}
         }
-        previous = *point;
+        if inside {
+            out.extend([x, y]);
+        }
+        (px, py, previous_inside) = (x, y, inside);
     }
     return out;
 }
@@ -118,6 +174,14 @@ fn clip_polylines(contour: &[f64], region: &Scale9PaintRegion) -> Vec<(Vec<f64>,
     let closed = count > 2
         && contour[0] == contour[contour.len() - 2]
         && contour[1] == contour[contour.len() - 1];
+    if count < 2 {
+        return Vec::new();
+    }
+    match bounds_placement(&contour_bounds(contour), region) {
+        Placement::Outside => return Vec::new(),
+        Placement::Inside => return vec![(contour.to_vec(), closed)],
+        Placement::Crossing => {}
+    }
     let mut pieces: Vec<Vec<f64>> = Vec::new();
     let mut open = false;
     let mut whole = true;
@@ -231,10 +295,28 @@ fn compose_paint_matrix(out: &mut [ShapeCommandToken], index: usize, region: &Ma
     *token = ShapeCommandToken::Matrix(composed);
 }
 
-fn draw_path_command(pieces: &[Vec<f64>], winding: &str) -> Vec<ShapeCommandToken> {
-    let mut verbs = Vec::new();
-    let mut data = Vec::new();
-    for piece in pieces {
+// The bounds `[left, top, right, bottom]` of a flattened contour.
+fn contour_bounds(contour: &[f64]) -> [f64; 4] {
+    let mut bounds = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    for pair in contour.chunks_exact(2) {
+        extend_bounds(&mut bounds, pair[0], pair[1]);
+    }
+    return bounds;
+}
+
+// Draws a region's whole subpaths and clipped pieces as one path, so the fill rule holds across them.
+fn draw_path_command(
+    whole: &[&Scale9Subpath],
+    pieces: &[(Vec<f64>, bool)],
+    winding: &str,
+) -> Vec<ShapeCommandToken> {
+    let (mut verbs, mut data) = subpath_operands(whole);
+    for (piece, _) in pieces {
         for (point, pair) in piece.chunks_exact(2).enumerate() {
             verbs.push(if point == 0 { 1.0 } else { 2.0 });
             data.extend_from_slice(pair);
@@ -252,7 +334,9 @@ fn draw_path_command(pieces: &[Vec<f64>], winding: &str) -> Vec<ShapeCommandToke
 
 /// Why paint in `commands` would be left unmapped by `map_scale9_shape_commands` under `mapper`
 /// and the registrations on `state` (TS `explainScale9ShapePaint`). Solid fills and strokes never
-/// need mapping and are not reported.
+/// need mapping and are not reported. Geometry the split cannot cut under mapped paint is drawn
+/// whole under the authored paint and reported by command key; triangles under a texture fill that
+/// carry texture coordinates take their paint from them and are not.
 // flight-lint: allow(conform-params) D5: the caller-owned registry is an explicit parameter
 pub fn explain_scale9_shape_paint(
     commands: &[ShapeCommandToken],
@@ -265,16 +349,44 @@ pub fn explain_scale9_shape_paint(
         (Some(grid), true) => Some(create_scale9_paint_regions(mapper, &grid)),
         _ => None,
     };
+    let handlers = &guard.scale9_paint_commands;
+    let is_registered = |key: &str| handlers.iter().any(|(entry, _)| entry == key);
     let mut has_paint = false;
+    let mut fill: Option<String> = None;
+    let mut line: Option<Vec<ShapeCommandToken>> = None;
     let mut index = 0;
     while index + 1 < commands.len() {
         let key = commands[index].as_str().unwrap_or("");
         let end = command_end(commands, index);
-        let handler = guard
-            .scale9_paint_commands
+        let handler = handlers
             .iter()
             .find(|(entry, _)| entry == key)
             .map(|(_, handler)| handler.clone());
+        if SCALE9_SHAPE_FILL_KEYS.contains(&key) || (handler.is_some() && !key.starts_with("line"))
+        {
+            fill = handler.is_some().then(|| key.to_string());
+        }
+        track_line(&mut line, key, &commands[index..end]);
+        if regions.is_some()
+            && handler.is_none()
+            && !SCALE9_SHAPE_GEOMETRY_KEYS.contains(&key)
+            && !SCALE9_SHAPE_FILL_KEYS.contains(&key)
+            && !is_line_key(key)
+            && !SCALE9_SHAPE_PAINT_KEYS.contains(&key)
+            && !explanation.unsplit_geometry_keys.iter().any(|k| k == key)
+        {
+            let stroked = line.as_ref().is_some_and(|tokens| {
+                return is_registered(tokens[line_paint_start(tokens)].as_str().unwrap_or(""));
+            });
+            let filled = fill.as_deref().is_some_and(|fill| {
+                return !(key == "drawTriangles"
+                    && fill == "beginTextureFill"
+                    && has_uvs(commands, index));
+            });
+            if stroked || filled {
+                explanation.unsplit_geometry_keys.push(key.to_string());
+            }
+        }
         if handler.is_some() || SCALE9_SHAPE_PAINT_KEYS.contains(&key) {
             has_paint = true;
             if handler.is_none() && !explanation.unmapped_paint_keys.iter().any(|k| k == key) {
@@ -293,9 +405,17 @@ pub fn explain_scale9_shape_paint(
     explanation.missing_split = has_paint && guard.scale9_paint_split.is_none();
     explanation.complete = explanation.unmapped_paint_keys.is_empty()
         && explanation.refused_paint_keys.is_empty()
+        && explanation.unsplit_geometry_keys.is_empty()
         && !explanation.missing_grid
         && !explanation.missing_split;
     return explanation;
+}
+
+fn extend_bounds(bounds: &mut [f64; 4], x: f64, y: f64) {
+    bounds[0] = bounds[0].min(x);
+    bounds[1] = bounds[1].min(y);
+    bounds[2] = bounds[2].max(x);
+    bounds[3] = bounds[3].max(y);
 }
 
 // The end of the fill group a paint command opens: the next command that changes or ends the fill.
@@ -327,14 +447,12 @@ fn flatten_tolerance(regions: &[Scale9PaintRegion]) -> f64 {
     return 0.1 / scale;
 }
 
-fn intersect_x(a: &(f64, f64), b: &(f64, f64), x: f64) -> (f64, f64) {
-    let t = (x - a.0) / (b.0 - a.0);
-    return (x, a.1 + (b.1 - a.1) * t);
-}
-
-fn intersect_y(a: &(f64, f64), b: &(f64, f64), y: f64) -> (f64, f64) {
-    let t = (y - a.1) / (b.1 - a.1);
-    return (a.0 + (b.0 - a.0) * t, y);
+// Whether the triangles command at `index` carries texture coordinates.
+fn has_uvs(commands: &[ShapeCommandToken], index: usize) -> bool {
+    return commands
+        .get(index + 4)
+        .and_then(|token| token.as_numbers())
+        .is_some_and(|values| !values.is_empty());
 }
 
 fn is_line_key(key: &str) -> bool {
@@ -344,8 +462,6 @@ fn is_line_key(key: &str) -> bool {
     );
 }
 
-// Splits each fill group under a registered fill paint; strokes over it are drawn afterwards from
-// the unsplit geometry.
 // Whether `line` is a radial gradient stroke whose paint some region composes into a matrix that is
 // not a similarity, so a stroke cannot draw it: a stroke's paint shares its pen's transform.
 fn is_radial_stroke_stretched(
@@ -393,6 +509,12 @@ fn is_similarity_matrix(m: &Matrix) -> bool {
     return rotation || reflection;
 }
 
+// Where the paint command of a line state starts: a texture line style follows the style it paints.
+fn line_paint_start(line: &[ShapeCommandToken]) -> usize {
+    let first = command_end(line, 0);
+    return if first < line.len() { first } else { 0 };
+}
+
 /// Composes a region's transform into a `beginGradientFill`'s matrix (TS
 /// `mapScale9ShapeGradientFillPaint`); a missing matrix is the identity.
 pub fn map_scale9_shape_gradient_fill_paint(
@@ -431,6 +553,66 @@ pub fn map_scale9_shape_texture_line_paint(
     region: &Matrix,
 ) {
     compose_paint_matrix(out, argument_index + 1, region);
+}
+
+// Splits a path into its subpaths, each opening with a move, with curves kept and every operand,
+// control points included, in its bounds, so the curve lies within them. Drawing after a close starts
+// a new subpath at the closed one's start, as a renderer continues the pen there.
+fn path_subpaths(path: &Path) -> Vec<Scale9Subpath> {
+    let mut subpaths: Vec<Scale9Subpath> = Vec::new();
+    let data = &path.data;
+    let mut open = false;
+    let (mut x, mut y, mut start_x, mut start_y) = (0.0, 0.0, 0.0, 0.0);
+    let mut di = 0;
+    for &verb in &path.commands {
+        if verb == PathCommand::MOVE_TO as u8 || verb == PathCommand::WIDE_MOVE_TO as u8 {
+            if verb == PathCommand::WIDE_MOVE_TO as u8 {
+                di += 2;
+            }
+            (x, y) = (data[di], data[di + 1]);
+            (start_x, start_y) = (x, y);
+            di += 2;
+            open = false;
+            continue;
+        }
+        if verb == PathCommand::CLOSE as u8 {
+            if open && let Some(subpath) = subpaths.last_mut() {
+                subpath.verbs.push(verb);
+            }
+            (x, y) = (start_x, start_y);
+            open = false;
+            continue;
+        }
+        let count = get_path_command_operand_count(verb);
+        if count == 0 {
+            continue;
+        }
+        if !open {
+            subpaths.push(Scale9Subpath {
+                verbs: vec![PathCommand::MOVE_TO as u8],
+                data: vec![x, y],
+                bounds: [x, y, x, y],
+            });
+            (start_x, start_y) = (x, y);
+            open = true;
+        }
+        let subpath = subpaths.last_mut().unwrap();
+        let wide = verb == PathCommand::WIDE_LINE_TO as u8;
+        subpath.verbs.push(if wide {
+            PathCommand::LINE_TO as u8
+        } else {
+            verb
+        });
+        let mut k = if wide { 2 } else { 0 };
+        while k < count {
+            (x, y) = (data[di + k], data[di + k + 1]);
+            subpath.data.extend([x, y]);
+            extend_bounds(&mut subpath.bounds, x, y);
+            k += 2;
+        }
+        di += count;
+    }
+    return subpaths;
 }
 
 // Fills the part of a laid-out stroke outline inside `region` under the stroke's radial gradient
@@ -474,32 +656,29 @@ fn push_radial_stroke_outline_piece(
     }
     let mut paint = line.to_vec();
     handler(&mut paint, 2, &region.transform);
+    let pieces: Vec<(Vec<f64>, bool)> = pieces.into_iter().map(|piece| (piece, false)).collect();
     out.extend(command("beginGradientFill", paint[3..10].to_vec()));
-    out.extend(draw_path_command(&pieces, "nonZero"));
+    out.extend(draw_path_command(&[], &pieces, "nonZero"));
     out.extend(command("endFill", Vec::new()));
 }
 
-// The centreline of `contours` at laid-out size, outlined at the authored thickness, when `line` is
-// a radial gradient stroke at normal scale that some region's paint stretches unevenly; None when
-// stroking each region's pieces is exact. Each contour gains a vertex where it crosses a cut, so the
-// piecewise layout moves it exactly, and the outline is taken from the whole laid-out centreline,
-// so joins across a cut are the joins the stroke would draw.
+// The centreline of `contours` at laid-out size, outlined at the authored thickness of the radial
+// gradient stroke `line`, for a stroke some region's paint stretches unevenly. Each contour gains a
+// vertex where it crosses a cut, so the piecewise layout moves it exactly, and the outline is taken
+// from the whole laid-out centreline, so joins across a cut are the joins the stroke would draw.
 fn radial_stroke_outline(
     line: &[ShapeCommandToken],
     contours: &[Vec<f64>],
     mapper: &ShapeScale9Mapper,
-    regions: &[Scale9PaintRegion],
-    handler: &Scale9ShapePaintRemap,
-) -> Option<Vec<Vec<f64>>> {
-    let grid = mapper.grid?;
+) -> Vec<Vec<f64>> {
+    let Some(grid) = mapper.grid else {
+        return Vec::new();
+    };
     let text = |index: usize| {
         line.get(index)
             .and_then(|token| token.as_str())
             .unwrap_or("")
     };
-    if text(11) != "normal" || !is_radial_stroke_stretched(line, regions, handler) {
-        return None;
-    }
     let map = |x: f64, y: f64| ((mapper.map_x)(x), (mapper.map_y)(y));
     let cuts_x = [grid.x, grid.x + grid.width];
     let cuts_y = [grid.y, grid.y + grid.height];
@@ -581,7 +760,7 @@ fn radial_stroke_outline(
     };
     compact_stroke_path(&mut outline, &loops, &loop_style, Some(0.1));
     contours.extend(flatten_path(&outline, Some(0.1)));
-    return Some(contours);
+    return contours;
 }
 
 /// Registers how one paint command's paint transform maps into a nine-slice region (TS
@@ -625,10 +804,11 @@ pub fn register_scale9_shape_paint_commands(state: &ShapeBoundsStateRef) {
     );
 }
 
+// Splits each fill group under a registered fill paint; strokes over it are drawn afterwards from
+// the unsplit geometry.
 fn split_fill_paint(
     out: &mut Vec<ShapeCommandToken>,
     regions: &[Scale9PaintRegion],
-    tolerance: f64,
     handlers: &[(String, Scale9ShapePaintRemap)],
 ) {
     let source = std::mem::take(out);
@@ -654,28 +834,41 @@ fn split_fill_paint(
         let mut path = create_path(None);
         path.commands.push(PathCommand::MOVE_TO as u8);
         path.data.extend([pen.0, pen.1]);
-        let mut at = end;
-        while at < group_end {
-            let name = source[at].as_str().unwrap_or("").to_string();
-            append_shape_geometry_command(&mut path, &name, &source, at + 2);
-            has_stroke |= is_line_key(&name);
-            track_pen(&mut pen, &name, &source, at);
-            at = command_end(&source, at);
+        let mut unsplit = Vec::new();
+        for at in command_starts(&source, end, group_end) {
+            let name = source[at].as_str().unwrap_or("");
+            if SCALE9_SHAPE_GEOMETRY_KEYS.contains(&name) {
+                append_shape_geometry_command(&mut path, name, &source, at + 2);
+            } else if !is_line_key(name) {
+                unsplit.push(at);
+            }
+            has_stroke |= is_line_key(name);
+            track_pen(&mut pen, name, &source, at);
         }
         let winding = winding_string(path.winding);
-        let contours = flatten_path(&path, Some(tolerance));
+        let subpaths = path_subpaths(&path);
+        let pieces = split_subpaths(&subpaths, regions, false);
         if line.is_some() {
             out.extend(command("endStroke", Vec::new()));
         }
-        for region in regions {
-            let pieces = clip_contours(&contours, region);
-            if pieces.is_empty() {
+        for (r, region) in regions.iter().enumerate() {
+            if pieces.whole[r].is_empty() && pieces.cut[r].is_empty() {
                 continue;
             }
             let mut paint = source[index..end].to_vec();
             handler(&mut paint, 2, &region.transform);
             out.extend(paint);
-            out.extend(draw_path_command(&pieces, winding));
+            out.extend(draw_path_command(&pieces.whole[r], &pieces.cut[r], winding));
+            out.extend(command("endFill", Vec::new()));
+        }
+        // Geometry the split cannot cut, such as triangles, is left whole to its registered
+        // nine-slice rule under the authored paint: triangles carry their paint in their texture
+        // coordinates.
+        if !unsplit.is_empty() {
+            out.extend_from_slice(&source[index..end]);
+            for at in unsplit {
+                out.extend_from_slice(&source[at..command_end(&source, at)]);
+            }
             out.extend(command("endFill", Vec::new()));
         }
         if has_stroke {
@@ -709,8 +902,8 @@ fn split_fill_paint(
 
 // Cuts the centreline of each geometry run under a registered line paint at the grid. A fill over
 // the run is drawn first, stroke-free, from the same geometry; each region then strokes its pieces
-// under a copy of the line paint carrying its mapping; the authored fill and line state are
-// restored after.
+// under a copy of the line state whose paint carries its mapping; the authored fill and line state
+// are restored after.
 fn split_line_paint(
     out: &mut Vec<ShapeCommandToken>,
     mapper: &ShapeScale9Mapper,
@@ -726,8 +919,9 @@ fn split_line_paint(
     while index + 1 < source.len() {
         let key = source[index].as_str().unwrap_or("").to_string();
         let end = command_end(&source, index);
+        let paint_at = line.as_deref().map_or(0, line_paint_start);
         let handler = line.as_ref().and_then(|tokens| {
-            let line_key = tokens[0].as_str().unwrap_or("");
+            let line_key = tokens[paint_at].as_str().unwrap_or("");
             return handlers
                 .iter()
                 .find(|(entry, _)| entry == line_key)
@@ -761,34 +955,34 @@ fn split_line_paint(
             append_shape_geometry_command(&mut path, &name, &source, at + 2);
             track_pen(&mut pen, &name, &source, at);
         }
-        let contours = flatten_path(&path, Some(tolerance));
         out.extend(command("endStroke", Vec::new()));
         if fill.is_some() {
             out.extend_from_slice(&source[index..run_end]);
             out.extend(command("endFill", Vec::new()));
         }
-        let outline = radial_stroke_outline(&line_tokens, &contours, mapper, regions, &handler);
-        let refused = is_scale9_stroke_refused(&line_tokens, regions, &handler);
-        for region in regions {
-            if refused {
-                break;
+        let paint = &line_tokens[paint_at..];
+        let normal = paint.get(11).and_then(|token| token.as_str()) == Some("normal");
+        if !is_scale9_stroke_refused(paint, regions, &handler) {
+            if normal && is_radial_stroke_stretched(paint, regions, &handler) {
+                let contours = flatten_path(&path, Some(tolerance));
+                let outline = radial_stroke_outline(paint, &contours, mapper);
+                for region in regions {
+                    push_radial_stroke_outline_piece(out, paint, &outline, region, &handler);
+                }
+            } else {
+                let subpaths = path_subpaths(&path);
+                let pieces = split_subpaths(&subpaths, regions, true);
+                for (r, region) in regions.iter().enumerate() {
+                    if pieces.whole[r].is_empty() && pieces.cut[r].is_empty() {
+                        continue;
+                    }
+                    let mut state = line_tokens.clone();
+                    handler(&mut state, paint_at + 2, &region.transform);
+                    out.extend(state);
+                    out.extend(stroke_path_command(&pieces.whole[r], &pieces.cut[r]));
+                    out.extend(command("endStroke", Vec::new()));
+                }
             }
-            if let Some(outline) = &outline {
-                push_radial_stroke_outline_piece(out, &line_tokens, outline, region, &handler);
-                continue;
-            }
-            let pieces: Vec<(Vec<f64>, bool)> = contours
-                .iter()
-                .flat_map(|contour| clip_polylines(contour, region))
-                .collect();
-            if pieces.is_empty() {
-                continue;
-            }
-            let mut paint = line_tokens.clone();
-            handler(&mut paint, 2, &region.transform);
-            out.extend(paint);
-            out.extend(stroke_path_command(&pieces));
-            out.extend(command("endStroke", Vec::new()));
         }
         out.extend(line_tokens);
         if let Some(tokens) = &fill {
@@ -823,16 +1017,68 @@ pub fn split_scale9_shape_paint(
     };
     let regions = create_scale9_paint_regions(mapper, &grid);
     let tolerance = flatten_tolerance(&regions);
-    split_fill_paint(out, &regions, tolerance, handlers);
+    split_fill_paint(out, &regions, handlers);
     if handlers.iter().any(|(key, _)| key.starts_with("line")) {
         split_line_paint(out, mapper, &regions, tolerance, handlers);
     }
 }
 
-// Draws clipped centreline pieces as one path, closing the pieces marked closed.
-fn stroke_path_command(pieces: &[(Vec<f64>, bool)]) -> Vec<ShapeCommandToken> {
-    let mut verbs = Vec::new();
-    let mut data = Vec::new();
+// Sorts subpaths into regions. A subpath inside one region is kept whole, curves and all, since
+// that region maps it affinely; any other is flattened finely enough for the largest scale among the
+// regions it reaches and clipped to each of them: as closed contours for a fill, as open polylines
+// for a stroke `centreline`.
+fn split_subpaths<'a>(
+    subpaths: &'a [Scale9Subpath],
+    regions: &[Scale9PaintRegion],
+    centreline: bool,
+) -> Scale9RegionPieces<'a> {
+    let mut pieces = Scale9RegionPieces {
+        whole: regions.iter().map(|_| Vec::new()).collect(),
+        cut: regions.iter().map(|_| Vec::new()).collect(),
+    };
+    for subpath in subpaths {
+        let placements: Vec<Placement> = regions
+            .iter()
+            .map(|region| bounds_placement(&subpath.bounds, region))
+            .collect();
+        if let Some(inside) = placements.iter().position(|p| *p == Placement::Inside) {
+            pieces.whole[inside].push(subpath);
+            continue;
+        }
+        let scale = regions
+            .iter()
+            .zip(&placements)
+            .filter(|(_, placement)| **placement != Placement::Outside)
+            .map(|(region, _)| region.transform.a.abs().max(region.transform.d.abs()))
+            .fold(1e-9, f64::max);
+        let mut path = create_path(None);
+        path.commands = subpath.verbs.clone();
+        path.data = subpath.data.clone();
+        let contours = flatten_path(&path, Some(0.1 / scale));
+        for (r, region) in regions.iter().enumerate() {
+            if placements[r] == Placement::Outside {
+                continue;
+            }
+            if !centreline {
+                let clipped = clip_contours(&contours, region);
+                pieces.cut[r].extend(clipped.into_iter().map(|piece| (piece, false)));
+                continue;
+            }
+            for contour in &contours {
+                pieces.cut[r].extend(clip_polylines(contour, region));
+            }
+        }
+    }
+    return pieces;
+}
+
+// Draws a region's whole centreline subpaths and clipped centreline pieces as one path, closing the
+// pieces marked closed.
+fn stroke_path_command(
+    whole: &[&Scale9Subpath],
+    pieces: &[(Vec<f64>, bool)],
+) -> Vec<ShapeCommandToken> {
+    let (mut verbs, mut data) = subpath_operands(whole);
     for (piece, closes) in pieces {
         for (point, pair) in piece.chunks_exact(2).enumerate() {
             verbs.push(if point == 0 { 1.0 } else { 2.0 });
@@ -852,9 +1098,35 @@ fn stroke_path_command(pieces: &[(Vec<f64>, bool)]) -> Vec<ShapeCommandToken> {
     );
 }
 
+// The verbs and operands of `subpaths` in order, as drawPath arguments.
+fn subpath_operands(subpaths: &[&Scale9Subpath]) -> (Vec<f64>, Vec<f64>) {
+    let mut verbs = Vec::new();
+    let mut data = Vec::new();
+    for subpath in subpaths {
+        verbs.extend(subpath.verbs.iter().map(|verb| *verb as f64));
+        data.extend_from_slice(&subpath.data);
+    }
+    return (verbs, data);
+}
+
+// The line state after `tokens`: a line style or gradient line style replaces it, and a texture line
+// style keeps the thickness and caps of the style before it and replaces only its paint.
 fn track_line(line: &mut Option<Vec<ShapeCommandToken>>, key: &str, tokens: &[ShapeCommandToken]) {
     match key {
-        "lineStyle" | "lineGradientStyle" | "lineTextureStyle" => *line = Some(tokens.to_vec()),
+        "lineStyle" | "lineGradientStyle" => *line = Some(tokens.to_vec()),
+        "lineTextureStyle" => {
+            let mut state = match line.as_deref() {
+                Some(previous)
+                    if previous.first().and_then(|token| token.as_str())
+                        != Some("lineTextureStyle") =>
+                {
+                    previous[..command_end(previous, 0)].to_vec()
+                }
+                _ => Vec::new(),
+            };
+            state.extend_from_slice(tokens);
+            *line = Some(state);
+        }
         "endStroke" => *line = None,
         _ => {}
     }

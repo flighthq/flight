@@ -9,6 +9,10 @@
 // stretch makes all five columns equal. Panel A reads the columns along x; panel B swaps U and V so the
 // same columns run along y, which checks the other axis. The two scales differ (5 and 3) so an axis mix-up
 // changes the widths.
+//
+// Nine-slice paint mapping is registered too. Triangles carry their paint in their texture coordinates, so
+// the split leaves them whole to the vertex rule and the picture is the one drawn without it; a split that
+// dropped them would leave both panels black.
 import { createWebImageResourceFromCanvas } from '@flighthq/host-web';
 import { canvasDrawTriangles, registerCanvasShapeCommands } from '@flighthq/scene2d-canvas/contract';
 import type { Bitmap } from '@flighthq/sdk';
@@ -23,6 +27,7 @@ import {
   createTexture,
   getBitmapPixelRgb,
   invalidateNodeLocalTransform,
+  registerScale9ShapePaintCommands,
   Scale9ShapeKind,
 } from '@flighthq/sdk';
 import { registerShapeDrawTriangles } from '@flighthq/shape/contract';
@@ -45,6 +50,7 @@ const B_Y = 150;
 
 declareAntialiasingPolicy('no-aa');
 registerShapeDrawTriangles();
+registerScale9ShapePaintCommands();
 
 const { render, state, width } = await createFunctionalTarget({
   contextAttributes: { antialias: false },

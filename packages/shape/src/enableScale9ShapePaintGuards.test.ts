@@ -70,6 +70,17 @@ describe('enableScale9ShapePaintGuards', () => {
     expect(captureLog(() => mapRadialOutline('normal'))).toHaveLength(0);
   });
 
+  it('names geometry the split cannot cut once and points to the explanation query', () => {
+    registerScale9ShapePaintCommands();
+    enableScale9ShapePaintGuards(logState, 0);
+    const entries = captureLog(() => {
+      mapTriangles();
+      mapTriangles();
+    });
+    expect(entries.map((entry) => (entry.data as Record<string, unknown>).unsplitGeometry)).toEqual(['drawTriangles']);
+    expect(String((entries[0].data as Record<string, unknown>).message)).toContain('explainScale9ShapePaint');
+  });
+
   it('stays silent once paint is registered', () => {
     registerScale9ShapePaintCommands();
     enableScale9ShapePaintGuards(logState, 0);
@@ -103,6 +114,35 @@ function mapPanel(): void {
     0,
     100,
     100,
+    'endFill',
+    0,
+  ];
+  const mapper = createShapeScale9MapperFromGrid(
+    { x: 0, y: 0, width: 100, height: 100 },
+    { x: 20, y: 20, width: 60, height: 60 },
+    4,
+    2,
+  )!;
+  mapScale9ShapeCommands([], source, mapper);
+}
+
+function mapTriangles(): void {
+  const source: ShapeCommandToken[] = [
+    'beginGradientFill',
+    7,
+    'linear',
+    [0x000000ff],
+    [0],
+    null,
+    'pad',
+    'rgb',
+    0,
+    'drawTriangles',
+    4,
+    [0, 0, 100, 0, 0, 100],
+    null,
+    null,
+    'none',
     'endFill',
     0,
   ];

@@ -387,11 +387,13 @@ pub type Scale9ShapePaintSplit = Arc<
 
 /// Why paint in a nine-slice command stream would be left unmapped or refused (TS
 /// `Scale9ShapePaintExplanation`): `complete` when every paint command has a registered handler, the
-/// split strategy is installed, the mapper names its grid, and no paint is refused.
-/// `refused_paint_keys` names registered paint the definition cannot be drawn for under this mapper,
-/// which the mapping leaves out rather than approximates: a radial gradient stroke at a line scale
-/// mode other than normal, stretched unevenly by some region, since its width is resolved by the
-/// renderer after mapping.
+/// split strategy is installed, the mapper names its grid, no paint is refused, and no geometry is
+/// left unsplit. `refused_paint_keys` names registered paint the definition cannot be drawn for under
+/// this mapper, which the mapping leaves out rather than approximates: a radial gradient stroke at a
+/// line scale mode other than normal, stretched unevenly by some region, since its width is resolved
+/// by the renderer after mapping. `unsplit_geometry_keys` names geometry under mapped paint that the
+/// split cannot cut, such as triangles without texture coordinates, which is drawn whole under the
+/// authored paint.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Scale9ShapePaintExplanation {
     pub complete: bool,
@@ -399,6 +401,7 @@ pub struct Scale9ShapePaintExplanation {
     pub missing_split: bool,
     pub refused_paint_keys: Vec<String>,
     pub unmapped_paint_keys: Vec<String>,
+    pub unsplit_geometry_keys: Vec<String>,
 }
 
 /// The opt-in unmapped-paint guard (TS `Scale9ShapePaintGuard`), given each stream the mapper is
