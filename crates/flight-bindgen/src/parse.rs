@@ -270,21 +270,6 @@ pub fn is_known_dyn_mono(ty: &str) -> bool {
         .unwrap_or(false)
 }
 
-pub fn is_ffi_incompatible(ty: &str) -> bool {
-    if ty.contains("dyn ") {
-        if is_known_dyn_opaque(ty) || is_known_dyn_mono(ty) {
-            return false;
-        }
-        return true;
-    }
-    ty.contains("Fn(")
-        || ty.contains("FnMut(")
-        || ty.contains("FnOnce(")
-        || ty.contains('<')
-        || ty.contains("::")
-        || SKIP_TYPES.iter().any(|s| ty.contains(s))
-}
-
 /// Every crate flight-ffi scans for its SDK, GL and canvas surfaces, in published order.
 pub fn get_all_scan_crate_names() -> Vec<&'static str> {
     let scan = get_scan_crates();
@@ -311,6 +296,21 @@ pub fn get_scan_crates() -> &'static PublishedScanCrates {
 /// The crates flight-ffi always scans: the default C ABI's SDK crates.
 pub fn get_sdk_scan_crate_names() -> Vec<&'static str> {
     return get_scan_crates().sdk.iter().map(String::as_str).collect();
+}
+
+pub fn is_ffi_incompatible(ty: &str) -> bool {
+    if ty.contains("dyn ") {
+        if is_known_dyn_opaque(ty) || is_known_dyn_mono(ty) {
+            return false;
+        }
+        return true;
+    }
+    ty.contains("Fn(")
+        || ty.contains("FnMut(")
+        || ty.contains("FnOnce(")
+        || ty.contains('<')
+        || ty.contains("::")
+        || SKIP_TYPES.iter().any(|s| ty.contains(s))
 }
 
 fn is_lowered_u8_enum(name: &str) -> bool {

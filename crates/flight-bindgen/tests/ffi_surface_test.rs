@@ -51,6 +51,31 @@ mod contains_ffi_symbol {
     }
 }
 
+mod has_omitted_field_accessor {
+    use super::*;
+
+    #[test]
+    fn names_only_the_families_flight_ffi_declared_partial() {
+        let surface = FfiSurface {
+            c: BTreeMap::new(),
+            hl: BTreeMap::new(),
+            native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
+            described: BTreeMap::new(),
+            omitted_field_accessors: parse_omitted_field_accessors(
+                "flight-field-accessors\t1\nomitted\tTextFormat\tleading\tflight_get_text_format_leading\tname-taken\n",
+            )
+            .unwrap(),
+        };
+        assert!(has_omitted_field_accessor(
+            &surface,
+            "TextFormat",
+            "leading"
+        ));
+        assert!(!has_omitted_field_accessor(&surface, "TextFormat", "size"));
+    }
+}
+
 mod host_surface_metadata {
     use super::*;
 
@@ -236,6 +261,11 @@ mod load_ffi_surface {
         fs::write(dir.join("flight_ffi.h"), HEADER).unwrap();
         fs::write(dir.join("flight_hl.c"), HL_SHIM).unwrap();
         fs::write(dir.join("flight_c_surface.tsv"), "flight-c-surface\t1\n").unwrap();
+        fs::write(
+            dir.join("flight_field_accessors.tsv"),
+            "flight-field-accessors\t1\n",
+        )
+        .unwrap();
         let surface = load_ffi_surface(&dir);
         fs::remove_dir_all(&dir).unwrap();
         assert_eq!(surface.c.len(), 9);
@@ -318,6 +348,11 @@ void * flight_get_sdl_host_native_window(FlightGlContext * arg0);
         fs::write(dir.join("flight_ffi.h"), GUARDED_HEADER).unwrap();
         fs::write(dir.join("flight_hl.c"), GUARDED_HL).unwrap();
         fs::write(dir.join("flight_c_surface.tsv"), "flight-c-surface\t1\n").unwrap();
+        fs::write(
+            dir.join("flight_field_accessors.tsv"),
+            "flight-field-accessors\t1\n",
+        )
+        .unwrap();
         let surface = load_ffi_surface(&dir);
         fs::remove_dir_all(&dir).unwrap();
         let section = &surface.host_sections["FLIGHT_HOST_HEADLESS"];
@@ -392,6 +427,29 @@ mod parse_hl_primitives {
     }
 }
 
+mod parse_omitted_field_accessors {
+    use super::*;
+
+    #[test]
+    fn accepts_only_the_two_reasons_flight_ffi_records() {
+        let omitted = parse_omitted_field_accessors(
+            "flight-field-accessors\t1\nomitted\tFileDialogHandle\tpath\tflight_set_file_dialog_handle_path\tread-only-record\nomitted\tFileDialogHandle\tpath\tflight_clear_file_dialog_handle_path\tread-only-record\n",
+        )
+        .unwrap();
+        assert_eq!(
+            omitted,
+            BTreeSet::from([("FileDialogHandle".to_string(), "path".to_string())])
+        );
+        assert!(parse_omitted_field_accessors("omitted\tA\tb\tflight_x\tname-taken\n").is_err());
+        assert!(
+            parse_omitted_field_accessors(
+                "flight-field-accessors\t1\nomitted\tA\tb\tflight_x\tother\n"
+            )
+            .is_err()
+        );
+    }
+}
+
 mod signature_has_native_node {
     use super::*;
 
@@ -455,6 +513,7 @@ mod symbol_has_native_node {
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
             described: std::collections::BTreeMap::new(),
+            omitted_field_accessors: std::collections::BTreeSet::new(),
         };
         assert!(symbol_has_native_node(&surface, "flight_make_node"));
         assert!(!symbol_has_native_node(&surface, "flight_missing"));
@@ -575,6 +634,7 @@ mod verify_generated_node_externs {
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
             described: std::collections::BTreeMap::new(),
+            omitted_field_accessors: std::collections::BTreeSet::new(),
         };
     }
 
@@ -646,6 +706,7 @@ fn fixture_surface() -> FfiSurface {
         native_skips: BTreeSet::from(["flight_for_each_path_segment".to_string()]),
         host_sections: BTreeMap::new(),
         described: std::collections::BTreeMap::new(),
+        omitted_field_accessors: std::collections::BTreeSet::new(),
     };
 }
 

@@ -664,6 +664,7 @@ mod cpp_tuple_tests {
             native_skips: BTreeSet::new(),
             host_sections: Default::default(),
             described: std::collections::BTreeMap::new(),
+            omitted_field_accessors: std::collections::BTreeSet::new(),
         };
         let audio_bus = ParsedStruct {
             name: "AudioBus".into(),

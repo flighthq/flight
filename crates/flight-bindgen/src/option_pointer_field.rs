@@ -20,13 +20,6 @@ use crate::raw_extern::declared_native_symbols;
 // out) stays raw rather than failing generation, so the same rule holds under every feature set.
 // Present symbols whose signatures disagree with the quartet still refuse generation.
 
-// Fields whose source type has no named pointee record, whatever the native surface offers.
-const OPTIONAL_POINTER_FIELD_EXCLUSIONS: &[(&str, &str, &str)] = &[(
-    "Slot2D",
-    "attachment",
-    "a shared dyn Attachment2D has no named pointee record; it crosses as an opaque Attachment2DRef handle",
-)];
-
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct OptionalPointerField {
     pub owner: String,
@@ -160,14 +153,6 @@ fn enforce_optional_pointer_source(
     }
     let mut matched_getters = BTreeSet::new();
     for ((owner, field), candidates) in definitions {
-        if OPTIONAL_POINTER_FIELD_EXCLUSIONS
-            .iter()
-            .any(|(excluded_owner, excluded_field, _)| {
-                owner == *excluded_owner && field == *excluded_field
-            })
-        {
-            continue;
-        }
         let expected = expected_family(owner, field);
         let getter = format!("flight_get_{}", suffix(owner, field));
         let is_pointer_family = surface
@@ -696,12 +681,6 @@ mod tests {
             ),
         ] {
             assert_eq!(suffix(owner, field), c_suffix);
-            assert!(
-                !OPTIONAL_POINTER_FIELD_EXCLUSIONS
-                    .iter()
-                    .any(|(excluded, name, _)| *excluded == owner && *name == field),
-                "{owner}.{field} must be decided by the scan, not a name list"
-            );
             let source: Vec<OptionalSourceField> = production
                 .iter()
                 .filter(|candidate| candidate.owner == owner && candidate.field == field)

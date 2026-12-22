@@ -916,6 +916,7 @@ mod hl_tuple_tests {
             native_skips: Default::default(),
             host_sections: Default::default(),
             described: std::collections::BTreeMap::new(),
+            omitted_field_accessors: std::collections::BTreeSet::new(),
         };
         assert_eq!(
             emit_type_file("WgpuEffectRunner", None, None, None, Some(&surface)),
@@ -981,6 +982,7 @@ mod hl_tuple_tests {
             native_skips: BTreeSet::new(),
             host_sections: Default::default(),
             described: std::collections::BTreeMap::new(),
+            omitted_field_accessors: std::collections::BTreeSet::new(),
         };
         let audio_bus = ParsedStruct {
             name: "AudioBus".into(),
@@ -1020,6 +1022,7 @@ mod hl_tuple_tests {
             native_skips: BTreeSet::new(),
             host_sections: Default::default(),
             described: std::collections::BTreeMap::new(),
+            omitted_field_accessors: std::collections::BTreeSet::new(),
         };
         let state = ParsedStruct {
             name: "NodeInteractionState".into(),
@@ -1064,6 +1067,7 @@ mod hl_tuple_tests {
             native_skips: Default::default(),
             host_sections: Default::default(),
             described: std::collections::BTreeMap::new(),
+            omitted_field_accessors: std::collections::BTreeSet::new(),
         };
         for (type_name, fields) in [
             (

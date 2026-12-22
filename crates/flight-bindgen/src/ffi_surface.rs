@@ -20,6 +20,9 @@ pub struct FfiSurface {
     pub host_sections: BTreeMap<String, HostSectionSurface>,
     // Every exported C function as flight-ffi described it, with the lowering of each parameter.
     pub described: BTreeMap<String, crate::c_surface::DescribedFunction>,
+    // Optional field families (owner, field) flight-ffi left partial on purpose, from
+    // `flight_field_accessors.tsv`: an accessor it declined for a read-only record or a taken name.
+    pub omitted_field_accessors: BTreeSet<(String, String)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -431,6 +434,13 @@ pub fn exact_hl_abstract_carrier(surface: Option<&FfiSurface>, rust_type: &str) 
     return found.then_some(name);
 }
 
+/// Whether flight-ffi left the `owner.field` optional accessor family partial on purpose.
+pub fn has_omitted_field_accessor(surface: &FfiSurface, owner: &str, field: &str) -> bool {
+    return surface
+        .omitted_field_accessors
+        .contains(&(owner.to_string(), field.to_string()));
+}
+
 pub fn load_ffi_surface(ffi_dir: &Path) -> FfiSurface {
     let read = |name: &str| {
         let path = ffi_dir.join(name);
@@ -475,8 +485,12 @@ pub fn load_ffi_surface(ffi_dir: &Path) -> FfiSurface {
         host_sections,
         described: crate::c_surface::parse_c_surface(&read(crate::c_surface::C_SURFACE_FILE))
             .unwrap_or_else(|error| panic!("{}: {error}", crate::c_surface::C_SURFACE_FILE)),
+        omitted_field_accessors: parse_omitted_field_accessors(&read(FIELD_ACCESSORS_FILE))
+            .unwrap_or_else(|error| panic!("{FIELD_ACCESSORS_FILE}: {error}")),
     }
 }
+
+pub const FIELD_ACCESSORS_FILE: &str = "flight_field_accessors.tsv";
 
 pub fn parse_host_surface_metadata(
     text: &str,
@@ -575,6 +589,30 @@ pub fn parse_host_surface_metadata(
         }
     }
     return Ok(sections);
+}
+
+/// The (owner, field) optional field families with an accessor flight-ffi declined on purpose.
+pub fn parse_omitted_field_accessors(text: &str) -> Result<BTreeSet<(String, String)>, String> {
+    let mut lines = text.lines();
+    if lines.next() != Some("flight-field-accessors\t1") {
+        return Err("missing `flight-field-accessors\t1` header".to_string());
+    }
+    let mut omitted = BTreeSet::new();
+    for line in lines {
+        match line.split('\t').collect::<Vec<_>>().as_slice() {
+            [
+                "omitted",
+                owner,
+                field,
+                _symbol,
+                "read-only-record" | "name-taken",
+            ] => {
+                omitted.insert((owner.to_string(), field.to_string()));
+            }
+            _ => return Err(format!("malformed field accessor row {line}")),
+        }
+    }
+    return Ok(omitted);
 }
 
 fn parse_metadata_bool(value: &str, line_number: usize) -> Result<bool, String> {

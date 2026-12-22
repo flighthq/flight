@@ -23,11 +23,6 @@ pub const NATIVE_LIST_HANDLE_ELEMENTS: &[&str] = &[
     "VideoResourceUrl",
 ];
 
-// `VideoResourceUrl` is re-exported through the crate's contract module, which the legacy root
-// export scan does not follow. Its source struct is independently discovered by the native option
-// owner pass, and its exact seven list/owned companions below remain the enforcement boundary.
-const SOURCE_ONLY_LIST_HANDLE_ELEMENTS: &[&str] = &["VideoResourceUrl"];
-
 /// The outcome of checking every reviewed list element against the native surfaces: the bound
 /// elements in sorted order, and every violation that must refuse generation.
 #[derive(Clone, Debug, PartialEq)]
@@ -157,7 +152,7 @@ pub fn enforce_list_handle_families(
                 }
             }
         }
-        if !parsed && !SOURCE_ONLY_LIST_HANDLE_ELEMENTS.contains(element) {
+        if !parsed {
             errors.push(format!("{element} is not a parsed SDK struct"));
             continue;
         }
@@ -476,6 +471,7 @@ mod tests {
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
             described: std::collections::BTreeMap::new(),
+            omitted_field_accessors: std::collections::BTreeSet::new(),
         };
     }
 
@@ -584,12 +580,20 @@ mod tests {
     #[test]
     fn reviewed_list_inventories_are_exact_sorted_and_view_fields_stay_typed() {
         assert!(NATIVE_LIST_HANDLE_ELEMENTS.is_sorted());
-        assert!(SOURCE_ONLY_LIST_HANDLE_ELEMENTS.is_sorted());
-        assert!(
-            SOURCE_ONLY_LIST_HANDLE_ELEMENTS
-                .iter()
-                .all(|element| NATIVE_LIST_HANDLE_ELEMENTS.contains(element))
-        );
+        // Every reviewed element is a struct the export scan finds, including one a crate
+        // re-exports by name through its contract module (`VideoResourceUrl`).
+        let crates_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap();
+        let exports = crate::parse::scan_all_crates(crates_dir);
+        for element in NATIVE_LIST_HANDLE_ELEMENTS {
+            assert!(
+                exports
+                    .iter()
+                    .any(|crate_export| crate_export.structs.iter().any(|s| s.name == *element)),
+                "{element} is not a parsed SDK struct"
+            );
+        }
         assert_eq!(list_view_field_type("f32").as_deref(), Some("Single"));
         assert_eq!(
             list_view_field_type("Option<bool>").as_deref(),

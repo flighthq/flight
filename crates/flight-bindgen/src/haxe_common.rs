@@ -112,6 +112,7 @@ mod portable_module_tests {
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
             described: crate::c_surface::parse_c_surface(description).unwrap(),
+            omitted_field_accessors: std::collections::BTreeSet::new(),
         };
     }
 
@@ -330,6 +331,7 @@ mod portable_module_tests {
                      param\tflight_{consumer}\t0\tobjects\tvoid *\t{lowering}\tobjects\tgenerator\n"
                 ))
                 .unwrap(),
+                omitted_field_accessors: std::collections::BTreeSet::new(),
             }
         };
         let function = |name: &str| ParsedFn {
@@ -433,6 +435,7 @@ mod portable_module_tests {
                  param\tflight_step_particle_emitter_2d\t2\tforces\tvoid *\t{lowering}\tforces\tgenerator\n"
             ))
             .unwrap(),
+            omitted_field_accessors: BTreeSet::new(),
         }
         };
         let function = |name: &str| ParsedFn {

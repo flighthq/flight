@@ -745,6 +745,7 @@ mod portable_dispatch_tests {
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
             described: std::collections::BTreeMap::new(),
+            omitted_field_accessors: std::collections::BTreeSet::new(),
         };
         generate(&exports, &directory, Some(&ffi_surface), None);
         let content = fs::read_to_string(directory.join("flight/Math.hx")).unwrap();
@@ -881,6 +882,7 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
                  param\tflight_watch_audio_volume\t2\tvalue_release\tvoid (*)(void *)\tretained-callback\tvalue\tgenerator\n",
             )
             .unwrap(),
+            omitted_field_accessors: std::collections::BTreeSet::new(),
         };
         // The described release does not fit the facade's two-carrier closure, so the function has
         // no native facade branch and no partial typed module binding.
@@ -1060,6 +1062,7 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
             described: crate::c_surface::parse_c_surface(&description).unwrap(),
+            omitted_field_accessors: std::collections::BTreeSet::new(),
         };
     }
 

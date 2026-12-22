@@ -20,14 +20,6 @@ use crate::raw_extern::declared_native_symbols;
 // `const char *` only long enough to copy it into the Rust String. This pass binds only a complete,
 // exact has/clear/get/set quartet and keeps the ownership conversion inside the public property.
 
-// These source fields intentionally expose only readers on the native surface. Keeping the exact
-// owner/field and reason here prevents a read-only partial family from weakening quartet validation.
-const OPTIONAL_STRING_FIELD_EXCLUSIONS: &[(&str, &str, &str)] = &[(
-    "FileDialogHandle",
-    "path",
-    "host-issued dialog handles are read-only, so native code receives has/get readers without clear/set writers",
-)];
-
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct OptionalStringField {
     pub owner: String,
@@ -80,10 +72,13 @@ pub fn enforce_optional_string_fields(
     let mut result = OptionalStringFields::default();
     for structure in structs {
         for parsed_field in &structure.fields {
-            if OPTIONAL_STRING_FIELD_EXCLUSIONS
-                .iter()
-                .any(|(owner, field, _)| structure.name == *owner && parsed_field.name == *field)
-            {
+            // A family flight-ffi left partial on purpose (writers of a read-only record) stays
+            // raw; any other gap still refuses generation.
+            if crate::ffi_surface::has_omitted_field_accessor(
+                surface,
+                &structure.name,
+                &parsed_field.name,
+            ) {
                 continue;
             }
             if parsed_field.ty != "Option<String>" {
@@ -445,17 +440,7 @@ mod tests {
     }
 
     #[test]
-    fn reviewed_string_field_exclusions_are_exact_sorted_reasoned_and_silent() {
-        assert!(OPTIONAL_STRING_FIELD_EXCLUSIONS.is_sorted_by_key(|entry| (entry.0, entry.1)));
-        for (owner, field, reason) in OPTIONAL_STRING_FIELD_EXCLUSIONS {
-            assert!(!owner.is_empty());
-            assert!(!field.is_empty());
-            assert!(
-                reason.split_whitespace().count() >= 6,
-                "{owner}.{field}: {reason}"
-            );
-        }
-
+    fn a_read_only_record_flight_ffi_declared_stays_raw_and_silent() {
         let read_only = ParsedStruct {
             name: "FileDialogHandle".into(),
             fields: vec![StructField {
@@ -463,7 +448,12 @@ mod tests {
                 ty: "Option<String>".into(),
             }],
         };
-        let partial = enforce_optional_string_fields(&[read_only], &FfiSurface::default());
+        let mut declared = FfiSurface::default();
+        declared.omitted_field_accessors = crate::ffi_surface::parse_omitted_field_accessors(
+            "flight-field-accessors\t1\nomitted\tFileDialogHandle\tpath\tflight_set_file_dialog_handle_path\tread-only-record\n",
+        )
+        .unwrap();
+        let partial = enforce_optional_string_fields(&[read_only], &declared);
         assert!(partial.bound.is_empty());
         assert!(partial.errors.is_empty());
     }
