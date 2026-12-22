@@ -340,7 +340,7 @@ describe('registerScale9ShapePaintCommands', () => {
   it('restores the whole line state when a texture line style paints a line style', () => {
     registerScale9ShapePaintCommands();
     const lineStyle: ShapeCommandToken[] = ['lineStyle', 7, 4, 0xff, false, 'normal', 'none', 'round', 3];
-    const texture: ShapeCommandToken[] = ['lineTextureStyle', 2, {}, createMatrix()];
+    const texture: ShapeCommandToken[] = ['lineTextureStyle', 2, TEXTURE, createMatrix()];
     const source: ShapeCommandToken[] = [...lineStyle, ...texture, ...gradientPanel(createMatrix())];
     source.push('drawRectangle', 4, 10, 10, 30, 30);
     const out = map(source);
@@ -525,7 +525,7 @@ function texturedTriangles(uvs: number[] | null, paint: Matrix = createMatrix())
   return [
     'beginTextureFill',
     2,
-    {},
+    TEXTURE,
     paint,
     'drawTriangles',
     4,
@@ -559,5 +559,8 @@ function unmap(map: (value: number) => number, value: number): number {
   }
   return (low + high) / 2;
 }
+
+// A stand-in texture: the split never reads it, only carries it.
+const TEXTURE = { id: 1 } as never;
 
 const PAINT_KEYS = ['beginGradientFill', 'beginTextureFill', 'lineGradientStyle', 'lineTextureStyle'];
