@@ -1,0 +1,62 @@
+name: Haxe bindings
+
+# Generates the Haxe bindings over the whole C surface with every host section enabled and
+# type-checks them on both native Haxe targets (HashLink and hxcpp) and the JavaScript lane. The C
+# surface follows every SDK crate, so any crate change can move it; generation refuses when an extern
+# disagrees with the C layer flight-ffi wrote, and the type check fails on a binding that does not
+# compile. It runs beside Tests rather than inside it, so it gates no promotion on its own.
+on:
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/check-haxe-bindings.sh'
+      - 'scripts/generate-haxe-bindings.sh'
+      - '.github/workflows/haxe-bindings.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/check-haxe-bindings.sh'
+      - 'scripts/generate-haxe-bindings.sh'
+      - '.github/workflows/haxe-bindings.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: haxe-bindings-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  all-host-sections:
+    name: Haxe bindings · whole C surface, every host section
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: haxe-bindings
+      # The native host sections build SDL from source (cmake) against the X11, Wayland, ALSA and GL
+      # headers, as the Rust FFI job does; the OpenAL and GStreamer hosts load their libraries at run
+      # time and need nothing installed to build.
+      - name: Install native build dependencies, mold and Haxe
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            build-essential cmake ninja-build pkg-config mold haxe \
+            libasound2-dev libdbus-1-dev libgl1-mesa-dev libudev-dev libwayland-dev \
+            libx11-dev libxcursor-dev libxext-dev libxi-dev libxkbcommon-dev libxrandr-dev libxss-dev \
+            libxtst-dev
+      - name: Generate and type-check every host section
+        run: bash scripts/check-haxe-bindings.sh --all-host-sections
