@@ -7155,6 +7155,11 @@ pub fn generate(config: GenerateConfig) {
         println!("cargo::warning=by-design row covers no ungenerated root value: {row}");
     }
     fs::write(
+        out_dir.join("flight_type_aliases.tsv"),
+        render_type_aliases(),
+    )
+    .unwrap();
+    fs::write(
         out_dir.join("ffi_root_census.tsv"),
         root_census::render_census(&census_rows),
     )
@@ -24317,6 +24322,102 @@ fn collect_scalar_alias_definitions(file: &syn::File, out: &mut BTreeMap<String,
     }
 }
 
+// Type aliases the C generator resolves by name, published with the scalar and callback aliases in
+// `flight_type_aliases.tsv` so binding generators resolve exactly what the C layer did. Typed-array
+// aliases name a scalar slice; `*Like` aliases a borrowed structural input; the rest a value type.
+const CLOCK_ALIAS: &str = "Arc<dyn Fn() -> f64 + Send + Sync>";
+
+const TYPED_ARRAY_ALIASES: &[(&str, &str)] = &[
+    ("Uint8Array", "[u8]"),
+    ("Int8Array", "[i8]"),
+    ("Uint16Array", "[u16]"),
+    ("Int16Array", "[i16]"),
+    ("Uint32Array", "[u32]"),
+    ("Int32Array", "[i32]"),
+    ("Float32Array", "[f32]"),
+    ("Float64Array", "[f64]"),
+];
+const LIKE_ALIASES: &[(&str, &str)] = &[
+    ("Scene3DLightsLike", "Scene3DLights"),
+    ("AssetManifest", "[Ref<AssetDescriptor>]"),
+];
+const TYPE_ALIASES: &[(&str, &str)] = &[
+    ("Physics2DAbiObjectId", "u32"),
+    ("Physics3DAbiObjectId", "u32"),
+    ("Physics2DAbiWorldHandle", "u32"),
+    ("Physics3DAbiWorldHandle", "u32"),
+    ("SpatialObjectId", "i32"),
+    ("SourceId", "u64"),
+    ("Kind", "String"),
+    ("NetMethod", "String"),
+    ("AdjustmentRef", "Ref<dyn Adjustment>"),
+    ("AnimationPlayerRef", "Ref<AnimationPlayer>"),
+    ("AnimationStateMachineRef", "Ref<AnimationStateMachine>"),
+    ("CameraGuardStateRef", "Ref<CameraGuardState>"),
+    ("AnimationBlendTreeRef", "Ref<AnimationBlendTree>"),
+    ("DebugStateRef", "Ref<DebugState>"),
+    ("FlowGuardStateRef", "Ref<FlowGuardState>"),
+    ("InteractionInputSource", "Ref<InputManager>"),
+    ("LogStateRef", "Ref<LogState>"),
+    ("Node2DRef", "Ref<dyn Node2D>"),
+    ("Node3DRef", "Ref<dyn Node3D>"),
+    ("NodeRef", "Ref<dyn Node>"),
+    ("Physics2DContactRef", "Ref<Physics2DContact>"),
+    ("Physics3DColliderRef", "Ref<Physics3DCollider>"),
+    ("RigidBody3DRef", "Ref<RigidBody3D>"),
+    (
+        "Scene2DResourceFailureGuardStateRef",
+        "Ref<Scene2DResourceFailureGuardState>",
+    ),
+    ("ShapeBoundsStateRef", "Ref<ShapeBoundsState>"),
+    ("ShapeRuntimeRef", "Ref<ShapeRuntime>"),
+    ("Skeleton3DGuardStateRef", "Ref<Skeleton3DGuardState>"),
+    ("SocketGuardStateRef", "Ref<SocketGuardState>"),
+    ("StatechartGuardStateRef", "Ref<StatechartGuardState>"),
+    ("TimelineRef", "Ref<Timeline>"),
+    ("BitmapFontClock", CLOCK_ALIAS),
+    ("BitmapTextClock", CLOCK_ALIAS),
+    ("ClockProvider", CLOCK_ALIAS),
+    ("EasingFn", "Arc<dyn Fn(f32) -> f32 + Send + Sync>"),
+    ("GlyphAtlasClock", CLOCK_ALIAS),
+    ("MovieClipGuardClock", CLOCK_ALIAS),
+    ("NetClock", CLOCK_ALIAS),
+    ("NodeGuardClock", CLOCK_ALIAS),
+    ("Physics2DGuardClock", CLOCK_ALIAS),
+    ("Physics3DGuardClock", CLOCK_ALIAS),
+    ("Scene2DResourceFailureClock", CLOCK_ALIAS),
+    ("Scene3DResourceFailureClock", CLOCK_ALIAS),
+    ("Skeleton3DGuardClock", CLOCK_ALIAS),
+    ("TextGuardClock", CLOCK_ALIAS),
+    ("TextMarkupClock", CLOCK_ALIAS),
+];
+
+// Every alias `resolve_type_alias` resolves, as `<kind>\t<alias>\t<resolved>` rows: the
+// typed-array, `*Like` and value tables above, the scanned scalar aliases, the admitted callback
+// aliases with their checked targets, and the repr(u8) enums function parameters carry as uint32_t.
+fn render_type_aliases() -> String {
+    let mut output = String::from("flight-type-aliases\t1\n");
+    for (kind, table) in [
+        ("typed-array", TYPED_ARRAY_ALIASES),
+        ("like", LIKE_ALIASES),
+        ("type", TYPE_ALIASES),
+    ] {
+        for (alias, resolved) in table {
+            output.push_str(&format!("{kind}\t{alias}\t{resolved}\n"));
+        }
+    }
+    for (alias, resolved) in SCALAR_ALIASES.get().into_iter().flatten() {
+        output.push_str(&format!("scalar\t{alias}\t{resolved}\n"));
+    }
+    for (alias, definition) in CALLBACK_ALIASES.get().into_iter().flatten() {
+        output.push_str(&format!("callback\t{alias}\t{}\n", definition.target));
+    }
+    for name in LOWERED_U8_PARAM_ENUMS {
+        output.push_str(&format!("u8-enum\t{name}\tuint32_t\n"));
+    }
+    return output;
+}
+
 fn resolve_type_alias(ty: &str) -> String {
     // Aliases match by bare name, so `&flight_entity::Uint8Array` must lose its path first or it
     // falls through to an opaque pointer to an unsized slice.
@@ -24348,17 +24449,7 @@ fn resolve_type_alias(ty: &str) -> String {
     {
         return resolved;
     }
-    let slice_aliases: &[(&str, &str)] = &[
-        ("Uint8Array", "[u8]"),
-        ("Int8Array", "[i8]"),
-        ("Uint16Array", "[u16]"),
-        ("Int16Array", "[i16]"),
-        ("Uint32Array", "[u32]"),
-        ("Int32Array", "[i32]"),
-        ("Float32Array", "[f32]"),
-        ("Float64Array", "[f64]"),
-    ];
-    for &(alias, resolved) in slice_aliases {
+    for &(alias, resolved) in TYPED_ARRAY_ALIASES {
         if let Some(rest) = ty.strip_prefix("Option<&mut ") {
             if let Some(inner) = rest.strip_suffix('>') {
                 if inner.trim() == alias {
@@ -24385,7 +24476,7 @@ fn resolve_type_alias(ty: &str) -> String {
         }
     }
 
-    for &(alias, resolved) in slice_aliases {
+    for &(alias, resolved) in TYPED_ARRAY_ALIASES {
         if let Some(rest) = ty.strip_prefix("Box<") {
             if let Some(inner) = rest.strip_suffix('>') {
                 if inner.trim() == alias {
@@ -24404,11 +24495,7 @@ fn resolve_type_alias(ty: &str) -> String {
 
     // A manifest is a plain list of descriptor Refs, so a borrowed one crosses as an array of
     // descriptor handles, the same Ref-slice form as any other `&[Ref<T>]` parameter.
-    let like_aliases: &[(&str, &str)] = &[
-        ("Scene3DLightsLike", "Scene3DLights"),
-        ("AssetManifest", "[Ref<AssetDescriptor>]"),
-    ];
-    for &(alias, resolved) in like_aliases {
+    for &(alias, resolved) in LIKE_ALIASES {
         if let Some(rest) = ty.strip_prefix("&mut ") {
             if rest.trim() == alias {
                 return format!("&mut {resolved}");
@@ -24421,58 +24508,7 @@ fn resolve_type_alias(ty: &str) -> String {
         }
     }
 
-    let clock_alias = "Arc<dyn Fn() -> f64 + Send + Sync>";
-    let aliases: &[(&str, &str)] = &[
-        ("Physics2DAbiObjectId", "u32"),
-        ("Physics3DAbiObjectId", "u32"),
-        ("Physics2DAbiWorldHandle", "u32"),
-        ("Physics3DAbiWorldHandle", "u32"),
-        ("SpatialObjectId", "i32"),
-        ("SourceId", "u64"),
-        ("Kind", "String"),
-        ("NetMethod", "String"),
-        ("AdjustmentRef", "Ref<dyn Adjustment>"),
-        ("AnimationPlayerRef", "Ref<AnimationPlayer>"),
-        ("AnimationStateMachineRef", "Ref<AnimationStateMachine>"),
-        ("CameraGuardStateRef", "Ref<CameraGuardState>"),
-        ("AnimationBlendTreeRef", "Ref<AnimationBlendTree>"),
-        ("DebugStateRef", "Ref<DebugState>"),
-        ("FlowGuardStateRef", "Ref<FlowGuardState>"),
-        ("InteractionInputSource", "Ref<InputManager>"),
-        ("LogStateRef", "Ref<LogState>"),
-        ("Node2DRef", "Ref<dyn Node2D>"),
-        ("Node3DRef", "Ref<dyn Node3D>"),
-        ("NodeRef", "Ref<dyn Node>"),
-        ("Physics2DContactRef", "Ref<Physics2DContact>"),
-        ("Physics3DColliderRef", "Ref<Physics3DCollider>"),
-        ("RigidBody3DRef", "Ref<RigidBody3D>"),
-        (
-            "Scene2DResourceFailureGuardStateRef",
-            "Ref<Scene2DResourceFailureGuardState>",
-        ),
-        ("ShapeBoundsStateRef", "Ref<ShapeBoundsState>"),
-        ("ShapeRuntimeRef", "Ref<ShapeRuntime>"),
-        ("Skeleton3DGuardStateRef", "Ref<Skeleton3DGuardState>"),
-        ("SocketGuardStateRef", "Ref<SocketGuardState>"),
-        ("StatechartGuardStateRef", "Ref<StatechartGuardState>"),
-        ("TimelineRef", "Ref<Timeline>"),
-        ("BitmapFontClock", clock_alias),
-        ("BitmapTextClock", clock_alias),
-        ("ClockProvider", clock_alias),
-        ("EasingFn", "Arc<dyn Fn(f32) -> f32 + Send + Sync>"),
-        ("GlyphAtlasClock", clock_alias),
-        ("MovieClipGuardClock", clock_alias),
-        ("NetClock", clock_alias),
-        ("NodeGuardClock", clock_alias),
-        ("Physics2DGuardClock", clock_alias),
-        ("Physics3DGuardClock", clock_alias),
-        ("Scene2DResourceFailureClock", clock_alias),
-        ("Scene3DResourceFailureClock", clock_alias),
-        ("Skeleton3DGuardClock", clock_alias),
-        ("TextGuardClock", clock_alias),
-        ("TextMarkupClock", clock_alias),
-    ];
-    for &(alias, resolved) in aliases {
+    for &(alias, resolved) in TYPE_ALIASES {
         if ty == alias {
             return resolved.to_string();
         }

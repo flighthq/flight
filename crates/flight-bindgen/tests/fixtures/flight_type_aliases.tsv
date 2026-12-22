@@ -1,0 +1,98 @@
+flight-type-aliases	1
+typed-array	Uint8Array	[u8]
+typed-array	Int8Array	[i8]
+typed-array	Uint16Array	[u16]
+typed-array	Int16Array	[i16]
+typed-array	Uint32Array	[u32]
+typed-array	Int32Array	[i32]
+typed-array	Float32Array	[f32]
+typed-array	Float64Array	[f64]
+like	Scene3DLightsLike	Scene3DLights
+like	AssetManifest	[Ref<AssetDescriptor>]
+type	Physics2DAbiObjectId	u32
+type	Physics3DAbiObjectId	u32
+type	Physics2DAbiWorldHandle	u32
+type	Physics3DAbiWorldHandle	u32
+type	SpatialObjectId	i32
+type	SourceId	u64
+type	Kind	String
+type	NetMethod	String
+type	AdjustmentRef	Ref<dyn Adjustment>
+type	AnimationPlayerRef	Ref<AnimationPlayer>
+type	AnimationStateMachineRef	Ref<AnimationStateMachine>
+type	CameraGuardStateRef	Ref<CameraGuardState>
+type	AnimationBlendTreeRef	Ref<AnimationBlendTree>
+type	DebugStateRef	Ref<DebugState>
+type	FlowGuardStateRef	Ref<FlowGuardState>
+type	InteractionInputSource	Ref<InputManager>
+type	LogStateRef	Ref<LogState>
+type	Node2DRef	Ref<dyn Node2D>
+type	Node3DRef	Ref<dyn Node3D>
+type	NodeRef	Ref<dyn Node>
+type	Physics2DContactRef	Ref<Physics2DContact>
+type	Physics3DColliderRef	Ref<Physics3DCollider>
+type	RigidBody3DRef	Ref<RigidBody3D>
+type	Scene2DResourceFailureGuardStateRef	Ref<Scene2DResourceFailureGuardState>
+type	ShapeBoundsStateRef	Ref<ShapeBoundsState>
+type	ShapeRuntimeRef	Ref<ShapeRuntime>
+type	Skeleton3DGuardStateRef	Ref<Skeleton3DGuardState>
+type	SocketGuardStateRef	Ref<SocketGuardState>
+type	StatechartGuardStateRef	Ref<StatechartGuardState>
+type	TimelineRef	Ref<Timeline>
+type	BitmapFontClock	Arc<dyn Fn() -> f64 + Send + Sync>
+type	BitmapTextClock	Arc<dyn Fn() -> f64 + Send + Sync>
+type	ClockProvider	Arc<dyn Fn() -> f64 + Send + Sync>
+type	EasingFn	Arc<dyn Fn(f32) -> f32 + Send + Sync>
+type	GlyphAtlasClock	Arc<dyn Fn() -> f64 + Send + Sync>
+type	MovieClipGuardClock	Arc<dyn Fn() -> f64 + Send + Sync>
+type	NetClock	Arc<dyn Fn() -> f64 + Send + Sync>
+type	NodeGuardClock	Arc<dyn Fn() -> f64 + Send + Sync>
+type	Physics2DGuardClock	Arc<dyn Fn() -> f64 + Send + Sync>
+type	Physics3DGuardClock	Arc<dyn Fn() -> f64 + Send + Sync>
+type	Scene2DResourceFailureClock	Arc<dyn Fn() -> f64 + Send + Sync>
+type	Scene3DResourceFailureClock	Arc<dyn Fn() -> f64 + Send + Sync>
+type	Skeleton3DGuardClock	Arc<dyn Fn() -> f64 + Send + Sync>
+type	TextGuardClock	Arc<dyn Fn() -> f64 + Send + Sync>
+type	TextMarkupClock	Arc<dyn Fn() -> f64 + Send + Sync>
+scalar	AppearanceFlags	i32
+scalar	BitmapFontFormatKind	Kind
+scalar	GltfComponentType	f64
+scalar	KeyCode	i32
+scalar	LottieLayerKind	i32
+scalar	ModifierKind	Kind
+scalar	ModifierSlot	Kind
+scalar	Payload	usize
+scalar	PbrUvSet	u32
+scalar	Physics2DAbiObjectId	u32
+scalar	Physics2DAbiWorldHandle	u32
+scalar	Physics3DAbiObjectId	u32
+scalar	Physics3DAbiWorldHandle	u32
+scalar	RenderSortKey	i32
+scalar	SourceId	u64
+scalar	SpatialObjectId	i32
+scalar	SpritesheetFormatKind	Kind
+scalar	StatusBarStyleEntryHandle	i32
+scalar	TextureAtlasFormatKind	Kind
+scalar	TextureSourceKind	Kind
+scalar	TilemapFormatKind	Kind
+callback	AnyInteractionSignalSlot	Arc<dyn Fn(&PointerEventData) + Send + Sync>
+callback	BitmapTextMissingGlyphGuard	Arc<dyn Fn(u32) + Send + Sync>
+callback	EntityRuntimeWriteCallback	Arc<dyn Fn(EntityRuntimeWriteSlot) + Send + Sync>
+callback	FileWatchListener	Arc<dyn Fn(&FileWatchEvent) + Send + Sync>
+callback	GltfDracoDecoder	Arc<dyn Fn(&ArrayBufferView, &Ref<Record<f64>>) -> Option<Ref<GltfDracoMesh>> + Send + Sync>
+callback	HitTestFunction	Arc<dyn Fn(&NodeRef, f64, f64) -> bool + Send + Sync>
+callback	HitTestPreciseFunction	Arc<dyn Fn(&NodeRef, f64, f64) -> i32 + Send + Sync>
+callback	InputRepeatCallback	Arc<dyn Fn() + Send + Sync>
+callback	InstancedMeshVisitor	Arc<dyn Fn(i32, &Ref<Matrix4>) + Send + Sync>
+callback	LayoutResolutionCallback	Arc<dyn Fn(&LayoutResolutionExplanation) + Send + Sync>
+callback	LogPredicate	Arc<dyn Fn(&LogEntry) -> bool + Send + Sync>
+callback	LogSerializer	Arc<dyn Fn(&HashMap<String, LogValue>) -> HashMap<String, LogValue> + Send + Sync>
+callback	Scene2DDocumentImporter	Arc<dyn Fn(&Uint8Array, &Scene2DDocumentImportContext) -> Option<Ref<Scene2DDocument>> + Send + Sync>
+callback	Scene2DDocumentImporterMatcher	Arc<dyn Fn(&Uint8Array, &Scene2DDocumentImportContext) -> bool + Send + Sync>
+callback	Scene3DGuardClock	Arc<dyn Fn() -> f64 + Send + Sync>
+callback	SignalSlot	Arc<dyn Fn(&T) + Send + Sync>
+callback	SpineBinaryParser	Arc<dyn Fn(&Uint8Array, Option<&mut Vec<ImportDiagnostic>>) -> Option<Skeleton2DImport> + Send + Sync>
+callback	TextInputCopyCallback	Arc<dyn Fn(&str) + Send + Sync>
+u8-enum	BitmapCompositeMode	uint32_t
+u8-enum	ImageChannel	uint32_t
+u8-enum	ViewportAlign	uint32_t

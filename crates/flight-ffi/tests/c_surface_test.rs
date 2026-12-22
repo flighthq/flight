@@ -172,3 +172,18 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
     }
     return functions;
 }
+
+#[test]
+fn the_binding_generator_resolves_the_published_type_aliases() {
+    // flight-bindgen's tests resolve Rust aliases against this committed copy of the published
+    // table; regenerate it from the build output when the C layer's aliases change.
+    let published =
+        std::fs::read_to_string(Path::new(env!("OUT_DIR")).join("flight_type_aliases.tsv"))
+            .unwrap();
+    let committed = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../flight-bindgen/tests/fixtures/flight_type_aliases.tsv"),
+    )
+    .unwrap();
+    assert_eq!(committed, published);
+}
