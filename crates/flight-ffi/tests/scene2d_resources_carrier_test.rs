@@ -32,7 +32,7 @@ fn scene2d_resource_callbacks_and_output_join_the_real_fixed_point() {
     ));
     for line in [
         "void * flight_create_scene2d_document_fetcher(void (*arg0)(void *, void *, size_t, void *, void *, void *), void * arg1, void (*arg2)(void *));",
-        "bool flight_complete_scene2d_document_fetch(void * arg0, void * arg1, size_t arg2);",
+        "bool flight_complete_scene2d_document_fetch(void * arg0, const uint8_t * arg1, size_t arg2);",
         "bool flight_fail_scene2d_document_fetch(void * arg0);",
         "bool flight_add_scene2d_document_slot(void * arg0, void * arg1);",
         "void * flight_create_scene2d_resources_output(void);",

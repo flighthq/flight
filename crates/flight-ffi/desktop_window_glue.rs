@@ -70,6 +70,11 @@ pub unsafe extern "C" fn flight_explain_native_window_feature(
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
 #[doc = "flight-ffi contract|Copies physical dimensions and display scale together. Requires all three output pointers. False leaves outputs unchanged."]
+#[doc = "flight-ffi lowering|param|window|handle|window"]
+#[doc = "flight-ffi lowering|param|width|out-values|width"]
+#[doc = "flight-ffi lowering|param|height|out-values|height"]
+#[doc = "flight-ffi lowering|param|display_scale|out-values|display_scale"]
+#[doc = "flight-ffi lowering|return|value"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_native_window_metrics(
     window: *const FfiNativeWindowHandle,

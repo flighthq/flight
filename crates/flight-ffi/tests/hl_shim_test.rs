@@ -191,11 +191,12 @@ fn hashlink_packs_every_signature_above_six_float_lanes_without_changing_the_c_a
 #[test]
 fn opaque_and_scalar_buffer_pointers_stay_bytes_carriers() {
     let (header, shim) = generated();
-    // An SDK handle, a scalar fixed-array output named `out`, and a scalar slice.
+    // An SDK handle, a scalar fixed-array output named `out`, and a read-only scalar slice, which C
+    // declares by its exact element while HashLink still carries it as bytes.
     for line in [
         "void flight_compute_rectangle_intersection(void * arg0, void * arg1, void * arg2);",
         "void flight_sample_color_lut(void * arg0, void * arg1, float arg2, float arg3, float arg4);",
-        "void * flight_read_abc_file(void * arg0, size_t arg1);",
+        "void * flight_read_abc_file(const uint8_t * arg0, size_t arg1);",
     ] {
         assert_line(&header, line);
     }
@@ -204,7 +205,7 @@ fn opaque_and_scalar_buffer_pointers_stay_bytes_carriers() {
         "DEFINE_PRIM(_VOID, flight_compute_rectangle_intersection, _BYTES _BYTES _BYTES);",
         "HL_PRIM void HL_NAME(flight_sample_color_lut)(vbyte * arg0, vbyte * arg1, float arg2, float arg3, float arg4) { flight_sample_color_lut((void *)arg0, (void *)arg1, (float)arg2, (float)arg3, (float)arg4); }",
         "DEFINE_PRIM(_VOID, flight_sample_color_lut, _BYTES _BYTES _F32 _F32 _F32);",
-        "HL_PRIM vbyte * HL_NAME(flight_read_abc_file)(vbyte * arg0, int arg1) { return (vbyte *)flight_read_abc_file((void *)arg0, (size_t)arg1); }",
+        "HL_PRIM vbyte * HL_NAME(flight_read_abc_file)(vbyte * arg0, int arg1) { return (vbyte *)flight_read_abc_file((const uint8_t *)arg0, (size_t)arg1); }",
         "DEFINE_PRIM(_BYTES, flight_read_abc_file, _BYTES _I32);",
     ] {
         assert_line(&shim, line);
@@ -559,10 +560,10 @@ fn owned_readers_and_effect_snapshots_have_exact_c_and_hashlink_shapes() {
     let (header, shim) = generated();
     for line in [
         "void flight_free_owned_byte_reader(void * arg0);",
-        "void * flight_create_byte_reader(void * arg0, size_t arg1, int64_t arg2);",
+        "void * flight_create_byte_reader(const uint8_t * arg0, size_t arg1, int64_t arg2);",
         "bool flight_has_byte_reader_bytes(void * arg0, size_t arg1);",
         "uint32_t flight_read_byte_reader_u24_big_endian(void * arg0);",
-        "void * flight_create_spine_binary_reader(void * arg0, size_t arg1);",
+        "void * flight_create_spine_binary_reader(const uint8_t * arg0, size_t arg1);",
         "char * flight_read_spine_binary_string(void * arg0);",
         "bool flight_is_spine_binary_reader_overrun(void * arg0);",
         "void * flight_get_effect_inputs(void * arg0);",
@@ -1100,11 +1101,11 @@ fn shared_arc_returns_lower_to_owned_inner_carriers() {
 fn slice_and_fixed_array_carriers_have_exact_c_and_hashlink_shapes() {
     let (header, shim) = generated();
     for line in [
-        "void * flight_create_clip_region_from_contours(const void * const * arg0, void * arg1, size_t arg2, uint32_t arg3);",
-        "void * flight_explain_clip_region_contours(const void * const * arg0, void * arg1, size_t arg2);",
-        "void flight_set_clip_region_to_contours(void * arg0, const void * const * arg1, void * arg2, size_t arg3, uint32_t arg4);",
-        "void flight_resolve_path_regions(void * arg0, void * arg1, const void * const * arg2, void * arg3, size_t arg4, uint32_t arg5);",
-        "void flight_write_path_boolean_contours(void * arg0, const void * const * arg1, void * arg2, size_t arg3);",
+        "void * flight_create_clip_region_from_contours(const void * const * arg0, const size_t * arg1, size_t arg2, uint32_t arg3);",
+        "void * flight_explain_clip_region_contours(const void * const * arg0, const size_t * arg1, size_t arg2);",
+        "void flight_set_clip_region_to_contours(void * arg0, const void * const * arg1, const size_t * arg2, size_t arg3, uint32_t arg4);",
+        "void flight_resolve_path_regions(void * arg0, void * arg1, const void * const * arg2, const size_t * arg3, size_t arg4, uint32_t arg5);",
+        "void flight_write_path_boolean_contours(void * arg0, const void * const * arg1, const size_t * arg2, size_t arg3);",
         "void * flight_merge_requirement_sets(const void * const * arg0, size_t arg1);",
         "void flight_destroy_power_keep_awake(const void * const * arg0, size_t arg1, void * arg2);",
         "void * flight_fuse_color_matrices(const void * const * arg0, size_t arg1);",
@@ -1198,16 +1199,17 @@ fn outcome_wrappers_lower_to_flags_and_result_handles() {
 #[test]
 fn typed_array_refs_share_buffers_through_handle_families() {
     let (header, shim) = generated();
-    for slug in ["float32_array", "uint8_array"] {
+    // The read-only input element crosses as its exact C scalar; the read target stays a buffer.
+    for (slug, element) in [("float32_array", "float"), ("uint8_array", "uint8_t")] {
         for line in [
-            format!("void * flight_create_{slug}_ref(void * arg0, size_t arg1);"),
+            format!("void * flight_create_{slug}_ref(const {element} * arg0, size_t arg1);"),
             format!("void flight_free_{slug}_ref(void * arg0);"),
             format!("size_t flight_get_{slug}_ref_length(void * arg0);"),
             format!(
                 "size_t flight_read_{slug}_ref(void * arg0, size_t arg1, void * arg2, size_t arg3);"
             ),
             format!(
-                "size_t flight_write_{slug}_ref(void * arg0, size_t arg1, void * arg2, size_t arg3);"
+                "size_t flight_write_{slug}_ref(void * arg0, size_t arg1, const {element} * arg2, size_t arg3);"
             ),
         ] {
             assert_line(&header, &line);
@@ -1274,7 +1276,7 @@ fn every_wrapper_requires_a_public_ts_export() {
     }
     // A named TS re-export and a star-chain TS re-export both remain admitted.
     for line in [
-        "void * flight_create_byte_reader(void * arg0, size_t arg1, int64_t arg2);",
+        "void * flight_create_byte_reader(const uint8_t * arg0, size_t arg1, int64_t arg2);",
         "bool flight_collect_svg_counts(void * arg0, const char * arg1);",
     ] {
         assert_line(&header, line);
@@ -1790,7 +1792,7 @@ fn registered_collectors_return_owned_ref_clones() {
         "char * flight_get_texture_atlas_region_map_key(void * arg0, size_t arg1);",
         "void * flight_get_texture_atlas_region_map_value(void * arg0, const char * arg1);",
         "void flight_free_texture_atlas_region_ref(void * arg0);",
-        "bool flight_collect_rive_core_type_counts(void * arg0, void * arg1, size_t arg2, void * arg3);",
+        "bool flight_collect_rive_core_type_counts(void * arg0, const uint8_t * arg1, size_t arg2, void * arg3);",
         "void * flight_create_u64_count_map(void);",
         "void flight_destroy_u64_count_map(void * arg0);",
         "void flight_clear_u64_count_map(void * arg0);",
@@ -2512,7 +2514,7 @@ fn kind_aliases_cross_as_c_text() {
     );
     assert_line(
         &header,
-        "char * flight_read_bitmap_font_format_kind(void * arg0, size_t arg1);",
+        "char * flight_read_bitmap_font_format_kind(const uint8_t * arg0, size_t arg1);",
     );
     assert_line(
         &wrappers,

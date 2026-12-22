@@ -36,7 +36,7 @@ fn bitmap_function_enums_use_validated_discriminants_and_reach_live_consumers() 
     assert!(!component_field_getter.contains("as *const u32"));
 
     for declaration in [
-        "void flight_composite_bitmap_pixels(void * arg0, void * arg1, size_t arg2, uint32_t arg3);",
+        "void flight_composite_bitmap_pixels(void * arg0, const uint8_t * arg1, size_t arg2, uint32_t arg3);",
         "void flight_composite_bitmap_region(void * arg0, void * arg1, uint32_t arg2);",
         "void flight_copy_bitmap_channel(void * arg0, uint32_t arg1, void * arg2, uint32_t arg3);",
         "uint8_t flight_get_bitmap_pixel_channel(void * arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3);",

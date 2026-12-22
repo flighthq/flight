@@ -14629,6 +14629,7 @@ fn generate_task_m_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> 
 #[doc = "flight-ffi lowering|param|sample|borrowed-callback|sample_fn,sample_ctx"]
 #[doc = "flight-ffi lowering|param|samples|value|samples"]
 #[doc = "flight-ffi lowering|return|owned-list"]
+#[doc = "flight-ffi lowering|typed-callback|sample_fn"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_build_particle_color_curve(
     sample_fn: extern "C" fn(*mut std::ffi::c_void, f32, *mut f32) -> bool,
@@ -23919,6 +23920,10 @@ pub unsafe extern "C" fn flight_vec_{slug}_push(handle: *mut FfiVecHandle<{elem_
         let get = if spec.enum_discriminant {
             format!(
                 r#"#[doc = "flight-ffi contract|Writes the checked enum discriminant at index to out. Returns false past the end, for NULL, or for another-family handle."]
+#[doc = "flight-ffi lowering|param|handle|list-handle|handle"]
+#[doc = "flight-ffi lowering|param|index|value|index"]
+#[doc = "flight-ffi lowering|param|out|out-values|out"]
+#[doc = "flight-ffi lowering|return|value"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_vec_{slug}_get(handle: *const FfiVecHandle<{elem_ty}>, index: usize, out: *mut u32) -> bool {{
     let Some(value) = (unsafe {{ ffi_vec_{slug}_values_ref(handle) }}).and_then(|values| return values.get(index)) else {{ return false; }};

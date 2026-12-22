@@ -1,6 +1,6 @@
 // Emit native artifacts from the exact Rust C ABI surface, including generated accessors/frees.
 // This belongs with flight-ffi, rather than a downstream Haxe-signature approximation.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::path::Path;
 use syn::visit::Visit;
@@ -495,42 +495,6 @@ fn scalar_pointer_c_type(ty: &Type) -> Option<String> {
     });
 }
 
-fn uses_typed_scalar_pointer(function: &str, parameter: &str) -> bool {
-    if function.starts_with("flight_vec_") && function.ends_with("_get") && parameter == "out" {
-        return true;
-    }
-    if function == "flight_get_native_window_metrics" {
-        return matches!(parameter, "width" | "height" | "display_scale");
-    }
-    if function == "flight_set_native_window_pixel_cursor" {
-        return parameter == "rgba";
-    }
-    return matches!(
-        (function, parameter),
-        (
-            "flight_detect_audio_mime_type"
-                | "flight_detect_font_format"
-                | "flight_detect_video_mime_type"
-                | "flight_write_file_atomic",
-            "data_ptr"
-        ) | (
-            "flight_explain_gl_mesh_geometry_uv_sets",
-            "requested_uv_sets_ptr"
-        ) | (
-            "flight_create_polyhedron_mesh_geometry",
-            "vertex_positions_ptr" | "face_indices_ptr"
-        ) | (
-            "flight_create_mesh_morph_target",
-            "position_deltas" | "normal_deltas" | "tangent_deltas"
-        ) | (
-            "flight_apply_node_2d_tween"
-                | "flight_create_node_2d_tween"
-                | "flight_create_node_2d_tween_stagger",
-            "values"
-        )
-    );
-}
-
 // flight-ffi returns a scalar tuple through trailing `out_0`, `out_1`, ... `*mut scalar` parameters.
 // C sees each as its exact scalar pointer (`size_t *` for `usize`). HashLink passes the elements
 // it can reference as `hl.Ref<T>` (`_REF`); that element set matches flight-bindgen's
@@ -806,6 +770,8 @@ fn get_param_ownership_notes(function: &syn::ItemFn) -> BTreeMap<String, String>
 struct FunctionLowering {
     params: BTreeMap<String, (String, String)>,
     ret: Option<String>,
+    // Callback parameters whose generator declares their scalar pointer arguments by exact type.
+    typed_callbacks: BTreeSet<String>,
 }
 
 fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
@@ -840,6 +806,9 @@ fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
                         function.sig.ident
                     );
                 }
+            }
+            ["typed-callback", c_name] => {
+                lowering.typed_callbacks.insert(c_name.to_string());
             }
             ["return", kind] => {
                 assert!(
@@ -1898,17 +1867,23 @@ typedef struct FlightCallerWgpuOptions {\n\
                 tuple_out_carrier(&parameter_name, &parameter.ty)
                     .unwrap_or_else(|| carrier(&parameter.ty))
             };
-            if uses_typed_scalar_pointer(&name, &parameter_name) {
-                ty.c = scalar_pointer_c_type(&parameter.ty)
-                    .unwrap_or_else(|| panic!("{name}.{parameter_name} must be a scalar pointer"));
+            // A scalar pointer keeps its exact C type when the caller hands it over read-only (an
+            // input array) or when its generator lowered it as an out value. A mutable scalar
+            // buffer stays `void *`: native bindings pass it as an untyped byte buffer.
+            if let Some(typed) = scalar_pointer_c_type(&parameter.ty)
+                && (typed.starts_with("const ")
+                    || lowering
+                        .params
+                        .get(&parameter_name)
+                        .is_some_and(|(kind, _)| kind == "out-values"))
+            {
+                ty.c = typed;
             }
             let arg = format!("arg{index}");
             let callback = callback_parameter(&parameter.ty);
-            let typed_scalar_pointers = matches!(
-                name.as_str(),
-                "flight_build_particle_color_curve"
-                    | "flight_register_sdl_service_audio_effect_processor"
-            );
+            // A callback C callers implement keeps its scalar pointer arguments typed only when its
+            // generator says so: retyping an existing callback breaks every implementation.
+            let typed_scalar_pointers = lowering.typed_callbacks.contains(&parameter_name);
             surface_params.push((
                 parameter_name.clone(),
                 callback.map_or_else(

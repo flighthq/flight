@@ -768,8 +768,8 @@ mod header {
             "bool flight_render_wgpu_environment_skybox(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, double arg3);",
             "bool flight_render_into_wgpu_render_texture(void * arg0, void * arg1, void (*arg2)(void *, FlightWgpuRenderPassHandle *), void * arg3, void * arg4);",
             "FlightWgpuRenderPassHandle * flight_begin_wgpu_effect_pass(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, int32_t arg3);",
-            "bool flight_end_wgpu_effect_pass(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, const void * const * arg3, size_t arg4);",
-            "bool flight_end_wgpu_effect_pass_to_target(FlightWgpuRenderPassHandle * arg0, void * arg1, void * arg2, const void * const * arg3, size_t arg4, void * arg5);",
+            "bool flight_end_wgpu_effect_pass(FlightWgpuRenderPassHandle * arg0, void * arg1, const uint32_t * arg2, const void * const * arg3, size_t arg4);",
+            "bool flight_end_wgpu_effect_pass_to_target(FlightWgpuRenderPassHandle * arg0, void * arg1, const uint32_t * arg2, const void * const * arg3, size_t arg4, void * arg5);",
         ];
         for prototype in prototypes {
             assert_eq!(HEADER.matches(prototype).count(), 1, "{prototype}");

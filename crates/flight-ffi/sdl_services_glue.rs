@@ -1169,6 +1169,8 @@ pub unsafe extern "C" fn flight_is_sdl_service_audio_effect_registered(
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL_SERVICES"]
 #[doc = "flight-ffi contract|Installs a native processor for future chains. NULL process_fn removes it. Optional update_fn runs at creation and each matching set with parameter floats, count, persistent scratch, scratch count and sample rate. Filter order is type/frequency/gain/q, delay damping/time/feedback/left/mix/right, reverb damping/decay/mix/pre-delay, compressor attack/knee/ratio/release/threshold, other descriptors empty. Each instance receives interleaved stereo floats, frame count, its own persistent zero-initialized scratch floats, scratch count (at most 1048576), and sample rate. Borrow pointers only for this call. Run in place without allocation, blocking or reentry. Keep callback code loaded through service destruction, including after replacement or removal."]
+#[doc = "flight-ffi lowering|typed-callback|process_fn"]
+#[doc = "flight-ffi lowering|typed-callback|update_fn"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_register_sdl_service_audio_effect_processor(
     host: *mut FfiSdlServiceHostHandle,
