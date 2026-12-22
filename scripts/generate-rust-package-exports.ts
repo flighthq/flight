@@ -2086,6 +2086,15 @@ export function canonicalizeGeneratedContractImports(existingTypescript: string,
   });
 }
 
+// A split-lane package hand-owns two star lanes the generated contract keeps re-exporting: the
+// `contract.<name>-types.ts` lane (the types-only project other packages reference) and the
+// `runtime.ts` barrel (the runtime project's values, which the published contract entry adds back).
+export function renderHandOwnedContractLanes(existingContract: string): string {
+  return [...existingContract.matchAll(/^export \* from '(\.\/(?:contract\.[\w-]+-types|runtime)\.ts)';$/gm)]
+    .map((match) => `export * from '${match[1]}';\n`)
+    .join('');
+}
+
 // Imports are part of a target-native module's symbol ownership record. During strict promotion the
 // Rust source replaces that implementation, but crate-local rust-only declarations may still be owned
 // by a transitional external TypeScript contract. Retain only imports the generated body references;

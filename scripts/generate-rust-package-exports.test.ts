@@ -32,6 +32,7 @@ import {
   hasTypeScriptNullableOptionFunctionBoundary,
   mergeRustExportNames,
   renderGeneratedImports,
+  renderHandOwnedContractLanes,
   renderPublicExports,
   renderReferencedConstants,
   renderReferencedExports,
@@ -1456,6 +1457,24 @@ describe('renderGeneratedImports', () => {
         "import { RequirementFacet } from './types.ts';\n\n",
       );
     }
+  });
+});
+
+describe('renderHandOwnedContractLanes', () => {
+  it('keeps the types lane and the runtime barrel of a split-lane contract', () => {
+    const existing = `// Generated from crates/flight-textinput/src/lib.rs by flight-compiler.
+
+export * from './contract.textinput-types.ts';
+export { focusTextInput } from './textInputManager.ts';
+export * from './runtime.ts';
+`;
+    expect(renderHandOwnedContractLanes(existing)).toBe(
+      "export * from './contract.textinput-types.ts';\nexport * from './runtime.ts';\n",
+    );
+  });
+  it('keeps no lane for a contract without hand-owned star exports', () => {
+    expect(renderHandOwnedContractLanes("export * from './other.ts';\nexport { a } from './a.ts';\n")).toBe('');
+    expect(renderHandOwnedContractLanes('')).toBe('');
   });
 });
 
