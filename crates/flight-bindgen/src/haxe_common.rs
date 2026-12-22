@@ -147,7 +147,7 @@ mod portable_module_tests {
         let mut surface = policy_surface(POLICY_HEADER, POLICY_HL, POLICY_DESCRIPTION);
         // The setter named like the field accessor is an SDK function with another shape.
         assert_eq!(
-            record_native_binding_policy(&policy_exports(), &mut surface),
+            evaluate_native_binding_policy(&policy_exports(), &mut surface),
             BTreeSet::from(["AudioBus.gain:set".to_string()])
         );
         // The status bool is the C layer's decision: the facade's Rust-shaped `Void` call does not fit.
@@ -189,7 +189,7 @@ mod portable_module_tests {
         let mut surface = policy_surface(&header, &hl, &description);
         // The getter lost its accessor shape too, so both directions are bound as never.
         assert_eq!(
-            record_native_binding_policy(&policy_exports(), &mut surface),
+            evaluate_native_binding_policy(&policy_exports(), &mut surface),
             BTreeSet::from([
                 "AudioBus.gain:get".to_string(),
                 "AudioBus.gain:set".to_string()
@@ -212,7 +212,7 @@ mod portable_module_tests {
     fn native_binding_policy_binds_an_accessor_as_never_only_while_its_symbol_lacks_the_shape() {
         let mut surface = policy_surface(POLICY_HEADER, POLICY_HL, POLICY_DESCRIPTION);
         assert_eq!(
-            record_native_binding_policy(&policy_exports(), &mut surface),
+            evaluate_native_binding_policy(&policy_exports(), &mut surface),
             BTreeSet::from(["AudioBus.gain:set".to_string()])
         );
         let regained_header = POLICY_HEADER.replace(
@@ -221,7 +221,7 @@ mod portable_module_tests {
         );
         let regained_hl = POLICY_HL.replace("_BYTES _BYTES _BYTES _F32", "_BYTES _F32");
         let mut surface = policy_surface(&regained_header, &regained_hl, POLICY_DESCRIPTION);
-        assert!(record_native_binding_policy(&policy_exports(), &mut surface).is_empty());
+        assert!(evaluate_native_binding_policy(&policy_exports(), &mut surface).is_empty());
     }
     #[test]
     fn a_retained_callback_extern_carries_the_described_release() {
@@ -256,7 +256,7 @@ mod portable_module_tests {
         };
         exports[0].fns.push(watch.clone());
         let mut surface = policy_surface(&header, &hl, &description);
-        record_native_binding_policy(&exports, &mut surface);
+        evaluate_native_binding_policy(&exports, &mut surface);
         // No reviewed table: the facade's two-carrier closure does not fit the three-carrier
         // extern, so the facade omits it, while the typed extern carries the release.
         assert!(surface.native_skips.contains("flight_watch_audio_bus"));
@@ -681,7 +681,7 @@ pub fn derive_method_name(fn_name: &str, type_name: &str) -> Option<String> {
 // backend. Those functions keep their typed externs; only the shared facade omits them. Returns the
 // struct field accessor directions bound as `never`: the accessor's symbol exists but its C
 // signature is not the `T get(handle)` / `T set(handle, T)` shape (an SDK function of that name).
-pub fn record_native_binding_policy(
+pub fn evaluate_native_binding_policy(
     exports: &[CrateExports],
     surface: &mut FfiSurface,
 ) -> BTreeSet<String> {

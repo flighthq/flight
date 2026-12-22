@@ -98,7 +98,7 @@ fn main() {
         .map(|dir| record_list::load_emitted_rust_functions(dir))
         .unwrap_or_default();
     if let Some(surface) = ffi_surface.as_mut() {
-        let never_accessors = haxe_common::record_native_binding_policy(&exports, surface);
+        let never_accessors = haxe_common::evaluate_native_binding_policy(&exports, surface);
         eprintln!(
             "native binding policy: {} functions without a native facade branch (their facade arguments do not cross as the described extern), {} field accessor directions bound as never",
             surface.native_skips.len(),

@@ -397,6 +397,21 @@ pub struct CrateExports {
     pub enums: Vec<ParsedEnum>,
 }
 
+#[derive(Debug, Default, PartialEq)]
+pub struct PublishedTypeAliases {
+    // Typed-array aliases (`Uint8Array`) and the scalar slice each names.
+    pub typed_array: Vec<(String, String)>,
+    // Borrowed structural inputs (`Scene3DLightsLike`) and the type each reads.
+    pub like: Vec<(String, String)>,
+    // Value aliases, including the admitted callback aliases, and their targets.
+    pub value: Vec<(String, String)>,
+    // The repr(u8) SDK enums the C function surface carries as direct uint32_t values, so their
+    // portable Haxe types are Int-backed like the repr(u32) inventory.
+    pub u8_enums: Vec<String>,
+}
+
+pub const TYPE_ALIASES_FILE: &str = "flight_type_aliases.tsv";
+
 pub fn is_scalar(ty: &str) -> bool {
     SCALARS.contains(&ty)
 }
@@ -432,6 +447,48 @@ pub fn is_ffi_incompatible(ty: &str) -> bool {
         || ty.contains('<')
         || ty.contains("::")
         || SKIP_TYPES.iter().any(|s| ty.contains(s))
+}
+
+fn is_lowered_u8_enum(name: &str) -> bool {
+    return load_published_type_aliases()
+        .is_some_and(|aliases| aliases.u8_enums.iter().any(|enum_name| enum_name == name));
+}
+
+// The published aliases: those flight-ffi wrote, or in tests the committed copy of them.
+fn load_published_type_aliases() -> Option<&'static PublishedTypeAliases> {
+    #[cfg(test)]
+    let _ = PUBLISHED_TYPE_ALIASES.get_or_init(|| {
+        return parse_published_type_aliases(include_str!(
+            "../tests/fixtures/flight_type_aliases.tsv"
+        ))
+        .unwrap();
+    });
+    return PUBLISHED_TYPE_ALIASES.get();
+}
+
+pub fn parse_published_type_aliases(text: &str) -> Result<PublishedTypeAliases, String> {
+    let mut lines = text.lines();
+    if lines.next() != Some("flight-type-aliases\t1") {
+        return Err("missing `flight-type-aliases\t1` header".to_string());
+    }
+    let mut aliases = PublishedTypeAliases::default();
+    for line in lines {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [kind, alias, resolved] = fields.as_slice() else {
+            return Err(format!("malformed alias row {line}"));
+        };
+        let entry = (alias.to_string(), resolved.to_string());
+        match *kind {
+            "typed-array" => aliases.typed_array.push(entry),
+            "like" => aliases.like.push(entry),
+            "type" | "callback" => aliases.value.push(entry),
+            "u8-enum" => aliases.u8_enums.push(entry.0),
+            // Scalar aliases are read from the scanned sources, the same definitions flight-ffi reads.
+            "scalar" => {}
+            other => return Err(format!("unknown alias kind {other}")),
+        }
+    }
+    return Ok(aliases);
 }
 
 // A synthesized free belongs to the crate that owns its type. Parsed structs and enums own their
@@ -498,68 +555,6 @@ fn relocate_synthesized_frees(
 #[cfg(test)]
 pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
     return scan_binding_crates(crates_dir, false);
-}
-
-#[derive(Debug, Default, PartialEq)]
-pub struct PublishedTypeAliases {
-    // Typed-array aliases (`Uint8Array`) and the scalar slice each names.
-    pub typed_array: Vec<(String, String)>,
-    // Borrowed structural inputs (`Scene3DLightsLike`) and the type each reads.
-    pub like: Vec<(String, String)>,
-    // Value aliases, including the admitted callback aliases, and their targets.
-    pub value: Vec<(String, String)>,
-    // The repr(u8) SDK enums the C function surface carries as direct uint32_t values, so their
-    // portable Haxe types are Int-backed like the repr(u32) inventory.
-    pub u8_enums: Vec<String>,
-}
-
-pub const TYPE_ALIASES_FILE: &str = "flight_type_aliases.tsv";
-
-pub fn parse_published_type_aliases(text: &str) -> Result<PublishedTypeAliases, String> {
-    let mut lines = text.lines();
-    if lines.next() != Some("flight-type-aliases\t1") {
-        return Err("missing `flight-type-aliases\t1` header".to_string());
-    }
-    let mut aliases = PublishedTypeAliases::default();
-    for line in lines {
-        let fields: Vec<&str> = line.split('\t').collect();
-        let [kind, alias, resolved] = fields.as_slice() else {
-            return Err(format!("malformed alias row {line}"));
-        };
-        let entry = (alias.to_string(), resolved.to_string());
-        match *kind {
-            "typed-array" => aliases.typed_array.push(entry),
-            "like" => aliases.like.push(entry),
-            "type" | "callback" => aliases.value.push(entry),
-            "u8-enum" => aliases.u8_enums.push(entry.0),
-            // Scalar aliases are read from the scanned sources, the same definitions flight-ffi reads.
-            "scalar" => {}
-            other => return Err(format!("unknown alias kind {other}")),
-        }
-    }
-    return Ok(aliases);
-}
-
-// The published aliases: those flight-ffi wrote, or in tests the committed copy of them.
-fn get_published_type_aliases() -> Option<&'static PublishedTypeAliases> {
-    #[cfg(test)]
-    let _ = PUBLISHED_TYPE_ALIASES.get_or_init(|| {
-        return parse_published_type_aliases(include_str!(
-            "../tests/fixtures/flight_type_aliases.tsv"
-        ))
-        .unwrap();
-    });
-    return PUBLISHED_TYPE_ALIASES.get();
-}
-
-fn is_lowered_u8_enum(name: &str) -> bool {
-    return get_published_type_aliases()
-        .is_some_and(|aliases| aliases.u8_enums.iter().any(|enum_name| enum_name == name));
-}
-
-/// Installs the aliases flight-ffi published; the first call wins.
-pub fn set_published_type_aliases(aliases: PublishedTypeAliases) {
-    let _ = PUBLISHED_TYPE_ALIASES.set(aliases);
 }
 
 pub fn scan_binding_crates(crates_dir: &Path, glsl: bool) -> Vec<CrateExports> {
@@ -755,6 +750,11 @@ pub fn scan_binding_crates(crates_dir: &Path, glsl: bool) -> Vec<CrateExports> {
     }
     relocate_synthesized_frees(&mut results, &declared_types);
     results
+}
+
+/// Installs the aliases flight-ffi published; the first call wins.
+pub fn set_published_type_aliases(aliases: PublishedTypeAliases) {
+    let _ = PUBLISHED_TYPE_ALIASES.set(aliases);
 }
 
 fn synthesized_free_type(function: &ParsedFn) -> Option<&str> {
@@ -1000,7 +1000,7 @@ fn resolve_type_alias(ty: &str) -> String {
     let resolved = substitute_scalar_aliases(ty);
     let ty = resolved.as_str();
     let empty = PublishedTypeAliases::default();
-    let published = get_published_type_aliases().unwrap_or(&empty);
+    let published = load_published_type_aliases().unwrap_or(&empty);
     for (alias, resolved) in &published.typed_array {
         if let Some(rest) = ty.strip_prefix("Option<&mut ") {
             if let Some(inner) = rest.strip_suffix('>') {

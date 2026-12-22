@@ -884,7 +884,7 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
         };
         // The described release does not fit the facade's two-carrier closure, so the function has
         // no native facade branch and no partial typed module binding.
-        crate::haxe_common::record_native_binding_policy(&exports, &mut surface);
+        crate::haxe_common::evaluate_native_binding_policy(&exports, &mut surface);
         assert!(surface.native_skips.contains("flight_watch_audio_volume"));
         crate::haxe_hl::generate(&exports, &directory, &BTreeMap::new(), Some(&surface));
         crate::haxe_cpp::generate(&exports, &directory, Some(&surface));
