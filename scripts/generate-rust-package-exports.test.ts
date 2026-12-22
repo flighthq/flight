@@ -31,6 +31,7 @@ import {
   hasRustSiblingGenerationSemantics,
   hasTypeScriptNullableOptionFunctionBoundary,
   mergeRustExportNames,
+  omitContractValuesInRuntimeLane,
   renderGeneratedImports,
   renderHandOwnedContractLanes,
   renderPublicExports,
@@ -1370,6 +1371,32 @@ describe('resolveCrateExportSymbols', () => {
     const unqualified = resolveCrateExportSymbols('', 'user.ts', owners);
     expect(unqualified.has('LIMIT')).toBe(false);
     expect(resolveCrateExportSymbols('use crate::beta::LIMIT;\n', 'alpha.ts', owners).has('LIMIT')).toBe(false);
+  });
+});
+
+describe('omitContractValuesInRuntimeLane', () => {
+  it('leaves out values the runtime barrel re-exports from the same module and keeps the rest', () => {
+    const runtime = `export {
+  focusTextInput,
+  blurTextInput,
+} from './textInputManager.ts';
+export { hasTextInput } from './textInput.ts';
+`;
+    const contract = [
+      "export { blurTextInput, focusTextInput } from './textInputManager.ts';",
+      "export { enableTextInput, hasTextInput } from './textInput.ts';",
+      "export { focusTextInput } from './other.ts';",
+      "export type { TextInputManager } from './types.ts';",
+      '',
+    ].join('\n');
+    expect(omitContractValuesInRuntimeLane(contract, runtime)).toBe(
+      [
+        "export { enableTextInput } from './textInput.ts';",
+        "export { focusTextInput } from './other.ts';",
+        "export type { TextInputManager } from './types.ts';",
+        '',
+      ].join('\n'),
+    );
   });
 });
 

@@ -39,6 +39,7 @@ import {
   resolveExternalContractExports,
   renderGeneratedImports,
   renderHandOwnedContractLanes,
+  omitContractValuesInRuntimeLane,
   dependencyAliasArguments,
   mergeRustExportNames,
   renderPublicExports,
@@ -714,11 +715,15 @@ try {
 
     if (rootMode === 'generate') {
       const existingContract = existsSync(packageContractPath) ? readFileSync(packageContractPath, 'utf8') : '';
+      const handOwnedLanes = renderHandOwnedContractLanes(existingContract);
+      const runtimeLanePath = join(packageSourceRoot, 'runtime.ts');
+      const generatedContract = contractExports(crateRoot, modules, symbolModules, symbols) + externalExports.output;
       writeGenerated(
         join(stagingSourceRoot, 'contract.ts'),
-        renderHandOwnedContractLanes(existingContract) +
-          contractExports(crateRoot, modules, symbolModules, symbols) +
-          externalExports.output,
+        handOwnedLanes +
+          (handOwnedLanes.includes("'./runtime.ts'") && existsSync(runtimeLanePath)
+            ? omitContractValuesInRuntimeLane(generatedContract, readFileSync(runtimeLanePath, 'utf8'))
+            : generatedContract),
         rootRustPath,
       );
       writeGenerated(

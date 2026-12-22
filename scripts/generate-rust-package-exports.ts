@@ -2086,6 +2086,23 @@ export function canonicalizeGeneratedContractImports(existingTypescript: string,
   });
 }
 
+// A split-lane contract reaches its runtime values through the hand-owned `runtime.ts` barrel, so a
+// generated value re-export that barrel already makes from the same module is left out rather than
+// repeated. Values the barrel does not carry stay explicit, so a stale barrel cannot hide an export.
+export function omitContractValuesInRuntimeLane(contract: string, runtimeLane: string): string {
+  const laneValues = new Set<string>();
+  for (const match of runtimeLane.matchAll(/^export \{([^}]*)\} from '([^']+)';$/gm)) {
+    for (const name of match[1].split(',')) {
+      const trimmed = name.trim();
+      if (trimmed !== '') laneValues.add(`${match[2]}#${trimmed}`);
+    }
+  }
+  return contract.replace(/^export \{ ([^}]*) \} from '([^']+)';\n/gm, (line, names: string, module: string) => {
+    const kept = names.split(', ').filter((name) => !laneValues.has(`${module}#${name}`));
+    return kept.length === 0 ? '' : `export { ${kept.join(', ')} } from '${module}';\n`;
+  });
+}
+
 // A split-lane package hand-owns two star lanes the generated contract keeps re-exporting: the
 // `contract.<name>-types.ts` lane (the types-only project other packages reference) and the
 // `runtime.ts` barrel (the runtime project's values, which the published contract entry adds back).
