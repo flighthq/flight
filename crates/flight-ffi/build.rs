@@ -67,6 +67,9 @@ static FIELD_ENUMS: OnceLock<BTreeMap<String, KnownEnum>> = OnceLock::new();
 // ABI. The generator accepts them by u32, validates against every declared variant, then calls the
 // SDK with the real enum. Admission is exact so a new repr(u8) enum cannot silently widen the ABI.
 const LOWERED_U8_PARAM_ENUMS: &[&str] = &["BitmapCompositeMode", "ImageChannel", "ViewportAlign"];
+// Optional field accessors the struct pass declined, as `<owner>\t<field>\t<symbol>\t<reason>`
+// rows published in `flight_field_accessors.tsv`.
+static OMITTED_FIELD_ACCESSORS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 // Field-enum accessors, held back from their struct's output so they join the C surface only when
 // the struct itself is reachable (like record-list element accessors).
 static FIELD_ENUM_ACCESSORS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
@@ -7178,6 +7181,20 @@ pub fn generate(config: GenerateConfig) {
     )
     .unwrap();
     fs::write(out_dir.join("flight_scan_crates.tsv"), render_scan_crates()).unwrap();
+    let mut omitted_field_accessors = OMITTED_FIELD_ACCESSORS.lock().unwrap().clone();
+    omitted_field_accessors.sort();
+    omitted_field_accessors.dedup();
+    fs::write(
+        out_dir.join("flight_field_accessors.tsv"),
+        format!(
+            "flight-field-accessors\t1\n{}",
+            omitted_field_accessors
+                .iter()
+                .map(|row| format!("omitted\t{row}\n"))
+                .collect::<String>()
+        ),
+    )
+    .unwrap();
     fs::write(
         out_dir.join("ffi_root_census.tsv"),
         root_census::render_census(&census_rows),
@@ -11861,7 +11878,22 @@ fn generate_field_accessors(
                 &field.name,
                 &field.ty,
             ) {
-                if !is_read_only_writer(struct_name, &name) && seen_names.insert(name.clone()) {
+                // An accessor this pass declines is published with the reason, so a binding
+                // generator leaves the partial family raw instead of guessing why it is partial.
+                let omitted = if is_read_only_writer(struct_name, &name) {
+                    Some("read-only-record")
+                } else if seen_names.contains(&name) {
+                    Some("name-taken")
+                } else {
+                    None
+                };
+                if let Some(reason) = omitted {
+                    OMITTED_FIELD_ACCESSORS
+                        .lock()
+                        .unwrap()
+                        .push(format!("{struct_name}\t{}\t{name}\t{reason}", field.name));
+                }
+                if omitted.is_none() && seen_names.insert(name.clone()) {
                     if field_enum {
                         FIELD_ENUM_ACCESSORS.lock().unwrap().push((name, code));
                     } else {
