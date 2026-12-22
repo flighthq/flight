@@ -261,25 +261,38 @@ pub fn explain_scale9_shape_paint(
 ) -> Scale9ShapePaintExplanation {
     let guard = state.read().unwrap();
     let mut explanation = Scale9ShapePaintExplanation::default();
+    let regions = match (mapper.grid, guard.scale9_paint_split.is_some()) {
+        (Some(grid), true) => Some(create_scale9_paint_regions(mapper, &grid)),
+        _ => None,
+    };
     let mut has_paint = false;
     let mut index = 0;
     while index + 1 < commands.len() {
         let key = commands[index].as_str().unwrap_or("");
-        let registered = guard
+        let end = command_end(commands, index);
+        let handler = guard
             .scale9_paint_commands
             .iter()
-            .any(|(entry, _)| entry == key);
-        if registered || SCALE9_SHAPE_PAINT_KEYS.contains(&key) {
+            .find(|(entry, _)| entry == key)
+            .map(|(_, handler)| handler.clone());
+        if handler.is_some() || SCALE9_SHAPE_PAINT_KEYS.contains(&key) {
             has_paint = true;
-            if !registered && !explanation.unmapped_paint_keys.iter().any(|k| k == key) {
+            if handler.is_none() && !explanation.unmapped_paint_keys.iter().any(|k| k == key) {
                 explanation.unmapped_paint_keys.push(key.to_string());
             }
+            if let (Some(regions), Some(handler)) = (&regions, &handler)
+                && !explanation.refused_paint_keys.iter().any(|k| k == key)
+                && is_scale9_stroke_refused(&commands[index..end], regions, handler)
+            {
+                explanation.refused_paint_keys.push(key.to_string());
+            }
         }
-        index += 2 + commands[index + 1].as_number().unwrap_or(0.0) as usize;
+        index = end;
     }
     explanation.missing_grid = has_paint && mapper.grid.is_none();
     explanation.missing_split = has_paint && guard.scale9_paint_split.is_none();
     explanation.complete = explanation.unmapped_paint_keys.is_empty()
+        && explanation.refused_paint_keys.is_empty()
         && !explanation.missing_grid
         && !explanation.missing_split;
     return explanation;
@@ -333,6 +346,40 @@ fn is_line_key(key: &str) -> bool {
 
 // Splits each fill group under a registered fill paint; strokes over it are drawn afterwards from
 // the unsplit geometry.
+// Whether `line` is a radial gradient stroke whose paint some region composes into a matrix that is
+// not a similarity, so a stroke cannot draw it: a stroke's paint shares its pen's transform.
+fn is_radial_stroke_stretched(
+    line: &[ShapeCommandToken],
+    regions: &[Scale9PaintRegion],
+    handler: &Scale9ShapePaintRemap,
+) -> bool {
+    let text = |index: usize| line.get(index).and_then(|token| token.as_str());
+    if text(0) != Some("lineGradientStyle") || text(3) != Some("radial") {
+        return false;
+    }
+    return regions.iter().any(|region| {
+        let mut paint = line.to_vec();
+        handler(&mut paint, 2, &region.transform);
+        return paint
+            .get(6)
+            .and_then(|token| token.as_matrix())
+            .is_some_and(|matrix| !is_similarity_matrix(matrix));
+    });
+}
+
+// Whether the definition cannot be drawn for `line`: a stretched radial gradient stroke whose width
+// the renderer resolves after mapping (any line scale mode but normal), so no outline of the right
+// width can be built here. Such a stroke is refused, left out of the mapped stream, and reported by
+// `explain_scale9_shape_paint`.
+fn is_scale9_stroke_refused(
+    line: &[ShapeCommandToken],
+    regions: &[Scale9PaintRegion],
+    handler: &Scale9ShapePaintRemap,
+) -> bool {
+    return line.get(11).and_then(|token| token.as_str()) != Some("normal")
+        && is_radial_stroke_stretched(line, regions, handler);
+}
+
 fn is_similarity_matrix(m: &Matrix) -> bool {
     let epsilon = 1e-9
         * m.a
@@ -450,18 +497,7 @@ fn radial_stroke_outline(
             .and_then(|token| token.as_str())
             .unwrap_or("")
     };
-    if text(0) != "lineGradientStyle" || text(3) != "radial" || text(11) != "normal" {
-        return None;
-    }
-    let stretched = regions.iter().any(|region| {
-        let mut paint = line.to_vec();
-        handler(&mut paint, 2, &region.transform);
-        return paint
-            .get(6)
-            .and_then(|token| token.as_matrix())
-            .is_some_and(|matrix| !is_similarity_matrix(matrix));
-    });
-    if !stretched {
+    if text(11) != "normal" || !is_radial_stroke_stretched(line, regions, handler) {
         return None;
     }
     let map = |x: f64, y: f64| ((mapper.map_x)(x), (mapper.map_y)(y));
@@ -732,7 +768,11 @@ fn split_line_paint(
             out.extend(command("endFill", Vec::new()));
         }
         let outline = radial_stroke_outline(&line_tokens, &contours, mapper, regions, &handler);
+        let refused = is_scale9_stroke_refused(&line_tokens, regions, &handler);
         for region in regions {
+            if refused {
+                break;
+            }
             if let Some(outline) = &outline {
                 push_radial_stroke_outline_piece(out, &line_tokens, outline, region, &handler);
                 continue;

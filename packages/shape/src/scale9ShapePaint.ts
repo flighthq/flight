@@ -32,24 +32,38 @@ export function explainScale9ShapePaint(
   mapper: Readonly<Scale9Mapper>,
 ): Scale9ShapePaintExplanation {
   const handlers = getScale9ShapePaintCommands();
+  const grid = mapper.grid ?? null;
+  const splits = grid !== null && hasScale9ShapePaintSplit();
+  const regions = splits ? createScale9PaintRegions(mapper, grid.x, grid.y, grid.width, grid.height) : null;
+  const refusedPaintKeys: string[] = [];
   const unmappedPaintKeys: string[] = [];
   let hasPaint = false;
   let index = 0;
   while (index + 1 < commands.length) {
     const key = commands[index] as string;
-    const registered = handlers.has(key);
-    if (registered || SCALE9_SHAPE_PAINT_KEYS.includes(key)) {
+    const end = getCommandEnd(commands, index);
+    const handler = handlers.get(key);
+    if (handler !== undefined || SCALE9_SHAPE_PAINT_KEYS.includes(key)) {
       hasPaint = true;
-      if (!registered && !unmappedPaintKeys.includes(key)) unmappedPaintKeys.push(key);
+      if (handler === undefined && !unmappedPaintKeys.includes(key)) unmappedPaintKeys.push(key);
+      if (
+        regions !== null &&
+        handler !== undefined &&
+        !refusedPaintKeys.includes(key) &&
+        isScale9StrokeRefused(commands.slice(index, end), regions, handler)
+      ) {
+        refusedPaintKeys.push(key);
+      }
     }
-    index += 2 + (commands[index + 1] as number);
+    index = end;
   }
-  const missingGrid = hasPaint && (mapper.grid ?? null) === null;
+  const missingGrid = hasPaint && grid === null;
   const missingSplit = hasPaint && !hasScale9ShapePaintSplit();
   return {
-    complete: unmappedPaintKeys.length === 0 && !missingGrid && !missingSplit,
+    complete: unmappedPaintKeys.length === 0 && refusedPaintKeys.length === 0 && !missingGrid && !missingSplit,
     missingGrid,
     missingSplit,
+    refusedPaintKeys,
     unmappedPaintKeys,
   };
 }
@@ -222,15 +236,7 @@ function getRadialStrokeOutline(
   handler: Scale9ShapePaintRemap,
 ): number[][] | null {
   const grid = mapper.grid ?? null;
-  if (grid === null || line[0] !== 'lineGradientStyle' || line[3] !== 'radial' || line[11] !== 'normal') return null;
-  let stretched = false;
-  for (const region of regions) {
-    const paint = line.slice();
-    handler(paint, 2, region.transform);
-    const m = paint[6] as Matrix | null;
-    if (m !== null && typeof m === 'object' && !isSimilarityMatrix(m)) stretched = true;
-  }
-  if (!stretched) return null;
+  if (grid === null || line[11] !== 'normal' || !isRadialStrokeStretched(line, regions, handler)) return null;
   const cutsX = [grid.x, grid.x + grid.width];
   const cutsY = [grid.y, grid.y + grid.height];
   const open = createPath();
@@ -277,6 +283,35 @@ function getRadialStrokeOutline(
     outline.push(contour);
   }
   return outline;
+}
+
+// Whether `line` is a radial gradient stroke whose paint some region composes into a matrix that is not
+// a similarity, so a stroke cannot draw it: a stroke's paint shares its pen's transform.
+function isRadialStrokeStretched(
+  line: readonly ShapeCommandToken[],
+  regions: readonly Scale9PaintRegion[],
+  handler: Scale9ShapePaintRemap,
+): boolean {
+  if (line[0] !== 'lineGradientStyle' || line[3] !== 'radial') return false;
+  for (const region of regions) {
+    const paint = line.slice();
+    handler(paint, 2, region.transform);
+    const m = paint[6] as Matrix | null;
+    if (m !== null && typeof m === 'object' && !isSimilarityMatrix(m)) return true;
+  }
+  return false;
+}
+
+// Whether the definition cannot be drawn for `line`: a stretched radial gradient stroke whose width the
+// renderer resolves after mapping (any line scale mode but normal), so no outline of the right width can
+// be built here. Such a stroke is refused, left out of the mapped stream, and reported by
+// `explainScale9ShapePaint`.
+function isScale9StrokeRefused(
+  line: readonly ShapeCommandToken[],
+  regions: readonly Scale9PaintRegion[],
+  handler: Scale9ShapePaintRemap,
+): boolean {
+  return line[11] !== 'normal' && isRadialStrokeStretched(line, regions, handler);
 }
 
 function isSimilarityMatrix(m: Readonly<Matrix>): boolean {
@@ -602,7 +637,9 @@ function splitLinePaint(
       pushCommand(out, 'endFill', []);
     }
     const outline = getRadialStrokeOutline(line, contours, mapper, regions, handler);
+    const refused = isScale9StrokeRefused(line, regions, handler);
     for (const region of regions) {
+      if (refused) break;
       if (outline !== null) {
         pushRadialStrokeOutlinePiece(out, line, outline, region, handler);
         continue;

@@ -21,6 +21,8 @@ afterEach(() => {
   disableScale9ShapePaintGuards();
   unregisterScale9ShapePaintCommand('beginGradientFill');
   unregisterScale9ShapePaintCommand('beginTextureFill');
+  unregisterScale9ShapePaintCommand('lineGradientStyle');
+  unregisterScale9ShapePaintCommand('lineTextureStyle');
 });
 
 describe('areScale9ShapePaintGuardsEnabled', () => {
@@ -54,6 +56,18 @@ describe('enableScale9ShapePaintGuards', () => {
       expect(entry.channel).toBe('shape');
       expect(String((entry.data as Record<string, unknown>).message)).toContain('explainScale9ShapePaint');
     }
+  });
+
+  it('names a refused radial stroke once and points to the explanation query', () => {
+    registerScale9ShapePaintCommands();
+    enableScale9ShapePaintGuards(logState, 0);
+    const entries = captureLog(() => {
+      mapRadialOutline('none');
+      mapRadialOutline('none');
+    });
+    expect(entries.map((entry) => (entry.data as Record<string, unknown>).refusedPaint)).toEqual(['lineGradientStyle']);
+    expect(String((entries[0].data as Record<string, unknown>).message)).toContain('explainScale9ShapePaint');
+    expect(captureLog(() => mapRadialOutline('normal'))).toHaveLength(0);
   });
 
   it('stays silent once paint is registered', () => {
@@ -91,6 +105,39 @@ function mapPanel(): void {
     100,
     'endFill',
     0,
+  ];
+  const mapper = createShapeScale9MapperFromGrid(
+    { x: 0, y: 0, width: 100, height: 100 },
+    { x: 20, y: 20, width: 60, height: 60 },
+    4,
+    2,
+  )!;
+  mapScale9ShapeCommands([], source, mapper);
+}
+
+function mapRadialOutline(scaleMode: string): void {
+  const source: ShapeCommandToken[] = [
+    'lineGradientStyle',
+    13,
+    3,
+    'radial',
+    [0x000000ff, 0xffffffff],
+    [0, 255],
+    null,
+    'pad',
+    'rgb',
+    0,
+    false,
+    scaleMode,
+    'none',
+    'round',
+    3,
+    'drawRectangle',
+    4,
+    0,
+    0,
+    100,
+    100,
   ];
   const mapper = createShapeScale9MapperFromGrid(
     { x: 0, y: 0, width: 100, height: 100 },

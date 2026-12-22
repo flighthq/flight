@@ -7,6 +7,13 @@ use flight_shape::contract::*;
 
 use crate::support::*;
 
+// The same panel laid out at its natural size, so no region stretches.
+fn unstretched_mapper() -> ShapeScale9Mapper {
+    let bounds = create_rectangle(0., 0., 100., 100.);
+    let grid = create_rectangle(20., 20., 60., 60.);
+    return create_shape_scale9_mapper_from_grid(&bounds, &grid, 1., 1.).unwrap();
+}
+
 // A 100 by 100 panel with a 20-unit border, laid out four times wider and twice as tall.
 fn panel_mapper() -> ShapeScale9Mapper {
     let bounds = create_rectangle(0., 0., 100., 100.);
@@ -34,6 +41,14 @@ fn gradient_outline(paint: &Matrix) -> Vec<ShapeCommandToken> {
 }
 
 fn gradient_outline_of(paint: &Matrix, gradient_type: &str) -> Vec<ShapeCommandToken> {
+    return gradient_outline_scaled(paint, gradient_type, "normal");
+}
+
+fn gradient_outline_scaled(
+    paint: &Matrix,
+    gradient_type: &str,
+    scale_mode: &str,
+) -> Vec<ShapeCommandToken> {
     return stream(&[
         (
             "lineGradientStyle",
@@ -47,7 +62,7 @@ fn gradient_outline_of(paint: &Matrix, gradient_type: &str) -> Vec<ShapeCommandT
                 string("rgb"),
                 number(0.0),
                 ShapeCommandToken::Boolean(false),
-                string("normal"),
+                string(scale_mode),
                 string("none"),
                 string("miter"),
                 number(3.0),
@@ -140,6 +155,26 @@ mod explain_scale9_shape_paint {
         assert!(explanation.missing_split);
         assert!(!explanation.missing_grid);
         assert_eq!(explanation.unmapped_paint_keys, ["beginGradientFill"]);
+        assert!(explanation.refused_paint_keys.is_empty());
+    }
+
+    #[test]
+    fn refuses_a_stretched_radial_stroke_at_any_line_scale_mode_but_normal() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let paint = matrix(0.05, 0.0, 0.0, 0.05, 40.0, 60.0);
+        let explain = |gradient_type: &str, scale_mode: &str, mapper: &ShapeScale9Mapper| {
+            let source = gradient_outline_scaled(&paint, gradient_type, scale_mode);
+            return explain_scale9_shape_paint(&source, mapper, &state);
+        };
+        for scale_mode in ["none", "horizontal", "vertical"] {
+            let explanation = explain("radial", scale_mode, &panel_mapper());
+            assert_eq!(explanation.refused_paint_keys, ["lineGradientStyle"]);
+            assert!(!explanation.complete);
+        }
+        assert!(explain("radial", "normal", &panel_mapper()).complete);
+        assert!(explain("linear", "none", &panel_mapper()).complete);
+        assert!(explain("radial", "none", &unstretched_mapper()).complete);
     }
 
     #[test]
@@ -344,12 +379,38 @@ mod map_scale9_shape_commands_with_paint {
     }
 
     #[test]
+    fn leaves_a_refused_radial_stroke_out_and_still_fills_under_it() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let paint = matrix(0.05, 0.0, 0.0, 0.05, 40.0, 60.0);
+        let mut source = stream(&[("beginFill", vec![number(4294967295.0)])]);
+        source.extend(gradient_outline_scaled(&paint, "radial", "none"));
+        source.extend(stream(&[("endFill", vec![])]));
+        let keys = keys_of(&map(&source, &panel_mapper(), &state));
+        // The authored style and its restore remain; no region strokes or fills the refused stroke.
+        assert_eq!(
+            keys.iter()
+                .filter(|key| *key == "lineGradientStyle")
+                .count(),
+            2
+        );
+        assert!(
+            !keys
+                .iter()
+                .any(|key| key == "beginGradientFill" || key == "drawPath")
+        );
+        let rectangle = keys.iter().position(|key| key == "drawRectangle").unwrap();
+        assert_eq!(
+            keys[rectangle - 1..rectangle + 2],
+            ["endStroke", "drawRectangle", "endFill"]
+        );
+    }
+
+    #[test]
     fn strokes_a_radial_gradient_under_a_layout_that_does_not_stretch_it() {
         let state = create_shape_bounds_state();
         register_scale9_shape_paint_commands(&state);
-        let bounds = create_rectangle(0., 0., 100., 100.);
-        let grid = create_rectangle(20., 20., 60., 60.);
-        let mapper = create_shape_scale9_mapper_from_grid(&bounds, &grid, 1., 1.).unwrap();
+        let mapper = unstretched_mapper();
         let paint = matrix(0.05, 0.0, 0.0, 0.05, 40.0, 60.0);
         let keys = keys_of(&map(
             &gradient_outline_of(&paint, "radial"),

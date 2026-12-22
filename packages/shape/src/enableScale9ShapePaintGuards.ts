@@ -14,8 +14,8 @@ export function disableScale9ShapePaintGuards(): void {
   _enabled = false;
 }
 
-// Installs opt-in unmapped-paint diagnostics: each paint a nine-slice mapping leaves unmapped warns
-// once, naming its key. The mapper stays logger-free; an application that omits this module sheds
+// Installs opt-in unmapped-paint diagnostics: each paint a nine-slice mapping leaves unmapped or refuses
+// warns once, naming its key. The mapper stays logger-free; an application that omits this module sheds
 // @flighthq/log and every byte of the warning text. Warnings go to the caller-owned `logState`,
 // stamped with `nowMs`, the caller's clock reading at enable.
 export function enableScale9ShapePaintGuards(logState: LogState, nowMs: number): void {
@@ -35,8 +35,25 @@ export function enableScale9ShapePaintGuards(logState: LogState, nowMs: number):
     for (const key of explanation.unmappedPaintKeys) {
       warnOnUnmappedScale9ShapePaint(logState, nowMs, key, 'it has no registered nine-slice paint handler');
     }
+    for (const key of explanation.refusedPaintKeys) {
+      warnOnRefusedScale9ShapePaint(logState, nowMs, key);
+    }
   });
   _enabled = true;
+}
+
+function warnOnRefusedScale9ShapePaint(logState: LogState, nowMs: number, key: string): void {
+  logOnce(
+    logState,
+    nowMs,
+    `shape:scale9-paint-refused:${key}`,
+    LogLevel.Warn,
+    {
+      message: `Nine-slice paint is refused ('${key}'): a radial gradient stroke stretched unevenly by the grid can only be drawn at line scale mode 'normal', so it is left out. Call explainScale9ShapePaint to inspect the stream.`,
+      refusedPaint: key,
+    },
+    'shape',
+  );
 }
 
 function warnOnUnmappedScale9ShapePaint(logState: LogState, nowMs: number, reasonKey: string, reason: string): void {

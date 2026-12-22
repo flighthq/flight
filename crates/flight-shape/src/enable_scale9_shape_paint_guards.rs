@@ -25,7 +25,7 @@ pub fn disable_scale9_shape_paint_guards(state: &ShapeBoundsStateRef) {
 }
 
 /// Installs the unmapped-paint guard with injected log state and time (TS
-/// `enableScale9ShapePaintGuards`): each paint left unmapped warns once, naming its key.
+/// `enableScale9ShapePaintGuards`): each paint left unmapped or refused warns once, naming its key.
 // flight-lint: allow(conform-params) D5: caller-owned LogState and injected now_ms replace the hidden singleton and clock
 pub fn enable_scale9_shape_paint_guards(
     state: &ShapeBoundsStateRef,
@@ -64,8 +64,35 @@ pub fn enable_scale9_shape_paint_guards(
                         "it has no registered nine-slice paint handler",
                     );
                 }
+                for key in &explanation.refused_paint_keys {
+                    warn_on_refused_scale9_shape_paint(&log, now_ms, key);
+                }
             },
         )),
+    );
+}
+
+// flight-lint: allow(f64) D1: the injected operation time is a millisecond timestamp
+fn warn_on_refused_scale9_shape_paint(log_state: &LogStateRef, now_ms: f64, paint_key: &str) {
+    let key = format!("shape:scale9-paint-refused:{paint_key}");
+    let mut record = HashMap::new();
+    record.insert(
+        String::from("message"),
+        LogValue::Str(format!(
+            "Nine-slice paint is refused ('{paint_key}'): a radial gradient stroke stretched unevenly by the grid can only be drawn at line scale mode 'normal', so it is left out. Call explainScale9ShapePaint to inspect the stream."
+        )),
+    );
+    record.insert(
+        String::from("refusedPaint"),
+        LogValue::Str(String::from(paint_key)),
+    );
+    log_once(
+        log_state,
+        now_ms,
+        &key,
+        LogLevel::Warn,
+        LogDataOrProvider::Data(LogData::Record(record)),
+        Some(String::from("shape")),
     );
 }
 

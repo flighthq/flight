@@ -25,6 +25,7 @@ describe('explainScale9ShapePaint', () => {
       complete: false,
       missingGrid: false,
       missingSplit: true,
+      refusedPaintKeys: [],
       unmappedPaintKeys: ['beginGradientFill'],
     });
   });
@@ -36,6 +37,19 @@ describe('explainScale9ShapePaint', () => {
     const gridless = { ...panelMapper(), grid: null };
     const explanation = explainScale9ShapePaint(source, gridless);
     expect(explanation.missingGrid && !explanation.complete).toBe(true);
+  });
+
+  it('refuses a stretched radial stroke at any line scale mode but normal', () => {
+    registerScale9ShapePaintCommands();
+    const paint = createMatrix(0.05, 0, 0, 0.05, 40, 60);
+    for (const scaleMode of ['none', 'horizontal', 'vertical']) {
+      const explanation = explainScale9ShapePaint(gradientOutline(paint, 'radial', scaleMode), panelMapper());
+      expect(explanation.refusedPaintKeys).toEqual(['lineGradientStyle']);
+      expect(explanation.complete).toBe(false);
+    }
+    expect(explainScale9ShapePaint(gradientOutline(paint, 'radial', 'normal'), panelMapper()).complete).toBe(true);
+    expect(explainScale9ShapePaint(gradientOutline(paint, 'linear', 'none'), panelMapper()).complete).toBe(true);
+    expect(explainScale9ShapePaint(gradientOutline(paint, 'radial', 'none'), unstretchedMapper()).complete).toBe(true);
   });
 
   it('ignores solid paint', () => {
@@ -282,14 +296,21 @@ describe('registerScale9ShapePaintCommands', () => {
     expect(keys.slice(-4)).toEqual(['lineGradientStyle', 'beginFill', 'moveTo', 'endFill']);
   });
 
+  it('leaves a refused radial stroke out and still fills under it', () => {
+    registerScale9ShapePaintCommands();
+    const outline = gradientOutline(createMatrix(0.05, 0, 0, 0.05, 40, 60), 'radial', 'none');
+    const keys = commandsOf(map(['beginFill', 1, 0xffffffff, ...outline, 'endFill', 0])).map(([key]) => key);
+    // The authored style and its restore remain; no region strokes or fills the refused stroke.
+    expect(keys.filter((key) => key === 'lineGradientStyle')).toHaveLength(2);
+    expect(keys).not.toContain('beginGradientFill');
+    expect(keys).not.toContain('drawPath');
+    const rectangle = keys.indexOf('drawRectangle');
+    expect(keys.slice(rectangle - 1, rectangle + 2)).toEqual(['endStroke', 'drawRectangle', 'endFill']);
+  });
+
   it('strokes a radial gradient under a layout that does not stretch it', () => {
     registerScale9ShapePaintCommands();
-    const mapper = createShapeScale9MapperFromGrid(
-      { x: 0, y: 0, width: 100, height: 100 },
-      { x: 20, y: 20, width: 60, height: 60 },
-      1,
-      1,
-    )!;
+    const mapper = unstretchedMapper();
     const out: ShapeCommandToken[] = [];
     mapScale9ShapeCommands(out, gradientOutline(createMatrix(0.05, 0, 0, 0.05, 40, 60), 'radial'), mapper);
     const keys = commandsOf(out).map(([key]) => key);
@@ -360,7 +381,7 @@ function commandsOf(tokens: readonly ShapeCommandToken[]): [string, number][] {
   return out;
 }
 
-function gradientOutline(paint: Matrix, type = 'linear'): ShapeCommandToken[] {
+function gradientOutline(paint: Matrix, type = 'linear', scaleMode = 'normal'): ShapeCommandToken[] {
   return [
     'lineGradientStyle',
     13,
@@ -373,7 +394,7 @@ function gradientOutline(paint: Matrix, type = 'linear'): ShapeCommandToken[] {
     'rgb',
     0,
     false,
-    'normal',
+    scaleMode,
     'none',
     'miter',
     3,
@@ -427,6 +448,16 @@ function panelMapper(): Scale9Mapper {
     { x: 20, y: 20, width: 60, height: 60 },
     4,
     2,
+  )!;
+}
+
+// The same panel laid out at its natural size, so no region stretches.
+function unstretchedMapper(): Scale9Mapper {
+  return createShapeScale9MapperFromGrid(
+    { x: 0, y: 0, width: 100, height: 100 },
+    { x: 20, y: 20, width: 60, height: 60 },
+    1,
+    1,
   )!;
 }
 
