@@ -142,13 +142,14 @@ mod portable_module_tests {
         }];
     }
 
-    const POLICY_NEVER: &[(&str, &str)] = &[("AudioBus.gain:set", "mixer SDK setter")];
-
     #[test]
     fn native_binding_policy_omits_the_facade_of_a_function_the_c_layer_lowers_differently() {
         let mut surface = policy_surface(POLICY_HEADER, POLICY_HL, POLICY_DESCRIPTION);
-        let result = enforce_native_binding_policy(&policy_exports(), &mut surface, POLICY_NEVER);
-        assert_eq!(result, Ok(()));
+        // The setter named like the field accessor is an SDK function with another shape.
+        assert_eq!(
+            record_native_binding_policy(&policy_exports(), &mut surface),
+            BTreeSet::from(["AudioBus.gain:set".to_string()])
+        );
         // The status bool is the C layer's decision: the facade's Rust-shaped `Void` call does not fit.
         assert_eq!(
             surface.native_skips,
@@ -186,12 +187,12 @@ mod portable_module_tests {
         param\tflight_get_audio_bus_gain\t1\tstate\tvoid *\tdirect\t-\tcarrier\n",
         );
         let mut surface = policy_surface(&header, &hl, &description);
-        let result = enforce_native_binding_policy(&policy_exports(), &mut surface, POLICY_NEVER);
-        // The field accessor shape changed, which the never-accessor review still reports.
+        // The getter lost its accessor shape too, so both directions are bound as never.
         assert_eq!(
-            result,
-            Err(vec![
-                "unexpected never accessor AudioBus.gain:get: native symbol exists without accessor shape".to_string()
+            record_native_binding_policy(&policy_exports(), &mut surface),
+            BTreeSet::from([
+                "AudioBus.gain:get".to_string(),
+                "AudioBus.gain:set".to_string()
             ])
         );
         let get = &policy_exports()[0].fns[0];
@@ -208,24 +209,19 @@ mod portable_module_tests {
         );
     }
     #[test]
-    fn native_binding_policy_fails_on_unexpected_and_accepts_regained_never_accessors() {
+    fn native_binding_policy_binds_an_accessor_as_never_only_while_its_symbol_lacks_the_shape() {
         let mut surface = policy_surface(POLICY_HEADER, POLICY_HL, POLICY_DESCRIPTION);
-        let unexpected =
-            enforce_native_binding_policy(&policy_exports(), &mut surface, &[]).unwrap_err();
         assert_eq!(
-            unexpected,
-            [
-                "unexpected never accessor AudioBus.gain:set: native symbol exists without accessor shape"
-            ]
+            record_native_binding_policy(&policy_exports(), &mut surface),
+            BTreeSet::from(["AudioBus.gain:set".to_string()])
         );
-        let stale_header = POLICY_HEADER.replace(
+        let regained_header = POLICY_HEADER.replace(
             "float flight_set_audio_bus_gain(void * arg0, void * arg1, void * arg2, float arg3);",
             "float flight_set_audio_bus_gain(void * arg0, float arg1);",
         );
-        let stale_hl = POLICY_HL.replace("_BYTES _BYTES _BYTES _F32", "_BYTES _F32");
-        let mut surface = policy_surface(&stale_header, &stale_hl, POLICY_DESCRIPTION);
-        let regained = enforce_native_binding_policy(&policy_exports(), &mut surface, POLICY_NEVER);
-        assert_eq!(regained, Ok(()));
+        let regained_hl = POLICY_HL.replace("_BYTES _BYTES _BYTES _F32", "_BYTES _F32");
+        let mut surface = policy_surface(&regained_header, &regained_hl, POLICY_DESCRIPTION);
+        assert!(record_native_binding_policy(&policy_exports(), &mut surface).is_empty());
     }
     #[test]
     fn a_retained_callback_extern_carries_the_described_release() {
@@ -260,10 +256,7 @@ mod portable_module_tests {
         };
         exports[0].fns.push(watch.clone());
         let mut surface = policy_surface(&header, &hl, &description);
-        assert_eq!(
-            enforce_native_binding_policy(&exports, &mut surface, POLICY_NEVER),
-            Ok(())
-        );
+        record_native_binding_policy(&exports, &mut surface);
         // No reviewed table: the facade's two-carrier closure does not fit the three-carrier
         // extern, so the facade omits it, while the typed extern carries the release.
         assert!(surface.native_skips.contains("flight_watch_audio_bus"));
@@ -538,103 +531,13 @@ mod portable_module_tests {
             assert_eq!(c_index, 2, "{what} must not consume a C parameter");
         }
     }
-
-    #[test]
-    fn reviewed_never_accessors_are_exact_sorted_and_reasoned() {
-        let never: Vec<&str> = NATIVE_NEVER_ACCESSORS.iter().map(|(key, _)| *key).collect();
-        assert_eq!(
-            never,
-            [
-                "AnimationBlendTreeInput.weight:set",
-                "AnimationLayer.weight:set",
-                "AudioBus.gain:set",
-                "AudioBus.muted:set",
-                "AudioBus.pan:set",
-                "AudioMixer.master_gain:set",
-                "AudioMixer.master_muted:set",
-                "Clock.scale:set",
-                "MotionPath.distance:set",
-                "TextureContainerLevel.byte_length:get",
-                "VideoChannel.current_time:get",
-                "VideoChannel.current_time:set",
-                "VideoChannel.gain:set",
-                "VideoChannel.muted:set",
-                "VideoChannel.playback_rate:set",
-            ]
-        );
-        for (name, reason) in NATIVE_NEVER_ACCESSORS {
-            assert!(!reason.trim().is_empty(), "{name} needs a reason");
-        }
-    }
 }
 
 /// The functions whose `flight.<Name>` facade has no native branch, one C symbol per line.
 pub const NATIVE_FACADE_OMISSIONS_FILE: &str = "flight-native-facade-omissions.txt";
 
-// Reviewed accessor directions bound as `never`: a symbol with the accessor's name exists but is an
-// SDK function without `T get(handle)` / `T set(handle, T)` shape.
-pub const NATIVE_NEVER_ACCESSORS: &[(&str, &str)] = &[
-    (
-        "AnimationBlendTreeInput.weight:set",
-        "C (void *tree, size_t index, float) -> bool: an indexed SDK setter, not an accessor",
-    ),
-    (
-        "AnimationLayer.weight:set",
-        "C (void *player, size_t index, float) -> bool: an indexed SDK setter, not an accessor",
-    ),
-    (
-        "AudioBus.gain:set",
-        "C (mixer capability, guard state, bus, float) -> float: an SDK setter through the host mixer",
-    ),
-    (
-        "AudioBus.muted:set",
-        "C (mixer capability, guard state, bus, bool) -> bool: an SDK setter through the host mixer",
-    ),
-    (
-        "AudioBus.pan:set",
-        "C (mixer capability, guard state, bus, float) -> float: an SDK setter through the host mixer",
-    ),
-    (
-        "AudioMixer.master_gain:set",
-        "C (mixer capability, mixer, float) -> float: an SDK setter through the host mixer",
-    ),
-    (
-        "AudioMixer.master_muted:set",
-        "C (mixer capability, mixer, bool) -> bool: an SDK setter through the host mixer",
-    ),
-    (
-        "Clock.scale:set",
-        "C (void *clock, double) -> void: the SDK setter returns nothing, an accessor returns the value",
-    ),
-    (
-        "MotionPath.distance:set",
-        "C (void *path, double) -> void: the SDK setter returns nothing, an accessor returns the value",
-    ),
-    (
-        "TextureContainerLevel.byte_length:get",
-        "C (uint32_t format, size_t width, size_t height) -> int64_t: a size computation, not a getter",
-    ),
-    (
-        "VideoChannel.current_time:get",
-        "C (video capability, channel) -> float: an SDK query through the host video capability",
-    ),
-    (
-        "VideoChannel.current_time:set",
-        "C (video capability, channel, float) -> float: an SDK setter through the host video capability",
-    ),
-    (
-        "VideoChannel.gain:set",
-        "C (video capability, channel, float) -> float: an SDK setter through the host video capability",
-    ),
-    (
-        "VideoChannel.muted:set",
-        "C (video capability, channel, bool) -> bool: an SDK setter through the host video capability",
-    ),
-    (
-        "VideoChannel.playback_rate:set",
-        "C (video capability, channel, float) -> float: an SDK setter through the host video capability",
-    ),
-];
+/// The struct field accessor directions bound as `never`, one `Owner.field:get|set` per line.
+pub const NATIVE_NEVER_ACCESSORS_FILE: &str = "flight-native-never-accessors.txt";
 
 pub struct TypeMethod<'a> {
     pub func: &'a ParsedFn,
@@ -775,15 +678,13 @@ pub fn derive_method_name(fn_name: &str, type_name: &str) -> Option<String> {
 // reshaped carrier fails generation.
 // Records which functions have no native `flight.<Name>` facade branch: those whose Rust-shaped
 // facade arguments do not cross as the extern the C surface description gives, on either native
-// backend. Those functions keep their typed externs; only the shared facade omits them. Fails on a
-// struct field accessor that exists without an accessor shape and is not a reviewed never accessor.
-pub fn enforce_native_binding_policy(
+// backend. Those functions keep their typed externs; only the shared facade omits them. Returns the
+// struct field accessor directions bound as `never`: the accessor's symbol exists but its C
+// signature is not the `T get(handle)` / `T set(handle, T)` shape (an SDK function of that name).
+pub fn record_native_binding_policy(
     exports: &[CrateExports],
     surface: &mut FfiSurface,
-    expected_never_accessors: &[(&str, &str)],
-) -> Result<(), Vec<String>> {
-    let mut errors = Vec::new();
-
+) -> BTreeSet<String> {
     let mut actual_skips: BTreeSet<String> = BTreeSet::new();
     for crate_export in exports {
         for func in &crate_export.fns {
@@ -821,21 +722,8 @@ pub fn enforce_native_binding_policy(
             }
         }
     }
-    let expected_never: BTreeSet<String> = expected_never_accessors
-        .iter()
-        .map(|(key, _)| key.to_string())
-        .collect();
-    for key in actual_never.difference(&expected_never) {
-        errors.push(format!(
-            "unexpected never accessor {key}: native symbol exists without accessor shape"
-        ));
-    }
-
-    if !errors.is_empty() {
-        return Err(errors);
-    }
     surface.native_skips = actual_skips;
-    return Ok(());
+    return actual_never;
 }
 
 // `public var name(get, set):T;` with `never` for a direction that has no binding.

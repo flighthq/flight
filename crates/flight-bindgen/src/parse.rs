@@ -5,15 +5,16 @@ use std::sync::OnceLock;
 
 static KNOWN_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
 static NUMERIC_ENUMS: OnceLock<BTreeSet<String>> = OnceLock::new();
-// Mirrors flight-ffi's `LOWERED_U8_PARAM_ENUMS`: these repr(u8) SDK enums cross the generated C
-// function surface as direct uint32_t values, so their portable Haxe types must be Int-backed just
-// like the general repr(u32) enum inventory. Other repr(u8) enums retain their opaque pointer ABI.
-const DIRECT_U8_FUNCTION_ENUMS: &[&str] = &["BitmapCompositeMode", "ImageChannel", "ViewportAlign"];
 // `pub type X = <scalar>;` and family kind (`pub type X = Kind;`) aliases by name, with the rule
 // flight-ffi applies: a handle or id alias crosses as its scalar and a kind alias as `Kind` text, so
 // a generic extern spells each the way the flight-ffi wrapper does. A name defined more than once
 // (struct, enum or another alias) is left out.
 static SCALAR_ALIASES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+
+// The aliases flight-ffi resolved when it wrote the C surface, read from its
+// `flight_type_aliases.tsv`, so a Rust signature here resolves exactly as the C layer's did. Set
+// once, before scanning, from the FFI build directory.
+static PUBLISHED_TYPE_ALIASES: OnceLock<PublishedTypeAliases> = OnceLock::new();
 
 pub fn is_known_enum(ty: &str) -> bool {
     KNOWN_ENUMS.get().map(|s| s.contains(ty)).unwrap_or(false)
@@ -499,6 +500,68 @@ pub fn scan_all_crates(crates_dir: &Path) -> Vec<CrateExports> {
     return scan_binding_crates(crates_dir, false);
 }
 
+#[derive(Debug, Default, PartialEq)]
+pub struct PublishedTypeAliases {
+    // Typed-array aliases (`Uint8Array`) and the scalar slice each names.
+    pub typed_array: Vec<(String, String)>,
+    // Borrowed structural inputs (`Scene3DLightsLike`) and the type each reads.
+    pub like: Vec<(String, String)>,
+    // Value aliases, including the admitted callback aliases, and their targets.
+    pub value: Vec<(String, String)>,
+    // The repr(u8) SDK enums the C function surface carries as direct uint32_t values, so their
+    // portable Haxe types are Int-backed like the repr(u32) inventory.
+    pub u8_enums: Vec<String>,
+}
+
+pub const TYPE_ALIASES_FILE: &str = "flight_type_aliases.tsv";
+
+pub fn parse_published_type_aliases(text: &str) -> Result<PublishedTypeAliases, String> {
+    let mut lines = text.lines();
+    if lines.next() != Some("flight-type-aliases\t1") {
+        return Err("missing `flight-type-aliases\t1` header".to_string());
+    }
+    let mut aliases = PublishedTypeAliases::default();
+    for line in lines {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [kind, alias, resolved] = fields.as_slice() else {
+            return Err(format!("malformed alias row {line}"));
+        };
+        let entry = (alias.to_string(), resolved.to_string());
+        match *kind {
+            "typed-array" => aliases.typed_array.push(entry),
+            "like" => aliases.like.push(entry),
+            "type" | "callback" => aliases.value.push(entry),
+            "u8-enum" => aliases.u8_enums.push(entry.0),
+            // Scalar aliases are read from the scanned sources, the same definitions flight-ffi reads.
+            "scalar" => {}
+            other => return Err(format!("unknown alias kind {other}")),
+        }
+    }
+    return Ok(aliases);
+}
+
+// The published aliases: those flight-ffi wrote, or in tests the committed copy of them.
+fn get_published_type_aliases() -> Option<&'static PublishedTypeAliases> {
+    #[cfg(test)]
+    let _ = PUBLISHED_TYPE_ALIASES.get_or_init(|| {
+        return parse_published_type_aliases(include_str!(
+            "../tests/fixtures/flight_type_aliases.tsv"
+        ))
+        .unwrap();
+    });
+    return PUBLISHED_TYPE_ALIASES.get();
+}
+
+fn is_lowered_u8_enum(name: &str) -> bool {
+    return get_published_type_aliases()
+        .is_some_and(|aliases| aliases.u8_enums.iter().any(|enum_name| enum_name == name));
+}
+
+/// Installs the aliases flight-ffi published; the first call wins.
+pub fn set_published_type_aliases(aliases: PublishedTypeAliases) {
+    let _ = PUBLISHED_TYPE_ALIASES.set(aliases);
+}
+
 pub fn scan_binding_crates(crates_dir: &Path, glsl: bool) -> Vec<CrateExports> {
     let mut crates = SCAN_CRATES.to_vec();
     if glsl {
@@ -936,154 +999,93 @@ fn resolve_type_alias(ty: &str) -> String {
     let ty = &strip_crate_path(ty);
     let resolved = substitute_scalar_aliases(ty);
     let ty = resolved.as_str();
-    let slice_aliases: &[(&str, &str)] = &[
-        ("Uint8Array", "[u8]"),
-        ("Int8Array", "[i8]"),
-        ("Uint16Array", "[u16]"),
-        ("Int16Array", "[i16]"),
-        ("Uint32Array", "[u32]"),
-        ("Int32Array", "[i32]"),
-        ("Float32Array", "[f32]"),
-        ("Float64Array", "[f64]"),
-    ];
-    for &(alias, resolved) in slice_aliases {
+    let empty = PublishedTypeAliases::default();
+    let published = get_published_type_aliases().unwrap_or(&empty);
+    for (alias, resolved) in &published.typed_array {
         if let Some(rest) = ty.strip_prefix("Option<&mut ") {
             if let Some(inner) = rest.strip_suffix('>') {
-                if inner.trim() == alias {
+                if inner.trim() == alias.as_str() {
                     return format!("Option<&mut {resolved}>");
                 }
             }
         }
         if let Some(rest) = ty.strip_prefix("Option<&") {
             if let Some(inner) = rest.strip_suffix('>') {
-                if inner.trim() == alias {
+                if inner.trim() == alias.as_str() {
                     return format!("Option<&{resolved}>");
                 }
             }
         }
         if let Some(rest) = ty.strip_prefix("&mut ") {
-            if rest.trim() == alias {
+            if rest.trim() == alias.as_str() {
                 return format!("&mut {resolved}");
             }
         }
         if let Some(rest) = ty.strip_prefix('&') {
-            if rest.trim() == alias {
+            if rest.trim() == alias.as_str() {
                 return format!("&{resolved}");
             }
         }
         if let Some(rest) = ty.strip_prefix("Box<") {
             if let Some(inner) = rest.strip_suffix('>') {
-                if inner.trim() == alias {
+                if inner.trim() == alias.as_str() {
                     return format!("Box<{resolved}>");
                 }
             }
         }
         if let Some(rest) = ty.strip_prefix("Option<Box<") {
             if let Some(inner) = rest.strip_suffix(">>") {
-                if inner.trim() == alias {
+                if inner.trim() == alias.as_str() {
                     return format!("Option<Box<{resolved}>>");
                 }
             }
         }
     }
 
-    let like_aliases: &[(&str, &str)] = &[
-        ("MatrixLike", "Matrix"),
-        ("Scene3DLightsLike", "Scene3DLights"),
-        ("Vector2Like", "Vector2"),
-    ];
-    for &(alias, resolved) in like_aliases {
+    for (alias, resolved) in &published.like {
         if let Some(rest) = ty.strip_prefix("&mut ") {
-            if rest.trim() == alias {
+            if rest.trim() == alias.as_str() {
                 return format!("&mut {resolved}");
             }
         }
         if let Some(rest) = ty.strip_prefix('&') {
-            if rest.trim() == alias {
+            if rest.trim() == alias.as_str() {
                 return format!("&{resolved}");
             }
         }
     }
 
-    let aliases: &[(&str, &str)] = &[
-        ("Physics2DAbiObjectId", "u32"),
-        ("Physics3DAbiObjectId", "u32"),
-        ("Physics2DAbiWorldHandle", "u32"),
-        ("Physics3DAbiWorldHandle", "u32"),
-        ("SpatialObjectId", "i32"),
-        ("SourceId", "u64"),
-        ("Kind", "String"),
-        ("EasingFn", "Arc<dyn Fn(f32) -> f32 + Send + Sync>"),
-        ("BitmapTextClock", "Arc<dyn Fn() -> f64 + Send + Sync>"),
-        ("ClockProvider", "Arc<dyn Fn() -> f64 + Send + Sync>"),
-        ("MovieClipGuardClock", "Arc<dyn Fn() -> f64 + Send + Sync>"),
-        ("NodeGuardClock", "Arc<dyn Fn() -> f64 + Send + Sync>"),
-        ("Physics2DGuardClock", "Arc<dyn Fn() -> f64 + Send + Sync>"),
-        (
-            "Scene2DResourceFailureClock",
-            "Arc<dyn Fn() -> f64 + Send + Sync>",
-        ),
-        (
-            "Scene3DResourceFailureClock",
-            "Arc<dyn Fn() -> f64 + Send + Sync>",
-        ),
-        ("Skeleton3DGuardClock", "Arc<dyn Fn() -> f64 + Send + Sync>"),
-        ("TextGuardClock", "Arc<dyn Fn() -> f64 + Send + Sync>"),
-        ("TextMarkupClock", "Arc<dyn Fn() -> f64 + Send + Sync>"),
-        ("AnimationBlendTreeRef", "Ref<AnimationBlendTree>"),
-        ("AnimationPlayerRef", "Ref<AnimationPlayer>"),
-        ("AnimationStateMachineRef", "Ref<AnimationStateMachine>"),
-        ("CameraGuardStateRef", "Ref<CameraGuardState>"),
-        ("DebugStateRef", "Ref<DebugState>"),
-        ("FlowGuardStateRef", "Ref<FlowGuardState>"),
-        ("InteractionInputSource", "Ref<InputManager>"),
-        ("LogStateRef", "Ref<LogState>"),
-        ("Node2DRef", "Ref<dyn Node2D>"),
-        ("Node3DRef", "Ref<dyn Node3D>"),
-        ("NodeRef", "Ref<dyn Node>"),
-        ("Physics2DContactRef", "Ref<Physics2DContact>"),
-        (
-            "Scene2DResourceFailureGuardStateRef",
-            "Ref<Scene2DResourceFailureGuardState>",
-        ),
-        ("ShapeBoundsStateRef", "Ref<ShapeBoundsState>"),
-        ("ShapeRuntimeRef", "Ref<ShapeRuntime>"),
-        ("Skeleton3DGuardStateRef", "Ref<Skeleton3DGuardState>"),
-        ("SocketGuardStateRef", "Ref<SocketGuardState>"),
-        ("StatechartGuardStateRef", "Ref<StatechartGuardState>"),
-        ("TimelineRef", "Ref<Timeline>"),
-    ];
-    for &(alias, resolved) in aliases {
-        if ty == alias {
+    for (alias, resolved) in &published.value {
+        if ty == alias.as_str() {
             return resolved.to_string();
         }
         if let Some(rest) = ty.strip_prefix("&mut ") {
-            if rest.trim() == alias {
+            if rest.trim() == alias.as_str() {
                 return format!("&mut {resolved}");
             }
         }
         if let Some(rest) = ty.strip_prefix('&') {
-            if rest.trim() == alias {
+            if rest.trim() == alias.as_str() {
                 return format!("&{resolved}");
             }
         }
         if let Some(rest) = ty.strip_prefix("Option<&mut ") {
             if let Some(inner) = rest.strip_suffix('>') {
-                if inner.trim() == alias {
+                if inner.trim() == alias.as_str() {
                     return format!("Option<&mut {resolved}>");
                 }
             }
         }
         if let Some(rest) = ty.strip_prefix("Option<&") {
             if let Some(inner) = rest.strip_suffix('>') {
-                if inner.trim() == alias {
+                if inner.trim() == alias.as_str() {
                     return format!("Option<&{resolved}>");
                 }
             }
         }
         if let Some(rest) = ty.strip_prefix("Option<") {
             if let Some(inner) = rest.strip_suffix('>') {
-                if inner.trim() == alias {
+                if inner.trim() == alias.as_str() {
                     return format!("Option<{resolved}>");
                 }
             }
@@ -2329,8 +2331,7 @@ pub fn parse_simple_enums(content: &str, out: &mut BTreeSet<String>) {
             let mut found = false;
             while k >= 0 {
                 let kline = lines[k as usize].trim();
-                if kline == "#[repr(u32)]"
-                    || (kline == "#[repr(u8)]" && DIRECT_U8_FUNCTION_ENUMS.contains(&name.as_str()))
+                if kline == "#[repr(u32)]" || (kline == "#[repr(u8)]" && is_lowered_u8_enum(&name))
                 {
                     found = true;
                     break;
@@ -2406,8 +2407,7 @@ pub fn parse_enums_with_variants(content: &str, out: &mut Vec<ParsedEnum>) {
             let mut found = false;
             while k >= 0 {
                 let kline = lines[k as usize].trim();
-                if kline == "#[repr(u32)]"
-                    || (kline == "#[repr(u8)]" && DIRECT_U8_FUNCTION_ENUMS.contains(&name.as_str()))
+                if kline == "#[repr(u32)]" || (kline == "#[repr(u8)]" && is_lowered_u8_enum(&name))
                 {
                     found = true;
                     break;
@@ -2823,6 +2823,38 @@ pub(crate) fn random_gaussian_pair_surface(
 #[cfg(test)]
 mod native_abi_tests {
     use super::*;
+
+    #[test]
+    fn reads_the_published_type_aliases_by_kind() {
+        let aliases = parse_published_type_aliases(
+            "flight-type-aliases\t1\n\
+             typed-array\tUint8Array\t[u8]\n\
+             like\tScene3DLightsLike\tScene3DLights\n\
+             type\tKind\tString\n\
+             scalar\tSourceId\tu64\n\
+             callback\tLogPredicate\tArc<dyn Fn(&LogRecord) -> bool + Send + Sync>\n",
+        )
+        .unwrap();
+        assert_eq!(aliases.typed_array, [("Uint8Array".into(), "[u8]".into())]);
+        assert_eq!(aliases.like.len(), 1);
+        assert_eq!(aliases.value.len(), 2);
+        assert!(parse_published_type_aliases("type\tKind\tString\n").is_err());
+        assert!(parse_published_type_aliases("flight-type-aliases\t1\nother\tA\tB\n").is_err());
+    }
+
+    #[test]
+    fn resolves_a_published_alias_through_references_and_options() {
+        assert_eq!(resolve_type_alias("&Uint8Array"), "&[u8]");
+        assert_eq!(
+            resolve_type_alias("Option<&mut Float32Array>"),
+            "Option<&mut [f32]>"
+        );
+        assert_eq!(resolve_type_alias("&Scene3DLightsLike"), "&Scene3DLights");
+        assert_eq!(
+            resolve_type_alias("Option<LogStateRef>"),
+            "Option<Ref<LogState>>"
+        );
+    }
 
     #[test]
     fn finds_public_functions_after_unbalanced_literal_braces() {

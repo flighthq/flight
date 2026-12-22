@@ -75,6 +75,15 @@ fn main() {
     let glsl = ffi_surface
         .as_ref()
         .is_some_and(|surface| surface.c.contains_key("flight_translate_glsl_to_wgsl"));
+    if let Some(dir) = ffi_dir.as_ref() {
+        let path = dir.join(parse::TYPE_ALIASES_FILE);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("could not read {}: {error}", path.display()));
+        parse::set_published_type_aliases(
+            parse::parse_published_type_aliases(&text)
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display())),
+        );
+    }
     let exports = parse::scan_binding_crates(&crates_dir, glsl);
     let owned_return_frees = ffi_dir
         .as_ref()
@@ -89,24 +98,11 @@ fn main() {
         .map(|dir| record_list::load_emitted_rust_functions(dir))
         .unwrap_or_default();
     if let Some(surface) = ffi_surface.as_mut() {
-        if let Err(errors) = haxe_common::enforce_native_binding_policy(
-            &exports,
-            surface,
-            haxe_common::NATIVE_NEVER_ACCESSORS,
-        ) {
-            for error in &errors {
-                eprintln!("native binding policy: {error}");
-            }
-            eprintln!(
-                "{} native binding policy violation(s); generation refused",
-                errors.len()
-            );
-            std::process::exit(1);
-        }
+        let never_accessors = haxe_common::record_native_binding_policy(&exports, surface);
         eprintln!(
-            "native binding policy: {} functions without a native facade branch (their facade arguments do not cross as the described extern), {} reviewed never accessors",
+            "native binding policy: {} functions without a native facade branch (their facade arguments do not cross as the described extern), {} field accessor directions bound as never",
             surface.native_skips.len(),
-            haxe_common::NATIVE_NEVER_ACCESSORS.len()
+            never_accessors.len()
         );
         // Every such function still has a typed native extern; this lists the facades that omit it.
         std::fs::create_dir_all(&out_dir).unwrap();
@@ -118,6 +114,15 @@ fn main() {
         std::fs::write(
             out_dir.join(haxe_common::NATIVE_FACADE_OMISSIONS_FILE),
             omitted,
+        )
+        .unwrap();
+        let never: String = never_accessors
+            .iter()
+            .map(|key| format!("{key}\n"))
+            .collect();
+        std::fs::write(
+            out_dir.join(haxe_common::NATIVE_NEVER_ACCESSORS_FILE),
+            never,
         )
         .unwrap();
     }
