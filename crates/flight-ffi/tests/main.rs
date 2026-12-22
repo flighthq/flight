@@ -13,6 +13,8 @@ mod flight_ffi_borrowed_handle_null_test;
 #[cfg(target_os = "linux")]
 #[path = "c_consumer_test.rs"]
 mod flight_ffi_c_consumer_test;
+#[path = "c_surface_test.rs"]
+mod flight_ffi_c_surface_test;
 #[path = "callback_alias_test.rs"]
 mod flight_ffi_callback_alias_test;
 #[path = "canonical_ref_carrier_test.rs"]

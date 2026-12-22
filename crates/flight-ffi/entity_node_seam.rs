@@ -31,6 +31,8 @@ pub type FfiEntityBindingRef = std::sync::Arc<FfiEntityBinding>;
 
 #[doc = "flight-ffi contract|Owns the supplied context until the last binding handle or node attachment releases it. Calls the optional release function once on the thread that drops the last reference."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_entity_binding|FfiEntityBindingRef"]
+#[doc = "flight-ffi lowering|param|binding|retained-callback|context,release_fn"]
+#[doc = "flight-ffi lowering|return|owned-handle"]
 #[unsafe(no_mangle)]
 pub extern "C" fn flight_create_entity_binding(context: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut FfiEntityBindingRef {
     let owner = FfiSignalCallbackRelease { ctx: context as usize, release: release_fn };

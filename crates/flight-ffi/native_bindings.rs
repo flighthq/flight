@@ -15,6 +15,10 @@ struct Carrier {
 const OWNERSHIP_DOC_PREFIX: &str = "flight-ffi ownership|";
 const CONTRACT_DOC_PREFIX: &str = "flight-ffi contract|";
 const BINDGEN_FIELD_DOC_PREFIX: &str = "flight-ffi bindgen-field|";
+const LOWERING_DOC_PREFIX: &str = "flight-ffi lowering|";
+// The C surface description: every exported C function with each C parameter and its return, and
+// the lowering the generator chose for each. Bindings emit from this file, never from Rust.
+const C_SURFACE_HEADER: &str = "flight-c-surface\t1\n";
 const HASHLINK_FLOAT_PACK_THRESHOLD: usize = 6;
 
 const UNIX_IPC_SCOPED_C_HANDLES: &[(&str, &str)] = &[
@@ -795,6 +799,73 @@ fn get_param_ownership_notes(function: &syn::ItemFn) -> BTreeMap<String, String>
     return notes;
 }
 
+// How the generator lowered a wrapper: each C parameter it claimed, by name, with the lowering and
+// the Rust parameter it carries, and the return's lowering. A claim naming a C parameter the final
+// wrapper does not have is stale and refused.
+#[derive(Default)]
+struct FunctionLowering {
+    params: BTreeMap<String, (String, String)>,
+    ret: Option<String>,
+}
+
+fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
+    let mut lowering = FunctionLowering::default();
+    for attribute in &function.attrs {
+        let syn::Meta::NameValue(meta) = &attribute.meta else {
+            continue;
+        };
+        if !meta.path.is_ident("doc") {
+            continue;
+        }
+        let Expr::Lit(literal) = &meta.value else {
+            continue;
+        };
+        let syn::Lit::Str(value) = &literal.lit else {
+            continue;
+        };
+        let value = value.value();
+        let Some(payload) = value.strip_prefix(LOWERING_DOC_PREFIX) else {
+            continue;
+        };
+        let fields: Vec<_> = payload.split('|').collect();
+        match fields.as_slice() {
+            ["param", rust, kind, c_names] => {
+                for c_name in c_names.split(',').filter(|c_name| !c_name.is_empty()) {
+                    let previous = lowering
+                        .params
+                        .insert(c_name.to_string(), (kind.to_string(), rust.to_string()));
+                    assert!(
+                        previous.is_none(),
+                        "{} lowers C parameter {c_name} twice",
+                        function.sig.ident
+                    );
+                }
+            }
+            ["return", kind] => {
+                assert!(
+                    lowering.ret.replace(kind.to_string()).is_none(),
+                    "{} has two return lowerings",
+                    function.sig.ident
+                );
+            }
+            _ => panic!(
+                "{} has malformed lowering metadata {payload}",
+                function.sig.ident
+            ),
+        }
+    }
+    return lowering;
+}
+
+// A return that appends C parameters (out values, an out length, a completion callback) owns the
+// unclaimed parameters it appended.
+fn is_appending_return_lowering(kind: &str) -> bool {
+    return matches!(
+        kind,
+        "out-values" | "out-array" | "borrowed-pointer-length" | "completion-callback"
+    );
+}
+
 // The guard macro of the host section a wrapper belongs to, from its section tag.
 fn get_function_section(function: &syn::ItemFn) -> Option<String> {
     return function.attrs.iter().find_map(|attribute| {
@@ -1490,6 +1561,86 @@ fn validate_vec_handles(file: &syn::File) {
     }
 }
 
+// One `function` row (symbol, section guard or `-`, C return type, return lowering, free function
+// or `-`) followed by one `param` row per C parameter (symbol, position, name, C type, lowering,
+// Rust parameter or `-`, and who decided: `generator` when the wrapper's generator claimed it,
+// `carrier` when it follows from the carriers this writer emitted). Unclaimed parameters are read
+// from their carriers: a function pointer, the `void *` context after it and, when present, the
+// `void (*)(void *)` release after that form one callback; anything else is `direct`, taken as is.
+fn write_c_surface_function(
+    surface: &mut String,
+    name: &str,
+    section: Option<&str>,
+    ret: &str,
+    free: Option<String>,
+    lowering: &FunctionLowering,
+    params: &[(String, String)],
+) {
+    let ret_lowering = lowering
+        .ret
+        .clone()
+        .unwrap_or_else(|| (if ret == "void" { "void" } else { "direct" }).to_string());
+    for c_name in lowering.params.keys() {
+        assert!(
+            params.iter().any(|(param, _)| param == c_name),
+            "{name} records a lowering for C parameter {c_name}, which the wrapper does not have"
+        );
+    }
+    writeln!(
+        surface,
+        "function\t{name}\t{}\t{ret}\t{ret_lowering}\t{}",
+        section.unwrap_or("-"),
+        free.as_deref().unwrap_or("-")
+    )
+    .unwrap();
+    let unclaimed = |index: usize| -> bool {
+        return params
+            .get(index)
+            .is_some_and(|(param, _)| !lowering.params.contains_key(param));
+    };
+    let mut rows: Vec<(String, String, &str)> = Vec::new();
+    let mut index = 0;
+    while index < params.len() {
+        let (param, c_type) = &params[index];
+        if let Some((kind, rust)) = lowering.params.get(param) {
+            rows.push((kind.clone(), rust.clone(), "generator"));
+            index += 1;
+            continue;
+        }
+        if is_appending_return_lowering(&ret_lowering) {
+            rows.push((ret_lowering.clone(), "return".to_string(), "generator"));
+            index += 1;
+            continue;
+        }
+        if c_type.contains("(*)") && unclaimed(index + 1) && params[index + 1].1 == "void *" {
+            let retained = unclaimed(index + 2) && params[index + 2].1 == RELEASE_C_TYPE;
+            let kind = if retained {
+                "retained-callback"
+            } else {
+                "borrowed-callback"
+            };
+            let rust = param.strip_suffix("_fn").unwrap_or(param).to_string();
+            for _ in 0..(if retained { 3 } else { 2 }) {
+                rows.push((kind.to_string(), rust.clone(), "carrier"));
+            }
+            index += if retained { 3 } else { 2 };
+            continue;
+        }
+        rows.push(("direct".to_string(), "-".to_string(), "carrier"));
+        index += 1;
+    }
+    for (index, ((param, c_type), (kind, rust, claim))) in params.iter().zip(&rows).enumerate() {
+        writeln!(
+            surface,
+            "param\t{name}\t{index}\t{param}\t{c_type}\t{kind}\t{rust}\t{claim}"
+        )
+        .unwrap();
+    }
+}
+
+// The C carrier of the release a retained callback context is handed to exactly once.
+const RELEASE_C_TYPE: &str = "void (*)(void *)";
+
 pub fn emit(
     source: &str,
     out: &Path,
@@ -1519,6 +1670,7 @@ pub fn emit(
         reachability.baseline,
     )
     .unwrap();
+    let mut surface = String::from(C_SURFACE_HEADER);
     let mut header = String::from(
         "/* Generated by flight-ffi. Opaque pointers preserve ABI without exposing Rust layouts. */\n#ifndef FLIGHT_FFI_H\n#define FLIGHT_FFI_H\n#include <stdbool.h>\n#include <stdint.h>\n#include <stddef.h>\n",
     );
@@ -1697,9 +1849,11 @@ typedef struct FlightCallerWgpuOptions {\n\
                 }
                 writeln!(shim, "#ifdef {guard}").unwrap();
             }
-            open_section = section;
+            open_section = section.clone();
         }
         let notes = get_param_ownership_notes(&function);
+        let lowering = get_function_lowering(&function);
+        let mut surface_params = Vec::new();
         let contracts = get_function_contracts(&function);
         let bindgen_field = get_bindgen_field(&function);
         let result = match &function.sig.output {
@@ -1755,6 +1909,13 @@ typedef struct FlightCallerWgpuOptions {\n\
                 "flight_build_particle_color_curve"
                     | "flight_register_sdl_service_audio_effect_processor"
             );
+            surface_params.push((
+                parameter_name.clone(),
+                callback.map_or_else(
+                    || ty.c.clone(),
+                    |function| bare_fn_c_type(function, "", typed_scalar_pointers),
+                ),
+            ));
             if let Some(function) = callback {
                 c_params.push(bare_fn_c_type(function, &arg, typed_scalar_pointers));
             } else {
@@ -1834,6 +1995,15 @@ typedef struct FlightCallerWgpuOptions {\n\
             }
         }
         writeln!(header, "{ret} {name}({c_params});").unwrap();
+        write_c_surface_function(
+            &mut surface,
+            &name,
+            section.as_deref(),
+            ret,
+            function_ownership(&function).and_then(|ownership| ownership.free),
+            &lowering,
+            &surface_params,
+        );
         let call = format!("{name}({})", call_args.join(", "));
         let body = if result.is_some() {
             format!("return ({hl_ret}){call};")
@@ -1870,6 +2040,7 @@ typedef struct FlightCallerWgpuOptions {\n\
     }
     header.push_str("#ifdef __cplusplus\n}\n#endif\n#endif\n");
     std::fs::write(out.join("flight_ffi.h"), header).unwrap();
+    std::fs::write(out.join("flight_c_surface.tsv"), surface).unwrap();
     std::fs::write(out.join("flight_hl.c"), shim).unwrap();
 }
 

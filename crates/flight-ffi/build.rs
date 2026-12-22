@@ -3633,10 +3633,26 @@ fn apply_skeleton3d_joint_cloner(output: &str) -> String {
         .rfind(skeleton3d_joint_cloner::GENERATED_PARAM_DOC)
         .filter(|at| before[*at..].lines().count() <= 2)
         .expect("the erased cloner parameter doc precedes the wrapper");
+    // The replacement's own parameters carry the cloner as a call-scoped callback, so the generic
+    // claim for the erased cloner handle is restated for them.
+    let before = &before[..param_doc];
+    let generic_lowering = format!(
+        "#[doc = \"{LOWERING_DOC_PREFIX}param|clone_joint|{}|clone_joint\"]\n",
+        Lowering::Handle.get_name()
+    );
+    let lowering_at = before
+        .rfind(&generic_lowering)
+        .expect("the erased cloner lowering precedes the wrapper");
     return format!(
-        "{}{}{}{}",
-        &before[..param_doc],
-        &before[param_doc + skeleton3d_joint_cloner::GENERATED_PARAM_DOC.len()..],
+        "{}{}{}{}{}{}",
+        &before[..lowering_at],
+        render_lowering_note(
+            "clone_joint",
+            Lowering::BorrowedCallback,
+            &["clone_fn", "clone_ctx"]
+        ),
+        &before[lowering_at + generic_lowering.len()..],
+        &output[param_doc + skeleton3d_joint_cloner::GENERATED_PARAM_DOC.len()..start],
         skeleton3d_joint_cloner::REPLACEMENT,
         &output[start + generated.len()..]
     );
@@ -13482,6 +13498,9 @@ pub unsafe extern "C" fn flight_free_material_data_ref(value: *mut flight_sdk::R
 fn generate_import_diagnostic_formatter_wrapper() -> &'static str {
     r#"#[doc = "flight-ffi contract|Formats one item in a live import-diagnostic list. NULL, a foreign or destroyed list, or an out-of-range index returns NULL. The caller owns a non-NULL result; call flight_free_string when done."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[doc = "flight-ffi lowering|param|list|list-handle|list"]
+#[doc = "flight-ffi lowering|param|index|value|index"]
+#[doc = "flight-ffi lowering|return|owned-text"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_format_import_diagnostic(list: *mut FfiImportDiagnosticList, index: usize) -> *mut std::ffi::c_char {
     match unsafe { ffi_import_diagnostic_list_item(list, index) } {
@@ -14417,6 +14436,9 @@ pub unsafe extern "C" fn flight_free_requirement_catalog_entry_list(entries: *mu
 fn generate_requirement_set_constructor_wrapper() -> &'static str {
     r#"#[doc = "flight-ffi contract|Creates a requirement set from canonical RequirementFacet strings and a live requirement-list handle. The inputs remain caller-owned and are copied. Invalid strings or a foreign, destroyed or callback-expired list are programmer errors."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_requirement_set|flight_sdk::RequirementSet"]
+#[doc = "flight-ffi lowering|param|covers|pointer-length|covers_ptr,covers_len"]
+#[doc = "flight-ffi lowering|param|requirements|list-handle|requirements"]
+#[doc = "flight-ffi lowering|return|owned-value"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_requirement_set(covers_ptr: *const *const std::ffi::c_char, covers_len: usize, requirements: *mut FfiRequirementList) -> *mut flight_sdk::RequirementSet {
     let covers = unsafe { ffi_owned_c_string_array(covers_ptr, covers_len) }
@@ -14604,6 +14626,9 @@ fn generate_task_m_wrapper(func: &ParsedFn) -> Option<(String, Option<String>)> 
             let mut wrapper = String::from(
                 r#"#[doc = "flight-ffi contract|Callback and context are valid only until this function returns and must not be retained. The callback output buffer is valid only for the callback duration and must not be retained."]
 #[doc = "flight-ffi ownership|owned-return|flight_build_particle_color_curve_result_free|Vec<f32>"]
+#[doc = "flight-ffi lowering|param|sample|borrowed-callback|sample_fn,sample_ctx"]
+#[doc = "flight-ffi lowering|param|samples|value|samples"]
+#[doc = "flight-ffi lowering|return|owned-list"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_build_particle_color_curve(
     sample_fn: extern "C" fn(*mut std::ffi::c_void, f32, *mut f32) -> bool,
@@ -14691,6 +14716,9 @@ pub unsafe extern "C" fn flight_union_all_paths(out: *mut std::ffi::c_void, path
             return Some((
                 String::from(
                     r#"#[doc = "flight-ffi contract|Callback and context are valid only until this function returns and must not be retained. The borrowed diagnostic-list handle is valid only for the callback duration and must not be retained or destroyed."]
+#[doc = "flight-ffi lowering|param|out|list-handle|out"]
+#[doc = "flight-ffi lowering|param|run|borrowed-callback|run_fn,run_ctx"]
+#[doc = "flight-ffi lowering|return|value"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_collect_import_diagnostics(out: *mut FfiImportDiagnosticList, run_fn: extern "C" fn(*mut std::ffi::c_void, *mut FfiImportDiagnosticList) -> bool, run_ctx: *mut std::ffi::c_void) -> bool {
     if !is_ffi_import_diagnostic_list(out) { return false; }
@@ -14735,6 +14763,9 @@ pub unsafe extern "C" fn flight_collect_scene2d_requirements(
             return Some((
                 String::from(
                     r#"#[doc = "flight-ffi contract|Segment kind: 0 move, 1 line, 2 quadratic, 3 cubic, 4 close; unused coordinates are zero. The path is visited as it was when the call began. Callback and context are valid only until this function returns and must not be retained."]
+#[doc = "flight-ffi lowering|param|path|handle|path"]
+#[doc = "flight-ffi lowering|param|visitor|borrowed-callback|visitor_fn,visitor_ctx"]
+#[doc = "flight-ffi lowering|return|value"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_for_each_path_segment(path: *const std::ffi::c_void, visitor_fn: Option<extern "C" fn(*mut std::ffi::c_void, u32, f64, f64, f64, f64, f64, f64) -> bool>, visitor_ctx: *mut std::ffi::c_void) -> bool {
     if path.is_null() { return false; }
@@ -15082,6 +15113,7 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
         return Some(wrapper);
     }
 
+    let mut lowering_notes = String::new();
     let mut ffi_params = Vec::new();
     let mut call_args = Vec::new();
     let mut guard_bindings = Vec::new();
@@ -15105,6 +15137,11 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
         {
             let member = group.iter().find(|member| member.index == index).unwrap();
             ffi_params.push(format!("{}: {}", param.name, member.pointer));
+            lowering_notes.push_str(&render_lowering_note(
+                &param.name,
+                Lowering::Handle,
+                &[&param.name],
+            ));
             if group[0].index == index {
                 guard_bindings.extend(alias_borrow_group_bindings(group));
             }
@@ -15121,6 +15158,11 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
                 &pair.second
             };
             ffi_params.push(format!("{}: {}", param.name, paired.pointer));
+            lowering_notes.push_str(&render_lowering_note(
+                &param.name,
+                Lowering::Handle,
+                &[&param.name],
+            ));
             if pair.first.index == index {
                 guard_bindings.extend(alias_borrow_pair_bindings(pair));
             }
@@ -15128,6 +15170,16 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
             continue;
         }
         let mapped = map_param_to_ffi(&param.name, &param.ty)?;
+        let c_names: Vec<&str> = mapped
+            .ffi_params
+            .iter()
+            .map(|(pname, _)| pname.as_str())
+            .collect();
+        lowering_notes.push_str(&render_lowering_note(
+            &param.name,
+            mapped.lowering,
+            &c_names,
+        ));
         for (pname, pty) in &mapped.ffi_params {
             ffi_params.push(format!("{pname}: {pty}"));
             if resolved_ty.starts_with("Option<") && pty.starts_with('*') {
@@ -15353,6 +15405,10 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
     )
     .unwrap_or_default();
 
+    lowering_notes.push_str(&format!(
+        "#[doc = \"{LOWERING_DOC_PREFIX}return|{}\"]\n",
+        get_ffi_return_lowering(&call_wrap)
+    ));
     // Parameter ownership notes travel as doc attributes into the C header.
     let mut notes: String = func
         .params
@@ -15362,6 +15418,7 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
                 .map(|note| format!("#[doc = \"ffi-param {}: {note}\"]\n", param.name))
         })
         .collect();
+    notes.insert_str(0, &lowering_notes);
     for param in &nullable_params {
         notes.push_str(&format!(
             "#[doc = \"{NULLABLE_PARAM_DOC_PREFIX}{param}\"]\n"
@@ -15745,9 +15802,16 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
         let mut call_args = Vec::new();
         let mut bindings = Vec::new();
         let mut ok = true;
+        let mut lowering_notes = String::new();
 
         for (i, param) in func.params.iter().enumerate() {
             if let Some((_, concrete_ty)) = combo.iter().find(|(idx, _)| *idx == i) {
+                // Every concrete instantiation crosses as one borrowed handle pointer.
+                lowering_notes.push_str(&render_lowering_note(
+                    &param.name,
+                    Lowering::Handle,
+                    &[&param.name],
+                ));
                 let ty = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(param.ty.trim())));
                 let qualified = qualify_type(concrete_ty);
                 let trait_name = mono_dyn_trait(&ty).unwrap();
@@ -15812,6 +15876,16 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
             } else {
                 match map_param_to_ffi(&param.name, &param.ty) {
                     Some(mapped) => {
+                        let c_names: Vec<&str> = mapped
+                            .ffi_params
+                            .iter()
+                            .map(|(pname, _)| pname.as_str())
+                            .collect();
+                        lowering_notes.push_str(&render_lowering_note(
+                            &param.name,
+                            mapped.lowering,
+                            &c_names,
+                        ));
                         for (pname, pty) in &mapped.ffi_params {
                             ffi_params.push(format!("{pname}: {pty}"));
                         }
@@ -15883,6 +15957,11 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
                     .map(|note| format!("#[doc = \"ffi-param {}: {note}\"]\n", param.name))
             })
             .collect();
+        lowering_notes.push_str(&format!(
+            "#[doc = \"{LOWERING_DOC_PREFIX}return|{}\"]\n",
+            get_ffi_return_lowering(&call_wrap)
+        ));
+        notes.insert_str(0, &lowering_notes);
         notes.push_str(&get_declared_default_refusal_doc(
             func.ret.as_deref(),
             &call_wrap,
@@ -19248,6 +19327,11 @@ pub unsafe extern "C" fn flight_create_mesh_geometry_from_attributes(options: *m
 // snapshot of itself instead, which leaves the same result the SDK's in-place path does.
 const MAP_SCALE9_SHAPE_COMMANDS_WRAPPER: &str = r#"#[doc = "flight-ffi contract|Rewrites the shape command stream in source through mapper into out, replacing out's commands; out and source may be the same list, which then maps in place. state (nullable) is the shape bounds state whose registered rules map commands outside the built-in vocabulary, such as flight_register_shape_draw_triangles; with NULL state those commands keep their arguments. A NULL mapper, or a NULL or other-family list, leaves out unchanged."]
 #[doc = "flight-ffi nullable|state"]
+#[doc = "flight-ffi lowering|param|out|list-handle|out"]
+#[doc = "flight-ffi lowering|param|source|list-handle|source"]
+#[doc = "flight-ffi lowering|param|mapper|handle|mapper"]
+#[doc = "flight-ffi lowering|param|state|handle|state"]
+#[doc = "flight-ffi lowering|return|void"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_map_scale9_shape_commands(out: *mut FfiVecHandle<flight_sdk::ShapeCommandToken>, source: *const FfiVecHandle<flight_sdk::ShapeCommandToken>, mapper: *const flight_sdk::ShapeScale9Mapper, state: *const std::ffi::c_void) {
     let Some(mapper) = (unsafe { mapper.as_ref() }) else { return; };
@@ -19354,6 +19438,8 @@ pub unsafe extern "C" fn flight_get_particle_config_parse_result_config(result: 
 // two C functions sharing one context, and the end is a caller-owned x/y record.
 const SHAPE_COMMAND_GEOMETRY_SUPPORT: &str = r#"#[doc = "flight-ffi contract|Creates a caller-owned nine-slice mapper for flight_map_scale9_shape_commands from two C functions: map_x_fn maps an x coordinate and map_y_fn a y coordinate, each receiving ctx. release_fn (nullable) receives ctx exactly once when the mapper is freed. A NULL map_x_fn or map_y_fn returns NULL without retaining ctx. Release it with flight_free_shape_scale9_mapper."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_shape_scale9_mapper|flight_sdk::ShapeScale9Mapper"]
+#[doc = "flight-ffi lowering|param|mapper|retained-callback|map_x_fn,map_y_fn,ctx,release_fn"]
+#[doc = "flight-ffi lowering|return|owned-value"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_shape_scale9_mapper(map_x_fn: Option<extern "C" fn(*mut std::ffi::c_void, f64) -> f64>, map_y_fn: Option<extern "C" fn(*mut std::ffi::c_void, f64) -> f64>, ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::ShapeScale9Mapper {
     let (Some(map_x_fn), Some(map_y_fn)) = (map_x_fn, map_y_fn) else { return std::ptr::null_mut(); };
@@ -20783,6 +20869,9 @@ fn ffi_skin_2d_layout_is_valid(influence_counts: &[u16], influences: &[f32]) -> 
 }
 #[doc = "flight-ffi contract|Creates a caller-owned Skin2D from copies of influence_counts (one count per vertex) and influences (bone index, x, y and weight per influence). The caller keeps its arrays. A NULL array with a nonzero length, a length too large to address, or counts that do not address exactly the influences given (four floats each) return NULL."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_skin2_d|flight_sdk::Skin2D"]
+#[doc = "flight-ffi lowering|param|influence_counts|pointer-length|influence_counts_ptr,influence_counts_len"]
+#[doc = "flight-ffi lowering|param|influences|pointer-length|influences_ptr,influences_len"]
+#[doc = "flight-ffi lowering|return|owned-value"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_skin_2d(influence_counts_ptr: *const u16, influence_counts_len: usize, influences_ptr: *const f32, influences_len: usize) -> *mut flight_sdk::Skin2D {
     if !ffi_skin_2d_is_addressable(influence_counts_ptr, influence_counts_len) || !ffi_skin_2d_is_addressable(influences_ptr, influences_len) {
@@ -20887,6 +20976,12 @@ const ASSET_BYTE_OPERATIONS: &[(&str, &str)] = &[
 const DEBUG_SPAN_CALLBACK_SOURCE: &str = r#"
 #[doc = "flight-ffi contract|Runs run_fn(context) once and writes its result after sampling clock_fn(context) through the SDK debug span. Debug-disabled sessions still run the work. Both callbacks are synchronous and are never retained. A NULL required input, invalid UTF-8 or native failure returns false."]
 #[doc = "flight-ffi nullable|channel"]
+#[doc = "flight-ffi lowering|param|state|handle|state"]
+#[doc = "flight-ffi lowering|param|log_state|handle|log_state"]
+#[doc = "flight-ffi lowering|param|name|text|name"]
+#[doc = "flight-ffi lowering|param|channel|text|channel"]
+#[doc = "flight-ffi lowering|param|callbacks|borrowed-callback|clock_fn,run_fn,context"]
+#[doc = "flight-ffi lowering|return|out-values"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_measure_debug_span(state: *const flight_sdk::DebugStateRef, log_state: *const flight_sdk::LogStateRef, name: *const std::ffi::c_char, channel: *const std::ffi::c_char, clock_fn: Option<extern "C" fn(*mut std::ffi::c_void) -> f64>, run_fn: Option<extern "C" fn(*mut std::ffi::c_void) -> i32>, context: *mut std::ffi::c_void, result: *mut i32) -> bool {
     let Some(state) = (unsafe { state.as_ref() }) else { return false; };
@@ -23070,6 +23165,7 @@ fn map_generic_carrier_param(name: &str, ty: &str) -> Option<Option<MappedParam>
     {
         let clean = get_binding_name(name);
         return Some(Some(MappedParam {
+            lowering: Lowering::ListHandle,
             ffi_params: vec![(name.to_string(), format!("*mut {handle}"))],
             bindings: vec![format!(
                 "    let Some(values_{clean}) = (unsafe {{ ffi_{slug}_values({name}) }}) else {{ return Default::default(); }};"
@@ -23080,6 +23176,7 @@ fn map_generic_carrier_param(name: &str, ty: &str) -> Option<Option<MappedParam>
     // Ref<Box<TypedArray>> by value -> a typed array Ref handle, cloned for the call.
     if let Some((_, scalar)) = get_typed_array_ref(ty) {
         return Some(mapped_single(
+            Lowering::Handle,
             name,
             "*const std::ffi::c_void",
             format!("unsafe {{ (*({name} as *const flight_sdk::Ref<Box<[{scalar}]>>)).clone() }}"),
@@ -23093,6 +23190,7 @@ fn map_generic_carrier_param(name: &str, ty: &str) -> Option<Option<MappedParam>
         let binding = format!("{}_refs", name.trim_start_matches('_'));
         let element_ty = format!("flight_sdk::Ref<Box<[{scalar}]>>");
         return Some(Some(MappedParam {
+            lowering: Lowering::PointerLength,
             ffi_params: vec![
                 (
                     ptr_name.clone(),
@@ -23137,6 +23235,7 @@ fn map_generic_carrier_param(name: &str, ty: &str) -> Option<Option<MappedParam>
         }
         let lengths_name = format!("{name}_lengths");
         return Some(Some(MappedParam {
+            lowering: Lowering::Tagged,
             ffi_params: vec![
                 (
                     ptr_name.clone(),
@@ -23166,6 +23265,7 @@ fn map_generic_carrier_param(name: &str, ty: &str) -> Option<Option<MappedParam>
         let keys_name = format!("{name}_keys");
         let values_name = format!("{name}_values");
         return Some(Some(MappedParam {
+            lowering: Lowering::Tagged,
             ffi_params: vec![
                 (
                     keys_name.clone(),
@@ -23254,6 +23354,7 @@ fn map_generic_carrier_param(name: &str, ty: &str) -> Option<Option<MappedParam>
     let mut bindings = vec![null_check, pointers(&element_ptr)];
     bindings.extend(item_bindings);
     Some(Some(MappedParam {
+        lowering: Lowering::PointerLength,
         ffi_params: vec![
             (ptr_name.clone(), format!("*const *const {element_ptr}")),
             (len_name.clone(), "usize".to_string()),
@@ -24397,7 +24498,124 @@ fn resolve_type_alias(ty: &str) -> String {
 // The nullable release callback a retained callback context is handed to exactly once.
 const FFI_RELEASE_FN_TYPE: &str = "Option<extern \"C\" fn(*mut std::ffi::c_void)>";
 
+// Generated wrappers carry their lowering as doc attributes the header writer publishes in the C
+// surface description: one `param|<rust>|<lowering>|<c names>` line per Rust parameter and one
+// `return|<lowering>` line, whose kind also owns any out parameters the return appends.
+const LOWERING_DOC_PREFIX: &str = "flight-ffi lowering|";
+
+fn render_lowering_note(rust_name: &str, lowering: Lowering, c_names: &[&str]) -> String {
+    return format!(
+        "#[doc = \"{LOWERING_DOC_PREFIX}param|{rust_name}|{}|{}\"]\n",
+        lowering.get_name(),
+        c_names.join(",")
+    );
+}
+
+// The lowering a return used, by the family of its carrier.
+fn get_ffi_return_lowering(ret: &FfiReturn) -> &'static str {
+    return match ret {
+        FfiReturn::Void => "void",
+        FfiReturn::Direct => "value",
+        FfiReturn::EnumReturn => "enum",
+        FfiReturn::OptionF32Return
+        | FfiReturn::OptionF64Return
+        | FfiReturn::OptionI32Return
+        | FfiReturn::OptionU32Return
+        | FfiReturn::OptionUsizeReturn
+        | FfiReturn::OptionBoolReturn
+        | FfiReturn::OptionEnumReturn => "sentinel",
+        FfiReturn::StringReturn | FfiReturn::OptionStringReturn => "owned-text",
+        FfiReturn::WgpuCallerToken { .. }
+        | FfiReturn::ArcRefReturn
+        | FfiReturn::OptionArcRefReturn
+        | FfiReturn::NodeReturn(_)
+        | FfiReturn::OptionNodeReturn(_)
+        | FfiReturn::RefReturn
+        | FfiReturn::OptionRefReturn => "owned-handle",
+        FfiReturn::OptionBorrowedRefReturn => "borrowed-handle",
+        FfiReturn::BoxReturn
+        | FfiReturn::OptionBoxReturn
+        | FfiReturn::OwnedByteReaderReturn
+        | FfiReturn::EffectInputSliceReturn
+        | FfiReturn::EffectKindSliceReturn
+        | FfiReturn::HashMapReturn(_)
+        | FfiReturn::OptionHashMapReturn(_)
+        | FfiReturn::NestedVecReturn(_)
+        | FfiReturn::PortsOutcomeReturn(_)
+        | FfiReturn::StringRecordReturn
+        | FfiReturn::DisposerReturn => "owned-value",
+        FfiReturn::SharedClone(inner) => get_ffi_return_lowering(inner),
+        FfiReturn::TextListReturn
+        | FfiReturn::VecReturn(_)
+        | FfiReturn::OptionVecReturn(_)
+        | FfiReturn::NodeArrayReturn(_)
+        | FfiReturn::BoxSliceReturn(_)
+        | FfiReturn::OptionBoxSliceReturn(_)
+        | FfiReturn::SliceReturn(_) => "owned-list",
+        FfiReturn::BorrowedSliceReturn
+        | FfiReturn::OptionBorrowedSliceReturn
+        | FfiReturn::MutBorrowedSliceReturn => "borrowed-pointer-length",
+        FfiReturn::TupleReturn(_)
+        | FfiReturn::OptionTupleReturn(_)
+        | FfiReturn::OperationOutcomeReturn => "out-values",
+        FfiReturn::ArrayOutReturn(_) => "out-array",
+        FfiReturn::AsyncCallback(_) => "completion-callback",
+    };
+}
+
+// How one Rust parameter crosses the C ABI, recorded where the lowering is chosen and published
+// per C parameter in the C surface description, so a binding generator reads the decision instead of
+// re-deriving it from the Rust signature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lowering {
+    // A context pointer plus caller-supplied function pointers called only during this call.
+    BorrowedCallback,
+    // A checked discriminant lane.
+    Enum,
+    // One borrowed pointer: an opaque or typed handle, a node, or a record read through it.
+    Handle,
+    // One registered list carrier the caller owns (a Vec handle, node array or collector).
+    ListHandle,
+    // A base pointer and an element count.
+    PointerLength,
+    // A function pointer, its context and the release the SDK calls once it drops the callback.
+    RetainedCallback,
+    // A scalar `Option` carried as one value with a reserved sentinel for `None`.
+    Sentinel,
+    // A bespoke multi-value encoding (a presence flag beside text, a tag beside bytes, parallel
+    // arrays) whose meaning only its contract states.
+    Tagged,
+    // A boxed value whose ownership the call takes.
+    Taken,
+    // One NUL-terminated UTF-8 string.
+    Text,
+    // A scalar passed by value.
+    Value,
+    // A caller context pointer beside a complete typed vtable.
+    VTable,
+}
+
+impl Lowering {
+    fn get_name(self) -> &'static str {
+        return match self {
+            Lowering::BorrowedCallback => "borrowed-callback",
+            Lowering::Enum => "enum",
+            Lowering::Handle => "handle",
+            Lowering::ListHandle => "list-handle",
+            Lowering::PointerLength => "pointer-length",
+            Lowering::RetainedCallback => "retained-callback",
+            Lowering::Sentinel => "sentinel",
+            Lowering::Tagged => "tagged",
+            Lowering::Taken => "taken",
+            Lowering::Text => "text",
+            Lowering::Value => "value",
+            Lowering::VTable => "vtable",
+        };
+    }
+}
+
 struct MappedParam {
+    lowering: Lowering,
     ffi_params: Vec<(String, String)>,
     bindings: Vec<String>,
     call_expr: String,
@@ -24725,6 +24943,7 @@ fn alias_borrow_call_expr(pair: &AliasBorrowPair, index: usize) -> String {
 fn required_text_param(name: &str, owned: bool) -> MappedParam {
     let clean = get_binding_name(name);
     return MappedParam {
+        lowering: Lowering::Text,
         ffi_params: vec![(name.to_string(), "*const std::ffi::c_char".to_string())],
         bindings: vec![format!(
             "    let Some(ffi_text_{clean}) = (unsafe {{ ffi_c_str({name}) }}) else {{ {INVALID_NODE_RETURN} }};"
@@ -24737,8 +24956,14 @@ fn required_text_param(name: &str, owned: bool) -> MappedParam {
     };
 }
 
-fn mapped_single(name: &str, ffi_ty: &str, call_expr: String) -> Option<MappedParam> {
+fn mapped_single(
+    lowering: Lowering,
+    name: &str,
+    ffi_ty: &str,
+    call_expr: String,
+) -> Option<MappedParam> {
     Some(MappedParam {
+        lowering: lowering,
         ffi_params: vec![(name.to_string(), ffi_ty.to_string())],
         bindings: Vec::new(),
         call_expr,
@@ -24749,6 +24974,7 @@ fn mapped_single(name: &str, ffi_ty: &str, call_expr: String) -> Option<MappedPa
 // the wrapper's invalid-parameter return instead of being dereferenced.
 fn mapped_non_null(name: &str, ffi_ty: &str, call_expr: String) -> Option<MappedParam> {
     Some(MappedParam {
+        lowering: Lowering::Handle,
         ffi_params: vec![(name.to_string(), ffi_ty.to_string())],
         bindings: vec![format!(
             "    if {name}.is_null() {{ {INVALID_NODE_RETURN} }}"
@@ -24777,6 +25003,7 @@ fn mapped_taken(
         ));
     }
     Some(MappedParam {
+        lowering: Lowering::Taken,
         ffi_params: vec![(name.to_string(), ffi_ty.to_string())],
         bindings,
         call_expr: format!("{OWNED_TAKE_PREFIX}{clean}"),
@@ -24957,6 +25184,7 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
                 "ffi_slice_from_raw_parts"
             };
             return Some(MappedParam {
+                lowering: Lowering::PointerLength,
                 ffi_params: vec![
                     (ptr_name.clone(), format!("{pointer} std::ffi::c_void")),
                     (len_name.clone(), "usize".to_string()),
@@ -24984,6 +25212,7 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
                 "ffi_slice_from_raw_parts"
             };
             return Some(MappedParam {
+                lowering: Lowering::PointerLength,
                 ffi_params: vec![
                     (ptr_name.clone(), format!("{pointer} std::ffi::c_void")),
                     (len_name.clone(), "usize".to_string()),
@@ -25008,6 +25237,7 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
             let pointer = if mutable { "*mut" } else { "*const" };
             let borrow = if mutable { "&mut *" } else { "&*" };
             return mapped_single(
+                Lowering::Handle,
                 name,
                 &format!("{pointer} std::ffi::c_void"),
                 format!(
@@ -25050,6 +25280,7 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
             let qualified = qualify_opaque_type(inner)?;
             let clean = get_binding_name(name);
             let mut mapped = mapped_single(
+                Lowering::Handle,
                 name,
                 "*const std::ffi::c_void",
                 format!("{clean}_retained_clone"),
@@ -25061,6 +25292,7 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
         }
         if let Some(qualified) = opaque_clone_handle_type(inner) {
             return mapped_single(
+                Lowering::Handle,
                 name,
                 "*const std::ffi::c_void",
                 format!(
@@ -25075,6 +25307,7 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
             match get_owned_param(inner) {
                 Some(OwnedParam::Copied) => {
                     return mapped_single(
+                        Lowering::Handle,
                         name,
                         &format!("*const {qualified}"),
                         format!(
@@ -25084,6 +25317,7 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
                 }
                 Some(OwnedParam::Cloned) => {
                     return mapped_single(
+                        Lowering::Handle,
                         name,
                         &format!("*const {qualified}"),
                         format!(
@@ -25096,6 +25330,7 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
         }
         return match get_owned_param(inner) {
             Some(OwnedParam::Copied) => mapped_single(
+                Lowering::Handle,
                 name,
                 "*const std::ffi::c_void",
                 format!(
@@ -25103,6 +25338,7 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
                 ),
             ),
             Some(OwnedParam::Cloned) => mapped_single(
+                Lowering::Handle,
                 name,
                 "*const std::ffi::c_void",
                 format!(
@@ -25192,6 +25428,7 @@ fn map_node_param(name: &str, ty: &str) -> Option<Option<MappedParam>> {
     {
         let (_, bindings, value) = node_param_selection(name, inner.trim())?;
         return Some(Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(name.to_string(), "*mut FlightNode".to_string())],
             bindings,
             call_expr: format!("&mut {value}"),
@@ -25203,6 +25440,7 @@ fn map_node_param(name: &str, ty: &str) -> Option<Option<MappedParam>> {
     {
         let (_, bindings, value) = node_param_selection(name, inner.trim())?;
         return Some(Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(name.to_string(), "*const FlightNode".to_string())],
             bindings,
             call_expr: format!("&{value}"),
@@ -25223,6 +25461,7 @@ fn map_node_param(name: &str, ty: &str) -> Option<Option<MappedParam>> {
             }
         };
         return Some(Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(name.to_string(), "*const FlightNode".to_string())],
             bindings: vec![
                 format!("    let ffi_node_{clean} = unsafe {{ ffi_node_handle({name}) }};"),
@@ -25239,6 +25478,7 @@ fn map_node_param(name: &str, ty: &str) -> Option<Option<MappedParam>> {
     {
         let (_, bindings, value) = node_param_selection(name, inner.trim())?;
         return Some(Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(name.to_string(), "*const FlightNode".to_string())],
             bindings,
             call_expr: value,
@@ -25260,6 +25500,7 @@ fn map_node_param(name: &str, ty: &str) -> Option<Option<MappedParam>> {
             }
         };
         return Some(Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(name.to_string(), "*const FlightNode".to_string())],
             bindings: vec![
                 format!("    let ffi_node_{clean} = unsafe {{ ffi_node_handle({name}) }};"),
@@ -25315,6 +25556,7 @@ fn map_node_param(name: &str, ty: &str) -> Option<Option<MappedParam>> {
             if mutable { "&mut " } else { "&" }
         ));
         return Some(Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(
                 name.to_string(),
                 if mutable {
@@ -25348,6 +25590,7 @@ fn map_node_param(name: &str, ty: &str) -> Option<Option<MappedParam>> {
             format!("    let guard_{clean} = {value}.read().unwrap_or_else(std::sync::PoisonError::into_inner);")
         });
         return Some(Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(
                 name.to_string(),
                 if mutable {
@@ -25384,6 +25627,7 @@ fn map_node_param(name: &str, ty: &str) -> Option<Option<MappedParam>> {
             NodeKind::Node3D => format!("ffi_node_{clean}.node3d.clone()"),
         };
         return Some(Some(MappedParam {
+            lowering: Lowering::PointerLength,
             ffi_params: vec![
                 (ptr_name.clone(), "*const *const FlightNode".to_string()),
                 (len_name.clone(), "usize".to_string()),
@@ -25438,6 +25682,7 @@ fn map_node_param(name: &str, ty: &str) -> Option<Option<MappedParam>> {
             format!("    if {name}.is_null() {{ {INVALID_NODE_RETURN} }}"),
         );
         return Some(Some(MappedParam {
+            lowering: Lowering::ListHandle,
             ffi_params: vec![(name.to_string(), "*const FlightNodeArray".to_string())],
             bindings,
             call_expr,
@@ -25460,6 +25705,7 @@ fn map_node_param(name: &str, ty: &str) -> Option<Option<MappedParam>> {
             NodeKind::Node3D => "flight_sdk::as_node3d_ref(node)",
         };
         return Some(Some(MappedParam {
+            lowering: Lowering::ListHandle,
             ffi_params: vec![(name.to_string(), "*const FlightNodeArray".to_string())],
             bindings: vec![format!(
                 "    let node_views_{clean}: Option<Vec<{view_ty}>> = if {name}.is_null() {{ None }} else {{ let nodes = unsafe {{ &*{name} }}; match nodes.values.iter().map(|node| {projection}).collect::<Option<Vec<_>>>() {{ Some(values) => Some(values), None => {{ {INVALID_NODE_RETURN} }} }} }};"
@@ -25474,6 +25720,7 @@ fn map_node_param(name: &str, ty: &str) -> Option<Option<MappedParam>> {
         && node_ref_kind(inner.trim()) == Some(NodeKind::Node)
     {
         return Some(Some(MappedParam {
+            lowering: Lowering::ListHandle,
             ffi_params: vec![(name.to_string(), "*mut FlightNodeArray".to_string())],
             bindings: vec![
                 format!("    if {name}.is_null() {{ {INVALID_NODE_RETURN} }}"),
@@ -25516,6 +25763,7 @@ fn map_ref_only_borrow(name: &str, ty: &str) -> Option<MappedParam> {
         format!("    let guard_{clean} = arc_{clean}.read().unwrap_or_else(std::sync::PoisonError::into_inner);")
     });
     return Some(MappedParam {
+        lowering: Lowering::Handle,
         ffi_params: vec![(name.to_string(), pointer.to_string())],
         bindings,
         call_expr: if mutable {
@@ -25546,6 +25794,7 @@ fn map_log_serializer_param(name: &str, ty: &str) -> Option<MappedParam> {
         "{{ let __guard = FfiSignalCallbackRelease {{ ctx: {ctx_name} as usize, release: {release_name} }}; let __f = {fn_name} as usize; std::sync::Arc::new(move |__record: &std::collections::HashMap<String, {QUALIFIER}::LogValue>| {{ let __fp: {fn_sig} = unsafe {{ std::mem::transmute(__f) }}; let __input = {QUALIFIER}::LogData::Record(__record.clone()); let __output = __fp(__guard.ctx(), &__input); if __output.is_null() {{ return __record.clone(); }} match *unsafe {{ Box::from_raw(__output) }} {{ {QUALIFIER}::LogData::Record(__map) => __map, {QUALIFIER}::LogData::Message(_) => __record.clone() }} }}) }}"
     );
     return Some(MappedParam {
+        lowering: Lowering::RetainedCallback,
         ffi_params: vec![
             (fn_name.clone(), format!("Option<{fn_sig}>")),
             (ctx_name, "*mut std::ffi::c_void".to_string()),
@@ -25583,6 +25832,7 @@ fn map_spine_binary_parser_param(name: &str, ty: &str) -> Option<MappedParam> {
         "{{ let __guard = FfiSignalCallbackRelease {{ ctx: {ctx_name} as usize, release: {release_name} }}; let __f = {fn_name} as usize; std::sync::Arc::new(move |__bytes: &[u8], __diagnostics: Option<&mut Vec<{QUALIFIER}::ImportDiagnostic>>| {{ let __fp: {fn_sig} = unsafe {{ std::mem::transmute(__f) }}; let __output = match __diagnostics {{ None => __fp(__guard.ctx(), __bytes.as_ptr(), __bytes.len(), std::ptr::null_mut()), Some(__values) => ffi_with_import_diagnostic_list(__values, |__list| __fp(__guard.ctx(), __bytes.as_ptr(), __bytes.len(), __list)) }}; if __output.is_null() {{ None }} else {{ Some(*unsafe {{ Box::from_raw(__output) }}) }} }}) }}"
     );
     return Some(MappedParam {
+        lowering: Lowering::RetainedCallback,
         ffi_params: vec![
             (fn_name.clone(), format!("Option<{fn_sig}>")),
             (ctx_name, "*mut std::ffi::c_void".to_string()),
@@ -25626,6 +25876,7 @@ fn map_skeleton_2d_json_analyzer_param(name: &str, ty: &str) -> Option<MappedPar
         "{{ let __guard = FfiSignalCallbackRelease {{ ctx: {ctx_name} as usize, release: {release_name} }}; let __f = {fn_name} as usize; std::sync::Arc::new(move |__record: {record}| {{ let __fp: {fn_sig} = unsafe {{ std::mem::transmute(__f) }}; let __value = serde_json::Value::Object((**__record).clone()); {body} }}) }}"
     );
     return Some(MappedParam {
+        lowering: Lowering::RetainedCallback,
         ffi_params: vec![
             (fn_name.clone(), format!("Option<{fn_sig}>")),
             (ctx_name, "*mut std::ffi::c_void".to_string()),
@@ -25652,6 +25903,7 @@ fn map_effect_field_roles_param(name: &str, ty: &str) -> Option<MappedParam> {
     let ptr_name = format!("{name}_ptr");
     let len_name = format!("{name}_len");
     return Some(MappedParam {
+        lowering: Lowering::PointerLength,
         ffi_params: vec![
             (
                 ptr_name.clone(),
@@ -25678,6 +25930,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         wgpu_caller_carriers::map_param(name, ty, INVALID_NODE_RETURN)
     {
         return Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params,
             bindings,
             call_expr,
@@ -25699,6 +25952,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     if ty == "Option<NativeSurfaceHandle>" {
         let clean = get_binding_name(name);
         return Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(
                 name.to_string(),
                 "*const flight_sdk::Ref<flight_sdk::CanvasSurface>".to_string(),
@@ -25724,6 +25978,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     if ty == "&NativeSurfaceHandle" {
         let clean = get_binding_name(name);
         return Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(
                 name.to_string(),
                 "*const flight_sdk::SurfaceRef".to_string(),
@@ -25791,6 +26046,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             let lock = if mutable { "write" } else { "read" };
             let binding = if mutable { "mut " } else { "" };
             return Some(MappedParam {
+                lowering: Lowering::Handle,
                 ffi_params: vec![(
                     name.to_string(),
                     format!(
@@ -25838,6 +26094,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             let lock = if write { "write" } else { "read" };
             let borrow = if write { "&mut " } else { "&" };
             return Some(MappedParam {
+                lowering: Lowering::Handle,
                 ffi_params: vec![(name.to_string(), "*const std::ffi::c_void".to_string())],
                 bindings: vec![format!(
                     "    let {borrow_kw}ffi_locked_{clean} = unsafe {{ &*({name} as *const flight_sdk::Ref<{qualified}>) }}.{lock}().unwrap();",
@@ -25855,6 +26112,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     if ty == "&ByteReader<>" || ty == "&ByteReader" {
         let clean = get_binding_name(name);
         return Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(name.to_string(), "*const FfiOwnedByteReader".to_string())],
             bindings: vec![
                 format!("    assert!(!{name}.is_null(), \"{name} must be a byte-reader handle\");"),
@@ -25869,6 +26127,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     if ty == "&mut ByteReader<>" || ty == "&mut ByteReader" {
         let clean = get_binding_name(name);
         return Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(name.to_string(), "*mut FfiOwnedByteReader".to_string())],
             bindings: vec![
                 format!("    assert!(!{name}.is_null(), \"{name} must be a byte-reader handle\");"),
@@ -25894,6 +26153,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         let ptr_name = "data_ptr".to_string();
         let len_name = "data_len".to_string();
         return Some(MappedParam {
+            lowering: Lowering::PointerLength,
             ffi_params: vec![
                 (ptr_name.clone(), "*const u8".to_string()),
                 (len_name.clone(), "usize".to_string()),
@@ -25913,6 +26173,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         let ptr_name = "data_ptr".to_string();
         let len_name = "data_len".to_string();
         return Some(MappedParam {
+            lowering: Lowering::Tagged,
             ffi_params: vec![
                 (kind_name.clone(), "u32".to_string()),
                 (ptr_name.clone(), "*const u8".to_string()),
@@ -25930,6 +26191,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     if ty == "Option<Option<String>>" {
         let present_name = format!("{name}_present");
         return Some(MappedParam {
+            lowering: Lowering::Tagged,
             ffi_params: vec![
                 (present_name.clone(), "bool".to_string()),
                 (name.to_string(), "*const std::ffi::c_char".to_string()),
@@ -25945,6 +26207,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     if ty == "RequirementFacet" {
         let binding = format!("{}_enum", get_binding_name(name));
         return Some(MappedParam {
+            lowering: Lowering::Enum,
             ffi_params: vec![(name.to_string(), "u32".to_string())],
             bindings: vec![format!(
                 "    let {binding} = match ffi_enum_from_u32!({name}, [flight_sdk::RequirementFacet::CompressionKind, flight_sdk::RequirementFacet::DocumentFormat, flight_sdk::RequirementFacet::Physics2DJointKind, flight_sdk::RequirementFacet::SceneBlendMode, flight_sdk::RequirementFacet::SceneMaterialKind, flight_sdk::RequirementFacet::SceneModifierKind, flight_sdk::RequirementFacet::SceneNodeKind, flight_sdk::RequirementFacet::SceneResourceMimeType, flight_sdk::RequirementFacet::SceneShapeCommand, flight_sdk::RequirementFacet::SceneTextureSourceKind]) {{ Some(value) => value, None => panic!(\"{name} must be a RequirementFacet discriminant, got {{}}\", {name}) }};"
@@ -25956,6 +26219,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     // Option<&mut Vec<ImportDiagnostic>> -> a nullable, registered diagnostics list. NULL does not collect.
     if ty == "Option<&mut Vec<ImportDiagnostic>>" {
         return mapped_single(
+            Lowering::ListHandle,
             name,
             "*mut FfiImportDiagnosticList",
             format!("unsafe {{ ffi_import_diagnostic_list_values({name}) }}"),
@@ -25966,6 +26230,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     // optional no-op sink, while callback-scoped handles are invalidated on return.
     if ty == "Option<&mut Vec<Requirement>>" {
         return mapped_single(
+            Lowering::ListHandle,
             name,
             "*mut FfiRequirementList",
             format!("unsafe {{ ffi_requirement_list_values({name}) }}"),
@@ -25979,6 +26244,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         let context_ptr = format!("{name}_ptr");
         let vtable = format!("{name}_vtable");
         return Some(MappedParam {
+            lowering: Lowering::VTable,
             ffi_params: vec![
                 (context_ptr.clone(), "*mut std::ffi::c_void".to_string()),
                 (
@@ -26009,6 +26275,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     // Option<f64> -> f64 with NaN sentinel
     if ty == "Option<f64>" {
         return mapped_single(
+            Lowering::Sentinel,
             name,
             "f64",
             format!("if {name}.is_nan() {{ None }} else {{ Some({name}) }}"),
@@ -26018,6 +26285,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     // Option<bool> -> i32 with -1 sentinel
     if ty == "Option<bool>" {
         return mapped_single(
+            Lowering::Sentinel,
             name,
             "i32",
             format!("if {name} < 0 {{ None }} else {{ Some({name} != 0) }}"),
@@ -26027,6 +26295,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     // Option<i32> -> i32 with i32::MIN sentinel
     if ty == "Option<i32>" {
         return mapped_single(
+            Lowering::Sentinel,
             name,
             "i32",
             format!("if {name} == i32::MIN {{ None }} else {{ Some({name}) }}"),
@@ -26038,6 +26307,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     if ty == "Option<&str>" || ty == "Option<String>" {
         let clean = get_binding_name(name);
         return Some(MappedParam {
+            lowering: Lowering::Text,
             ffi_params: vec![(name.to_string(), "*const std::ffi::c_char".to_string())],
             bindings: vec![format!(
                 "    let ffi_text_{clean} = if {name}.is_null() {{ None }} else {{ match unsafe {{ ffi_c_str({name}) }} {{ Some(text) => Some(text), None => {{ {INVALID_NODE_RETURN} }} }} }};"
@@ -26055,6 +26325,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     if ty == "Option<&String>" || ty == "Option<&Kind>" {
         let clean = get_binding_name(name);
         return Some(MappedParam {
+            lowering: Lowering::Text,
             ffi_params: vec![(name.to_string(), "*const std::ffi::c_char".to_string())],
             bindings: vec![format!(
                 "    let ffi_owned_{clean} = if {name}.is_null() {{ None }} else {{ match unsafe {{ ffi_c_str({name}) }} {{ Some(text) => Some(text.to_string()), None => {{ {INVALID_NODE_RETURN} }} }} }};"
@@ -26071,6 +26342,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 let ptr_name = format!("{name}_ptr");
                 let len_name = format!("{name}_len");
                 return Some(MappedParam {
+                    lowering: Lowering::PointerLength,
                     ffi_params: vec![
                         (ptr_name.clone(), format!("*const {inner}")),
                         (len_name.clone(), "usize".to_string()),
@@ -26095,6 +26367,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 let binding_name = format!("{}_refs", name.trim_start_matches('_'));
                 let element_ty = format!("flight_sdk::Ref<{}>", qualify_type(ref_inner));
                 return Some(MappedParam {
+                    lowering: Lowering::PointerLength,
                     ffi_params: vec![
                         (
                             ptr_name.clone(),
@@ -26124,6 +26397,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 let ptr_name = format!("{name}_ptr");
                 let len_name = format!("{name}_len");
                 return Some(MappedParam {
+                    lowering: Lowering::PointerLength,
                     ffi_params: vec![
                         (ptr_name.clone(), format!("*mut {inner}")),
                         (len_name.clone(), "usize".to_string()),
@@ -26144,6 +26418,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             if !inner.starts_with('[') && !is_ffi_incompatible(inner) && !is_scalar(inner) {
                 let qualified = qualify_type(inner);
                 return mapped_single(
+                    Lowering::Handle,
                     name,
                     &format!("*mut {qualified}"),
                     format!(
@@ -26165,6 +26440,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             {
                 let qualified = qualify_type(inner);
                 return mapped_single(
+                    Lowering::Handle,
                     name,
                     &format!("*const {qualified}"),
                     format!(
@@ -26178,6 +26454,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     // Option<f32> -> f32 with NaN sentinel
     if ty == "Option<f32>" {
         return mapped_single(
+            Lowering::Sentinel,
             name,
             "f32",
             format!("if {name}.is_nan() {{ None }} else {{ Some({name}) }}"),
@@ -26187,6 +26464,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     // Option<u32> -> i64 with -1 sentinel
     if ty == "Option<u32>" {
         return mapped_single(
+            Lowering::Sentinel,
             name,
             "i64",
             format!("if {name} < 0 {{ None }} else {{ Some({name} as u32) }}"),
@@ -26196,6 +26474,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     // Option<usize> -> i64 with -1 sentinel
     if ty == "Option<usize>" {
         return mapped_single(
+            Lowering::Sentinel,
             name,
             "i64",
             format!("if {name} < 0 {{ None }} else {{ Some({name} as usize) }}"),
@@ -26213,6 +26492,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 let binding = format!("{}_enum", get_binding_name(name));
                 let conversion = get_enum_conversion(inner, "raw");
                 return Some(MappedParam {
+                    lowering: Lowering::Sentinel,
                     ffi_params: vec![(name.to_string(), "i32".to_string())],
                     bindings: vec![format!(
                         "    let {binding} = match {name} {{ -1 => None, raw => match u32::try_from(raw).ok().and_then(|raw| {conversion}) {{ Some(value) => Some(value), None => panic!(\"{label} must be -1 or a {inner} discriminant, got {{}}\", {name}) }} }};"
@@ -26270,6 +26550,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 {
                     let qualified = qualify_type(elem);
                     return mapped_single(
+                        Lowering::Handle,
                         name,
                         &format!("*mut {qualified}"),
                         format!("unsafe {{ &mut *({name} as *mut [{qualified}; {size_str}]) }}"),
@@ -26295,6 +26576,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 {
                     let qualified = qualify_type(elem);
                     return mapped_single(
+                        Lowering::Handle,
                         name,
                         &format!("*const {qualified}"),
                         format!("unsafe {{ &*({name} as *const [{qualified}; {size_str}]) }}"),
@@ -26314,6 +26596,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         if DYN_OPAQUE_TRAITS.iter().any(|(_, alias)| *alias == inner) {
             let qualified = qualify_type(inner);
             return mapped_single(
+                Lowering::Handle,
                 name,
                 "*const std::ffi::c_void",
                 format!(
@@ -26330,6 +26613,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         let len_name = format!("{name}_len");
         let binding_name = format!("{}_strings", name.trim_start_matches('_'));
         return Some(MappedParam {
+            lowering: Lowering::PointerLength,
             ffi_params: vec![
                 (
                     ptr_name.clone(),
@@ -26351,6 +26635,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         let len_name = format!("{name}_len");
         let binding_name = format!("{}_strings", name.trim_start_matches('_'));
         return Some(MappedParam {
+            lowering: Lowering::PointerLength,
             ffi_params: vec![
                 (
                     ptr_name.clone(),
@@ -26372,6 +26657,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         let len_name = format!("{name}_len");
         let binding_name = format!("{}_values", name.trim_start_matches('_'));
         return Some(MappedParam {
+            lowering: Lowering::PointerLength,
             ffi_params: vec![
                 (
                     ptr_name.clone(),
@@ -26393,6 +26679,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         let len_name = format!("{name}_len");
         let binding_name = format!("{}_strs", name.trim_start_matches('_'));
         return Some(MappedParam {
+            lowering: Lowering::PointerLength,
             ffi_params: vec![
                 (
                     ptr_name.clone(),
@@ -26433,6 +26720,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 let len_name = format!("{name}_len");
                 let binding_name = format!("{}_refs", name.trim_start_matches('_'));
                 return Some(MappedParam {
+                    lowering: Lowering::PointerLength,
                     ffi_params: vec![
                         (
                             ptr_name.clone(),
@@ -26490,6 +26778,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             _ => format!("{clean}_values"),
         };
         return Some(MappedParam {
+            lowering: Lowering::ListHandle,
             ffi_params: vec![(
                 name.to_string(),
                 format!("{pointer} FfiVecHandle<{}>", spec.elem_ty),
@@ -26514,6 +26803,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 let ptr_name = format!("{name}_ptr");
                 let len_name = format!("{name}_len");
                 return Some(MappedParam {
+                    lowering: Lowering::PointerLength,
                     ffi_params: vec![
                         (ptr_name.clone(), format!("*mut {qualified}")),
                         (len_name.clone(), "usize".to_string()),
@@ -26555,6 +26845,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                     .collect::<Vec<_>>()
                     .join(", ");
                 return Some(MappedParam {
+                    lowering: Lowering::PointerLength,
                     ffi_params: vec![
                         (ptr_name.clone(), format!("*const {qualified}")),
                         (len_name.clone(), "usize".to_string()),
@@ -26593,6 +26884,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 let ptr_name = format!("{name}_ptr");
                 let len_name = format!("{name}_len");
                 return Some(MappedParam {
+                    lowering: Lowering::PointerLength,
                     ffi_params: vec![
                         (ptr_name.clone(), format!("*const {qualified}")),
                         (len_name.clone(), "usize".to_string()),
@@ -26614,6 +26906,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         if DYN_OPAQUE_TRAITS.iter().any(|(n, _)| *n == trait_name) {
             let clean = get_binding_name(name);
             return Some(MappedParam {
+                lowering: Lowering::Handle,
                 ffi_params: vec![(
                     name.to_string(),
                     if ty.starts_with("&mut ") {
@@ -26633,6 +26926,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     if let Some(spec) = vec_ref_handle_spec(ty) {
         let handle_ty = format!("FfiVecRefHandle<{}>", spec.inner_ty);
         return mapped_single(
+            Lowering::ListHandle,
             name,
             &format!("*mut {handle_ty}"),
             format!("unsafe {{ ffi_vec_ref_{}_values({name}) }}", spec.slug),
@@ -26656,6 +26950,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             ("*const", "ffi_vec_string_values_ref")
         };
         return Some(MappedParam {
+            lowering: Lowering::ListHandle,
             ffi_params: vec![(name.to_string(), format!("{pointer} FfiVecHandle<String>"))],
             bindings: vec![format!(
                 "    let Some(ffi_vec_{clean}) = (unsafe {{ {values}({name}) }}) else {{ {INVALID_NODE_RETURN} }};"
@@ -26749,6 +27044,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             {
                 let qualified = qualify_type(inner);
                 return mapped_single(
+                    Lowering::Handle,
                     name,
                     "*const std::ffi::c_void",
                     format!(
@@ -26769,6 +27065,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             {
                 let qualified = qualify_type(inner);
                 return mapped_single(
+                    Lowering::Handle,
                     name,
                     "*const std::ffi::c_void",
                     format!(
@@ -26791,6 +27088,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                         let ptr_name = format!("{name}_ptr");
                         let len_name = format!("{name}_len");
                         return Some(MappedParam {
+                            lowering: Lowering::PointerLength,
                             ffi_params: vec![
                                 (ptr_name.clone(), format!("*mut {elem}")),
                                 (len_name.clone(), "usize".to_string()),
@@ -26821,6 +27119,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 let ptr_name = format!("{name}_ptr");
                 let len_name = format!("{name}_len");
                 return Some(MappedParam {
+                    lowering: Lowering::PointerLength,
                     ffi_params: vec![
                         (ptr_name.clone(), format!("*const {qualified}")),
                         (len_name.clone(), "usize".to_string()),
@@ -26849,6 +27148,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                 let ptr_name = format!("{name}_ptr");
                 let len_name = format!("{name}_len");
                 return Some(MappedParam {
+                    lowering: Lowering::PointerLength,
                     ffi_params: vec![
                         (ptr_name.clone(), format!("*mut {qualified}")),
                         (len_name.clone(), "usize".to_string()),
@@ -26926,6 +27226,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
                         "match {fn_name} {{ None => None, Some(__f_inner) => {{ let __guard = FfiSignalCallbackRelease {{ ctx: {ctx_name} as usize, release: {release_name} }}; let __f = __f_inner as usize; Some(std::sync::Arc::new(move |{outer_params_str}| {{ let __fp: {ffi_fn_sig} = unsafe {{ std::mem::transmute(__f) }}; __fp({arc_call_args}) }})) }} }}"
                     );
                     return Some(MappedParam {
+                        lowering: Lowering::RetainedCallback,
                         ffi_params: vec![
                             (fn_name, option_fn_sig),
                             (ctx_name, "*mut std::ffi::c_void".to_string()),
@@ -27073,6 +27374,11 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             ffi_params.push((release_name, FFI_RELEASE_FN_TYPE.to_string()));
         }
         return Some(MappedParam {
+            lowering: if parsed.is_arc {
+                Lowering::RetainedCallback
+            } else {
+                Lowering::BorrowedCallback
+            },
             ffi_params,
             bindings,
             call_expr: closure_body,
@@ -27099,6 +27405,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         }
         let qualified = qualify_type(inner);
         return Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(name.to_string(), format!("*mut {qualified}"))],
             bindings: vec![format!(
                 "    if {name}.is_null() {{ {INVALID_NODE_RETURN} }}"
@@ -27115,6 +27422,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
         }
         let qualified = qualify_type(inner);
         return Some(MappedParam {
+            lowering: Lowering::Handle,
             ffi_params: vec![(name.to_string(), format!("*const {qualified}"))],
             bindings: vec![format!(
                 "    if {name}.is_null() {{ {INVALID_NODE_RETURN} }}"
@@ -27134,7 +27442,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
 
     // Scalar types pass through
     if is_scalar(ty) {
-        return mapped_single(name, ty, name.to_string());
+        return mapped_single(Lowering::Value, name, ty, name.to_string());
     }
 
     // A direct enum admitted to the function ABI is checked against its variants before it exists;
@@ -27149,6 +27457,7 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
             get_field_enum_conversion(ty, name)
         };
         return Some(MappedParam {
+            lowering: Lowering::Enum,
             ffi_params: vec![(name.to_string(), "u32".to_string())],
             bindings: vec![format!(
                 "    let {binding} = match {conversion} {{ Some(value) => value, None => panic!(\"{label} must be a {ty} discriminant, got {{}}\", {name}) }};"
