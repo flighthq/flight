@@ -499,7 +499,7 @@ mod generate_host_section {
         assert!(legacy_wgpu.contains("flight_create_sdl_native_event_loop()"));
         assert!(sdl.output.contains("native_loop::run_sdl_native_window("));
         assert!(!sdl.output.contains("std::thread::sleep("));
-        assert!(legacy_wgpu.contains("flight_create_sdl_native_wgpu_window("));
+        assert!(legacy_wgpu.contains("flight_create_sdl_native_wgpu_window_with_transparency("));
         assert!(legacy_wgpu.contains("Box::new(FfiSdlWgpuCompatOwner"));
         assert!(!legacy_wgpu.contains("ffi_insert_sdl_window("));
         let legacy_gl = sdl

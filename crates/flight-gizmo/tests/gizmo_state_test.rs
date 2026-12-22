@@ -432,11 +432,8 @@ mod set_gizmo_selection_outline_color {
         let guard = outline.read().unwrap();
         let shape = guard.as_any().downcast_ref::<Shape>().unwrap();
         assert!(shape.data.commands.iter().any(
-            |token| matches!(token, ShapeCommandToken::Number(value) if *value == 0x123456 as f64)
+            |token| matches!(token, ShapeCommandToken::Number(value) if *value == 0x12345680_u32 as f64)
         ));
-        assert!(shape.data.commands.iter().any(|token| {
-            matches!(token, ShapeCommandToken::Number(value) if (*value - 0x80 as f64 / 0xff as f64).abs() < f64::EPSILON)
-        }));
     }
 }
 
@@ -1079,7 +1076,7 @@ mod update_gizmo {
         set_gizmo_selection_outline_enabled(&context.state, true);
         update_gizmo(&context.state);
         assert!(node_transform(&outline).visible);
-        assert!(shape_contains_number(&outline, 0x123456 as f64));
+        assert!(shape_contains_number(&outline, 0x12345680_u32 as f64));
     }
 
     #[test]

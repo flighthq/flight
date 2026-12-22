@@ -311,7 +311,7 @@ mod create_scene2d_from_svg_document {
         let symbol = get_node_child_at(&used, 0).unwrap();
         assert_eq!(
             gradient_colors(&get_node_child_at(&symbol, 0).unwrap()),
-            vec![0xff0000ff, 0x0000ffff]
+            vec![0xff0000ff, 0x0000ff80]
         );
         let text = child(&root, 1);
         assert_eq!(text.read().unwrap().node_fields().kind, TEXT_LABEL_KIND);

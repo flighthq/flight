@@ -123,6 +123,7 @@ mod set_interaction_connect_guard {
 
     #[test]
     fn set_none_does_not_panic() {
+        let _serial = GUARD_LOCK.lock().unwrap_or_else(|error| error.into_inner());
         set_interaction_connect_guard(None);
     }
 }
