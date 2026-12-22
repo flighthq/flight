@@ -14929,11 +14929,22 @@ fn generate_socket_endpoint_factory(func: &ParsedFn) -> Option<(String, Option<S
     let name = &func.name;
     let qualified = format!("flight_sdk::{endpoint}");
     let release = format!("flight_free_{}", boxed_free_suffix(&qualified));
+    // The capability and options cross under C names of their own; claim them for the Rust
+    // parameters they carry.
+    let claims = format!(
+        "{}{}#[doc = \"{LOWERING_DOC_PREFIX}return|owned-handle\"]\n",
+        render_lowering_note(
+            &func.params.first()?.name,
+            Lowering::Handle,
+            &["capability"]
+        ),
+        render_lowering_note(&func.params.get(1)?.name, Lowering::Handle, &["options"]),
+    );
     let wrapper = format!(
         r#"#[doc = "flight-ffi contract|Opens an owned {endpoint} through the supplied capability. The capability and options are borrowed for this call. NULL inputs or a failed open return NULL. Release a successful result with {release}."]
 #[doc = "flight-ffi ownership|owned-return|{release}|{qualified}"]
 #[doc = "flight-ffi host-factory|capability"]
-#[unsafe(no_mangle)]
+{claims}#[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_{name}(capability: *const flight_sdk::{capability}, options: *const flight_sdk::{options}) -> *mut {qualified} {{
     let Some(capability) = (unsafe {{ capability.as_ref() }}) else {{
         return std::ptr::null_mut();
@@ -17180,8 +17191,8 @@ fn generate_owned_byte_reader_support() -> &'static str {
     offset: usize,
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn flight_free_owned_byte_reader(reader: *mut FfiOwnedByteReader) {
-    if !reader.is_null() { unsafe { drop(Box::from_raw(reader)); } }
+pub unsafe extern "C" fn flight_free_owned_byte_reader(ptr: *mut FfiOwnedByteReader) {
+    if !ptr.is_null() { unsafe { drop(Box::from_raw(ptr)); } }
 }
 "#
 }
