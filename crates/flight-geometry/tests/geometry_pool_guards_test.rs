@@ -14,7 +14,10 @@ mod get_geometry_pool_release_guard {
         assert!(get_geometry_pool_release_guard().is_none());
         let guard: GeometryPoolReleaseGuard = Arc::new(|_| {});
         set_geometry_pool_release_guard(Some(guard.clone()));
-        assert!(Arc::ptr_eq(&get_geometry_pool_release_guard().unwrap(), &guard));
+        assert!(Arc::ptr_eq(
+            &get_geometry_pool_release_guard().unwrap(),
+            &guard
+        ));
         set_geometry_pool_release_guard(None);
         assert!(get_geometry_pool_release_guard().is_none());
     }
