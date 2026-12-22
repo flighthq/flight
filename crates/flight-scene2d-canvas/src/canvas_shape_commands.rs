@@ -137,8 +137,13 @@ pub(crate) fn draw_canvas_begin_gradient_fill(
     flush_canvas_shape_pending_path(context, state);
     // The gradient is built in gradient space and the fill runs under its matrix, so a skewed or
     // non-uniformly scaled matrix keeps every isoline and a radial gradient becomes the ellipse it
-    // names. A singular matrix keeps the endpoint construction, which needs no inverse.
-    let matrix = read_canvas_shape_matrix(buf, i + 3).cloned();
+    // names. A singular matrix keeps the endpoint construction, which needs no inverse. So does a
+    // radial gradient whose matrix keeps circles circular: its endpoints are already exact, and
+    // filling it under the matrix only moves where the rasterizer rounds its ramp.
+    let radial = read_canvas_shape_string(buf, i) == "radial";
+    let matrix = read_canvas_shape_matrix(buf, i + 3)
+        .filter(|matrix| !(radial && is_matrix_conformal(matrix)))
+        .cloned();
     let inverse = matrix.as_ref().and_then(|matrix| {
         let mut inverse = matrix.clone();
         return inverse_matrix(&mut inverse, matrix).then_some(inverse);
@@ -539,6 +544,15 @@ fn flush_canvas_shape_pending_path(
     if state.has_pending_path && (state.has_fill || state.has_stroke) {
         flush_canvas_shape_path(context, state);
     }
+}
+
+// True when the matrix maps every circle to a circle: its columns are orthogonal and equally long,
+// as under uniform scale, rotation and reflection. The tolerance is relative to the squared scale.
+fn is_matrix_conformal(m: &Matrix) -> bool {
+    let ab = m.a * m.a + m.b * m.b;
+    let cd = m.c * m.c + m.d * m.d;
+    let tolerance = 1e-9 * ab.max(cd);
+    return (ab - cd).abs() <= tolerance && (m.a * m.c + m.b * m.d).abs() <= tolerance;
 }
 
 fn read_canvas_shape_matrix(buf: &[ShapeCommandToken], index: usize) -> Option<&Matrix> {

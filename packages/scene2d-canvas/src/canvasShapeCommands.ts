@@ -92,8 +92,13 @@ export const canvasBeginGradientFill: CanvasShapeCommand<'beginGradientFill'> = 
     if (state.hasPendingPath && (state.hasFill || state.hasStroke)) state.flush();
     // The gradient is built in gradient space and the fill runs under its matrix, so a skewed or
     // non-uniformly scaled matrix keeps every isoline and a radial gradient becomes the ellipse it
-    // names. A singular matrix keeps the endpoint construction, which needs no inverse.
-    const invertible = matrix !== null && inverseMatrix(_fillMatrixInverse, matrix);
+    // names. A singular matrix keeps the endpoint construction, which needs no inverse. So does a
+    // radial gradient whose matrix keeps circles circular: its endpoints are already exact, and
+    // filling it under the matrix only moves where the rasterizer rounds its ramp.
+    const invertible =
+      matrix !== null &&
+      !(gradientType === 'radial' && isMatrixConformal(matrix)) &&
+      inverseMatrix(_fillMatrixInverse, matrix);
     const pattern = createGradientPattern(
       context,
       state.canvasTextureResolvers,
@@ -522,6 +527,15 @@ export const canvasShapeCommands: CanvasShapeCommand<any>[] = [
 // or bitmap strokes are present.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const canvasTextureShapeCommands: CanvasShapeCommand<any>[] = [canvasBeginTextureFill, canvasLineTextureStyle];
+
+// True when the matrix maps every circle to a circle: its columns are orthogonal and equally long,
+// as under uniform scale, rotation and reflection. The tolerance is relative to the squared scale.
+function isMatrixConformal(m: Readonly<Matrix>): boolean {
+  const ab = m.a * m.a + m.b * m.b;
+  const cd = m.c * m.c + m.d * m.d;
+  const tolerance = 1e-9 * Math.max(ab, cd);
+  return Math.abs(ab - cd) <= tolerance && Math.abs(m.a * m.c + m.b * m.d) <= tolerance;
+}
 
 function rgbaString(color: number): string {
   const r = (color >>> 24) & 0xff;

@@ -196,6 +196,47 @@ describe('canvasBeginGradientFill', () => {
     renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
     expect(spy).toHaveBeenCalledOnce();
   });
+
+  it('keeps a radial gradient on the endpoint construction when its matrix keeps circles circular', () => {
+    const { context, state } = makeShapeTarget();
+    const gradientSpy = vi.spyOn(context, 'createRadialGradient');
+    const transformSpy = vi.spyOn(context, 'transform');
+    const shape = createShape();
+    appendShapeBeginGradientFill(
+      shape,
+      'radial',
+      [0xff0000ff, 0x0000ffff],
+      [0, 255],
+      createMatrix(0, 0.125, -0.125, 0, 40, 30),
+      'pad',
+      'rgb',
+      0.5,
+    );
+    appendShapeRectangle(shape, 0, 0, 100, 100);
+    appendShapeEndFill(shape);
+    renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
+    expect(gradientSpy).toHaveBeenCalledWith(40, 81.2, 0, 40, 30, 102.4);
+    expect(transformSpy).not.toHaveBeenCalled();
+  });
+
+  it('fills a radial gradient under a stretching matrix in gradient space', () => {
+    const { context, state } = makeShapeTarget();
+    const gradientSpy = vi.spyOn(context, 'createRadialGradient');
+    const transformSpy = vi.spyOn(context, 'transform');
+    const shape = createShape();
+    appendShapeBeginGradientFill(
+      shape,
+      'radial',
+      [0xff0000ff, 0x0000ffff],
+      [0, 255],
+      createMatrix(0.1, 0, 0, 0.05, 40, 30),
+    );
+    appendShapeRectangle(shape, 0, 0, 100, 100);
+    appendShapeEndFill(shape);
+    renderCanvasShapeCommands(context, state, shape.data.commands, resolvers);
+    expect(gradientSpy).toHaveBeenCalledWith(0, 0, 0, 0, 0, 819.2);
+    expect(transformSpy.mock.calls[0]).toEqual([0.1, 0, 0, 0.05, 40, 30]);
+  });
 });
 
 describe('canvasBeginTextureFill', () => {

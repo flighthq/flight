@@ -172,6 +172,31 @@ mod create_canvas_gradient_pattern {
     }
 
     #[test]
+    fn stretches_a_radial_gradient_into_the_ellipse_its_matrix_names() {
+        let canvas = create_test_canvas(20.0, 20.0);
+        let mut state = create_test_render_state();
+        let shape = create_test_shape();
+        // The box spans x 0..20 but only y 5..15, so the ring ends 10 across and 5 down.
+        let matrix = create_matrix(20.0 / 1638.4, 0.0, 0.0, 10.0 / 1638.4, 10.0, 10.0);
+        append_shape_begin_gradient_fill(
+            &shape,
+            GradientType::Radial,
+            &[0xff0000ff, 0x0000ffff],
+            &[0.0, 255.0],
+            Some(&matrix),
+            None,
+            None,
+            None,
+        );
+        append_shape_rectangle(&shape, 0.0, 0.0, 20.0, 20.0);
+        render_test_shape(&canvas, &mut state, &shape);
+        let across = get_test_pixel(&canvas, 16, 10);
+        let down = get_test_pixel(&canvas, 10, 16);
+        assert!(across[0] > 60, "{across:?}");
+        assert_eq!(down, [0, 0, 255, 255]);
+    }
+
+    #[test]
     fn tiles_repeated_and_reflected_linear_gradients_beyond_the_box() {
         let repeat = render_gradient(GradientType::Linear, SpreadMethod::Repeat, 40.0);
         // The box spans 0..20, so 22 sits just past a seam, back at the first color.
