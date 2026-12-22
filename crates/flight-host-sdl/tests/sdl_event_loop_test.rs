@@ -69,6 +69,8 @@ fn main() {
         assert_eq!(pump(host), SdlPumpStatus::Continue);
     }
 
+    verify_drop_parts(&mut first, &mut second, first_id);
+
     // The second window drains SDL's queue first, yet the close request names the first window,
     // so only the first window sees it.
     push_close_request(first_id);
@@ -198,4 +200,98 @@ fn window_options(title: &str) -> SdlHostOptions {
         true,
         SdlHostRenderBackend::Gl,
     );
+}
+
+fn verify_drop_parts(first: &mut SdlHost, second: &mut SdlHost, first_id: u32) {
+    use flight_host_sdl::desktop::{DesktopFeature, DesktopWindow, DropPart};
+    use sdl3::sys::events::*;
+    use std::{cell::RefCell, rc::Rc};
+
+    fn push(kind: SDL_EventType, window: u32, data: &'static std::ffi::CStr) {
+        let mut event = SDL_Event {
+            drop: SDL_DropEvent {
+                r#type: kind,
+                windowID: sdl3::sys::video::SDL_WindowID(window),
+                data: data.as_ptr(),
+                ..Default::default()
+            },
+        };
+        // SAFETY: SDL copies the event and the payload has static lifetime.
+        assert!(unsafe { SDL_PushEvent(&mut event) });
+    }
+
+    let listen = |host: &mut SdlHost| {
+        assert!(host.supports_desktop_feature(DesktopFeature::DropFile));
+        assert!(host.supports_desktop_feature(DesktopFeature::DropText));
+        let parts = Rc::new(RefCell::new(Vec::new()));
+        let out = parts.clone();
+        assert!(host.set_drop_listener(Some(Box::new(move |id, part| {
+            let value = match part {
+                DropPart::Begin => "begin".to_owned(),
+                DropPart::File(path) => format!("file:{path}"),
+                DropPart::Text(text) => format!("text:{text}"),
+                DropPart::Complete => "complete".to_owned(),
+            };
+            out.borrow_mut().push((id, value));
+        }))));
+        parts
+    };
+    let files = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let paths = files.clone();
+    let release = (get_sdl_host_input_drop_file_capability(second).subscribe)(
+        &get_sdl_host_pointer_lock_target(second).read().unwrap(),
+        std::sync::Arc::new(move |path| paths.lock().unwrap().push(path.to_owned())),
+    );
+    let a = listen(first);
+    let b = listen(second);
+    push(SDL_EVENT_DROP_BEGIN, first_id, c"");
+    push(SDL_EVENT_DROP_FILE, first_id, c"/a");
+    push(SDL_EVENT_DROP_BEGIN, 0, c"");
+    assert_eq!(pump(second), SdlPumpStatus::Continue);
+    assert_eq!(pump(first), SdlPumpStatus::Continue);
+    push(SDL_EVENT_DROP_TEXT, first_id, c"héllo");
+    push(SDL_EVENT_DROP_FILE, 0, c"/b");
+    push(SDL_EVENT_DROP_FILE, first_id, c"/c");
+    push(SDL_EVENT_DROP_COMPLETE, first_id, c"");
+    push(SDL_EVENT_DROP_TEXT, 0, c"shared");
+    push(SDL_EVENT_DROP_COMPLETE, 0, c"");
+    assert_eq!(pump(first), SdlPumpStatus::Continue);
+    assert_eq!(pump(second), SdlPumpStatus::Continue);
+    let local = a.borrow()[0].0;
+    let shared = b.borrow()[0].0;
+    assert_ne!(local, shared);
+    assert_ne!(local, 0);
+    assert_ne!(shared, 0);
+    assert_eq!(
+        *a.borrow(),
+        [
+            (local, "begin".into()),
+            (local, "file:/a".into()),
+            (shared, "begin".into()),
+            (local, "text:héllo".into()),
+            (shared, "file:/b".into()),
+            (local, "file:/c".into()),
+            (local, "complete".into()),
+            (shared, "text:shared".into()),
+            (shared, "complete".into()),
+        ]
+    );
+    assert_eq!(
+        *b.borrow(),
+        [
+            (shared, "begin".into()),
+            (shared, "file:/b".into()),
+            (shared, "text:shared".into()),
+            (shared, "complete".into())
+        ]
+    );
+    assert!(first.set_drop_listener(None));
+    assert!(second.set_drop_listener(None));
+    push(SDL_EVENT_DROP_FILE, 0, c"/after");
+    assert_eq!(pump(first), SdlPumpStatus::Continue);
+    assert_eq!(pump(second), SdlPumpStatus::Continue);
+    assert_eq!(*files.lock().unwrap(), ["/b", "/after"]);
+    release();
+    assert_eq!(a.borrow().len(), 9);
+    assert_eq!(b.borrow().len(), 4);
 }

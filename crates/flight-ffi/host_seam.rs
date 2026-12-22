@@ -192,6 +192,7 @@ const NATIVE_LOOP_SURFACE: &[&str] = &[
     "flight_set_native_window_not_allowed_cursor",
     "flight_get_native_window_theme",
     "flight_set_native_window_theme_listener",
+    "flight_set_native_window_drop_listener",
     "flight_stack_native_window",
     "flight_set_native_window_keyboard_grab",
     "flight_set_native_window_pointer_rectangle",

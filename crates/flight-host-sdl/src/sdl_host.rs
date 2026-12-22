@@ -367,7 +367,7 @@ struct SdlLifecycleWatch(Arc<ProviderState>);
 
 struct SdlNativeState {
     event_loop: Option<Rc<SdlEventLoopShared>>,
-    events: Rc<RefCell<VecDeque<Event>>>,
+    events: Rc<RefCell<VecDeque<QueuedEvent>>>,
     lifecycle_watch: Option<EventWatch<SdlLifecycleWatch>>,
     window_id: u32,
     sdl: Option<Sdl>,
@@ -397,6 +397,48 @@ pub struct SdlEventLoop {
     shared: Rc<SdlEventLoopShared>,
 }
 
+#[derive(Clone)]
+struct QueuedEvent {
+    event: Event,
+    drop_id: u64,
+}
+
+// Group before fan-out so a windowless drop has the same ID in every window. Zero is
+// the broadcast stream, independent of any window-specific drop in progress.
+#[derive(Default)]
+struct DropGroups {
+    last_id: u64,
+    active: BTreeMap<u32, u64>,
+}
+
+impl DropGroups {
+    fn next_id(&mut self) -> u64 {
+        self.last_id = self.last_id.wrapping_add(1).max(1);
+        self.last_id
+    }
+
+    fn queue(&mut self, event: Event) -> QueuedEvent {
+        let drop_id = match &event {
+            Event::DropBegin { window_id, .. } => {
+                let id = self.next_id();
+                self.active.insert(*window_id, id);
+                id
+            }
+            Event::DropComplete { window_id, .. } => self
+                .active
+                .remove(window_id)
+                .unwrap_or_else(|| self.next_id()),
+            Event::DropFile { window_id, .. } | Event::DropText { window_id, .. } => self
+                .active
+                .get(window_id)
+                .copied()
+                .unwrap_or_else(|| self.next_id()),
+            _ => 0,
+        };
+        QueuedEvent { event, drop_id }
+    }
+}
+
 // SDL keeps one event queue per process. The first window pump in a turn drains it and routes each
 // event to the queue of the window it names; events that name no window reach every live window.
 struct SdlEventLoopShared {
@@ -406,13 +448,15 @@ struct SdlEventLoopShared {
     gamepad: GamepadSubsystem,
     joystick: JoystickSubsystem,
     event_pump: RefCell<Option<EventPump>>,
-    windows: RefCell<Vec<(u32, std::rc::Weak<RefCell<VecDeque<Event>>>)>>,
+    drops: RefCell<DropGroups>,
+    windows: RefCell<Vec<(u32, std::rc::Weak<RefCell<VecDeque<QueuedEvent>>>)>>,
 }
 
 /// Owns one SDL context, window, event pump, and the capabilities backed by that window.
 pub struct SdlHost {
     #[cfg(target_os = "linux")]
     pointer_constraint: flight_host_platform_native::desktop::PointerConstraint,
+    drop_listener: Option<flight_host_platform_native::desktop::DropListener>,
     theme_observer: flight_host_platform_native::desktop::ThemeObserver,
     render_target: std::cell::OnceCell<flight_render_wgpu::WgpuRenderTarget>,
     created_thread: ThreadId,
@@ -1221,6 +1265,7 @@ fn create_sdl_event_loop_claimed() -> Result<SdlEventLoopShared, SdlHostFailure>
         gamepad,
         joystick,
         event_pump: RefCell::new(Some(event_pump)),
+        drops: RefCell::default(),
         windows: RefCell::new(Vec::new()),
     });
 }
@@ -1512,6 +1557,7 @@ fn create_sdl_window_host(
     let mut host = SdlHost {
         #[cfg(target_os = "linux")]
         pointer_constraint: Default::default(),
+        drop_listener: None,
         theme_observer: Default::default(),
         render_target: std::cell::OnceCell::new(),
         created_thread: std::thread::current().id(),
@@ -2896,9 +2942,9 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
     }
     // Keep the lifecycle event queued for retry if the app still has a swapchain frame.
     if is_sdl_host_wgpu_frame_open(host)
-        && host.native.events.borrow().iter().any(|event| {
+        && host.native.events.borrow().iter().any(|queued| {
             matches!(
-                event,
+                queued.event,
                 Event::AppWillEnterBackground { .. } | Event::AppDidEnterBackground { .. }
             )
         })
@@ -2908,7 +2954,7 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
             "finish the WGPU frame before suspension",
         ));
     }
-    let events: Vec<Event> = host.native.events.borrow_mut().drain(..).collect();
+    let events: Vec<_> = host.native.events.borrow_mut().drain(..).collect();
     host.close_requested_in_pump = false;
     for event in events {
         host.dispatch_event(event)?;
@@ -3637,10 +3683,13 @@ impl SdlEventLoopShared {
                         .find(|(id, _)| return *id == window_id)
                         .and_then(|(_, queue)| return queue.upgrade());
                     if let Some(queue) = queue {
-                        queue.borrow_mut().push_back(event);
+                        queue
+                            .borrow_mut()
+                            .push_back(self.drops.borrow_mut().queue(event));
                     }
                 }
                 None => {
+                    let event = self.drops.borrow_mut().queue(event);
                     for queue in windows
                         .iter()
                         .filter_map(|(_, queue)| return queue.upgrade())
@@ -3656,6 +3705,7 @@ impl SdlEventLoopShared {
     fn unregister_window(&self, window_id: u32) {
         if let Ok(mut windows) = self.windows.try_borrow_mut() {
             windows.retain(|(id, _)| return *id != window_id);
+            self.drops.borrow_mut().active.remove(&window_id);
         }
     }
 }
@@ -3964,7 +4014,21 @@ impl SdlHost {
         }
     }
 
-    fn dispatch_event(&mut self, event: Event) -> Result<(), SdlHostFailure> {
+    fn dispatch_event(&mut self, queued: QueuedEvent) -> Result<(), SdlHostFailure> {
+        use flight_host_platform_native::desktop::DropPart;
+        let QueuedEvent { event, drop_id } = queued;
+        if drop_id != 0
+            && let Some(listener) = &self.drop_listener
+        {
+            let part = match &event {
+                Event::DropBegin { .. } => DropPart::Begin,
+                Event::DropFile { filename, .. } => DropPart::File(filename),
+                Event::DropText { filename, .. } => DropPart::Text(filename),
+                Event::DropComplete { .. } => DropPart::Complete,
+                _ => unreachable!(),
+            };
+            listener(drop_id, part);
+        }
         match event {
             // SDL reports the platform request to close its last window as Quit rather than a
             // window-scoped CloseRequested on some backends. It is still a request and must honor
@@ -4203,7 +4267,7 @@ impl SdlHost {
                 window_id,
                 filename,
                 ..
-            } if self.is_our_window(window_id) => {
+            } if window_id == 0 || self.is_our_window(window_id) => {
                 let listeners = self.state.drop_file_listeners.lock().unwrap().clone();
                 for listener in listeners {
                     if listener.active.load(Ordering::Acquire) {

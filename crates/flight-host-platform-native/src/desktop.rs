@@ -20,6 +20,8 @@ pub enum DesktopFeature {
     PointerRectangle,
     Handles,
     Fullscreen,
+    DropFile,
+    DropText,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +70,18 @@ pub enum StackPosition<'a> {
     Back,
 }
 
+/// One platform notification. Payloads are borrowed for the duration of the callback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropPart<'a> {
+    Begin,
+    File(&'a str),
+    Text(&'a str),
+    Complete,
+}
+
+/// Parts of a drop share a nonzero ID. Winit reports each file as a separate drop.
+pub type DropListener = Box<dyn Fn(u64, DropPart<'_>)>;
+
 /// Operations borrow a live host. A successful WM request can still be declined by the manager.
 pub trait DesktopWindow {
     fn desktop_handles(&self) -> Option<DesktopHandles<'_>>;
@@ -75,6 +89,11 @@ pub trait DesktopWindow {
     fn desktop_theme(&self) -> Option<DesktopTheme>;
     /// Replace the window's listener. None removes it.
     fn set_theme_listener(&mut self, listener: Option<Box<dyn Fn(DesktopTheme)>>) -> bool;
+    /// Replace the creator-thread listener, or pass None to remove it.
+    fn set_drop_listener(&mut self, listener: Option<DropListener>) -> bool {
+        let _ = listener;
+        false
+    }
     fn set_pixel_cursor(
         &mut self,
         rgba: &[u8],

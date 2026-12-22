@@ -27,6 +27,13 @@ impl DesktopWindow for WinitHost {
             .theme_observer
             .listen(self.desktop_theme(), listener)
     }
+    fn set_drop_listener(&mut self, listener: Option<DropListener>) -> bool {
+        if !self.supports_desktop_feature(DesktopFeature::DropFile) {
+            return false;
+        }
+        self.application.drops.listener = listener;
+        true
+    }
     fn set_pixel_cursor(
         &mut self,
         rgba: &[u8],
@@ -128,6 +135,7 @@ impl DesktopWindow for WinitHost {
             return Some("X11 pointer confinement requires XFixes regions");
         }
         match feature {
+            DropText => Some("winit reports dropped files but has no text drop event"),
             Move | Resize
                 if self
                     .desktop_handles()
@@ -156,5 +164,46 @@ pub(super) fn theme(value: Theme) -> DesktopTheme {
     match value {
         Theme::Light => DesktopTheme::Light,
         Theme::Dark => DesktopTheme::Dark,
+    }
+}
+
+/// Winit supplies no begin/complete boundary, so every DroppedFile stands alone.
+#[derive(Default)]
+pub(super) struct FileDrops {
+    last_id: u64,
+    listener: Option<DropListener>,
+}
+
+impl FileDrops {
+    pub(super) fn file(&mut self, path: &str) {
+        self.last_id = self.last_id.wrapping_add(1).max(1);
+        if let Some(listener) = &self.listener {
+            listener(self.last_id, DropPart::File(path));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_have_distinct_ids_and_no_invented_boundaries() {
+        let files = Rc::new(RefCell::new(Vec::new()));
+        let out = files.clone();
+        let mut drops = FileDrops {
+            listener: Some(Box::new(move |id, part| {
+                let DropPart::File(path) = part else {
+                    panic!("unexpected {part:?}")
+                };
+                out.borrow_mut().push((id, path.to_owned()));
+            })),
+            ..Default::default()
+        };
+        drops.file("one");
+        drops.file("two");
+        drops.listener = None;
+        drops.file("three");
+        assert_eq!(*files.borrow(), [(1, "one".into()), (2, "two".into())]);
     }
 }

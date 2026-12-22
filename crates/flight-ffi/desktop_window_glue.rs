@@ -1,5 +1,6 @@
 use flight_host_platform_native::desktop::{
-    DesktopFeature, DesktopTheme, DesktopWindow, PointerRectangle, ResizeEdge, StackPosition,
+    DesktopFeature, DesktopTheme, DesktopWindow, DropListener, DropPart, PointerRectangle,
+    ResizeEdge, StackPosition,
 };
 
 fn ffi_desktop<R>(
@@ -38,6 +39,8 @@ fn ffi_desktop_reason(window: *const FfiNativeWindowHandle, feature: u32) -> Opt
         9 => PointerRectangle,
         10 => Handles,
         11 => Fullscreen,
+        12 => DropFile,
+        13 => DropText,
         _ => return Some("Unknown desktop feature"),
     };
     ffi_desktop(window, |host| host.explain_desktop_feature(feature))
@@ -45,7 +48,7 @@ fn ffi_desktop_reason(window: *const FfiNativeWindowHandle, feature: u32) -> Opt
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
-#[doc = "flight-ffi contract|True for a supported window feature on the creator thread. Codes are 1 display scale, 2 move, 3 resize, 4 RGBA cursor, 5 not-allowed cursor, 6 theme, 7 stacking, 8 keyboard grab, 9 pointer rectangle, 10 native handles, 11 fullscreen."]
+#[doc = "flight-ffi contract|True for a supported window feature on the creator thread. Codes are 1 display scale, 2 move, 3 resize, 4 RGBA cursor, 5 not-allowed cursor, 6 theme, 7 stacking, 8 keyboard grab, 9 pointer rectangle, 10 native handles, 11 fullscreen, 12 file drops, 13 text drops."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_supports_native_window_feature(
     window: *const FfiNativeWindowHandle,
@@ -172,6 +175,36 @@ pub unsafe extern "C" fn flight_set_native_window_theme_listener(
         host.set_theme_listener(callback.map(|f| {
             Box::new(move |theme: DesktopTheme| f(context, theme as u32))
                 as Box<dyn Fn(DesktopTheme)>
+        }))
+    })
+    .unwrap_or(false)
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Replaces the creator-thread drop listener. NULL removes it. Keep context live through replacement, removal or window destruction. Callback arguments are context, nonzero drop ID, part (1 begin, 2 file, 3 text, 4 complete), borrowed UTF-8 bytes and byte count. Begin and complete carry NULL and zero. SDL preserves platform order and broadcasts windowless drops. Winit sends one file part per ID and cannot receive text."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_native_window_drop_listener(
+    window: *const FfiNativeWindowHandle,
+    callback: Option<extern "C" fn(*mut std::ffi::c_void, u64, u32, *const u8, usize)>,
+    context: *mut std::ffi::c_void,
+) -> bool {
+    ffi_desktop(window, |host| {
+        host.set_drop_listener(callback.map(|f| {
+            Box::new(move |id, part: DropPart<'_>| {
+                let (kind, payload) = match part {
+                    DropPart::Begin => (1, None),
+                    DropPart::File(path) => (2, Some(path)),
+                    DropPart::Text(text) => (3, Some(text)),
+                    DropPart::Complete => (4, None),
+                };
+                f(
+                    context,
+                    id,
+                    kind,
+                    payload.map_or(std::ptr::null(), str::as_ptr),
+                    payload.map_or(0, str::len),
+                );
+            }) as DropListener
         }))
     })
     .unwrap_or(false)

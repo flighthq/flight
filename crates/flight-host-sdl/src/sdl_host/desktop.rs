@@ -29,6 +29,13 @@ impl DesktopWindow for SdlHost {
     fn set_theme_listener(&mut self, listener: Option<Box<dyn Fn(DesktopTheme)>>) -> bool {
         self.theme_observer.listen(self.desktop_theme(), listener)
     }
+    fn set_drop_listener(&mut self, listener: Option<DropListener>) -> bool {
+        if !self.supports_desktop_feature(DesktopFeature::DropFile) {
+            return false;
+        }
+        self.drop_listener = listener;
+        true
+    }
     fn set_pixel_cursor(
         &mut self,
         rgba: &[u8],

@@ -132,7 +132,7 @@ int main(void) {
   CHECK(first != NULL && second != NULL && first != second);
   CHECK(flight_is_native_window_transparent(first));
   CHECK(!flight_is_native_window_transparent(second));
-  CHECK(check_desktop_window(first) == 0);
+  CHECK(check_desktop_window(first, false) == 0);
   CHECK(flight_stack_native_window(first, second, 1));
   CHECK(flight_stack_native_window(first, second, 2));
   CHECK(flight_stack_native_window(first, NULL, 0));

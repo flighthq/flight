@@ -307,6 +307,7 @@ mod message_dialog;
 mod x11_window_state;
 
 struct WinitApplication {
+    drops: desktop::FileDrops,
     theme_observer: flight_host_platform_native::desktop::ThemeObserver,
     state: Arc<ProviderState>,
     run_frame: Option<Box<dyn FnMut(f64) -> bool>>,
@@ -1445,6 +1446,7 @@ fn create_host_for_window(
         event_loop: shared.clone(),
         events,
         application: WinitApplication {
+            drops: Default::default(),
             theme_observer: Default::default(),
             state,
             run_frame: None,
@@ -3071,7 +3073,9 @@ impl WinitApplication {
                 self.state.refresh_window_state();
             }
             WindowEvent::DroppedFile(path) => {
-                self.state.notify_drop_file(&path.to_string_lossy());
+                let path = path.to_string_lossy();
+                self.drops.file(&path);
+                self.state.notify_drop_file(&path);
             }
             WindowEvent::Occluded(occluded) => {
                 // X11 visibility must be ordered with mapping and reparent notifications

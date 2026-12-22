@@ -1,11 +1,24 @@
 /* Shared X11 assertions for a live SDL or winit native window. */
-static int check_desktop_window(FlightNativeWindow *window) {
+static void observe_drop(void *context, uint64_t id, uint32_t kind, const uint8_t *bytes,
+                         size_t length) {
+  (void)context;
+  (void)id;
+  (void)kind;
+  (void)bytes;
+  (void)length;
+}
+
+static int check_desktop_window(FlightNativeWindow *window, bool text_drops) {
+  CHECK(flight_supports_native_window_feature(window, 12));
+  CHECK(flight_supports_native_window_feature(window, 13) == text_drops);
+  CHECK(flight_set_native_window_drop_listener(window, observe_drop, NULL));
+  CHECK(flight_set_native_window_drop_listener(window, NULL, NULL));
   uint32_t width = 0, height = 0;
   double scale = 0.0;
   CHECK(flight_get_native_window_metrics(window, &width, &height, &scale));
   CHECK(width > 0 && height > 0 && scale > 0.0);
   CHECK(flight_get_native_window_fullscreen(window) == 0);
-  for (uint32_t feature = 1; feature <= 11; ++feature) {
+  for (uint32_t feature = 1; feature <= 13; ++feature) {
     bool supported = flight_supports_native_window_feature(window, feature);
     char *reason = flight_explain_native_window_feature(window, feature);
     CHECK(supported == (reason == NULL));
