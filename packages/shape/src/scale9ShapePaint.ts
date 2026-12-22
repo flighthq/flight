@@ -1,8 +1,10 @@
 import type { Matrix } from '@flighthq/geometry/contract';
 import { createMatrix, multiplyMatrix } from '@flighthq/geometry/contract';
 import type { PathWinding } from '@flighthq/path/contract';
-import { createPath, flattenPath, PathCommand } from '@flighthq/path/contract';
+import type { StrokeCap, StrokeJoin } from '@flighthq/path/contract';
+import { appendPathLineTo, appendPathMoveTo, createPath, flattenPath, PathCommand } from '@flighthq/path/contract';
 
+import { compactStrokePath } from './compactStrokePath.ts';
 import type {
   Scale9Mapper,
   Scale9ShapePaintExplanation,
@@ -107,7 +109,10 @@ export function registerScale9ShapePaintCommands(): void {
 // region fills its clipped piece under a copy of the paint whose transform carries the region's
 // mapping, and a stroke over that geometry is drawn afterwards from the unsplit geometry, so the cuts
 // are never stroked. Under a line paint the centreline is cut at the grid and each piece is stroked
-// under its region's paint at the authored thickness. Solid fills and strokes are left whole.
+// under its region's paint at the authored thickness. A radial gradient stroke whose region paint is
+// not a similarity is instead outlined once at laid-out size and the outline filled region by region,
+// since a stroke's paint shares its pen's transform and would keep the rings round. Solid fills and
+// strokes are left whole.
 export function splitScale9ShapePaint(
   out: ShapeCommandToken[],
   mapper: Readonly<Scale9Mapper>,
@@ -120,7 +125,7 @@ export function splitScale9ShapePaint(
   splitFillPaint(out, regions, tolerance, handlers);
   for (const key of handlers.keys()) {
     if (key.startsWith('line')) {
-      splitLinePaint(out, regions, tolerance, handlers);
+      splitLinePaint(out, mapper, regions, tolerance, handlers);
       return;
     }
   }
@@ -202,6 +207,121 @@ interface Scale9PaintRegion {
   right: number;
   bottom: number;
   transform: Matrix;
+}
+
+// The centreline of `contours` at laid-out size, outlined at the authored thickness, when `line` is a radial
+// gradient stroke at normal scale that some region's paint stretches unevenly; null when stroking each
+// region's pieces is exact. Each contour gains a vertex where it crosses a cut, so the piecewise layout
+// moves it exactly, and the outline is taken from the whole laid-out centreline, so joins across a cut
+// are the joins the stroke would draw.
+function getRadialStrokeOutline(
+  line: readonly ShapeCommandToken[],
+  contours: readonly number[][],
+  mapper: Readonly<Scale9Mapper>,
+  regions: readonly Scale9PaintRegion[],
+  handler: Scale9ShapePaintRemap,
+): number[][] | null {
+  const grid = mapper.grid ?? null;
+  if (grid === null || line[0] !== 'lineGradientStyle' || line[3] !== 'radial' || line[11] !== 'normal') return null;
+  let stretched = false;
+  for (const region of regions) {
+    const paint = line.slice();
+    handler(paint, 2, region.transform);
+    const m = paint[6] as Matrix | null;
+    if (m !== null && typeof m === 'object' && !isSimilarityMatrix(m)) stretched = true;
+  }
+  if (!stretched) return null;
+  const cutsX = [grid.x, grid.x + grid.width];
+  const cutsY = [grid.y, grid.y + grid.height];
+  const open = createPath();
+  const loops = createPath();
+  for (const contour of contours) {
+    const count = contour.length / 2;
+    if (count < 2) continue;
+    const closed =
+      count > 2 && contour[0] === contour[contour.length - 2] && contour[1] === contour[contour.length - 1];
+    const points = [mapper.mapX(contour[0]), mapper.mapY(contour[1])];
+    for (let k = 0; k + 1 < count; k++) {
+      const x0 = contour[k * 2];
+      const y0 = contour[k * 2 + 1];
+      const x1 = contour[k * 2 + 2];
+      const y1 = contour[k * 2 + 3];
+      const crossings: number[] = [];
+      for (const cut of cutsX) if ((x0 - cut) * (x1 - cut) < 0) crossings.push((cut - x0) / (x1 - x0));
+      for (const cut of cutsY) if ((y0 - cut) * (y1 - cut) < 0) crossings.push((cut - y0) / (y1 - y0));
+      crossings.sort((a, b) => a - b);
+      for (const t of crossings) points.push(mapper.mapX(x0 + (x1 - x0) * t), mapper.mapY(y0 + (y1 - y0) * t));
+      points.push(mapper.mapX(x1), mapper.mapY(y1));
+    }
+    // A closed contour is stroked as an open loop from the middle of its first segment back to it: the
+    // two butt ends meet flush on a straight line and every corner, the start included, gets its join.
+    if (closed) {
+      const middleX = (points[0] + points[2]) / 2;
+      const middleY = (points[1] + points[3]) / 2;
+      points.splice(0, 2, middleX, middleY);
+      points.push(middleX, middleY);
+    }
+    const centreline = closed ? loops : open;
+    appendPathMoveTo(centreline, points[0], points[1]);
+    for (let k = 2; k + 1 < points.length; k += 2) appendPathLineTo(centreline, points[k], points[k + 1]);
+  }
+  const caps = line[12] as string;
+  const style = {
+    width: line[2] as number,
+    cap: (caps === 'none' ? 'butt' : caps) as StrokeCap,
+    join: line[13] as StrokeJoin,
+    miterLimit: line[14] as number,
+  };
+  const outline = flattenPath(compactStrokePath(open, style, 0.1), 0.1);
+  for (const contour of flattenPath(compactStrokePath(loops, { ...style, cap: 'butt' }, 0.1), 0.1)) {
+    outline.push(contour);
+  }
+  return outline;
+}
+
+function isSimilarityMatrix(m: Readonly<Matrix>): boolean {
+  const epsilon = 1e-9 * Math.max(Math.abs(m.a), Math.abs(m.b), Math.abs(m.c), Math.abs(m.d), 1e-12);
+  const rotation = Math.abs(m.a - m.d) <= epsilon && Math.abs(m.b + m.c) <= epsilon;
+  const reflection = Math.abs(m.a + m.d) <= epsilon && Math.abs(m.b - m.c) <= epsilon;
+  return rotation || reflection;
+}
+
+// Fills the part of a laid-out stroke outline inside `region` under the stroke's radial gradient carrying
+// the region's mapping. The outline is taken back to natural size through the region's inverse, so the
+// layout returns it exactly, and clipped there.
+function pushRadialStrokeOutlinePiece(
+  out: ShapeCommandToken[],
+  line: readonly ShapeCommandToken[],
+  outline: readonly number[][],
+  region: Readonly<Scale9PaintRegion>,
+  handler: Scale9ShapePaintRemap,
+): void {
+  const { a, d, tx, ty } = region.transform;
+  if (a === 0 || d === 0) return;
+  const natural: number[][] = [];
+  for (const contour of outline) {
+    const points: number[] = [];
+    for (let k = 0; k + 1 < contour.length; k += 2) points.push((contour[k] - tx) / a, (contour[k + 1] - ty) / d);
+    natural.push(points);
+  }
+  const pieces = clipContours(natural, region);
+  // Every covered point of a stroke outline winds the same way, so pieces whose signed areas cancel
+  // cover nothing: the region lies wholly inside the ring's hole or outside it.
+  let area = 0;
+  let extent = 0;
+  for (const piece of pieces) {
+    for (let k = 0; k + 1 < piece.length; k += 2) {
+      const next = (k + 2) % piece.length;
+      area += piece[k] * piece[next + 1] - piece[next] * piece[k + 1];
+      extent = Math.max(extent, Math.abs(piece[k]), Math.abs(piece[k + 1]));
+    }
+  }
+  if (pieces.length === 0 || Math.abs(area) <= 1e-9 * Math.max(extent * extent, 1)) return;
+  const paint = line.slice();
+  handler(paint, 2, region.transform);
+  pushCommand(out, 'beginGradientFill', paint.slice(3, 10));
+  pushDrawPath(out, pieces, 'nonZero');
+  pushCommand(out, 'endFill', []);
 }
 
 // One axis's three regions as [start, end, scale, offset], the region's linear map.
@@ -441,6 +561,7 @@ function pushRange(out: ShapeCommandToken[], source: readonly ShapeCommandToken[
 // copy of the line paint carrying its mapping; the authored fill and line state are restored after.
 function splitLinePaint(
   out: ShapeCommandToken[],
+  mapper: Readonly<Scale9Mapper>,
   regions: readonly Scale9PaintRegion[],
   tolerance: number,
   handlers: ReadonlyMap<string, Scale9ShapePaintRemap>,
@@ -480,7 +601,12 @@ function splitLinePaint(
       pushRange(out, source, index, runEnd);
       pushCommand(out, 'endFill', []);
     }
+    const outline = getRadialStrokeOutline(line, contours, mapper, regions, handler);
     for (const region of regions) {
+      if (outline !== null) {
+        pushRadialStrokeOutlinePiece(out, line, outline, region, handler);
+        continue;
+      }
       const pieces: number[][] = [];
       for (const contour of contours) for (const piece of clipPolylines(contour, region)) pieces.push(piece);
       if (pieces.length === 0) continue;

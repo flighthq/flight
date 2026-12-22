@@ -225,6 +225,42 @@ describe('registerScale9ShapePaintCommands', () => {
     }
   });
 
+  it('fills a radial stroke outline region by region when the region paint stretches unevenly', () => {
+    registerScale9ShapePaintCommands();
+    const paint = createMatrix(0.05, 0, 0, 0.05, 40, 60);
+    const mapper = panelMapper();
+    const out = map(gradientOutline(paint, 'radial'));
+    const commands = commandsOf(out);
+    // Only the authored style and its restore remain strokes; the eight border regions fill instead, and
+    // the centre, inside the ring's hole, draws nothing.
+    expect(commands.filter(([key]) => key === 'lineGradientStyle')).toHaveLength(2);
+    expect(commands.filter(([key]) => key === 'beginGradientFill')).toHaveLength(8);
+    for (let k = 0; k + 1 < commands.length; k++) {
+      const [key, paintAt] = commands[k];
+      const [next, pathAt] = commands[k + 1];
+      if (key !== 'beginGradientFill' || next !== 'drawPath') continue;
+      expect(out[paintAt]).toBe('radial');
+      const regionPaint = out[paintAt + 3] as Matrix;
+      const data = out[pathAt + 1] as number[];
+      for (let p = 0; p + 1 < data.length; p += 2) {
+        // Every outline point lies within half the thickness of the laid-out 400 by 200 rectangle.
+        const edge = Math.min(
+          Math.abs(data[p]),
+          Math.abs(data[p] - 400),
+          Math.abs(data[p + 1]),
+          Math.abs(data[p + 1] - 200),
+        );
+        // A clipped point may also sit on a cut, where the region ends.
+        const onCut = [20, 380].includes(data[p]) || [20, 180].includes(data[p + 1]);
+        if (!onCut) expect(edge).toBeLessThanOrEqual(1.5 + 1e-9);
+        const natural = paintSpace(paint, unmap(mapper.mapX, data[p]), unmap(mapper.mapY, data[p + 1]));
+        const sliced = paintSpace(regionPaint, data[p], data[p + 1]);
+        expect(sliced[0]).toBeCloseTo(natural[0], 6);
+        expect(sliced[1]).toBeCloseTo(natural[1], 6);
+      }
+    }
+  });
+
   it('keeps the authored corner at a closed outline start as a join', () => {
     registerScale9ShapePaintCommands();
     const out = map(gradientOutline(createMatrix()));
@@ -244,6 +280,21 @@ describe('registerScale9ShapePaintCommands', () => {
     expect(keys.slice(rectangle - 1, rectangle + 2)).toEqual(['endStroke', 'drawRectangle', 'endFill']);
     expect(keys.filter((key) => key === 'drawRectangle')).toHaveLength(1);
     expect(keys.slice(-4)).toEqual(['lineGradientStyle', 'beginFill', 'moveTo', 'endFill']);
+  });
+
+  it('strokes a radial gradient under a layout that does not stretch it', () => {
+    registerScale9ShapePaintCommands();
+    const mapper = createShapeScale9MapperFromGrid(
+      { x: 0, y: 0, width: 100, height: 100 },
+      { x: 20, y: 20, width: 60, height: 60 },
+      1,
+      1,
+    )!;
+    const out: ShapeCommandToken[] = [];
+    mapScale9ShapeCommands(out, gradientOutline(createMatrix(0.05, 0, 0, 0.05, 40, 60), 'radial'), mapper);
+    const keys = commandsOf(out).map(([key]) => key);
+    expect(keys).not.toContain('beginGradientFill');
+    expect(keys.filter((key) => key === 'lineGradientStyle')).toHaveLength(10);
   });
 
   it('leaves paint whole for a gridless mapper', () => {
@@ -309,12 +360,12 @@ function commandsOf(tokens: readonly ShapeCommandToken[]): [string, number][] {
   return out;
 }
 
-function gradientOutline(paint: Matrix): ShapeCommandToken[] {
+function gradientOutline(paint: Matrix, type = 'linear'): ShapeCommandToken[] {
   return [
     'lineGradientStyle',
     13,
     3,
-    'linear',
+    type,
     [0x000000ff, 0xffffffff],
     [0, 255],
     paint,

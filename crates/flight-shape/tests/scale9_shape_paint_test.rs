@@ -30,12 +30,16 @@ fn gradient_fill(paint: &Matrix) -> Vec<(&'static str, Vec<ShapeCommandToken>)> 
 }
 
 fn gradient_outline(paint: &Matrix) -> Vec<ShapeCommandToken> {
+    return gradient_outline_of(paint, "linear");
+}
+
+fn gradient_outline_of(paint: &Matrix, gradient_type: &str) -> Vec<ShapeCommandToken> {
     return stream(&[
         (
             "lineGradientStyle",
             vec![
                 number(3.0),
-                string("linear"),
+                string(gradient_type),
                 numbers(&[255.0, 4294967295.0]),
                 numbers(&[0.0, 255.0]),
                 ShapeCommandToken::Matrix(paint.clone()),
@@ -293,6 +297,72 @@ mod map_scale9_shape_commands_with_paint {
                 assert!((natural.0 - sliced.0).abs() < 1e-6 && (natural.1 - sliced.1).abs() < 1e-6);
             }
         }
+    }
+
+    #[test]
+    fn fills_a_radial_stroke_outline_region_by_region_when_the_region_paint_stretches_unevenly() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let paint = matrix(0.05, 0.0, 0.0, 0.05, 40.0, 60.0);
+        let mapper = panel_mapper();
+        let out = map(&gradient_outline_of(&paint, "radial"), &mapper, &state);
+        let commands = commands_of(&out);
+        let count = |name: &str| commands.iter().filter(|(key, _)| key == name).count();
+        // Only the authored style and its restore remain strokes; the eight border regions fill
+        // instead, and the centre, inside the ring's hole, draws nothing.
+        assert_eq!(count("lineGradientStyle"), 2);
+        assert_eq!(count("beginGradientFill"), 8);
+        for window in commands.windows(2) {
+            let [(key, paint_at), (next, path_at)] = window else {
+                continue;
+            };
+            if key != "beginGradientFill" || next != "drawPath" {
+                continue;
+            }
+            assert_eq!(out[*paint_at].as_str(), Some("radial"));
+            let region_paint = matrix_at(&out, paint_at + 3);
+            let data = out[path_at + 1].as_numbers().unwrap().clone();
+            for pair in data.chunks_exact(2) {
+                // Every outline point lies within half the thickness of the laid-out 400 by 200
+                // rectangle, unless it sits on a cut where its region ends.
+                let edge = pair[0]
+                    .abs()
+                    .min((pair[0] - 400.0).abs())
+                    .min(pair[1].abs())
+                    .min((pair[1] - 200.0).abs());
+                let on_cut = [20.0, 380.0].contains(&pair[0]) || [20.0, 180.0].contains(&pair[1]);
+                assert!(
+                    on_cut || edge <= 1.5 + 1e-9,
+                    "outline point {pair:?} leaves the band"
+                );
+                let (x, y) = (unmap(&mapper.map_x, pair[0]), unmap(&mapper.map_y, pair[1]));
+                let natural = paint_space(&paint, x, y);
+                let sliced = paint_space(&region_paint, pair[0], pair[1]);
+                assert!((natural.0 - sliced.0).abs() < 1e-6 && (natural.1 - sliced.1).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn strokes_a_radial_gradient_under_a_layout_that_does_not_stretch_it() {
+        let state = create_shape_bounds_state();
+        register_scale9_shape_paint_commands(&state);
+        let bounds = create_rectangle(0., 0., 100., 100.);
+        let grid = create_rectangle(20., 20., 60., 60.);
+        let mapper = create_shape_scale9_mapper_from_grid(&bounds, &grid, 1., 1.).unwrap();
+        let paint = matrix(0.05, 0.0, 0.0, 0.05, 40.0, 60.0);
+        let keys = keys_of(&map(
+            &gradient_outline_of(&paint, "radial"),
+            &mapper,
+            &state,
+        ));
+        assert!(!keys.iter().any(|key| key == "beginGradientFill"));
+        assert_eq!(
+            keys.iter()
+                .filter(|key| *key == "lineGradientStyle")
+                .count(),
+            10
+        );
     }
 
     #[test]

@@ -11,8 +11,12 @@
 use std::sync::Arc;
 
 use flight_geometry::{Matrix, create_matrix, matrix_identity, multiply_matrix};
-use flight_path::{PathCommand, create_path, flatten_path};
+use flight_path::{
+    PathCommand, StrokeCap, StrokeJoin, StrokeStyle, append_path_line_to, append_path_move_to,
+    create_path, flatten_path,
+};
 
+use crate::compact_stroke_path::compact_stroke_path;
 use crate::scale9_shape_commands::{
     get_scale9_shape_paint_commands, has_scale9_shape_paint_split, set_scale9_shape_paint_command,
     set_scale9_shape_paint_split,
@@ -327,6 +331,21 @@ fn is_line_key(key: &str) -> bool {
     );
 }
 
+// Splits each fill group under a registered fill paint; strokes over it are drawn afterwards from
+// the unsplit geometry.
+fn is_similarity_matrix(m: &Matrix) -> bool {
+    let epsilon = 1e-9
+        * m.a
+            .abs()
+            .max(m.b.abs())
+            .max(m.c.abs())
+            .max(m.d.abs())
+            .max(1e-12);
+    let rotation = (m.a - m.d).abs() <= epsilon && (m.b + m.c).abs() <= epsilon;
+    let reflection = (m.a + m.d).abs() <= epsilon && (m.b - m.c).abs() <= epsilon;
+    return rotation || reflection;
+}
+
 /// Composes a region's transform into a `beginGradientFill`'s matrix (TS
 /// `mapScale9ShapeGradientFillPaint`); a missing matrix is the identity.
 pub fn map_scale9_shape_gradient_fill_paint(
@@ -365,6 +384,168 @@ pub fn map_scale9_shape_texture_line_paint(
     region: &Matrix,
 ) {
     compose_paint_matrix(out, argument_index + 1, region);
+}
+
+// Fills the part of a laid-out stroke outline inside `region` under the stroke's radial gradient
+// carrying the region's mapping. The outline is taken back to natural size through the region's
+// inverse, so the layout returns it exactly, and clipped there.
+fn push_radial_stroke_outline_piece(
+    out: &mut Vec<ShapeCommandToken>,
+    line: &[ShapeCommandToken],
+    outline: &[Vec<f64>],
+    region: &Scale9PaintRegion,
+    handler: &Scale9ShapePaintRemap,
+) {
+    let Matrix { a, d, tx, ty, .. } = region.transform;
+    if a == 0.0 || d == 0.0 {
+        return;
+    }
+    let natural: Vec<Vec<f64>> = outline
+        .iter()
+        .map(|contour| {
+            return contour
+                .chunks_exact(2)
+                .flat_map(|p| [(p[0] - tx) / a, (p[1] - ty) / d])
+                .collect();
+        })
+        .collect();
+    let pieces = clip_contours(&natural, region);
+    // Every covered point of a stroke outline winds the same way, so pieces whose signed areas
+    // cancel cover nothing: the region lies wholly inside the ring's hole or outside it.
+    let mut area = 0.0;
+    let mut extent: f64 = 0.0;
+    for piece in &pieces {
+        let count = piece.len() / 2;
+        for k in 0..count {
+            let next = (k + 1) % count;
+            area += piece[k * 2] * piece[next * 2 + 1] - piece[next * 2] * piece[k * 2 + 1];
+            extent = extent.max(piece[k * 2].abs()).max(piece[k * 2 + 1].abs());
+        }
+    }
+    if pieces.is_empty() || area.abs() <= 1e-9 * (extent * extent).max(1.0) {
+        return;
+    }
+    let mut paint = line.to_vec();
+    handler(&mut paint, 2, &region.transform);
+    out.extend(command("beginGradientFill", paint[3..10].to_vec()));
+    out.extend(draw_path_command(&pieces, "nonZero"));
+    out.extend(command("endFill", Vec::new()));
+}
+
+// The centreline of `contours` at laid-out size, outlined at the authored thickness, when `line` is
+// a radial gradient stroke at normal scale that some region's paint stretches unevenly; None when
+// stroking each region's pieces is exact. Each contour gains a vertex where it crosses a cut, so the
+// piecewise layout moves it exactly, and the outline is taken from the whole laid-out centreline,
+// so joins across a cut are the joins the stroke would draw.
+fn radial_stroke_outline(
+    line: &[ShapeCommandToken],
+    contours: &[Vec<f64>],
+    mapper: &ShapeScale9Mapper,
+    regions: &[Scale9PaintRegion],
+    handler: &Scale9ShapePaintRemap,
+) -> Option<Vec<Vec<f64>>> {
+    let grid = mapper.grid?;
+    let text = |index: usize| {
+        line.get(index)
+            .and_then(|token| token.as_str())
+            .unwrap_or("")
+    };
+    if text(0) != "lineGradientStyle" || text(3) != "radial" || text(11) != "normal" {
+        return None;
+    }
+    let stretched = regions.iter().any(|region| {
+        let mut paint = line.to_vec();
+        handler(&mut paint, 2, &region.transform);
+        return paint
+            .get(6)
+            .and_then(|token| token.as_matrix())
+            .is_some_and(|matrix| !is_similarity_matrix(matrix));
+    });
+    if !stretched {
+        return None;
+    }
+    let map = |x: f64, y: f64| ((mapper.map_x)(x), (mapper.map_y)(y));
+    let cuts_x = [grid.x, grid.x + grid.width];
+    let cuts_y = [grid.y, grid.y + grid.height];
+    let mut open = create_path(None);
+    let mut loops = create_path(None);
+    for contour in contours {
+        let count = contour.len() / 2;
+        if count < 2 {
+            continue;
+        }
+        let closed = count > 2
+            && contour[0] == contour[contour.len() - 2]
+            && contour[1] == contour[contour.len() - 1];
+        let (start_x, start_y) = map(contour[0], contour[1]);
+        let mut points = vec![start_x, start_y];
+        for k in 0..count - 1 {
+            let (x0, y0, x1, y1) = (
+                contour[k * 2],
+                contour[k * 2 + 1],
+                contour[k * 2 + 2],
+                contour[k * 2 + 3],
+            );
+            let mut crossings: Vec<f64> = Vec::new();
+            for cut in cuts_x {
+                if (x0 - cut) * (x1 - cut) < 0.0 {
+                    crossings.push((cut - x0) / (x1 - x0));
+                }
+            }
+            for cut in cuts_y {
+                if (y0 - cut) * (y1 - cut) < 0.0 {
+                    crossings.push((cut - y0) / (y1 - y0));
+                }
+            }
+            crossings.sort_by(|a, b| a.total_cmp(b));
+            for t in crossings {
+                let (x, y) = map(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+                points.extend([x, y]);
+            }
+            let (x, y) = map(x1, y1);
+            points.extend([x, y]);
+        }
+        // A closed contour is stroked as an open loop from the middle of its first segment back to
+        // it: the two butt ends meet flush on a straight line and every corner, the start included,
+        // gets its join.
+        if closed {
+            let middle = ((points[0] + points[2]) / 2.0, (points[1] + points[3]) / 2.0);
+            points[0] = middle.0;
+            points[1] = middle.1;
+            points.extend([middle.0, middle.1]);
+        }
+        let centreline = if closed { &mut loops } else { &mut open };
+        append_path_move_to(centreline, points[0], points[1]);
+        for pair in points[2..].chunks_exact(2) {
+            append_path_line_to(centreline, pair[0], pair[1]);
+        }
+    }
+    let style = StrokeStyle {
+        width: line.get(2).and_then(|token| token.as_number()),
+        cap: Some(match text(12) {
+            "round" => StrokeCap::Round,
+            "square" => StrokeCap::Square,
+            _ => StrokeCap::Butt,
+        }),
+        join: Some(match text(13) {
+            "bevel" => StrokeJoin::Bevel,
+            "miter" => StrokeJoin::Miter,
+            _ => StrokeJoin::Round,
+        }),
+        miter_limit: line.get(14).and_then(|token| token.as_number()),
+        dash: None,
+        dash_offset: None,
+    };
+    let mut outline = create_path(None);
+    compact_stroke_path(&mut outline, &open, &style, Some(0.1));
+    let mut contours = flatten_path(&outline, Some(0.1));
+    let loop_style = StrokeStyle {
+        cap: Some(StrokeCap::Butt),
+        ..style
+    };
+    compact_stroke_path(&mut outline, &loops, &loop_style, Some(0.1));
+    contours.extend(flatten_path(&outline, Some(0.1)));
+    return Some(contours);
 }
 
 /// Registers how one paint command's paint transform maps into a nine-slice region (TS
@@ -408,8 +589,6 @@ pub fn register_scale9_shape_paint_commands(state: &ShapeBoundsStateRef) {
     );
 }
 
-// Splits each fill group under a registered fill paint; strokes over it are drawn afterwards from
-// the unsplit geometry.
 fn split_fill_paint(
     out: &mut Vec<ShapeCommandToken>,
     regions: &[Scale9PaintRegion],
@@ -498,6 +677,7 @@ fn split_fill_paint(
 // restored after.
 fn split_line_paint(
     out: &mut Vec<ShapeCommandToken>,
+    mapper: &ShapeScale9Mapper,
     regions: &[Scale9PaintRegion],
     tolerance: f64,
     handlers: &[(String, Scale9ShapePaintRemap)],
@@ -551,7 +731,12 @@ fn split_line_paint(
             out.extend_from_slice(&source[index..run_end]);
             out.extend(command("endFill", Vec::new()));
         }
+        let outline = radial_stroke_outline(&line_tokens, &contours, mapper, regions, &handler);
         for region in regions {
+            if let Some(outline) = &outline {
+                push_radial_stroke_outline_piece(out, &line_tokens, outline, region, &handler);
+                continue;
+            }
             let pieces: Vec<(Vec<f64>, bool)> = contours
                 .iter()
                 .flat_map(|contour| clip_polylines(contour, region))
@@ -584,8 +769,10 @@ fn split_line_paint(
 /// Under a fill paint every non-empty region fills its clipped piece under a copy of the paint whose
 /// transform carries the region's mapping, and a stroke over that geometry is drawn afterwards from
 /// the unsplit geometry, so the cuts are never stroked. Under a line paint the centreline is cut at
-/// the grid and each piece is stroked under its region's paint at the authored thickness. Solid
-/// fills and strokes are left whole.
+/// the grid and each piece is stroked under its region's paint at the authored thickness. A radial
+/// gradient stroke whose region paint is not a similarity is instead outlined once at laid-out size
+/// and the outline filled region by region, since a stroke's paint shares its pen's transform and
+/// would keep the rings round. Solid fills and strokes are left whole.
 pub fn split_scale9_shape_paint(
     out: &mut Vec<ShapeCommandToken>,
     mapper: &ShapeScale9Mapper,
@@ -598,7 +785,7 @@ pub fn split_scale9_shape_paint(
     let tolerance = flatten_tolerance(&regions);
     split_fill_paint(out, &regions, tolerance, handlers);
     if handlers.iter().any(|(key, _)| key.starts_with("line")) {
-        split_line_paint(out, &regions, tolerance, handlers);
+        split_line_paint(out, mapper, &regions, tolerance, handlers);
     }
 }
 
