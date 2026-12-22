@@ -533,11 +533,10 @@ function setWebInputPointerPosition(
     out.y = event.clientY - rect.top;
     return;
   }
-  const transformX = rect.width / layoutWidth;
-  const transformY = rect.height / layoutHeight;
-  // The position in layout CSS pixels from the content box's corner.
-  const x = (event.clientX - rect.left) / transformX - (element.clientLeft ?? 0) - paddingLeft;
-  const y = (event.clientY - rect.top) / transformY - (element.clientTop ?? 0) - paddingTop;
+  // The position in layout CSS pixels from the content box's corner. Each conversion multiplies before
+  // it divides, so a whole position under an exact scale stays whole rather than gaining a rounding tail.
+  const x = ((event.clientX - rect.left) * layoutWidth) / rect.width - (element.clientLeft ?? 0) - paddingLeft;
+  const y = ((event.clientY - rect.top) * layoutHeight) / rect.height - (element.clientTop ?? 0) - paddingTop;
   if (!isWebCanvasElement(element)) {
     out.x = x;
     out.y = y;
@@ -567,8 +566,8 @@ function setWebInputPointerPosition(
   const drawnLeft = resolveCssObjectPosition(positionX, contentWidth - drawnWidth);
   const drawnTop = resolveCssObjectPosition(positionY, contentHeight - drawnHeight);
   const pixelRatio = getWebInputSourcePixelRatio(source);
-  out.x = (((x - drawnLeft) / drawnWidth) * backingWidth) / pixelRatio;
-  out.y = (((y - drawnTop) / drawnHeight) * backingHeight) / pixelRatio;
+  out.x = ((x - drawnLeft) * backingWidth) / (drawnWidth * pixelRatio);
+  out.y = ((y - drawnTop) * backingHeight) / (drawnHeight * pixelRatio);
 }
 
 function getWebInputSourcePixelRatio(source: Readonly<InputIngressSource>): number {

@@ -250,6 +250,27 @@ describe('web input ingress listeners', () => {
     expect(received[2][1]).toBeCloseTo(200);
   });
 
+  it('delivers whole positions on an unscaled canvas as whole logical units at any pixel ratio', () => {
+    for (const ratio of [1, 1.25, 1.5, 2]) {
+      const manager = createInputManager();
+      const canvas = document.createElement('canvas');
+      canvas.width = 800 * ratio;
+      canvas.height = 600 * ratio;
+      setWebElementLayout(canvas, { borderLeft: 0, borderTop: 0, height: 600, left: 0, top: 0, width: 800 });
+      const received: number[][] = [];
+      connectSignal(manager.onPointerMove, (data) => received.push([data.x, data.y]));
+      attachPointerInput(webHostInputIngress, manager, createWebInputIngressSource(canvas, ratio));
+      const expected: number[][] = [];
+      for (let x = 0; x < 800; x += 11) {
+        const y = (x * 7) % 600;
+        expected.push([x, y]);
+        canvas.dispatchEvent(createPointerEvent('pointermove', { clientX: x, clientY: y }));
+      }
+      detachPointerInput(manager, createWebInputIngressSource(canvas));
+      expect(received).toEqual(expected);
+    }
+  });
+
   it('delivers element pointer positions in CSS pixels of its content box', () => {
     const manager = createInputManager();
     const element = document.createElement('div');
