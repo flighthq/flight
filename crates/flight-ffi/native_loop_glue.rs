@@ -255,7 +255,7 @@ fn ffi_native_window_carrier_value<T: Clone + 'static>(owner: &FfiNativeWindowOw
         .find_map(|carrier| return carrier.value.downcast_ref::<T>().cloned());
 }
 
-fn ffi_resolve_native_window_carrier<T: Clone + 'static>(handle: *const T) -> Option<T> {
+fn ffi_checked_window_carrier<T: 'static>(handle: *const T) -> Option<*mut FfiNativeWindowCarrier> {
     let pointer = ffi_resolve_direct_handle::<FfiNativeWindowCarrier>(
         handle.addr(),
         FFI_NATIVE_WINDOW_CARRIER_TOKEN_TAG,
@@ -273,6 +273,11 @@ fn ffi_resolve_native_window_carrier<T: Clone + 'static>(handle: *const T) -> Op
     {
         return None;
     }
+    return carrier.value.is::<T>().then_some(pointer);
+}
+
+fn ffi_resolve_native_window_carrier<T: Clone + 'static>(handle: *const T) -> Option<T> {
+    let carrier = unsafe { ffi_checked_window_carrier(handle)?.as_ref() }?;
     return carrier.value.downcast_ref::<T>().cloned();
 }
 
@@ -508,7 +513,7 @@ pub unsafe extern "C" fn flight_get_native_window_wgpu_device(
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
-#[doc = "flight-ffi contract|Lends the platform handles of a native window's own SDL or winit window as a v1 FlightNativeWindowDescriptor: kind 1 Xlib (display is the Display pointer, window the Window id, plus screen and visual_id), 2 XCB (display is the xcb_connection_t pointer, window the xcb_window_t), 3 Wayland (display is the wl_display pointer, window the wl_surface pointer), 4 Android (ANativeWindow), 5 Win32 (HWND) or 6 AppKit (NSView). The last three use window alone. Pointer-width values are copied losslessly into uintptr_t fields. out->struct_size must be at least the v1 size; only the v1 fields after struct_size are written and trailing bytes are left alone. The values are borrowed: Flight keeps owning the window, the caller must not destroy, release or retain them, uses them only on the window's creating thread, and they become invalid on surface loss or window destruction. Caller-WGPU import is limited to its supported descriptor kinds. Returns false and writes nothing for NULL out, a too-small struct_size, a NULL, destroyed, wrong-thread or foreign window, or a platform with no v1 tag."]
+#[doc = "flight-ffi contract|Accepts a native window or the identity lent by flight_get_sdl_host_native_window or flight_get_winit_host_native_window. Lends its platform handles as a v1 FlightNativeWindowDescriptor: kind 1 Xlib (display is the Display pointer, window the Window id, plus screen and visual_id), 2 XCB (display is the xcb_connection_t pointer, window the xcb_window_t), 3 Wayland (display is the wl_display pointer, window the wl_surface pointer), 4 Android (ANativeWindow), 5 Win32 (HWND) or 6 AppKit (NSView). The last three use window alone. Pointer-width values are copied losslessly into uintptr_t fields. out->struct_size must be at least the v1 size; only the v1 fields after struct_size are written and trailing bytes are left alone. The values are borrowed: Flight keeps owning the window, the caller must not destroy, release or retain them, uses them only on the window's creating thread, and they become invalid on surface loss or window destruction. Caller-WGPU import is limited to its supported descriptor kinds. Returns false and writes nothing for NULL out, a too-small struct_size, a NULL, destroyed, wrong-thread or foreign window, or a platform with no v1 tag."]
 #[doc = "flight-ffi nullable|out"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_native_window_descriptor(
@@ -522,7 +527,10 @@ pub unsafe extern "C" fn flight_get_native_window_descriptor(
         return false;
     }
     let lent = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let pointer = ffi_native_window_pointer(window)?;
+        let pointer = ffi_native_window_pointer(window).or_else(|| {
+            let carrier = ffi_checked_window_carrier(window.cast::<flight_sdk::NativeWindowHandle>())?;
+            return Some(unsafe { carrier.as_ref() }?.window);
+        })?;
         let owner = unsafe { pointer.as_ref() }?;
         #[cfg(feature = "host-sdl")]
         if let Some(host) = native_loop::borrow_sdl_native_window(&owner.window) {

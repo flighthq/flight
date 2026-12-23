@@ -566,6 +566,16 @@ pub unsafe extern "C" fn flight_get_winit_host_preferred_locale(
     return ffi_preferred_locale(capability, index);
 }
 
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Lends the host window identity on its creator thread for flight_get_native_window_descriptor. Returns NULL for a refused host."]
+#[doc = "flight-ffi ownership|borrowed|the winit host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_get_winit_host_native_window(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::NativeWindowHandle {
+    return ffi_get_winit_window_carrier(host);
+}
+
 fn ffi_winit_pointer_window(host: *mut FfiWinitHostHandle) -> *mut FfiNativeWindowHandle {
     return ffi_find_winit_host(host.addr()).map_or(std::ptr::null_mut(), |entry| entry.window.get());
 }

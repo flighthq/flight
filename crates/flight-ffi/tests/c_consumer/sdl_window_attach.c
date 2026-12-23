@@ -55,6 +55,12 @@ int main(void) {
   CHECK(attach != NULL && lifecycle != NULL && native != NULL && not_a_window != NULL);
   CHECK(flight_get_sdl_host_native_window(host) == native);
 
+  FlightNativeWindowDescriptor descriptor = {.struct_size = sizeof(descriptor)};
+  CHECK(!flight_get_native_window_descriptor(not_a_window, &descriptor));
+  CHECK(descriptor.kind == 0);
+  CHECK(flight_get_native_window_descriptor(native, &descriptor));
+  CHECK(descriptor.kind == 1 && descriptor.display && descriptor.window);
+
   /* Only the host's own window handle attaches. */
   void *win = flight_create_app_window();
   void *rival = flight_create_app_window();

@@ -12,6 +12,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
     lowerings: &[
         ("create_winit_host", "flight_create_winit_host"),
         (
+            "get_winit_host_native_window",
+            "flight_get_winit_host_native_window",
+        ),
+        (
             "is_winit_host_transparent",
             "flight_is_winit_host_transparent",
         ),
@@ -363,7 +367,6 @@ const TRANSLATION: &[&str] = &[
 ];
 
 const WINDOW_CONTROLS: &[&str] = &[
-    "get_winit_host_native_window",
     "get_winit_host_screen_capabilities",
     "get_winit_host_screen_query_capability",
     "get_winit_host_surface_capabilities",

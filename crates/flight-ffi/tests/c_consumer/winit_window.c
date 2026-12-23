@@ -344,6 +344,11 @@ int main(void) {
   /* High performance is a hint: a machine with one adapter still opens it. */
   FlightWinitHost *host = flight_create_winit_host(TITLE, 64u, 48u, true, 2u);
   CHECK(host != NULL);
+  void *native = flight_get_winit_host_native_window(host);
+  CHECK(native && native == flight_get_winit_host_native_window(host));
+  FlightNativeWindowDescriptor descriptor = {.struct_size = sizeof(descriptor)};
+  CHECK(flight_get_native_window_descriptor(native, &descriptor));
+  CHECK(descriptor.kind == 1 && descriptor.display && descriptor.window);
   char *mode = flight_get_winit_host_surface_alpha_mode(host);
   CHECK(mode != NULL);
   CHECK(strcmp(mode, "opaque") == 0 || strcmp(mode, "inherit") == 0 ||

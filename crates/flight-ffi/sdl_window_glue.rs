@@ -1007,7 +1007,7 @@ pub unsafe extern "C" fn flight_get_sdl_host_window_resize_target(
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
-#[doc = "flight-ffi contract|Lends the SDL window host's own NativeWindowHandle on its creator thread, as an opaque identity for flight_attach_window with the host's attach capability. It names the window; it is not a platform window pointer. Returns NULL for a refused host."]
+#[doc = "flight-ffi contract|Lends the SDL window host's own NativeWindowHandle on its creator thread, as an opaque identity for flight_get_native_window_descriptor or flight_attach_window with the host's attach capability. It names the window; it is not a platform window pointer. Returns NULL for a refused host."]
 #[doc = "flight-ffi ownership|borrowed|the SDL window host remains live"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_sdl_host_native_window(
