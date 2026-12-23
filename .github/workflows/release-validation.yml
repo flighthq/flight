@@ -1,0 +1,210 @@
+name: Release validation
+
+# The third CI tier. CI (tests.yml) checks the code is sound and gates edge; CI · extended checks it
+# renders correctly and gates next; this checks that a release SHIPS — what a consumer downloads or
+# builds on — and gates only a tagged release:
+#
+#   1. The C SDK archive on Linux, macOS and Windows: build, strict C proofs against its header, and on
+#      Linux a C program linked and run from the unpacked archive in a container with no Rust toolchain.
+#   2. Haxe binding generation and type-checking over the whole C surface, every host section, on both
+#      native targets (HashLink and hxcpp) and the JavaScript lane.
+#
+# A check of something built ON the library belongs here, never in CI: a development build that cannot be
+# archived on one platform harms nobody, a release that cannot is one that has to be cut again. When this
+# catches a C surface defect a language-neutral check could have caught, the fix adds that check to CI.
+#
+# It runs nightly on the release candidate — the commit Promote · next last promoted to `main`, the
+# default branch's head — and is skipped when that commit already passed or failed, and by hand for any
+# commit. Never per push or pull request. Each run records its result as the `Release validation` commit
+# status on the commit it validated (a manual run validates a commit it was not started on, so the run's
+# own head commit cannot identify it): `npm run release:cut` refuses to tag a commit without a green one,
+# and Release checks again before it publishes. Edge and next promotion do not read it.
+#
+# A scheduled run uses the default branch's copy of this file, so a change here reaches the nightly run
+# once it is on `main`; a manual run uses the copy on the branch it is started from. A commit it validates
+# must carry the scripts the jobs run (scripts/install-native-packages.sh and the archive and Haxe checks).
+on:
+  schedule:
+    # After Promote · next (04:23), off the top of the hour, where GitHub delays or drops scheduled runs.
+    - cron: '41 6 * * *'
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit to validate (a SHA on any branch or tag); empty validates the head of the branch run from
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# One run per commit at a time: a nightly run queued behind a manual run of the same commit then sees its
+# result and skips. Runs of different commits proceed independently.
+concurrency:
+  group: release-validation-${{ inputs.commit || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve the commit
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      statuses: write # read the commit's earlier result and record this run as pending
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      # Every branch and tag, so a manual run can name a commit on any of them; blobs only for the tree.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Choose the commit and whether it needs a run
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VALIDATION_COMMIT: ${{ inputs.commit }}
+        run: node --experimental-strip-types scripts/release-validation.ts plan
+      - name: Record the run as pending on the commit
+        if: steps.plan.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node --experimental-strip-types scripts/release-validation.ts record "${{ steps.plan.outputs.sha }}" pending
+
+  archive-linux:
+    name: C SDK archive · Linux x86-64, C proofs and consumer
+    needs: resolve
+    if: needs.resolve.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install native build dependencies
+        run: bash scripts/install-native-packages.sh
+      - name: Build native and compile strict C proofs against its header
+        run: python3 scripts/package-flight-ffi.py "$RUNNER_TEMP/flight-ffi-archive" --check-c
+      # The consumer container installs the same native package list the build used, so a library the
+      # archive's pkg-config file names is never missing there for a reason the archive did not cause.
+      - name: Link and render from the unpacked archive without Rust
+        run: |
+          set -euo pipefail
+          input="$RUNNER_TEMP/flight-ffi-archive"
+          cp scripts/smoke-flight-ffi-archive.sh crates/flight-ffi/tests/c_consumer/headless_render.c \
+            scripts/install-native-packages.sh scripts/native-packages-linux.txt "$input/"
+          docker run --rm --platform linux/amd64 --volume "$input:/input:ro" ubuntu:24.04 bash -euc '
+            bash /input/install-native-packages.sh python3 libvulkan1 mesa-vulkan-drivers
+            bash /input/smoke-flight-ffi-archive.sh /input/*-x86_64-unknown-linux-gnu.tar.gz /input/headless_render.c
+          '
+      - uses: actions/upload-artifact@v6
+        with:
+          name: flight-ffi-linux-x86_64
+          path: ${{ runner.temp }}/flight-ffi-archive/*-x86_64-unknown-linux-gnu.tar.gz
+          if-no-files-found: error
+
+  archive-platforms:
+    name: C SDK archive · ${{ matrix.platform }}, C proofs
+    needs: resolve
+    if: needs.resolve.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS
+            runner: macos-latest
+            artifact: flight-ffi-macos
+          - platform: Windows
+            runner: windows-latest
+            artifact: flight-ffi-windows
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build native and compile strict C proofs against its header
+        shell: bash
+        run: python scripts/package-flight-ffi.py "$RUNNER_TEMP/flight-ffi-archive" --check-c
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.temp }}/flight-ffi-archive/*.tar.gz
+          if-no-files-found: error
+
+  # Generation refuses when an extern disagrees with the C layer flight-ffi wrote, and the type check fails
+  # on a binding that does not compile. The script then requires every host section guard flight-bindgen
+  # declares to have been generated, so a section no enabled feature reaches fails instead of going unchecked.
+  haxe:
+    name: Haxe bindings · whole C surface, every host section
+    needs: resolve
+    if: needs.resolve.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+      # Nothing here launches Electron; skip its ~100MB binary download in `npm ci`.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-validation-haxe
+      - name: Install native build dependencies, mold and Haxe
+        run: bash scripts/install-native-packages.sh mold haxe
+      # flight-bindgen's Haxe targets run its TypeScript ESM generator (esm/generate.mjs) for the
+      # JavaScript lane, which needs Node and the pinned TypeScript 5.9.3 compiler API: the root
+      # `typescript5` devDependency, so `npm ci`.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: 'npm'
+      - run: npm ci
+      - name: Generate and type-check every host section
+        run: bash scripts/check-haxe-bindings.sh --all-host-sections
+
+  # The verdict, recorded on the validated commit. A run cancelled or broken before its checks finished is
+  # recorded as error, which a nightly run validates again; a failed check is final until a manual run.
+  record:
+    name: Record the result on the commit
+    needs: [resolve, archive-linux, archive-platforms, haxe]
+    if: always() && needs.resolve.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Record the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ needs.archive-linux.result }} ${{ needs.archive-platforms.result }} ${{ needs.haxe.result }}
+        run: |
+          set -euo pipefail
+          state=success
+          for result in $RESULTS; do
+            case "$result" in
+              success) ;;
+              failure) state=failure ;;
+              *) if [ "$state" = success ]; then state=error; fi ;;
+            esac
+          done
+          echo "Checks: $RESULTS"
+          node --experimental-strip-types scripts/release-validation.ts record "${{ needs.resolve.outputs.sha }}" "$state"
+          if [ "$state" != success ]; then exit 1; fi
