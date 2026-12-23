@@ -200,15 +200,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ffi-${{ matrix.library }}
-      # The SDL host builds SDL from source (cmake) against the X11, Wayland, ALSA and GL headers.
+      # The SDL host builds SDL from source (cmake) against the X11, Wayland, ALSA and GL headers: the
+      # native package list release validation's archive and Haxe jobs install too.
       - name: Install native build dependencies and mold
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y \
-            build-essential cmake ninja-build pkg-config mold \
-            libasound2-dev libdbus-1-dev libgl1-mesa-dev libudev-dev libwayland-dev \
-            libx11-dev libxcursor-dev libxext-dev libxi-dev libxkbcommon-dev libxrandr-dev libxss-dev \
-            libxtst-dev libvulkan1 mesa-vulkan-drivers xvfb
+        run: bash scripts/install-native-packages.sh mold libvulkan1 mesa-vulkan-drivers xvfb
       - name: Build the ${{ matrix.library }} static library
         run: |
           set -euo pipefail

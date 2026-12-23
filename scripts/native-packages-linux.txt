@@ -1,0 +1,22 @@
+# The Debian/Ubuntu packages a native flight-ffi build needs: SDL builds from source (cmake) against
+# the X11, Wayland, ALSA and GL headers, and the bundled native library links XTest. One list for every
+# job that builds or consumes the native library (CI's native FFI leg, release validation's archive and
+# Haxe jobs, and the archive's C consumer), read by scripts/install-native-packages.sh, so the lists
+# cannot drift apart. A job's own tools (mold, haxe, xvfb, a Vulkan driver) are passed as extra arguments.
+build-essential
+cmake
+ninja-build
+pkg-config
+libasound2-dev
+libdbus-1-dev
+libgl1-mesa-dev
+libudev-dev
+libwayland-dev
+libx11-dev
+libxcursor-dev
+libxext-dev
+libxi-dev
+libxkbcommon-dev
+libxrandr-dev
+libxss-dev
+libxtst-dev
