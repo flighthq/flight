@@ -1880,6 +1880,26 @@ typedef struct FlightCallerWgpuOptions {\n\
             {
                 ty.c = typed;
             }
+            // A hand-written host wrapper says what each mutable scalar pointer is: an out value it
+            // claims, or a buffer whose length follows it. Anything else would reach C and every
+            // binding as an untyped `void *`.
+            if section.is_some()
+                && scalar_pointer_c_type(&parameter.ty).is_some_and(|typed| {
+                    !typed.starts_with("const ") && !lowering.params.contains_key(&parameter_name)
+                })
+            {
+                let length_follows = match function.sig.inputs.iter().nth(index + 1) {
+                    Some(FnArg::Typed(next)) => {
+                        matches!(&*next.ty, Type::Path(path) if path.path.is_ident("usize"))
+                    }
+                    _ => false,
+                };
+                assert!(
+                    length_follows,
+                    "{name}.{parameter_name} is a mutable scalar pointer with no length after it; \
+                     claim it with `flight-ffi lowering|param|{parameter_name}|out-values|{parameter_name}`"
+                );
+            }
             let arg = format!("arg{index}");
             let callback = callback_parameter(&parameter.ty);
             // A callback C callers implement keeps its scalar pointer arguments typed only when its
