@@ -5,7 +5,7 @@ name: Release
 # published SDK) and attaches it as a GitHub release asset the site repo serves at flighthq.dev/examples.
 # The manifests already name the release. On a pushed, CI-green `develop` commit run
 # `npm run release:cut <release> <next>`, push only the tag, and push the commit that begins <next>
-# once this workflow is green. `main` remains machine-managed by Promote · next.
+# once this workflow is green. The tagged commit needs a green CI run and a green Release validation run. `main` remains machine-managed by Promote · next.
 on:
   push:
     # Bare numeric version tags (no "v" prefix), e.g. 0.1.0. The release asset is named after the tag.
@@ -34,6 +34,7 @@ env:
 
 permissions:
   actions: read # verify tests.yml passed for the exact tagged commit
+  statuses: read # verify release validation passed for the exact tagged commit
   contents: write # create the GitHub release + upload the examples asset
   id-token: write # npm provenance
 
@@ -89,6 +90,14 @@ jobs:
             exit 1
           fi
           echo "tests.yml has a successful run for tagged commit ${GITHUB_SHA}."
+      # Release validation (release-validation.yml) checks what this release ships — the C SDK archives
+      # and the Haxe bindings — and records its verdict as a commit status on the commit it validated.
+      # `npm run release:cut` already refused to tag a commit without a green one; this reads the same
+      # status for the exact tagged commit again, so a tag pushed by other means cannot publish around it.
+      - name: Verify tagged commit passed release validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node --experimental-strip-types scripts/release-validation.ts require "${GITHUB_SHA}"
       - name: Verify release tag matches package version
         run: |
           node --input-type=module <<'NODE'

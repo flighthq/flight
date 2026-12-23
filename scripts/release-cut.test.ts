@@ -12,6 +12,8 @@ const ready: ReleaseCutState = {
   isTreeClean: true,
   hasReleaseTag: false,
   isCommitPushed: true,
+  commitSha: 'c'.repeat(40),
+  releaseValidation: { state: 'success', url: 'https://github.com/o/r/actions/runs/1' },
 };
 
 describe('getReleaseCutProblems', () => {
@@ -51,6 +53,35 @@ describe('getReleaseCutProblems', () => {
     expect(problems).toHaveLength(3);
     expect(problems[1]).toContain('tag 0.7.0 already exists');
     expect(problems[2]).toContain('the commit to tag is on no remote branch');
+  });
+
+  it('requires a green release validation run on the exact commit to tag', () => {
+    const sha = ready.commitSha;
+    const missing = getReleaseCutProblems({ ...ready, releaseValidation: { state: 'missing', url: null } });
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toContain(`commit ${sha} has no release validation run`);
+    expect(missing[0]).toContain(`gh workflow run release-validation.yml --ref develop -f commit=${sha}`);
+
+    const failed = getReleaseCutProblems({ ...ready, releaseValidation: { state: 'failure', url: 'u' } });
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toContain(`release validation failed for ${sha} (u)`);
+
+    for (const state of ['pending', 'error'] as const) {
+      expect(getReleaseCutProblems({ ...ready, releaseValidation: { state, url: 'u' } })).toHaveLength(1);
+    }
+  });
+
+  it('refuses when release validation cannot be read, including without a remote', () => {
+    const unreadable = getReleaseCutProblems({ ...ready, isCommitPushed: null, releaseValidation: null });
+    expect(unreadable).toHaveLength(1);
+    expect(unreadable[0]).toContain('could not read release validation');
+    expect(unreadable[0]).toContain(`-f commit=${ready.commitSha}`);
+  });
+
+  it('reports an unpushed commit without also reporting its release validation', () => {
+    const problems = getReleaseCutProblems({ ...ready, isCommitPushed: false, releaseValidation: null });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('the commit to tag is on no remote branch');
   });
 });
 

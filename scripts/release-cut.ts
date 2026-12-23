@@ -1,6 +1,8 @@
 // Cuts a release in one act: tags a commit as the release and commits the manifests at the next
 // version. The tagged commit is HEAD unless one is named, so a release can be cut from the last green
-// commit while newer work keeps landing; the bump commit always goes on top of HEAD. Doing both together is the point — the manifests always name the version being worked
+// commit while newer work keeps landing; the bump commit always goes on top of HEAD. The tagged commit
+// must have passed release validation (scripts/release-validation.ts): the cut refuses without a green run
+// and says how to start one. Doing both together is the point — the manifests always name the version being worked
 // towards, so there is never a commit that still says a version after that version has shipped, and
 // the next version is a stated decision rather than something inferred later (see edge-version.ts).
 //
@@ -17,6 +19,13 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import {
+  getReleaseValidationProblem,
+  getReleaseValidationStartCommand,
+  readReleaseValidationResult,
+} from './release-validation.ts';
+import type { ReleaseValidationResult } from './release-validation.ts';
+
 export interface ReleaseCutState {
   release: string;
   next: string;
@@ -29,6 +38,10 @@ export interface ReleaseCutState {
   hasReleaseTag: boolean;
   // Whether the commit being tagged is on a remote branch; null when the repository has no remote.
   isCommitPushed: boolean | null;
+  // The full SHA of the commit being tagged.
+  commitSha: string;
+  // Its release validation as recorded on GitHub; null when GitHub could not be read.
+  releaseValidation: ReleaseValidationResult | null;
 }
 
 // Every reason the cut must not proceed, in the order a person would fix them. Empty means go.
@@ -69,6 +82,15 @@ export function getReleaseCutProblems(state: Readonly<ReleaseCutState>): string[
       'the commit to tag is on no remote branch as last fetched. The release runs on the tagged commit and ' +
         'requires CI to have passed on it: push it, or run `git fetch` if it is already there, then cut again.',
     );
+  } else if (state.releaseValidation === null) {
+    problems.push(
+      `could not read release validation for ${state.commitSha} from GitHub: a release requires a green run on ` +
+        'the tagged commit, and the cut reads it with the gh CLI. Install gh, sign in with `gh auth login`, and cut ' +
+        `again; if the commit has no run, start one with \`${getReleaseValidationStartCommand(state.commitSha)}\`.`,
+    );
+  } else {
+    const problem = getReleaseValidationProblem(state.commitSha, state.releaseValidation);
+    if (problem !== null) problems.push(problem);
   }
   return problems;
 }
@@ -99,11 +121,17 @@ function main(): void {
         'If newer commits have landed since the last green one, name the commit to tag:',
         '',
         `  npm run release:cut ${packageVersion} ${suggested} <green-commit-sha>`,
+        '',
+        'The tagged commit needs a green release validation run. Start one for a commit with:',
+        '',
+        `  ${getReleaseValidationStartCommand('<commit-sha>')}`,
       ].join('\n'),
     );
     return;
   }
 
+  const commitSha = git('rev-parse', '--verify', `${commit}^{commit}`);
+  const isCommitPushed = readIsCommitPushed(commit);
   const problems = getReleaseCutProblems({
     release,
     next,
@@ -112,7 +140,9 @@ function main(): void {
     headPackageVersion,
     isTreeClean: git('status', '--porcelain') === '',
     hasReleaseTag: git('tag', '--list', release) === release,
-    isCommitPushed: readIsCommitPushed(commit),
+    isCommitPushed,
+    commitSha,
+    releaseValidation: isCommitPushed === false ? null : readReleaseValidation(commitSha),
   });
   if (problems.length > 0) {
     console.error(`[release:cut] cannot cut ${release}:`);
@@ -184,6 +214,15 @@ function readIsCommitPushed(commit: string): boolean | null {
     console.warn('[release:cut] could not fetch; checking against the remote branches as last fetched');
   }
   return git('branch', '--remotes', '--contains', commit) !== '';
+}
+
+// Null when GitHub cannot be read (no gh, not signed in, offline, no GitHub remote): the cut then refuses.
+function readReleaseValidation(sha: string): ReleaseValidationResult | null {
+  try {
+    return readReleaseValidationResult(sha);
+  } catch {
+    return null;
+  }
 }
 
 function readPackageVersion(commit: string): string {

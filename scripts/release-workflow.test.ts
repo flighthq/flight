@@ -13,14 +13,14 @@ interface WorkflowStep {
   with?: Record<string, unknown>;
 }
 
-function workflow(): {
+interface ReleaseWorkflow {
   on: { workflow_dispatch: { inputs: Record<string, unknown> } };
+  permissions: Record<string, string>;
   jobs: { publish: { steps: WorkflowStep[] } };
-} {
-  return parse(readFileSync(workflowPath, 'utf8')) as {
-    on: { workflow_dispatch: { inputs: Record<string, unknown> } };
-    jobs: { publish: { steps: WorkflowStep[] } };
-  };
+}
+
+function workflow(): ReleaseWorkflow {
+  return parse(readFileSync(workflowPath, 'utf8')) as ReleaseWorkflow;
 }
 
 describe('stable release workflow contract', () => {
@@ -60,6 +60,21 @@ describe('stable release workflow contract', () => {
     expect(generate).toContain('--output "${RUNNER_TEMP}/release-notes.md"');
     expect(generate).toContain('--description "${description}"');
     expect(publishIndex).toBeGreaterThan(generateIndex);
+  });
+
+  it('requires a green release validation run on the exact tagged commit before anything publishes', () => {
+    const releaseWorkflow = workflow();
+    const steps = releaseWorkflow.jobs.publish.steps;
+    const verifyIndex = steps.findIndex((step) => step.name === 'Verify tagged commit passed release validation');
+    const verify = steps[verifyIndex];
+    const firstPublishIndex = steps.findIndex((step) => step.name === 'Publish packages to npm');
+
+    expect(releaseWorkflow.permissions.statuses).toBe('read');
+    expect(verifyIndex).toBeGreaterThan(-1);
+    expect(verifyIndex).toBeLessThan(firstPublishIndex);
+    expect(verifyIndex).toBeLessThan(steps.findIndex((step) => step.run === 'npm ci'));
+    expect(verify?.run).toBe('node --experimental-strip-types scripts/release-validation.ts require "${GITHUB_SHA}"');
+    expect(verify?.env).toEqual({ GH_TOKEN: '${{ github.token }}' });
   });
 
   it('offers an optional manual description and uses the generated note for create and retry', () => {
