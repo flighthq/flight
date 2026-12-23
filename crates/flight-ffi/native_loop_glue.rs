@@ -769,7 +769,7 @@ pub unsafe extern "C" fn flight_is_native_window_transparent(window: *const FfiN
     false
 }
 
-pub struct FfiNativeWakeHandle(flight_host_platform_native::desktop::NativeWakeHandle);
+pub type FfiNativeWakeHandle = flight_host_platform_native::desktop::NativeWakeHandle;
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
 #[doc = "flight-ffi contract|Create on the creator thread from a native window or the identity lent by flight_get_sdl_host_native_window or flight_get_winit_host_native_window. The wake handle does not keep the loop alive."]
@@ -791,14 +791,14 @@ pub unsafe extern "C" fn flight_create_native_window_wake(
         let _ = owner;
         None
     })();
-    wake.map_or(std::ptr::null_mut(), |w| Box::into_raw(Box::new(FfiNativeWakeHandle(w))))
+    wake.map_or(std::ptr::null_mut(), |w| Box::into_raw(Box::new(w)))
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
 #[doc = "flight-ffi contract|Any thread may wake the current or next wait. Returns false once the loop is gone. Keep the wake handle live throughout the call."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_wake_native_event_loop(handle: *const FfiNativeWakeHandle) -> bool {
-    std::panic::catch_unwind(|| unsafe { handle.as_ref() }.is_some_and(|w| w.0.wake())).unwrap_or(false)
+    std::panic::catch_unwind(|| unsafe { handle.as_ref() }.is_some_and(|w| w.wake())).unwrap_or(false)
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]

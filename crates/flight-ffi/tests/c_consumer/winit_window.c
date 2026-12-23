@@ -96,8 +96,6 @@ static int verify_blocking_run(FlightWinitHost *host) {
   CHECK(!flight_run_winit_host(host, run_frame, &observation));
   CHECK(flight_pump_winit_host(host, NULL) == 2u);
   CHECK(flight_destroy_winit_host(host));
-  CHECK(!flight_wake_native_event_loop(wake));
-  flight_free_native_wake(wake);
   CHECK(!flight_run_winit_host(host, run_frame, &observation));
   CHECK(observation.frames == 3u);
   puts("flight-ffi wgpu window blocking run: ok");
@@ -357,8 +355,6 @@ int main(void) {
   FlightNativeWindowDescriptor descriptor = {.struct_size = sizeof(descriptor)};
   CHECK(flight_get_native_window_descriptor(native, &descriptor));
   CHECK(descriptor.kind == 1 && descriptor.display && descriptor.window);
-  FlightNativeWake *wake = flight_create_native_window_wake(native);
-  CHECK(check_wait(host, wake, wait_host, descriptor.window) == 0);
   char *mode = flight_get_winit_host_surface_alpha_mode(host);
   CHECK(mode != NULL);
   CHECK(strcmp(mode, "opaque") == 0 || strcmp(mode, "inherit") == 0 ||
@@ -381,6 +377,8 @@ int main(void) {
   if (getenv("FLIGHT_FFI_WINIT_BLOCKING") != NULL) {
     return verify_blocking_run(host);
   }
+  FlightNativeWake *wake = flight_create_native_window_wake(native);
+  CHECK(check_wait(host, wake, wait_host, descriptor.window) == 0);
   void *device = flight_get_winit_host_wgpu_device(host);
   void *wgpu = flight_get_winit_host_wgpu_capability(host);
   void *surface = flight_create_winit_host_surface(host);
@@ -524,6 +522,8 @@ int main(void) {
   CHECK(open_pass);
   CHECK(flight_render_wgpu_scene2d(open_pass, proxies, root, NULL));
   CHECK(flight_destroy_winit_host(host));
+  CHECK(!flight_wake_native_event_loop(wake));
+  flight_free_native_wake(wake);
   /* Host access is revoked while the acquired frame can still be retired. */
   CHECK(flight_get_winit_host_power_capabilities(host) == NULL);
   CHECK(flight_get_winit_host_power_keep_awake_capability(host) == NULL);

@@ -225,7 +225,7 @@ fn wgpu_reference_renders_and_activates_through_c() {
 #[cfg(target_os = "linux")]
 fn run_winit_window_consumer(blocking: bool) {
     let tools: &[&str] = if blocking {
-        &["xvfb-run", "timeout", "xdotool"]
+        &["xvfb-run", "timeout"]
     } else {
         &["xvfb-run", "xdotool", "xwd", "convert", "timeout"]
     };
