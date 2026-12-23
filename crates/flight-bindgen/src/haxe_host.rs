@@ -1818,6 +1818,87 @@ mod tests {
     }
 
     #[test]
+    fn types_every_host_scalar_out_pointer_with_its_own_carrier() {
+        // (parameter, C type, Rust type, hxcpp element, carrier) for each scalar a host section
+        // writes through a pointer; the function name is not on any list.
+        let outs = [
+            ("gain", "float *", "* mut f32", "cpp.Float32", "Float"),
+            ("scale", "double *", "* mut f64", "cpp.Float64", "Double"),
+            ("open", "bool *", "* mut bool", "Bool", "Bool"),
+            ("level", "uint8_t *", "* mut u8", "cpp.UInt8", "Uint8"),
+            ("code", "uint16_t *", "* mut u16", "cpp.UInt16", "Uint16"),
+            ("offset", "int32_t *", "* mut i32", "cpp.Int32", "Int32"),
+            ("width", "uint32_t *", "* mut u32", "cpp.UInt32", "Uint32"),
+        ];
+        let symbol = "flight_get_native_window_scalar_outs".to_string();
+        let section = HostSectionSurface {
+            c: [(
+                symbol.clone(),
+                FfiSignature {
+                    ret: "bool".to_string(),
+                    params: outs.iter().map(|out| out.1.to_string()).collect(),
+                },
+            )]
+            .into(),
+            hl: [(
+                symbol.clone(),
+                FfiSignature {
+                    ret: "_BOOL".to_string(),
+                    params: outs.iter().map(|_| "_BYTES".to_string()).collect(),
+                },
+            )]
+            .into(),
+            functions: [(
+                symbol,
+                function(
+                    &outs
+                        .iter()
+                        .map(|out| (out.0, out.2, true, None))
+                        .collect::<Vec<_>>(),
+                    ("bool", false, None),
+                    None,
+                ),
+            )]
+            .into(),
+            enums: BTreeMap::new(),
+        };
+        let profile = build_profile("FLIGHT_NATIVE_LOOP", &section);
+        let cpp = emit_backend_module(Backend::Cpp, &profile);
+        let hl = emit_backend_module(Backend::Hl, &profile);
+        assert!(!cpp.contains("NativeLoopHostPointer"), "{cpp}");
+        assert!(!hl.contains("NativeLoopHostPointer"), "{hl}");
+        // The hxcpp facade hands each carrier to the raw extern as its typed raw pointer.
+        let casts: Vec<String> = outs.iter().map(|out| format!("cast {}", out.0)).collect();
+        assert!(
+            cpp.contains(&format!(
+                "HostNativeLoopNative.getNativeWindowScalarOuts({});",
+                casts.join(", ")
+            )),
+            "{cpp}"
+        );
+        for (name, c_type, _, element, carrier) in outs {
+            let carrier = format!("NativeLoopHost{carrier}Pointer");
+            assert!(
+                cpp.contains(&format!("{name}:Null<cpp.RawPointer<{element}>>")),
+                "{c_type}: {cpp}"
+            );
+            assert!(
+                cpp.contains(&format!("{name}:Null<flight._cpp.{carrier}>")),
+                "{c_type}: {cpp}"
+            );
+            assert!(
+                hl.contains(&format!("{name}:Null<flight._hl.{carrier}>")),
+                "{c_type}: {hl}"
+            );
+            assert!(
+                emit_backend_opaque_type(Backend::Hl, &profile, &carrier, false)
+                    .contains(&format!("abstract {carrier}(hl.Bytes)")),
+                "{c_type}"
+            );
+        }
+    }
+
+    #[test]
     fn reuses_sdk_types_without_overwriting_their_generated_bindings() {
         let owned = function(
             &[],
