@@ -2123,5 +2123,9 @@ fn sdl_wgpu_window_renders_and_receives_pointer_through_c() {
 #[cfg(target_os = "linux")]
 #[test]
 fn sdl_window_without_renderer_from_strict_c() {
+    if Command::new("xdotool").arg("--help").output().is_err() {
+        eprintln!("SKIP no-renderer input check because xdotool is unavailable");
+        return;
+    }
     run_strict_c_sdl_consumer_under_xvfb("native_no_renderer", "flight-ffi no renderer: ok");
 }

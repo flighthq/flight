@@ -1219,7 +1219,7 @@ pub unsafe extern "C" fn flight_create_winit_native_window_from_options(
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
 #[doc = "flight-ffi contract|Creates a winit host from borrowed options on the main thread. Backend 2 leaves all drawing to the caller."]
-#[doc = "flight-ffi ownership|owned-return|flight_destroy_winit_host|FfiWinitHostHandle"]
+#[doc = "flight-ffi ownership|owned-return|flight_free_winit_host|FfiWinitHostHandle"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_winit_host_from_options(
     options: *const flight_host_winit::WinitHostOptions,

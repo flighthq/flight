@@ -4,7 +4,7 @@
 
 - `SdlEventLoop` owns the process's one SDL context, its video, gamepad and joystick subsystems,
   and its single event pump, shared by every window created on it.
-- `SdlHost` owns one native window, its input devices, and one GL or wgpu renderer.
+- `SdlHost` owns one native window, its input devices, and optionally a GL or wgpu renderer.
 - `SdlServiceHost` owns opt-in SDL core services without creating a renderer or native window.
 
 Both owners expose borrowed capability records. Callers create an owner, borrow its capabilities,
@@ -446,3 +446,14 @@ context before the native window goes away. Call
 the fresh descriptor and positive pixel dimensions to
 `flight_rebind_caller_wgpu_surface`. Keep the new window live through the next
 successful suspension or context destruction.
+
+## Caller-owned presentation
+
+Set `options.render_backend = SdlHostRenderBackend::None` before creating the window.
+Flight still pumps input, tracks size and display scale, and exposes the window and display
+handles. The caller owns drawing and presentation. No GL context or wgpu surface is created.
+Query `DesktopFeature::Presentation` before requesting a Flight render target.
+
+In C, call `flight_set_sdl_host_options_render_backend(options, 2)` before
+`flight_create_sdl_host`. Query feature 14 with `flight_supports_native_window_feature`
+on the borrowed window from `flight_get_sdl_host_native_window`.

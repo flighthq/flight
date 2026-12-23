@@ -1,7 +1,7 @@
 # flight-host-winit
 
-`flight-host-winit` is Flight's native winit 0.30 host. It owns one window, its wgpu surface and
-device, and its event loop. An application borrows the host's capability records; it never builds
+`flight-host-winit` is Flight's native winit 0.30 host. By default it owns one window, its wgpu
+surface and device, and its event loop. An application borrows the host's capability records; it never builds
 those records itself. The crate is a workspace member but is intentionally outside the workspace
 `default-members`, so a root `cargo build` does not compile winit.
 
@@ -91,7 +91,7 @@ The host owns exactly one window, so the window capabilities act on it whatever 
 the caller passes.
 
 `create_winit_host_surface` returns an owned clone of the host's one canonical `SurfaceRef`; callers
-may release their clone independently. `get_winit_host_wgpu_device` borrows the host-owned device.
+may release their clone independently. `get_winit_host_wgpu_device` returns an optional device reference.
 All capability and device borrows remain valid only while the `WinitHost` remains alive, and every
 filled leaf carries the same provider identity as the host's surface and device.
 
@@ -215,3 +215,18 @@ launch. An abort during display takes effect after dismissal.
 
 File, save and directory pickers can be supplied by an independent SDL service owner
 alongside the winit window. The service pump forwards title and starting-directory hints.
+
+## Caller-owned presentation
+
+Set `options.render_backend = WinitHostRenderBackend::None` before creating the window.
+Flight still pumps input, tracks size and display scale, and exposes the window and display
+handles. The caller owns drawing and presentation. No GL context or wgpu surface is created.
+Query `DesktopFeature::Presentation` before requesting a Flight render target.
+
+In C, call `flight_set_winit_host_options_render_backend(options, 2)` before
+`flight_create_winit_host_from_options`. Query feature 14 with `flight_supports_native_window_feature`
+on the borrowed window from `flight_get_winit_host_native_window`.
+
+In this mode `get_winit_host_wgpu_device` returns `None` until you call
+`host.request_offscreen_device()` (C `flight_request_winit_host_offscreen_device`).
+The host caches the device. Requesting it leaves presentation disabled.
