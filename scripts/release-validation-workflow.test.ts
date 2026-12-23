@@ -55,7 +55,7 @@ describe('release validation workflow contract', () => {
       inputs: { commit: expect.objectContaining({ required: false, type: 'string' }) },
     });
     expect(concurrency).toEqual({
-      group: 'release-validation-${{ inputs.commit || github.sha }}',
+      group: "release-validation-${{ github.event_name == 'schedule' && 'nightly' || inputs.commit || github.sha }}",
       'cancel-in-progress': false,
     });
   });

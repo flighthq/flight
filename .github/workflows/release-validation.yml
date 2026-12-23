@@ -13,9 +13,10 @@ name: Release validation
 # archived on one platform harms nobody, a release that cannot is one that has to be cut again. When this
 # catches a C surface defect a language-neutral check could have caught, the fix adds that check to CI.
 #
-# It runs nightly on the release candidate — the commit Promote · next last promoted to `main`, the
-# default branch's head — and is skipped when that commit already passed or failed, and by hand for any
-# commit. Never per push or pull request. Each run records its result as the `Release validation` commit
+# It runs nightly on the release candidate — the commit Promote · next published as `next`, read from the
+# version the npm `next` dist-tag names (<base>-next.<count>.<sha>, scripts/edge-version.ts), not from
+# `main`, which can move on after a promotion — and is skipped when that commit already passed or failed;
+# and by hand for any commit. Never per push or pull request. Each run records its result as the `Release validation` commit
 # status on the commit it validated (a manual run validates a commit it was not started on, so the run's
 # own head commit cannot identify it): `npm run release:cut` refuses to tag a commit without a green one,
 # and Release checks again before it publishes. Edge and next promotion do not read it.
@@ -25,8 +26,10 @@ name: Release validation
 # must carry the scripts the jobs run (scripts/install-native-packages.sh and the archive and Haxe checks).
 on:
   schedule:
-    # After Promote · next (04:23), off the top of the hour, where GitHub delays or drops scheduled runs.
-    - cron: '41 6 * * *'
+    # After Promote · next (04:23) has had time to publish (crates.io takes about two hours, npm follows),
+    # off the top of the hour, where GitHub delays or drops scheduled runs. A candidate published later
+    # than this is validated the next night.
+    - cron: '41 8 * * *'
   workflow_dispatch:
     inputs:
       commit:
@@ -37,10 +40,10 @@ on:
 permissions:
   contents: read
 
-# One run per commit at a time: a nightly run queued behind a manual run of the same commit then sees its
-# result and skips. Runs of different commits proceed independently.
+# One nightly run at a time, and one manual run per named commit; a nightly run resolves its commit only
+# once it starts, so it is keyed apart from manual runs.
 concurrency:
-  group: release-validation-${{ inputs.commit || github.sha }}
+  group: release-validation-${{ github.event_name == 'schedule' && 'nightly' || inputs.commit || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -54,7 +57,8 @@ jobs:
       sha: ${{ steps.plan.outputs.sha }}
       run: ${{ steps.plan.outputs.run }}
     steps:
-      # Every branch and tag, so a manual run can name a commit on any of them; blobs only for the tree.
+      # Every branch and tag, so a manual run can name a commit on any of them and the nightly run can
+      # resolve the commit `next` was published from; blobs only for the tree.
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0

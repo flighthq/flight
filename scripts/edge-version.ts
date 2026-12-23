@@ -59,6 +59,15 @@ export function getSnapshotVersion(input: Readonly<SnapshotVersionInput>): strin
   return `${base}-${input.channel}.${input.count}.${input.sha}`;
 }
 
+// The inverse of getSnapshotVersion: the channel, commit count and short commit sha a snapshot version
+// names, or null when `version` is not a snapshot. A published `next` version is therefore the record of
+// which commit Promote · next published, whatever `main` has done since.
+export function parseSnapshotVersion(version: string): Omit<SnapshotVersionInput, 'baseIsReleased'> | null {
+  const match = /^(\d+\.\d+\.\d+)-(edge|next)\.(\d+)\.([0-9a-f]{7,40})$/.exec(version);
+  if (match === null) return null;
+  return { base: match[1], channel: match[2] as SnapshotChannel, count: match[3], sha: match[4] };
+}
+
 function main(): void {
   const branch = process.argv[2] ?? process.env.GITHUB_REF_NAME ?? git('rev-parse', '--abbrev-ref', 'HEAD');
   const channel = getSnapshotChannelForBranch(branch);

@@ -8,6 +8,7 @@
 //
 // Usage (the workflows run it with `node --experimental-strip-types`, so it needs no `npm ci`):
 //   release-validation.ts plan                     resolve the commit to validate and whether to run
+//                                                  (nightly: the commit `next` was published from)
 //   release-validation.ts record <sha> <state>     record pending, success, failure or error on <sha>
 //   release-validation.ts require <sha>            exit non-zero unless <sha> has a green run
 
@@ -15,6 +16,8 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { parseSnapshotVersion } from './edge-version.ts';
 
 export type ReleaseValidationState = 'error' | 'failure' | 'missing' | 'pending' | 'success';
 
@@ -39,15 +42,22 @@ export interface ReleaseValidationPlan {
 }
 
 export interface ReleaseValidationPlanInput {
-  // The commit the run was started on: the default branch's head for a scheduled run, which is the
-  // commit Promote · next last promoted to `main`, the release candidate.
-  defaultSha: string;
+  // The release candidate: the commit Promote · next published as `next`, read from the version the
+  // `next` dist-tag names rather than from `main`, which may have moved on since. Null when nothing is
+  // published as `next`. Read only for a scheduled run.
+  candidateSha: string | null;
+  // The commit the run was started on (the head of the branch a manual run was started from).
+  dispatchedSha: string;
   event: string;
   // The commit a manual run names, already resolved to a full SHA; null when it names none.
   requestedSha: string | null;
-  // What the commit to validate already has; read only for a scheduled run.
+  // What the release candidate already has; read only for a scheduled run.
   result: Readonly<ReleaseValidationResult>;
 }
+
+// The package whose `next` dist-tag records the commit Promote · next published. The whole graph shares one
+// version, and publish-npm-next.yml accepts a publish by that tag, so it names the release candidate.
+export const RELEASE_CANDIDATE_PACKAGE = '@flighthq/sdk';
 
 export const RELEASE_VALIDATION_CONTEXT = 'Release validation';
 export const RELEASE_VALIDATION_WORKFLOW = 'release-validation.yml';
@@ -61,13 +71,14 @@ export const RELEASE_VALIDATION_RECORDER = 'github-actions[bot]';
 // was started on. Nothing else starts the workflow: it never runs per push or per pull request.
 export function getReleaseValidationPlan(input: Readonly<ReleaseValidationPlanInput>): ReleaseValidationPlan {
   if (input.event === 'workflow_dispatch') {
-    const sha = input.requestedSha ?? input.defaultSha;
+    const sha = input.requestedSha ?? input.dispatchedSha;
     return { reason: `manual run for ${sha}`, run: true, sha };
   }
   if (input.event !== 'schedule') {
     throw new Error(`release validation runs nightly or by hand, never on ${input.event}`);
   }
-  const sha = input.defaultSha;
+  const sha = input.candidateSha;
+  if (sha === null) return { reason: 'nothing is published as next yet', run: false, sha: '' };
   if (input.result.state === 'success' || input.result.state === 'failure') {
     return {
       reason: `the release candidate ${sha} already has a ${input.result.state} result (${input.result.url ?? 'no run link'})`,
@@ -157,9 +168,9 @@ function git(...args: readonly string[]): string {
 
 function plan(): void {
   const event = process.env.GITHUB_EVENT_NAME ?? '';
-  const defaultSha = process.env.GITHUB_SHA ?? '';
+  const dispatchedSha = process.env.GITHUB_SHA ?? '';
   const requested = (process.env.RELEASE_VALIDATION_COMMIT ?? '').trim();
-  if (!/^[0-9a-f]{40}$/.test(defaultSha)) fail(`GITHUB_SHA "${defaultSha}" is not a commit`);
+  if (!/^[0-9a-f]{40}$/.test(dispatchedSha)) fail(`GITHUB_SHA "${dispatchedSha}" is not a commit`);
   let requestedSha: string | null = null;
   if (requested !== '') {
     if (!/^[0-9a-fA-F]{4,40}$/.test(requested)) fail(`commit "${requested}" is not a commit SHA`);
@@ -169,13 +180,45 @@ function plan(): void {
       fail(`commit ${requested} is not in this repository's branches or tags as fetched`);
     }
   }
-  // Only a scheduled run consults the earlier result, and it always validates the commit it started on.
+  // Only a scheduled run reads the release candidate and its earlier result.
+  const candidateSha = event === 'schedule' ? readReleaseCandidate() : null;
   const result: ReleaseValidationResult =
-    event === 'schedule' ? readReleaseValidationResult(defaultSha) : { state: 'missing', url: null };
-  const decision = getReleaseValidationPlan({ defaultSha, event, requestedSha, result });
+    candidateSha === null ? { state: 'missing', url: null } : readReleaseValidationResult(candidateSha);
+  const decision = getReleaseValidationPlan({ candidateSha, dispatchedSha, event, requestedSha, result });
   console.log(`${decision.run ? 'Validating' : 'Skipping'}: ${decision.reason}`);
   const output = process.env.GITHUB_OUTPUT;
   if (output !== undefined) appendFileSync(output, `sha=${decision.sha}\nrun=${decision.run}\n`);
+}
+
+// The full SHA of the commit the `next` dist-tag was published from, or null when nothing is. The version
+// names a short sha and the commit count (scripts/edge-version.ts); the count must match too, so a short
+// sha that resolves to some other commit is refused rather than validated.
+function readReleaseCandidate(): string | null {
+  const version = execFileSync('npm', ['view', RELEASE_CANDIDATE_PACKAGE, 'dist-tags.next'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  }).trim();
+  if (version === '') return null;
+  const snapshot = parseSnapshotVersion(version);
+  if (snapshot === null || snapshot.channel !== 'next') {
+    fail(`${RELEASE_CANDIDATE_PACKAGE}@next is ${version}, which is not a next snapshot version`);
+  }
+  let sha = '';
+  try {
+    sha = git('rev-parse', '--verify', '--quiet', `${snapshot.sha}^{commit}`);
+  } catch {
+    fail(
+      `${RELEASE_CANDIDATE_PACKAGE}@next ${version} names commit ${snapshot.sha}, which is not in this repository as fetched`,
+    );
+  }
+  const count = git('rev-list', '--count', sha);
+  if (count !== snapshot.count) {
+    fail(
+      `${RELEASE_CANDIDATE_PACKAGE}@next ${version} names commit ${snapshot.sha} at count ${snapshot.count}, but ${sha} is at ${count}`,
+    );
+  }
+  console.log(`The release candidate is ${sha}, published as ${RELEASE_CANDIDATE_PACKAGE}@next ${version}.`);
+  return sha;
 }
 
 function record(sha: string | undefined, state: string | undefined): void {

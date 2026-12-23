@@ -30,17 +30,26 @@ function status(state: string, overrides: Partial<CommitStatusLike> = {}): Commi
 
 describe('getReleaseValidationPlan', () => {
   const missing: ReleaseValidationResult = { state: 'missing', url: null };
+  // The head the nightly run started on: `main`, which has moved on since the candidate was published.
+  const other = 'd'.repeat(40);
 
   it('validates the release candidate nightly when it has no result', () => {
     expect(
-      getReleaseValidationPlan({ defaultSha: sha, event: 'schedule', requestedSha: null, result: missing }),
+      getReleaseValidationPlan({
+        candidateSha: sha,
+        dispatchedSha: other,
+        event: 'schedule',
+        requestedSha: null,
+        result: missing,
+      }),
     ).toEqual(expect.objectContaining({ run: true, sha }));
   });
 
   it('skips the nightly run when the release candidate already passed or failed', () => {
     for (const state of ['success', 'failure'] as const) {
       const plan = getReleaseValidationPlan({
-        defaultSha: sha,
+        candidateSha: sha,
+        dispatchedSha: other,
         event: 'schedule',
         requestedSha: null,
         result: { state, url: run },
@@ -50,11 +59,35 @@ describe('getReleaseValidationPlan', () => {
     }
   });
 
+  it('validates the published candidate, not the head the nightly run started on', () => {
+    const plan = getReleaseValidationPlan({
+      candidateSha: sha,
+      dispatchedSha: other,
+      event: 'schedule',
+      requestedSha: null,
+      result: missing,
+    });
+    expect(plan.sha).toBe(sha);
+  });
+
+  it('skips the nightly run when nothing is published as next', () => {
+    expect(
+      getReleaseValidationPlan({
+        candidateSha: null,
+        dispatchedSha: other,
+        event: 'schedule',
+        requestedSha: null,
+        result: missing,
+      }),
+    ).toEqual({ reason: 'nothing is published as next yet', run: false, sha: '' });
+  });
+
   it('validates the release candidate again when its run was interrupted', () => {
     for (const state of ['pending', 'error'] as const) {
       expect(
         getReleaseValidationPlan({
-          defaultSha: sha,
+          candidateSha: sha,
+          dispatchedSha: other,
           event: 'schedule',
           requestedSha: null,
           result: { state, url: run },
@@ -67,7 +100,8 @@ describe('getReleaseValidationPlan', () => {
     const named = 'b'.repeat(40);
     expect(
       getReleaseValidationPlan({
-        defaultSha: sha,
+        candidateSha: null,
+        dispatchedSha: sha,
         event: 'workflow_dispatch',
         requestedSha: named,
         result: { state: 'success', url: run },
@@ -77,16 +111,21 @@ describe('getReleaseValidationPlan', () => {
 
   it('validates the commit a manual run started on when it names none', () => {
     expect(
-      getReleaseValidationPlan({ defaultSha: sha, event: 'workflow_dispatch', requestedSha: null, result: missing })
-        .sha,
+      getReleaseValidationPlan({
+        candidateSha: null,
+        dispatchedSha: sha,
+        event: 'workflow_dispatch',
+        requestedSha: null,
+        result: missing,
+      }).sha,
     ).toBe(sha);
   });
 
   it('refuses every other event, so it never runs per push or pull request', () => {
     for (const event of ['push', 'pull_request']) {
-      expect(() => getReleaseValidationPlan({ defaultSha: sha, event, requestedSha: null, result: missing })).toThrow(
-        /never on/,
-      );
+      expect(() =>
+        getReleaseValidationPlan({ candidateSha: sha, dispatchedSha: sha, event, requestedSha: null, result: missing }),
+      ).toThrow(/never on/);
     }
   });
 });
@@ -141,6 +180,7 @@ describe('release-validation.ts', () => {
   let dir: string;
   let head: string;
   let parent: string;
+  let main: string;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'release-validation-'));
@@ -154,6 +194,14 @@ describe('release-validation.ts', () => {
     git('commit', '-q', '--allow-empty', '-m', 'two');
     head = git('rev-parse', 'HEAD');
     parent = git('rev-parse', 'HEAD~1');
+    // `main` moves on after the promotion that published `head` as next.
+    git('commit', '-q', '--allow-empty', '-m', 'three');
+    main = git('rev-parse', 'HEAD');
+    writeFileSync(
+      join(dir, 'npm'),
+      ['#!/usr/bin/env bash', 'echo "npm $*" >> "$STUB_LOG"', 'printf "%s\\n" "$STUB_NEXT"'].join('\n'),
+    );
+    chmodSync(join(dir, 'npm'), 0o755);
     writeFileSync(
       join(dir, 'gh'),
       [
@@ -183,6 +231,7 @@ describe('release-validation.ts', () => {
         GITHUB_SERVER_URL: 'https://github.com',
         PATH: `${dir}:${process.env.PATH}`,
         STUB_LOG: log,
+        STUB_NEXT: `0.8.0-next.2.${head.slice(0, 7)}`,
         STUB_SHA: head,
         STUB_STATUSES: '',
         ...env,
@@ -213,12 +262,39 @@ describe('release-validation.ts', () => {
     expect(cli(['require', head.slice(0, 12)], { STUB_STATUSES: green }).status).toBe(1);
   });
 
+  it('plan validates the commit next was published from after main moved on', () => {
+    const nightly = cli(['plan'], { GITHUB_EVENT_NAME: 'schedule', GITHUB_SHA: main });
+    expect(nightly.status).toBe(0);
+    expect(nightly.requests[0]).toBe('npm view @flighthq/sdk dist-tags.next');
+    expect(nightly.requests[1]).toContain(`repos/o/r/commits/${head}/statuses`);
+    expect(readFileSync(join(dir, 'output'), 'utf8')).toBe(`sha=${head}\nrun=true\n`);
+  });
+
+  it('plan refuses a next version whose sha and commit count do not name one commit', () => {
+    for (const next of [
+      `0.8.0-next.3.${head.slice(0, 7)}`,
+      '0.8.0-next.2.fffffff',
+      '0.8.0',
+      `0.8.0-edge.2.${head.slice(0, 7)}`,
+    ]) {
+      const refused = cli(['plan'], { GITHUB_EVENT_NAME: 'schedule', GITHUB_SHA: main, STUB_NEXT: next });
+      expect(refused.status, next).toBe(1);
+      expect(refused.output, next).toContain('@flighthq/sdk@next');
+    }
+  });
+
+  it('plan skips the nightly run when nothing is published as next', () => {
+    const none = cli(['plan'], { GITHUB_EVENT_NAME: 'schedule', GITHUB_SHA: main, STUB_NEXT: '' });
+    expect(none.status).toBe(0);
+    expect(readFileSync(join(dir, 'output'), 'utf8')).toBe('sha=\nrun=false\n');
+  });
+
   it('plan skips a nightly run on a commit that already has a result and runs one that has none', () => {
-    const skipped = cli(['plan'], { GITHUB_EVENT_NAME: 'schedule', GITHUB_SHA: head, STUB_STATUSES: red });
+    const skipped = cli(['plan'], { GITHUB_EVENT_NAME: 'schedule', GITHUB_SHA: main, STUB_STATUSES: red });
     expect(skipped.status).toBe(0);
     expect(readFileSync(join(dir, 'output'), 'utf8')).toBe(`sha=${head}\nrun=false\n`);
     rmSync(join(dir, 'output'));
-    cli(['plan'], { GITHUB_EVENT_NAME: 'schedule', GITHUB_SHA: head, STUB_STATUSES: '' });
+    cli(['plan'], { GITHUB_EVENT_NAME: 'schedule', GITHUB_SHA: main, STUB_STATUSES: '' });
     expect(readFileSync(join(dir, 'output'), 'utf8')).toBe(`sha=${head}\nrun=true\n`);
   });
 
