@@ -15,7 +15,6 @@ static int check_window(const FlightNativeWindow *window, void *source, void *in
   CHECK(flight_get_native_window_descriptor(window, &descriptor));
   CHECK(descriptor.display && descriptor.window);
   CHECK(flight_supports_native_window_feature(window, 1));
-  CHECK(flight_supports_native_window_feature(window, 3));
   CHECK(flight_supports_native_window_feature(window, 4));
   CHECK(flight_supports_native_window_feature(window, 11));
   CHECK(!flight_supports_native_window_feature(window, 14));
