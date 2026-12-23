@@ -43,6 +43,13 @@ struct FfiNativeWindowOwner {
     pointer_lock: std::cell::RefCell<Option<FfiPointerLockChange>>,
 }
 
+fn ffi_window_or_identity(window: *const FfiNativeWindowHandle) -> Option<*mut FfiNativeWindowOwner> {
+    return ffi_native_window_pointer(window).or_else(|| {
+        let carrier = ffi_checked_window_carrier(window.cast::<flight_sdk::NativeWindowHandle>())?;
+        return Some(unsafe { carrier.as_ref() }?.window);
+    });
+}
+
 fn ffi_native_event_loop_pointer(
     handle: *const FfiNativeEventLoopHandle,
 ) -> Option<*mut FfiNativeEventLoopOwner> {
@@ -324,9 +331,9 @@ fn ffi_get_native_window_pump_failure(window: *mut FfiNativeWindowHandle) -> Str
 }
 
 #[cfg(feature = "host-sdl")]
-fn ffi_pump_one_native_window(window: *mut FfiNativeWindowHandle) -> Option<(u32, i32)> {
+fn ffi_pump_one_native_window(window: *mut FfiNativeWindowHandle, timeout_ms: u32) -> Option<(u32, i32)> {
     let owner = unsafe { ffi_native_window_pointer(window)?.as_ref() }?;
-    return match native_loop::pump_native_window(&owner.window) {
+    return match native_loop::pump_native_window_timeout(&owner.window, timeout_ms) {
         native_loop::NativePumpStatus::Continue => Some((0, 0)),
         native_loop::NativePumpStatus::Exit(code) => Some((1, code)),
         native_loop::NativePumpStatus::Unavailable => None,
@@ -354,6 +361,18 @@ pub unsafe extern "C" fn flight_pump_native_event_loop(
     event_loop: *mut FfiNativeEventLoopHandle,
     out_exit_code: *mut i32,
 ) -> u32 {
+    return unsafe { flight_pump_native_event_loop_timeout(event_loop, 0, out_exit_code) };
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Waits at most timeout_ms for the first event and then pumps every open window once. Zero polls. Returns the same status as flight_pump_native_event_loop."]
+#[doc = "flight-ffi nullable|out_exit_code"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_pump_native_event_loop_timeout(
+    event_loop: *mut FfiNativeEventLoopHandle,
+    timeout_ms: u32,
+    out_exit_code: *mut i32,
+) -> u32 {
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let Some(pointer) = ffi_native_event_loop_pointer(event_loop) else {
             return 2;
@@ -361,7 +380,7 @@ pub unsafe extern "C" fn flight_pump_native_event_loop(
         let Some(owner) = (unsafe { pointer.as_ref() }) else {
             return 2;
         };
-        return match native_loop::pump_native_event_loop(&owner.event_loop) {
+        return match native_loop::pump_native_event_loop_timeout(&owner.event_loop, timeout_ms) {
             native_loop::NativePumpStatus::Continue => 0,
             native_loop::NativePumpStatus::Exit(code) => {
                 if !out_exit_code.is_null() {
@@ -527,10 +546,7 @@ pub unsafe extern "C" fn flight_get_native_window_descriptor(
         return false;
     }
     let lent = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let pointer = ffi_native_window_pointer(window).or_else(|| {
-            let carrier = ffi_checked_window_carrier(window.cast::<flight_sdk::NativeWindowHandle>())?;
-            return Some(unsafe { carrier.as_ref() }?.window);
-        })?;
+        let pointer = ffi_window_or_identity(window)?;
         let owner = unsafe { pointer.as_ref() }?;
         #[cfg(feature = "host-sdl")]
         if let Some(host) = native_loop::borrow_sdl_native_window(&owner.window) {
@@ -751,4 +767,45 @@ pub unsafe extern "C" fn flight_is_native_window_transparent(window: *const FfiN
         return flight_host_winit::is_winit_host_transparent(&host);
     }
     false
+}
+
+pub struct FfiNativeWakeHandle(flight_host_platform_native::desktop::NativeWakeHandle);
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Create on the creator thread from a native window or the identity lent by flight_get_sdl_host_native_window or flight_get_winit_host_native_window. The wake handle does not keep the loop alive."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_native_wake|FfiNativeWakeHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_native_window_wake(
+    window: *const FfiNativeWindowHandle,
+) -> *mut FfiNativeWakeHandle {
+    let wake = (|| {
+        let owner = unsafe { ffi_window_or_identity(window)?.as_ref() }?;
+        #[cfg(feature = "host-sdl")]
+        if let Some(host) = native_loop::borrow_sdl_native_window(&owner.window) {
+            return host.wake_handle();
+        }
+        #[cfg(feature = "host-winit")]
+        if let Some(host) = native_loop::borrow_winit_native_window(&owner.window) {
+            return host.wake_handle();
+        }
+        let _ = owner;
+        None
+    })();
+    wake.map_or(std::ptr::null_mut(), |w| Box::into_raw(Box::new(FfiNativeWakeHandle(w))))
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Any thread may wake the current or next wait. Returns false once the loop is gone. Keep the wake handle live throughout the call."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_wake_native_event_loop(handle: *const FfiNativeWakeHandle) -> bool {
+    std::panic::catch_unwind(|| unsafe { handle.as_ref() }.is_some_and(|w| w.0.wake())).unwrap_or(false)
+}
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Release the wake handle once, after all calls using it have finished. NULL is ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_native_wake(handle: *mut FfiNativeWakeHandle) {
+    if !handle.is_null() {
+        drop(unsafe { Box::from_raw(handle) });
+    }
 }

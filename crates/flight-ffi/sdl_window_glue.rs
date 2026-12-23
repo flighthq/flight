@@ -1108,6 +1108,7 @@ pub unsafe extern "C" fn flight_create_sdl_host_surface(
 
 fn ffi_pump_sdl_window_once(
     handle: *const FfiSdlGlHostHandle,
+    timeout_ms: u32,
 ) -> Option<Result<flight_host_sdl::SdlPumpStatus, flight_host_sdl::SdlHostFailure>> {
     let pumped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let (event_loop, window, owns_event_loop) =
@@ -1123,10 +1124,10 @@ fn ffi_pump_sdl_window_once(
                 return None;
             };
         if !owns_event_loop {
-            return ffi_pump_shared_sdl_window(window);
+            return ffi_pump_shared_sdl_window(window, timeout_ms);
         }
         let mut exit_code = 0;
-        return match unsafe { flight_pump_native_event_loop(event_loop, &mut exit_code) } {
+        return match unsafe { flight_pump_native_event_loop_timeout(event_loop, timeout_ms, &mut exit_code) } {
             0 => Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)),
             1 => Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(exit_code))),
             _ => {
@@ -1145,8 +1146,9 @@ fn ffi_pump_sdl_window_once(
 // and its exit ends only itself.
 fn ffi_pump_shared_sdl_window(
     window: *mut FfiNativeWindowHandle,
+    timeout_ms: u32,
 ) -> Option<Result<flight_host_sdl::SdlPumpStatus, flight_host_sdl::SdlHostFailure>> {
-    return match ffi_pump_one_native_window(window) {
+    return match ffi_pump_one_native_window(window, timeout_ms) {
         Some((0, _)) => Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)),
         Some((1, code)) => Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(code))),
         _ => {

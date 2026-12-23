@@ -185,6 +185,7 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
             "flight_is_winit_host_software_adapter",
         ),
         ("pump_winit_host", "flight_pump_winit_host"),
+        ("pump_winit_host_timeout", "flight_pump_winit_host_timeout"),
         (
             "read_winit_host_presented_frame",
             "flight_read_winit_host_presented_frame",

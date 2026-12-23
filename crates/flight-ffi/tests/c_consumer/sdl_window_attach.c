@@ -22,6 +22,12 @@
 /* WindowAttachmentOwnership, in declaration order. */
 enum { OWNED_BY_HOST, OWNED_BY_FLIGHT };
 
+#include "native_wait.h"
+
+static int wait_host(void *host, uint32_t timeout_ms) {
+  return (int)flight_pump_sdl_host_timeout(host, timeout_ms, NULL);
+}
+
 static void pause_briefly(void) {
   struct timespec delay = {0, 10 * 1000 * 1000};
   thrd_sleep(&delay, NULL);
@@ -60,6 +66,8 @@ int main(void) {
   CHECK(descriptor.kind == 0);
   CHECK(flight_get_native_window_descriptor(native, &descriptor));
   CHECK(descriptor.kind == 1 && descriptor.display && descriptor.window);
+  FlightNativeWake *wake = flight_create_native_window_wake(native);
+  CHECK(check_wait(host, wake, wait_host, descriptor.window) == 0);
 
   /* Only the host's own window handle attaches. */
   void *win = flight_create_app_window();
@@ -85,6 +93,8 @@ int main(void) {
 
   /* After destruction the lent handle and capability are refused. */
   flight_destroy_sdl_host(host);
+  CHECK(!flight_wake_native_event_loop(wake));
+  flight_free_native_wake(wake);
   CHECK(!flight_attach_window(attach, lifecycle, late, native, OWNED_BY_HOST));
   flight_free_app_window_ref(late);
   flight_free_app_window_ref(rival);

@@ -7,6 +7,28 @@ fn exercise(kind: NativeBackendKind, create: impl Fn(&NativeEventLoop) -> Native
     assert_eq!(get_native_event_loop_pump_failure(&owner), None);
     let first = create(&owner);
     let second = create(&owner);
+    let wake = match kind {
+        #[cfg(feature = "sdl")]
+        NativeBackendKind::Sdl => borrow_sdl_native_window(&first)
+            .unwrap()
+            .wake_handle()
+            .unwrap(),
+        #[cfg(feature = "winit")]
+        NativeBackendKind::Winit => borrow_winit_native_window(&first)
+            .unwrap()
+            .wake_handle()
+            .unwrap(),
+        #[cfg(feature = "test-support")]
+        NativeBackendKind::Test => unreachable!(),
+    };
+    let sender = wake.clone();
+    assert!(std::thread::spawn(move || sender.wake()).join().unwrap());
+    let start = std::time::Instant::now();
+    assert_eq!(
+        pump_native_event_loop_timeout(&owner, 2000),
+        NativePumpStatus::Continue
+    );
+    assert!(start.elapsed() < std::time::Duration::from_secs(1));
     assert_eq!(pump_native_event_loop(&owner), NativePumpStatus::Continue);
     #[cfg(feature = "sdl")]
     if kind == NativeBackendKind::Sdl {
@@ -52,6 +74,7 @@ fn exercise(kind: NativeBackendKind, create: impl Fn(&NativeEventLoop) -> Native
     assert!(request_native_event_loop_exit(&owner));
     assert_eq!(pump_native_event_loop(&owner), NativePumpStatus::Exit(0));
     assert!(destroy_native_event_loop(&owner));
+    assert!(!wake.wake());
 }
 
 fn main() {

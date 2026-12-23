@@ -23,6 +23,12 @@
     }                                                                                             \
   } while (0)
 
+#include "native_wait.h"
+
+static int wait_host(void *host, uint32_t timeout_ms) {
+  return (int)flight_pump_winit_host_timeout(host, timeout_ms, NULL);
+}
+
 struct input_observation {
   FlightWinitHost *host;
   bool moved;
@@ -90,6 +96,8 @@ static int verify_blocking_run(FlightWinitHost *host) {
   CHECK(!flight_run_winit_host(host, run_frame, &observation));
   CHECK(flight_pump_winit_host(host, NULL) == 2u);
   CHECK(flight_destroy_winit_host(host));
+  CHECK(!flight_wake_native_event_loop(wake));
+  flight_free_native_wake(wake);
   CHECK(!flight_run_winit_host(host, run_frame, &observation));
   CHECK(observation.frames == 3u);
   puts("flight-ffi wgpu window blocking run: ok");
@@ -349,6 +357,8 @@ int main(void) {
   FlightNativeWindowDescriptor descriptor = {.struct_size = sizeof(descriptor)};
   CHECK(flight_get_native_window_descriptor(native, &descriptor));
   CHECK(descriptor.kind == 1 && descriptor.display && descriptor.window);
+  FlightNativeWake *wake = flight_create_native_window_wake(native);
+  CHECK(check_wait(host, wake, wait_host, descriptor.window) == 0);
   char *mode = flight_get_winit_host_surface_alpha_mode(host);
   CHECK(mode != NULL);
   CHECK(strcmp(mode, "opaque") == 0 || strcmp(mode, "inherit") == 0 ||

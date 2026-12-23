@@ -788,10 +788,22 @@ pub unsafe extern "C" fn flight_pump_winit_host(
     host: *mut FfiWinitHostHandle,
     out_exit_code: *mut i32,
 ) -> u32 {
+    return unsafe { flight_pump_winit_host_timeout(host, 0, out_exit_code) };
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Wait up to timeout_ms for the first event, then pump as flight_pump_winit_host. Zero polls. A native wake interrupts the wait."]
+#[doc = "flight-ffi nullable|out_exit_code"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_pump_winit_host_timeout(
+    host: *mut FfiWinitHostHandle,
+    timeout_ms: u32,
+    out_exit_code: *mut i32,
+) -> u32 {
     let Some(entry) = ffi_find_winit_host(host.addr()) else {
         return 2;
     };
-    return unsafe { flight_pump_native_event_loop(entry.event_loop.get(), out_exit_code) };
+    return unsafe { flight_pump_native_event_loop_timeout(entry.event_loop.get(), timeout_ms, out_exit_code) };
 }
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]

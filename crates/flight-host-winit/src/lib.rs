@@ -78,6 +78,7 @@ pub use contract::get_winit_host_window_visibility_capability;
 pub use contract::get_winit_host_window_z_order_capability;
 pub use contract::is_winit_host_software_adapter;
 pub use contract::pump_winit_host;
+pub use contract::pump_winit_host_timeout;
 pub use contract::read_winit_host_presented_frame;
 pub use contract::request_winit_host_exit;
 pub use contract::run_winit_host;

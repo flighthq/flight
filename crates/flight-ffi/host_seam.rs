@@ -198,6 +198,10 @@ const NATIVE_LOOP_SURFACE: &[&str] = &[
     "flight_set_native_window_pointer_rectangle",
     "flight_set_native_window_fullscreen",
     "flight_get_native_window_fullscreen",
+    "flight_create_native_window_wake",
+    "flight_wake_native_event_loop",
+    "flight_free_native_wake",
+    "flight_pump_native_event_loop_timeout",
     "flight_pump_native_event_loop",
     "flight_request_native_event_loop_exit",
     "flight_request_native_window_exit",
@@ -432,6 +436,7 @@ const SDL_FEATURE: HostFeature = HostFeature {
         ),
         ("present_sdl_host_gl", "flight_present_sdl_host_gl"),
         ("pump_sdl_host", "flight_pump_sdl_host"),
+        ("pump_sdl_host_timeout", "flight_pump_sdl_host_timeout"),
         (
             "force_sdl_host_gl_context_loss",
             "flight_force_sdl_host_gl_context_loss",
@@ -3778,11 +3783,21 @@ pub unsafe extern "C" fn flight_explain_sdl_host_failure() -> *mut std::ffi::c_c
 #[doc = "flight-ffi nullable|exit_code"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_pump_sdl_host(host: *mut FfiGlContextHandle, exit_code: *mut i32) -> i32 {
+    return unsafe { flight_pump_sdl_host_timeout(host, 0, exit_code) };
+}"#,
+    },
+    HostWrapper {
+        name: "flight_pump_sdl_host_timeout",
+        surface: true,
+        source: r#"#[doc = "flight-ffi contract|Wait up to timeout_ms for the first event, then pump as flight_pump_sdl_host. Zero polls. A native wake interrupts the wait."]
+#[doc = "flight-ffi nullable|exit_code"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_pump_sdl_host_timeout(host: *mut FfiGlContextHandle, timeout_ms: u32, exit_code: *mut i32) -> i32 {
     if ffi_is_sdl_host_run_active(host.addr()) {
         ffi_record_sdl_gl_failure("the SDL host is running under flight_run_sdl_host; its run pumps it".to_string());
         return -1;
     }
-    let pumped = ffi_pump_sdl_window_once(host);
+    let pumped = ffi_pump_sdl_window_once(host, timeout_ms);
     return match pumped {
         Some(Ok(flight_host_sdl::SdlPumpStatus::Continue)) => 0,
         Some(Ok(flight_host_sdl::SdlPumpStatus::Exit(code))) => {

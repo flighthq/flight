@@ -48,6 +48,7 @@ fn local_typed_c_handles() -> impl Iterator<Item = (&'static str, &'static str)>
     [
         &[("FfiAssetByteAcquisition", "FlightAssetByteAcquisition")],
         &[("FfiNativeWindowHandle", "FlightNativeWindow")],
+        &[("FfiNativeWakeHandle", "FlightNativeWake")],
         NATIVE_SHELL_SCOPED_C_HANDLES,
         &[("FfiUnixIpcTargetHandle", "FlightUnixIpcTarget")],
         &[("WgpuCustomDrawToken", "FlightWgpuCustomDrawHandle")],

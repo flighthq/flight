@@ -442,12 +442,14 @@ impl DropGroups {
 // SDL keeps one event queue per process. The first window pump in a turn drains it and routes each
 // event to the queue of the window it names; events that name no window reach every live window.
 struct SdlEventLoopShared {
+    wake: flight_host_platform_native::desktop::NativeWakeSource,
     created_thread: ThreadId,
     sdl: Sdl,
     video: VideoSubsystem,
     gamepad: GamepadSubsystem,
     joystick: JoystickSubsystem,
     event_pump: RefCell<Option<EventPump>>,
+    wake_event: u32,
     drops: RefCell<DropGroups>,
     windows: RefCell<Vec<(u32, std::rc::Weak<RefCell<VecDeque<QueuedEvent>>>)>>,
 }
@@ -1258,7 +1260,28 @@ fn create_sdl_event_loop_claimed() -> Result<SdlEventLoopShared, SdlHostFailure>
     let event_pump = sdl
         .event_pump()
         .map_err(|error| failure(SdlHostFailureKind::EventPump, error))?;
+    let events = sdl
+        .event()
+        .map_err(|error| failure(SdlHostFailureKind::EventPump, error))?;
+    // SAFETY: this private event owns no payload and never uses SDL's custom data registry.
+    let type_ = unsafe { events.register_event() }
+        .map_err(|error| failure(SdlHostFailureKind::EventPump, error))?;
+    let sender = events.event_sender();
+    let wake = flight_host_platform_native::desktop::NativeWakeSource::new(move || {
+        sender
+            .push_event(Event::User {
+                timestamp: 0,
+                window_id: 0,
+                type_,
+                code: 0,
+                data1: std::ptr::null_mut(),
+                data2: std::ptr::null_mut(),
+            })
+            .is_ok()
+    });
     return Ok(SdlEventLoopShared {
+        wake,
+        wake_event: type_,
         created_thread: std::thread::current().id(),
         sdl,
         video,
@@ -2916,6 +2939,14 @@ pub fn present_sdl_host_gl(host: &SdlHost) -> Result<(), SdlHostFailure> {
 
 /// Polls pending SDL commands and events without taking over the caller's loop.
 pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure> {
+    pump_sdl_host_timeout(host, 0)
+}
+
+/// Wait up to timeout_ms for the first event, then dispatch the same turn as [`pump_sdl_host`].
+pub fn pump_sdl_host_timeout(
+    host: &mut SdlHost,
+    timeout_ms: u32,
+) -> Result<SdlPumpStatus, SdlHostFailure> {
     require_creator_thread(host)?;
     if !host.state.alive.load(Ordering::Acquire) {
         host.state.finish_keep_awake_on_exit();
@@ -2933,7 +2964,7 @@ pub fn pump_sdl_host(host: &mut SdlHost) -> Result<SdlPumpStatus, SdlHostFailure
                 "the SDL event pump is no longer live",
             )
         })?
-        .route_pending_events()?;
+        .route_pending_events(timeout_ms)?;
     if host.theme_observer.is_listening()
         && let Some(theme) =
             flight_host_platform_native::desktop::DesktopWindow::desktop_theme(host)
@@ -3654,7 +3685,7 @@ impl SdlEventLoopShared {
     // Drains SDL's process-wide queue once and hands each event to the window it names. An event
     // naming no window (quit, app lifecycle, devices, displays) reaches every live window; one
     // naming a window this loop no longer holds is dropped.
-    fn route_pending_events(&self) -> Result<(), SdlHostFailure> {
+    fn route_pending_events(&self, timeout_ms: u32) -> Result<(), SdlHostFailure> {
         let events: Vec<Event> = {
             let mut event_pump = self.event_pump.try_borrow_mut().map_err(|_| {
                 failure(
@@ -3668,11 +3699,25 @@ impl SdlEventLoopShared {
                     "the SDL event pump is no longer live",
                 ));
             };
-            event_pump.poll_iter().collect()
+            let first = if timeout_ms > 0
+                && !self
+                    .windows
+                    .borrow()
+                    .iter()
+                    .any(|(_, queue)| queue.upgrade().is_some_and(|q| !q.borrow().is_empty()))
+            {
+                event_pump.wait_event_timeout(std::time::Duration::from_millis(timeout_ms.into()))
+            } else {
+                None
+            };
+            first.into_iter().chain(event_pump.poll_iter()).collect()
         };
         let mut windows = self.windows.borrow_mut();
         windows.retain(|(_, queue)| return queue.strong_count() > 0);
         for event in events {
+            if matches!(event, Event::User { type_, .. } if type_ == self.wake_event) {
+                continue;
+            }
             match event
                 .get_window_id()
                 .filter(|window_id| return *window_id != 0)
@@ -3730,6 +3775,7 @@ impl SdlKeepAwakeOwner for ProviderState {
 
 impl Drop for SdlEventLoopShared {
     fn drop(&mut self) {
+        self.wake.close();
         self.event_pump.get_mut().take();
         SDL_HOST_LIVE.store(false, Ordering::Release);
     }
@@ -4988,4 +5034,14 @@ fn build_window(
         sdl3::hint::set_with_priority(HINT, &previous, &sdl3::hint::Hint::Override);
     }
     result
+}
+
+impl SdlHost {
+    /// Create a cross-thread wake handle for this window's shared event loop.
+    pub fn wake_handle(&self) -> Option<flight_host_platform_native::desktop::NativeWakeHandle> {
+        self.native
+            .event_loop
+            .as_ref()
+            .map(|shared| shared.wake.handle())
+    }
 }

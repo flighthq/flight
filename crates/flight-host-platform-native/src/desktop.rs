@@ -174,3 +174,42 @@ impl ThemeObserver {
         }
     }
 }
+
+/// A thread-safe wake token. Holding it does not keep the native event loop alive.
+/// Dropping the token releases it. Stop all wakers before freeing their C handle.
+#[derive(Clone)]
+pub struct NativeWakeHandle(std::sync::Arc<std::sync::Mutex<Option<Box<dyn Fn() -> bool + Send>>>>);
+
+impl NativeWakeHandle {
+    /// Queue a platform event, even when the creator thread is not waiting yet.
+    /// Returns false if the event loop has gone away or rejected the event.
+    pub fn wake(&self) -> bool {
+        self.0.lock().unwrap().as_ref().is_some_and(|send| send())
+    }
+}
+
+/// Creator-side owner. Serialize sender retirement with the last possible send before
+/// the platform event queue is destroyed or a different loop takes its place.
+pub struct NativeWakeSource(NativeWakeHandle);
+
+impl NativeWakeSource {
+    pub fn new(send: impl Fn() -> bool + Send + 'static) -> Self {
+        Self(NativeWakeHandle(std::sync::Arc::new(
+            std::sync::Mutex::new(Some(Box::new(send))),
+        )))
+    }
+
+    pub fn handle(&self) -> NativeWakeHandle {
+        self.0.clone()
+    }
+
+    pub fn close(&self) {
+        self.0.0.lock().unwrap().take();
+    }
+}
+
+impl Drop for NativeWakeSource {
+    fn drop(&mut self) {
+        self.close();
+    }
+}

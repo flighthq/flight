@@ -302,7 +302,7 @@ fn sdl_canvas_host_lends_live_surface_routes_through_strict_c() {
 #[cfg(target_os = "linux")]
 #[test]
 fn sdl_window_attach_binds_only_the_host_window_through_strict_c() {
-    for tool in ["xvfb-run", "timeout"] {
+    for tool in ["xvfb-run", "timeout", "xdotool"] {
         if Command::new(tool).arg("--help").output().is_err() {
             eprintln!("SKIP SDL window attach C consumer: {tool} is unavailable");
             return;

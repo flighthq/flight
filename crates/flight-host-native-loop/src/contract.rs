@@ -170,7 +170,9 @@ pub fn request_native_window_exit(window: &NativeWindow) -> bool {
     };
 }
 
-fn pump(state: &WindowState) -> NativePumpStatus {
+fn pump(state: &WindowState, timeout_ms: u32) -> NativePumpStatus {
+    #[cfg(not(any(feature = "sdl", feature = "winit")))]
+    let _ = timeout_ms;
     use NativePumpStatus::*;
     if let Some(code) = state.exit_code.get() {
         return Exit(code);
@@ -183,26 +185,30 @@ fn pump(state: &WindowState) -> NativePumpStatus {
     };
     let status: NativePumpStatus = match slot.as_mut() {
         #[cfg(feature = "sdl")]
-        Some(Backend::Sdl(host)) => match flight_host_sdl::pump_sdl_host(host) {
-            Ok(flight_host_sdl::SdlPumpStatus::Continue) => Continue,
-            Ok(flight_host_sdl::SdlPumpStatus::Exit(code)) => Exit(code),
-            Err(failure) => refuse_pump(
-                &state.parent,
-                flight_host_sdl::explain_sdl_host_failure(&failure),
-            ),
-        },
-        #[cfg(feature = "winit")]
-        Some(Backend::Winit(host)) => match flight_host_winit::pump_winit_host(host) {
-            Ok(flight_host_winit::WinitPumpStatus::Continue) => Continue,
-            Ok(flight_host_winit::WinitPumpStatus::Exit(code)) => Exit(code),
-            Ok(flight_host_winit::WinitPumpStatus::Unavailable) => {
-                refuse_pump(&state.parent, "the winit host is no longer live")
+        Some(Backend::Sdl(host)) => {
+            match flight_host_sdl::pump_sdl_host_timeout(host, timeout_ms) {
+                Ok(flight_host_sdl::SdlPumpStatus::Continue) => Continue,
+                Ok(flight_host_sdl::SdlPumpStatus::Exit(code)) => Exit(code),
+                Err(failure) => refuse_pump(
+                    &state.parent,
+                    flight_host_sdl::explain_sdl_host_failure(&failure),
+                ),
             }
-            Err(failure) => refuse_pump(
-                &state.parent,
-                flight_host_winit::explain_winit_host_failure(&failure),
-            ),
-        },
+        }
+        #[cfg(feature = "winit")]
+        Some(Backend::Winit(host)) => {
+            match flight_host_winit::pump_winit_host_timeout(host, timeout_ms) {
+                Ok(flight_host_winit::WinitPumpStatus::Continue) => Continue,
+                Ok(flight_host_winit::WinitPumpStatus::Exit(code)) => Exit(code),
+                Ok(flight_host_winit::WinitPumpStatus::Unavailable) => {
+                    refuse_pump(&state.parent, "the winit host is no longer live")
+                }
+                Err(failure) => refuse_pump(
+                    &state.parent,
+                    flight_host_winit::explain_winit_host_failure(&failure),
+                ),
+            }
+        }
         #[cfg(any(test, feature = "test-support"))]
         Some(Backend::Test(exit)) => {
             if exit.get() {
@@ -233,16 +239,29 @@ pub fn get_native_window_pump_failure(window: &NativeWindow) -> Option<String> {
 }
 
 pub fn pump_native_window(window: &NativeWindow) -> NativePumpStatus {
+    pump_native_window_timeout(window, 0)
+}
+
+/// Wait once for at most timeout_ms before dispatching this turn.
+pub fn pump_native_window_timeout(window: &NativeWindow, timeout_ms: u32) -> NativePumpStatus {
     let Some(_claim) = claim(&window.0.parent) else {
         return refuse_pump(&window.0.parent, describe_claim_refusal(&window.0.parent));
     };
     if !is_native_window_live(window) {
         return refuse_pump(&window.0.parent, "the native window was destroyed");
     }
-    return pump(&window.0);
+    return pump(&window.0, timeout_ms);
 }
 
 pub fn pump_native_event_loop(owner: &NativeEventLoop) -> NativePumpStatus {
+    pump_native_event_loop_timeout(owner, 0)
+}
+
+/// Wait once for at most timeout_ms before dispatching this turn.
+pub fn pump_native_event_loop_timeout(
+    owner: &NativeEventLoop,
+    timeout_ms: u32,
+) -> NativePumpStatus {
     let Some(_claim) = claim_native_dispatch(owner) else {
         return refuse_pump(&owner.0, describe_claim_refusal(&owner.0));
     };
@@ -257,8 +276,12 @@ pub fn pump_native_event_loop(owner: &NativeEventLoop) -> NativePumpStatus {
         .filter_map(Weak::upgrade)
         .collect();
     let mut open = false;
+    let mut remaining = timeout_ms;
     for window in &windows {
-        match pump(window) {
+        if window.exit_code.get().is_some() {
+            continue;
+        }
+        match pump(window, std::mem::take(&mut remaining)) {
             NativePumpStatus::Continue => open = true,
             NativePumpStatus::Exit(_) => {}
             NativePumpStatus::Unavailable => return NativePumpStatus::Unavailable,

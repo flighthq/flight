@@ -285,6 +285,7 @@ pub struct WinitEventLoop {
 // which queues each window event for the window it names; lifecycle and device events name no
 // window and reach every live window.
 struct WinitEventLoopShared {
+    wake: flight_host_platform_native::desktop::NativeWakeSource,
     created_thread: ThreadId,
     event_loop: RefCell<Option<EventLoop<()>>>,
     windows: RefCell<Vec<(WindowId, std::rc::Weak<RefCell<VecDeque<WinitQueuedEvent>>>)>>,
@@ -1249,8 +1250,13 @@ pub fn create_winit_event_loop() -> Result<WinitEventLoop, WinitHostFailure> {
     let event_loop =
         EventLoop::new().map_err(|error| failure(WinitHostFailureKind::EventLoop, error))?;
     event_loop.set_control_flow(ControlFlow::Poll);
+    let proxy = event_loop.create_proxy();
+    let wake = flight_host_platform_native::desktop::NativeWakeSource::new(move || {
+        proxy.send_event(()).is_ok()
+    });
     return Ok(WinitEventLoop {
         shared: Rc::new(WinitEventLoopShared {
+            wake,
             created_thread: std::thread::current().id(),
             event_loop: RefCell::new(Some(event_loop)),
             windows: RefCell::new(Vec::new()),
@@ -2071,8 +2077,21 @@ fn open_external_url(url: &str) -> bool {
 
 /// Pumps pending OS events without taking ownership of the consumer's loop.
 pub fn pump_winit_host(host: &mut WinitHost) -> Result<WinitPumpStatus, WinitHostFailure> {
+    pump_winit_host_timeout(host, 0)
+}
+
+/// Wait up to timeout_ms for the first event, then dispatch the same turn as [`pump_winit_host`].
+pub fn pump_winit_host_timeout(
+    host: &mut WinitHost,
+    timeout_ms: u32,
+) -> Result<WinitPumpStatus, WinitHostFailure> {
     require_creator_thread(host)?;
-    let Some(status) = host.event_loop.pump_routed() else {
+    let timeout_ms = if host.application.state.alive.load(Ordering::Acquire) {
+        timeout_ms
+    } else {
+        0
+    };
+    let Some(status) = host.event_loop.pump_routed(timeout_ms) else {
         return Ok(WinitPumpStatus::Unavailable);
     };
     host.application.frame_fired = false;
@@ -2199,6 +2218,7 @@ pub fn run_winit_host(
     };
     host.application.run_frame = Some(Box::new(frame));
     let result = event_loop.run_app(&mut host.application);
+    host.event_loop.wake.close();
     host.application.run_frame = None;
     return result.map_err(|error| failure(WinitHostFailureKind::RunLoop, error));
 }
@@ -3193,7 +3213,7 @@ impl Drop for WinitHost {
         self.application.state.release_native();
         // Flushed events for the loop's other windows stay queued for their own pumps.
         for _ in 0..NATIVE_RELEASE_FLUSH_PUMPS {
-            if self.event_loop.pump_routed().is_none() {
+            if self.event_loop.pump_routed(0).is_none() {
                 return;
             }
         }
@@ -3243,7 +3263,7 @@ impl WinitEventRouter {
 impl WinitEventLoopShared {
     // Drains winit's queue once and routes every event to the window queue it names. Returns `None`
     // while the loop is draining, running or consumed by a blocking run.
-    fn pump_routed(&self) -> Option<PumpStatus> {
+    fn pump_routed(&self, timeout_ms: u32) -> Option<PumpStatus> {
         let mut event_loop = self.event_loop.try_borrow_mut().ok()?;
         let event_loop = event_loop.as_mut()?;
         let mut router = {
@@ -3256,7 +3276,24 @@ impl WinitEventLoopShared {
                     .collect(),
             }
         };
-        return Some(event_loop.pump_app_events(Some(Duration::ZERO), &mut router));
+        let wait = timeout_ms > 0
+            && router
+                .windows
+                .iter()
+                .all(|(_, queue)| queue.borrow().is_empty());
+        if wait {
+            event_loop.set_control_flow(ControlFlow::Wait);
+        }
+        let timeout = if wait {
+            Duration::from_millis(timeout_ms.into())
+        } else {
+            Duration::ZERO
+        };
+        let status = event_loop.pump_app_events(Some(timeout), &mut router);
+        if wait {
+            event_loop.set_control_flow(ControlFlow::Poll);
+        }
+        return Some(status);
     }
 }
 
@@ -3272,4 +3309,16 @@ mod android_capabilities;
 pub fn is_winit_host_transparent(host: &WinitHost) -> bool {
     let state = &host.application.state;
     state.alive.load(Ordering::Acquire) && state.gpu.transparent
+}
+
+impl WinitHost {
+    /// Create a cross-thread wake handle for this window's shared event loop.
+    pub fn wake_handle(&self) -> Option<flight_host_platform_native::desktop::NativeWakeHandle> {
+        self.event_loop
+            .event_loop
+            .try_borrow()
+            .ok()?
+            .as_ref()
+            .map(|_| self.event_loop.wake.handle())
+    }
 }
