@@ -130,9 +130,9 @@ int main(void) {
   void *index_buffer = flight_create_gl_custom_buffer(state, sizeof indices, USAGE_INDEX);
   void *uniform_buffer = flight_create_gl_custom_buffer(state, sizeof tints, USAGE_UNIFORM);
   CHECK(vertex_buffer != NULL && index_buffer != NULL && uniform_buffer != NULL);
-  CHECK(flight_write_gl_custom_buffer(state, vertex_buffer, 0, vertices, sizeof vertices));
-  CHECK(flight_write_gl_custom_buffer(state, index_buffer, 0, indices, sizeof indices));
-  CHECK(flight_write_gl_custom_buffer(state, uniform_buffer, 0, tints, sizeof tints));
+  CHECK(flight_write_gl_custom_buffer(state, vertex_buffer, 0, (void *)vertices, sizeof vertices));
+  CHECK(flight_write_gl_custom_buffer(state, index_buffer, 0, (void *)indices, sizeof indices));
+  CHECK(flight_write_gl_custom_buffer(state, uniform_buffer, 0, (void *)tints, sizeof tints));
 
   void *target = flight_create_gl_screen_render_target(host, WIDTH, HEIGHT);
   CHECK(target != NULL);
