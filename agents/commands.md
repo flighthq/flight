@@ -585,6 +585,24 @@ its gate reported 0.00 green while its own oracle threw on a real defect.
 - `npm run capture:check` is the visual regression gate: captures every tool, compares each screenshot against its committed baseline, and exits 1 if any has changed. Run after committing baselines. `capture:examples:check` and `capture:functional:check` run each tool independently.
 
 
+## Release validation — the third CI tier
+
+Three tiers, each gating one step, and a check belongs in the lowest tier whose promise it tests:
+
+| Tier | Workflow | Gates | Promise it checks |
+| --- | --- | --- | --- |
+| CI | `tests.yml` | edge | The code is sound: TypeScript, Rust, the C surface and its description. |
+| CI extended | `ci-extended.yml` | next | It renders correctly: parity and blessed reference images. |
+| Release validation | `release-validation.yml` | a tagged release | It ships: what a consumer downloads or builds on. |
+
+A check of something built _on_ the library — an archive, a language binding — is release validation, never CI. Release validation builds the C SDK archive on Linux, macOS and Windows with strict C proofs against its header (on Linux it also links and runs a C program from the unpacked archive in a container with no Rust), and generates and type-checks the Haxe bindings over the whole C surface with every host section on HashLink, hxcpp and JavaScript. Its Linux jobs and CI's native FFI leg install one shared package list, `scripts/native-packages-linux.txt`, through `scripts/install-native-packages.sh`; add a native build dependency there, never to one job.
+
+- **When it runs.** Nightly on the release candidate: the commit Promote · next published as `next`, read from the version npm's `next` dist-tag names (`<base>-next.<count>.<sha>`, whose sha and count must name one commit), not from `main`, which may have moved on. Skipped when that commit already passed or failed; an interrupted run is retried. On demand for any commit: `gh workflow run release-validation.yml --ref develop -f commit=<sha>`, or Actions → Release validation → Run workflow. Never per push or pull request.
+- **Where the result lives.** Each run records a `Release validation` commit status, by `github-actions[bot]`, on the exact commit it validated; the run's own head commit cannot identify a manual run's target. The newest such status is the verdict.
+- **What requires it.** `npm run release:cut` refuses to tag a commit without a green run and prints the command that starts one; Release (`release.yml`) reads the same status for the tagged commit again before it publishes. Edge and next promotion do not look at it.
+- **Changing it.** A scheduled run uses `main`'s copy of the workflow, so a change reaches the nightly run once promoted; a manual run uses the copy on the branch it is started from. A validated commit must carry the scripts its jobs run.
+- **The ratchet.** When release validation catches a defect a language-neutral check of the C surface could have caught, the fix adds that check to CI. Release validation is a check of the shipped artifacts, not where C surface defects are meant to be found.
+
 ## Checkpoints in detail
 
 Run these at the points listed. Each check is fast; skipping them causes cascading failures that are slower to debug than the check itself.
