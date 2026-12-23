@@ -776,6 +776,7 @@ pub unsafe extern "C" fn flight_get_winit_host_wgpu_device(
 
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
 #[doc = "flight-ffi contract|Pumps one native event turn without blocking. Returns 0 to continue, 1 on exit, or 2 for an unavailable, stale, wrong-thread or reentrant call. On exit, writes the exit code to the optional writable out_exit_code. Dispatches input and app-frame callbacks on the creator thread."]
+#[doc = "flight-ffi lowering|param|out_exit_code|out-values|out_exit_code"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_pump_winit_host(
     host: *mut FfiWinitHostHandle,

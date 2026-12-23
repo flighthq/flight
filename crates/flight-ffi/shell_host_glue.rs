@@ -360,6 +360,8 @@ pub unsafe extern "C" fn flight_terminate_native_shell_process(
 #[doc = "flight-ffi section|FLIGHT_HOST_SHELL"]
 #[doc = "flight-ffi contract|Blocks for process exit. On success has_code distinguishes a numeric exit code, and signal receives an owned literal signal name or NULL; free a non-NULL signal with flight_free_string. Returns false for invalid process or output pointers."]
 #[doc = "flight-ffi ownership|owned-output|flight_free_string|std::ffi::c_char"]
+#[doc = "flight-ffi lowering|param|code|out-values|code"]
+#[doc = "flight-ffi lowering|param|has_code|out-values|has_code"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_wait_native_shell_process_exit(
     process: *const FfiNativeShellProcessHandle,

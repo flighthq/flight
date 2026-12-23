@@ -118,6 +118,8 @@ pub unsafe extern "C" fn flight_get_native_canvas_host_capability(
 
 #[doc = "flight-ffi section|FLIGHT_HOST_CANVAS"]
 #[doc = "flight-ffi contract|Copies a live canvas surface this host created into out as tightly packed straight-alpha RGBA8 rows, top row first, writes its device extent to width and height, and returns true. Returns false without writing for a destroyed, unknown or foreign host, a NULL pointer, a surface another host created or one already destroyed, or out_len short of width * height * 4. The surface is the handle flight_create_canvas_host_surface returned and stays owned by the caller. A Rust panic is contained and returns false."]
+#[doc = "flight-ffi lowering|param|width|out-values|width"]
+#[doc = "flight-ffi lowering|param|height|out-values|height"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_read_native_canvas_surface_pixels(
     host: *mut FfiNativeCanvasHostHandle,

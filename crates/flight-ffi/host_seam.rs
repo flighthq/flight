@@ -3783,6 +3783,7 @@ pub unsafe extern "C" fn flight_explain_sdl_host_failure() -> *mut std::ffi::c_c
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Drains pending SDL events once. Returns 0 to continue, 1 when the window asked to exit (writing the exit code to exit_code when it is not NULL), and -1 for a refused host or an SDL failure (flight_explain_sdl_host_failure says why). SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
 #[doc = "flight-ffi nullable|exit_code"]
+#[doc = "flight-ffi lowering|param|exit_code|out-values|exit_code"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_pump_sdl_host(host: *mut FfiGlContextHandle, exit_code: *mut i32) -> i32 {
     return unsafe { flight_pump_sdl_host_timeout(host, 0, exit_code) };
@@ -4039,6 +4040,8 @@ pub unsafe extern "C" fn flight_read_sdl_host_gl_pixels(host: *mut FfiGlContextH
         name: "flight_read_sdl_host_canvas_surface_pixels",
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Copies a live Canvas surface created by this SDL host into out as tightly packed straight-alpha RGBA8 rows, top row first, writes its device extent to width and height, and returns true. Returns false without writing dimensions for a refused host, NULL pointer, foreign or destroyed surface, or out_len short of width * height * 4. The surface may be either the owned host surface or an alias from flight_create_canvas_surface_from_native_handle; destroying the owned host surface invalidates both. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+#[doc = "flight-ffi lowering|param|width|out-values|width"]
+#[doc = "flight-ffi lowering|param|height|out-values|height"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_read_sdl_host_canvas_surface_pixels(host: *mut FfiGlContextHandle, surface: *const std::ffi::c_void, out: *mut u8, out_len: usize, width: *mut u32, height: *mut u32) -> bool {
     if surface.is_null() || out.is_null() || width.is_null() || height.is_null() {

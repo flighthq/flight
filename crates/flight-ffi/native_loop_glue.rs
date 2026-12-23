@@ -356,6 +356,7 @@ pub unsafe extern "C" fn flight_request_native_window_exit(window: *mut FfiNativ
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
 #[doc = "flight-ffi contract|Pumps every open window in a directly owned native event loop once on its creator thread without blocking, routing each native event to the window it names. Native callbacks and portable input dispatch run synchronously during this call; rendering and presentation remain caller driven after it returns. A window whose close is accepted stops being pumped and reports false from flight_is_native_window_open; destroy it while the loop's other windows keep running. Returns 0 to continue, 1 when exit was requested or every live window has exited, and 2 for NULL, wrong-thread, destroyed or reentrant calls or backend failure. On 1, writes the last exiting window's code (0 for a requested exit) to optional out_exit_code."]
 #[doc = "flight-ffi nullable|out_exit_code"]
+#[doc = "flight-ffi lowering|param|out_exit_code|out-values|out_exit_code"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_pump_native_event_loop(
     event_loop: *mut FfiNativeEventLoopHandle,
