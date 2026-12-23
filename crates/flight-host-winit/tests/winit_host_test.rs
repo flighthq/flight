@@ -35,7 +35,7 @@ fn assert_borrowed_lifetimes<'host>(host: &'host WinitHost) {
     let _: &'host HostPowerCapabilities = get_winit_host_power_capabilities(host);
     let _: Option<&'host flight_screen::HostScreenDisplayModeCapability> =
         get_winit_host_screen_display_mode_capability(host);
-    let _: &'host flight_host::WgpuDevice = get_winit_host_wgpu_device(host);
+    let _: &'host flight_host::WgpuDevice = get_winit_host_wgpu_device(host).unwrap();
     let _: Option<&'host flight_screen::HostScreenQueryCapability> =
         get_winit_host_screen_query_capability(host);
     let _: &'host flight_shell::HostShellExternalCapability =
@@ -260,6 +260,7 @@ mod create_winit_host_options {
                 frame: true,
                 transparent: false,
                 power_preference: WinitHostPowerPreference::None,
+                render_backend: flight_host_winit::WinitHostRenderBackend::Wgpu,
             }
         );
         // A preference is a hint, so a host that prefers the high-performance adapter is still
@@ -333,7 +334,7 @@ mod destroy_winit_host {
         let shell_external = get_winit_host_shell_external_capability(&host).clone();
         let wgpu = get_winit_host_wgpu_capability(&host).clone();
         let surface = create_winit_host_surface(&host);
-        let device = get_winit_host_wgpu_device(&host).clone();
+        let device = get_winit_host_wgpu_device(&host).unwrap().clone();
         destroy_winit_host(host).expect("destroy on the creator thread");
         if let Some(capability) = &keep_awake {
             assert!(!is_power_keep_awake_active(capability));
@@ -1260,7 +1261,7 @@ mod get_winit_host_wgpu_capability {
         let acquisition = acquire(host);
         assert!(Arc::ptr_eq(
             &acquisition.device.handle,
-            &get_winit_host_wgpu_device(host).handle
+            &get_winit_host_wgpu_device(host).unwrap().handle
         ));
         assert!(
             !acquisition.format.contains("srgb"),
@@ -1279,10 +1280,11 @@ mod get_winit_host_wgpu_device {
     pub fn verify(host: &WinitHost, provider: &flight_host::ProviderRef) {
         assert!(Arc::ptr_eq(
             provider,
-            &get_winit_host_wgpu_device(host).provider
+            &get_winit_host_wgpu_device(host).unwrap().provider
         ));
         // The device carries every optional feature Flight gates on that the chosen adapter offers.
         let native = get_winit_host_wgpu_device(host)
+            .unwrap()
             .handle
             .downcast_ref::<flight_render_wgpu::WgpuNativeDevice>()
             .unwrap();

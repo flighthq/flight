@@ -193,9 +193,9 @@ unsafe fn ffi_create_sdl_host_with(
         Some(options) => options.clone(),
         None => flight_host_sdl::create_default_sdl_host_options(),
     };
-    if options.render_backend == flight_host_sdl::SdlHostRenderBackend::Wgpu {
+    if options.render_backend != flight_host_sdl::SdlHostRenderBackend::Gl {
         let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            ffi_create_sdl_wgpu_window(shared_loop, &options)
+            ffi_create_sdl_non_gl_window(shared_loop, &options)
         }));
         return match opened {
             Ok(Ok(token)) => std::ptr::without_provenance_mut(token),
@@ -204,7 +204,7 @@ unsafe fn ffi_create_sdl_host_with(
                 std::ptr::null_mut()
             }
             Err(_) => {
-                ffi_record_sdl_gl_failure("the SDL WGPU host panicked during creation".to_string());
+                ffi_record_sdl_gl_failure("the SDL host panicked during creation".to_string());
                 std::ptr::null_mut()
             }
         };
@@ -273,7 +273,7 @@ unsafe fn ffi_create_sdl_host_with(
     return std::ptr::without_provenance_mut(token);
 }
 
-fn ffi_create_sdl_wgpu_window(
+fn ffi_create_sdl_non_gl_window(
     shared_loop: Option<*mut FfiNativeEventLoopHandle>,
     options: &flight_host_sdl::SdlHostOptions,
 ) -> Result<usize, String> {
@@ -283,33 +283,16 @@ fn ffi_create_sdl_wgpu_window(
     if event_loop.is_null() {
         return Err("could not create the SDL native event loop".to_string());
     }
-    let title = std::ffi::CString::new(options.title.replace('\0', " "))
-        .expect("replacing NUL makes the SDL title representable");
-    let mut error = std::ptr::null_mut();
-    let window = unsafe {
-        flight_create_sdl_native_wgpu_window_with_transparency(
-            event_loop,
-            title.as_ptr(),
-            options.width,
-            options.height,
-            options.visible,
-            options.transparent,
-            &mut error,
-        )
-    };
-    if window.is_null() {
-        let message = if error.is_null() {
-            "could not create the SDL native WGPU window".to_string()
-        } else {
-            unsafe { std::ffi::CString::from_raw(error) }
-                .into_string()
-                .unwrap_or_else(|error| error.into_cstring().to_string_lossy().into_owned())
-        };
-        if owns_event_loop {
-            let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+    // A non-GL host needs only the native loop and window, with no GL context owner.
+    let window = match ffi_create_sdl_native_window_from_options(event_loop, options) {
+        Ok(window) => window,
+        Err(failure) => {
+            if owns_event_loop {
+                let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
+            }
+            return Err(failure.diagnostic);
         }
-        return Err(message);
-    }
+    };
     let pointer = Box::into_raw(Box::new(FfiSdlWgpuCompatOwner {
         magic: std::cell::Cell::new(FFI_SDL_WGPU_LEGACY_MAGIC),
         created_thread: std::thread::current().id(),
@@ -1414,4 +1397,39 @@ pub unsafe extern "C" fn flight_set_sdl_host_options_transparent(options: *mut f
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_is_sdl_host_transparent(host: *const FfiSdlGlHostHandle) -> bool {
     unsafe { flight_is_native_window_transparent(ffi_sdl_pointer_window(host)) }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Select 0 GL, 1 WGPU or 2 none (caller presents). Unknown values leave the options unchanged."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_sdl_host_options_render_backend(
+    options: *mut flight_host_sdl::SdlHostOptions,
+    backend: u32,
+) -> bool {
+    let Some(options) = (unsafe { options.as_mut() }) else { return false; };
+    use flight_host_sdl::SdlHostRenderBackend;
+    options.render_backend = match backend {
+        0 => SdlHostRenderBackend::Gl,
+        1 => SdlHostRenderBackend::Wgpu,
+        2 => SdlHostRenderBackend::None,
+        _ => return false,
+    };
+    true
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Creates a window on an existing SDL loop with borrowed host options, including backend 2 for caller presentation."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_native_window|FfiNativeWindowHandle"]
+#[doc = "flight-ffi nullable|out_error"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_sdl_native_window_from_options(
+    event_loop: *mut FfiNativeEventLoopHandle,
+    options: *const flight_host_sdl::SdlHostOptions,
+    out_error: *mut *mut std::ffi::c_char,
+) -> *mut FfiNativeWindowHandle {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let options = unsafe { options.as_ref() }.ok_or_else(|| FfiWindowFailure::local("options", "missing SDL options"))?;
+        ffi_create_sdl_native_window_from_options(event_loop, options)
+    }));
+    unsafe { ffi_finish_window_creation(event_loop, out_error, result, "SDL window creation panicked") }
 }

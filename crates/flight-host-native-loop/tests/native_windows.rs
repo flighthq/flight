@@ -7,6 +7,38 @@ fn exercise(kind: NativeBackendKind, create: impl Fn(&NativeEventLoop) -> Native
     assert_eq!(get_native_event_loop_pump_failure(&owner), None);
     let first = create(&owner);
     let second = create(&owner);
+    #[cfg(feature = "sdl")]
+    if kind == NativeBackendKind::Sdl {
+        use flight_host_sdl::*;
+        let mut options = create_default_sdl_host_options();
+        options.render_backend = SdlHostRenderBackend::None;
+        let third = create_sdl_native_window(&owner, &options).unwrap();
+        {
+            let host = borrow_sdl_native_window(&third).unwrap();
+            assert!(get_sdl_host_window_handle(&host).is_ok());
+            assert!(get_sdl_host_display_handle(&host).is_ok());
+            assert!(get_sdl_host_wgpu_device(&host).is_none());
+            assert!(get_sdl_host_render_target(&host).is_none());
+            assert!(present_sdl_host_gl(&host).is_err());
+        }
+        assert!(destroy_native_window(&third));
+    }
+    #[cfg(feature = "winit")]
+    if kind == NativeBackendKind::Winit {
+        use flight_host_winit::*;
+        let mut options = create_winit_window_options(None, 64.0, 48.0, true);
+        options.render_backend = WinitHostRenderBackend::None;
+        let third = create_winit_native_window(&owner, &options).unwrap();
+        {
+            let host = borrow_winit_native_window(&third).unwrap();
+            assert!(get_winit_host_window_handle(&host).is_ok());
+            assert!(get_winit_host_display_handle(&host).is_ok());
+            assert!(get_winit_host_wgpu_device(&host).is_none());
+            assert!(get_winit_host_render_target(&host).is_none());
+            assert!(!(get_winit_host_wgpu_capability(&host).is_supported)());
+        }
+        assert!(destroy_native_window(&third));
+    }
     let wake = match kind {
         #[cfg(feature = "sdl")]
         NativeBackendKind::Sdl => borrow_sdl_native_window(&first)

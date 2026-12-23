@@ -18,6 +18,7 @@ pub use contract::WinitHostFailure;
 pub use contract::WinitHostFailureKind;
 pub use contract::WinitHostOptions;
 pub use contract::WinitHostPowerPreference;
+pub use contract::WinitHostRenderBackend;
 pub use contract::WinitPumpStatus;
 pub use contract::create_winit_event_loop;
 pub use contract::create_winit_event_loop_host;

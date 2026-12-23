@@ -2119,3 +2119,9 @@ fn sdl_wgpu_window_renders_and_receives_pointer_through_c() {
         Some("flight-ffi SDL WGPU window: ok")
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sdl_window_without_renderer_from_strict_c() {
+    run_strict_c_sdl_consumer_under_xvfb("native_no_renderer", "flight-ffi no renderer: ok");
+}

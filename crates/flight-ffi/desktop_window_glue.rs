@@ -8,7 +8,7 @@ fn ffi_desktop<R>(
     call: impl FnOnce(&mut dyn DesktopWindow) -> R,
 ) -> Option<R> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let pointer = ffi_native_window_pointer(window)?;
+        let pointer = ffi_window_or_identity(window)?;
         let owner = unsafe { pointer.as_ref() }?;
         #[cfg(feature = "host-sdl")]
         if let Some(mut host) = native_loop::borrow_sdl_native_window_mut(&owner.window) {
@@ -41,6 +41,7 @@ fn ffi_desktop_reason(window: *const FfiNativeWindowHandle, feature: u32) -> Opt
         11 => Fullscreen,
         12 => DropFile,
         13 => DropText,
+        14 => Presentation,
         _ => return Some("Unknown desktop feature"),
     };
     ffi_desktop(window, |host| host.explain_desktop_feature(feature))
@@ -48,7 +49,7 @@ fn ffi_desktop_reason(window: *const FfiNativeWindowHandle, feature: u32) -> Opt
 }
 
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
-#[doc = "flight-ffi contract|True for a supported window feature on the creator thread. Codes are 1 display scale, 2 move, 3 resize, 4 RGBA cursor, 5 not-allowed cursor, 6 theme, 7 stacking, 8 keyboard grab, 9 pointer rectangle, 10 native handles, 11 fullscreen, 12 file drops, 13 text drops."]
+#[doc = "flight-ffi contract|True for a supported window feature on the creator thread. Codes are 1 display scale, 2 move, 3 resize, 4 RGBA cursor, 5 not-allowed cursor, 6 theme, 7 stacking, 8 keyboard grab, 9 pointer rectangle, 10 native handles, 11 fullscreen, 12 file drops, 13 text drops, 14 Flight presentation. Accepts native windows and lent host window identities."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_supports_native_window_feature(
     window: *const FfiNativeWindowHandle,

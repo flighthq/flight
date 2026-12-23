@@ -461,3 +461,9 @@ assert x11.XSendEvent(display, window, 0, 0, ctypes.byref(event)) != 0
 x11.XFlush(display)
 x11.XCloseDisplay(display)
 "#;
+
+#[cfg(target_os = "linux")]
+#[test]
+fn winit_window_without_renderer_from_strict_c() {
+    run_native_loop_consumer("native_no_renderer", "flight-ffi no renderer: ok");
+}

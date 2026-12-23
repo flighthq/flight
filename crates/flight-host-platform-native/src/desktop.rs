@@ -22,6 +22,7 @@ pub enum DesktopFeature {
     Fullscreen,
     DropFile,
     DropText,
+    Presentation,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -211,5 +212,16 @@ impl NativeWakeSource {
 impl Drop for NativeWakeSource {
     fn drop(&mut self) {
         self.close();
+    }
+}
+
+impl DesktopFeature {
+    /// Report an attempted presentation without a renderer, even if stderr is unavailable.
+    pub fn warn_no_presentation() {
+        use std::io::Write;
+        let _ = writeln!(
+            std::io::stderr(),
+            "Flight presentation guard: this window has no renderer; present through the caller's graphics API"
+        );
     }
 }

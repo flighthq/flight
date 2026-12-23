@@ -11,6 +11,7 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
     c_handle: "FlightWinitHost",
     lowerings: &[
         ("create_winit_host", "flight_create_winit_host"),
+        ("create_winit_host_options", "flight_create_winit_host_options"),
         (
             "get_winit_host_native_window",
             "flight_get_winit_host_native_window",
@@ -419,10 +420,6 @@ fn export_policies() -> impl Iterator<Item = (&'static str, &'static str)> {
                 "the common flight_request_native_window_exit dispatches to the winit host",
             ),
             (
-                "create_winit_host_options",
-                "plain fields are arguments to flight_create_winit_host",
-            ),
-            (
                 "get_winit_host_input_capabilities",
                 "its drop-file, focus, pointer-lock and ingress leaves are lent one by one",
             ),
@@ -474,6 +471,11 @@ pub(crate) fn generate() -> HostSection {
         .map(|(_, c)| *c)
         .chain([
             "flight_create_winit_native_event_loop",
+            "flight_free_winit_host_options",
+            "flight_set_winit_host_options_render_backend",
+            "flight_create_winit_native_window_from_options",
+            "flight_create_winit_host_from_options",
+            "flight_request_winit_host_offscreen_device",
             "flight_create_winit_native_window",
             "flight_free_winit_host",
             "flight_get_winit_host_power_keep_awake_capability",

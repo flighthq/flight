@@ -140,6 +140,9 @@ impl DesktopWindow for SdlHost {
             return Some("X11 pointer confinement requires XFixes regions");
         }
         match feature {
+            Presentation if self.state.backend == SdlHostRenderBackend::None => {
+                Some("Flight presentation is disabled for a window with no renderer")
+            }
             Move | Resize
                 if self
                     .desktop_handles()

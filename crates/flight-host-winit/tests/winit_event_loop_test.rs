@@ -188,11 +188,11 @@ fn pump(host: &mut WinitHost) -> WinitPumpStatus {
 fn render_frames(host: &mut WinitHost) -> [u8; 3] {
     let host_wgpu = get_winit_host_wgpu_capability(host).clone();
     let surface = create_winit_host_surface(host);
-    let mut state = create_wgpu_render_state(get_winit_host_wgpu_device(host), None);
+    let mut state = create_wgpu_render_state(get_winit_host_wgpu_device(host).unwrap(), None);
     register_wgpu_scene2d_render_preset(&mut state);
     let target = WgpuRenderTarget::Screen(Arc::new(RwLock::new(create_wgpu_screen_render_target(
         &host_wgpu,
-        get_winit_host_wgpu_device(host),
+        get_winit_host_wgpu_device(host).unwrap(),
         &surface,
         None,
     ))));

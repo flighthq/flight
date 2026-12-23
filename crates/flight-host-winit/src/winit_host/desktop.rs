@@ -135,6 +135,9 @@ impl DesktopWindow for WinitHost {
             return Some("X11 pointer confinement requires XFixes regions");
         }
         match feature {
+            Presentation if self.application.state.gpu.is_none() => {
+                Some("Flight presentation is disabled for a window with no renderer")
+            }
             DropText => Some("winit reports dropped files but has no text drop event"),
             Move | Resize
                 if self

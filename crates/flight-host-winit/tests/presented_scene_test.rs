@@ -215,7 +215,7 @@ fn main() {
             .expect("host acquisition");
     assert!(Arc::ptr_eq(
         &acquisition.device.handle,
-        &get_winit_host_wgpu_device(&host).handle
+        &get_winit_host_wgpu_device(&host).unwrap().handle
     ));
     let context = acquisition
         .context
@@ -231,7 +231,7 @@ fn main() {
     })
     .join()
     .expect("foreign thread must skip the native frame");
-    let mut state = create_wgpu_render_state(get_winit_host_wgpu_device(&host), None);
+    let mut state = create_wgpu_render_state(get_winit_host_wgpu_device(&host).unwrap(), None);
     verify_bc1_dds_upload(&state);
     register_wgpu_scene2d_render_preset(&mut state);
     register_wgpu_bitmap_texture_resolver(&mut state);

@@ -225,14 +225,10 @@ fn ffi_populate_winit_native_window(pointer: *mut FfiNativeWindowOwner) -> Optio
         flight_host_winit::get_winit_host_shell_external_capability(&host).clone(),
     )?;
     ffi_native_window_lend(pointer, flight_host_winit::create_winit_host_surface(&host))?;
-    ffi_native_window_lend(
-        pointer,
-        flight_host_winit::get_winit_host_wgpu_capability(&host).clone(),
-    )?;
-    ffi_native_window_lend(
-        pointer,
-        flight_host_winit::get_winit_host_wgpu_device(&host).clone(),
-    )?;
+    if let Some(device) = flight_host_winit::get_winit_host_wgpu_device(&host) {
+        ffi_native_window_lend(pointer, flight_host_winit::get_winit_host_wgpu_capability(&host).clone())?;
+        ffi_native_window_lend(pointer, device.clone())?;
+    }
     if let Some(capability) = flight_host_winit::get_winit_host_surface_resize_capability(&host) {
         ffi_native_window_lend(pointer, capability.clone())?;
     }
@@ -393,16 +389,7 @@ pub unsafe extern "C" fn flight_create_winit_native_window_with_transparency(
                 visible,
             )
         };
-        let host = ffi_create_winit_event_loop_host(event_loop, &options)?;
-        let pointer = ffi_create_native_window(host)
-        .ok_or_else(|| FfiWindowFailure::local("event-loop", "the winit native event loop is invalid, busy or wrong-thread"))?;
-        if ffi_populate_winit_native_window(pointer).is_none() {
-            let handle = ffi_native_window_handle(pointer).unwrap_or(std::ptr::null_mut());
-            let _ = unsafe { flight_destroy_native_window(handle) };
-            return Err(FfiWindowFailure::local("carriers", "could not expose the winit native window carriers"));
-        }
-        return ffi_native_window_handle(pointer)
-            .ok_or_else(|| FfiWindowFailure::local("carriers", "the winit native window alignment could not be tagged"));
+        ffi_open_winit_window(event_loop, &options)
     }));
     unsafe { ffi_finish_window_creation(event_loop, out_error, result, "winit native window creation panicked") }
 }
@@ -433,12 +420,7 @@ pub unsafe extern "C" fn flight_create_winit_host_with_transparency(
     transparent: bool,
     power_preference: u32,
 ) -> *mut FfiWinitHostHandle {
-    return ffi_winit_operation(|| {
-        let event_loop = unsafe { flight_create_winit_native_event_loop() };
-        if event_loop.is_null() {
-            return None;
-        }
-        let window = unsafe {
+    ffi_create_winit_compat(|event_loop| unsafe {
             flight_create_winit_native_window_with_transparency(
                 event_loop,
                 title,
@@ -449,7 +431,18 @@ pub unsafe extern "C" fn flight_create_winit_host_with_transparency(
                 power_preference,
                 std::ptr::null_mut(),
             )
-        };
+    })
+}
+
+fn ffi_create_winit_compat(
+    open: impl FnOnce(*mut FfiNativeEventLoopHandle) -> *mut FfiNativeWindowHandle,
+) -> *mut FfiWinitHostHandle {
+    return ffi_winit_operation(|| {
+        let event_loop = unsafe { flight_create_winit_native_event_loop() };
+        if event_loop.is_null() {
+            return None;
+        }
+        let window = open(event_loop);
         if window.is_null() {
             let _ = unsafe { flight_destroy_native_event_loop(event_loop) };
             return None;
@@ -1142,4 +1135,114 @@ pub unsafe extern "C" fn flight_get_winit_preferred_locale(index: u32) -> *mut s
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_is_winit_host_transparent(host: *mut FfiWinitHostHandle) -> bool {
     unsafe { flight_is_native_window_transparent(ffi_winit_pointer_window(host)) }
+}
+
+fn ffi_open_winit_window(
+    event_loop: *mut FfiNativeEventLoopHandle,
+    options: &flight_host_winit::WinitHostOptions,
+) -> Result<*mut FfiNativeWindowHandle, FfiWindowFailure> {
+        let host = ffi_create_winit_event_loop_host(event_loop, options)?;
+        let pointer = ffi_create_native_window(host)
+        .ok_or_else(|| FfiWindowFailure::local("event-loop", "the winit native event loop is invalid, busy or wrong-thread"))?;
+        if ffi_populate_winit_native_window(pointer).is_none() {
+            let handle = ffi_native_window_handle(pointer).unwrap_or(std::ptr::null_mut());
+            let _ = unsafe { flight_destroy_native_window(handle) };
+            return Err(FfiWindowFailure::local("carriers", "could not expose the winit native window carriers"));
+        }
+        return ffi_native_window_handle(pointer)
+            .ok_or_else(|| FfiWindowFailure::local("carriers", "the winit native window alignment could not be tagged"));
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Creates WGPU host options with logical pixel dimensions. NULL title selects Flight."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_winit_host_options|flight_host_winit::WinitHostOptions"]
+#[doc = "flight-ffi nullable|title"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_winit_host_options(
+    title: *const std::ffi::c_char,
+    width: f64,
+    height: f64,
+    visible: bool,
+) -> *mut flight_host_winit::WinitHostOptions {
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+        return std::ptr::null_mut();
+    }
+    let title = if title.is_null() { "Flight" } else {
+        let Ok(title) = unsafe { std::ffi::CStr::from_ptr(title) }.to_str() else { return std::ptr::null_mut(); };
+        title
+    };
+    Box::into_raw(Box::new(flight_host_winit::create_winit_host_options(title, width, height, visible)))
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Free owned winit options. NULL is ignored."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_free_winit_host_options(options: *mut flight_host_winit::WinitHostOptions) {
+    if !options.is_null() {
+        drop(unsafe { Box::from_raw(options) });
+    }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Select 1 WGPU or 2 none (caller presents). GL and unknown values leave the options unchanged."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_winit_host_options_render_backend(
+    options: *mut flight_host_winit::WinitHostOptions,
+    backend: u32,
+) -> bool {
+    let Some(options) = (unsafe { options.as_mut() }) else { return false; };
+    use flight_host_winit::WinitHostRenderBackend;
+    options.render_backend = match backend {
+        1 => WinitHostRenderBackend::Wgpu,
+        2 => WinitHostRenderBackend::None,
+        _ => return false,
+    };
+    true
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Creates a winit window on the given event loop from borrowed options. Backend 2 creates no device or presentation surface."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_native_window|FfiNativeWindowHandle"]
+#[doc = "flight-ffi nullable|out_error"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_winit_native_window_from_options(
+    event_loop: *mut FfiNativeEventLoopHandle,
+    options: *const flight_host_winit::WinitHostOptions,
+    out_error: *mut *mut std::ffi::c_char,
+) -> *mut FfiNativeWindowHandle {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let options = unsafe { options.as_ref() }.ok_or_else(|| FfiWindowFailure::local("options", "missing winit options"))?;
+        ffi_open_winit_window(event_loop, options)
+    }));
+    unsafe { ffi_finish_window_creation(event_loop, out_error, result, "winit window creation panicked") }
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Creates a winit host from borrowed options on the main thread. Backend 2 leaves all drawing to the caller."]
+#[doc = "flight-ffi ownership|owned-return|flight_destroy_winit_host|FfiWinitHostHandle"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_create_winit_host_from_options(
+    options: *const flight_host_winit::WinitHostOptions,
+) -> *mut FfiWinitHostHandle {
+    ffi_create_winit_compat(|event_loop| unsafe {
+        flight_create_winit_native_window_from_options(event_loop, options, std::ptr::null_mut())
+    })
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
+#[doc = "flight-ffi contract|Explicitly requests a device for offscreen rendering. Reuses the host device if present. Does not create a surface or enable presentation."]
+#[doc = "flight-ffi ownership|borrowed|the winit host remains live"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_request_winit_host_offscreen_device(
+    host: *mut FfiWinitHostHandle,
+) -> *const flight_sdk::WgpuDevice {
+    ffi_winit_operation(|| {
+        let entry = ffi_find_winit_host(host.addr())?;
+        let window = entry.window.get();
+        let existing = ffi_get_native_window_carrier::<flight_sdk::WgpuDevice>(window);
+        if !existing.is_null() { return Some(existing); }
+        let device = ffi_with_winit_host(entry, |host| host.request_offscreen_device().ok().cloned())?;
+        ffi_native_window_lend(ffi_native_window_pointer(window)?, device)?;
+        Some(ffi_get_native_window_carrier::<flight_sdk::WgpuDevice>(window))
+    }).unwrap_or(std::ptr::null())
 }

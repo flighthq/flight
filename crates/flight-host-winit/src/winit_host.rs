@@ -116,6 +116,15 @@ pub struct WinitHostOptions {
     /// hint: the platform still chooses, and the chosen adapter is reported by
     /// [`get_winit_host_adapter_name`] and [`get_winit_host_adapter_backend`].
     pub power_preference: WinitHostPowerPreference,
+    pub render_backend: WinitHostRenderBackend,
+}
+
+/// Winit windows default to WGPU. None leaves the native window to a caller's presenter.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WinitHostRenderBackend {
+    #[default]
+    Wgpu,
+    None,
 }
 
 /// Which graphics adapter a winit host prefers when several can present to its window.
@@ -224,7 +233,7 @@ struct ProviderState {
     window_id: WindowId,
     surface: RwLock<Option<Arc<wgpu::Surface<'static>>>>,
     source_handle: Arc<dyn Any + Send + Sync>,
-    gpu: GpuResources,
+    gpu: Option<GpuResources>,
     start: Instant,
     alive: AtomicBool,
     ime_allowed: AtomicBool,
@@ -320,6 +329,8 @@ pub struct WinitHost {
     #[cfg(target_os = "linux")]
     pointer_constraint: RefCell<flight_host_platform_native::desktop::PointerConstraint>,
     render_target: std::cell::OnceCell<flight_render_wgpu::WgpuRenderTarget>,
+    offscreen: std::cell::OnceCell<WgpuDevice>,
+    preference: WinitHostPowerPreference,
     adapter_backend: String,
     adapter_name: String,
     software_adapter: bool,
@@ -664,15 +675,11 @@ fn create_lifecycle_capability(state: &Arc<ProviderState>) -> HostLifecycleCapab
     };
 }
 
-fn create_native_gpu(
-    window: Arc<Window>,
+fn request_device(
+    instance: &wgpu::Instance,
+    compatible_surface: Option<&wgpu::Surface<'_>>,
     power_preference: WinitHostPowerPreference,
-    transparent: bool,
-) -> Result<NativeGpu, WinitHostFailure> {
-    let instance = wgpu::Instance::default();
-    let surface = instance
-        .create_surface(window.clone())
-        .map_err(|error| failure(WinitHostFailureKind::Surface, error))?;
+) -> Result<(wgpu::Adapter, wgpu::Device, wgpu::Queue), WinitHostFailure> {
     let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: match power_preference {
             WinitHostPowerPreference::None => wgpu::PowerPreference::None,
@@ -680,7 +687,7 @@ fn create_native_gpu(
             WinitHostPowerPreference::HighPerformance => wgpu::PowerPreference::HighPerformance,
         },
         force_fallback_adapter: false,
-        compatible_surface: Some(&surface),
+        compatible_surface,
         ..wgpu::RequestAdapterOptions::default()
     }))
     .map_err(|error| failure(WinitHostFailureKind::Adapter, error))?;
@@ -694,6 +701,40 @@ fn create_native_gpu(
         ..wgpu::DeviceDescriptor::default()
     }))
     .map_err(|error| failure(WinitHostFailureKind::Device, error))?;
+    Ok((adapter, device, queue))
+}
+
+impl WinitHost {
+    /// Explicitly acquire a device for offscreen work, without creating a presentation surface.
+    /// A window that already renders with WGPU reuses its device.
+    pub fn request_offscreen_device(&self) -> Result<&WgpuDevice, WinitHostFailure> {
+        require_creator_thread(self)?;
+        if let Some(device) = get_winit_host_wgpu_device(self) {
+            return Ok(device);
+        }
+        let (adapter, device, queue) =
+            request_device(&wgpu::Instance::default(), None, self.preference)?;
+        let provider = self.application.state.provider.clone();
+        let mut native =
+            create_wgpu_native_device(device, queue, create_host_spawn(provider.clone()));
+        native.downlevel = Some(adapter.get_downlevel_capabilities());
+        Ok(self.offscreen.get_or_init(|| WgpuDevice {
+            provider,
+            handle: Arc::new(native),
+        }))
+    }
+}
+
+fn create_native_gpu(
+    window: Arc<Window>,
+    power_preference: WinitHostPowerPreference,
+    transparent: bool,
+) -> Result<NativeGpu, WinitHostFailure> {
+    let instance = wgpu::Instance::default();
+    let surface = instance
+        .create_surface(window.clone())
+        .map_err(|error| failure(WinitHostFailureKind::Surface, error))?;
+    let (adapter, device, queue) = request_device(&instance, Some(&surface), power_preference)?;
     let size = window.inner_size();
     let mut configuration = surface
         .get_default_config(&adapter, size.width.max(1), size.height.max(1))
@@ -843,7 +884,7 @@ fn create_wgpu_capability(state: &Arc<ProviderState>) -> HostWgpuCapability {
     return HostWgpuCapability {
         provider: state.provider.clone(),
         create: Arc::new(move |_window, width, height| {
-            if !create_state.is_live() {
+            if !create_state.is_live() || create_state.gpu.is_none() {
                 return None;
             }
             create_state.reconfigure_surface(width.max(0.0) as u32, height.max(0.0) as u32);
@@ -853,11 +894,22 @@ fn create_wgpu_capability(state: &Arc<ProviderState>) -> HostWgpuCapability {
             })
         }),
         acquire: Arc::new(move |surface, options: &WgpuHostAcquisitionOptions| {
+            let Some(gpu) = &acquire_state.gpu else {
+                flight_host_platform_native::desktop::DesktopFeature::warn_no_presentation();
+                return Box::pin(async {
+                    Err(flight_entity::FlightError {
+                        kind: flight_entity::FlightErrorKind::NotSupportedError,
+                        message: "this winit window has no renderer".to_owned(),
+                    })
+                });
+            };
             let result = if !acquire_state.is_live()
                 || !acquire_state.is_our_surface(surface)
-                || options.format.as_ref().is_some_and(|format| {
-                    get_wgpu_texture_format(format) != Some(acquire_state.gpu.format)
-                }) {
+                || options
+                    .format
+                    .as_ref()
+                    .is_some_and(|format| get_wgpu_texture_format(format) != Some(gpu.format))
+            {
                 Err(flight_entity::FlightError {
                     kind: flight_entity::FlightErrorKind::NotSupportedError,
                     message: "the surface or requested format does not belong to this winit host"
@@ -865,10 +917,9 @@ fn create_wgpu_capability(state: &Arc<ProviderState>) -> HostWgpuCapability {
                 })
             } else {
                 let mut acquisition = create_wgpu_host_acquisition();
-                acquisition.context = acquire_state.gpu.context.clone();
-                acquisition.device = acquire_state.gpu.device.clone();
-                acquisition.format =
-                    get_wgpu_texture_format_name(acquire_state.gpu.format).to_string();
+                acquisition.context = gpu.context.clone();
+                acquisition.device = gpu.device.clone();
+                acquisition.format = get_wgpu_texture_format_name(gpu.format).to_string();
                 acquisition.ownership = WgpuHostAcquisitionOwnership::Flight;
                 acquisition.surface = live_presentation_surface(acquire_state.clone());
                 Ok(acquisition)
@@ -877,12 +928,13 @@ fn create_wgpu_capability(state: &Arc<ProviderState>) -> HostWgpuCapability {
             future
         }),
         attach_surface: Arc::new(move |surface, attachment: &WgpuSurfaceAttachment| {
+            let gpu = attach_state.gpu.as_ref()?;
             if !attach_state.is_live()
                 || attach_state.created_thread != std::thread::current().id()
                 || !attach_state.is_our_surface(surface)
                 || !Arc::ptr_eq(&attachment.device.provider, &attach_state.provider)
-                || !Arc::ptr_eq(&attachment.device.handle, &attach_state.gpu.device.handle)
-                || get_wgpu_texture_format(&attachment.format) != Some(attach_state.gpu.format)
+                || !Arc::ptr_eq(&attachment.device.handle, &gpu.device.handle)
+                || get_wgpu_texture_format(&attachment.format) != Some(gpu.format)
             {
                 return None;
             }
@@ -890,12 +942,14 @@ fn create_wgpu_capability(state: &Arc<ProviderState>) -> HostWgpuCapability {
                 return None;
             }
             Some(WgpuSurfaceAttachResult {
-                context: attach_state.gpu.context.clone(),
+                context: gpu.context.clone(),
                 surface: live_presentation_surface(attach_state.clone()),
             })
         }),
         is_supported: Arc::new(move || {
-            support_state.alive.load(Ordering::Acquire) && support_state.is_live()
+            support_state.gpu.is_some()
+                && support_state.alive.load(Ordering::Acquire)
+                && support_state.is_live()
         }),
         release: Arc::new(|_acquisition| {}),
     };
@@ -1330,12 +1384,15 @@ fn create_host_for_window(
     // The source and native-window handles carry an identity token, never the window itself, so a
     // retained handle cannot keep the native window alive past destroy.
     let source_handle: Arc<dyn Any + Send + Sync> = Arc::new(WindowIdentity);
-    let native_gpu = create_native_gpu(
-        window.clone(),
-        options.power_preference,
-        options.transparent,
-    )?;
-    let adapter_info = native_gpu.adapter.get_info();
+    let native_gpu = match options.render_backend {
+        WinitHostRenderBackend::None => None,
+        WinitHostRenderBackend::Wgpu => Some(create_native_gpu(
+            window.clone(),
+            options.power_preference,
+            options.transparent,
+        )?),
+    };
+    let adapter_info = native_gpu.as_ref().map(|gpu| gpu.adapter.get_info());
     let size = window.inner_size();
     let window_id = window.id();
     #[cfg(target_os = "linux")]
@@ -1353,13 +1410,15 @@ fn create_host_for_window(
     }
     let created_thread = std::thread::current().id();
     let state = Arc::new_cyclic(|weak: &Weak<ProviderState>| {
-        let (gpu, surface) = create_gpu_resources(provider.clone(), native_gpu, weak.clone());
+        let (gpu, surface) = native_gpu
+            .map(|native| create_gpu_resources(provider.clone(), native, weak.clone()))
+            .unzip();
         return ProviderState {
             created_thread,
             provider: provider.clone(),
             window: RwLock::new(Some(window)),
             window_id,
-            surface: RwLock::new(Some(surface)),
+            surface: RwLock::new(surface),
             source_handle: source_handle.clone(),
             gpu,
             start: Instant::now(),
@@ -1446,9 +1505,16 @@ fn create_host_for_window(
         #[cfg(target_os = "linux")]
         pointer_constraint: Default::default(),
         render_target: std::cell::OnceCell::new(),
-        adapter_backend: adapter_info.backend.to_string(),
-        adapter_name: adapter_info.name,
-        software_adapter: adapter_info.device_type == wgpu::DeviceType::Cpu,
+        offscreen: std::cell::OnceCell::new(),
+        preference: options.power_preference,
+        adapter_backend: adapter_info
+            .as_ref()
+            .map(|info| info.backend.to_string())
+            .unwrap_or_default(),
+        software_adapter: adapter_info
+            .as_ref()
+            .is_some_and(|info| info.device_type == wgpu::DeviceType::Cpu),
+        adapter_name: adapter_info.map(|info| info.name).unwrap_or_default(),
         event_loop: shared.clone(),
         events,
         application: WinitApplication {
@@ -1506,6 +1572,7 @@ pub fn create_winit_host_options(
         frame: true,
         transparent: false,
         power_preference: WinitHostPowerPreference::None,
+        render_backend: WinitHostRenderBackend::Wgpu,
     };
 }
 
@@ -1606,20 +1673,23 @@ pub fn enable_winit_host_presented_frame_capture(host: &WinitHost) {
 /// across resizes and reconfiguration. Returns false if the live surface cannot support COPY_SRC.
 pub fn enable_winit_host_screen_copy(host: &WinitHost) -> bool {
     let state = &host.application.state;
+    let Some(gpu) = &state.gpu else {
+        return false;
+    };
     if state.created_thread != std::thread::current().id()
-        || !state.gpu.usages.contains(wgpu::TextureUsages::COPY_SRC)
+        || !gpu.usages.contains(wgpu::TextureUsages::COPY_SRC)
     {
         return false;
     }
     let Some(surface) = state.surface() else {
         return false;
     };
-    let mut configuration = state.gpu.configuration.lock().unwrap();
+    let mut configuration = gpu.configuration.lock().unwrap();
     if !configuration.usage.contains(wgpu::TextureUsages::COPY_SRC) {
         configuration.usage |= wgpu::TextureUsages::COPY_SRC;
-        surface.configure(&state.gpu.native.device, &configuration);
+        surface.configure(&gpu.native.device, &configuration);
     }
-    state.gpu.screen_copy_enabled.store(true, Ordering::Release);
+    gpu.screen_copy_enabled.store(true, Ordering::Release);
     return true;
 }
 
@@ -1844,15 +1914,10 @@ pub fn get_winit_host_shell_external_capability(host: &WinitHost) -> &HostShellE
 /// Returns the surface's configured composite alpha mode, including any platform fallback.
 pub fn get_winit_host_surface_alpha_mode(host: &WinitHost) -> &str {
     use wgpu::CompositeAlphaMode;
-    return match host
-        .application
-        .state
-        .gpu
-        .configuration
-        .lock()
-        .unwrap()
-        .alpha_mode
-    {
+    let Some(gpu) = &host.application.state.gpu else {
+        return "none";
+    };
+    return match gpu.configuration.lock().unwrap().alpha_mode {
         CompositeAlphaMode::Opaque => "opaque",
         CompositeAlphaMode::Inherit => "inherit",
         CompositeAlphaMode::PreMultiplied => "premultiplied",
@@ -1890,8 +1955,12 @@ pub fn get_winit_host_render_target(
     };
     require_creator_thread(host).ok()?;
     let capability = get_winit_host_wgpu_capability(host);
-    let device = get_winit_host_wgpu_device(host);
-    let format = host.application.state.gpu.format;
+    let Some(gpu) = &host.application.state.gpu else {
+        flight_host_platform_native::desktop::DesktopFeature::warn_no_presentation();
+        return None;
+    };
+    let device = &gpu.device;
+    let format = gpu.format;
     return Some(host.render_target.get_or_init(|| {
         let options = WgpuScreenRenderTargetOptions {
             format: Some(format),
@@ -1909,8 +1978,13 @@ pub fn get_winit_host_wgpu_capability(host: &WinitHost) -> &HostWgpuCapability {
 }
 
 /// Borrows the host-owned device used by render states and screen render targets.
-pub fn get_winit_host_wgpu_device(host: &WinitHost) -> &WgpuDevice {
-    return &host.application.state.gpu.device;
+pub fn get_winit_host_wgpu_device(host: &WinitHost) -> Option<&WgpuDevice> {
+    host.application
+        .state
+        .gpu
+        .as_ref()
+        .map(|gpu| &gpu.device)
+        .or_else(|| host.offscreen.get())
 }
 
 /// Borrows the filled window appearance capability.
@@ -2149,10 +2223,15 @@ pub fn read_winit_host_presented_frame(host: &WinitHost, timeout_ms: u32) -> Opt
         .map_async(wgpu::MapMode::Read, move |result| {
             *record.lock().unwrap() = Some(result.is_ok());
         });
-    let _ = state.gpu.native.device.poll(wgpu::PollType::Wait {
-        submission_index: None,
-        timeout: (timeout_ms != 0).then(|| Duration::from_millis(u64::from(timeout_ms))),
-    });
+    let _ = state
+        .gpu
+        .as_ref()?
+        .native
+        .device
+        .poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: (timeout_ms != 0).then(|| Duration::from_millis(u64::from(timeout_ms))),
+        });
     let mapped = settled.lock().unwrap().take() == Some(true);
     let bitmap = mapped.then(|| {
         let mut out = create_bitmap(width, height, None);
@@ -2264,6 +2343,7 @@ impl Default for WinitHostOptions {
             frame: true,
             transparent: false,
             power_preference: WinitHostPowerPreference::None,
+            render_backend: WinitHostRenderBackend::Wgpu,
         };
     }
 }
@@ -2390,13 +2470,13 @@ impl ProviderState {
     }
 
     fn configure_surface(&self, canvas: &WgpuCanvasConfiguration) -> bool {
-        let Some(surface) = self.surface() else {
+        let (Some(surface), Some(gpu)) = (self.surface(), &self.gpu) else {
             return false;
         };
-        let mut configuration = self.gpu.configuration.lock().unwrap();
-        configuration.usage = canvas.usage & self.gpu.usages;
-        if self.gpu.screen_copy_enabled.load(Ordering::Acquire) {
-            configuration.usage |= self.gpu.usages & wgpu::TextureUsages::COPY_SRC;
+        let mut configuration = gpu.configuration.lock().unwrap();
+        configuration.usage = canvas.usage & gpu.usages;
+        if gpu.screen_copy_enabled.load(Ordering::Acquire) {
+            configuration.usage |= gpu.usages & wgpu::TextureUsages::COPY_SRC;
         }
         configuration.format = canvas.format;
         configuration.width = canvas.width.max(1);
@@ -2410,11 +2490,11 @@ impl ProviderState {
     }
 
     fn configure_surface_alpha_mode(&self) -> bool {
-        let Some(surface) = self.surface() else {
+        let (Some(surface), Some(gpu)) = (self.surface(), &self.gpu) else {
             return false;
         };
-        let configuration = self.gpu.configuration.lock().unwrap();
-        surface.configure(&self.gpu.native.device, &configuration);
+        let configuration = gpu.configuration.lock().unwrap();
+        surface.configure(&gpu.native.device, &configuration);
         return true;
     }
 
@@ -2606,13 +2686,13 @@ impl ProviderState {
         if width == 0 || height == 0 {
             return;
         }
-        let Some(surface) = self.surface() else {
+        let (Some(surface), Some(gpu)) = (self.surface(), &self.gpu) else {
             return;
         };
-        let mut configuration = self.gpu.configuration.lock().unwrap();
+        let mut configuration = gpu.configuration.lock().unwrap();
         configuration.width = width;
         configuration.height = height;
-        surface.configure(&self.gpu.native.device, &configuration);
+        surface.configure(&gpu.native.device, &configuration);
     }
 
     fn refresh_fullscreen(&self) {
@@ -3308,7 +3388,7 @@ mod android_capabilities;
 /// Whether the live window was configured with a compositing alpha mode.
 pub fn is_winit_host_transparent(host: &WinitHost) -> bool {
     let state = &host.application.state;
-    state.alive.load(Ordering::Acquire) && state.gpu.transparent
+    state.alive.load(Ordering::Acquire) && state.gpu.as_ref().is_some_and(|gpu| gpu.transparent)
 }
 
 impl WinitHost {

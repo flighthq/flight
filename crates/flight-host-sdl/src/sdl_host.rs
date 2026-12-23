@@ -114,6 +114,8 @@ pub enum SdlHostRenderBackend {
     Gl,
     #[default]
     Wgpu,
+    /// The caller owns presentation. Create neither a GL context nor a WGPU surface.
+    None,
 }
 
 /// Options applied before the host creates its one native window.
@@ -1330,6 +1332,7 @@ fn create_sdl_window_host(
         builder.borderless();
     }
     match options.render_backend {
+        SdlHostRenderBackend::None => {}
         SdlHostRenderBackend::Gl => {
             builder.opengl();
         }
@@ -1432,6 +1435,7 @@ fn create_sdl_window_host(
             let token = create_sdl_gl_context_token(&provider);
             (Some(context), Some(token), get_graphics_reset_status, None)
         }
+        SdlHostRenderBackend::None => (None, None, None, None),
         SdlHostRenderBackend::Wgpu => (
             None,
             None,
@@ -2424,7 +2428,7 @@ pub fn force_sdl_host_gl_context_loss(host: &mut SdlHost) -> Result<(), SdlHostF
     if host.state.backend != SdlHostRenderBackend::Gl {
         return Err(failure(
             SdlHostFailureKind::GlContext,
-            "this SDL host selected the wgpu backend",
+            "this SDL host has no GL context",
         ));
     }
     if !host.state.alive.load(Ordering::Acquire) {
@@ -2668,6 +2672,10 @@ pub fn get_sdl_host_render_target(host: &SdlHost) -> Option<&flight_render_wgpu:
         WgpuRenderTarget, WgpuScreenRenderTargetOptions, create_wgpu_screen_render_target,
     };
     require_creator_thread(host).ok()?;
+    if host.state.backend == SdlHostRenderBackend::None {
+        flight_host_platform_native::desktop::DesktopFeature::warn_no_presentation();
+        return None;
+    }
     let capability = get_sdl_host_wgpu_capability(host)?;
     let device = get_sdl_host_wgpu_device(host)?;
     let format = get_sdl_host_wgpu_format(host)?;
@@ -2847,7 +2855,7 @@ pub fn make_sdl_host_gl_context_current(host: &SdlHost) -> Result<(), SdlHostFai
     if host.state.backend != SdlHostRenderBackend::Gl {
         return Err(failure(
             SdlHostFailureKind::GlContext,
-            "this SDL host selected the wgpu backend",
+            "this SDL host has no GL context",
         ));
     }
     if host.state.gl_lost.load(Ordering::Acquire) {
@@ -2904,10 +2912,17 @@ fn is_touch_generated_mouse(device: u32) -> bool {
 /// Swaps the GL window buffers on the creator thread.
 pub fn present_sdl_host_gl(host: &SdlHost) -> Result<(), SdlHostFailure> {
     require_creator_thread(host)?;
+    if host.state.backend == SdlHostRenderBackend::None {
+        flight_host_platform_native::desktop::DesktopFeature::warn_no_presentation();
+        return Err(failure(
+            SdlHostFailureKind::GlContext,
+            "this SDL window has no renderer",
+        ));
+    }
     if host.state.backend != SdlHostRenderBackend::Gl {
         return Err(failure(
             SdlHostFailureKind::GlContext,
-            "this SDL host selected the wgpu backend",
+            "this SDL host has no GL context",
         ));
     }
     poll_sdl_host_gl_context_loss(host);

@@ -30,6 +30,7 @@ fn main() {
         frame: true,
         transparent: false,
         power_preference: WinitHostPowerPreference::None,
+        render_backend: flight_host_winit::WinitHostRenderBackend::Wgpu,
     })
     .unwrap_or_else(|failure| panic!("{}", explain_winit_host_failure(&failure)));
 

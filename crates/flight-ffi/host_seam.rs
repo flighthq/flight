@@ -797,6 +797,8 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_is_sdl_host_pointer_lock_pending",
     "flight_is_sdl_host_transparent",
     "flight_set_sdl_host_options_transparent",
+    "flight_set_sdl_host_options_render_backend",
+    "flight_create_sdl_native_window_from_options",
     "flight_create_sdl_native_wgpu_window_with_transparency",
     "flight_get_sdl_host_app_path_capability",
     "flight_get_sdl_host_power_capabilities",
@@ -3714,7 +3716,7 @@ pub unsafe extern "C" fn flight_set_sdl_host_options_stencil(options: *mut fligh
     HostWrapper {
         name: "flight_create_sdl_host",
         surface: true,
-        source: r#"#[doc = "flight-ffi contract|Creates the process's SDL host on the calling thread with the selected GL or WGPU backend. GL creation makes its context current and initializes Flight drawing. Returns an opaque host handle, or NULL when SDL, its window or the backend fails or another SDL host is live; flight_explain_sdl_host_failure says why. NULL options take an 800x600 visible window. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
+        source: r#"#[doc = "flight-ffi contract|Creates the process's SDL host on the calling thread with the selected GL, WGPU or no-renderer backend. GL creation makes its context current and initializes Flight drawing. Returns an opaque host handle, or NULL when SDL, its window or the backend fails or another SDL host is live; flight_explain_sdl_host_failure says why. NULL options take an 800x600 visible window. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
 #[doc = "flight-ffi ownership|owned-return|flight_destroy_sdl_host|FfiSdlGlHostHandle"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_sdl_host(options: *const flight_host_sdl::SdlHostOptions) -> *mut FfiSdlGlHostHandle {
@@ -3987,6 +3989,14 @@ pub unsafe extern "C" fn flight_is_sdl_host_gl_context_current(host: *mut FfiGlC
         source: r#"#[doc = "flight-ffi contract|Swaps the host window's GL buffers, showing what was drawn to its screen target. Returns false for a refused host or when SDL fails. SDL GL host calls must come from the thread that created the host, with its GL context current there (flight_make_sdl_host_gl_context_current); on any other thread every handle is refused. A Rust panic is contained and returns the failure value."]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_present_sdl_host_gl(host: *mut FfiGlContextHandle) -> bool {
+    if let Some(owner) = ffi_find_sdl_wgpu_compat(host.addr()) {
+        if let Some(Err(failure)) = ffi_with_sdl_wgpu_compat_host(owner, |host| {
+            Some(flight_host_sdl::present_sdl_host_gl(host))
+        }) {
+            ffi_record_sdl_gl_failure(flight_host_sdl::explain_sdl_host_failure(&failure));
+        }
+        return false;
+    }
     let presented = ffi_with_ready_sdl_gl_host(host, |entry| {
         return ffi_with_sdl_gl_host(entry, |host| {
             return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| return flight_host_sdl::present_sdl_host_gl(host))).ok();
