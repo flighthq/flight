@@ -826,9 +826,51 @@ Recorded, not approved: drag and drop with actions (enter, over, leave, drop wit
 data by type, drag out). Neither windowing library provides it, so it means speaking the platform
 protocol directly; it needs an owner decision.
 
+## V. Sixth audit: windows without a renderer, a waiting pump, winit window handles (approved 2026-12-23)
+
+All three apply to both desktop hosts, in Rust and from C, with a strict C proof each.
+
+### V1. A window Flight does not draw to
+
+A host window that Flight shows, sizes and delivers input for, with no GL context and no WGPU
+presentation surface, so the application can draw to it through its own graphics API. Some drivers
+refuse a second presenter on one window, so "create it and ignore it" is not a substitute.
+
+- One shape on both hosts: the host options' render backend gains a "none" choice. Not a backend enum
+  on one host and a boolean on the other.
+- Every other window capability stays: input, size, display scale, cursor, fullscreen, platform
+  handles.
+- Flight's renderers and presentation are unavailable on such a window. That is a support query
+  answering plainly, and a guard warning on an attempt to present; never a panic and never a silent
+  no-op.
+- The winit host keeps no device for such a window unless asked; a device for offscreen work is a
+  separate, explicit request.
+
+### V2. A pump that waits, and a wake from any thread
+
+The pumps never block, so a consumer that drives its own frames can only sleep in short slices and
+poll, which measured hundreds of wake-ups a second while idle.
+
+- A pump that waits up to a timeout for the first event when none is queued, then queues what came
+  exactly as the non-blocking pump does. Zero timeout is the existing pump.
+- A wake handle, creatable from the host and usable from any thread, that ends the wait early. Waking
+  with no wait in progress makes the next wait return at once, once.
+- The wake is a plain value with explicit teardown; it reports false once its loop is gone.
+- Both hosts. The SDL host provides it too, so no consumer calls the windowing library directly for
+  it.
+- Proof: an idle loop at one frame a second wakes a handful of times a second, not hundreds; input
+  and a cross-thread wake each end the wait within a frame.
+
+### V3. Platform handles for a winit host's window
+
+The SDL host lends its native window, which the existing descriptor call turns into display and
+window handles. The winit host has no equivalent. Add it, returning the same descriptor, so one C
+path serves both hosts. Confirm the SDL GL host route is reachable from C as well and fix it if not.
+
 ## Order
 
-A to T are closed except P5's two open questions. U: U2 and U3 first (defects), U5, then U1, then U4.
+A to U are closed except P5's two open questions and the U follow-ups in status. V: V3, then V2, then
+V1.
 
 ## Acceptance
 
