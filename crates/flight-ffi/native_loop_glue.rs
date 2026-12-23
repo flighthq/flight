@@ -367,6 +367,7 @@ pub unsafe extern "C" fn flight_pump_native_event_loop(
 #[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
 #[doc = "flight-ffi contract|Waits at most timeout_ms for the first event and then pumps every open window once. Zero polls. Returns the same status as flight_pump_native_event_loop."]
 #[doc = "flight-ffi nullable|out_exit_code"]
+#[doc = "flight-ffi lowering|param|out_exit_code|out-values|out_exit_code"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_pump_native_event_loop_timeout(
     event_loop: *mut FfiNativeEventLoopHandle,

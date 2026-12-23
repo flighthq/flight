@@ -794,6 +794,7 @@ pub unsafe extern "C" fn flight_pump_winit_host(
 #[doc = "flight-ffi section|FLIGHT_HOST_WINIT"]
 #[doc = "flight-ffi contract|Wait up to timeout_ms for the first event, then pump as flight_pump_winit_host. Zero polls. A native wake interrupts the wait."]
 #[doc = "flight-ffi nullable|out_exit_code"]
+#[doc = "flight-ffi lowering|param|out_exit_code|out-values|out_exit_code"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_pump_winit_host_timeout(
     host: *mut FfiWinitHostHandle,

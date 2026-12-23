@@ -3791,6 +3791,7 @@ pub unsafe extern "C" fn flight_pump_sdl_host(host: *mut FfiGlContextHandle, exi
         surface: true,
         source: r#"#[doc = "flight-ffi contract|Wait up to timeout_ms for the first event, then pump as flight_pump_sdl_host. Zero polls. A native wake interrupts the wait."]
 #[doc = "flight-ffi nullable|exit_code"]
+#[doc = "flight-ffi lowering|param|exit_code|out-values|exit_code"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_pump_sdl_host_timeout(host: *mut FfiGlContextHandle, timeout_ms: u32, exit_code: *mut i32) -> i32 {
     if ffi_is_sdl_host_run_active(host.addr()) {
