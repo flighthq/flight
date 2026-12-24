@@ -57,7 +57,9 @@ beforeAll(async () => {
   writeFileSync(join(workspace, 'README.md'), '# Flight\n');
   writeFileSync(join(workspace, 'LICENSE.md'), 'Stand-in license text\n');
   for (const name of ['existing', 'fresh']) {
-    mkdirSync(join(workspace, 'packages', name), { recursive: true });
+    mkdirSync(join(workspace, 'packages', name, 'dist'), { recursive: true });
+    // The publisher refuses a package whose dist was never built, so each stand-in carries one built file.
+    writeFileSync(join(workspace, 'packages', name, 'dist', 'index.js'), 'export {};\n');
     writeFileSync(
       join(workspace, 'packages', name, 'package.json'),
       `${JSON.stringify(
