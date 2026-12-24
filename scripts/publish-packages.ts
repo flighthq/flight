@@ -223,15 +223,19 @@ const candidates = manifests.filter(({ pkg }) => {
   return true;
 });
 
-// Checked across the whole graph before anything uploads: a package whose dist imports a file that was
-// never built cannot load, and stopping midway would leave the locked graph half published.
+// Checked across the whole graph before anything uploads: a consumer cannot resolve these imports, and
+// stopping midway would leave the locked graph half published.
+const exportsByPackage = new Map(workspaceManifests.map((m) => [m.pkg.name, m.pkg.exports]));
 const unresolvedImports = candidates.flatMap(({ dir, pkg }) =>
-  getUnresolvedDistImports(dir).map((entry) => `${pkg.name}: ${entry}`),
+  getUnresolvedDistImports(dir, exportsByPackage).map((entry) => `${pkg.name}: ${entry}`),
 );
 if (unresolvedImports.length > 0) {
-  console.error(`[publish] ${unresolvedImports.length} import(s) name no built file; nothing was published:`);
+  console.error(
+    `[publish] ${unresolvedImports.length} import(s) in dist cannot be resolved by a consumer; nothing was published:`,
+  );
   for (const entry of unresolvedImports) console.error(`[publish]   ${entry}`);
-  console.error('[publish] run `npm run build:wasm && npm run build`, then retry with --no-build.');
+  console.error('[publish] a missing file needs `npm run build:wasm && npm run build`, then a retry with --no-build;');
+  console.error('[publish] a path no package exports needs an explicit type annotation where it is declared.');
   process.exit(1);
 }
 

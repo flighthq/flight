@@ -41,10 +41,11 @@ describe('package publish artifacts', () => {
     expect(readme).not.toContain('/contract');
   });
 
-  it('names each dist import that no built file satisfies', () => {
+  it('names each dist import that a consumer could not resolve', () => {
     const packageDir = mkdtempSync(join(tmpdir(), 'flight-dist-imports-'));
+    const lanes = new Map([['@flighthq/other', { '.': './dist/index.js', './contract': './dist/contract.js' }]]);
     try {
-      expect(getUnresolvedDistImports(packageDir)).toEqual(['dist (not built)']);
+      expect(getUnresolvedDistImports(packageDir, lanes)).toEqual(['dist (not built)']);
       mkdirSync(join(packageDir, 'dist', 'wasm'), { recursive: true });
       const write = (path: string, text: string) => writeFileSync(join(packageDir, 'dist', path), text);
       write('wasm/bytes.js', 'export const bytes = 1;\n');
@@ -53,9 +54,12 @@ describe('package publish artifacts', () => {
         "// import './comment.js';\nimport { x } from 'external';\nimport {\n  a,\n} from './wasm/glue.js';\nexport * from './wasm/bytes.js';\n",
       );
       write('index.test.js', "import './testOnly.js';\n");
-      expect(getUnresolvedDistImports(packageDir)).toEqual(['dist/index.js -> ./wasm/glue.js']);
+      expect(getUnresolvedDistImports(packageDir, lanes)).toEqual(['dist/index.js -> ./wasm/glue.js']);
       write('wasm/glue.js', "import '../index.js';\n");
-      expect(getUnresolvedDistImports(packageDir)).toEqual([]);
+      write('index.d.ts', 'export declare const a: import("@flighthq/other/contract").A;\n');
+      expect(getUnresolvedDistImports(packageDir, lanes)).toEqual([]);
+      write('index.d.ts', 'export declare const a: import("@flighthq/other/types.ts").A;\n');
+      expect(getUnresolvedDistImports(packageDir, lanes)).toEqual(['dist/index.d.ts -> @flighthq/other/types.ts']);
     } finally {
       rmSync(packageDir, { recursive: true, force: true });
     }

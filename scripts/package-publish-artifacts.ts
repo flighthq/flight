@@ -104,23 +104,36 @@ export function getPublishedPackageArtifacts(options: Readonly<PublishArtifactOp
 }
 
 /**
- * Lists the relative imports in a built package's dist that name no file, as `<module> -> <specifier>`.
- * npm packs such a package without complaint, and it then fails on the consumer's first import.
+ * Lists the imports in a built package's dist that a consumer cannot resolve, as `<module> -> <specifier>`:
+ * a relative import that names no file, or a Flight import outside the lanes its package exports. npm
+ * packs both without complaint. The first fails on import; the second reaches a declaration when the
+ * compiler prints an inferred type, and a consumer that skips library checks silently gets `any`.
  * Compiled tests are skipped because no tarball carries them.
  */
-export function getUnresolvedDistImports(packageDir: string): string[] {
+export function getUnresolvedDistImports(
+  packageDir: string,
+  exportsByPackage: ReadonlyMap<string, PackageExport | undefined>,
+): string[] {
   const dist = join(packageDir, 'dist');
   if (!existsSync(dist)) return ['dist (not built)'];
-  const unresolved: string[] = [];
+  const unresolved = new Set<string>();
   for (const path of readdirSync(dist, { recursive: true, encoding: 'utf8' }).sort()) {
-    if (!path.endsWith('.js') || path.endsWith('.test.js')) continue;
-    // Statements the compiler emits start a line; an import inside a comment does not.
-    for (const match of readFileSync(join(dist, path), 'utf8').matchAll(RELATIVE_IMPORT)) {
-      const specifier = match[1]!;
-      if (!existsSync(join(dist, dirname(path), specifier))) unresolved.push(`dist/${path} -> ${specifier}`);
+    if (!/\.(?:js|d\.ts)$/u.test(path) || path.includes('.test.')) continue;
+    const text = readFileSync(join(dist, path), 'utf8');
+    if (path.endsWith('.js')) {
+      // Statements the compiler emits start a line; an import inside a comment does not.
+      for (const [, specifier] of text.matchAll(RELATIVE_IMPORT)) {
+        if (!existsSync(join(dist, dirname(path), specifier!))) unresolved.add(`dist/${path} -> ${specifier}`);
+      }
+    }
+    for (const [, name, subpath] of text.matchAll(FLIGHT_SUBPATH_IMPORT)) {
+      const lanes = exportsByPackage.get(name!);
+      if (typeof lanes !== 'object' || lanes === null || !(`.${subpath}` in lanes)) {
+        unresolved.add(`dist/${path} -> ${name}${subpath}`);
+      }
     }
   }
-  return unresolved;
+  return [...unresolved];
 }
 
 function exportTargets(value: PackageExport | undefined): string[] {
@@ -182,3 +195,4 @@ export async function withTemporaryPublishArtifacts<T>(
 }
 
 const RELATIVE_IMPORT = /^(?:import|export|\})[^'"\n]*['"](\.{1,2}\/[^'"]+)['"]/gmu;
+const FLIGHT_SUBPATH_IMPORT = /(?:from|import)\s*\(?\s*['"](@flighthq\/[^/'"]+)(\/[^'"]+)['"]/gu;
