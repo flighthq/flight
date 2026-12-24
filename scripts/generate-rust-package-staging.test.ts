@@ -1550,7 +1550,7 @@ export function ordinaryBytes(): number[] {
     const run = await generateWhileScanning();
 
     expect(run.code).not.toBe(0);
-    expect(run.stderr).toContain('must designate an exact Rust `&mut [f32]` parameter');
+    expect(run.stderr).toContain('must designate an exact Rust `&mut [f32]` or owned `Box<[f32]>` parameter');
     writeFileSync(
       join(crateRoot, 'src', 'lib.rs'),
       '//! flight-compiler: target-native\npub mod contract;\nmod native_target;\nmod types;\nmod value;\n',

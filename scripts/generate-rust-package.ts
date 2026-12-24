@@ -1684,22 +1684,25 @@ function collectContractTypeScriptSymbols(path: string): Map<string, ContractSym
   const symbols = new Map<string, ContractSymbol>();
   const visited = new Set<string>();
 
-  function visit(currentPath: string): void {
-    if (visited.has(currentPath)) return;
-    visited.add(currentPath);
+  // `typeOnly` follows an `export type *`, which carries a module's types and none of its values.
+  function visit(currentPath: string, typeOnly: boolean): void {
+    const visitKey = `${typeOnly ? 'type' : 'value'}:${currentPath}`;
+    if (visited.has(visitKey)) return;
+    visited.add(visitKey);
     const typescript = readFileSync(currentPath, 'utf8');
     const stringUnions = collectTypeScriptStringUnions(typescript);
     const nullableCallableReturns = collectTypeScriptNullableCallableReturns(typescript);
     const nullableFields = collectTypeScriptNullableOptionFields(typescript);
     const referencedTypes = collectTypeScriptReferencedTypes(typescript);
     for (const [name, owner] of collectTypeScriptExportSymbols(typescript)) {
+      if (typeOnly && !owner.hasType) continue;
       const existing = symbols.get(name) ?? {
         hasType: false,
         hasValue: false,
         isClass: false,
       };
       existing.hasType ||= owner.hasType;
-      existing.hasValue ||= owner.hasValue;
+      existing.hasValue ||= owner.hasValue && !typeOnly;
       existing.isClass ||= owner.isClass;
       const values = stringUnions.get(name);
       if (values !== undefined) {
@@ -1722,14 +1725,30 @@ function collectContractTypeScriptSymbols(path: string): Map<string, ContractSym
       }
       symbols.set(name, existing);
     }
-    for (const match of typescript.matchAll(/^export\s+\*\s+from\s+['"](\.[^'"]+)['"];?/gm)) {
-      const specifier = match[1];
+    for (const match of typescript.matchAll(/^export\s+(type\s+)?\*\s+from\s+['"](\.[^'"]+)['"];?/gm)) {
+      const specifier = match[2];
       const resolved = resolve(dirname(currentPath), specifier);
-      visit(existsSync(resolved) ? resolved : `${resolved}.ts`);
+      visit(existsSync(resolved) ? resolved : `${resolved}.ts`, typeOnly || match[1] !== undefined);
+    }
+    // A named re-export (a package's acyclic `contract.<name>-types.ts` entry) carries the facts of the
+    // declaration it names. Without them a string union reads as an enum the generated module cannot reference.
+    for (const match of typescript.matchAll(/^export\s+type\s+\{([^}]*)\}\s+from\s+['"](\.[^'"]+)['"];?/gm)) {
+      const resolved = resolve(dirname(currentPath), match[2]);
+      const owners = collectContractTypeScriptSymbols(existsSync(resolved) ? resolved : `${resolved}.ts`);
+      for (const item of match[1].split(',')) {
+        const [imported, exported = imported] = item.trim().split(/\s+as\s+/);
+        const owner = owners.get(imported);
+        const symbol = symbols.get(exported);
+        if (owner === undefined || symbol === undefined) continue;
+        symbol.nullableCallableReturn ||= owner.nullableCallableReturn;
+        symbol.nullableFields ??= owner.nullableFields;
+        symbol.referencedTypes ??= owner.referencedTypes;
+        symbol.stringUnionValues ??= owner.stringUnionValues;
+      }
     }
   }
 
-  visit(path);
+  visit(path, false);
   return symbols;
 }
 
