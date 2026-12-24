@@ -124,7 +124,18 @@ describe('release validation workflow contract', () => {
     const npmIndex = runs.indexOf('npm ci');
     expect(haxe.steps.some((step) => step.uses === 'actions/setup-node@v5')).toBe(true);
     expect(npmIndex).toBeGreaterThan(-1);
-    expect(runs.indexOf('bash scripts/check-haxe-bindings.sh --all-host-sections')).toBeGreaterThan(npmIndex);
+    expect(runs.indexOf('bash scripts/check-haxe-bindings.sh --all-host-sections --cpp-link')).toBeGreaterThan(
+      npmIndex,
+    );
+  });
+
+  it('compiles and links the hxcpp bindings with a pinned hxcpp, since a type-check cannot see a C++ carrier error', () => {
+    const runs: string[] = read('release-validation.yml').jobs.haxe.steps.map((step) => step.run ?? '');
+    const install = runs.findIndex((run) => run.includes('haxelib install hxcpp'));
+    const check = runs.indexOf('bash scripts/check-haxe-bindings.sh --all-host-sections --cpp-link');
+    expect(runs[install]).toContain('haxelib install hxcpp 4.3.2');
+    expect(install).toBeGreaterThan(-1);
+    expect(check).toBeGreaterThan(install);
   });
 
   it('installs one shared native package list in CI and release validation, XTest included', () => {

@@ -7,7 +7,9 @@ name: Release validation
 #   1. The C SDK archive on Linux, macOS and Windows: build, strict C proofs against its header, and on
 #      Linux a C program linked and run from the unpacked archive in a container with no Rust toolchain.
 #   2. Haxe binding generation and type-checking over the whole C surface, every host section, on both
-#      native targets (HashLink and hxcpp) and the JavaScript lane.
+#      native targets (HashLink and hxcpp) and the JavaScript lane; then the hxcpp bindings compiled to
+#      C++ and linked against the built library, every native facade and record accessor called once,
+#      which a Haxe type-check cannot stand in for.
 #
 # A check of something built ON the library belongs here, never in CI: a development build that cannot be
 # archived on one platform harms nobody, a release that cannot is one that has to be cut again. When this
@@ -187,8 +189,14 @@ jobs:
           node-version: 22
           cache: 'npm'
       - run: npm ci
-      - name: Generate and type-check every host section
-        run: bash scripts/check-haxe-bindings.sh --all-host-sections
+      # Pinned, so a new hxcpp cannot change what the C++ compile accepts between two runs.
+      - name: Install hxcpp
+        run: |
+          mkdir -p "$HOME/haxelib"
+          haxelib setup "$HOME/haxelib"
+          haxelib install hxcpp 4.3.2 --quiet
+      - name: Generate, type-check, and compile and link every host section with hxcpp
+        run: bash scripts/check-haxe-bindings.sh --all-host-sections --cpp-link
 
   # The verdict, recorded on the validated commit. A run cancelled or broken before its checks finished is
   # recorded as error, which a nightly run validates again; a failed check is final until a manual run.

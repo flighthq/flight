@@ -5,12 +5,16 @@ set -euo pipefail
 #
 # Generates into a temp directory, then runs haxe --no-output for HL, cpp, and JS.
 #
-# Usage: scripts/check-haxe-bindings.sh [--features <cargo-features> | --all-host-sections]
+# Usage: scripts/check-haxe-bindings.sh [--features <cargo-features> | --all-host-sections] [--cpp-link]
 #
 # With no argument the stock library (no host sections) is generated. `--all-host-sections`
 # enables the flight-ffi features below and then requires every guard flight-bindgen declares in
 # HOST_SECTION_GUARDS to have been written, so a guard no listed feature reaches fails the check
 # instead of going unchecked.
+#
+# `--cpp-link` then compiles the same bindings to C++ with hxcpp and links them against the built
+# library (scripts/check-haxe-cpp-link.sh), which catches what a type-check cannot: an hxcpp carrier
+# that unifies in Haxe but is a C++ error. It needs hxcpp installed for haxelib.
 
 # Together these enable every header section guard on Linux; the platform codec hosts load their
 # frameworks at run time and build everywhere.
@@ -23,13 +27,18 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 
 GENERATE_ARGS=()
 REQUIRE_ALL_HOST_SECTIONS=false
+CPP_LINK=false
+if [ $# -gt 0 ] && [ "${!#}" = --cpp-link ]; then
+    CPP_LINK=true
+    set -- "${@:1:$#-1}"
+fi
 if [ $# -eq 1 ] && [ "$1" = --all-host-sections ]; then
     GENERATE_ARGS=(--features "$ALL_HOST_SECTION_FEATURES")
     REQUIRE_ALL_HOST_SECTIONS=true
 elif [ $# -eq 2 ] && [ "$1" = --features ] && [ -n "$2" ]; then
     GENERATE_ARGS=(--features "$2")
 elif [ $# -ne 0 ]; then
-    echo "Usage: $0 [--features <cargo-features> | --all-host-sections]" >&2
+    echo "Usage: $0 [--features <cargo-features> | --all-host-sections] [--cpp-link]" >&2
     exit 1
 fi
 
@@ -128,3 +137,7 @@ for target in hl cpp; do
 done
 
 echo "==> All Haxe targets type-check passed."
+
+if [ "$CPP_LINK" = true ]; then
+    "$SCRIPT_DIR/check-haxe-cpp-link.sh" "$WORK_DIR/haxe" "${GENERATE_ARGS[@]}"
+fi
