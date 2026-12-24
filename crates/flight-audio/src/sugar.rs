@@ -4,6 +4,8 @@
 //! public free-function contract; this module contains no independent audio behavior.
 
 #![cfg_attr(not(feature = "object-api"), allow(unused_imports))]
+use std::sync::Arc;
+
 use flight_buffer::Blob;
 use flight_entity::{Float32Array, Ref, Uint8Array, Unknown};
 use flight_net::{HostNetCapability, NetState};
