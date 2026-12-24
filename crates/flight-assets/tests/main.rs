@@ -1,5 +1,4 @@
 mod common;
-#[path = "../../flight-loader/tests/mock_host.rs"]
 mod mock_host;
 
 #[path = "asset_library_test.rs"]

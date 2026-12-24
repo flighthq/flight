@@ -246,12 +246,12 @@ fn read_verified_vector_file(name: &str) -> Option<Vec<u8>> {
     return Some(bytes);
 }
 
-/// `FLIGHT_VIDEO_VECTORS_DIR`, or the repository's gitignored `.cache/fixtures/video-vectors`.
+/// `FLIGHT_VIDEO_VECTORS_DIR`, or the crate-local `target/fixtures/video-vectors`.
 fn get_video_vector_directory() -> PathBuf {
     if let Some(directory) = std::env::var_os("FLIGHT_VIDEO_VECTORS_DIR") {
         return PathBuf::from(directory);
     }
-    return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/fixtures/video-vectors");
+    return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/fixtures/video-vectors");
 }
 
 pub(crate) fn write_ivf(

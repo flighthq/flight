@@ -212,7 +212,7 @@ fn read_verified_stream_file(name: &str) -> Option<Vec<u8>> {
         .map(|(_, hash)| *hash)
         .unwrap_or_else(|| panic!("{name} has no recorded sha256"));
     let directory = std::env::var_os("FLIGHT_VIDEO_VECTORS_DIR").map_or_else(
-        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/fixtures/video-vectors"),
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/fixtures/video-vectors"),
         PathBuf::from,
     );
     let path = directory.join(name);

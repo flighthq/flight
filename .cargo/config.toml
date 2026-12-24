@@ -1,0 +1,3 @@
+[env]
+# Share optional video vectors in the workspace. Published tests default to a crate-local cache.
+FLIGHT_VIDEO_VECTORS_DIR = { value = ".cache/fixtures/video-vectors", relative = true }

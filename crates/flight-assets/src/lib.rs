@@ -8,7 +8,7 @@ mod sugar;
 mod types;
 
 #[cfg(test)]
-#[path = "../../flight-loader/tests/mock_host.rs"]
+#[path = "../tests/mock_host.rs"]
 mod test_host;
 
 pub mod contract;
