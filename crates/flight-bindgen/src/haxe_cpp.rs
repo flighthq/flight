@@ -192,16 +192,21 @@ fn emit_type_file(
     }
 
     if !fields.is_empty() {
-        emit_ffi_class(&mut output, ty, &fields);
+        emit_ffi_class(&mut output, ty, &fields, ffi_surface);
         writeln!(output).unwrap();
     }
 
     writeln!(output, "abstract {ty}(cpp.Star<cpp.Void>) {{").unwrap();
 
+    let snake = to_snake_case(ty);
     for (field, access) in &fields {
         let haxe_ty = scalar_to_haxe(&field.ty);
         let haxe_name = to_camel_case(&field.name);
         let ffi_class = format!("{ty}_Ffi");
+        let getter_self =
+            get_accessor_self(&format!("flight_get_{snake}_{}", field.name), ffi_surface).1;
+        let setter_self =
+            get_accessor_self(&format!("flight_set_{snake}_{}", field.name), ffi_surface).1;
 
         writeln!(
             output,
@@ -213,7 +218,7 @@ fn emit_type_file(
             writeln!(output).unwrap();
             writeln!(
                 output,
-                "\tinline function get_{haxe_name}():{haxe_ty} return {ffi_class}.get_{haxe_name}(this);"
+                "\tinline function get_{haxe_name}():{haxe_ty} return {ffi_class}.get_{haxe_name}({getter_self});"
             )
             .unwrap();
         }
@@ -221,7 +226,7 @@ fn emit_type_file(
             writeln!(output).unwrap();
             writeln!(
                 output,
-                "\tinline function set_{haxe_name}(value:{haxe_ty}):{haxe_ty} {{ {ffi_class}.set_{haxe_name}(this, value); return value; }}"
+                "\tinline function set_{haxe_name}(value:{haxe_ty}):{haxe_ty} {{ {ffi_class}.set_{haxe_name}({setter_self}, value); return value; }}"
             )
             .unwrap();
         }
@@ -239,7 +244,31 @@ fn emit_type_file(
     output
 }
 
-fn emit_ffi_class(output: &mut String, ty: &str, fields: &[(&StructField, FieldAccess)]) {
+// The record a field accessor reads or writes, as its C symbol declares it: the extern carrier, and the
+// argument the abstract (an untyped handle) passes for it. A typed record pointer keeps its type, and
+// the handle is converted with an explicit C++ cast, which is the only conversion C++ allows from
+// `void *`.
+fn get_accessor_self(symbol: &str, ffi_surface: Option<&FfiSurface>) -> (String, String) {
+    let c_self = ffi_surface
+        .and_then(|surface| surface.c.get(symbol))
+        .and_then(|signature| signature.params.first());
+    if let Some(c_self) = c_self
+        && let Some(carrier) = crate::raw_extern::cpp_typed_param_carrier(c_self)
+    {
+        return (
+            carrier,
+            format!("untyped __cpp__(\"({c_self}){{0}}\", this)"),
+        );
+    }
+    return ("cpp.Star<cpp.Void>".to_string(), "this".to_string());
+}
+
+fn emit_ffi_class(
+    output: &mut String,
+    ty: &str,
+    fields: &[(&StructField, FieldAccess)],
+    ffi_surface: Option<&FfiSurface>,
+) {
     let snake = to_snake_case(ty);
     writeln!(output, "private extern class {ty}_Ffi {{").unwrap();
     for (field, access) in fields {
@@ -249,16 +278,18 @@ fn emit_ffi_class(output: &mut String, ty: &str, fields: &[(&StructField, FieldA
         let setter_ffi = format!("flight_set_{snake}_{}", field.name);
 
         if access.get {
+            let ptr = get_accessor_self(&getter_ffi, ffi_surface).0;
             writeln!(
                 output,
-                "\t@:native(\"{getter_ffi}\") static function get_{haxe_name}(ptr:cpp.Star<cpp.Void>):{haxe_ty};"
+                "\t@:native(\"{getter_ffi}\") static function get_{haxe_name}(ptr:{ptr}):{haxe_ty};"
             )
             .unwrap();
         }
         if access.set {
+            let ptr = get_accessor_self(&setter_ffi, ffi_surface).0;
             writeln!(
                 output,
-                "\t@:native(\"{setter_ffi}\") static function set_{haxe_name}(ptr:cpp.Star<cpp.Void>, value:{haxe_ty}):{haxe_ty};"
+                "\t@:native(\"{setter_ffi}\") static function set_{haxe_name}(ptr:{ptr}, value:{haxe_ty}):{haxe_ty};"
             )
             .unwrap();
         }
@@ -281,7 +312,7 @@ fn emit_methods(
         if function_has_native_node(tm.func, ffi_surface) {
             continue;
         }
-        if let Some(method) = emit_one_method(ty, tm) {
+        if let Some(method) = emit_one_method(ty, tm, ffi_surface) {
             let method_name = derive_method_name(&tm.func.name, ty).unwrap_or_default();
             if seen_names.insert(method_name) {
                 out.push(method);
@@ -291,7 +322,11 @@ fn emit_methods(
     out
 }
 
-fn emit_one_method(ty: &str, tm: &TypeMethod<'_>) -> Option<String> {
+fn emit_one_method(
+    ty: &str,
+    tm: &TypeMethod<'_>,
+    ffi_surface: Option<&FfiSurface>,
+) -> Option<String> {
     let func = tm.func;
     let method_name = derive_method_name(&func.name, ty)?;
     let haxe_fn_name = to_camel_case(&func.name);
@@ -335,6 +370,44 @@ fn emit_one_method(ty: &str, tm: &TypeMethod<'_>) -> Option<String> {
                     method_params.push(format!("{pname}:{haxe_ty}"));
                     call_args.push(pname);
                 }
+            }
+        }
+    }
+
+    // Each call argument reaches the described extern at its own position. Where that extern takes a
+    // typed pointer, the method takes the same carrier, and a typed record `this` (an untyped handle) is
+    // converted with an explicit C++ cast: C++ converts no `void *` to a typed pointer implicitly.
+    let c_params = ffi_surface
+        .and_then(|surface| surface.c.get(&format!("flight_{}", func.name)))
+        .map(|signature| signature.params.clone());
+    if let Some(typed) = ffi_surface.and_then(|surface| get_facade_cpp_types(func, surface)) {
+        for (index, (arg, carrier)) in call_args.iter_mut().zip(typed).enumerate() {
+            let Some(carrier) = carrier else {
+                continue;
+            };
+            if arg == "cast this" {
+                if let Some(c_self) = c_params.as_ref().and_then(|params| params.get(index)) {
+                    *arg = format!("untyped __cpp__(\"({c_self}){{0}}\", this)");
+                }
+                continue;
+            }
+            let untyped = format!("{arg}:cpp.Star<cpp.Void>");
+            if let Some(param) = method_params.iter_mut().find(|param| **param == untyped) {
+                *param = format!("{arg}:{carrier}");
+                continue;
+            }
+            // An SDK abstract is an untyped handle in C++: it reaches a typed C pointer through an
+            // explicit cast.
+            let declared = format!("{arg}:");
+            let is_abstract = method_params.iter().any(|param| {
+                param.strip_prefix(&declared).is_some_and(|ty| {
+                    ty.starts_with(&format!("{PKG}.")) && !is_typed_cpp_pointer(ty)
+                })
+            });
+            if is_abstract
+                && let Some(c_type) = c_params.as_ref().and_then(|params| params.get(index))
+            {
+                *arg = format!("untyped __cpp__(\"({c_type}){{0}}\", {arg})");
             }
         }
     }
@@ -488,10 +561,10 @@ pub(crate) fn get_facade_extern_signature(
                 haxe_params.push(format!("{pname}Fn:cpp.Star<cpp.Void>"));
                 haxe_params.push(format!("{pname}Ctx:cpp.Star<cpp.Void>"));
             }
-            // The synthesized string free takes back the `char *` a string return handed out,
-            // which crosses to hxcpp as `cpp.ConstCharStar`.
+            // The synthesized string free takes back the owned `char *` a string return handed out.
+            // It crosses as that mutable pointer: C++ will not pass a `const char *` for it.
             _ if param.ty == "Ref<CString>" => {
-                haxe_params.push(format!("{pname}:cpp.ConstCharStar"));
+                haxe_params.push(format!("{pname}:cpp.RawPointer<cpp.Char>"));
             }
             _ => {
                 let haxe_ty = param_kind_to_haxe(&kind);
@@ -514,7 +587,57 @@ pub(crate) fn get_facade_extern_signature(
             haxe_params.push(format!("out{index}:cpp.RawPointer<{storage}>"));
         }
     }
+    // The facade takes a typed pointer as the described extern types it (see `get_facade_cpp_types`),
+    // so it calls with that carrier rather than an untyped one.
+    if let Some(typed) = ffi_surface.and_then(|surface| get_facade_cpp_types(func, surface)) {
+        for (param, carrier) in haxe_params.iter_mut().zip(typed) {
+            let Some(carrier) = carrier else {
+                continue;
+            };
+            if let Some((name, ty)) = param.split_once(':')
+                && (ty == "cpp.Star<cpp.Void>" || ty.starts_with("flight._cpp."))
+            {
+                *param = format!("{name}:{carrier}");
+            }
+        }
+    }
     return Some((haxe_params, haxe_ret));
+}
+
+/// For each parameter of the described hxcpp extern of `func`, in order, the typed pointer carrier it
+/// takes, or `None` for any other parameter. A `flight.<Name>` facade passes its native arguments to
+/// that extern position by position, so on hxcpp it declares each such argument with exactly this
+/// carrier: C++ converts no untyped value to a typed C pointer.
+pub(crate) fn get_facade_cpp_types(
+    func: &ParsedFn,
+    surface: &FfiSurface,
+) -> Option<Vec<Option<String>>> {
+    let backend = NativeBackend {
+        name: "_cpp",
+        package: PKG,
+        param_type: &param_kind_to_haxe,
+        return_type: &return_kind_to_haxe,
+    };
+    let described = get_described_extern(&backend, func, surface)?;
+    return Some(
+        described
+            .params
+            .iter()
+            .map(|param| {
+                let ty = param.split_once(':').map_or(param.as_str(), |(_, ty)| ty);
+                return is_typed_cpp_pointer(ty).then(|| ty.to_string());
+            })
+            .collect(),
+    );
+}
+
+/// Whether an hxcpp type is a pointer carrier that keeps its pointee type.
+pub(crate) fn is_typed_cpp_pointer(ty: &str) -> bool {
+    return ty.starts_with("cpp.RawPointer<")
+        || ty.starts_with("cpp.RawConstPointer<")
+        || ty.starts_with("cpp.Function<")
+        || ty.starts_with("cpp.Star<flight._cpp.raw.types.")
+        || ty.starts_with("cpp.ConstStar<flight._cpp.raw.types.");
 }
 
 // Whether the `flight.<Name>` facade can call this function's described extern: its Rust-shaped
@@ -617,7 +740,7 @@ mod cpp_tuple_tests {
                 ))
             )
             .unwrap(),
-            "\t@:native(\"flight_random_gaussian_pair\")\n\tpublic static function randomGaussianPair(randomFn:cpp.Star<cpp.Void>, randomCtx:cpp.Star<cpp.Void>, mean:Single, standardDeviation:Single, out0:cpp.RawPointer<cpp.Float32>, out1:cpp.RawPointer<cpp.Float32>):Void;"
+            "\t@:native(\"flight_random_gaussian_pair\")\n\tpublic static function randomGaussianPair(randomFn:cpp.Function<cpp.RawPointer<cpp.Void>->cpp.Float32, cpp.abi.Abi>, randomCtx:cpp.Star<cpp.Void>, mean:Single, standardDeviation:Single, out0:cpp.RawPointer<cpp.Float32>, out1:cpp.RawPointer<cpp.Float32>):Void;"
         );
     }
     #[test]
@@ -634,13 +757,15 @@ mod cpp_tuple_tests {
         );
     }
     #[test]
-    fn an_out_pointer_without_exact_width_storage_crosses_untyped() {
+    fn an_out_pointer_without_exact_width_storage_keeps_its_c_pointee() {
         let mut function = random_gaussian_pair_fixture();
         function.ret = Some("(i64, i64)".into());
         let surface = random_gaussian_pair_surface("int64_t", "_REF(_I64)", "void", "_VOID");
         let text = emit_function(&function, Some(&surface)).unwrap();
         assert!(
-            text.ends_with(", out0:cpp.Star<cpp.Void>, out1:cpp.Star<cpp.Void>):Void;"),
+            text.ends_with(
+                ", out0:cpp.RawPointer<cpp.Int64>, out1:cpp.RawPointer<cpp.Int64>):Void;"
+            ),
             "{text}"
         );
     }
@@ -695,7 +820,7 @@ mod cpp_tuple_tests {
         assert!(!text.contains("pan"), "{text}");
     }
     #[test]
-    fn string_free_takes_back_the_const_char_star_a_string_return_hands_out() {
+    fn string_free_takes_the_owned_char_pointer_its_c_symbol_declares() {
         let free = crate::parse::ParsedFn {
             name: "free_string".into(),
             source_name: None,
@@ -715,7 +840,7 @@ mod cpp_tuple_tests {
         assert!(
             emit_function(&free, Some(&surface))
                 .unwrap()
-                .ends_with("freeString(ptr:cpp.ConstCharStar):Void;")
+                .ends_with("freeString(ptr:cpp.RawPointer<cpp.Char>):Void;")
         );
     }
 }

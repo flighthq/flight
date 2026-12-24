@@ -778,6 +778,20 @@ fn main() {
             "verified {} native externs against the flight-ffi surface",
             verification.checked
         );
+        let (facade_checked, facade_mismatches) = ffi_surface::verify_facade_cpp_carriers(&out_dir);
+        if !facade_mismatches.is_empty() {
+            for mismatch in &facade_mismatches {
+                eprintln!("hxcpp wrapper carrier: {mismatch}");
+            }
+            eprintln!(
+                "{} of {facade_checked} typed hxcpp pointer arguments reach their extern untyped",
+                facade_mismatches.len()
+            );
+            std::process::exit(1);
+        }
+        eprintln!(
+            "verified {facade_checked} typed hxcpp pointer arguments keep their extern carrier"
+        );
         let node_verification = ffi_surface::verify_generated_node_externs(&out_dir, surface);
         if !node_verification.mismatches.is_empty() {
             for mismatch in &node_verification.mismatches {

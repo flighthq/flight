@@ -124,7 +124,9 @@ mod cpp_raw_type {
         assert_eq!(param("fn *").as_deref(), Some("cpp.Star<cpp.Void>"));
         assert_eq!(
             param("const char * const *").as_deref(),
-            Some("cpp.RawConstPointer<cpp.RawConstPointer<cpp.Char>>")
+            // hxcpp writes `RawConstPointer<X>` as `const X *`, so a const pointer to const pointers is
+            // carried as `const char **`, which C++ passes for `const char * const *`.
+            Some("cpp.RawPointer<cpp.RawConstPointer<cpp.Char>>")
         );
         assert_eq!(
             param("void * *").as_deref(),
@@ -169,6 +171,93 @@ mod cpp_raw_type {
             ty("FlightRenderer *", CPosition::Param).as_deref(),
             Some("cpp.Star<flight._cpp.raw.types.FlightRenderer>")
         );
+    }
+}
+
+mod cpp_callback_carrier {
+    use super::*;
+
+    #[test]
+    fn types_every_lane_and_the_return_of_a_c_function_pointer() {
+        assert_eq!(
+            cpp_callback_carrier("float (*)(void *, float)").as_deref(),
+            Some("cpp.Function<cpp.RawPointer<cpp.Void>->cpp.Float32->cpp.Float32, cpp.abi.Abi>")
+        );
+        assert_eq!(
+            cpp_callback_carrier("bool (*)(void *, const FlightNode *, size_t)").as_deref(),
+            Some(
+                "cpp.Function<cpp.RawPointer<cpp.Void>->cpp.RawConstPointer<flight._cpp.raw.types.FlightNode>->cpp.SizeT->Bool, cpp.abi.Abi>"
+            )
+        );
+        assert_eq!(
+            cpp_callback_carrier("void (*)(void)").as_deref(),
+            Some("cpp.Function<Void->Void, cpp.abi.Abi>")
+        );
+        assert_eq!(cpp_callback_carrier("void *"), None);
+    }
+}
+
+mod cpp_typed_param_carrier {
+    use super::*;
+
+    #[test]
+    fn keeps_the_constness_and_pointee_of_every_scalar_pointer() {
+        for (scalar, carrier) in [
+            ("bool", "Bool"),
+            ("int8_t", "cpp.Int8"),
+            ("uint8_t", "cpp.UInt8"),
+            ("int16_t", "cpp.Int16"),
+            ("uint16_t", "cpp.UInt16"),
+            ("int32_t", "cpp.Int32"),
+            ("uint32_t", "cpp.UInt32"),
+            ("size_t", "cpp.SizeT"),
+            ("float", "cpp.Float32"),
+            ("double", "cpp.Float64"),
+        ] {
+            assert_eq!(
+                cpp_typed_param_carrier(&format!("{scalar} *")),
+                Some(format!("cpp.RawPointer<{carrier}>")),
+                "{scalar} *"
+            );
+            assert_eq!(
+                cpp_typed_param_carrier(&format!("const {scalar} *")),
+                Some(format!("cpp.RawConstPointer<{carrier}>")),
+                "const {scalar} *"
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_records_pointer_arrays_and_callbacks_typed() {
+        assert_eq!(
+            cpp_typed_param_carrier("const FlightNodeInteractionState *").as_deref(),
+            Some("cpp.ConstStar<flight._cpp.raw.types.FlightNodeInteractionState>")
+        );
+        assert_eq!(
+            cpp_typed_param_carrier("FlightWgpuEffectRunner *").as_deref(),
+            Some("cpp.Star<flight._cpp.raw.types.FlightWgpuEffectRunner>")
+        );
+        // hxcpp writes `RawConstPointer<X>` as `const X *`, so these are carried as `T **`, which C++
+        // passes for the declared `T * const *`.
+        assert_eq!(
+            cpp_typed_param_carrier("const char * const *").as_deref(),
+            Some("cpp.RawPointer<cpp.RawConstPointer<cpp.Char>>")
+        );
+        assert_eq!(
+            cpp_typed_param_carrier("const void * const *").as_deref(),
+            Some("cpp.RawPointer<cpp.RawConstPointer<cpp.Void>>")
+        );
+        assert_eq!(
+            cpp_typed_param_carrier("void (*)(void *, float)").as_deref(),
+            Some("cpp.Function<cpp.RawPointer<cpp.Void>->cpp.Float32->Void, cpp.abi.Abi>")
+        );
+    }
+
+    #[test]
+    fn leaves_only_a_true_void_pointer_and_non_pointers_untyped() {
+        for c_type in ["void *", "const void *", "float", "size_t"] {
+            assert_eq!(cpp_typed_param_carrier(c_type), None, "{c_type}");
+        }
     }
 }
 

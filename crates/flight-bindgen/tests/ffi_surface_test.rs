@@ -361,6 +361,54 @@ void * flight_get_sdl_host_native_window(FlightGlContext * arg0);
     }
 }
 
+mod is_untyped_cpp_downgrade {
+    use super::*;
+
+    #[test]
+    fn rejects_each_untyped_carrier_for_a_typed_c_pointer() {
+        let opaque = BTreeSet::from(["WgpuEffectRunner".to_string()]);
+        for (c_type, haxe) in [
+            ("const float *", "cpp.Star<cpp.Void>"),
+            ("const uint8_t *", "Null<cpp.Star<cpp.Void>>"),
+            ("const char * const *", "Dynamic"),
+            ("fn *", "cpp.Star<cpp.Void>"),
+            ("char *", "cpp.ConstCharStar"),
+            ("FlightWgpuEffectRunner *", "flight._cpp.WgpuEffectRunner"),
+        ] {
+            assert!(
+                is_untyped_cpp_downgrade(c_type, haxe, &opaque),
+                "{c_type} as {haxe}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_typed_carriers_and_a_true_void_pointer() {
+        let opaque = BTreeSet::from(["WgpuEffectRunner".to_string()]);
+        for (c_type, haxe) in [
+            ("void *", "cpp.Star<cpp.Void>"),
+            ("const void *", "flight._cpp.WgpuEffectRunner"),
+            ("const float *", "cpp.RawConstPointer<cpp.Float32>"),
+            (
+                "fn *",
+                "cpp.Function<cpp.RawPointer<cpp.Void>->Void, cpp.abi.Abi>",
+            ),
+            ("char *", "cpp.RawPointer<cpp.Char>"),
+            ("const char *", "cpp.ConstCharStar"),
+            ("float", "Single"),
+            (
+                "FlightWgpuEffectRunner *",
+                "cpp.Star<flight._cpp.raw.types.FlightWgpuEffectRunner>",
+            ),
+        ] {
+            assert!(
+                !is_untyped_cpp_downgrade(c_type, haxe, &opaque),
+                "{c_type} as {haxe}"
+            );
+        }
+    }
+}
+
 mod native_node_carrier {
     use super::*;
 
@@ -530,7 +578,7 @@ mod verify_generated_externs {
             &dir,
             "private extern class AudioBus_Ffi {\n\t@:hlNative(\"flight\", \"flight_get_audio_bus_gain\")\n\tstatic function get_gain(ptr:hl.Bytes):Single;\n}\n",
             "private extern class AudioBus_Ffi {\n\t@:native(\"flight_get_audio_bus_muted\") static function get_muted(ptr:cpp.Star<cpp.Void>):Bool;\n\t@:native(\"flight_set_audio_bus_muted\") static function set_muted(ptr:cpp.Star<cpp.Void>, value:Bool):Bool;\n}\n",
-            "\t@:native(\"flight_free_string\")\n\tpublic static function freeString(ptr:cpp.ConstCharStar):Void;\n",
+            "\t@:native(\"flight_free_string\")\n\tpublic static function freeString(ptr:cpp.RawPointer<cpp.Char>):Void;\n",
         );
         let report = verify_generated_externs(&dir, &fixture_surface());
         fs::remove_dir_all(&dir).unwrap();
@@ -554,7 +602,7 @@ mod verify_generated_externs {
     #[test]
     fn fails_a_symbol_declared_by_two_modules() {
         let dir = scratch_dir("verify-twice");
-        let free = "\t@:native(\"flight_free_string\")\n\tpublic static function freeString(ptr:cpp.ConstCharStar):Void;\n";
+        let free = "\t@:native(\"flight_free_string\")\n\tpublic static function freeString(ptr:cpp.RawPointer<cpp.Char>):Void;\n";
         write_tree(&dir, "abstract AudioBus(hl.Bytes) {}\n", "", free);
         let second = dir.join("flight/_cpp/_fn/Audio.hx");
         fs::write(second, format!("extern class Audio {{\n{free}}}\n")).unwrap();

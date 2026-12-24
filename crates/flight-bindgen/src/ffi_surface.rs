@@ -177,6 +177,7 @@ fn check_native_extern(
     ext: &NativeExtern,
     backend: &str,
     surface: &FfiSurface,
+    opaque_abstracts: &BTreeSet<String>,
 ) -> Result<(), String> {
     let expected = if backend == "_hl" {
         surface.hl.get(&ext.symbol).cloned()
@@ -197,7 +198,77 @@ fn check_native_extern(
             ext.symbol
         ));
     }
+    if backend == "_cpp"
+        && let Some(c) = surface.c.get(&ext.symbol)
+    {
+        for (index, (c_ty, haxe)) in c.params.iter().zip(&ext.params).enumerate() {
+            if is_untyped_cpp_downgrade(c_ty, haxe, opaque_abstracts) {
+                return Err(format!(
+                    "{} argument {index}: C `{c_ty}` crosses hxcpp untyped as `{haxe}`",
+                    ext.symbol
+                ));
+            }
+        }
+    }
     return Ok(());
+}
+
+/// Whether an hxcpp carrier drops the type of a typed C pointer. hxcpp emits a direct C++ call, and
+/// C++ converts no `void *` to a typed pointer implicitly, so such an extern type-checks in Haxe and
+/// then fails to compile. Only a true `void *` (or `const void *`) may cross untyped; a callback must
+/// cross as a typed `cpp.Function`.
+pub(crate) fn is_untyped_cpp_downgrade(
+    c_ty: &str,
+    haxe: &str,
+    opaque_abstracts: &BTreeSet<String>,
+) -> bool {
+    let haxe = without_null(haxe.trim());
+    if c_ty == "fn *" {
+        return !haxe.starts_with("cpp.Function<");
+    }
+    // An owned `char *` is not a `const char *`; C++ will not drop the qualifier.
+    if c_ty == "char *" {
+        return haxe == "cpp.ConstCharStar";
+    }
+    if !c_ty.ends_with('*') || matches!(c_ty, "void *" | "const void *") {
+        return false;
+    }
+    if matches!(
+        haxe,
+        "cpp.Star<cpp.Void>" | "cpp.RawPointer<cpp.Void>" | "Dynamic"
+    ) {
+        return true;
+    }
+    // An opaque SDK abstract is an untyped handle in C++, so it cannot carry a typed record pointer.
+    return native_node_carrier(c_ty).is_none()
+        && haxe
+            .strip_prefix("flight._cpp.")
+            .is_some_and(|name| opaque_abstracts.contains(name));
+}
+
+/// The hxcpp SDK abstracts written over an untyped `cpp.Star<cpp.Void>`, by name.
+fn collect_opaque_cpp_abstracts(cpp_dir: &Path) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let Ok(entries) = fs::read_dir(cpp_dir) else {
+        return out;
+    };
+    for entry in entries.filter_map(|entry| entry.ok()) {
+        let path = entry.path();
+        if path.extension().is_none_or(|ext| ext != "hx") {
+            continue;
+        }
+        for line in fs::read_to_string(&path).unwrap().lines() {
+            let Some(rest) = line.strip_prefix("abstract ") else {
+                continue;
+            };
+            if let Some((name, underlying)) = rest.split_once('(')
+                && underlying.starts_with("cpp.Star<cpp.Void>)")
+            {
+                out.insert(name.to_string());
+            }
+        }
+    }
+    return out;
 }
 
 fn collect_hx_files(dir: &Path) -> Vec<std::path::PathBuf> {
@@ -636,7 +707,7 @@ pub fn native_node_carrier(c_ty: &str) -> Option<NativeNodeCarrier> {
     };
 }
 
-fn normalize_c_type(ty: &str) -> String {
+pub(crate) fn normalize_c_type(ty: &str) -> String {
     let collapsed = ty.split_whitespace().collect::<Vec<_>>().join(" ");
     collapsed
         .replace(" *", "*")
@@ -1003,7 +1074,7 @@ pub fn hl_param_c_positions(c: &FfiSignature, hl: &FfiSignature) -> Option<Vec<O
     Some(positions)
 }
 
-fn split_top_level(list: &str) -> Vec<String> {
+pub(crate) fn split_top_level(list: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut depth = 0i32;
     let mut current = String::new();
@@ -1054,6 +1125,7 @@ pub fn symbol_has_native_node(surface: &FfiSurface, symbol: &str) -> bool {
 
 pub fn verify_generated_externs(out_dir: &Path, surface: &FfiSurface) -> ExternVerification {
     let mut report = ExternVerification::default();
+    let opaque_abstracts = collect_opaque_cpp_abstracts(&out_dir.join("flight").join("_cpp"));
     let mut module_symbols: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for backend in ["_hl", "_cpp"] {
         let dir = out_dir.join("flight").join(backend);
@@ -1077,7 +1149,8 @@ pub fn verify_generated_externs(out_dir: &Path, surface: &FfiSurface) -> ExternV
                         .or_default()
                         .push(relative.clone());
                 }
-                if let Err(reason) = check_native_extern(&ext, backend, surface) {
+                if let Err(reason) = check_native_extern(&ext, backend, surface, &opaque_abstracts)
+                {
                     report.mismatches.push(format!("{relative}: {reason}"));
                 }
             }
@@ -1092,6 +1165,130 @@ pub fn verify_generated_externs(out_dir: &Path, surface: &FfiSurface) -> ExternV
         }
     }
     return report;
+}
+
+/// Checks, over the generated text, that every Haxe wrapper (a `flight.<Module>` facade or a record
+/// method) that passes one of its own parameters to an hxcpp module extern at a typed pointer position
+/// declares that parameter with exactly the extern's carrier on hxcpp. A `Dynamic` or untyped parameter
+/// there type-checks in Haxe and fails only in the C++ compiler. Returns the number of typed
+/// positions checked and every disagreement.
+pub fn verify_facade_cpp_carriers(out_dir: &Path) -> (usize, Vec<String>) {
+    let flight = out_dir.join("flight");
+    let module_dir = flight.join("_cpp").join("_fn");
+    let mut externs: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    if module_dir.is_dir() {
+        for path in collect_hx_files(&module_dir) {
+            let module = path.file_stem().unwrap().to_string_lossy().to_string();
+            for line in fs::read_to_string(&path).unwrap().lines() {
+                let Some(rest) = line.trim().strip_prefix("public static function ") else {
+                    continue;
+                };
+                let name = rest.split('(').next().unwrap_or_default().to_string();
+                if let Some((params, _)) = parse_haxe_function_signature(line) {
+                    externs.insert((module.clone(), name), params);
+                }
+            }
+        }
+    }
+    let skipped = ["_hl", "_js", "esm"].map(|dir| flight.join(dir));
+    let mut checked = 0;
+    let mut mismatches = Vec::new();
+    if !flight.is_dir() {
+        return (checked, mismatches);
+    }
+    for path in collect_hx_files(&flight) {
+        if path.starts_with(&module_dir)
+            || path.starts_with(flight.join("_cpp").join("raw"))
+            || skipped.iter().any(|dir| path.starts_with(dir))
+        {
+            continue;
+        }
+        let relative = path.strip_prefix(out_dir).unwrap().display().to_string();
+        let content = fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = content.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            if !line.contains("function ") || !line.trim_end().ends_with('{') {
+                continue;
+            }
+            let Some(params) = get_wrapper_cpp_params(line) else {
+                continue;
+            };
+            for body in lines
+                .iter()
+                .skip(index + 1)
+                .take_while(|body| !body.contains("function "))
+            {
+                let Some((module, name, args)) = get_cpp_module_call(body) else {
+                    continue;
+                };
+                let Some(extern_params) = externs.get(&(module.clone(), name.clone())) else {
+                    continue;
+                };
+                for (arg, carrier) in args.iter().zip(extern_params) {
+                    if !crate::haxe_cpp::is_typed_cpp_pointer(carrier) {
+                        continue;
+                    }
+                    let Some(declared) = params.get(arg.as_str()) else {
+                        continue;
+                    };
+                    checked += 1;
+                    if declared != carrier {
+                        mismatches.push(format!(
+                            "{relative}: passes `{arg}` declared `{declared}` on hxcpp to {module}.{name}, which takes `{carrier}`"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    return (checked, mismatches);
+}
+
+// A wrapper's parameters by name, each with the type it has on hxcpp: the `#if cpp` branch of a
+// per-target type, otherwise the declared type.
+fn get_wrapper_cpp_params(line: &str) -> Option<BTreeMap<String, String>> {
+    let start = line.find("function ")?;
+    let open = line[start..].find('(')? + start;
+    let close = line.rfind("):")?;
+    let mut params = BTreeMap::new();
+    for param in split_top_level(&line[open + 1..close]) {
+        let (name, ty) = param.split_once(':')?;
+        let ty = ty.trim();
+        let ty = match ty.strip_prefix("#if cpp ") {
+            Some(rest) => rest.split(" #else").next().unwrap_or(rest).trim(),
+            None => ty,
+        };
+        params.insert(
+            name.trim().trim_start_matches('?').to_string(),
+            ty.to_string(),
+        );
+    }
+    return Some(params);
+}
+
+// The `flight._cpp._fn.<Module>.<name>(args)` call on one line, with its arguments.
+fn get_cpp_module_call(line: &str) -> Option<(String, String, Vec<String>)> {
+    let start = line.find("flight._cpp._fn.")? + "flight._cpp._fn.".len();
+    let rest = &line[start..];
+    let open = rest.find('(')?;
+    let (module, name) = rest[..open].split_once('.')?;
+    let mut depth = 0i32;
+    let mut close = None;
+    for (offset, c) in rest[open..].char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(open + offset);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let args = split_top_level(&rest[open + 1..close?]);
+    return Some((module.to_string(), name.to_string(), args));
 }
 
 /// Audits the whole generated C header by unique symbol, counting typed externs and raw fallback

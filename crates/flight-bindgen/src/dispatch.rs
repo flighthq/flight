@@ -351,6 +351,36 @@ fn emit_dispatch_function(
         }
     }
 
+    // On hxcpp an untyped argument cannot reach a typed C pointer, so a parameter the described extern
+    // types takes that carrier there; HashLink keeps its own lowering of the same argument. A parameter
+    // of another type (an SDK abstract, an untyped handle in C++) reaches the typed C pointer through an
+    // explicit C++ cast, in the hxcpp call only.
+    let mut cpp_call_args = native_call_args.clone();
+    if native
+        && let Some(typed) =
+            ffi_surface.and_then(|surface| crate::haxe_cpp::get_facade_cpp_types(func, surface))
+    {
+        let c_params = ffi_surface
+            .and_then(|surface| surface.c.get(&format!("flight_{}", func.name)))
+            .map(|signature| signature.params.clone())
+            .unwrap_or_default();
+        for (index, (param, carrier)) in haxe_params.iter_mut().zip(typed).enumerate() {
+            let (Some(carrier), Some((name, ty))) = (carrier, param.split_once(':')) else {
+                continue;
+            };
+            let name = name.to_string();
+            if ty == "Dynamic" {
+                *param = format!("{name}:#if cpp {carrier} #else Dynamic #end");
+            } else if ty != carrier
+                && let (Some(arg), Some(c_type)) =
+                    (cpp_call_args.get_mut(index), c_params.get(index))
+                && *arg == name
+            {
+                *arg = format!("untyped __cpp__(\"({c_type}){{0}}\", {name})");
+            }
+        }
+    }
+
     let ret_kind = match &func.ret {
         None => ReturnKind::Void,
         Some(ty) => classify_return(ty)?,
@@ -464,7 +494,12 @@ extern inline function {haxe_name}({params}):Null<String> {{
     )
     .unwrap();
     let hl_call = format!("flight._hl._fn.{module_name}.{haxe_name}({native_args_str}");
-    let cpp_call = format!("flight._cpp._fn.{module_name}.{haxe_name}({native_args_str}");
+    let cpp_args_str = if cpp_call_args != native_call_args {
+        cpp_call_args.join(", ")
+    } else {
+        native_args_str.clone()
+    };
+    let cpp_call = format!("flight._cpp._fn.{module_name}.{haxe_name}({cpp_args_str}");
     writeln!(sig, "#if hl").unwrap();
     if let Some(optional) = byte_result {
         let hl_byte_call = format!("{hl_call})");
@@ -699,8 +734,8 @@ fn emit_enum_file(parsed_enum: &ParsedEnum) -> String {
     for v in &parsed_enum.variants {
         writeln!(
             output,
-            "\tpublic static inline var {}:{name} = {};",
-            v.name, v.value
+            "{}",
+            crate::haxe_common::enum_value_declaration(&v.name, name, &v.value)
         )
         .unwrap();
     }
@@ -932,6 +967,147 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
             facade.matches("function watchAudioVolume(").count(),
             1,
             "{facade}"
+        );
+    }
+
+    #[test]
+    fn typed_c_pointers_reach_hxcpp_externs_and_facades_with_their_carriers() {
+        let directory =
+            std::env::temp_dir().join(format!("flight-dispatch-typed-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        let param = |name: &str, ty: &str| crate::parse::Param {
+            name: name.into(),
+            ty: ty.into(),
+        };
+        let exports = vec![CrateExports {
+            dir_name: "flight-audio".into(),
+            fns: vec![
+                ParsedFn {
+                    name: "apply_audio_gain".into(),
+                    source_name: Some("apply_audio_gain".into()),
+                    params: vec![param("samples", "&[f32]"), param("gain", "f32")],
+                    ret: None,
+                },
+                ParsedFn {
+                    name: "get_audio_curve_slope".into(),
+                    source_name: Some("get_audio_curve_slope".into()),
+                    params: vec![param("curve", "&dyn Fn(f32) -> f32"), param("t", "f32")],
+                    ret: Some("f32".into()),
+                },
+            ],
+            structs: vec![],
+            enums: vec![],
+        }];
+        let mut surface = FfiSurface {
+            c: crate::ffi_surface::parse_ffi_header(
+                "void flight_apply_audio_gain(const float * arg0, size_t arg1, float arg2);\n\
+                 float flight_get_audio_curve_slope(float (*arg0)(void *, float), void * arg1, float arg2);",
+            ),
+            hl: crate::ffi_surface::parse_hl_primitives(
+                "DEFINE_PRIM(_VOID, flight_apply_audio_gain, _BYTES _I32 _F32);\n\
+                 DEFINE_PRIM(_F32, flight_get_audio_curve_slope, _BYTES _BYTES _F32);",
+            ),
+            native_skips: BTreeSet::new(),
+            host_sections: BTreeMap::new(),
+            described: crate::c_surface::parse_c_surface(
+                "flight-c-surface\t1\n\
+                 function\tflight_apply_audio_gain\t-\tvoid\tvoid\t-\n\
+                 param\tflight_apply_audio_gain\t0\tsamples_ptr\tconst float *\tpointer-length\tsamples\tgenerator\n\
+                 param\tflight_apply_audio_gain\t1\tsamples_len\tsize_t\tpointer-length\tsamples\tgenerator\n\
+                 param\tflight_apply_audio_gain\t2\tgain\tfloat\tvalue\tgain\tgenerator\n\
+                 function\tflight_get_audio_curve_slope\t-\tfloat\tvalue\t-\n\
+                 param\tflight_get_audio_curve_slope\t0\tcurve_fn\tfloat (*)(void *, float)\tborrowed-callback\tcurve\tgenerator\n\
+                 param\tflight_get_audio_curve_slope\t1\tcurve_ctx\tvoid *\tborrowed-callback\tcurve\tgenerator\n\
+                 param\tflight_get_audio_curve_slope\t2\tt\tfloat\tvalue\tt\tgenerator\n",
+            )
+            .unwrap(),
+            omitted_field_accessors: BTreeSet::new(),
+        };
+        crate::haxe_common::evaluate_native_binding_policy(&exports, &mut surface);
+        crate::haxe_hl::generate(&exports, &directory, &BTreeMap::new(), Some(&surface));
+        crate::haxe_cpp::generate(&exports, &directory, Some(&surface));
+        crate::haxe_js::generate(
+            &exports,
+            &directory,
+            Some(&surface),
+            &Default::default(),
+            None,
+        );
+        generate(&exports, &directory, Some(&surface), None);
+        let path = |file: &str| directory.join(file);
+        let read = |file: &str| fs::read_to_string(path(file)).unwrap();
+        let cpp = read("flight/_cpp/_fn/Audio.hx");
+        let hl = read("flight/_hl/_fn/Audio.hx");
+        let facade = read("flight/Audio.hx");
+        let verified = crate::ffi_surface::verify_generated_externs(&directory, &surface);
+        let (checked, facade_mismatches) =
+            crate::ffi_surface::verify_facade_cpp_carriers(&directory);
+
+        // The typed C pointer and the callback keep their types on hxcpp; the true `void *` context
+        // stays untyped; HashLink keeps its own carriers.
+        assert!(
+            cpp.contains("applyAudioGain(samples:cpp.RawConstPointer<cpp.Float32>, samplesLen:Int, gain:Single)"),
+            "{cpp}"
+        );
+        assert!(
+            cpp.contains(
+                "curveFn:cpp.Function<cpp.RawPointer<cpp.Void>->cpp.Float32->cpp.Float32, cpp.abi.Abi>, curveCtx:cpp.Star<cpp.Void>"
+            ),
+            "{cpp}"
+        );
+        assert!(hl.contains("samples:hl.Bytes"), "{hl}");
+        // The facade still has its native branch, and declares the typed argument per target.
+        assert!(
+            facade.contains("samples:#if cpp cpp.RawConstPointer<cpp.Float32> #else Dynamic #end"),
+            "{facade}"
+        );
+        assert!(
+            facade.contains(
+                "curveFn:#if cpp cpp.Function<cpp.RawPointer<cpp.Void>->cpp.Float32->cpp.Float32, cpp.abi.Abi> #else Dynamic #end"
+            ),
+            "{facade}"
+        );
+        assert!(
+            facade.contains("flight._cpp._fn.Audio.applyAudioGain(samples, samplesLen, gain)"),
+            "{facade}"
+        );
+        assert_eq!(verified.mismatches, Vec::<String>::new());
+        assert_eq!((checked, facade_mismatches), (2, Vec::new()));
+
+        // Each verifier rejects the regression it exists for.
+        fs::write(
+            path("flight/_cpp/_fn/Audio.hx"),
+            cpp.replace(
+                "samples:cpp.RawConstPointer<cpp.Float32>",
+                "samples:cpp.Star<cpp.Void>",
+            ),
+        )
+        .unwrap();
+        let regressed = crate::ffi_surface::verify_generated_externs(&directory, &surface);
+        fs::write(
+            path("flight/Audio.hx"),
+            facade.replace(
+                "samples:#if cpp cpp.RawConstPointer<cpp.Float32> #else Dynamic #end",
+                "samples:Dynamic",
+            ),
+        )
+        .unwrap();
+        fs::write(path("flight/_cpp/_fn/Audio.hx"), &cpp).unwrap();
+        let (_, facade_regressed) = crate::ffi_surface::verify_facade_cpp_carriers(&directory);
+        fs::remove_dir_all(&directory).unwrap();
+        assert_eq!(regressed.mismatches.len(), 1, "{:?}", regressed.mismatches);
+        assert!(
+            regressed.mismatches[0].contains(
+                "flight_apply_audio_gain argument 0: C `const float *` crosses hxcpp untyped as `cpp.Star<cpp.Void>`"
+            ),
+            "{:?}",
+            regressed.mismatches
+        );
+        assert_eq!(facade_regressed.len(), 1, "{facade_regressed:?}");
+        assert!(
+            facade_regressed[0]
+                .contains("passes `samples` declared `Dynamic` on hxcpp to Audio.applyAudioGain"),
+            "{facade_regressed:?}"
         );
     }
     #[test]

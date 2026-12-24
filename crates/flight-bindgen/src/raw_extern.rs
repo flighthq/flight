@@ -119,12 +119,49 @@ pub fn cpp_raw_type(
     return Some(ty.to_string());
 }
 
+/// The typed hxcpp carrier of a described C parameter that is a pointer other than `void *`: a
+/// callback as `cpp.Function`, any other pointer through `cpp_pointer_type`. `None` for a non-pointer,
+/// a true `void *` (which stays `cpp.Star<cpp.Void>`), or a pointee hxcpp has no type for.
+pub fn cpp_typed_param_carrier(c_ty: &str) -> Option<String> {
+    if c_ty.contains("(*)") {
+        return cpp_callback_carrier(c_ty);
+    }
+    if matches!(c_ty, "void *" | "const void *") || !c_ty.ends_with('*') {
+        return None;
+    }
+    return cpp_pointer_type(c_ty);
+}
+
+/// The `cpp.Function` carrier of a C function pointer type written `ret (*)(args)`, with the lanes a
+/// raw extern binds its callbacks with.
+pub fn cpp_callback_carrier(c_ty: &str) -> Option<String> {
+    let (ret, rest) = c_ty.split_once("(*)")?;
+    let args = rest.trim().strip_prefix('(')?.strip_suffix(')')?;
+    let mut types: Vec<String> = crate::ffi_surface::split_top_level(args)
+        .iter()
+        .map(|ty| crate::ffi_surface::normalize_c_type(ty))
+        .filter(|ty| ty != "void")
+        .collect();
+    types.push(crate::ffi_surface::normalize_c_type(ret));
+    let mut lanes = types
+        .iter()
+        .map(|ty| callback_lane(ty))
+        .collect::<Option<Vec<_>>>()?;
+    if lanes.len() == 1 {
+        lanes.insert(0, "Void".into());
+    }
+    return Some(format!("cpp.Function<{}, cpp.abi.Abi>", lanes.join("->")));
+}
+
 // Hxcpp emits a direct C++ call. In particular a void pointer cannot stand in for a
 // pointer to a named incomplete type, even if both have the same size.
 fn cpp_pointer_type(c_ty: &str) -> Option<String> {
     let pointee = c_ty.strip_suffix(" *")?;
+    // `T * const *`: hxcpp writes `RawConstPointer<X>` as `const X *`, which for a pointer pointee is
+    // `const const T **`, not C++. The carrier is `T **` instead, which C++ converts to the declared
+    // `T * const *` implicitly (a qualification conversion), so the pointee type is still kept.
     if let Some(inner) = pointee.strip_suffix(" const") {
-        return Some(format!("cpp.RawConstPointer<{}>", cpp_pointer_type(inner)?));
+        return Some(format!("cpp.RawPointer<{}>", cpp_pointer_type(inner)?));
     }
     if pointee.ends_with('*') {
         return Some(format!("cpp.RawPointer<{}>", cpp_pointer_type(pointee)?));

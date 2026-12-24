@@ -1006,7 +1006,8 @@ fn emit_enum(profile: &HostProfile, name: &str, values: &[(String, i32)]) -> Str
     for (variant, value) in values {
         writeln!(
             output,
-            "\tpublic static inline var {variant}:{name} = {value};"
+            "{}",
+            crate::haxe_common::enum_value_declaration(variant, name, value)
         )
         .unwrap();
     }

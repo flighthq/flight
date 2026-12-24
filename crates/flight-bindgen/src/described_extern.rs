@@ -61,8 +61,8 @@ fn get_carrier_of(backend: &str, ty: &str, surface: &FfiSurface) -> Option<Strin
     };
 }
 
-// The hxcpp type of a C carrier: scalars and C strings by value, typed scalar pointers as raw
-// pointers, and every other pointer as an untyped `cpp.Star<cpp.Void>`.
+// The hxcpp type of a C carrier: scalars and C strings by value, and every pointer typed as its C type
+// is, so only a true `void *` is an untyped `cpp.Star<cpp.Void>`.
 fn get_cpp_raw_type(c_type: &str, class: &str) -> String {
     let ty = match class {
         "void" => "Void",
@@ -72,6 +72,9 @@ fn get_cpp_raw_type(c_type: &str, class: &str) -> String {
         "int" => "Int",
         "i64" => "haxe.Int64",
         // hxcpp passes a C string, owned or borrowed, as `cpp.ConstCharStar`.
+        // An owned `char *` (a string handed back to be freed) is not a `const char *`: C++ will not
+        // drop the qualifier, so it crosses as the mutable pointer it is.
+        "cstr" if c_type == "char *" => "cpp.RawPointer<cpp.Char>",
         "cstr" => "cpp.ConstCharStar",
         "f32 *" => "cpp.RawPointer<cpp.Float32>",
         "f64 *" => "cpp.RawPointer<cpp.Float64>",
@@ -80,7 +83,12 @@ fn get_cpp_raw_type(c_type: &str, class: &str) -> String {
         "u16 *" => "cpp.RawPointer<cpp.UInt16>",
         "int *" if c_type.starts_with("uint32_t") => "cpp.RawPointer<cpp.UInt32>",
         "int *" => "cpp.RawPointer<cpp.Int32>",
-        _ => "cpp.Star<cpp.Void>",
+        // Every other pointer keeps its C type: hxcpp calls the C symbol directly, and C++ converts
+        // no `void *` to a typed pointer. Only a true `void *` crosses untyped.
+        _ => {
+            return crate::raw_extern::cpp_typed_param_carrier(c_type)
+                .unwrap_or_else(|| "cpp.Star<cpp.Void>".to_string());
+        }
     };
     return ty.to_string();
 }
@@ -115,6 +123,18 @@ pub fn get_described_extern(
         };
         for (offset, ty) in types.into_iter().enumerate() {
             let name = get_param_name(group, offset, &mut names);
+            // A Rust-shaped type never drops the pointee a typed C carrier has: neither an untyped
+            // pointer nor an opaque SDK abstract (an untyped handle in C++) stands in for a typed record.
+            let raw = &carriers[index + offset].raw;
+            let opaque_record = ty.starts_with("flight._cpp.")
+                && native_node_carrier(&group[offset].c_type).is_none()
+                && (raw.starts_with("cpp.Star<flight._cpp.raw.types.")
+                    || raw.starts_with("cpp.ConstStar<flight._cpp.raw.types."));
+            let ty = if (ty == "cpp.Star<cpp.Void>" || opaque_record) && raw != &ty {
+                raw.clone()
+            } else {
+                ty
+            };
             params.push(format!("{name}:{ty}"));
         }
         index += group.len();

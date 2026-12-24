@@ -968,8 +968,8 @@ fn render_enum_abstract(definition: &OptionalU32Enum) -> String {
     for (variant, value) in &definition.variants {
         writeln!(
             output,
-            "\tpublic static inline var {variant}:{} = {value};",
-            definition.name
+            "{}",
+            crate::haxe_common::enum_value_declaration(variant, &definition.name, value)
         )
         .unwrap();
     }
