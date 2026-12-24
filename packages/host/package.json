@@ -27,7 +27,8 @@
     "!dist/**/*.test.js",
     "!dist/**/*.test.d.ts",
     "!dist/**/*.test.js.map",
-    "!dist/**/*.test.d.ts.map"
+    "!dist/**/*.test.d.ts.map",
+    "!dist/.tsbuildinfo*"
   ],
   "scripts": {
     "build": "tsc -b",
@@ -73,6 +74,7 @@
     "@flighthq/surface": "*",
     "@flighthq/textsegment": "*",
     "@flighthq/textshaper": "*",
+    "@flighthq/texture": "*",
     "@flighthq/updater": "*",
     "@flighthq/video": "*"
   },

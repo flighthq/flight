@@ -17,6 +17,9 @@
       "path": "../textshaper/tsconfig.contract.json"
     },
     {
+      "path": "../texture/tsconfig.contract.json"
+    },
+    {
       "path": "../bitmap/tsconfig.contract.json"
     },
     {

@@ -588,7 +588,7 @@ bitmap: copyBitmapPixels(dest: Readonly<BitmapRegion>, source: Readonly<BitmapRe
 bitmap: copyBitmapRegionWithAlpha(dest: Readonly<BitmapRegion>, source: Readonly<BitmapRegion>, target: AlphaType): void
 bitmap: createBitmap(width: number, height: number, color: number = 0): Bitmap
 bitmap: createBitmapFingerprint(source: Readonly<Bitmap>, gridSize: number = 16): BitmapFingerprint
-bitmap: createBitmapFromImageSource(hostBitmapReadback: Readonly<HostBitmapReadbackCapability>, source: CanvasImageSource, width: number, height: number): Bitmap | null
+bitmap: createBitmapFromImageSource(hostBitmapReadback: Readonly<HostBitmapReadbackCapability>, source: HostImageSource, width: number, height: number): Bitmap | null
 bitmap: createBitmapRegion(bitmap: Bitmap, x: number = 0, y: number = 0, width: number = bitmap.width, height: number = bitmap.height): NonEntityCreateResult<BitmapRegion, 'descriptor'>
 bitmap: cropBitmap(source: Readonly<Bitmap>, rect: Readonly<RectangleLike>): Bitmap
 bitmap: dilateBitmap(out: Uint8Array, source: Readonly<BitmapRegion>, radius: number): void
@@ -599,7 +599,7 @@ bitmap: encodeBitmap(hostBitmapEncode: Readonly<HostBitmapEncodeCapability>, sou
 bitmap: equalizeBitmapHistogram(dest: Readonly<BitmapRegion>, source: Readonly<BitmapRegion>): void
 bitmap: erodeBitmap(out: Uint8Array, source: Readonly<BitmapRegion>, radius: number): void
 bitmap: explainBitmapEncodeFailure(hostBitmapEncode: Readonly<HostBitmapEncodeCapability>, format: ImageFormat): BitmapEncodeFailureExplanation | null
-bitmap: explainBitmapReadback(hostBitmapReadback: Readonly<HostBitmapReadbackCapability>, source: CanvasImageSource, width: number, height: number): BitmapReadbackExplanation
+bitmap: explainBitmapReadback(hostBitmapReadback: Readonly<HostBitmapReadbackCapability>, source: HostImageSource, width: number, height: number): BitmapReadbackExplanation
 bitmap: extendBitmap(source: Readonly<Bitmap>, left: number, top: number, right: number, bottom: number, edgeMode: BitmapEdgeMode = 'transparent', fillColor = 0): Bitmap
 bitmap: extractBitmapPixels(out: Uint8Array, source: Readonly<BitmapRegion>): void
 bitmap: extractBitmapPixels32(out: Uint32Array, source: Readonly<BitmapRegion>): void
@@ -2791,7 +2791,7 @@ image: cloneImageResource(resource: Readonly<ImageResource>): ImageResource
 image: createCompressedImageResource(compressed: Readonly<CompressedImageData>): CompressedImageResource
 image: createEmbeddedImageResourceReference(bytes: Uint8Array, mimeType: string | null = null, alphaType: AlphaType = 'straight'): EmbeddedImageResourceReference
 image: createExternalImageResourceReference(uri: string, basePath: string | null = null): ExternalImageResourceReference
-image: createImageResource(image: CanvasImageSource): ImageResource
+image: createImageResource(image: HostImageSource): ImageResource
 image: createImageResourceFailure(cause: unknown): ImageResourceFailure
 image: createImageResourceFromBitmap(hostImage: Readonly<HostImageCapability>, bitmap: Readonly<Bitmap>): ImageResource | null
 image: explainImageResourceReferenceResolution(ref: Readonly<ImageResourceReference>): ImageResourceReferenceResolutionExplanation

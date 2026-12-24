@@ -125,7 +125,7 @@ describe('video host-seam closure', { timeout: 30_000 }, () => {
   });
 
   it('keeps HostImageSource as the unchanged web drawable-source alias', () => {
-    const path = resolve(ROOT, 'packages/host/src/hostCapabilities.ts');
+    const path = resolve(ROOT, 'packages/texture/src/types.ts');
     const source = parseSource(path, readFileSync(path, 'utf8'));
     const aliases = source.statements
       .filter(ts.isTypeAliasDeclaration)

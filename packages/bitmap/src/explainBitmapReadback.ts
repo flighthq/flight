@@ -1,9 +1,11 @@
+import type { HostImageSource } from '@flighthq/texture/contract';
+
 import { resolveBitmapReadback } from './bitmapReadbackResolver.ts';
 import type { BitmapReadbackExplanation, HostBitmapReadbackCapability } from './types.ts';
 
 export function explainBitmapReadback(
   hostBitmapReadback: Readonly<HostBitmapReadbackCapability>,
-  source: CanvasImageSource,
+  source: HostImageSource,
   width: number,
   height: number,
 ): BitmapReadbackExplanation {

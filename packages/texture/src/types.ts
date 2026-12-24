@@ -35,6 +35,11 @@ export type AlphaType = 'opaque' | 'premultiplied' | 'straight';
  * formats (float and single-channel R8) are out of scope; block-compressed payloads use the sibling
  * `CompressedImageResource` backing.
  */
+// Opaque host-side image handle carried across the native seam. The web target aliases the
+// platform's drawable-source union; native ports replace this alias with their own borrowed handle.
+// Resources never own or free the handle.
+export type HostImageSource = CanvasImageSource;
+
 export type PixelFormat = 'bgra8unorm' | 'rgba8unorm';
 
 // Open registry key declared by a TextureSource. Built-in sources use these unprefixed names;

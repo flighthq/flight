@@ -1,5 +1,6 @@
 import { allocateEntity } from '@flighthq/entity/contract';
 import type { EntityConstruction } from '@flighthq/entity/contract';
+import type { HostImageSource } from '@flighthq/texture/contract';
 import { CompressedImageTextureSourceKind, ImageTextureSourceKind } from '@flighthq/texture/contract';
 
 import { getHostImageSourceDimensions } from './imageSourceDimensions.ts';
@@ -30,7 +31,7 @@ export function createCompressedImageResource(compressed: Readonly<CompressedIma
 // Wraps a borrowed host handle whose size is read through the registered host dimension resolver. A
 // caller that already holds the size — a host factory building from its own canvas or decoded bitmap —
 // sets width and height directly instead and needs no resolver.
-export function createImageResource(image: CanvasImageSource): ImageResource {
+export function createImageResource(image: HostImageSource): ImageResource {
   const resource = allocateEntity<ImageResource>();
   resource.alphaType = DECODED_ALPHA_TYPE;
   resource.gamut = DECODED_GAMUT;

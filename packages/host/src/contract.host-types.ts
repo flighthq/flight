@@ -7,3 +7,4 @@ export * from './hostCapabilities.ts';
 export * from './hostExplanation.ts';
 export * from './inputIngressSource.ts';
 export * from './providerRef.ts';
+export type { HostImageSource } from '@flighthq/texture/contract';

@@ -30,7 +30,6 @@ export type {
   HostGeolocationCapabilities,
   HostGlyphCapabilities,
   HostImageCapabilities,
-  HostImageSource,
   HostMidiCapabilities,
   HostNotificationCapabilities,
   HostPermissionsCapabilities,
@@ -51,3 +50,4 @@ export type {
 } from './hostExplanation.ts';
 export type { InputIngressSource } from './inputIngressSource.ts';
 export type { ProviderRef } from './providerRef.ts';
+export type { HostImageSource } from '@flighthq/texture/contract';

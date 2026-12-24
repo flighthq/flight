@@ -8,6 +8,7 @@ import type { TextureContainer } from '@flighthq/texture-formats/contract';
 import type {
   AlphaType,
   CompressedImageTextureSourceKind,
+  HostImageSource,
   ImageTextureSourceKind,
   Texture,
   TextureSource,
@@ -24,8 +25,8 @@ export interface HostImageDimensions {
   width: number;
 }
 
-// `source` is the host's drawable image (`HostImageSource`, a `CanvasImageSource` on the web).
-export type HostImageDimensionResolver = (source: CanvasImageSource, out: HostImageDimensions) => boolean;
+// `source` is the host's drawable image (a `CanvasImageSource` on the web).
+export type HostImageDimensionResolver = (source: HostImageSource, out: HostImageDimensions) => boolean;
 
 export const ImageResourceReferenceKind = {
   Embedded: 'Embedded',
@@ -50,7 +51,7 @@ export interface ImageResource extends TextureSource {
   /** Image TextureSource registry key. */
   readonly kind: typeof ImageTextureSourceKind;
   /** Borrowed host representation uploaded or drawn directly (image, canvas, ImageBitmap, …). */
-  readonly source: CanvasImageSource;
+  readonly source: HostImageSource;
 }
 
 // The image-decode seam realized by the web default (`webHostImage`) and by native hosts. A

@@ -3,7 +3,7 @@
 
 import type { Entity, EntityRuntime } from '@flighthq/entity/contract';
 import type { EntityRuntimeKey } from '@flighthq/entity/contract';
-import type { BitmapTextureSourceKind, PixelFormat, TextureSource } from '@flighthq/texture/contract';
+import type { BitmapTextureSourceKind, HostImageSource, PixelFormat, TextureSource } from '@flighthq/texture/contract';
 
 interface BitmapEntity extends Entity {
   [EntityRuntimeKey]: EntityRuntime | undefined;
@@ -316,7 +316,7 @@ export interface BitmapReadbackOutcome {
 }
 
 export interface HostBitmapReadbackCapability {
-  readBitmap(source: CanvasImageSource, width: number, height: number, mode: BitmapReadbackMode): BitmapReadbackOutcome;
+  readBitmap(source: HostImageSource, width: number, height: number, mode: BitmapReadbackMode): BitmapReadbackOutcome;
 }
 
 export type BitmapDisplacementMapMode = 'clamp' | 'color' | 'ignore' | 'wrap';

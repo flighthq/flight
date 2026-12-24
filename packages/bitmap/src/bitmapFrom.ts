@@ -1,4 +1,5 @@
 import type { ImageResource } from '@flighthq/image/contract';
+import type { HostImageSource } from '@flighthq/texture/contract';
 
 import { resolveBitmapReadback } from './bitmapReadbackResolver.ts';
 import type { Bitmap, HostBitmapReadbackCapability } from './types.ts';
@@ -12,7 +13,7 @@ export function captureBitmapFromImageResource(
 
 export function createBitmapFromImageSource(
   hostBitmapReadback: Readonly<HostBitmapReadbackCapability>,
-  source: CanvasImageSource,
+  source: HostImageSource,
   width: number,
   height: number,
 ): Bitmap | null {
