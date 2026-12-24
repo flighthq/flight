@@ -63,7 +63,8 @@ describe('host-Web canonical group boundaries', () => {
     if (!existsSync(path)) return;
     const source = readFileSync(path, 'utf8');
 
-    expect(source).toContain(`export const ${spec.name} = {`);
+    // The group states its type: an inferred one would publish a path its packages do not export.
+    expect(source).toMatch(new RegExp(`^export const ${spec.name}(?:: \\{[^}]*\\})? = \\{`, 'mu'));
     expect(source).not.toContain('createHost');
     expect(source).not.toMatch(/^export const web(?!Host)[A-Z]\w*Host\b/mu);
   });
