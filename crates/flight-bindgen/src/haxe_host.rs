@@ -357,7 +357,10 @@ fn cpp_double_pointer_type(c_type: &str) -> Option<String> {
     if c_type.bytes().filter(|byte| *byte == b'*').count() < 2 {
         return None;
     }
-    return Some(c_type.replace(" *", "*"));
+    // The extern carries `T * const *` as `T **` (see `cpp_typed_param_carrier`), which C++ converts
+    // to the declared type on the call; reinterpreting to the declared type instead would hand the
+    // extern a `T * const *`, from which C++ will not drop the `const`.
+    return Some(c_type.replace(" *", "*").replace("* const*", "**"));
 }
 
 fn callback_name(guard: &str, parameter_name: &str) -> String {
@@ -838,7 +841,14 @@ fn emit_backend_module(backend: Backend, profile: &HostProfile) -> String {
             .unwrap(),
         }
     }
-    writeln!(output, "}}\n\nclass {} {{", profile.module).unwrap();
+    // hxcpp gives every method of a reflective class a `_dyn` accessor and has none for more than five
+    // arguments; these wrappers are only called directly, so the class is unreflective on hxcpp.
+    let reflection = if backend == Backend::Cpp {
+        "@:unreflective\n"
+    } else {
+        ""
+    };
+    writeln!(output, "}}\n\n{reflection}class {} {{", profile.module).unwrap();
     for function in &profile.functions {
         let name = haxe_name(&function.symbol);
         let params = function
@@ -1886,7 +1896,7 @@ mod tests {
         let cpp = emit_backend_module(Backend::Cpp, &profile);
         let hl = emit_backend_module(Backend::Hl, &profile);
         for (name, c_type, _, carrier) in params {
-            let cast = c_type.replace(" *", "*");
+            let cast = c_type.replace(" *", "*").replace("* const*", "**");
             assert!(
                 cpp.contains(&format!("{name}:Null<{carrier}>")),
                 "{c_type}: {cpp}"
@@ -1958,6 +1968,11 @@ mod tests {
         let cpp = emit_backend_module(Backend::Cpp, &profile);
         let hl = emit_backend_module(Backend::Hl, &profile);
         assert!(!cpp.contains("NativeLoopHostPointer"), "{cpp}");
+        assert!(
+            cpp.contains("@:unreflective\nclass HostNativeLoop {"),
+            "{cpp}"
+        );
+        assert!(!hl.contains("@:unreflective"), "{hl}");
         assert!(!hl.contains("NativeLoopHostPointer"), "{hl}");
         // The hxcpp facade hands each carrier to the raw extern as its typed raw pointer.
         let casts: Vec<String> = outs.iter().map(|out| format!("cast {}", out.0)).collect();
