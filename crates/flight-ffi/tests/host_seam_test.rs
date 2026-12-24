@@ -479,6 +479,8 @@ mod generate_host_section {
         for name in [
             "flight_create_sdl_host",
             "flight_create_sdl_native_gl_window",
+            "flight_create_sdl_native_window_from_options",
+            "flight_set_sdl_host_options_render_backend",
             "flight_get_sdl_host_gamepad_rumble_capability",
             "flight_set_sdl_host_options_stencil",
         ] {
@@ -490,44 +492,39 @@ mod generate_host_section {
             sdl.output
                 .contains("ffi_create_sdl_native_window_from_options(event_loop, &options)")
         );
-        let legacy_wgpu = sdl
-            .output
-            .split_once("fn ffi_create_sdl_wgpu_window(")
-            .and_then(|(_, rest)| rest.split_once("fn ffi_destroy_sdl_wgpu_window("))
-            .map(|(body, _)| body)
-            .unwrap();
-        assert!(legacy_wgpu.contains("flight_create_sdl_native_event_loop()"));
+        let sdl_body = |name: &str| {
+            sdl.output
+                .split_once(&format!("fn {name}("))
+                .and_then(|(_, rest)| rest.split_once("\n}\n"))
+                .map(|(body, _)| body)
+                .unwrap_or_else(|| panic!("missing generated SDL function body for {name}"))
+        };
+        let non_gl = sdl_body("ffi_create_sdl_non_gl_window");
+        assert!(non_gl.contains("flight_create_sdl_native_event_loop()"));
         assert!(sdl.output.contains("native_loop::run_sdl_native_window("));
         assert!(!sdl.output.contains("std::thread::sleep("));
-        assert!(legacy_wgpu.contains("flight_create_sdl_native_wgpu_window_with_transparency("));
-        assert!(legacy_wgpu.contains("Box::new(FfiSdlWgpuCompatOwner"));
-        assert!(!legacy_wgpu.contains("ffi_insert_sdl_window("));
-        let legacy_gl = sdl
-            .output
-            .split_once("fn flight_create_sdl_host(")
-            .and_then(|(_, rest)| rest.split_once("fn flight_destroy_sdl_host("))
-            .map(|(body, _)| body)
-            .unwrap();
+        assert!(non_gl.contains("ffi_create_sdl_native_window_from_options(event_loop, options)"));
+        assert!(non_gl.contains("Box::new(FfiSdlWgpuCompatOwner"));
+        assert!(!non_gl.contains("ffi_insert_sdl_window("));
+        let wgpu = sdl_body("flight_create_sdl_native_wgpu_window_with_transparency");
+        assert!(wgpu.contains("SdlHostRenderBackend::Wgpu"));
+        assert!(wgpu.contains("options.transparent = transparent"));
+        assert!(wgpu.contains("ffi_create_sdl_native_window_from_options(event_loop, &options)"));
+        let legacy_gl = sdl_body("flight_create_sdl_host");
         assert!(legacy_gl.contains("ffi_create_sdl_host_with(None, options)"));
         assert!(!legacy_gl.contains("ffi_insert_sdl_window("));
-        let shared_gl = sdl
-            .output
-            .split_once("fn flight_create_sdl_host_on_native_event_loop(")
-            .and_then(|(_, rest)| rest.split_once("\n}\n"))
-            .map(|(body, _)| body)
-            .unwrap();
+        let shared_gl = sdl_body("flight_create_sdl_host_on_native_event_loop");
         assert!(
             shared_gl
                 .contains("ffi_native_event_loop_accepts(event_loop, FfiNativeBackendKind::Sdl)")
         );
         assert!(shared_gl.contains("ffi_create_sdl_host_with(Some(event_loop), options)"));
-        let host_with = sdl
-            .output
-            .split_once("unsafe fn ffi_create_sdl_host_with(")
-            .and_then(|(_, rest)| rest.split_once("\nfn ffi_create_sdl_wgpu_window("))
-            .map(|(body, _)| body)
-            .unwrap();
-        assert!(host_with.contains("ffi_create_sdl_wgpu_window(shared_loop, &options)"));
+        let host_with = sdl_body("ffi_create_sdl_host_with");
+        assert!(
+            host_with
+                .contains("options.render_backend != flight_host_sdl::SdlHostRenderBackend::Gl")
+        );
+        assert!(host_with.contains("ffi_create_sdl_non_gl_window(shared_loop, &options)"));
         assert!(host_with.contains("ffi_create_sdl_gl_window(shared_loop, &options)"));
         assert!(host_with.contains("FfiGlContextOrigin::Sdl {"));
         assert!(!host_with.contains("ffi_insert_sdl_window("));
