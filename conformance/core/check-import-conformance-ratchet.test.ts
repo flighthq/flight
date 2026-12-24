@@ -1097,8 +1097,8 @@ describe('parseImportConformanceScore', () => {
       capabilityProbeUnreadable: {
         diagnosticExplanationPopulations: {
           absent: 3,
-          documentFailureNamed: 1,
-          presentWithoutDocumentFailure: 1,
+          documentFailureNamed: 0,
+          presentWithoutDocumentFailure: 2,
         },
         fixtures: [
           {
@@ -1147,7 +1147,7 @@ describe('parseImportConformanceScore', () => {
                 detail: { compression: 'lzma' },
                 kind: 'swf.decompression-failed',
                 origin: 'uncompressSwfSource',
-                severity: 'Reject',
+                severity: 'Skip',
               },
             ],
             imported: false,

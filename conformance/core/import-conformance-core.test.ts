@@ -889,7 +889,7 @@ describe('createImportConformanceScore', () => {
     ]);
     const results = [
       {
-        ...result('a.swf', [], 'unsupportedClean'),
+        ...result('a.swf', [], 'importedWrong'),
         probeUnreadableEvidence: {
           diagnostics: [
             { kind: 'swf.decompression-failed', origin: 'uncompressSwfSource', severity: 'Reject' as const },
@@ -941,14 +941,14 @@ describe('createImportConformanceScore', () => {
             presentWithoutDocumentFailure: 1,
           },
           outcomePopulations: {
-            importedWrong: 1,
+            importedWrong: 2,
             passed: 0,
             silentlyWrong: 1,
             threw: 0,
-            unsupportedClean: 1,
+            unsupportedClean: 0,
           },
         },
-        populations: { importedWrong: 1, passed: 0, silentlyWrong: 1, threw: 0, unsupportedClean: 1 },
+        populations: { importedWrong: 2, passed: 0, silentlyWrong: 1, threw: 0, unsupportedClean: 0 },
         silentlyWrongFixtures: ['c.swf'],
       },
     });
