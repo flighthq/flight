@@ -17,6 +17,8 @@ export interface ReleaseNoteInput {
   previousVersion: string;
   changesThrough: string;
   description: string;
+  // Named entries from `releases/highlights/<version>.md`; the generated sections only count fixes.
+  highlights?: string;
   commits: readonly ConventionalCommit[];
 }
 
@@ -29,7 +31,9 @@ interface CliOptions {
 export function renderReleaseNote(input: Readonly<ReleaseNoteInput>): string {
   const description = input.description.trim();
   const introduction = description === '' ? '' : `${description}\n\n`;
-  const full = `# Flight ${input.version}\n\n${introduction}## Changes\n\n${renderGeneratedChanges(input.commits, input)}`;
+  const highlights = input.highlights?.trim() ?? '';
+  const named = highlights === '' ? '' : `${highlights}\n\n`;
+  const full = `# Flight ${input.version}\n\n${introduction}## Changes\n\n${named}${renderGeneratedChanges(input.commits, input)}`;
   if (full.length <= GITHUB_RELEASE_BODY_LIMIT) return full;
   const comparison = `https://github.com/flighthq/flight/compare/${input.previousVersion}...${input.changesThrough}`;
   const truncated = full.slice(0, GITHUB_RELEASE_BODY_LIMIT - 200);
@@ -116,6 +120,7 @@ export function resolveReleaseInput(version: string, through = 'HEAD', descripti
     previousVersion,
     changesThrough,
     description,
+    highlights: readHighlights(stableTargetVersion, changesThrough),
     commits: readCommits(`${previousVersion}..${changesThrough}`),
   };
 }
@@ -133,6 +138,12 @@ function readCommits(range: string): ConventionalCommit[] {
     if (sha === undefined || subject === undefined) fail(`could not parse git log record in ${range}`);
     return [parseConventionalCommit(sha, subject, body)];
   });
+}
+
+// Read from the commit the note covers, not the working tree, so a note regenerated later is unchanged.
+function readHighlights(version: string, through: string): string {
+  const path = `releases/highlights/${version}.md`;
+  return git('ls-tree', '--name-only', through, '--', path) === '' ? '' : git('show', `${through}:${path}`);
 }
 
 function previousVersionTag(version: string, through: string): string | null {

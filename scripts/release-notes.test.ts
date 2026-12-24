@@ -49,6 +49,17 @@ describe('release notes', () => {
     );
   });
 
+  it('places the named highlights between the description and the generated sections', () => {
+    const note = renderReleaseNote({
+      ...input,
+      description: 'Intro.',
+      highlights: '### Notable fixes\n\n- It loads.\n',
+    });
+
+    expect(note).toContain('Intro.\n\n## Changes\n\n### Notable fixes\n\n- It loads.\n\n### Breaking changes');
+    expect(renderReleaseNote({ ...input, highlights: '' })).toBe(renderReleaseNote(input));
+  });
+
   it('does not emit candidate or source metadata when no description is supplied', () => {
     const note = renderReleaseNote(input);
 
