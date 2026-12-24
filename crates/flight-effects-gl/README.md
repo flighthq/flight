@@ -7,4 +7,4 @@ pipeline.
 cargo add flight-effects-gl
 ```
 
-[Rust API](https://docs.rs/flight-effects-gl) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-effects-gl) · [Flight](https://flighthq.dev)

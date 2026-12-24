@@ -7,4 +7,4 @@ scene preparation.
 cargo add flight-render
 ```
 
-[Rust API](https://docs.rs/flight-render) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-render) · [Flight](https://flighthq.dev)

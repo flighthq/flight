@@ -11,4 +11,4 @@ The default features enable `canvas`, `gl` and `wgpu`. The optional `glsl-to-wgs
 flight-sdk = { version = "0.8", default-features = false, features = ["canvas"] }
 ```
 
-[Rust API](https://docs.rs/flight-sdk) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-sdk) · [Flight](https://flighthq.dev)

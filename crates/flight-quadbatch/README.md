@@ -6,4 +6,4 @@ Atlas-based multi-quad scene node and instance-buffer operations.
 cargo add flight-quadbatch
 ```
 
-[Rust API](https://docs.rs/flight-quadbatch) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-quadbatch) · [Flight](https://flighthq.dev)

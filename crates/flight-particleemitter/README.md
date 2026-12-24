@@ -6,4 +6,4 @@ Step 2D and 3D particle emitters, schedule bursts and compute bounds using typed
 cargo add flight-particleemitter
 ```
 
-[Rust API](https://docs.rs/flight-particleemitter) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-particleemitter) · [Flight](https://flighthq.dev)

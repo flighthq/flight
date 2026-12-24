@@ -7,4 +7,4 @@ environment maps, shadow maps and particle emitters.
 cargo add flight-scene3d-gl
 ```
 
-[Rust API](https://docs.rs/flight-scene3d-gl) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-scene3d-gl) · [Flight](https://flighthq.dev)

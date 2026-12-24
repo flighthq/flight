@@ -7,4 +7,4 @@ previous value.
 cargo add flight-snapshot
 ```
 
-[Rust API](https://docs.rs/flight-snapshot) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-snapshot) · [Flight](https://flighthq.dev)

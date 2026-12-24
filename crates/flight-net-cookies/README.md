@@ -8,4 +8,4 @@ Parse Cookie and Set-Cookie headers. To manage cookies across requests, create a
 cargo add flight-net-cookies
 ```
 
-[Rust API](https://docs.rs/flight-net-cookies) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-net-cookies) · [Flight](https://flighthq.dev)

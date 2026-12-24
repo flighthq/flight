@@ -8,4 +8,4 @@ writes for the provider.
 cargo add flight-host-ipc-unix
 ```
 
-[Rust API](https://docs.rs/flight-host-ipc-unix) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-host-ipc-unix) · [Flight](https://flighthq.dev)

@@ -6,4 +6,4 @@ Encode text as UTF-8 bytes and decode UTF-8 byte sequences.
 cargo add flight-encoding
 ```
 
-[Rust API](https://docs.rs/flight-encoding) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-encoding) · [Flight](https://flighthq.dev)

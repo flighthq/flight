@@ -6,4 +6,4 @@ Scene2D document import, slot resolution, and image/audio resource loading.
 cargo add flight-scene2d-resources
 ```
 
-[Rust API](https://docs.rs/flight-scene2d-resources) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-scene2d-resources) · [Flight](https://flighthq.dev)

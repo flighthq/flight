@@ -6,4 +6,4 @@ Ordered node selection plus marquee, lasso, and pointer selection policies.
 cargo add flight-selection
 ```
 
-[Rust API](https://docs.rs/flight-selection) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-selection) · [Flight](https://flighthq.dev)

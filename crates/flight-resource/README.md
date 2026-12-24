@@ -6,4 +6,4 @@ Audio and image resources share the lifecycle represented by `ResourceResolution
 cargo add flight-resource
 ```
 
-[Rust API](https://docs.rs/flight-resource) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-resource) · [Flight](https://flighthq.dev)

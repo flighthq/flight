@@ -6,4 +6,4 @@ Backend-neutral render effect intents, recipes, padding, and diagnostics.
 cargo add flight-effects
 ```
 
-[Rust API](https://docs.rs/flight-effects) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-effects) · [Flight](https://flighthq.dev)

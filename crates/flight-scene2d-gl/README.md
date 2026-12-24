@@ -7,4 +7,4 @@ particles).
 cargo add flight-scene2d-gl
 ```
 
-[Rust API](https://docs.rs/flight-scene2d-gl) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-scene2d-gl) · [Flight](https://flighthq.dev)

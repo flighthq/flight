@@ -8,4 +8,4 @@ cargo add flight-filesystem
 
 Enable the `object-api` feature to use method syntax alongside the free functions.
 
-[Rust API](https://docs.rs/flight-filesystem) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-filesystem) · [Flight](https://flighthq.dev)

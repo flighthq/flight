@@ -7,4 +7,4 @@ pipeline).
 cargo add flight-effects-wgpu
 ```
 
-[Rust API](https://docs.rs/flight-effects-wgpu) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-effects-wgpu) · [Flight](https://flighthq.dev)

@@ -6,4 +6,4 @@ Build a 2D map from a grid of cell indices over a shared texture atlas.
 cargo add flight-tilemap
 ```
 
-[Rust API](https://docs.rs/flight-tilemap) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-tilemap) · [Flight](https://flighthq.dev)

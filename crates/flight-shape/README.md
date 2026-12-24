@@ -7,4 +7,4 @@ nine-slice grid.
 cargo add flight-shape
 ```
 
-[Rust API](https://docs.rs/flight-shape) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-shape) · [Flight](https://flighthq.dev)

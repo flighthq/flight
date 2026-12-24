@@ -8,4 +8,4 @@ append pages in order with `add_print_job_page`, then pass the host capability a
 cargo add flight-print
 ```
 
-[Rust API](https://docs.rs/flight-print) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-print) · [Flight](https://flighthq.dev)

@@ -6,4 +6,4 @@ Path serialization codecs for flight-path (SVG path data).
 cargo add flight-path-formats
 ```
 
-[Rust API](https://docs.rs/flight-path-formats) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-path-formats) · [Flight](https://flighthq.dev)

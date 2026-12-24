@@ -6,4 +6,4 @@ Resolve anchor, flex and grid layouts.
 cargo add flight-layout
 ```
 
-[Rust API](https://docs.rs/flight-layout) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-layout) · [Flight](https://flighthq.dev)

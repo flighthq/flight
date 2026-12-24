@@ -6,4 +6,4 @@ Backend-neutral SWF parsing and Scene2D document import.
 cargo add flight-swf
 ```
 
-[Rust API](https://docs.rs/flight-swf) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-swf) · [Flight](https://flighthq.dev)

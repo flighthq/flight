@@ -7,4 +7,4 @@ environment maps, shadow maps and particle emitters.
 cargo add flight-scene3d-wgpu
 ```
 
-[Rust API](https://docs.rs/flight-scene3d-wgpu) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-scene3d-wgpu) · [Flight](https://flighthq.dev)

@@ -7,4 +7,4 @@ particles).
 cargo add flight-scene2d-wgpu
 ```
 
-[Rust API](https://docs.rs/flight-scene2d-wgpu) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-scene2d-wgpu) · [Flight](https://flighthq.dev)

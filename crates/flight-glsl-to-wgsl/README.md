@@ -8,4 +8,4 @@ cargo add flight-glsl-to-wgsl
 
 Enable `wgpu-effects` to integrate with Flight’s WebGPU effect and render crates.
 
-[Rust API](https://docs.rs/flight-glsl-to-wgsl) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-glsl-to-wgsl) · [Flight](https://flighthq.dev)

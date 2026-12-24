@@ -7,4 +7,4 @@ cubic, elastic, exponential and sine.
 cargo add flight-easing
 ```
 
-[Rust API](https://docs.rs/flight-easing) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-easing) · [Flight](https://flighthq.dev)

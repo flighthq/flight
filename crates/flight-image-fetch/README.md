@@ -6,4 +6,4 @@ Fetches and decodes image URLs for native image hosts through host net and decod
 cargo add flight-image-fetch
 ```
 
-[Rust API](https://docs.rs/flight-image-fetch) · [Flight](https://flighthq.dev) · MIT
+[Rust API](https://docs.rs/flight-image-fetch) · [Flight](https://flighthq.dev)
