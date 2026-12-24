@@ -24,4 +24,17 @@ describe('package publisher build', () => {
     expect(manifest.scripts.clean).toBe('npm run clean:build');
     expect(manifest.scripts['clean:build']).toContain('tsx ./scripts/clean-package-dist.ts');
   });
+
+  it('copies the wasm glue in the root build and checks every dist import before uploading', () => {
+    const publisher = readFileSync(resolve(ROOT, 'scripts/publish-packages.ts'), 'utf8');
+    const manifest = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+
+    // Release publishes the root build, not each package's own build script, and tsc emits no glue.
+    expect(manifest.scripts.build).toContain('node ./scripts/copy-wasm-glue.mjs');
+    const guard = publisher.indexOf('const unresolvedImports = candidates.flatMap(');
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(publisher.indexOf('await runPool(queue, PUBLISH_CONCURRENCY, publishOne);'));
+  });
 });

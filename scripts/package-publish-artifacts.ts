@@ -1,6 +1,6 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 type PackageExport = string | null | { [condition: string]: PackageExport } | PackageExport[];
 type PackedPackage = { files: { path: string }[] };
@@ -51,6 +51,10 @@ export function createPublishedPackageReadme(manifest: Readonly<PublishArtifactM
     throw new Error(`[publish] ${manifest.name} has no description for its generated README`);
   }
 
+  const contract = hasContractExport(manifest)
+    ? ` The \`${manifest.name}/contract\` export is the wider package-to-package contract used to compose Flight itself.`
+    : '';
+
   return `# ${manifest.name}
 
 ${description}
@@ -61,7 +65,7 @@ ${description}
 npm install ${manifest.name}
 \`\`\`
 
-Import the supported application-facing API from \`${manifest.name}\`. The \`${manifest.name}/contract\` export is the wider package-to-package contract used to compose Flight itself.
+Import the supported application-facing API from \`${manifest.name}\`.${contract}
 
 This package is part of the locked-version Flight SDK graph. Applications may instead install and import \`@flighthq/sdk\` when package-level tree shaking is sufficient.
 
@@ -99,9 +103,34 @@ export function getPublishedPackageArtifacts(options: Readonly<PublishArtifactOp
   ]);
 }
 
+/**
+ * Lists the relative imports in a built package's dist that name no file, as `<module> -> <specifier>`.
+ * npm packs such a package without complaint, and it then fails on the consumer's first import.
+ * Compiled tests are skipped because no tarball carries them.
+ */
+export function getUnresolvedDistImports(packageDir: string): string[] {
+  const dist = join(packageDir, 'dist');
+  if (!existsSync(dist)) return ['dist (not built)'];
+  const unresolved: string[] = [];
+  for (const path of readdirSync(dist, { recursive: true, encoding: 'utf8' }).sort()) {
+    if (!path.endsWith('.js') || path.endsWith('.test.js')) continue;
+    // Statements the compiler emits start a line; an import inside a comment does not.
+    for (const match of readFileSync(join(dist, path), 'utf8').matchAll(RELATIVE_IMPORT)) {
+      const specifier = match[1]!;
+      if (!existsSync(join(dist, dirname(path), specifier))) unresolved.push(`dist/${path} -> ${specifier}`);
+    }
+  }
+  return unresolved;
+}
+
 function exportTargets(value: PackageExport | undefined): string[] {
   if (typeof value === 'string') return [value];
   return value == null ? [] : Object.values(value).flatMap(exportTargets);
+}
+
+function hasContractExport(manifest: Readonly<PublishArtifactManifest>): boolean {
+  const lanes = manifest.exports;
+  return typeof lanes !== 'object' || lanes === null || './contract' in lanes;
 }
 
 /** Packs in a separate directory so dry-run workers never rewrite the source workspace. */
@@ -151,3 +180,5 @@ export async function withTemporaryPublishArtifacts<T>(
     }
   }
 }
+
+const RELATIVE_IMPORT = /^(?:import|export|\})[^'"\n]*['"](\.{1,2}\/[^'"]+)['"]/gmu;

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -9,6 +9,7 @@ import {
   createPublishedPackageReadme,
   getMissingPackedPackageFiles,
   getPublishedPackageArtifacts,
+  getUnresolvedDistImports,
   SDK_PUBLISHED_DOCS,
   withStagedPublishPackage,
   withTemporaryPublishArtifacts,
@@ -31,6 +32,33 @@ describe('package publish artifacts', () => {
     expect(readme).toContain('@flighthq/example/contract');
     expect(readme).toContain(`https://github.com/flighthq/flight/tree/${sourceRef}/packages/example`);
     expect(readme).toContain(`https://github.com/flighthq/flight/blob/${sourceRef}/LICENSE.md`);
+  });
+
+  it('leaves the contract lane out of the README of a package that has none', () => {
+    const readme = createPublishedPackageReadme({ ...manifest, exports: { '.': './dist/index.js' } }, sourceRef);
+
+    expect(readme).toContain('application-facing API from `@flighthq/example`.');
+    expect(readme).not.toContain('/contract');
+  });
+
+  it('names each dist import that no built file satisfies', () => {
+    const packageDir = mkdtempSync(join(tmpdir(), 'flight-dist-imports-'));
+    try {
+      expect(getUnresolvedDistImports(packageDir)).toEqual(['dist (not built)']);
+      mkdirSync(join(packageDir, 'dist', 'wasm'), { recursive: true });
+      const write = (path: string, text: string) => writeFileSync(join(packageDir, 'dist', path), text);
+      write('wasm/bytes.js', 'export const bytes = 1;\n');
+      write(
+        'index.js',
+        "// import './comment.js';\nimport { x } from 'external';\nimport {\n  a,\n} from './wasm/glue.js';\nexport * from './wasm/bytes.js';\n",
+      );
+      write('index.test.js', "import './testOnly.js';\n");
+      expect(getUnresolvedDistImports(packageDir)).toEqual(['dist/index.js -> ./wasm/glue.js']);
+      write('wasm/glue.js', "import '../index.js';\n");
+      expect(getUnresolvedDistImports(packageDir)).toEqual([]);
+    } finally {
+      rmSync(packageDir, { recursive: true, force: true });
+    }
   });
 
   it('uses the root README for the aggregate SDK package', () => {

@@ -71,6 +71,7 @@ import { promisify } from 'node:util';
 import type { PublishArtifactManifest } from './package-publish-artifacts.ts';
 import {
   getMissingPackedPackageFiles,
+  getUnresolvedDistImports,
   withStagedPublishPackage,
   withTemporaryPublishArtifacts,
 } from './package-publish-artifacts.ts';
@@ -221,6 +222,18 @@ const candidates = manifests.filter(({ pkg }) => {
   }
   return true;
 });
+
+// Checked across the whole graph before anything uploads: a package whose dist imports a file that was
+// never built cannot load, and stopping midway would leave the locked graph half published.
+const unresolvedImports = candidates.flatMap(({ dir, pkg }) =>
+  getUnresolvedDistImports(dir).map((entry) => `${pkg.name}: ${entry}`),
+);
+if (unresolvedImports.length > 0) {
+  console.error(`[publish] ${unresolvedImports.length} import(s) name no built file; nothing was published:`);
+  for (const entry of unresolvedImports) console.error(`[publish]   ${entry}`);
+  console.error('[publish] run `npm run build:wasm && npm run build`, then retry with --no-build.');
+  process.exit(1);
+}
 
 // One batched pass instead of a serial `npm view` per package. Skipped entirely on --dry-run, which
 // uploads nothing and so has no reason to ask the registry what already exists.
