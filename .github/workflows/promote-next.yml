@@ -24,6 +24,13 @@ on:
     # Off the top of the hour, where GitHub delays or drops scheduled runs under load.
     - cron: '23 4 * * *'
   workflow_dispatch:
+    inputs:
+      npm_auth:
+        description: npm authentication. oidc (trusted publishing, the default) or token, which lets this one run's npm publish fall back to the NPM_TOKEN secret — needed for a package's first publish.
+        required: false
+        type: choice
+        options: [oidc, token]
+        default: oidc
 
 # Nothing here launches Electron; skip its ~100MB binary download in `npm ci`.
 env:
@@ -244,11 +251,13 @@ jobs:
     permissions:
       contents: read
       actions: read # publish-npm-next.yml re-reads tests.yml conclusions for the sha
-      id-token: write # npm provenance
+      id-token: write # npm trusted publishing (OIDC) and provenance; npm validates this file, promote-next.yml
     uses: ./.github/workflows/publish-npm-next.yml
     with:
       sha: ${{ needs.version.outputs.sha }}
       promote_run_id: ${{ github.run_id }}
+      # A scheduled run has no inputs, so it publishes with OIDC.
+      npm_auth: ${{ inputs.npm_auth || 'oidc' }}
     secrets:
       NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
       FLIGHT_COMPILER_DISPATCH_TOKEN: ${{ secrets.FLIGHT_COMPILER_DISPATCH_TOKEN }}

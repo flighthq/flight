@@ -56,6 +56,10 @@
 //                                                   `latest` — the snapshot-channel publish path
 //   tsx scripts/publish-packages.ts --exclude <sub>  skip packages whose name contains the substring
 //   tsx scripts/publish-packages.ts <name-substr>   only packages whose name contains the substring
+//
+// Authentication is npm trusted publishing (OIDC) unless FLIGHT_NPM_PUBLISH_AUTH=token opts the run into
+// the token fallback; see publish-auth.ts. In OIDC mode a package npm has never seen stops the run
+// before anything publishes, because only a token can publish a package the first time.
 
 import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -70,6 +74,14 @@ import {
   withStagedPublishPackage,
   withTemporaryPublishArtifacts,
 } from './package-publish-artifacts.ts';
+import {
+  describeFirstPublishPackages,
+  describePublishAuthRefusal,
+  getNpmPublishAuthMode,
+  getNpmPublishRegistration,
+  isPublishAuthRefusal,
+  NPM_PUBLISH_AUTH_ENV,
+} from './publish-auth.ts';
 import { classifyPublishError } from './publish-error-kind.ts';
 import type { PublishExpectation, PublishProblem } from './publish-verification.ts';
 import {
@@ -145,6 +157,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const packagesDir = join(root, 'packages');
 const rootReadme = readFileSync(join(root, 'README.md'), 'utf8');
 const license = readFileSync(join(root, 'LICENSE.md'), 'utf8');
+// Read before anything else, so a misconfigured mode fails before a build or a publish.
+const authMode = getNpmPublishAuthMode(process.env[NPM_PUBLISH_AUTH_ENV]);
+const registration = getNpmPublishRegistration(process.env.GITHUB_WORKFLOW_REF);
 const sourceRef = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
 
 const args = process.argv.slice(2);
@@ -209,7 +224,19 @@ const candidates = manifests.filter(({ pkg }) => {
 
 // One batched pass instead of a serial `npm view` per package. Skipped entirely on --dry-run, which
 // uploads nothing and so has no reason to ask the registry what already exists.
-const registryState = dryRun ? new Map<string, RegistryEntry>() : await readRegistryState(candidates.map((c) => c.pkg));
+// A 404 there is recorded in unpublishedNames: the package has never been published.
+const unpublishedNames = new Set<string>();
+const registryState = dryRun
+  ? new Map<string, RegistryEntry>()
+  : await readRegistryState(
+      candidates.map((c) => c.pkg),
+      false,
+      unpublishedNames,
+    );
+if (!dryRun) {
+  const as = registration === null ? 'outside GitHub Actions' : `${registration.repository} ${registration.workflow}`;
+  console.log(`[publish] auth: ${authMode} (${as})`);
+}
 
 // In a locked-version monorepo, superseding any package supersedes the whole graph. A new package
 // (no dist-tag yet) would otherwise slip through and publish at a lower version than its siblings,
@@ -226,6 +253,18 @@ for (const { pkg } of candidates) {
     break;
   }
 }
+
+// A package npm has never seen cannot have a trusted publisher yet, so only a token can publish it.
+// A superseded graph publishes nothing, so it needs no first publish either.
+const firstPublishNames = graphSuperseded
+  ? []
+  : candidates.map((c) => c.pkg.name).filter((name) => unpublishedNames.has(name));
+const firstPublishNote = describeFirstPublishPackages(firstPublishNames, authMode, registration);
+if (firstPublishNote !== null && authMode === 'oidc') {
+  console.error(`[publish] ${firstPublishNote}`);
+  process.exit(1);
+}
+if (firstPublishNote !== null) console.warn(`[publish] ${firstPublishNote}`);
 
 const queue = candidates.filter(({ pkg }) => {
   const id = `${pkg.name}@${pkg.version}`;
@@ -320,9 +359,13 @@ function pinInternalDependencies(pkg: Manifest): Manifest {
 // leaves the package absent from the map, which reads as neither published nor superseded — the
 // publish attempt itself is then the authority, and it fails loudly rather than silently skipping a
 // package that should have shipped.
+//
+// A 404 is also recorded in `unpublished` when given: it is the one answer that proves the package has
+// never been published, which decides whether OIDC can publish it at all.
 async function readRegistryState(
   entries: readonly Readonly<PublishExpectation>[],
   cacheBust = false,
+  unpublished?: Set<string>,
 ): Promise<Map<string, RegistryEntry>> {
   const registry = getRegistry();
   const state = new Map<string, RegistryEntry>();
@@ -335,6 +378,7 @@ async function readRegistryState(
       const response = await fetch(url, {
         headers: { accept: 'application/vnd.npm.install-v1+json' },
       });
+      if (response.status === 404) unpublished?.add(pkg.name);
       if (!response.ok) return;
       const doc = (await response.json()) as {
         versions?: Record<string, unknown>;
@@ -446,7 +490,11 @@ async function publishOne({ dir, path, pkg }: PackageEntry): Promise<void> {
     }
   } catch (error) {
     failed.push(pkg.name);
-    console.error(`[publish] FAILED ${id}\n${describeExecError(error)}`);
+    const detail = describeExecError(error);
+    console.error(`[publish] FAILED ${id}\n${detail}`);
+    if (!dryRun && isPublishAuthRefusal(detail)) {
+      console.error(`[publish] ${describePublishAuthRefusal(id, authMode, registration)}`);
+    }
   } finally {
     // Restore "*" so the working tree stays packages:check-clean regardless of publish outcome.
     if (original !== undefined) writeFileSync(path, original);

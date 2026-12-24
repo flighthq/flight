@@ -230,10 +230,14 @@ describe('edge-publish promotion contract', () => {
     // ★ publish-packages.ts is idempotent PER PACKAGE and completes a partial set on re-run. An outer
     // guard keyed on one package (`npm view @flighthq/sdk@…`) would report "already published" for a
     // graph that is half published, and make that state permanent. So neither the stamp nor the publish
-    // may carry a skip condition, and no single-package existence probe may appear at all.
-    for (const fragment of ['Stamp the graph', 'Publish snapshot to npm']) {
-      expect(stepNamed(steps, fragment).if).toBeUndefined();
-    }
+    // may carry a skip condition, and no single-package existence probe may appear at all. The publish
+    // is split only by credential: exactly one of its two steps runs for each auth mode, and
+    // setup-npm-publish refuses any other mode (npm-publish-auth-workflow.test.ts).
+    expect(stepNamed(steps, 'Stamp the graph').if).toBeUndefined();
+    expect(steps.filter((step) => step.name?.startsWith('Publish snapshot to npm')).map((step) => step.if)).toEqual([
+      "${{ env.FLIGHT_NPM_PUBLISH_AUTH == 'oidc' }}",
+      "${{ env.FLIGHT_NPM_PUBLISH_AUTH == 'token' }}",
+    ]);
     expect(source).not.toContain('npm view');
     expect(source).not.toMatch(/outputs\.skip/);
   });

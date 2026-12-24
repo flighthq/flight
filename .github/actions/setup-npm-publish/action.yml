@@ -1,0 +1,47 @@
+name: Set up npm publishing
+description: Check the run's npm auth mode and install the pinned npm CLI that publishes with trusted publishing
+
+# ★ ONE PLACE THAT OWNS THE PUBLISHING CLI. release.yml, promote-edge.yml and publish-npm-next.yml each run
+# this immediately before they publish, so every public npm publish authenticates with the same CLI.
+# Trusted publishing (OIDC) needs npm 11.5.1 or later on Node 22.14.0 or later, and `npm dist-tag`
+# over OIDC needs 11.21.0 or later; the version is pinned rather than `latest` so a new CLI cannot change
+# how a release authenticates. scripts/publish-auth.ts carries the same pin and a test holds them equal.
+#
+# The job sets FLIGHT_NPM_PUBLISH_AUTH from its `npm_auth` input: `oidc` (the default) or `token`. The two
+# publish steps that follow are each guarded on one value, so an unknown value would skip both and pass
+# with nothing published; it is refused here instead.
+
+runs:
+  using: composite
+  steps:
+    - name: Check the npm auth mode and Node version
+      shell: bash
+      run: |
+        set -euo pipefail
+        case "${FLIGHT_NPM_PUBLISH_AUTH:-}" in
+          oidc | token) echo "npm auth for this run: ${FLIGHT_NPM_PUBLISH_AUTH}" ;;
+          *)
+            echo "::error::FLIGHT_NPM_PUBLISH_AUTH must be oidc or token, got '${FLIGHT_NPM_PUBLISH_AUTH:-}'"
+            exit 1
+            ;;
+        esac
+        node -e '
+          const need = [22, 14, 0];
+          const have = process.versions.node.split(".").map(Number);
+          const order = have[0] - need[0] || have[1] - need[1] || have[2] - need[2];
+          if (order < 0) {
+            console.error(`::error::trusted publishing needs Node ${need.join(".")} or later, got ${process.versions.node}`);
+            process.exit(1);
+          }
+        '
+    - name: Install the pinned npm CLI
+      shell: bash
+      run: |
+        set -euo pipefail
+        npm install --global npm@11.21.3
+        installed=$(npm --version)
+        if [ "$installed" != 11.21.3 ]; then
+          echo "::error::installed npm ${installed}, expected 11.21.3"
+          exit 1
+        fi
+        echo "npm ${installed} on Node $(node --version)"

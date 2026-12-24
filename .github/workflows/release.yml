@@ -16,6 +16,12 @@ on:
         description: Optional Markdown shown above the generated changes
         required: false
         type: string
+      npm_auth:
+        description: npm authentication. oidc (trusted publishing, the default) or token, which lets this one run fall back to the NPM_TOKEN secret — needed for a package's first publish.
+        required: false
+        type: choice
+        options: [oidc, token]
+        default: oidc
 
 # Electron's postinstall downloads a ~100MB prebuilt binary from GitHub releases on the critical path of
 # every `npm ci`. NOTHING IN CI LAUNCHES ELECTRON: the only scripts that do are electron:review*,
@@ -36,7 +42,7 @@ permissions:
   actions: read # verify tests.yml passed for the exact tagged commit
   statuses: read # verify release validation passed for the exact tagged commit
   contents: write # create the GitHub release + upload the examples asset
-  id-token: write # npm provenance
+  id-token: write # npm trusted publishing (OIDC) and provenance
 
 concurrency:
   group: release
@@ -46,6 +52,9 @@ jobs:
   publish:
     name: Publish · npm
     runs-on: ubuntu-24.04
+    env:
+      # oidc unless a dispatch opted this run into the token fallback; read by the publish steps and the publisher.
+      FLIGHT_NPM_PUBLISH_AUTH: ${{ inputs.npm_auth || 'oidc' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -54,8 +63,6 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          # Writes an .npmrc pointing at public npm and wires NODE_AUTH_TOKEN for the publish.
-          registry-url: https://registry.npmjs.org
       - name: Verify release ref is a tag
         run: |
           if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
@@ -152,12 +159,22 @@ jobs:
       - name: Build the wasm crates
         run: npm run build:wasm
       - run: npm run build
+      # ★ TRUSTED PUBLISHING BY DEFAULT: no npm token is in this job's environment, and npm exchanges the
+      # job's OIDC token (id-token: write) for a short-lived publish credential. A run dispatched with
+      # `npm_auth: token` publishes through the second step instead, which alone holds NPM_TOKEN.
+      # Provenance is attested either way. See scripts/publish-auth.ts.
+      - uses: ./.github/actions/setup-npm-publish
       - name: Publish packages to npm
+        if: ${{ env.FLIGHT_NPM_PUBLISH_AUTH == 'oidc' }}
+        env:
+          NPM_CONFIG_PROVENANCE: 'true'
         run: npm run release -- --no-build
+      - name: Publish packages to npm with the token fallback
+        if: ${{ env.FLIGHT_NPM_PUBLISH_AUTH == 'token' }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          # Attaches build provenance to each package (public repo + id-token: write above).
           NPM_CONFIG_PROVENANCE: 'true'
+        run: bash scripts/publish-npm-token-fallback.sh --no-build
 
       # The npm artifact must exist before downstream ports and tools are asked to release.
       # Dispatch before examples: an unrelated examples failure must not block downstream releases.
