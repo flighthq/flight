@@ -58,7 +58,9 @@ export const TEST_SUITES: readonly TestSuite[] = [
     commands: [
       ['run', 'build:examples'],
       ['run', 'test:examples:smoke'],
-      ['run', 'test:examples:parity'],
+      // As the nightly runs it: an example's first draw waits for a browser frame, which a loaded machine
+      // can deliver after the page is read.
+      ['run', 'test:examples:parity', '--', '--parallel', '1', '--retries', '2'],
     ],
     covers: null,
   },
