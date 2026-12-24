@@ -1,15 +1,28 @@
-import { createImageResource } from '@flighthq/image/contract';
+import {
+  createImageResource,
+  registerTestImageDimensionResolver,
+  unregisterTestImageDimensionResolver,
+} from '@flighthq/image/contract';
 import { createCustomShaderMaterial } from '@flighthq/materials/contract';
 import { registerGlImageTextureResolver } from '@flighthq/render-gl/contract';
 import type { RenderProxy2D } from '@flighthq/render/contract';
 import { createTexture } from '@flighthq/texture/contract';
 import { TextureAtlasRotation } from '@flighthq/textureatlas/contract';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerGlCustomBatchShader } from './glCustomShaderBatch.ts';
 import { drawGlCustomShaderQuadBatch, glCustomShaderQuadBatchRenderer } from './glCustomShaderQuadBatch.ts';
 import { glQuadBatchRenderer } from './glQuadBatch.ts';
 import { createGlState } from './glTestHelper.ts';
+
+// The resolver slot is shared by every test file in the process, so this file declares and clears its own.
+beforeEach(() => {
+  registerTestImageDimensionResolver();
+});
+
+afterEach(() => {
+  unregisterTestImageDimensionResolver();
+});
 
 function makeAtlas(rotation: TextureAtlasRotation = TextureAtlasRotation.None) {
   const image = createImageResource(document.createElement('img'));

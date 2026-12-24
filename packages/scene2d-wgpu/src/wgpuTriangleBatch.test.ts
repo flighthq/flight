@@ -1,4 +1,8 @@
-import { createImageResource } from '@flighthq/image/contract';
+import {
+  createImageResource,
+  registerTestImageDimensionResolver,
+  unregisterTestImageDimensionResolver,
+} from '@flighthq/image/contract';
 import {
   CustomShaderMaterialKind,
   createColorScaleBias,
@@ -28,7 +32,7 @@ import {
   setTriangleBatchPositionRange,
 } from '@flighthq/trianglebatch/contract';
 import type { TriangleBatch } from '@flighthq/trianglebatch/contract';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createWgpuTriangleBatchData,
@@ -36,6 +40,15 @@ import {
   drawWgpuTriangleBatch,
   wgpuTriangleBatchRenderer,
 } from './wgpuTriangleBatch.ts';
+
+// The resolver slot is shared by every test file in the process, so this file declares and clears its own.
+beforeEach(() => {
+  registerTestImageDimensionResolver();
+});
+
+afterEach(() => {
+  unregisterTestImageDimensionResolver();
+});
 
 function square(): TriangleBatch {
   const batch = createTriangleBatch();

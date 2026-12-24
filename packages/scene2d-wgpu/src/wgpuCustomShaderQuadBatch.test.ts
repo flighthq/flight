@@ -1,4 +1,8 @@
-import { createImageResource } from '@flighthq/image/contract';
+import {
+  createImageResource,
+  registerTestImageDimensionResolver,
+  unregisterTestImageDimensionResolver,
+} from '@flighthq/image/contract';
 import { createCustomShaderMaterial } from '@flighthq/materials/contract';
 import {
   beginWgpuScreenRenderPassForTest,
@@ -11,7 +15,7 @@ import {
 import type { RenderProxy2D } from '@flighthq/render/contract';
 import { createTexture } from '@flighthq/texture/contract';
 import { TextureAtlasRotation } from '@flighthq/textureatlas/contract';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerWgpuCustomBatchShader } from './wgpuCustomShaderBatch.ts';
 import {
@@ -21,6 +25,15 @@ import {
   wgpuCustomShaderQuadBatchRenderer,
 } from './wgpuCustomShaderQuadBatch.ts';
 import { wgpuQuadBatchRenderer } from './wgpuQuadBatch.ts';
+
+// The resolver slot is shared by every test file in the process, so this file declares and clears its own.
+beforeEach(() => {
+  registerTestImageDimensionResolver();
+});
+
+afterEach(() => {
+  unregisterTestImageDimensionResolver();
+});
 
 const FRAGMENT = 'fn flightCustomFragment(color : vec4f, v : FlightVertex) -> vec4f { return color; }';
 
