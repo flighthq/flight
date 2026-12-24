@@ -1185,15 +1185,32 @@ pub fn verify_facade_cpp_carriers(out_dir: &Path) -> (usize, Vec<String>) {
     if module_dir.is_dir() {
         for path in collect_hx_files(&module_dir) {
             let module = path.file_stem().unwrap().to_string_lossy().to_string();
+            // A host module wraps a private extern in a class of the module's name, whose inline
+            // functions convert their own arguments; a caller reaches that wrapper, so its signature
+            // stands for the name.
+            let mut wrappers = BTreeMap::new();
             for line in fs::read_to_string(&path).unwrap().lines() {
-                let Some(rest) = line.trim().strip_prefix("public static function ") else {
-                    continue;
+                let trimmed = line.trim();
+                let (rest, wrapper) = match trimmed.strip_prefix("public static inline function ") {
+                    Some(rest) => (rest, true),
+                    None => match trimmed.strip_prefix("public static function ") {
+                        Some(rest) => (rest, false),
+                        None => continue,
+                    },
                 };
                 let name = rest.split('(').next().unwrap_or_default().to_string();
-                if let Some((params, _)) = parse_haxe_function_signature(line) {
-                    externs.insert((module.clone(), name), params);
+                // A wrapper's body follows its signature on the same line.
+                let signature = line.split(" return ").next().unwrap_or(line);
+                let signature = signature.split(" {").next().unwrap_or(signature);
+                if let Some((params, _)) = parse_haxe_function_signature(signature) {
+                    if wrapper {
+                        wrappers.insert((module.clone(), name), params);
+                    } else {
+                        externs.insert((module.clone(), name), params);
+                    }
                 }
             }
+            externs.extend(wrappers);
         }
     }
     let skipped = ["_hl", "_js", "esm"].map(|dir| flight.join(dir));

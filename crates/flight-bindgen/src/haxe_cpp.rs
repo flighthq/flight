@@ -377,9 +377,7 @@ fn emit_one_method(
     // Each call argument reaches the described extern at its own position. Where that extern takes a
     // typed pointer, the method takes the same carrier, and a typed record `this` (an untyped handle) is
     // converted with an explicit C++ cast: C++ converts no `void *` to a typed pointer implicitly.
-    let c_params = ffi_surface
-        .and_then(|surface| surface.c.get(&format!("flight_{}", func.name)))
-        .map(|signature| signature.params.clone());
+    let c_params = ffi_surface.map(|surface| get_described_c_types(func, surface));
     if let Some(typed) = ffi_surface.and_then(|surface| get_facade_cpp_types(func, surface)) {
         for (index, (arg, carrier)) in call_args.iter_mut().zip(typed).enumerate() {
             let Some(carrier) = carrier else {
@@ -629,6 +627,22 @@ pub(crate) fn get_facade_cpp_types(
             })
             .collect(),
     );
+}
+
+/// The C type of each parameter of `func`'s described extern, in order, which an explicit C++ cast
+/// names. The description covers host sections too, which the flat C map does not.
+pub(crate) fn get_described_c_types(func: &ParsedFn, surface: &FfiSurface) -> Vec<String> {
+    return surface
+        .described
+        .get(&format!("flight_{}", func.name))
+        .map(|described| {
+            described
+                .params
+                .iter()
+                .map(|param| param.c_type.clone())
+                .collect()
+        })
+        .unwrap_or_default();
 }
 
 /// Whether an hxcpp type is a pointer carrier that keeps its pointee type.

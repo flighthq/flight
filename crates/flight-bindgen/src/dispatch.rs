@@ -361,8 +361,7 @@ fn emit_dispatch_function(
             ffi_surface.and_then(|surface| crate::haxe_cpp::get_facade_cpp_types(func, surface))
     {
         let c_params = ffi_surface
-            .and_then(|surface| surface.c.get(&format!("flight_{}", func.name)))
-            .map(|signature| signature.params.clone())
+            .map(|surface| crate::haxe_cpp::get_described_c_types(func, surface))
             .unwrap_or_default();
         for (index, (param, carrier)) in haxe_params.iter_mut().zip(typed).enumerate() {
             let (Some(carrier), Some((name, ty))) = (carrier, param.split_once(':')) else {
