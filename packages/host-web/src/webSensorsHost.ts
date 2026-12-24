@@ -1,7 +1,9 @@
-import type { HostSensorsCapabilities } from '@flighthq/sensors/contract';
+import type { HostSensorsCapabilities, HostSensorsCapability } from '@flighthq/sensors/contract';
 
 import { webHostSensors } from './webSensors.ts';
 
-export const webHostSensorsGroup = {
+export const webHostSensorsGroup: {
+  query: HostSensorsCapability;
+} = {
   query: webHostSensors,
 } satisfies HostSensorsCapabilities;

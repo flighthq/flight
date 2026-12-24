@@ -1,6 +1,8 @@
 import type { NonEntityCreateResult } from '@flighthq/entity/contract';
 import type {
+  HostPowerChangeCapability,
   HostPowerKeepAwakeCapability,
+  HostPowerStatusCapability,
   HostPowerSuspensionCapability,
   PowerKeepAwakeAcquireResult,
   PowerKeepAwakeMode,
@@ -178,8 +180,8 @@ export function createWebPowerReadings(): NonEntityCreateResult<WebPowerReadingC
 
 const webPowerReadings = createWebPowerReadings();
 
-export const webHostPowerChange = webPowerReadings.change;
-export const webHostPowerStatus = webPowerReadings.status;
+export const webHostPowerChange: HostPowerChangeCapability = webPowerReadings.change;
+export const webHostPowerStatus: HostPowerStatusCapability = webPowerReadings.status;
 
 function _getWebBatteryManagerPromise(): Promise<WebBatteryManager> | null {
   if (typeof navigator === 'undefined') return null;

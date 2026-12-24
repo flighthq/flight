@@ -1,7 +1,9 @@
-import type { HostWgpuCapabilities } from '@flighthq/render-wgpu/contract';
+import type { HostWgpuCapabilities, HostWgpuCapability } from '@flighthq/render-wgpu/contract';
 
 import { webHostWgpuContext } from './webHostWgpuContext.ts';
 
-export const webHostWgpu = {
+export const webHostWgpu: {
+  context: HostWgpuCapability;
+} = {
   context: webHostWgpuContext,
 } satisfies HostWgpuCapabilities;

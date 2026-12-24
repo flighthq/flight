@@ -1,3 +1,4 @@
+import type { HostNotificationPermissionCapability } from '@flighthq/notification/contract';
 import type {
   HostPermissionsCapability,
   PermissionName,
@@ -155,4 +156,4 @@ function stopWebMediaStreamTracksAttemptAll(stream: Readonly<MediaStream>): bool
 }
 
 export const webHostPermissions = createWebPermissionsBackend();
-export const webHostNotificationPermission = webHostPermissions.notification;
+export const webHostNotificationPermission: HostNotificationPermissionCapability = webHostPermissions.notification;

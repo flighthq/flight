@@ -1,7 +1,9 @@
-import type { HostShellCapabilities } from '@flighthq/shell/contract';
+import type { HostShellCapabilities, HostShellExternalCapability } from '@flighthq/shell/contract';
 
 import { webHostShellExternal } from './webShell.ts';
 
-export const webHostShell = {
+export const webHostShell: {
+  external: HostShellExternalCapability;
+} = {
   external: webHostShellExternal,
 } satisfies HostShellCapabilities;

@@ -1,7 +1,9 @@
-import type { HostDeviceCapabilities } from '@flighthq/device/contract';
+import type { HostDeviceCapabilities, HostDeviceCapability } from '@flighthq/device/contract';
 
 import { webHostDevice } from './webDevice.ts';
 
-export const webHostDeviceGroup = {
+export const webHostDeviceGroup: {
+  info: HostDeviceCapability;
+} = {
   info: webHostDevice,
 } satisfies HostDeviceCapabilities;

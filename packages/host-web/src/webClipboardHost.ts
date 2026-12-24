@@ -1,4 +1,10 @@
-import type { HostClipboardCapabilities } from '@flighthq/clipboard/contract';
+import type {
+  HostClipboardCapabilities,
+  HostClipboardChangeCapability,
+  HostClipboardFormatsCapability,
+  HostClipboardImageCapability,
+  HostClipboardTextCapability,
+} from '@flighthq/clipboard/contract';
 
 import {
   webHostClipboardChange,
@@ -7,7 +13,12 @@ import {
   webHostClipboardText,
 } from './webClipboard.ts';
 
-export const webHostClipboard = {
+export const webHostClipboard: {
+  change: HostClipboardChangeCapability & Required<Pick<HostClipboardChangeCapability, 'subscribe'>>;
+  formats: HostClipboardFormatsCapability;
+  image: HostClipboardImageCapability;
+  text: HostClipboardTextCapability;
+} = {
   change: webHostClipboardChange,
   formats: webHostClipboardFormats,
   image: webHostClipboardImage,

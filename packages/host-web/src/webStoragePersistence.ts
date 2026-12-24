@@ -2,6 +2,7 @@ import type { NonEntityCreateResult } from '@flighthq/entity/contract';
 import type { PermissionState } from '@flighthq/permissions/contract';
 import type {
   HostPreferencesPersistenceQueryCapability,
+  HostPreferencesPersistenceRequestCapability,
   StoragePersistenceOutcome,
   WebWindowStoragePersistenceApi,
   WebWindowStoragePersistenceCapabilities,
@@ -58,7 +59,8 @@ const webWindowStoragePersistenceCapabilities = createWebWindowStoragePersistenc
 });
 
 export const webHostStoragePersistenceQuery = webWindowStoragePersistenceCapabilities.persistenceQuery;
-export const webHostStoragePersistenceRequest = webWindowStoragePersistenceCapabilities.persistenceRequest;
+export const webHostStoragePersistenceRequest: HostPreferencesPersistenceRequestCapability =
+  webWindowStoragePersistenceCapabilities.persistenceRequest;
 
 async function observePermissionState(getPermissionState: () => Promise<PermissionState>) {
   try {

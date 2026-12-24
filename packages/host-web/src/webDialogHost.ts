@@ -1,3 +1,13 @@
+import type {
+  HostDirectoryOpenDialogCapability,
+  HostFileOpenDialogCapability,
+  HostFileSaveDialogCapability,
+  HostImageOpenDialogCapability,
+  HostMessageDialogCapability,
+  HostPhotoCaptureDialogCapability,
+  HostPromptDialogCapability,
+  HostVideoCaptureDialogCapability,
+} from '@flighthq/dialog/contract';
 import type { HostDialogCapabilities } from '@flighthq/host/contract';
 
 import {
@@ -11,7 +21,16 @@ import {
   webHostVideoCaptureDialog,
 } from './webDialog.ts';
 
-export const webHostDialog = {
+export const webHostDialog: {
+  directoryOpen: HostDirectoryOpenDialogCapability;
+  fileOpen: HostFileOpenDialogCapability;
+  fileSave: HostFileSaveDialogCapability;
+  imageOpen: HostImageOpenDialogCapability;
+  message: HostMessageDialogCapability;
+  photoCapture: HostPhotoCaptureDialogCapability;
+  prompt: HostPromptDialogCapability;
+  videoCapture: HostVideoCaptureDialogCapability;
+} = {
   directoryOpen: webHostDirectoryOpenDialog,
   fileOpen: webHostFileOpenDialog,
   fileSave: webHostFileSaveDialog,
