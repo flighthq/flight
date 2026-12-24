@@ -1025,7 +1025,7 @@ fn emit_enum(profile: &HostProfile, name: &str, values: &[(String, i32)]) -> Str
         writeln!(
             output,
             "{}",
-            crate::haxe_common::enum_value_declaration(variant, name, value)
+            crate::haxe_common::enum_value_declaration(variant, name, &value.to_string())
         )
         .unwrap();
     }

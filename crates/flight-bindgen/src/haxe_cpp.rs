@@ -244,25 +244,6 @@ fn emit_type_file(
     output
 }
 
-// The record a field accessor reads or writes, as its C symbol declares it: the extern carrier, and the
-// argument the abstract (an untyped handle) passes for it. A typed record pointer keeps its type, and
-// the handle is converted with an explicit C++ cast, which is the only conversion C++ allows from
-// `void *`.
-fn get_accessor_self(symbol: &str, ffi_surface: Option<&FfiSurface>) -> (String, String) {
-    let c_self = ffi_surface
-        .and_then(|surface| surface.c.get(symbol))
-        .and_then(|signature| signature.params.first());
-    if let Some(c_self) = c_self
-        && let Some(carrier) = crate::raw_extern::cpp_typed_param_carrier(c_self)
-    {
-        return (
-            carrier,
-            format!("untyped __cpp__(\"({c_self}){{0}}\", this)"),
-        );
-    }
-    return ("cpp.Star<cpp.Void>".to_string(), "this".to_string());
-}
-
 fn emit_ffi_class(
     output: &mut String,
     ty: &str,
@@ -511,6 +492,68 @@ pub(crate) fn emit_function(func: &ParsedFn, ffi_surface: Option<&FfiSurface>) -
     ))
 }
 
+// The record a field accessor reads or writes, as its C symbol declares it: the extern carrier, and the
+// argument the abstract (an untyped handle) passes for it. A typed record pointer keeps its type, and
+// the handle is converted with an explicit C++ cast, which is the only conversion C++ allows from
+// `void *`.
+fn get_accessor_self(symbol: &str, ffi_surface: Option<&FfiSurface>) -> (String, String) {
+    let c_self = ffi_surface
+        .and_then(|surface| surface.c.get(symbol))
+        .and_then(|signature| signature.params.first());
+    if let Some(c_self) = c_self
+        && let Some(carrier) = crate::raw_extern::cpp_typed_param_carrier(c_self)
+    {
+        return (
+            carrier,
+            format!("untyped __cpp__(\"({c_self}){{0}}\", this)"),
+        );
+    }
+    return ("cpp.Star<cpp.Void>".to_string(), "this".to_string());
+}
+
+/// The C type of each parameter of `func`'s described extern, in order, which an explicit C++ cast
+/// names. The description covers host sections too, which the flat C map does not.
+pub(crate) fn get_described_c_types(func: &ParsedFn, surface: &FfiSurface) -> Vec<String> {
+    return surface
+        .described
+        .get(&format!("flight_{}", func.name))
+        .map(|described| {
+            described
+                .params
+                .iter()
+                .map(|param| param.c_type.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+}
+
+/// For each parameter of the described hxcpp extern of `func`, in order, the typed pointer carrier it
+/// takes, or `None` for any other parameter. A `flight.<Name>` facade passes its native arguments to
+/// that extern position by position, so on hxcpp it declares each such argument with exactly this
+/// carrier: C++ converts no untyped value to a typed C pointer.
+pub(crate) fn get_facade_cpp_types(
+    func: &ParsedFn,
+    surface: &FfiSurface,
+) -> Option<Vec<Option<String>>> {
+    let backend = NativeBackend {
+        name: "_cpp",
+        package: PKG,
+        param_type: &param_kind_to_haxe,
+        return_type: &return_kind_to_haxe,
+    };
+    let described = get_described_extern(&backend, func, surface)?;
+    return Some(
+        described
+            .params
+            .iter()
+            .map(|param| {
+                let ty = param.split_once(':').map_or(param.as_str(), |(_, ty)| ty);
+                return is_typed_cpp_pointer(ty).then(|| ty.to_string());
+            })
+            .collect(),
+    );
+}
+
 // The extern signature a `flight.<Name>` facade calls with, shaped from the Rust signature as the
 // facade's own arguments are. It is never emitted: a facade has a native branch only when this agrees
 // with the extern the C surface description gives.
@@ -602,58 +645,6 @@ pub(crate) fn get_facade_extern_signature(
     return Some((haxe_params, haxe_ret));
 }
 
-/// For each parameter of the described hxcpp extern of `func`, in order, the typed pointer carrier it
-/// takes, or `None` for any other parameter. A `flight.<Name>` facade passes its native arguments to
-/// that extern position by position, so on hxcpp it declares each such argument with exactly this
-/// carrier: C++ converts no untyped value to a typed C pointer.
-pub(crate) fn get_facade_cpp_types(
-    func: &ParsedFn,
-    surface: &FfiSurface,
-) -> Option<Vec<Option<String>>> {
-    let backend = NativeBackend {
-        name: "_cpp",
-        package: PKG,
-        param_type: &param_kind_to_haxe,
-        return_type: &return_kind_to_haxe,
-    };
-    let described = get_described_extern(&backend, func, surface)?;
-    return Some(
-        described
-            .params
-            .iter()
-            .map(|param| {
-                let ty = param.split_once(':').map_or(param.as_str(), |(_, ty)| ty);
-                return is_typed_cpp_pointer(ty).then(|| ty.to_string());
-            })
-            .collect(),
-    );
-}
-
-/// The C type of each parameter of `func`'s described extern, in order, which an explicit C++ cast
-/// names. The description covers host sections too, which the flat C map does not.
-pub(crate) fn get_described_c_types(func: &ParsedFn, surface: &FfiSurface) -> Vec<String> {
-    return surface
-        .described
-        .get(&format!("flight_{}", func.name))
-        .map(|described| {
-            described
-                .params
-                .iter()
-                .map(|param| param.c_type.clone())
-                .collect()
-        })
-        .unwrap_or_default();
-}
-
-/// Whether an hxcpp type is a pointer carrier that keeps its pointee type.
-pub(crate) fn is_typed_cpp_pointer(ty: &str) -> bool {
-    return ty.starts_with("cpp.RawPointer<")
-        || ty.starts_with("cpp.RawConstPointer<")
-        || ty.starts_with("cpp.Function<")
-        || ty.starts_with("cpp.Star<flight._cpp.raw.types.")
-        || ty.starts_with("cpp.ConstStar<flight._cpp.raw.types.");
-}
-
 // Whether the `flight.<Name>` facade can call this function's described extern: its Rust-shaped
 // arguments cross as exactly the described parameter and return types.
 pub(crate) fn has_facade_compatible_extern(func: &ParsedFn, surface: &FfiSurface) -> bool {
@@ -680,6 +671,15 @@ pub(crate) fn has_facade_compatible_extern(func: &ParsedFn, surface: &FfiSurface
             .collect();
     };
     return described.ret == ret && types(&described.params) == types(&params);
+}
+
+/// Whether an hxcpp type is a pointer carrier that keeps its pointee type.
+pub(crate) fn is_typed_cpp_pointer(ty: &str) -> bool {
+    return ty.starts_with("cpp.RawPointer<")
+        || ty.starts_with("cpp.RawConstPointer<")
+        || ty.starts_with("cpp.Function<")
+        || ty.starts_with("cpp.Star<flight._cpp.raw.types.")
+        || ty.starts_with("cpp.ConstStar<flight._cpp.raw.types.");
 }
 
 fn param_kind_to_haxe(kind: &ParamKind) -> String {

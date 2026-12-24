@@ -571,6 +571,78 @@ mod symbol_has_native_node {
     }
 }
 
+mod verify_facade_cpp_carriers {
+    use super::*;
+
+    fn write(dir: &Path, file: &str, content: &str) {
+        let path = dir.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+
+    fn facade_out_dir(name: &str, facade_type: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "flight-facade-carriers-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        write(
+            &dir,
+            "flight/_cpp/_fn/Audio.hx",
+            "package flight._cpp._fn;\n\nextern class Audio {\n\t@:native(\"flight_apply_audio_gain\")\n\tpublic static function applyAudioGain(samples:cpp.RawConstPointer<cpp.Float32>, samplesLen:Int):Void;\n}\n",
+        );
+        write(
+            &dir,
+            "flight/Audio.hx",
+            &format!(
+                "package flight;\n\nextern inline function applyAudioGain(samples:{facade_type}, samplesLen:Int):Void {{\n#if hl\n\tflight._hl._fn.Audio.applyAudioGain(samples, samplesLen);\n#elseif cpp\n\tflight._cpp._fn.Audio.applyAudioGain(samples, samplesLen);\n#end\n}}\n"
+            ),
+        );
+        return dir;
+    }
+
+    #[test]
+    fn accepts_a_facade_declaring_the_extern_carrier_on_hxcpp() {
+        let dir = facade_out_dir(
+            "typed",
+            "#if cpp cpp.RawConstPointer<cpp.Float32> #else Dynamic #end",
+        );
+        let result = verify_facade_cpp_carriers(&dir);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(result, (1, Vec::new()));
+    }
+
+    #[test]
+    fn rejects_a_facade_passing_an_untyped_argument_to_a_typed_pointer() {
+        let dir = facade_out_dir("untyped", "Dynamic");
+        let (checked, mismatches) = verify_facade_cpp_carriers(&dir);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(checked, 1);
+        assert_eq!(
+            mismatches,
+            vec![
+                "flight/Audio.hx: passes `samples` declared `Dynamic` on hxcpp to Audio.applyAudioGain, which takes `cpp.RawConstPointer<cpp.Float32>`"
+                    .to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn checks_a_host_facade_against_the_wrapper_it_calls_not_the_private_extern() {
+        // A host module wraps its private extern in a class whose inline functions convert their own
+        // arguments, so the facade reaches the wrapper's signature.
+        let dir = facade_out_dir("wrapper", "flight._cpp.AudioHostFloatPointer");
+        write(
+            &dir,
+            "flight/_cpp/_fn/Audio.hx",
+            "package flight._cpp._fn;\n\nprivate extern class AudioNative {\n\t@:native(\"flight_apply_audio_gain\")\n\tpublic static function applyAudioGain(samples:cpp.RawConstPointer<cpp.Float32>, samplesLen:Int):Void;\n}\n\nclass Audio {\n\tpublic static inline function applyAudioGain(samples:flight._cpp.AudioHostFloatPointer, samplesLen:Int):Void return AudioNative.applyAudioGain(cast samples, samplesLen);\n}\n",
+        );
+        let result = verify_facade_cpp_carriers(&dir);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(result, (0, Vec::new()));
+    }
+}
+
 mod verify_generated_externs {
     use super::*;
 

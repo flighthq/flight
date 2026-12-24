@@ -95,6 +95,29 @@ mod collect_cpp_struct_carriers {
     }
 }
 
+mod cpp_callback_carrier {
+    use super::*;
+
+    #[test]
+    fn types_every_lane_and_the_return_of_a_c_function_pointer() {
+        assert_eq!(
+            cpp_callback_carrier("float (*)(void *, float)").as_deref(),
+            Some("cpp.Function<cpp.RawPointer<cpp.Void>->cpp.Float32->cpp.Float32, cpp.abi.Abi>")
+        );
+        assert_eq!(
+            cpp_callback_carrier("bool (*)(void *, const FlightNode *, size_t)").as_deref(),
+            Some(
+                "cpp.Function<cpp.RawPointer<cpp.Void>->cpp.RawConstPointer<flight._cpp.raw.types.FlightNode>->cpp.SizeT->Bool, cpp.abi.Abi>"
+            )
+        );
+        assert_eq!(
+            cpp_callback_carrier("void (*)(void)").as_deref(),
+            Some("cpp.Function<Void->Void, cpp.abi.Abi>")
+        );
+        assert_eq!(cpp_callback_carrier("void *"), None);
+    }
+}
+
 mod cpp_raw_type {
     use super::*;
 
@@ -171,29 +194,6 @@ mod cpp_raw_type {
             ty("FlightRenderer *", CPosition::Param).as_deref(),
             Some("cpp.Star<flight._cpp.raw.types.FlightRenderer>")
         );
-    }
-}
-
-mod cpp_callback_carrier {
-    use super::*;
-
-    #[test]
-    fn types_every_lane_and_the_return_of_a_c_function_pointer() {
-        assert_eq!(
-            cpp_callback_carrier("float (*)(void *, float)").as_deref(),
-            Some("cpp.Function<cpp.RawPointer<cpp.Void>->cpp.Float32->cpp.Float32, cpp.abi.Abi>")
-        );
-        assert_eq!(
-            cpp_callback_carrier("bool (*)(void *, const FlightNode *, size_t)").as_deref(),
-            Some(
-                "cpp.Function<cpp.RawPointer<cpp.Void>->cpp.RawConstPointer<flight._cpp.raw.types.FlightNode>->cpp.SizeT->Bool, cpp.abi.Abi>"
-            )
-        );
-        assert_eq!(
-            cpp_callback_carrier("void (*)(void)").as_deref(),
-            Some("cpp.Function<Void->Void, cpp.abi.Abi>")
-        );
-        assert_eq!(cpp_callback_carrier("void *"), None);
     }
 }
 

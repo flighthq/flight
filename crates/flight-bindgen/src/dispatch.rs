@@ -734,7 +734,7 @@ fn emit_enum_file(parsed_enum: &ParsedEnum) -> String {
         writeln!(
             output,
             "{}",
-            crate::haxe_common::enum_value_declaration(&v.name, name, &v.value)
+            crate::haxe_common::enum_value_declaration(&v.name, name, &v.value.to_string())
         )
         .unwrap();
     }

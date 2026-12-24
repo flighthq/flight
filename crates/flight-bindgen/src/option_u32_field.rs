@@ -969,7 +969,11 @@ fn render_enum_abstract(definition: &OptionalU32Enum) -> String {
         writeln!(
             output,
             "{}",
-            crate::haxe_common::enum_value_declaration(variant, &definition.name, value)
+            crate::haxe_common::enum_value_declaration(
+                variant,
+                &definition.name,
+                &value.to_string()
+            )
         )
         .unwrap();
     }

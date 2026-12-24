@@ -20,7 +20,7 @@ pub const NATIVE_ONLY_GUARD: &str = "is available only for native host builds.";
 /// of the same name, and a member named after an hxcpp runtime type (`Dynamic` in particular) changes
 /// what that type means inside the class, which g++ rejects; such a value keeps its Haxe name and takes
 /// another C++ name.
-pub fn enum_value_declaration(variant: &str, ty: &str, value: impl std::fmt::Display) -> String {
+pub fn enum_value_declaration(variant: &str, ty: &str, value: &str) -> String {
     let native = if HXCPP_RUNTIME_TYPE_NAMES.contains(&variant) {
         format!("@:native(\"{variant}_\") ")
     } else {
@@ -46,11 +46,11 @@ mod portable_module_tests {
     #[test]
     fn renames_only_an_enum_value_named_after_an_hxcpp_runtime_type_in_cpp() {
         assert_eq!(
-            enum_value_declaration("Dynamic", "Physics2DBodyType", 0),
+            enum_value_declaration("Dynamic", "Physics2DBodyType", "0"),
             "\t@:native(\"Dynamic_\") public static inline var Dynamic:Physics2DBodyType = 0;"
         );
         assert_eq!(
-            enum_value_declaration("Kinematic", "Physics2DBodyType", 2),
+            enum_value_declaration("Kinematic", "Physics2DBodyType", "2"),
             "\tpublic static inline var Kinematic:Physics2DBodyType = 2;"
         );
     }
