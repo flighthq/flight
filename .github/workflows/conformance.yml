@@ -51,7 +51,7 @@ jobs:
       # These tests verify the score, acquisition, classifier, and ratchet machinery itself. Unlike
       # corpus outcomes, a failure here is a code defect and therefore fails the workflow.
       - name: Run conformance contracts
-        run: npm run test conformance
+        run: npm run test:conformance
 
       - id: fixture-cache
         name: Restore verified fixture cache
