@@ -61,7 +61,7 @@ flight-font = { workspace = true }
 flight-font-formats = { workspace = true }
 flight-geometry = { workspace = true }
 flight-glyphatlas = { workspace = true }
-flight-host-headless = { path = "../flight-host-headless" }
+flight-host-headless = { path = "../flight-host-headless", version = "0.8.0" }
 flight-input = { workspace = true }
 flight-node = { workspace = true }
 flight-render = { workspace = true }
