@@ -512,7 +512,10 @@ export function readAssertionSensitivityRows(root) {
       if (row.verdict !== 'gap') return row;
       // An oracle may hold its thresholds in a relative module, as a scene shared with a native twin does.
       const helpers = readRelativeModules(absolute, source);
-      return helpers === '' ? row : classifyAssertionSource(path, `${source}\n${helpers}`);
+      if (helpers === '') return row;
+      const delegated = classifyAssertionSource(path, `${source}\n${helpers}`);
+      // A line in the helper names nothing in this scene, so the row points at the oracle that delegates.
+      return { ...delegated, evidence: `${delegated.evidence}, in an imported module`, line: row.line };
     });
 }
 
