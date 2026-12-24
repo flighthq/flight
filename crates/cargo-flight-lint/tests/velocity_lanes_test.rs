@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 fn crate_dir() -> PathBuf {
-    return PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../flight-velocity");
 }
 
 fn package_src_dir() -> PathBuf {

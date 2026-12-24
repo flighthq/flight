@@ -33,7 +33,7 @@ pub mod contract;
 
 // Public lane: the names exported by TS `index.ts`, plus the geometry types those signatures
 // require. Contract-only seams (initialize_* and the pool guard slot) stay in `contract`, which
-// other Flight crates import. tests/lanes_test.rs checks this lane against TS `index.ts`.
+// other Flight crates import. cargo-flight-lint/tests/geometry_lanes_test.rs checks this lane against TS `index.ts`.
 pub use contract::MATRIX_IDENTITY;
 pub use contract::VECTOR2_X_AXIS;
 pub use contract::VECTOR2_Y_AXIS;

@@ -21,12 +21,8 @@ const FLOAT32_BOUNDARY_FUNCTIONS: &[&str] = &[
     "write_vector4_to_float32_array",
 ];
 
-fn crate_dir() -> PathBuf {
-    return PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-}
-
 fn repo_dir() -> PathBuf {
-    return crate_dir().join("../..");
+    return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
 }
 
 fn rust_files(dir: &Path) -> Vec<PathBuf> {
@@ -327,11 +323,6 @@ mod f32_inventory {
 
             let tests_dir = repo.join("crates").join(crate_name).join("tests");
             for path in rust_files(&tests_dir) {
-                if path.file_name().and_then(|value| value.to_str())
-                    == Some("task_n_f64_acceptance_test.rs")
-                {
-                    continue;
-                }
                 let source = fs::read_to_string(&path).unwrap();
                 let allowed = if crate_name == "flight-geometry" {
                     item_line_mask(&source, "mod ", FLOAT32_BOUNDARY_FUNCTIONS)

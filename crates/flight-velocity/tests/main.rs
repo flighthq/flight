@@ -1,5 +1,3 @@
-#[path = "lanes_test.rs"]
-mod flight_velocity_lanes_test;
 #[path = "transform_velocity_test.rs"]
 mod flight_velocity_transform_velocity_test;
 #[path = "velocity2d_test.rs"]
