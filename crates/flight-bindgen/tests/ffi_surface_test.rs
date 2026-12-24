@@ -372,6 +372,7 @@ mod is_untyped_cpp_downgrade {
             ("const uint8_t *", "Null<cpp.Star<cpp.Void>>"),
             ("const char * const *", "Dynamic"),
             ("fn *", "cpp.Star<cpp.Void>"),
+            ("fn *", "flight._cpp.WgpuEffectRunner"),
             ("char *", "cpp.ConstCharStar"),
             ("FlightWgpuEffectRunner *", "flight._cpp.WgpuEffectRunner"),
         ] {
@@ -393,6 +394,8 @@ mod is_untyped_cpp_downgrade {
                 "fn *",
                 "cpp.Function<cpp.RawPointer<cpp.Void>->Void, cpp.abi.Abi>",
             ),
+            // A host callback abstract over a `cpp.Function`.
+            ("fn *", "flight._cpp.SdlHostFrameCallback"),
             ("char *", "cpp.RawPointer<cpp.Char>"),
             ("const char *", "cpp.ConstCharStar"),
             ("float", "Single"),

@@ -580,6 +580,14 @@ fn param_host_type(
             ),
         );
     }
+    // A pointer to pointers (an array of strings or untyped pointers, or a string out-parameter) keeps
+    // its C type on the hxcpp extern; its public type stays the section's pointer handle, which the
+    // facade reinterprets for the call.
+    if cpp_double_pointer_type(c_type).is_some()
+        && let Some(carrier) = crate::raw_extern::cpp_typed_param_carrier(c_type)
+    {
+        return HostType::ScalarPointer(format!("{}Pointer", profile_owner(guard)), carrier);
+    }
     return HostType::Opaque(format!("{}Pointer", profile_owner(guard)));
 }
 
@@ -1816,6 +1824,89 @@ mod tests {
         let pointer = profile.cpp_native_pointers.values().next().unwrap();
         assert_eq!(pointer.pointee, "FlightNativeWindow");
         assert!(!pointer.is_const);
+    }
+
+    #[test]
+    fn types_host_pointer_arrays_on_the_hxcpp_extern_and_keeps_their_public_handle() {
+        // (parameter, C type, Rust type, hxcpp extern carrier) for each pointer to pointers a host
+        // section takes: an argument array, an array of untyped pointers, a string out-parameter.
+        let params = [
+            (
+                "args",
+                "const char * const *",
+                "* const * const std::ffi::c_char",
+                "cpp.RawPointer<cpp.RawConstPointer<cpp.Char>>",
+            ),
+            (
+                "codecs",
+                "const void * const *",
+                "* const * const std::ffi::c_void",
+                "cpp.RawPointer<cpp.RawConstPointer<cpp.Void>>",
+            ),
+            (
+                "error",
+                "char * *",
+                "* mut * mut std::ffi::c_char",
+                "cpp.RawPointer<cpp.RawPointer<cpp.Char>>",
+            ),
+        ];
+        let symbol = "flight_spawn_native_shell_process".to_string();
+        let section = HostSectionSurface {
+            c: [(
+                symbol.clone(),
+                FfiSignature {
+                    ret: "bool".to_string(),
+                    params: params.iter().map(|param| param.1.to_string()).collect(),
+                },
+            )]
+            .into(),
+            hl: [(
+                symbol.clone(),
+                FfiSignature {
+                    ret: "_BOOL".to_string(),
+                    params: params.iter().map(|_| "_BYTES".to_string()).collect(),
+                },
+            )]
+            .into(),
+            functions: [(
+                symbol,
+                function(
+                    &params
+                        .iter()
+                        .map(|param| (param.0, param.2, true, None))
+                        .collect::<Vec<_>>(),
+                    ("bool", false, None),
+                    None,
+                ),
+            )]
+            .into(),
+            enums: BTreeMap::new(),
+        };
+        let profile = build_profile("FLIGHT_HOST_SHELL", &section);
+        let cpp = emit_backend_module(Backend::Cpp, &profile);
+        let hl = emit_backend_module(Backend::Hl, &profile);
+        for (name, c_type, _, carrier) in params {
+            let cast = c_type.replace(" *", "*");
+            assert!(
+                cpp.contains(&format!("{name}:Null<{carrier}>")),
+                "{c_type}: {cpp}"
+            );
+            assert!(
+                cpp.contains(&format!("{name}:Null<flight._cpp.ShellHostPointer>")),
+                "{c_type}: {cpp}"
+            );
+            assert!(
+                cpp.contains(&format!(
+                    "untyped __cpp__(\"reinterpret_cast<{cast}>({{0}})\", {name})"
+                )),
+                "{c_type}: {cpp}"
+            );
+            assert!(
+                hl.contains(&format!("{name}:Null<flight._hl.ShellHostPointer>")),
+                "{c_type}: {hl}"
+            );
+        }
+        assert!(!hl.contains("cpp."), "{hl}");
     }
 
     #[test]

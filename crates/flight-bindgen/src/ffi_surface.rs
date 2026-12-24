@@ -223,8 +223,14 @@ pub(crate) fn is_untyped_cpp_downgrade(
     opaque_abstracts: &BTreeSet<String>,
 ) -> bool {
     let haxe = without_null(haxe.trim());
+    // A callback crosses as a `cpp.Function` or an SDK abstract over one; an opaque abstract is untyped.
     if c_ty == "fn *" {
-        return !haxe.starts_with("cpp.Function<");
+        if haxe.starts_with("cpp.Function<") {
+            return false;
+        }
+        return haxe
+            .strip_prefix("flight._cpp.")
+            .is_none_or(|name| opaque_abstracts.contains(name));
     }
     // An owned `char *` is not a `const char *`; C++ will not drop the qualifier.
     if c_ty == "char *" {
