@@ -5,6 +5,7 @@ import {
   getCppType,
   getNativeFacades,
   getRecordProperties,
+  getSectionGuards,
   renderCaller,
 } from './haxe-cpp-link-caller.mjs';
 
@@ -91,6 +92,14 @@ abstract NodeInteractionState(cpp.Star<cpp.Void>) {
   });
 });
 
+describe('getSectionGuards', () => {
+  it('defines the header section guards the generated bindings name, and no others', () => {
+    const header = '#ifndef FLIGHT_FFI_H\n#ifdef FLIGHT_HOST_CANVAS\n#endif\n#ifdef FLIGHT_HOST_SDL\n#endif\n';
+    expect(getSectionGuards(header, ['// FLIGHT_HOST_CANVAS section'])).toEqual(['FLIGHT_HOST_CANVAS']);
+    expect(getSectionGuards(header, ['package flight;'])).toEqual([]);
+  });
+});
+
 describe('renderCaller', () => {
   it('links against the library and calls everything only in a branch it never takes', () => {
     const source = renderCaller(['flight.Audio.applyAudioGain(null, 0, 0.0);'], '/ffi/include', '/ffi/lib');
@@ -99,5 +108,8 @@ describe('renderCaller', () => {
     expect(source).toContain('if (Sys.args().length == 7919) {');
     expect(source).toContain('\t\tflight.Audio.applyAudioGain(null, 0, 0.0);');
     expect(source).toContain('HXCPP_LINK_OK calls=1');
+    expect(renderCaller([], '/i', '/l', ['FLIGHT_HOST_CANVAS'])).toContain(
+      "<compilerflag value='-DFLIGHT_HOST_CANVAS'/>",
+    );
   });
 });

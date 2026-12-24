@@ -60,6 +60,14 @@ export function getNativeFacades(source) {
   return facades;
 }
 
+// The header section guards (`#ifdef FLIGHT_...`) the generated bindings name. A host section's
+// declarations exist only where its guard is defined, so the C++ build defines exactly the sections the
+// bindings were generated for, as a C consumer opting into them does.
+export function getSectionGuards(header, generatedSources) {
+  const guards = new Set([...header.matchAll(/^#ifdef (FLIGHT_[A-Z0-9_]+)$/gm)].map((match) => match[1]));
+  return [...guards].filter((guard) => generatedSources.some((source) => source.includes(guard))).sort();
+}
+
 // The field properties of one generated `flight/_cpp/<Record>.hx` whose accessors cross the C surface.
 export function getRecordProperties(source) {
   const record = /^abstract (\w+)\(/m.exec(source);
@@ -72,13 +80,14 @@ export function getRecordProperties(source) {
   return { name: record[1], properties };
 }
 
-export function renderCaller(calls, includeDir, libraryDir) {
+export function renderCaller(calls, includeDir, libraryDir, guards = []) {
   const chunks = [];
   for (let start = 0; start < calls.length; start += CALLS_PER_FUNCTION) {
     chunks.push(calls.slice(start, start + CALLS_PER_FUNCTION));
   }
   const header = join(includeDir, 'flight_ffi.h');
-  return `@:buildXml("<files id='haxe'><compilerflag value='-I${includeDir}'/><compilerflag value='-include'/><compilerflag value='${header}'/></files><target id='haxe'><lib name='-L${libraryDir}'/><lib name='-lflight_ffi'/><flag value='-Wl,-rpath,${libraryDir}'/></target>")
+  const defines = guards.map((guard) => `<compilerflag value='-D${guard}'/>`).join('');
+  return `@:buildXml("<files id='haxe'>${defines}<compilerflag value='-I${includeDir}'/><compilerflag value='-include'/><compilerflag value='${header}'/></files><target id='haxe'><lib name='-L${libraryDir}'/><lib name='-lflight_ffi'/><flag value='-Wl,-rpath,${libraryDir}'/></target>")
 class CppLinkCaller {
 	static function main() {
 		// Never taken: the calls are compiled and linked, not run.
@@ -136,13 +145,16 @@ function main([generatedDir, outDir, includeDir, libraryDir]) {
   const jsOnlyList = join(generatedDir, 'flight-js-only-facades.txt');
   const jsOnly = new Set(existsSync(jsOnlyList) ? readFileSync(jsOnlyList, 'utf8').split('\n').filter(Boolean) : []);
   const calls = [];
+  const sources = [];
   let facadeCount = 0;
   for (const file of readdirSync(flightDir)
     .filter((name) => name.endsWith('.hx'))
     .sort()) {
     const module = file.slice(0, -3);
     if (jsOnly.has(`flight.${module}`)) continue;
-    for (const facade of getNativeFacades(readFileSync(join(flightDir, file), 'utf8'))) {
+    const source = readFileSync(join(flightDir, file), 'utf8');
+    sources.push(source);
+    for (const facade of getNativeFacades(source)) {
       calls.push(`flight.${module}.${facade.name}(${facade.params.map(getArgumentLiteral).join(', ')});`);
       facadeCount++;
     }
@@ -166,9 +178,12 @@ function main([generatedDir, outDir, includeDir, libraryDir]) {
       }
     }
   }
+  const guards = getSectionGuards(readFileSync(join(includeDir, 'flight_ffi.h'), 'utf8'), sources);
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, 'CppLinkCaller.hx'), renderCaller(calls, includeDir, libraryDir));
-  console.log(`wrote ${facadeCount} facade calls and ${accessorCount} record accessor calls`);
+  writeFileSync(join(outDir, 'CppLinkCaller.hx'), renderCaller(calls, includeDir, libraryDir, guards));
+  console.log(
+    `wrote ${facadeCount} facade calls and ${accessorCount} record accessor calls; sections: ${guards.join(' ') || 'none'}`,
+  );
 }
 
 if (process.argv[1]?.endsWith('haxe-cpp-link-caller.mjs')) main(process.argv.slice(2));
