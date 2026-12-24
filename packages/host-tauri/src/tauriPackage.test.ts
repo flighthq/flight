@@ -79,7 +79,8 @@ beforeAll(() => {
     cwd: PACKAGE_ROOT,
     encoding: 'utf8',
   });
-  const packed = JSON.parse(output) as PackResult[];
+  // npm 12 keys the report by package name; earlier versions print an array.
+  const packed = Object.values(JSON.parse(output) as PackResult[] | Record<string, PackResult>);
   packedFiles = packed[0]!.files.map((file) => file.path).sort();
 }, PACK_TIMEOUT_MS);
 
