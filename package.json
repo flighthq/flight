@@ -32,7 +32,7 @@
     "benchmark:functional": "tsx ./packages/tool-capture/src/bin.ts benchmark --tool=functional --renderer=dom,canvas,webgl,webgpu --benchmark-reference=canvas",
     "benchmark:functional:baseline": "npm run benchmark:functional -- --update-benchmarks",
     "benchmark:physics3d": "node --expose-gc --import tsx ./scripts/benchmark-physics3d.ts",
-    "build": "tsc -b tsconfig.build.json && npm run verify:node-imports",
+    "build": "tsc -b tsconfig.build.json && node ./scripts/copy-wasm-glue.mjs && npm run verify:node-imports",
     "build:check": "npm run packages:check && npm run typecheck",
     "build:clean": "npm run clean && npm run build",
     "build:wasm": "npm run build:wasm -w @flighthq/bitmap-wasm -w @flighthq/compression-wasm -w @flighthq/physics2d-abi-wasm -w @flighthq/physics3d-abi-wasm",
