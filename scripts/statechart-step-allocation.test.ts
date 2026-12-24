@@ -14,7 +14,7 @@ describe('Statechart step allocation shape', () => {
     expect(advance).toContain('let changed: number[] | null = null;');
     expect(advance).not.toMatch(/let changed[^;]*= \[\]/);
     expect(advance).toMatch(
-      /if \(instance!\.signals !== null\) \{\s+if \(changed === null\) \{\s+changed = \[\] as never\[\];/,
+      /if \(instance\.signals !== null\) \{\s+if \(changed === null\) \{\s+changed = \[\] as never\[\];/,
     );
     expect(advance).toContain('activeChanged.push(regionIndex | 0);');
     expect(advance).toContain('activeChanged.push(previousStateIndex);');

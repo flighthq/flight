@@ -141,6 +141,7 @@ function collectStructuralHostGroupTypes(files: readonly Source[]): Array<Pick<V
             ts.isPropertySignature(member) &&
             hostGroups.has(propertyName(member.name)) &&
             member.type !== undefined &&
+            !isDirectProviderReference(member.type, sourceFile) &&
             containsCapabilityMember(member.type, sourceFile),
         )
       ) {
@@ -224,6 +225,12 @@ function collectHostGroups(): ReadonlySet<string> {
   }
   expect(groups.size).toBeGreaterThan(0);
   return groups;
+}
+
+// A slot may share its name with a Host group: a notification provider set has a `lifecycle` slot, and the
+// web host has a `lifecycle` group. A slot typed as one capability is a direct provider, not a group.
+function isDirectProviderReference(type: ts.TypeNode, sourceFile: ts.SourceFile): boolean {
+  return /^(?:Readonly<)?Host\w*Capability>?$/u.test(type.getText(sourceFile));
 }
 
 function hasExportModifier(node: ts.Node): boolean {

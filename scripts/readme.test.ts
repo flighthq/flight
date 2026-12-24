@@ -17,17 +17,17 @@ describe('root README contracts', () => {
     ).length;
 
     expect(packageCount).toBeGreaterThan(150);
-    expect(readme).toContain('more than 150 tree-shakable packages');
+    expect(readme).toContain('more than 150 packages');
     expect(readme).toContain('more than 150 independently importable, publishable packages');
     expect(readme).not.toMatch(/\b149\b/);
   });
 
   it('keeps the application-loop example wired to the explicit web host', () => {
     const animationSection = readme.slice(readme.indexOf('### Animation'), readme.indexOf('### Interaction'));
-    const startIndex = animationSection.indexOf('startAppLoop(webHost, app);');
+    const startIndex = animationSection.indexOf('startAppLoop(webHostLoop, webHostLifecycle, loop);');
 
-    expect(animationSection).toContain('npm install @flighthq/host-web');
-    expect(animationSection).toContain("import { webHost } from '@flighthq/host-web';");
+    expect(readme).toContain('npm install @flighthq/sdk @flighthq/host-web');
+    expect(animationSection).toContain("import { webHostLoop, webHostLifecycle } from '@flighthq/host-web';");
     expect(startIndex).toBeGreaterThan(-1);
   });
 

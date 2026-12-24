@@ -194,9 +194,10 @@ function packageNames(): string[] {
 function packageSourceFiles(packageName: string): string[] {
   const sourceDir = join(ROOT, 'packages', packageName, 'src');
   if (!existsSync(sourceDir)) return [];
-  return readdirSync(sourceDir, { withFileTypes: true })
+  // Recursive because a kind constant sits beside its type, under src/types.
+  return readdirSync(sourceDir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts'))
-    .map((entry) => join(sourceDir, entry.name));
+    .map((entry) => join(entry.parentPath, entry.name));
 }
 
 // Zero-argument invocation is deliberate and is what makes the probe rosterless: a constructor's required

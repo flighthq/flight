@@ -36,7 +36,8 @@ describe('collada decoder locality', () => {
   // ★ THE STRUCTURAL HALF OF THE CLAIM. A bundle measurement can be satisfied by luck — a bundler that happened to
   // shake something — where this cannot: the orchestrator's import list either names a feature or it does not.
   it('keeps the orchestrator free of every feature module and feature-only package', () => {
-    const source = codeOf(join(srcDir, ORCHESTRATOR));
+    // Type-only imports are erased, so they link nothing.
+    const source = codeOf(join(srcDir, ORCHESTRATOR)).replaceAll(/^import type [^;]*;/gmu, '');
     const specifiers = [...source.matchAll(/from '([^']+)';/g)].map((match) => match[1]);
 
     for (const specifier of specifiers) {

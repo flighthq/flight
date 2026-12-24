@@ -236,7 +236,8 @@ describe('media host-seam closure', () => {
     const declarations = [...exportedMediaFunctions()];
     expect(declarations.length).toBeGreaterThan(0);
     // Derived over every export rather than a roster: a host dependency is visible at the call site only
-    // when the provider leads, and a function needing two hosts would be two responsibilities.
+    // when the provider leads, and a function needing two hosts would be two responsibilities. Starting a
+    // stream is the one exception: the stream provider creates the source that the device provider plays.
     const violations = declarations.flatMap(([name, declaration]) => {
       const source = declaration.getSourceFile();
       const positions = declaration.parameters
@@ -244,7 +245,8 @@ describe('media host-seam closure', () => {
           /\bHost[A-Za-z]*Capability\b/u.test(parameter.type?.getText(source) ?? '') ? index : -1,
         )
         .filter((index) => index !== -1);
-      return positions.length === 0 || (positions.length === 1 && positions[0] === 0)
+      const allowed = name === 'playAudioStream' ? 2 : 1;
+      return positions.length <= allowed && positions.every((position, order) => position === order)
         ? []
         : [`${name}: provider at ${positions.join(', ')}`];
     });

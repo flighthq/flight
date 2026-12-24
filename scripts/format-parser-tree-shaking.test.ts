@@ -26,13 +26,13 @@ interface FormatParserAssembly {
 interface FormatParserTreeShakingCase {
   allRegistrar: string;
   contractOnlyExports: readonly string[];
-  excludedExports?: readonly string[];
   families: readonly FormatHandlerFamily[];
   fullAssemblies: readonly FormatParserAssembly[];
   leanExports: readonly string[];
   name: string;
   packageDirectory: string;
   publicInfrastructureExports: readonly string[];
+  publicReaderExports?: readonly string[];
 }
 
 // Every Lottie feature module the decomposition created. Before it, both lists were empty: there was nothing to name
@@ -290,18 +290,6 @@ const CASES: readonly FormatParserTreeShakingCase[] = [
       'unregisterDragonBonesTimelineHandler',
       'DRAGONBONES_REQUIREMENT_KEY_NAMESPACE',
     ],
-    excludedExports: [
-      'dragonBonesAnimationsSectionReader',
-      'dragonBonesBonesSectionReader',
-      'dragonBonesBoneTimelineReader',
-      'dragonBonesDeformTimelineReader',
-      'dragonBonesIkConstraintsSectionReader',
-      'dragonBonesIkTimelineReader',
-      'dragonBonesSkinsSectionReader',
-      'dragonBonesSlotTimelineReader',
-      'dragonBonesSlotsSectionReader',
-      'dragonBonesZOrderTimelineReader',
-    ],
     families: [
       {
         modules: ['dragonBonesSectionHandlers.ts'],
@@ -324,6 +312,18 @@ const CASES: readonly FormatParserTreeShakingCase[] = [
       'createDragonBonesRegistry',
       'registerDragonBonesSectionHandler',
       'registerDragonBonesTimelineHandler',
+    ],
+    publicReaderExports: [
+      'dragonBonesAnimationsSectionReader',
+      'dragonBonesBonesSectionReader',
+      'dragonBonesBoneTimelineReader',
+      'dragonBonesDeformTimelineReader',
+      'dragonBonesIkConstraintsSectionReader',
+      'dragonBonesIkTimelineReader',
+      'dragonBonesSkinsSectionReader',
+      'dragonBonesSlotTimelineReader',
+      'dragonBonesSlotsSectionReader',
+      'dragonBonesZOrderTimelineReader',
     ],
   },
   {
@@ -628,9 +628,9 @@ describe('format parser handler export lanes', () => {
         expect(contractExports, `${name} contract`).toContain(name);
         expect(publicExports, `${name} public`).not.toContain(name);
       }
-      for (const name of testCase.excludedExports ?? []) {
-        expect(contractExports, `${name} contract`).not.toContain(name);
-        expect(publicExports, `${name} public`).not.toContain(name);
+      for (const name of testCase.publicReaderExports ?? []) {
+        expect(contractExports, `${name} contract`).toContain(name);
+        expect(publicExports, `${name} public`).toContain(name);
       }
       for (const family of testCase.families) expect(family.registrar).toMatch(/Handlers$/);
       expect(testCase.allRegistrar).toMatch(/^registerAll.*Handlers$/);

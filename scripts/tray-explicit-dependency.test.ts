@@ -30,7 +30,7 @@ describe('Tray explicit dependency structure', () => {
       'balloonEvents',
       'dropEvents',
     ]) {
-      expect(hostSource).toContain(`readonly ${slot}?:`);
+      expect(trayTypeSource).toContain(`readonly ${slot}?:`);
     }
     expect(hostSource).not.toContain('readonly tray?: TrayBackend');
   });
