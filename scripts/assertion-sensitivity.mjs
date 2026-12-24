@@ -17,8 +17,8 @@
 // balances function/loop delimiters, follows local helper calls, and — critically — reads helper CALL-SITE
 // arguments. Looking only inside an averaging helper made effect-inner-shadow a known false positive: four
 // calls compare four named edge regions, so its threshold does depend on WHERE.
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 
 const OUTPUT_PATH = 'agents/functional-assertion-census.md';
 const PIXEL_READER = /^getBitmapPixel(?:Channel|Luminance|Rgb)?$/;
@@ -506,8 +506,22 @@ export function readAssertionSensitivityRows(root) {
     .sort()
     .map((file) => {
       const absolute = join(directory, file);
-      return classifyAssertionSource(relative(root, absolute).replaceAll('\\', '/'), readFileSync(absolute, 'utf8'));
+      const path = relative(root, absolute).replaceAll('\\', '/');
+      const source = readFileSync(absolute, 'utf8');
+      const row = classifyAssertionSource(path, source);
+      if (row.verdict !== 'gap') return row;
+      // An oracle may hold its thresholds in a relative module, as a scene shared with a native twin does.
+      const helpers = readRelativeModules(absolute, source);
+      return helpers === '' ? row : classifyAssertionSource(path, `${source}\n${helpers}`);
     });
+}
+
+function readRelativeModules(absolute, source) {
+  return [...source.matchAll(/^(?:import|\}) (?!type\b)[^;]*?from '(\.[^']+)';/gm)]
+    .map((match) => join(dirname(absolute), match[1]))
+    .filter((path) => existsSync(path))
+    .map((path) => readFileSync(path, 'utf8'))
+    .join('\n');
 }
 
 /** Known-answer controls fail every mode, including baseline writes, before output can be trusted. */
