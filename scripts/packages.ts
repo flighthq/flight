@@ -528,9 +528,20 @@ for (const pkgDir of packageDirs) {
 
   if (!pkg?.name) continue;
 
-  // Wasm bridge packages have their own build/test/publish lanes and do not follow the
-  // standard structural conventions (contract.ts, prepack, clean:dist, files, barrel).
-  if (pkg.name.endsWith('-wasm')) continue;
+  // Wasm bridge packages have their own build/test/publish lanes and do not follow the standard
+  // structural conventions (contract.ts, prepack, clean:dist, barrel). Their tarballs follow the same
+  // files policy as every other package.
+  if (pkg.name.endsWith('-wasm')) {
+    const errors: CheckError[] = [];
+    check(
+      errors,
+      'files field is correct',
+      JSON.stringify(pkg.files ?? []) === JSON.stringify(expectedPackageFiles),
+      `got ${JSON.stringify(pkg.files)}`,
+    );
+    results.push({ name: pkg.name, errors, unpromotedExports: [], warnings: [] });
+    continue;
+  }
 
   const name = pkg.name;
   const errors: CheckError[] = [];

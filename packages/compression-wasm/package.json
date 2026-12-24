@@ -18,7 +18,12 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "src/**/*.test.ts",
+    "!dist/**/*.test.js",
+    "!dist/**/*.test.d.ts",
+    "!dist/**/*.test.js.map",
+    "!dist/**/*.test.d.ts.map"
   ],
   "scripts": {
     "build:wasm": "wasm-pack build ../../crates/flight-compression-wasm --target web --out-dir ../../packages/compression-wasm/src/wasm --out-name compression_wasm && node ../../scripts/embed-wasm-bytes.mjs src/wasm/compression_wasm_bg.wasm src/wasm/compressionWasmBytes.ts compressionWasmBytes",

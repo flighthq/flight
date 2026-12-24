@@ -18,7 +18,12 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "src/**/*.test.ts",
+    "!dist/**/*.test.js",
+    "!dist/**/*.test.d.ts",
+    "!dist/**/*.test.js.map",
+    "!dist/**/*.test.d.ts.map"
   ],
   "scripts": {
     "build:wasm": "wasm-pack build ../../crates/flight-bitmap-wasm --target web --out-dir ../../packages/bitmap-wasm/src/wasm --out-name bitmap_wasm && node ../../scripts/embed-wasm-bytes.mjs src/wasm/bitmap_wasm_bg.wasm src/wasm/bitmapWasmBytes.ts bitmapWasmBytes",

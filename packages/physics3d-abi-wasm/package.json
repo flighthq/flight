@@ -18,7 +18,12 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "src/**/*.test.ts",
+    "!dist/**/*.test.js",
+    "!dist/**/*.test.d.ts",
+    "!dist/**/*.test.js.map",
+    "!dist/**/*.test.d.ts.map"
   ],
   "scripts": {
     "build:wasm": "wasm-pack build ../../crates/flight-physics3d-abi-wasm --target web --out-dir ../../packages/physics3d-abi-wasm/src/wasm --out-name physics3d_abi_wasm && node ../../scripts/embed-wasm-bytes.mjs src/wasm/physics3d_abi_wasm_bg.wasm src/wasm/physics3DAbiWasmBytes.ts physics3DAbiWasmBytes",
