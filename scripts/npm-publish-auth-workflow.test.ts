@@ -55,7 +55,7 @@ interface Workflow {
 const PUBLISH_JOBS: readonly (readonly [string, string, string])[] = [
   ['release.yml', 'publish', '--no-build'],
   ['promote-edge.yml', 'publish', '--no-build --tag "${SNAPSHOT_TAG}"'],
-  ['publish-npm-next.yml', 'publish', '--no-build --exclude wasm --tag "${SNAPSHOT_TAG}"'],
+  ['publish-npm-next.yml', 'publish', '--no-build --tag "${SNAPSHOT_TAG}"'],
 ];
 
 function readWorkflow(file: string): Workflow {
@@ -159,6 +159,16 @@ describe('npm publish authentication', () => {
     }
 
     expect([...publishing].sort()).toEqual([...NPM_TRUSTED_PUBLISHER_WORKFLOWS].sort());
+  });
+
+  it.each(PUBLISH_JOBS)('%s publishes the wasm packages with the TypeScript graph', (file, jobName) => {
+    // Each channel builds or downloads the real wasm output before its one publish. Excluding the wasm
+    // packages there leaves them stranded on an old version under that dist-tag while the graph moves on.
+    const steps = readWorkflow(file).jobs[jobName].steps ?? [];
+    for (const step of steps.filter((candidate) => candidate.name?.startsWith('Publish'))) {
+      expect(String(step.run), `${file}: ${step.name}`).not.toContain('--exclude');
+    }
+    expect(JSON.stringify(steps), file).toMatch(/npm run build:wasm|wasm-dist-/);
   });
 
   it('leaves crates.io on its own token', () => {

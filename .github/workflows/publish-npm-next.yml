@@ -213,14 +213,14 @@ jobs:
         env:
           SNAPSHOT_TAG: ${{ steps.snapshot.outputs.tag }}
           NPM_CONFIG_PROVENANCE: 'true'
-        run: npm run release -- --no-build --exclude wasm --tag "${SNAPSHOT_TAG}"
+        run: npm run release -- --no-build --tag "${SNAPSHOT_TAG}"
       - name: Publish snapshot to npm with the token fallback
         if: ${{ env.FLIGHT_NPM_PUBLISH_AUTH == 'token' }}
         env:
           SNAPSHOT_TAG: ${{ steps.snapshot.outputs.tag }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: 'true'
-        run: bash scripts/publish-npm-token-fallback.sh --no-build --exclude wasm --tag "${SNAPSHOT_TAG}"
+        run: bash scripts/publish-npm-token-fallback.sh --no-build --tag "${SNAPSHOT_TAG}"
 
       # The npm artifact must exist before the downstream port and compiler are asked to release, so
       # this follows the publish rather than running beside it. `flight-snapshot`, NOT
