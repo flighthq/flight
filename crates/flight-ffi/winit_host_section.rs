@@ -11,7 +11,10 @@ pub(crate) const FEATURE: HostFeature = HostFeature {
     c_handle: "FlightWinitHost",
     lowerings: &[
         ("create_winit_host", "flight_create_winit_host"),
-        ("create_winit_host_options", "flight_create_winit_host_options"),
+        (
+            "create_winit_host_options",
+            "flight_create_winit_host_options",
+        ),
         (
             "get_winit_host_native_window",
             "flight_get_winit_host_native_window",
