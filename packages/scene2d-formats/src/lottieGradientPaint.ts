@@ -1,4 +1,5 @@
 import { createGradientTransformMatrix } from '@flighthq/geometry/contract';
+import type { Matrix } from '@flighthq/geometry/contract';
 
 import { lottieClamp, lottieRgba } from './lottieDocument.ts';
 /**
@@ -10,7 +11,7 @@ import { lottieClamp, lottieRgba } from './lottieDocument.ts';
  * two of.
  */
 
-export function createLottieGradientMatrix(start: readonly number[], end: readonly number[]) {
+export function createLottieGradientMatrix(start: readonly number[], end: readonly number[]): Matrix {
   const dx = end[0] - start[0];
   const dy = end[1] - start[1];
   return createGradientTransformMatrix(
