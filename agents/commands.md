@@ -603,6 +603,14 @@ A check of something built _on_ the library — an archive, a language binding �
 - **Changing it.** A scheduled run uses `main`'s copy of the workflow, so a change reaches the nightly run once promoted; a manual run uses the copy on the branch it is started from. A validated commit must carry the scripts its jobs run.
 - **The ratchet.** When release validation catches a defect a language-neutral check of the C surface could have caught, the fix adds that check to CI. Release validation is a check of the shipped artifacts, not where C surface defects are meant to be found.
 
+## npm publishing — trusted publishing by default
+
+Every public npm publish (`release.yml` for `latest`, `promote-edge.yml` for `edge`, `publish-npm-next.yml` for `next`, called by `promote-next.yml`) runs `npm run release` (`scripts/publish-packages.ts`) authenticated by **npm trusted publishing (OIDC)**: the job has `id-token: write`, no npm token is in its environment, and setup-node writes no `.npmrc`. `.github/actions/setup-npm-publish` installs the pinned npm CLI (`NPM_PUBLISH_CLI_VERSION` in `scripts/publish-auth.ts`; trusted publishing needs 11.5.1+ on Node 22.14.0+) and refuses an unknown auth mode. Provenance is attested in both modes. crates.io publishing is unchanged.
+
+- **Registrations.** npm accepts a publish only when the package has a trusted publisher for GitHub Actions, repository `flighthq/flight`, no environment, and the run's **top-level** workflow file: `release.yml`, `promote-edge.yml`, `promote-next.yml` (which calls `publish-npm-next.yml`), and `publish-npm-next.yml` itself for a hand dispatch. Each `@flighthq/*` package needs all four.
+- **Token fallback, one run at a time.** A trusted publisher can only be registered for a package that exists, so a package's first publish needs a token. Dispatch the run with `-f npm_auth=token` (`promote-next.yml` passes it through to `publish-npm-next.yml`); only then does a separate publish step receive the `NPM_TOKEN` secret, through a user config that exists for that one command. npm still tries OIDC first.
+- **Diagnostics.** In OIDC mode the publisher stops before publishing anything when the registry has never seen a package, and names the packages and the re-run. When npm refuses a publish's credential, it names the package, the repository and workflow npm validated, and what to check. Verify wiring without publishing with `npm run release -- --dry-run`; the first live proof is the next edge promotion.
+
 ## Checkpoints in detail
 
 Run these at the points listed. Each check is fast; skipping them causes cascading failures that are slower to debug than the check itself.
