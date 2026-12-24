@@ -7,9 +7,9 @@ instrument or case rule and are therefore unsupported and not comparable with th
 
 | verdict | scene sources |
 | --- | ---: |
-| able | 399 |
+| able | 400 |
 | blind | 3 |
-| gap | 1 |
+| gap | 0 |
 | exempt | 0 |
 | **total** | **403** |
 
@@ -307,7 +307,7 @@ rearrangement-invariant whole-analysis aggregates. `gap` means no throw threshol
 | `functional/scenes/quadbatch-matrix-transform.canvas.ts` | able | L122: at samples pixels from a named call site (A_CENTER_X, A_CENTER_Y) |
 | `functional/scenes/quadbatch-matrix-transform.webgl.ts` | able | L122: at samples pixels from a named call site (A_CENTER_X, A_CENTER_Y) |
 | `functional/scenes/quadbatch-matrix-transform.webgpu.ts` | able | L122: at samples pixels from a named call site (A_CENTER_X, A_CENTER_Y) |
-| `functional/scenes/reference-renderer.ts` | gap | L201: assertRender reaches no throw threshold |
+| `functional/scenes/reference-renderer.ts` | able | L201: requireRegionColor thresholds spatial neighbourhood order via delta, in an imported module |
 | `functional/scenes/render-pass-shared-context.webgl.ts` | able | L79: getBitmapPixelRgb is thresholded at named coordinates (bitmap.width >> 1, bitmap.height >> 1) |
 | `functional/scenes/render-pass-viewport.webgl.ts` | able | L165: at samples pixels from a named call site (780, 580) |
 | `functional/scenes/render-target-axes.webgl.ts` | able | L119: getBitmapPixelRgb is thresholded at named coordinates (bitmap.width >> 1, bitmap.height >> 1) |
@@ -326,7 +326,7 @@ rearrangement-invariant whole-analysis aggregates. `gap` means no throw threshol
 | `functional/scenes/scale9-shape-stroke-paint.ts` | able | L141: getBitmapPixelRgb is thresholded at named coordinates (Math.round((PANEL_X + PANEL_W / 2) * s), Math.round((PANEL_Y - THICKNESS) * s)) |
 | `functional/scenes/scale9-shape-texture-paint.ts` | blind | L114: assertRender supplies only rearrangement-invariant counts, averages, histograms, or coverage |
 | `functional/scenes/scale9-stretch.ts` | able | L116: at samples pixels from a named call site (cx, PANEL_Y + inset) |
-| `functional/scenes/scale9-textured-triangles.ts` | able | L97: at feeds thresholds from 2 distinct sample call sites (A_X + offset \| A_Y + short / 2 ; B_X + short / 2 \| B_Y + offset) |
+| `functional/scenes/scale9-textured-triangles.ts` | able | L103: at feeds thresholds from 2 distinct sample call sites (A_X + offset \| A_Y + short / 2 ; B_X + short / 2 \| B_Y + offset) |
 | `functional/scenes/scene-morph.webgl.ts` | able | L170: covered samples pixels from a named call site (0.5, 0.5) |
 | `functional/scenes/scene-morph.webgpu.ts` | able | L147: covered samples pixels from a named call site (0.5, 0.5) |
 | `functional/scenes/scene-skin-material-families.webgl.ts` | able | L199: getBitmapPixelLuminance is checked by a throw threshold inside its sampling loop (x, y) |
