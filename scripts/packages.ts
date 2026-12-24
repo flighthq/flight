@@ -504,6 +504,8 @@ const expectedPackageFiles = [
   '!dist/**/*.test.d.ts',
   '!dist/**/*.test.js.map',
   '!dist/**/*.test.d.ts.map',
+  // The compiler's incremental state, which names the build machine's sources and serves no consumer.
+  '!dist/.tsbuildinfo*',
 ];
 // The SDK also publishes its plain-text API map and cookbook (packages/sdk/docs, see scripts/sdk-docs.ts).
 const expectedSdkPackageFiles = [...expectedPackageFiles, 'docs'];
