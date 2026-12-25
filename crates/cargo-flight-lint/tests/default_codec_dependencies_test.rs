@@ -121,6 +121,8 @@ fn default_codec_hosts_use_only_reviewed_dependencies() {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
         .current_dir(directory)
+        // `--target all` resolves every platform's dependencies, which needs each one's manifest. A
+        // build fetches only the building platform's packages, so this cannot run offline.
         // The repeat marker is matched as plain text below, so colour forced by the caller's environment
         // (as CI sets it) must not reach this output.
         .args([
@@ -128,7 +130,6 @@ fn default_codec_hosts_use_only_reviewed_dependencies() {
             "--color",
             "never",
             "--locked",
-            "--offline",
             "--target",
             "all",
             "--edges",
