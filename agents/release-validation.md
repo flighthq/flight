@@ -30,6 +30,7 @@ drift apart.
 
 ## When it runs
 
+- By itself for every commit that passes CI extended, dispatched by that workflow's last job; of automatic runs the newest wins and never cancels one started by hand.
 - Nightly, on the commit the release candidate was promoted from. Skipped when that commit already has a
   result.
 - On demand, for any commit.

@@ -13,7 +13,10 @@ name: Release validation
 # archived on one platform harms nobody, a release that cannot is one that has to be cut again. When this
 # catches a C surface defect a language-neutral check could have caught, the fix adds that check to CI.
 #
-# It runs nightly on the release candidate — the commit Promote · next published as `next`, read from the
+# It starts by itself for every commit that passes CI · extended (that workflow's last job dispatches it,
+# so a commit that is green everywhere can be released without anyone starting anything); of those
+# automatic runs the most recent wins, and an older one still in progress is cancelled. It also runs
+# nightly on the release candidate — the commit Promote · next published as `next`, read from the
 # version the npm `next` dist-tag names (<base>-next.<count>.<sha>, scripts/edge-version.ts), not from
 # `main`, which can move on after a promotion — and is skipped when that commit already passed or failed;
 # and by hand for any commit. Never per push or pull request. Each run records its result as the `Release validation` commit
@@ -36,15 +39,22 @@ on:
         description: Commit to validate (a SHA on any branch or tag); empty validates the head of the branch run from
         required: false
         type: string
+      automatic:
+        description: Set by CI · extended when it starts this run. Automatic runs supersede each other; leave off by hand.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 # One nightly run at a time, and one manual run per named commit; a nightly run resolves its commit only
-# once it starts, so it is keyed apart from manual runs.
+# once it starts, so it is keyed apart from manual runs. Automatic runs share one group in which the
+# newest cancels the one before it: only the latest fully green commit is worth an archive build, and a
+# run someone started by hand for a release is never cancelled by a later push.
 concurrency:
-  group: release-validation-${{ github.event_name == 'schedule' && 'nightly' || inputs.commit || github.sha }}
-  cancel-in-progress: false
+  group: release-validation-${{ github.event_name == 'schedule' && 'nightly' || inputs.automatic && 'automatic' || inputs.commit || github.sha }}
+  cancel-in-progress: ${{ inputs.automatic == true }}
 
 jobs:
   resolve:

@@ -52,12 +52,26 @@ describe('release validation workflow contract', () => {
     const { on, concurrency } = read('release-validation.yml');
     expect(Object.keys(on).sort()).toEqual(['schedule', 'workflow_dispatch']);
     expect(on.workflow_dispatch).toEqual({
-      inputs: { commit: expect.objectContaining({ required: false, type: 'string' }) },
+      inputs: {
+        commit: expect.objectContaining({ required: false, type: 'string' }),
+        automatic: expect.objectContaining({ required: false, type: 'boolean', default: false }),
+      },
     });
     expect(concurrency).toEqual({
-      group: "release-validation-${{ github.event_name == 'schedule' && 'nightly' || inputs.commit || github.sha }}",
-      'cancel-in-progress': false,
+      group:
+        "release-validation-${{ github.event_name == 'schedule' && 'nightly' || inputs.automatic && 'automatic' || inputs.commit || github.sha }}",
+      'cancel-in-progress': '${{ inputs.automatic == true }}',
     });
+  });
+
+  it('is started by CI · extended for the commit that passed it, outside the promotion gate', () => {
+    const { jobs } = read('ci-extended.yml');
+    const start = jobs['start-release-validation'];
+    expect(start.needs).toBe('ready-for-main');
+    expect(start.permissions).toEqual({ actions: 'write' });
+    expect(start.steps[0].run).toContain('gh workflow run release-validation.yml');
+    expect(start.steps[0].run).toContain('-f commit="$GITHUB_SHA" -f automatic=true');
+    expect([jobs['ready-for-main'].needs].flat()).not.toContain('start-release-validation');
   });
 
   it('plans the commit and records it pending before any check, and every check runs on that commit', () => {

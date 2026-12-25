@@ -202,3 +202,22 @@ jobs:
             fi
           done
           echo "All extended checks passed."
+
+  # A commit that reaches here has passed everything CI checks, so it is a commit someone may release:
+  # start Release validation for it now, so `npm run release:cut` finds a result without anyone starting
+  # one. Not part of `Ready for main`: a dispatch that cannot be sent must not hold back a promotion, and
+  # Release validation can always be started by hand. A dispatch is one of the two events a workflow's own
+  # token is allowed to trigger another workflow with.
+  start-release-validation:
+    name: Start release validation
+    needs: ready-for-main
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write # dispatch release-validation.yml
+    steps:
+      - name: Dispatch Release validation for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run release-validation.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f commit="$GITHUB_SHA" -f automatic=true
