@@ -1,0 +1,3 @@
+# Check out every text file with LF on every platform. The C surface generator and several source
+# checks read sources as text, and a Windows checkout that rewrites line endings breaks them.
+* text=auto eol=lf
