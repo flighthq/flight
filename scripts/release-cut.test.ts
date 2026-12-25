@@ -14,6 +14,7 @@ const ready: ReleaseCutState = {
   isCommitPushed: true,
   commitSha: 'c'.repeat(40),
   releaseValidation: { state: 'success', url: 'https://github.com/o/r/actions/runs/1' },
+  isReleaseValidationWaived: false,
 };
 
 describe('getReleaseCutProblems', () => {
@@ -69,6 +70,13 @@ describe('getReleaseCutProblems', () => {
     for (const state of ['pending', 'error'] as const) {
       expect(getReleaseCutProblems({ ...ready, releaseValidation: { state, url: 'u' } })).toHaveLength(1);
     }
+  });
+
+  it('cuts without release validation only when it is waived, and still requires a pushed commit', () => {
+    const waived = { ...ready, isReleaseValidationWaived: true };
+    expect(getReleaseCutProblems({ ...waived, releaseValidation: { state: 'missing', url: null } })).toEqual([]);
+    expect(getReleaseCutProblems({ ...waived, releaseValidation: null })).toEqual([]);
+    expect(getReleaseCutProblems({ ...waived, isCommitPushed: false, releaseValidation: null })).toHaveLength(1);
   });
 
   it('refuses when release validation cannot be read, including without a remote', () => {

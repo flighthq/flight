@@ -42,6 +42,9 @@ export interface ReleaseCutState {
   commitSha: string;
   // Its release validation as recorded on GitHub; null when GitHub could not be read.
   releaseValidation: ReleaseValidationResult | null;
+  // The owner's stated decision to release without a green release validation run, for when the hosted
+  // runners it needs are unavailable. Never inferred: only `--waive-release-validation` sets it.
+  isReleaseValidationWaived: boolean;
 }
 
 // Every reason the cut must not proceed, in the order a person would fix them. Empty means go.
@@ -82,6 +85,8 @@ export function getReleaseCutProblems(state: Readonly<ReleaseCutState>): string[
       'the commit to tag is on no remote branch as last fetched. The release runs on the tagged commit and ' +
         'requires CI to have passed on it: push it, or run `git fetch` if it is already there, then cut again.',
     );
+  } else if (state.isReleaseValidationWaived) {
+    // Nothing to check: the waiver replaces the run. The release workflow needs the same waiver.
   } else if (state.releaseValidation === null) {
     problems.push(
       `could not read release validation for ${state.commitSha} from GitHub: a release requires a green run on ` +
@@ -101,7 +106,8 @@ export function getSuggestedNextVersion(version: string): string {
 }
 
 function main(): void {
-  const [release, next, commit = 'HEAD'] = process.argv.slice(2);
+  const isReleaseValidationWaived = process.argv.includes(WAIVE_RELEASE_VALIDATION_FLAG);
+  const [release, next, commit = 'HEAD'] = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
   const headPackageVersion = readPackageVersion('HEAD');
 
   if (release === undefined || next === undefined) {
@@ -125,6 +131,8 @@ function main(): void {
         'The tagged commit needs a green release validation run. Start one for a commit with:',
         '',
         `  ${getReleaseValidationStartCommand('<commit-sha>')}`,
+        '',
+        `If its hosted runners are unavailable, add ${WAIVE_RELEASE_VALIDATION_FLAG} after \`--\` to cut without it.`,
       ].join('\n'),
     );
     return;
@@ -142,7 +150,8 @@ function main(): void {
     hasReleaseTag: git('tag', '--list', release) === release,
     isCommitPushed,
     commitSha,
-    releaseValidation: isCommitPushed === false ? null : readReleaseValidation(commitSha),
+    releaseValidation: isCommitPushed === false || isReleaseValidationWaived ? null : readReleaseValidation(commitSha),
+    isReleaseValidationWaived,
   });
   if (problems.length > 0) {
     console.error(`[release:cut] cannot cut ${release}:`);
@@ -169,7 +178,13 @@ function main(): void {
       '',
       `[release:cut] tagged ${taggedSha} as ${release} and committed the manifests at ${next}. Nothing is pushed yet.`,
       '',
-      `  1. git push origin ${release}      starts the release`,
+      ...(isReleaseValidationWaived
+        ? [
+            `  1. git push origin ${release}      the release this starts stops at its release validation check`,
+            `     then run Release by hand on tag ${release} with release_validation = waived:`,
+            `     gh workflow run release.yml --ref ${release} -f release_validation=waived`,
+          ]
+        : [`  1. git push origin ${release}      starts the release`]),
       '  2. wait for the release to go green',
       `  3. git pull --rebase && git push   publishes the ${next} manifests`,
       '',
@@ -235,5 +250,6 @@ function run(command: string, args: readonly string[]): void {
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const WAIVE_RELEASE_VALIDATION_FLAG = '--waive-release-validation';
 
 if (resolve(process.argv[1] ?? '') === resolve(fileURLToPath(import.meta.url))) main();

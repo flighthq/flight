@@ -16,6 +16,12 @@ on:
         description: Optional Markdown shown above the generated changes
         required: false
         type: string
+      release_validation:
+        description: required (the default) or waived. Waive only when the hosted runners release validation needs are unavailable; CI is still required.
+        required: false
+        type: choice
+        options: [required, waived]
+        default: required
       npm_auth:
         description: npm authentication. oidc (trusted publishing, the default) or token, which lets this one run fall back to the NPM_TOKEN secret — needed for a package's first publish.
         required: false
@@ -101,7 +107,10 @@ jobs:
       # and the Haxe bindings — and records its verdict as a commit status on the commit it validated.
       # `npm run release:cut` already refused to tag a commit without a green one; this reads the same
       # status for the exact tagged commit again, so a tag pushed by other means cannot publish around it.
+      # A hand dispatch may waive it, for when the hosted runners it needs are unavailable. A tag push
+      # has no inputs, so it always requires it.
       - name: Verify tagged commit passed release validation
+        if: inputs.release_validation != 'waived'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node --experimental-strip-types scripts/release-validation.ts require "${GITHUB_SHA}"
