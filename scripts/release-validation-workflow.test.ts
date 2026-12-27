@@ -15,6 +15,7 @@ interface WorkflowStep {
 }
 
 interface WorkflowJob {
+  'runs-on'?: string;
   env?: Record<string, string>;
   if?: string;
   needs?: string | string[];
@@ -40,7 +41,7 @@ function nativePackages(): string[] {
     .filter(Boolean);
 }
 
-const checks = ['archive-linux', 'archive-platforms', 'haxe'];
+const checks = ['archive-linux', 'archive-platforms', 'haxe', 'csharp'];
 
 describe('release validation workflow contract', () => {
   it('replaces the separate C SDK archive and Haxe bindings workflows', () => {
@@ -116,6 +117,13 @@ describe('release validation workflow contract', () => {
       'archive-platforms'
     ].strategy.matrix.include.map((leg: { runner: string }) => leg.runner);
     expect(platforms).toEqual(['macos-latest', 'windows-latest']);
+  });
+
+  it('builds the C# binding and runs the headless scenarios on Linux with .NET 10', () => {
+    const job = read('release-validation.yml').jobs.csharp;
+    expect(job['runs-on']).toBe('ubuntu-24.04');
+    expect(job.steps.find((step) => step.uses === 'actions/setup-dotnet@v5')?.with?.['dotnet-version']).toBe('10.0.x');
+    expect(job.steps.map((step) => step.run)).toContain('bash scripts/check-csharp-bindings.sh');
   });
 
   it('type-checks the Haxe bindings over every host section with Node and npm ci for the JavaScript lane', () => {

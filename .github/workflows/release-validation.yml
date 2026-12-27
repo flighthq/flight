@@ -10,6 +10,7 @@ name: Release validation
 #      native targets (HashLink and hxcpp) and the JavaScript lane; then the hxcpp bindings compiled to
 #      C++ and linked against the built library, every native facade and record accessor called once,
 #      which a Haxe type-check cannot stand in for.
+#   3. C# raw and typed bindings with Linux native scenarios including C pixel comparison.
 #
 # A check of something built ON the library belongs here, never in CI: a development build that cannot be
 # archived on one platform harms nobody, a release that cannot is one that has to be cut again. When this
@@ -198,11 +199,33 @@ jobs:
       - name: Generate, type-check, and compile and link every host section with hxcpp
         run: bash scripts/check-haxe-bindings.sh --all-host-sections --cpp-link
 
+  csharp:
+    name: C# bindings · Linux native scenarios
+    needs: resolve
+    if: needs.resolve.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-validation-csharp
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install native build dependencies
+        run: bash scripts/install-native-packages.sh
+      - name: Generate, compile and run C# scenarios 1–5
+        run: bash scripts/check-csharp-bindings.sh
+
   # The verdict, recorded on the validated commit. A run cancelled or broken before its checks finished is
   # recorded as error, which a nightly run validates again; a failed check is final until a manual run.
   record:
     name: Record the result on the commit
-    needs: [resolve, archive-linux, archive-platforms, haxe]
+    needs: [resolve, archive-linux, archive-platforms, haxe, csharp]
     if: always() && needs.resolve.outputs.run == 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -216,7 +239,7 @@ jobs:
       - name: Record the result
         env:
           GH_TOKEN: ${{ github.token }}
-          RESULTS: ${{ needs.archive-linux.result }} ${{ needs.archive-platforms.result }} ${{ needs.haxe.result }}
+          RESULTS: ${{ needs.archive-linux.result }} ${{ needs.archive-platforms.result }} ${{ needs.haxe.result }} ${{ needs.csharp.result }}
         run: |
           set -euo pipefail
           state=success
