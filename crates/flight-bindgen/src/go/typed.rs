@@ -139,7 +139,12 @@ fn result(r: &ReturnShape, call: &str) -> (String, String) {
     };
     (ty, format!("return {expr}"))
 }
-pub(super) fn generate(dir: &Path, module: &str, m: &BindingModel) {
+pub(super) fn generate(
+    dir: &Path,
+    module: &str,
+    m: &BindingModel,
+    header: &crate::c_layout::HeaderTypes,
+) {
     let mut files = BTreeMap::new();
     let mut types = String::from("package flight\n");
     types.push_str("type HandleOpaque struct{reference}\n");
@@ -167,6 +172,43 @@ pub(super) fn generate(dir: &Path, module: &str, m: &BindingModel) {
     let mut runtime = include_str!("runtime.go.txt").to_string();
     let signatures = get_callback_signatures(m);
     let mut callbacks = BTreeMap::new();
+    let mut tables = BTreeMap::new();
+    for (name, record) in &header.records {
+        if !record
+            .fields
+            .iter()
+            .all(|(_, t)| get_callback_signature(t).is_some())
+        {
+            continue;
+        }
+        let mut fields = String::new();
+        let mut pointers = Vec::new();
+        let mut functions = Vec::new();
+        for (i, (field, t)) in record.fields.iter().enumerate() {
+            let sig = get_callback_signature(t).unwrap();
+            let sig = FfiSignature {
+                ret: sig.ret,
+                params: sig.params,
+            };
+            let id = callbacks.len();
+            let (ty, ptr) = callbacks
+                .entry(format!("table:{name}:{i}"))
+                .or_insert_with(|| trampoline(&mut runtime, id, i, &sig, CallbackKind::Borrowed));
+            let field = ident(field);
+            writeln!(fields, "{field} {ty}").unwrap();
+            pointers.push(format!("{field}:{ptr}()"));
+            functions.push(format!("table.{field}"));
+        }
+        let src = format!(
+            "{}package flight\ntype {name} struct{{\n{fields}}}\n",
+            guarded(record.section.as_deref().unwrap_or_default())
+        );
+        save(dir, &format!("table{name}.go"), &src);
+        tables.insert(
+            format!("const {name} *"),
+            (name, pointers.join(","), functions.join(",")),
+        );
+    }
     for (symbol, f) in &m.functions {
         let section = f.section.as_deref().unwrap_or_default();
         let src = files.entry(section).or_insert_with(|| {
@@ -177,7 +219,21 @@ pub(super) fn generate(dir: &Path, module: &str, m: &BindingModel) {
         });
         let mut call = Call::default();
         for v in &f.values {
-            if let ValueShape::Callback { kind, .. } = v.shape {
+            if let ValueShape::VTable { c_type } = &v.shape {
+                let (name, pointers, functions) = &tables[c_type];
+                call.decl.push(format!("table {name}"));
+                writeln!(call.setup,"ctx:=saveCallbacks(nil,{functions}); defer flightGoRelease(ctx)\nslots:=raw.{name}{{{pointers}}}").unwrap();
+                call.args
+                    .extend(["ctx".into(), "unsafe.Pointer(&slots)".into()]);
+            } else if let ValueShape::Handle {
+                pointee: Some(name),
+                ..
+            } = &v.shape
+                && header.records.contains_key(name)
+            {
+                let n = format!("a{}", v.first);
+                call.add(&n, &format!("*raw.{name}"), format!("unsafe.Pointer({n})"));
+            } else if let ValueShape::Callback { kind, .. } = v.shape {
                 let count = v.c_params.len() - if kind == CallbackKind::Retained { 2 } else { 1 };
                 let mut values = Vec::new();
                 for i in 0..count {

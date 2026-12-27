@@ -324,7 +324,7 @@ pub fn build_binding_model(
     return model;
 }
 
-fn get_callback_signature(c_type: &str) -> Option<CallbackSignature> {
+pub(crate) fn get_callback_signature(c_type: &str) -> Option<CallbackSignature> {
     let (ret, tail) = c_type.split_once("(*)")?;
     let params = tail.trim().strip_prefix('(')?.strip_suffix(')')?;
     return Some(CallbackSignature {

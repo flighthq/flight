@@ -1,3 +1,4 @@
+mod layout;
 mod typed;
 use crate::{binding_model::*, cli::BindgenOptions, ffi_surface::parse_ffi_header};
 use std::{
@@ -202,6 +203,8 @@ pub fn generate(options: &BindgenOptions, model: &BindingModel, header: &str) {
     for (section, src) in files {
         save(&raw, &format!("api{section}.go"), &src);
     }
-    typed::generate(dir, module, model);
+    let types = crate::c_layout::parse(header);
+    layout::emit(options, model, &types);
+    typed::generate(dir, module, model, &types);
     eprintln!("Go: {} C functions, 0 missing", names.len());
 }
