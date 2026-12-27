@@ -798,6 +798,8 @@ const SDL_WINDOW_SURFACE: &[&str] = &[
     "flight_is_sdl_host_transparent",
     "flight_set_sdl_host_options_transparent",
     "flight_set_sdl_host_options_render_backend",
+    "flight_set_sdl_host_options_gl_share_with",
+    "flight_sdl_host_shares_gl_objects",
     "flight_create_sdl_native_window_from_options",
     "flight_create_sdl_native_wgpu_window_with_transparency",
     "flight_get_sdl_host_app_path_capability",

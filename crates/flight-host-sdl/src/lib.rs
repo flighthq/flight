@@ -40,6 +40,7 @@ pub use native_services::*;
 pub mod contract;
 
 pub use contract::SdlEventLoop;
+pub use contract::SdlGlShareSource;
 pub use contract::SdlHost;
 pub use contract::SdlHostFailure;
 pub use contract::SdlHostFailureKind;

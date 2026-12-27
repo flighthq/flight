@@ -42,7 +42,11 @@ fn main() {
     let mut first = create_sdl_event_loop_host(&event_loop, &options)
         .unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(sdl3::hint::get(hint), previous);
-    let mut second = create_sdl_event_loop_host(&event_loop, &window_options("Flight SDL second"))
+    assert!(!first.shares_gl_objects());
+    let mut second_options = window_options("Flight SDL second");
+    assert!(second_options.gl_share_with.is_none());
+    second_options.gl_share_with = Some(first.gl_share_source().expect("live GL source"));
+    let mut second = create_sdl_event_loop_host(&event_loop, &second_options)
         .unwrap_or_else(|failure| panic!("{failure}"));
     assert!(is_sdl_host_transparent(&first));
     assert!(!is_sdl_host_transparent(&second));

@@ -118,6 +118,102 @@ pub enum SdlHostRenderBackend {
     None,
 }
 
+/// Weak reference to one particular GL context, invalidated on loss or destruction.
+#[derive(Clone, Debug)]
+pub struct SdlGlShareSource {
+    owner: std::rc::Weak<GlOwner>,
+    state: Weak<ProviderState>,
+}
+
+impl PartialEq for SdlGlShareSource {
+    fn eq(&self, other: &Self) -> bool {
+        self.owner.ptr_eq(&other.owner)
+    }
+}
+
+struct GlOwner {
+    context: GLContext,
+    window: Window,
+    shared: bool,
+}
+
+impl SdlHost {
+    /// Names this host as a source without extending its lifetime or making it current.
+    pub fn gl_share_source(&self) -> Option<SdlGlShareSource> {
+        if !self.state.is_alive_on_creator_thread() || self.state.gl_lost.load(Ordering::Acquire) {
+            return None;
+        }
+        self.native
+            .gl_context
+            .as_ref()
+            .map(|owner| SdlGlShareSource {
+                owner: Rc::downgrade(owner),
+                state: Arc::downgrade(&self.state),
+            })
+    }
+
+    /// True only when this context verified access to the named source's objects.
+    pub fn shares_gl_objects(&self) -> bool {
+        self.state.is_alive_on_creator_thread()
+            && !self.state.gl_lost.load(Ordering::Acquire)
+            && self.native.gl_context.as_ref().is_some_and(|gl| gl.shared)
+    }
+}
+
+// SDL uses the current context and a process-wide creation attribute. Set both explicitly,
+// and clear the attribute immediately even when the driver rejects context creation.
+fn try_shared_context(window: &Window, source: &SdlGlShareSource) -> Option<GLContext> {
+    let state = source.state.upgrade()?;
+    if !state.is_alive_on_creator_thread() || state.gl_lost.load(Ordering::Acquire) {
+        return None;
+    }
+    let owner = source.owner.upgrade()?;
+    owner.window.gl_make_current(&owner.context).ok()?;
+    // A fresh context has no program objects. Probe with an unlinked program so no application
+    // bindings, shader state or texture units in the source need to change.
+    let create = sdl_gl_get_proc_address("glCreateProgram");
+    let delete = sdl_gl_get_proc_address("glDeleteProgram");
+    if create.is_null() || delete.is_null() {
+        return None;
+    }
+    // SAFETY: core entry points loaded with their defining context current.
+    let create =
+        unsafe { std::mem::transmute::<*const c_void, unsafe extern "system" fn() -> u32>(create) };
+    let delete =
+        unsafe { std::mem::transmute::<*const c_void, unsafe extern "system" fn(u32)>(delete) };
+    let program = unsafe { create() };
+    if program == 0 {
+        return None;
+    }
+    use sdl3::sys::video::{SDL_GL_SetAttribute, SDL_GLAttr};
+    let attr = SDL_GLAttr::SHARE_WITH_CURRENT_CONTEXT;
+    let context = if unsafe { SDL_GL_SetAttribute(attr, 1) } {
+        let result = window.gl_create_context();
+        unsafe { SDL_GL_SetAttribute(attr, 0) };
+        result.ok()
+    } else {
+        None
+    };
+    let shared = context.as_ref().is_some_and(|child| {
+        if !child.is_current() {
+            return false;
+        }
+        let is_program = sdl_gl_get_proc_address("glIsProgram");
+        if is_program.is_null() {
+            return false;
+        }
+        // SAFETY: the child is current and glIsProgram accepts any GLuint.
+        let check = unsafe {
+            std::mem::transmute::<*const c_void, unsafe extern "system" fn(u32) -> u8>(is_program)
+        };
+        unsafe { check(program) != 0 }
+    });
+    if owner.window.gl_make_current(&owner.context).is_ok() {
+        unsafe { delete(program) };
+    }
+    context.filter(|_| shared)
+}
+
 /// Options applied before the host creates its one native window.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SdlHostOptions {
@@ -130,6 +226,8 @@ pub struct SdlHostOptions {
     /// Request a window with per-pixel alpha.
     pub transparent: bool,
     pub render_backend: SdlHostRenderBackend,
+    /// Optional source for GL object sharing. An unavailable source falls back to isolation.
+    pub gl_share_with: Option<SdlGlShareSource>,
     pub gl_context_options: Option<GlContextOptions>,
     /// Additional SDL GameControllerDB mapping rows applied before devices are enumerated.
     pub gamepad_mappings: Vec<String>,
@@ -381,7 +479,7 @@ struct SdlNativeState {
     gamepad_ids: SdlGamepadIdMap,
     cursor: Option<Cursor>,
     gpu: Option<SdlWgpuNativeResources>,
-    gl_context: Option<GLContext>,
+    gl_context: Option<Rc<GlOwner>>,
     // The attribute choices the window's context was finally created with, so a replacement
     // context matches the window's visual and the original request.
     gl_request_srgb: bool,
@@ -1407,7 +1505,12 @@ fn create_sdl_window_host(
     let alive = Arc::new(AtomicBool::new(true));
     let (gl_context, gl_token, get_graphics_reset_status, gpu) = match options.render_backend {
         SdlHostRenderBackend::Gl => {
-            let mut context_result = window.gl_create_context();
+            let shared = options
+                .gl_share_with
+                .as_ref()
+                .and_then(|source| try_shared_context(&window, source));
+            let sharing = shared.is_some();
+            let mut context_result = shared.map_or_else(|| window.gl_create_context(), Ok);
             if context_result.is_err() && gl_reset_requested {
                 eprintln!(
                     "flight-host-sdl OpenGL context note: reset notification was refused while creating the context; retrying an ordinary core context"
@@ -1433,7 +1536,16 @@ fn create_sdl_window_host(
                 options.gl_context_options.as_ref(),
             ));
             let token = create_sdl_gl_context_token(&provider);
-            (Some(context), Some(token), get_graphics_reset_status, None)
+            (
+                Some(Rc::new(GlOwner {
+                    context,
+                    window: window.clone(),
+                    shared: sharing,
+                })),
+                Some(token),
+                get_graphics_reset_status,
+                None,
+            )
         }
         SdlHostRenderBackend::None => (None, None, None, None),
         SdlHostRenderBackend::Wgpu => (
@@ -1660,6 +1772,7 @@ pub fn create_sdl_host_options(
         frame: true,
         transparent: false,
         render_backend,
+        gl_share_with: None,
         gl_context_options: None,
         gamepad_mappings: Vec::new(),
     };
@@ -2449,7 +2562,7 @@ pub fn force_sdl_host_gl_context_loss(host: &mut SdlHost) -> Result<(), SdlHostF
         .native
         .gl_context
         .as_ref()
-        .is_some_and(GLContext::is_current)
+        .is_some_and(|owner| owner.context.is_current())
     {
         let _ = video.gl_release_current_context();
     }
@@ -2836,7 +2949,7 @@ pub fn is_sdl_host_gl_context_current(host: &SdlHost) -> bool {
         .native
         .gl_context
         .as_ref()
-        .is_some_and(|context| return context.is_current());
+        .is_some_and(|owner| owner.context.is_current());
 }
 
 /// Reports an acquired WGPU frame that must retire before a caller tears down the SDL window.
@@ -2877,7 +2990,7 @@ pub fn make_sdl_host_gl_context_current(host: &SdlHost) -> Result<(), SdlHostFai
         )
     })?;
     window
-        .gl_make_current(context)
+        .gl_make_current(&context.context)
         .map_err(|error| failure(SdlHostFailureKind::GlContext, error))?;
     poll_sdl_host_gl_context_loss(host);
     if host.state.gl_lost.load(Ordering::Acquire) {
@@ -3079,7 +3192,11 @@ pub fn restore_sdl_host_gl_context(host: &mut SdlHost) -> Result<(), SdlHostFail
         .map_err(|error| failure(SdlHostFailureKind::GlContext, error))?;
     let _ = video.gl_set_swap_interval(get_sdl_gl_swap_interval(host.state.gl_options.as_ref()));
     host.native.get_graphics_reset_status = load_gl_get_graphics_reset_status();
-    host.native.gl_context = Some(context);
+    host.native.gl_context = Some(Rc::new(GlOwner {
+        context,
+        window: window.clone(),
+        shared: false,
+    }));
     *host.state.gl_token.lock().unwrap() = Some(create_sdl_gl_context_token(&host.state.provider));
     notify_gl_context_restored_subscribers(&host.state.gl_lost, &host.state.gl_subscriptions);
     return Ok(());
@@ -3262,7 +3379,7 @@ fn poll_sdl_host_gl_context_loss(host: &SdlHost) {
             .native
             .gl_context
             .as_ref()
-            .is_some_and(GLContext::is_current)
+            .is_some_and(|owner| owner.context.is_current())
     {
         return;
     }
@@ -3310,6 +3427,7 @@ impl Default for SdlHostOptions {
             frame: true,
             transparent: false,
             render_backend: SdlHostRenderBackend::Wgpu,
+            gl_share_with: None,
             gl_context_options: None,
             gamepad_mappings: Vec::new(),
         };

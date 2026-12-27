@@ -457,3 +457,15 @@ Query `DesktopFeature::Presentation` before requesting a Flight render target.
 In C, call `flight_set_sdl_host_options_render_backend(options, 2)` before
 `flight_create_sdl_host`. Query feature 14 with `flight_supports_native_window_feature`
 on the borrowed window from `flight_get_sdl_host_native_window`.
+
+## Sharing GL objects
+
+Before opening another GL window on the same event loop, set
+`options.gl_share_with = first.gl_share_source()`. The reference is weak and names a specific
+context even if a different window is current. Check `second.shares_gl_objects()` before using the
+first context's textures, programs or buffers. A missing, expired or refused source leaves the
+window usable with independent objects. Replacing a lost context also starts it unshared.
+
+In C, call `flight_set_sdl_host_options_gl_share_with(options, first)` before
+`flight_create_sdl_host_on_native_event_loop`, then check `flight_sdl_host_shares_gl_objects(second)`.
+Pass NULL as the source to clear the request.

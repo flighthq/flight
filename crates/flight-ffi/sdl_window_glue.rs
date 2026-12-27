@@ -1433,3 +1433,30 @@ pub unsafe extern "C" fn flight_create_sdl_native_window_from_options(
     }));
     unsafe { ffi_finish_window_creation(event_loop, out_error, result, "SDL window creation panicked") }
 }
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Name a live SDL GL host to share objects with at creation. NULL clears the request. A driver refusal or expired source creates an isolated context."]
+#[doc = "flight-ffi nullable|source"]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_set_sdl_host_options_gl_share_with(
+    options: *mut flight_host_sdl::SdlHostOptions,
+    source: *const FfiSdlGlHostHandle,
+) -> bool {
+    let Some(options) = (unsafe { options.as_mut() }) else { return false; };
+    options.gl_share_with = if source.is_null() {
+        None
+    } else {
+        let Some(source) = ffi_with_sdl_gl_compat_host(source.addr(), |host| host.gl_share_source()).flatten() else {
+            return false;
+        };
+        Some(source)
+    };
+    true
+}
+
+#[doc = "flight-ffi section|FLIGHT_HOST_SDL"]
+#[doc = "flight-ffi contract|Whether this SDL GL context verified object sharing with the source named in its creation options."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_sdl_host_shares_gl_objects(host: *const FfiSdlGlHostHandle) -> bool {
+    ffi_with_sdl_gl_compat_host(host.addr(), |host| host.shares_gl_objects()).unwrap_or(false)
+}

@@ -99,6 +99,64 @@ static int render_frames(FlightSdlGlHost *host, float red, float green, float bl
   return 0;
 }
 
+/* Use the GL loader from the SDL already linked into the tested native library. */
+extern void (*SDL_GL_GetProcAddress(const char *name))(void);
+
+static int create_texture(FlightSdlGlHost *host, unsigned *texture) {
+  CHECK(flight_make_sdl_host_gl_context_current(host));
+  void (*gen)(int, unsigned *) = (void (*)(int, unsigned *))SDL_GL_GetProcAddress("glGenTextures");
+  void (*bind)(unsigned, unsigned) =
+      (void (*)(unsigned, unsigned))SDL_GL_GetProcAddress("glBindTexture");
+  typedef void (*Upload)(unsigned, int, int, int, int, int, unsigned, unsigned, const void *);
+  Upload upload = (Upload)SDL_GL_GetProcAddress("glTexImage2D");
+  void (*finish)(void) = SDL_GL_GetProcAddress("glFinish");
+  CHECK(gen && bind && upload && finish);
+  const unsigned char pixel[] = {29, 163, 217, 255};
+  gen(1, texture);
+  CHECK(*texture);
+  bind(0x0de1, *texture); /* TEXTURE_2D, RGBA8, RGBA, UNSIGNED_BYTE */
+  upload(0x0de1, 0, 0x8058, 1, 1, 0, 0x1908, 0x1401, pixel);
+  bind(0x0de1, 0);
+  finish();
+  return 0;
+}
+
+static int draw_shared_texture(FlightSdlGlHost *host, unsigned texture) {
+  CHECK(flight_make_sdl_host_gl_context_current(host));
+  if (!flight_sdl_host_shares_gl_objects(host)) {
+    puts("flight-ffi SDL GL sharing: unsupported");
+    return 0;
+  }
+  /* A framebuffer is context-local. Attach the other context's texture here and draw it
+   * into this window's back buffer, then read the destination through Flight. */
+  typedef void (*Names)(int, unsigned *);
+  typedef void (*Bind)(unsigned, unsigned);
+  typedef void (*Attach)(unsigned, unsigned, unsigned, unsigned, int);
+  typedef void (*Blit)(int, int, int, int, int, int, int, int, unsigned, unsigned);
+  typedef void (*Delete)(int, const unsigned *);
+  Names gen = (Names)SDL_GL_GetProcAddress("glGenFramebuffers");
+  Bind bind = (Bind)SDL_GL_GetProcAddress("glBindFramebuffer");
+  Attach attach = (Attach)SDL_GL_GetProcAddress("glFramebufferTexture2D");
+  Blit blit = (Blit)SDL_GL_GetProcAddress("glBlitFramebuffer");
+  Delete release = (Delete)SDL_GL_GetProcAddress("glDeleteFramebuffers");
+  Delete release_texture = (Delete)SDL_GL_GetProcAddress("glDeleteTextures");
+  CHECK(gen && bind && attach && blit && release && release_texture);
+  unsigned framebuffer = 0;
+  gen(1, &framebuffer);
+  bind(0x8ca8, framebuffer); /* READ_FRAMEBUFFER */
+  attach(0x8ca8, 0x8ce0, 0x0de1, texture, 0); /* COLOR_ATTACHMENT0 */
+  blit(0, 0, 1, 1, 0, 0, WIDTH, HEIGHT, 0x4000, 0x2600); /* COLOR_BUFFER_BIT, NEAREST */
+  bind(0x8ca8, 0);
+  unsigned char pixel[4];
+  CHECK(flight_read_sdl_host_gl_pixels(host, WIDTH / 2, HEIGHT / 2, 1, 1, pixel, sizeof pixel));
+  CHECK(near_channel(pixel[0], 29) && near_channel(pixel[1], 163) &&
+        near_channel(pixel[2], 217) && near_channel(pixel[3], 255));
+  release(1, &framebuffer);
+  release_texture(1, &texture);
+  puts("flight-ffi SDL GL sharing: pixels ok");
+  return 0;
+}
+
 int main(void) {
   void *event_loop = flight_create_sdl_native_event_loop();
   CHECK(event_loop != NULL);
@@ -117,11 +175,21 @@ int main(void) {
     flight_free_string(reason);
     return 0;
   }
+  CHECK(!flight_sdl_host_shares_gl_objects(first));
+  unsigned texture = 0;
+  CHECK(create_texture(first, &texture) == 0);
+  CHECK(flight_set_sdl_host_options_gl_share_with(second_options, first));
+  /* Put a different, isolated context on the thread before opening the sharing window. */
+  FlightSdlGlHost *other = flight_create_sdl_host_on_native_event_loop(event_loop, first_options);
+  CHECK(other && !flight_sdl_host_shares_gl_objects(other));
+  CHECK(flight_make_sdl_host_gl_context_current(other));
   FlightSdlGlHost *second =
       flight_create_sdl_host_on_native_event_loop(event_loop, second_options);
   flight_free_sdl_host_options(first_options);
-  flight_free_sdl_host_options(second_options);
+
   CHECK(second != NULL && second != first);
+  CHECK(draw_shared_texture(second, texture) == 0);
+  flight_destroy_sdl_host(other);
   CHECK(flight_is_sdl_host_transparent(first));
   CHECK(!flight_is_sdl_host_transparent(second));
   void *first_rumble = flight_get_sdl_host_gamepad_rumble_capability(first);
@@ -145,6 +213,11 @@ int main(void) {
   /* The loop pump keeps running for the open window. */
   CHECK(flight_pump_native_event_loop(event_loop, &exit_code) == 0);
   flight_destroy_sdl_host(first);
+  /* Expired source: creation still succeeds with an independent context. */
+  FlightSdlGlHost *fallback = flight_create_sdl_host_on_native_event_loop(event_loop, second_options);
+  CHECK(fallback && !flight_sdl_host_shares_gl_objects(fallback));
+  flight_destroy_sdl_host(fallback);
+  flight_free_sdl_host_options(second_options);
 
   CHECK(render_frames(second, 0.2f, 0.8f, 0.4f, UINT32_C(0x33cc66ff)) == 0);
   CHECK(flight_pump_native_event_loop(event_loop, &exit_code) == 0);
