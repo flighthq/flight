@@ -1,5 +1,4 @@
 use super::*;
-use crate::ffi_surface::FfiSignature;
 
 fn handle(name: &Option<String>) -> String {
     match name {
@@ -208,7 +207,13 @@ pub(super) fn generate(
     let mut files = BTreeMap::new();
     let mut types = String::from("package flight\n");
     types.push_str("type HandleOpaque struct{reference}\n");
-    for h in m.handles.keys() {
+    let mut handles = m.handles.keys().cloned().collect::<BTreeSet<_>>();
+    for callback in m.functions.values().flat_map(|f| f.callbacks.values()) {
+        if callback.kind != Some(CallbackKind::Completion) {
+            handles.extend(callback.payloads.values().map(|ty| get_type_name(ty)));
+        }
+    }
+    for h in handles {
         writeln!(
             types,
             "type {} struct{{reference}}",
@@ -254,7 +259,7 @@ pub(super) fn generate(
     save(&dir.join("raw"), "enums.go", &enums);
     save(dir, "types.go", &types);
     let mut runtime = include_str!("runtime.go.txt").to_string();
-    let signatures = get_callback_signatures(m);
+
     let text_frees = m
         .functions
         .values()
@@ -267,27 +272,31 @@ pub(super) fn generate(
     let text_free = format!("raw.{}", ident(text_frees.first().unwrap()));
     let mut callbacks = BTreeMap::new();
     let mut tables = BTreeMap::new();
-    for (name, record) in &header.records {
-        if !record
-            .fields
-            .iter()
-            .all(|(_, t)| get_callback_signature(t).is_some())
-        {
-            continue;
+    let mut members = BTreeMap::new();
+    for f in m.functions.values() {
+        for v in &f.values {
+            if let ValueShape::VTable { c_type } = &v.shape {
+                let table = &f.vtables[&(v.first + 1)];
+                assert!(table.values().all(|cb| cb.context == Some(v.first)));
+                if let Some(previous) = members.insert(c_type, table) {
+                    assert_eq!(previous, table);
+                }
+            }
         }
+    }
+    for (name, record) in &header.records {
+        let Some(table) = members.get(&format!("const {name} *")) else {
+            continue;
+        };
         let mut fields = String::new();
         let mut pointers = Vec::new();
         let mut functions = Vec::new();
-        for (i, (field, t)) in record.fields.iter().enumerate() {
-            let sig = get_callback_signature(t).unwrap();
-            let sig = FfiSignature {
-                ret: sig.ret,
-                params: sig.params,
-            };
+        for (i, (field, _)) in record.fields.iter().enumerate() {
+            let cb = &table[field];
             let id = callbacks.len();
             let (ty, ptr) = callbacks
                 .entry(format!("table:{name}:{i}"))
-                .or_insert_with(|| trampoline(&mut runtime, id, i, &sig, CallbackKind::Borrowed));
+                .or_insert_with(|| trampoline(&mut runtime, id, i, cb));
             let field = ident(field);
             writeln!(fields, "{field} {ty}").unwrap();
             pointers.push(format!("{field}:{ptr}()"));
@@ -338,6 +347,7 @@ pub(super) fn generate(
                 && v.c_params[0].1 == "char * *"
             {
                 let n = format!("output{}", v.first);
+                let text_free = format!("raw.{}", ident(&f.releases[&v.c_params[0].0]));
                 writeln!(call.setup,"var {n}Ptr unsafe.Pointer; defer func(){{s:=optionalText({n}Ptr,{text_free});if {n}!=nil{{*{n}=s}}}}()").unwrap();
                 call.add(&n, "**string", format!("unsafe.Pointer(&{n}Ptr)"));
             } else if let Some(Ownership {
@@ -389,15 +399,21 @@ pub(super) fn generate(
                 let n = format!("a{}", v.first);
                 call.add(&n, &format!("*raw.{name}"), format!("unsafe.Pointer({n})"));
             } else if let ValueShape::Callback { kind, .. } = v.shape {
-                let count = v.c_params.len() - if kind == CallbackKind::Retained { 2 } else { 1 };
+                let end = v.first + v.c_params.len();
+                let group = f.callbacks.range(v.first..end);
                 let mut values = Vec::new();
-                for i in 0..count {
-                    let sig = &signatures[&(symbol.clone(), v.first + i)];
-                    let key = format!("{i}:{kind:?}:{sig:?}");
+                for (i, (&position, cb)) in group.enumerate() {
+                    assert_eq!(position, v.first + i);
+                    assert_eq!(cb.kind, Some(kind));
+                    let sig = &cb.signature;
+                    let key = format!(
+                        "{i}:{kind:?}:{sig:?}:{:?}:{:?}",
+                        cb.context_argument, cb.payloads
+                    );
                     let id = callbacks.len();
                     let (ty, ptr) = callbacks
                         .entry(key)
-                        .or_insert_with(|| trampoline(&mut runtime, id, i, sig, kind));
+                        .or_insert_with(|| trampoline(&mut runtime, id, i, cb));
                     let n = format!("a{}Callback", v.first + i);
                     if kind == CallbackKind::Completion {
                         let (typed, wrapper) = completion(m, f, sig, &n, &text_free);
@@ -420,9 +436,12 @@ pub(super) fn generate(
                     values.join(",")
                 )
                 .unwrap();
+                let callback = &f.callbacks[&v.first];
+                assert_eq!(callback.context, Some(call.args.len()));
                 call.args.push(format!("{ctx}.ptr"));
                 match kind {
                     CallbackKind::Retained => {
+                        assert_eq!(callback.release, Some(call.args.len()));
                         call.args.push("releasePointer()".into());
                         if matches!(f.ret, ReturnShape::Handle { .. }) {
                             writeln!(refused, "{ctx}.drop()").unwrap();
@@ -474,7 +493,7 @@ fn owned_type(m: &BindingModel, free: &str) -> String {
 fn completion(
     m: &BindingModel,
     f: &ModelFunction,
-    sig: &FfiSignature,
+    sig: &CallbackSignature,
     n: &str,
     text_free: &str,
 ) -> (String, String) {
@@ -507,18 +526,11 @@ fn completion(
     (format!("func({ty}, *string)"), wrapper)
 }
 
-fn trampoline(
-    out: &mut String,
-    id: usize,
-    index: usize,
-    sig: &FfiSignature,
-    kind: CallbackKind,
-) -> (String, String) {
-    let ctx = sig
-        .params
-        .iter()
-        .position(|p| p == "void *")
-        .expect("callback context");
+fn trampoline(out: &mut String, id: usize, index: usize, cb: &ModelCallback) -> (String, String) {
+    let sig = &cb.signature;
+    let kind = cb.kind.unwrap();
+    let ctx = cb.context_argument.expect("callback context");
+    assert_eq!(sig.params[ctx], "void *");
     let mut decl = Vec::new();
     let mut args = Vec::new();
     let mut types = Vec::new();
@@ -531,9 +543,17 @@ fn trampoline(
     };
     for (i, t) in sig.params.iter().enumerate() {
         decl.push(format!("v{i} {}", cgo(t)));
-        if i != ctx {
+        // Completions transfer ownership through their separate wrapper.
+        // Other typed payloads are valid only during the callback.
+        if kind != CallbackKind::Completion
+            && let Some(payload) = cb.payloads.get(&i)
+        {
+            let ty = handle(&Some(get_type_name(payload)));
+            args.push(format!("{ty}{{manage(v{i},nil)}}"));
+            types.push(ty);
+        } else if i != ctx {
             args.push(cast(t, &format!("v{i}"), false));
-            types.push(native(t));
+            types.push(native(t).to_string());
         }
     }
     let ty = format!("func({}) {}", types.join(","), native(&sig.ret));

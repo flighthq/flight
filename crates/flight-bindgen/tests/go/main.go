@@ -43,11 +43,11 @@ func events(root, button f.HandleFlightNode) {
 	manager := f.FlightCreateInteractionManager(root, f.HandleInteractionManagerOptions{})
 	defer manager.Close()
 	rejected := 0
-	bad := f.FlightConnectInteractionSignalsOnPointerDown(f.HandleRefInteractionSignals{}, func(unsafe.Pointer) { panic("invalid owner") }, func() { rejected++ }, 0, false, f.HandleSignalScope{})
+	bad := f.FlightConnectInteractionSignalsOnPointerDown(f.HandleRefInteractionSignals{}, func(f.HandlePointerEventData) { panic("invalid owner") }, func() { rejected++ }, 0, false, f.HandleSignalScope{})
 	check(bad.IsNil() && rejected == 1, "refused callback release")
 	calls, releases := 0, 0
-	listener := f.FlightConnectInteractionSignalsOnPointerDown(signals, func(data unsafe.Pointer) {
-		check(data != nil, "pointer payload")
+	listener := f.FlightConnectInteractionSignalsOnPointerDown(signals, func(data f.HandlePointerEventData) {
+		check(!data.IsNil() && f.FlightGetPointerEventDataButton(data) == 0, "pointer payload")
 		calls++
 	}, func() { releases++ }, 0, false, f.HandleSignalScope{})
 	defer listener.Close()
