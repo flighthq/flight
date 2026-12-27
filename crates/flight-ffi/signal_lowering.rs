@@ -731,6 +731,10 @@ fn generate_connect_wrapper(out: &mut String, spec: &SignalPayloadSpec<'_>) {
         SignalPayloadClass::BorrowedStruct => {
             format!("#[doc = \"flight-ffi callback-lend|*const {rust_type}\"]\n")
         }
+        // A shared handle crosses erased; the description names the type it points at.
+        SignalPayloadClass::BorrowedRefHandle => {
+            format!("#[doc = \"flight-ffi lowering|payload|callback_fn|1|{rust_type}\"]\n")
+        }
         _ => String::new(),
     };
     let (callback_args, payload_name, invoke) = match &spec.class {

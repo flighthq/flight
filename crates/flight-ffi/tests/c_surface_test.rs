@@ -397,6 +397,55 @@ fn a_callback_may_take_its_context_last() {
 }
 
 #[test]
+fn erased_callback_payloads_state_the_type_they_point_at() {
+    let surface = read_c_surface();
+    for (name, function) in &surface {
+        for row in function
+            .params
+            .iter()
+            .filter(|row| row.c_type.contains("(*)"))
+        {
+            let arguments = row
+                .c_type
+                .split_once("(*)")
+                .unwrap()
+                .1
+                .trim()
+                .trim_start_matches('(')
+                .trim_end_matches(')');
+            for (index, argument) in arguments.split(", ").enumerate() {
+                let erased = argument == "void *" || argument == "const void *";
+                if !erased || function.contexts.get(&row.name) == Some(&index) {
+                    continue;
+                }
+                let key = (name.as_str(), row.name.as_str(), index);
+                assert!(
+                    function.payloads.contains_key(&(row.name.clone(), index))
+                        || UNDESCRIBED_CALLBACK_PAYLOADS.contains(&key),
+                    "{name}.{} argument {index} is an erased pointer nothing types",
+                    row.name
+                );
+            }
+        }
+    }
+    // From the wrapper's own callback type.
+    let sample = &surface["flight_sample_animation_clip"].payloads;
+    assert_eq!(sample[&("visit_fn".to_string(), 1)], "f64");
+    assert_eq!(
+        sample[&("visit_fn".to_string(), 3)],
+        "flight_sdk::AnimationChannel"
+    );
+    // A shape-bounds vtable's members each take their context first.
+    let flush = &surface["flight_default_shape_bounds_flush"].members;
+    assert_eq!(flush.len(), 12);
+    assert!(
+        flush
+            .iter()
+            .all(|(param, _, context)| param == "context_vtable" && *context == 0)
+    );
+}
+
+#[test]
 fn untyped_pointer_carriers_only_decrease() {
     // Every `void *` C parameter whose pointee nothing in the wrapper names, other than a callback's
     // or vtable's caller context, counted by section. A binding can only pass such a carrier
@@ -449,6 +498,8 @@ struct DescribedFunction {
     field: Option<(String, String, String, String)>,
     releases: BTreeMap<String, String>,
     contexts: BTreeMap<String, usize>,
+    payloads: BTreeMap<(String, usize), String>,
+    members: Vec<(String, String, usize)>,
 }
 
 struct DescribedParam {
@@ -491,6 +542,8 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                         field: None,
                         releases: BTreeMap::new(),
                         contexts: BTreeMap::new(),
+                        payloads: BTreeMap::new(),
+                        members: Vec::new(),
                     },
                 );
                 assert!(previous.is_none(), "{name} is described twice");
@@ -517,6 +570,24 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                     claim: claim.to_string(),
                     source_type: source_type.to_string(),
                 });
+            }
+            ["payload", function, param, index, ty] => {
+                functions
+                    .get_mut(*function)
+                    .expect("payload follows its function")
+                    .payloads
+                    .insert((param.to_string(), index.parse().unwrap()), ty.to_string());
+            }
+            ["member", function, param, member, _c_type, context] => {
+                functions
+                    .get_mut(*function)
+                    .expect("member follows its function")
+                    .members
+                    .push((
+                        param.to_string(),
+                        member.to_string(),
+                        context.parse().unwrap(),
+                    ));
             }
             ["context", function, param, index] => {
                 let described = functions
@@ -597,4 +668,29 @@ const UNTYPED_POINTER_CARRIERS: &[(&str, usize)] = &[
     ("FLIGHT_HOST_SHELL", 1),
     ("FLIGHT_HOST_TEXT", 5),
     ("FLIGHT_HOST_VIDEOTOOLBOX", 1),
+];
+
+// Erased callback arguments whose type the generated code does not state: hand-written carriers
+// whose closures take the SDK callback's argument types by inference. Bindings must treat them as
+// untyped; describing one removes it here.
+const UNDESCRIBED_CALLBACK_PAYLOADS: &[(&str, &str, usize)] = &[
+    ("flight_create_audio_resource_fetch", "fetch_fn", 1),
+    ("flight_create_audio_resource_fetch", "fetch_fn", 3),
+    (
+        "flight_create_flight_document_field_schema",
+        "validate_fn",
+        1,
+    ),
+    ("flight_create_scene2d_document_fetcher", "fetch_fn", 3),
+    ("flight_create_scene2d_document_fetcher", "fetch_fn", 4),
+    ("flight_create_scene2d_document_fetcher", "fetch_fn", 5),
+    (
+        "flight_create_scene2d_resources_resolver_options",
+        "resolve_fn",
+        1,
+    ),
+    ("flight_create_skeleton_2d_constraint_solver", "solve_fn", 2),
+    ("flight_create_text_measure_function", "callback_fn", 3),
+    ("flight_for_each_app_loop_window", "visitor_fn", 1),
+    ("flight_register_gltf_draco_decoder", "decoder_fn", 2),
 ];

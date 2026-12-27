@@ -784,6 +784,12 @@ struct FunctionLowering {
     // Each function-pointer parameter, by C name, with the argument of its own signature that
     // receives the caller's context.
     contexts: BTreeMap<String, usize>,
+    // Each vtable parameter, by C name, with every function-pointer member of its struct: (member,
+    // C function type, the argument that receives the caller's context).
+    members: BTreeMap<String, Vec<(String, String, usize)>>,
+    // Each function-pointer parameter's pointer arguments the C type erases to `void *`, by C name
+    // then argument index, with the Rust type each points at.
+    payloads: BTreeMap<String, BTreeMap<usize, String>>,
     // Output parameters whose written value the caller owns, by C name, with the function that
     // releases it.
     releases: BTreeMap<String, String>,
@@ -836,6 +842,16 @@ fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
                     "{} releases {c_name} twice",
                     function.sig.ident
                 );
+            }
+            ["payload", c_name, index, ty] => {
+                let index = index
+                    .parse()
+                    .unwrap_or_else(|_| panic!("{} payload index {index}", function.sig.ident));
+                lowering
+                    .payloads
+                    .entry(c_name.to_string())
+                    .or_default()
+                    .insert(index, ty.to_string());
             }
             ["context", c_name, index] => {
                 let index = index
@@ -1039,6 +1055,67 @@ fn type_fingerprint(ty: &Type) -> String {
         Type::Slice(slice) => format!("[{}]", type_fingerprint(&slice.elem)),
         _ => panic!("unsupported generated handle type"),
     }
+}
+
+// Every struct `header` declares with function-pointer members, by name, with each member as
+// (member, C function type, the zero-based argument receiving the caller's context: its one
+// `void *` argument).
+fn get_header_vtables(header: &str) -> BTreeMap<String, Vec<(String, String, usize)>> {
+    let mut vtables = BTreeMap::new();
+    let mut rest = header;
+    while let Some(start) = rest.find("typedef struct ") {
+        let after = &rest[start + "typedef struct ".len()..];
+        let Some(open) = after.find('{') else {
+            break;
+        };
+        // A forward declaration (`typedef struct X X;`) ends before any body.
+        if after[..open].contains(';') {
+            rest = after;
+            continue;
+        }
+        let name = after[..open].trim().to_string();
+        let Some(close) = after.find('}') else {
+            break;
+        };
+        let mut members = Vec::new();
+        for line in after[open + 1..close].lines() {
+            let line = line.trim().trim_end_matches(';');
+            let Some((ret, tail)) = line.split_once("(*") else {
+                continue;
+            };
+            let Some((member, arguments)) = tail.split_once(")(") else {
+                continue;
+            };
+            let arguments: Vec<&str> = arguments.trim_end_matches(')').split(", ").collect();
+            // An argument's type without its name: `void *context` is `void *`.
+            let types: Vec<String> = arguments
+                .iter()
+                .map(|argument| match argument.rfind(['*', ' ']) {
+                    Some(at) => argument[..=at].trim().to_string(),
+                    None => argument.to_string(),
+                })
+                .collect();
+            let contexts: Vec<usize> = types
+                .iter()
+                .enumerate()
+                .filter(|(_, ty)| *ty == "void *")
+                .map(|(index, _)| index)
+                .collect();
+            let [context] = contexts[..] else {
+                panic!("{name}.{member} has no single void * context argument");
+            };
+            members.push((
+                member.trim().to_string(),
+                format!("{} (*)({})", ret.trim(), types.join(", ")),
+                context,
+            ));
+        }
+        if !members.is_empty() {
+            vtables.insert(name, members);
+        }
+        rest = &after[close..];
+    }
+    return vtables;
 }
 
 // The struct a pointee names, without module paths or a shared `Ref<..>` wrapper:
@@ -1662,7 +1739,11 @@ fn validate_vec_handles(file: &syn::File) {
 // lowering, Rust parameter or `-`, who decided: `generator` when the wrapper's generator claimed it,
 // `carrier` when it follows from the carriers this writer emitted, and type), and, for a field
 // accessor, one `context` row per function-pointer parameter (symbol, parameter, the zero-based
-// argument of its own signature that receives the caller's context), one `release` row per output
+// argument of its own signature that receives the caller's context), for a vtable parameter one
+// `member` row per function-pointer member of its struct (symbol, parameter, member, C function type,
+// the argument receiving the context), one `payload` row per pointer
+// argument of a callback the Rust callback type names (symbol, parameter, argument index, the Rust
+// type it points at), one `release` row per output
 // parameter whose written value the caller owns (symbol,
 // parameter, the function that releases it), then, for a field accessor, one `field` row (symbol, the field of the record its handle points at, its role: get,
 // set, has, clear, len, at or at-mut, the field's declared Rust type or `-`, and the crate that
@@ -1783,6 +1864,58 @@ fn write_c_surface_function(
             "{name} states a context for {param}, which is not one of its function pointers"
         );
         writeln!(surface, "context\t{name}\t{param}\t{index}").unwrap();
+    }
+    // A completion delivers the value the function's callback ownership names, through the one
+    // pointer argument besides its context that nothing else types.
+    let mut payloads = lowering.payloads.clone();
+    if let Some(owned) = ownership
+        .as_ref()
+        .filter(|ownership| matches!(ownership.kind, OwnershipKind::OwnedCallback))
+        .and_then(|ownership| ownership.owned_type.clone())
+    {
+        for (param, c_type, _) in params {
+            let Some((_, arguments)) = c_type.split_once("(*)") else {
+                continue;
+            };
+            let arguments: Vec<&str> = arguments
+                .trim()
+                .trim_start_matches('(')
+                .trim_end_matches(')')
+                .split(", ")
+                .collect();
+            let context = lowering.contexts.get(param);
+            let typed = payloads.get(param);
+            let erased: Vec<usize> = arguments
+                .iter()
+                .enumerate()
+                .filter(|(index, argument)| {
+                    **argument == "void *"
+                        && Some(index) != context
+                        && typed.is_none_or(|typed| !typed.contains_key(index))
+                })
+                .map(|(index, _)| index)
+                .collect();
+            if let [index] = erased[..] {
+                payloads
+                    .entry(param.clone())
+                    .or_default()
+                    .insert(index, owned.clone());
+            }
+        }
+    }
+    for (param, members) in &lowering.members {
+        for (member, c_type, context) in members {
+            writeln!(
+                surface,
+                "member\t{name}\t{param}\t{member}\t{c_type}\t{context}"
+            )
+            .unwrap();
+        }
+    }
+    for (param, arguments) in &payloads {
+        for (index, ty) in arguments {
+            writeln!(surface, "payload\t{name}\t{param}\t{index}\t{ty}").unwrap();
+        }
     }
     for (param, free) in &lowering.releases {
         assert!(
@@ -1957,6 +2090,8 @@ typedef struct FlightWgpuRenderPassHandle FlightWgpuRenderPassHandle;\n\
     let mut open_section: Option<String> = None;
     let mut closed_sections = std::collections::BTreeSet::new();
     let mut native_window_descriptor_declared = false;
+    // The function-pointer members of every struct the header declares, each with its context.
+    let vtables = get_header_vtables(&header);
     for item in file.items {
         let Item::Fn(function) = item else {
             continue;
@@ -2116,6 +2251,24 @@ typedef struct FlightCallerWgpuOptions {\n\
             }
             let arg = format!("arg{index}");
             let callback = callback_parameter(&parameter.ty);
+            if let Some(function_type) = callback {
+                // The type each pointer argument points at, where the wrapper's own callback type
+                // states it: C callers see only `void *` there.
+                for (index, argument) in function_type.inputs.iter().enumerate() {
+                    let Some(pointee) = pointer_pointee(&argument.ty).map(type_fingerprint) else {
+                        continue;
+                    };
+                    if pointee.ends_with("c_void") || pointee.ends_with("c_char") {
+                        continue;
+                    }
+                    lowering
+                        .payloads
+                        .entry(parameter_name.clone())
+                        .or_default()
+                        .entry(index)
+                        .or_insert(pointee);
+                }
+            }
             if let Some(function_type) = callback
                 && !lowering.contexts.contains_key(&parameter_name)
             {
@@ -2260,6 +2413,15 @@ typedef struct FlightCallerWgpuOptions {\n\
             }
         }
         writeln!(header, "{ret} {name}({c_params});").unwrap();
+        for (param, c_type, _) in &surface_params {
+            let pointee = c_type
+                .trim_start_matches("const ")
+                .trim_end_matches('*')
+                .trim();
+            if let Some(members) = vtables.get(pointee) {
+                lowering.members.insert(param.clone(), members.clone());
+            }
+        }
         write_c_surface_function(
             &mut surface,
             &name,

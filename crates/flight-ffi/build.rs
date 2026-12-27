@@ -17637,6 +17637,12 @@ fn generate_signal_ref_connect(
         names.insert(base.clone()),
         "two signal producers share flight_connect_{base}"
     );
+    // A shared handle payload crosses erased; the description names the type it points at.
+    let payload_note = if callback_args.contains("c_void") {
+        format!("#[doc = \"flight-ffi lowering|payload|callback_fn|1|{rust_ty}\"]\n")
+    } else {
+        String::new()
+    };
     let optional = entry.declared.starts_with("Option<");
     let shared = entry.declared.contains("Ref<Signal<");
     let signal_ty = format!("{QUALIFIER}::Signal<{rust_ty}>");
@@ -17653,6 +17659,7 @@ fn generate_signal_ref_connect(
          #[doc = \"flight-ffi ownership|owned-return|flight_free_signal_connection|flight_sdk::SignalConnection\"]\n\
          #[doc = \"{NULLABLE_PARAM_DOC_PREFIX}scope\"]\n\
          #[doc = \"flight-ffi lowering|context|callback_fn|0\"]\n\
+         {payload_note}\
          #[unsafe(no_mangle)]\n\
          pub unsafe extern \"C\" fn flight_connect_{base}(owner: *const std::ffi::c_void, callback_fn: Option<extern \"C\" fn(*mut std::ffi::c_void{callback_args})>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern \"C\" fn(*mut std::ffi::c_void)>, priority: i32, once: bool, scope: *const {QUALIFIER}::SignalScope) -> *mut {QUALIFIER}::SignalConnection {{\n    \
              if owner.is_null() {{ return std::ptr::null_mut(); }}\n    \
