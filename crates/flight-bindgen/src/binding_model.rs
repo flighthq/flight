@@ -48,6 +48,9 @@ pub struct ModelFunction {
     /// Every function pointer the caller passes, by its zero-based C position, with where its
     /// context and release are. Functions joined in one callback value share them.
     pub callbacks: BTreeMap<usize, ModelCallback>,
+    /// Every vtable the caller passes, by its zero-based C position, with each function-pointer
+    /// member of the table by name. The context is the `void *` beside the table.
+    pub vtables: BTreeMap<usize, BTreeMap<String, ModelCallback>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -61,6 +64,9 @@ pub struct ModelCallback {
     pub context: Option<usize>,
     /// The zero-based C position of the release the library calls once with the context.
     pub release: Option<usize>,
+    /// The Rust type each pointer argument points at where the C signature erases it to `void *`,
+    /// by zero-based argument index. An erased argument missing here is one nothing describes.
+    pub payloads: BTreeMap<usize, String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -490,6 +496,11 @@ fn get_model_callbacks(described: &DescribedFunction) -> BTreeMap<usize, ModelCa
                     context_argument: described.contexts.get(&param.name).copied(),
                     context,
                     release,
+                    payloads: described
+                        .payloads
+                        .get(&param.name)
+                        .cloned()
+                        .unwrap_or_default(),
                 },
             );
         }
@@ -561,7 +572,50 @@ fn get_model_function(described: &DescribedFunction, surface: &FfiSurface) -> Mo
         }),
         releases: described.releases.clone(),
         callbacks: get_model_callbacks(described),
+        vtables: get_model_vtables(described),
     };
+}
+
+// Every vtable parameter of `described` with its members, each borrowed for the call and given
+// the context beside the table in the same group.
+fn get_model_vtables(
+    described: &DescribedFunction,
+) -> BTreeMap<usize, BTreeMap<String, ModelCallback>> {
+    let mut vtables = BTreeMap::new();
+    for (position, param) in described.params.iter().enumerate() {
+        let Some(members) = described.members.get(&param.name) else {
+            continue;
+        };
+        let context = described
+            .params
+            .iter()
+            .enumerate()
+            .find(|(_, other)| {
+                other.lowering == param.lowering
+                    && other.rust == param.rust
+                    && other.c_type == "void *"
+            })
+            .map(|(index, _)| index);
+        let table = members
+            .iter()
+            .filter_map(|(member, c_type, context_argument)| {
+                let signature = get_callback_signature(c_type)?;
+                return Some((
+                    member.clone(),
+                    ModelCallback {
+                        kind: Some(CallbackKind::Borrowed),
+                        signature,
+                        context_argument: Some(*context_argument),
+                        context,
+                        release: None,
+                        payloads: BTreeMap::new(),
+                    },
+                ));
+            })
+            .collect();
+        vtables.insert(position, table);
+    }
+    return vtables;
 }
 
 /// The function that frees each owned return, by symbol.
@@ -1019,12 +1073,28 @@ pub fn render_binding_model(model: &BindingModel) -> String {
         }
         for (position, callback) in &function.callbacks {
             let optional = |value: Option<usize>| value.map_or("-".to_string(), |v| v.to_string());
+            let payloads: Vec<String> = callback
+                .payloads
+                .iter()
+                .map(|(index, ty)| format!("{index}:{ty}"))
+                .collect();
             out.push_str(&format!(
-                "callback\t{symbol}\t{position}\tcontext-argument={}\tcontext={}\trelease={}\n",
+                "callback\t{symbol}\t{position}\tcontext-argument={}\tcontext={}\trelease={}\tpayloads={}\n",
                 optional(callback.context_argument),
                 optional(callback.context),
-                optional(callback.release)
+                optional(callback.release),
+                get_list_text(&payloads.iter().map(String::as_str).collect::<Vec<_>>())
             ));
+        }
+        for (position, members) in &function.vtables {
+            let optional = |value: Option<usize>| value.map_or("-".to_string(), |v| v.to_string());
+            for (member, callback) in members {
+                out.push_str(&format!(
+                    "vtable\t{symbol}\t{position}\t{member}\tcontext-argument={}\tcontext={}\n",
+                    optional(callback.context_argument),
+                    optional(callback.context)
+                ));
+            }
         }
     }
     return out;

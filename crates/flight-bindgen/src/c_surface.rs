@@ -32,6 +32,12 @@ pub struct DescribedFunction {
     /// Function-pointer parameters, by C name, with the zero-based argument of their own signature
     /// that receives the caller's context.
     pub contexts: BTreeMap<String, usize>,
+    /// Function-pointer parameters, by C name, then argument index, with the Rust type each pointer
+    /// argument the C type erases to `void *` points at.
+    pub payloads: BTreeMap<String, BTreeMap<usize, String>>,
+    /// Vtable parameters, by C name, with each function-pointer member of the struct: (member, C
+    /// function type, the argument receiving the caller's context).
+    pub members: BTreeMap<String, Vec<(String, String, usize)>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -169,6 +175,8 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                     field: None,
                     releases: BTreeMap::new(),
                     contexts: BTreeMap::new(),
+                    payloads: BTreeMap::new(),
+                    members: BTreeMap::new(),
                     source_type: optional(source_type),
                     params: Vec::new(),
                 };
@@ -224,6 +232,36 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                     format!("line {line_number}: context index {index} is not a number")
                 })?;
                 described.contexts.insert(param.to_string(), index);
+            }
+            ["payload", function, param, index, ty] => {
+                let Some(described) = functions.get_mut(*function) else {
+                    return Err(format!(
+                        "line {line_number}: {function} has no function row"
+                    ));
+                };
+                let index = index.parse().map_err(|_| {
+                    format!("line {line_number}: payload index {index} is not a number")
+                })?;
+                described
+                    .payloads
+                    .entry(param.to_string())
+                    .or_default()
+                    .insert(index, ty.to_string());
+            }
+            ["member", function, param, member, c_type, context] => {
+                let Some(described) = functions.get_mut(*function) else {
+                    return Err(format!(
+                        "line {line_number}: {function} has no function row"
+                    ));
+                };
+                let context = context.parse().map_err(|_| {
+                    format!("line {line_number}: context index {context} is not a number")
+                })?;
+                described
+                    .members
+                    .entry(param.to_string())
+                    .or_default()
+                    .push((member.to_string(), c_type.to_string(), context));
             }
             ["release", function, param, free] => {
                 let Some(described) = functions.get_mut(*function) else {

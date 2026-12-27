@@ -79,6 +79,15 @@ function\tflight_load_procs\t-\tbool\tdirect\t-\t-\t-\n\
 param\tflight_load_procs\t0\tget_proc\tvoid * (*)(const char *, void *)\tborrowed-callback\tget_proc\tcarrier\t-\n\
 param\tflight_load_procs\t1\tuser_data\tvoid *\tborrowed-callback\tget_proc\tcarrier\t-\n\
 context\tflight_load_procs\tget_proc\t1\n\
+function\tflight_visit_node\t-\tvoid\tvoid\t-\t-\t-\n\
+param\tflight_visit_node\t0\tvisit_fn\tvoid (*)(void *, void *, size_t)\tborrowed-callback\tvisit\tgenerator\t-\n\
+param\tflight_visit_node\t1\tvisit_ctx\tvoid *\tborrowed-callback\tvisit\tgenerator\t-\n\
+param\tflight_visit_node\t2\tcontext_ptr\tvoid *\tvtable\tcontext\tgenerator\t-\n\
+param\tflight_visit_node\t3\tcontext_vtable\tconst FlightNodeVTable *\tvtable\tcontext\tgenerator\tFfiNodeVTable\n\
+context\tflight_visit_node\tvisit_fn\t0\n\
+payload\tflight_visit_node\tvisit_fn\t1\tf64\n\
+member\tflight_visit_node\tcontext_vtable\tclose\tbool (*)(void *)\t0\n\
+member\tflight_visit_node\tcontext_vtable\tmove_to\tbool (*)(void *, double, double)\t0\n\
 function\tflight_get_node_mode\t-\tuint32_t\tenum\t-\t-\tBlendMode\n\
 param\tflight_get_node_mode\t0\tnode\tvoid *\thandle\tnode\tgenerator\tflight_sdk::Ref<flight_sdk::Node>\n";
 
@@ -440,6 +449,23 @@ mod build_binding_model {
     }
 
     #[test]
+    fn types_erased_callback_payloads_and_describes_vtable_members() {
+        let model = get_model();
+        let visit = &model.functions["flight_visit_node"];
+        assert_eq!(visit.callbacks[&0].payloads[&1], "f64");
+        // The size_t argument needs no payload type; the context argument is not a payload.
+        assert_eq!(visit.callbacks[&0].payloads.len(), 1);
+        let table = &visit.vtables[&3];
+        assert_eq!(table.keys().collect::<Vec<_>>(), ["close", "move_to"]);
+        assert_eq!(table["move_to"].context_argument, Some(0));
+        assert_eq!(table["move_to"].context, Some(2));
+        assert_eq!(
+            table["move_to"].signature.params,
+            ["void *", "double", "double"]
+        );
+    }
+
+    #[test]
     fn keeps_only_the_enums_the_surface_names() {
         let model = get_model();
         assert_eq!(
@@ -470,7 +496,7 @@ mod get_callback_signatures {
         assert_eq!(slot.params, ["void *", "double"]);
         let release = &signatures[&("flight_watch_node".to_string(), 3)];
         assert_eq!(release.params, ["void *"]);
-        assert_eq!(signatures.len(), 6);
+        assert_eq!(signatures.len(), 7);
     }
 }
 
@@ -587,6 +613,7 @@ size_t flight_watch_node(void * arg0, void (*arg1)(void *, double), void * arg2,
 char * flight_get_node_name(void * arg0);
 void * flight_create_mapper(double (*arg0)(void *, double), double (*arg1)(void *, double), void * arg2, void (*arg3)(void *));
 bool flight_load_procs(void * (*arg0)(const char *, void *), void * arg1);
+void flight_visit_node(void (*arg0)(void *, void *, size_t), void * arg1, void * arg2, const FlightNodeVTable * arg3);
 ";
 
     #[test]

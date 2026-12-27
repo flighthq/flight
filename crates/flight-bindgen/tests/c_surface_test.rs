@@ -14,7 +14,9 @@ field\tflight_pair_x\tvalue\tset\tbool\tflight-node\n\
 function\tflight_open_x\t-\tvoid *\tdirect\tflight_free_x\towned-return\t-\n\
 param\tflight_open_x\t0\tout_error\tchar * *\tdirect\t-\tcarrier\t-\n\
 release\tflight_open_x\tout_error\tflight_free_string\n\
-context\tflight_connect_x\tslot_fn\t0\n";
+context\tflight_connect_x\tslot_fn\t0\n\
+payload\tflight_connect_x\tslot_fn\t1\tflight_sdk::Ref<flight_sdk::X>\n\
+member\tflight_pair_x\tnode\tclose\tbool (*)(void *)\t0\n";
 
 mod build_fixture_surface {
     use super::*;
@@ -150,6 +152,19 @@ mod parse_c_surface {
         assert_eq!(surface["flight_connect_x"].contexts["slot_fn"], 0);
         let not_a_callback = format!("{SURFACE}context\tflight_pair_x\tvalue\t0\n");
         assert!(parse_c_surface(&not_a_callback).is_err());
+    }
+
+    #[test]
+    fn reads_callback_payload_types_and_vtable_members() {
+        let surface = parse_c_surface(SURFACE).unwrap();
+        assert_eq!(
+            surface["flight_connect_x"].payloads["slot_fn"][&1],
+            "flight_sdk::Ref<flight_sdk::X>"
+        );
+        assert_eq!(
+            surface["flight_pair_x"].members["node"],
+            [("close".to_string(), "bool (*)(void *)".to_string(), 0)]
+        );
     }
 
     #[test]
