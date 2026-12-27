@@ -11,6 +11,7 @@ if (args[1] == "cost") { Cost(); return; }
 Render(File.ReadAllBytes(args[1]));
 BitmapPixels(api.Raw);
 Events();
+JoinedCallbacks();
 Data();
 using var missing = api.FlightGetNodeChildAt(default, -1);
 Check(missing.IsNull, "expected null sentinel");
@@ -127,6 +128,15 @@ void Events()
         _ => ++calls, default, () => ++releases);
     Check(rejected.IsNull && calls == 1 && releases == 2, "rejected callback release");
     Console.WriteLine("3 event and one context release passed");
+}
+
+void JoinedCallbacks()
+{
+    int released = 0;
+    using (var mapper = api.FlightCreateShapeScale9Mapper(x => x, y => -y, () => ++released))
+        Check(!mapper.IsNull && released == 0, "joined callbacks");
+    Check(released == 1, "joined callbacks share one release");
+    Console.WriteLine("3 joined callback release passed");
 }
 
 void Data()

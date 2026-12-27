@@ -269,6 +269,17 @@ struct Call {
 }
 
 impl Call {
+    fn group(&mut self, v: &ModelValue, mut slots: BTreeMap<usize, String>) -> Result<(), String> {
+        for pos in v.first..v.first + v.c_params.len() {
+            self.args.push(
+                slots
+                    .remove(&pos)
+                    .ok_or_else(|| format!("{}: missing callback group position {pos}", v.name))?,
+            );
+        }
+        Ok(())
+    }
+
     fn span(&mut self, name: &str, c_type: &str, elem: &Element, mutable: bool) {
         let kind = if mutable { "Span" } else { "ReadOnlySpan" };
         let ty = element(elem);
@@ -364,8 +375,8 @@ impl Context<'_> {
                     c.args.push(format!("({raw})&len"));
                     length = Some("len");
                 }
-                ValueShape::Callback { kind, signature } => {
-                    self.callback(&mut c, v, &n, *kind, signature, release)?;
+                ValueShape::Callback { kind, .. } => {
+                    self.callback(&mut c, f, v, &n, *kind, release)?;
                     if *kind == CallbackKind::Retained && f.c_ret.ends_with('*') {
                         writeln!(c.after, "            if (result == null) root{n}?.Drop();")
                             .unwrap();
@@ -514,103 +525,124 @@ impl Context<'_> {
         code.push_str("    }");
         Ok(code)
     }
+    // Shared by direct callbacks, joined callbacks and function-table members.
+    fn thunk(
+        &mut self,
+        callback: &ModelCallback,
+        i: usize,
+        release: Option<&String>,
+    ) -> Result<(String, String), String> {
+        let kind = callback.kind;
+        let completion = kind == Some(CallbackKind::Completion);
+        let ret = callback.signature.ret.as_str();
+        let params = &callback.signature.params;
+        let ctx = callback
+            .context_argument
+            .filter(|&j| params.get(j).is_some_and(|t| t == "void *"))
+            .ok_or_else(|| format!("missing or invalid context argument: {callback:?}"))?;
+        let mut args = Vec::new();
+        let mut types = Vec::new();
+        let mut declaration = Vec::new();
+        for (j, t) in params.iter().enumerate() {
+            declaration.push(format!("{} p{j}", raw_type(t)));
+            if j == ctx {
+                continue;
+            }
+            let (ty, expr) = match t.as_str() {
+                "char *" if completion => {
+                    ("string?".into(), format!("root.Api.TakeString((nint)p{j})"))
+                }
+                "const char *" => (
+                    "string?".into(),
+                    if params.get(j + 1).is_some_and(|t| t == "size_t") {
+                        format!(
+                            "Marshal.PtrToStringUTF8((nint)p{j}, checked((int)p{}))",
+                            j + 1
+                        )
+                    } else {
+                        format!("Marshal.PtrToStringUTF8((nint)p{j})")
+                    },
+                ),
+                "void *" if completion && release.is_some_and(|s| !self.frees[s].is_empty()) => {
+                    let ty = &self.frees[release.unwrap()];
+                    (
+                        ty.clone(),
+                        format!("new {ty}(new Token((nint)p{j}, root.Api.Raw, root.Free))"),
+                    )
+                }
+                "bool" => ("bool".into(), format!("p{j} != 0")),
+                _ if t.contains('*') => ("nint".into(), format!("(nint)p{j}")),
+                _ => (managed(t), format!("p{j}")),
+            };
+            args.push(expr);
+            types.push(ty);
+        }
+        let delegate = if ret != "void" {
+            types.push(managed(ret));
+            format!("Func<{}>", types.join(", "))
+        } else if types.is_empty() {
+            "Action".into()
+        } else {
+            format!("Action<{}>", types.join(", "))
+        };
+        let key = format!("{kind:?} {:?} {delegate} {ctx} {i}", callback.signature);
+        let idx = self.callbacks.len();
+        let (thunk, _) = self.callbacks.entry(key).or_insert_with(|| {
+            let thunk = format!("Invoke{idx}");
+            let mut code = format!(
+                "    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]\n    private static {} {thunk}({})\n    {{\n        var root = Root.Get(p{ctx});\n",
+                raw_type(ret), declaration.join(", ")
+            );
+            let invoke = format!("(({delegate})root.Functions[{i}]!)({})", args.join(", "));
+            if completion {
+                writeln!(code, "        try {{ {invoke}; }} finally {{ root.Drop(); }}").unwrap();
+            } else if ret == "void" {
+                writeln!(code, "        {invoke};").unwrap();
+            } else if ret == "bool" {
+                writeln!(code, "        return (byte)({invoke} ? 1 : 0);").unwrap();
+            } else {
+                writeln!(code, "        return ({}){invoke};", raw_type(ret)).unwrap();
+            }
+            code.push_str("    }\n");
+            (thunk, code)
+        });
+        Ok((delegate, thunk.clone()))
+    }
+
     fn callback(
         &mut self,
         c: &mut Call,
+        f: &ModelFunction,
         v: &ModelValue,
         n: &str,
         kind: CallbackKind,
-        _signature: &CallbackSignature,
         release: Option<&String>,
     ) -> Result<(), String> {
         let retained = kind == CallbackKind::Retained;
-        let completion = kind == CallbackKind::Completion;
-        let count = v.c_params.len() - 1 - usize::from(retained);
+        let callbacks = f
+            .callbacks
+            .range(v.first..v.first + v.c_params.len())
+            .collect::<Vec<_>>();
+        let mut slots = BTreeMap::new();
         let mut delegates = Vec::new();
-        for (i, (_, proto)) in v.c_params[..count].iter().enumerate() {
-            let (ret, params) = proto
-                .split_once("(*)")
-                .ok_or_else(|| format!("missing callback signature: {proto}"))?;
-            let ret = ret.trim();
-            let params = split_top_level(
-                params
-                    .trim()
-                    .strip_prefix('(')
-                    .unwrap()
-                    .strip_suffix(')')
-                    .unwrap(),
-            );
-            let ctx = params
-                .iter()
-                .position(|t| t == "void *")
-                .ok_or_else(|| format!("missing callback context: {proto}"))?;
-            let mut args = Vec::new();
-            let mut types = Vec::new();
-            let mut declaration = Vec::new();
-            for (j, t) in params.iter().enumerate() {
-                declaration.push(format!("{} p{j}", raw_type(t)));
-                if j == ctx {
-                    continue;
-                }
-                let (ty, expr) = match t.as_str() {
-                    "char *" if completion => {
-                        ("string?".into(), format!("root.Api.TakeString((nint)p{j})"))
-                    }
-                    "const char *" => (
-                        "string?".into(),
-                        if params.get(j + 1).is_some_and(|t| t == "size_t") {
-                            format!(
-                                "Marshal.PtrToStringUTF8((nint)p{j}, checked((int)p{}))",
-                                j + 1
-                            )
-                        } else {
-                            format!("Marshal.PtrToStringUTF8((nint)p{j})")
-                        },
-                    ),
-                    "void *"
-                        if completion && release.is_some_and(|s| !self.frees[s].is_empty()) =>
-                    {
-                        let ty = &self.frees[release.unwrap()];
-                        (
-                            ty.clone(),
-                            format!("new {ty}(new Token((nint)p{j}, root.Api.Raw, root.Free))"),
-                        )
-                    }
-                    "bool" => ("bool".into(), format!("p{j} != 0")),
-                    _ if t.contains('*') => ("nint".into(), format!("(nint)p{j}")),
-                    _ => (managed(t), format!("p{j}")),
-                };
-                args.push(expr);
-                types.push(ty);
+        let count = callbacks.len();
+        for (i, (position, callback)) in callbacks.into_iter().enumerate() {
+            let context = callback
+                .context
+                .ok_or_else(|| format!("missing callback context for {n}"))?;
+            slots.insert(context, format!("ctx{n}"));
+            if let Some(release) = callback.release {
+                slots.insert(release, format!("ctx{n} == null ? null : &Release"));
             }
-            let delegate = if ret != "void" {
-                types.push(managed(ret));
-                format!("Func<{}>", types.join(", "))
-            } else if types.is_empty() {
-                "Action".into()
-            } else {
-                format!("Action<{}>", types.join(", "))
-            };
+            let (delegate, thunk) = self.thunk(callback, i, release)?;
             let id = if count == 1 {
-                n.into()
+                n.to_owned()
             } else {
                 format!("{n}{i}")
             };
             c.params.push(format!("{delegate}? {id}"));
-            delegates.push(id.clone());
-            let key = format!("{kind:?} {proto} {delegate} {i}");
-            let idx = self.callbacks.len();
-            let (thunk,_)=self.callbacks.entry(key).or_insert_with(||{
-                let thunk=format!("Invoke{idx}");
-                let mut code=format!("    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]\n    private static {} {thunk}({})\n    {{\n        var root = Root.Get(p{ctx});\n",raw_type(ret),declaration.join(", "));
-                let invoke=format!("(({delegate})root.Functions[{i}]!)({})",args.join(", "));
-                if completion{writeln!(code,"        try {{ {invoke}; }} finally {{ root.Drop(); }}").unwrap();}
-                else if ret=="void"{writeln!(code,"        {invoke};").unwrap();}
-                else if ret=="bool"{writeln!(code,"        return (byte)({invoke} ? 1 : 0);").unwrap();}
-                else {writeln!(code,"        return ({}){invoke};",raw_type(ret)).unwrap();}
-                code.push_str("    }\n");(thunk,code)
-            });
-            c.args.push(format!("{id} == null ? null : &{thunk}"));
+            slots.insert(*position, format!("{id} == null ? null : &{thunk}"));
+            delegates.push(id);
         }
         let notify = if retained {
             let name = format!("released{n}");
@@ -626,10 +658,7 @@ impl Context<'_> {
             .collect::<Vec<_>>()
             .join(" && ");
         writeln!(c.before,"        var root{n} = {absent} ? null : new Root(this, [{}], {notify}, {free});\n        void* ctx{n} = root{n} == null ? null : root{n}.Pin();",delegates.join(", ")).unwrap();
-        c.args.push(format!("ctx{n}"));
-        if retained {
-            c.args.push(format!("ctx{n} == null ? null : &Release"));
-        }
+        c.group(v, slots)?;
         if kind == CallbackKind::Borrowed {
             writeln!(c.cleanup, "            root{n}?.Drop();").unwrap();
         }
