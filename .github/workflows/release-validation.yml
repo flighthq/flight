@@ -221,11 +221,38 @@ jobs:
       - name: Generate, compile and run C# scenarios 1–5
         run: bash scripts/check-csharp-bindings.sh
 
+  go:
+    name: Go bindings · whole C surface and headless scenarios
+    needs: resolve
+    if: needs.resolve.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-validation-go
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Install native dependencies and software Vulkan
+        run: bash scripts/install-native-packages.sh mold libvulkan1 mesa-vulkan-drivers
+      - name: Generate, compile, vet and compare Go rendering with C
+        run: bash scripts/check-go-bindings.sh
+
   # The verdict, recorded on the validated commit. A run cancelled or broken before its checks finished is
   # recorded as error, which a nightly run validates again; a failed check is final until a manual run.
   record:
     name: Record the result on the commit
-    needs: [resolve, archive-linux, archive-platforms, haxe, csharp]
+    needs: [resolve, archive-linux, archive-platforms, haxe, csharp, go]
     if: always() && needs.resolve.outputs.run == 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -239,7 +266,7 @@ jobs:
       - name: Record the result
         env:
           GH_TOKEN: ${{ github.token }}
-          RESULTS: ${{ needs.archive-linux.result }} ${{ needs.archive-platforms.result }} ${{ needs.haxe.result }} ${{ needs.csharp.result }}
+          RESULTS: ${{ needs.archive-linux.result }} ${{ needs.archive-platforms.result }} ${{ needs.haxe.result }} ${{ needs.csharp.result }} ${{ needs.go.result }}
         run: |
           set -euo pipefail
           state=success
