@@ -1,0 +1,107 @@
+package flight
+
+/*
+#include <stdlib.h>
+#include <stdint.h>
+#include <stdbool.h>
+extern void flightGoRelease(void *);
+*/
+import "C"
+import (
+	"runtime/cgo"
+	"unsafe"
+)
+
+type ownership struct {
+	p    unsafe.Pointer
+	free func(unsafe.Pointer)
+}
+type reference struct {
+	borrowed unsafe.Pointer
+	owned    *ownership
+}
+
+func manage(p unsafe.Pointer, free func(unsafe.Pointer)) reference {
+	if p == nil || free == nil {
+		return reference{borrowed: p}
+	}
+	return reference{owned: &ownership{p, free}}
+}
+
+func (r reference) Pointer() unsafe.Pointer {
+	if r.owned != nil {
+		return r.owned.p
+	}
+	return r.borrowed
+}
+func (r reference) IsNil() bool { return r.Pointer() == nil }
+func (r reference) take() unsafe.Pointer {
+	p := r.Pointer()
+	if r.owned != nil {
+		r.owned.p = nil
+	}
+	return p
+}
+
+// Close releases an owned handle once across copies. Borrowed values are left alone.
+func (r reference) Close() {
+	if r.owned != nil && r.owned.p != nil {
+		r.owned.free(r.take())
+	}
+}
+
+func text(p unsafe.Pointer, free func(unsafe.Pointer)) string {
+	if p == nil {
+		return ""
+	}
+	if free != nil {
+		defer free(p)
+	}
+	return C.GoString((*C.char)(p))
+}
+func cString(s string) (unsafe.Pointer, func()) {
+	p := unsafe.Pointer(C.CString(s))
+	return p, func() { C.free(p) }
+}
+func cStrings(ss []string) (unsafe.Pointer, func()) {
+	if len(ss) == 0 {
+		return nil, func() {}
+	}
+	p := C.malloc(C.size_t(len(ss)) * C.size_t(unsafe.Sizeof(uintptr(0))))
+	strings := unsafe.Slice((*unsafe.Pointer)(p), len(ss))
+	for i, s := range ss {
+		strings[i] = unsafe.Pointer(C.CString(s))
+	}
+	return p, func() {
+		for _, s := range strings {
+			C.free(s)
+		}
+		C.free(p)
+	}
+}
+
+type callbacks struct {
+	values  []any
+	release func()
+}
+
+// Only C-owned storage containing an integer crosses the boundary.
+func saveCallbacks(release func(), values ...any) unsafe.Pointer {
+	p := C.malloc(C.size_t(unsafe.Sizeof(uintptr(0))))
+	*(*uintptr)(p) = uintptr(cgo.NewHandle(callbacks{values, release}))
+	return p
+}
+func callback(p unsafe.Pointer, i int) any {
+	return cgo.Handle(*(*uintptr)(p)).Value().(callbacks).values[i]
+}
+
+//export flightGoRelease
+func flightGoRelease(p unsafe.Pointer) {
+	h := cgo.Handle(*(*uintptr)(p))
+	release := h.Value().(callbacks).release
+	h.Delete()
+	C.free(p)
+	if release != nil {
+		release()
+	}
+}

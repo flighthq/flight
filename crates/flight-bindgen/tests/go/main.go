@@ -1,0 +1,221 @@
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	"os"
+	"runtime"
+	"slices"
+	"time"
+	"unsafe"
+
+	f "example.org/flight"
+)
+
+func check(ok bool, what string) {
+	if !ok {
+		panic(what)
+	}
+}
+
+func events(root, button f.HandleFlightNode) {
+	rect := f.FlightCreateRectangle(0, 0, 8, 8)
+	defer rect.Close()
+	area := f.FlightCreateHitAreaFromRect(rect)
+	defer area.Close()
+	f.FlightSetNodeHitArea(button, area)
+	f.FlightSetNodeHitTestEnabled(button, true)
+	signals := f.FlightEnableInteractionSignals(button)
+	defer signals.Close()
+	manager := f.FlightCreateInteractionManager(root, f.HandleInteractionManagerOptions{})
+	defer manager.Close()
+	calls, releases := 0, 0
+	listener := f.FlightConnectInteractionSignalsOnPointerDown(signals, func(data unsafe.Pointer) {
+		check(data != nil, "pointer payload")
+		calls++
+	}, func() { releases++ }, 0, false, f.HandleSignalScope{})
+	defer listener.Close()
+	send := func() { f.FlightDispatchInteractionPointerDown(manager, 4, 4, 0, f.HandleInteractionPointerOptions{}) }
+	send()
+	check(calls == 1 && releases == 0, fmt.Sprint("dispatch ", calls, releases))
+	f.FlightDisconnectSignalConnection(listener)
+	listener.Close()
+	send()
+	check(calls == 1 && releases == 1, fmt.Sprint("disconnect ", calls, releases))
+}
+
+func render(root f.HandleFlightNode) []byte {
+	host := f.FlightCreateHeadlessHost(f.HandleHeadlessHostOptions{})
+	defer host.Close()
+	check(!host.IsNil(), "headless adapter required")
+	target := f.FlightCreateHeadlessHostRenderTarget(host, 16, 16)
+	state := f.FlightCreateWgpuRenderState(f.FlightGetHeadlessHostWgpuDevice(host), f.HandleWgpuRenderStateOptions{})
+	defer state.Close()
+	proxies := f.FlightCreateWgpuScene_2dRenderProxies()
+	defer proxies.Close()
+	defer f.FlightDestroyWgpuRenderState(state, proxies)
+	f.FlightRegisterWgpuStandardMaterial(state)
+	f.FlightRegisterWgpuScene2dRenderPreset(state)
+	clear := f.FlightCreateRenderTargetClearColor(0, 0, 0, 1)
+	defer clear.Close()
+	f.FlightBeginWgpuFrame(state)
+	check(f.FlightPrepareWgpuScene_2dRender(state, proxies, root), "prepare")
+	pass := f.FlightBeginWgpuRenderPass(state, target, clear)
+	defer pass.Close()
+	check(f.FlightRenderWgpuScene2d(pass, proxies, root, f.HandleMatrix{}), "render")
+	check(f.FlightEndWgpuRenderPass(pass), "end")
+	f.FlightSubmitWgpuFrame(state)
+	b := f.FlightCreateBitmapFromHeadlessScreenRenderTarget(target, 10000)
+	defer b.Close()
+	check(!b.IsNil(), "readback")
+	var pixels []byte
+	for i := uint32(0); i < 256; i++ {
+		pixels = binary.LittleEndian.AppendUint32(pixels, f.FlightGetBitmapPixel(b, i%16, i/16))
+	}
+	check(!bytes.Equal(pixels[:4], pixels[len(pixels)-4:]), "empty scene")
+	return pixels
+}
+
+func scene() {
+	root := f.FlightCreateNode2d("container")
+	defer root.Close()
+	sprite := f.FlightCreateSprite()
+	defer sprite.Close()
+	shape := f.FlightCreateShape()
+	defer shape.Close()
+	text := f.FlightCreateNativeText()
+	defer text.Close()
+	bitmap := f.FlightCreateBitmap(2, 2, 0xff00ffff)
+	defer bitmap.Close()
+	source := f.FlightBitmapAsTextureSource(bitmap)
+	defer source.Close()
+	opts := f.FlightCreateCreateTexture_2dOptions()
+	defer opts.Close()
+	spec := f.FlightCreateCreateTextureOptionsFromTexture_2d(opts)
+	defer spec.Close()
+	texture := f.FlightCreateTexture(spec)
+	defer texture.Close()
+	f.FlightSetTextureSourceTexture(texture, source)
+	check(f.FlightSetSpriteTexture(sprite, texture), "bitmap sprite")
+	f.FlightAppendShapeBeginFill(shape, 0xff3300ff)
+	f.FlightAppendShapeRectangle(shape, 0, 0, 8, 8)
+	f.FlightAppendShapeEndFill(shape)
+	for _, child := range []f.HandleFlightNode{shape, sprite, text} {
+		f.FlightAddNodeChild(root, child).Close()
+	}
+	f.FlightSetNodeChildIndex(root, shape, 2)
+	check(f.FlightGetNodeChildIndex(root, shape) == 2, "order")
+	check(f.FlightSetNode2dX(sprite, 10) && f.FlightGetNode2dX(sprite) == 10, "transform")
+	check(f.FlightSetNode2dAlpha(sprite, .5) && f.FlightGetNode2dAlpha(sprite) == .5, "alpha")
+	check(f.FlightSetNode2dVisible(sprite, false) && !f.FlightGetNode2dVisible(sprite), "visibility")
+	check(f.FlightSetNode2dBlendMode(sprite, 1, true) && f.FlightGetNode2dBlendMode(sprite) == 1, "blend")
+	check(f.FlightSetNodeName(sprite, "飛行") && f.FlightGetNodeName(sprite) == "飛行", "owned string")
+	check(f.FlightGetNodeChildAt(root, 99).IsNil(), "sentinel")
+	events(root, shape)
+	pixels := render(root)
+	ref, err := os.ReadFile(os.Args[1])
+	if err != nil {
+		panic(err)
+	}
+	check(bytes.Equal(pixels, ref), "C pixel comparison")
+	f.FlightRemoveNodeChild(root, shape).Close()
+	check(f.FlightGetNodeChildCount(root) == 2, "remove")
+}
+
+func data() {
+	matrix := f.FlightCreateMatrix4()
+	defer matrix.Close()
+	values := []float32{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
+	f.FlightSetMatrix4FromFloat32Array(matrix, 0, values)
+	out := make([]float32, 16)
+	f.FlightWriteMatrix4ToFloat32Array(out, 0, matrix)
+	check(slices.Equal(values, out), "matrix")
+	b := f.FlightCreateBitmap(2, 1, 0)
+	defer b.Close()
+	region := f.FlightCreateBitmapRegion(b, 0, 0, 2, 1)
+	defer region.Close()
+	pixels := []byte{1, 2, 3, 255, 4, 5, 6, 255}
+	f.FlightWriteBitmapPixels(region, pixels)
+	got := make([]byte, len(pixels))
+	f.FlightExtractBitmapPixels(got, region)
+	check(bytes.Equal(got, pixels), "pixels")
+	d := f.FlightCreateRenderTargetDescriptor()
+	defer d.Close()
+	var space uint32
+	check(f.FlightSetRenderTargetDescriptorColorSpace(d, 1) && f.FlightGetRenderTargetDescriptorColorSpace(d, &space) && space == 1, "optional")
+	check(f.FlightClearRenderTargetDescriptorColorSpace(d) && !f.FlightHasRenderTargetDescriptorColorSpace(d), "clear")
+}
+
+func window() {
+	loop := f.FlightCreateSdlNativeEventLoop()
+	defer loop.Close()
+	options := f.FlightCreateSdlHostOptions("Flight", 128, 96, true)
+	defer options.Close()
+	check(f.FlightSetSdlHostOptionsRenderBackend(options, 2), "backend")
+	w := f.FlightCreateSdlNativeWindowFromOptions(loop, options, nil)
+	defer w.Close()
+	check(!w.IsNil(), "window")
+	for i := 0; i < 5; i++ {
+		check(f.FlightPumpNativeEventLoop(loop, nil) == 0, "pump")
+	}
+	check(f.FlightDestroyNativeWindow(w), "close")
+	fmt.Println("five SDL frames passed")
+}
+
+func cost() {
+	const count = 10000
+	nodes := make([]f.HandleFlightNode, count)
+	list := f.FlightNodeArrayCreate()
+	defer list.Close()
+	for i := range nodes {
+		nodes[i] = f.FlightCreateSprite()
+		defer nodes[i].Close()
+		check(f.FlightNodeArrayPush(list, nodes[i]), "node array")
+	}
+	start := time.Now()
+	var sum float64
+	for i := 0; i < 1000000; i++ {
+		sum += f.FlightGetNode2dX(nodes[0])
+	}
+	fmt.Println("1M getters", time.Since(start), sum)
+	const frames = 20
+	start = time.Now()
+	for frame := 1; frame <= frames; frame++ {
+		for _, node := range nodes {
+			f.FlightSetNode2dX(node, float64(frame))
+		}
+	}
+	fmt.Println("10k x setters/frame", time.Since(start)/frames)
+	for _, n := range nodes {
+		f.FlightSetNode2dX(n, 0)
+	}
+	manager := f.FlightCreateTweenManager(f.HandleTweenManagerOptions{})
+	defer manager.Close()
+	stagger := f.FlightCreateTweenStaggerOptions()
+	defer stagger.Close()
+	check(f.FlightSetTweenStaggerOptionsEach(stagger, 0), "zero stagger")
+	tweens := f.FlightCreateNode_2dTweenStagger(manager, list, frames, []string{"x"}, []float64{frames}, stagger, f.HandleTweenOptions{})
+	defer tweens.Close()
+	check(f.FlightGetNode_2dTweenListLen(tweens) == count, "batch setup")
+	start = time.Now()
+	for range frames {
+		f.FlightUpdateTweens(manager, 1)
+	}
+	fmt.Println("10k x tween batch/frame", time.Since(start)/frames)
+	check(f.FlightGetNode2dX(nodes[count-1]) == frames, fmt.Sprint("batch update ", f.FlightGetNode2dX(nodes[0]), " ", f.FlightGetNode2dX(nodes[count-1])))
+}
+
+func main() {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	data()
+	scene()
+	fmt.Println("Go scenarios 1-5 passed")
+	if slices.Contains(os.Args, "--window") {
+		window()
+	}
+	if slices.Contains(os.Args, "--cost") {
+		cost()
+	}
+}

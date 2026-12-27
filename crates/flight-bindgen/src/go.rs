@@ -1,3 +1,4 @@
+mod typed;
 use crate::{binding_model::*, cli::BindgenOptions, ffi_surface::parse_ffi_header};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -201,5 +202,6 @@ pub fn generate(options: &BindgenOptions, model: &BindingModel, header: &str) {
     for (section, src) in files {
         save(&raw, &format!("api{section}.go"), &src);
     }
+    typed::generate(dir, module, model);
     eprintln!("Go: {} C functions, 0 missing", names.len());
 }
