@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using Flight;
 
 using var api = new Api(args[0]);
@@ -167,7 +168,7 @@ void Window()
     Console.WriteLine("6 window passed (5 frames)");
 }
 
-void Cost()
+unsafe void Cost()
 {
     using var node = api.FlightCreateSprite();
     api.FlightSetNode2dX(node, 1);
@@ -178,39 +179,44 @@ void Cost()
     Check(sum == 1_000_000, "getter");
     Console.WriteLine($"1M getters {timer.Elapsed.TotalMilliseconds:F3} ms");
 
-    const int count = 10_000, frames = 16;
-    var nodes = new FlightNodeHandle[count];
-    using var targets = api.FlightNodeArrayCreate();
+    // Use the same raw pointers in both loops. Never unwrap a typed handle.
+    const int count = 10_000, frames = 100;
+    var nodes = new FlightNode*[count];
+    nint shim = NativeLibrary.Load(args[2]);
     try
     {
+        var loop = (delegate* unmanaged[Cdecl]<FlightNode**, nuint, double, byte>)
+            NativeLibrary.GetExport(shim, "test_set_x");
+        var setX = api.Raw.FlightSetNode2dX;
+        var getX = api.Raw.FlightGetNode2dX;
         for (int i = 0; i < count; ++i)
         {
-            nodes[i] = api.FlightCreateSprite();
-            Check(api.FlightNodeArrayPush(targets, nodes[i]), "append tween target");
+            nodes[i] = api.Raw.FlightCreateSprite();
+            Check(nodes[i] != null, "sprite allocation");
         }
-        timer.Restart();
-        for (int frame = 1; frame <= frames; ++frame)
+        fixed (FlightNode** pointers = nodes)
+        {
+            Check(loop(pointers, count, 0) != 0, "warm up C loop");
+            timer.Restart();
+            for (int frame = 1; frame <= frames; ++frame)
+                foreach (var target in nodes)
+                    if (setX(target, frame) == 0) throw new InvalidOperationException("set X");
+            timer.Stop();
+            Console.WriteLine($"10k direct X writes {timer.Elapsed.TotalMilliseconds / frames:F3} ms/frame");
             foreach (var target in nodes)
-                api.FlightSetNode2dX(target, frame);
-        timer.Stop();
-        Console.WriteLine($"10k direct X writes {timer.Elapsed.TotalMilliseconds / frames:F3} ms/frame");
-        foreach (var target in nodes)
-            Check(api.FlightGetNode2dX(target) == frames && api.FlightSetNode2dX(target, 0), "direct X");
-        using var manager = api.FlightCreateTweenManager(default);
-        using var stagger = api.FlightCreateTweenStaggerOptions();
-        api.FlightSetTweenStaggerOptionsEach(stagger, 0);
-        using var list = api.FlightCreateNode2dTweenStagger(manager, targets, 1, ["x"], [frames], stagger, default);
-        Check(api.FlightGetNode2dTweenListLen(list) == count, "stagger count");
-        timer.Restart();
-        for (int frame = 1; frame <= frames; ++frame)
-            api.FlightUpdateTweens(manager, 1.0 / frames);
-        timer.Stop();
-        foreach (var target in nodes)
-            Check(api.FlightGetNode2dX(target) == frames, "batch X");
-        Console.WriteLine($"10k tweened X writes {timer.Elapsed.TotalMilliseconds / frames:F3} ms/frame (one manager update, setup excluded)");
+                Check(getX(target) == frames && setX(target, 0) != 0, "direct X");
+            timer.Restart();
+            for (int frame = 1; frame <= frames; ++frame)
+                if (loop(pointers, count, frame) == 0) throw new InvalidOperationException("C loop");
+            timer.Stop();
+            foreach (var target in nodes) Check(getX(target) == frames, "C loop X");
+            Console.WriteLine($"10k test-only C loop X writes {timer.Elapsed.TotalMilliseconds / frames:F3} ms/frame (one crossing, public batch unavailable)");
+        }
     }
     finally
     {
-        foreach (var target in nodes) target.Dispose();
+        foreach (var target in nodes)
+            if (target != null) api.Raw.FlightFreeNode(target);
+        NativeLibrary.Free(shim);
     }
 }

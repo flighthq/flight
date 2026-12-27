@@ -41,7 +41,11 @@ run=(dotnet "$out/artifacts/bin/Scenarios/release/Scenarios.dll" "$lib/libflight
 "${run[@]}" "$out/frame"
 for mode in "$@"; do
     case "$mode" in
-        --window|--cost) "${run[@]}" "${mode#--}" ;;
+        --window) "${run[@]}" window ;;
+        --cost)
+            "${CC:-cc}" -O2 -fPIC -shared -I"$ffi" "$tests/cost.c" -L"$lib" -lflight_ffi -o "$out/cost.so"
+            "${run[@]}" cost "$out/cost.so"
+            ;;
         *) echo "Unknown option $mode" >&2; exit 2 ;;
     esac
 done
