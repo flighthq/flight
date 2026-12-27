@@ -60,6 +60,11 @@ param\tflight_set_node_face\t1\tcompare\tint32_t\thandle\tcompare\tgenerator\t-\
 function\tflight_split_node\t-\tvoid\tout-array\tflight_free_node\towned-output\t-\n\
 param\tflight_split_node\t0\tsource\tvoid *\thandle\tsource\tgenerator\tflight_sdk::Ref<flight_sdk::Node>\n\
 param\tflight_split_node\t1\tout_values\tvoid * *\tout-array\treturn\tgenerator\t[flight_sdk::Ref<flight_sdk::Node>; 4]\n\
+function\tflight_get_node_child\t-\tvoid *\tdirect\t-\tborrowed(list)\tflight_sdk::Ref<flight_sdk::Node>\n\
+param\tflight_get_node_child\t0\tlist\tvoid *\tdirect\t-\tcarrier\t-\n\
+param\tflight_get_node_child\t1\tindex\tsize_t\tdirect\t-\tcarrier\t-\n\
+function\tflight_get_node_context\t-\tvoid *\tdirect\t-\tborrowed(binding)\tstd::ffi::c_void\n\
+param\tflight_get_node_context\t0\tbinding\tvoid *\tdirect\t-\tcarrier\t-\n\
 function\tflight_get_node_mode\t-\tuint32_t\tenum\t-\t-\tBlendMode\n\
 param\tflight_get_node_mode\t0\tnode\tvoid *\thandle\tnode\tgenerator\tflight_sdk::Ref<flight_sdk::Node>\n";
 
@@ -193,6 +198,7 @@ mod build_binding_model {
             Some(Ownership {
                 kind: OwnershipKind::Output,
                 free: Some("flight_free_node".to_string()),
+                lender: None,
             })
         );
         let shapes = get_shapes(&model, "flight_measure_node");
@@ -349,6 +355,40 @@ mod build_binding_model {
                     len: 4,
                 },
             )
+        );
+    }
+
+    #[test]
+    fn types_a_borrowed_return_and_names_the_parameter_it_borrows_from() {
+        let model = get_model();
+        let child = &model.functions["flight_get_node_child"];
+        assert_eq!(
+            child.ret,
+            ReturnShape::Handle {
+                pointee: Some("Ref<Node>".to_string()),
+                free: None,
+            }
+        );
+        assert_eq!(
+            child.ownership,
+            Some(Ownership {
+                kind: OwnershipKind::Borrowed,
+                free: None,
+                lender: Some("list".to_string()),
+            })
+        );
+        // A caller's own context is untyped by design, and still borrowed from its binding.
+        let context = &model.functions["flight_get_node_context"];
+        assert_eq!(
+            context.ret,
+            ReturnShape::Handle {
+                pointee: None,
+                free: None,
+            }
+        );
+        assert_eq!(
+            context.ownership.as_ref().unwrap().lender.as_deref(),
+            Some("binding")
         );
     }
 

@@ -62,6 +62,9 @@ pub struct Ownership {
     pub kind: OwnershipKind,
     /// The function that releases the owned value; `None` for a borrowed return.
     pub free: Option<String>,
+    /// For a borrowed return, the C parameter it borrows from: it stays valid while that argument
+    /// does. `None` when the description does not name one.
+    pub lender: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -485,11 +488,20 @@ fn get_model_function(described: &DescribedFunction, surface: &FfiSurface) -> Mo
         });
         index += len;
     }
-    let kind = match described.ownership.as_deref() {
-        Some("owned-return") => Some(OwnershipKind::Return),
-        Some("owned-output") => Some(OwnershipKind::Output),
-        Some("owned-callback") => Some(OwnershipKind::Callback),
-        Some("borrowed") => Some(OwnershipKind::Borrowed),
+    // `borrowed(<param>)` names the C parameter a borrowed return borrows from.
+    let ownership = described.ownership.as_deref().unwrap_or("-");
+    let (ownership, lender) = match ownership
+        .strip_prefix("borrowed(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        Some(lender) => ("borrowed", Some(lender.to_string())),
+        None => (ownership, None),
+    };
+    let kind = match ownership {
+        "owned-return" => Some(OwnershipKind::Return),
+        "owned-output" => Some(OwnershipKind::Output),
+        "owned-callback" => Some(OwnershipKind::Callback),
+        "borrowed" => Some(OwnershipKind::Borrowed),
         _ => None,
     };
     return ModelFunction {
@@ -500,6 +512,7 @@ fn get_model_function(described: &DescribedFunction, surface: &FfiSurface) -> Mo
         ownership: kind.map(|kind| Ownership {
             kind,
             free: described.free.clone(),
+            lender,
         }),
         field: described.field.as_ref().map(|field| FieldAccess {
             // An accessor's first parameter is the handle to the record it reaches.
@@ -534,6 +547,10 @@ pub fn get_owned_return_frees(model: &BindingModel) -> OwnedReturnFrees {
 // opaque C struct its C type names.
 fn get_pointee(c_type: &str, source_type: Option<&str>) -> Option<String> {
     if let Some(source_type) = source_type {
+        // `c_void` is a caller's own context, untyped by design.
+        if source_type.ends_with("c_void") && !source_type.contains('<') {
+            return None;
+        }
         return Some(get_type_name(source_type));
     }
     let base = c_type
@@ -946,9 +963,10 @@ fn render_ownership(ownership: &Ownership) -> String {
         OwnershipKind::Callback => "owned-callback",
         OwnershipKind::Borrowed => "borrowed",
     };
-    return match &ownership.free {
-        Some(free) => format!("{kind} {free}"),
-        None => kind.to_string(),
+    return match (&ownership.free, &ownership.lender) {
+        (Some(free), _) => format!("{kind} {free}"),
+        (None, Some(lender)) => format!("{kind} from={lender}"),
+        (None, None) => kind.to_string(),
     };
 }
 

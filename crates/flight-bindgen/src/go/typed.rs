@@ -343,6 +343,7 @@ pub(super) fn generate(
             } else if let Some(Ownership {
                 kind: OwnershipKind::Output,
                 free: Some(free),
+                ..
             }) = &f.ownership
                 && v.c_params[0].1 == "void * *"
             {
@@ -484,6 +485,7 @@ fn completion(
     let (ty, arg) = if let Some(Ownership {
         kind: OwnershipKind::Callback,
         free: Some(free),
+        ..
     }) = &f.ownership
     {
         if payload == "char *" {
