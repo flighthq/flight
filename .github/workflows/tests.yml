@@ -222,12 +222,14 @@ jobs:
       - name: C-consumer tests
         env:
           FLIGHT_FFI_TEST_LIBRARIES: ${{ matrix.library }}
+        # -noreset: Xvfb otherwise resets when its last client leaves, and a C program connecting at that
+        # moment dies of SIGPIPE with no output.
         # On failure the step ends with a digest of the captured log, as in the SDK job.
         run: |
           set +e -uo pipefail
           log="$RUNNER_TEMP/cargo-test.log"
           if [ "${{ matrix.display }}" = true ]; then
-            xvfb-run -a -s "-screen 0 1280x720x24" \
+            xvfb-run -a -s "-screen 0 1280x720x24 -noreset" \
               cargo test --package flight-ffi ${{ matrix.test-features }} --test tests --no-fail-fast 2>&1 | tee "$log"
           else
             cargo test --package flight-ffi ${{ matrix.test-features }} --test tests --no-fail-fast 2>&1 | tee "$log"
@@ -240,7 +242,7 @@ jobs:
         if: ${{ !cancelled() && (matrix.library == 'default' || matrix.library == 'native') }}
         run: |
           if [ "${{ matrix.library }}" = native ]; then
-            xvfb-run -a -s "-screen 0 1280x720x24" scripts/check-addon-seam.sh --native
+            xvfb-run -a -s "-screen 0 1280x720x24 -noreset" scripts/check-addon-seam.sh --native
           else
             scripts/check-addon-seam.sh
           fi
