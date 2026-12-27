@@ -781,6 +781,9 @@ struct FunctionLowering {
     types: BTreeMap<String, String>,
     // The C parameter a borrowed return borrows from, when the generator states it.
     lender: Option<String>,
+    // Output parameters whose written value the caller owns, by C name, with the function that
+    // releases it.
+    releases: BTreeMap<String, String>,
 }
 
 fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
@@ -820,6 +823,16 @@ fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
                 lowering
                     .enum_types
                     .insert(rust.to_string(), name.to_string());
+            }
+            ["releases", c_name, free] => {
+                assert!(
+                    lowering
+                        .releases
+                        .insert(c_name.to_string(), free.to_string())
+                        .is_none(),
+                    "{} releases {c_name} twice",
+                    function.sig.ident
+                );
             }
             ["lends", c_name] => {
                 assert!(
@@ -1639,7 +1652,8 @@ fn validate_vec_handles(file: &syn::File) {
 // or `-`, ownership, type) followed by one `param` row per C parameter (symbol, position, name, C type,
 // lowering, Rust parameter or `-`, who decided: `generator` when the wrapper's generator claimed it,
 // `carrier` when it follows from the carriers this writer emitted, and type), and, for a field
-// accessor, one `field` row (symbol, the field of the record its handle points at, its role: get,
+// accessor, one `release` row per output parameter whose written value the caller owns (symbol,
+// parameter, the function that releases it), then, for a field accessor, one `field` row (symbol, the field of the record its handle points at, its role: get,
 // set, has, clear, len, at or at-mut, the field's declared Rust type or `-`, and the crate that
 // declares the record or `-`). The type is the Rust
 // type a carrier stands for where its C type does not say: the enum an integer lane carries the
@@ -1749,6 +1763,15 @@ fn write_c_surface_function(
             "param\t{name}\t{index}\t{param}\t{c_type}\t{kind}\t{rust}\t{claim}\t{pointee}"
         )
         .unwrap();
+    }
+    for (param, free) in &lowering.releases {
+        assert!(
+            params
+                .iter()
+                .any(|(name, c_type, _)| name == param && c_type.ends_with("* *")),
+            "{name} releases {param}, which is not one of its output pointer parameters"
+        );
+        writeln!(surface, "release\t{name}\t{param}\t{free}").unwrap();
     }
     if let Some((field, role, ty)) = crate::FIELD_ACCESSOR_ROLES.lock().unwrap().get(name) {
         // The crate that declares the record the accessor's handle points at, or `-`.

@@ -327,6 +327,35 @@ fn every_pointer_return_is_freed_or_typed() {
 }
 
 #[test]
+fn every_text_output_states_how_it_is_released() {
+    // A `char **` output hands the caller an owned string: either the function's own ownership
+    // says what frees its outputs, or a release row names the free for that parameter.
+    for (name, function) in read_c_surface() {
+        for row in function
+            .params
+            .iter()
+            .filter(|row| row.c_type == "char * *")
+        {
+            assert!(
+                function.ownership == "owned-output" || function.releases.contains_key(&row.name),
+                "{name}.{} writes an owned string with no stated release",
+                row.name
+            );
+        }
+    }
+}
+
+#[cfg(feature = "caller-wgpu")]
+#[test]
+fn a_creation_diagnostic_names_its_release() {
+    let surface = read_c_surface();
+    let create = &surface["flight_create_caller_wgpu_context"];
+    assert_eq!(create.releases["out_error"], "flight_free_string");
+    // The return keeps its own ownership; the release covers only the diagnostic.
+    assert_eq!(create.ownership, "owned-return");
+}
+
+#[test]
 fn untyped_pointer_carriers_only_decrease() {
     // Every `void *` C parameter whose pointee nothing in the wrapper names, other than a callback's
     // or vtable's caller context, counted by section. A binding can only pass such a carrier
@@ -377,6 +406,7 @@ struct DescribedFunction {
     source_type: String,
     params: Vec<DescribedParam>,
     field: Option<(String, String, String, String)>,
+    releases: BTreeMap<String, String>,
 }
 
 struct DescribedParam {
@@ -417,6 +447,7 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                         source_type: source_type.to_string(),
                         params: Vec::new(),
                         field: None,
+                        releases: BTreeMap::new(),
                     },
                 );
                 assert!(previous.is_none(), "{name} is described twice");
@@ -443,6 +474,14 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                     claim: claim.to_string(),
                     source_type: source_type.to_string(),
                 });
+            }
+            ["release", function, param, free] => {
+                let described = functions
+                    .get_mut(*function)
+                    .expect("release follows its function");
+                described
+                    .releases
+                    .insert(param.to_string(), free.to_string());
             }
             ["field", function, field, role, ty, origin] => {
                 let described = functions

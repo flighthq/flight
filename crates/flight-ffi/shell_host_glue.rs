@@ -152,6 +152,7 @@ pub unsafe extern "C" fn flight_get_native_shell_host_process_capability(
 #[doc = "flight-ffi contract|Spawns an argument-vector child with piped stdin, stdout, and stderr. Environment key/value entries overlay the ambient environment and cwd may be NULL. Arrays are borrowed for this call. A refusal returns NULL and writes an owned reason through optional out_error. Release it with flight_free_string. Success clears out_error."]
 #[doc = "flight-ffi nullable|args,cwd,environment_keys,environment_values,out_error"]
 #[doc = "flight-ffi ownership|owned-return|flight_free_native_shell_process|FfiNativeShellProcessHandle"]
+#[doc = "flight-ffi lowering|releases|out_error|flight_free_string"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_spawn_native_shell_process(
     capability: *const FfiNativeShellProcessCapabilityHandle,

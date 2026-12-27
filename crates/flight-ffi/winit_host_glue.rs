@@ -331,6 +331,7 @@ fn ffi_create_winit_event_loop_host(
 #[doc = "flight-ffi contract|Creates one winit WGPU window as a direct child of a winit native event loop on the OS main thread. title is borrowed UTF-8 and NULL selects Flight. Dimensions are nonzero logical pixels. power_preference is 0 none, 1 low power or 2 high performance. Flight owns the native window and WGPU presentation state, starts no thread and presents only through existing Flight surface/render-target APIs. On failure returns NULL and writes an owned diagnostic through optional out_error; release it with flight_free_string."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_native_window|FfiNativeWindowHandle"]
 #[doc = "flight-ffi nullable|title,out_error"]
+#[doc = "flight-ffi lowering|releases|out_error|flight_free_string"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_winit_native_window(
     event_loop: *mut FfiNativeEventLoopHandle,
@@ -348,6 +349,7 @@ pub unsafe extern "C" fn flight_create_winit_native_window(
 #[doc = "flight-ffi contract|The transparent flag requests per-pixel alpha. Creates one winit WGPU window as a direct child of a winit native event loop on the OS main thread. title is borrowed UTF-8 and NULL selects Flight. Dimensions are nonzero logical pixels. power_preference is 0 none, 1 low power or 2 high performance. Flight owns the native window and WGPU presentation state, starts no thread and presents only through existing Flight surface/render-target APIs. On failure returns NULL and writes an owned diagnostic through optional out_error; release it with flight_free_string."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_native_window|FfiNativeWindowHandle"]
 #[doc = "flight-ffi nullable|title,out_error"]
+#[doc = "flight-ffi lowering|releases|out_error|flight_free_string"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_winit_native_window_with_transparency(
     event_loop: *mut FfiNativeEventLoopHandle,
@@ -1205,6 +1207,7 @@ pub unsafe extern "C" fn flight_set_winit_host_options_render_backend(
 #[doc = "flight-ffi contract|Creates a winit window on the given event loop from borrowed options. Backend 2 creates no device or presentation surface."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_native_window|FfiNativeWindowHandle"]
 #[doc = "flight-ffi nullable|out_error"]
+#[doc = "flight-ffi lowering|releases|out_error|flight_free_string"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_winit_native_window_from_options(
     event_loop: *mut FfiNativeEventLoopHandle,

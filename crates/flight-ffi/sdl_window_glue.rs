@@ -647,6 +647,7 @@ fn ffi_create_sdl_native_window_from_options(
 #[doc = "flight-ffi contract|Creates one SDL GL window as a direct child of an SDL native event loop from borrowed GL host options. NULL options select an 800x600 visible GL window. WGPU options are refused. The loop and window remain creator-thread confined; Flight starts no thread and presentation remains explicit through the lent GL capability and surface. On failure returns NULL and writes an owned diagnostic through optional out_error; release it with flight_free_string."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_native_window|FfiNativeWindowHandle"]
 #[doc = "flight-ffi nullable|options,out_error"]
+#[doc = "flight-ffi lowering|releases|out_error|flight_free_string"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_sdl_native_gl_window(
     event_loop: *mut FfiNativeEventLoopHandle,
@@ -669,6 +670,7 @@ pub unsafe extern "C" fn flight_create_sdl_native_gl_window(
 #[doc = "flight-ffi contract|Creates one SDL WGPU window as a direct child of an SDL native event loop. Title is borrowed UTF-8; NULL or invalid UTF-8 selects an empty title. Dimensions are finite positive logical pixels. The loop and window remain creator-thread confined. Flight owns the SDL window and WGPU presentation state, starts no thread and presents only through the existing Flight surface/render-target APIs. On failure returns NULL and writes an owned diagnostic through optional out_error; release it with flight_free_string."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_native_window|FfiNativeWindowHandle"]
 #[doc = "flight-ffi nullable|title,out_error"]
+#[doc = "flight-ffi lowering|releases|out_error|flight_free_string"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_sdl_native_wgpu_window(
     event_loop: *mut FfiNativeEventLoopHandle,
@@ -685,6 +687,7 @@ pub unsafe extern "C" fn flight_create_sdl_native_wgpu_window(
 #[doc = "flight-ffi contract|The transparent flag requests per-pixel alpha. Creates one SDL WGPU window as a direct child of an SDL native event loop. Title is borrowed UTF-8; NULL or invalid UTF-8 selects an empty title. Dimensions are finite positive logical pixels. The loop and window remain creator-thread confined. Flight owns the SDL window and WGPU presentation state, starts no thread and presents only through the existing Flight surface/render-target APIs. On failure returns NULL and writes an owned diagnostic through optional out_error; release it with flight_free_string."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_native_window|FfiNativeWindowHandle"]
 #[doc = "flight-ffi nullable|title,out_error"]
+#[doc = "flight-ffi lowering|releases|out_error|flight_free_string"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_sdl_native_wgpu_window_with_transparency(
     event_loop: *mut FfiNativeEventLoopHandle,
@@ -1421,6 +1424,7 @@ pub unsafe extern "C" fn flight_set_sdl_host_options_render_backend(
 #[doc = "flight-ffi contract|Creates a window on an existing SDL loop with borrowed host options, including backend 2 for caller presentation."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_native_window|FfiNativeWindowHandle"]
 #[doc = "flight-ffi nullable|out_error"]
+#[doc = "flight-ffi lowering|releases|out_error|flight_free_string"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_sdl_native_window_from_options(
     event_loop: *mut FfiNativeEventLoopHandle,

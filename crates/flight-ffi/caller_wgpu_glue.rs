@@ -419,6 +419,7 @@ fn ffi_resolve_caller_wgpu_resize(
 #[doc = "flight-ffi contract|Creates a Flight WGPU presentation owner from a caller-owned Linux or Android native window. descriptor and options are copied synchronously and accept their v1 struct_size or any larger value, ignoring trailing bytes. V1 accepts Xlib (nonzero Window; Display may be NULL; screen and visual_id copied), XCB (nonzero 32-bit window; connection may be NULL; screen and visual_id copied), Wayland (non-NULL wl_display and wl_surface), or Android (non-NULL ANativeWindow, all other payload fields zero). The caller must call on the platform window's owning thread and keep every referenced native object live on that same thread until successful suspension or destruction. Flight owns its WGPU instance, surface, adapter, device and queue; it never owns, pumps, resizes or destroys the native window. Rendering through Flight's surface API may present. On failure returns NULL and, when out_error is non-NULL, writes an owned diagnostic released with flight_free_string. On success writes NULL to out_error."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_caller_wgpu_context|FfiCallerWgpuContextHandle"]
 #[doc = "flight-ffi nullable|out_error"]
+#[doc = "flight-ffi lowering|releases|out_error|flight_free_string"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_caller_wgpu_context(
     descriptor: *const FlightNativeWindowDescriptor,
