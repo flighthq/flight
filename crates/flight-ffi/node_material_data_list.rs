@@ -66,11 +66,13 @@ pub fn generate_accessors(node: &str, snake: &str) -> Vec<(String, String)> {
         format!("flight_get_{snake}_material_data"),
         "material_data",
         "get",
+        "-",
     );
     let set = crate::name_field_accessor(
         format!("flight_set_{snake}_material_data"),
         "material_data",
         "set",
+        "-",
     );
     vec![
         (
