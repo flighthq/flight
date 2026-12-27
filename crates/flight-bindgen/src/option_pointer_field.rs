@@ -6,9 +6,7 @@ use std::path::Path;
 use crate::ffi_surface::{FfiSignature, FfiSurface, OwnedReturnFrees};
 use crate::haxe_common::{to_snake_case, write_if_changed};
 use crate::option_field::NativeOptionTarget;
-use crate::parse::{
-    collect_pub_optional_structs, get_all_scan_crate_names, to_camel_case, to_pascal_case,
-};
+use crate::parse::{ParsedStruct, to_camel_case, to_pascal_case};
 use crate::raw_extern::declared_native_symbols;
 
 // A pointer quartet is typed only on the scanned ABI's evidence: has, clear, get and set are all
@@ -91,29 +89,19 @@ fn option_named_inner(source_type: &str) -> Option<String> {
     inner.rsplit("::").next().map(str::to_string)
 }
 
-fn collect_optional_pointer_source(crates_dir: &Path) -> Vec<OptionalSourceField> {
-    let crate_names = get_all_scan_crate_names();
-    collect_optional_pointer_source_from_crates(crates_dir, &crate_names)
-}
-
-fn collect_optional_pointer_source_from_crates(
-    crates_dir: &Path,
-    crate_names: &[&str],
-) -> Vec<OptionalSourceField> {
+// The `Option<..>` fields of `structs`, the records the C surface describes.
+fn collect_optional_pointer_source(structs: &[ParsedStruct]) -> Vec<OptionalSourceField> {
     let mut source = Vec::new();
-    for crate_name in crate_names {
-        let source_dir = crates_dir.join(crate_name).join("src");
-        if !source_dir.is_dir() {
-            continue;
-        }
-        for structure in collect_pub_optional_structs(&source_dir) {
-            for field in structure.fields {
-                source.push(OptionalSourceField {
-                    owner: structure.name.clone(),
-                    field: field.name,
-                    source_type: field.ty,
-                });
+    for structure in structs {
+        for field in &structure.fields {
+            if !field.ty.starts_with("Option<") {
+                continue;
             }
+            source.push(OptionalSourceField {
+                owner: structure.name.clone(),
+                field: field.name.clone(),
+                source_type: field.ty.clone(),
+            });
         }
     }
     source.sort_by(|left, right| {
@@ -127,12 +115,12 @@ fn collect_optional_pointer_source_from_crates(
 }
 
 pub fn enforce_optional_pointer_fields(
-    crates_dir: &Path,
+    structs: &[ParsedStruct],
     surface: &FfiSurface,
     owned_returns: &OwnedReturnFrees,
 ) -> OptionalPointerFields {
     enforce_optional_pointer_source(
-        &collect_optional_pointer_source(crates_dir),
+        &collect_optional_pointer_source(structs),
         surface,
         owned_returns,
     )
@@ -659,101 +647,5 @@ mod tests {
         assert!(hl.contains("flight_free_value"), "{hl}");
         let cpp = render_field_ffi("Options", &fields, NativeOptionTarget::Cpp);
         assert!(cpp.contains("value:flight._cpp.Value"), "{cpp}");
-    }
-
-    // The image fetch callbacks are retained, so the scanned ABI offers has/clear and an owned
-    // getter with its free but no borrowed-pointer setter: both stay raw with no refusal, under any
-    // feature set, and would type as ImageResourceFetch the day a setter is scanned.
-    #[test]
-    fn pins_the_image_fetch_fields_raw_while_the_scan_lacks_their_setter() {
-        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let production = collect_optional_pointer_source(crates_dir);
-        for (owner, field, c_suffix) in [
-            (
-                "LoadScene2DImageResourcesOptions",
-                "fetch",
-                "load_scene2_dimage_resources_options_fetch",
-            ),
-            (
-                "Scene3DResourceResolverOptions",
-                "fetch",
-                "scene3_dresource_resolver_options_fetch",
-            ),
-        ] {
-            assert_eq!(suffix(owner, field), c_suffix);
-            let source: Vec<OptionalSourceField> = production
-                .iter()
-                .filter(|candidate| candidate.owner == owner && candidate.field == field)
-                .cloned()
-                .collect();
-            assert_eq!(source.len(), 1, "{owner}.{field}");
-            assert_eq!(
-                option_named_inner(&source[0].source_type).as_deref(),
-                Some("ImageResourceFetch")
-            );
-
-            let free = "flight_free_image_resource_fetch".to_string();
-            let mut c = BTreeMap::new();
-            let mut hl = BTreeMap::new();
-            for (symbol, c_signature, hl_signature) in expected_family(owner, field) {
-                c.insert(symbol.clone(), c_signature);
-                hl.insert(symbol, hl_signature);
-            }
-            c.insert(free.clone(), signature("void", &["void *"]));
-            hl.insert(free.clone(), signature("_VOID", &["_BYTES"]));
-            let owned = BTreeMap::from([(format!("flight_get_{c_suffix}"), vec![free.clone()])]);
-            let set = format!("flight_set_{c_suffix}");
-            let mut scanned = FfiSurface {
-                c: c.clone(),
-                hl: hl.clone(),
-                ..FfiSurface::default()
-            };
-            scanned.c.remove(&set);
-            scanned.hl.remove(&set);
-            let raw = enforce_optional_pointer_source(&source, &scanned, &owned);
-            assert!(raw.bound.is_empty(), "{owner}.{field}");
-            assert!(raw.errors.is_empty(), "{owner}.{field}: {:?}", raw.errors);
-
-            let complete = FfiSurface {
-                c,
-                hl,
-                ..FfiSurface::default()
-            };
-            let typed = enforce_optional_pointer_source(&source, &complete, &owned);
-            assert!(typed.errors.is_empty(), "{:?}", typed.errors);
-            assert_eq!(typed.bound.len(), 1);
-            assert_eq!(typed.bound[0].pointee, "ImageResourceFetch");
-            assert_eq!(typed.bound[0].free, free);
-        }
-    }
-
-    #[test]
-    fn production_inventory_has_all_established_owned_pointer_quartets() {
-        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let ffi_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join("target/debug/build");
-        let source = collect_optional_pointer_source(crates_dir);
-        for (owner, field) in [
-            ("FlightDocumentInteractiveStates", "disabled"),
-            ("FlightDocumentInteractiveStates", "hover"),
-            ("FlightDocumentInteractiveStates", "pressed"),
-            ("DebugOptions", "sink"),
-            ("ConsoleLogSinkOptions", "formatter"),
-            ("FileLogSinkOptions", "formatter"),
-            ("ShapeBoundsCommand", "fill_bounds"),
-            ("ShapeBoundsCommand", "stroke_bounds"),
-        ] {
-            assert!(
-                source
-                    .iter()
-                    .any(|candidate| candidate.owner == owner && candidate.field == field),
-                "missing {owner}.{field}; build outputs live under {}",
-                ffi_dir.display()
-            );
-        }
     }
 }

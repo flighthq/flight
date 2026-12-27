@@ -130,6 +130,17 @@ fn main() {
         .as_ref()
         .map(binding_model::get_owned_return_frees)
         .unwrap_or_default();
+    // The optional-scalar and optional-string families have always covered the SDK crates; the
+    // direct field families every scanned crate. Record provenance in the description keeps each
+    // scope explicit; the model itself describes every record.
+    let model_structs = |origins: Vec<&str>| -> Vec<parse::ParsedStruct> {
+        return model
+            .as_ref()
+            .map(|model| option_field::collect_model_structs(model, &origins))
+            .unwrap_or_default();
+    };
+    let sdk_structs = model_structs(parse::get_sdk_scan_crate_names());
+    let all_structs = model_structs(parse::get_all_scan_crate_names());
     let bindgen_fields = ffi_dir
         .as_ref()
         .map(|dir| ffi_surface::load_bindgen_fields(dir))
@@ -215,7 +226,7 @@ fn main() {
         None => Vec::new(),
         Some(surface) => {
             let fields = record_list::enforce_record_list_fields(
-                &crates_dir,
+                &all_structs,
                 &exports,
                 surface,
                 &emitted_rust_functions,
@@ -242,17 +253,6 @@ fn main() {
         );
     }
     // The records the field families bind, as the C surface description shows them.
-    // The optional-scalar and optional-string families have always covered the SDK crates; the
-    // direct field families every scanned crate. Record provenance in the description keeps each
-    // scope explicit; the model itself describes every record.
-    let model_structs = |origins: Vec<&str>| -> Vec<parse::ParsedStruct> {
-        return model
-            .as_ref()
-            .map(|model| option_field::collect_model_structs(model, &origins))
-            .unwrap_or_default();
-    };
-    let sdk_structs = model_structs(parse::get_sdk_scan_crate_names());
-    let all_structs = model_structs(parse::get_all_scan_crate_names());
     let optional_scalar_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
         Some(surface) => {
@@ -418,7 +418,7 @@ fn main() {
         None => Vec::new(),
         Some(surface) => {
             let fields = option_pointer_field::enforce_optional_pointer_fields(
-                &crates_dir,
+                &all_structs,
                 surface,
                 &owned_return_frees,
             );

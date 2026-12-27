@@ -1687,83 +1687,6 @@ pub fn collect_pub_structs(src_dir: &Path) -> Vec<ParsedStruct> {
     structs
 }
 
-/// Collects public source structs while retaining every public `Option<T>` field. Consumers that
-/// start from an ABI carrier (rather than a Rust type) use this broad inventory so the source type
-/// can prove what that carrier means; an unrecognized or ambiguous `T` must not be guessed from the
-/// carrier alone.
-pub fn collect_pub_optional_structs(src_dir: &Path) -> Vec<ParsedStruct> {
-    return collect_pub_structs_with_parser(src_dir, parse_pub_optional_structs);
-}
-
-/// Collects public source structs while retaining named `Vec<Record>` fields. Native record-list
-/// binding uses these fields only after the generated Rust, C and HashLink signatures prove the
-/// same owner, element and borrowed lifetime.
-pub fn collect_pub_record_list_structs(src_dir: &Path) -> Vec<ParsedStruct> {
-    return collect_pub_structs_with_parser(src_dir, parse_pub_record_list_structs);
-}
-
-fn collect_pub_structs_with_parser(
-    src_dir: &Path,
-    parse_structs: fn(&str, &mut Vec<ParsedStruct>),
-) -> Vec<ParsedStruct> {
-    let lib_path = src_dir.join("lib.rs");
-    if !lib_path.exists() {
-        return Vec::new();
-    }
-    let library_modules = collect_library_module_names(&fs::read_to_string(lib_path).unwrap());
-
-    let mut structs = Vec::new();
-    let mut entries: Vec<_> = fs::read_dir(src_dir)
-        .unwrap()
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| {
-            entry.path().extension().is_some_and(|ext| ext == "rs")
-                && entry.path().file_stem().is_some_and(|stem| {
-                    library_modules.contains(&stem.to_string_lossy().to_string())
-                })
-        })
-        .collect();
-    entries.sort_by_key(|entry| entry.file_name());
-
-    for entry in entries {
-        let file_name = entry.file_name().to_string_lossy().to_string();
-        if file_name == "contract.rs" || file_name == "lib.rs" {
-            continue;
-        }
-        let content = fs::read_to_string(entry.path()).unwrap();
-        let mut parsed = Vec::new();
-        parse_structs(&content, &mut parsed);
-        structs.extend(parsed);
-    }
-    structs
-}
-
-fn collect_library_module_names(content: &str) -> BTreeSet<String> {
-    let mut modules = BTreeSet::new();
-    let mut cfg_test = false;
-    for line in content.lines() {
-        let line = line.trim();
-        if line.starts_with("#[") {
-            cfg_test |= line.starts_with("#[cfg") && line.contains("test");
-            continue;
-        }
-        if line.is_empty() || line.starts_with("//") {
-            continue;
-        }
-        let declaration = line
-            .strip_prefix("mod ")
-            .or_else(|| line.strip_prefix("pub mod "))
-            .or_else(|| line.strip_prefix("pub(crate) mod "));
-        if let Some(name) = declaration.and_then(|value| value.strip_suffix(';')) {
-            if !cfg_test {
-                modules.insert(name.trim().to_string());
-            }
-        }
-        cfg_test = false;
-    }
-    return modules;
-}
-
 pub fn collect_pub_enums(src_dir: &Path) -> Vec<ParsedEnum> {
     let lib_path = src_dir.join("lib.rs");
     if !lib_path.exists() {
@@ -2066,14 +1989,6 @@ fn parse_exported_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     });
 }
 
-pub fn parse_pub_optional_structs(content: &str, out: &mut Vec<ParsedStruct>) {
-    parse_pub_structs_with(content, out, parse_optional_struct_field);
-}
-
-pub fn parse_pub_record_list_structs(content: &str, out: &mut Vec<ParsedStruct>) {
-    parse_pub_structs_with(content, out, parse_record_list_struct_field);
-}
-
 fn parse_pub_structs_with(
     content: &str,
     out: &mut Vec<ParsedStruct>,
@@ -2340,28 +2255,9 @@ fn parse_struct_field(line: &str) -> Option<StructField> {
     Some(StructField { name, ty })
 }
 
-fn parse_optional_struct_field(line: &str) -> Option<StructField> {
-    let field = parse_public_struct_field(line)?;
-    field.ty.strip_prefix("Option<")?.strip_suffix('>')?;
-    Some(field)
-}
-
 fn parse_string_struct_field(line: &str) -> Option<StructField> {
     let field = parse_public_struct_field(line)?;
     if field.ty != "String" {
-        return None;
-    }
-    Some(field)
-}
-
-fn parse_record_list_struct_field(line: &str) -> Option<StructField> {
-    let field = parse_public_struct_field(line)?;
-    let inner = field.ty.strip_prefix("Vec<")?.strip_suffix('>')?;
-    if inner.is_empty()
-        || inner
-            .chars()
-            .any(|character| !character.is_alphanumeric() && character != '_' && character != ':')
-    {
         return None;
     }
     Some(field)
@@ -3015,31 +2911,6 @@ pub fn hidden() {}
         assert_eq!(
             parse_struct_field("pub r#type: u32,").map(|field| field.name),
             Some("type".to_string())
-        );
-    }
-    #[test]
-    fn optional_struct_scan_does_not_join_a_tuple_struct_to_the_next_record() {
-        let content = "pub struct FieldName(pub &'static str);\n\
-                       pub struct Options {\n\
-                           pub mode: Option<Mode>,\n\
-                       }\n";
-        let mut structs = Vec::new();
-        parse_pub_optional_structs(content, &mut structs);
-        assert_eq!(structs.len(), 1);
-        assert_eq!(structs[0].name, "Options");
-        assert_eq!(structs[0].fields[0].name, "mode");
-    }
-    #[test]
-    fn library_module_scan_keeps_test_named_library_helpers_and_drops_cfg_test_modules() {
-        let modules = collect_library_module_names(
-            "mod owner_test_helper;\n\
-             #[cfg(test)]\n\
-             mod tests;\n\
-             pub mod contract;\n",
-        );
-        assert_eq!(
-            modules,
-            BTreeSet::from(["contract".to_string(), "owner_test_helper".to_string()])
         );
     }
     #[test]

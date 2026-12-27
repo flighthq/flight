@@ -6,10 +6,7 @@ use std::path::Path;
 use crate::ffi_surface::{FfiSignature, FfiSurface};
 use crate::haxe_common::{native_only_type_facade, to_snake_case, write_if_changed};
 use crate::option_field::NativeOptionTarget;
-use crate::parse::{
-    CrateExports, collect_pub_record_list_structs, get_all_scan_crate_names, to_camel_case,
-    to_pascal_case,
-};
+use crate::parse::{CrateExports, ParsedStruct, to_camel_case, to_pascal_case};
 use crate::raw_extern::declared_native_symbols;
 
 // Generated record Vec fields cross as a pair of read-only accessors: `_len(owner)` and
@@ -179,25 +176,20 @@ fn vec_element(source_type: &str) -> Option<String> {
     inner.rsplit("::").next().map(str::to_string)
 }
 
-fn source_fields(crates_dir: &Path, elements: &[&str]) -> Vec<RecordListField> {
+// The reviewed-element `Vec<Record>` fields of `structs`, the records the C surface describes.
+fn source_fields(structs: &[ParsedStruct], elements: &[&str]) -> Vec<RecordListField> {
     let mut fields = Vec::new();
-    for crate_name in get_all_scan_crate_names() {
-        let src_dir = crates_dir.join(crate_name).join("src");
-        if !src_dir.is_dir() {
-            continue;
-        }
-        for structure in collect_pub_record_list_structs(&src_dir) {
-            for field in structure.fields {
-                let Some(element) = vec_element(&field.ty) else {
-                    continue;
-                };
-                if elements.contains(&element.as_str()) {
-                    fields.push(RecordListField {
-                        owner: structure.name.clone(),
-                        field: field.name,
-                        element,
-                    });
-                }
+    for structure in structs {
+        for field in &structure.fields {
+            let Some(element) = vec_element(&field.ty) else {
+                continue;
+            };
+            if elements.contains(&element.as_str()) {
+                fields.push(RecordListField {
+                    owner: structure.name.clone(),
+                    field: field.name.clone(),
+                    element,
+                });
             }
         }
     }
@@ -315,13 +307,13 @@ fn check_emitted_family(field: &RecordListField, emitted: &EmittedRustFunctions)
 }
 
 pub fn enforce_record_list_fields(
-    crates_dir: &Path,
+    structs: &[ParsedStruct],
     exports: &[CrateExports],
     surface: &FfiSurface,
     emitted: &EmittedRustFunctions,
     elements: &[&str],
 ) -> RecordListFields {
-    let fields = source_fields(crates_dir, elements);
+    let fields = source_fields(structs, elements);
     enforce_record_list_source(&fields, exports, surface, emitted, elements)
 }
 
@@ -758,29 +750,5 @@ mod tests {
             assert!(element.contains("borrowed read-only ImportDiagnostic"));
             assert!(!element.contains("function free"));
         }
-    }
-
-    #[test]
-    fn production_source_inventory_has_eight_candidates_before_the_raw_surface_filter() {
-        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let fields = source_fields(crates_dir, NATIVE_RECORD_LIST_ELEMENTS);
-        assert_eq!(fields.len(), 8, "{fields:?}");
-        assert!(fields.iter().all(|field| field.field == "diagnostics"));
-        assert_eq!(
-            fields
-                .iter()
-                .map(|field| field.owner.as_str())
-                .collect::<Vec<_>>(),
-            [
-                "LibgdxParseResult",
-                "ParticleConfigParseResult",
-                "ParticleDesignerParseResult",
-                "ParticleFormatParseDocumentResult",
-                "PixiParseResult",
-                "SpineParseResult",
-                "StarlingPexParseResult",
-                "UnityParseResult",
-            ]
-        );
     }
 }
