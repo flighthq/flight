@@ -49,6 +49,8 @@ pub unsafe extern "C" fn flight_free_entity_binding(binding: *mut FfiEntityBindi
 
 #[doc = "flight-ffi contract|Lends the context of a binding for as long as the caller keeps its binding handle. NULL returns NULL."]
 #[doc = "flight-ffi ownership|borrowed|the caller's binding handle stays live"]
+#[doc = "flight-ffi lowering|lends|binding"]
+#[doc = "flight-ffi lowering|type|return|std::ffi::c_void"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_get_entity_binding_context(binding: *const FfiEntityBindingRef) -> *mut std::ffi::c_void {
     (unsafe { binding.as_ref() }).map_or(std::ptr::null_mut(), |binding| binding.owner.ctx())

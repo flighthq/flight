@@ -777,8 +777,10 @@ struct FunctionLowering {
     // The enum each Rust parameter (or `return`) that crosses as an enum discriminant names.
     enum_types: BTreeMap<String, String>,
     // The Rust type a C parameter stands for, by C name, where its generator states one (the
-    // fixed-length array an out-array return writes).
+    // fixed-length array an out-array return writes, or `return` for an untyped pointer return).
     types: BTreeMap<String, String>,
+    // The C parameter a borrowed return borrows from, when the generator states it.
+    lender: Option<String>,
 }
 
 fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
@@ -818,6 +820,13 @@ fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
                 lowering
                     .enum_types
                     .insert(rust.to_string(), name.to_string());
+            }
+            ["lends", c_name] => {
+                assert!(
+                    lowering.lender.replace(c_name.to_string()).is_none(),
+                    "{} names two lenders",
+                    function.sig.ident
+                );
             }
             ["type", c_name, ty] => {
                 lowering.types.insert(c_name.to_string(), ty.to_string());
@@ -1638,7 +1647,8 @@ fn validate_vec_handles(file: &syn::File) {
 // carrier, as the one cast rooted in it names it; `-` for anything else. The ownership says what the
 // free function releases: `owned-return` (the return), `owned-output` (each handle the call writes
 // to its output), `owned-callback` (the value a successful completion hands its callback), or
-// `borrowed` for a borrowed return; `-` when the function states none. Unclaimed parameters are read
+// `borrowed` for a borrowed return, `borrowed(<param>)` when the generator names the C parameter it
+// borrows from; `-` when the function states none. Unclaimed parameters are read
 // from their carriers: a function pointer, the `void *` context after it and, when present, the
 // `void (*)(void *)` release after that form one callback; anything else is `direct`, taken as is.
 fn write_c_surface_function(
@@ -1661,13 +1671,29 @@ fn write_c_surface_function(
             "{name} records a lowering for C parameter {c_name}, which the wrapper does not have"
         );
     }
+    if let Some(lender) = &lowering.lender {
+        assert!(
+            params.iter().any(|(param, ..)| param == lender),
+            "{name} lends its return from C parameter {lender}, which the wrapper does not have"
+        );
+        assert!(
+            ownership
+                .as_ref()
+                .is_some_and(|ownership| matches!(ownership.kind, OwnershipKind::Borrowed)),
+            "{name} names a lender but does not lend a borrowed return"
+        );
+    }
+    // A borrowed return names the parameter it borrows from when its generator states it.
     let kind = ownership
         .as_ref()
-        .map_or("-", |ownership| match ownership.kind {
-            OwnershipKind::OwnedReturn => "owned-return",
-            OwnershipKind::OwnedCallback => "owned-callback",
-            OwnershipKind::OwnedOutput => "owned-output",
-            OwnershipKind::Borrowed => "borrowed",
+        .map_or("-".to_string(), |ownership| match ownership.kind {
+            OwnershipKind::OwnedReturn => "owned-return".to_string(),
+            OwnershipKind::OwnedCallback => "owned-callback".to_string(),
+            OwnershipKind::OwnedOutput => "owned-output".to_string(),
+            OwnershipKind::Borrowed => match &lowering.lender {
+                Some(lender) => format!("borrowed({lender})"),
+                None => "borrowed".to_string(),
+            },
         });
     writeln!(
         surface,
@@ -2163,7 +2189,13 @@ typedef struct FlightCallerWgpuOptions {\n\
             ret,
             function_ownership(&function),
             &lowering,
-            &match (&function.sig.output, lowering.enum_types.get("return")) {
+            &match (
+                &function.sig.output,
+                lowering
+                    .enum_types
+                    .get("return")
+                    .or_else(|| lowering.types.get("return")),
+            ) {
                 (_, Some(name)) => name.clone(),
                 (ReturnType::Default, None) => "-".to_string(),
                 (ReturnType::Type(_, ty), None) => get_pointee_name(ty, None),

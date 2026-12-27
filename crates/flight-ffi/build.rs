@@ -17273,7 +17273,14 @@ fn generate_vec_result_helpers(ffi_name: &str, call_wrap: &FfiReturn) -> String 
     } else {
         "value as *const _".to_string()
     };
-    let borrowed = borrowed_ownership_doc(&format!("the {ffi_name} result handle remains alive"));
+    // A borrowed element lives as long as the result it is read from; a shared element crosses
+    // untyped, so the description states the type it points at.
+    let mut borrowed =
+        borrowed_ownership_doc(&format!("the {ffi_name} result handle remains alive"));
+    borrowed.push_str(&render_lender_note("result"));
+    if element_is_ref {
+        borrowed.push_str(&render_return_type_note(element_ty));
+    }
     format!(
         "\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_len(result: *const std::ffi::c_void) -> usize {{\n    if result.is_null() {{ return 0; }}\n    return unsafe {{ &*(result as *const {container}) }}.len();\n}}\n{borrowed}#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_get(result: *const std::ffi::c_void, index: usize) -> {get_return} {{\n    if result.is_null() {{ return std::ptr::null(); }}\n    match unsafe {{ &*(result as *const {container}) }}.get(index) {{\n        Some(value) => {get_value},\n        None => std::ptr::null(),\n    }}\n}}\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {ffi_name}_result_free(result: *mut {container}) {{\n    if !result.is_null() {{ unsafe {{ drop(Box::from_raw(result)); }} }}\n}}"
     )
@@ -18657,8 +18664,12 @@ fn generate_vec_ref_handle_support(specs: &BTreeSet<VecRefHandleSpec>) -> String
             &format!("flight_vec_ref_{slug}_free"),
             &handle_ty,
         );
-        let borrowed =
-            borrowed_ownership_doc(&format!("the flight_vec_ref_{slug} handle remains alive"));
+        let borrowed = format!(
+            "{}{}{}",
+            borrowed_ownership_doc(&format!("the flight_vec_ref_{slug} handle remains alive")),
+            render_lender_note("handle"),
+            render_return_type_note(&format!("flight_sdk::Ref<{inner_ty}>"))
+        );
         writeln!(
             output,
             r#"unsafe fn ffi_vec_ref_{slug}_values<'a>(handle: *mut FfiVecRefHandle<{inner_ty}>) -> &'a mut Vec<flight_sdk::Ref<{inner_ty}>> {{
@@ -23045,6 +23056,17 @@ fn owned_consumed_types(func: &ParsedFn) -> BTreeSet<String> {
 
 fn ownership_doc(kind: &str, free: &str, owned_type: &str) -> String {
     format!("#[doc = \"flight-ffi ownership|{kind}|{free}|{owned_type}\"]\n")
+}
+
+// `lends|<param>`: a borrowed return stays valid while the C parameter `param` does, so bindings can
+// tie its lifetime to that argument.
+fn render_lender_note(param: &str) -> String {
+    return format!("#[doc = \"{LOWERING_DOC_PREFIX}lends|{param}\"]\n");
+}
+
+// `type|return|<type>`: the Rust type an untyped pointer return points at.
+fn render_return_type_note(ty: &str) -> String {
+    return format!("#[doc = \"{LOWERING_DOC_PREFIX}type|return|{ty}\"]\n");
 }
 
 fn borrowed_ownership_doc(anchor: &str) -> String {

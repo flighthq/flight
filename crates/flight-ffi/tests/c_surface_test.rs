@@ -307,6 +307,26 @@ fn field_accessors_name_their_field_and_role() {
 }
 
 #[test]
+fn every_pointer_return_is_freed_or_typed() {
+    let surface = read_c_surface();
+    for (name, function) in &surface {
+        let pointer = function.ret.ends_with('*') && !function.ret.ends_with("char *");
+        assert!(
+            !pointer || function.free != "-" || function.source_type != "-",
+            "{name} returns a pointer nothing frees and nothing types"
+        );
+    }
+    // A borrowed element names the type it points at and the parameter it borrows from.
+    let texture = &surface["flight_vec_ref_texture_get"];
+    assert_eq!(texture.ownership, "borrowed(handle)");
+    assert_eq!(texture.source_type, "flight_sdk::Ref<flight_sdk::Texture>");
+    // A caller's own context is untyped by design, and says so.
+    let context = &surface["flight_get_entity_binding_context"];
+    assert_eq!(context.ownership, "borrowed(binding)");
+    assert_eq!(context.source_type, "std::ffi::c_void");
+}
+
+#[test]
 fn untyped_pointer_carriers_only_decrease() {
     // Every `void *` C parameter whose pointee nothing in the wrapper names, other than a callback's
     // or vtable's caller context, counted by section. A binding can only pass such a carrier
@@ -350,6 +370,7 @@ fn no_function_pointer_is_left_unclaimed() {
 
 struct DescribedFunction {
     section: String,
+    ret: String,
     ret_lowering: String,
     free: String,
     ownership: String,
@@ -379,7 +400,7 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                 "function",
                 name,
                 section,
-                _ret,
+                ret,
                 ret_lowering,
                 free,
                 ownership,
@@ -389,6 +410,7 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                     name.to_string(),
                     DescribedFunction {
                         section: section.to_string(),
+                        ret: ret.to_string(),
                         ret_lowering: ret_lowering.to_string(),
                         free: free.to_string(),
                         ownership: ownership.to_string(),
