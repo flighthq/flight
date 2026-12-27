@@ -14,7 +14,7 @@ autotests = false
 build = "build_entry.rs"
 
 [lib]
-crate-type = ["cdylib", "staticlib"]
+crate-type = ["cdylib", "staticlib", "rlib"]
 doctest = false
 
 [[test]]

@@ -2,6 +2,7 @@
 // Async wrappers convert a settled value through the synchronous return body in place.
 #![allow(clippy::redundant_closure_call)]
 
+pub mod addon;
 mod async_callback;
 #[macro_use]
 mod enum_conversion;
