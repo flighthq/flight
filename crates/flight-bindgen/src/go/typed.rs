@@ -347,7 +347,18 @@ pub(super) fn generate(
                 && v.c_params[0].1 == "char * *"
             {
                 let n = format!("output{}", v.first);
-                let text_free = format!("raw.{}", ident(&f.releases[&v.c_params[0].0]));
+                let free = f
+                    .releases
+                    .get(&v.c_params[0].0)
+                    .or_else(|| {
+                        f.ownership
+                            .as_ref()
+                            .filter(|o| o.kind == OwnershipKind::Output)?
+                            .free
+                            .as_ref()
+                    })
+                    .unwrap_or_else(|| panic!("missing text release for {symbol}"));
+                let text_free = format!("raw.{}", ident(free));
                 writeln!(call.setup,"var {n}Ptr unsafe.Pointer; defer func(){{s:=optionalText({n}Ptr,{text_free});if {n}!=nil{{*{n}=s}}}}()").unwrap();
                 call.add(&n, "**string", format!("unsafe.Pointer(&{n}Ptr)"));
             } else if let Some(Ownership {
