@@ -1,0 +1,27 @@
+# An add-on as an outside crate writes one: not a workspace member, one path dependency on the C
+# library crate. scripts/check-addon-seam.sh builds it and runs addon_fixture.c against the result.
+[package]
+name = "addon-fixture"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[features]
+native = [
+    "flight-ffi/native",
+    "dep:flight-host-sdl",
+    "dep:flight-host-text",
+    "dep:flight-host-winit",
+]
+
+[dependencies]
+flight-ffi = { path = "../.." }
+flight-host-sdl = { path = "../../../flight-host-sdl", optional = true }
+flight-host-text = { path = "../../../flight-host-text", optional = true }
+flight-host-winit = { path = "../../../flight-host-winit", optional = true }
+flight-sdk = { path = "../../../flight-sdk" }

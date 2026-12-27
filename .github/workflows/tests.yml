@@ -235,6 +235,15 @@ jobs:
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then bash scripts/cargo-test-summary.sh "$log"; fi
           exit "$status"
+      # An outside crate compiled into one library with Flight keeps every stock symbol and runs from C.
+      - name: Add-on seam
+        if: ${{ !cancelled() && (matrix.library == 'default' || matrix.library == 'native') }}
+        run: |
+          if [ "${{ matrix.library }}" = native ]; then
+            xvfb-run -a -s "-screen 0 1280x720x24" scripts/check-addon-seam.sh --native
+          else
+            scripts/check-addon-seam.sh
+          fi
 
   # Two suites, one job: the merged unit run (one shared jsdom environment; the isolated per-package
   # shards and tool-capture's browser contracts run nightly) and the host backends, which run under
