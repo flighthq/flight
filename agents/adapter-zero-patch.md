@@ -867,6 +867,14 @@ The SDL host lends its native window, which the existing descriptor call turns i
 window handles. The winit host has no equivalent. Add it, returning the same descriptor, so one C
 path serves both hosts. Confirm the SDL GL host route is reachable from C as well and fix it if not.
 
+## W. Windows sharing GL objects, and one wait for every window (approved 2026-12-27)
+
+Two host capabilities the adapter still supplies itself after the 0.8.0 pin.
+
+**W1. Explicit GL context sharing.** Two windows of one application must be able to draw each other's textures and buffers. Sharing is stated, never implied by whichever context happens to be current: the SDL host's creation options name the existing host whose GL objects the new one shares, absent by default. A support query reports whether sharing took effect, and when the driver refuses, creation still succeeds unshared and the query says so; nothing is printed. Reach it from C. Proof: a texture created through one host is drawn by a second host that named it, read back and compared; where sharing is refused the test reports unsupported instead of failing. Say in status whether the winit host has an equivalent case or none.
+
+**W2. A wait that covers every window.** An application with several windows needs to sleep until any of them has something to do. Add a wait on the shared native loop: it blocks until an event is pending for any host on that loop, the timeout passes, or the existing wake handle is signalled, and it dispatches nothing itself, so the pumps that follow deliver the events in order. Both hosts, reachable from C. Proof: two windows, an event injected for the second wakes a wait started with a long timeout; a wake from another thread does the same; an elapsed timeout returns with nothing pending.
+
 ## Order
 
 A to U are closed except P5's two open questions and the U follow-ups in status. V: V3, then V2, then
