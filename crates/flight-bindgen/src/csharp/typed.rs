@@ -1,0 +1,467 @@
+use super::*;
+
+struct Context<'a> {
+    names: &'a BTreeMap<String, String>,
+    slots: BTreeMap<String, usize>,
+    handles: BTreeMap<String, String>,
+    frees: BTreeMap<String, String>,
+    callbacks: BTreeMap<String, (String, String)>,
+    text_free: Option<usize>,
+}
+
+fn managed(ty: &str) -> String {
+    if ty == "bool" {
+        "bool".into()
+    } else if ty.contains('*') {
+        "nint".into()
+    } else {
+        raw_type(ty)
+    }
+}
+
+fn element(ty: &Element) -> &'static str {
+    match ty {
+        Element::Scalar(s) => scalar(*s),
+        Element::Text => "string?",
+        Element::Pointer(_) => "nint",
+    }
+}
+
+fn binding(value: &ValueShape) -> Option<&String> {
+    match value {
+        ValueShape::Handle { pointee, .. }
+        | ValueShape::ListHandle { pointee }
+        | ValueShape::Taken { pointee } => pointee.as_ref(),
+        _ => None,
+    }
+}
+
+pub fn generate(
+    model: &BindingModel,
+    names: &BTreeMap<String, String>,
+    prelude: &str,
+) -> Result<String, String> {
+    let mut out = prelude.to_owned();
+    out.push_str(include_str!("runtime.cs.in"));
+    let mut cx = Context {
+        names,
+        slots: names
+            .keys()
+            .cloned()
+            .enumerate()
+            .map(|(i, s)| (s, i))
+            .collect(),
+        handles: BTreeMap::new(),
+        frees: BTreeMap::new(),
+        callbacks: BTreeMap::new(),
+        text_free: None,
+    };
+    let mut used = BTreeSet::new();
+    let mut owned = BTreeSet::new();
+    for (ty, h) in &model.handles {
+        let mut name = format!("{}Handle", pascal(ty));
+        if !used.insert(name.clone()) {
+            name = format!("{}_{}", name, used.len());
+            used.insert(name.clone());
+        }
+        cx.handles.insert(ty.clone(), name);
+        if !h.frees.is_empty() {
+            owned.insert(ty.clone());
+        }
+    }
+    for f in model.functions.values() {
+        if let ReturnShape::Text { free: Some(free) } = &f.ret {
+            let id = cx.slots[free];
+            if cx.text_free.replace(id).is_some_and(|old| old != id) {
+                return Err("inconsistent string release functions".into());
+            }
+        }
+        if let Some(free) = f.ownership.as_ref().and_then(|o| o.free.as_ref()) {
+            let release = &model.functions[free];
+            if release.c_ret != "void"
+                || release.values.len() != 1
+                || !release.values[0].c_params[0].1.ends_with('*')
+            {
+                return Err(format!(
+                    "{free}: ownership requires a unary pointer release"
+                ));
+            }
+            let ty = binding(&release.values[0].shape);
+            if let Some(t) = ty {
+                owned.insert(t.clone());
+            }
+            cx.frees.insert(
+                free.clone(),
+                ty.map(|k| cx.handles[k].clone()).unwrap_or_default(),
+            );
+        }
+    }
+    for (ty, name) in &cx.handles {
+        let disposable = owned.contains(ty);
+        writeln!(out,"public readonly struct {name}{}\n{{\n    internal readonly Token Token;\n    internal {name}(Token token) => Token = token;\n    public bool IsNull => Token.Value == 0;",if disposable{" : IDisposable"}else{""}).unwrap();
+        if disposable {
+            out.push_str("    public void Dispose() => Token.Dispose();\n");
+        }
+        out.push_str("}\n");
+    }
+    out.push_str("public sealed unsafe partial class Api\n{\n");
+    if let Some(i) = cx.text_free {
+        writeln!(
+            out,
+            r#"    private string? TakeString(nint p)
+    {{
+        using var lifetime = new Token(p, Raw, {i});
+        return Marshal.PtrToStringUTF8(p);
+    }}"#
+        )
+        .unwrap();
+    }
+    for (symbol, f) in &model.functions {
+        if cx.frees.contains_key(symbol) {
+            continue;
+        }
+        let code = cx.method(symbol, f)?;
+        guarded(&mut out, f.section.as_deref(), &code);
+    }
+    for (_, (_, code)) in cx.callbacks {
+        out.push_str(&code);
+    }
+    out.push_str("}\n");
+    Ok(out)
+}
+
+#[derive(Default)]
+struct Call {
+    args: Vec<String>,
+    params: Vec<String>,
+    before: String,
+    pins: String,
+    after: String,
+    cleanup: String,
+    optional: Vec<String>,
+}
+
+impl Call {
+    fn span(&mut self, name: &str, c_type: &str, elem: &Element, mutable: bool) {
+        let kind = if mutable { "Span" } else { "ReadOnlySpan" };
+        let ty = element(elem);
+        self.params.push(format!("{kind}<{ty}> {name}"));
+        if elem == &Element::Text {
+            writeln!(
+                self.before,
+                "        using var s{name} = new Strings({name});"
+            )
+            .unwrap();
+            writeln!(
+                self.pins,
+                "        fixed (nint* p{name} = s{name}.Pointers)"
+            )
+            .unwrap();
+        } else {
+            writeln!(self.pins, "        fixed ({ty}* p{name} = {name})").unwrap();
+        }
+        self.args.push(format!("({})p{name}", raw_type(c_type)));
+    }
+}
+
+impl Context<'_> {
+    fn method(&mut self, symbol: &str, f: &ModelFunction) -> Result<String, String> {
+        let mut c = Call::default();
+        let mut length = None;
+        let mut used = BTreeSet::new();
+        let release = f.ownership.as_ref().and_then(|o| o.free.as_ref());
+        for v in &f.values {
+            let mut n = format!("arg{}", pascal(&v.name));
+            if !used.insert(n.clone()) {
+                n = format!("{n}_{}", v.first);
+            }
+            let ct = &v.c_params[0].1;
+            let raw = raw_type(ct);
+            let start = c.args.len();
+            match &v.shape {
+                ValueShape::Scalar(Scalar::Bool) => {
+                    c.params.push(format!("bool {n}"));
+                    c.args.push(format!("(byte)({n} ? 1 : 0)"));
+                }
+                ValueShape::Enum { name, .. } if !name.is_empty() => {
+                    c.params.push(format!("{} {n}", pascal(name)));
+                    c.args.push(format!("({raw}){n}"));
+                }
+                ValueShape::Text => {
+                    c.params.push(format!("string? {n}"));
+                    writeln!(c.before, "        using var s{n} = new Utf8({n});").unwrap();
+                    c.args.push(format!("({raw})s{n}.Pointer"));
+                }
+                ValueShape::Slice { element, mutable } => {
+                    c.span(&n, ct, element, *mutable);
+                    c.args
+                        .push(format!("({}){n}.Length", raw_type(&v.c_params[1].1)));
+                }
+                ValueShape::Buffer { element, mutable } => c.span(&n, ct, element, *mutable),
+                ValueShape::ParallelSlices { elements, mutable } => {
+                    for (i, e) in elements.iter().enumerate() {
+                        let id = format!("{n}{i}");
+                        if i > 0 {
+                            writeln!(c.before,"        if ({id}.Length != {n}0.Length) throw new ArgumentException(\"Parallel spans must have equal lengths.\");").unwrap();
+                        }
+                        c.span(&id, &v.c_params[i].1, e, *mutable);
+                    }
+                    c.args.push(format!(
+                        "({}){n}0.Length",
+                        raw_type(&v.c_params.last().unwrap().1)
+                    ));
+                }
+                ValueShape::OutLength if matches!(f.ret, ReturnShape::BorrowedArray { .. }) => {
+                    writeln!(c.before, "        nuint len = 0;").unwrap();
+                    c.args.push(format!("({raw})&len"));
+                    length = Some("len");
+                }
+                ValueShape::Callback { kind, signature } => {
+                    self.callback(&mut c, v, &n, *kind, signature, release)?
+                }
+                shape if binding(shape).is_some() && ct.contains('*') => {
+                    let name = &self.handles[binding(shape).unwrap()];
+                    c.params.push(format!("{name} {n}"));
+                    let get = if matches!(shape, ValueShape::Taken { .. }) {
+                        "Take()"
+                    } else {
+                        "Value"
+                    };
+                    c.args.push(format!("({raw}){n}.Token.{get}"));
+                }
+                ValueShape::OutValues { elements }
+                    if elements.iter().all(|e| !matches!(e, Element::Pointer(_))) =>
+                {
+                    for (i, (e, (_, t))) in elements.iter().zip(&v.c_params).enumerate() {
+                        let id = if elements.len() == 1 {
+                            n.clone()
+                        } else {
+                            format!("{n}{i}")
+                        };
+                        let ty = element(e);
+                        let (public, local, expr) = match e {
+                            Element::Text => ("string?", "nint", format!("TakeString(p{id})")),
+                            Element::Scalar(Scalar::Bool) => {
+                                ("bool", "byte", format!("p{id} != 0"))
+                            }
+                            _ => (ty, ty, format!("p{id}")),
+                        };
+                        c.params.push(format!("out {public} {id}"));
+                        writeln!(c.before, "        {local} p{id} = default;").unwrap();
+                        c.args.push(format!("({})&p{id}", raw_type(t)));
+                        writeln!(c.after, "            {id} = {expr};").unwrap();
+                    }
+                }
+                _ => {
+                    for (i, (_, t)) in v.c_params.iter().enumerate() {
+                        let name = if v.c_params.len() == 1 {
+                            n.clone()
+                        } else {
+                            format!("{n}{i}")
+                        };
+                        let ty = raw_type(t);
+                        c.params.push(format!("{ty} {name}"));
+                        c.args.push(name);
+                    }
+                }
+            }
+            if c.args.len() - start != v.c_params.len() {
+                return Err(format!("{symbol}: unsupported parameter {v:?}"));
+            }
+        }
+        c.params.extend(c.optional);
+        let name = &self.names[symbol];
+        let call = format!("Raw.{name}({})", c.args.join(", "));
+        let (ret, expr) = match &f.ret {
+            ReturnShape::Handle {
+                pointee: Some(t),
+                free,
+            }
+            | ReturnShape::List {
+                pointee: Some(t),
+                free,
+            } => {
+                let ty = self.handles[t].clone();
+                let owner = free
+                    .as_ref()
+                    .map(|s| format!(", Raw, {}", self.slots[s]))
+                    .unwrap_or_default();
+                (
+                    ty.clone(),
+                    format!("new {ty}(new Token((nint)result{owner}))"),
+                )
+            }
+            ReturnShape::Text { free: Some(_) } => {
+                ("string?".into(), "TakeString((nint)result)".into())
+            }
+            ReturnShape::Text { free: None } => (
+                "string?".into(),
+                "Marshal.PtrToStringUTF8((nint)result)".into(),
+            ),
+            ReturnShape::Enum { name, .. } if !name.is_empty() => {
+                (pascal(name), format!("({})result", pascal(name)))
+            }
+            ReturnShape::BorrowedArray {
+                element: Element::Scalar(s),
+            } if length.is_some() => {
+                let ty = scalar(*s);
+                (
+                    format!("ReadOnlySpan<{ty}>"),
+                    format!(
+                        "result == null ? default : new ReadOnlySpan<{ty}>(result, checked((int)len))"
+                    ),
+                )
+            }
+            _ if f.c_ret == "bool" => ("bool".into(), "result != 0".into()),
+            _ if f.c_ret.contains('*') => ("nint".into(), "(nint)result".into()),
+            _ => (raw_type(&f.c_ret), "result".into()),
+        };
+        let mut code = format!(
+            "    public {ret} {name}({})\n    {{\n{}{}",
+            c.params.join(", "),
+            c.before,
+            c.pins
+        );
+        if !c.cleanup.is_empty() {
+            code.push_str("        try\n");
+        }
+        code.push_str("        {\n");
+        writeln!(
+            code,
+            "            {}{call};",
+            if ret == "void" { "" } else { "var result = " }
+        )
+        .unwrap();
+        code.push_str(&c.after);
+        if ret != "void" {
+            writeln!(code, "            return {expr};").unwrap();
+        }
+        code.push_str("        }\n");
+        if !c.cleanup.is_empty() {
+            writeln!(code, "        finally\n        {{\n{}        }}", c.cleanup).unwrap();
+        }
+        code.push_str("    }");
+        Ok(code)
+    }
+    fn callback(
+        &mut self,
+        c: &mut Call,
+        v: &ModelValue,
+        n: &str,
+        kind: CallbackKind,
+        _signature: &CallbackSignature,
+        release: Option<&String>,
+    ) -> Result<(), String> {
+        let retained = kind == CallbackKind::Retained;
+        let completion = kind == CallbackKind::Completion;
+        let count = v.c_params.len() - 1 - usize::from(retained);
+        let mut delegates = Vec::new();
+        for (i, (_, proto)) in v.c_params[..count].iter().enumerate() {
+            let (ret, params) = proto
+                .split_once("(*)")
+                .ok_or_else(|| format!("missing callback signature: {proto}"))?;
+            let ret = ret.trim();
+            let params = split_top_level(
+                params
+                    .trim()
+                    .strip_prefix('(')
+                    .unwrap()
+                    .strip_suffix(')')
+                    .unwrap(),
+            );
+            let ctx = params
+                .iter()
+                .position(|t| t == "void *")
+                .ok_or_else(|| format!("missing callback context: {proto}"))?;
+            let mut args = Vec::new();
+            let mut types = Vec::new();
+            let mut declaration = Vec::new();
+            for (j, t) in params.iter().enumerate() {
+                declaration.push(format!("{} p{j}", raw_type(t)));
+                if j == ctx {
+                    continue;
+                }
+                let (ty, expr) = match t.as_str() {
+                    "char *" if completion => {
+                        ("string?".into(), format!("root.Api.TakeString((nint)p{j})"))
+                    }
+                    "const char *" => (
+                        "string?".into(),
+                        if params.get(j + 1).is_some_and(|t| t == "size_t") {
+                            format!(
+                                "Marshal.PtrToStringUTF8((nint)p{j}, checked((int)p{}))",
+                                j + 1
+                            )
+                        } else {
+                            format!("Marshal.PtrToStringUTF8((nint)p{j})")
+                        },
+                    ),
+                    "void *"
+                        if completion && release.is_some_and(|s| !self.frees[s].is_empty()) =>
+                    {
+                        let ty = &self.frees[release.unwrap()];
+                        (
+                            ty.clone(),
+                            format!("new {ty}(new Token((nint)p{j}, root.Api.Raw, root.Free))"),
+                        )
+                    }
+                    "bool" => ("bool".into(), format!("p{j} != 0")),
+                    _ if t.contains('*') => ("nint".into(), format!("(nint)p{j}")),
+                    _ => (managed(t), format!("p{j}")),
+                };
+                args.push(expr);
+                types.push(ty);
+            }
+            let delegate = if ret != "void" {
+                types.push(managed(ret));
+                format!("Func<{}>", types.join(", "))
+            } else if types.is_empty() {
+                "Action".into()
+            } else {
+                format!("Action<{}>", types.join(", "))
+            };
+            let id = if count == 1 {
+                n.into()
+            } else {
+                format!("{n}{i}")
+            };
+            c.params.push(format!("{delegate}? {id}"));
+            delegates.push(id.clone());
+            let key = format!("{kind:?} {proto} {delegate} {i}");
+            let idx = self.callbacks.len();
+            let (thunk,_)=self.callbacks.entry(key).or_insert_with(||{
+                let thunk=format!("Invoke{idx}");
+                let mut code=format!("    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]\n    private static {} {thunk}({})\n    {{\n        var root = Root.Get(p{ctx});\n",raw_type(ret),declaration.join(", "));
+                let invoke=format!("(({delegate})root.Functions[{i}]!)({})",args.join(", "));
+                if completion{writeln!(code,"        try {{ {invoke}; }} finally {{ Root.Drop(p{ctx}); }}").unwrap();}
+                else if ret=="void"{writeln!(code,"        {invoke};").unwrap();}
+                else if ret=="bool"{writeln!(code,"        return (byte)({invoke} ? 1 : 0);").unwrap();}
+                else {writeln!(code,"        return ({}){invoke};",raw_type(ret)).unwrap();}
+                code.push_str("    }\n");(thunk,code)
+            });
+            c.args.push(format!("{id} == null ? null : &{thunk}"));
+        }
+        let notify = if retained {
+            let name = format!("released{n}");
+            c.optional.push(format!("Action? {name} = null"));
+            name
+        } else {
+            "null".into()
+        };
+        let free = release.map_or(-1, |s| self.slots[s] as i32);
+        let absent = delegates
+            .iter()
+            .map(|d| format!("{d} == null"))
+            .collect::<Vec<_>>()
+            .join(" && ");
+        writeln!(c.before,"        void* ctx{n} = {absent} ? null : (void*)GCHandle.ToIntPtr(GCHandle.Alloc(new Root(this, [{}], {notify}, {free})));",delegates.join(", ")).unwrap();
+        c.args.push(format!("ctx{n}"));
+        if retained {
+            c.args.push(format!("ctx{n} == null ? null : &Release"));
+        }
+        if kind == CallbackKind::Borrowed {
+            writeln!(c.cleanup, "            Root.Drop(ctx{n});").unwrap();
+        }
+        Ok(())
+    }
+}

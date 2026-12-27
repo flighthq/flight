@@ -1,0 +1,82 @@
+// Copies of an owning handle share the release flag. Borrowed handles never acquire one.
+internal sealed unsafe class Owner(nint pointer, Raw library, int release) : IDisposable
+{
+    private nint value = pointer;
+
+    internal nint Take() => System.Threading.Interlocked.Exchange(ref value, 0);
+    internal nint Value => value;
+
+    public void Dispose()
+    {
+        nint ptr = Take();
+        if (ptr != 0)
+            ((delegate* unmanaged[Cdecl]<nint, void>)library.Address(release))(ptr);
+    }
+}
+
+internal readonly struct Token : IDisposable
+{
+    private readonly nint borrowed;
+    private readonly Owner? owner;
+    internal Token(nint value) { borrowed = value; }
+    internal Token(nint value, Raw library, int release)
+    {
+        if (value != 0) owner = new Owner(value, library, release);
+    }
+    internal nint Value => owner?.Value ?? borrowed;
+    internal nint Take() => owner?.Take() ?? borrowed;
+    public void Dispose() => owner?.Dispose();
+}
+
+internal readonly ref struct Utf8 : IDisposable
+{
+    internal readonly nint Pointer;
+    internal Utf8(string? text) { Pointer = Marshal.StringToCoTaskMemUTF8(text); }
+    public void Dispose() => Marshal.FreeCoTaskMem(Pointer);
+}
+
+internal sealed class Strings : IDisposable
+{
+    internal readonly nint[] Pointers;
+    internal Strings(ReadOnlySpan<string?> texts)
+    {
+        Pointers = new nint[texts.Length];
+        try
+        {
+            for (var i = 0; i < texts.Length; ++i)
+                Pointers[i] = Marshal.StringToCoTaskMemUTF8(texts[i]);
+        }
+        catch { Dispose(); throw; }
+    }
+    public void Dispose()
+    {
+        foreach (var p in Pointers) Marshal.FreeCoTaskMem(p);
+    }
+}
+
+public sealed unsafe partial class Api : IDisposable
+{
+    public Raw Raw { get; }
+    public Api(string path) { Raw = new Raw(path); }
+    public void Dispose() => Raw.Dispose();
+
+    private sealed class Root(Api api, Delegate?[] functions, Action? released, int free)
+    {
+        internal readonly Api Api = api;
+        internal readonly Delegate?[] Functions = functions;
+        internal readonly int Free = free;
+        internal static Root Get(void* context) => (Root)GCHandle.FromIntPtr((nint)context).Target!;
+        internal static void Drop(void* context)
+        {
+            if (context == null) return;
+            var handle = GCHandle.FromIntPtr((nint)context);
+            var root = (Root)handle.Target!;
+            handle.Free();
+            root.Notify();
+        }
+        private void Notify() => released?.Invoke();
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    private static void Release(void* context) => Root.Drop(context);
+}

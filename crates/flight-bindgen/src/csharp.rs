@@ -1,4 +1,5 @@
 //! .NET backend. Inputs are the generated C ABI, model and compiler measurements only.
+mod typed;
 use crate::{
     binding_model::*,
     c_layout,
@@ -235,7 +236,7 @@ pub fn generate(
         catch { Dispose(); throw; }
     }
 
-    private nint Address(int index)
+    internal nint Address(int index)
     {
         ObjectDisposedException.ThrowIf(library == 0, this);
         return symbols[index];
@@ -265,6 +266,7 @@ pub fn generate(
     );
     let out = &options.out_dir;
     for (file, text) in [
+        ("Api.g.cs", typed::generate(model, &names, &prelude)?),
         ("Flight.csproj", project),
         ("Raw.g.cs", raw),
         ("Types.g.cs", records),
