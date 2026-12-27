@@ -16,9 +16,10 @@ const OWNERSHIP_DOC_PREFIX: &str = "flight-ffi ownership|";
 const CONTRACT_DOC_PREFIX: &str = "flight-ffi contract|";
 const BINDGEN_FIELD_DOC_PREFIX: &str = "flight-ffi bindgen-field|";
 const LOWERING_DOC_PREFIX: &str = "flight-ffi lowering|";
-// The C surface description: every exported C function with each C parameter and its return, and
-// the lowering the generator chose for each. Bindings emit from this file, never from Rust.
-const C_SURFACE_HEADER: &str = "flight-c-surface\t1\n";
+// The C surface description: every exported C function with each C parameter and its return, the
+// lowering the generator chose for each, and the Rust type each pointer points at. Bindings emit
+// from this file, never from Rust.
+const C_SURFACE_HEADER: &str = "flight-c-surface\t2\n";
 const HASHLINK_FLOAT_PACK_THRESHOLD: usize = 6;
 
 const UNIX_IPC_SCOPED_C_HANDLES: &[(&str, &str)] = &[
@@ -996,6 +997,19 @@ fn type_fingerprint(ty: &Type) -> String {
     }
 }
 
+// The Rust type a pointer carrier points at, for the C surface description: the wrapper's own
+// pointee, or for a `c_void` carrier the type its one rooted cast names; `-` when nothing types it.
+fn get_pointee_name(ty: &Type, erased: Option<&String>) -> String {
+    let Some(pointee) = pointer_pointee(ty) else {
+        return "-".to_string();
+    };
+    let name = type_fingerprint(pointee);
+    if name.ends_with("c_void") {
+        return erased.cloned().unwrap_or_else(|| "-".to_string());
+    }
+    return name;
+}
+
 fn pointer_pointee(ty: &Type) -> Option<&Type> {
     pointer_type(ty).map(|pointer| &*pointer.elem)
 }
@@ -1532,9 +1546,11 @@ fn validate_vec_handles(file: &syn::File) {
 }
 
 // One `function` row (symbol, section guard or `-`, C return type, return lowering, free function
-// or `-`) followed by one `param` row per C parameter (symbol, position, name, C type, lowering,
-// Rust parameter or `-`, and who decided: `generator` when the wrapper's generator claimed it,
-// `carrier` when it follows from the carriers this writer emitted). Unclaimed parameters are read
+// or `-`, pointee) followed by one `param` row per C parameter (symbol, position, name, C type,
+// lowering, Rust parameter or `-`, who decided: `generator` when the wrapper's generator claimed it,
+// `carrier` when it follows from the carriers this writer emitted, and pointee). The pointee is the
+// Rust type a pointer carrier points at, as the wrapper names it or, for a `c_void` carrier, as the
+// one cast rooted in it names it; `-` for a value, a callback or a pointer nothing types. Unclaimed parameters are read
 // from their carriers: a function pointer, the `void *` context after it and, when present, the
 // `void (*)(void *)` release after that form one callback; anything else is `direct`, taken as is.
 fn write_c_surface_function(
@@ -1544,7 +1560,8 @@ fn write_c_surface_function(
     ret: &str,
     free: Option<String>,
     lowering: &FunctionLowering,
-    params: &[(String, String)],
+    ret_pointee: &str,
+    params: &[(String, String, String)],
 ) {
     let ret_lowering = lowering
         .ret
@@ -1552,13 +1569,13 @@ fn write_c_surface_function(
         .unwrap_or_else(|| (if ret == "void" { "void" } else { "direct" }).to_string());
     for c_name in lowering.params.keys() {
         assert!(
-            params.iter().any(|(param, _)| param == c_name),
+            params.iter().any(|(param, ..)| param == c_name),
             "{name} records a lowering for C parameter {c_name}, which the wrapper does not have"
         );
     }
     writeln!(
         surface,
-        "function\t{name}\t{}\t{ret}\t{ret_lowering}\t{}",
+        "function\t{name}\t{}\t{ret}\t{ret_lowering}\t{}\t{ret_pointee}",
         section.unwrap_or("-"),
         free.as_deref().unwrap_or("-")
     )
@@ -1566,12 +1583,12 @@ fn write_c_surface_function(
     let unclaimed = |index: usize| -> bool {
         return params
             .get(index)
-            .is_some_and(|(param, _)| !lowering.params.contains_key(param));
+            .is_some_and(|(param, ..)| !lowering.params.contains_key(param));
     };
     let mut rows: Vec<(String, String, &str)> = Vec::new();
     let mut index = 0;
     while index < params.len() {
-        let (param, c_type) = &params[index];
+        let (param, c_type, _) = &params[index];
         if let Some((kind, rust)) = lowering.params.get(param) {
             rows.push((kind.clone(), rust.clone(), "generator"));
             index += 1;
@@ -1599,10 +1616,12 @@ fn write_c_surface_function(
         rows.push(("direct".to_string(), "-".to_string(), "carrier"));
         index += 1;
     }
-    for (index, ((param, c_type), (kind, rust, claim))) in params.iter().zip(&rows).enumerate() {
+    for (index, ((param, c_type, pointee), (kind, rust, claim))) in
+        params.iter().zip(&rows).enumerate()
+    {
         writeln!(
             surface,
-            "param\t{name}\t{index}\t{param}\t{c_type}\t{kind}\t{rust}\t{claim}"
+            "param\t{name}\t{index}\t{param}\t{c_type}\t{kind}\t{rust}\t{claim}\t{pointee}"
         )
         .unwrap();
     }
@@ -1633,6 +1652,18 @@ pub fn emit(
         reachability_callable_types,
         reachability_surface,
     );
+    // The type each erased `c_void` argument is cast to, by symbol and argument position.
+    let erased: std::collections::BTreeMap<(String, usize), String> = reachability
+        .erased
+        .lines()
+        .map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [symbol, index, ty] = fields[..] else {
+                panic!("malformed erased parameter row {line}");
+            };
+            return ((symbol.to_string(), index.parse().unwrap()), ty.to_string());
+        })
+        .collect();
     std::fs::write(out.join("ffi_erased_parameters.tsv"), reachability.erased).unwrap();
     std::fs::write(out.join("ffi_reachability_graph.tsv"), reachability.graph).unwrap();
     std::fs::write(
@@ -1911,6 +1942,7 @@ typedef struct FlightCallerWgpuOptions {\n\
                     || ty.c.clone(),
                     |function| bare_fn_c_type(function, "", typed_scalar_pointers),
                 ),
+                get_pointee_name(&parameter.ty, erased.get(&(name.clone(), index))),
             ));
             if let Some(function) = callback {
                 c_params.push(bare_fn_c_type(function, &arg, typed_scalar_pointers));
@@ -1998,6 +2030,10 @@ typedef struct FlightCallerWgpuOptions {\n\
             ret,
             function_ownership(&function).and_then(|ownership| ownership.free),
             &lowering,
+            &match &function.sig.output {
+                ReturnType::Default => "-".to_string(),
+                ReturnType::Type(_, ty) => get_pointee_name(ty, None),
+            },
             &surface_params,
         );
         let call = format!("{name}({})", call_args.join(", "));

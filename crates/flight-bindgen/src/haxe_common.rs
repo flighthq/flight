@@ -123,16 +123,16 @@ mod portable_module_tests {
     const POLICY_HL: &str = "DEFINE_PRIM(_F32, flight_get_audio_bus_gain, _BYTES);\n\
         DEFINE_PRIM(_BOOL, flight_visit_audio_bus, _BYTES);\n\
         DEFINE_PRIM(_F32, flight_set_audio_bus_gain, _BYTES _BYTES _BYTES _F32);";
-    const POLICY_DESCRIPTION: &str = "flight-c-surface\t1\n\
-        function\tflight_get_audio_bus_gain\t-\tfloat\tvalue\t-\n\
-        param\tflight_get_audio_bus_gain\t0\tbus\tvoid *\thandle\tbus\tgenerator\n\
-        function\tflight_visit_audio_bus\t-\tbool\tvalue\t-\n\
-        param\tflight_visit_audio_bus\t0\tbus\tvoid *\thandle\tbus\tgenerator\n\
-        function\tflight_set_audio_bus_gain\t-\tfloat\tdirect\t-\n\
-        param\tflight_set_audio_bus_gain\t0\tptr\tvoid *\tdirect\t-\tcarrier\n\
-        param\tflight_set_audio_bus_gain\t1\ta\tvoid *\tdirect\t-\tcarrier\n\
-        param\tflight_set_audio_bus_gain\t2\tb\tvoid *\tdirect\t-\tcarrier\n\
-        param\tflight_set_audio_bus_gain\t3\tvalue\tfloat\tdirect\t-\tcarrier\n";
+    const POLICY_DESCRIPTION: &str = "flight-c-surface\t2\n\
+        function\tflight_get_audio_bus_gain\t-\tfloat\tvalue\t-\t-\n\
+        param\tflight_get_audio_bus_gain\t0\tbus\tvoid *\thandle\tbus\tgenerator\t-\n\
+        function\tflight_visit_audio_bus\t-\tbool\tvalue\t-\t-\n\
+        param\tflight_visit_audio_bus\t0\tbus\tvoid *\thandle\tbus\tgenerator\t-\n\
+        function\tflight_set_audio_bus_gain\t-\tfloat\tdirect\t-\t-\n\
+        param\tflight_set_audio_bus_gain\t0\tptr\tvoid *\tdirect\t-\tcarrier\t-\n\
+        param\tflight_set_audio_bus_gain\t1\ta\tvoid *\tdirect\t-\tcarrier\t-\n\
+        param\tflight_set_audio_bus_gain\t2\tb\tvoid *\tdirect\t-\tcarrier\t-\n\
+        param\tflight_set_audio_bus_gain\t3\tvalue\tfloat\tdirect\t-\tcarrier\t-\n";
 
     fn policy_surface(header: &str, hl: &str, description: &str) -> FfiSurface {
         return FfiSurface {
@@ -210,11 +210,11 @@ mod portable_module_tests {
             "DEFINE_PRIM(_F64, flight_get_audio_bus_gain, _BYTES _BYTES);",
         );
         let description = POLICY_DESCRIPTION.replace(
-            "function\tflight_get_audio_bus_gain\t-\tfloat\tvalue\t-\n\
-        param\tflight_get_audio_bus_gain\t0\tbus\tvoid *\thandle\tbus\tgenerator\n",
-            "function\tflight_get_audio_bus_gain\t-\tdouble\tvalue\t-\n\
-        param\tflight_get_audio_bus_gain\t0\tbus\tvoid *\thandle\tbus\tgenerator\n\
-        param\tflight_get_audio_bus_gain\t1\tstate\tvoid *\tdirect\t-\tcarrier\n",
+            "function\tflight_get_audio_bus_gain\t-\tfloat\tvalue\t-\t-\n\
+        param\tflight_get_audio_bus_gain\t0\tbus\tvoid *\thandle\tbus\tgenerator\t-\n",
+            "function\tflight_get_audio_bus_gain\t-\tdouble\tvalue\t-\t-\n\
+        param\tflight_get_audio_bus_gain\t0\tbus\tvoid *\thandle\tbus\tgenerator\t-\n\
+        param\tflight_get_audio_bus_gain\t1\tstate\tvoid *\tdirect\t-\tcarrier\t-\n",
         );
         let mut surface = policy_surface(&header, &hl, &description);
         // The getter lost its accessor shape too, so both directions are bound as never.
@@ -262,11 +262,11 @@ mod portable_module_tests {
             "{POLICY_HL}\nDEFINE_PRIM(_BYTES, flight_watch_audio_bus, _BYTES _BYTES _BYTES _BYTES);"
         );
         let description = format!(
-            "{POLICY_DESCRIPTION}function\tflight_watch_audio_bus\t-\tvoid *\towned-handle\tflight_free_audio_bus_watch\n\
-             param\tflight_watch_audio_bus\t0\tbus\tvoid *\thandle\tbus\tgenerator\n\
-             param\tflight_watch_audio_bus\t1\tlistener_fn\tvoid (*)(void *, void *)\tretained-callback\tlistener\tgenerator\n\
-             param\tflight_watch_audio_bus\t2\tlistener_ctx\tvoid *\tretained-callback\tlistener\tgenerator\n\
-             param\tflight_watch_audio_bus\t3\tlistener_release\tvoid (*)(void *)\tretained-callback\tlistener\tgenerator\n"
+            "{POLICY_DESCRIPTION}function\tflight_watch_audio_bus\t-\tvoid *\towned-handle\tflight_free_audio_bus_watch\t-\n\
+             param\tflight_watch_audio_bus\t0\tbus\tvoid *\thandle\tbus\tgenerator\t-\n\
+             param\tflight_watch_audio_bus\t1\tlistener_fn\tvoid (*)(void *, void *)\tretained-callback\tlistener\tgenerator\t-\n\
+             param\tflight_watch_audio_bus\t2\tlistener_ctx\tvoid *\tretained-callback\tlistener\tgenerator\t-\n\
+             param\tflight_watch_audio_bus\t3\tlistener_release\tvoid (*)(void *)\tretained-callback\tlistener\tgenerator\t-\n"
         );
         let mut exports = policy_exports();
         let watch = ParsedFn {
@@ -356,8 +356,8 @@ mod portable_module_tests {
                 native_skips: BTreeSet::new(),
                 host_sections: BTreeMap::new(),
                 described: crate::c_surface::parse_c_surface(&format!(
-                    "flight-c-surface\t1\nfunction\tflight_{consumer}\t-\tvoid\tvoid\t-\n\
-                     param\tflight_{consumer}\t0\tobjects\tvoid *\t{lowering}\tobjects\tgenerator\n"
+                    "flight-c-surface\t2\nfunction\tflight_{consumer}\t-\tvoid\tvoid\t-\t-\n\
+                     param\tflight_{consumer}\t0\tobjects\tvoid *\t{lowering}\tobjects\tgenerator\t-\n"
                 ))
                 .unwrap(),
                 omitted_field_accessors: std::collections::BTreeSet::new(),
@@ -458,10 +458,10 @@ mod portable_module_tests {
             native_skips: BTreeSet::new(),
             host_sections: BTreeMap::new(),
             described: crate::c_surface::parse_c_surface(&format!(
-                "flight-c-surface\t1\nfunction\tflight_step_particle_emitter_2d\t-\tvoid\tvoid\t-\n\
-                 param\tflight_step_particle_emitter_2d\t0\temitter\tFlightNode *\thandle\temitter\tgenerator\n\
-                 param\tflight_step_particle_emitter_2d\t1\tdelta\tfloat\tvalue\tdelta\tgenerator\n\
-                 param\tflight_step_particle_emitter_2d\t2\tforces\tvoid *\t{lowering}\tforces\tgenerator\n"
+                "flight-c-surface\t2\nfunction\tflight_step_particle_emitter_2d\t-\tvoid\tvoid\t-\t-\n\
+                 param\tflight_step_particle_emitter_2d\t0\temitter\tFlightNode *\thandle\temitter\tgenerator\t-\n\
+                 param\tflight_step_particle_emitter_2d\t1\tdelta\tfloat\tvalue\tdelta\tgenerator\t-\n\
+                 param\tflight_step_particle_emitter_2d\t2\tforces\tvoid *\t{lowering}\tforces\tgenerator\t-\n"
             ))
             .unwrap(),
             omitted_field_accessors: BTreeSet::new(),

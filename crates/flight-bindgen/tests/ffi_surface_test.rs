@@ -260,7 +260,7 @@ mod load_ffi_surface {
         let dir = scratch_dir("load");
         fs::write(dir.join("flight_ffi.h"), HEADER).unwrap();
         fs::write(dir.join("flight_hl.c"), HL_SHIM).unwrap();
-        fs::write(dir.join("flight_c_surface.tsv"), "flight-c-surface\t1\n").unwrap();
+        fs::write(dir.join("flight_c_surface.tsv"), "flight-c-surface\t2\n").unwrap();
         fs::write(
             dir.join("flight_field_accessors.tsv"),
             "flight-field-accessors\t1\n",
@@ -347,7 +347,7 @@ void * flight_get_sdl_host_native_window(FlightGlContext * arg0);
         let dir = scratch_dir("guarded-host");
         fs::write(dir.join("flight_ffi.h"), GUARDED_HEADER).unwrap();
         fs::write(dir.join("flight_hl.c"), GUARDED_HL).unwrap();
-        fs::write(dir.join("flight_c_surface.tsv"), "flight-c-surface\t1\n").unwrap();
+        fs::write(dir.join("flight_c_surface.tsv"), "flight-c-surface\t2\n").unwrap();
         fs::write(
             dir.join("flight_field_accessors.tsv"),
             "flight-field-accessors\t1\n",

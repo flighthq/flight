@@ -1,15 +1,15 @@
 use crate::c_surface::{build_fixture_surface, get_described_group, parse_c_surface};
 
-const SURFACE: &str = "flight-c-surface\t1\n\
-function\tflight_connect_x\t-\tsize_t\tvalue\t-\n\
-param\tflight_connect_x\t0\tsignal\tvoid *\thandle\tsignal\tgenerator\n\
-param\tflight_connect_x\t1\tslot_fn\tvoid (*)(void *)\tretained-callback\tslot\tcarrier\n\
-param\tflight_connect_x\t2\tslot_ctx\tvoid *\tretained-callback\tslot\tcarrier\n\
-param\tflight_connect_x\t3\tslot_release\tvoid (*)(void *)\tretained-callback\tslot\tcarrier\n\
-function\tflight_free_x\tFLIGHT_HOST_SDL\tvoid\tvoid\tflight_free_y\n\
-function\tflight_pair_x\t-\tvoid\tvoid\t-\n\
-param\tflight_pair_x\t0\tnode\tFlightNode *\tdirect\t-\tcarrier\n\
-param\tflight_pair_x\t1\tvalue\tbool\tdirect\t-\tcarrier\n";
+const SURFACE: &str = "flight-c-surface\t2\n\
+function\tflight_connect_x\t-\tsize_t\tvalue\t-\t-\n\
+param\tflight_connect_x\t0\tsignal\tvoid *\thandle\tsignal\tgenerator\tflight_sdk::Signal\n\
+param\tflight_connect_x\t1\tslot_fn\tvoid (*)(void *)\tretained-callback\tslot\tcarrier\t-\n\
+param\tflight_connect_x\t2\tslot_ctx\tvoid *\tretained-callback\tslot\tcarrier\t-\n\
+param\tflight_connect_x\t3\tslot_release\tvoid (*)(void *)\tretained-callback\tslot\tcarrier\t-\n\
+function\tflight_free_x\tFLIGHT_HOST_SDL\tvoid *\towned-handle\tflight_free_y\tflight_sdk::Ref<flight_sdk::X>\n\
+function\tflight_pair_x\t-\tvoid\tvoid\t-\t-\n\
+param\tflight_pair_x\t0\tnode\tFlightNode *\tdirect\t-\tcarrier\t-\n\
+param\tflight_pair_x\t1\tvalue\tbool\tdirect\t-\tcarrier\t-\n";
 
 mod build_fixture_surface {
     use super::*;
@@ -95,19 +95,42 @@ mod parse_c_surface {
     }
 
     #[test]
+    fn reads_the_type_each_pointer_points_at() {
+        let surface = parse_c_surface(SURFACE).unwrap();
+        let connect = &surface["flight_connect_x"];
+        assert_eq!(
+            connect.params[0].pointee.as_deref(),
+            Some("flight_sdk::Signal")
+        );
+        assert_eq!(connect.params[2].pointee, None);
+        assert_eq!(connect.pointee, None);
+        assert_eq!(
+            surface["flight_free_x"].pointee.as_deref(),
+            Some("flight_sdk::Ref<flight_sdk::X>")
+        );
+    }
+
+    #[test]
     fn refuses_a_missing_header_an_orphan_parameter_and_a_repeat() {
-        assert!(parse_c_surface("function\tflight_x\t-\tvoid\tvoid\t-\n").is_err());
+        assert!(parse_c_surface("function\tflight_x\t-\tvoid\tvoid\t-\t-\n").is_err());
         assert!(
             parse_c_surface(
-                "flight-c-surface\t1\nparam\tflight_x\t0\ta\tint32_t\tvalue\ta\tgenerator\n"
+                "flight-c-surface\t2\nparam\tflight_x\t0\ta\tint32_t\tvalue\ta\tgenerator\t-\n"
             )
             .is_err()
         );
         assert!(
             parse_c_surface(
-                "flight-c-surface\t1\nfunction\tflight_x\t-\tvoid\tvoid\t-\nfunction\tflight_x\t-\tvoid\tvoid\t-\n"
+                "flight-c-surface\t2\nfunction\tflight_x\t-\tvoid\tvoid\t-\t-\nfunction\tflight_x\t-\tvoid\tvoid\t-\t-\n"
             )
             .is_err()
+        );
+        // A version 1 description has no pointee column.
+        assert!(
+            parse_c_surface("flight-c-surface\t1\nfunction\tflight_x\t-\tvoid\tvoid\t-\n").is_err()
+        );
+        assert!(
+            parse_c_surface("flight-c-surface\t2\nfunction\tflight_x\t-\tvoid\tvoid\t-\n").is_err()
         );
     }
 }
