@@ -109,6 +109,7 @@ pub fn generate(options: &BindgenOptions, model: &BindingModel, header: &str) {
     );
     save(dir, "go.mod", &format!("module {module}\n\ngo 1.23\n"));
     save(&raw, "flight_ffi.h", header);
+    save(dir, "README.md", include_str!("go/README.md"));
     let mut groups = BTreeMap::new();
     let mut names = BTreeSet::new();
     let mut files = BTreeMap::new();
@@ -207,4 +208,23 @@ pub fn generate(options: &BindgenOptions, model: &BindingModel, header: &str) {
     layout::emit(options, model, &types);
     typed::generate(dir, module, model, &types);
     eprintln!("Go: {} C functions, 0 missing", names.len());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exported_names_keep_numeric_boundaries() {
+        assert_eq!(ident("shape_3d"), "Shape_3d");
+        assert_eq!(ident("shape3d"), "Shape3d");
+        assert_eq!(ident("Ref<NodeSignals>"), "RefNodeSignals");
+    }
+    #[test]
+    fn sharing_stubs_erases_pointer_types_only() {
+        assert_eq!(abi("const char * const *"), "void *");
+        assert_eq!(abi("void (*)(void *, bool)"), "void *");
+        assert_ne!(abi("uint64_t"), abi("uint32_t"));
+        assert_eq!(native("size_t"), "uintptr");
+    }
 }

@@ -20,6 +20,23 @@ mod parse_bindgen_args {
         }
         assert!(parse_bindgen_args(&args(&["--namespace", "Demo"])).is_err());
     }
+
+    #[test]
+    fn go_module_path_is_configurable() {
+        let options = parse_bindgen_args(&args(&[
+            "--target",
+            "go",
+            "--module-path",
+            "example.net/game/flight",
+        ]))
+        .unwrap();
+        assert_eq!(options.module_path, "example.net/game/flight");
+        assert_eq!(options.out_dir, PathBuf::from("generated/go"));
+        assert!(
+            parse_bindgen_args(&args(&["--module-path", "one", "--module-path", "two"])).is_err()
+        );
+    }
+
     #[test]
     fn accepts_every_known_flag() {
         let options = parse_bindgen_args(&args(&[

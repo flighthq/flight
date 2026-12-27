@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	f "example.org/flight"
+	"example.org/flight/raw"
 )
 
 func check(ok bool, what string) {
@@ -30,6 +31,9 @@ func events(root, button f.HandleFlightNode) {
 	defer signals.Close()
 	manager := f.FlightCreateInteractionManager(root, f.HandleInteractionManagerOptions{})
 	defer manager.Close()
+	rejected := 0
+	bad := f.FlightConnectInteractionSignalsOnPointerDown(f.HandleRefInteractionSignals{}, func(unsafe.Pointer) { panic("invalid owner") }, func() { rejected++ }, 0, false, f.HandleSignalScope{})
+	check(bad.IsNil() && rejected == 1, "refused callback release")
 	calls, releases := 0, 0
 	listener := f.FlightConnectInteractionSignalsOnPointerDown(signals, func(data unsafe.Pointer) {
 		check(data != nil, "pointer payload")
@@ -124,6 +128,11 @@ func scene() {
 }
 
 func data() {
+	original := f.FlightCreateSprite()
+	copyOfHandle := original
+	f.FlightFreeNode(original)
+	check(copyOfHandle.IsNil(), "release through copy")
+	copyOfHandle.Close()
 	matrix := f.FlightCreateMatrix4()
 	defer matrix.Close()
 	values := []float32{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
@@ -156,6 +165,9 @@ func window() {
 	w := f.FlightCreateSdlNativeWindowFromOptions(loop, options, nil)
 	defer w.Close()
 	check(!w.IsNil(), "window")
+	var descriptor raw.FlightNativeWindowDescriptor
+	descriptor.StructSize = uint32(unsafe.Sizeof(descriptor))
+	check(f.FlightGetNativeWindowDescriptor(w, &descriptor) && descriptor.Window != 0, "window descriptor")
 	for i := 0; i < 5; i++ {
 		check(f.FlightPumpNativeEventLoop(loop, nil) == 0, "pump")
 	}

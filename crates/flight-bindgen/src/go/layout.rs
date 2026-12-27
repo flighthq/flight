@@ -45,14 +45,14 @@ pub(super) fn emit(options: &BindgenOptions, m: &BindingModel, types: &HeaderTyp
     for (name, section) in &types.opaque {
         writeln!(
             source(&mut files, section),
-            "type {name} struct{{ _ [0]byte }}"
+            "type Opaque{name} struct{{ _ [0]byte }}"
         )
         .unwrap();
     }
     for (alias, target) in &types.aliases {
         writeln!(
             source(&mut files, &types.opaque[target]),
-            "type {alias} = {target}"
+            "type Opaque{alias} = Opaque{target}"
         )
         .unwrap();
     }

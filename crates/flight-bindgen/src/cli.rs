@@ -104,11 +104,12 @@ pub const BINDGEN_TARGETS: &[&str] = &["haxe-hl", "haxe-cpp", "haxe-js", "haxe",
 
 pub const BINDGEN_USAGE: &str = "\
 usage: flight-bindgen [--target <target>] [--out <dir>] [--offsets <offsets.json>] [--ffi-dir <dir>]
-                      [--enums <enums.tsv>] [--namespace <name>]
+                      [--enums <enums.tsv>] [--namespace <name>] [--module-path <go-module>]
 
   --target   haxe-hl (default), haxe-cpp, haxe-js, haxe (all three), csharp, go, or model (the
              language-neutral binding model every target reads, as flight_binding_model.tsv;
              needs --ffi-dir)
+             Go needs --ffi-dir, --enums and --offsets from the compiled model flight_layout.c probe.
   --module-path  Go module path (default example.org/flight)
   --out      output directory (default: generated/<target>)
   --offsets  struct layout JSON emitted by flight-offsets

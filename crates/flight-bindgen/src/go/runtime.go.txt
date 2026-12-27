@@ -9,6 +9,7 @@ extern void flightGoRelease(void *);
 import "C"
 import (
 	"runtime/cgo"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -83,25 +84,44 @@ func cStrings(ss []string) (unsafe.Pointer, func()) {
 type callbacks struct {
 	values  []any
 	release func()
+	ptr     unsafe.Pointer
+	deleted atomic.Bool
 }
 
 // Only C-owned storage containing an integer crosses the boundary.
-func saveCallbacks(release func(), values ...any) unsafe.Pointer {
-	p := C.malloc(C.size_t(unsafe.Sizeof(uintptr(0))))
-	*(*uintptr)(p) = uintptr(cgo.NewHandle(callbacks{values, release}))
-	return p
+func saveCallbacks(release func(), values ...any) *callbacks {
+	c := &callbacks{values: values, release: release, ptr: C.malloc(C.size_t(unsafe.Sizeof(uintptr(0))))}
+	*(*uintptr)(c.ptr) = uintptr(cgo.NewHandle(c))
+	return c
+}
+func loadCallbacks(p unsafe.Pointer) *callbacks {
+	return cgo.Handle(*(*uintptr)(p)).Value().(*callbacks)
 }
 func callback(p unsafe.Pointer, i int) any {
-	return cgo.Handle(*(*uintptr)(p)).Value().(callbacks).values[i]
+	return loadCallbacks(p).values[i]
+}
+
+// A refused connection may release synchronously or decline the context entirely.
+func (c *callbacks) drop() {
+	if c.deleted.Swap(true) {
+		return
+	}
+	cgo.Handle(*(*uintptr)(c.ptr)).Delete()
+	C.free(c.ptr)
+	if c.release != nil {
+		c.release()
+	}
 }
 
 //export flightGoRelease
 func flightGoRelease(p unsafe.Pointer) {
-	h := cgo.Handle(*(*uintptr)(p))
-	release := h.Value().(callbacks).release
-	h.Delete()
-	C.free(p)
-	if release != nil {
-		release()
+	loadCallbacks(p).drop()
+}
+
+func optionalText(p unsafe.Pointer, free func(unsafe.Pointer)) *string {
+	if p == nil {
+		return nil
 	}
+	s := text(p, free)
+	return &s
 }

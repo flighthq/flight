@@ -171,6 +171,16 @@ pub(super) fn generate(
     save(dir, "types.go", &types);
     let mut runtime = include_str!("runtime.go.txt").to_string();
     let signatures = get_callback_signatures(m);
+    let text_frees = m
+        .functions
+        .values()
+        .filter_map(|f| match &f.ret {
+            ReturnShape::Text { free: Some(name) } => Some(name),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>();
+    assert_eq!(text_frees.len(), 1, "ambiguous C string ownership");
+    let text_free = format!("raw.{}", ident(text_frees.first().unwrap()));
     let mut callbacks = BTreeMap::new();
     let mut tables = BTreeMap::new();
     for (name, record) in &header.records {
@@ -217,14 +227,56 @@ pub(super) fn generate(
                 guarded(section)
             )
         });
+        // Explicit typed deallocators share the same once-only release as Close.
+        if let [v] = f.values.as_slice()
+            && let ValueShape::Handle {
+                pointee: Some(n), ..
+            }
+            | ValueShape::ListHandle { pointee: Some(n) } = &v.shape
+            && m.handles.get(n).is_some_and(|h| h.frees.contains(symbol))
+            && matches!(f.ret, ReturnShape::Void)
+        {
+            writeln!(
+                src,
+                "func {}(value {}) {{ value.Close() }}",
+                ident(symbol),
+                handle(&Some(n.clone()))
+            )
+            .unwrap();
+            continue;
+        }
         let mut call = Call::default();
+        let mut refused = String::new();
         for v in &f.values {
-            if let ValueShape::VTable { c_type } = &v.shape {
+            if let ValueShape::OutValues { elements } = &v.shape
+                && elements == &[Element::Text]
+                && v.c_params[0].1 == "char * *"
+            {
+                let n = format!("output{}", v.first);
+                writeln!(call.setup,"var {n}Ptr unsafe.Pointer; defer func(){{s:=optionalText({n}Ptr,{text_free});if {n}!=nil{{*{n}=s}}}}()").unwrap();
+                call.add(&n, "**string", format!("unsafe.Pointer(&{n}Ptr)"));
+            } else if let Some(Ownership {
+                kind: OwnershipKind::Output,
+                free: Some(free),
+            }) = &f.ownership
+                && v.c_params[0].1 == "void * *"
+            {
+                let ty = owned_type(m, free);
+                let n = format!("output{}", v.first);
+                if matches!(v.shape, ValueShape::OutValues { .. }) {
+                    // A caller-provided pointer keeps this visibly unsafe until the
+                    // description supplies the required fixed array capacity.
+                    call.add(&n, "unsafe.Pointer", n.clone());
+                } else {
+                    writeln!(call.setup,"var {n}Ptr unsafe.Pointer; defer func(){{value:={ty}{{manage({n}Ptr,raw.{})}};if {n}!=nil{{*{n}=value}}else{{value.Close()}}}}()",ident(free)).unwrap();
+                    call.add(&n, &format!("*{ty}"), format!("unsafe.Pointer(&{n}Ptr)"));
+                }
+            } else if let ValueShape::VTable { c_type } = &v.shape {
                 let (name, pointers, functions) = &tables[c_type];
                 call.decl.push(format!("table {name}"));
-                writeln!(call.setup,"ctx:=saveCallbacks(nil,{functions}); defer flightGoRelease(ctx)\nslots:=raw.{name}{{{pointers}}}").unwrap();
+                writeln!(call.setup,"ctx:=saveCallbacks(nil,{functions}); defer ctx.drop()\nslots:=raw.{name}{{{pointers}}}").unwrap();
                 call.args
-                    .extend(["ctx".into(), "unsafe.Pointer(&slots)".into()]);
+                    .extend(["ctx.ptr".into(), "unsafe.Pointer(&slots)".into()]);
             } else if let ValueShape::Handle {
                 pointee: Some(name),
                 ..
@@ -244,8 +296,14 @@ pub(super) fn generate(
                         .entry(key)
                         .or_insert_with(|| trampoline(&mut runtime, id, i, sig, kind));
                     let n = format!("a{}Callback", v.first + i);
-                    call.add(&n, ty, format!("{ptr}()"));
-                    values.push(n);
+                    if kind == CallbackKind::Completion {
+                        let (typed, wrapper) = completion(m, f, sig, &n, &text_free);
+                        call.add(&n, &typed, format!("{ptr}()"));
+                        values.push(wrapper);
+                    } else {
+                        call.add(&n, ty, format!("{ptr}()"));
+                        values.push(n);
+                    }
                 }
                 let ctx = format!("ctx{}", v.first);
                 let mut hook = "nil".to_owned();
@@ -259,12 +317,15 @@ pub(super) fn generate(
                     values.join(",")
                 )
                 .unwrap();
-                call.args.push(ctx.clone());
+                call.args.push(format!("{ctx}.ptr"));
                 match kind {
-                    CallbackKind::Retained => call.args.push("releasePointer()".into()),
-                    CallbackKind::Borrowed => {
-                        writeln!(call.setup, "defer flightGoRelease({ctx})").unwrap()
+                    CallbackKind::Retained => {
+                        call.args.push("releasePointer()".into());
+                        if matches!(f.ret, ReturnShape::Handle { .. }) {
+                            writeln!(refused, "{ctx}.drop()").unwrap();
+                        }
                     }
+                    CallbackKind::Borrowed => writeln!(call.setup, "defer {ctx}.drop()").unwrap(),
                     CallbackKind::Completion => {}
                 }
             } else {
@@ -273,7 +334,12 @@ pub(super) fn generate(
         }
         assert_eq!(call.args.len(), params(f).count(), "{symbol}");
         let name = ident(symbol);
-        let (ty, body) = result(&f.ret, &format!("raw.{name}({})", call.args.join(", ")));
+        let mut invoke = format!("raw.{name}({})", call.args.join(", "));
+        if !refused.is_empty() {
+            writeln!(call.setup, "res:={invoke}\nif res==nil{{{refused}}}").unwrap();
+            invoke = "res".into();
+        }
+        let (ty, body) = result(&f.ret, &invoke);
         writeln!(
             src,
             "func {name}({}) {ty} {{\n{}{body}\n}}",
@@ -288,6 +354,49 @@ pub(super) fn generate(
     runtime.push_str("func releasePointer()unsafe.Pointer{return C.flightGoRelease}\n");
     save(dir, "runtime.go", &runtime);
 }
+// Owned pointer payloads carry the type accepted by their deallocator, even
+// when the ABI spells every completion as void (*)(void *, void *, char *).
+fn owned_type(m: &BindingModel, free: &str) -> String {
+    match &m.functions[free].values[0].shape {
+        ValueShape::Handle { pointee, .. } | ValueShape::ListHandle { pointee } => handle(pointee),
+        shape => panic!("unrecognized release parameter {free}: {shape:?}"),
+    }
+}
+fn completion(
+    m: &BindingModel,
+    f: &ModelFunction,
+    sig: &FfiSignature,
+    n: &str,
+    text_free: &str,
+) -> (String, String) {
+    let [ctx, payload, error] = sig.params.as_slice() else {
+        panic!("unsupported completion {sig:?}")
+    };
+    assert!(ctx == "void *" && error == "char *");
+    let (ty, arg) = if let Some(Ownership {
+        kind: OwnershipKind::Callback,
+        free: Some(free),
+    }) = &f.ownership
+    {
+        if payload == "char *" {
+            ("string".into(), format!("text(value,raw.{})", ident(free)))
+        } else {
+            let ty = owned_type(m, free);
+            (
+                ty.clone(),
+                format!("{ty}{{manage(value,raw.{})}}", ident(free)),
+            )
+        }
+    } else {
+        (native(payload).to_string(), "value".into())
+    };
+    let wrapper = format!(
+        "func(value {}, diagnostic unsafe.Pointer) {{ {n}({arg},optionalText(diagnostic,{text_free})) }}",
+        native(payload)
+    );
+    (format!("func({ty}, *string)"), wrapper)
+}
+
 fn trampoline(
     out: &mut String,
     id: usize,
