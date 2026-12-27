@@ -1,0 +1,36 @@
+# Flight for .NET 10
+
+Reference Flight.csproj. Use the library, header, enum table and C layout probe
+from the same build and target ABI. Regenerate for another architecture. The
+Linux validation script in the Flight tree, `scripts/check-csharp-bindings.sh`,
+shows the generation commands and builds a C# consumer.
+
+```cs
+using @NAMESPACE@;
+using var api = new Api(absoluteLibraryPath);
+using var sprite = api.FlightCreateSprite();
+if (!sprite.IsNull) api.FlightSetNodeName(sprite, "example");
+```
+
+Both Api and the low-level Raw constructor call NativeLibrary.Load explicitly.
+Each instance resolves its own exports. Api.Raw shares Api's library lifetime.
+The default FlightSections MSBuild property includes the header's enabled
+sections. Set it to CORE for just the unguarded exports, or to the desired
+semicolon-separated preprocessor guards for a matching library.
+
+* Dispose owned handles before the API. Copies share one release, and a consuming
+  argument relinquishes ownership. A borrowed value must stay within its owner's
+  lifetime. Disposing a borrowed copy never releases the owner. Keep the API
+  alive through all callbacks, disconnects and native releases.
+* Calls preserve native failure values. Check IsNull, status codes and Boolean
+  results. Nullable field overloads map absence to null and null writes to clear.
+  The status-returning overloads remain available.
+* Strings use UTF-8. Returned strings are copied and owned native storage is
+  released. Input spans lend memory only for the call. Observe native minimum
+  sizes for buffers without explicit counts. Read borrowed spans before the
+  owning object changes or is destroyed. For unsafe pointer parameters follow
+  the generated C header's size and lifetime contracts.
+* Listener delegates remain rooted through native release. Keep exceptions
+  inside callbacks, including release notifications. The binding creates no
+  threads and does no scheduling. Create, pump and destroy native windows and
+  contexts on their required thread. Keep disposal separate from concurrent calls.

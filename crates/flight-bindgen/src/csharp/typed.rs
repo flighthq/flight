@@ -19,11 +19,12 @@ fn managed(ty: &str) -> String {
     }
 }
 
-fn element(ty: &Element) -> &'static str {
+fn element(ty: &Element) -> String {
     match ty {
-        Element::Scalar(s) => scalar(*s),
-        Element::Text => "string?",
-        Element::Pointer(_) => "nint",
+        Element::Scalar(s) => scalar(*s).into(),
+        Element::Enum(name) => pascal(name),
+        Element::Text => "string?".into(),
+        Element::Pointer(_) => "nint".into(),
     }
 }
 
@@ -123,6 +124,132 @@ pub fn generate(
         let code = cx.method(symbol, f)?;
         guarded(&mut out, f.section.as_deref(), &code);
     }
+    for fields in model.records.values() {
+        for roles in fields.values() {
+            let (Some(get), Some(set), Some(clear), Some(has)) = (
+                roles.get("get"),
+                roles.get("set"),
+                roles.get("clear"),
+                roles.get("has"),
+            ) else {
+                continue;
+            };
+            let getter = &model.functions[get];
+            let Some((receiver, outputs)) = getter.values.split_first() else {
+                continue;
+            };
+            let Some(handle) = binding(&receiver.shape) else {
+                continue;
+            };
+            let owner = &cx.handles[handle];
+            let (get, set, clear, has) = (&names[get], &names[set], &names[clear], &names[has]);
+            let (ty, read) = match (&getter.ret, outputs) {
+                (ReturnShape::Text { .. }, []) => {
+                    // string? already represents the nullable read.
+                    guarded(
+                        &mut out,
+                        getter.section.as_deref(),
+                        &format!(
+                            "    public bool {set}OrClear({owner} record, string? value) => value is null ? {clear}(record) : {set}(record, value);"
+                        ),
+                    );
+                    continue;
+                }
+                (
+                    ReturnShape::Handle {
+                        pointee: Some(t), ..
+                    },
+                    [],
+                ) => {
+                    let ty = cx.handles[t].clone();
+                    let read = format!(
+                        "public {ty}? {get}OrNull({owner} record) => {has}(record) ? {get}(record) : null;"
+                    );
+                    (ty, read)
+                }
+                (
+                    _,
+                    [
+                        ModelValue {
+                            shape: ValueShape::OutValues { elements },
+                            ..
+                        },
+                    ],
+                ) => {
+                    let [elem] = elements.as_slice() else {
+                        continue;
+                    };
+                    let ty = match elem {
+                        Element::Scalar(Scalar::Bool) => "bool".to_owned(),
+                        Element::Scalar(_) | Element::Enum(_) => element(elem),
+                        _ => continue,
+                    };
+                    let read = format!(
+                        "public {ty}? {get}({owner} record) => {get}(record, out var value) ? value : null;"
+                    );
+                    (ty, read)
+                }
+                (
+                    _,
+                    [
+                        ModelValue {
+                            shape:
+                                ValueShape::Buffer {
+                                    element: Element::Scalar(s),
+                                    mutable: true,
+                                },
+                            ..
+                        },
+                    ],
+                ) => {
+                    let ty = scalar(*s);
+                    let read = format!(
+                        "public {ty}? {get}({owner} record) {{ Span<{ty}> value = stackalloc {ty}[1]; return {get}(record, value) ? value[0] : null; }}"
+                    );
+                    (ty.to_owned(), read)
+                }
+                (
+                    _,
+                    [
+                        ModelValue {
+                            shape:
+                                ValueShape::Slice {
+                                    element: Element::Scalar(s),
+                                    mutable: true,
+                                },
+                            ..
+                        },
+                        ModelValue {
+                            shape:
+                                ValueShape::Buffer {
+                                    element: Element::Scalar(Scalar::Usize),
+                                    mutable: true,
+                                },
+                            ..
+                        },
+                    ],
+                ) => {
+                    let ty = scalar(*s);
+                    guarded(
+                        &mut out,
+                        getter.section.as_deref(),
+                        &format!(
+                            "    public nuint? {get}({owner} record, Span<{ty}> destination) {{ Span<nuint> length = stackalloc nuint[1]; return {get}(record, destination, length) ? length[0] : null; }}\n    public bool {set}OrClear({owner} record, {ty}[]? values) => values is null ? {clear}(record) : {set}(record, values.AsSpan());"
+                        ),
+                    );
+                    continue;
+                }
+                _ => continue,
+            };
+            guarded(
+                &mut out,
+                getter.section.as_deref(),
+                &format!(
+                    "    {read}\n    public bool {set}({owner} record, {ty}? value) => value.HasValue ? {set}(record, value.Value) : {clear}(record);"
+                ),
+            );
+        }
+    }
     for (_, (_, code)) in cx.callbacks {
         out.push_str(&code);
     }
@@ -187,12 +314,26 @@ impl Context<'_> {
                     c.params.push(format!("{} {n}", pascal(name)));
                     c.args.push(format!("({raw}){n}"));
                 }
+                ValueShape::Tagged
+                    if v.c_params.len() == 2
+                        && ct == "bool"
+                        && v.c_params[1].1 == "const char *" =>
+                {
+                    c.params.push(format!("string? {n}"));
+                    writeln!(c.before, "        using var s{n} = new Utf8({n});").unwrap();
+                    c.args.push(format!("(byte)({n} == null ? 0 : 1)"));
+                    c.args.push(format!("(byte*)s{n}.Pointer"));
+                }
                 ValueShape::Text => {
                     c.params.push(format!("string? {n}"));
                     writeln!(c.before, "        using var s{n} = new Utf8({n});").unwrap();
                     c.args.push(format!("({raw})s{n}.Pointer"));
                 }
-                ValueShape::Slice { element, mutable } => {
+                // A contiguous slice of opaque records has no managed stride.
+                // Preserve the native address and element count as separate arguments.
+                ValueShape::Slice { element, mutable }
+                    if !matches!(element, Element::Pointer(_)) =>
+                {
                     c.span(&n, ct, element, *mutable);
                     c.args
                         .push(format!("({}){n}.Length", raw_type(&v.c_params[1].1)));
@@ -211,13 +352,24 @@ impl Context<'_> {
                         raw_type(&v.c_params.last().unwrap().1)
                     ));
                 }
-                ValueShape::OutLength if matches!(f.ret, ReturnShape::BorrowedArray { .. }) => {
+                ValueShape::OutLength
+                    if matches!(
+                        f.ret,
+                        ReturnShape::BorrowedArray {
+                            element: Element::Scalar(_)
+                        }
+                    ) =>
+                {
                     writeln!(c.before, "        nuint len = 0;").unwrap();
                     c.args.push(format!("({raw})&len"));
                     length = Some("len");
                 }
                 ValueShape::Callback { kind, signature } => {
-                    self.callback(&mut c, v, &n, *kind, signature, release)?
+                    self.callback(&mut c, v, &n, *kind, signature, release)?;
+                    if *kind == CallbackKind::Retained && f.c_ret.ends_with('*') {
+                        writeln!(c.after, "            if (result == null) root{n}?.Drop();")
+                            .unwrap();
+                    }
                 }
                 shape if binding(shape).is_some() && ct.contains('*') => {
                     let name = &self.handles[binding(shape).unwrap()];
@@ -228,6 +380,25 @@ impl Context<'_> {
                         "Value"
                     };
                     c.args.push(format!("({raw}){n}.Token.{get}"));
+                }
+                ValueShape::Untyped
+                    if ct == "void * *"
+                        && f.ownership
+                            .as_ref()
+                            .is_some_and(|o| o.kind == OwnershipKind::Output)
+                        && release.is_some_and(|s| !self.frees[s].is_empty()) =>
+                {
+                    let free = release.unwrap();
+                    let ty = &self.frees[free];
+                    c.params.push(format!("out {ty} {n}"));
+                    writeln!(c.before, "        nint p{n} = 0;").unwrap();
+                    c.args.push(format!("({raw})&p{n}"));
+                    writeln!(
+                        c.after,
+                        "            {n} = new {ty}(new Token(p{n}, Raw, {}));",
+                        self.slots[free]
+                    )
+                    .unwrap();
                 }
                 ValueShape::OutValues { elements }
                     if elements.iter().all(|e| !matches!(e, Element::Pointer(_))) =>
@@ -244,7 +415,7 @@ impl Context<'_> {
                             Element::Scalar(Scalar::Bool) => {
                                 ("bool", "byte", format!("p{id} != 0"))
                             }
-                            _ => (ty, ty, format!("p{id}")),
+                            _ => (ty.as_str(), ty.as_str(), format!("p{id}")),
                         };
                         c.params.push(format!("out {public} {id}"));
                         writeln!(c.before, "        {local} p{id} = default;").unwrap();
@@ -433,7 +604,7 @@ impl Context<'_> {
                 let thunk=format!("Invoke{idx}");
                 let mut code=format!("    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]\n    private static {} {thunk}({})\n    {{\n        var root = Root.Get(p{ctx});\n",raw_type(ret),declaration.join(", "));
                 let invoke=format!("(({delegate})root.Functions[{i}]!)({})",args.join(", "));
-                if completion{writeln!(code,"        try {{ {invoke}; }} finally {{ Root.Drop(p{ctx}); }}").unwrap();}
+                if completion{writeln!(code,"        try {{ {invoke}; }} finally {{ root.Drop(); }}").unwrap();}
                 else if ret=="void"{writeln!(code,"        {invoke};").unwrap();}
                 else if ret=="bool"{writeln!(code,"        return (byte)({invoke} ? 1 : 0);").unwrap();}
                 else {writeln!(code,"        return ({}){invoke};",raw_type(ret)).unwrap();}
@@ -454,13 +625,13 @@ impl Context<'_> {
             .map(|d| format!("{d} == null"))
             .collect::<Vec<_>>()
             .join(" && ");
-        writeln!(c.before,"        void* ctx{n} = {absent} ? null : (void*)GCHandle.ToIntPtr(GCHandle.Alloc(new Root(this, [{}], {notify}, {free})));",delegates.join(", ")).unwrap();
+        writeln!(c.before,"        var root{n} = {absent} ? null : new Root(this, [{}], {notify}, {free});\n        void* ctx{n} = root{n} == null ? null : root{n}.Pin();",delegates.join(", ")).unwrap();
         c.args.push(format!("ctx{n}"));
         if retained {
             c.args.push(format!("ctx{n} == null ? null : &Release"));
         }
         if kind == CallbackKind::Borrowed {
-            writeln!(c.cleanup, "            Root.Drop(ctx{n});").unwrap();
+            writeln!(c.cleanup, "            root{n}?.Drop();").unwrap();
         }
         Ok(())
     }

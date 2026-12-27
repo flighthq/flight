@@ -114,6 +114,9 @@ void Events()
     api.FlightDisconnectInteractionSignal(manager, button, signal, slot);
     api.FlightDispatchInteractionPointerDown(manager, 55, 5, 0, default);
     Check(calls == 1 && releases == 1, "disconnect");
+    using var rejected = api.FlightConnectInteractionSignal(manager, button, uint.MaxValue,
+        _ => ++calls, default, () => ++releases);
+    Check(rejected.IsNull && calls == 1 && releases == 2, "rejected callback release");
     Console.WriteLine("3 event and one context release passed");
 }
 
@@ -137,9 +140,9 @@ void Data()
     Check(read.AsSpan().SequenceEqual(pixels), "bulk pixels");
     using var opts = api.FlightCreateBitmapBoxBlurOptions();
     Check(api.FlightSetBitmapBoxBlurOptionsRadiusX(opts, 8)
-        && api.FlightGetBitmapBoxBlurOptionsRadiusX(opts, out int radius) && radius == 8
-        && api.FlightClearBitmapBoxBlurOptionsRadiusX(opts)
-        && !api.FlightHasBitmapBoxBlurOptionsRadiusX(opts), "optional field");
+        && api.FlightGetBitmapBoxBlurOptionsRadiusX(opts) == 8
+        && api.FlightSetBitmapBoxBlurOptionsRadiusX(opts, null)
+        && api.FlightGetBitmapBoxBlurOptionsRadiusX(opts) is null, "optional field");
     Console.WriteLine("4 data round trips passed");
 }
 

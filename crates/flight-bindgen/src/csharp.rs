@@ -165,6 +165,23 @@ pub fn generate(
         body.push('}');
         guarded(&mut records, record.section.as_deref(), &body);
     }
+    // Host-only enums are described by the section metadata and may not
+    // occur in the offsets table of SDK types.
+    let mut enum_count = enums.len();
+    for (guard, section) in &surface.host_sections {
+        for (name, metadata) in &section.enums {
+            if enums.contains_key(name) {
+                continue;
+            }
+            let mut body = format!("public enum {} : int\n{{\n", pascal(name));
+            for (key, value) in &metadata.variants {
+                writeln!(body, "    {} = {value},", pascal(key)).unwrap();
+            }
+            body.push('}');
+            guarded(&mut records, Some(guard), &body);
+            enum_count += 1;
+        }
+    }
     for (name, variants) in enums {
         writeln!(records, "public enum {} : uint\n{{", pascal(name)).unwrap();
         for (key, value) in variants {
@@ -268,6 +285,10 @@ pub fn generate(
     for (file, text) in [
         ("Api.g.cs", typed::generate(model, &names, &prelude)?),
         ("Flight.csproj", project),
+        (
+            "README.md",
+            include_str!("csharp/README.md.in").replace("@NAMESPACE@", &namespace),
+        ),
         ("Raw.g.cs", raw),
         ("Types.g.cs", records),
     ] {
@@ -276,7 +297,7 @@ pub fn generate(
     eprintln!(
         "C# coverage: {count} symbols, 0 missing, {} C records, {} enums",
         types.records.len(),
-        enums.len()
+        enum_count
     );
     Ok(())
 }

@@ -66,17 +66,22 @@ public sealed unsafe partial class Api : IDisposable
         internal readonly Delegate?[] Functions = functions;
         internal readonly int Free = free;
         internal static Root Get(void* context) => (Root)GCHandle.FromIntPtr((nint)context).Target!;
-        internal static void Drop(void* context)
+        private nint handle;
+        internal void* Pin()
         {
-            if (context == null) return;
-            var handle = GCHandle.FromIntPtr((nint)context);
-            var root = (Root)handle.Target!;
-            handle.Free();
-            root.Notify();
+            handle = GCHandle.ToIntPtr(GCHandle.Alloc(this));
+            return (void*)handle;
         }
-        private void Notify() => released?.Invoke();
+        // Rejection may synchronously invoke the native release hook or ignore it.
+        internal void Drop()
+        {
+            var h = System.Threading.Interlocked.Exchange(ref handle, 0);
+            if (h == 0) return;
+            GCHandle.FromIntPtr(h).Free();
+            released?.Invoke();
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
-    private static void Release(void* context) => Root.Drop(context);
+    private static void Release(void* context) => Root.Get(context).Drop();
 }
