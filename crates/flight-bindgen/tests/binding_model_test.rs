@@ -40,6 +40,20 @@ param\tflight_set_node_layers\t4\tout\tdouble *\tdirect\t-\tcarrier\tf64\n\
 param\tflight_set_node_layers\t5\tids\tvoid *\tdirect\t-\tcarrier\ti64\n\
 param\tflight_set_node_layers\t6\tcapacity\tsize_t\tdirect\t-\tcarrier\t-\n\
 param\tflight_set_node_layers\t7\tmatrix\tvoid *\tdirect\t-\tcarrier\tf32\n\
+function\tflight_has_node_depth\t-\tbool\tdirect\t-\t-\t-\n\
+param\tflight_has_node_depth\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
+field\tflight_has_node_depth\tdepth\thas\n\
+function\tflight_clear_node_depth\t-\tbool\tdirect\t-\t-\t-\n\
+param\tflight_clear_node_depth\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
+field\tflight_clear_node_depth\tdepth\tclear\n\
+function\tflight_get_node_blend\t-\tbool\tdirect\t-\t-\t-\n\
+param\tflight_get_node_blend\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
+param\tflight_get_node_blend\t1\tout\tuint32_t *\tdirect\t-\tcarrier\tBlendMode\n\
+field\tflight_get_node_blend\tblend\tget\n\
+function\tflight_set_node_blend\t-\tbool\tdirect\t-\t-\t-\n\
+param\tflight_set_node_blend\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
+param\tflight_set_node_blend\t1\tpresent\tuint32_t\tdirect\t-\tcarrier\tBlendMode\n\
+field\tflight_set_node_blend\tblend\tset\n\
 function\tflight_get_node_mode\t-\tuint32_t\tenum\t-\t-\tBlendMode\n\
 param\tflight_get_node_mode\t0\tnode\tvoid *\thandle\tnode\tgenerator\tflight_sdk::Ref<flight_sdk::Node>\n";
 
@@ -264,6 +278,40 @@ mod build_binding_model {
     }
 
     #[test]
+    fn indexes_field_accessors_by_record_field_and_role() {
+        let model = get_model();
+        let depth = &model.records["Node"]["depth"];
+        assert_eq!(depth["has"], "flight_has_node_depth");
+        assert_eq!(depth["clear"], "flight_clear_node_depth");
+        assert_eq!(
+            model.functions["flight_has_node_depth"].field,
+            Some(FieldAccess {
+                record: Some("Ref<Node>".to_string()),
+                field: "depth".to_string(),
+                role: "has".to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn reads_an_enum_field_carrier_the_description_names() {
+        let model = get_model();
+        assert_eq!(
+            get_shapes(&model, "flight_get_node_blend")[1].1,
+            ValueShape::OutValues {
+                elements: vec![Element::Enum("BlendMode".to_string())],
+            }
+        );
+        assert_eq!(
+            get_shapes(&model, "flight_set_node_blend")[1].1,
+            ValueShape::Enum {
+                name: "BlendMode".to_string(),
+                scalar: Scalar::U32,
+            }
+        );
+    }
+
+    #[test]
     fn keeps_only_the_enums_the_surface_names() {
         let model = get_model();
         assert_eq!(
@@ -371,6 +419,9 @@ mod render_binding_model {
         let text = render_binding_model(&get_model());
         assert!(text.starts_with("flight-binding-model\t1\nenum\tBlendMode\tNormal\t0\n"));
         assert!(text.contains("handle\tRef<Node>\tflight_free_node\tvoid *\n"));
+        assert!(text.contains(
+            "record\tNode\tdepth\tclear=flight_clear_node_depth,has=flight_has_node_depth\n"
+        ));
         assert!(text.contains(
             "function\tflight_create_node\t-\tvoid *\thandle Ref<Node> free=flight_free_node\towned-return flight_free_node\n"
         ));

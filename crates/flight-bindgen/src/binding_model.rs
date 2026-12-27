@@ -24,6 +24,9 @@ pub struct BindingModel {
     pub enums: BTreeMap<String, Vec<(String, u32)>>,
     /// Every type a pointer carrier points at, with the functions that free an owned one.
     pub handles: BTreeMap<String, ModelHandle>,
+    /// Every record with field accessors: by record, then field, then role, the accessor's symbol.
+    /// A field with `has`, `get`, `set` and `clear` is an optional field.
+    pub records: BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -37,6 +40,17 @@ pub struct ModelFunction {
     pub values: Vec<ModelValue>,
     /// What the caller owns after a call and the function that releases it.
     pub ownership: Option<Ownership>,
+    /// For a field accessor, the record and field it reaches and its role.
+    pub field: Option<FieldAccess>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FieldAccess {
+    /// The type the accessor's handle points at, when the description types it.
+    pub record: Option<String>,
+    pub field: String,
+    /// `get`, `set`, `has`, `clear`, `len`, `at` or `at-mut`.
+    pub role: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,6 +104,8 @@ pub enum Scalar {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Element {
     Scalar(Scalar),
+    /// An enum's discriminant, as a `uint32_t`.
+    Enum(String),
     /// A NUL-terminated UTF-8 string.
     Text,
     /// A pointer to a value of the named type, or to something nothing types (`None`).
@@ -231,6 +247,20 @@ pub fn build_binding_model(
     let mut model = BindingModel::default();
     for (symbol, described) in &surface.described {
         let function = get_model_function(described, surface);
+        if let Some(FieldAccess {
+            record: Some(record),
+            field,
+            role,
+        }) = &function.field
+        {
+            model
+                .records
+                .entry(get_record_name(record))
+                .or_default()
+                .entry(field.clone())
+                .or_default()
+                .insert(role.clone(), symbol.clone());
+        }
         model.functions.insert(symbol.clone(), function);
     }
     let mut named = BTreeSet::new();
@@ -339,6 +369,11 @@ fn get_element(c_type: &str, source_type: Option<&str>) -> Element {
     if let Some(scalar) = source_type.and_then(get_rust_scalar) {
         return Element::Scalar(scalar);
     }
+    // A scalar pointer the description types as something other than a scalar points at an enum's
+    // discriminant: the description names only enums for scalar carriers.
+    if let Some(name) = source_type.filter(|_| get_scalar(get_pointee_c_type(c_type)).is_some()) {
+        return Element::Enum(get_type_name(name));
+    }
     let pointee = c_type
         .trim_end()
         .strip_suffix('*')
@@ -412,6 +447,15 @@ fn get_model_function(described: &DescribedFunction, surface: &FfiSurface) -> Mo
             kind,
             free: described.free.clone(),
         }),
+        field: described.field.as_ref().map(|field| FieldAccess {
+            // An accessor's first parameter is the handle to the record it reaches.
+            record: described
+                .params
+                .first()
+                .and_then(|param| get_pointee(&param.c_type, param.source_type.as_deref())),
+            field: field.field.clone(),
+            role: field.role.clone(),
+        }),
     };
 }
 
@@ -442,6 +486,27 @@ fn get_pointee(c_type: &str, source_type: Option<&str>) -> Option<String> {
         .next()
         .unwrap_or_default();
     return base.starts_with("Flight").then(|| base.to_string());
+}
+
+// The record a handle type reaches: a shared handle (`Ref<T>`) reaches `T`.
+fn get_record_name(handle: &str) -> String {
+    return handle
+        .strip_prefix("Ref<")
+        .and_then(|inner| inner.strip_suffix('>'))
+        .unwrap_or(handle)
+        .to_string();
+}
+
+// What a C pointer type points at, without its qualifiers: `const uint32_t *` points at `uint32_t`.
+fn get_pointee_c_type(c_type: &str) -> &str {
+    return c_type
+        .trim_end()
+        .strip_suffix('*')
+        .unwrap_or(c_type)
+        .trim()
+        .trim_start_matches("const ")
+        .trim_end_matches(" const")
+        .trim();
 }
 
 fn get_return_shape(described: &DescribedFunction, surface: &FfiSurface) -> ReturnShape {
@@ -487,6 +552,11 @@ fn get_return_shape(described: &DescribedFunction, surface: &FfiSurface) -> Retu
         _ => {
             if c_ret == "void" {
                 ReturnShape::Void
+            } else if let (Some(scalar), Some(name)) = (get_scalar(c_ret), source_type) {
+                ReturnShape::Enum {
+                    name: get_type_name(name),
+                    scalar,
+                }
             } else if let Some(scalar) = get_scalar(c_ret) {
                 ReturnShape::Scalar(scalar)
             } else if c_ret.ends_with("char *") {
@@ -627,7 +697,13 @@ fn get_value_shape(
         },
         "tagged" => ValueShape::Tagged,
         _ => {
-            if let Some(scalar) = get_scalar(c_type) {
+            if let (Some(scalar), Some(name)) = (get_scalar(c_type), source_type) {
+                // The description names an enum for a scalar carrier no generator lowered.
+                ValueShape::Enum {
+                    name: get_type_name(name),
+                    scalar,
+                }
+            } else if let Some(scalar) = get_scalar(c_type) {
                 ValueShape::Scalar(scalar)
             } else if c_type.contains("(*)") {
                 ValueShape::Untyped
@@ -658,13 +734,19 @@ fn get_value_shape(
                     return (shape, run + 1);
                 }
                 match element {
-                    Element::Scalar(_) | Element::Text if c_type.starts_with("void") => {
+                    Element::Scalar(_) | Element::Enum(_) | Element::Text
+                        if c_type.starts_with("void") =>
+                    {
                         ValueShape::Buffer { element, mutable }
                     }
-                    Element::Scalar(_) | Element::Text if mutable => ValueShape::OutValues {
-                        elements: vec![element],
-                    },
-                    Element::Scalar(_) | Element::Text => ValueShape::Buffer { element, mutable },
+                    Element::Scalar(_) | Element::Enum(_) | Element::Text if mutable => {
+                        ValueShape::OutValues {
+                            elements: vec![element],
+                        }
+                    }
+                    Element::Scalar(_) | Element::Enum(_) | Element::Text => {
+                        ValueShape::Buffer { element, mutable }
+                    }
                     Element::Pointer(None) => ValueShape::Untyped,
                     Element::Pointer(pointee) => ValueShape::Handle { pointee, mutable },
                 }
@@ -692,7 +774,7 @@ fn is_array_base(param: &DescribedParam) -> bool {
     return match get_element(&param.c_type, None) {
         Element::Scalar(_) => param.c_type.starts_with("const ") && param.c_type.ends_with('*'),
         Element::Text => param.c_type.matches('*').count() == 2,
-        Element::Pointer(_) => false,
+        Element::Enum(_) | Element::Pointer(_) => false,
     };
 }
 
@@ -738,6 +820,15 @@ pub fn render_binding_model(model: &BindingModel) -> String {
             c_types.join(",")
         ));
     }
+    for (record, fields) in &model.records {
+        for (field, roles) in fields {
+            let roles: Vec<String> = roles
+                .iter()
+                .map(|(role, symbol)| format!("{role}={symbol}"))
+                .collect();
+            out.push_str(&format!("record\t{record}\t{field}\t{}\n", roles.join(",")));
+        }
+    }
     for (symbol, function) in &model.functions {
         out.push_str(&format!(
             "function\t{symbol}\t{}\t{}\t{}\t{}\n",
@@ -770,6 +861,7 @@ pub fn render_binding_model(model: &BindingModel) -> String {
 fn render_element(element: &Element) -> String {
     return match element {
         Element::Scalar(scalar) => render_scalar(*scalar).to_string(),
+        Element::Enum(name) => format!("enum {name}"),
         Element::Text => "text".to_string(),
         Element::Pointer(pointee) => format!("*{}", pointee.as_deref().unwrap_or("?")),
     };
