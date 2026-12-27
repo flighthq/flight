@@ -44,6 +44,7 @@ mod parse_bindgen_args {
                 ffi_dir: Some(PathBuf::from("ffi")),
                 enums: Some(PathBuf::from("enums.tsv")),
                 namespace: "Flight".into(),
+                module_path: "example.org/flight".into(),
                 help: false,
             }
         );
@@ -132,7 +133,7 @@ mod parse_bindgen_args {
         assert!(!BINDGEN_USAGE.contains("--ffi-names"));
         assert_eq!(
             BINDGEN_TARGETS,
-            ["haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model", "csharp"]
+            ["haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model", "csharp", "go"]
         );
     }
 }

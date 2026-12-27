@@ -8,6 +8,7 @@ pub struct BindgenOptions {
     pub ffi_dir: Option<PathBuf>,
     pub enums: Option<PathBuf>,
     pub namespace: String,
+    pub module_path: String,
     pub help: bool,
 }
 
@@ -22,6 +23,7 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
     let mut ffi_dir: Option<PathBuf> = None;
     let mut enums: Option<PathBuf> = None;
     let mut namespace = None;
+    let mut module_path = None;
     let mut help = false;
     let mut index = 0;
     while index < args.len() {
@@ -43,6 +45,7 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
             "--offsets" => offsets.is_some(),
             "--ffi-dir" => ffi_dir.is_some(),
             "--enums" => enums.is_some(),
+            "--module-path" => module_path.is_some(),
             _ => return Err(format!("unknown argument `{flag}`")),
         };
         if slot_is_set {
@@ -60,6 +63,7 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
             "--out" => out_dir = Some(PathBuf::from(value)),
             "--offsets" => offsets = Some(PathBuf::from(value)),
             "--enums" => enums = Some(PathBuf::from(value)),
+            "--module-path" => module_path = Some(value.clone()),
             _ => ffi_dir = Some(PathBuf::from(value)),
         }
         index += 2;
@@ -91,19 +95,21 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
         ffi_dir,
         enums,
         namespace,
+        module_path: module_path.unwrap_or_else(|| "example.org/flight".into()),
         help,
     });
 }
 
-pub const BINDGEN_TARGETS: &[&str] = &["haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model", "csharp"];
+pub const BINDGEN_TARGETS: &[&str] = &["haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model", "csharp", "go"];
 
 pub const BINDGEN_USAGE: &str = "\
 usage: flight-bindgen [--target <target>] [--out <dir>] [--offsets <offsets.json>] [--ffi-dir <dir>]
                       [--enums <enums.tsv>] [--namespace <name>]
 
-  --target   haxe-hl (default), haxe-cpp, haxe-js, haxe (all three), csharp, or model (the
+  --target   haxe-hl (default), haxe-cpp, haxe-js, haxe (all three), csharp, go, or model (the
              language-neutral binding model every target reads, as flight_binding_model.tsv;
              needs --ffi-dir)
+  --module-path  Go module path (default example.org/flight)
   --out      output directory (default: generated/<target>)
   --offsets  struct layout JSON emitted by flight-offsets
   --ffi-dir  flight-ffi build output holding flight_ffi.h and flight_hl.c; native externs are

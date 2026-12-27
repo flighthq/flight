@@ -9,6 +9,7 @@ mod direct_f64_field;
 mod direct_string_field;
 mod dispatch;
 mod ffi_surface;
+mod go;
 mod haxe_common;
 mod haxe_cpp;
 mod haxe_hl;
@@ -69,7 +70,7 @@ fn main() {
     let offsets_path = options.offsets.clone();
     let ffi_dir = options.ffi_dir.clone();
 
-    if matches!(target, "model" | "csharp") {
+    if matches!(target, "model" | "csharp" | "go") {
         write_binding_model(&options);
         return;
     }
@@ -1160,6 +1161,11 @@ fn write_binding_model(options: &cli::BindgenOptions) {
                 .unwrap_or_else(|error| panic!("{}: {error}", path.display()))
         });
     let model = binding_model::build_binding_model(&surface, &enums);
+    if options.target == "go" {
+        let header = std::fs::read_to_string(ffi_dir.join("flight_ffi.h")).unwrap();
+        go::generate(options, &model, &header);
+        return;
+    }
     std::fs::create_dir_all(&options.out_dir).unwrap();
     let header = std::fs::read_to_string(ffi_dir.join("flight_ffi.h")).unwrap();
     if options.target == "csharp" {
