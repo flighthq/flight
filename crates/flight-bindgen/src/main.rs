@@ -1,5 +1,6 @@
 mod binding_model;
 mod byte_result;
+mod c_layout;
 mod c_surface;
 mod cli;
 mod described_extern;
@@ -1156,6 +1157,12 @@ fn write_binding_model(options: &cli::BindgenOptions) {
         });
     let model = binding_model::build_binding_model(&surface, &enums);
     std::fs::create_dir_all(&options.out_dir).unwrap();
+    let header = std::fs::read_to_string(ffi_dir.join("flight_ffi.h")).unwrap();
+    std::fs::write(
+        options.out_dir.join("flight_layout.c"),
+        c_layout::probe(&c_layout::parse(&header)),
+    )
+    .unwrap();
     let path = options.out_dir.join(binding_model::BINDING_MODEL_FILE);
     std::fs::write(&path, binding_model::render_binding_model(&model)).unwrap();
     let values: usize = model.functions.values().map(|f| f.values.len()).sum();
