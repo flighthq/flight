@@ -643,7 +643,7 @@ fn get_value_shape(
     let c_type = first.c_type.as_str();
     let mutable = !c_type.starts_with("const ");
     let shape = match first.lowering.as_str() {
-        "value" => get_scalar(c_type).map_or(ValueShape::Untyped, ValueShape::Scalar),
+        "value" if get_scalar(c_type).is_none() => ValueShape::Untyped,
         "enum" => ValueShape::Enum {
             name: source_type.map(get_type_name).unwrap_or_default(),
             scalar: get_scalar(c_type).unwrap_or(Scalar::U32),
