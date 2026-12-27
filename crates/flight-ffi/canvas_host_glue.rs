@@ -143,7 +143,8 @@ pub unsafe extern "C" fn flight_read_native_canvas_surface_pixels(
         return false;
     };
     return std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let surface = unsafe { &*surface.cast::<flight_sdk::Ref<flight_sdk::CanvasSurface>>() };
+        // Keep the erased input cast visible to the shared C surface description.
+        let surface = unsafe { &*(surface as *const flight_sdk::Ref<flight_sdk::CanvasSurface>) };
         let erased: flight_sdk::SurfaceRef = surface.clone();
         let mut pixels = Vec::new();
         let Some((surface_width, surface_height)) =
