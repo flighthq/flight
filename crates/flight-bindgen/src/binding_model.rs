@@ -179,6 +179,11 @@ pub enum ValueShape {
     OutValues {
         elements: Vec<Element>,
     },
+    /// A caller-allocated array of exactly `len` elements the call fills.
+    OutArray {
+        element: Element,
+        len: usize,
+    },
     /// Where the call writes the length of the borrowed array it returns.
     OutLength,
     /// A boxed value whose ownership the call takes.
@@ -324,6 +329,17 @@ pub fn build_binding_model(
     return model;
 }
 
+// What one pointer C type points at: a scalar, a string, or the type the description names. A
+// `void *` the description types as a scalar is that scalar's buffer.
+// A fixed-length Rust array type, `[T; N]`, as its element type and length.
+fn get_array_type(source_type: &str) -> Option<(&str, usize)> {
+    let (element, len) = source_type
+        .strip_prefix('[')?
+        .strip_suffix(']')?
+        .rsplit_once(';')?;
+    return Some((element.trim(), len.trim().parse().ok()?));
+}
+
 pub(crate) fn get_callback_signature(c_type: &str) -> Option<CallbackSignature> {
     let (ret, tail) = c_type.split_once("(*)")?;
     let params = tail.trim().strip_prefix('(')?.strip_suffix(')')?;
@@ -363,8 +379,6 @@ pub fn get_callback_signatures(model: &BindingModel) -> CallbackSignatures {
     return signatures;
 }
 
-// What one pointer C type points at: a scalar, a string, or the type the description names. A
-// `void *` the description types as a scalar is that scalar's buffer.
 fn get_element(c_type: &str, source_type: Option<&str>) -> Element {
     if let Some(scalar) = source_type.and_then(get_rust_scalar) {
         return Element::Scalar(scalar);
@@ -488,15 +502,6 @@ fn get_pointee(c_type: &str, source_type: Option<&str>) -> Option<String> {
     return base.starts_with("Flight").then(|| base.to_string());
 }
 
-// The record a handle type reaches: a shared handle (`Ref<T>`) reaches `T`.
-fn get_record_name(handle: &str) -> String {
-    return handle
-        .strip_prefix("Ref<")
-        .and_then(|inner| inner.strip_suffix('>'))
-        .unwrap_or(handle)
-        .to_string();
-}
-
 // What a C pointer type points at, without its qualifiers: `const uint32_t *` points at `uint32_t`.
 fn get_pointee_c_type(c_type: &str) -> &str {
     return c_type
@@ -507,6 +512,15 @@ fn get_pointee_c_type(c_type: &str) -> &str {
         .trim_start_matches("const ")
         .trim_end_matches(" const")
         .trim();
+}
+
+// The record a handle type reaches: a shared handle (`Ref<T>`) reaches `T`.
+fn get_record_name(handle: &str) -> String {
+    return handle
+        .strip_prefix("Ref<")
+        .and_then(|inner| inner.strip_suffix('>'))
+        .unwrap_or(handle)
+        .to_string();
 }
 
 fn get_return_shape(described: &DescribedFunction, surface: &FfiSurface) -> ReturnShape {
@@ -687,7 +701,14 @@ fn get_value_shape(
                 None => ValueShape::Untyped,
             }
         }
-        "out-values" | "out-array" => ValueShape::OutValues {
+        "out-array" => match source_type.and_then(get_array_type) {
+            Some((element, len)) => ValueShape::OutArray {
+                element: Element::Pointer(Some(get_type_name(element))),
+                len,
+            },
+            None => ValueShape::Untyped,
+        },
+        "out-values" => ValueShape::OutValues {
             elements: group
                 .iter()
                 .map(|param| get_element(&param.c_type, param.source_type.as_deref()))
@@ -987,6 +1008,9 @@ fn render_value_shape(shape: &ValueShape) -> String {
                 .collect::<Vec<_>>()
                 .join(",")
         ),
+        ValueShape::OutArray { element, len } => {
+            format!("out-array {} {len}", render_element(element))
+        }
         ValueShape::OutLength => "out-length".to_string(),
         ValueShape::Taken { pointee } => format!("taken {}", optional(pointee)),
         ValueShape::VTable { c_type } => format!("vtable {c_type}"),

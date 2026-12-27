@@ -57,6 +57,9 @@ field\tflight_set_node_blend\tblend\tset\n\
 function\tflight_set_node_face\t-\tbool\tvalue\t-\t-\t-\n\
 param\tflight_set_node_face\t0\tface\tint32_t\thandle\tface\tgenerator\tStencilFace\n\
 param\tflight_set_node_face\t1\tcompare\tint32_t\thandle\tcompare\tgenerator\t-\n\
+function\tflight_split_node\t-\tvoid\tout-array\tflight_free_node\towned-output\t-\n\
+param\tflight_split_node\t0\tsource\tvoid *\thandle\tsource\tgenerator\tflight_sdk::Ref<flight_sdk::Node>\n\
+param\tflight_split_node\t1\tout_values\tvoid * *\tout-array\treturn\tgenerator\t[flight_sdk::Ref<flight_sdk::Node>; 4]\n\
 function\tflight_get_node_mode\t-\tuint32_t\tenum\t-\t-\tBlendMode\n\
 param\tflight_get_node_mode\t0\tnode\tvoid *\thandle\tnode\tgenerator\tflight_sdk::Ref<flight_sdk::Node>\n";
 
@@ -329,6 +332,21 @@ mod build_binding_model {
                 ),
                 ("compare".to_string(), ValueShape::Scalar(Scalar::I32)),
             ]
+        );
+    }
+
+    #[test]
+    fn sizes_a_fixed_length_out_array_from_its_described_type() {
+        let model = get_model();
+        assert_eq!(
+            get_shapes(&model, "flight_split_node")[1],
+            (
+                "return".to_string(),
+                ValueShape::OutArray {
+                    element: Element::Pointer(Some("Ref<Node>".to_string())),
+                    len: 4,
+                },
+            )
         );
     }
 
