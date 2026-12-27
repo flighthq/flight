@@ -127,6 +127,7 @@ which is why they are not in the map.
 - [First-use feedback](first-use-feedback.md) — approved work from the first outside game built on 0.7.0: one colour convention, line style signature, web pointer mapping, shipped API index.
 - [Rust and TypeScript parity gate](rust-ts-parity-gate.md) — approved work: a per-package parity report, a CI ratchet on new differences, and a check that generated packages are current.
 - [Nine-slice paint mapping](nine-slice-paint.md) — approved work: paint is mapped piecewise through registered handlers on the one mapping call; geometry-only callers link none of it.
+- [Add-on seam](addon-seam.md) — approved work, and the rule that Rust crates compose at build time while binaries compose at the C boundary. Before letting anything outside the repository build on the C library crate, or making one of its helpers public.
 - [C# and Go bindings](bindings-csharp-go.md) — approved work: two more binding generator outputs from a language-neutral model of the C surface, with scenario proofs in each language. Before adding a binding target or classifying C surface shapes inside one target.
 - [Release validation](release-validation.md) — approved work: a third CI tier that gates only tagged releases, holding the C SDK archive and Haxe binding checks, run nightly and on demand.
 - [the class layer, `@flighthq/oop`](oop-package.md) — approved scope (2026-12-14): a generated TypeScript class barrel over the free functions, in its own package; where classes stand relative to Rust, the C surface and the functional API.
