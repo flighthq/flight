@@ -42,18 +42,18 @@ param\tflight_set_node_layers\t6\tcapacity\tsize_t\tdirect\t-\tcarrier\t-\n\
 param\tflight_set_node_layers\t7\tmatrix\tvoid *\tdirect\t-\tcarrier\tf32\n\
 function\tflight_has_node_depth\t-\tbool\tdirect\t-\t-\t-\n\
 param\tflight_has_node_depth\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
-field\tflight_has_node_depth\tdepth\thas\n\
+field\tflight_has_node_depth\tdepth\thas\tOption<i32>\n\
 function\tflight_clear_node_depth\t-\tbool\tdirect\t-\t-\t-\n\
 param\tflight_clear_node_depth\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
-field\tflight_clear_node_depth\tdepth\tclear\n\
+field\tflight_clear_node_depth\tdepth\tclear\tOption<i32>\n\
 function\tflight_get_node_blend\t-\tbool\tdirect\t-\t-\t-\n\
 param\tflight_get_node_blend\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
 param\tflight_get_node_blend\t1\tout\tuint32_t *\tdirect\t-\tcarrier\tBlendMode\n\
-field\tflight_get_node_blend\tblend\tget\n\
+field\tflight_get_node_blend\tblend\tget\tBlendMode\n\
 function\tflight_set_node_blend\t-\tbool\tdirect\t-\t-\t-\n\
 param\tflight_set_node_blend\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
 param\tflight_set_node_blend\t1\tpresent\tuint32_t\tdirect\t-\tcarrier\tBlendMode\n\
-field\tflight_set_node_blend\tblend\tset\n\
+field\tflight_set_node_blend\tblend\tset\tBlendMode\n\
 function\tflight_set_node_face\t-\tbool\tvalue\t-\t-\t-\n\
 param\tflight_set_node_face\t0\tface\tint32_t\thandle\tface\tgenerator\tStencilFace\n\
 param\tflight_set_node_face\t1\tcompare\tint32_t\thandle\tcompare\tgenerator\t-\n\
@@ -295,6 +295,7 @@ mod build_binding_model {
                 record: Some("Ref<Node>".to_string()),
                 field: "depth".to_string(),
                 role: "has".to_string(),
+                ty: Some("Option<i32>".to_string()),
             })
         );
     }
@@ -396,6 +397,19 @@ mod get_owned_return_frees {
         // flight_measure_node's free releases its outputs.
         assert!(!frees.contains_key("flight_measure_node"));
         assert_eq!(frees.len(), 2);
+    }
+}
+
+mod get_record_fields {
+    use super::*;
+
+    #[test]
+    fn gives_each_described_field_its_declared_type() {
+        let records = get_record_fields(&get_model());
+        assert_eq!(records["Node"]["depth"], "Option<i32>");
+        assert_eq!(records["Node"]["blend"], "BlendMode");
+        // A field whose type the description does not state is left out.
+        assert_eq!(records["Node"].len(), 2);
     }
 }
 

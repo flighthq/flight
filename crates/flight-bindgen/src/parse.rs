@@ -1676,13 +1676,6 @@ pub fn collect_pub_structs(src_dir: &Path) -> Vec<ParsedStruct> {
     structs
 }
 
-/// Collects every public source struct from library modules while retaining only direct scalar
-/// fields. Unlike `collect_pub_structs`, this inventory does not require a root re-export: native
-/// field-family passes use the generated ABI surface to decide which owners are reachable.
-pub fn collect_pub_scalar_structs(src_dir: &Path) -> Vec<ParsedStruct> {
-    return collect_pub_structs_with_parser(src_dir, parse_pub_structs);
-}
-
 /// Collects public source structs while retaining only fields whose source type is one of the scalar
 /// `Option<T>` carriers supported by flight-ffi's generated has/clear/get/set accessors. The main
 /// struct scan intentionally keeps only direct scalars, so this separate inventory avoids changing
@@ -1713,13 +1706,6 @@ pub fn collect_pub_named_structs(src_dir: &Path) -> Vec<ParsedStruct> {
 /// owners are reachable; a root-lane Rust re-export is not required for a generated C owner.
 pub fn collect_pub_optional_string_structs(src_dir: &Path) -> Vec<ParsedStruct> {
     return collect_pub_structs_with_parser(src_dir, parse_pub_optional_string_structs);
-}
-
-/// Collects public source structs while retaining only required owned `String` fields. Their native
-/// getters return owned UTF-8 copies and their setters borrow UTF-8 only for the call, so bindgen
-/// verifies the ownership contract before exposing a native Haxe property.
-pub fn collect_pub_string_structs(src_dir: &Path) -> Vec<ParsedStruct> {
-    return collect_pub_structs_with_parser(src_dir, parse_pub_string_structs);
 }
 
 /// Collects public source structs while retaining named `Vec<Record>` fields. Native record-list
@@ -2087,10 +2073,6 @@ pub fn parse_pub_fns(content: &str, out: &mut Vec<ParsedFn>) {
     }
 }
 
-pub fn parse_pub_structs(content: &str, out: &mut Vec<ParsedStruct>) {
-    parse_pub_structs_with(content, out, parse_struct_field);
-}
-
 fn parse_exported_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, |line| {
         parse_struct_field(line).or_else(|| parse_string_struct_field(line))
@@ -2111,10 +2093,6 @@ pub fn parse_pub_named_structs(content: &str, out: &mut Vec<ParsedStruct>) {
 
 pub fn parse_pub_optional_string_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, parse_optional_string_struct_field);
-}
-
-pub fn parse_pub_string_structs(content: &str, out: &mut Vec<ParsedStruct>) {
-    parse_pub_structs_with(content, out, parse_string_struct_field);
 }
 
 pub fn parse_pub_record_list_structs(content: &str, out: &mut Vec<ParsedStruct>) {
@@ -3145,28 +3123,6 @@ pub fn hidden() {}
                 .map(|field| (field.name.as_str(), field.ty.as_str()))
                 .collect::<Vec<_>>(),
             [("label", "Option<String>")]
-        );
-    }
-    #[test]
-    fn string_struct_scan_keeps_only_required_owned_public_strings() {
-        let mut structs = Vec::new();
-        parse_pub_string_structs(
-            "pub struct Options {\n\
-             pub label: String,\n\
-             pub borrowed: &'static str,\n\
-             pub optional: Option<String>,\n\
-             private_name: String,\n\
-             }",
-            &mut structs,
-        );
-        assert_eq!(structs.len(), 1);
-        assert_eq!(
-            structs[0]
-                .fields
-                .iter()
-                .map(|field| (field.name.as_str(), field.ty.as_str()))
-                .collect::<Vec<_>>(),
-            [("label", "String")]
         );
     }
     #[test]

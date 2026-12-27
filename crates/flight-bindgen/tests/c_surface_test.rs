@@ -10,7 +10,7 @@ function\tflight_free_x\tFLIGHT_HOST_SDL\tvoid *\towned-handle\tflight_free_y\to
 function\tflight_pair_x\t-\tvoid\tvoid\t-\t-\t-\n\
 param\tflight_pair_x\t0\tnode\tFlightNode *\tdirect\t-\tcarrier\t-\n\
 param\tflight_pair_x\t1\tvalue\tbool\tdirect\t-\tcarrier\t-\n\
-field\tflight_pair_x\tvalue\tset\n";
+field\tflight_pair_x\tvalue\tset\tbool\n";
 
 mod build_fixture_surface {
     use super::*;
@@ -124,7 +124,7 @@ mod parse_c_surface {
             ("value", "set")
         );
         assert_eq!(surface["flight_connect_x"].field, None);
-        let twice = format!("{SURFACE}field\tflight_pair_x\tvalue\tget\n");
+        let twice = format!("{SURFACE}field\tflight_pair_x\tvalue\tget\t-\n");
         assert!(parse_c_surface(&twice).is_err());
     }
 

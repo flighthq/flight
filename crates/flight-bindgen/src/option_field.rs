@@ -9,8 +9,8 @@ use crate::haxe_common::{
     write_if_changed,
 };
 use crate::parse::{
-    ParsedStruct, collect_pub_optional_scalar_structs, get_sdk_scan_crate_names, to_camel_case,
-    to_pascal_case,
+    ParsedStruct, StructField, collect_pub_optional_scalar_structs, get_sdk_scan_crate_names,
+    to_camel_case, to_pascal_case,
 };
 use crate::raw_extern::declared_native_symbols;
 
@@ -236,6 +236,21 @@ pub fn enforce_optional_scalar_fields(
     result.bound.sort();
     result.errors.sort();
     return result;
+}
+
+/// Every record the binding model describes, as its fields with accessors and their declared types:
+/// the field families' input, read from the C surface description rather than Rust source.
+pub fn collect_model_structs(model: &crate::binding_model::BindingModel) -> Vec<ParsedStruct> {
+    return crate::binding_model::get_record_fields(model)
+        .into_iter()
+        .map(|(name, fields)| ParsedStruct {
+            name,
+            fields: fields
+                .into_iter()
+                .map(|(name, ty)| StructField { name, ty })
+                .collect(),
+        })
+        .collect();
 }
 
 pub fn collect_optional_scalar_structs(crates_dir: &Path) -> Vec<ParsedStruct> {

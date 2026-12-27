@@ -6,9 +6,7 @@ use std::path::Path;
 use crate::ffi_surface::{BindgenFields, FfiSignature, FfiSurface};
 use crate::haxe_common::{scalar_to_haxe, to_snake_case, write_if_changed};
 use crate::option_field::NativeOptionTarget;
-use crate::parse::{
-    CrateExports, ParsedStruct, collect_pub_scalar_structs, get_all_scan_crate_names, to_camel_case,
-};
+use crate::parse::{CrateExports, ParsedStruct, to_camel_case};
 use crate::raw_extern::declared_native_symbols;
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -199,17 +197,6 @@ pub fn enforce_direct_f64_fields(
     }
     result.errors.sort();
     return result;
-}
-
-pub fn collect_direct_f64_structs(crates_dir: &Path) -> Vec<ParsedStruct> {
-    let mut structs = Vec::new();
-    for crate_name in get_all_scan_crate_names() {
-        structs.extend(collect_pub_scalar_structs(
-            &crates_dir.join(crate_name).join("src"),
-        ));
-    }
-    structs.sort_by(|left, right| left.name.cmp(&right.name));
-    return structs;
 }
 
 fn render_ffi_class(owner: &str, fields: &[&DirectF64Field], target: NativeOptionTarget) -> String {
@@ -505,18 +492,5 @@ mod tests {
                 symbol_suffix: "clip_region_rect_x".to_string(),
             }]
         );
-    }
-
-    #[test]
-    fn production_source_inventory_contains_physics_mass_data() {
-        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let structs = collect_direct_f64_structs(crates_dir);
-        assert!(structs.iter().any(|structure| {
-            structure.name == "Physics3DMassData"
-                && structure
-                    .fields
-                    .iter()
-                    .any(|field| field.name == "mass" && field.ty == "f64")
-        }));
     }
 }

@@ -33,6 +33,8 @@ pub struct DescribedField {
     pub field: String,
     /// `get`, `set`, `has`, `clear`, `len`, `at` or `at-mut`.
     pub role: String,
+    /// The field's declared Rust type, when the generator states it.
+    pub ty: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -193,7 +195,7 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                     source_type: optional(source_type),
                 });
             }
-            ["field", function, field, role] => {
+            ["field", function, field, role, ty] => {
                 let Some(described) = functions.get_mut(*function) else {
                     return Err(format!(
                         "line {line_number}: {function} has no function row"
@@ -202,6 +204,7 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                 let previous = described.field.replace(DescribedField {
                     field: field.to_string(),
                     role: role.to_string(),
+                    ty: optional(ty),
                 });
                 if previous.is_some() {
                     return Err(format!(

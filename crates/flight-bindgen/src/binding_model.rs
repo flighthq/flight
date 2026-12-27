@@ -51,6 +51,8 @@ pub struct FieldAccess {
     pub field: String,
     /// `get`, `set`, `has`, `clear`, `len`, `at` or `at-mut`.
     pub role: String,
+    /// The field's declared Rust type, when the description states it.
+    pub ty: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -244,6 +246,29 @@ pub struct ModelHandle {
     pub c_types: BTreeSet<String>,
 }
 
+/// Every record's fields that have accessors, with each field's declared Rust type, by record then
+/// field: the records as the description shows them, read from no Rust source.
+pub fn get_record_fields(model: &BindingModel) -> BTreeMap<String, BTreeMap<String, String>> {
+    let mut records: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    for function in model.functions.values() {
+        let Some(FieldAccess {
+            record: Some(record),
+            field,
+            ty: Some(ty),
+            ..
+        }) = &function.field
+        else {
+            continue;
+        };
+        records
+            .entry(get_record_name(record))
+            .or_default()
+            .entry(field.clone())
+            .or_insert_with(|| ty.clone());
+    }
+    return records;
+}
+
 /// The model of `surface`, with `enums` as the enum table flight-offsets prints.
 pub fn build_binding_model(
     surface: &FfiSurface,
@@ -256,6 +281,7 @@ pub fn build_binding_model(
             record: Some(record),
             field,
             role,
+            ..
         }) = &function.field
         {
             model
@@ -469,6 +495,7 @@ fn get_model_function(described: &DescribedFunction, surface: &FfiSurface) -> Mo
                 .and_then(|param| get_pointee(&param.c_type, param.source_type.as_deref())),
             field: field.field.clone(),
             role: field.role.clone(),
+            ty: field.ty.clone(),
         }),
     };
 }

@@ -9,9 +9,7 @@ use crate::native_string::{
     borrowed_string_type, generate_native_string_ffi, owned_string_type, verify_native_string_ffi,
 };
 use crate::option_field::NativeOptionTarget;
-use crate::parse::{
-    ParsedStruct, collect_pub_string_structs, get_all_scan_crate_names, to_camel_case,
-};
+use crate::parse::{ParsedStruct, to_camel_case};
 use crate::raw_extern::declared_native_symbols;
 
 // A required `String` field has an asymmetric native contract: get returns an owned UTF-8 copy
@@ -130,17 +128,6 @@ pub fn enforce_direct_string_fields(
     result.bound.sort();
     result.errors.sort();
     return result;
-}
-
-pub fn collect_direct_string_structs(crates_dir: &Path) -> Vec<ParsedStruct> {
-    let mut structs = Vec::new();
-    for crate_name in get_all_scan_crate_names() {
-        structs.extend(collect_pub_string_structs(
-            &crates_dir.join(crate_name).join("src"),
-        ));
-    }
-    structs.sort_by(|left, right| left.name.cmp(&right.name));
-    return structs;
 }
 
 fn render_ffi_class(
@@ -453,18 +440,5 @@ mod tests {
             1,
             "{cpp}"
         );
-    }
-
-    #[test]
-    fn production_source_inventory_contains_asset_descriptor_text() {
-        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let structs = collect_direct_string_structs(crates_dir);
-        assert!(structs.iter().any(|structure| {
-            structure.name == "AssetDescriptor"
-                && structure
-                    .fields
-                    .iter()
-                    .any(|field| field.name == "id" && field.ty == "String")
-        }));
     }
 }

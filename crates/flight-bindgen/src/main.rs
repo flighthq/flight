@@ -240,12 +240,18 @@ fn main() {
             record_list::NATIVE_RECORD_LIST_ELEMENTS.len()
         );
     }
-    let optional_scalar_structs = option_field::collect_optional_scalar_structs(&crates_dir);
+    // The records the field families bind, as the C surface description shows them.
+    let model_structs = model
+        .as_ref()
+        .map(option_field::collect_model_structs)
+        .unwrap_or_default();
     let optional_scalar_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
         Some(surface) => {
-            let fields =
-                option_field::enforce_optional_scalar_fields(&optional_scalar_structs, surface);
+            let fields = option_field::enforce_optional_scalar_fields(
+                &option_field::collect_optional_scalar_structs(&crates_dir),
+                surface,
+            );
             if !fields.errors.is_empty() {
                 for error in &fields.errors {
                     eprintln!("optional scalar fields: {error}");
@@ -317,12 +323,11 @@ fn main() {
             direct_enum_fields.len()
         );
     }
-    let direct_f64_structs = direct_f64_field::collect_direct_f64_structs(&crates_dir);
     let direct_f64_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
         Some(surface) => {
             let fields = direct_f64_field::enforce_direct_f64_fields(
-                &direct_f64_structs,
+                &model_structs,
                 &exports,
                 surface,
                 &bindgen_fields,
@@ -346,12 +351,11 @@ fn main() {
             direct_f64_fields.len()
         );
     }
-    let direct_string_structs = direct_string_field::collect_direct_string_structs(&crates_dir);
     let direct_string_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
         Some(surface) => {
             let fields = direct_string_field::enforce_direct_string_fields(
-                &direct_string_structs,
+                &model_structs,
                 surface,
                 &owned_return_frees,
             );
@@ -374,12 +378,11 @@ fn main() {
             direct_string_fields.len()
         );
     }
-    let optional_string_structs = option_string_field::collect_optional_string_structs(&crates_dir);
     let optional_string_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
         Some(surface) => {
             let fields = option_string_field::enforce_optional_string_fields(
-                &optional_string_structs,
+                &option_string_field::collect_optional_string_structs(&crates_dir),
                 surface,
             );
             if !fields.errors.is_empty() {
