@@ -8,10 +8,7 @@ use crate::haxe_common::{
     NATIVE_ONLY_FACADE_MARKER, native_only_type_facade, scalar_to_haxe, to_snake_case,
     write_if_changed,
 };
-use crate::parse::{
-    ParsedStruct, StructField, collect_pub_optional_scalar_structs, get_sdk_scan_crate_names,
-    to_camel_case, to_pascal_case,
-};
+use crate::parse::{ParsedStruct, StructField, to_camel_case, to_pascal_case};
 use crate::raw_extern::declared_native_symbols;
 
 // A generated `Option<scalar>` record field crosses through an exact four-operation family:
@@ -238,10 +235,14 @@ pub fn enforce_optional_scalar_fields(
     return result;
 }
 
-/// Every record the binding model describes, as its fields with accessors and their declared types:
-/// the field families' input, read from the C surface description rather than Rust source.
-pub fn collect_model_structs(model: &crate::binding_model::BindingModel) -> Vec<ParsedStruct> {
-    return crate::binding_model::get_record_fields(model)
+/// Every record the binding model describes that one of `origins` declares, as its fields with
+/// accessors and their declared types: the field families' input, read from the C surface
+/// description rather than Rust source.
+pub fn collect_model_structs(
+    model: &crate::binding_model::BindingModel,
+    origins: &[&str],
+) -> Vec<ParsedStruct> {
+    return crate::binding_model::get_record_fields(model, Some(origins))
         .into_iter()
         .map(|(name, fields)| ParsedStruct {
             name,
@@ -251,24 +252,6 @@ pub fn collect_model_structs(model: &crate::binding_model::BindingModel) -> Vec<
                 .collect(),
         })
         .collect();
-}
-
-pub fn collect_optional_scalar_structs(crates_dir: &Path) -> Vec<ParsedStruct> {
-    return collect_optional_scalar_structs_from_crates(crates_dir, &get_sdk_scan_crate_names());
-}
-
-fn collect_optional_scalar_structs_from_crates(
-    crates_dir: &Path,
-    crate_names: &[&str],
-) -> Vec<ParsedStruct> {
-    let mut structs = BTreeMap::new();
-    for crate_name in crate_names {
-        let source_dir = crates_dir.join(crate_name).join("src");
-        for structure in collect_pub_optional_scalar_structs(&source_dir) {
-            structs.entry(structure.name.clone()).or_insert(structure);
-        }
-    }
-    structs.into_values().collect()
 }
 
 fn render_native_option_owner(owner: &str, target: NativeOptionTarget) -> String {
@@ -562,28 +545,6 @@ mod tests {
             )
             .is_err()
         );
-    }
-
-    #[test]
-    fn collects_public_owners_that_no_function_mentions_or_root_exports() {
-        let crates_dir = std::env::temp_dir().join(format!(
-            "flight-bindgen-option-scalar-owners-{}",
-            std::process::id()
-        ));
-        let source_dir = crates_dir.join("flight-fixture").join("src");
-        let _ = fs::remove_dir_all(&crates_dir);
-        fs::create_dir_all(&source_dir).unwrap();
-        fs::write(source_dir.join("lib.rs"), "mod owner_test_helper;\n").unwrap();
-        fs::write(
-            source_dir.join("owner_test_helper.rs"),
-            "pub struct UnmentionedOptions {\n    pub amount: Option<f32>,\n}\n",
-        )
-        .unwrap();
-        let structs = collect_optional_scalar_structs_from_crates(&crates_dir, &["flight-fixture"]);
-
-        assert_eq!(structs.len(), 1);
-        assert_eq!(structs[0].name, "UnmentionedOptions");
-        fs::remove_dir_all(&crates_dir).unwrap();
     }
 
     #[test]

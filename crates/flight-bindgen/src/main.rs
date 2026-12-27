@@ -241,17 +241,21 @@ fn main() {
         );
     }
     // The records the field families bind, as the C surface description shows them.
-    let model_structs = model
-        .as_ref()
-        .map(option_field::collect_model_structs)
-        .unwrap_or_default();
+    // The optional-scalar and optional-string families have always covered the SDK crates; the
+    // direct field families every scanned crate. Record provenance in the description keeps each
+    // scope explicit; the model itself describes every record.
+    let model_structs = |origins: Vec<&str>| -> Vec<parse::ParsedStruct> {
+        return model
+            .as_ref()
+            .map(|model| option_field::collect_model_structs(model, &origins))
+            .unwrap_or_default();
+    };
+    let sdk_structs = model_structs(parse::get_sdk_scan_crate_names());
+    let all_structs = model_structs(parse::get_all_scan_crate_names());
     let optional_scalar_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
         Some(surface) => {
-            let fields = option_field::enforce_optional_scalar_fields(
-                &option_field::collect_optional_scalar_structs(&crates_dir),
-                surface,
-            );
+            let fields = option_field::enforce_optional_scalar_fields(&sdk_structs, surface);
             if !fields.errors.is_empty() {
                 for error in &fields.errors {
                     eprintln!("optional scalar fields: {error}");
@@ -327,7 +331,7 @@ fn main() {
         None => Vec::new(),
         Some(surface) => {
             let fields = direct_f64_field::enforce_direct_f64_fields(
-                &model_structs,
+                &all_structs,
                 &exports,
                 surface,
                 &bindgen_fields,
@@ -355,7 +359,7 @@ fn main() {
         None => Vec::new(),
         Some(surface) => {
             let fields = direct_string_field::enforce_direct_string_fields(
-                &model_structs,
+                &all_structs,
                 surface,
                 &owned_return_frees,
             );
@@ -381,10 +385,7 @@ fn main() {
     let optional_string_fields = match ffi_surface.as_ref() {
         None => Vec::new(),
         Some(surface) => {
-            let fields = option_string_field::enforce_optional_string_fields(
-                &option_string_field::collect_optional_string_structs(&crates_dir),
-                surface,
-            );
+            let fields = option_string_field::enforce_optional_string_fields(&sdk_structs, surface);
             if !fields.errors.is_empty() {
                 for error in &fields.errors {
                     eprintln!("optional string fields: {error}");

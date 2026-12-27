@@ -35,6 +35,8 @@ pub struct DescribedField {
     pub role: String,
     /// The field's declared Rust type, when the generator states it.
     pub ty: Option<String>,
+    /// The crate that declares the record, when the generator states it.
+    pub origin: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -195,7 +197,7 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                     source_type: optional(source_type),
                 });
             }
-            ["field", function, field, role, ty] => {
+            ["field", function, field, role, ty, origin] => {
                 let Some(described) = functions.get_mut(*function) else {
                     return Err(format!(
                         "line {line_number}: {function} has no function row"
@@ -205,6 +207,7 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                     field: field.to_string(),
                     role: role.to_string(),
                     ty: optional(ty),
+                    origin: optional(origin),
                 });
                 if previous.is_some() {
                     return Err(format!(

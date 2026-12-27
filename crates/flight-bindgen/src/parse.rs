@@ -1676,15 +1676,6 @@ pub fn collect_pub_structs(src_dir: &Path) -> Vec<ParsedStruct> {
     structs
 }
 
-/// Collects public source structs while retaining only fields whose source type is one of the scalar
-/// `Option<T>` carriers supported by flight-ffi's generated has/clear/get/set accessors. The main
-/// struct scan intentionally keeps only direct scalars, so this separate inventory avoids changing
-/// the established field lowering for every backend. The exact native surface later decides which
-/// owners are reachable; a root-lane Rust re-export is not required for a generated C owner.
-pub fn collect_pub_optional_scalar_structs(src_dir: &Path) -> Vec<ParsedStruct> {
-    return collect_pub_structs_with_parser(src_dir, parse_pub_optional_scalar_structs);
-}
-
 /// Collects public source structs while retaining every public `Option<T>` field. Consumers that
 /// start from an ABI carrier (rather than a Rust type) use this broad inventory so the source type
 /// can prove what that carrier means; an unrecognized or ambiguous `T` must not be guessed from the
@@ -1698,14 +1689,6 @@ pub fn collect_pub_optional_structs(src_dir: &Path) -> Vec<ParsedStruct> {
 /// wrapper, collection and reference types are deliberately excluded from this inventory.
 pub fn collect_pub_named_structs(src_dir: &Path) -> Vec<ParsedStruct> {
     return collect_pub_structs_with_parser(src_dir, parse_pub_named_structs);
-}
-
-/// Collects public source structs while retaining only public `Option<String>` fields. String getters
-/// return owned UTF-8 copies while setters borrow UTF-8 for the duration of the call, so bindgen
-/// handles them separately from scalar references. The exact native surface later decides which
-/// owners are reachable; a root-lane Rust re-export is not required for a generated C owner.
-pub fn collect_pub_optional_string_structs(src_dir: &Path) -> Vec<ParsedStruct> {
-    return collect_pub_structs_with_parser(src_dir, parse_pub_optional_string_structs);
 }
 
 /// Collects public source structs while retaining named `Vec<Record>` fields. Native record-list
@@ -2079,20 +2062,12 @@ fn parse_exported_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     });
 }
 
-pub fn parse_pub_optional_scalar_structs(content: &str, out: &mut Vec<ParsedStruct>) {
-    parse_pub_structs_with(content, out, parse_optional_scalar_struct_field);
-}
-
 pub fn parse_pub_optional_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, parse_optional_struct_field);
 }
 
 pub fn parse_pub_named_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, parse_named_struct_field);
-}
-
-pub fn parse_pub_optional_string_structs(content: &str, out: &mut Vec<ParsedStruct>) {
-    parse_pub_structs_with(content, out, parse_optional_string_struct_field);
 }
 
 pub fn parse_pub_record_list_structs(content: &str, out: &mut Vec<ParsedStruct>) {
@@ -2365,23 +2340,6 @@ fn parse_struct_field(line: &str) -> Option<StructField> {
     Some(StructField { name, ty })
 }
 
-fn parse_optional_scalar_struct_field(line: &str) -> Option<StructField> {
-    let line = line.trim().trim_end_matches(',');
-    let rest = line.strip_prefix("pub ")?;
-    let colon = rest.find(':')?;
-    let name = rest[..colon].trim();
-    let name = name.strip_prefix("r#").unwrap_or(name).to_string();
-    let ty = rest[colon + 1..].trim().to_string();
-    let scalar = ty.strip_prefix("Option<")?.strip_suffix('>')?;
-    if !matches!(
-        scalar,
-        "f32" | "f64" | "i32" | "u32" | "u8" | "u16" | "bool"
-    ) {
-        return None;
-    }
-    Some(StructField { name, ty })
-}
-
 fn parse_optional_struct_field(line: &str) -> Option<StructField> {
     let field = parse_public_struct_field(line)?;
     field.ty.strip_prefix("Option<")?.strip_suffix('>')?;
@@ -2396,14 +2354,6 @@ fn parse_named_struct_field(line: &str) -> Option<StructField> {
             .chars()
             .any(|character| !character.is_alphanumeric() && character != '_' && character != ':')
     {
-        return None;
-    }
-    Some(field)
-}
-
-fn parse_optional_string_struct_field(line: &str) -> Option<StructField> {
-    let field = parse_public_struct_field(line)?;
-    if field.ty != "Option<String>" {
         return None;
     }
     Some(field)
@@ -3079,71 +3029,6 @@ pub fn hidden() {}
             parse_struct_field("pub r#type: u32,").map(|field| field.name),
             Some("type".to_string())
         );
-    }
-    #[test]
-    fn optional_scalar_struct_scan_keeps_only_supported_public_options() {
-        let mut structs = Vec::new();
-        parse_pub_optional_scalar_structs(
-            "pub struct Options {\n\
-             pub amount: Option<f32>,\n\
-             pub enabled: Option<bool>,\n\
-             pub label: Option<String>,\n\
-             pub direct: f32,\n\
-             private_count: Option<u32>,\n\
-             }",
-            &mut structs,
-        );
-        assert_eq!(structs.len(), 1);
-        assert_eq!(
-            structs[0]
-                .fields
-                .iter()
-                .map(|field| (field.name.as_str(), field.ty.as_str()))
-                .collect::<Vec<_>>(),
-            [("amount", "Option<f32>"), ("enabled", "Option<bool>")]
-        );
-    }
-    #[test]
-    fn optional_string_struct_scan_keeps_only_owned_public_strings() {
-        let mut structs = Vec::new();
-        parse_pub_optional_string_structs(
-            "pub struct Options {\n\
-             pub label: Option<String>,\n\
-             pub borrowed: Option<&'static str>,\n\
-             pub direct: String,\n\
-             private_name: Option<String>,\n\
-             }",
-            &mut structs,
-        );
-        assert_eq!(structs.len(), 1);
-        assert_eq!(
-            structs[0]
-                .fields
-                .iter()
-                .map(|field| (field.name.as_str(), field.ty.as_str()))
-                .collect::<Vec<_>>(),
-            [("label", "Option<String>")]
-        );
-    }
-    #[test]
-    fn optional_struct_scans_cross_empty_structs_and_multiline_declarations() {
-        let content = "pub struct Empty {}\n\
-                       pub struct ScalarOptions\n\
-                       {\n\
-                           pub amount: Option<f32>,\n\
-                       }\n\
-                       pub struct StringOptions {\n\
-                           pub label: Option<String>,\n\
-                       }\n";
-        let mut scalars = Vec::new();
-        parse_pub_optional_scalar_structs(content, &mut scalars);
-        assert_eq!(scalars.len(), 1);
-        assert_eq!(scalars[0].name, "ScalarOptions");
-
-        let mut strings = Vec::new();
-        parse_pub_optional_string_structs(content, &mut strings);
-        assert_eq!(strings.len(), 1);
-        assert_eq!(strings[0].name, "StringOptions");
     }
     #[test]
     fn optional_struct_scan_does_not_join_a_tuple_struct_to_the_next_record() {

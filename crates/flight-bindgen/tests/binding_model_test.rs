@@ -42,18 +42,18 @@ param\tflight_set_node_layers\t6\tcapacity\tsize_t\tdirect\t-\tcarrier\t-\n\
 param\tflight_set_node_layers\t7\tmatrix\tvoid *\tdirect\t-\tcarrier\tf32\n\
 function\tflight_has_node_depth\t-\tbool\tdirect\t-\t-\t-\n\
 param\tflight_has_node_depth\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
-field\tflight_has_node_depth\tdepth\thas\tOption<i32>\n\
+field\tflight_has_node_depth\tdepth\thas\tOption<i32>\tflight-node\n\
 function\tflight_clear_node_depth\t-\tbool\tdirect\t-\t-\t-\n\
 param\tflight_clear_node_depth\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
-field\tflight_clear_node_depth\tdepth\tclear\tOption<i32>\n\
+field\tflight_clear_node_depth\tdepth\tclear\tOption<i32>\tflight-node\n\
 function\tflight_get_node_blend\t-\tbool\tdirect\t-\t-\t-\n\
 param\tflight_get_node_blend\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
 param\tflight_get_node_blend\t1\tout\tuint32_t *\tdirect\t-\tcarrier\tBlendMode\n\
-field\tflight_get_node_blend\tblend\tget\tBlendMode\n\
+field\tflight_get_node_blend\tblend\tget\tBlendMode\tflight-node\n\
 function\tflight_set_node_blend\t-\tbool\tdirect\t-\t-\t-\n\
 param\tflight_set_node_blend\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
 param\tflight_set_node_blend\t1\tpresent\tuint32_t\tdirect\t-\tcarrier\tBlendMode\n\
-field\tflight_set_node_blend\tblend\tset\tBlendMode\n\
+field\tflight_set_node_blend\tblend\tset\tBlendMode\tflight-node\n\
 function\tflight_set_node_face\t-\tbool\tvalue\t-\t-\t-\n\
 param\tflight_set_node_face\t0\tface\tint32_t\thandle\tface\tgenerator\tStencilFace\n\
 param\tflight_set_node_face\t1\tcompare\tint32_t\thandle\tcompare\tgenerator\t-\n\
@@ -296,6 +296,7 @@ mod build_binding_model {
                 field: "depth".to_string(),
                 role: "has".to_string(),
                 ty: Some("Option<i32>".to_string()),
+                origin: Some("flight-node".to_string()),
             })
         );
     }
@@ -405,11 +406,15 @@ mod get_record_fields {
 
     #[test]
     fn gives_each_described_field_its_declared_type() {
-        let records = get_record_fields(&get_model());
+        let records = get_record_fields(&get_model(), None);
         assert_eq!(records["Node"]["depth"], "Option<i32>");
         assert_eq!(records["Node"]["blend"], "BlendMode");
         // A field whose type the description does not state is left out.
         assert_eq!(records["Node"].len(), 2);
+        // Only records the named crates declare.
+        let model = get_model();
+        assert_eq!(get_record_fields(&model, Some(&["flight-node"])).len(), 1);
+        assert!(get_record_fields(&model, Some(&["flight-other"])).is_empty());
     }
 }
 

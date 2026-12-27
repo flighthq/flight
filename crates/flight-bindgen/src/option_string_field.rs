@@ -9,10 +9,7 @@ use crate::native_string::{
     borrowed_string_type, generate_native_string_ffi, owned_string_type, verify_native_string_ffi,
 };
 use crate::option_field::NativeOptionTarget;
-use crate::parse::{
-    ParsedStruct, collect_pub_optional_string_structs, get_sdk_scan_crate_names, to_camel_case,
-    to_pascal_case,
-};
+use crate::parse::{ParsedStruct, to_camel_case, to_pascal_case};
 use crate::raw_extern::declared_native_symbols;
 
 // A generated `Option<String>` field has a deliberately asymmetric native ownership contract:
@@ -127,24 +124,6 @@ pub fn enforce_optional_string_fields(
     result.bound.sort();
     result.errors.sort();
     return result;
-}
-
-pub fn collect_optional_string_structs(crates_dir: &Path) -> Vec<ParsedStruct> {
-    return collect_optional_string_structs_from_crates(crates_dir, &get_sdk_scan_crate_names());
-}
-
-fn collect_optional_string_structs_from_crates(
-    crates_dir: &Path,
-    crate_names: &[&str],
-) -> Vec<ParsedStruct> {
-    let mut structs = BTreeMap::new();
-    for crate_name in crate_names {
-        let source_dir = crates_dir.join(crate_name).join("src");
-        for structure in collect_pub_optional_string_structs(&source_dir) {
-            structs.entry(structure.name.clone()).or_insert(structure);
-        }
-    }
-    structs.into_values().collect()
 }
 
 fn render_ffi_class(
@@ -456,28 +435,6 @@ mod tests {
         let partial = enforce_optional_string_fields(&[read_only], &declared);
         assert!(partial.bound.is_empty());
         assert!(partial.errors.is_empty());
-    }
-
-    #[test]
-    fn collects_public_owners_that_no_function_mentions_or_root_exports() {
-        let crates_dir = std::env::temp_dir().join(format!(
-            "flight-bindgen-option-string-owners-{}",
-            std::process::id()
-        ));
-        let source_dir = crates_dir.join("flight-fixture").join("src");
-        let _ = fs::remove_dir_all(&crates_dir);
-        fs::create_dir_all(&source_dir).unwrap();
-        fs::write(source_dir.join("lib.rs"), "mod owner_test_helper;\n").unwrap();
-        fs::write(
-            source_dir.join("owner_test_helper.rs"),
-            "pub struct UnmentionedOptions {\n    pub label: Option<String>,\n}\n",
-        )
-        .unwrap();
-        let structs = collect_optional_string_structs_from_crates(&crates_dir, &["flight-fixture"]);
-
-        assert_eq!(structs.len(), 1);
-        assert_eq!(structs[0].name, "UnmentionedOptions");
-        fs::remove_dir_all(&crates_dir).unwrap();
     }
 
     #[test]

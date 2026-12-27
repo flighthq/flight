@@ -53,6 +53,8 @@ pub struct FieldAccess {
     pub role: String,
     /// The field's declared Rust type, when the description states it.
     pub ty: Option<String>,
+    /// The crate that declares the record, when the description states it.
+    pub origin: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -247,19 +249,31 @@ pub struct ModelHandle {
 }
 
 /// Every record's fields that have accessors, with each field's declared Rust type, by record then
-/// field: the records as the description shows them, read from no Rust source.
-pub fn get_record_fields(model: &BindingModel) -> BTreeMap<String, BTreeMap<String, String>> {
+/// field: the records as the description shows them, read from no Rust source. With `origins`, only
+/// records one of those crates declares.
+pub fn get_record_fields(
+    model: &BindingModel,
+    origins: Option<&[&str]>,
+) -> BTreeMap<String, BTreeMap<String, String>> {
     let mut records: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for function in model.functions.values() {
         let Some(FieldAccess {
             record: Some(record),
             field,
             ty: Some(ty),
+            origin,
             ..
         }) = &function.field
         else {
             continue;
         };
+        if let Some(origins) = origins
+            && !origin
+                .as_deref()
+                .is_some_and(|origin| origins.contains(&origin))
+        {
+            continue;
+        }
         records
             .entry(get_record_name(record))
             .or_default()
@@ -496,6 +510,7 @@ fn get_model_function(described: &DescribedFunction, surface: &FfiSurface) -> Mo
             field: field.field.clone(),
             role: field.role.clone(),
             ty: field.ty.clone(),
+            origin: field.origin.clone(),
         }),
     };
 }
