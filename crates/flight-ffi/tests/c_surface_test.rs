@@ -178,10 +178,10 @@ fn caller_wgpu_enum_codes_name_their_code_table() {
         lanes,
         [
             ("enum", "WgpuCustomStencilFace"),
-            ("enum", "WgpuCompareFunction"),
-            ("enum", "WgpuStencilOperation"),
-            ("enum", "WgpuStencilOperation"),
-            ("enum", "WgpuStencilOperation"),
+            ("enum", "CallerWgpuCompareFunction"),
+            ("enum", "CallerWgpuStencilOperation"),
+            ("enum", "CallerWgpuStencilOperation"),
+            ("enum", "CallerWgpuStencilOperation"),
         ]
     );
     for (name, function) in &surface {
@@ -220,6 +220,12 @@ fn every_named_enum_has_its_compiled_discriminants() {
         variants["AppPathKind"],
         [("UserData", 0), ("Logs", 1), ("CrashDumps", 2)]
     );
+    // Two tables printed under one name (a wgpu code table named like a Flight enum) would repeat
+    // variants with different values.
+    for (name, rows) in &variants {
+        let unique: BTreeSet<&str> = rows.iter().map(|(variant, _)| *variant).collect();
+        assert_eq!(unique.len(), rows.len(), "{name} is printed by two tables");
+    }
     for (name, function) in read_c_surface() {
         let lanes = std::iter::once((function.ret_lowering.as_str(), &function.source_type)).chain(
             function

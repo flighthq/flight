@@ -440,11 +440,12 @@ pub fn is_token_carrier(qualified: &str) -> bool {
 /// to their bits. Returns (C parameters, bindings, call expression); `invalid` is the wrapper's
 /// failure statement placeholder.
 /// The name bindings know a WGPU code table by: Flight's own enums by their name, wgpu's own as
-/// `Wgpu<Name>`, so no wgpu name collides with a Flight enum.
+/// `CallerWgpu<Name>`. Flight already has `Wgpu*` enums of its own (`WgpuBlendFactor`) with other
+/// values, so wgpu's tables take a prefix no Flight type uses.
 pub fn get_code_enum_name(ty: &str) -> Option<String> {
     let (enum_ty, ..) = ENUMS.iter().find(|(enum_ty, ..)| *enum_ty == ty)?;
     return Some(match enum_ty.strip_prefix("wgpu::") {
-        Some(name) => format!("Wgpu{name}"),
+        Some(name) => format!("CallerWgpu{name}"),
         None => enum_ty.to_string(),
     });
 }
