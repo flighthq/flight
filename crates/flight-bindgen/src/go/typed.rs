@@ -11,11 +11,12 @@ fn release(f: &Option<String>) -> String {
     f.as_ref()
         .map_or("nil".into(), |n| format!("raw.{}", ident(n)))
 }
-fn element(e: &Element) -> &'static str {
+fn element(e: &Element) -> String {
     match e {
-        Element::Scalar(s) => scalar(*s),
-        Element::Text => "string",
-        Element::Pointer(_) => "unsafe.Pointer",
+        Element::Scalar(s) => scalar(*s).into(),
+        Element::Enum(n) => ident(n),
+        Element::Text => "string".into(),
+        Element::Pointer(_) => "unsafe.Pointer".into(),
     }
 }
 #[derive(Default)]
@@ -42,7 +43,8 @@ impl Call {
         use ValueShape::*;
         let n = format!("a{}{}", v.first, ident(&v.name));
         let p = |i: usize| format!("a{}{}", v.first + i, ident(&v.c_params[i].0));
-        if let [(.., t)] = v.c_params.as_slice()
+        // Older surface descriptions marked some scalar carriers as handles.
+        if let [(_, t)] = v.c_params.as_slice()
             && matches!(v.shape, Handle { .. })
             && let Some(s) = get_scalar(t)
         {
@@ -50,8 +52,16 @@ impl Call {
             return;
         }
         match &v.shape {
-            Scalar(s) | Sentinel { scalar: s, .. } => self.add(&n, scalar(*s), n.clone()),
-            Enum { name, scalar: s } => self.add(&n, &ident(name), format!("{}({n})", scalar(*s))),
+            Scalar(s)
+            | Sentinel {
+                scalar: s,
+                enum_name: None,
+            } => self.add(&n, scalar(*s), n.clone()),
+            Enum { name, scalar: s }
+            | Sentinel {
+                scalar: s,
+                enum_name: Some(name),
+            } => self.add(&n, &ident(name), format!("{}({n})", scalar(*s))),
             Text => {
                 writeln!(self.setup, "{n}Ptr,{n}Free:=cString({n}); defer {n}Free()").unwrap();
                 self.add(&n, "string", format!("{n}Ptr"));
@@ -67,6 +77,51 @@ impl Call {
                     _ => unreachable!(),
                 };
                 self.add(&n, &handle(name), format!("{n}.{method}()"));
+            }
+            // An erased contiguous record array has no Go stride. Treating it as
+            // an array of pointers would pass the wrong memory to the library.
+            Slice {
+                element: Element::Pointer(_),
+                ..
+            } if v.c_params[0].1.matches('*').count() == 1 => {
+                self.add(&n, "NativeArray", format!("{n}.Data"));
+                self.args
+                    .push(format!("{}({n}.Len)", native(&v.c_params[1].1)));
+            }
+            Tagged
+                if v.c_params.len() == 2
+                    && v.c_params[0].1 == "bool"
+                    && v.c_params[1].1 == "const char *" =>
+            {
+                writeln!(self.setup,"var {n}Ptr unsafe.Pointer; if {n}!=nil {{p,free:=cString(*{n}); defer free(); {n}Ptr=p}}").unwrap();
+                self.add(&n, "*string", format!("{n}!=nil"));
+                self.args.push(format!("{n}Ptr"));
+            }
+            Tagged
+                if v.c_params.len() == 3
+                    && v.c_params[1].1 == "const uint8_t *"
+                    && v.c_params[2].1 == "size_t" =>
+            {
+                self.add(&p(0), native(&v.c_params[0].1), p(0));
+                self.array(&n, &Element::Scalar(crate::binding_model::Scalar::U8));
+                self.args.push(format!("uintptr(len({n}))"));
+            }
+            Tagged
+                if v.c_params.len() == 3
+                    && v.c_params[0].1 == "const char * const *"
+                    && v.c_params[1].1 == v.c_params[0].1
+                    && v.c_params[2].1 == "size_t" =>
+            {
+                self.array(&p(0), &Element::Text);
+                self.array(&p(1), &Element::Text);
+                writeln!(
+                    self.setup,
+                    "if len({})!=len({}){{panic(\"parallel slices have different lengths\")}}",
+                    p(0),
+                    p(1)
+                )
+                .unwrap();
+                self.args.push(format!("uintptr(len({}))", p(0)));
             }
             Slice { element, .. } => {
                 self.array(&n, element);
@@ -117,10 +172,17 @@ fn result(r: &ReturnShape, call: &str) -> (String, String) {
     use ReturnShape::*;
     let (ty, expr) = match r {
         Void | Completion | Written(None) => return (String::new(), call.into()),
-        Scalar(s) | Written(Some(s)) | Sentinel { scalar: s, .. } => {
-            (scalar(*s).into(), call.into())
-        }
-        Enum { name, .. } => (ident(name), format!("{}({call})", ident(name))),
+        Scalar(s)
+        | Written(Some(s))
+        | Sentinel {
+            scalar: s,
+            enum_name: None,
+        } => (scalar(*s).into(), call.into()),
+        Enum { name, .. }
+        | Sentinel {
+            enum_name: Some(name),
+            ..
+        } => (ident(name), format!("{}({call})", ident(name))),
         Text { free } => ("string".into(), format!("text({call},{})", release(free))),
         Handle { pointee, free } | List { pointee, free } => {
             let ty = handle(pointee);
@@ -129,6 +191,12 @@ fn result(r: &ReturnShape, call: &str) -> (String, String) {
                 format!("{ty}{{manage({call},{})}}", release(free)),
             )
         }
+        BorrowedArray {
+            element: Element::Pointer(_),
+        } => (
+            "NativeArray".into(),
+            format!("NativeArray{{Data:{call},Len:count}}"),
+        ),
         BorrowedArray { element: e } => {
             let ty = element(e);
             (
@@ -157,10 +225,34 @@ pub(super) fn generate(
         .unwrap();
     }
     let mut enums = String::from("package raw\n");
+    let mut signed = BTreeSet::new();
+    for f in m.functions.values() {
+        if let ReturnShape::Sentinel {
+            enum_name: Some(n),
+            scalar: Scalar::I32,
+        } = &f.ret
+        {
+            signed.insert(n);
+        }
+        for v in &f.values {
+            if let ValueShape::Sentinel {
+                enum_name: Some(n),
+                scalar: Scalar::I32,
+            } = &v.shape
+            {
+                signed.insert(n);
+            }
+        }
+    }
     for (name, variants) in &m.enums {
         let ty = ident(name);
         writeln!(enums, "type {ty} uint32").unwrap();
-        writeln!(types, "type {ty} uint32").unwrap();
+        let repr = if signed.contains(name) {
+            "int32"
+        } else {
+            "uint32"
+        };
+        writeln!(types, "type {ty} {repr}").unwrap();
         for (v, n) in variants {
             let constant = format!("const {ty}{} {ty} = {n}", ident(v));
             writeln!(enums, "{constant}").unwrap();
@@ -348,6 +440,7 @@ pub(super) fn generate(
         )
         .unwrap();
     }
+    optionals(m, &mut files);
     for (section, src) in files {
         save(dir, &format!("api{section}.go"), &src);
     }
@@ -461,4 +554,95 @@ fn trampoline(
     )
     .unwrap();
     (ty, ptr)
+}
+// Preserve each individual accessor, and add paired accessors using *T.
+// A nil input clears the field. A nil result means the field was absent.
+fn optionals(m: &BindingModel, files: &mut BTreeMap<&str, String>) {
+    let mut count = 0;
+    for fields in m.records.values() {
+        for roles in fields.values() {
+            let (Some(has), Some(get), Some(set), Some(clear)) = (
+                roles.get("has"),
+                roles.get("get"),
+                roles.get("set"),
+                roles.get("clear"),
+            ) else {
+                continue;
+            };
+            let g = &m.functions[get];
+            let s = &m.functions[set];
+            let owner = match &g.values[0].shape {
+                ValueShape::Handle {
+                    pointee: Some(n), ..
+                } => handle(&Some(n.clone())),
+                _ => "unsafe.Pointer".into(),
+            };
+            let src = files
+                .get_mut(g.section.as_deref().unwrap_or_default())
+                .unwrap();
+            let (get, set, clear, has) = (ident(get), ident(set), ident(clear), ident(has));
+            let (ty, read) = match (&g.ret, g.values.get(1).map(|v| &v.shape)) {
+                (ReturnShape::Scalar(Scalar::Bool), Some(ValueShape::OutValues { elements }))
+                    if elements.len() == 1 =>
+                {
+                    let ty = element(&elements[0]);
+                    (
+                        ty.clone(),
+                        format!("var value {ty}; if !{get}(owner,&value){{return nil}}"),
+                    )
+                }
+                (
+                    ReturnShape::Scalar(Scalar::Bool),
+                    Some(ValueShape::Buffer { element: e, .. }),
+                ) => {
+                    let ty = element(e);
+                    (
+                        ty.clone(),
+                        format!("var value {ty}; if !{get}(owner,&value){{return nil}}"),
+                    )
+                }
+                (ReturnShape::Scalar(Scalar::Bool), Some(ValueShape::Slice { element: e, .. }))
+                    if matches!(
+                        g.values.get(2).map(|v| &v.shape),
+                        Some(ValueShape::Buffer {
+                            element: Element::Scalar(Scalar::Usize),
+                            ..
+                        })
+                    ) =>
+                {
+                    let ty = format!("[]{}", element(e));
+                    (
+                        ty.clone(),
+                        format!(
+                            "var count uintptr; if !{get}(owner,nil,&count){{return nil}}; value:=make({ty},count); if !{get}(owner,value,&count)||count!=uintptr(len(value)){{return nil}}"
+                        ),
+                    )
+                }
+                (ReturnShape::Text { .. }, None) => {
+                    ("string".into(), format!("value:={get}(owner)"))
+                }
+                (ReturnShape::Handle { pointee, .. }, None) => {
+                    (handle(pointee), format!("value:={get}(owner)"))
+                }
+                _ => continue,
+            };
+            if s.values.len() != 2 {
+                continue;
+            }
+            let arg = match &s.values[1].shape {
+                ValueShape::Scalar(x) if scalar(*x) != ty => format!("{}(*value)", scalar(*x)),
+                ValueShape::Enum { name, .. } if ident(name) != ty => {
+                    format!("{}(*value)", ident(name))
+                }
+                ValueShape::Handle {
+                    pointee: Some(n), ..
+                } if handle(&Some(n.clone())) != ty => continue,
+                _ => "*value".into(),
+            };
+            writeln!(src,"func {get}Optional(owner {owner}) *{ty} {{ if !{has}(owner){{return nil}}; {read}; return &value }}").unwrap();
+            writeln!(src,"func {set}Optional(owner {owner},value *{ty}) bool {{if value==nil{{return {clear}(owner)}};return {set}(owner,{arg})}}").unwrap();
+            count += 1;
+        }
+    }
+    eprintln!("Go: {count} optional field pairs");
 }

@@ -40,3 +40,8 @@ Retained listeners take a Go function and an optional release notification. Thei
 context contains a runtime/cgo.Handle number in C memory. Flight's release callback
 deletes that handle. Borrowed callbacks end with the call and completions end when
 invoked. A nil completion diagnostic means success. Close owned completion results.
+
+An accessor pair ending in `Optional` uses a Go pointer. A nil value clears the
+field and a nil result indicates absence. This distinguishes a present empty slice
+from an absent slice. `NativeArray` preserves an address and element count for
+contiguous opaque records whose size the C API does not publish.

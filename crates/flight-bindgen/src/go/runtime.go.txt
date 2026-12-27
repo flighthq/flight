@@ -125,3 +125,10 @@ func optionalText(p unsafe.Pointer, free func(unsafe.Pointer)) *string {
 	s := text(p, free)
 	return &s
 }
+
+// NativeArray describes contiguous native records whose stride is opaque to Go.
+// Len counts records, not bytes. Data must address native storage.
+type NativeArray struct {
+	Data unsafe.Pointer
+	Len  uintptr
+}

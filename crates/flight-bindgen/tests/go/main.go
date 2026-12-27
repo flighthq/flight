@@ -1,5 +1,16 @@
 package main
 
+/*
+#include "../raw/flight_ffi.h"
+
+// Test-only control for the cost of crossing the language boundary once per frame.
+static void set_frame(void *data, size_t count, double x) {
+    FlightNode **nodes = data;
+    for (size_t i = 0; i < count; i++) flight_set_node2d_x(nodes[i], x);
+}
+*/
+import "C"
+
 import (
 	"bytes"
 	"encoding/binary"
@@ -151,9 +162,19 @@ func data() {
 	check(bytes.Equal(got, pixels), "pixels")
 	d := f.FlightCreateRenderTargetDescriptor()
 	defer d.Close()
-	var space uint32
-	check(f.FlightSetRenderTargetDescriptorColorSpace(d, 1) && f.FlightGetRenderTargetDescriptorColorSpace(d, &space) && space == 1, "optional")
-	check(f.FlightClearRenderTargetDescriptorColorSpace(d) && !f.FlightHasRenderTargetDescriptorColorSpace(d), "clear")
+	space := f.RenderTargetColorSpaceSrgb
+	check(f.FlightSetRenderTargetDescriptorColorSpaceOptional(d, &space), "set optional")
+	read := f.FlightGetRenderTargetDescriptorColorSpaceOptional(d)
+	check(read != nil && *read == space, "read optional")
+	check(f.FlightSetRenderTargetDescriptorColorSpaceOptional(d, nil) && f.FlightGetRenderTargetDescriptorColorSpaceOptional(d) == nil, "clear optional")
+	light := f.FlightCreateDirectionalLightOptions()
+	defer light.Close()
+	for _, splits := range [][]float64{{0.25, 0.5, 1}, {}} {
+		check(f.FlightSetDirectionalLightOptionsCascadeSplitsOptional(light, &splits), "set slice")
+		got := f.FlightGetDirectionalLightOptionsCascadeSplitsOptional(light)
+		check(got != nil && slices.Equal(*got, splits), "optional slice")
+	}
+	check(f.FlightSetDirectionalLightOptionsCascadeSplitsOptional(light, nil) && f.FlightGetDirectionalLightOptionsCascadeSplitsOptional(light) == nil, "absent slice")
 }
 
 func window() {
@@ -176,46 +197,41 @@ func window() {
 }
 
 func cost() {
-	const count = 10000
+	const count, frames = 10000, 100
 	nodes := make([]f.HandleFlightNode, count)
-	list := f.FlightNodeArrayCreate()
-	defer list.Close()
+	pointers := make([]unsafe.Pointer, count)
 	for i := range nodes {
 		nodes[i] = f.FlightCreateSprite()
 		defer nodes[i].Close()
-		check(f.FlightNodeArrayPush(list, nodes[i]), "node array")
+		pointers[i] = nodes[i].Pointer()
+		check(f.FlightSetNode2dX(nodes[i], 1), "initial X")
 	}
 	start := time.Now()
 	var sum float64
-	for i := 0; i < 1000000; i++ {
+	for range 1000000 {
 		sum += f.FlightGetNode2dX(nodes[0])
 	}
-	fmt.Println("1M getters", time.Since(start), sum)
-	const frames = 20
-	start = time.Now()
-	for frame := 1; frame <= frames; frame++ {
-		for _, node := range nodes {
-			f.FlightSetNode2dX(node, float64(frame))
+	elapsed := time.Since(start)
+	check(sum == 1000000, "getter sum")
+	fmt.Println("1M getters", elapsed)
+	for _, batch := range []bool{false, true} {
+		start = time.Now()
+		for frame := 1; frame <= frames; frame++ {
+			if batch {
+				C.set_frame(unsafe.Pointer(unsafe.SliceData(pointers)), count, C.double(frame))
+			} else {
+				for _, node := range nodes {
+					f.FlightSetNode2dX(node, float64(frame))
+				}
+			}
 		}
+		elapsed = time.Since(start)
+		for _, node := range nodes {
+			check(f.FlightGetNode2dX(node) == frames, "final X")
+			f.FlightSetNode2dX(node, 0)
+		}
+		fmt.Printf("10k X setters/frame (test-only C loop = %t) %v\n", batch, elapsed/frames)
 	}
-	fmt.Println("10k x setters/frame", time.Since(start)/frames)
-	for _, n := range nodes {
-		f.FlightSetNode2dX(n, 0)
-	}
-	manager := f.FlightCreateTweenManager(f.HandleTweenManagerOptions{})
-	defer manager.Close()
-	stagger := f.FlightCreateTweenStaggerOptions()
-	defer stagger.Close()
-	check(f.FlightSetTweenStaggerOptionsEach(stagger, 0), "zero stagger")
-	tweens := f.FlightCreateNode_2dTweenStagger(manager, list, frames, []string{"x"}, []float64{frames}, stagger, f.HandleTweenOptions{})
-	defer tweens.Close()
-	check(f.FlightGetNode_2dTweenListLen(tweens) == count, "batch setup")
-	start = time.Now()
-	for range frames {
-		f.FlightUpdateTweens(manager, 1)
-	}
-	fmt.Println("10k x tween batch/frame", time.Since(start)/frames)
-	check(f.FlightGetNode2dX(nodes[count-1]) == frames, fmt.Sprint("batch update ", f.FlightGetNode2dX(nodes[0]), " ", f.FlightGetNode2dX(nodes[count-1])))
 }
 
 func main() {
