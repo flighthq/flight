@@ -11,7 +11,7 @@ if (args[1] == "cost") { Cost(); return; }
 Render(File.ReadAllBytes(args[1]));
 BitmapPixels(api.Raw);
 Events();
-JoinedCallbacks();
+CallbackTable();
 Data();
 using var missing = api.FlightGetNodeChildAt(default, -1);
 Check(missing.IsNull, "expected null sentinel");
@@ -115,12 +115,14 @@ void Events()
     using var manager = api.FlightCreateInteractionManager(root, default);
     const InteractionSignalName signal = InteractionSignalName.OnPointerDown;
     int calls = 0, releases = 0;
+    double worldX = 0;
     using var slot = api.FlightConnectInteractionSignal(manager, button, (uint)signal,
-        _ => ++calls, default, () => ++releases);
+        payload => { ++calls; worldX = api.FlightGetPointerEventDataWorldX(payload); },
+        default, () => ++releases);
     Check(!slot.IsNull, "connect");
     GC.Collect();
     api.FlightDispatchInteractionPointerDown(manager, 55, 5, 0, default);
-    Check(calls == 1 && releases == 0, "dispatch");
+    Check(calls == 1 && releases == 0 && worldX == 55, "typed pointer payload");
     api.FlightDisconnectInteractionSignal(manager, button, signal, slot);
     api.FlightDispatchInteractionPointerDown(manager, 55, 5, 0, default);
     Check(calls == 1 && releases == 1, "disconnect");
@@ -130,13 +132,32 @@ void Events()
     Console.WriteLine("3 event and one context release passed");
 }
 
-void JoinedCallbacks()
+void CallbackTable()
 {
+    int flushes = 0, strokes = 0;
+    var callbacks = new Api.FlightShapeBoundsContextVTableCallbacks
+    {
+        ClosePath = () => false,
+        CubicCurveTo = (_, _, _, _, _, _) => false,
+        DrawCircle = (_, _, _) => false,
+        DrawEllipse = (_, _, _, _) => false,
+        DrawRectangle = (_, _, _, _) => false,
+        DrawRoundedRectangle = (_, _, _, _, _) => false,
+        ExpandPoint = (_, _) => false,
+        FlushPath = () => { ++flushes; return true; },
+        LineTo = (_, _) => false,
+        MoveTo = (_, _) => false,
+        QuadraticCurveTo = (_, _, _, _) => false,
+        SetStrokeStyle = (width, _, _, limit) => { ++strokes; return width == 0 && limit == 3; }
+    };
+    Check(api.FlightDefaultShapeBoundsFlush(callbacks) && flushes == 1, "flush delegate");
+    Check(api.FlightDefaultShapeBoundsEndStroke(callbacks) && strokes == 1, "stroke delegate");
+    Check(!api.FlightDefaultShapeBoundsFlush(new()), "incomplete table");
     int released = 0;
     using (var mapper = api.FlightCreateShapeScale9Mapper(x => x, y => -y, () => ++released))
         Check(!mapper.IsNull && released == 0, "joined callbacks");
     Check(released == 1, "joined callbacks share one release");
-    Console.WriteLine("3 joined callback release passed");
+    Console.WriteLine("3 callback table and joined release passed");
 }
 
 void Data()

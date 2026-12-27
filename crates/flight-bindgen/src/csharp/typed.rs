@@ -6,6 +6,7 @@ struct Context<'a> {
     handles: BTreeMap<String, String>,
     frees: BTreeMap<String, String>,
     callbacks: BTreeMap<String, (String, String)>,
+    tables: BTreeMap<String, String>,
     text_free: Option<usize>,
 }
 
@@ -55,18 +56,27 @@ pub fn generate(
         handles: BTreeMap::new(),
         frees: BTreeMap::new(),
         callbacks: BTreeMap::new(),
+        tables: BTreeMap::new(),
         text_free: None,
     };
     let mut used = BTreeSet::new();
     let mut owned = BTreeSet::new();
-    for (ty, h) in &model.handles {
+    // Some payload types occur only inside a callback. Give those the same
+    // distinct, non-owning tokens as handles lent to ordinary calls.
+    let mut types: BTreeSet<_> = model.handles.keys().cloned().collect();
+    for f in model.functions.values() {
+        for callback in f.callbacks.values() {
+            types.extend(callback.payloads.values().map(|ty| get_type_name(ty)));
+        }
+    }
+    for ty in &types {
         let mut name = format!("{}Handle", pascal(ty));
         if !used.insert(name.clone()) {
             name = format!("{}_{}", name, used.len());
             used.insert(name.clone());
         }
         cx.handles.insert(ty.clone(), name);
-        if !h.frees.is_empty() {
+        if model.handles.get(ty).is_some_and(|h| !h.frees.is_empty()) {
             owned.insert(ty.clone());
         }
     }
@@ -250,6 +260,9 @@ pub fn generate(
             );
         }
     }
+    for table in cx.tables.values() {
+        out.push_str(table);
+    }
     for (_, (_, code)) in cx.callbacks {
         out.push_str(&code);
     }
@@ -374,6 +387,9 @@ impl Context<'_> {
                     writeln!(c.before, "        nuint len = 0;").unwrap();
                     c.args.push(format!("({raw})&len"));
                     length = Some("len");
+                }
+                ValueShape::VTable { c_type } => {
+                    self.table(&mut c, f, v, &n, c_type)?;
                 }
                 ValueShape::Callback { kind, .. } => {
                     self.callback(&mut c, f, v, &n, *kind, release)?;
@@ -570,6 +586,10 @@ impl Context<'_> {
                         format!("new {ty}(new Token((nint)p{j}, root.Api.Raw, root.Free))"),
                     )
                 }
+                _ if callback.payloads.contains_key(&j) => {
+                    let ty = &self.handles[&get_type_name(&callback.payloads[&j])];
+                    (ty.clone(), format!("new {ty}(new Token((nint)p{j}))"))
+                }
                 "bool" => ("bool".into(), format!("p{j} != 0")),
                 _ if t.contains('*') => ("nint".into(), format!("(nint)p{j}")),
                 _ => (managed(t), format!("p{j}")),
@@ -607,6 +627,56 @@ impl Context<'_> {
             (thunk, code)
         });
         Ok((delegate, thunk.clone()))
+    }
+
+    fn table(
+        &mut self,
+        c: &mut Call,
+        f: &ModelFunction,
+        v: &ModelValue,
+        n: &str,
+        c_type: &str,
+    ) -> Result<(), String> {
+        let (position, members) = f
+            .vtables
+            .range(v.first..v.first + v.c_params.len())
+            .next()
+            .ok_or_else(|| format!("missing callback table for {c_type}"))?;
+        let raw = raw_type(c_type);
+        let record = raw
+            .strip_suffix('*')
+            .ok_or_else(|| format!("non-pointer table {raw}"))?;
+        let ty = format!("{record}Callbacks");
+        let mut declaration = format!("    public sealed class {ty}\n    {{\n");
+        let mut delegates = Vec::new();
+        let mut slots = BTreeMap::new();
+        slots.insert(*position, format!("&table{n}"));
+        c.params.push(format!("{ty} {n}"));
+        writeln!(c.before, "        {record} table{n} = default;").unwrap();
+        for (i, (field, cb)) in members.iter().enumerate() {
+            let context = cb
+                .context
+                .ok_or_else(|| format!("missing context for {record}.{field}"))?;
+            slots.insert(context, format!("ctx{n}"));
+            let (delegate, thunk) = self.thunk(cb, i, None)?;
+            let field = pascal(field);
+            writeln!(
+                declaration,
+                "        public {delegate}? {field} {{ get; init; }}"
+            )
+            .unwrap();
+            writeln!(
+                c.before,
+                "        table{n}.{field} = {n}.{field} == null ? null : &{thunk};"
+            )
+            .unwrap();
+            delegates.push(format!("{n}.{field}"));
+        }
+        declaration.push_str("    }\n");
+        self.tables.entry(ty).or_insert(declaration);
+        writeln!(c.before, "        var root{n} = new Root(this, [{}], null, -1);\n        void* ctx{n} = root{n}.Pin();", delegates.join(", ")).unwrap();
+        writeln!(c.cleanup, "            root{n}.Drop();").unwrap();
+        c.group(v, slots)
     }
 
     fn callback(
