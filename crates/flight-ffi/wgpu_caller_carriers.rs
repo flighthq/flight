@@ -439,6 +439,28 @@ pub fn is_token_carrier(qualified: &str) -> bool {
 /// Lowers one parameter: a carrier reference to its token, a wgpu enum to its code, shader stages
 /// to their bits. Returns (C parameters, bindings, call expression); `invalid` is the wrapper's
 /// failure statement placeholder.
+/// The name bindings know a WGPU code table by: Flight's own enums by their name, wgpu's own as
+/// `Wgpu<Name>`, so no wgpu name collides with a Flight enum.
+pub fn get_code_enum_name(ty: &str) -> Option<String> {
+    let (enum_ty, ..) = ENUMS.iter().find(|(enum_ty, ..)| *enum_ty == ty)?;
+    return Some(match enum_ty.strip_prefix("wgpu::") {
+        Some(name) => format!("Wgpu{name}"),
+        None => enum_ty.to_string(),
+    });
+}
+
+/// Each code table for one of wgpu's own enums, as (name bindings use, converter, variants in code
+/// order). Flight's own enums print their compiled discriminants with every other enum.
+pub fn get_wgpu_code_enums() -> Vec<(String, &'static str, &'static [&'static str])> {
+    return ENUMS
+        .iter()
+        .filter(|(enum_ty, ..)| enum_ty.starts_with("wgpu::"))
+        .map(|(enum_ty, converter, variants)| {
+            (get_code_enum_name(enum_ty).unwrap(), *converter, *variants)
+        })
+        .collect();
+}
+
 pub fn map_param(
     name: &str,
     ty: &str,

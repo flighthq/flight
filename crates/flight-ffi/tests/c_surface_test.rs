@@ -165,6 +165,36 @@ fn enum_lanes_name_their_enum() {
     }
 }
 
+#[cfg(feature = "caller-wgpu")]
+#[test]
+fn caller_wgpu_enum_codes_name_their_code_table() {
+    let surface = read_c_surface();
+    let face = &surface["flight_set_wgpu_render_pipeline_stencil_face"];
+    let lanes: Vec<(&str, &str)> = face.params[1..]
+        .iter()
+        .map(|row| (row.lowering.as_str(), row.source_type.as_str()))
+        .collect();
+    assert_eq!(
+        lanes,
+        [
+            ("enum", "WgpuCustomStencilFace"),
+            ("enum", "WgpuCompareFunction"),
+            ("enum", "WgpuStencilOperation"),
+            ("enum", "WgpuStencilOperation"),
+            ("enum", "WgpuStencilOperation"),
+        ]
+    );
+    for (name, function) in &surface {
+        for row in &function.params {
+            assert!(
+                row.lowering != "handle" || row.c_type.contains('*'),
+                "{name}.{} is a scalar lowered as a handle",
+                row.name
+            );
+        }
+    }
+}
+
 #[test]
 fn every_named_enum_has_its_compiled_discriminants() {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_flight-offsets"))

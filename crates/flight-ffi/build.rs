@@ -7292,6 +7292,19 @@ pub fn generate(config: GenerateConfig) {
             .unwrap();
         }
     }
+    // wgpu's own enums cross as code-table codes: each variant's code is its position.
+    for (name, converter, variants) in wgpu_caller_carriers::get_wgpu_code_enums() {
+        if !all_output.contains(&format!("fn {converter}(")) {
+            continue;
+        }
+        for (code, variant) in variants.iter().enumerate() {
+            writeln!(
+                offsets_src,
+                "        out.push_str(\"variant\\t{name}\\t{variant}\\t{code}\\n\");"
+            )
+            .unwrap();
+        }
+    }
     writeln!(offsets_src, "        print!(\"{{out}}\");").unwrap();
     writeln!(offsets_src, "        return;").unwrap();
     writeln!(offsets_src, "    }}").unwrap();
@@ -24713,7 +24726,9 @@ fn render_enum_type_note(rust_name: &str, ty: &str) -> String {
         .and_then(|inner| inner.strip_suffix('>'))
         .unwrap_or(&resolved)
         .trim();
-    let name = known_enum_name(inner).or_else(|| is_field_enum(inner).then(|| inner.to_string()));
+    let name = known_enum_name(inner)
+        .or_else(|| is_field_enum(inner).then(|| inner.to_string()))
+        .or_else(|| wgpu_caller_carriers::get_code_enum_name(inner));
     return name.map_or_else(String::new, |name| {
         format!("#[doc = \"{LOWERING_DOC_PREFIX}enum|{rust_name}|{name}\"]\n")
     });
@@ -26161,8 +26176,23 @@ fn map_param_to_ffi(name: &str, ty: &str) -> Option<MappedParam> {
     if let Some((ffi_params, bindings, call_expr)) =
         wgpu_caller_carriers::map_param(name, ty, INVALID_NODE_RETURN)
     {
+        // A WGPU enum crosses as its code-table code (an optional one reserves -1), a flag set as
+        // its bits; anything else is a handle to a caller value.
+        let code = matches!(ffi_params.as_slice(), [(_, carrier)] if is_scalar(carrier));
+        let inner = ty
+            .strip_prefix("Option<")
+            .and_then(|inner| inner.strip_suffix('>'))
+            .unwrap_or(ty);
+        let lowering = match (code, ty.starts_with("Option<")) {
+            (true, true) => Lowering::Sentinel,
+            (true, false) if wgpu_caller_carriers::get_code_enum_name(inner).is_some() => {
+                Lowering::Enum
+            }
+            (true, false) => Lowering::Value,
+            (false, _) => Lowering::Handle,
+        };
         return Some(MappedParam {
-            lowering: Lowering::Handle,
+            lowering,
             ffi_params,
             bindings,
             call_expr,
