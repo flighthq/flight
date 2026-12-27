@@ -7,6 +7,7 @@ pub struct BindgenOptions {
     pub offsets: Option<PathBuf>,
     pub ffi_dir: Option<PathBuf>,
     pub enums: Option<PathBuf>,
+    pub namespace: String,
     pub help: bool,
 }
 
@@ -20,6 +21,7 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
     let mut offsets: Option<PathBuf> = None;
     let mut ffi_dir: Option<PathBuf> = None;
     let mut enums: Option<PathBuf> = None;
+    let mut namespace = None;
     let mut help = false;
     let mut index = 0;
     while index < args.len() {
@@ -35,6 +37,7 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
             continue;
         }
         let slot_is_set = match flag {
+            "--namespace" => namespace.is_some(),
             "--target" => target.is_some(),
             "--out" => out_dir.is_some(),
             "--offsets" => offsets.is_some(),
@@ -52,6 +55,7 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
             return Err(format!("`{flag}` requires a value, got option `{value}`"));
         }
         match flag {
+            "--namespace" => namespace = Some(value.clone()),
             "--target" => target = Some(value.clone()),
             "--out" => out_dir = Some(PathBuf::from(value)),
             "--offsets" => offsets = Some(PathBuf::from(value)),
@@ -67,6 +71,18 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
             BINDGEN_TARGETS.join(", ")
         ));
     }
+    if namespace.is_some() && target != "csharp" {
+        return Err("--namespace is only valid with --target csharp".into());
+    }
+    let namespace = namespace.unwrap_or_else(|| "Flight".into());
+    if !namespace.split('.').all(|s| {
+        !s.is_empty()
+            && s.bytes()
+                .enumerate()
+                .all(|(i, b)| b == b'_' || b.is_ascii_alphabetic() || (i > 0 && b.is_ascii_digit()))
+    }) {
+        return Err("invalid --namespace: expected dotted C# identifiers".into());
+    }
     let out_dir = out_dir.unwrap_or_else(|| PathBuf::from("generated").join(&target));
     return Ok(BindgenOptions {
         target,
@@ -74,17 +90,18 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
         offsets,
         ffi_dir,
         enums,
+        namespace,
         help,
     });
 }
 
-pub const BINDGEN_TARGETS: &[&str] = &["haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model"];
+pub const BINDGEN_TARGETS: &[&str] = &["haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model", "csharp"];
 
 pub const BINDGEN_USAGE: &str = "\
 usage: flight-bindgen [--target <target>] [--out <dir>] [--offsets <offsets.json>] [--ffi-dir <dir>]
-                      [--enums <enums.tsv>]
+                      [--enums <enums.tsv>] [--namespace <name>]
 
-  --target   haxe-hl (default), haxe-cpp, haxe-js, haxe (all three), or model (the
+  --target   haxe-hl (default), haxe-cpp, haxe-js, haxe (all three), csharp, or model (the
              language-neutral binding model every target reads, as flight_binding_model.tsv;
              needs --ffi-dir)
   --out      output directory (default: generated/<target>)
@@ -92,6 +109,8 @@ usage: flight-bindgen [--target <target>] [--out <dir>] [--offsets <offsets.json
   --ffi-dir  flight-ffi build output holding flight_ffi.h and flight_hl.c; native externs are
              filtered by, policy-checked against, and verified against that surface
   --enums    enum table printed by `flight-offsets --enums`: each enum's compiled discriminants
+  --namespace C# namespace (default Flight). For csharp pass --ffi-dir, --enums and
+             --offsets with the JSON printed by the compiled model flight_layout.c probe.
   --help     print this message (also -h)
 
 Each flag may appear once, and a value may not start with `-` (write `./-name` for such a path).";

@@ -11,6 +11,16 @@ mod parse_bindgen_args {
     use super::*;
 
     #[test]
+    fn accepts_a_dotted_csharp_namespace_only() {
+        let parse =
+            |name: &str| parse_bindgen_args(&args(&["--target", "csharp", "--namespace", name]));
+        assert_eq!(parse("Demo.Sdk").unwrap().namespace, "Demo.Sdk");
+        for name in ["", "Foo..Bar", "1Demo", "Demo; class X"] {
+            assert!(parse(name).is_err());
+        }
+        assert!(parse_bindgen_args(&args(&["--namespace", "Demo"])).is_err());
+    }
+    #[test]
     fn accepts_every_known_flag() {
         let options = parse_bindgen_args(&args(&[
             "--target",
@@ -33,6 +43,7 @@ mod parse_bindgen_args {
                 offsets: Some(PathBuf::from("offsets.json")),
                 ffi_dir: Some(PathBuf::from("ffi")),
                 enums: Some(PathBuf::from("enums.tsv")),
+                namespace: "Flight".into(),
                 help: false,
             }
         );
@@ -121,7 +132,7 @@ mod parse_bindgen_args {
         assert!(!BINDGEN_USAGE.contains("--ffi-names"));
         assert_eq!(
             BINDGEN_TARGETS,
-            ["haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model"]
+            ["haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model", "csharp"]
         );
     }
 }

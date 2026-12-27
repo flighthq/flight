@@ -3,6 +3,7 @@ mod byte_result;
 mod c_layout;
 mod c_surface;
 mod cli;
+mod csharp;
 mod described_extern;
 mod direct_f64_field;
 mod direct_string_field;
@@ -68,7 +69,7 @@ fn main() {
     let offsets_path = options.offsets.clone();
     let ffi_dir = options.ffi_dir.clone();
 
-    if target == "model" {
+    if matches!(target, "model" | "csharp") {
         write_binding_model(&options);
         return;
     }
@@ -1142,7 +1143,10 @@ fn find_crates_dir() -> PathBuf {
 // The binding model alone, from the flight-ffi build output and nothing else: no Rust source is read.
 fn write_binding_model(options: &cli::BindgenOptions) {
     let Some(ffi_dir) = options.ffi_dir.as_ref() else {
-        eprintln!("flight-bindgen: --target model needs --ffi-dir");
+        eprintln!(
+            "flight-bindgen: --target {} needs --ffi-dir",
+            options.target
+        );
         std::process::exit(2);
     };
     let surface = ffi_surface::load_ffi_surface(ffi_dir);
@@ -1158,6 +1162,13 @@ fn write_binding_model(options: &cli::BindgenOptions) {
     let model = binding_model::build_binding_model(&surface, &enums);
     std::fs::create_dir_all(&options.out_dir).unwrap();
     let header = std::fs::read_to_string(ffi_dir.join("flight_ffi.h")).unwrap();
+    if options.target == "csharp" {
+        if let Err(error) = csharp::generate(options, &surface, &model, &header, &enums) {
+            eprintln!("flight-bindgen: {error}");
+            std::process::exit(2);
+        }
+        return;
+    }
     std::fs::write(
         options.out_dir.join("flight_layout.c"),
         c_layout::probe(&c_layout::parse(&header)),
