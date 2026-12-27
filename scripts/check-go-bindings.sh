@@ -23,6 +23,11 @@ cargo run --locked -p flight-bindgen -- --target model --out "$work" --ffi-dir "
 cc -I"$ffi" "$work/flight_layout.c" -o "$work/probe"
 "$work/probe" > "$work/layout.json"
 cargo run --locked -p flight-bindgen -- --target go --out "$work/go" --ffi-dir "$ffi" --enums "$work/enums.tsv" --offsets "$work/layout.json"
+# A newly declared host guard must be covered by the validation feature set.
+sed -n '/^pub const HOST_SECTION_GUARDS/,/^];/p' crates/flight-bindgen/src/ffi_surface.rs |
+    grep -o '"FLIGHT_[A-Z0-9_]*"' | tr -d '"' | LC_ALL=C sort > "$work/declared"
+tr ',' '\n' < "$work/go/guards.txt" | LC_ALL=C sort > "$work/generated"
+diff -u "$work/declared" "$work/generated"
 tests=crates/flight-bindgen/tests/go
 cc -Werror -DFLIGHT_HOST_HEADLESS -I"$ffi" "$tests/reference.c" -L"$lib" -Wl,-rpath,"$lib" -lflight_ffi -o "$work/reference"
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$work}
