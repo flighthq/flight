@@ -72,8 +72,10 @@ def compile_proofs(target, header, guards):
 
 
 def build():
+    # Only the two C libraries: building the Rust library beside them makes both slightly larger.
     command = [
         "cargo", "rustc", "--locked", "--release", "--lib", "-p", "flight-ffi",
+        "--crate-type", "cdylib,staticlib",
         "--features", FEATURES, "--message-format=json", "--", "--print=native-static-libs",
     ]
     artifacts = []
