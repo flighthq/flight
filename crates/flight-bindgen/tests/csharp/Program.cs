@@ -7,7 +7,6 @@ using var api = new Api(args[0]);
 if (args[1] == "window") { Window(); return; }
 if (args[1] == "cost") { Cost(); return; }
 
-Graph();
 Render(File.ReadAllBytes(args[1]));
 Events();
 Data();
@@ -20,7 +19,7 @@ static void Check(bool ok, string step)
     if (!ok) throw new InvalidOperationException(step);
 }
 
-void Graph()
+void Graph(FlightNodeHandle scene)
 {
     using var root = api.FlightCreateDisplayObject();
     using var sprite = api.FlightCreateSprite();
@@ -47,6 +46,13 @@ void Graph()
     Check(api.FlightSetNodeName(text, "label") && api.FlightGetNodeName(text) == "label", "name");
     using var removed = api.FlightRemoveNodeChild(root, shape);
     Check(api.FlightNodeEquals(shape, removed) && api.FlightGetNodeChildCount(root) == 3, "remove");
+    api.FlightAppendShapeBeginFill(shape, 0x0000ffff);
+    api.FlightAppendShapeCircle(shape, 43, 26, 3);
+    api.FlightAppendShapeEndFill(shape);
+    using var restored = api.FlightAddNodeChild(root, shape);
+    Check(api.FlightSetNode2dX(image, 42), "position bitmap");
+    using var attached = api.FlightAddNodeChild(scene, root);
+    Check(api.FlightNodeEquals(root, attached), "attach graph to scene");
     Console.WriteLine("1 scene graph passed");
 }
 
@@ -67,6 +73,7 @@ void Render(byte[] reference)
     using var target = api.FlightCreateCanvasScreenRenderTarget(surface);
     using var proxies = api.FlightCreateCanvasScene2dRenderProxies();
     using var root = api.FlightCreateScene2dFromSvgDocument(scene, default, default);
+    Graph(root);
     using var red = api.FlightGetNodeChildAt(root, 1);
     using var green = api.FlightGetNodeChildAt(root, 2);
     byte[] rgba = new byte[48 * 32 * 4];
