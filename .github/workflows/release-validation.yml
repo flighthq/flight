@@ -217,7 +217,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Install native build dependencies
-        run: bash scripts/install-native-packages.sh
+        run: bash scripts/install-native-packages.sh xvfb xauth libgl1-mesa-dri
       - name: Generate, compile and run C# scenarios 1–5
         run: bash scripts/check-csharp-bindings.sh
 

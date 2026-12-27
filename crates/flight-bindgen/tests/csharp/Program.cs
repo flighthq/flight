@@ -9,6 +9,7 @@ if (args[1] == "window") { Window(); return; }
 if (args[1] == "cost") { Cost(); return; }
 
 Render(File.ReadAllBytes(args[1]));
+BitmapPixels(api.Raw);
 Events();
 Data();
 using var missing = api.FlightGetNodeChildAt(default, -1);
@@ -25,7 +26,7 @@ void Graph(FlightNodeHandle scene)
     using var root = api.FlightCreateDisplayObject();
     using var sprite = api.FlightCreateSprite();
     using var shape = api.FlightCreateShape();
-    using var bitmap = api.FlightCreateBitmap(2, 2, 0xff0000ff);
+    using var bitmap = api.FlightCreateBitmap(4, 4, 0xff00ffff);
     using var source = api.FlightBitmapAsTextureSource(bitmap);
     using var texture = api.FlightCreateTexture(default);
     api.FlightSetTextureSourceTexture(texture, source);
@@ -218,5 +219,71 @@ unsafe void Cost()
         foreach (var target in nodes)
             if (target != null) api.Raw.FlightFreeNode(target);
         NativeLibrary.Free(shim);
+    }
+}
+
+// The canvas C surface has no bitmap resolver. Exercise the GL bitmap resolver
+// on a hidden SDL drawable. The GL pass target and proxy arguments are erased
+// in the model, so use the generated raw layer throughout this check.
+static unsafe void BitmapPixels(Raw raw)
+{
+    void* options;
+    fixed (byte* title = "bitmap"u8)
+        options = raw.FlightCreateSdlHostOptions(title, 48, 32, 1);
+    FlightGlContext* host = raw.FlightCreateSdlHost(options);
+    raw.FlightFreeSdlHostOptions(options);
+    Check(host != null, "bitmap GL host");
+    void* state = null;
+    void* proxies = null;
+    void* target = null;
+    FlightNode* sprite = null;
+    try
+    {
+        Check(raw.FlightMakeSdlHostGlContextCurrent(host) != 0, "bitmap GL context");
+        var preset = raw.FlightGlScene2dRenderPreset();
+        state = raw.FlightCreateGlRenderState(host, preset);
+        raw.FlightFreeGlRenderStateOptions(preset);
+        Check(state != null, "bitmap render state");
+        raw.FlightRegisterGlBitmapTextureResolver(state);
+        target = raw.FlightCreateGlScreenRenderTarget(host, 48, 32);
+        proxies = raw.FlightCreateGlScene2dRenderProxies(host);
+        sprite = raw.FlightCreateSprite();
+        Check(target != null && proxies != null && sprite != null, "bitmap sprite resources");
+
+        var bitmap = raw.FlightCreateBitmap(4, 4, 0xff00ffff);
+        var source = raw.FlightBitmapAsTextureSource(bitmap);
+        var texture = raw.FlightCreateTexture(null);
+        raw.FlightSetTextureSourceTexture(texture, source);
+        bool attached = raw.FlightSetSpriteTexture(sprite, texture) != 0;
+        raw.FlightFreeTextureRef(texture);
+        raw.FlightFreeTextureSourceRef(source);
+        raw.FlightFreeBitmapRef(bitmap);
+        Check(raw.FlightSetNode2dX(sprite, 42) != 0, "position bitmap");
+        Check(attached && raw.FlightPrepareGlScene2dRender(state, proxies, sprite) != 0, "prepare bitmap");
+        var pass = raw.FlightBeginGlRenderPass(state, target, null);
+        Check(pass != null, "bitmap pass");
+        raw.FlightRenderGlScene2d(state, proxies, pass, sprite, null);
+        bool ended = raw.FlightEndGlRenderPass(state, pass) != 0;
+        raw.FlightFreeGlRenderPass(pass);
+        Check(ended, "end bitmap pass");
+
+        // GL reads from the lower left. The sprite covers the 4x4 area at (42, 0).
+        Span<byte> pixels = stackalloc byte[5 * 4 * 4];
+        fixed (byte* p = pixels)
+            Check(raw.FlightReadSdlHostGlPixels(host, 42, 28, 5, 4, p, (nuint)pixels.Length) != 0, "GL readback");
+        ReadOnlySpan<byte> magenta = [255, 0, 255, 255];
+        for (int y = 0; y < 4; y++)
+            for (int x = 0; x < 5; x++)
+                Check(pixels.Slice((5 * y + x) * 4, 4).SequenceEqual(magenta) == (x < 4), "bitmap coverage");
+        Console.WriteLine("2 bitmap sprite passed (16 magenta pixels and four outside)");
+    }
+    finally
+    {
+        if (state != null && proxies != null) raw.FlightDestroyGlRenderState(state, proxies);
+        if (sprite != null) raw.FlightFreeNode(sprite);
+        if (proxies != null) raw.FlightFreeGlScene2dRenderProxies(proxies);
+        if (target != null) raw.FlightFreeGlScreenRenderTarget(target);
+        if (state != null) raw.FlightFreeGlRenderState(state);
+        raw.FlightDestroySdlHost(host);
     }
 }

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Linux, .NET 10 SDK. Add --window under a display or --cost for the local timings.
+# Linux, .NET 10 SDK and GLX (Xvfb with Mesa is sufficient).
+# Add --window to exercise the foreign loop or --cost for the local timings.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 target="${CARGO_TARGET_DIR:-target}"
@@ -37,7 +38,12 @@ export LD_LIBRARY_PATH="$lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 "$out/reference" "$out/frame"
 dotnet build "$tests/Scenarios.csproj" -c Release --artifacts-path "$out/artifacts" \
     -p:BindingDir="$out/generated" -p:UseSharedCompilation=false
-run=(dotnet "$out/artifacts/bin/Scenarios/release/Scenarios.dll" "$lib/libflight_ffi.so")
+display=()
+if [[ -z "${DISPLAY:-}" ]]; then
+    display=(xvfb-run -a)
+    export SDL_VIDEO_DRIVER=x11 LIBGL_ALWAYS_SOFTWARE=1
+fi
+run=("${display[@]}" dotnet "$out/artifacts/bin/Scenarios/release/Scenarios.dll" "$lib/libflight_ffi.so")
 "${run[@]}" "$out/frame"
 for mode in "$@"; do
     case "$mode" in

@@ -11,7 +11,7 @@ static FlightNode *with_graph(FlightNode *scene) {
   flight_append_shape_begin_fill(shape, 0x0000ffff);
   flight_append_shape_circle(shape, 43, 26, 3);
   flight_append_shape_end_fill(shape);
-  void *bitmap = flight_create_bitmap(2, 2, 0xff0000ff);
+  void *bitmap = flight_create_bitmap(4, 4, 0xff00ffff);
   void *source = flight_bitmap_as_texture_source(bitmap);
   void *texture = flight_create_texture(NULL);
   flight_set_texture_source__texture(texture, source);
