@@ -770,6 +770,7 @@ fn generate_connect_wrapper(out: &mut String, spec: &SignalPayloadSpec<'_>) {
          #[doc = \"flight-ffi ownership|owned-return|flight_free_signal_connection|flight_sdk::SignalConnection\"]\n\
          #[doc = \"flight-ffi nullable|scope\"]\n\
          {lent_payload}\
+         #[doc = \"flight-ffi lowering|context|callback_fn|0\"]\n\
          #[unsafe(no_mangle)]\n\
          pub unsafe extern \"C\" fn flight_connect_{stem}_signal(signal: *const flight_sdk::Signal<{rust_type}>, callback_fn: Option<extern \"C\" fn(*mut std::ffi::c_void{callback_args})>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern \"C\" fn(*mut std::ffi::c_void)>, priority: i32, once: bool, scope: *const flight_sdk::SignalScope) -> *mut flight_sdk::SignalConnection {{\n    \
              let Some(callback) = callback_fn else {{ return std::ptr::null_mut(); }};\n    \

@@ -333,6 +333,7 @@ pub unsafe extern "C" fn flight_create_skeleton_2d_animation_target_binder(bind_
 }
 #[doc = "flight-ffi contract|Wraps a C constraint solver as a caller-owned Skeleton2DConstraintSolver handle to register under a constraint kind. solve_fn is called with ctx, the skeleton it solves (valid only during the call) and the constraint record C published (a Skeleton2DIkConstraint, Skeleton2DPathConstraint or Skeleton2DTransformConstraint, whichever this kind was given; borrowed for the call). The handle and every registry entry it is registered into share ctx; release, if not NULL, is called with ctx once the last of them drops. A NULL solve_fn returns NULL and releases nothing."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_skeleton2_dconstraint_solver|flight_sdk::skeleton2d::contract::Skeleton2DConstraintSolver"]
+#[doc = "flight-ffi lowering|context|solve_fn|0"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_skeleton_2d_constraint_solver(solve_fn: Option<extern "C" fn(*mut std::ffi::c_void, *mut flight_sdk::Skeleton2D, *const std::ffi::c_void)>, ctx: *mut std::ffi::c_void, release: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::skeleton2d::contract::Skeleton2DConstraintSolver {
     let Some(solve_fn) = solve_fn else {

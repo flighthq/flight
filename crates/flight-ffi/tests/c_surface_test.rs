@@ -356,6 +356,47 @@ fn a_creation_diagnostic_names_its_release() {
 }
 
 #[test]
+fn every_callback_states_which_argument_receives_its_context() {
+    let surface = read_c_surface();
+    for (name, function) in &surface {
+        for row in function
+            .params
+            .iter()
+            .filter(|row| row.c_type.contains("(*)"))
+        {
+            // A static function pointer has no context to receive.
+            if row.lowering == "static-callback" {
+                assert!(
+                    !function.contexts.contains_key(&row.name),
+                    "{name}.{}",
+                    row.name
+                );
+                continue;
+            }
+            assert!(
+                function.contexts.contains_key(&row.name),
+                "{name}.{} states no context argument",
+                row.name
+            );
+        }
+    }
+    // Joined callbacks each state their own.
+    let mapper = &surface["flight_create_shape_scale9_mapper"];
+    assert_eq!(mapper.contexts["map_x_fn"], 0);
+    assert_eq!(mapper.contexts["map_y_fn"], 0);
+}
+
+#[cfg(feature = "gl")]
+#[test]
+fn a_callback_may_take_its_context_last() {
+    let surface = read_c_surface();
+    assert_eq!(
+        surface["flight_create_caller_gl_context"].contexts["get_proc_address"],
+        1
+    );
+}
+
+#[test]
 fn untyped_pointer_carriers_only_decrease() {
     // Every `void *` C parameter whose pointee nothing in the wrapper names, other than a callback's
     // or vtable's caller context, counted by section. A binding can only pass such a carrier
@@ -407,6 +448,7 @@ struct DescribedFunction {
     params: Vec<DescribedParam>,
     field: Option<(String, String, String, String)>,
     releases: BTreeMap<String, String>,
+    contexts: BTreeMap<String, usize>,
 }
 
 struct DescribedParam {
@@ -448,6 +490,7 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                         params: Vec::new(),
                         field: None,
                         releases: BTreeMap::new(),
+                        contexts: BTreeMap::new(),
                     },
                 );
                 assert!(previous.is_none(), "{name} is described twice");
@@ -474,6 +517,14 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                     claim: claim.to_string(),
                     source_type: source_type.to_string(),
                 });
+            }
+            ["context", function, param, index] => {
+                let described = functions
+                    .get_mut(*function)
+                    .expect("context follows its function");
+                described
+                    .contexts
+                    .insert(param.to_string(), index.parse().unwrap());
             }
             ["release", function, param, free] => {
                 let described = functions

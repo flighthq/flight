@@ -73,6 +73,7 @@ fn ffi_settle_audio_resource_fetch(completion: *mut std::ffi::c_void, result: Op
 }
 #[doc = "flight-ffi contract|Creates a caller-owned AudioResourceFetch that resolves external audio references through C. Each resolve calls fetch_fn(ctx, reference, signal, completion) synchronously; the shared ExternalAudioResourceReference handle and the signal are borrowed only for that call. The completion is owned by the callback and must be passed to exactly one of flight_complete_audio_resource_fetch, flight_fail_audio_resource_fetch or flight_abandon_audio_resource_fetch, during the call or later on any thread. Every handle and every holder of the fetch share ctx; release, if not NULL, is called with ctx once the last of them drops. A NULL fetch_fn returns NULL and releases nothing."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_audio_resource_fetch|flight_sdk::AudioResourceFetch"]
+#[doc = "flight-ffi lowering|context|fetch_fn|0"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_audio_resource_fetch(fetch_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_void, *const flight_sdk::AbortSignal, *mut std::ffi::c_void)>, ctx: *mut std::ffi::c_void, release: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::AudioResourceFetch {
     let Some(fetch_fn) = fetch_fn else { return std::ptr::null_mut(); };

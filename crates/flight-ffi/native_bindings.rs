@@ -781,6 +781,9 @@ struct FunctionLowering {
     types: BTreeMap<String, String>,
     // The C parameter a borrowed return borrows from, when the generator states it.
     lender: Option<String>,
+    // Each function-pointer parameter, by C name, with the argument of its own signature that
+    // receives the caller's context.
+    contexts: BTreeMap<String, usize>,
     // Output parameters whose written value the caller owns, by C name, with the function that
     // releases it.
     releases: BTreeMap<String, String>,
@@ -833,6 +836,12 @@ fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
                     "{} releases {c_name} twice",
                     function.sig.ident
                 );
+            }
+            ["context", c_name, index] => {
+                let index = index
+                    .parse()
+                    .unwrap_or_else(|_| panic!("{} context index {index}", function.sig.ident));
+                lowering.contexts.insert(c_name.to_string(), index);
             }
             ["lends", c_name] => {
                 assert!(
@@ -1652,7 +1661,9 @@ fn validate_vec_handles(file: &syn::File) {
 // or `-`, ownership, type) followed by one `param` row per C parameter (symbol, position, name, C type,
 // lowering, Rust parameter or `-`, who decided: `generator` when the wrapper's generator claimed it,
 // `carrier` when it follows from the carriers this writer emitted, and type), and, for a field
-// accessor, one `release` row per output parameter whose written value the caller owns (symbol,
+// accessor, one `context` row per function-pointer parameter (symbol, parameter, the zero-based
+// argument of its own signature that receives the caller's context), one `release` row per output
+// parameter whose written value the caller owns (symbol,
 // parameter, the function that releases it), then, for a field accessor, one `field` row (symbol, the field of the record its handle points at, its role: get,
 // set, has, clear, len, at or at-mut, the field's declared Rust type or `-`, and the crate that
 // declares the record or `-`). The type is the Rust
@@ -1763,6 +1774,15 @@ fn write_c_surface_function(
             "param\t{name}\t{index}\t{param}\t{c_type}\t{kind}\t{rust}\t{claim}\t{pointee}"
         )
         .unwrap();
+    }
+    for (param, index) in &lowering.contexts {
+        assert!(
+            params
+                .iter()
+                .any(|(name, c_type, _)| name == param && c_type.contains("(*)")),
+            "{name} states a context for {param}, which is not one of its function pointers"
+        );
+        writeln!(surface, "context\t{name}\t{param}\t{index}").unwrap();
     }
     for (param, free) in &lowering.releases {
         assert!(
@@ -2016,7 +2036,7 @@ typedef struct FlightCallerWgpuOptions {\n\
             open_section = section.clone();
         }
         let notes = get_param_ownership_notes(&function);
-        let lowering = get_function_lowering(&function);
+        let mut lowering = get_function_lowering(&function);
         let mut surface_params = Vec::new();
         let contracts = get_function_contracts(&function);
         let bindgen_field = get_bindgen_field(&function);
@@ -2096,6 +2116,41 @@ typedef struct FlightCallerWgpuOptions {\n\
             }
             let arg = format!("arg{index}");
             let callback = callback_parameter(&parameter.ty);
+            if let Some(function_type) = callback
+                && !lowering.contexts.contains_key(&parameter_name)
+            {
+                // A generator's callback always takes its context first; a hand-written one is
+                // read from its one `c_void` argument unless a `context` note states it.
+                let contexts: Vec<usize> = function_type
+                    .inputs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, argument)| {
+                        pointer_pointee(&argument.ty)
+                            .is_some_and(|pointee| type_fingerprint(pointee).ends_with("c_void"))
+                    })
+                    .map(|(index, _)| index)
+                    .collect();
+                // A static callback carries no context at all.
+                let lowered = lowering
+                    .params
+                    .get(&parameter_name)
+                    .map(|(kind, _)| kind.as_str());
+                let generated = matches!(lowered, Some("borrowed-callback" | "retained-callback"))
+                    || (lowered.is_none()
+                        && lowering.ret.as_deref() == Some("completion-callback"));
+                if lowered == Some("static-callback") {
+                } else if generated {
+                    assert_eq!(
+                        contexts.first(),
+                        Some(&0),
+                        "{name}.{parameter_name}: a generated callback takes its context first"
+                    );
+                    lowering.contexts.insert(parameter_name.clone(), 0);
+                } else if let [index] = contexts[..] {
+                    lowering.contexts.insert(parameter_name.clone(), index);
+                }
+            }
             // A callback C callers implement keeps its scalar pointer arguments typed only when its
             // generator says so: retyping an existing callback breaks every implementation.
             let typed_scalar_pointers = lowering.typed_callbacks.contains(&parameter_name);

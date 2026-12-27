@@ -17652,6 +17652,7 @@ fn generate_signal_ref_connect(
         "#[doc = \"flight-ffi contract|Connects callback_fn to the {owner}.{field} signal of a shared {owner} handle, which is read-locked only while the connection is made. NULL owner{absent} returns NULL without calling release_fn. Callback, release and teardown follow flight_connect_{stem}_signal; dropping the last {owner} handle drops the signal and releases the context once.\"]\n\
          #[doc = \"flight-ffi ownership|owned-return|flight_free_signal_connection|flight_sdk::SignalConnection\"]\n\
          #[doc = \"{NULLABLE_PARAM_DOC_PREFIX}scope\"]\n\
+         #[doc = \"flight-ffi lowering|context|callback_fn|0\"]\n\
          #[unsafe(no_mangle)]\n\
          pub unsafe extern \"C\" fn flight_connect_{base}(owner: *const std::ffi::c_void, callback_fn: Option<extern \"C\" fn(*mut std::ffi::c_void{callback_args})>, callback_ctx: *mut std::ffi::c_void, release_fn: Option<extern \"C\" fn(*mut std::ffi::c_void)>, priority: i32, once: bool, scope: *const {QUALIFIER}::SignalScope) -> *mut {QUALIFIER}::SignalConnection {{\n    \
              if owner.is_null() {{ return std::ptr::null_mut(); }}\n    \
@@ -17849,6 +17850,7 @@ impl Drop for FfiTextMeasureFormatHandle {
 }
 #[doc = "flight-ffi contract|Creates a retained text measurement callback. callback_fn receives callback_ctx, a UTF-8 byte slice valid only for that call (not NUL-terminated), and a read-only canonical TextFormat snapshot handle valid only for that call; it may use ordinary TextFormat getters but must not retain or free the snapshot, and any mutation affects only the discarded snapshot. If the snapshot-token sequence is exhausted, callback_fn is not called and the measurement returns NaN. Calls run on the invoking thread and may overlap, so callback_fn and callback_ctx must be thread-safe. NULL callback_fn returns NULL without calling release_fn. Otherwise release_fn(callback_ctx) runs exactly once, on whichever thread drops the SDK's last clone, after no callback can run again; freeing the returned handle only releases that handle's clone."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_text_measure_function|flight_sdk::TextMeasureFunction"]
+#[doc = "flight-ffi lowering|context|callback_fn|0"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_text_measure_function(
     callback_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_char, usize, *const std::ffi::c_void) -> f32>,
@@ -19936,6 +19938,7 @@ pub unsafe extern "C" fn flight_set_flight_document_fields_string(fields: *mut f
 }
 #[doc = "flight-ffi contract|Creates a caller-owned Flight document field schema. validate_fn(ctx, value) receives a borrowed read-only FlightDocumentValue valid only for that synchronous call and may be called concurrently, so the callback and context must be thread-safe. The schema starts without a default. NULL or invalid UTF-8 name, or NULL validate_fn, returns NULL without retaining ctx. Otherwise release_fn (nullable) receives ctx exactly once after the schema and all SDK clones of its validator are dropped. Release the schema with flight_free_flight_document_field_schema."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_flight_document_field_schema|flight_sdk::FlightDocumentFieldSchema"]
+#[doc = "flight-ffi lowering|context|validate_fn|0"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_flight_document_field_schema(name: *const std::ffi::c_char, required: bool, validate_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_void) -> bool>, validate_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::FlightDocumentFieldSchema {
     let Some(name) = (unsafe { ffi_c_str(name) }) else { return std::ptr::null_mut(); };
@@ -21294,6 +21297,7 @@ fn ffi_settle_asset_byte_load(completion: *mut FfiAssetByteLoad, outcome: Result
 }
 #[doc = "flight-ffi contract|Registers, or replaces, the loader for asset_type on a shared asset library: each acquisition of a descriptor of that type calls load_fn(load_ctx, descriptor, completion) synchronously on the acquiring thread. The descriptor handle is borrowed for the call only. The completion is owned by the callee, which settles it exactly once with flight_complete_asset_byte_load or flight_fail_asset_byte_load, during the call or later on any thread; load_fn must not block waiting on its own completion, though settling it before returning is fine. The acquisition resolves when the library's host pumps its spawned work. release_fn (nullable) receives load_ctx exactly once when the library drops this loader, on the thread that does so: a later registration for the same type, or the one dropping the last library handle. NULL library, asset_type or load_fn, or invalid UTF-8, returns false without calling release_fn."]
 #[doc = "flight-ffi ownership|owned-callback|flight_free_asset_byte_load|FfiAssetByteLoad"]
+#[doc = "flight-ffi lowering|context|load_fn|0"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_register_asset_byte_loader(library: *const std::ffi::c_void, asset_type: *const std::ffi::c_char, load_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_void, *mut FfiAssetByteLoad)>, load_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> bool {
     let Some(load_fn) = load_fn else { return false; };
@@ -21456,6 +21460,7 @@ fn ffi_settle_scene2d_document_fetch(completion: *mut std::ffi::c_void, result: 
 }
 #[doc = "flight-ffi contract|Creates a caller-owned Scene2D document fetcher retained by loadScene2DDocumentFromUrl. Each load calls fetch_fn(ctx, url_bytes, url_len, signal, progress, completion) synchronously; URL bytes and the signal/progress handles are borrowed only for that call. The completion is owned by the callback and must be settled exactly once, during the call or later on any thread, without blocking for its own completion. release_fn (nullable) receives ctx exactly once when the last fetcher handle is released. NULL fetch_fn returns NULL without retaining ctx."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_scene2_ddocument_fetcher|flight_sdk::Scene2DDocumentFetcher"]
+#[doc = "flight-ffi lowering|context|fetch_fn|0"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_scene2d_document_fetcher(fetch_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const u8, usize, *const std::ffi::c_void, *const std::ffi::c_void, *mut std::ffi::c_void)>, fetch_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::Scene2DDocumentFetcher {
     let Some(fetch_fn) = fetch_fn else { return std::ptr::null_mut(); };
@@ -21502,6 +21507,7 @@ pub unsafe extern "C" fn flight_add_scene2d_document_slot(document: *const std::
 }
 #[doc = "flight-ffi contract|Creates caller-owned resolveScene2DResources options retaining resolve_fn and ctx. The callback receives a borrowed slot handle and returns a borrowed FlightNode handle; the resolver clones a Node2D result and the caller retains the node handle. release_fn (nullable) receives ctx exactly once when the last options clone is released. NULL resolve_fn returns NULL without retaining ctx."]
 #[doc = "flight-ffi ownership|owned-return|flight_free_resolve_scene2_dresources_options|flight_sdk::ResolveScene2DResourcesOptions"]
+#[doc = "flight-ffi lowering|context|resolve_fn|0"]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flight_create_scene2d_resources_resolver_options(resolve_fn: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_void) -> *const FlightNode>, resolve_ctx: *mut std::ffi::c_void, release_fn: Option<extern "C" fn(*mut std::ffi::c_void)>) -> *mut flight_sdk::ResolveScene2DResourcesOptions {
     let Some(resolve_fn) = resolve_fn else { return std::ptr::null_mut(); };
