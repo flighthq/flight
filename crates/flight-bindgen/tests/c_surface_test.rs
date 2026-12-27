@@ -9,7 +9,8 @@ param\tflight_connect_x\t3\tslot_release\tvoid (*)(void *)\tretained-callback\ts
 function\tflight_free_x\tFLIGHT_HOST_SDL\tvoid *\towned-handle\tflight_free_y\towned-return\tflight_sdk::Ref<flight_sdk::X>\n\
 function\tflight_pair_x\t-\tvoid\tvoid\t-\t-\t-\n\
 param\tflight_pair_x\t0\tnode\tFlightNode *\tdirect\t-\tcarrier\t-\n\
-param\tflight_pair_x\t1\tvalue\tbool\tdirect\t-\tcarrier\t-\n";
+param\tflight_pair_x\t1\tvalue\tbool\tdirect\t-\tcarrier\t-\n\
+field\tflight_pair_x\tvalue\tset\n";
 
 mod build_fixture_surface {
     use super::*;
@@ -112,6 +113,19 @@ mod parse_c_surface {
             surface["flight_free_x"].source_type.as_deref(),
             Some("flight_sdk::Ref<flight_sdk::X>")
         );
+    }
+
+    #[test]
+    fn reads_the_field_an_accessor_reaches_and_its_role() {
+        let surface = parse_c_surface(SURFACE).unwrap();
+        let field = surface["flight_pair_x"].field.as_ref().unwrap();
+        assert_eq!(
+            (field.field.as_str(), field.role.as_str()),
+            ("value", "set")
+        );
+        assert_eq!(surface["flight_connect_x"].field, None);
+        let twice = format!("{SURFACE}field\tflight_pair_x\tvalue\tget\n");
+        assert!(parse_c_surface(&twice).is_err());
     }
 
     #[test]

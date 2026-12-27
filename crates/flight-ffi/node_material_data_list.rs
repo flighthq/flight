@@ -62,8 +62,16 @@ pub unsafe extern "C" fn flight_get_node_material_data_list_at(list: *const FfiN
 "#;
 
 pub fn generate_accessors(node: &str, snake: &str) -> Vec<(String, String)> {
-    let get = format!("flight_get_{snake}_material_data");
-    let set = format!("flight_set_{snake}_material_data");
+    let get = crate::name_field_accessor(
+        format!("flight_get_{snake}_material_data"),
+        "material_data",
+        "get",
+    );
+    let set = crate::name_field_accessor(
+        format!("flight_set_{snake}_material_data"),
+        "material_data",
+        "set",
+    );
     vec![
         (
             get.clone(),

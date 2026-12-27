@@ -24,6 +24,15 @@ pub struct DescribedFunction {
     /// or the type a pointer points at, as flight-ffi names it; `None` otherwise.
     pub source_type: Option<String>,
     pub params: Vec<DescribedParam>,
+    /// For a field accessor, the field of the record its handle points at and its role.
+    pub field: Option<DescribedField>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DescribedField {
+    pub field: String,
+    /// `get`, `set`, `has`, `clear`, `len`, `at` or `at-mut`.
+    pub role: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -147,6 +156,7 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                     ret_lowering: ret_lowering.to_string(),
                     free: optional(free),
                     ownership: optional(ownership),
+                    field: None,
                     source_type: optional(source_type),
                     params: Vec::new(),
                 };
@@ -182,6 +192,22 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                     rust: optional(rust),
                     source_type: optional(source_type),
                 });
+            }
+            ["field", function, field, role] => {
+                let Some(described) = functions.get_mut(*function) else {
+                    return Err(format!(
+                        "line {line_number}: {function} has no function row"
+                    ));
+                };
+                let previous = described.field.replace(DescribedField {
+                    field: field.to_string(),
+                    role: role.to_string(),
+                });
+                if previous.is_some() {
+                    return Err(format!(
+                        "line {line_number}: {function} accesses two fields"
+                    ));
+                }
             }
             _ => return Err(format!("line {line_number}: malformed row")),
         }

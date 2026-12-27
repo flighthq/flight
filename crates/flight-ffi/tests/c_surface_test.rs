@@ -209,6 +209,32 @@ fn every_named_enum_has_its_compiled_discriminants() {
 }
 
 #[test]
+fn field_accessors_name_their_field_and_role() {
+    let surface = read_c_surface();
+    let field = |function: &str| -> (&str, &str) {
+        let (field, role) = surface[function]
+            .field
+            .as_ref()
+            .unwrap_or_else(|| panic!("{function} names no field"));
+        return (field.as_str(), role.as_str());
+    };
+    for role in ["has", "get", "set", "clear"] {
+        assert_eq!(
+            field(&format!("flight_{role}_text_format_bold")),
+            ("bold", role)
+        );
+    }
+    assert_eq!(
+        field("flight_get_fly_camera_controller_goal_yaw"),
+        ("goal_yaw", "get")
+    );
+    assert_eq!(surface["flight_create_skin_2d"].field, None);
+    // An optional enum field's lanes name the enum, like any generated enum lane.
+    let align = &surface["flight_set_text_format_align"].params[1];
+    assert_eq!(align.source_type, "TextFormatAlign");
+}
+
+#[test]
 fn untyped_pointer_carriers_only_decrease() {
     // Every `void *` C parameter whose pointee nothing in the wrapper names, other than a callback's
     // or vtable's caller context, counted by section. A binding can only pass such a carrier
@@ -257,6 +283,7 @@ struct DescribedFunction {
     ownership: String,
     source_type: String,
     params: Vec<DescribedParam>,
+    field: Option<(String, String)>,
 }
 
 struct DescribedParam {
@@ -295,6 +322,7 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                         ownership: ownership.to_string(),
                         source_type: source_type.to_string(),
                         params: Vec::new(),
+                        field: None,
                     },
                 );
                 assert!(previous.is_none(), "{name} is described twice");
@@ -321,6 +349,15 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                     claim: claim.to_string(),
                     source_type: source_type.to_string(),
                 });
+            }
+            ["field", function, field, role] => {
+                let described = functions
+                    .get_mut(*function)
+                    .expect("field follows its function");
+                let previous = described
+                    .field
+                    .replace((field.to_string(), role.to_string()));
+                assert!(previous.is_none(), "{function} accesses two fields");
             }
             _ => panic!("malformed C surface row {line}"),
         }

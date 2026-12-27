@@ -70,6 +70,10 @@ const LOWERED_U8_PARAM_ENUMS: &[&str] = &["BitmapCompositeMode", "ImageChannel",
 // Optional field accessors the struct pass declined, as `<owner>\t<field>\t<symbol>\t<reason>`
 // rows published in `flight_field_accessors.tsv`.
 static OMITTED_FIELD_ACCESSORS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+// Field accessors by symbol, with the field each reads or writes and its role, published in the C
+// surface description.
+pub(crate) static FIELD_ACCESSOR_ROLES: Mutex<BTreeMap<String, (String, String)>> =
+    Mutex::new(BTreeMap::new());
 // Field-enum accessors, held back from their struct's output so they join the C surface only when
 // the struct itself is reachable (like record-list element accessors).
 static FIELD_ENUM_ACCESSORS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
@@ -2591,8 +2595,16 @@ fn generate_dyn_field_view_accessors(
         let mut emitted = 0;
         for field in parsed.fields.iter().filter(|field| is_scalar(&field.ty)) {
             let ty = &field.ty;
-            let getter = format!("flight_get_{stem}_{}", field.name);
-            let setter = format!("flight_set_{stem}_{}", field.name);
+            let getter = name_field_accessor(
+                format!("flight_get_{stem}_{}", field.name),
+                &field.name,
+                "get",
+            );
+            let setter = name_field_accessor(
+                format!("flight_set_{stem}_{}", field.name),
+                &field.name,
+                "set",
+            );
             let read_only = DYN_FIELD_VIEW_READ_ONLY_FIELDS
                 .contains(&(view.trait_name.as_str(), field.name.as_str()));
             assert!(
@@ -2634,7 +2646,11 @@ fn generate_dyn_field_view_accessors(
             .into_iter()
             .filter(|field| is_text_field_type(&field.ty) || field.ty == "Kind")
         {
-            let getter = format!("flight_get_{stem}_{}", field.name);
+            let getter = name_field_accessor(
+                format!("flight_get_{stem}_{}", field.name),
+                &field.name,
+                "get",
+            );
             assert!(
                 seen_names.insert(getter.clone()),
                 "{getter} collides with an existing FFI symbol"
@@ -2832,9 +2848,13 @@ fn generate_record_list_element_accessors(
         } else {
             format!("unsafe {{ &(*ptr).{raw} }}.len()")
         };
-        let len = format!("flight_get_{snake}_{field}_len");
-        let at = format!("flight_get_{snake}_{field}_at");
-        let at_mut = format!("flight_get_{snake}_{field}_at_mut");
+        let len = name_field_accessor(format!("flight_get_{snake}_{field}_len"), field, "len");
+        let at = name_field_accessor(format!("flight_get_{snake}_{field}_at"), field, "at");
+        let at_mut = name_field_accessor(
+            format!("flight_get_{snake}_{field}_at_mut"),
+            field,
+            "at-mut",
+        );
         if seen_names.contains(&len) || seen_names.contains(&at) || seen_names.contains(&at_mut) {
             report.push(format!(
                 "{}.{field}: skipped, an SDK symbol already owns a name",
@@ -2947,8 +2967,16 @@ fn generate_shared_embedded_record_accessors(
                 for inner_field in &inner_fields {
                     let ty = &inner_field.ty;
                     let name = inner_field.name.trim_start_matches("r#");
-                    let getter = format!("flight_get_{snake}_{outer}_{name}");
-                    let setter = format!("flight_set_{snake}_{outer}_{name}");
+                    let getter = name_field_accessor(
+                        format!("flight_get_{snake}_{outer}_{name}"),
+                        &format!("{outer}.{name}"),
+                        "get",
+                    );
+                    let setter = name_field_accessor(
+                        format!("flight_set_{snake}_{outer}_{name}"),
+                        &format!("{outer}.{name}"),
+                        "set",
+                    );
                     if seen_names.contains(&getter) || seen_names.contains(&setter) {
                         report.push(format!(
                             "{}.{outer}.{name}: skipped, an SDK symbol already owns a name",
@@ -3541,7 +3569,7 @@ fn generate_ref_field_readers(
         &handle,
     );
     if !list {
-        let get = format!("flight_get_{snake}_{field}");
+        let get = name_field_accessor(format!("flight_get_{snake}_{field}"), field, "get");
         return vec![(
             get.clone(),
             format!(
@@ -3549,8 +3577,8 @@ fn generate_ref_field_readers(
             ),
         )];
     }
-    let len = format!("flight_get_{snake}_{field}_len");
-    let at = format!("flight_get_{snake}_{field}_at");
+    let len = name_field_accessor(format!("flight_get_{snake}_{field}_len"), field, "len");
+    let at = name_field_accessor(format!("flight_get_{snake}_{field}_at"), field, "at");
     return vec![
         (
             len.clone(),
@@ -3589,8 +3617,8 @@ fn generate_text_list_field_readers(
     qualified: &str,
     field: &str,
 ) -> Vec<(String, String)> {
-    let len = format!("flight_get_{snake}_{field}_len");
-    let at = format!("flight_get_{snake}_{field}_at");
+    let len = name_field_accessor(format!("flight_get_{snake}_{field}_len"), field, "len");
+    let at = name_field_accessor(format!("flight_get_{snake}_{field}_at"), field, "at");
     let owned = ownership_doc("owned-return", "flight_free_string", "std::ffi::c_char");
     return vec![
         (
@@ -11690,8 +11718,8 @@ fn generate_enum_field_accessors(
     by_value: bool,
 ) -> Vec<(String, String)> {
     let clean = get_binding_name(field);
-    let getter = format!("flight_get_{snake}_{clean}");
-    let setter = format!("flight_set_{snake}_{clean}");
+    let getter = name_field_accessor(format!("flight_get_{snake}_{clean}"), field, "get");
+    let setter = name_field_accessor(format!("flight_set_{snake}_{clean}"), field, "set");
     let owned_by_sdk = |name: &str| {
         return BORROW_PRODUCTION.get().is_some_and(|inventory| {
             inventory
@@ -11734,17 +11762,19 @@ fn generate_enum_field_accessors(
         )
     };
     let mutable_handle = handle.replace("*const ", "*mut ");
+    let returned = render_enum_type_note("return", ty);
+    let stored = render_enum_type_note("value", ty);
     return vec![
         (
             getter.clone(),
             format!(
-                "#[doc = \"flight-ffi contract|Returns the {field} discriminant; 0 for a NULL handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(ptr: {handle}) -> u32 {{\n    if ptr.is_null() {{ return 0; }}\n    let value = {read};\n    {discriminant}\n}}"
+                "{returned}#[doc = \"flight-ffi contract|Returns the {field} discriminant; 0 for a NULL handle.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {getter}(ptr: {handle}) -> u32 {{\n    if ptr.is_null() {{ return 0; }}\n    let value = {read};\n    {discriminant}\n}}"
             ),
         ),
         (
             setter.clone(),
             format!(
-                "#[doc = \"flight-ffi contract|Stores a valid {field} discriminant and returns true; a NULL handle or a value that names no variant returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(ptr: {mutable_handle}, value: u32) -> bool {{\n    if ptr.is_null() {{ return false; }}\n    let Some(value) = {conversion} else {{ return false; }};\n    {write}.{field} = value;\n    true\n}}"
+                "{stored}#[doc = \"flight-ffi contract|Stores a valid {field} discriminant and returns true; a NULL handle or a value that names no variant returns false and changes nothing.\"]\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {setter}(ptr: {mutable_handle}, value: u32) -> bool {{\n    if ptr.is_null() {{ return false; }}\n    let Some(value) = {conversion} else {{ return false; }};\n    {write}.{field} = value;\n    true\n}}"
             ),
         ),
     ];
@@ -12024,8 +12054,16 @@ fn generate_field_accessors(
             }
             continue;
         }
-        let getter_name = format!("flight_get_{snake}_{}", field.name);
-        let setter_name = format!("flight_set_{snake}_{}", field.name);
+        let getter_name = name_field_accessor(
+            format!("flight_get_{snake}_{}", field.name),
+            &field.name,
+            "get",
+        );
+        let setter_name = name_field_accessor(
+            format!("flight_set_{snake}_{}", field.name),
+            &field.name,
+            "set",
+        );
 
         let ffi_ty = &field.ty;
 
@@ -12155,8 +12193,8 @@ fn generate_shape_node_data_accessors(
             .unwrap_or_else(|reason| panic!("shape command snapshot has no carrier: {reason}"));
         let node_snake = to_snake_case(node_name);
         let node_ty = qualify_type(node_name);
-        let getter = format!("flight_get_{node_snake}_{field}");
-        let setter = format!("flight_set_{node_snake}_{field}");
+        let getter = name_field_accessor(format!("flight_get_{node_snake}_{field}"), field, "get");
+        let setter = name_field_accessor(format!("flight_set_{node_snake}_{field}"), field, "set");
         let slug = spec.slug;
         let elem_ty = spec.elem_ty;
         let tag = spec.tag;
@@ -12186,8 +12224,8 @@ fn generate_shape_node_data_accessors(
         let node_snake = to_snake_case(node_name);
         let node_ty = qualify_type(node_name);
         let grid_ty = qualify_type(&resolved);
-        let getter = format!("flight_get_{node_snake}_{field}");
-        let setter = format!("flight_set_{node_snake}_{field}");
+        let getter = name_field_accessor(format!("flight_get_{node_snake}_{field}"), field, "get");
+        let setter = name_field_accessor(format!("flight_set_{node_snake}_{field}"), field, "set");
         let owned = ownership_doc("owned-return", "flight_free_shape_scale9_grid", &grid_ty);
         let access = format!(
             "    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return FAIL; }};\n    let Some(view) = ffi_node_concrete::<{node_ty}>(node) else {{ return FAIL; }};\n"
@@ -12613,8 +12651,8 @@ fn generate_node_data_value_accessors(
     let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
     let node_snake = to_snake_case(node_name);
     let node_ty = qualify_type(node_name);
-    let getter = format!("flight_get_{node_snake}_{field}");
-    let setter = format!("flight_set_{node_snake}_{field}");
+    let getter = name_field_accessor(format!("flight_get_{node_snake}_{field}"), field, "get");
+    let setter = name_field_accessor(format!("flight_set_{node_snake}_{field}"), field, "set");
     let access = format!(
         "    let Some(node) = (unsafe {{ ffi_node_handle(node) }}) else {{ return FAIL; }};\n    let Some(view) = ffi_node_concrete::<{node_ty}>(node) else {{ return FAIL; }};\n"
     );
@@ -12769,8 +12807,8 @@ fn generate_node_data_required_ref_accessors_for_node(
 
     let node_snake = to_snake_case(node_name);
     let carrier_snake = to_snake_case(&carrier);
-    let getter = format!("flight_get_{node_snake}_{field}");
-    let setter = format!("flight_set_{node_snake}_{field}");
+    let getter = name_field_accessor(format!("flight_get_{node_snake}_{field}"), field, "get");
+    let setter = name_field_accessor(format!("flight_set_{node_snake}_{field}"), field, "set");
     let node_ty = qualify_type(node_name);
     let carrier_ty = qualify_type(&carrier);
     return vec![
@@ -12830,8 +12868,8 @@ fn generate_node_data_optional_ref_accessors_for_node(
 
     let node_snake = to_snake_case(node_name);
     let carrier_snake = to_snake_case(&carrier);
-    let getter = format!("flight_get_{node_snake}_{field}");
-    let setter = format!("flight_set_{node_snake}_{field}");
+    let getter = name_field_accessor(format!("flight_get_{node_snake}_{field}"), field, "get");
+    let setter = name_field_accessor(format!("flight_set_{node_snake}_{field}"), field, "set");
     let node_ty = qualify_type(node_name);
     let carrier_ty = qualify_type(&carrier);
     return vec![
@@ -12881,8 +12919,8 @@ fn generate_scalar_list_field_accessors(
     boxed: bool,
 ) -> Vec<(String, String)> {
     let c_field = field.trim_start_matches("r#");
-    let get = format!("flight_get_{snake}_{c_field}");
-    let set = format!("flight_set_{snake}_{c_field}");
+    let get = name_field_accessor(format!("flight_get_{snake}_{c_field}"), field, "get");
+    let set = name_field_accessor(format!("flight_set_{snake}_{c_field}"), field, "set");
     let (get_param, read, set_param, write) = if ref_only {
         (
             "ptr: *const std::ffi::c_void".to_string(),
@@ -12945,8 +12983,8 @@ fn generate_string_field_accessors(
 ) -> Vec<(String, String)> {
     // A raw identifier (`r#type`) keeps its prefix for the field access and drops it from C names.
     let c_field = field.trim_start_matches("r#");
-    let get = format!("flight_get_{snake}_{c_field}");
-    let set = format!("flight_set_{snake}_{c_field}");
+    let get = name_field_accessor(format!("flight_get_{snake}_{c_field}"), field, "get");
+    let set = name_field_accessor(format!("flight_set_{snake}_{c_field}"), field, "set");
     let (get_param, read, set_param, write) = if ref_only {
         (
             "ptr: *const std::ffi::c_void".to_string(),
@@ -12994,7 +13032,7 @@ fn generate_function_value_field_getter(
 ) -> (String, String) {
     let alias = qualify_type(&strip_crate_paths(ty));
     let free = format!("flight_free_{}", boxed_free_suffix(&alias));
-    let name = format!("flight_get_{snake}_{field}");
+    let name = name_field_accessor(format!("flight_get_{snake}_{field}"), field, "get");
     let (param, read) = if ref_only {
         (
             "ptr: *const std::ffi::c_void".to_string(),
@@ -13079,10 +13117,10 @@ fn generate_optional_field_accessors(
             ),
         );
     };
-    let has = format!("flight_has_{snake}_{field}");
-    let get = format!("flight_get_{snake}_{field}");
-    let set = format!("flight_set_{snake}_{field}");
-    let clear = format!("flight_clear_{snake}_{field}");
+    let has = name_field_accessor(format!("flight_has_{snake}_{field}"), field, "has");
+    let get = name_field_accessor(format!("flight_get_{snake}_{field}"), field, "get");
+    let set = name_field_accessor(format!("flight_set_{snake}_{field}"), field, "set");
+    let clear = name_field_accessor(format!("flight_clear_{snake}_{field}"), field, "clear");
     let mut out = vec![
         wrapper(
             &has,
@@ -13117,22 +13155,22 @@ fn generate_optional_field_accessors(
     }
     if is_known_enum(inner) {
         let conversion = get_enum_conversion(inner, "present");
-        out.push(wrapper(&get, false, "out: *mut u32", "bool", "false", &format!(
+        out.push(with_note(render_enum_type_note("out", inner), wrapper(&get, false, "out: *mut u32", "bool", "false", &format!(
             "    match &value.{field} {{\n        // A known enum is a fieldless `#[repr(u32)]` enum: its value is its u32 discriminant.\n        Some(present) => {{ if !out.is_null() {{ unsafe {{ *out = *(present as *const _ as *const u32); }} }} true }}\n        None => false,\n    }}"
-        )));
-        out.push(wrapper(&set, true, "present: u32", "bool", "false", &format!(
+        ))));
+        out.push(with_note(render_enum_type_note("present", inner), wrapper(&set, true, "present: u32", "bool", "false", &format!(
             "    let Some(present) = {conversion} else {{ return false; }};\n    value.{field} = Some(present);\n    true"
-        )));
+        ))));
         return out;
     }
     if is_field_enum(inner) {
         let conversion = get_field_enum_conversion(inner, "present");
-        out.push(wrapper(&get, false, "out: *mut u32", "bool", "false", &format!(
+        out.push(with_note(render_enum_type_note("out", inner), wrapper(&get, false, "out: *mut u32", "bool", "false", &format!(
             "    match value.{field} {{\n        // A field enum is a fieldless `Copy` `#[repr(u8)]` enum: its discriminant is read by value.\n        Some(present) => {{ if !out.is_null() {{ unsafe {{ *out = present as u32; }} }} true }}\n        None => false,\n    }}"
-        )));
-        out.push(wrapper(&set, true, "present: u32", "bool", "false", &format!(
+        ))));
+        out.push(with_note(render_enum_type_note("present", inner), wrapper(&set, true, "present: u32", "bool", "false", &format!(
             "    let Some(present) = {conversion} else {{ return false; }};\n    value.{field} = Some(present);\n    true"
-        )));
+        ))));
         return out;
     }
     if is_field_function_value_alias(inner) {
@@ -13348,13 +13386,21 @@ fn generate_node_field_accessors(
     };
 
     for field in fields {
-        let getter_name = format!("flight_get_{stem}_{}", field.name);
+        let getter_name = name_field_accessor(
+            format!("flight_get_{stem}_{}", field.name),
+            &field.name,
+            "get",
+        );
         // A raw field write cannot shadow an SDK setter whose canonical verb also invalidates.
         // These are the two current collisions; non-colliding fields keep their concise names.
         let setter_name = match (struct_name, field.name.as_str()) {
             ("NodeFields", "enabled") => "flight_set_node_enabled_field".to_string(),
             ("Node3DFields", "alpha") => "flight_set_node3d_alpha_field".to_string(),
-            _ => format!("flight_set_{stem}_{}", field.name),
+            _ => name_field_accessor(
+                format!("flight_set_{stem}_{}", field.name),
+                &field.name,
+                "set",
+            ),
         };
         let ffi_ty = &field.ty;
         if seen_names.insert(getter_name.clone()) {
@@ -24671,6 +24717,22 @@ fn render_enum_type_note(rust_name: &str, ty: &str) -> String {
     return name.map_or_else(String::new, |name| {
         format!("#[doc = \"{LOWERING_DOC_PREFIX}enum|{rust_name}|{name}\"]\n")
     });
+}
+
+// Records that the accessor `symbol` reads or writes `field` of the record its handle points at, in
+// `role` (get, set, has, clear, len, at, at-mut), for the C surface description, and returns the
+// symbol. Raw identifiers (`r#type`) are recorded by their plain name.
+fn name_field_accessor(symbol: String, field: &str, role: &str) -> String {
+    FIELD_ACCESSOR_ROLES.lock().unwrap().insert(
+        symbol.clone(),
+        (field.trim_start_matches("r#").to_string(), role.to_string()),
+    );
+    return symbol;
+}
+
+// `wrapper` with `note` (a doc attribute line, or empty) prepended to its code.
+fn with_note(note: String, wrapper: (String, String)) -> (String, String) {
+    return (wrapper.0, format!("{note}{}", wrapper.1));
 }
 
 fn render_lowering_note(rust_name: &str, lowering: Lowering, c_names: &[&str]) -> String {

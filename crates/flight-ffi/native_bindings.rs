@@ -1555,7 +1555,9 @@ fn validate_vec_handles(file: &syn::File) {
 // One `function` row (symbol, section guard or `-`, C return type, return lowering, free function
 // or `-`, ownership, type) followed by one `param` row per C parameter (symbol, position, name, C type,
 // lowering, Rust parameter or `-`, who decided: `generator` when the wrapper's generator claimed it,
-// `carrier` when it follows from the carriers this writer emitted, and type). The type is the Rust
+// `carrier` when it follows from the carriers this writer emitted, and type), and, for a field
+// accessor, one `field` row (symbol, the field of the record its handle points at, and its role:
+// get, set, has, clear, len, at or at-mut). The type is the Rust
 // type a carrier stands for where its C type does not say: the enum an integer lane carries the
 // discriminant of, or the type a pointer points at, as the wrapper names it or, for a `c_void`
 // carrier, as the one cast rooted in it names it; `-` for anything else. The ownership says what the
@@ -1646,6 +1648,9 @@ fn write_c_surface_function(
             "param\t{name}\t{index}\t{param}\t{c_type}\t{kind}\t{rust}\t{claim}\t{pointee}"
         )
         .unwrap();
+    }
+    if let Some((field, role)) = crate::FIELD_ACCESSOR_ROLES.lock().unwrap().get(name) {
+        writeln!(surface, "field\t{name}\t{field}\t{role}").unwrap();
     }
 }
 
@@ -1964,10 +1969,12 @@ typedef struct FlightCallerWgpuOptions {\n\
                     || ty.c.clone(),
                     |function| bare_fn_c_type(function, "", typed_scalar_pointers),
                 ),
+                // A carrier no generator lowered names its enum by its own C parameter name.
                 lowering
                     .params
                     .get(&parameter_name)
-                    .and_then(|(_, rust)| lowering.enum_types.get(rust))
+                    .map_or(Some(&parameter_name), |(_, rust)| Some(rust))
+                    .and_then(|rust| lowering.enum_types.get(rust))
                     .cloned()
                     .unwrap_or_else(|| {
                         get_pointee_name(&parameter.ty, erased.get(&(name.clone(), index)))
