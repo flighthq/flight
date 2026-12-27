@@ -54,6 +54,9 @@ function\tflight_set_node_blend\t-\tbool\tdirect\t-\t-\t-\n\
 param\tflight_set_node_blend\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
 param\tflight_set_node_blend\t1\tpresent\tuint32_t\tdirect\t-\tcarrier\tBlendMode\n\
 field\tflight_set_node_blend\tblend\tset\n\
+function\tflight_set_node_face\t-\tbool\tvalue\t-\t-\t-\n\
+param\tflight_set_node_face\t0\tface\tint32_t\thandle\tface\tgenerator\tStencilFace\n\
+param\tflight_set_node_face\t1\tcompare\tint32_t\thandle\tcompare\tgenerator\t-\n\
 function\tflight_get_node_mode\t-\tuint32_t\tenum\t-\t-\tBlendMode\n\
 param\tflight_get_node_mode\t0\tnode\tvoid *\thandle\tnode\tgenerator\tflight_sdk::Ref<flight_sdk::Node>\n";
 
@@ -308,6 +311,24 @@ mod build_binding_model {
                 name: "BlendMode".to_string(),
                 scalar: Scalar::U32,
             }
+        );
+    }
+
+    #[test]
+    fn never_reads_a_scalar_as_a_handle() {
+        let model = get_model();
+        assert_eq!(
+            get_shapes(&model, "flight_set_node_face"),
+            [
+                (
+                    "face".to_string(),
+                    ValueShape::Enum {
+                        name: "StencilFace".to_string(),
+                        scalar: Scalar::I32,
+                    },
+                ),
+                ("compare".to_string(), ValueShape::Scalar(Scalar::I32)),
+            ]
         );
     }
 

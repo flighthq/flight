@@ -653,6 +653,15 @@ fn get_value_shape(
             enum_name: source_type.map(get_type_name),
         },
         "text" => ValueShape::Text,
+        // A value is never a handle, whatever lowering names it: a scalar the description types
+        // is an enum's discriminant.
+        "handle" | "value" if get_scalar(c_type).is_some() => match source_type {
+            Some(name) if get_rust_scalar(name).is_none() => ValueShape::Enum {
+                name: get_type_name(name),
+                scalar: get_scalar(c_type).unwrap(),
+            },
+            _ => ValueShape::Scalar(get_scalar(c_type).unwrap()),
+        },
         "handle" => match get_pointee(c_type, source_type) {
             None if c_type.ends_with("char *") => ValueShape::Text,
             pointee => ValueShape::Handle { pointee, mutable },
