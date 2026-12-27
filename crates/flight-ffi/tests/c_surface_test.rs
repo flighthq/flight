@@ -273,7 +273,7 @@ fn every_named_enum_has_its_compiled_discriminants() {
 fn field_accessors_name_their_field_and_role() {
     let surface = read_c_surface();
     let field = |function: &str| -> (&str, &str) {
-        let (field, role, _) = surface[function]
+        let (field, role, ..) = surface[function]
             .field
             .as_ref()
             .unwrap_or_else(|| panic!("{function} names no field"));
@@ -294,6 +294,13 @@ fn field_accessors_name_their_field_and_role() {
     let declared = |function: &str| surface[function].field.as_ref().unwrap().2.clone();
     assert_eq!(declared("flight_get_text_format_bold"), "Option<bool>");
     assert_eq!(declared("flight_get_fly_camera_controller_goal_yaw"), "f64");
+    // And the crate that declares the record, so a binding can scope a family by provenance.
+    let origin = |function: &str| surface[function].field.as_ref().unwrap().3.clone();
+    assert_eq!(origin("flight_get_text_format_bold"), "flight-textformat");
+    assert_eq!(
+        origin("flight_get_fly_camera_controller_goal_yaw"),
+        "flight-camera-controls"
+    );
     // An optional enum field's lanes name the enum, like any generated enum lane.
     let align = &surface["flight_set_text_format_align"].params[1];
     assert_eq!(align.source_type, "TextFormatAlign");
@@ -348,7 +355,7 @@ struct DescribedFunction {
     ownership: String,
     source_type: String,
     params: Vec<DescribedParam>,
-    field: Option<(String, String, String)>,
+    field: Option<(String, String, String, String)>,
 }
 
 struct DescribedParam {
@@ -415,14 +422,16 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                     source_type: source_type.to_string(),
                 });
             }
-            ["field", function, field, role, ty] => {
+            ["field", function, field, role, ty, origin] => {
                 let described = functions
                     .get_mut(*function)
                     .expect("field follows its function");
-                let previous =
-                    described
-                        .field
-                        .replace((field.to_string(), role.to_string(), ty.to_string()));
+                let previous = described.field.replace((
+                    field.to_string(),
+                    role.to_string(),
+                    ty.to_string(),
+                    origin.to_string(),
+                ));
                 assert!(previous.is_none(), "{function} accesses two fields");
             }
             _ => panic!("malformed C surface row {line}"),

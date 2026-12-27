@@ -1010,6 +1010,17 @@ fn type_fingerprint(ty: &Type) -> String {
     }
 }
 
+// The struct a pointee names, without module paths or a shared `Ref<..>` wrapper:
+// `flight_sdk::Ref<flight_sdk::TextFormat>` names `TextFormat`.
+fn get_record_type_name(pointee: &str) -> String {
+    let inner = pointee
+        .strip_prefix("flight_sdk::Ref<")
+        .or_else(|| pointee.strip_prefix("Ref<"))
+        .and_then(|inner| inner.strip_suffix('>'))
+        .unwrap_or(pointee);
+    return inner.rsplit("::").next().unwrap_or(inner).to_string();
+}
+
 // Each function that resolves an erased pointer to a typed one, by name: one `*const c_void`
 // parameter and an `Option<*const T>` return, as T.
 fn get_erased_resolvers(file: &syn::File) -> BTreeMap<String, String> {
@@ -1620,7 +1631,8 @@ fn validate_vec_handles(file: &syn::File) {
 // lowering, Rust parameter or `-`, who decided: `generator` when the wrapper's generator claimed it,
 // `carrier` when it follows from the carriers this writer emitted, and type), and, for a field
 // accessor, one `field` row (symbol, the field of the record its handle points at, its role: get,
-// set, has, clear, len, at or at-mut, and the field's declared Rust type or `-`). The type is the Rust
+// set, has, clear, len, at or at-mut, the field's declared Rust type or `-`, and the crate that
+// declares the record or `-`). The type is the Rust
 // type a carrier stands for where its C type does not say: the enum an integer lane carries the
 // discriminant of, or the type a pointer points at, as the wrapper names it or, for a `c_void`
 // carrier, as the one cast rooted in it names it; `-` for anything else. The ownership says what the
@@ -1713,7 +1725,16 @@ fn write_c_surface_function(
         .unwrap();
     }
     if let Some((field, role, ty)) = crate::FIELD_ACCESSOR_ROLES.lock().unwrap().get(name) {
-        writeln!(surface, "field\t{name}\t{field}\t{role}\t{ty}").unwrap();
+        // The crate that declares the record the accessor's handle points at, or `-`.
+        let record = params
+            .first()
+            .map(|(_, _, pointee)| get_record_type_name(pointee))
+            .unwrap_or_default();
+        let origin = crate::RECORD_CRATES
+            .get()
+            .and_then(|crates| crates.get(&record))
+            .map_or("-", String::as_str);
+        writeln!(surface, "field\t{name}\t{field}\t{role}\t{ty}\t{origin}").unwrap();
     }
 }
 

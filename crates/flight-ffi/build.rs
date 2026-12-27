@@ -72,6 +72,9 @@ const LOWERED_U8_PARAM_ENUMS: &[&str] = &["BitmapCompositeMode", "ImageChannel",
 static OMITTED_FIELD_ACCESSORS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 // Field accessors by symbol, with the field each reads or writes, its role and the field's declared
 // Rust type (`-` where the generator does not state it), published in the C surface description.
+// Each public struct of the scanned crates with the crate that declares it, for the C surface
+// description's field rows.
+pub(crate) static RECORD_CRATES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 pub(crate) static FIELD_ACCESSOR_ROLES: Mutex<BTreeMap<String, (String, String, String)>> =
     Mutex::new(BTreeMap::new());
 // Field-enum accessors, held back from their struct's output so they join the C surface only when
@@ -7069,6 +7072,17 @@ pub fn generate(config: GenerateConfig) {
         mixed.is_empty(),
         "canonical carriers must cross C only as their one Ref handle; these wrappers mix representations: {mixed:?}"
     );
+    // Each public struct of the scanned crates by name, with the crate that declares it (the first in
+    // scan order when two do), so the description states where every accessor's record comes from.
+    let mut record_crates = BTreeMap::new();
+    for dir_name in get_scan_crates() {
+        for parsed in collect_pub_structs(&crates_dir.join(dir_name).join("src")) {
+            record_crates
+                .entry(parsed.name)
+                .or_insert_with(|| dir_name.to_string());
+        }
+    }
+    let _ = RECORD_CRATES.set(record_crates);
     native_bindings::emit(
         &all_output,
         &out_dir,
