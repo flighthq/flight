@@ -8,7 +8,8 @@ set -euo pipefail
 #
 # Pipeline:
 #   1. cargo build -p flight-ffi       (generates FFI wrappers + offsets binary)
-#   2. cargo run --bin flight-offsets   (emits struct layout JSON)
+#   2. cargo run --bin flight-offsets   (emits struct layout JSON, and with --enums each enum's
+#                                        compiled discriminants)
 #   3. cargo run -p flight-bindgen      (emits Haxe files filtered by, and verified against,
 #                                        the generated flight_ffi.h and flight_hl.c)
 
@@ -53,6 +54,7 @@ fi
 
 echo "==> Running flight-offsets..."
 cargo run -p flight-ffi --bin flight-offsets --locked "${FFI_FEATURE_ARGS[@]}" 2>/dev/null > "$WORK_DIR/offsets.json"
+cargo run -p flight-ffi --bin flight-offsets --locked "${FFI_FEATURE_ARGS[@]}" -- --enums 2>/dev/null > "$WORK_DIR/enums.tsv"
 
 echo "==> Generating Haxe bindings to $OUT_DIR..."
 cargo run -p flight-bindgen --locked -- \
@@ -60,6 +62,7 @@ cargo run -p flight-bindgen --locked -- \
     --out "$OUT_DIR" \
     --offsets "$WORK_DIR/offsets.json" \
     --ffi-dir "$FFI_BUILD_DIR" \
+    --enums "$WORK_DIR/enums.tsv" \
     2>&1
 
 echo "==> Done."

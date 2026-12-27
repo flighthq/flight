@@ -48,7 +48,7 @@ mod flight_bindgen_ffi_surface_test;
 #[path = "../tests/raw_extern_test.rs"]
 mod flight_bindgen_raw_extern_test;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 fn main() {
@@ -108,9 +108,10 @@ fn main() {
     let exports = parse::scan_binding_crates(&crates_dir, glsl);
     // Every native target reads the language-neutral model's classification; the header the C
     // compiler sees must say the same.
+    let enums = load_enum_table(&options);
     let model = ffi_surface
         .as_ref()
-        .map(|surface| binding_model::build_binding_model(surface, &Default::default()));
+        .map(|surface| binding_model::build_binding_model(surface, &enums));
     if let (Some(model), Some(dir)) = (model.as_ref(), ffi_dir.as_ref()) {
         let header = std::fs::read_to_string(dir.join("flight_ffi.h")).unwrap();
         let errors = binding_model::verify_binding_model_against_header(model, &header);
@@ -275,7 +276,15 @@ fn main() {
             optional_scalar_fields.len()
         );
     }
-    let optional_u32_source = option_u32_field::collect_optional_u32_source(&crates_dir);
+    // Fields with their declared types, enums with their compiled discriminants, and the published
+    // aliases: the u32 field families' source, from flight-ffi's output rather than Rust source.
+    let optional_u32_source = option_u32_field::collect_optional_u32_source_from_model(
+        &model.as_ref().map_or_else(Default::default, |model| {
+            binding_model::get_record_fields(model, Some(&parse::get_all_scan_crate_names()))
+        }),
+        &enums,
+        &parse::get_published_type_aliases().named,
+    );
     let optional_u32_fields = match ffi_surface.as_ref() {
         None => option_u32_field::OptionalU32Fields::default(),
         Some(surface) => {
@@ -1193,4 +1202,21 @@ fn write_binding_model(options: &cli::BindgenOptions) {
         model.enums.len(),
         path.display()
     );
+}
+
+// The enum table `flight-offsets --enums` printed, which a native target needs beside --ffi-dir.
+fn load_enum_table(options: &cli::BindgenOptions) -> BTreeMap<String, Vec<(String, u32)>> {
+    let Some(path) = options.enums.as_ref() else {
+        if options.ffi_dir.is_some() && options.target != "haxe-js" {
+            eprintln!(
+                "flight-bindgen: --ffi-dir needs --enums (the output of `flight-offsets --enums`)"
+            );
+            std::process::exit(2);
+        }
+        return BTreeMap::new();
+    };
+    let text = std::fs::read_to_string(path)
+        .unwrap_or_else(|error| panic!("could not read {}: {error}", path.display()));
+    return binding_model::parse_enum_table(&text)
+        .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
 }

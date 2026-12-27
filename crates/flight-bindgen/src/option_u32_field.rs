@@ -6,10 +6,7 @@ use std::path::Path;
 use crate::ffi_surface::{FfiSignature, FfiSurface};
 use crate::haxe_common::{to_snake_case, write_if_changed};
 use crate::option_field::NativeOptionTarget;
-use crate::parse::{
-    collect_pub_named_structs, collect_pub_optional_structs, get_all_scan_crate_names,
-    to_camel_case, to_pascal_case,
-};
+use crate::parse::{to_camel_case, to_pascal_case};
 use crate::raw_extern::declared_native_symbols;
 
 const U32_ENUM_MARKER: &str =
@@ -84,19 +81,14 @@ struct OptionalSourceField {
     source_type: String,
 }
 
-#[derive(Clone, Debug)]
-enum NamedTypeDefinition {
-    Alias(String),
-    Nominal,
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct OptionalU32Source {
     fields: Vec<OptionalSourceField>,
     direct_fields: Vec<OptionalSourceField>,
     repr_u32: BTreeMap<String, Vec<Option<OptionalU32Enum>>>,
     repr_u8: BTreeMap<String, Vec<Option<OptionalU32Enum>>>,
-    named_types: BTreeMap<String, Vec<NamedTypeDefinition>>,
+    // Published type aliases by name, with each alias target.
+    named_types: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -206,12 +198,9 @@ fn resolve_repr_u32_enum(
         return Some(definition);
     }
     let definitions = source.named_types.get(name)?;
-    let mut resolved = definitions.iter().map(|definition| match definition {
-        NamedTypeDefinition::Alias(target) => {
-            let target = bare_named_type(target)?;
-            resolve_repr_u32_enum(source, target, depth + 1)
-        }
-        NamedTypeDefinition::Nominal => None,
+    let mut resolved = definitions.iter().map(|target| {
+        let target = bare_named_type(target)?;
+        resolve_repr_u32_enum(source, target, depth + 1)
     });
     let first = resolved.next()??;
     resolved
@@ -228,10 +217,11 @@ fn classify_source_type(source: &OptionalU32Source, source_type: &str) -> Option
     if name == "u32" {
         return Some(SourceKind::DirectScalar);
     }
-    if source.named_types.get(name).is_some_and(|definitions| {
-        definitions.len() == 1
-            && matches!(&definitions[0], NamedTypeDefinition::Alias(target) if target.trim() == "u32")
-    }) {
+    if source
+        .named_types
+        .get(name)
+        .is_some_and(|definitions| definitions.len() == 1 && definitions[0].trim() == "u32")
+    {
         return Some(SourceKind::ScalarAlias);
     }
     if let Some(definition) = resolve_repr_u32_enum(source, name, 0) {
@@ -259,12 +249,9 @@ fn is_direct_enum_candidate(source: &OptionalU32Source, source_type: &str, depth
         return true;
     }
     source.named_types.get(name).is_some_and(|definitions| {
-        definitions.iter().any(|definition| match definition {
-            NamedTypeDefinition::Alias(target) => {
-                is_direct_enum_candidate(source, target, depth + 1)
-            }
-            NamedTypeDefinition::Nominal => false,
-        })
+        definitions
+            .iter()
+            .any(|target| is_direct_enum_candidate(source, target, depth + 1))
     })
 }
 
@@ -440,292 +427,45 @@ pub fn enforce_direct_enum_fields(
     result
 }
 
-fn parse_discriminant(value: &str) -> Option<u32> {
-    let value = value.trim().replace('_', "");
-    if let Some(hex) = value
-        .strip_prefix("0x")
-        .or_else(|| value.strip_prefix("0X"))
-    {
-        u32::from_str_radix(hex, 16).ok()
-    } else {
-        value.parse().ok()
-    }
-}
-
-fn parse_repr_enums(
-    content: &str,
-    repr: &str,
-    out: &mut BTreeMap<String, Vec<Option<OptionalU32Enum>>>,
-) {
-    let lines: Vec<&str> = content.lines().collect();
-    let mut index = 0;
-    while index < lines.len() {
-        let line = lines[index].trim();
-        if !line.starts_with("pub enum ") || !line.contains('{') {
-            index += 1;
-            continue;
-        }
-        let name_part = line.strip_prefix("pub enum ").unwrap();
-        let name_end = name_part
-            .find(|character: char| character == '{' || character == '<' || character == ' ');
-        let Some(name_end) = name_end else {
-            index += 1;
-            continue;
-        };
-        let name = name_part[..name_end].trim().to_string();
-        if name_part.contains('<') {
-            index += 1;
-            continue;
-        }
-        let mut attribute = index as isize - 1;
-        let mut has_repr = false;
-        while attribute >= 0 {
-            let previous = lines[attribute as usize].trim();
-            if previous == repr {
-                has_repr = true;
-                break;
-            }
-            if previous.starts_with("#[") || previous.starts_with("//") || previous.is_empty() {
-                attribute -= 1;
-                continue;
-            }
-            break;
-        }
-        if !has_repr {
-            index += 1;
-            continue;
-        }
-
-        let mut variants = Vec::new();
-        let mut next_value = Some(0u32);
-        let mut supported = true;
-        index += 1;
-        while index < lines.len() {
-            let variant_line = lines[index]
-                .split_once("//")
-                .map_or(lines[index], |(before, _)| before)
-                .trim();
-            if variant_line == "}" {
-                break;
-            }
-            index += 1;
-            if variant_line.is_empty() || variant_line.starts_with('#') {
-                continue;
-            }
-            if variant_line.contains('(') || variant_line.contains('{') {
-                supported = false;
-                continue;
-            }
-            for part in variant_line.trim_end_matches(',').split(',') {
-                let part = part.trim();
-                if part.is_empty() {
-                    continue;
-                }
-                let (variant, explicit) = part
-                    .split_once('=')
-                    .map_or((part, None), |(name, value)| (name.trim(), Some(value)));
-                if variant.is_empty()
-                    || !variant
-                        .chars()
-                        .all(|character| character.is_alphanumeric() || character == '_')
-                {
-                    supported = false;
-                    continue;
-                }
-                let value = match explicit {
-                    Some(value) => parse_discriminant(value),
-                    None => next_value,
-                };
-                let Some(value) = value else {
-                    supported = false;
-                    continue;
-                };
-                variants.push((variant.to_string(), value));
-                next_value = value.checked_add(1);
-            }
-        }
-        index += 1;
-        if variants.len() >= 2 {
-            out.entry(name.clone()).or_default().push(
-                supported
-                    .then_some(next_value)
-                    .flatten()
-                    .map(|_| OptionalU32Enum { name, variants }),
-            );
-        }
-    }
-}
-
-fn record_alias(name: &str, target: &str, out: &mut BTreeMap<String, Vec<NamedTypeDefinition>>) {
-    let target = target
-        .split(';')
-        .next()
-        .unwrap_or("")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    out.entry(name.to_string())
-        .or_default()
-        .push(NamedTypeDefinition::Alias(target));
-}
-
-fn parse_named_type_definitions(
-    content: &str,
-    out: &mut BTreeMap<String, Vec<NamedTypeDefinition>>,
-) {
-    let mut pending_alias: Option<(String, String)> = None;
-    for line in content.lines() {
-        let line = line.trim();
-        if let Some((name, mut target)) = pending_alias.take() {
-            target.push(' ');
-            target.push_str(line);
-            if target.contains(';') {
-                record_alias(&name, &target, out);
-            } else {
-                pending_alias = Some((name, target));
-            }
-            continue;
-        }
-        if line.starts_with("#[") || line.starts_with("//") || line.is_empty() {
-            continue;
-        }
-        if let Some(rest) = line
-            .strip_prefix("pub struct ")
-            .or_else(|| line.strip_prefix("pub enum "))
-        {
-            let name: String = rest
-                .chars()
-                .take_while(|character| character.is_alphanumeric() || *character == '_')
-                .collect();
-            out.entry(name)
-                .or_default()
-                .push(NamedTypeDefinition::Nominal);
-            continue;
-        }
-        let Some(rest) = line.strip_prefix("pub type ") else {
-            continue;
-        };
-        let name: String = rest
-            .chars()
-            .take_while(|character| character.is_alphanumeric() || *character == '_')
-            .collect();
-        let after_name = &rest[name.len()..];
-        if after_name.trim_start().starts_with('<') {
-            out.entry(name)
-                .or_default()
-                .push(NamedTypeDefinition::Nominal);
-        } else if let Some((_, target)) = after_name.split_once('=') {
-            if target.contains(';') {
-                record_alias(&name, target, out);
-            } else {
-                pending_alias = Some((name, target.to_string()));
-            }
-        }
-    }
-}
-
-pub fn collect_optional_u32_source(crates_dir: &Path) -> OptionalU32Source {
-    let crate_names = get_all_scan_crate_names();
-    collect_optional_u32_source_from_crates(crates_dir, &crate_names)
-}
-
-fn collect_optional_u32_source_from_crates(
-    crates_dir: &Path,
-    crate_names: &[&str],
+/// The families' source as the C surface description and flight-ffi's published tables give it:
+/// each record field with its declared type, every enum with its compiled discriminants, and every
+/// published type alias.
+pub fn collect_optional_u32_source_from_model(
+    records: &BTreeMap<String, BTreeMap<String, String>>,
+    enums: &BTreeMap<String, Vec<(String, u32)>>,
+    aliases: &[(String, String)],
 ) -> OptionalU32Source {
     let mut source = OptionalU32Source::default();
-    for crate_name in crate_names {
-        let source_dir = crates_dir.join(crate_name).join("src");
-        if !source_dir.is_dir() {
-            continue;
+    for (owner, fields) in records {
+        for (field, ty) in fields {
+            let row = OptionalSourceField {
+                owner: owner.clone(),
+                field: field.clone(),
+                source_type: ty.clone(),
+            };
+            if ty.starts_with("Option<") {
+                source.fields.push(row.clone());
+            }
+            source.direct_fields.push(row);
         }
-        let library_modules = collect_library_module_names(
-            &fs::read_to_string(source_dir.join("lib.rs")).unwrap_or_default(),
+    }
+    for (name, variants) in enums {
+        source.repr_u32.insert(
+            name.clone(),
+            vec![Some(OptionalU32Enum {
+                name: name.clone(),
+                variants: variants.clone(),
+            })],
         );
-        for structure in collect_pub_optional_structs(&source_dir) {
-            for field in structure.fields {
-                source.fields.push(OptionalSourceField {
-                    owner: structure.name.clone(),
-                    field: field.name,
-                    source_type: field.ty,
-                });
-            }
-        }
-        for structure in collect_pub_named_structs(&source_dir) {
-            for field in structure.fields {
-                source.direct_fields.push(OptionalSourceField {
-                    owner: structure.name.clone(),
-                    field: field.name,
-                    source_type: field.ty,
-                });
-            }
-        }
-        let mut entries: Vec<_> = fs::read_dir(&source_dir)
-            .unwrap()
-            .filter_map(|entry| entry.ok())
-            .filter(|entry| {
-                entry
-                    .path()
-                    .extension()
-                    .is_some_and(|extension| extension == "rs")
-                    && entry.path().file_stem().is_some_and(|stem| {
-                        library_modules.contains(&stem.to_string_lossy().to_string())
-                    })
-            })
-            .collect();
-        entries.sort_by_key(|entry| entry.file_name());
-        for entry in entries {
-            let file_name = entry.file_name().to_string_lossy().to_string();
-            if file_name == "contract.rs" || file_name == "lib.rs" {
-                continue;
-            }
-            let content = fs::read_to_string(entry.path()).unwrap();
-            parse_repr_enums(&content, "#[repr(u32)]", &mut source.repr_u32);
-            parse_repr_enums(&content, "#[repr(u8)]", &mut source.repr_u8);
-            parse_named_type_definitions(&content, &mut source.named_types);
-        }
     }
-    source.fields.sort_by(|left, right| {
-        (&left.owner, &left.field, &left.source_type).cmp(&(
-            &right.owner,
-            &right.field,
-            &right.source_type,
-        ))
-    });
-    source.direct_fields.sort_by(|left, right| {
-        (&left.owner, &left.field, &left.source_type).cmp(&(
-            &right.owner,
-            &right.field,
-            &right.source_type,
-        ))
-    });
-    source
-}
-
-fn collect_library_module_names(content: &str) -> BTreeSet<String> {
-    let mut modules = BTreeSet::new();
-    let mut cfg_test = false;
-    for line in content.lines() {
-        let line = line.trim();
-        if line.starts_with("#[") {
-            cfg_test |= line.starts_with("#[cfg") && line.contains("test");
-            continue;
-        }
-        if line.is_empty() || line.starts_with("//") {
-            continue;
-        }
-        let declaration = line
-            .strip_prefix("mod ")
-            .or_else(|| line.strip_prefix("pub mod "))
-            .or_else(|| line.strip_prefix("pub(crate) mod "));
-        if let Some(name) = declaration.and_then(|value| value.strip_suffix(';')) {
-            if !cfg_test {
-                modules.insert(name.trim().to_string());
-            }
-        }
-        cfg_test = false;
+    for (name, target) in aliases {
+        source
+            .named_types
+            .entry(name.clone())
+            .or_default()
+            .push(target.clone());
     }
-    modules
+    return source;
 }
 
 fn render_ffi_class(
@@ -1282,7 +1022,6 @@ mod tests {
                 source_type: "Mode".into(),
             }],
             repr_u32: BTreeMap::from([("Mode".into(), vec![Some(mode)])]),
-            named_types: BTreeMap::from([("Mode".into(), vec![NamedTypeDefinition::Nominal])]),
             ..OptionalU32Source::default()
         }
     }
@@ -1366,65 +1105,37 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_same_named_enum_definition() {
-        let mut source = source();
-        source
-            .repr_u32
-            .get_mut("Mode")
-            .unwrap()
-            .push(Some(OptionalU32Enum {
-                name: "Mode".into(),
-                variants: vec![("Other".into(), 0), ("Last".into(), 1)],
-            }));
-        let result = enforce_optional_u32_fields(&source, &surface(&[("Options", "mode")]));
-        assert!(result.bound.is_empty());
-        assert_eq!(result.errors.len(), 1);
-        assert!(result.errors[0].contains("not one unambiguous"));
-
-        let direct =
-            enforce_direct_enum_fields(&source, &direct_surface(&[("Options", "required_mode")]));
-        assert!(direct.bound.is_empty());
-        assert_eq!(direct.errors.len(), 1);
-        assert!(direct.errors[0].contains("not one unambiguous"));
-    }
-
-    #[test]
-    fn collects_repr_u32_repr_u8_and_enum_alias_metadata() {
-        let crates_dir = std::env::temp_dir().join(format!(
-            "flight-bindgen-option-u32-source-{}",
-            std::process::id()
-        ));
-        let source_dir = crates_dir.join("flight-fixture").join("src");
-        let _ = fs::remove_dir_all(&crates_dir);
-        fs::create_dir_all(&source_dir).unwrap();
-        fs::write(source_dir.join("lib.rs"), "mod options;\n").unwrap();
-        fs::write(
-            source_dir.join("options.rs"),
-            "#[repr(u32)]\npub enum Mode {\n\
-                 First,\n\
-                 Second = 3,\n\
-             }\n\
-             #[repr(u8)]\npub enum Small {\n\
-                 A,\n\
-                 B,\n\
-             }\n\
-             pub type ModeAlias = Mode;\n\
-             pub struct Options {\n\
-                 pub mode: Option<ModeAlias>,\n\
-                 pub small: Option<Small>,\n\
-             }\n",
-        )
-        .unwrap();
-        let source = collect_optional_u32_source_from_crates(&crates_dir, &["flight-fixture"]);
+    fn classifies_enums_and_enum_aliases_from_the_published_tables() {
+        let records = BTreeMap::from([(
+            "Options".to_string(),
+            BTreeMap::from([
+                ("mode".to_string(), "Option<ModeAlias>".to_string()),
+                ("small".to_string(), "Option<Small>".to_string()),
+            ]),
+        )]);
+        let enums = BTreeMap::from([
+            (
+                "Mode".to_string(),
+                vec![("First".to_string(), 0), ("Second".to_string(), 3)],
+            ),
+            (
+                "Small".to_string(),
+                vec![("A".to_string(), 0), ("B".to_string(), 1)],
+            ),
+        ]);
+        let aliases = [("ModeAlias".to_string(), "Mode".to_string())];
+        let source = collect_optional_u32_source_from_model(&records, &enums, &aliases);
         assert!(matches!(
             classify_source_type(&source, "Option<ModeAlias>"),
-            Some(SourceKind::Enum(ref definition)) if definition.name == "Mode"
+            Some(SourceKind::Enum(ref definition))
+                if definition.name == "Mode" && definition.variants[1] == ("Second".to_string(), 3)
         ));
         assert!(matches!(
             classify_source_type(&source, "Option<Small>"),
             Some(SourceKind::Enum(ref definition)) if definition.name == "Small"
         ));
-        fs::remove_dir_all(&crates_dir).unwrap();
+        assert_eq!(source.fields.len(), 2);
+        assert_eq!(source.direct_fields.len(), 2);
     }
 
     #[test]
@@ -1462,35 +1173,6 @@ mod tests {
         assert!(
             hl.contains("public var requiredMode(get, set):flight.Mode"),
             "{hl}"
-        );
-    }
-
-    #[test]
-    fn production_source_inventory_keeps_library_test_helpers_and_notification_schedule() {
-        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let source = collect_optional_u32_source(crates_dir);
-        for (owner, field) in [
-            ("NotificationSchedule", "repeat"),
-            ("SyntheticFontOptions", "flavor"),
-            ("GlTextureDescriptor", "format"),
-            ("GlBlendRealization", "equation"),
-        ] {
-            assert!(
-                source
-                    .fields
-                    .iter()
-                    .any(|candidate| candidate.owner == owner && candidate.field == field),
-                "missing {owner}.{field}"
-            );
-        }
-        assert!(
-            source
-                .direct_fields
-                .iter()
-                .any(|candidate| candidate.owner == "AssetLoadExplanation"
-                    && candidate.field == "status"
-                    && candidate.source_type == "AssetLoadStatus"),
-            "missing AssetLoadExplanation.status"
         );
     }
 }

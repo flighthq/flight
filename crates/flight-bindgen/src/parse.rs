@@ -230,6 +230,9 @@ pub struct PublishedTypeAliases {
     // The repr(u8) SDK enums the C function surface carries as direct uint32_t values, so their
     // portable Haxe types are Int-backed like the repr(u32) inventory.
     pub u8_enums: Vec<String>,
+    // Non-generic type aliases (`PbrUvSet = u32`, `Physics2DAbiObjectId = u32`) and their targets,
+    // as the field families resolve them.
+    pub named: Vec<(String, String)>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -318,6 +321,11 @@ fn is_lowered_u8_enum(name: &str) -> bool {
         .is_some_and(|aliases| aliases.u8_enums.iter().any(|enum_name| enum_name == name));
 }
 
+/// The type aliases flight-ffi published, as `load_published_type_aliases` reads them.
+pub fn get_published_type_aliases() -> &'static PublishedTypeAliases {
+    return load_published_type_aliases().unwrap();
+}
+
 // The published aliases: those flight-ffi wrote to --ffi-dir, or without one (the TypeScript-only
 // JavaScript lane) the committed copy that flight-ffi's tests keep equal to its output.
 fn load_published_type_aliases() -> Option<&'static PublishedTypeAliases> {
@@ -370,10 +378,13 @@ pub fn parse_published_type_aliases(text: &str) -> Result<PublishedTypeAliases, 
         match *kind {
             "typed-array" => aliases.typed_array.push(entry),
             "like" => aliases.like.push(entry),
-            "type" | "callback" => aliases.value.push(entry),
+            "type" => {
+                aliases.named.push(entry.clone());
+                aliases.value.push(entry);
+            }
+            "callback" => aliases.value.push(entry),
             "u8-enum" => aliases.u8_enums.push(entry.0),
-            // Scalar aliases are read from the scanned sources, the same definitions flight-ffi reads.
-            "scalar" => {}
+            "scalar" => aliases.named.push(entry),
             other => return Err(format!("unknown alias kind {other}")),
         }
     }
@@ -1684,13 +1695,6 @@ pub fn collect_pub_optional_structs(src_dir: &Path) -> Vec<ParsedStruct> {
     return collect_pub_structs_with_parser(src_dir, parse_pub_optional_structs);
 }
 
-/// Collects public source structs while retaining bare named fields. Native enum-field binding
-/// resolves these names against an unambiguous repr enum definition before using an ABI accessor;
-/// wrapper, collection and reference types are deliberately excluded from this inventory.
-pub fn collect_pub_named_structs(src_dir: &Path) -> Vec<ParsedStruct> {
-    return collect_pub_structs_with_parser(src_dir, parse_pub_named_structs);
-}
-
 /// Collects public source structs while retaining named `Vec<Record>` fields. Native record-list
 /// binding uses these fields only after the generated Rust, C and HashLink signatures prove the
 /// same owner, element and borrowed lifetime.
@@ -2066,10 +2070,6 @@ pub fn parse_pub_optional_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, parse_optional_struct_field);
 }
 
-pub fn parse_pub_named_structs(content: &str, out: &mut Vec<ParsedStruct>) {
-    parse_pub_structs_with(content, out, parse_named_struct_field);
-}
-
 pub fn parse_pub_record_list_structs(content: &str, out: &mut Vec<ParsedStruct>) {
     parse_pub_structs_with(content, out, parse_record_list_struct_field);
 }
@@ -2343,19 +2343,6 @@ fn parse_struct_field(line: &str) -> Option<StructField> {
 fn parse_optional_struct_field(line: &str) -> Option<StructField> {
     let field = parse_public_struct_field(line)?;
     field.ty.strip_prefix("Option<")?.strip_suffix('>')?;
-    Some(field)
-}
-
-fn parse_named_struct_field(line: &str) -> Option<StructField> {
-    let field = parse_public_struct_field(line)?;
-    if field.ty.is_empty()
-        || field
-            .ty
-            .chars()
-            .any(|character| !character.is_alphanumeric() && character != '_' && character != ':')
-    {
-        return None;
-    }
     Some(field)
 }
 

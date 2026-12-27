@@ -57,9 +57,11 @@ process.stdin.on("data", (chunk) => input += chunk);
 process.stdin.on("end", () => console.log(JSON.parse(input).target_directory + "/debug"));
 ')
 
+cargo run -p flight-ffi --bin flight-offsets --features "$features" -- --enums 2>/dev/null > "$WORK_DIR/enums.tsv"
 cargo run -p flight-bindgen -- \
     --target haxe \
     --out "$WORK_DIR/generated" \
+    --enums "$WORK_DIR/enums.tsv" \
     --ffi-dir "$FFI_BUILD_DIR"
 
 mkdir -p "$WORK_DIR/source"
