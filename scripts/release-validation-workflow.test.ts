@@ -41,7 +41,7 @@ function nativePackages(): string[] {
     .filter(Boolean);
 }
 
-const checks = ['archive-linux', 'archive-platforms', 'haxe', 'csharp'];
+const checks = ['archive-linux', 'archive-platforms', 'haxe', 'csharp', 'go'];
 
 describe('release validation workflow contract', () => {
   it('replaces the separate C SDK archive and Haxe bindings workflows', () => {
