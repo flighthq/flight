@@ -45,6 +45,22 @@ pub struct ModelFunction {
     /// Output parameters whose written value the caller owns, by C name, with the function that
     /// releases it (an owned diagnostic written through `out_error`).
     pub releases: BTreeMap<String, String>,
+    /// Every function pointer the caller passes, by its zero-based C position, with where its
+    /// context and release are. Functions joined in one callback value share them.
+    pub callbacks: BTreeMap<usize, ModelCallback>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelCallback {
+    /// `None` for a static function pointer, which carries no context.
+    pub kind: Option<CallbackKind>,
+    pub signature: CallbackSignature,
+    /// The zero-based argument of the callback's own signature that receives the context.
+    pub context_argument: Option<usize>,
+    /// The zero-based C position of the context the caller passes beside it.
+    pub context: Option<usize>,
+    /// The zero-based C position of the release the library calls once with the context.
+    pub release: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -254,41 +270,6 @@ pub struct ModelHandle {
     pub c_types: BTreeSet<String>,
 }
 
-/// Every record's fields that have accessors, with each field's declared Rust type, by record then
-/// field: the records as the description shows them, read from no Rust source. With `origins`, only
-/// records one of those crates declares.
-pub fn get_record_fields(
-    model: &BindingModel,
-    origins: Option<&[&str]>,
-) -> BTreeMap<String, BTreeMap<String, String>> {
-    let mut records: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    for function in model.functions.values() {
-        let Some(FieldAccess {
-            record: Some(record),
-            field,
-            ty: Some(ty),
-            origin,
-            ..
-        }) = &function.field
-        else {
-            continue;
-        };
-        if let Some(origins) = origins
-            && !origin
-                .as_deref()
-                .is_some_and(|origin| origins.contains(&origin))
-        {
-            continue;
-        }
-        records
-            .entry(get_record_name(record))
-            .or_default()
-            .entry(field.clone())
-            .or_insert_with(|| ty.clone());
-    }
-    return records;
-}
-
 /// The model of `surface`, with `enums` as the enum table flight-offsets prints.
 pub fn build_binding_model(
     surface: &FfiSurface,
@@ -467,6 +448,56 @@ fn get_list_text(items: &[&str]) -> String {
     };
 }
 
+// Every function pointer of `described` with its context and release. Within one callback group
+// (the C parameters one source value lowers to), the function pointers before the `void *` context
+// are the callbacks and the one after it is the release; a function pointer outside any group, or
+// in a static group, carries no context.
+fn get_model_callbacks(described: &DescribedFunction) -> BTreeMap<usize, ModelCallback> {
+    let mut callbacks = BTreeMap::new();
+    let mut start = 0;
+    while start < described.params.len() {
+        let group = get_described_group(described, start);
+        let kind = match group[0].lowering.as_str() {
+            "borrowed-callback" => Some(CallbackKind::Borrowed),
+            "retained-callback" => Some(CallbackKind::Retained),
+            "completion-callback" => Some(CallbackKind::Completion),
+            _ => None,
+        };
+        let context = kind.and_then(|_| {
+            group
+                .iter()
+                .position(|param| param.c_type == "void *")
+                .map(|offset| start + offset)
+        });
+        let release = context.and_then(|context| {
+            (context + 1 < start + group.len()
+                && described.params[context + 1].c_type.contains("(*)"))
+            .then_some(context + 1)
+        });
+        for (offset, param) in group.iter().enumerate() {
+            let position = start + offset;
+            if Some(position) == release {
+                continue;
+            }
+            let Some(signature) = get_callback_signature(&param.c_type) else {
+                continue;
+            };
+            callbacks.insert(
+                position,
+                ModelCallback {
+                    kind,
+                    signature,
+                    context_argument: described.contexts.get(&param.name).copied(),
+                    context,
+                    release,
+                },
+            );
+        }
+        start += group.len();
+    }
+    return callbacks;
+}
+
 fn get_model_function(described: &DescribedFunction, surface: &FfiSurface) -> ModelFunction {
     let mut values = Vec::new();
     let mut index = 0;
@@ -529,6 +560,7 @@ fn get_model_function(described: &DescribedFunction, surface: &FfiSurface) -> Mo
             origin: field.origin.clone(),
         }),
         releases: described.releases.clone(),
+        callbacks: get_model_callbacks(described),
     };
 }
 
@@ -575,6 +607,41 @@ fn get_pointee_c_type(c_type: &str) -> &str {
         .trim_start_matches("const ")
         .trim_end_matches(" const")
         .trim();
+}
+
+/// Every record's fields that have accessors, with each field's declared Rust type, by record then
+/// field: the records as the description shows them, read from no Rust source. With `origins`, only
+/// records one of those crates declares.
+pub fn get_record_fields(
+    model: &BindingModel,
+    origins: Option<&[&str]>,
+) -> BTreeMap<String, BTreeMap<String, String>> {
+    let mut records: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    for function in model.functions.values() {
+        let Some(FieldAccess {
+            record: Some(record),
+            field,
+            ty: Some(ty),
+            origin,
+            ..
+        }) = &function.field
+        else {
+            continue;
+        };
+        if let Some(origins) = origins
+            && !origin
+                .as_deref()
+                .is_some_and(|origin| origins.contains(&origin))
+        {
+            continue;
+        }
+        records
+            .entry(get_record_name(record))
+            .or_default()
+            .entry(field.clone())
+            .or_insert_with(|| ty.clone());
+    }
+    return records;
 }
 
 // The record a handle type reaches: a shared handle (`Ref<T>`) reaches `T`.
@@ -949,6 +1016,15 @@ pub fn render_binding_model(model: &BindingModel) -> String {
         }
         for (param, free) in &function.releases {
             out.push_str(&format!("release\t{symbol}\t{param}\t{free}\n"));
+        }
+        for (position, callback) in &function.callbacks {
+            let optional = |value: Option<usize>| value.map_or("-".to_string(), |v| v.to_string());
+            out.push_str(&format!(
+                "callback\t{symbol}\t{position}\tcontext-argument={}\tcontext={}\trelease={}\n",
+                optional(callback.context_argument),
+                optional(callback.context),
+                optional(callback.release)
+            ));
         }
     }
     return out;

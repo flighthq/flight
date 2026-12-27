@@ -29,6 +29,9 @@ pub struct DescribedFunction {
     /// Output parameters whose written value the caller owns, by C name, with the function that
     /// releases it.
     pub releases: BTreeMap<String, String>,
+    /// Function-pointer parameters, by C name, with the zero-based argument of their own signature
+    /// that receives the caller's context.
+    pub contexts: BTreeMap<String, usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -165,6 +168,7 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                     ownership: optional(ownership),
                     field: None,
                     releases: BTreeMap::new(),
+                    contexts: BTreeMap::new(),
                     source_type: optional(source_type),
                     params: Vec::new(),
                 };
@@ -200,6 +204,26 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                     rust: optional(rust),
                     source_type: optional(source_type),
                 });
+            }
+            ["context", function, param, index] => {
+                let Some(described) = functions.get_mut(*function) else {
+                    return Err(format!(
+                        "line {line_number}: {function} has no function row"
+                    ));
+                };
+                if !described
+                    .params
+                    .iter()
+                    .any(|row| row.name == *param && row.c_type.contains("(*)"))
+                {
+                    return Err(format!(
+                        "line {line_number}: {function} has no function pointer {param}"
+                    ));
+                }
+                let index = index.parse().map_err(|_| {
+                    format!("line {line_number}: context index {index} is not a number")
+                })?;
+                described.contexts.insert(param.to_string(), index);
             }
             ["release", function, param, free] => {
                 let Some(described) = functions.get_mut(*function) else {

@@ -13,7 +13,8 @@ param\tflight_pair_x\t1\tvalue\tbool\tdirect\t-\tcarrier\t-\n\
 field\tflight_pair_x\tvalue\tset\tbool\tflight-node\n\
 function\tflight_open_x\t-\tvoid *\tdirect\tflight_free_x\towned-return\t-\n\
 param\tflight_open_x\t0\tout_error\tchar * *\tdirect\t-\tcarrier\t-\n\
-release\tflight_open_x\tout_error\tflight_free_string\n";
+release\tflight_open_x\tout_error\tflight_free_string\n\
+context\tflight_connect_x\tslot_fn\t0\n";
 
 mod build_fixture_surface {
     use super::*;
@@ -141,6 +142,14 @@ mod parse_c_surface {
         assert!(surface["flight_pair_x"].releases.is_empty());
         let unknown = format!("{SURFACE}release\tflight_open_x\tout_value\tflight_free_x\n");
         assert!(parse_c_surface(&unknown).is_err());
+    }
+
+    #[test]
+    fn reads_which_callback_argument_receives_the_context() {
+        let surface = parse_c_surface(SURFACE).unwrap();
+        assert_eq!(surface["flight_connect_x"].contexts["slot_fn"], 0);
+        let not_a_callback = format!("{SURFACE}context\tflight_pair_x\tvalue\t0\n");
+        assert!(parse_c_surface(&not_a_callback).is_err());
     }
 
     #[test]

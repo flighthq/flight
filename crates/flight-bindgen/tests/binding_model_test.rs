@@ -68,6 +68,17 @@ param\tflight_get_node_context\t0\tbinding\tvoid *\tdirect\t-\tcarrier\t-\n\
 function\tflight_open_node\t-\tbool\tdirect\t-\t-\t-\n\
 param\tflight_open_node\t0\tout_error\tchar * *\tdirect\t-\tcarrier\t-\n\
 release\tflight_open_node\tout_error\tflight_free_string\n\
+function\tflight_create_mapper\t-\tvoid *\towned-value\t-\t-\t-\n\
+param\tflight_create_mapper\t0\tmap_x_fn\tdouble (*)(void *, double)\tretained-callback\tmapper\tgenerator\t-\n\
+param\tflight_create_mapper\t1\tmap_y_fn\tdouble (*)(void *, double)\tretained-callback\tmapper\tgenerator\t-\n\
+param\tflight_create_mapper\t2\tctx\tvoid *\tretained-callback\tmapper\tgenerator\t-\n\
+param\tflight_create_mapper\t3\trelease_fn\tvoid (*)(void *)\tretained-callback\tmapper\tgenerator\t-\n\
+context\tflight_create_mapper\tmap_x_fn\t0\n\
+context\tflight_create_mapper\tmap_y_fn\t0\n\
+function\tflight_load_procs\t-\tbool\tdirect\t-\t-\t-\n\
+param\tflight_load_procs\t0\tget_proc\tvoid * (*)(const char *, void *)\tborrowed-callback\tget_proc\tcarrier\t-\n\
+param\tflight_load_procs\t1\tuser_data\tvoid *\tborrowed-callback\tget_proc\tcarrier\t-\n\
+context\tflight_load_procs\tget_proc\t1\n\
 function\tflight_get_node_mode\t-\tuint32_t\tenum\t-\t-\tBlendMode\n\
 param\tflight_get_node_mode\t0\tnode\tvoid *\thandle\tnode\tgenerator\tflight_sdk::Ref<flight_sdk::Node>\n";
 
@@ -409,6 +420,26 @@ mod build_binding_model {
     }
 
     #[test]
+    fn locates_each_callbacks_context_and_release_including_joined_callbacks() {
+        let model = get_model();
+        let mapper = &model.functions["flight_create_mapper"].callbacks;
+        // Two functions joined in one retained value share its context and release.
+        assert_eq!(mapper.keys().copied().collect::<Vec<_>>(), [0, 1]);
+        for callback in mapper.values() {
+            assert_eq!(callback.kind, Some(CallbackKind::Retained));
+            assert_eq!(callback.context_argument, Some(0));
+            assert_eq!(callback.context, Some(2));
+            assert_eq!(callback.release, Some(3));
+        }
+        // A callback may take its context last.
+        let procs = &model.functions["flight_load_procs"].callbacks[&0];
+        assert_eq!(procs.context_argument, Some(1));
+        assert_eq!(procs.context, Some(1));
+        assert_eq!(procs.release, None);
+        assert_eq!(procs.signature.params, ["const char *", "void *"]);
+    }
+
+    #[test]
     fn keeps_only_the_enums_the_surface_names() {
         let model = get_model();
         assert_eq!(
@@ -439,7 +470,7 @@ mod get_callback_signatures {
         assert_eq!(slot.params, ["void *", "double"]);
         let release = &signatures[&("flight_watch_node".to_string(), 3)];
         assert_eq!(release.params, ["void *"]);
-        assert_eq!(signatures.len(), 2);
+        assert_eq!(signatures.len(), 6);
     }
 }
 
@@ -554,6 +585,8 @@ void * flight_create_node(const char * arg0, uint32_t arg1, const float * arg2, 
 size_t flight_watch_node(void * arg0, void (*arg1)(void *, double), void * arg2, void (*arg3)(void *));
 /* Caller owns the return value; call flight_free_string when done. */
 char * flight_get_node_name(void * arg0);
+void * flight_create_mapper(double (*arg0)(void *, double), double (*arg1)(void *, double), void * arg2, void (*arg3)(void *));
+bool flight_load_procs(void * (*arg0)(const char *, void *), void * arg1);
 ";
 
     #[test]
