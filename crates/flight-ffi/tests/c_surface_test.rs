@@ -196,6 +196,26 @@ fn caller_wgpu_enum_codes_name_their_code_table() {
 }
 
 #[test]
+fn out_arrays_state_their_element_and_length() {
+    let surface = read_c_surface();
+    let split = &surface["flight_split_bitmap_channels"];
+    assert_eq!(split.params[1].lowering, "out-array");
+    assert_eq!(
+        split.params[1].source_type,
+        "[flight_sdk::Ref<flight_sdk::Bitmap>; 4]"
+    );
+    for (name, function) in &surface {
+        for row in &function.params {
+            assert!(
+                row.lowering != "out-array" || row.source_type.ends_with(']'),
+                "{name}.{} writes an out-array of no stated length",
+                row.name
+            );
+        }
+    }
+}
+
+#[test]
 fn every_named_enum_has_its_compiled_discriminants() {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_flight-offsets"))
         .arg("--enums")

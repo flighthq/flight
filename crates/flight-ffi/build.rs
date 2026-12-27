@@ -15482,7 +15482,7 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
             | FfiReturn::NodeReturn(_)
             | FfiReturn::OptionNodeReturn(_)
             | FfiReturn::NodeArrayReturn(_)
-            | FfiReturn::ArrayOutReturn(_)
+            | FfiReturn::ArrayOutReturn(..)
             | FfiReturn::PortsOutcomeReturn(_)
     ) && boxed_ty.is_none()
     {
@@ -15584,6 +15584,7 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
     if let Some(ret) = func.ret.as_deref() {
         lowering_notes.push_str(&render_enum_type_note("return", ret));
     }
+    lowering_notes.push_str(&render_array_out_type_note(&call_wrap));
     // Parameter ownership notes travel as doc attributes into the C header.
     let mut notes: String = func
         .params
@@ -15931,7 +15932,7 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
             | FfiReturn::NodeReturn(_)
             | FfiReturn::OptionNodeReturn(_)
             | FfiReturn::NodeArrayReturn(_)
-            | FfiReturn::ArrayOutReturn(_)
+            | FfiReturn::ArrayOutReturn(..)
             | FfiReturn::PortsOutcomeReturn(_)
     ) && boxed_ty.is_none()
     {
@@ -16140,6 +16141,7 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
         if let Some(ret) = func.ret.as_deref() {
             lowering_notes.push_str(&render_enum_type_note("return", ret));
         }
+        lowering_notes.push_str(&render_array_out_type_note(&call_wrap));
         notes.insert_str(0, &lowering_notes);
         notes.push_str(&get_declared_default_refusal_doc(
             func.ret.as_deref(),
@@ -16226,7 +16228,8 @@ enum FfiReturn {
     // The scalar element type of a boxed `Vec<Vec<T>>`, read one inner list at a time.
     NestedVecReturn(String),
     // A fixed array of owned structs, written as boxed handles into the caller's `out_values` array.
-    ArrayOutReturn(String),
+    // A fixed-length array written through `out_values`: its element type and length.
+    ArrayOutReturn(String, usize),
     // `AccessibilityOperationOutcome<R>`: true when the operation ran; otherwise false with the
     // block reason discriminant written to `out_0`.
     OperationOutcomeReturn,
@@ -16627,13 +16630,13 @@ fn is_async_callback_value(value: &FfiReturn) -> bool {
             | FfiReturn::OptionRefReturn
             | FfiReturn::OptionBorrowedRefReturn
             | FfiReturn::AsyncCallback(_)
-            | FfiReturn::ArrayOutReturn(_)
+            | FfiReturn::ArrayOutReturn(..)
             | FfiReturn::OperationOutcomeReturn
     )
 }
 
 fn append_tuple_out_params(ffi_params: &mut Vec<String>, call_wrap: &FfiReturn) {
-    if matches!(call_wrap, FfiReturn::ArrayOutReturn(_)) {
+    if matches!(call_wrap, FfiReturn::ArrayOutReturn(..)) {
         ffi_params.push("out_values: *mut *mut std::ffi::c_void".to_string());
         return;
     }
@@ -16760,7 +16763,7 @@ fn invalid_parameter_return(value: &FfiReturn) -> &'static str {
         // callback once with the refusal.
         FfiReturn::AsyncCallback(_) => "return None;",
         FfiReturn::WgpuCallerToken { .. } => "return std::ptr::null_mut();",
-        FfiReturn::Void | FfiReturn::TupleReturn(_) | FfiReturn::ArrayOutReturn(_) => "return;",
+        FfiReturn::Void | FfiReturn::TupleReturn(_) | FfiReturn::ArrayOutReturn(..) => "return;",
         FfiReturn::OptionTupleReturn(_) => "return false;",
         FfiReturn::BorrowedSliceReturn => "return std::ptr::null();",
         FfiReturn::OptionBorrowedSliceReturn => {
@@ -17100,7 +17103,7 @@ fn generate_return_body(call_wrap: &FfiReturn, call: &str, preamble: &str) -> St
                  return Box::into_raw(Box::new(lists)) as *mut std::ffi::c_void;"
         ),
         // Null `out_values` drops the values; otherwise every slot receives an owned handle.
-        FfiReturn::ArrayOutReturn(element) => {
+        FfiReturn::ArrayOutReturn(element, _) => {
             let value = if element.starts_with("flight_sdk::Ref<") {
                 "std::sync::Arc::new(std::sync::RwLock::new(value))"
             } else {
@@ -22771,7 +22774,7 @@ fn boxed_type_for_return(value: &FfiReturn, value_ty: Option<&str>) -> Option<St
         FfiReturn::ArcRefReturn | FfiReturn::OptionArcRefReturn => arc_ref_boxed_type(value_ty?),
         FfiReturn::NodeReturn(_) | FfiReturn::OptionNodeReturn(_) => Some("FlightNode".to_string()),
         FfiReturn::NodeArrayReturn(_) => Some("FlightNodeArray".to_string()),
-        FfiReturn::ArrayOutReturn(element) => Some(element.clone()),
+        FfiReturn::ArrayOutReturn(element, _) => Some(element.clone()),
         FfiReturn::PortsOutcomeReturn(port) => Some(format!("flight_sdk::Ref<{port}>")),
         _ => None,
     }
@@ -23131,7 +23134,7 @@ fn wrapper_ownership_doc(
                 &result_container_type(value)?,
             ))
         }
-        FfiReturn::ArrayOutReturn(_) => {
+        FfiReturn::ArrayOutReturn(..) => {
             let owned_type = boxed_type?;
             Some(ownership_doc(
                 "owned-output",
@@ -23257,7 +23260,7 @@ fn map_generic_carrier_return(ty: &str) -> Option<Option<(String, FfiReturn)>> {
         }));
     }
     // [T; N] of owned structs -> N boxed handles written to `out_values`.
-    if let Some((element, _length)) = ty
+    if let Some((element, length)) = ty
         .strip_prefix('[')
         .and_then(|rest| rest.strip_suffix(']'))
         .and_then(|inner| inner.split_once(';'))
@@ -23266,17 +23269,21 @@ fn map_generic_carrier_return(ty: &str) -> Option<Option<(String, FfiReturn)>> {
         if is_scalar(element) {
             return None;
         }
+        let length: usize = length.trim().parse().ok()?;
         // Each canonical element is wrapped into its own fresh shared handle.
         if is_canonical_ref_carrier(element) {
             return Some(Some((
                 String::new(),
-                FfiReturn::ArrayOutReturn(format!("flight_sdk::Ref<{}>", qualify_type(element))),
+                FfiReturn::ArrayOutReturn(
+                    format!("flight_sdk::Ref<{}>", qualify_type(element)),
+                    length,
+                ),
             )));
         }
         return Some(is_plain_struct_type(element).then(|| {
             (
                 String::new(),
-                FfiReturn::ArrayOutReturn(qualify_type(element)),
+                FfiReturn::ArrayOutReturn(qualify_type(element), length),
             )
         }));
     }
@@ -24717,6 +24724,15 @@ const FFI_RELEASE_FN_TYPE: &str = "Option<extern \"C\" fn(*mut std::ffi::c_void)
 // `return|<lowering>` line, whose kind also owns any out parameters the return appends.
 const LOWERING_DOC_PREFIX: &str = "flight-ffi lowering|";
 
+// `type|out_values|[<element>; <length>]` for a fixed-length array written through `out_values`,
+// so bindings size the output; empty for any other return.
+fn render_array_out_type_note(call_wrap: &FfiReturn) -> String {
+    let FfiReturn::ArrayOutReturn(element, length) = call_wrap else {
+        return String::new();
+    };
+    return format!("#[doc = \"{LOWERING_DOC_PREFIX}type|out_values|[{element}; {length}]\"]\n");
+}
+
 // `enum|<rust>|<enum>` when a parameter (or `return`) crosses as an enum's discriminant, directly or
 // as an `Option`'s sentinel lane, so bindings name the enum rather than a bare integer.
 fn render_enum_type_note(rust_name: &str, ty: &str) -> String {
@@ -24805,7 +24821,7 @@ fn get_ffi_return_lowering(ret: &FfiReturn) -> &'static str {
         FfiReturn::TupleReturn(_)
         | FfiReturn::OptionTupleReturn(_)
         | FfiReturn::OperationOutcomeReturn => "out-values",
-        FfiReturn::ArrayOutReturn(_) => "out-array",
+        FfiReturn::ArrayOutReturn(..) => "out-array",
         FfiReturn::AsyncCallback(_) => "completion-callback",
     };
 }

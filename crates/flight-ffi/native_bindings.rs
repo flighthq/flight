@@ -776,6 +776,9 @@ struct FunctionLowering {
     typed_callbacks: BTreeSet<String>,
     // The enum each Rust parameter (or `return`) that crosses as an enum discriminant names.
     enum_types: BTreeMap<String, String>,
+    // The Rust type a C parameter stands for, by C name, where its generator states one (the
+    // fixed-length array an out-array return writes).
+    types: BTreeMap<String, String>,
 }
 
 fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
@@ -815,6 +818,9 @@ fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
                 lowering
                     .enum_types
                     .insert(rust.to_string(), name.to_string());
+            }
+            ["type", c_name, ty] => {
+                lowering.types.insert(c_name.to_string(), ty.to_string());
             }
             ["typed-callback", c_name] => {
                 lowering.typed_callbacks.insert(c_name.to_string());
@@ -1971,10 +1977,15 @@ typedef struct FlightCallerWgpuOptions {\n\
                 ),
                 // A carrier no generator lowered names its enum by its own C parameter name.
                 lowering
-                    .params
+                    .types
                     .get(&parameter_name)
-                    .map_or(Some(&parameter_name), |(_, rust)| Some(rust))
-                    .and_then(|rust| lowering.enum_types.get(rust))
+                    .or_else(|| {
+                        lowering
+                            .params
+                            .get(&parameter_name)
+                            .map_or(Some(&parameter_name), |(_, rust)| Some(rust))
+                            .and_then(|rust| lowering.enum_types.get(rust))
+                    })
                     .cloned()
                     .unwrap_or_else(|| {
                         get_pointee_name(&parameter.ty, erased.get(&(name.clone(), index)))
