@@ -75,6 +75,19 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
             BINDGEN_TARGETS.join(", ")
         ));
     }
+    if module_path.is_some() && target != "go" {
+        return Err("--module-path is only valid with --target go".into());
+    }
+    let module_path = module_path.unwrap_or_else(|| "example.org/flight".into());
+    if module_path.split('/').any(|part| {
+        part.is_empty()
+            || part.ends_with('.')
+            || !part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-~".contains(&b))
+    }) {
+        return Err("invalid --module-path: expected a Go module import path".into());
+    }
     if namespace.is_some() && target != "csharp" {
         return Err("--namespace is only valid with --target csharp".into());
     }
@@ -95,12 +108,14 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
         ffi_dir,
         enums,
         namespace,
-        module_path: module_path.unwrap_or_else(|| "example.org/flight".into()),
+        module_path,
         help,
     });
 }
 
-pub const BINDGEN_TARGETS: &[&str] = &["haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model", "csharp", "go"];
+pub const BINDGEN_TARGETS: &[&str] = &[
+    "haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model", "csharp", "go",
+];
 
 pub const BINDGEN_USAGE: &str = "\
 usage: flight-bindgen [--target <target>] [--out <dir>] [--offsets <offsets.json>] [--ffi-dir <dir>]

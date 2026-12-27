@@ -1161,13 +1161,12 @@ fn write_binding_model(options: &cli::BindgenOptions) {
                 .unwrap_or_else(|error| panic!("{}: {error}", path.display()))
         });
     let model = binding_model::build_binding_model(&surface, &enums);
+    std::fs::create_dir_all(&options.out_dir).unwrap();
+    let header = std::fs::read_to_string(ffi_dir.join("flight_ffi.h")).unwrap();
     if options.target == "go" {
-        let header = std::fs::read_to_string(ffi_dir.join("flight_ffi.h")).unwrap();
         go::generate(options, &model, &header);
         return;
     }
-    std::fs::create_dir_all(&options.out_dir).unwrap();
-    let header = std::fs::read_to_string(ffi_dir.join("flight_ffi.h")).unwrap();
     if options.target == "csharp" {
         if let Err(error) = csharp::generate(options, &surface, &model, &header, &enums) {
             eprintln!("flight-bindgen: {error}");

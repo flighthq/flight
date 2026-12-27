@@ -31,6 +31,10 @@ mod parse_bindgen_args {
         ]))
         .unwrap();
         assert_eq!(options.module_path, "example.net/game/flight");
+        assert!(parse_bindgen_args(&args(&["--module-path", "example.org/wrong"])).is_err());
+        for path in ["../other", "/root", "two words", "example.org//bad"] {
+            assert!(parse_bindgen_args(&args(&["--target", "go", "--module-path", path])).is_err());
+        }
         assert_eq!(options.out_dir, PathBuf::from("generated/go"));
         assert!(
             parse_bindgen_args(&args(&["--module-path", "one", "--module-path", "two"])).is_err()
@@ -150,7 +154,9 @@ mod parse_bindgen_args {
         assert!(!BINDGEN_USAGE.contains("--ffi-names"));
         assert_eq!(
             BINDGEN_TARGETS,
-            ["haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model", "csharp", "go"]
+            [
+                "haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model", "csharp", "go"
+            ]
         );
     }
 }

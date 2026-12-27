@@ -100,13 +100,6 @@ pub fn generate(options: &BindgenOptions, model: &BindingModel, header: &str) {
     let raw = dir.join("raw");
     fs::create_dir_all(&raw).unwrap();
     let module = &options.module_path;
-    assert!(
-        module
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"./_-~".contains(&b))
-            && !module.is_empty(),
-        "invalid Go module path"
-    );
     save(dir, "go.mod", &format!("module {module}\n\ngo 1.23\n"));
     save(&raw, "flight_ffi.h", header);
     save(dir, "README.md", include_str!("go/README.md"));
