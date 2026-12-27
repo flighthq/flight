@@ -26,6 +26,9 @@ pub struct DescribedFunction {
     pub params: Vec<DescribedParam>,
     /// For a field accessor, the field of the record its handle points at and its role.
     pub field: Option<DescribedField>,
+    /// Output parameters whose written value the caller owns, by C name, with the function that
+    /// releases it.
+    pub releases: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -161,6 +164,7 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                     free: optional(free),
                     ownership: optional(ownership),
                     field: None,
+                    releases: BTreeMap::new(),
                     source_type: optional(source_type),
                     params: Vec::new(),
                 };
@@ -196,6 +200,21 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                     rust: optional(rust),
                     source_type: optional(source_type),
                 });
+            }
+            ["release", function, param, free] => {
+                let Some(described) = functions.get_mut(*function) else {
+                    return Err(format!(
+                        "line {line_number}: {function} has no function row"
+                    ));
+                };
+                if !described.params.iter().any(|row| row.name == *param) {
+                    return Err(format!(
+                        "line {line_number}: {function} has no parameter {param}"
+                    ));
+                }
+                described
+                    .releases
+                    .insert(param.to_string(), free.to_string());
             }
             ["field", function, field, role, ty, origin] => {
                 let Some(described) = functions.get_mut(*function) else {

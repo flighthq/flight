@@ -42,6 +42,9 @@ pub struct ModelFunction {
     pub ownership: Option<Ownership>,
     /// For a field accessor, the record and field it reaches and its role.
     pub field: Option<FieldAccess>,
+    /// Output parameters whose written value the caller owns, by C name, with the function that
+    /// releases it (an owned diagnostic written through `out_error`).
+    pub releases: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -525,6 +528,7 @@ fn get_model_function(described: &DescribedFunction, surface: &FfiSurface) -> Mo
             ty: field.ty.clone(),
             origin: field.origin.clone(),
         }),
+        releases: described.releases.clone(),
     };
 }
 
@@ -942,6 +946,9 @@ pub fn render_binding_model(model: &BindingModel) -> String {
                 render_value_shape(&value.shape),
                 c_params.join(";")
             ));
+        }
+        for (param, free) in &function.releases {
+            out.push_str(&format!("release\t{symbol}\t{param}\t{free}\n"));
         }
     }
     return out;

@@ -10,7 +10,10 @@ function\tflight_free_x\tFLIGHT_HOST_SDL\tvoid *\towned-handle\tflight_free_y\to
 function\tflight_pair_x\t-\tvoid\tvoid\t-\t-\t-\n\
 param\tflight_pair_x\t0\tnode\tFlightNode *\tdirect\t-\tcarrier\t-\n\
 param\tflight_pair_x\t1\tvalue\tbool\tdirect\t-\tcarrier\t-\n\
-field\tflight_pair_x\tvalue\tset\tbool\tflight-node\n";
+field\tflight_pair_x\tvalue\tset\tbool\tflight-node\n\
+function\tflight_open_x\t-\tvoid *\tdirect\tflight_free_x\towned-return\t-\n\
+param\tflight_open_x\t0\tout_error\tchar * *\tdirect\t-\tcarrier\t-\n\
+release\tflight_open_x\tout_error\tflight_free_string\n";
 
 mod build_fixture_surface {
     use super::*;
@@ -126,6 +129,18 @@ mod parse_c_surface {
         assert_eq!(surface["flight_connect_x"].field, None);
         let twice = format!("{SURFACE}field\tflight_pair_x\tvalue\tget\t-\t-\n");
         assert!(parse_c_surface(&twice).is_err());
+    }
+
+    #[test]
+    fn reads_the_release_of_an_owned_output() {
+        let surface = parse_c_surface(SURFACE).unwrap();
+        assert_eq!(
+            surface["flight_open_x"].releases["out_error"],
+            "flight_free_string"
+        );
+        assert!(surface["flight_pair_x"].releases.is_empty());
+        let unknown = format!("{SURFACE}release\tflight_open_x\tout_value\tflight_free_x\n");
+        assert!(parse_c_surface(&unknown).is_err());
     }
 
     #[test]

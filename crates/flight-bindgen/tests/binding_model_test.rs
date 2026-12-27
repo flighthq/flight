@@ -65,6 +65,9 @@ param\tflight_get_node_child\t0\tlist\tvoid *\tdirect\t-\tcarrier\t-\n\
 param\tflight_get_node_child\t1\tindex\tsize_t\tdirect\t-\tcarrier\t-\n\
 function\tflight_get_node_context\t-\tvoid *\tdirect\t-\tborrowed(binding)\tstd::ffi::c_void\n\
 param\tflight_get_node_context\t0\tbinding\tvoid *\tdirect\t-\tcarrier\t-\n\
+function\tflight_open_node\t-\tbool\tdirect\t-\t-\t-\n\
+param\tflight_open_node\t0\tout_error\tchar * *\tdirect\t-\tcarrier\t-\n\
+release\tflight_open_node\tout_error\tflight_free_string\n\
 function\tflight_get_node_mode\t-\tuint32_t\tenum\t-\t-\tBlendMode\n\
 param\tflight_get_node_mode\t0\tnode\tvoid *\thandle\tnode\tgenerator\tflight_sdk::Ref<flight_sdk::Node>\n";
 
@@ -389,6 +392,19 @@ mod build_binding_model {
         assert_eq!(
             context.ownership.as_ref().unwrap().lender.as_deref(),
             Some("binding")
+        );
+    }
+
+    #[test]
+    fn names_the_release_of_an_owned_text_output() {
+        let model = get_model();
+        let open = &model.functions["flight_open_node"];
+        assert_eq!(open.releases["out_error"], "flight_free_string");
+        assert_eq!(
+            open.values[0].shape,
+            ValueShape::OutValues {
+                elements: vec![Element::Text],
+            }
         );
     }
 
