@@ -128,6 +128,11 @@ fn pointer_carriers_name_the_type_they_point_at() {
         source_type("flight_set_rigid_body3_d_x", "ptr"),
         "flight_sdk::Ref<flight_sdk::RigidBody3D>"
     );
+    // A `c_void` carrier handed to a resolver: the type the resolver yields.
+    assert_eq!(
+        source_type("flight_get_text_format_bold", "ptr"),
+        "flight_sdk::Ref<flight_sdk::TextFormat>"
+    );
     // Values carry none.
     assert_eq!(source_type("flight_set_rigid_body3_d_x", "value"), "-");
     assert_eq!(surface["flight_set_rigid_body3_d_x"].source_type, "-");
@@ -451,11 +456,11 @@ fn the_binding_generator_scans_the_published_crates() {
 }
 
 // Untyped `void *` parameters per section (`-` for the unguarded surface) with every host section
-// built; most remaining ones pass through a type-resolving helper no single cast names.
+// built.
 const UNTYPED_POINTER_CARRIERS: &[(&str, usize)] = &[
-    ("-", 131),
+    ("-", 18),
     ("FLIGHT_GL", 5),
-    ("FLIGHT_HOST_CANVAS", 2),
+    ("FLIGHT_HOST_CANVAS", 1),
     ("FLIGHT_HOST_CANVAS_GL", 3),
     ("FLIGHT_HOST_CANVAS_WGPU", 3),
     ("FLIGHT_HOST_GSTREAMER", 1),

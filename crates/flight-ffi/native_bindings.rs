@@ -1010,6 +1010,63 @@ fn type_fingerprint(ty: &Type) -> String {
     }
 }
 
+// Each function that resolves an erased pointer to a typed one, by name: one `*const c_void`
+// parameter and an `Option<*const T>` return, as T.
+fn get_erased_resolvers(file: &syn::File) -> BTreeMap<String, String> {
+    let mut resolvers = BTreeMap::new();
+    for item in &file.items {
+        let Item::Fn(function) = item else {
+            continue;
+        };
+        let [FnArg::Typed(parameter)] = function.sig.inputs.iter().collect::<Vec<_>>()[..] else {
+            continue;
+        };
+        if !pointer_pointee(&parameter.ty)
+            .is_some_and(|pointee| type_fingerprint(pointee).ends_with("c_void"))
+        {
+            continue;
+        }
+        let ReturnType::Type(_, ret) = &function.sig.output else {
+            continue;
+        };
+        let Type::Path(path) = &**ret else {
+            continue;
+        };
+        let Some(segment) = path.path.segments.last() else {
+            continue;
+        };
+        if segment.ident != "Option" {
+            continue;
+        }
+        let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+            continue;
+        };
+        let Some(syn::GenericArgument::Type(inner)) = arguments.args.first() else {
+            continue;
+        };
+        if let Some(pointee) = pointer_pointee(inner) {
+            resolvers.insert(function.sig.ident.to_string(), type_fingerprint(pointee));
+        }
+    }
+    return resolvers;
+}
+
+// The type an erased argument resolves to when the wrapper hands it to exactly one resolver.
+fn get_resolved_type<'a>(
+    function: &syn::ItemFn,
+    parameter: &str,
+    resolvers: &'a BTreeMap<String, String>,
+) -> Option<&'a String> {
+    let block = &function.block;
+    let body = quote::quote!(#block).to_string();
+    let mut types = resolvers
+        .iter()
+        .filter(|(resolver, _)| body.contains(&format!("{resolver} ({parameter} ")))
+        .map(|(_, ty)| ty);
+    let first = types.next()?;
+    return types.all(|ty| ty == first).then_some(first);
+}
+
 // The Rust type a pointer carrier points at, for the C surface description: the wrapper's own
 // pointee, or for a `c_void` carrier the type its one rooted cast names; `-` when nothing types it.
 fn get_pointee_name(ty: &Type, erased: Option<&String>) -> String {
@@ -1697,6 +1754,9 @@ pub fn emit(
             return ((symbol.to_string(), index.parse().unwrap()), ty.to_string());
         })
         .collect();
+    // Resolvers the wrappers hand an erased argument to, by name, with the type each yields: a
+    // function taking one `c_void` pointer and returning `Option<*const T>`.
+    let resolvers = get_erased_resolvers(&file);
     std::fs::write(out.join("ffi_erased_parameters.tsv"), reachability.erased).unwrap();
     std::fs::write(out.join("ffi_reachability_graph.tsv"), reachability.graph).unwrap();
     std::fs::write(
@@ -1988,7 +2048,12 @@ typedef struct FlightCallerWgpuOptions {\n\
                     })
                     .cloned()
                     .unwrap_or_else(|| {
-                        get_pointee_name(&parameter.ty, erased.get(&(name.clone(), index)))
+                        get_pointee_name(
+                            &parameter.ty,
+                            erased.get(&(name.clone(), index)).or_else(|| {
+                                get_resolved_type(&function, &parameter_name, &resolvers)
+                            }),
+                        )
                     }),
             ));
             if let Some(function) = callback {
