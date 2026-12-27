@@ -7052,7 +7052,7 @@ pub fn generate(config: GenerateConfig) {
         );
     }
     write_host_surface_metadata(&out_dir, crates_dir, &host_sections);
-    fs::write(out_dir.join("ffi_generated.rs"), all_output).unwrap();
+    fs::write(out_dir.join("ffi_generated.rs"), &all_output).unwrap();
     let reachability_baseline =
         root_census::read_source_text(out_dir.join("ffi_reachability_baseline.tsv")).unwrap();
     let unreachable_wrappers: BTreeSet<String> = reachability_baseline
@@ -7223,6 +7223,50 @@ pub fn generate(config: GenerateConfig) {
 
     let mut offsets_src = String::new();
     writeln!(offsets_src, "fn main() {{").unwrap();
+    // `--enums` prints each enum the generator knows and the generated wrappers name (by path, or as
+    // the enum a wrapper returns), with each variant's compiled discriminant, so bindings take enum
+    // values from the library rather than re-deriving Rust's numbering. A known enum no wrapper
+    // names may not be reachable under that path in this build.
+    writeln!(
+        offsets_src,
+        "    if std::env::args().nth(1).as_deref() == Some(\"--enums\") {{"
+    )
+    .unwrap();
+    writeln!(
+        offsets_src,
+        "        let mut out = String::from(\"flight-enums\\t1\\n\");"
+    )
+    .unwrap();
+    let mut enum_names: Vec<&String> = KNOWN_ENUMS
+        .get()
+        .unwrap()
+        .keys()
+        .chain(FIELD_ENUMS.get().unwrap().keys())
+        .filter(|name| {
+            all_output.contains(&format!("{}::", qualify_type(name)))
+                || all_output.contains(&format!("{LOWERING_DOC_PREFIX}enum|return|{name}\""))
+        })
+        .collect();
+    enum_names.sort();
+    for name in enum_names {
+        let known = KNOWN_ENUMS
+            .get()
+            .unwrap()
+            .get(name)
+            .or_else(|| FIELD_ENUMS.get().unwrap().get(name))
+            .unwrap();
+        let qualified = qualify_type(name);
+        for variant in &known.variants {
+            writeln!(
+                offsets_src,
+                "        out.push_str(&format!(\"variant\\t{name}\\t{variant}\\t{{}}\\n\", {qualified}::{variant} as u32));"
+            )
+            .unwrap();
+        }
+    }
+    writeln!(offsets_src, "        print!(\"{{out}}\");").unwrap();
+    writeln!(offsets_src, "        return;").unwrap();
+    writeln!(offsets_src, "    }}").unwrap();
     writeln!(offsets_src, "    let mut out = String::new();").unwrap();
     writeln!(offsets_src, "    out.push('{{');").unwrap();
     writeln!(offsets_src, "    out.push('\\n');").unwrap();
@@ -15248,6 +15292,7 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
             mapped.lowering,
             &c_names,
         ));
+        lowering_notes.push_str(&render_enum_type_note(&param.name, &param.ty));
         for (pname, pty) in &mapped.ffi_params {
             ffi_params.push(format!("{pname}: {pty}"));
             if resolved_ty.starts_with("Option<") && pty.starts_with('*') {
@@ -15477,6 +15522,9 @@ pub unsafe extern "C" fn flight_create_canvas_host_surface(surfaces: *mut flight
         "#[doc = \"{LOWERING_DOC_PREFIX}return|{}\"]\n",
         get_ffi_return_lowering(&call_wrap)
     ));
+    if let Some(ret) = func.ret.as_deref() {
+        lowering_notes.push_str(&render_enum_type_note("return", ret));
+    }
     // Parameter ownership notes travel as doc attributes into the C header.
     let mut notes: String = func
         .params
@@ -15954,6 +16002,7 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
                             mapped.lowering,
                             &c_names,
                         ));
+                        lowering_notes.push_str(&render_enum_type_note(&param.name, &param.ty));
                         for (pname, pty) in &mapped.ffi_params {
                             ffi_params.push(format!("{pname}: {pty}"));
                         }
@@ -16029,6 +16078,9 @@ fn generate_mono_wrappers(func: &ParsedFn) -> Vec<(String, String, Option<String
             "#[doc = \"{LOWERING_DOC_PREFIX}return|{}\"]\n",
             get_ffi_return_lowering(&call_wrap)
         ));
+        if let Some(ret) = func.ret.as_deref() {
+            lowering_notes.push_str(&render_enum_type_note("return", ret));
+        }
         notes.insert_str(0, &lowering_notes);
         notes.push_str(&get_declared_default_refusal_doc(
             func.ret.as_deref(),
@@ -24605,6 +24657,21 @@ const FFI_RELEASE_FN_TYPE: &str = "Option<extern \"C\" fn(*mut std::ffi::c_void)
 // surface description: one `param|<rust>|<lowering>|<c names>` line per Rust parameter and one
 // `return|<lowering>` line, whose kind also owns any out parameters the return appends.
 const LOWERING_DOC_PREFIX: &str = "flight-ffi lowering|";
+
+// `enum|<rust>|<enum>` when a parameter (or `return`) crosses as an enum's discriminant, directly or
+// as an `Option`'s sentinel lane, so bindings name the enum rather than a bare integer.
+fn render_enum_type_note(rust_name: &str, ty: &str) -> String {
+    let resolved = strip_crate_paths(&strip_lifetimes(&resolve_type_alias(ty.trim())));
+    let inner = resolved
+        .strip_prefix("Option<")
+        .and_then(|inner| inner.strip_suffix('>'))
+        .unwrap_or(&resolved)
+        .trim();
+    let name = known_enum_name(inner).or_else(|| is_field_enum(inner).then(|| inner.to_string()));
+    return name.map_or_else(String::new, |name| {
+        format!("#[doc = \"{LOWERING_DOC_PREFIX}enum|{rust_name}|{name}\"]\n")
+    });
+}
 
 fn render_lowering_note(rust_name: &str, lowering: Lowering, c_names: &[&str]) -> String {
     return format!(

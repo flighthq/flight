@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 // The C surface description flight-ffi writes beside `flight_ffi.h` (`flight_c_surface.tsv`): every
 // exported C function, each C parameter in order with its C type, the lowering the generator chose
-// for it, and the Rust type each pointer carrier points at. Native externs take their parameter lists from this description; bindgen never
+// for it, and the Rust type a carrier stands for where its C type does not say (an enum lane's enum,
+// a pointer's pointee). Native externs take their parameter lists from this description; bindgen never
 // re-derives a C signature from a Rust one.
 
 pub const C_SURFACE_FILE: &str = "flight_c_surface.tsv";
@@ -15,8 +16,13 @@ pub struct DescribedFunction {
     pub ret: String,
     pub ret_lowering: String,
     pub free: Option<String>,
-    /// The Rust type a pointer return points at, as flight-ffi names it, or `None`.
-    pub pointee: Option<String>,
+    /// What `free` releases: `owned-return`, `owned-output` (each handle the call writes to its
+    /// output), `owned-callback` (the value a successful completion hands its callback), or
+    /// `borrowed` for a borrowed return; `None` when the function states none.
+    pub ownership: Option<String>,
+    /// The Rust type the return stands for where its C type does not say: the enum of an enum lane,
+    /// or the type a pointer points at, as flight-ffi names it; `None` otherwise.
+    pub source_type: Option<String>,
     pub params: Vec<DescribedParam>,
 }
 
@@ -27,9 +33,10 @@ pub struct DescribedParam {
     pub lowering: String,
     // The Rust parameter the C parameter carries, `return` for one a return appended, or `None`.
     pub rust: Option<String>,
-    /// The Rust type a pointer carrier points at, as flight-ffi names it, or `None` for a value, a
+    /// The Rust type the carrier stands for where its C type does not say: the enum of an enum lane,
+    /// or the type a pointer points at, as flight-ffi names it; `None` for any other value, a
     /// callback, or a `void *` nothing types.
-    pub pointee: Option<String>,
+    pub source_type: Option<String>,
 }
 
 /// One function of a test surface: symbol, C return, HashLink return code, return lowering, and each
@@ -82,7 +89,7 @@ pub fn build_fixture_surface(functions: &[FixtureFunction<'_>]) -> crate::ffi_su
         };
         hl.push_str(&format!("DEFINE_PRIM({hl_ret}, {symbol}, {codes});\n"));
         description.push_str(&format!(
-            "function\t{symbol}\t-\t{c_ret}\t{ret_lowering}\t-\t-\n"
+            "function\t{symbol}\t-\t{c_ret}\t{ret_lowering}\t-\t-\t-\n"
         ));
         for (index, (name, c_type, _, lowering, rust)) in params.iter().enumerate() {
             description.push_str(&format!(
@@ -124,13 +131,23 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
         let line_number = index + 1;
         let fields: Vec<&str> = line.split('\t').collect();
         match fields.as_slice() {
-            ["function", name, section, ret, ret_lowering, free, pointee] => {
+            [
+                "function",
+                name,
+                section,
+                ret,
+                ret_lowering,
+                free,
+                ownership,
+                source_type,
+            ] => {
                 let described = DescribedFunction {
                     section: optional(section),
                     ret: ret.to_string(),
                     ret_lowering: ret_lowering.to_string(),
                     free: optional(free),
-                    pointee: optional(pointee),
+                    ownership: optional(ownership),
+                    source_type: optional(source_type),
                     params: Vec::new(),
                 };
                 if functions.insert(name.to_string(), described).is_some() {
@@ -146,7 +163,7 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                 lowering,
                 rust,
                 _claim,
-                pointee,
+                source_type,
             ] => {
                 let Some(described) = functions.get_mut(*function) else {
                     return Err(format!(
@@ -163,7 +180,7 @@ pub fn parse_c_surface(text: &str) -> Result<BTreeMap<String, DescribedFunction>
                     c_type: c_type.to_string(),
                     lowering: lowering.to_string(),
                     rust: optional(rust),
-                    pointee: optional(pointee),
+                    source_type: optional(source_type),
                 });
             }
             _ => return Err(format!("line {line_number}: malformed row")),

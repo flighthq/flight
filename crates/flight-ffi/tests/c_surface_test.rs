@@ -98,33 +98,114 @@ fn generators_record_the_lowering_of_each_parameter_family() {
         "owned-text"
     );
     assert_eq!(surface["flight_create_skin_2d"].free, "flight_free_skin2_d");
+    assert_eq!(surface["flight_create_skin_2d"].ownership, "owned-return");
+    // A free that releases what the call writes to its output, not its return.
+    assert_eq!(surface["flight_get_storage_json"].ownership, "owned-output");
+    assert_eq!(
+        surface["flight_get_storage_json"].free,
+        "flight_free_json_value"
+    );
 }
 
 #[test]
 fn pointer_carriers_name_the_type_they_point_at() {
     let surface = read_c_surface();
-    let pointee = |function: &str, param: &str| -> &str {
+    let source_type = |function: &str, param: &str| -> &str {
         let row = surface[function]
             .params
             .iter()
             .find(|row| row.name == param)
             .unwrap_or_else(|| panic!("{function} has no C parameter {param}"));
-        return row.pointee.as_str();
+        return row.source_type.as_str();
     };
     // A record read through an untyped C pointer: the wrapper's own pointee.
     assert_eq!(
-        pointee("flight_get_fly_camera_controller_goal_yaw", "ptr"),
+        source_type("flight_get_fly_camera_controller_goal_yaw", "ptr"),
         "flight_sdk::FlyCameraController"
     );
     // A `c_void` carrier: the one cast rooted in it.
     assert_eq!(
-        pointee("flight_set_rigid_body3_d_x", "ptr"),
+        source_type("flight_set_rigid_body3_d_x", "ptr"),
         "flight_sdk::Ref<flight_sdk::RigidBody3D>"
     );
     // Values carry none.
-    assert_eq!(pointee("flight_set_rigid_body3_d_x", "value"), "-");
-    assert_eq!(surface["flight_set_rigid_body3_d_x"].pointee, "-");
-    assert_ne!(surface["flight_node_array_create"].pointee, "-");
+    assert_eq!(source_type("flight_set_rigid_body3_d_x", "value"), "-");
+    assert_eq!(surface["flight_set_rigid_body3_d_x"].source_type, "-");
+    assert_ne!(surface["flight_node_array_create"].source_type, "-");
+}
+
+#[test]
+fn enum_lanes_name_their_enum() {
+    let surface = read_c_surface();
+    let lane = |function: &str, param: &str| -> &str {
+        let row = surface[function]
+            .params
+            .iter()
+            .find(|row| row.name == param)
+            .unwrap_or_else(|| panic!("{function} has no C parameter {param}"));
+        return row.source_type.as_str();
+    };
+    assert_eq!(lane("flight_get_app_directory_path", "kind"), "AppPathKind");
+    assert_eq!(
+        surface["flight_get_bitmap_font_encoding"].source_type,
+        "BitmapFontEncoding"
+    );
+    for (name, function) in &surface {
+        assert!(
+            function.ret_lowering != "enum" || function.source_type != "-",
+            "{name} returns an enum lane that names no enum"
+        );
+        for row in &function.params {
+            assert!(
+                row.lowering != "enum" || row.source_type != "-",
+                "{name}.{} is an enum lane that names no enum",
+                row.name
+            );
+        }
+    }
+}
+
+#[test]
+fn every_named_enum_has_its_compiled_discriminants() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_flight-offsets"))
+        .arg("--enums")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    let mut lines = text.lines();
+    assert_eq!(lines.next(), Some("flight-enums\t1"));
+    let mut variants: BTreeMap<&str, Vec<(&str, u32)>> = BTreeMap::new();
+    for line in lines {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let ["variant", name, variant, value] = fields[..] else {
+            panic!("malformed enum row {line}");
+        };
+        variants
+            .entry(name)
+            .or_default()
+            .push((variant, value.parse().unwrap()));
+    }
+    assert_eq!(
+        variants["AppPathKind"],
+        [("UserData", 0), ("Logs", 1), ("CrashDumps", 2)]
+    );
+    for (name, function) in read_c_surface() {
+        let lanes = std::iter::once((function.ret_lowering.as_str(), &function.source_type)).chain(
+            function
+                .params
+                .iter()
+                .map(|row| (row.lowering.as_str(), &row.source_type)),
+        );
+        for (lowering, source_type) in lanes {
+            if lowering == "enum" || (lowering == "sentinel" && source_type != "-") {
+                assert!(
+                    variants.contains_key(source_type.as_str()),
+                    "{name} names enum {source_type}, which has no discriminants"
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -136,7 +217,7 @@ fn untyped_pointer_carriers_only_decrease() {
     for function in read_c_surface().values() {
         for row in &function.params {
             if row.c_type == "void *"
-                && row.pointee == "-"
+                && row.source_type == "-"
                 && !row.lowering.ends_with("callback")
                 && row.lowering != "vtable"
             {
@@ -173,7 +254,8 @@ struct DescribedFunction {
     section: String,
     ret_lowering: String,
     free: String,
-    pointee: String,
+    ownership: String,
+    source_type: String,
     params: Vec<DescribedParam>,
 }
 
@@ -182,7 +264,7 @@ struct DescribedParam {
     c_type: String,
     lowering: String,
     claim: String,
-    pointee: String,
+    source_type: String,
 }
 
 fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
@@ -194,14 +276,24 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
     for line in lines {
         let fields: Vec<&str> = line.split('\t').collect();
         match fields.as_slice() {
-            ["function", name, section, _ret, ret_lowering, free, pointee] => {
+            [
+                "function",
+                name,
+                section,
+                _ret,
+                ret_lowering,
+                free,
+                ownership,
+                source_type,
+            ] => {
                 let previous = functions.insert(
                     name.to_string(),
                     DescribedFunction {
                         section: section.to_string(),
                         ret_lowering: ret_lowering.to_string(),
                         free: free.to_string(),
-                        pointee: pointee.to_string(),
+                        ownership: ownership.to_string(),
+                        source_type: source_type.to_string(),
                         params: Vec::new(),
                     },
                 );
@@ -216,7 +308,7 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                 lowering,
                 _rust,
                 claim,
-                pointee,
+                source_type,
             ] => {
                 let described = functions
                     .get_mut(*function)
@@ -227,7 +319,7 @@ fn read_c_surface() -> BTreeMap<String, DescribedFunction> {
                     c_type: c_type.to_string(),
                     lowering: lowering.to_string(),
                     claim: claim.to_string(),
-                    pointee: pointee.to_string(),
+                    source_type: source_type.to_string(),
                 });
             }
             _ => panic!("malformed C surface row {line}"),

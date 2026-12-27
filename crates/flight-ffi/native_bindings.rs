@@ -17,8 +17,8 @@ const CONTRACT_DOC_PREFIX: &str = "flight-ffi contract|";
 const BINDGEN_FIELD_DOC_PREFIX: &str = "flight-ffi bindgen-field|";
 const LOWERING_DOC_PREFIX: &str = "flight-ffi lowering|";
 // The C surface description: every exported C function with each C parameter and its return, the
-// lowering the generator chose for each, and the Rust type each pointer points at. Bindings emit
-// from this file, never from Rust.
+// lowering the generator chose for each, and the Rust type a carrier stands for where its C type
+// does not say. Bindings emit from this file, never from Rust.
 const C_SURFACE_HEADER: &str = "flight-c-surface\t2\n";
 const HASHLINK_FLOAT_PACK_THRESHOLD: usize = 6;
 
@@ -774,6 +774,8 @@ struct FunctionLowering {
     ret: Option<String>,
     // Callback parameters whose generator declares their scalar pointer arguments by exact type.
     typed_callbacks: BTreeSet<String>,
+    // The enum each Rust parameter (or `return`) that crosses as an enum discriminant names.
+    enum_types: BTreeMap<String, String>,
 }
 
 fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
@@ -808,6 +810,11 @@ fn get_function_lowering(function: &syn::ItemFn) -> FunctionLowering {
                         function.sig.ident
                     );
                 }
+            }
+            ["enum", rust, name] => {
+                lowering
+                    .enum_types
+                    .insert(rust.to_string(), name.to_string());
             }
             ["typed-callback", c_name] => {
                 lowering.typed_callbacks.insert(c_name.to_string());
@@ -1546,11 +1553,15 @@ fn validate_vec_handles(file: &syn::File) {
 }
 
 // One `function` row (symbol, section guard or `-`, C return type, return lowering, free function
-// or `-`, pointee) followed by one `param` row per C parameter (symbol, position, name, C type,
+// or `-`, ownership, type) followed by one `param` row per C parameter (symbol, position, name, C type,
 // lowering, Rust parameter or `-`, who decided: `generator` when the wrapper's generator claimed it,
-// `carrier` when it follows from the carriers this writer emitted, and pointee). The pointee is the
-// Rust type a pointer carrier points at, as the wrapper names it or, for a `c_void` carrier, as the
-// one cast rooted in it names it; `-` for a value, a callback or a pointer nothing types. Unclaimed parameters are read
+// `carrier` when it follows from the carriers this writer emitted, and type). The type is the Rust
+// type a carrier stands for where its C type does not say: the enum an integer lane carries the
+// discriminant of, or the type a pointer points at, as the wrapper names it or, for a `c_void`
+// carrier, as the one cast rooted in it names it; `-` for anything else. The ownership says what the
+// free function releases: `owned-return` (the return), `owned-output` (each handle the call writes
+// to its output), `owned-callback` (the value a successful completion hands its callback), or
+// `borrowed` for a borrowed return; `-` when the function states none. Unclaimed parameters are read
 // from their carriers: a function pointer, the `void *` context after it and, when present, the
 // `void (*)(void *)` release after that form one callback; anything else is `direct`, taken as is.
 fn write_c_surface_function(
@@ -1558,9 +1569,9 @@ fn write_c_surface_function(
     name: &str,
     section: Option<&str>,
     ret: &str,
-    free: Option<String>,
+    ownership: Option<Ownership>,
     lowering: &FunctionLowering,
-    ret_pointee: &str,
+    ret_type: &str,
     params: &[(String, String, String)],
 ) {
     let ret_lowering = lowering
@@ -1573,11 +1584,22 @@ fn write_c_surface_function(
             "{name} records a lowering for C parameter {c_name}, which the wrapper does not have"
         );
     }
+    let kind = ownership
+        .as_ref()
+        .map_or("-", |ownership| match ownership.kind {
+            OwnershipKind::OwnedReturn => "owned-return",
+            OwnershipKind::OwnedCallback => "owned-callback",
+            OwnershipKind::OwnedOutput => "owned-output",
+            OwnershipKind::Borrowed => "borrowed",
+        });
     writeln!(
         surface,
-        "function\t{name}\t{}\t{ret}\t{ret_lowering}\t{}\t{ret_pointee}",
+        "function\t{name}\t{}\t{ret}\t{ret_lowering}\t{}\t{kind}\t{ret_type}",
         section.unwrap_or("-"),
-        free.as_deref().unwrap_or("-")
+        ownership
+            .as_ref()
+            .and_then(|ownership| ownership.free.as_deref())
+            .unwrap_or("-")
     )
     .unwrap();
     let unclaimed = |index: usize| -> bool {
@@ -1942,7 +1964,14 @@ typedef struct FlightCallerWgpuOptions {\n\
                     || ty.c.clone(),
                     |function| bare_fn_c_type(function, "", typed_scalar_pointers),
                 ),
-                get_pointee_name(&parameter.ty, erased.get(&(name.clone(), index))),
+                lowering
+                    .params
+                    .get(&parameter_name)
+                    .and_then(|(_, rust)| lowering.enum_types.get(rust))
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        get_pointee_name(&parameter.ty, erased.get(&(name.clone(), index)))
+                    }),
             ));
             if let Some(function) = callback {
                 c_params.push(bare_fn_c_type(function, &arg, typed_scalar_pointers));
@@ -2028,11 +2057,12 @@ typedef struct FlightCallerWgpuOptions {\n\
             &name,
             section.as_deref(),
             ret,
-            function_ownership(&function).and_then(|ownership| ownership.free),
+            function_ownership(&function),
             &lowering,
-            &match &function.sig.output {
-                ReturnType::Default => "-".to_string(),
-                ReturnType::Type(_, ty) => get_pointee_name(ty, None),
+            &match (&function.sig.output, lowering.enum_types.get("return")) {
+                (_, Some(name)) => name.clone(),
+                (ReturnType::Default, None) => "-".to_string(),
+                (ReturnType::Type(_, ty), None) => get_pointee_name(ty, None),
             },
             &surface_params,
         );

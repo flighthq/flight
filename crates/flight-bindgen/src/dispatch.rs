@@ -908,9 +908,9 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
             host_sections: BTreeMap::new(),
             described: crate::c_surface::parse_c_surface(
                 "flight-c-surface\t2\n\
-                 function\tflight_set_audio_volume\t-\tvoid\tvoid\t-\t-\n\
+                 function\tflight_set_audio_volume\t-\tvoid\tvoid\t-\t-\t-\n\
                  param\tflight_set_audio_volume\t0\tvalue\tfloat\tvalue\tvalue\tgenerator\t-\n\
-                 function\tflight_watch_audio_volume\t-\tvoid\tvoid\t-\t-\n\
+                 function\tflight_watch_audio_volume\t-\tvoid\tvoid\t-\t-\t-\n\
                  param\tflight_watch_audio_volume\t0\tvalue_fn\tvoid (*)(void *, float)\tretained-callback\tvalue\tgenerator\t-\n\
                  param\tflight_watch_audio_volume\t1\tvalue_ctx\tvoid *\tretained-callback\tvalue\tgenerator\t-\n\
                  param\tflight_watch_audio_volume\t2\tvalue_release\tvoid (*)(void *)\tretained-callback\tvalue\tgenerator\t-\n",
@@ -1010,11 +1010,11 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
             host_sections: BTreeMap::new(),
             described: crate::c_surface::parse_c_surface(
                 "flight-c-surface\t2\n\
-                 function\tflight_apply_audio_gain\t-\tvoid\tvoid\t-\t-\n\
+                 function\tflight_apply_audio_gain\t-\tvoid\tvoid\t-\t-\t-\n\
                  param\tflight_apply_audio_gain\t0\tsamples_ptr\tconst float *\tpointer-length\tsamples\tgenerator\t-\n\
                  param\tflight_apply_audio_gain\t1\tsamples_len\tsize_t\tpointer-length\tsamples\tgenerator\t-\n\
                  param\tflight_apply_audio_gain\t2\tgain\tfloat\tvalue\tgain\tgenerator\t-\n\
-                 function\tflight_get_audio_curve_slope\t-\tfloat\tvalue\t-\t-\n\
+                 function\tflight_get_audio_curve_slope\t-\tfloat\tvalue\t-\t-\t-\n\
                  param\tflight_get_audio_curve_slope\t0\tcurve_fn\tfloat (*)(void *, float)\tborrowed-callback\tcurve\tgenerator\t-\n\
                  param\tflight_get_audio_curve_slope\t1\tcurve_ctx\tvoid *\tborrowed-callback\tcurve\tgenerator\t-\n\
                  param\tflight_get_audio_curve_slope\t2\tt\tfloat\tvalue\tt\tgenerator\t-\n",
@@ -1207,15 +1207,15 @@ extern inline function getLastPoint(randomFn:Dynamic, randomCtx:Dynamic, mean:Fl
             ("decompress_deflate", "compressed"),
         ] {
             description.push_str(&format!(
-                "function\tflight_{name}\t-\tvoid *\towned-list\t-\t-\n\
+                "function\tflight_{name}\t-\tvoid *\towned-list\t-\t-\t-\n\
                  param\tflight_{name}\t0\t{source}_ptr\tvoid *\tpointer-length\t{source}\tgenerator\t-\n\
                  param\tflight_{name}\t1\t{source}_len\tsize_t\tpointer-length\t{source}\tgenerator\t-\n\
-                 function\tflight_{name}_result_len\t-\tsize_t\tdirect\t-\t-\n\
+                 function\tflight_{name}_result_len\t-\tsize_t\tdirect\t-\t-\t-\n\
                  param\tflight_{name}_result_len\t0\tptr\tvoid *\tdirect\t-\tcarrier\t-\n\
-                 function\tflight_{name}_result_get\t-\tvoid *\tdirect\t-\t-\n\
+                 function\tflight_{name}_result_get\t-\tvoid *\tdirect\t-\t-\t-\n\
                  param\tflight_{name}_result_get\t0\tptr\tvoid *\tdirect\t-\tcarrier\t-\n\
                  param\tflight_{name}_result_get\t1\tindex\tsize_t\tdirect\t-\tcarrier\t-\n\
-                 function\tflight_{name}_result_free\t-\tvoid\tvoid\t-\t-\n\
+                 function\tflight_{name}_result_free\t-\tvoid\tvoid\t-\t-\t-\n\
                  param\tflight_{name}_result_free\t0\tptr\tvoid *\tdirect\t-\tcarrier\t-\n"
             ));
             header.push_str(&format!(
