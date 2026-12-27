@@ -21,6 +21,8 @@ mod parse_bindgen_args {
             "offsets.json",
             "--ffi-dir",
             "ffi",
+            "--enums",
+            "enums.tsv",
         ]))
         .unwrap();
         assert_eq!(
@@ -30,6 +32,7 @@ mod parse_bindgen_args {
                 out_dir: PathBuf::from("out"),
                 offsets: Some(PathBuf::from("offsets.json")),
                 ffi_dir: Some(PathBuf::from("ffi")),
+                enums: Some(PathBuf::from("enums.tsv")),
                 help: false,
             }
         );
@@ -105,11 +108,21 @@ mod parse_bindgen_args {
     #[test]
     fn help_is_reported_and_usage_names_every_flag() {
         assert!(parse_bindgen_args(&args(&["--help"])).unwrap().help);
-        for flag in ["--target", "--out", "--offsets", "--ffi-dir", "--help"] {
+        for flag in [
+            "--target",
+            "--out",
+            "--offsets",
+            "--ffi-dir",
+            "--enums",
+            "--help",
+        ] {
             assert!(BINDGEN_USAGE.contains(flag), "{flag}");
         }
         assert!(!BINDGEN_USAGE.contains("--ffi-names"));
-        assert_eq!(BINDGEN_TARGETS, ["haxe-hl", "haxe-cpp", "haxe-js", "haxe"]);
+        assert_eq!(
+            BINDGEN_TARGETS,
+            ["haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model"]
+        );
     }
 }
 

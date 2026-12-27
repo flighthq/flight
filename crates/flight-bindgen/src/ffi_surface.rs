@@ -820,13 +820,6 @@ pub fn parse_owned_return_frees(text: &str) -> OwnedReturnFrees {
     out
 }
 
-pub fn load_owned_return_frees(ffi_dir: &Path) -> OwnedReturnFrees {
-    let path = ffi_dir.join("flight_ffi.h");
-    let header = fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("could not read {}: {error}", path.display()));
-    parse_owned_return_frees(&header)
-}
-
 pub fn parse_bindgen_fields(text: &str) -> BindgenFields {
     let mut out = BTreeMap::new();
     let mut pending = None;

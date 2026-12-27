@@ -1,0 +1,415 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::binding_model::*;
+use crate::c_surface::parse_c_surface;
+use crate::ffi_surface::FfiSurface;
+
+// One function per shape, as flight-ffi describes them (format 2: the last column is the Rust type a
+// carrier stands for).
+const SURFACE: &str = "flight-c-surface\t2\n\
+function\tflight_create_node\t-\tvoid *\towned-handle\tflight_free_node\towned-return\t-\n\
+param\tflight_create_node\t0\tname\tconst char *\ttext\tname\tgenerator\tstd::ffi::c_char\n\
+param\tflight_create_node\t1\tmode\tuint32_t\tenum\tmode\tgenerator\tBlendMode\n\
+param\tflight_create_node\t2\tweights_ptr\tconst float *\tpointer-length\tweights\tgenerator\tf32\n\
+param\tflight_create_node\t3\tweights_len\tsize_t\tpointer-length\tweights\tgenerator\t-\n\
+param\tflight_create_node\t4\tdepth\tint32_t\tsentinel\tdepth\tgenerator\t-\n\
+function\tflight_free_node\t-\tvoid\tvoid\t-\t-\t-\n\
+param\tflight_free_node\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
+function\tflight_watch_node\t-\tsize_t\tvalue\t-\t-\t-\n\
+param\tflight_watch_node\t0\tnode\tvoid *\thandle\tnode\tgenerator\tflight_sdk::Ref<flight_sdk::Node>\n\
+param\tflight_watch_node\t1\tslot_fn\tvoid (*)(void *, double)\tretained-callback\tslot\tcarrier\t-\n\
+param\tflight_watch_node\t2\tslot_ctx\tvoid *\tretained-callback\tslot\tcarrier\t-\n\
+param\tflight_watch_node\t3\tslot_release\tvoid (*)(void *)\tretained-callback\tslot\tcarrier\t-\n\
+function\tflight_measure_node\t-\tbool\tout-values\tflight_free_node\towned-output\t-\n\
+param\tflight_measure_node\t0\tnode\tconst FlightNode *\tdirect\t-\tcarrier\t-\n\
+param\tflight_measure_node\t1\tout_0\tdouble *\tout-values\treturn\tgenerator\tf64\n\
+param\tflight_measure_node\t2\tout_1\tdouble *\tout-values\treturn\tgenerator\tf64\n\
+function\tflight_get_node_name\t-\tchar *\towned-text\tflight_free_string\towned-return\tstd::ffi::c_char\n\
+param\tflight_get_node_name\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Ref<flight_sdk::Node>\n\
+function\tflight_read_node_pixels\t-\tvoid\tvoid\t-\t-\t-\n\
+param\tflight_read_node_pixels\t0\tptr\tvoid *\tdirect\t-\tcarrier\t-\n\
+param\tflight_read_node_pixels\t1\tpixels\tconst uint8_t *\tdirect\t-\tcarrier\tu8\n\
+param\tflight_read_node_pixels\t2\tlen\tsize_t\tdirect\t-\tcarrier\t-\n\
+param\tflight_read_node_pixels\t3\tnames\tconst char * const *\tdirect\t-\tcarrier\t-\n\
+function\tflight_set_node_layers\t-\tbool\tdirect\t-\t-\t-\n\
+param\tflight_set_node_layers\t0\tptr\tvoid *\tdirect\t-\tcarrier\tflight_sdk::Node\n\
+param\tflight_set_node_layers\t1\tname\tconst char * const *\tdirect\t-\tcarrier\t-\n\
+param\tflight_set_node_layers\t2\topacity\tconst float *\tdirect\t-\tcarrier\tf32\n\
+param\tflight_set_node_layers\t3\tlen\tsize_t\tdirect\t-\tcarrier\t-\n\
+param\tflight_set_node_layers\t4\tout\tdouble *\tdirect\t-\tcarrier\tf64\n\
+param\tflight_set_node_layers\t5\tids\tvoid *\tdirect\t-\tcarrier\ti64\n\
+param\tflight_set_node_layers\t6\tcapacity\tsize_t\tdirect\t-\tcarrier\t-\n\
+param\tflight_set_node_layers\t7\tmatrix\tvoid *\tdirect\t-\tcarrier\tf32\n\
+function\tflight_get_node_mode\t-\tuint32_t\tenum\t-\t-\tBlendMode\n\
+param\tflight_get_node_mode\t0\tnode\tvoid *\thandle\tnode\tgenerator\tflight_sdk::Ref<flight_sdk::Node>\n";
+
+const ENUMS: &str = "flight-enums\t1\n\
+variant\tBlendMode\tNormal\t0\n\
+variant\tBlendMode\tAdd\t1\n\
+variant\tUnused\tOnly\t7\n";
+
+fn get_model() -> BindingModel {
+    let surface = FfiSurface {
+        c: BTreeMap::new(),
+        hl: BTreeMap::new(),
+        native_skips: BTreeSet::new(),
+        host_sections: BTreeMap::new(),
+        described: parse_c_surface(SURFACE).unwrap(),
+        omitted_field_accessors: BTreeSet::new(),
+    };
+    return build_binding_model(&surface, &parse_enum_table(ENUMS).unwrap());
+}
+
+fn get_shapes(model: &BindingModel, symbol: &str) -> Vec<(String, ValueShape)> {
+    return model.functions[symbol]
+        .values
+        .iter()
+        .map(|value| (value.name.clone(), value.shape.clone()))
+        .collect();
+}
+
+mod build_binding_model {
+    use super::*;
+
+    #[test]
+    fn classifies_generated_parameters_from_their_recorded_lowering() {
+        let model = get_model();
+        assert_eq!(
+            get_shapes(&model, "flight_create_node"),
+            [
+                ("name".to_string(), ValueShape::Text),
+                (
+                    "mode".to_string(),
+                    ValueShape::Enum {
+                        name: "BlendMode".to_string(),
+                        scalar: Scalar::U32,
+                    },
+                ),
+                (
+                    "weights".to_string(),
+                    ValueShape::Slice {
+                        element: Element::Scalar(Scalar::F32),
+                        mutable: false,
+                    },
+                ),
+                (
+                    "depth".to_string(),
+                    ValueShape::Sentinel {
+                        scalar: Scalar::I32,
+                        enum_name: None,
+                    },
+                ),
+            ]
+        );
+        assert_eq!(model.functions["flight_create_node"].values[2].first, 2);
+        assert_eq!(
+            model.functions["flight_create_node"].values[2]
+                .c_params
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn keeps_a_callback_its_context_and_release_together() {
+        let model = get_model();
+        let shapes = get_shapes(&model, "flight_watch_node");
+        assert_eq!(
+            shapes[0].1,
+            ValueShape::Handle {
+                pointee: Some("Ref<Node>".to_string()),
+                mutable: true,
+            }
+        );
+        assert_eq!(
+            shapes[1],
+            (
+                "slot".to_string(),
+                ValueShape::Callback {
+                    kind: CallbackKind::Retained,
+                    signature: CallbackSignature {
+                        ret: "void".to_string(),
+                        params: vec!["void *".to_string(), "double".to_string()],
+                    },
+                },
+            )
+        );
+        assert_eq!(shapes.len(), 2);
+    }
+
+    #[test]
+    fn types_an_owned_return_through_its_free_and_names_the_free() {
+        let model = get_model();
+        assert_eq!(
+            model.functions["flight_create_node"].ret,
+            ReturnShape::Handle {
+                pointee: Some("Ref<Node>".to_string()),
+                free: Some("flight_free_node".to_string()),
+            }
+        );
+        assert_eq!(
+            model.functions["flight_get_node_name"].ret,
+            ReturnShape::Text {
+                free: Some("flight_free_string".to_string()),
+            }
+        );
+        assert!(
+            model.handles["Ref<Node>"]
+                .frees
+                .contains("flight_free_node")
+        );
+    }
+
+    #[test]
+    fn reads_appended_out_values_a_written_flag_and_their_free() {
+        let model = get_model();
+        assert_eq!(
+            model.functions["flight_measure_node"].ret,
+            ReturnShape::Written(Some(Scalar::Bool))
+        );
+        // The free releases each output, not the return.
+        assert_eq!(
+            model.functions["flight_measure_node"].ownership,
+            Some(Ownership {
+                kind: OwnershipKind::Output,
+                free: Some("flight_free_node".to_string()),
+            })
+        );
+        let shapes = get_shapes(&model, "flight_measure_node");
+        assert_eq!(
+            shapes[0].1,
+            ValueShape::Handle {
+                pointee: Some("FlightNode".to_string()),
+                mutable: false,
+            }
+        );
+        assert_eq!(
+            shapes[1],
+            (
+                "return".to_string(),
+                ValueShape::OutValues {
+                    elements: vec![Element::Scalar(Scalar::F64), Element::Scalar(Scalar::F64)],
+                },
+            )
+        );
+    }
+
+    #[test]
+    fn reads_unclaimed_carriers_from_their_c_shape() {
+        let model = get_model();
+        assert_eq!(
+            get_shapes(&model, "flight_read_node_pixels"),
+            [
+                ("ptr".to_string(), ValueShape::Untyped),
+                (
+                    "pixels".to_string(),
+                    ValueShape::Slice {
+                        element: Element::Scalar(Scalar::U8),
+                        mutable: false,
+                    },
+                ),
+                (
+                    "names".to_string(),
+                    ValueShape::Buffer {
+                        element: Element::Text,
+                        mutable: false,
+                    },
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_parallel_arrays_out_values_and_untyped_scalar_buffers() {
+        let model = get_model();
+        assert_eq!(
+            get_shapes(&model, "flight_set_node_layers"),
+            [
+                (
+                    "ptr".to_string(),
+                    ValueShape::Handle {
+                        pointee: Some("Node".to_string()),
+                        mutable: true,
+                    },
+                ),
+                (
+                    "name".to_string(),
+                    ValueShape::ParallelSlices {
+                        elements: vec![Element::Text, Element::Scalar(Scalar::F32)],
+                        mutable: false,
+                    },
+                ),
+                (
+                    "out".to_string(),
+                    ValueShape::OutValues {
+                        elements: vec![Element::Scalar(Scalar::F64)],
+                    },
+                ),
+                (
+                    "ids".to_string(),
+                    ValueShape::Slice {
+                        element: Element::Scalar(Scalar::I64),
+                        mutable: true,
+                    },
+                ),
+                (
+                    "matrix".to_string(),
+                    ValueShape::Buffer {
+                        element: Element::Scalar(Scalar::F32),
+                        mutable: true,
+                    },
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn keeps_only_the_enums_the_surface_names() {
+        let model = get_model();
+        assert_eq!(
+            model.enums,
+            BTreeMap::from([(
+                "BlendMode".to_string(),
+                vec![("Normal".to_string(), 0), ("Add".to_string(), 1)],
+            )])
+        );
+        assert_eq!(
+            model.functions["flight_get_node_mode"].ret,
+            ReturnShape::Enum {
+                name: "BlendMode".to_string(),
+                scalar: Scalar::U32,
+            }
+        );
+    }
+}
+
+mod get_callback_signatures {
+    use super::*;
+
+    #[test]
+    fn keys_every_function_pointer_by_symbol_and_c_position() {
+        let signatures = get_callback_signatures(&get_model());
+        let slot = &signatures[&("flight_watch_node".to_string(), 1)];
+        assert_eq!(slot.ret, "void");
+        assert_eq!(slot.params, ["void *", "double"]);
+        let release = &signatures[&("flight_watch_node".to_string(), 3)];
+        assert_eq!(release.params, ["void *"]);
+        assert_eq!(signatures.len(), 2);
+    }
+}
+
+mod get_owned_return_frees {
+    use super::*;
+
+    #[test]
+    fn lists_only_frees_that_release_the_return() {
+        let frees = get_owned_return_frees(&get_model());
+        assert_eq!(frees["flight_create_node"], ["flight_free_node"]);
+        assert_eq!(frees["flight_get_node_name"], ["flight_free_string"]);
+        // flight_measure_node's free releases its outputs.
+        assert!(!frees.contains_key("flight_measure_node"));
+        assert_eq!(frees.len(), 2);
+    }
+}
+
+mod get_scalar {
+    use super::*;
+
+    #[test]
+    fn maps_each_c_scalar_and_nothing_else() {
+        assert_eq!(get_scalar("size_t"), Some(Scalar::Usize));
+        assert_eq!(get_scalar("double"), Some(Scalar::F64));
+        assert_eq!(get_scalar("uint8_t"), Some(Scalar::U8));
+        assert_eq!(get_scalar("double *"), None);
+        assert_eq!(get_scalar("void"), None);
+    }
+}
+
+mod get_type_name {
+    use super::*;
+
+    #[test]
+    fn drops_module_paths_inside_generic_and_trait_types() {
+        assert_eq!(
+            get_type_name("flight_sdk::Ref<flight_sdk::RigidBody3D>"),
+            "Ref<RigidBody3D>"
+        );
+        assert_eq!(
+            get_type_name("dyn flight_sdk::MaterialData"),
+            "dyn MaterialData"
+        );
+        assert_eq!(
+            get_type_name("FfiVecHandle<flight_sdk::AnimationClipEvent>"),
+            "FfiVecHandle<AnimationClipEvent>"
+        );
+        assert_eq!(get_type_name("f32"), "f32");
+    }
+}
+
+mod parse_enum_table {
+    use super::*;
+
+    #[test]
+    fn reads_variants_in_declaration_order() {
+        let enums = parse_enum_table(ENUMS).unwrap();
+        assert_eq!(enums["BlendMode"][1], ("Add".to_string(), 1));
+        assert_eq!(enums.len(), 2);
+    }
+
+    #[test]
+    fn refuses_a_missing_header_and_a_bad_discriminant() {
+        assert!(parse_enum_table("variant\tA\tB\t0\n").is_err());
+        assert!(parse_enum_table("flight-enums\t1\nvariant\tA\tB\t-1\n").is_err());
+    }
+}
+
+mod render_binding_model {
+    use super::*;
+
+    #[test]
+    fn writes_one_row_per_enum_variant_handle_function_and_value() {
+        let text = render_binding_model(&get_model());
+        assert!(text.starts_with("flight-binding-model\t1\nenum\tBlendMode\tNormal\t0\n"));
+        assert!(text.contains("handle\tRef<Node>\tflight_free_node\tvoid *\n"));
+        assert!(text.contains(
+            "function\tflight_create_node\t-\tvoid *\thandle Ref<Node> free=flight_free_node\towned-return flight_free_node\n"
+        ));
+        assert!(text.contains(
+            "value\tflight_watch_node\t1\tslot\tcallback retained void(void *, double)\tslot_fn:void (*)(void *, double);slot_ctx:void *;slot_release:void (*)(void *)\n"
+        ));
+    }
+}
+
+mod verify_binding_model_against_header {
+    use super::*;
+
+    const HEADER: &str = "\
+/* Caller owns the return value; call flight_free_node when done. */
+void * flight_create_node(const char * arg0, uint32_t arg1, const float * arg2, size_t arg3, int32_t arg4);
+size_t flight_watch_node(void * arg0, void (*arg1)(void *, double), void * arg2, void (*arg3)(void *));
+/* Caller owns the return value; call flight_free_string when done. */
+char * flight_get_node_name(void * arg0);
+";
+
+    #[test]
+    fn accepts_a_header_that_states_the_same_callbacks_and_owned_returns() {
+        assert_eq!(
+            verify_binding_model_against_header(&get_model(), HEADER),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn names_a_callback_or_owned_return_the_header_states_differently() {
+        let header = HEADER
+            .replace(
+                "void (*arg1)(void *, double)",
+                "void (*arg1)(void *, float)",
+            )
+            .replace("flight_free_string", "flight_free_text");
+        let errors = verify_binding_model_against_header(&get_model(), &header);
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert!(errors[0].starts_with("flight_watch_node argument 1: header callback"));
+        assert!(errors[1].starts_with("flight_get_node_name: header frees its return"));
+    }
+}

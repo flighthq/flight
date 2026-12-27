@@ -6,6 +6,7 @@ pub struct BindgenOptions {
     pub out_dir: PathBuf,
     pub offsets: Option<PathBuf>,
     pub ffi_dir: Option<PathBuf>,
+    pub enums: Option<PathBuf>,
     pub help: bool,
 }
 
@@ -18,6 +19,7 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
     let mut out_dir: Option<PathBuf> = None;
     let mut offsets: Option<PathBuf> = None;
     let mut ffi_dir: Option<PathBuf> = None;
+    let mut enums: Option<PathBuf> = None;
     let mut help = false;
     let mut index = 0;
     while index < args.len() {
@@ -37,6 +39,7 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
             "--out" => out_dir.is_some(),
             "--offsets" => offsets.is_some(),
             "--ffi-dir" => ffi_dir.is_some(),
+            "--enums" => enums.is_some(),
             _ => return Err(format!("unknown argument `{flag}`")),
         };
         if slot_is_set {
@@ -52,6 +55,7 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
             "--target" => target = Some(value.clone()),
             "--out" => out_dir = Some(PathBuf::from(value)),
             "--offsets" => offsets = Some(PathBuf::from(value)),
+            "--enums" => enums = Some(PathBuf::from(value)),
             _ => ffi_dir = Some(PathBuf::from(value)),
         }
         index += 2;
@@ -69,20 +73,25 @@ pub fn parse_bindgen_args(args: &[String]) -> Result<BindgenOptions, String> {
         out_dir,
         offsets,
         ffi_dir,
+        enums,
         help,
     });
 }
 
-pub const BINDGEN_TARGETS: &[&str] = &["haxe-hl", "haxe-cpp", "haxe-js", "haxe"];
+pub const BINDGEN_TARGETS: &[&str] = &["haxe-hl", "haxe-cpp", "haxe-js", "haxe", "model"];
 
 pub const BINDGEN_USAGE: &str = "\
 usage: flight-bindgen [--target <target>] [--out <dir>] [--offsets <offsets.json>] [--ffi-dir <dir>]
+                      [--enums <enums.tsv>]
 
-  --target   haxe-hl (default), haxe-cpp, haxe-js, or haxe (all three)
+  --target   haxe-hl (default), haxe-cpp, haxe-js, haxe (all three), or model (the
+             language-neutral binding model every target reads, as flight_binding_model.tsv;
+             needs --ffi-dir)
   --out      output directory (default: generated/<target>)
   --offsets  struct layout JSON emitted by flight-offsets
   --ffi-dir  flight-ffi build output holding flight_ffi.h and flight_hl.c; native externs are
              filtered by, policy-checked against, and verified against that surface
+  --enums    enum table printed by `flight-offsets --enums`: each enum's compiled discriminants
   --help     print this message (also -h)
 
 Each flag may appear once, and a value may not start with `-` (write `./-name` for such a path).";

@@ -1,3 +1,4 @@
+mod binding_model;
 mod byte_result;
 mod c_surface;
 mod cli;
@@ -25,6 +26,9 @@ mod parse;
 mod raw_extern;
 mod record_list;
 
+#[cfg(test)]
+#[path = "../tests/binding_model_test.rs"]
+mod flight_bindgen_binding_model_test;
 #[cfg(test)]
 #[path = "../tests/byte_result_test.rs"]
 mod flight_bindgen_byte_result_test;
@@ -63,6 +67,11 @@ fn main() {
     let offsets_path = options.offsets.clone();
     let ffi_dir = options.ffi_dir.clone();
 
+    if target == "model" {
+        write_binding_model(&options);
+        return;
+    }
+
     let crates_dir = find_crates_dir();
     let field_offsets = offsets_path
         .as_ref()
@@ -94,9 +103,28 @@ fn main() {
         );
     }
     let exports = parse::scan_binding_crates(&crates_dir, glsl);
-    let owned_return_frees = ffi_dir
+    // Every native target reads the language-neutral model's classification; the header the C
+    // compiler sees must say the same.
+    let model = ffi_surface
         .as_ref()
-        .map(|dir| ffi_surface::load_owned_return_frees(dir))
+        .map(|surface| binding_model::build_binding_model(surface, &Default::default()));
+    if let (Some(model), Some(dir)) = (model.as_ref(), ffi_dir.as_ref()) {
+        let header = std::fs::read_to_string(dir.join("flight_ffi.h")).unwrap();
+        let errors = binding_model::verify_binding_model_against_header(model, &header);
+        if !errors.is_empty() {
+            for error in &errors {
+                eprintln!("binding model: {error}");
+            }
+            eprintln!(
+                "{} binding model disagreement(s) with flight_ffi.h; generation refused",
+                errors.len()
+            );
+            std::process::exit(1);
+        }
+    }
+    let owned_return_frees = model
+        .as_ref()
+        .map(binding_model::get_owned_return_frees)
         .unwrap_or_default();
     let bindgen_fields = ffi_dir
         .as_ref()
@@ -696,9 +724,7 @@ fn main() {
             "haxe" => &["_hl", "_cpp"],
             _ => &[],
         };
-        let header =
-            std::fs::read_to_string(ffi_dir.as_ref().unwrap().join("flight_ffi.h")).unwrap();
-        let callbacks = ffi_surface::callback_signatures(&header);
+        let callbacks = binding_model::get_callback_signatures(model.as_ref().unwrap());
         for backend in backends {
             generate_raw_externs(&out_dir, surface, backend, &callbacks);
         }
@@ -1110,4 +1136,34 @@ fn find_crates_dir() -> PathBuf {
         dir = parent;
     }
     panic!("could not find crates/ directory");
+}
+
+// The binding model alone, from the flight-ffi build output and nothing else: no Rust source is read.
+fn write_binding_model(options: &cli::BindgenOptions) {
+    let Some(ffi_dir) = options.ffi_dir.as_ref() else {
+        eprintln!("flight-bindgen: --target model needs --ffi-dir");
+        std::process::exit(2);
+    };
+    let surface = ffi_surface::load_ffi_surface(ffi_dir);
+    let enums = options
+        .enums
+        .as_ref()
+        .map_or_else(Default::default, |path| {
+            let text = std::fs::read_to_string(path)
+                .unwrap_or_else(|error| panic!("could not read {}: {error}", path.display()));
+            binding_model::parse_enum_table(&text)
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+        });
+    let model = binding_model::build_binding_model(&surface, &enums);
+    std::fs::create_dir_all(&options.out_dir).unwrap();
+    let path = options.out_dir.join(binding_model::BINDING_MODEL_FILE);
+    std::fs::write(&path, binding_model::render_binding_model(&model)).unwrap();
+    let values: usize = model.functions.values().map(|f| f.values.len()).sum();
+    eprintln!(
+        "binding model: {} functions, {values} values, {} handle types, {} enums -> {}",
+        model.functions.len(),
+        model.handles.len(),
+        model.enums.len(),
+        path.display()
+    );
 }
