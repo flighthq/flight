@@ -2854,13 +2854,29 @@ fn generate_record_list_element_accessors(
         } else {
             format!("unsafe {{ &(*ptr).{raw} }}.len()")
         };
-        let len = name_field_accessor(format!("flight_get_{snake}_{field}_len"), field, "len", "-");
-        let at = name_field_accessor(format!("flight_get_{snake}_{field}_at"), field, "at", "-");
+        // The list's declared type, from the record-list scan that found it.
+        let declared = if list.optional {
+            format!("Option<Vec<{}>>", list.element)
+        } else {
+            format!("Vec<{}>", list.element)
+        };
+        let len = name_field_accessor(
+            format!("flight_get_{snake}_{field}_len"),
+            field,
+            "len",
+            &declared,
+        );
+        let at = name_field_accessor(
+            format!("flight_get_{snake}_{field}_at"),
+            field,
+            "at",
+            &declared,
+        );
         let at_mut = name_field_accessor(
             format!("flight_get_{snake}_{field}_at_mut"),
             field,
             "at-mut",
-            "-",
+            &declared,
         );
         if seen_names.contains(&len) || seen_names.contains(&at) || seen_names.contains(&at_mut) {
             report.push(format!(
