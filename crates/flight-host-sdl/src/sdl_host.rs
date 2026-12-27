@@ -3814,11 +3814,27 @@ impl SdlNativeState {
     }
 }
 
+impl SdlHost {
+    /// Whether a pump can already deliver a queued event or complete a requested exit.
+    pub fn has_pending_events(&self) -> bool {
+        !self.state.alive.load(Ordering::Acquire)
+            || !self.native.events.borrow().is_empty()
+            || !self.state.commands.lock().unwrap().is_empty()
+    }
+}
+
+impl SdlEventLoop {
+    /// Collect one OS turn into per-window queues without dispatching application callbacks.
+    pub fn wait_for_events(&self, timeout_ms: u32) -> Option<bool> {
+        self.shared.route_pending_events(timeout_ms).ok()
+    }
+}
+
 impl SdlEventLoopShared {
     // Drains SDL's process-wide queue once and hands each event to the window it names. An event
     // naming no window (quit, app lifecycle, devices, displays) reaches every live window; one
     // naming a window this loop no longer holds is dropped.
-    fn route_pending_events(&self, timeout_ms: u32) -> Result<(), SdlHostFailure> {
+    fn route_pending_events(&self, timeout_ms: u32) -> Result<bool, SdlHostFailure> {
         let events: Vec<Event> = {
             let mut event_pump = self.event_pump.try_borrow_mut().map_err(|_| {
                 failure(
@@ -3847,8 +3863,10 @@ impl SdlEventLoopShared {
         };
         let mut windows = self.windows.borrow_mut();
         windows.retain(|(_, queue)| return queue.strong_count() > 0);
+        let mut woke = false;
         for event in events {
             if matches!(event, Event::User { type_, .. } if type_ == self.wake_event) {
+                woke = true;
                 continue;
             }
             match event
@@ -3877,7 +3895,10 @@ impl SdlEventLoopShared {
                 }
             }
         }
-        return Ok(());
+        return Ok(woke
+            || windows
+                .iter()
+                .any(|(_, queue)| queue.upgrade().is_some_and(|q| !q.borrow().is_empty())));
     }
 
     fn unregister_window(&self, window_id: u32) {

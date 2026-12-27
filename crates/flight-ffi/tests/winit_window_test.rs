@@ -467,3 +467,13 @@ x11.XCloseDisplay(display)
 fn winit_window_without_renderer_from_strict_c() {
     run_native_loop_consumer("native_no_renderer", "flight-ffi no renderer: ok");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn winit_loop_wait_defers_second_window_input_from_strict_c() {
+    if Command::new("xdotool").arg("--help").output().is_err() {
+        eprintln!("SKIP shared loop wait because xdotool is unavailable");
+        return;
+    }
+    run_native_loop_consumer("native_loop_wait", "flight-ffi native wait: ok");
+}

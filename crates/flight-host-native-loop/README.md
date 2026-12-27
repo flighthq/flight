@@ -13,3 +13,10 @@ exit is sticky and leaves all window resources intact for teardown.
 The loop stores weak registrations. Each window retains its parent so dropping
 the Rust loop value first cannot invalidate a live backend. Explicit destruction
 refuses active dispatch, outstanding host borrows and open SDL presentation frames.
+
+Use `wait_native_event_loop(&owner, timeout_ms)` to sleep until any window has work
+or a wake handle signals the loop. Waiting routes events into the window queues.
+It leaves callbacks, frame updates and close handling to the following pump.
+A zero timeout checks once. In C, `flight_wait_native_event_loop` returns 0 for
+timeout, 1 for work or a wake, and 2 for an unavailable or busy loop. The OS
+loop is initialized by opening the first window.

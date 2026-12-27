@@ -294,6 +294,7 @@ pub struct WinitEventLoop {
 // which queues each window event for the window it names; lifecycle and device events name no
 // window and reach every live window.
 struct WinitEventLoopShared {
+    exit: std::cell::Cell<Option<i32>>,
     wake: flight_host_platform_native::desktop::NativeWakeSource,
     created_thread: ThreadId,
     event_loop: RefCell<Option<EventLoop<()>>>,
@@ -309,6 +310,7 @@ enum WinitQueuedEvent {
 }
 
 struct WinitEventRouter {
+    woke: bool,
     windows: Vec<(WindowId, Rc<RefCell<VecDeque<WinitQueuedEvent>>>)>,
 }
 
@@ -1310,6 +1312,7 @@ pub fn create_winit_event_loop() -> Result<WinitEventLoop, WinitHostFailure> {
     });
     return Ok(WinitEventLoop {
         shared: Rc::new(WinitEventLoopShared {
+            exit: std::cell::Cell::new(None),
             wake,
             created_thread: std::thread::current().id(),
             event_loop: RefCell::new(Some(event_loop)),
@@ -2165,7 +2168,7 @@ pub fn pump_winit_host_timeout(
     } else {
         0
     };
-    let Some(status) = host.event_loop.pump_routed(timeout_ms) else {
+    let Some((status, _)) = host.event_loop.pump_routed(timeout_ms) else {
         return Ok(WinitPumpStatus::Unavailable);
     };
     host.application.frame_fired = false;
@@ -3301,6 +3304,10 @@ impl Drop for WinitHost {
 }
 
 impl ApplicationHandler for WinitEventRouter {
+    fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {
+        self.woke = true;
+    }
+
     fn device_event(
         &mut self,
         _event_loop: &ActiveEventLoop,
@@ -3340,16 +3347,34 @@ impl WinitEventRouter {
     }
 }
 
+impl WinitHost {
+    /// Whether a pump can already deliver queued events or complete a requested exit.
+    pub fn has_pending_events(&self) -> bool {
+        !self.application.state.alive.load(Ordering::Acquire) || !self.events.borrow().is_empty()
+    }
+}
+
+impl WinitEventLoop {
+    /// Route OS events into window queues without firing frame or input callbacks.
+    pub fn wait_for_events(&self, timeout_ms: u32) -> Option<bool> {
+        self.shared.pump_routed(timeout_ms).map(|(_, ready)| ready)
+    }
+}
+
 impl WinitEventLoopShared {
     // Drains winit's queue once and routes every event to the window queue it names. Returns `None`
     // while the loop is draining, running or consumed by a blocking run.
-    fn pump_routed(&self, timeout_ms: u32) -> Option<PumpStatus> {
+    fn pump_routed(&self, timeout_ms: u32) -> Option<(PumpStatus, bool)> {
+        if let Some(code) = self.exit.get() {
+            return Some((PumpStatus::Exit(code), true));
+        }
         let mut event_loop = self.event_loop.try_borrow_mut().ok()?;
         let event_loop = event_loop.as_mut()?;
         let mut router = {
             let mut windows = self.windows.borrow_mut();
             windows.retain(|(_, queue)| return queue.strong_count() > 0);
             WinitEventRouter {
+                woke: false,
                 windows: windows
                     .iter()
                     .filter_map(|(id, queue)| return queue.upgrade().map(|queue| (*id, queue)))
@@ -3373,7 +3398,16 @@ impl WinitEventLoopShared {
         if wait {
             event_loop.set_control_flow(ControlFlow::Poll);
         }
-        return Some(status);
+        if let PumpStatus::Exit(code) = status {
+            self.exit.set(Some(code));
+        }
+        let ready = self.exit.get().is_some()
+            || router.woke
+            || router
+                .windows
+                .iter()
+                .any(|(_, queue)| !queue.borrow().is_empty());
+        return Some((status, ready));
     }
 }
 

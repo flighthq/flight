@@ -20,6 +20,15 @@ pub enum NativePumpStatus {
     Unavailable,
 }
 
+/// A ready loop has queued work, a requested exit, or an explicit wake.
+/// Waiting never invokes the application's event handlers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NativeWaitStatus {
+    TimedOut,
+    Ready,
+    Unavailable,
+}
+
 struct LoopState {
     kind: NativeBackendKind,
     active: Cell<bool>,
@@ -291,6 +300,75 @@ pub fn pump_native_event_loop_timeout(
         return NativePumpStatus::Exit(owner.0.last_exit.get());
     }
     return NativePumpStatus::Continue;
+}
+
+impl LoopState {
+    fn wait_turn(&self, timeout_ms: u32) -> Option<bool> {
+        #[cfg(not(any(feature = "sdl", feature = "winit")))]
+        let _ = timeout_ms;
+        match self.kind {
+            #[cfg(feature = "sdl")]
+            NativeBackendKind::Sdl => self.sdl.borrow().as_ref()?.wait_for_events(timeout_ms),
+            #[cfg(feature = "winit")]
+            NativeBackendKind::Winit => self.winit.borrow().as_ref()?.wait_for_events(timeout_ms),
+            #[cfg(any(test, feature = "test-support"))]
+            NativeBackendKind::Test => {
+                std::thread::sleep(std::time::Duration::from_millis(timeout_ms.into()));
+                Some(false)
+            }
+        }
+    }
+}
+
+/// Collect events for all windows without dispatching. Zero polls once.
+/// Queued events remain pending until the corresponding window is pumped.
+/// An explicit wake is consumed once. A loop with no backend yet is unavailable.
+pub fn wait_native_event_loop(owner: &NativeEventLoop, timeout_ms: u32) -> NativeWaitStatus {
+    use NativeWaitStatus::*;
+    let Some(_claim) = claim_native_dispatch(owner) else {
+        return Unavailable;
+    };
+    if owner.0.exit_requested.get() {
+        return Ready;
+    }
+    for window in owner.0.windows.borrow().iter().filter_map(Weak::upgrade) {
+        if window.exit_code.get().is_some() {
+            continue;
+        }
+        let Ok(slot) = window.backend.try_borrow() else {
+            return Unavailable;
+        };
+        let pending = match slot.as_ref() {
+            #[cfg(feature = "sdl")]
+            Some(Backend::Sdl(host)) => host.has_pending_events(),
+            #[cfg(feature = "winit")]
+            Some(Backend::Winit(host)) => host.has_pending_events(),
+            #[cfg(any(test, feature = "test-support"))]
+            Some(Backend::Test(exit)) => exit.get(),
+            #[cfg(not(any(test, feature = "test-support", feature = "sdl", feature = "winit")))]
+            Some(_) => false,
+            None => false,
+        };
+        if pending {
+            return Ready;
+        }
+    }
+    // Ignore spurious OS turns (including events for already removed windows) without
+    // extending the caller's deadline. Round up sub-millisecond remainders.
+    let start = std::time::Instant::now();
+    let budget = std::time::Duration::from_millis(timeout_ms.into());
+    loop {
+        let remaining = budget.saturating_sub(start.elapsed());
+        let millis = remaining.as_nanos().div_ceil(1_000_000) as u32;
+        // SDL converts milliseconds to a signed int. Split longer waits at its limit.
+        let ready = owner.0.wait_turn(millis.min(i32::MAX as u32));
+        match ready {
+            Some(true) => return Ready,
+            None => return Unavailable,
+            Some(false) if start.elapsed() >= budget => return TimedOut,
+            Some(false) => {}
+        }
+    }
 }
 
 pub fn destroy_native_window(window: &NativeWindow) -> bool {
@@ -570,6 +648,27 @@ pub fn run_sdl_native_window(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wait_leaves_the_second_windows_exit_for_its_pump() {
+        let owner = create_native_event_loop(NativeBackendKind::Test);
+        let first = create_test_native_window(&owner).unwrap();
+        let second = create_test_native_window(&owner).unwrap();
+        assert_eq!(
+            wait_native_event_loop(&owner, 0),
+            NativeWaitStatus::TimedOut
+        );
+        assert!(request_native_window_exit(&second));
+        assert_eq!(wait_native_event_loop(&owner, 0), NativeWaitStatus::Ready);
+        assert_eq!(pump_native_window(&first), NativePumpStatus::Continue);
+        assert!(is_native_window_open(&second));
+        assert_eq!(wait_native_event_loop(&owner, 0), NativeWaitStatus::Ready);
+        assert_eq!(pump_native_window(&second), NativePumpStatus::Exit(0));
+        assert_eq!(
+            wait_native_event_loop(&owner, 0),
+            NativeWaitStatus::TimedOut
+        );
+    }
 
     #[test]
     fn dispatch_and_borrows_refuse_teardown_without_consuming_the_window() {

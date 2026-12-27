@@ -202,6 +202,7 @@ const NATIVE_LOOP_SURFACE: &[&str] = &[
     "flight_wake_native_event_loop",
     "flight_free_native_wake",
     "flight_pump_native_event_loop_timeout",
+    "flight_wait_native_event_loop",
     "flight_pump_native_event_loop",
     "flight_request_native_event_loop_exit",
     "flight_request_native_window_exit",

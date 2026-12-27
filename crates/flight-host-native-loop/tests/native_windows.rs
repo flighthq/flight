@@ -53,6 +53,12 @@ fn exercise(kind: NativeBackendKind, create: impl Fn(&NativeEventLoop) -> Native
         #[cfg(feature = "test-support")]
         NativeBackendKind::Test => unreachable!(),
     };
+    let dispatch = claim_native_dispatch(&owner).unwrap();
+    assert_eq!(
+        wait_native_event_loop(&owner, 0),
+        NativeWaitStatus::Unavailable
+    );
+    drop(dispatch);
     let sender = wake.clone();
     assert!(std::thread::spawn(move || sender.wake()).join().unwrap());
     let start = std::time::Instant::now();
@@ -99,6 +105,11 @@ fn exercise(kind: NativeBackendKind, create: impl Fn(&NativeEventLoop) -> Native
     );
     assert_eq!(pump_native_window(&second), NativePumpStatus::Continue);
     assert!(request_native_window_exit(&second));
+    assert_eq!(
+        wait_native_event_loop(&owner, 2000),
+        NativeWaitStatus::Ready
+    );
+    assert!(is_native_window_open(&second));
     assert_eq!(pump_native_event_loop(&owner), NativePumpStatus::Exit(0));
     assert!(!destroy_native_event_loop(&owner));
     assert!(destroy_native_window(&second));
@@ -106,6 +117,10 @@ fn exercise(kind: NativeBackendKind, create: impl Fn(&NativeEventLoop) -> Native
     assert!(request_native_event_loop_exit(&owner));
     assert_eq!(pump_native_event_loop(&owner), NativePumpStatus::Exit(0));
     assert!(destroy_native_event_loop(&owner));
+    assert_eq!(
+        wait_native_event_loop(&owner, 0),
+        NativeWaitStatus::Unavailable
+    );
     assert!(!wake.wake());
 }
 

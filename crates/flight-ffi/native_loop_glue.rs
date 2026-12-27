@@ -811,3 +811,21 @@ pub unsafe extern "C" fn flight_free_native_wake(handle: *mut FfiNativeWakeHandl
         drop(unsafe { Box::from_raw(handle) });
     }
 }
+
+#[doc = "flight-ffi section|FLIGHT_NATIVE_LOOP"]
+#[doc = "flight-ffi contract|Wait for any window on this loop, without dispatch. Zero milliseconds polls once. Returns 0 for elapsed timeout, 1 for queued work, exit request or wake, 2 for unavailable, busy or wrong thread. Pump afterwards to deliver events."]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn flight_wait_native_event_loop(
+    event_loop: *mut FfiNativeEventLoopHandle,
+    timeout_ms: u32,
+) -> u32 {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(pointer) = ffi_native_event_loop_pointer(event_loop) else { return 2; };
+        let Some(owner) = (unsafe { pointer.as_ref() }) else { return 2; };
+        match native_loop::wait_native_event_loop(&owner.event_loop, timeout_ms) {
+            native_loop::NativeWaitStatus::TimedOut => 0,
+            native_loop::NativeWaitStatus::Ready => 1,
+            native_loop::NativeWaitStatus::Unavailable => 2,
+        }
+    })).unwrap_or(2)
+}
