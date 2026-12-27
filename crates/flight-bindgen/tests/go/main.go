@@ -139,6 +139,22 @@ func scene() {
 }
 
 func data() {
+	flushes := 0
+	point := func(float64, float64) bool { return false }
+	rect := func(float64, float64, float64, float64) bool { return false }
+	f.FlightDefaultShapeBoundsFlush(f.FlightShapeBoundsContextVTable{
+		ClosePath:    func() bool { return false },
+		CubicCurveTo: func(float64, float64, float64, float64, float64, float64) bool { return false },
+		DrawCircle:   func(float64, float64, float64) bool { return false },
+		DrawEllipse:  rect, DrawRectangle: rect,
+		DrawRoundedRectangle: func(float64, float64, float64, float64, float64) bool { return false },
+		ExpandPoint:          point, LineTo: point, MoveTo: point,
+		FlushPath:        func() bool { flushes++; return true },
+		QuadraticCurveTo: rect,
+		SetStrokeStyle:   func(float64, uint32, uint32, float64) bool { return false },
+	})
+	check(flushes == 1, "shape bounds vtable dispatch")
+
 	original := f.FlightCreateSprite()
 	copyOfHandle := original
 	f.FlightFreeNode(original)
