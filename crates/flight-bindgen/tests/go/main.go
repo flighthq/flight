@@ -160,6 +160,19 @@ func data() {
 	got := make([]byte, len(pixels))
 	f.FlightExtractBitmapPixels(got, region)
 	check(bytes.Equal(got, pixels), "pixels")
+	var channels [4]f.HandleRefBitmap = f.FlightSplitBitmapChannels(b)
+	for i, channel := range channels {
+		check(!channel.IsNil(), "owned channel")
+		row := f.FlightCreateBitmapRegion(channel, 0, 0, 2, 1)
+		f.FlightExtractBitmapPixels(got, row)
+		row.Close()
+		check(got[0] == pixels[i] && got[4] == pixels[i+4], "channel contents")
+		channel.Close()
+		check(channels[i].IsNil(), "channel released")
+	}
+	for _, channel := range f.FlightSplitBitmapChannels(f.HandleRefBitmap{}) {
+		check(channel.IsNil(), "empty channel on refused split")
+	}
 	d := f.FlightCreateRenderTargetDescriptor()
 	defer d.Close()
 	space := f.RenderTargetColorSpaceSrgb

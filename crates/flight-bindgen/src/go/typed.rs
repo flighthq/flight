@@ -43,14 +43,6 @@ impl Call {
         use ValueShape::*;
         let n = format!("a{}{}", v.first, ident(&v.name));
         let p = |i: usize| format!("a{}{}", v.first + i, ident(&v.c_params[i].0));
-        // Older surface descriptions marked some scalar carriers as handles.
-        if let [(_, t)] = v.c_params.as_slice()
-            && matches!(v.shape, Handle { .. })
-            && let Some(s) = get_scalar(t)
-        {
-            self.add(&n, scalar(s), n.clone());
-            return;
-        }
         match &v.shape {
             Scalar(s)
             | Sentinel {
@@ -339,6 +331,7 @@ pub(super) fn generate(
         }
         let mut call = Call::default();
         let mut refused = String::new();
+        let mut array_result = None;
         for v in &f.values {
             if let ValueShape::OutValues { elements } = &v.shape
                 && elements == &[Element::Text]
@@ -355,9 +348,26 @@ pub(super) fn generate(
             {
                 let ty = owned_type(m, free);
                 let n = format!("output{}", v.first);
-                if matches!(v.shape, ValueShape::OutValues { .. }) {
-                    // A caller-provided pointer keeps this visibly unsafe until the
-                    // description supplies the required fixed array capacity.
+                if let ValueShape::OutArray { element, len } = &v.shape {
+                    assert!(
+                        matches!(f.ret, ReturnShape::Written(None) | ReturnShape::Void)
+                            && matches!(element, Element::Pointer(_))
+                            && array_result.is_none(),
+                        "unsupported owned array result for {symbol}"
+                    );
+                    // C fills a zeroed array of native addresses. Go ownership metadata
+                    // must never be part of that buffer, even for an early return.
+                    writeln!(call.setup, "var {n} [{len}]unsafe.Pointer").unwrap();
+                    call.args.push(format!("unsafe.Pointer(&{n})"));
+                    array_result = Some((
+                        format!("[{len}]{ty}"),
+                        format!(
+                            "for i,p:=range {n} {{ values[i]={ty}{{manage(p,raw.{})}} }}",
+                            ident(free)
+                        ),
+                    ));
+                } else if matches!(v.shape, ValueShape::OutValues { .. }) {
+                    // Legacy descriptions omit the capacity.
                     call.add(&n, "unsafe.Pointer", n.clone());
                 } else {
                     writeln!(call.setup,"var {n}Ptr unsafe.Pointer; defer func(){{value:={ty}{{manage({n}Ptr,raw.{})}};if {n}!=nil{{*{n}=value}}else{{value.Close()}}}}()",ident(free)).unwrap();
@@ -431,7 +441,12 @@ pub(super) fn generate(
             writeln!(call.setup, "res:={invoke}\nif res==nil{{{refused}}}").unwrap();
             invoke = "res".into();
         }
-        let (ty, body) = result(&f.ret, &invoke);
+        let (ty, body) = if let Some((ty, adopt)) = array_result {
+            let body = format!("{invoke}\nvar values {ty}\n{adopt}\nreturn values");
+            (ty, body)
+        } else {
+            result(&f.ret, &invoke)
+        };
         writeln!(
             src,
             "func {name}({}) {ty} {{\n{}{body}\n}}",
