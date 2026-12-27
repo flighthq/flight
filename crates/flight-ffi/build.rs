@@ -4797,6 +4797,7 @@ pub fn generate(config: GenerateConfig) {
     let mut all_output = String::from("use flight_sdk;\n\n");
     all_output.push_str(generate_checked_slice_support());
     all_output.push_str(FFI_C_STR_SUPPORT);
+    all_output.push_str(FFI_VERSION_SUPPORT);
     all_output.push_str(FFI_REF_GROUP_SUPPORT);
     all_output.push_str(generate_node_handle_support());
     all_output.push_str(generate_shape_bounds_context_support());
@@ -25744,6 +25745,18 @@ fn map_opaque_fallback_param(name: &str, ty: &str) -> Option<MappedParam> {
 }
 
 const INVALID_NODE_RETURN: &str = "__FLIGHT_INVALID_NODE_RETURN__";
+
+// The version text is written beside the surface description it fingerprints, after every wrapper is
+// known, so the function reads it from OUT_DIR when flight-ffi compiles.
+const FFI_VERSION_SUPPORT: &str = r#"#[doc = "flight-ffi contract|The Flight version and a fingerprint of this library's C surface, as <version>+<16 hexadecimal digits>. A caller built against flight_ffi.h compares it with FLIGHT_FFI_VERSION and refuses a library that differs: a difference means other functions, signatures or enabled hosts."]
+#[doc = "flight-ffi ownership|owned-return|flight_free_string|std::ffi::c_char"]
+#[unsafe(no_mangle)]
+pub extern "C" fn flight_get_ffi_version() -> *mut std::ffi::c_char {
+    return std::ffi::CString::new(include_str!(concat!(env!("OUT_DIR"), "/flight_ffi_version.txt")))
+        .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw);
+}
+
+"#;
 
 // Reads a C string parameter: `None` for NULL or invalid UTF-8.
 const FFI_C_STR_SUPPORT: &str = "// A C string parameter as text: None for NULL or invalid UTF-8, which callers refuse.\nunsafe fn ffi_c_str<'a>(text: *const std::ffi::c_char) -> Option<&'a str> {\n    if text.is_null() {\n        return None;\n    }\n    return unsafe { std::ffi::CStr::from_ptr(text) }.to_str().ok();\n}\n\n";

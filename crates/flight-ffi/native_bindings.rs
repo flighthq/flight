@@ -2477,9 +2477,29 @@ typedef struct FlightCallerWgpuOptions {\n\
         writeln!(shim, "#endif /* {guard} */").unwrap();
     }
     header.push_str("#ifdef __cplusplus\n}\n#endif\n#endif\n");
+    let version = get_ffi_version(&surface);
+    let include_guard = "#define FLIGHT_FFI_H\n";
+    let header = header.replacen(
+        include_guard,
+        &format!("{include_guard}/* What flight_get_ffi_version returns for the library this header was generated with. */\n#define FLIGHT_FFI_VERSION \"{version}\"\n"),
+        1,
+    );
+    std::fs::write(out.join("flight_ffi_version.txt"), version).unwrap();
     std::fs::write(out.join("flight_ffi.h"), header).unwrap();
     std::fs::write(out.join("flight_c_surface.tsv"), surface).unwrap();
     std::fs::write(out.join("flight_hl.c"), shim).unwrap();
+}
+
+/// The Flight version and the 64-bit FNV-1a hash of the surface description. The hash detects a
+/// library swapped by accident; it is not a security check. It is spelled out because the standard
+/// library's hashers may change between Rust releases.
+pub fn get_ffi_version(surface: &str) -> String {
+    let hash = surface
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            return (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+        });
+    return format!("{}+{hash:016x}", env!("CARGO_PKG_VERSION"));
 }
 
 // Whether `source` names the SDK type `rust` itself, at the crate root or under a module path
